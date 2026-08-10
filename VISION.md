@@ -17,7 +17,7 @@
 
 - [x] Canonical vision and design pillars recorded.
 - [x] Draft architecture, technology, networking, and performance plans recorded.
-- [x] GitHub milestone, label, issue, and dependency plan prepared.
+- [x] GitHub milestones, labels, 50 issues, and native dependencies configured.
 - [x] Planning-only repository initialized with agent and issue workflow guidance.
 - [ ] Phase 0 research decisions validated through executable issues.
 - [ ] Any gameplay implementation begun.
@@ -373,4 +373,3 @@ These are not rejected forever; they are intentionally outside the first coheren
 Model labels are recommendations, not dependencies. Claude Opus 5 leads architecture, integration, root-cause analysis, and difficult review; Claude Fable 5 is reserved for exceptionally difficult coherent simulations and AI; Claude Sonnet 5 handles bounded Fabric/UI/content/network implementation; GPT-5.6 Sol / Codex handles independent architecture, physics, performance, concurrency, and adversarial review; GPT-5.6 Terra / Codex handles bounded parallel implementation, tests, serialization, data structures, and routine refactors.
 
 For high-risk work, implementation and review should intentionally cross model families. Only the recommended model receives a GitHub model label; the fallback remains explicit in the issue body so assignment is unambiguous.
-

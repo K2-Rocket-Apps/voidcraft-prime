@@ -38,6 +38,7 @@ The GitHub issue is the unit of ownership. A valid implementation issue contains
 - Profile before claiming a performance improvement. Include fixture, hardware/runtime context, before/after measurements, percentiles, allocation/network data where relevant, and the profiler or harness used.
 - For asynchronous work, prove that snapshots are immutable or safely owned, budgets are bounded, cancellation/staleness is handled, and world mutation returns to the authoritative server thread.
 - Validate client-only and dedicated-server paths separately whenever rendering, networking, classloading, native libraries, or environment detection is involved.
+- Reuse the `voidcraft-prime-shared-runner` concurrency group on self-hosted workflows until `docs/RUNNERS.md` records an approved capacity change. Do not run untrusted fork code on the persistent runner pool.
 
 ## Documentation and project state
 
@@ -57,4 +58,3 @@ The GitHub issue is the unit of ownership. A valid implementation issue contains
 - No unrelated dependency upgrades or sweeping rewrites.
 
 When blocked, stop at a truthful, buildable state, preserve evidence, and report the blocker. An honest incomplete result is preferable to a false completion claim.
-

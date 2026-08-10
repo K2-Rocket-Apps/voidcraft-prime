@@ -33,6 +33,7 @@ Development starts with research and integration gates, then advances through th
 - [GitHub milestone and issue index](docs/GITHUB_PROJECT_PLAN.md)
 - [Performance targets](docs/PERFORMANCE_TARGETS.md)
 - [Networking plan](docs/NETWORKING_PLAN.md)
+- [Self-hosted runner operations](docs/RUNNERS.md)
 - [Agent working agreement](AGENTS.md)
 
 ## How development works
@@ -46,4 +47,3 @@ Future agents must read [AGENTS.md](AGENTS.md) and [VISION.md](VISION.md) before
 Voidcraft Prime is in **Phase 0 — Research & architecture**. The next recommended task is [Issue #1: Validate and pin the Minecraft, Fabric, Java, and Valkyrien Skies toolchain](https://github.com/CrazyMan28/voidcraft-prime/issues/1).
 
 License selection is intentionally deferred; this private repository currently grants no public distribution license.
-
