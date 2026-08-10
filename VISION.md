@@ -19,6 +19,7 @@
 - [x] Draft architecture, technology, networking, and performance plans recorded.
 - [x] GitHub milestones, labels, 50 issues, and native dependencies configured.
 - [x] Planning-only repository initialized with agent and issue workflow guidance.
+- [x] Two repository-scoped self-hosted runners registered and the planning integrity workflow verified.
 - [ ] Phase 0 research decisions validated through executable issues.
 - [ ] Any gameplay implementation begun.
 
