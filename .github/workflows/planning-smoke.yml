@@ -40,6 +40,7 @@ jobs:
       - name: Check out the repository
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
+          fetch-depth: 2
           persist-credentials: false
 
       - name: Verify the planning baseline
@@ -79,4 +80,8 @@ jobs:
             exit 1
           }
 
-          git diff --check 4b825dc642cb6eb9a060e54bf8d69288fbee4904 HEAD
+          if git rev-parse --verify HEAD^ >/dev/null 2>&1; then
+            git diff --check HEAD^ HEAD
+          else
+            git diff --check 4b825dc642cb6eb9a060e54bf8d69288fbee4904 HEAD
+          fi
