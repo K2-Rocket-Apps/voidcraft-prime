@@ -1,0 +1,376 @@
+# VOIDCRAFT PRIME — Canonical Vision and Progress Tracker
+
+> This file is the long-term source of truth for project intent, phase status, major decisions, and milestone progress. Future agents must update it when merged work changes those facts. A checked box means the outcome is implemented, verified, and merged—not merely planned or started.
+
+## CURRENT PROJECT STATUS
+
+| Field | Status |
+|---|---|
+| Current phase | **Phase 0 — Research & architecture** |
+| Completed milestones | Repository planning/bootstrap only; no implementation milestone is complete |
+| Next milestone | Approve the toolchain, core architecture, and measurable scale budgets |
+| Blocking dependencies | Executable dependency-resolution proof; VS public-API audit; coordinate/physics backend verification; authoritative tick/thread model; agreed scale fixtures |
+| Suggested next issue | [#1 — Verify and pin Minecraft, Fabric, Java, Valkyrien Skies, VSCore, mappings, and physics backend](https://github.com/CrazyMan28/voidcraft-prime/issues/1) |
+| Suggested model | **Claude Opus 5**; fallback **GPT-5.6 Sol / Codex** |
+
+### Planning/bootstrap completion
+
+- [x] Canonical vision and design pillars recorded.
+- [x] Draft architecture, technology, networking, and performance plans recorded.
+- [x] GitHub milestone, label, issue, and dependency plan prepared.
+- [x] Planning-only repository initialized with agent and issue workflow guidance.
+- [ ] Phase 0 research decisions validated through executable issues.
+- [ ] Any gameplay implementation begun.
+
+## Vision
+
+Voidcraft Prime turns Minecraft into a deeply simulated multiplayer starship game. A vessel is an actual moving, multi-deck, block-built place: bridge, engineering, reactors, conduits, shield rooms, weapons, corridors, quarters, cargo bays, hangars, maintenance spaces, and damaged compartments all occupy real ship-local positions.
+
+The defining experience is causal simulation. A torpedo can strike a directional shield, penetrate armor, remove hull blocks, open a compartment to vacuum, sever a conduit, depower a maneuvering thruster, change the ship's force/torque envelope, trigger localized alarms, and send the crew to repair the physical damage. The bridge, exterior effects, audio, and consoles communicate that actual chain—not an unrelated animation over a global health number.
+
+The long-term target is a mega-scale vessel operated by a coordinated human crew, a mixture of humans and NPCs, or a single player with automation. Enemy ships use the same simulation framework and suffer the same physical failures.
+
+## Design pillars
+
+1. **The ship is a place.** Players physically move between rooms, decks, machinery, damage, and repair sites.
+2. **Systems connect.** Propulsion, power, heat, atmosphere, shields, weapons, sensors, damage, navigation, bridge state, and crew tasks exchange explicit state and events.
+3. **Damage has physical consequences.** Hull and components fail at real locations; topology changes drive downstream effects.
+4. **Ship-local space matters.** Position, orientation, center of mass, hit direction, subsystem location, and force application are first-class.
+5. **The server is authoritative.** Clients present and predict but never decide critical outcomes.
+6. **Performance is a feature.** Work scales with changed, active, or relevant state—not every block every tick.
+7. **Feedback tells the truth.** Light, sound, shake, particles, consoles, alarms, and viewscreens are projections of simulation state.
+8. **Failure is understandable.** State changes retain causal provenance so players and developers can answer “why did this fail?”
+9. **Crew share one reality.** Humans, automation, NPC crew, and enemy command logic use the same ship capabilities and rules.
+10. **Build extensible boundaries, then testable slices.** Preserve the vision without speculative machinery that has no near-term consumer.
+
+## Architecture principles
+
+### Valkyrien Skies is a foundation, not the gameplay architecture
+
+Valkyrien Skies 2 is planned to own moving block structures, transforms, rigid-body state, collision, mass/center-of-mass data where reliable, and physics integration. Voidcraft owns starship semantics: propulsion components and control allocation, power, heat, coolant, atmosphere, shields, weapons, physical damage, sensors, targeting, bridge operations, crew, space, planets, navigation, warp, and AI.
+
+Gameplay depends on a Voidcraft-owned Ship API. VS-specific discovery, attachment, transform, block access, and force calls remain in an adapter. Direct VS types must not leak into domain systems merely for convenience.
+
+```text
+Weapons ───────┐
+Shields ───────┤
+Atmosphere ────┤
+Power ─────────┼── Voidcraft Ship API ── VS adapter ── Valkyrien Skies
+Thrusters ─────┤
+Sensors ───────┤
+Navigation ────┤
+Warp ──────────┘
+```
+
+### Authoritative simulation and bounded replication
+
+The logical server owns hits, damage, shield state, power, atmosphere, inventories, component condition, navigation transitions, and AI decisions. Clients receive snapshots, events, and dirty deltas scoped by relevance; interpolation and limited prediction may improve feel, but reconciliation preserves server truth. Whole-ship state is never broadcast every tick.
+
+### Derived topology rather than repeated block scans
+
+Minecraft blocks are the authored source for structure, rooms, conduits, components, and damage. Runtime simulation primarily uses indexed components and smaller graphs. Seal- or network-affecting mutations mark localized regions dirty; bounded jobs rebuild only affected topology and safely publish results back to the server thread.
+
+### Causal state pipeline
+
+Commands are validated, systems simulate in a documented order, authoritative changes are journaled with causes, dependent graphs are invalidated, and presentation events are derived from committed outcomes. Random effects may add variation in presentation but cannot claim damage or failure that did not occur.
+
+## Complete feature map
+
+### Moving ship and physics foundation
+
+- [ ] Stable ship identity across assembly, unload/reload, save/restart, reconnect, split/merge, and future migration.
+- [ ] Explicit world-space, ship-space, block-space, physics-space, and render-space conversions with precision tests.
+- [ ] Voidcraft Ship API for transforms, block access, lifecycle, spatial queries, rigid-body state, and force application.
+- [ ] Isolated VS adapter plus fake/test adapter and automated boundary enforcement.
+- [ ] Evaluated physics backend behavior, native dedicated-server support, splitting/connectivity behavior, and error recovery.
+
+### Propulsion and handling
+
+- [ ] Thrusters with ship-local position, orientation, thrust, health, power availability, and control state.
+- [ ] Force-at-position produces physically meaningful torque around changing center of mass.
+- [ ] Main engines, maneuvering thrusters, spinal/forward alignment constraints, and component damage share one model.
+- [ ] Control allocation distributes desired linear/angular acceleration across currently available actuators.
+- [ ] Configurable damping and flight assists improve playability without hiding physical actuator loss.
+- [ ] Destroying one side's thrusters changes the real force/torque envelope and requires compensation.
+
+### Components, topology, and failure provenance
+
+- [ ] Stable component IDs, type/capability registry, position/orientation, health, ownership, versioned persistence, and spatial index.
+- [ ] Incremental discovery/removal and topology-dirty events on assembly, block change, damage, split, merge, and repair.
+- [ ] Causal journal connects commands, hits, component failures, topology changes, alerts, and presentation.
+- [ ] Debug inspection explains current state, upstream dependencies, degraded paths, and the cause of failure.
+
+### Physical power, reactor, heat, and coolant
+
+- [ ] Main reactor/warp core, auxiliary generation, batteries, and capacitors expose real generation and storage.
+- [ ] Physical conduits form capacity-limited, incrementally maintained networks with breakers, isolation, and alternate routes.
+- [ ] Consumers include propulsion, shields, weapons, life support, sensors, navigation, computers, doors, lighting, and repair systems.
+- [ ] Engineering allocates priorities, sheds load, reroutes around damage, isolates faults, and restores paths.
+- [ ] Weapons and shields create transient loads; conduits and relays can overload.
+- [ ] Reactor output, requested load, heat, coolant loops/flushes, damaged relays, emergency shutdown, and recoverable cascading failures create gameplay.
+
+### Bridge and crew stations
+
+- [ ] Physical bridge supports Captain, Helm, Tactical, Engineering, Science/Sensors, and later Communications.
+- [ ] Station sessions, permissions, control leases, disconnect recovery, and validated commands support multiplayer crews.
+- [ ] Helm controls thrust, heading, velocity matching, orbit, navigation, and warp engagement.
+- [ ] Tactical controls weapons, locks, subsystem targeting, shield reinforcement, frequencies, guided weapons, and defenses.
+- [ ] Engineering controls generation, allocation, heat, coolant, conduits, isolation, repairs, and damage reports.
+- [ ] Science controls scans, knowledge, subsystem/frequency discovery, planetary/anomaly analysis, and EWAR.
+- [ ] Captain receives operational overview, alerts, orders, and tactical context without bypassing station authority.
+- [ ] Bridge viewscreen and feasible windows show external views, targets, shields, planets, ships, stars, and tactical overlays.
+- [ ] Alert lighting, shake, alarms, flicker, sparks, console degradation, and localized warnings derive from actual state.
+
+### Six-quadrant shields and frequency warfare
+
+- [ ] Forward, Aft, Port, Starboard, Dorsal, and Ventral regions are selected from hit direction in ship-local space.
+- [ ] Each quadrant independently tracks capacity, recharge, power, emitter health, heat, overload, collapse, and frequency.
+- [ ] Crew can reroute power and temporarily overcharge a region beyond nominal capacity at physical risk.
+- [ ] Overcharge can overheat relays, damage emitters/consoles, cause sparks/fires/explosions, and fail locally.
+- [ ] Sensors estimate an opponent's changing frequency; Tactical modulates weapon frequency.
+- [ ] A configurable match curve may bypass approximately 50% on an excellent match; that value remains balance data, not architecture.
+- [ ] Exterior shield regions become visible on impact with intensity/ripples/collapse appropriate to the real hit.
+- [ ] Viewscreens/windows and interior feedback show the same authoritative impact and penetration outcome.
+
+### Weapons, targeting, and physical damage
+
+- [ ] Shared authoritative pipeline: weapon/projectile → shield → bypass/absorption → armor/material → penetration → block/component damage → secondary effects → topology consequences.
+- [ ] Beam/phaser and spinal weapons integrate aiming, frequency, power, heat, and local physical effects.
+- [ ] Torpedoes and missiles integrate ammunition, locks, guidance, sensor quality, EWAR, and point-defense interception.
+- [ ] Material and armor response supports bounded penetration and explosion behavior rather than a global hull-health shortcut.
+- [ ] Physical hull blocks and internal components can be damaged or destroyed with safe mutation budgets and protection hooks.
+- [ ] Sensors gate discovery and accuracy for targeting engines, warp, emitters, arrays, sensors, reactor systems, maneuvering thrusters, and other components.
+- [ ] Ship splits/merges and ownership migration preserve or deliberately reconcile identities, networks, compartments, and authoritative effects.
+
+### Atmosphere and decompression
+
+- [ ] Minecraft blocks determine sealed compartments, doors, bulkheads, leaks, breaches, and vacuum connections.
+- [ ] Incremental compartment/connection topology replaces per-tick air-block flood fills.
+- [ ] Pressure, oxygen/atmospheric state, life support, and bounded inter-compartment/vacuum flows are simulated on the graph.
+- [ ] Breaches and opened connections depressurize the correct physical region.
+- [ ] Entities, items, and crew experience bounded forces toward breaches.
+- [ ] Powered/configurable emergency bulkheads respond to real topology and pressure events.
+- [ ] Diagnostics visualize topology and explain pressure changes; replication sends relevant deltas rather than full room state.
+- [ ] Voidcraft atmosphere does not depend on VS's evolving air-pocket/connectivity implementation.
+
+### Damage control and repair
+
+- [ ] Fires, coolant leaks, secondary hazards, localized alarms, and damage tasks derive from causal system state.
+- [ ] Players physically seal breaches, replace conduits, repair components/consoles, extinguish fires, restore atmosphere, and deploy temporary emergency connections.
+- [ ] Damage-control workflows prioritize consequences and sometimes require leaving the bridge.
+- [ ] Repair tools obey materials, access, reachability, server authority, and protection rules.
+- [ ] Repair drones can later execute the same task/action interfaces rather than receive magical repairs.
+
+### Sensors, targeting, and electronic warfare
+
+- [ ] Information is per observer/contact and has confidence, scan depth, update rate, decay, and disclosure rules.
+- [ ] Basic scans reveal position, velocity, and rough size; deeper scans reveal shields, weapons, engines, subsystems, frequencies, cargo/internal data where allowed, and weaknesses.
+- [ ] The server never sends undiscovered authoritative enemy state to an unentitled client.
+- [ ] Target-lock quality and guidance depend on sensor knowledge rather than perfect global information.
+- [ ] EWAR can degrade scans/locks, disrupt missile guidance, and later support carefully bounded spoofing.
+
+### Space environments
+
+- [ ] Space has an explicit dimension/origin/coordinate-scale strategy compatible with VS and multiplayer.
+- [ ] Data-driven celestial registry represents stars, systems, planets, moons, orbits, stations, and routes.
+- [ ] Initial environments include stars, asteroids, stations, derelicts, anomalies, and other vessels; nebulae and factions can extend the model.
+- [ ] Rendering, chunk activity, hazards, and interest management work at space scale rather than treating space as an empty black room.
+
+### Planets and orbit
+
+- [ ] From space, planets provide convincing scale, rotation, atmosphere, cloud layers, rings, moons, day/night, and data-driven surface identity.
+- [ ] Categories support Terran, Desert, Frozen, Volcanic, Oceanic, Barren, Irradiated, Gas Giant, moons, and unusual worlds.
+- [ ] Practical first path: space → upper orbit → low orbit → atmospheric transition → surface world/dimension.
+- [ ] Transitions are authoritative, save/reconnect-safe, and preserve a future path toward more seamless or spherical techniques.
+- [ ] City lights, storms/weather, and fully spherical voxel terrain remain research extensions rather than version-one requirements.
+
+### Galaxy navigation and warp
+
+- [ ] Destination hierarchy: Galaxy → Region/Sector → Star System → Planet/Moon → Orbit → Surface Target.
+- [ ] Helm map exposes distance, travel time, warp/power requirement, hazards, security/faction context, anomalies, and obstacles when known.
+- [ ] Route calculation uses data-driven celestial relationships and sensor/navigation knowledge.
+- [ ] Warp is a state machine distinct from ordinary thruster physics and checks core power, route validity, ship condition, and synchronized crew state.
+- [ ] Transit, abort, arrival, failure recovery, hazards, and future interdiction have extension points without pretending to simulate relativity.
+
+### NPC crew, automation, and enemy ships
+
+- [ ] Human and AI operators share role, station, command, task, permission, and capability interfaces.
+- [ ] NPCs understand assigned role, ship state, emergencies, priority, equipment, reachability, and physical moving-ship pathfinding.
+- [ ] Engineering/damage-control NPCs travel to real failures and repair them only when reachable and equipped.
+- [ ] Solo automation provides bounded assistance; coordinated human crews retain information and response advantages.
+- [ ] Enemy command logic uses normal navigation, power, shields, weapons, sensors, repair, and escape commands.
+- [ ] Enemy ships experience disabled engines, local shield failure, weapon loss, breaches, decompression, and reactor failures rather than a separate global-health model.
+
+### Multiplayer, persistence, and scale
+
+- [ ] Events, dirty deltas, interest management, rate limits, sequencing, snapshots/resync, and interpolation replace whole-ship tick broadcasts.
+- [ ] Command validation, permissions, range/context checks, replay protection, abuse limits, and observability protect authority.
+- [ ] Saves are versioned, transactional where needed, migration-tested, and resilient to unload/reload, restart, reconnect, split, cross-dimension transfer, and partial failure.
+- [ ] Representative small, large, mega, multi-ship, and end-to-end combat fixtures drive benchmarks and regression budgets.
+- [ ] Expensive topology work is bounded and may use safe immutable snapshots asynchronously, with stale-result rejection and server-thread publication.
+- [ ] Long-running soak, reconnect, failure injection, and multiplayer battle tests precede release claims.
+
+## Milestones and progress
+
+The original Phase 3/4 order is intentionally reversed: the core component framework must exist before thrusters can have stable identity, persistence, health, power, and spatial placement. Performance and networking also begin in Phase 0 and remain acceptance gates throughout; Phase 17 is hardening, not their first appearance.
+
+### Phase 0 — Research & architecture
+
+- [ ] [#1 Pin the supported toolchain and physics-backend matrix](https://github.com/CrazyMan28/voidcraft-prime/issues/1)
+- [ ] [#2 Approve system architecture, authority, tick phases, and causal event flow](https://github.com/CrazyMan28/voidcraft-prime/issues/2)
+- [ ] [#3 Define scale tiers, budgets, fixtures, replication contract, and profiling policy](https://github.com/CrazyMan28/voidcraft-prime/issues/3)
+
+### Phase 1 — Fabric/Valkyrien Skies bootstrap
+
+- [ ] [#4 Create the reproducible Fabric/VS development and CI baseline](https://github.com/CrazyMan28/voidcraft-prime/issues/4)
+- [ ] [#5 Prove client, dedicated-server, persistence, reconnect, splitting, and backend smoke scenarios](https://github.com/CrazyMan28/voidcraft-prime/issues/5)
+
+### Phase 2 — Voidcraft Ship API
+
+- [ ] [#6 Specify the Voidcraft Ship API and coordinate model](https://github.com/CrazyMan28/voidcraft-prime/issues/6)
+- [ ] [#7 Implement isolated VS and fake adapters with contract enforcement](https://github.com/CrazyMan28/voidcraft-prime/issues/7)
+- [ ] [#8 Implement stable ship identity and versioned persistence](https://github.com/CrazyMan28/voidcraft-prime/issues/8)
+
+### Phase 3 — Core ship-component framework
+
+- [ ] [#9 Implement component identity, capability, health, persistence, and spatial query](https://github.com/CrazyMan28/voidcraft-prime/issues/9)
+- [ ] [#10 Implement incremental discovery, invalidation, causal telemetry, and inspection](https://github.com/CrazyMan28/voidcraft-prime/issues/10)
+
+### Phase 4 — Thrusters and flight integration
+
+- [ ] [#11 Verify force/torque, coordinate frames, center of mass, and backend behavior](https://github.com/CrazyMan28/voidcraft-prime/issues/11)
+- [ ] [#12 Implement placement-aware thrusters and constrained control allocation](https://github.com/CrazyMan28/voidcraft-prime/issues/12)
+- [ ] [#13 Implement server-authoritative helm, assists, replication, and asymmetric-damage handling](https://github.com/CrazyMan28/voidcraft-prime/issues/13)
+
+### Phase 5 — Power, reactor, heat, and coolant
+
+- [ ] [#14 Research and benchmark incremental power-network topology](https://github.com/CrazyMan28/voidcraft-prime/issues/14)
+- [ ] [#15 Implement conduits, capacity, routing, breakers, isolation, and local rebuilds](https://github.com/CrazyMan28/voidcraft-prime/issues/15)
+- [ ] [#16 Implement generation, storage, consumers, priorities, and allocation](https://github.com/CrazyMan28/voidcraft-prime/issues/16)
+- [ ] [#17 Implement reactor output, heat, coolant, overload, and recoverable cascades](https://github.com/CrazyMan28/voidcraft-prime/issues/17)
+
+### Phase 6 — Basic bridge and crew stations
+
+- [ ] [#18 Implement station command, permission, and control-lease protocol](https://github.com/CrazyMan28/voidcraft-prime/issues/18)
+- [ ] [#19 Deliver a physical Helm/Engineering vertical slice with real alerts and external view](https://github.com/CrazyMan28/voidcraft-prime/issues/19)
+
+### Phase 7 — Six-quadrant shields
+
+- [ ] [#20 Implement local-space quadrant selection and shield state](https://github.com/CrazyMan28/voidcraft-prime/issues/20)
+- [ ] [#21 Implement allocation, emitters, heat, overcharge, collapse, and physical failures](https://github.com/CrazyMan28/voidcraft-prime/issues/21)
+- [ ] [#22 Implement frequency warfare and actual-state shield/bridge feedback](https://github.com/CrazyMan28/voidcraft-prime/issues/22)
+
+### Phase 8 — Weapons and physical damage
+
+- [ ] [#23 Approve the physical damage pipeline, material model, mutation budgets, and split behavior](https://github.com/CrazyMan28/voidcraft-prime/issues/23)
+- [ ] [#24 Implement authoritative block/component damage, explosions, and topology events](https://github.com/CrazyMan28/voidcraft-prime/issues/24)
+- [ ] [#25 Implement beam and spinal weapons with power, heat, shields, and targeting](https://github.com/CrazyMan28/voidcraft-prime/issues/25)
+- [ ] [#26 Implement guided weapons, ammunition, locks, guidance, and point defense](https://github.com/CrazyMan28/voidcraft-prime/issues/26)
+
+### Phase 9 — Atmosphere and decompression
+
+- [ ] [#27 Select an incremental compartment topology and safe async/versioning strategy](https://github.com/CrazyMan28/voidcraft-prime/issues/27)
+- [ ] [#28 Implement compartment/connection topology, seals, doors, bulkheads, and vacuum](https://github.com/CrazyMan28/voidcraft-prime/issues/28)
+- [ ] [#29 Implement pressure, oxygen, flow, life support, conservation, and persistence](https://github.com/CrazyMan28/voidcraft-prime/issues/29)
+- [ ] [#30 Implement decompression effects, leaks, and automatic bulkhead behavior](https://github.com/CrazyMan28/voidcraft-prime/issues/30)
+- [ ] [#31 Pass the end-to-end torpedo-to-breach-to-system-failure vertical slice](https://github.com/CrazyMan28/voidcraft-prime/issues/31)
+
+### Phase 10 — Damage control and repair
+
+- [ ] [#32 Implement fires, secondary hazards, localized alarms, and causal repair tasks](https://github.com/CrazyMan28/voidcraft-prime/issues/32)
+- [ ] [#33 Implement physical repairs for hull, conduits, components, coolant, consoles, and emergency cabling](https://github.com/CrazyMan28/voidcraft-prime/issues/33)
+
+### Phase 11 — Sensors, targeting, and EWAR
+
+- [ ] [#34 Define authoritative per-observer contacts, scan depth, confidence, and disclosure](https://github.com/CrazyMan28/voidcraft-prime/issues/34)
+- [ ] [#35 Implement scanning and physically discovered subsystem/frequency targeting](https://github.com/CrazyMan28/voidcraft-prime/issues/35)
+- [ ] [#36 Implement locks, guidance quality, EWAR degradation, and spoofing hooks](https://github.com/CrazyMan28/voidcraft-prime/issues/36)
+
+### Phase 12 — Space environment
+
+- [ ] [#37 Approve space dimension, origin/scale, celestial, chunk, and VS boundary architecture](https://github.com/CrazyMan28/voidcraft-prime/issues/37)
+- [ ] [#38 Implement the data-driven space environment and LOD/interest framework](https://github.com/CrazyMan28/voidcraft-prime/issues/38)
+
+### Phase 13 — Planets and orbit
+
+- [ ] [#39 Approve and prototype the planet/orbit/surface transition architecture](https://github.com/CrazyMan28/voidcraft-prime/issues/39)
+- [ ] [#40 Implement data-driven planet categories, visuals, rotation, atmosphere, clouds, rings, moons, and day/night](https://github.com/CrazyMan28/voidcraft-prime/issues/40)
+- [ ] [#41 Implement authoritative orbit-to-surface handoff, persistence, reconnect, and recovery](https://github.com/CrazyMan28/voidcraft-prime/issues/41)
+
+### Phase 14 — Navigation and warp
+
+- [ ] [#42 Implement galaxy-to-surface destination data, routes, and Helm navigation](https://github.com/CrazyMan28/voidcraft-prime/issues/42)
+- [ ] [#43 Implement the warp state machine, transit, abort, arrival, power/condition checks, and hazard hooks](https://github.com/CrazyMan28/voidcraft-prime/issues/43)
+
+### Phase 15 — NPC crew and solo automation
+
+- [ ] [#44 Implement shared role, task, action, station, priority, and permission framework](https://github.com/CrazyMan28/voidcraft-prime/issues/44)
+- [ ] [#45 Implement moving-ship pathfinding and an Engineering/Damage-Control NPC vertical slice](https://github.com/CrazyMan28/voidcraft-prime/issues/45)
+
+### Phase 16 — Enemy ship AI
+
+- [ ] [#46 Implement enemy command through normal navigation, power, shields, weapons, sensors, and repair APIs](https://github.com/CrazyMan28/voidcraft-prime/issues/46)
+- [ ] [#47 Implement combat decisions and multi-ship fairness, observability, and performance validation](https://github.com/CrazyMan28/voidcraft-prime/issues/47)
+
+### Phase 17 — Mega-scale performance, networking, and polish
+
+- [ ] [#48 Profile and optimize agreed mega-scale/multi-ship fixtures with regression budgets](https://github.com/CrazyMan28/voidcraft-prime/issues/48)
+- [ ] [#49 Harden replication, interest, dirty deltas, rate limits, resync, reconnect, abuse, and soak behavior](https://github.com/CrazyMan28/voidcraft-prime/issues/49)
+- [ ] [#50 Complete release-readiness, migration, compatibility, diagnostics, accessibility, actual-state feedback, and documentation](https://github.com/CrazyMan28/voidcraft-prime/issues/50)
+
+## Cross-cutting gates
+
+- **G0 — Architecture ready:** Issues #1–#3 establish versions, authority/threading, budgets, and measurement. No gameplay implementation should bypass this gate.
+- **G1 — Engine boundary proven:** Issues #5–#8 prove dedicated-server behavior, the Ship API, adapter isolation, and persistence.
+- **G2 — Physical ship baseline:** Issues #10, #13, and #17 prove component damage and power availability alter actual physical handling.
+- **G3 — Core vertical slice:** Issue #31 proves the defining chain from weapon impact through shields, hull, topology, power, propulsion, atmosphere, and bridge feedback.
+- **G4 — Simulated opponents:** Issue #47 proves human, NPC, and enemy control operate the same systems.
+- **G5 — Release scale:** Issues #48–#50 harden scale and readiness using budgets that existed from Phase 0.
+
+## Major decisions
+
+| ID | Decision | Status |
+|---|---|---|
+| D-001 | Initial evidence-backed baseline is Minecraft 1.20.1, Fabric, Java 17, stable VS 2.4.11; exact dependency/mapping/backend pins require Issue #1 proof. | Draft baseline |
+| D-002 | Gameplay depends on a Voidcraft-owned Ship API; VS code is isolated in an adapter. | Accepted principle |
+| D-003 | Critical gameplay is server authoritative; replication is relevance-scoped events/deltas/snapshots. | Accepted principle |
+| D-004 | Power and atmosphere simulate cached graphs with dirty/localized topology work, never full block scans every tick. | Accepted principle |
+| D-005 | Presentation consumes causal authoritative state; disconnected fake damage feedback is prohibited. | Accepted principle |
+| D-006 | Human, automation, NPC, and enemy operators share ship commands/capabilities. | Accepted principle |
+| D-007 | Normal flight and warp are separate execution models joined by navigation, power, condition, and transition contracts. | Accepted principle |
+| D-008 | Version one does not require spherical voxel planets; staged orbit/atmosphere/surface worlds preserve future evolution. | Accepted principle |
+| D-009 | Voidcraft owns atmosphere topology and does not build on VS's evolving air-pocket/connectivity feature. | Accepted principle |
+| D-010 | Core components precede thrusters (original Phases 3 and 4 swapped) to prevent disposable identity/persistence machinery. | Accepted roadmap change |
+| D-011 | Performance and networking are requirements in every phase; Phase 17 is integrated hardening. | Accepted roadmap change |
+
+## Explicit non-goals and deferred research
+
+These are not rejected forever; they are intentionally outside the first coherent implementation path until prerequisites and evidence justify issues.
+
+- Fully spherical Minecraft voxel planets and seamless surface curvature.
+- Literal relativistic spacetime simulation for warp.
+- City lights, sophisticated planetary weather/storms, and planet-scale civilization simulation.
+- Mines and specialized weapon families beyond the initial beam/spinal and guided/projectile families.
+- Full repair-drone autonomy before the physical repair and shared task APIs exist.
+- Deep Communications, faction diplomacy/economy, boarding, and Security gameplay before the core multi-crew simulation is proven.
+- A second gameplay implementation that bypasses the common ship systems for NPC or enemy performance.
+- Multi-loader support before the Fabric/VS baseline is stable and the cost is justified.
+- Public release or license selection during planning bootstrap.
+
+## Open design questions
+
+1. How are component IDs, networks, compartments, crew/tasks, and damage ownership reconciled when VS splits or merges ships?
+2. Which concrete block/component/compartment/crew/concurrent-ship tiers define “mega-scale,” and on what reference hardware?
+3. Is Krunch, Jolt, or a tested compatibility matrix the supported physics-backend policy?
+4. What transactional model governs assembly/disassembly, unloaded chunks, save/restart, and cross-dimension transfer?
+5. Does initial atmosphere model scalar pressure plus oxygen fraction, or a more general gas composition?
+6. What grief-protection, block-damage, salvage, rollback, and recovery policies should multiplayer servers control?
+7. Is initial space one large dimension, per-system dimensions, or instanced regions, and how does that interact with coordinates and VS?
+8. Which rendering approach can support windows/viewscreens, shields, planet LOD, and large coordinates without unacceptable mod conflicts?
+
+## Model assignment strategy
+
+Model labels are recommendations, not dependencies. Claude Opus 5 leads architecture, integration, root-cause analysis, and difficult review; Claude Fable 5 is reserved for exceptionally difficult coherent simulations and AI; Claude Sonnet 5 handles bounded Fabric/UI/content/network implementation; GPT-5.6 Sol / Codex handles independent architecture, physics, performance, concurrency, and adversarial review; GPT-5.6 Terra / Codex handles bounded parallel implementation, tests, serialization, data structures, and routine refactors.
+
+For high-risk work, implementation and review should intentionally cross model families. Only the recommended model receives a GitHub model label; the fallback remains explicit in the issue body so assignment is unambiguous.
+

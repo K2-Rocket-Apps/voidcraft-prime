@@ -1,0 +1,24 @@
+# Gradle and build output (reserved for the implementation bootstrap issue)
+.gradle/
+build/
+out/
+classes/
+
+# Minecraft development runtime
+run/
+runs/
+logs/
+
+# IDE and operating-system state
+.idea/
+*.iml
+.vscode/
+.DS_Store
+Thumbs.db
+
+# Local-only secrets and overrides
+.env
+.env.*
+!.env.example
+local.properties
+

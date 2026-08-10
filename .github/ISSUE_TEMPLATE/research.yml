@@ -1,0 +1,83 @@
+name: Research or architecture task
+description: Resolve a consequential uncertainty before implementation.
+title: "[Research] "
+labels:
+  - "type:research"
+body:
+  - type: markdown
+    attributes:
+      value: "Use current primary sources and executable spikes where needed. Separate facts, measurements, decisions, and assumptions."
+  - type: textarea
+    id: context
+    attributes:
+      label: Context
+    validations:
+      required: true
+  - type: textarea
+    id: goal
+    attributes:
+      label: Goal
+    validations:
+      required: true
+  - type: textarea
+    id: questions
+    attributes:
+      label: Questions and scope
+    validations:
+      required: true
+  - type: textarea
+    id: non_goals
+    attributes:
+      label: Explicit non-goals
+    validations:
+      required: true
+  - type: textarea
+    id: dependencies
+    attributes:
+      label: Dependencies / prerequisite issues
+    validations:
+      required: true
+  - type: textarea
+    id: invariants
+    attributes:
+      label: Architectural invariants
+    validations:
+      required: true
+  - type: textarea
+    id: acceptance
+    attributes:
+      label: Acceptance criteria
+      description: Require evidence, a decision record, and actionable follow-up constraints.
+    validations:
+      required: true
+  - type: textarea
+    id: tests
+    attributes:
+      label: Required tests or experiments
+    validations:
+      required: true
+  - type: textarea
+    id: performance
+    attributes:
+      label: Performance considerations
+    validations:
+      required: true
+  - type: textarea
+    id: multiplayer
+    attributes:
+      label: Multiplayer / server-authority considerations
+    validations:
+      required: true
+  - type: textarea
+    id: models
+    attributes:
+      label: Recommended and fallback AI models
+    validations:
+      required: true
+  - type: textarea
+    id: done
+    attributes:
+      label: Definition of done
+    validations:
+      required: true
+

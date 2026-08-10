@@ -1,0 +1,60 @@
+# Voidcraft Prime agent working agreement
+
+These instructions apply to every human or AI contributor in this repository, regardless of vendor or model.
+
+## Before starting
+
+1. Read `VISION.md`, then the architecture and technology documents linked from it.
+2. Work from one approved GitHub issue. Do not invent an implementation task because it sounds adjacent or useful.
+3. Read the issue's prerequisites and confirm that blocking issues are closed or that an explicit integration plan exists.
+4. Inspect the existing architecture, tests, and recent history before modifying anything.
+5. Restate any ambiguity or external blocker. Do not hide it by silently shrinking scope.
+
+## Non-negotiable architecture rules
+
+- **Keep Valkyrien Skies behind Voidcraft's Ship API.** Gameplay code must not scatter direct VS types, lookups, transforms, attachments, or force calls across subsystems for convenience. VS-specific code belongs in the adapter/integration boundary. Exceptions require an architecture decision and targeted tests.
+- Treat Valkyrien Skies as the moving-structure and physics foundation, not as Voidcraft's gameplay architecture. Do not reimplement reliable VS behavior, and do not delegate Voidcraft's power, atmosphere, shields, damage, sensors, weapons, navigation, warp, or crew semantics to VS.
+- Ship-local space is explicit. Never mix world, ship, block, render, or physics coordinates without named conversion boundaries and tests.
+- Critical simulation state is server authoritative. Clients may predict, interpolate, cache, and render; they do not decide hits, damage, shield state, atmosphere, power, inventory cost, or ship-system outcomes.
+- Scale work with active or changed state. Avoid whole-ship or all-block work on every tick. Use cached topology, dirty regions, graphs, spatial indexes, event queues, bounded budgets, and measured degradation.
+- Simulation systems communicate through explicit state and events. Visual/audio feedback must derive from authoritative outcomes, and failures must preserve enough provenance for players and developers to understand why they occurred.
+- Human crew, automation, NPC crew, and enemy ships should use the same fundamental ship capabilities and commands. Do not create a fake parallel simulation solely for AI convenience.
+- Preserve extension boundaries without implementing speculative complexity. Add the smallest contract that satisfies the issue and a demonstrated near-term consumer.
+
+## Issue contract
+
+The GitHub issue is the unit of ownership. A valid implementation issue contains context, goal, scope, explicit non-goals, prerequisites, invariants, acceptance criteria, required tests, performance considerations, multiplayer/server-authority considerations, model recommendations, and a definition of done.
+
+- Do not reduce, reinterpret, or omit acceptance criteria silently.
+- Do not combine unrelated cleanup or rewrites with issue work.
+- If the issue is too large or a prerequisite is missing, surface the blocker and propose a follow-up issue before proceeding.
+- Do not mark an issue complete while required tests, documentation, migration handling, or acceptance criteria remain unfinished.
+
+## Implementation and verification
+
+- Commit coherent work. Keep generated files and mechanical formatting separate when that improves reviewability.
+- Add tests in proportion to risk: pure unit tests for math and graphs, contract tests at boundaries, dedicated-server tests for authority, integration tests for subsystem chains, and benchmarks for scale-sensitive code.
+- Report the exact build, test, benchmark, and manual verification commands used. Do not say "tests pass" without naming them.
+- Profile before claiming a performance improvement. Include fixture, hardware/runtime context, before/after measurements, percentiles, allocation/network data where relevant, and the profiler or harness used.
+- For asynchronous work, prove that snapshots are immutable or safely owned, budgets are bounded, cancellation/staleness is handled, and world mutation returns to the authoritative server thread.
+- Validate client-only and dedicated-server paths separately whenever rendering, networking, classloading, native libraries, or environment detection is involved.
+
+## Documentation and project state
+
+- Update architecture or technology documentation when a boundary, dependency, data model, or invariant changes.
+- Update `VISION.md` only when merged work changes project status, a milestone, a major decision, or a blocker.
+- Check a roadmap box only when its stated outcome is complete and verified.
+- Link material decisions to the implementing issue and pull request. Prefer a small architecture decision record when a choice is difficult to reverse.
+- Keep the GitHub issue's dependency relationships accurate; do not use a stale `blocked` label as a substitute for native dependencies.
+
+## Prohibited shortcuts
+
+- No placeholder classes, empty registries, fake tests, hard-coded demo success paths, or broad scaffolding whose only purpose is to make the repository look active.
+- No global `shipHealth` substitute for physical damage where the issue requires block, component, or topology consequences.
+- No client-trusted combat or resource state.
+- No per-tick full flood fill, conduit search, component scan, or whole-ship replication.
+- No separate simplified AI-only ship rules unless a measured scalability constraint is documented and approved.
+- No unrelated dependency upgrades or sweeping rewrites.
+
+When blocked, stop at a truthful, buildable state, preserve evidence, and report the blocker. An honest incomplete result is preferable to a false completion claim.
+

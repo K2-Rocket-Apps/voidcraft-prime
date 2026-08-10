@@ -1,0 +1,111 @@
+name: Implementation task
+description: A coherent, independently verifiable implementation unit.
+title: "[Area] "
+labels:
+  - "type:feature"
+body:
+  - type: markdown
+    attributes:
+      value: "Read VISION.md and AGENTS.md first. Do not remove sections or silently narrow acceptance criteria."
+  - type: textarea
+    id: context
+    attributes:
+      label: Context
+      description: Why this work exists and how it fits the roadmap.
+    validations:
+      required: true
+  - type: textarea
+    id: goal
+    attributes:
+      label: Goal
+      description: The observable outcome this issue must deliver.
+    validations:
+      required: true
+  - type: textarea
+    id: scope
+    attributes:
+      label: Scope
+      description: Concrete responsibilities and boundaries.
+    validations:
+      required: true
+  - type: textarea
+    id: non_goals
+    attributes:
+      label: Explicit non-goals
+      description: Related work that this issue must not absorb.
+    validations:
+      required: true
+  - type: textarea
+    id: dependencies
+    attributes:
+      label: Dependencies / prerequisite issues
+      description: Link issues and explain what this work consumes from them.
+    validations:
+      required: true
+  - type: textarea
+    id: invariants
+    attributes:
+      label: Architectural invariants
+      description: Ship API, coordinate, authority, performance, and system-boundary rules that apply.
+    validations:
+      required: true
+  - type: textarea
+    id: acceptance
+    attributes:
+      label: Acceptance criteria
+      description: Use verifiable Markdown checkboxes.
+    validations:
+      required: true
+  - type: textarea
+    id: tests
+    attributes:
+      label: Required tests
+      description: Name unit, contract, integration, dedicated-server, and manual tests as applicable.
+    validations:
+      required: true
+  - type: textarea
+    id: performance
+    attributes:
+      label: Performance considerations
+      description: State budgets, fixture, metrics, or why performance is not material.
+    validations:
+      required: true
+  - type: textarea
+    id: multiplayer
+    attributes:
+      label: Multiplayer / server-authority considerations
+      description: Identify authoritative state, validation, replication, prediction, and abuse cases.
+    validations:
+      required: true
+  - type: dropdown
+    id: recommended_model
+    attributes:
+      label: Recommended AI model
+      options:
+        - Claude Opus 5
+        - Claude Fable 5
+        - Claude Sonnet 5
+        - GPT-5.6 Sol / Codex
+        - GPT-5.6 Terra / Codex
+    validations:
+      required: true
+  - type: dropdown
+    id: fallback_model
+    attributes:
+      label: Fallback AI model
+      options:
+        - Claude Opus 5
+        - Claude Fable 5
+        - Claude Sonnet 5
+        - GPT-5.6 Sol / Codex
+        - GPT-5.6 Terra / Codex
+    validations:
+      required: true
+  - type: textarea
+    id: done
+    attributes:
+      label: Definition of done
+      description: Include code, tests, docs, profiling, review, and VISION updates that are truly required.
+    validations:
+      required: true
+
