@@ -1,0 +1,48 @@
+To honour the JVM settings for this build a single-use Daemon process will be forked. For more on this, please refer to https://docs.gradle.org/8.12/userguide/gradle_daemon.html#sec:disabling_the_daemon in the Gradle documentation.
+Daemon will be stopped at the end of the build
+
+> Configure project :
+Fabric Loom: 1.10.5
+Fabric Loom: 1.10.5
+
+> Task :conservative:dependencyInsight
+net.fabricmc:fabric-loader:0.17.2
+  Variant runtime:
+    | Attribute Name             | Provided     | Requested |
+    |----------------------------|--------------|-----------|
+    | org.gradle.category        | library      |           |
+    | org.gradle.libraryelements | jar          |           |
+    | org.gradle.status          | release      |           |
+    | org.gradle.usage           | java-runtime |           |
+   Selection reasons:
+      - By constraint: dependency was locked to version '0.17.2'
+      - Selected by rule: Issue #1 matrix pin
+
+net.fabricmc:fabric-loader:0.17.2
+\--- modImplementation
+
+net.fabricmc:fabric-loader:{strictly 0.17.2} -> 0.17.2
+\--- modImplementation
+
+net.fabricmc:fabric-loader:0.17.2
+\--- org.valkyrienskies:valkyrienskies-120-fabric:2.4.11
+     \--- modImplementation
+
+net.fabricmc:fabric-loader:0.14.21 -> 0.17.2
+\--- fuzs.forgeconfigapiport:forgeconfigapiport-fabric:8.0.3
+     +--- modImplementation (requested fuzs.forgeconfigapiport:forgeconfigapiport-fabric:{strictly 8.0.3})
+     \--- org.valkyrienskies:valkyrienskies-120-fabric:2.4.11
+          \--- modImplementation
+
+net.fabricmc:fabric-loader:0.14.24 -> 0.17.2
+\--- net.fabricmc:fabric-language-kotlin:1.11.0+kotlin.2.0.0
+     +--- modImplementation (requested net.fabricmc:fabric-language-kotlin:{strictly 1.11.0+kotlin.2.0.0})
+     \--- org.valkyrienskies:valkyrienskies-120-fabric:2.4.11
+          \--- modImplementation
+
+(*) - Indicates repeated occurrences of a transitive dependency subtree. Gradle expands transitive dependency subtrees only once per project; repeat occurrences only display the root of the subtree, followed by this annotation.
+
+A web-based, searchable dependency report is available by adding the --scan option.
+
+BUILD SUCCESSFUL in 19s
+1 actionable task: 1 executed

@@ -1,0 +1,55 @@
+Downloading https://services.gradle.org/distributions/gradle-8.12-bin.zip
+.............10%.............20%.............30%.............40%.............50%.............60%.............70%.............80%.............90%.............100%
+
+Welcome to Gradle 8.12!
+
+Here are the highlights of this release:
+ - Enhanced error and warning reporting with the Problems API
+ - File-system watching support on Alpine Linux
+ - Build and test Swift 6 libraries and apps
+
+For more details see https://docs.gradle.org/8.12/release-notes.html
+
+To honour the JVM settings for this build a single-use Daemon process will be forked. For more on this, please refer to https://docs.gradle.org/8.12/userguide/gradle_daemon.html#sec:disabling_the_daemon in the Gradle documentation.
+Daemon will be stopped at the end of the build
+
+> Configure project :
+Fabric Loom: 1.10.5
+Fabric Loom: 1.10.5
+
+> Configure project :candidate
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+Using of the official minecraft mappings is at your own risk!
+Please make sure to read and understand the following license:
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+# (c) 2020 Microsoft Corporation. These mappings are provided "as-is" and you bear the risk of using them. You may copy and use the mappings for development purposes, but you may not redistribute the mappings complete and unmodified. Microsoft makes no warranties, express or implied, with respect to the mappings provided here.  Use and modification of this document or the source code (in any form) of Minecraft: Java Edition is governed by the Minecraft End User License Agreement available at https://account.mojang.com/documents/minecraft_eula.
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+> Task :candidate:checkKotlinGradlePluginConfigurationErrors SKIPPED
+> Task :candidate:processResources NO-SOURCE
+> Task :candidate:compileKotlin
+> Task :candidate:verifyEnvironmentClasspaths
+> Task :candidate:verifyNoInternalApiImports
+> Task :candidate:verifySelectedPins
+> Task :candidate:writeResolutionManifest
+> Task :candidate:compileJava
+> Task :candidate:classes
+> Task :candidate:compileClientKotlin NO-SOURCE
+> Task :candidate:compileClientJava
+> Task :candidate:verifyMatrix
+> Task :conservative:checkKotlinGradlePluginConfigurationErrors SKIPPED
+> Task :conservative:processResources NO-SOURCE
+> Task :conservative:verifyEnvironmentClasspaths
+> Task :conservative:verifyNoInternalApiImports
+> Task :conservative:verifySelectedPins
+> Task :conservative:compileKotlin
+> Task :conservative:writeResolutionManifest
+> Task :conservative:compileJava
+> Task :conservative:classes
+> Task :conservative:compileClientKotlin NO-SOURCE
+> Task :conservative:compileClientJava
+> Task :conservative:verifyMatrix
+> Task :verifyMatrix
+
+BUILD SUCCESSFUL in 4m 10s
+14 actionable tasks: 14 executed

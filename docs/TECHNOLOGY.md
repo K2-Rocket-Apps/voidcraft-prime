@@ -1,8 +1,8 @@
 # Technology Baseline
 
-Research date: **2026-08-10**. This document records the current official evidence and a conservative planning recommendation. It is not proof that the Voidcraft build resolves or runs; Issue #1 must produce that proof and update this file before the bootstrap issue begins.
+Decision date: **2026-08-10**. Issue #1 accepted the build baseline and archived executable dependency/API evidence in [ADR-0001](decisions/0001-toolchain-vs-physics-baseline.md). This proves resolution, compilation, locking, and classpath composition; it does not claim a successful Minecraft client, dedicated server, or physics simulation.
 
-## Recommended initial pins
+## Accepted initial pins
 
 | Component | Initial pin | Confidence and reason |
 |---|---:|---|
@@ -13,8 +13,10 @@ Research date: **2026-08-10**. This document records the current official eviden
 | Fabric API | `0.92.6+1.20.1` | Matches the tagged VS 2.4.11 build input. Newer `0.92.11+1.20.1` is an explicit test candidate. |
 | Valkyrien Skies 2 | `2.4.11` | Latest tagged, non-prerelease public GitHub release found; published 2026-04-10 for the 1.20.1 line. |
 | VS Core | `1.1.0+cf208d8b56` | Exact value in the VS 2.4.11 tag's `gradle.properties`. |
-| Mappings | Unpinned pending Issue #1 | VS itself builds with Mojang mappings; Voidcraft must choose and prove a mapping/tooling combination rather than assume one. |
-| Physics backend | Unpinned pending Issues #1/#5/#11 | VS 2.4 supports multiple backend behavior, including Jolt as an option; dedicated-server/native, force, and performance tests must drive policy. |
+| Mappings | Mojang official mappings for `1.20.1` | Matches the tagged VS source namespace; Java facade and Kotlin Core probes compile under Loom remapping. Minecraft-typed VS facade calls stay in the Java adapter because published Kotlin metadata retains intermediary names. |
+| Fabric Loom | `1.10.5` | Fabric-only harness passes on JDK 17; Loom 1.11 requires a Java 21 build JVM. |
+| Gradle | `8.12` | Exact wrapper with distribution SHA-256 `7a00d51fb93147819aab76024feece20b6b84e420694101f276be952e08bef03`. |
+| Physics backend | `KRUNCH_CLASSIC`, `KRUNCH_PHYSX`, and `KRUNCH_JOLT` remain candidates | Classic is only upstream's config default. No canonical Voidcraft backend is selected before Issues #5 and #11. |
 
 This is deliberately the combination that the stable VS tag used, not the newest number available from each independent repository.
 
@@ -25,7 +27,7 @@ As of the research date, official Fabric releases newer than the VS tag exist:
 - Fabric Loader [`0.19.3`](https://github.com/FabricMC/fabric-loader/releases/tag/0.19.3), released 2026-06-01;
 - Fabric API [`0.92.11+1.20.1`](https://github.com/FabricMC/fabric-api/releases/tag/0.92.11%2B1.20.1), released 2026-07-16.
 
-They satisfy VS 2.4.11's declared Loader/API ranges, but they were not the inputs pinned by the VS 2.4.11 tag. Issue #1 must resolve both the conservative combination and the newer candidate; Issue #5 must run client and dedicated-server smoke matrices. Adopt newer versions only if those tests pass and the decision is recorded.
+They satisfy VS 2.4.11's declared Loader/API ranges. Issue #1 proved that both resolve and compile, but rejected the newer pair for baseline adoption: it was not the VS tag input, and Loader 0.19.3 selects external MixinExtras 0.5.4 while VS physically nests 0.5.0. Issue #5 must run clean client and dedicated-server smoke matrices before a later issue may adopt it.
 
 The VS Maven metadata can expose newer commit-suffixed development artifacts (and the `1.20.1/main` branch may report versions beyond 2.4.11). Those are not equivalent to a tagged public release. Voidcraft must not follow `latest` or an untagged branch implicitly.
 
@@ -51,21 +53,30 @@ An official `1.21.1/main` development branch exists, but research found no publi
 - [Attachment system](https://docs.valkyrienskies.org/the-attachment-system-explained.html): attachment behavior and beta surface.
 - [Coordinate transforms](https://docs.valkyrienskies.org/how-to-transform-coordinates-from-shipyard-to-world.html) and [ship lookup](https://docs.valkyrienskies.org/how-to-get-a-ship.html).
 
-## Planned dependency shape
+## Selected dependency shape
 
-The tagged README documents the VS Maven repository:
-
-```text
-https://maven.valkyrienskies.org
-```
-
-and a Fabric artifact family conceptually shaped as:
+The stable Fabric coordinate is:
 
 ```text
-org.valkyrienskies:valkyrienskies-120-fabric:<exact-version>
+org.valkyrienskies:valkyrienskies-120-fabric:2.4.11
 ```
 
-The stable tag publishes a plain `2.4.11` release version, while development builds use commit-suffixed versions. The README also shows VS Core `api`, `internal`, and `util` modules and dependency exclusions. Those examples are guidance, not a copy/paste contract for Voidcraft: Issue #1 must resolve the exact Fabric-only graph, inspect transitives, lock dependencies, and document why every direct VS Core module is needed.
+with VS Core `api`, `internal`, `impl`, and `util` selected transitively at
+`1.1.0+cf208d8b56`. Direct source use is limited to Core `api`; the runtime
+presence of artifacts named `internal`/`impl` does not authorize imports.
+
+The curated repository set is:
+
+```text
+https://repo.maven.apache.org/maven2/
+https://maven.fabricmc.net/
+https://maven.valkyrienskies.org/
+https://raw.githubusercontent.com/Fuzss/modresources/main/maven/
+```
+
+The stable tag publishes plain `2.4.11`; commit-suffixed versions are development publications. Exact group-wide exclusions remove Create, Registrate, both current and historical Flywheel groups, plus optional ModMenu, Forge Config Screens, and TeamReborn Energy roots. The published README's `com.simibubi`/empty-module example is not a wildcard and did not remove current `com.simibubi.create` artifacts.
+
+The harness commits strict per-matrix locks, SHA-256 dependency verification with metadata verification enabled, the wrapper checksum, and original/remapped classpath manifests. Literal `+1.20.1` and `+cf...` suffixes are exact build metadata; dynamic versions remain prohibited.
 
 Voidcraft gameplay may use only the approved public API exposed through its adapter. A dependency artifact named `internal` does not authorize domain code to rely on unstable internal symbols. Every required VS symbol must be inventoried as public, beta, experimental, or internal.
 
@@ -73,11 +84,11 @@ Voidcraft gameplay may use only the approved public API exposed through its adap
 
 | Question | Evidence required |
 |---|---|
-| Do exact artifacts resolve reproducibly? | Fresh-cache Gradle dependency report and lockfiles on supported development OSes. |
-| Do both Fabric combinations work? | Client and dedicated-server boot for VS-tag pins and newer Loader/API candidate. |
-| Which mapping/tooling stack works? | Compile, sources/navigation, test tooling, mixin/access needs, and documented rationale. |
-| Which VS APIs are used? | Symbol inventory with stability annotation and owning adapter contract. |
-| Are native physics backends deployable? | Dedicated-server matrix by supported OS/architecture, startup failure behavior, and packaging evidence. |
+| Do exact artifacts resolve reproducibly? | **Issue #1 passed on Linux x86-64/JDK 17:** empty-cache build, strict locks/checksums, dependency reports, artifact manifests, and offline replay. Other claimed native platforms must add evidence. |
+| Do both Fabric combinations work? | **Build compatibility passed; runtime open.** Issue #5 owns client and dedicated-server boots for both pairs. |
+| Which mapping/tooling stack works? | **Selected:** Mojang mappings, Fabric Loom 1.10.5, Gradle 8.12, JDK 17. Minecraft-typed VS calls use the Java adapter due published Kotlin metadata. |
+| Which VS APIs are used? | **Inventoried and compile-probed in ADR-0001.** Stable, beta, experimental, internal, thread, and missing-lifecycle surfaces are explicit. |
+| Are native physics backends deployable? | **Packaging audited; deployment open.** Five upstream native targets and glibc/extraction/dummy-physics constraints are recorded; Issue #5 qualifies actual server/client deployments. |
 | What do force methods mean? | Executable tests for units, cadence, off-center torque, point/direction space, changing center of mass, and sleep/wake. |
 | How do threads communicate? | Immutable/versioned game-thread ↔ physics-thread snapshots with unload/race tests. |
 | How does lifecycle behave? | Assembly, disassembly, unload/reload, restart, reconnect, teleport, split, and merge observations. |
@@ -94,4 +105,3 @@ Voidcraft gameplay may use only the approved public API exposed through its adap
 ## Upgrade policy
 
 Dependency upgrades are their own issues. An upgrade must cite official sources, update the API inventory, run the complete smoke/contract matrix, compare performance fixtures, test save migration, and record a rollback path. No agent may silently replace pinned versions while implementing an unrelated feature.
-

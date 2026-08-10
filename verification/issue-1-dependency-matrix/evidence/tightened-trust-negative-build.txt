@@ -1,0 +1,39 @@
+Issue #1 generated-artifact trust hardening negative run
+Date: 2026-08-10
+
+Command (fresh caches created by the script):
+  cd /home/ubuntu/minecrtaft_mod/verification/issue-1-dependency-matrix
+  JAVA_HOME=/usr/lib/jvm/java-17-openjdk-amd64 \
+    ./scripts/run-fresh-cache-verification.sh linux-x86_64-jdk17
+
+Context:
+  The broad loom_mappings_.* trust rule had just been narrowed to the exact
+  selected mapping-layer prefix. No trust entry yet covered Loom's locally
+  generated split-Minecraft virtual coordinates.
+
+Relevant output:
+  > Task :candidate:compileKotlin FAILED
+
+  FAILURE: Build failed with an exception.
+
+  * What went wrong:
+  Execution failed for task ':candidate:compileKotlin'.
+  > Dependency verification failed for configuration ':candidate:detachedConfiguration1'
+    One artifact failed verification:
+    minecraft-common-acc099a58c-1.20.1-loom.mappings.1_20_1.layered+hash.2198-v2.jar
+    (net.minecraft:minecraft-common-acc099a58c:
+    1.20.1-loom.mappings.1_20_1.layered+hash.2198-v2)
+    from repository LoomLocalMinecraft
+
+  BUILD FAILED in 4m 23s
+  1 actionable task: 1 executed
+
+Disposition:
+  Existing verification metadata already contained two different raw SHA-256
+  values for each generated split-Minecraft JAR, confirming nondeterministic ZIP
+  bytes across prior empty caches. Trust was added only for the four exact
+  virtual group/name/version coordinates used by the two matrices. The original
+  downloaded com.mojang:minecraft:1.20.1 artifacts remain checksum-enforced,
+  and normalized archive-content SHA-256 values remain in the classpath
+  manifests. The subsequent final empty-cache and offline run must pass this
+  narrowed policy.

@@ -1,0 +1,87 @@
+I've now read every curated file. Here is the review.
+
+---
+
+## Independent Review: CrazyMan28/voidcraft-prime Issue #1
+
+### Prior-Audit Findings -- Verification
+
+The first audit identified four problems. Status of each:
+
+1. **Stale VISION state** -- **Fixed.** `VISION.md:10` records the milestone, `VISION.md:220` checks Issue #1, and D-001 is in the major-decisions table (`VISION.md:335`).
+
+2. **Incomplete input-hash manifest** -- **Fixed.** `evidence/verification-inputs.sha256` covers all 18 harness inputs (probes, build files, lockfiles, wrapper JAR/properties, verification-metadata XML, and the script itself).
+
+3. **Missing native command evidence** -- **Fixed.** `evidence/published-api-native-audit.md` records exact `curl`, `sha256sum`, `file`, `readelf`, `jar`, `javap`, and JShell commands with verbatim output for both positive and negative JNI probes.
+
+4. **Missing API module ownership** -- **Fixed.** ADR-0001 "Public VS API boundary" tables (`0001-toolchain-vs-physics-baseline.md:155-218`) explicitly label every row with **VS Fabric facade**, **VS Core API**, or both.
+
+---
+
+### New Findings
+
+#### MEDIUM
+
+**M1. Loom trust regex is broader than necessary** (`verification-metadata-excerpts.txt:8-9`)
+The `<trust group="loom_mappings_.*" regex="true"/>` pattern matches any group beginning with `loom_mappings_`. The `exclusiveContent` repository filters limit actual resolution sources, reducing practical risk, and the ADR mitigates with normalized archive-content SHA-256 values (`0001-toolchain-vs-physics-baseline.md:137-139`). Still, the regex could be tightened to `loom_mappings_1_20_1_layered_hash_\d+_v\d+` to match only the observed generated pattern and reduce the trust surface for future Minecraft/mapping version changes. Not a blocker because the content hashes are independently recorded, but a hardening opportunity Issue #4 should pick up.
+
+**M2. ADR baseline table presents embedded Krunch JARs as if they were resolved coordinates** (`0001-toolchain-vs-physics-baseline.md:39-40`)
+The "Selected build baseline" table lists `physics_api_krunch:1.0.0+69647b99c1` and `physics_api:1.0.0+e0c015f294` with Maven coordinates, but neither appears in either lockfile (`conservative/gradle.lockfile`, `candidate/gradle.lockfile`) or in the verification-metadata excerpts. They are embedded inside `impl-1.1.0+cf208d8b56.jar`, which IS checksummed. The manual audit (`published-api-native-audit.md:48-66`) correctly downloads and hashes them separately. The table's "Role" column says "embedded by Core/VS," but the visual parity with resolved rows is mildly misleading. A footnote or separator distinguishing resolved from embedded entries would prevent future confusion.
+
+**M3. Single-environment verification** (`evidence/environment.txt`)
+Only Linux x86-64 / glibc 2.39 / JDK 17 evidence exists. The issue's AC #8.5 says "at least the primary development environment," which is satisfied. `TECHNOLOGY.md:87` correctly notes other platforms must add evidence. Windows x86-64 is listed as an initial client/dev target (`0001-toolchain-vs-physics-baseline.md:347-348`). A second-environment checksum/lock reproducibility run would strengthen the claim, though Issue #5 is correctly assigned this runtime work.
+
+#### LOW
+
+**L1. Defensive `com.jozufozu.flywheel` exclusion** (`build.gradle:200`, `0001-toolchain-vs-physics-baseline.md:109`)
+The exclusion targets a group absent from the 2.4.11 graph. Harmless but adds noise. Could be dropped or documented as a guard against future VS Maven metadata changes.
+
+**L2. Signature verification disabled** (`verification-metadata-excerpts.txt:5`)
+`<verify-signatures>false</verify-signatures>` is standard for Fabric projects where many artifacts lack signatures, but it's worth noting for supply-chain awareness. Not actionable until the ecosystem supports it.
+
+**L3. JOML exclusion on Core API compileOnly relies on Minecraft-supplied version** (`build.gradle:212-214`)
+`exclude group: "org.joml"` on the Core API `compileOnly` dependency relies on Minecraft 1.20.1 bundling JOML 1.10.5 (compatible with Core's 1.10.4). The lockfiles confirm correct selection. This would silently break if a future Minecraft version changed JOML, but any VS/Minecraft version migration is already gated by a separate issue.
+
+---
+
+### Positive Observations
+
+- **Build/runtime/physics claim separation is rigorous.** `TECHNOLOGY.md:1-2`, `0001-toolchain-vs-physics-baseline.md:18-19`, and `published-api-native-audit.md:133-135` all explicitly disclaim runtime and physics semantics from build evidence. The distinction between compilation proof, JNI load, Minecraft runtime, and physics backend is maintained throughout.
+
+- **Candidate disposition is well-reasoned.** The MixinExtras 0.5.0/0.5.4 dual-version concern visible in `candidate/gradle.lockfile:39-40` is correctly identified, the candidate is rejected for baseline adoption with clear evidence, and Issue #5 owns the runtime qualification.
+
+- **API stability inventory is thorough.** Four probe files (`StableVsMinecraftFacadeProbe.java`, `StableVsApiProbe.kt`, `AdapterBoundaryVsApiProbe.kt`, `ClientVsApiProbe.java`) cover stable, beta, experimental, main-thread, physics-thread, and client-only surfaces with appropriate annotations and suppression hygiene.
+
+- **Lock strategy is sound.** Strict per-profile locks, SHA-256 verification-metadata, the Gradle wrapper distribution checksum, and an offline `--rerun-tasks` replay (`evidence/offline-replay-build.txt`) establish reproducibility beyond a single online build.
+
+---
+
+### `NO BLOCKERS`
+
+No blocking issue remains. The four prior-audit blockers are resolved. The three medium findings (M1-M3) are hardening and documentation improvements, not correctness gaps. None blocks Issue #1 closure or Issue #4 bootstrap.
+
+---
+
+### Acceptance Criteria Verdict
+
+- [x] **AC1** Decision record cites primary sources; fact/measurement/inference/policy separation at `0001-toolchain-vs-physics-baseline.md:359-410`
+- [x] **AC2** All pins, coordinates, exclusions, and lock strategy stated in `TECHNOLOGY.md:7-19` and `0001-toolchain-vs-physics-baseline.md:25-43`
+- [x] **AC3** Fresh-cache resolution succeeded: `evidence/fresh-cache-build.txt` (14 tasks, 8m53s)
+- [x] **AC4** Candidate rejected with evidence: `0001-toolchain-vs-physics-baseline.md:57-67`; MixinExtras dual-version confirmed in `candidate/gradle.lockfile:39-40`
+- [x] **AC5** VS symbols inventoried by stability/module/thread: `0001-toolchain-vs-physics-baseline.md:152-250`; internal import rejection enforced by `build.gradle:234-265`
+- [x] **AC6** OS/arch/native constraints documented: `0001-toolchain-vs-physics-baseline.md:278-357`
+- [x] **AC7** Three backends named, no canonical selection: `0001-toolchain-vs-physics-baseline.md:286-289, 333-335`
+- [x] **AC8** `TECHNOLOGY.md` updated; `VISION.md` D-001 and Phase 0 checkbox updated
+
+### Required Experiments Verdict
+
+- [x] Fresh dependency resolution with empty Gradle cache: `evidence/fresh-cache-build.txt`
+- [x] Dependency insight/report for VS/Fabric artifacts: `evidence/conservative-modImplementation-dependencies.txt`, `evidence/candidate-modImplementation-dependencies.txt`, `evidence/candidate-io-github-llamalad7-mixinextras-fabric-insight.txt`
+- [x] Compile-only probe for every required public VS symbol: four probe files compile in both matrices (`evidence/fresh-cache-build.txt:29-51`)
+- [x] Client and dedicated-server classpath resolution: `build.gradle:267-289` (`verifyEnvironmentClasspaths` task)
+- [x] Checksum/lock reproducibility on primary dev environment: offline replay `evidence/offline-replay-build.txt` (14 tasks, 51s); input hashes at `evidence/verification-inputs.sha256`
+- [x] No unresolved dynamic or `latest` version: `build.gradle:349-364` (`verifySelectedPins` task) rejects terminal `+`, `latest`, and `SNAPSHOT`
+
+
+review_model=claude-opus
+review_exit_status=0

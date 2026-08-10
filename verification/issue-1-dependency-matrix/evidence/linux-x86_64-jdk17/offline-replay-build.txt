@@ -1,0 +1,35 @@
+To honour the JVM settings for this build a single-use Daemon process will be forked. For more on this, please refer to https://docs.gradle.org/8.12/userguide/gradle_daemon.html#sec:disabling_the_daemon in the Gradle documentation.
+Daemon will be stopped at the end of the build
+
+> Configure project :
+Fabric Loom: 1.10.5
+Fabric Loom: 1.10.5
+
+> Task :candidate:checkKotlinGradlePluginConfigurationErrors SKIPPED
+> Task :candidate:processResources NO-SOURCE
+> Task :candidate:verifyEnvironmentClasspaths
+> Task :candidate:verifyNoInternalApiImports
+> Task :candidate:verifySelectedPins
+> Task :candidate:compileKotlin
+> Task :candidate:writeResolutionManifest
+> Task :candidate:compileJava
+> Task :candidate:classes
+> Task :candidate:compileClientKotlin NO-SOURCE
+> Task :candidate:compileClientJava
+> Task :candidate:verifyMatrix
+> Task :conservative:checkKotlinGradlePluginConfigurationErrors SKIPPED
+> Task :conservative:processResources NO-SOURCE
+> Task :conservative:verifyEnvironmentClasspaths
+> Task :conservative:verifyNoInternalApiImports
+> Task :conservative:verifySelectedPins
+> Task :conservative:compileKotlin
+> Task :conservative:writeResolutionManifest
+> Task :conservative:compileJava
+> Task :conservative:classes
+> Task :conservative:compileClientKotlin NO-SOURCE
+> Task :conservative:compileClientJava
+> Task :conservative:verifyMatrix
+> Task :verifyMatrix
+
+BUILD SUCCESSFUL in 41s
+14 actionable tasks: 14 executed

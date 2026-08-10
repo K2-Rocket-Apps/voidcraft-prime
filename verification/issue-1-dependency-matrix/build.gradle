@@ -1,0 +1,441 @@
+import java.security.MessageDigest
+import java.nio.charset.StandardCharsets
+import java.util.zip.ZipFile
+import org.gradle.api.artifacts.dsl.LockMode
+
+plugins {
+    id "base"
+    id "fabric-loom" version "1.10.5" apply false
+    id "org.jetbrains.kotlin.jvm" version "2.0.0" apply false
+}
+
+def matrixPins = [
+    conservative: [
+        loader   : conservative_loader_version,
+        fabricApi: conservative_fabric_api_version
+    ],
+    candidate: [
+        loader   : candidate_loader_version,
+        fabricApi: candidate_fabric_api_version
+    ]
+]
+
+def rawHashCache = Collections.synchronizedMap(new HashMap<String, String>())
+def archiveHashCache = Collections.synchronizedMap(new HashMap<String, String>())
+def fileCacheKey = { File file ->
+    "${file.canonicalPath}\u0000${file.length()}\u0000${file.lastModified()}"
+}
+
+def sha256 = { File file ->
+    def key = fileCacheKey(file)
+    def cached = rawHashCache[key]
+    if (cached != null) {
+        return cached
+    }
+    MessageDigest digest = MessageDigest.getInstance("SHA-256")
+    file.withInputStream { input ->
+        byte[] buffer = new byte[64 * 1024]
+        int read
+        while ((read = input.read(buffer)) >= 0) {
+            digest.update(buffer, 0, read)
+        }
+    }
+    def result = digest.digest().collect { String.format("%02x", it) }.join()
+    rawHashCache[key] = result
+    result
+}
+
+def archiveContentSha256 = { File file ->
+    def key = fileCacheKey(file)
+    def cached = archiveHashCache[key]
+    if (cached != null) {
+        return cached
+    }
+    if (!file.name.endsWith(".jar") && !file.name.endsWith(".zip")) {
+        def result = sha256(file)
+        archiveHashCache[key] = result
+        return result
+    }
+
+    MessageDigest digest = MessageDigest.getInstance("SHA-256")
+    ZipFile archive = new ZipFile(file)
+    try {
+        Collections.list(archive.entries())
+            .findAll { !it.directory }
+            .sort { left, right -> left.name <=> right.name }
+            .each { entry ->
+                digest.update(entry.name.getBytes(StandardCharsets.UTF_8))
+                digest.update((byte) 0)
+                archive.getInputStream(entry).withCloseable { input ->
+                    byte[] buffer = new byte[64 * 1024]
+                    int read
+                    while ((read = input.read(buffer)) >= 0) {
+                        digest.update(buffer, 0, read)
+                    }
+                }
+                digest.update((byte) 0)
+            }
+    } finally {
+        archive.close()
+    }
+    def result = digest.digest().collect { String.format("%02x", it) }.join()
+    archiveHashCache[key] = result
+    result
+}
+
+subprojects {
+    def pins = matrixPins[project.name]
+    if (pins == null) {
+        throw new GradleException("No dependency matrix pins are defined for ${project.path}")
+    }
+
+    apply plugin: "fabric-loom"
+    apply plugin: "java"
+    apply plugin: "org.jetbrains.kotlin.jvm"
+
+    group = "dev.voidcraft.verification"
+    version = "1.0.0"
+
+    repositories {
+        exclusiveContent {
+            forRepository {
+                maven {
+                    name = "Valkyrien Skies"
+                    url = "https://maven.valkyrienskies.org/"
+                }
+            }
+            filter {
+                includeGroup("org.valkyrienskies")
+                includeGroup("org.valkyrienskies.core")
+                includeGroup("com.github.Rubydesic")
+            }
+        }
+        exclusiveContent {
+            forRepository {
+                maven {
+                    name = "Fabric"
+                    url = "https://maven.fabricmc.net/"
+                }
+            }
+            filter {
+                includeGroup("net.fabricmc")
+                includeGroup("net.fabricmc.fabric-api")
+            }
+        }
+        exclusiveContent {
+            forRepository {
+                maven {
+                    name = "Forge Config API Port"
+                    url = "https://raw.githubusercontent.com/Fuzss/modresources/main/maven/"
+                }
+            }
+            filter {
+                includeGroup("fuzs.forgeconfigapiport")
+            }
+        }
+        mavenCentral()
+    }
+
+    java {
+        toolchain {
+            languageVersion = JavaLanguageVersion.of(17)
+        }
+    }
+
+    kotlin {
+        jvmToolchain(17)
+    }
+
+    loom {
+        splitEnvironmentSourceSets()
+        mods {
+            "voidcraft-issue-1-probe" {
+                sourceSet sourceSets.main
+                sourceSet sourceSets.client
+            }
+        }
+    }
+
+    sourceSets {
+        main {
+            java.srcDir(rootProject.file("src/probe/java"))
+            kotlin.srcDir(rootProject.file("src/probe/kotlin"))
+        }
+        client {
+            java.srcDir(rootProject.file("src/probe/clientJava"))
+        }
+    }
+
+    configurations.configureEach {
+        resolutionStrategy {
+            eachDependency { details ->
+                if (details.requested.group == "net.fabricmc" &&
+                    details.requested.name == "fabric-loader") {
+                    details.useVersion(pins.loader)
+                    details.because("Issue #1 matrix pin")
+                }
+                if (details.requested.group == "net.fabricmc.fabric-api" &&
+                    details.requested.name == "fabric-api") {
+                    details.useVersion(pins.fabricApi)
+                    details.because("Issue #1 matrix pin")
+                }
+            }
+        }
+    }
+
+    dependencies {
+        minecraft("com.mojang:minecraft:${minecraft_version}")
+        mappings(loom.officialMojangMappings())
+
+        modImplementation("net.fabricmc:fabric-loader:${pins.loader}")
+        modImplementation("net.fabricmc.fabric-api:fabric-api:${pins.fabricApi}")
+        modImplementation("org.valkyrienskies:valkyrienskies-120-fabric:${vs_version}") {
+            // These are optional Create/Flywheel integration dependencies in the
+            // published VS graph. The README's broad group examples are insufficient
+            // for subgroup coordinates, so each observed group is excluded exactly.
+            // Voidcraft's Fabric-only baseline does not use this optional integration.
+            exclude group: "com.simibubi.create", module: "create-fabric"
+            exclude group: "com.tterrag.registrate_fabric", module: "Registrate"
+            exclude group: "dev.engine-room.flywheel"
+            exclude group: "com.jozufozu.flywheel"
+
+            // These published runtime roots are optional development/UI/compat
+            // integrations: the exact VS fabric.mod.json does not depend on them.
+            exclude group: "maven.modrinth", module: "modmenu"
+            exclude group: "maven.modrinth", module: "forge-config-screens"
+            exclude group: "teamreborn", module: "energy"
+        }
+
+        // Public VS Core types occur in the public VS signatures. VS itself embeds
+        // Core at runtime; this direct dependency makes the compile contract explicit.
+        compileOnly("org.valkyrienskies.core:api:${vs_core_version}") {
+            // Minecraft 1.20.1 supplies the JOML version used on the mapped classpath.
+            exclude group: "org.joml"
+        }
+    }
+
+    dependencyLocking {
+        lockAllConfigurations()
+        lockMode = LockMode.STRICT
+    }
+
+    tasks.withType(JavaCompile).configureEach {
+        options.encoding = "UTF-8"
+        options.release = 17
+    }
+
+    tasks.withType(org.jetbrains.kotlin.gradle.tasks.KotlinCompile).configureEach {
+        compilerOptions {
+            jvmTarget.set(org.jetbrains.kotlin.gradle.dsl.JvmTarget.JVM_17)
+            allWarningsAsErrors.set(true)
+        }
+    }
+
+    tasks.register("verifyNoInternalApiImports") {
+        group = "verification"
+        description = "Reject compile probes that couple to VS Core internal APIs."
+        def probeSources = files(sourceSets.main.allSource, sourceSets.client.allSource)
+        inputs.files(probeSources)
+        doLast {
+            def forbidden = [
+                "org.valkyrienskies.core.internal",
+                "org.valkyrienskies.core.impl",
+                "org.valkyrienskies.mod.common",
+                "org.valkyrienskies.mod.api_impl"
+            ]
+            def violations = []
+            probeSources.files.findAll {
+                it.name.endsWith(".java") || it.name.endsWith(".kt")
+            }.sort().each { source ->
+                source.readLines("UTF-8").eachWithIndex { line, index ->
+                    forbidden.each { prefix ->
+                        if (line.contains(prefix)) {
+                            violations << "${source}:${index + 1}: ${prefix}"
+                        }
+                    }
+                }
+            }
+            if (!violations.empty) {
+                throw new GradleException(
+                    "Compile probe contains forbidden VS implementation imports:\n" +
+                        violations.join("\n")
+                )
+            }
+        }
+    }
+
+    tasks.register("verifyEnvironmentClasspaths") {
+        group = "verification"
+        description = "Resolve dedicated-safe and client classpaths and assert core mod presence."
+        doLast {
+            [
+                server: configurations.runtimeClasspath,
+                client: configurations.clientRuntimeClasspath
+            ].each { environment, configuration ->
+                def names = configuration.files.collect { it.name }.toSet()
+                def required = [
+                    "fabric-loader-${pins.loader}.jar",
+                    "valkyrienskies-120-fabric-${vs_version}.jar"
+                ]
+                def missing = required.findAll { !names.contains(it.toString()) }
+                if (!missing.empty) {
+                    throw new GradleException(
+                        "${project.path} ${environment} classpath is missing ${missing}"
+                            + "; resolved files were ${names.toList().sort()}"
+                    )
+                }
+            }
+        }
+    }
+
+    tasks.register("verifySelectedPins") {
+        group = "verification"
+        description = "Resolve the matrix and assert the selected direct compatibility pins."
+        doLast {
+            // Loom turns mod dependencies into remapped file dependencies on the
+            // Java classpaths. Audit the original resolvable module graph here so
+            // group/module/version provenance is not lost.
+            def configurationsToAudit = [configurations.modImplementation]
+            def selected = [:].withDefault { new TreeSet<String>() }
+
+            configurationsToAudit.each { configuration ->
+                configuration.incoming.resolutionResult.allComponents.each { component ->
+                    def id = component.moduleVersion
+                    if (id != null) {
+                        selected["${id.group}:${id.name}"] << id.version
+                    }
+                }
+            }
+
+            def expected = [
+                "net.fabricmc:fabric-loader"                                : pins.loader,
+                "net.fabricmc.fabric-api:fabric-api"                        : pins.fabricApi,
+                "org.valkyrienskies:valkyrienskies-120-fabric"             : vs_version,
+                "org.valkyrienskies.core:api"                              : vs_core_version,
+                "org.valkyrienskies.core:internal"                         : vs_core_version,
+                "org.valkyrienskies.core:impl"                             : vs_core_version,
+                "org.valkyrienskies.core:util"                             : vs_core_version
+            ]
+
+            expected.each { coordinate, expectedVersion ->
+                def actual = selected[coordinate]
+                if (actual != ([expectedVersion] as Set)) {
+                    throw new GradleException(
+                        "${project.path} expected ${coordinate}:${expectedVersion}, selected ${actual}"
+                    )
+                }
+            }
+
+            def forbiddenGroups = [
+                "com.simibubi.create",
+                "com.tterrag.registrate_fabric",
+                "dev.engine-room.flywheel",
+                "com.jozufozu.flywheel",
+                "io.github.fabricators_of_create.Porting-Lib",
+                "net.createmod.ponder",
+                "maven.modrinth",
+                "teamreborn"
+            ]
+            def leakedOptionalIntegrations = selected.keySet().findAll { coordinate ->
+                forbiddenGroups.any { group -> coordinate.startsWith("${group}:") }
+            }.sort()
+            if (!leakedOptionalIntegrations.empty) {
+                throw new GradleException(
+                    "${project.path} resolved excluded optional integrations: " +
+                        leakedOptionalIntegrations.join(", ")
+                )
+            }
+
+            selected.each { coordinate, versions ->
+                versions.each { selectedVersion ->
+                    if (selectedVersion ==~ /(?i).*(latest|snapshot).*/ ||
+                        selectedVersion.contains("+")) {
+                        // Exact upstream versions such as Fabric API and VS Core use '+'
+                        // as literal SemVer build metadata. Only a terminal '+' is dynamic.
+                        if (selectedVersion.endsWith("+") ||
+                            selectedVersion.toLowerCase(Locale.ROOT).contains("latest") ||
+                            selectedVersion.toLowerCase(Locale.ROOT).contains("snapshot")) {
+                            throw new GradleException(
+                                "${project.path} selected non-reproducible ${coordinate}:${selectedVersion}"
+                            )
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    tasks.register("writeResolutionManifest") {
+        group = "verification"
+        description = "Write sorted server/client classpaths and artifact SHA-256 values."
+        def reportDirectory = layout.buildDirectory.dir("reports/dependency-matrix")
+        outputs.dir(reportDirectory)
+        doLast {
+            def outputDir = reportDirectory.get().asFile
+            outputDir.mkdirs()
+
+            def classpaths = [
+                server: configurations.runtimeClasspath,
+                client: configurations.clientRuntimeClasspath,
+                mods: configurations.modImplementation
+            ]
+
+            classpaths.each { environment, configuration ->
+                def lines = configuration.files.collect { file ->
+                    "${file.name},${file.length()},${sha256(file)},${archiveContentSha256(file)}"
+                }.sort()
+                new File(outputDir, "${environment}-classpath.csv").setText(
+                    "file,size,sha256,archive_content_sha256\n" + lines.join("\n") + "\n",
+                    "UTF-8"
+                )
+            }
+
+            def artifactRows = new TreeSet<String>()
+            [configurations.modImplementation,
+             configurations.compileClasspath,
+             configurations.runtimeClasspath,
+             configurations.clientRuntimeClasspath].each { configuration ->
+                configuration.resolvedConfiguration.resolvedArtifacts.each { artifact ->
+                    def id = artifact.moduleVersion.id
+                    artifactRows << [
+                        id.group,
+                        id.name,
+                        id.version,
+                        artifact.classifier ?: "",
+                        artifact.extension,
+                        artifact.file.name,
+                        artifact.file.length(),
+                        sha256(artifact.file),
+                        archiveContentSha256(artifact.file)
+                    ].join(",")
+                }
+            }
+            new File(outputDir, "artifacts.csv").setText(
+                "group,module,version,classifier,extension,file,size,sha256,archive_content_sha256\n" +
+                    artifactRows.join("\n") + "\n",
+                "UTF-8"
+            )
+        }
+    }
+
+    tasks.register("verifyMatrix") {
+        group = "verification"
+        description = "Compile the public API probe and verify every locked matrix classpath."
+        dependsOn(
+            tasks.named("compileKotlin"),
+            tasks.named("compileJava"),
+            tasks.named("compileClientKotlin"),
+            tasks.named("compileClientJava"),
+            tasks.named("verifyNoInternalApiImports"),
+            tasks.named("verifyEnvironmentClasspaths"),
+            tasks.named("verifySelectedPins"),
+            tasks.named("writeResolutionManifest")
+        )
+    }
+}
+
+tasks.register("verifyMatrix") {
+    group = "verification"
+    description = "Verify both the conservative and upgrade-candidate matrices."
+    dependsOn(subprojects.collect { it.tasks.named("verifyMatrix") })
+}

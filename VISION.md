@@ -7,10 +7,10 @@
 | Field | Status |
 |---|---|
 | Current phase | **Phase 0 — Research & architecture** |
-| Completed milestones | Repository planning/bootstrap only; no implementation milestone is complete |
-| Next milestone | Approve the toolchain, core architecture, and measurable scale budgets |
-| Blocking dependencies | Executable dependency-resolution proof; VS public-API audit; coordinate/physics backend verification; authoritative tick/thread model; agreed scale fixtures |
-| Suggested next issue | [#1 — Verify and pin Minecraft, Fabric, Java, Valkyrien Skies, VSCore, mappings, and physics backend](https://github.com/CrazyMan28/voidcraft-prime/issues/1) |
+| Completed milestones | Issue #1 toolchain, dependency, public-API, and packaged-native baseline verified; no gameplay implementation milestone is complete |
+| Next milestone | Approve the authoritative architecture/tick model and measurable scale budgets |
+| Blocking dependencies | Authoritative tick/thread model; agreed scale fixtures; runtime client/dedicated-server and backend qualification; force/coordinate semantics |
+| Suggested next issue | [#2 — Approve system architecture, authority, tick phases, and causal event flow](https://github.com/CrazyMan28/voidcraft-prime/issues/2) |
 | Suggested model | **Claude Opus 5**; fallback **GPT-5.6 Sol / Codex** |
 
 ### Planning/bootstrap completion
@@ -217,7 +217,7 @@ The original Phase 3/4 order is intentionally reversed: the core component frame
 
 ### Phase 0 — Research & architecture
 
-- [ ] [#1 Pin the supported toolchain and physics-backend matrix](https://github.com/CrazyMan28/voidcraft-prime/issues/1)
+- [x] [#1 Pin the supported toolchain and physics-backend matrix](https://github.com/CrazyMan28/voidcraft-prime/issues/1)
 - [ ] [#2 Approve system architecture, authority, tick phases, and causal event flow](https://github.com/CrazyMan28/voidcraft-prime/issues/2)
 - [ ] [#3 Define scale tiers, budgets, fixtures, replication contract, and profiling policy](https://github.com/CrazyMan28/voidcraft-prime/issues/3)
 
@@ -332,7 +332,7 @@ The original Phase 3/4 order is intentionally reversed: the core component frame
 
 | ID | Decision | Status |
 |---|---|---|
-| D-001 | Initial evidence-backed baseline is Minecraft 1.20.1, Fabric, Java 17, stable VS 2.4.11; exact dependency/mapping/backend pins require Issue #1 proof. | Draft baseline |
+| D-001 | Use Minecraft 1.20.1, Java 17, Fabric Loader 0.17.2, Fabric API 0.92.6+1.20.1, Mojang mappings, Fabric Loom 1.10.5, Gradle 8.12, VS 2.4.11, and VS Core 1.1.0+cf208d8b56. Keep Classic, PhysX, and Jolt as unranked runtime candidates until Issues #5/#11. See [ADR-0001](docs/decisions/0001-toolchain-vs-physics-baseline.md). | Accepted by Issue #1 |
 | D-002 | Gameplay depends on a Voidcraft-owned Ship API; VS code is isolated in an adapter. | Accepted principle |
 | D-003 | Critical gameplay is server authoritative; replication is relevance-scoped events/deltas/snapshots. | Accepted principle |
 | D-004 | Power and atmosphere simulate cached graphs with dirty/localized topology work, never full block scans every tick. | Accepted principle |

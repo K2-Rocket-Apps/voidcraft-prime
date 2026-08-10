@@ -1,0 +1,33 @@
+To honour the JVM settings for this build a single-use Daemon process will be forked. For more on this, please refer to https://docs.gradle.org/8.12/userguide/gradle_daemon.html#sec:disabling_the_daemon in the Gradle documentation.
+Daemon will be stopped at the end of the build
+
+> Configure project :
+Fabric Loom: 1.10.5
+Fabric Loom: 1.10.5
+
+> Task :conservative:dependencyInsight
+org.valkyrienskies:valkyrienskies-120-fabric:2.4.11
+  Variant runtimeElements:
+    | Attribute Name                     | Provided     | Requested |
+    |------------------------------------|--------------|-----------|
+    | org.gradle.category                | library      |           |
+    | org.gradle.dependency.bundling     | external     |           |
+    | org.gradle.jvm.environment         | standard-jvm |           |
+    | org.gradle.jvm.version             | 17           |           |
+    | org.gradle.libraryelements         | jar          |           |
+    | org.gradle.status                  | release      |           |
+    | org.gradle.usage                   | java-runtime |           |
+    | org.jetbrains.kotlin.platform.type | jvm          |           |
+   Selection reasons:
+      - By constraint: dependency was locked to version '2.4.11'
+
+org.valkyrienskies:valkyrienskies-120-fabric:2.4.11
+\--- modImplementation
+
+org.valkyrienskies:valkyrienskies-120-fabric:{strictly 2.4.11} -> 2.4.11
+\--- modImplementation
+
+A web-based, searchable dependency report is available by adding the --scan option.
+
+BUILD SUCCESSFUL in 20s
+1 actionable task: 1 executed
