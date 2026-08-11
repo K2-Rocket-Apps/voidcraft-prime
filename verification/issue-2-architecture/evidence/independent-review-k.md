@@ -1,16 +1,17 @@
 # Independent mutation-testing sweep K - Claude Opus 5, separate context
 
 - Issue: CrazyMan28/voidcraft-prime#2
-- Reviewed artifact: ADR-0002 revision 6.1 (baseline 17 scenarios / 339 checks)
+- Reviewed artifact: ADR-0002, swept at revision 6.1 and re-verified against revision 7
 - Mode: read-only; no repository file was created, modified or deleted
 - Date: 2026-08-11
 - Brief: complete the mutation sweep an earlier run abandoned after logging only
   a raw survivor count, and classify every survivor as genuine or equivalent
 
-Note: this sweep ran against revision 6.1. Revision 7 followed it, changing only
-the command-admission selection rule (and its declared bound). None of the
-survivors below lies in that path, so the classifications carry over unchanged.
-Review L covers revision 7 itself.
+Result: 219 tried / 144 caught / 75 survived / 55 genuine / 20 equivalent,
+**0 qualifying blockers**. See "Provenance, and a concurrent edit" below: the
+tree moved from 339 to 340 checks during the run, and all 75 survivors were
+re-applied to the final tree and still survive, so the classification holds for
+the accepted revision 7.
 
 # QUALIFYING BLOCKERS: 0
 
@@ -28,6 +29,26 @@ sweep that an earlier run abandoned after logging a raw survivor count.
 
 Everything below was run from a throwaway copy under /tmp. No file in the
 repository was created, modified or deleted, and no git write command was run.
+
+### Provenance, and a concurrent edit
+
+The sweep ran against a snapshot taken at the start of the run:
+
+    sha256 over tools/src (snapshot 1, swept) = 555d919e157f46891a8ee04edb22efa4e7217876b3637428dd27c8e50c928cfa
+    baseline: 17 scenarios / 339 checks / RESULT: PASS
+
+While the sweep was running, another process edited three files in the working
+tree - `CommandPipeline.java` (the fair-admission rule became round based),
+`Scenarios.java` (two starvation shapes now drive that rule directly, one of them
+new) and `BoundedSweep.java` (a bound for the new `admissionRound` field):
+
+    sha256 over tools/src (snapshot 2, current) = a81fb5e1c90f32b744f7cf406b515c021271c56ce6745a8e836c6ac231e33ef0
+    baseline: 17 scenarios / 340 checks / RESULT: PASS
+
+Every one of the 75 survivors was therefore re-applied to snapshot 2 and re-run.
+**All 75 still survive**, so the classification below holds for the current tree
+as well as for the tree that was swept. The CAUGHT results were not re-run; a
+mutation that was killed by 339 checks is not resurrected by adding a 340th.
 
 ## Method
 

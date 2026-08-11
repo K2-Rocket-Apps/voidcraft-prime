@@ -5,11 +5,11 @@ t1 P0_RECONCILE_LIFECYCLE LIFECYCLE ship=3 UNTRACKED->DISCOVERED epoch=1 reason=
 t1 P0_RECONCILE_LIFECYCLE LIFECYCLE ship=4 UNTRACKED->DISCOVERED epoch=1 reason=appeared in the loaded set
 t1 P0_RECONCILE_LIFECYCLE LIFECYCLE ship=5 UNTRACKED->DISCOVERED epoch=1 reason=appeared in the loaded set
 t1 P0_RECONCILE_LIFECYCLE RECONCILE_LOADED_SET loaded=5 active=0 visited=5 totalRecords=5
+t1 P0_RECONCILE_LIFECYCLE INDEX_BUILD_STARTED ship=5 steps=1
 t1 P0_RECONCILE_LIFECYCLE INDEX_BUILD_STARTED ship=1 steps=1
 t1 P0_RECONCILE_LIFECYCLE INDEX_BUILD_STARTED ship=2 steps=1
 t1 P0_RECONCILE_LIFECYCLE INDEX_BUILD_STARTED ship=3 steps=1
 t1 P0_RECONCILE_LIFECYCLE INDEX_BUILD_STARTED ship=4 steps=1
-t1 P0_RECONCILE_LIFECYCLE INDEX_BUILD_STARTED ship=5 steps=1
 t1 P1_INGEST_PHYSICS_RESULTS PHASE enter
 t1 P2_APPLY_STRUCTURE_EVENTS PHASE enter
 t1 P3_INGEST_COMMANDS PHASE enter
@@ -26,11 +26,11 @@ t1 P8_COMMIT LIFECYCLE ship=4 DISCOVERED->ACTIVE epoch=2 reason=index build publ
 t1 P8_COMMIT LIFECYCLE ship=5 DISCOVERED->ACTIVE epoch=2 reason=index build published
 t1 P9_DERIVE_REPLICATION PHASE enter
 t1 P10_PERSIST_AND_PUBLISH PHASE enter
-t1 P10_PERSIST_AND_PUBLISH PHYSICS_COMMAND_PUBLISHED ship=1 frameVersion=1 epoch=2
-t1 P10_PERSIST_AND_PUBLISH PHYSICS_COMMAND_PUBLISHED ship=2 frameVersion=2 epoch=2
-t1 P10_PERSIST_AND_PUBLISH PHYSICS_COMMAND_PUBLISHED ship=3 frameVersion=3 epoch=2
-t1 P10_PERSIST_AND_PUBLISH PHYSICS_COMMAND_PUBLISHED ship=4 frameVersion=4 epoch=2
-t1 P10_PERSIST_AND_PUBLISH PHYSICS_COMMAND_PUBLISHED ship=5 frameVersion=5 epoch=2
+t1 P10_PERSIST_AND_PUBLISH PHYSICS_COMMAND_PUBLISHED ship=5 frameVersion=1 epoch=2
+t1 P10_PERSIST_AND_PUBLISH PHYSICS_COMMAND_PUBLISHED ship=1 frameVersion=2 epoch=2
+t1 P10_PERSIST_AND_PUBLISH PHYSICS_COMMAND_PUBLISHED ship=2 frameVersion=3 epoch=2
+t1 P10_PERSIST_AND_PUBLISH PHYSICS_COMMAND_PUBLISHED ship=3 frameVersion=4 epoch=2
+t1 P10_PERSIST_AND_PUBLISH PHYSICS_COMMAND_PUBLISHED ship=4 frameVersion=5 epoch=2
 t1 P10_PERSIST_AND_PUBLISH METRICS commands=commands-desired-state{capacity=32,overflow=COALESCE,size=0,highWater=0,accepted=0,coalesced=0,dropped=0,rejected=0} commands-actions{capacity=32,overflow=REJECT_NEW,size=0,highWater=0,accepted=0,coalesced=0,dropped=0,rejected=0} commands-superseded{capacity=32,overflow=REJECT_NEW,size=0,highWater=0,accepted=0,coalesced=0,dropped=0,rejected=0} rejections={} topology=topology-pending{capacity=8,overflow=COALESCE,size=0,highWater=0,accepted=0,coalesced=0,dropped=0,rejected=0} topology-completed{capacity=16,overflow=REJECT_NEW,size=0,highWater=0,accepted=0,coalesced=0,dropped=0,rejected=0} running=0 published=0 obligationsReturned=0 rejected={} journal=retainedDetail=0/64 aggregates=0/128 perShipDetailCapacity=8 trackedShips=0 aggregatedFacts=0 residualFolds=0 droppedFacts=0 state=aggregates=10 regions=0 dirtyRegions=0 staged-plans{capacity=16,overflow=REJECT_NEW,size=0,highWater=0,accepted=0,coalesced=0,dropped=0,rejected=0} planRejections={}
 t1 - OBSERVER_SUBSCRIBED observer=100 ship=1 station=engineering
 t2 P0_RECONCILE_LIFECYCLE PHASE enter
@@ -40,28 +40,28 @@ t2 P2_APPLY_STRUCTURE_EVENTS PHASE enter
 t2 P3_INGEST_COMMANDS PHASE enter
 t2 P4_PUBLISH_TOPOLOGY PHASE enter
 t2 P5_SOLVE_POWER PHASE enter
+t2 P5_SOLVE_POWER SYSTEM_MUTATION ship:5.powerAvailable=200 cause=generation
 t2 P5_SOLVE_POWER SYSTEM_MUTATION ship:1.powerAvailable=200 cause=generation
 t2 P5_SOLVE_POWER SYSTEM_MUTATION ship:2.powerAvailable=200 cause=generation
 t2 P5_SOLVE_POWER SYSTEM_MUTATION ship:3.powerAvailable=200 cause=generation
 t2 P5_SOLVE_POWER SYSTEM_MUTATION ship:4.powerAvailable=200 cause=generation
-t2 P5_SOLVE_POWER SYSTEM_MUTATION ship:5.powerAvailable=200 cause=generation
 t2 P5_SOLVE_POWER WORKING_SET solved=5 active=5
 t2 P6_SOLVE_SYSTEMS PHASE enter
+t2 P6_SOLVE_SYSTEMS SYSTEM_MUTATION ship:5.thrust=0 cause=allocation
 t2 P6_SOLVE_SYSTEMS SYSTEM_MUTATION ship:1.thrust=0 cause=allocation
 t2 P6_SOLVE_SYSTEMS SYSTEM_MUTATION ship:2.thrust=0 cause=allocation
 t2 P6_SOLVE_SYSTEMS SYSTEM_MUTATION ship:3.thrust=0 cause=allocation
 t2 P6_SOLVE_SYSTEMS SYSTEM_MUTATION ship:4.thrust=0 cause=allocation
-t2 P6_SOLVE_SYSTEMS SYSTEM_MUTATION ship:5.thrust=0 cause=allocation
 t2 P7_RESOLVE_INTERACTIONS PHASE enter
 t2 P8_COMMIT PHASE enter
 t2 P9_DERIVE_REPLICATION PHASE enter
 t2 P9_DERIVE_REPLICATION REPLICATION_ENQUEUED observer=100 class=DURABLE_DELTA stream=ship:1:engineering:DURABLE_DELTA journalRefs=0
 t2 P10_PERSIST_AND_PUBLISH PHASE enter
-t2 P10_PERSIST_AND_PUBLISH PHYSICS_COMMAND_PUBLISHED ship=1 frameVersion=6 epoch=2 superseded=1
-t2 P10_PERSIST_AND_PUBLISH PHYSICS_COMMAND_PUBLISHED ship=2 frameVersion=7 epoch=2 superseded=2
-t2 P10_PERSIST_AND_PUBLISH PHYSICS_COMMAND_PUBLISHED ship=3 frameVersion=8 epoch=2 superseded=3
-t2 P10_PERSIST_AND_PUBLISH PHYSICS_COMMAND_PUBLISHED ship=4 frameVersion=9 epoch=2 superseded=4
-t2 P10_PERSIST_AND_PUBLISH PHYSICS_COMMAND_PUBLISHED ship=5 frameVersion=10 epoch=2 superseded=5
+t2 P10_PERSIST_AND_PUBLISH PHYSICS_COMMAND_PUBLISHED ship=5 frameVersion=6 epoch=2 superseded=1
+t2 P10_PERSIST_AND_PUBLISH PHYSICS_COMMAND_PUBLISHED ship=1 frameVersion=7 epoch=2 superseded=2
+t2 P10_PERSIST_AND_PUBLISH PHYSICS_COMMAND_PUBLISHED ship=2 frameVersion=8 epoch=2 superseded=3
+t2 P10_PERSIST_AND_PUBLISH PHYSICS_COMMAND_PUBLISHED ship=3 frameVersion=9 epoch=2 superseded=4
+t2 P10_PERSIST_AND_PUBLISH PHYSICS_COMMAND_PUBLISHED ship=4 frameVersion=10 epoch=2 superseded=5
 t2 P10_PERSIST_AND_PUBLISH METRICS commands=commands-desired-state{capacity=32,overflow=COALESCE,size=0,highWater=0,accepted=0,coalesced=0,dropped=0,rejected=0} commands-actions{capacity=32,overflow=REJECT_NEW,size=0,highWater=0,accepted=0,coalesced=0,dropped=0,rejected=0} commands-superseded{capacity=32,overflow=REJECT_NEW,size=0,highWater=0,accepted=0,coalesced=0,dropped=0,rejected=0} rejections={} topology=topology-pending{capacity=8,overflow=COALESCE,size=0,highWater=0,accepted=0,coalesced=0,dropped=0,rejected=0} topology-completed{capacity=16,overflow=REJECT_NEW,size=0,highWater=0,accepted=0,coalesced=0,dropped=0,rejected=0} running=0 published=0 obligationsReturned=0 rejected={} journal=retainedDetail=0/64 aggregates=0/128 perShipDetailCapacity=8 trackedShips=0 aggregatedFacts=0 residualFolds=0 droppedFacts=0 state=aggregates=10 regions=0 dirtyRegions=0 staged-plans{capacity=16,overflow=REJECT_NEW,size=0,highWater=0,accepted=0,coalesced=0,dropped=0,rejected=0} planRejections={}
 t3 P0_RECONCILE_LIFECYCLE PHASE enter
 t3 P0_RECONCILE_LIFECYCLE RECONCILE_LOADED_SET loaded=5 active=5 visited=10 totalRecords=5
@@ -76,11 +76,11 @@ t3 P7_RESOLVE_INTERACTIONS PHASE enter
 t3 P8_COMMIT PHASE enter
 t3 P9_DERIVE_REPLICATION PHASE enter
 t3 P10_PERSIST_AND_PUBLISH PHASE enter
-t3 P10_PERSIST_AND_PUBLISH PHYSICS_COMMAND_PUBLISHED ship=1 frameVersion=11 epoch=2 superseded=6
-t3 P10_PERSIST_AND_PUBLISH PHYSICS_COMMAND_PUBLISHED ship=2 frameVersion=12 epoch=2 superseded=7
-t3 P10_PERSIST_AND_PUBLISH PHYSICS_COMMAND_PUBLISHED ship=3 frameVersion=13 epoch=2 superseded=8
-t3 P10_PERSIST_AND_PUBLISH PHYSICS_COMMAND_PUBLISHED ship=4 frameVersion=14 epoch=2 superseded=9
-t3 P10_PERSIST_AND_PUBLISH PHYSICS_COMMAND_PUBLISHED ship=5 frameVersion=15 epoch=2 superseded=10
+t3 P10_PERSIST_AND_PUBLISH PHYSICS_COMMAND_PUBLISHED ship=5 frameVersion=11 epoch=2 superseded=6
+t3 P10_PERSIST_AND_PUBLISH PHYSICS_COMMAND_PUBLISHED ship=1 frameVersion=12 epoch=2 superseded=7
+t3 P10_PERSIST_AND_PUBLISH PHYSICS_COMMAND_PUBLISHED ship=2 frameVersion=13 epoch=2 superseded=8
+t3 P10_PERSIST_AND_PUBLISH PHYSICS_COMMAND_PUBLISHED ship=3 frameVersion=14 epoch=2 superseded=9
+t3 P10_PERSIST_AND_PUBLISH PHYSICS_COMMAND_PUBLISHED ship=4 frameVersion=15 epoch=2 superseded=10
 t3 P10_PERSIST_AND_PUBLISH METRICS commands=commands-desired-state{capacity=32,overflow=COALESCE,size=0,highWater=0,accepted=0,coalesced=0,dropped=0,rejected=0} commands-actions{capacity=32,overflow=REJECT_NEW,size=0,highWater=0,accepted=0,coalesced=0,dropped=0,rejected=0} commands-superseded{capacity=32,overflow=REJECT_NEW,size=0,highWater=0,accepted=0,coalesced=0,dropped=0,rejected=0} rejections={} topology=topology-pending{capacity=8,overflow=COALESCE,size=0,highWater=0,accepted=0,coalesced=0,dropped=0,rejected=0} topology-completed{capacity=16,overflow=REJECT_NEW,size=0,highWater=0,accepted=0,coalesced=0,dropped=0,rejected=0} running=0 published=0 obligationsReturned=0 rejected={} journal=retainedDetail=0/64 aggregates=0/128 perShipDetailCapacity=8 trackedShips=0 aggregatedFacts=0 residualFolds=0 droppedFacts=0 state=aggregates=10 regions=0 dirtyRegions=0 staged-plans{capacity=16,overflow=REJECT_NEW,size=0,highWater=0,accepted=0,coalesced=0,dropped=0,rejected=0} planRejections={}
 t4 P0_RECONCILE_LIFECYCLE PHASE enter
 t4 P0_RECONCILE_LIFECYCLE RECONCILE_LOADED_SET loaded=5 active=5 visited=10 totalRecords=5
@@ -95,11 +95,11 @@ t4 P7_RESOLVE_INTERACTIONS PHASE enter
 t4 P8_COMMIT PHASE enter
 t4 P9_DERIVE_REPLICATION PHASE enter
 t4 P10_PERSIST_AND_PUBLISH PHASE enter
-t4 P10_PERSIST_AND_PUBLISH PHYSICS_COMMAND_PUBLISHED ship=1 frameVersion=16 epoch=2 superseded=11
-t4 P10_PERSIST_AND_PUBLISH PHYSICS_COMMAND_PUBLISHED ship=2 frameVersion=17 epoch=2 superseded=12
-t4 P10_PERSIST_AND_PUBLISH PHYSICS_COMMAND_PUBLISHED ship=3 frameVersion=18 epoch=2 superseded=13
-t4 P10_PERSIST_AND_PUBLISH PHYSICS_COMMAND_PUBLISHED ship=4 frameVersion=19 epoch=2 superseded=14
-t4 P10_PERSIST_AND_PUBLISH PHYSICS_COMMAND_PUBLISHED ship=5 frameVersion=20 epoch=2 superseded=15
+t4 P10_PERSIST_AND_PUBLISH PHYSICS_COMMAND_PUBLISHED ship=5 frameVersion=16 epoch=2 superseded=11
+t4 P10_PERSIST_AND_PUBLISH PHYSICS_COMMAND_PUBLISHED ship=1 frameVersion=17 epoch=2 superseded=12
+t4 P10_PERSIST_AND_PUBLISH PHYSICS_COMMAND_PUBLISHED ship=2 frameVersion=18 epoch=2 superseded=13
+t4 P10_PERSIST_AND_PUBLISH PHYSICS_COMMAND_PUBLISHED ship=3 frameVersion=19 epoch=2 superseded=14
+t4 P10_PERSIST_AND_PUBLISH PHYSICS_COMMAND_PUBLISHED ship=4 frameVersion=20 epoch=2 superseded=15
 t4 P10_PERSIST_AND_PUBLISH METRICS commands=commands-desired-state{capacity=32,overflow=COALESCE,size=0,highWater=0,accepted=0,coalesced=0,dropped=0,rejected=0} commands-actions{capacity=32,overflow=REJECT_NEW,size=0,highWater=0,accepted=0,coalesced=0,dropped=0,rejected=0} commands-superseded{capacity=32,overflow=REJECT_NEW,size=0,highWater=0,accepted=0,coalesced=0,dropped=0,rejected=0} rejections={} topology=topology-pending{capacity=8,overflow=COALESCE,size=0,highWater=0,accepted=0,coalesced=0,dropped=0,rejected=0} topology-completed{capacity=16,overflow=REJECT_NEW,size=0,highWater=0,accepted=0,coalesced=0,dropped=0,rejected=0} running=0 published=0 obligationsReturned=0 rejected={} journal=retainedDetail=0/64 aggregates=0/128 perShipDetailCapacity=8 trackedShips=0 aggregatedFacts=0 residualFolds=0 droppedFacts=0 state=aggregates=10 regions=0 dirtyRegions=0 staged-plans{capacity=16,overflow=REJECT_NEW,size=0,highWater=0,accepted=0,coalesced=0,dropped=0,rejected=0} planRejections={}
 t5 P0_RECONCILE_LIFECYCLE PHASE enter
 t5 P0_RECONCILE_LIFECYCLE RECONCILE_LOADED_SET loaded=5 active=5 visited=10 totalRecords=5
@@ -114,11 +114,11 @@ t5 P7_RESOLVE_INTERACTIONS PHASE enter
 t5 P8_COMMIT PHASE enter
 t5 P9_DERIVE_REPLICATION PHASE enter
 t5 P10_PERSIST_AND_PUBLISH PHASE enter
-t5 P10_PERSIST_AND_PUBLISH PHYSICS_COMMAND_PUBLISHED ship=1 frameVersion=21 epoch=2 superseded=16
-t5 P10_PERSIST_AND_PUBLISH PHYSICS_COMMAND_PUBLISHED ship=2 frameVersion=22 epoch=2 superseded=17
-t5 P10_PERSIST_AND_PUBLISH PHYSICS_COMMAND_PUBLISHED ship=3 frameVersion=23 epoch=2 superseded=18
-t5 P10_PERSIST_AND_PUBLISH PHYSICS_COMMAND_PUBLISHED ship=4 frameVersion=24 epoch=2 superseded=19
-t5 P10_PERSIST_AND_PUBLISH PHYSICS_COMMAND_PUBLISHED ship=5 frameVersion=25 epoch=2 superseded=20
+t5 P10_PERSIST_AND_PUBLISH PHYSICS_COMMAND_PUBLISHED ship=5 frameVersion=21 epoch=2 superseded=16
+t5 P10_PERSIST_AND_PUBLISH PHYSICS_COMMAND_PUBLISHED ship=1 frameVersion=22 epoch=2 superseded=17
+t5 P10_PERSIST_AND_PUBLISH PHYSICS_COMMAND_PUBLISHED ship=2 frameVersion=23 epoch=2 superseded=18
+t5 P10_PERSIST_AND_PUBLISH PHYSICS_COMMAND_PUBLISHED ship=3 frameVersion=24 epoch=2 superseded=19
+t5 P10_PERSIST_AND_PUBLISH PHYSICS_COMMAND_PUBLISHED ship=4 frameVersion=25 epoch=2 superseded=20
 t5 P10_PERSIST_AND_PUBLISH METRICS commands=commands-desired-state{capacity=32,overflow=COALESCE,size=0,highWater=0,accepted=0,coalesced=0,dropped=0,rejected=0} commands-actions{capacity=32,overflow=REJECT_NEW,size=0,highWater=0,accepted=0,coalesced=0,dropped=0,rejected=0} commands-superseded{capacity=32,overflow=REJECT_NEW,size=0,highWater=0,accepted=0,coalesced=0,dropped=0,rejected=0} rejections={} topology=topology-pending{capacity=8,overflow=COALESCE,size=0,highWater=0,accepted=0,coalesced=0,dropped=0,rejected=0} topology-completed{capacity=16,overflow=REJECT_NEW,size=0,highWater=0,accepted=0,coalesced=0,dropped=0,rejected=0} running=0 published=0 obligationsReturned=0 rejected={} journal=retainedDetail=0/64 aggregates=0/128 perShipDetailCapacity=8 trackedShips=0 aggregatedFacts=0 residualFolds=0 droppedFacts=0 state=aggregates=10 regions=0 dirtyRegions=0 staged-plans{capacity=16,overflow=REJECT_NEW,size=0,highWater=0,accepted=0,coalesced=0,dropped=0,rejected=0} planRejections={}
 t6 P0_RECONCILE_LIFECYCLE PHASE enter
 t6 P0_RECONCILE_LIFECYCLE RECONCILE_LOADED_SET loaded=5 active=5 visited=10 totalRecords=5
@@ -133,11 +133,11 @@ t6 P7_RESOLVE_INTERACTIONS PHASE enter
 t6 P8_COMMIT PHASE enter
 t6 P9_DERIVE_REPLICATION PHASE enter
 t6 P10_PERSIST_AND_PUBLISH PHASE enter
-t6 P10_PERSIST_AND_PUBLISH PHYSICS_COMMAND_PUBLISHED ship=1 frameVersion=26 epoch=2 superseded=21
-t6 P10_PERSIST_AND_PUBLISH PHYSICS_COMMAND_PUBLISHED ship=2 frameVersion=27 epoch=2 superseded=22
-t6 P10_PERSIST_AND_PUBLISH PHYSICS_COMMAND_PUBLISHED ship=3 frameVersion=28 epoch=2 superseded=23
-t6 P10_PERSIST_AND_PUBLISH PHYSICS_COMMAND_PUBLISHED ship=4 frameVersion=29 epoch=2 superseded=24
-t6 P10_PERSIST_AND_PUBLISH PHYSICS_COMMAND_PUBLISHED ship=5 frameVersion=30 epoch=2 superseded=25
+t6 P10_PERSIST_AND_PUBLISH PHYSICS_COMMAND_PUBLISHED ship=5 frameVersion=26 epoch=2 superseded=21
+t6 P10_PERSIST_AND_PUBLISH PHYSICS_COMMAND_PUBLISHED ship=1 frameVersion=27 epoch=2 superseded=22
+t6 P10_PERSIST_AND_PUBLISH PHYSICS_COMMAND_PUBLISHED ship=2 frameVersion=28 epoch=2 superseded=23
+t6 P10_PERSIST_AND_PUBLISH PHYSICS_COMMAND_PUBLISHED ship=3 frameVersion=29 epoch=2 superseded=24
+t6 P10_PERSIST_AND_PUBLISH PHYSICS_COMMAND_PUBLISHED ship=4 frameVersion=30 epoch=2 superseded=25
 t6 P10_PERSIST_AND_PUBLISH METRICS commands=commands-desired-state{capacity=32,overflow=COALESCE,size=0,highWater=0,accepted=0,coalesced=0,dropped=0,rejected=0} commands-actions{capacity=32,overflow=REJECT_NEW,size=0,highWater=0,accepted=0,coalesced=0,dropped=0,rejected=0} commands-superseded{capacity=32,overflow=REJECT_NEW,size=0,highWater=0,accepted=0,coalesced=0,dropped=0,rejected=0} rejections={} topology=topology-pending{capacity=8,overflow=COALESCE,size=0,highWater=0,accepted=0,coalesced=0,dropped=0,rejected=0} topology-completed{capacity=16,overflow=REJECT_NEW,size=0,highWater=0,accepted=0,coalesced=0,dropped=0,rejected=0} running=0 published=0 obligationsReturned=0 rejected={} journal=retainedDetail=0/64 aggregates=0/128 perShipDetailCapacity=8 trackedShips=0 aggregatedFacts=0 residualFolds=0 droppedFacts=0 state=aggregates=10 regions=0 dirtyRegions=0 staged-plans{capacity=16,overflow=REJECT_NEW,size=0,highWater=0,accepted=0,coalesced=0,dropped=0,rejected=0} planRejections={}
 t7 P0_RECONCILE_LIFECYCLE PHASE enter
 t7 P0_RECONCILE_LIFECYCLE RECONCILE_LOADED_SET loaded=5 active=5 visited=10 totalRecords=5
@@ -152,11 +152,11 @@ t7 P7_RESOLVE_INTERACTIONS PHASE enter
 t7 P8_COMMIT PHASE enter
 t7 P9_DERIVE_REPLICATION PHASE enter
 t7 P10_PERSIST_AND_PUBLISH PHASE enter
-t7 P10_PERSIST_AND_PUBLISH PHYSICS_COMMAND_PUBLISHED ship=1 frameVersion=31 epoch=2 superseded=26
-t7 P10_PERSIST_AND_PUBLISH PHYSICS_COMMAND_PUBLISHED ship=2 frameVersion=32 epoch=2 superseded=27
-t7 P10_PERSIST_AND_PUBLISH PHYSICS_COMMAND_PUBLISHED ship=3 frameVersion=33 epoch=2 superseded=28
-t7 P10_PERSIST_AND_PUBLISH PHYSICS_COMMAND_PUBLISHED ship=4 frameVersion=34 epoch=2 superseded=29
-t7 P10_PERSIST_AND_PUBLISH PHYSICS_COMMAND_PUBLISHED ship=5 frameVersion=35 epoch=2 superseded=30
+t7 P10_PERSIST_AND_PUBLISH PHYSICS_COMMAND_PUBLISHED ship=5 frameVersion=31 epoch=2 superseded=26
+t7 P10_PERSIST_AND_PUBLISH PHYSICS_COMMAND_PUBLISHED ship=1 frameVersion=32 epoch=2 superseded=27
+t7 P10_PERSIST_AND_PUBLISH PHYSICS_COMMAND_PUBLISHED ship=2 frameVersion=33 epoch=2 superseded=28
+t7 P10_PERSIST_AND_PUBLISH PHYSICS_COMMAND_PUBLISHED ship=3 frameVersion=34 epoch=2 superseded=29
+t7 P10_PERSIST_AND_PUBLISH PHYSICS_COMMAND_PUBLISHED ship=4 frameVersion=35 epoch=2 superseded=30
 t7 P10_PERSIST_AND_PUBLISH METRICS commands=commands-desired-state{capacity=32,overflow=COALESCE,size=0,highWater=0,accepted=0,coalesced=0,dropped=0,rejected=0} commands-actions{capacity=32,overflow=REJECT_NEW,size=0,highWater=0,accepted=0,coalesced=0,dropped=0,rejected=0} commands-superseded{capacity=32,overflow=REJECT_NEW,size=0,highWater=0,accepted=0,coalesced=0,dropped=0,rejected=0} rejections={} topology=topology-pending{capacity=8,overflow=COALESCE,size=0,highWater=0,accepted=0,coalesced=0,dropped=0,rejected=0} topology-completed{capacity=16,overflow=REJECT_NEW,size=0,highWater=0,accepted=0,coalesced=0,dropped=0,rejected=0} running=0 published=0 obligationsReturned=0 rejected={} journal=retainedDetail=0/64 aggregates=0/128 perShipDetailCapacity=8 trackedShips=0 aggregatedFacts=0 residualFolds=0 droppedFacts=0 state=aggregates=10 regions=0 dirtyRegions=0 staged-plans{capacity=16,overflow=REJECT_NEW,size=0,highWater=0,accepted=0,coalesced=0,dropped=0,rejected=0} planRejections={}
 t8 P0_RECONCILE_LIFECYCLE PHASE enter
 t8 P0_RECONCILE_LIFECYCLE RECONCILE_LOADED_SET loaded=5 active=5 visited=10 totalRecords=5
@@ -171,11 +171,11 @@ t8 P7_RESOLVE_INTERACTIONS PHASE enter
 t8 P8_COMMIT PHASE enter
 t8 P9_DERIVE_REPLICATION PHASE enter
 t8 P10_PERSIST_AND_PUBLISH PHASE enter
-t8 P10_PERSIST_AND_PUBLISH PHYSICS_COMMAND_PUBLISHED ship=1 frameVersion=36 epoch=2 superseded=31
-t8 P10_PERSIST_AND_PUBLISH PHYSICS_COMMAND_PUBLISHED ship=2 frameVersion=37 epoch=2 superseded=32
-t8 P10_PERSIST_AND_PUBLISH PHYSICS_COMMAND_PUBLISHED ship=3 frameVersion=38 epoch=2 superseded=33
-t8 P10_PERSIST_AND_PUBLISH PHYSICS_COMMAND_PUBLISHED ship=4 frameVersion=39 epoch=2 superseded=34
-t8 P10_PERSIST_AND_PUBLISH PHYSICS_COMMAND_PUBLISHED ship=5 frameVersion=40 epoch=2 superseded=35
+t8 P10_PERSIST_AND_PUBLISH PHYSICS_COMMAND_PUBLISHED ship=5 frameVersion=36 epoch=2 superseded=31
+t8 P10_PERSIST_AND_PUBLISH PHYSICS_COMMAND_PUBLISHED ship=1 frameVersion=37 epoch=2 superseded=32
+t8 P10_PERSIST_AND_PUBLISH PHYSICS_COMMAND_PUBLISHED ship=2 frameVersion=38 epoch=2 superseded=33
+t8 P10_PERSIST_AND_PUBLISH PHYSICS_COMMAND_PUBLISHED ship=3 frameVersion=39 epoch=2 superseded=34
+t8 P10_PERSIST_AND_PUBLISH PHYSICS_COMMAND_PUBLISHED ship=4 frameVersion=40 epoch=2 superseded=35
 t8 P10_PERSIST_AND_PUBLISH METRICS commands=commands-desired-state{capacity=32,overflow=COALESCE,size=0,highWater=0,accepted=0,coalesced=0,dropped=0,rejected=0} commands-actions{capacity=32,overflow=REJECT_NEW,size=0,highWater=0,accepted=0,coalesced=0,dropped=0,rejected=0} commands-superseded{capacity=32,overflow=REJECT_NEW,size=0,highWater=0,accepted=0,coalesced=0,dropped=0,rejected=0} rejections={} topology=topology-pending{capacity=8,overflow=COALESCE,size=0,highWater=0,accepted=0,coalesced=0,dropped=0,rejected=0} topology-completed{capacity=16,overflow=REJECT_NEW,size=0,highWater=0,accepted=0,coalesced=0,dropped=0,rejected=0} running=0 published=0 obligationsReturned=0 rejected={} journal=retainedDetail=0/64 aggregates=0/128 perShipDetailCapacity=8 trackedShips=0 aggregatedFacts=0 residualFolds=0 droppedFacts=0 state=aggregates=10 regions=0 dirtyRegions=0 staged-plans{capacity=16,overflow=REJECT_NEW,size=0,highWater=0,accepted=0,coalesced=0,dropped=0,rejected=0} planRejections={}
 t9 P0_RECONCILE_LIFECYCLE PHASE enter
 t9 P0_RECONCILE_LIFECYCLE RECONCILE_LOADED_SET loaded=5 active=5 visited=10 totalRecords=5
@@ -190,11 +190,11 @@ t9 P7_RESOLVE_INTERACTIONS PHASE enter
 t9 P8_COMMIT PHASE enter
 t9 P9_DERIVE_REPLICATION PHASE enter
 t9 P10_PERSIST_AND_PUBLISH PHASE enter
-t9 P10_PERSIST_AND_PUBLISH PHYSICS_COMMAND_PUBLISHED ship=1 frameVersion=41 epoch=2 superseded=36
-t9 P10_PERSIST_AND_PUBLISH PHYSICS_COMMAND_PUBLISHED ship=2 frameVersion=42 epoch=2 superseded=37
-t9 P10_PERSIST_AND_PUBLISH PHYSICS_COMMAND_PUBLISHED ship=3 frameVersion=43 epoch=2 superseded=38
-t9 P10_PERSIST_AND_PUBLISH PHYSICS_COMMAND_PUBLISHED ship=4 frameVersion=44 epoch=2 superseded=39
-t9 P10_PERSIST_AND_PUBLISH PHYSICS_COMMAND_PUBLISHED ship=5 frameVersion=45 epoch=2 superseded=40
+t9 P10_PERSIST_AND_PUBLISH PHYSICS_COMMAND_PUBLISHED ship=5 frameVersion=41 epoch=2 superseded=36
+t9 P10_PERSIST_AND_PUBLISH PHYSICS_COMMAND_PUBLISHED ship=1 frameVersion=42 epoch=2 superseded=37
+t9 P10_PERSIST_AND_PUBLISH PHYSICS_COMMAND_PUBLISHED ship=2 frameVersion=43 epoch=2 superseded=38
+t9 P10_PERSIST_AND_PUBLISH PHYSICS_COMMAND_PUBLISHED ship=3 frameVersion=44 epoch=2 superseded=39
+t9 P10_PERSIST_AND_PUBLISH PHYSICS_COMMAND_PUBLISHED ship=4 frameVersion=45 epoch=2 superseded=40
 t9 P10_PERSIST_AND_PUBLISH METRICS commands=commands-desired-state{capacity=32,overflow=COALESCE,size=0,highWater=0,accepted=0,coalesced=0,dropped=0,rejected=0} commands-actions{capacity=32,overflow=REJECT_NEW,size=0,highWater=0,accepted=0,coalesced=0,dropped=0,rejected=0} commands-superseded{capacity=32,overflow=REJECT_NEW,size=0,highWater=0,accepted=0,coalesced=0,dropped=0,rejected=0} rejections={} topology=topology-pending{capacity=8,overflow=COALESCE,size=0,highWater=0,accepted=0,coalesced=0,dropped=0,rejected=0} topology-completed{capacity=16,overflow=REJECT_NEW,size=0,highWater=0,accepted=0,coalesced=0,dropped=0,rejected=0} running=0 published=0 obligationsReturned=0 rejected={} journal=retainedDetail=0/64 aggregates=0/128 perShipDetailCapacity=8 trackedShips=0 aggregatedFacts=0 residualFolds=0 droppedFacts=0 state=aggregates=10 regions=0 dirtyRegions=0 staged-plans{capacity=16,overflow=REJECT_NEW,size=0,highWater=0,accepted=0,coalesced=0,dropped=0,rejected=0} planRejections={}
 t10 P0_RECONCILE_LIFECYCLE PHASE enter
 t10 P0_RECONCILE_LIFECYCLE RECONCILE_LOADED_SET loaded=5 active=5 visited=10 totalRecords=5
@@ -209,11 +209,11 @@ t10 P7_RESOLVE_INTERACTIONS PHASE enter
 t10 P8_COMMIT PHASE enter
 t10 P9_DERIVE_REPLICATION PHASE enter
 t10 P10_PERSIST_AND_PUBLISH PHASE enter
-t10 P10_PERSIST_AND_PUBLISH PHYSICS_COMMAND_PUBLISHED ship=1 frameVersion=46 epoch=2 superseded=41
-t10 P10_PERSIST_AND_PUBLISH PHYSICS_COMMAND_PUBLISHED ship=2 frameVersion=47 epoch=2 superseded=42
-t10 P10_PERSIST_AND_PUBLISH PHYSICS_COMMAND_PUBLISHED ship=3 frameVersion=48 epoch=2 superseded=43
-t10 P10_PERSIST_AND_PUBLISH PHYSICS_COMMAND_PUBLISHED ship=4 frameVersion=49 epoch=2 superseded=44
-t10 P10_PERSIST_AND_PUBLISH PHYSICS_COMMAND_PUBLISHED ship=5 frameVersion=50 epoch=2 superseded=45
+t10 P10_PERSIST_AND_PUBLISH PHYSICS_COMMAND_PUBLISHED ship=5 frameVersion=46 epoch=2 superseded=41
+t10 P10_PERSIST_AND_PUBLISH PHYSICS_COMMAND_PUBLISHED ship=1 frameVersion=47 epoch=2 superseded=42
+t10 P10_PERSIST_AND_PUBLISH PHYSICS_COMMAND_PUBLISHED ship=2 frameVersion=48 epoch=2 superseded=43
+t10 P10_PERSIST_AND_PUBLISH PHYSICS_COMMAND_PUBLISHED ship=3 frameVersion=49 epoch=2 superseded=44
+t10 P10_PERSIST_AND_PUBLISH PHYSICS_COMMAND_PUBLISHED ship=4 frameVersion=50 epoch=2 superseded=45
 t10 P10_PERSIST_AND_PUBLISH METRICS commands=commands-desired-state{capacity=32,overflow=COALESCE,size=0,highWater=0,accepted=0,coalesced=0,dropped=0,rejected=0} commands-actions{capacity=32,overflow=REJECT_NEW,size=0,highWater=0,accepted=0,coalesced=0,dropped=0,rejected=0} commands-superseded{capacity=32,overflow=REJECT_NEW,size=0,highWater=0,accepted=0,coalesced=0,dropped=0,rejected=0} rejections={} topology=topology-pending{capacity=8,overflow=COALESCE,size=0,highWater=0,accepted=0,coalesced=0,dropped=0,rejected=0} topology-completed{capacity=16,overflow=REJECT_NEW,size=0,highWater=0,accepted=0,coalesced=0,dropped=0,rejected=0} running=0 published=0 obligationsReturned=0 rejected={} journal=retainedDetail=0/64 aggregates=0/128 perShipDetailCapacity=8 trackedShips=0 aggregatedFacts=0 residualFolds=0 droppedFacts=0 state=aggregates=10 regions=0 dirtyRegions=0 staged-plans{capacity=16,overflow=REJECT_NEW,size=0,highWater=0,accepted=0,coalesced=0,dropped=0,rejected=0} planRejections={}
 t11 P0_RECONCILE_LIFECYCLE PHASE enter
 t11 P0_RECONCILE_LIFECYCLE RECONCILE_LOADED_SET loaded=5 active=5 visited=10 totalRecords=5
@@ -228,11 +228,11 @@ t11 P7_RESOLVE_INTERACTIONS PHASE enter
 t11 P8_COMMIT PHASE enter
 t11 P9_DERIVE_REPLICATION PHASE enter
 t11 P10_PERSIST_AND_PUBLISH PHASE enter
-t11 P10_PERSIST_AND_PUBLISH PHYSICS_COMMAND_PUBLISHED ship=1 frameVersion=51 epoch=2 superseded=46
-t11 P10_PERSIST_AND_PUBLISH PHYSICS_COMMAND_PUBLISHED ship=2 frameVersion=52 epoch=2 superseded=47
-t11 P10_PERSIST_AND_PUBLISH PHYSICS_COMMAND_PUBLISHED ship=3 frameVersion=53 epoch=2 superseded=48
-t11 P10_PERSIST_AND_PUBLISH PHYSICS_COMMAND_PUBLISHED ship=4 frameVersion=54 epoch=2 superseded=49
-t11 P10_PERSIST_AND_PUBLISH PHYSICS_COMMAND_PUBLISHED ship=5 frameVersion=55 epoch=2 superseded=50
+t11 P10_PERSIST_AND_PUBLISH PHYSICS_COMMAND_PUBLISHED ship=5 frameVersion=51 epoch=2 superseded=46
+t11 P10_PERSIST_AND_PUBLISH PHYSICS_COMMAND_PUBLISHED ship=1 frameVersion=52 epoch=2 superseded=47
+t11 P10_PERSIST_AND_PUBLISH PHYSICS_COMMAND_PUBLISHED ship=2 frameVersion=53 epoch=2 superseded=48
+t11 P10_PERSIST_AND_PUBLISH PHYSICS_COMMAND_PUBLISHED ship=3 frameVersion=54 epoch=2 superseded=49
+t11 P10_PERSIST_AND_PUBLISH PHYSICS_COMMAND_PUBLISHED ship=4 frameVersion=55 epoch=2 superseded=50
 t11 P10_PERSIST_AND_PUBLISH METRICS commands=commands-desired-state{capacity=32,overflow=COALESCE,size=0,highWater=0,accepted=0,coalesced=0,dropped=0,rejected=0} commands-actions{capacity=32,overflow=REJECT_NEW,size=0,highWater=0,accepted=0,coalesced=0,dropped=0,rejected=0} commands-superseded{capacity=32,overflow=REJECT_NEW,size=0,highWater=0,accepted=0,coalesced=0,dropped=0,rejected=0} rejections={} topology=topology-pending{capacity=8,overflow=COALESCE,size=0,highWater=0,accepted=0,coalesced=0,dropped=0,rejected=0} topology-completed{capacity=16,overflow=REJECT_NEW,size=0,highWater=0,accepted=0,coalesced=0,dropped=0,rejected=0} running=0 published=0 obligationsReturned=0 rejected={} journal=retainedDetail=0/64 aggregates=0/128 perShipDetailCapacity=8 trackedShips=0 aggregatedFacts=0 residualFolds=0 droppedFacts=0 state=aggregates=10 regions=0 dirtyRegions=0 staged-plans{capacity=16,overflow=REJECT_NEW,size=0,highWater=0,accepted=0,coalesced=0,dropped=0,rejected=0} planRejections={}
 t12 P0_RECONCILE_LIFECYCLE PHASE enter
 t12 P0_RECONCILE_LIFECYCLE RECONCILE_LOADED_SET loaded=5 active=5 visited=10 totalRecords=5
@@ -247,11 +247,11 @@ t12 P7_RESOLVE_INTERACTIONS PHASE enter
 t12 P8_COMMIT PHASE enter
 t12 P9_DERIVE_REPLICATION PHASE enter
 t12 P10_PERSIST_AND_PUBLISH PHASE enter
-t12 P10_PERSIST_AND_PUBLISH PHYSICS_COMMAND_PUBLISHED ship=1 frameVersion=56 epoch=2 superseded=51
-t12 P10_PERSIST_AND_PUBLISH PHYSICS_COMMAND_PUBLISHED ship=2 frameVersion=57 epoch=2 superseded=52
-t12 P10_PERSIST_AND_PUBLISH PHYSICS_COMMAND_PUBLISHED ship=3 frameVersion=58 epoch=2 superseded=53
-t12 P10_PERSIST_AND_PUBLISH PHYSICS_COMMAND_PUBLISHED ship=4 frameVersion=59 epoch=2 superseded=54
-t12 P10_PERSIST_AND_PUBLISH PHYSICS_COMMAND_PUBLISHED ship=5 frameVersion=60 epoch=2 superseded=55
+t12 P10_PERSIST_AND_PUBLISH PHYSICS_COMMAND_PUBLISHED ship=5 frameVersion=56 epoch=2 superseded=51
+t12 P10_PERSIST_AND_PUBLISH PHYSICS_COMMAND_PUBLISHED ship=1 frameVersion=57 epoch=2 superseded=52
+t12 P10_PERSIST_AND_PUBLISH PHYSICS_COMMAND_PUBLISHED ship=2 frameVersion=58 epoch=2 superseded=53
+t12 P10_PERSIST_AND_PUBLISH PHYSICS_COMMAND_PUBLISHED ship=3 frameVersion=59 epoch=2 superseded=54
+t12 P10_PERSIST_AND_PUBLISH PHYSICS_COMMAND_PUBLISHED ship=4 frameVersion=60 epoch=2 superseded=55
 t12 P10_PERSIST_AND_PUBLISH METRICS commands=commands-desired-state{capacity=32,overflow=COALESCE,size=0,highWater=0,accepted=0,coalesced=0,dropped=0,rejected=0} commands-actions{capacity=32,overflow=REJECT_NEW,size=0,highWater=0,accepted=0,coalesced=0,dropped=0,rejected=0} commands-superseded{capacity=32,overflow=REJECT_NEW,size=0,highWater=0,accepted=0,coalesced=0,dropped=0,rejected=0} rejections={} topology=topology-pending{capacity=8,overflow=COALESCE,size=0,highWater=0,accepted=0,coalesced=0,dropped=0,rejected=0} topology-completed{capacity=16,overflow=REJECT_NEW,size=0,highWater=0,accepted=0,coalesced=0,dropped=0,rejected=0} running=0 published=0 obligationsReturned=0 rejected={} journal=retainedDetail=0/64 aggregates=0/128 perShipDetailCapacity=8 trackedShips=0 aggregatedFacts=0 residualFolds=0 droppedFacts=0 state=aggregates=10 regions=0 dirtyRegions=0 staged-plans{capacity=16,overflow=REJECT_NEW,size=0,highWater=0,accepted=0,coalesced=0,dropped=0,rejected=0} planRejections={}
 t13 P0_RECONCILE_LIFECYCLE PHASE enter
 t13 P0_RECONCILE_LIFECYCLE RECONCILE_LOADED_SET loaded=5 active=5 visited=10 totalRecords=5
@@ -266,11 +266,11 @@ t13 P7_RESOLVE_INTERACTIONS PHASE enter
 t13 P8_COMMIT PHASE enter
 t13 P9_DERIVE_REPLICATION PHASE enter
 t13 P10_PERSIST_AND_PUBLISH PHASE enter
-t13 P10_PERSIST_AND_PUBLISH PHYSICS_COMMAND_PUBLISHED ship=1 frameVersion=61 epoch=2 superseded=56
-t13 P10_PERSIST_AND_PUBLISH PHYSICS_COMMAND_PUBLISHED ship=2 frameVersion=62 epoch=2 superseded=57
-t13 P10_PERSIST_AND_PUBLISH PHYSICS_COMMAND_PUBLISHED ship=3 frameVersion=63 epoch=2 superseded=58
-t13 P10_PERSIST_AND_PUBLISH PHYSICS_COMMAND_PUBLISHED ship=4 frameVersion=64 epoch=2 superseded=59
-t13 P10_PERSIST_AND_PUBLISH PHYSICS_COMMAND_PUBLISHED ship=5 frameVersion=65 epoch=2 superseded=60
+t13 P10_PERSIST_AND_PUBLISH PHYSICS_COMMAND_PUBLISHED ship=5 frameVersion=61 epoch=2 superseded=56
+t13 P10_PERSIST_AND_PUBLISH PHYSICS_COMMAND_PUBLISHED ship=1 frameVersion=62 epoch=2 superseded=57
+t13 P10_PERSIST_AND_PUBLISH PHYSICS_COMMAND_PUBLISHED ship=2 frameVersion=63 epoch=2 superseded=58
+t13 P10_PERSIST_AND_PUBLISH PHYSICS_COMMAND_PUBLISHED ship=3 frameVersion=64 epoch=2 superseded=59
+t13 P10_PERSIST_AND_PUBLISH PHYSICS_COMMAND_PUBLISHED ship=4 frameVersion=65 epoch=2 superseded=60
 t13 P10_PERSIST_AND_PUBLISH METRICS commands=commands-desired-state{capacity=32,overflow=COALESCE,size=0,highWater=0,accepted=0,coalesced=0,dropped=0,rejected=0} commands-actions{capacity=32,overflow=REJECT_NEW,size=0,highWater=0,accepted=0,coalesced=0,dropped=0,rejected=0} commands-superseded{capacity=32,overflow=REJECT_NEW,size=0,highWater=0,accepted=0,coalesced=0,dropped=0,rejected=0} rejections={} topology=topology-pending{capacity=8,overflow=COALESCE,size=0,highWater=0,accepted=0,coalesced=0,dropped=0,rejected=0} topology-completed{capacity=16,overflow=REJECT_NEW,size=0,highWater=0,accepted=0,coalesced=0,dropped=0,rejected=0} running=0 published=0 obligationsReturned=0 rejected={} journal=retainedDetail=0/64 aggregates=0/128 perShipDetailCapacity=8 trackedShips=0 aggregatedFacts=0 residualFolds=0 droppedFacts=0 state=aggregates=10 regions=0 dirtyRegions=0 staged-plans{capacity=16,overflow=REJECT_NEW,size=0,highWater=0,accepted=0,coalesced=0,dropped=0,rejected=0} planRejections={}
 t14 P0_RECONCILE_LIFECYCLE PHASE enter
 t14 P0_RECONCILE_LIFECYCLE RECONCILE_LOADED_SET loaded=5 active=5 visited=10 totalRecords=5
@@ -285,11 +285,11 @@ t14 P7_RESOLVE_INTERACTIONS PHASE enter
 t14 P8_COMMIT PHASE enter
 t14 P9_DERIVE_REPLICATION PHASE enter
 t14 P10_PERSIST_AND_PUBLISH PHASE enter
-t14 P10_PERSIST_AND_PUBLISH PHYSICS_COMMAND_PUBLISHED ship=1 frameVersion=66 epoch=2 superseded=61
-t14 P10_PERSIST_AND_PUBLISH PHYSICS_COMMAND_PUBLISHED ship=2 frameVersion=67 epoch=2 superseded=62
-t14 P10_PERSIST_AND_PUBLISH PHYSICS_COMMAND_PUBLISHED ship=3 frameVersion=68 epoch=2 superseded=63
-t14 P10_PERSIST_AND_PUBLISH PHYSICS_COMMAND_PUBLISHED ship=4 frameVersion=69 epoch=2 superseded=64
-t14 P10_PERSIST_AND_PUBLISH PHYSICS_COMMAND_PUBLISHED ship=5 frameVersion=70 epoch=2 superseded=65
+t14 P10_PERSIST_AND_PUBLISH PHYSICS_COMMAND_PUBLISHED ship=5 frameVersion=66 epoch=2 superseded=61
+t14 P10_PERSIST_AND_PUBLISH PHYSICS_COMMAND_PUBLISHED ship=1 frameVersion=67 epoch=2 superseded=62
+t14 P10_PERSIST_AND_PUBLISH PHYSICS_COMMAND_PUBLISHED ship=2 frameVersion=68 epoch=2 superseded=63
+t14 P10_PERSIST_AND_PUBLISH PHYSICS_COMMAND_PUBLISHED ship=3 frameVersion=69 epoch=2 superseded=64
+t14 P10_PERSIST_AND_PUBLISH PHYSICS_COMMAND_PUBLISHED ship=4 frameVersion=70 epoch=2 superseded=65
 t14 P10_PERSIST_AND_PUBLISH METRICS commands=commands-desired-state{capacity=32,overflow=COALESCE,size=0,highWater=0,accepted=0,coalesced=0,dropped=0,rejected=0} commands-actions{capacity=32,overflow=REJECT_NEW,size=0,highWater=0,accepted=0,coalesced=0,dropped=0,rejected=0} commands-superseded{capacity=32,overflow=REJECT_NEW,size=0,highWater=0,accepted=0,coalesced=0,dropped=0,rejected=0} rejections={} topology=topology-pending{capacity=8,overflow=COALESCE,size=0,highWater=0,accepted=0,coalesced=0,dropped=0,rejected=0} topology-completed{capacity=16,overflow=REJECT_NEW,size=0,highWater=0,accepted=0,coalesced=0,dropped=0,rejected=0} running=0 published=0 obligationsReturned=0 rejected={} journal=retainedDetail=0/64 aggregates=0/128 perShipDetailCapacity=8 trackedShips=0 aggregatedFacts=0 residualFolds=0 droppedFacts=0 state=aggregates=10 regions=0 dirtyRegions=0 staged-plans{capacity=16,overflow=REJECT_NEW,size=0,highWater=0,accepted=0,coalesced=0,dropped=0,rejected=0} planRejections={}
 t15 P0_RECONCILE_LIFECYCLE PHASE enter
 t15 P0_RECONCILE_LIFECYCLE RECONCILE_LOADED_SET loaded=5 active=5 visited=10 totalRecords=5
@@ -304,11 +304,11 @@ t15 P7_RESOLVE_INTERACTIONS PHASE enter
 t15 P8_COMMIT PHASE enter
 t15 P9_DERIVE_REPLICATION PHASE enter
 t15 P10_PERSIST_AND_PUBLISH PHASE enter
-t15 P10_PERSIST_AND_PUBLISH PHYSICS_COMMAND_PUBLISHED ship=1 frameVersion=71 epoch=2 superseded=66
-t15 P10_PERSIST_AND_PUBLISH PHYSICS_COMMAND_PUBLISHED ship=2 frameVersion=72 epoch=2 superseded=67
-t15 P10_PERSIST_AND_PUBLISH PHYSICS_COMMAND_PUBLISHED ship=3 frameVersion=73 epoch=2 superseded=68
-t15 P10_PERSIST_AND_PUBLISH PHYSICS_COMMAND_PUBLISHED ship=4 frameVersion=74 epoch=2 superseded=69
-t15 P10_PERSIST_AND_PUBLISH PHYSICS_COMMAND_PUBLISHED ship=5 frameVersion=75 epoch=2 superseded=70
+t15 P10_PERSIST_AND_PUBLISH PHYSICS_COMMAND_PUBLISHED ship=5 frameVersion=71 epoch=2 superseded=66
+t15 P10_PERSIST_AND_PUBLISH PHYSICS_COMMAND_PUBLISHED ship=1 frameVersion=72 epoch=2 superseded=67
+t15 P10_PERSIST_AND_PUBLISH PHYSICS_COMMAND_PUBLISHED ship=2 frameVersion=73 epoch=2 superseded=68
+t15 P10_PERSIST_AND_PUBLISH PHYSICS_COMMAND_PUBLISHED ship=3 frameVersion=74 epoch=2 superseded=69
+t15 P10_PERSIST_AND_PUBLISH PHYSICS_COMMAND_PUBLISHED ship=4 frameVersion=75 epoch=2 superseded=70
 t15 P10_PERSIST_AND_PUBLISH METRICS commands=commands-desired-state{capacity=32,overflow=COALESCE,size=0,highWater=0,accepted=0,coalesced=0,dropped=0,rejected=0} commands-actions{capacity=32,overflow=REJECT_NEW,size=0,highWater=0,accepted=0,coalesced=0,dropped=0,rejected=0} commands-superseded{capacity=32,overflow=REJECT_NEW,size=0,highWater=0,accepted=0,coalesced=0,dropped=0,rejected=0} rejections={} topology=topology-pending{capacity=8,overflow=COALESCE,size=0,highWater=0,accepted=0,coalesced=0,dropped=0,rejected=0} topology-completed{capacity=16,overflow=REJECT_NEW,size=0,highWater=0,accepted=0,coalesced=0,dropped=0,rejected=0} running=0 published=0 obligationsReturned=0 rejected={} journal=retainedDetail=0/64 aggregates=0/128 perShipDetailCapacity=8 trackedShips=0 aggregatedFacts=0 residualFolds=0 droppedFacts=0 state=aggregates=10 regions=0 dirtyRegions=0 staged-plans{capacity=16,overflow=REJECT_NEW,size=0,highWater=0,accepted=0,coalesced=0,dropped=0,rejected=0} planRejections={}
 t16 P0_RECONCILE_LIFECYCLE PHASE enter
 t16 P0_RECONCILE_LIFECYCLE RECONCILE_LOADED_SET loaded=5 active=5 visited=10 totalRecords=5
@@ -323,11 +323,11 @@ t16 P7_RESOLVE_INTERACTIONS PHASE enter
 t16 P8_COMMIT PHASE enter
 t16 P9_DERIVE_REPLICATION PHASE enter
 t16 P10_PERSIST_AND_PUBLISH PHASE enter
-t16 P10_PERSIST_AND_PUBLISH PHYSICS_COMMAND_PUBLISHED ship=1 frameVersion=76 epoch=2 superseded=71
-t16 P10_PERSIST_AND_PUBLISH PHYSICS_COMMAND_PUBLISHED ship=2 frameVersion=77 epoch=2 superseded=72
-t16 P10_PERSIST_AND_PUBLISH PHYSICS_COMMAND_PUBLISHED ship=3 frameVersion=78 epoch=2 superseded=73
-t16 P10_PERSIST_AND_PUBLISH PHYSICS_COMMAND_PUBLISHED ship=4 frameVersion=79 epoch=2 superseded=74
-t16 P10_PERSIST_AND_PUBLISH PHYSICS_COMMAND_PUBLISHED ship=5 frameVersion=80 epoch=2 superseded=75
+t16 P10_PERSIST_AND_PUBLISH PHYSICS_COMMAND_PUBLISHED ship=5 frameVersion=76 epoch=2 superseded=71
+t16 P10_PERSIST_AND_PUBLISH PHYSICS_COMMAND_PUBLISHED ship=1 frameVersion=77 epoch=2 superseded=72
+t16 P10_PERSIST_AND_PUBLISH PHYSICS_COMMAND_PUBLISHED ship=2 frameVersion=78 epoch=2 superseded=73
+t16 P10_PERSIST_AND_PUBLISH PHYSICS_COMMAND_PUBLISHED ship=3 frameVersion=79 epoch=2 superseded=74
+t16 P10_PERSIST_AND_PUBLISH PHYSICS_COMMAND_PUBLISHED ship=4 frameVersion=80 epoch=2 superseded=75
 t16 P10_PERSIST_AND_PUBLISH METRICS commands=commands-desired-state{capacity=32,overflow=COALESCE,size=0,highWater=0,accepted=0,coalesced=0,dropped=0,rejected=0} commands-actions{capacity=32,overflow=REJECT_NEW,size=0,highWater=0,accepted=0,coalesced=0,dropped=0,rejected=0} commands-superseded{capacity=32,overflow=REJECT_NEW,size=0,highWater=0,accepted=0,coalesced=0,dropped=0,rejected=0} rejections={} topology=topology-pending{capacity=8,overflow=COALESCE,size=0,highWater=0,accepted=0,coalesced=0,dropped=0,rejected=0} topology-completed{capacity=16,overflow=REJECT_NEW,size=0,highWater=0,accepted=0,coalesced=0,dropped=0,rejected=0} running=0 published=0 obligationsReturned=0 rejected={} journal=retainedDetail=0/64 aggregates=0/128 perShipDetailCapacity=8 trackedShips=0 aggregatedFacts=0 residualFolds=0 droppedFacts=0 state=aggregates=10 regions=0 dirtyRegions=0 staged-plans{capacity=16,overflow=REJECT_NEW,size=0,highWater=0,accepted=0,coalesced=0,dropped=0,rejected=0} planRejections={}
 t17 P0_RECONCILE_LIFECYCLE PHASE enter
 t17 P0_RECONCILE_LIFECYCLE RECONCILE_LOADED_SET loaded=5 active=5 visited=10 totalRecords=5
@@ -342,11 +342,11 @@ t17 P7_RESOLVE_INTERACTIONS PHASE enter
 t17 P8_COMMIT PHASE enter
 t17 P9_DERIVE_REPLICATION PHASE enter
 t17 P10_PERSIST_AND_PUBLISH PHASE enter
-t17 P10_PERSIST_AND_PUBLISH PHYSICS_COMMAND_PUBLISHED ship=1 frameVersion=81 epoch=2 superseded=76
-t17 P10_PERSIST_AND_PUBLISH PHYSICS_COMMAND_PUBLISHED ship=2 frameVersion=82 epoch=2 superseded=77
-t17 P10_PERSIST_AND_PUBLISH PHYSICS_COMMAND_PUBLISHED ship=3 frameVersion=83 epoch=2 superseded=78
-t17 P10_PERSIST_AND_PUBLISH PHYSICS_COMMAND_PUBLISHED ship=4 frameVersion=84 epoch=2 superseded=79
-t17 P10_PERSIST_AND_PUBLISH PHYSICS_COMMAND_PUBLISHED ship=5 frameVersion=85 epoch=2 superseded=80
+t17 P10_PERSIST_AND_PUBLISH PHYSICS_COMMAND_PUBLISHED ship=5 frameVersion=81 epoch=2 superseded=76
+t17 P10_PERSIST_AND_PUBLISH PHYSICS_COMMAND_PUBLISHED ship=1 frameVersion=82 epoch=2 superseded=77
+t17 P10_PERSIST_AND_PUBLISH PHYSICS_COMMAND_PUBLISHED ship=2 frameVersion=83 epoch=2 superseded=78
+t17 P10_PERSIST_AND_PUBLISH PHYSICS_COMMAND_PUBLISHED ship=3 frameVersion=84 epoch=2 superseded=79
+t17 P10_PERSIST_AND_PUBLISH PHYSICS_COMMAND_PUBLISHED ship=4 frameVersion=85 epoch=2 superseded=80
 t17 P10_PERSIST_AND_PUBLISH METRICS commands=commands-desired-state{capacity=32,overflow=COALESCE,size=0,highWater=0,accepted=0,coalesced=0,dropped=0,rejected=0} commands-actions{capacity=32,overflow=REJECT_NEW,size=0,highWater=0,accepted=0,coalesced=0,dropped=0,rejected=0} commands-superseded{capacity=32,overflow=REJECT_NEW,size=0,highWater=0,accepted=0,coalesced=0,dropped=0,rejected=0} rejections={} topology=topology-pending{capacity=8,overflow=COALESCE,size=0,highWater=0,accepted=0,coalesced=0,dropped=0,rejected=0} topology-completed{capacity=16,overflow=REJECT_NEW,size=0,highWater=0,accepted=0,coalesced=0,dropped=0,rejected=0} running=0 published=0 obligationsReturned=0 rejected={} journal=retainedDetail=0/64 aggregates=0/128 perShipDetailCapacity=8 trackedShips=0 aggregatedFacts=0 residualFolds=0 droppedFacts=0 state=aggregates=10 regions=0 dirtyRegions=0 staged-plans{capacity=16,overflow=REJECT_NEW,size=0,highWater=0,accepted=0,coalesced=0,dropped=0,rejected=0} planRejections={}
 t18 P0_RECONCILE_LIFECYCLE PHASE enter
 t18 P0_RECONCILE_LIFECYCLE RECONCILE_LOADED_SET loaded=5 active=5 visited=10 totalRecords=5
@@ -361,11 +361,11 @@ t18 P7_RESOLVE_INTERACTIONS PHASE enter
 t18 P8_COMMIT PHASE enter
 t18 P9_DERIVE_REPLICATION PHASE enter
 t18 P10_PERSIST_AND_PUBLISH PHASE enter
-t18 P10_PERSIST_AND_PUBLISH PHYSICS_COMMAND_PUBLISHED ship=1 frameVersion=86 epoch=2 superseded=81
-t18 P10_PERSIST_AND_PUBLISH PHYSICS_COMMAND_PUBLISHED ship=2 frameVersion=87 epoch=2 superseded=82
-t18 P10_PERSIST_AND_PUBLISH PHYSICS_COMMAND_PUBLISHED ship=3 frameVersion=88 epoch=2 superseded=83
-t18 P10_PERSIST_AND_PUBLISH PHYSICS_COMMAND_PUBLISHED ship=4 frameVersion=89 epoch=2 superseded=84
-t18 P10_PERSIST_AND_PUBLISH PHYSICS_COMMAND_PUBLISHED ship=5 frameVersion=90 epoch=2 superseded=85
+t18 P10_PERSIST_AND_PUBLISH PHYSICS_COMMAND_PUBLISHED ship=5 frameVersion=86 epoch=2 superseded=81
+t18 P10_PERSIST_AND_PUBLISH PHYSICS_COMMAND_PUBLISHED ship=1 frameVersion=87 epoch=2 superseded=82
+t18 P10_PERSIST_AND_PUBLISH PHYSICS_COMMAND_PUBLISHED ship=2 frameVersion=88 epoch=2 superseded=83
+t18 P10_PERSIST_AND_PUBLISH PHYSICS_COMMAND_PUBLISHED ship=3 frameVersion=89 epoch=2 superseded=84
+t18 P10_PERSIST_AND_PUBLISH PHYSICS_COMMAND_PUBLISHED ship=4 frameVersion=90 epoch=2 superseded=85
 t18 P10_PERSIST_AND_PUBLISH METRICS commands=commands-desired-state{capacity=32,overflow=COALESCE,size=0,highWater=0,accepted=0,coalesced=0,dropped=0,rejected=0} commands-actions{capacity=32,overflow=REJECT_NEW,size=0,highWater=0,accepted=0,coalesced=0,dropped=0,rejected=0} commands-superseded{capacity=32,overflow=REJECT_NEW,size=0,highWater=0,accepted=0,coalesced=0,dropped=0,rejected=0} rejections={} topology=topology-pending{capacity=8,overflow=COALESCE,size=0,highWater=0,accepted=0,coalesced=0,dropped=0,rejected=0} topology-completed{capacity=16,overflow=REJECT_NEW,size=0,highWater=0,accepted=0,coalesced=0,dropped=0,rejected=0} running=0 published=0 obligationsReturned=0 rejected={} journal=retainedDetail=0/64 aggregates=0/128 perShipDetailCapacity=8 trackedShips=0 aggregatedFacts=0 residualFolds=0 droppedFacts=0 state=aggregates=10 regions=0 dirtyRegions=0 staged-plans{capacity=16,overflow=REJECT_NEW,size=0,highWater=0,accepted=0,coalesced=0,dropped=0,rejected=0} planRejections={}
 t19 P0_RECONCILE_LIFECYCLE PHASE enter
 t19 P0_RECONCILE_LIFECYCLE RECONCILE_LOADED_SET loaded=5 active=5 visited=10 totalRecords=5
@@ -380,11 +380,11 @@ t19 P7_RESOLVE_INTERACTIONS PHASE enter
 t19 P8_COMMIT PHASE enter
 t19 P9_DERIVE_REPLICATION PHASE enter
 t19 P10_PERSIST_AND_PUBLISH PHASE enter
-t19 P10_PERSIST_AND_PUBLISH PHYSICS_COMMAND_PUBLISHED ship=1 frameVersion=91 epoch=2 superseded=86
-t19 P10_PERSIST_AND_PUBLISH PHYSICS_COMMAND_PUBLISHED ship=2 frameVersion=92 epoch=2 superseded=87
-t19 P10_PERSIST_AND_PUBLISH PHYSICS_COMMAND_PUBLISHED ship=3 frameVersion=93 epoch=2 superseded=88
-t19 P10_PERSIST_AND_PUBLISH PHYSICS_COMMAND_PUBLISHED ship=4 frameVersion=94 epoch=2 superseded=89
-t19 P10_PERSIST_AND_PUBLISH PHYSICS_COMMAND_PUBLISHED ship=5 frameVersion=95 epoch=2 superseded=90
+t19 P10_PERSIST_AND_PUBLISH PHYSICS_COMMAND_PUBLISHED ship=5 frameVersion=91 epoch=2 superseded=86
+t19 P10_PERSIST_AND_PUBLISH PHYSICS_COMMAND_PUBLISHED ship=1 frameVersion=92 epoch=2 superseded=87
+t19 P10_PERSIST_AND_PUBLISH PHYSICS_COMMAND_PUBLISHED ship=2 frameVersion=93 epoch=2 superseded=88
+t19 P10_PERSIST_AND_PUBLISH PHYSICS_COMMAND_PUBLISHED ship=3 frameVersion=94 epoch=2 superseded=89
+t19 P10_PERSIST_AND_PUBLISH PHYSICS_COMMAND_PUBLISHED ship=4 frameVersion=95 epoch=2 superseded=90
 t19 P10_PERSIST_AND_PUBLISH METRICS commands=commands-desired-state{capacity=32,overflow=COALESCE,size=0,highWater=0,accepted=0,coalesced=0,dropped=0,rejected=0} commands-actions{capacity=32,overflow=REJECT_NEW,size=0,highWater=0,accepted=0,coalesced=0,dropped=0,rejected=0} commands-superseded{capacity=32,overflow=REJECT_NEW,size=0,highWater=0,accepted=0,coalesced=0,dropped=0,rejected=0} rejections={} topology=topology-pending{capacity=8,overflow=COALESCE,size=0,highWater=0,accepted=0,coalesced=0,dropped=0,rejected=0} topology-completed{capacity=16,overflow=REJECT_NEW,size=0,highWater=0,accepted=0,coalesced=0,dropped=0,rejected=0} running=0 published=0 obligationsReturned=0 rejected={} journal=retainedDetail=0/64 aggregates=0/128 perShipDetailCapacity=8 trackedShips=0 aggregatedFacts=0 residualFolds=0 droppedFacts=0 state=aggregates=10 regions=0 dirtyRegions=0 staged-plans{capacity=16,overflow=REJECT_NEW,size=0,highWater=0,accepted=0,coalesced=0,dropped=0,rejected=0} planRejections={}
 t20 P0_RECONCILE_LIFECYCLE PHASE enter
 t20 P0_RECONCILE_LIFECYCLE RECONCILE_LOADED_SET loaded=5 active=5 visited=10 totalRecords=5
@@ -399,11 +399,11 @@ t20 P7_RESOLVE_INTERACTIONS PHASE enter
 t20 P8_COMMIT PHASE enter
 t20 P9_DERIVE_REPLICATION PHASE enter
 t20 P10_PERSIST_AND_PUBLISH PHASE enter
-t20 P10_PERSIST_AND_PUBLISH PHYSICS_COMMAND_PUBLISHED ship=1 frameVersion=96 epoch=2 superseded=91
-t20 P10_PERSIST_AND_PUBLISH PHYSICS_COMMAND_PUBLISHED ship=2 frameVersion=97 epoch=2 superseded=92
-t20 P10_PERSIST_AND_PUBLISH PHYSICS_COMMAND_PUBLISHED ship=3 frameVersion=98 epoch=2 superseded=93
-t20 P10_PERSIST_AND_PUBLISH PHYSICS_COMMAND_PUBLISHED ship=4 frameVersion=99 epoch=2 superseded=94
-t20 P10_PERSIST_AND_PUBLISH PHYSICS_COMMAND_PUBLISHED ship=5 frameVersion=100 epoch=2 superseded=95
+t20 P10_PERSIST_AND_PUBLISH PHYSICS_COMMAND_PUBLISHED ship=5 frameVersion=96 epoch=2 superseded=91
+t20 P10_PERSIST_AND_PUBLISH PHYSICS_COMMAND_PUBLISHED ship=1 frameVersion=97 epoch=2 superseded=92
+t20 P10_PERSIST_AND_PUBLISH PHYSICS_COMMAND_PUBLISHED ship=2 frameVersion=98 epoch=2 superseded=93
+t20 P10_PERSIST_AND_PUBLISH PHYSICS_COMMAND_PUBLISHED ship=3 frameVersion=99 epoch=2 superseded=94
+t20 P10_PERSIST_AND_PUBLISH PHYSICS_COMMAND_PUBLISHED ship=4 frameVersion=100 epoch=2 superseded=95
 t20 P10_PERSIST_AND_PUBLISH METRICS commands=commands-desired-state{capacity=32,overflow=COALESCE,size=0,highWater=0,accepted=0,coalesced=0,dropped=0,rejected=0} commands-actions{capacity=32,overflow=REJECT_NEW,size=0,highWater=0,accepted=0,coalesced=0,dropped=0,rejected=0} commands-superseded{capacity=32,overflow=REJECT_NEW,size=0,highWater=0,accepted=0,coalesced=0,dropped=0,rejected=0} rejections={} topology=topology-pending{capacity=8,overflow=COALESCE,size=0,highWater=0,accepted=0,coalesced=0,dropped=0,rejected=0} topology-completed{capacity=16,overflow=REJECT_NEW,size=0,highWater=0,accepted=0,coalesced=0,dropped=0,rejected=0} running=0 published=0 obligationsReturned=0 rejected={} journal=retainedDetail=0/64 aggregates=0/128 perShipDetailCapacity=8 trackedShips=0 aggregatedFacts=0 residualFolds=0 droppedFacts=0 state=aggregates=10 regions=0 dirtyRegions=0 staged-plans{capacity=16,overflow=REJECT_NEW,size=0,highWater=0,accepted=0,coalesced=0,dropped=0,rejected=0} planRejections={}
 t21 P0_RECONCILE_LIFECYCLE PHASE enter
 t21 P0_RECONCILE_LIFECYCLE RECONCILE_LOADED_SET loaded=5 active=5 visited=10 totalRecords=5
@@ -418,11 +418,11 @@ t21 P7_RESOLVE_INTERACTIONS PHASE enter
 t21 P8_COMMIT PHASE enter
 t21 P9_DERIVE_REPLICATION PHASE enter
 t21 P10_PERSIST_AND_PUBLISH PHASE enter
-t21 P10_PERSIST_AND_PUBLISH PHYSICS_COMMAND_PUBLISHED ship=1 frameVersion=101 epoch=2 superseded=96
-t21 P10_PERSIST_AND_PUBLISH PHYSICS_COMMAND_PUBLISHED ship=2 frameVersion=102 epoch=2 superseded=97
-t21 P10_PERSIST_AND_PUBLISH PHYSICS_COMMAND_PUBLISHED ship=3 frameVersion=103 epoch=2 superseded=98
-t21 P10_PERSIST_AND_PUBLISH PHYSICS_COMMAND_PUBLISHED ship=4 frameVersion=104 epoch=2 superseded=99
-t21 P10_PERSIST_AND_PUBLISH PHYSICS_COMMAND_PUBLISHED ship=5 frameVersion=105 epoch=2 superseded=100
+t21 P10_PERSIST_AND_PUBLISH PHYSICS_COMMAND_PUBLISHED ship=5 frameVersion=101 epoch=2 superseded=96
+t21 P10_PERSIST_AND_PUBLISH PHYSICS_COMMAND_PUBLISHED ship=1 frameVersion=102 epoch=2 superseded=97
+t21 P10_PERSIST_AND_PUBLISH PHYSICS_COMMAND_PUBLISHED ship=2 frameVersion=103 epoch=2 superseded=98
+t21 P10_PERSIST_AND_PUBLISH PHYSICS_COMMAND_PUBLISHED ship=3 frameVersion=104 epoch=2 superseded=99
+t21 P10_PERSIST_AND_PUBLISH PHYSICS_COMMAND_PUBLISHED ship=4 frameVersion=105 epoch=2 superseded=100
 t21 P10_PERSIST_AND_PUBLISH METRICS commands=commands-desired-state{capacity=32,overflow=COALESCE,size=0,highWater=0,accepted=0,coalesced=0,dropped=0,rejected=0} commands-actions{capacity=32,overflow=REJECT_NEW,size=0,highWater=0,accepted=0,coalesced=0,dropped=0,rejected=0} commands-superseded{capacity=32,overflow=REJECT_NEW,size=0,highWater=0,accepted=0,coalesced=0,dropped=0,rejected=0} rejections={} topology=topology-pending{capacity=8,overflow=COALESCE,size=0,highWater=0,accepted=0,coalesced=0,dropped=0,rejected=0} topology-completed{capacity=16,overflow=REJECT_NEW,size=0,highWater=0,accepted=0,coalesced=0,dropped=0,rejected=0} running=0 published=0 obligationsReturned=0 rejected={} journal=retainedDetail=0/64 aggregates=0/128 perShipDetailCapacity=8 trackedShips=0 aggregatedFacts=0 residualFolds=0 droppedFacts=0 state=aggregates=10 regions=0 dirtyRegions=0 staged-plans{capacity=16,overflow=REJECT_NEW,size=0,highWater=0,accepted=0,coalesced=0,dropped=0,rejected=0} planRejections={}
 t22 P0_RECONCILE_LIFECYCLE PHASE enter
 t22 P0_RECONCILE_LIFECYCLE RECONCILE_LOADED_SET loaded=5 active=5 visited=10 totalRecords=5
@@ -431,28 +431,28 @@ t22 P2_APPLY_STRUCTURE_EVENTS PHASE enter
 t22 P3_INGEST_COMMANDS PHASE enter
 t22 P4_PUBLISH_TOPOLOGY PHASE enter
 t22 P5_SOLVE_POWER PHASE enter
+t22 P5_SOLVE_POWER SYSTEM_MUTATION ship:5.powerAvailable=200 cause=generation
 t22 P5_SOLVE_POWER SYSTEM_MUTATION ship:1.powerAvailable=200 cause=generation
 t22 P5_SOLVE_POWER SYSTEM_MUTATION ship:2.powerAvailable=200 cause=generation
 t22 P5_SOLVE_POWER SYSTEM_MUTATION ship:3.powerAvailable=200 cause=generation
 t22 P5_SOLVE_POWER SYSTEM_MUTATION ship:4.powerAvailable=200 cause=generation
-t22 P5_SOLVE_POWER SYSTEM_MUTATION ship:5.powerAvailable=200 cause=generation
 t22 P5_SOLVE_POWER WORKING_SET solved=5 active=5
 t22 P6_SOLVE_SYSTEMS PHASE enter
+t22 P6_SOLVE_SYSTEMS SYSTEM_MUTATION ship:5.thrust=0 cause=allocation
 t22 P6_SOLVE_SYSTEMS SYSTEM_MUTATION ship:1.thrust=0 cause=allocation
 t22 P6_SOLVE_SYSTEMS SYSTEM_MUTATION ship:2.thrust=0 cause=allocation
 t22 P6_SOLVE_SYSTEMS SYSTEM_MUTATION ship:3.thrust=0 cause=allocation
 t22 P6_SOLVE_SYSTEMS SYSTEM_MUTATION ship:4.thrust=0 cause=allocation
-t22 P6_SOLVE_SYSTEMS SYSTEM_MUTATION ship:5.thrust=0 cause=allocation
 t22 P7_RESOLVE_INTERACTIONS PHASE enter
 t22 P8_COMMIT PHASE enter
 t22 P9_DERIVE_REPLICATION PHASE enter
 t22 P9_DERIVE_REPLICATION REPLICATION_ENQUEUED observer=100 class=DURABLE_DELTA stream=ship:1:engineering:DURABLE_DELTA journalRefs=0
 t22 P10_PERSIST_AND_PUBLISH PHASE enter
-t22 P10_PERSIST_AND_PUBLISH PHYSICS_COMMAND_PUBLISHED ship=1 frameVersion=106 epoch=2 superseded=101
-t22 P10_PERSIST_AND_PUBLISH PHYSICS_COMMAND_PUBLISHED ship=2 frameVersion=107 epoch=2 superseded=102
-t22 P10_PERSIST_AND_PUBLISH PHYSICS_COMMAND_PUBLISHED ship=3 frameVersion=108 epoch=2 superseded=103
-t22 P10_PERSIST_AND_PUBLISH PHYSICS_COMMAND_PUBLISHED ship=4 frameVersion=109 epoch=2 superseded=104
-t22 P10_PERSIST_AND_PUBLISH PHYSICS_COMMAND_PUBLISHED ship=5 frameVersion=110 epoch=2 superseded=105
+t22 P10_PERSIST_AND_PUBLISH PHYSICS_COMMAND_PUBLISHED ship=5 frameVersion=106 epoch=2 superseded=101
+t22 P10_PERSIST_AND_PUBLISH PHYSICS_COMMAND_PUBLISHED ship=1 frameVersion=107 epoch=2 superseded=102
+t22 P10_PERSIST_AND_PUBLISH PHYSICS_COMMAND_PUBLISHED ship=2 frameVersion=108 epoch=2 superseded=103
+t22 P10_PERSIST_AND_PUBLISH PHYSICS_COMMAND_PUBLISHED ship=3 frameVersion=109 epoch=2 superseded=104
+t22 P10_PERSIST_AND_PUBLISH PHYSICS_COMMAND_PUBLISHED ship=4 frameVersion=110 epoch=2 superseded=105
 t22 P10_PERSIST_AND_PUBLISH METRICS commands=commands-desired-state{capacity=32,overflow=COALESCE,size=0,highWater=0,accepted=0,coalesced=0,dropped=0,rejected=0} commands-actions{capacity=32,overflow=REJECT_NEW,size=0,highWater=0,accepted=0,coalesced=0,dropped=0,rejected=0} commands-superseded{capacity=32,overflow=REJECT_NEW,size=0,highWater=0,accepted=0,coalesced=0,dropped=0,rejected=0} rejections={} topology=topology-pending{capacity=8,overflow=COALESCE,size=0,highWater=0,accepted=0,coalesced=0,dropped=0,rejected=0} topology-completed{capacity=16,overflow=REJECT_NEW,size=0,highWater=0,accepted=0,coalesced=0,dropped=0,rejected=0} running=0 published=0 obligationsReturned=0 rejected={} journal=retainedDetail=0/64 aggregates=0/128 perShipDetailCapacity=8 trackedShips=0 aggregatedFacts=0 residualFolds=0 droppedFacts=0 state=aggregates=10 regions=0 dirtyRegions=0 staged-plans{capacity=16,overflow=REJECT_NEW,size=0,highWater=0,accepted=0,coalesced=0,dropped=0,rejected=0} planRejections={}
 t23 P0_RECONCILE_LIFECYCLE PHASE enter
 t23 P0_RECONCILE_LIFECYCLE RECONCILE_LOADED_SET loaded=5 active=5 visited=10 totalRecords=5
@@ -467,11 +467,11 @@ t23 P7_RESOLVE_INTERACTIONS PHASE enter
 t23 P8_COMMIT PHASE enter
 t23 P9_DERIVE_REPLICATION PHASE enter
 t23 P10_PERSIST_AND_PUBLISH PHASE enter
-t23 P10_PERSIST_AND_PUBLISH PHYSICS_COMMAND_PUBLISHED ship=1 frameVersion=111 epoch=2 superseded=106
-t23 P10_PERSIST_AND_PUBLISH PHYSICS_COMMAND_PUBLISHED ship=2 frameVersion=112 epoch=2 superseded=107
-t23 P10_PERSIST_AND_PUBLISH PHYSICS_COMMAND_PUBLISHED ship=3 frameVersion=113 epoch=2 superseded=108
-t23 P10_PERSIST_AND_PUBLISH PHYSICS_COMMAND_PUBLISHED ship=4 frameVersion=114 epoch=2 superseded=109
-t23 P10_PERSIST_AND_PUBLISH PHYSICS_COMMAND_PUBLISHED ship=5 frameVersion=115 epoch=2 superseded=110
+t23 P10_PERSIST_AND_PUBLISH PHYSICS_COMMAND_PUBLISHED ship=5 frameVersion=111 epoch=2 superseded=106
+t23 P10_PERSIST_AND_PUBLISH PHYSICS_COMMAND_PUBLISHED ship=1 frameVersion=112 epoch=2 superseded=107
+t23 P10_PERSIST_AND_PUBLISH PHYSICS_COMMAND_PUBLISHED ship=2 frameVersion=113 epoch=2 superseded=108
+t23 P10_PERSIST_AND_PUBLISH PHYSICS_COMMAND_PUBLISHED ship=3 frameVersion=114 epoch=2 superseded=109
+t23 P10_PERSIST_AND_PUBLISH PHYSICS_COMMAND_PUBLISHED ship=4 frameVersion=115 epoch=2 superseded=110
 t23 P10_PERSIST_AND_PUBLISH METRICS commands=commands-desired-state{capacity=32,overflow=COALESCE,size=0,highWater=0,accepted=0,coalesced=0,dropped=0,rejected=0} commands-actions{capacity=32,overflow=REJECT_NEW,size=0,highWater=0,accepted=0,coalesced=0,dropped=0,rejected=0} commands-superseded{capacity=32,overflow=REJECT_NEW,size=0,highWater=0,accepted=0,coalesced=0,dropped=0,rejected=0} rejections={} topology=topology-pending{capacity=8,overflow=COALESCE,size=0,highWater=0,accepted=0,coalesced=0,dropped=0,rejected=0} topology-completed{capacity=16,overflow=REJECT_NEW,size=0,highWater=0,accepted=0,coalesced=0,dropped=0,rejected=0} running=0 published=0 obligationsReturned=0 rejected={} journal=retainedDetail=0/64 aggregates=0/128 perShipDetailCapacity=8 trackedShips=0 aggregatedFacts=0 residualFolds=0 droppedFacts=0 state=aggregates=10 regions=0 dirtyRegions=0 staged-plans{capacity=16,overflow=REJECT_NEW,size=0,highWater=0,accepted=0,coalesced=0,dropped=0,rejected=0} planRejections={}
 t24 P0_RECONCILE_LIFECYCLE PHASE enter
 t24 P0_RECONCILE_LIFECYCLE RECONCILE_LOADED_SET loaded=5 active=5 visited=10 totalRecords=5
@@ -486,11 +486,11 @@ t24 P7_RESOLVE_INTERACTIONS PHASE enter
 t24 P8_COMMIT PHASE enter
 t24 P9_DERIVE_REPLICATION PHASE enter
 t24 P10_PERSIST_AND_PUBLISH PHASE enter
-t24 P10_PERSIST_AND_PUBLISH PHYSICS_COMMAND_PUBLISHED ship=1 frameVersion=116 epoch=2 superseded=111
-t24 P10_PERSIST_AND_PUBLISH PHYSICS_COMMAND_PUBLISHED ship=2 frameVersion=117 epoch=2 superseded=112
-t24 P10_PERSIST_AND_PUBLISH PHYSICS_COMMAND_PUBLISHED ship=3 frameVersion=118 epoch=2 superseded=113
-t24 P10_PERSIST_AND_PUBLISH PHYSICS_COMMAND_PUBLISHED ship=4 frameVersion=119 epoch=2 superseded=114
-t24 P10_PERSIST_AND_PUBLISH PHYSICS_COMMAND_PUBLISHED ship=5 frameVersion=120 epoch=2 superseded=115
+t24 P10_PERSIST_AND_PUBLISH PHYSICS_COMMAND_PUBLISHED ship=5 frameVersion=116 epoch=2 superseded=111
+t24 P10_PERSIST_AND_PUBLISH PHYSICS_COMMAND_PUBLISHED ship=1 frameVersion=117 epoch=2 superseded=112
+t24 P10_PERSIST_AND_PUBLISH PHYSICS_COMMAND_PUBLISHED ship=2 frameVersion=118 epoch=2 superseded=113
+t24 P10_PERSIST_AND_PUBLISH PHYSICS_COMMAND_PUBLISHED ship=3 frameVersion=119 epoch=2 superseded=114
+t24 P10_PERSIST_AND_PUBLISH PHYSICS_COMMAND_PUBLISHED ship=4 frameVersion=120 epoch=2 superseded=115
 t24 P10_PERSIST_AND_PUBLISH METRICS commands=commands-desired-state{capacity=32,overflow=COALESCE,size=0,highWater=0,accepted=0,coalesced=0,dropped=0,rejected=0} commands-actions{capacity=32,overflow=REJECT_NEW,size=0,highWater=0,accepted=0,coalesced=0,dropped=0,rejected=0} commands-superseded{capacity=32,overflow=REJECT_NEW,size=0,highWater=0,accepted=0,coalesced=0,dropped=0,rejected=0} rejections={} topology=topology-pending{capacity=8,overflow=COALESCE,size=0,highWater=0,accepted=0,coalesced=0,dropped=0,rejected=0} topology-completed{capacity=16,overflow=REJECT_NEW,size=0,highWater=0,accepted=0,coalesced=0,dropped=0,rejected=0} running=0 published=0 obligationsReturned=0 rejected={} journal=retainedDetail=0/64 aggregates=0/128 perShipDetailCapacity=8 trackedShips=0 aggregatedFacts=0 residualFolds=0 droppedFacts=0 state=aggregates=10 regions=0 dirtyRegions=0 staged-plans{capacity=16,overflow=REJECT_NEW,size=0,highWater=0,accepted=0,coalesced=0,dropped=0,rejected=0} planRejections={}
 t25 P0_RECONCILE_LIFECYCLE PHASE enter
 t25 P0_RECONCILE_LIFECYCLE RECONCILE_LOADED_SET loaded=5 active=5 visited=10 totalRecords=5
@@ -505,11 +505,11 @@ t25 P7_RESOLVE_INTERACTIONS PHASE enter
 t25 P8_COMMIT PHASE enter
 t25 P9_DERIVE_REPLICATION PHASE enter
 t25 P10_PERSIST_AND_PUBLISH PHASE enter
-t25 P10_PERSIST_AND_PUBLISH PHYSICS_COMMAND_PUBLISHED ship=1 frameVersion=121 epoch=2 superseded=116
-t25 P10_PERSIST_AND_PUBLISH PHYSICS_COMMAND_PUBLISHED ship=2 frameVersion=122 epoch=2 superseded=117
-t25 P10_PERSIST_AND_PUBLISH PHYSICS_COMMAND_PUBLISHED ship=3 frameVersion=123 epoch=2 superseded=118
-t25 P10_PERSIST_AND_PUBLISH PHYSICS_COMMAND_PUBLISHED ship=4 frameVersion=124 epoch=2 superseded=119
-t25 P10_PERSIST_AND_PUBLISH PHYSICS_COMMAND_PUBLISHED ship=5 frameVersion=125 epoch=2 superseded=120
+t25 P10_PERSIST_AND_PUBLISH PHYSICS_COMMAND_PUBLISHED ship=5 frameVersion=121 epoch=2 superseded=116
+t25 P10_PERSIST_AND_PUBLISH PHYSICS_COMMAND_PUBLISHED ship=1 frameVersion=122 epoch=2 superseded=117
+t25 P10_PERSIST_AND_PUBLISH PHYSICS_COMMAND_PUBLISHED ship=2 frameVersion=123 epoch=2 superseded=118
+t25 P10_PERSIST_AND_PUBLISH PHYSICS_COMMAND_PUBLISHED ship=3 frameVersion=124 epoch=2 superseded=119
+t25 P10_PERSIST_AND_PUBLISH PHYSICS_COMMAND_PUBLISHED ship=4 frameVersion=125 epoch=2 superseded=120
 t25 P10_PERSIST_AND_PUBLISH METRICS commands=commands-desired-state{capacity=32,overflow=COALESCE,size=0,highWater=0,accepted=0,coalesced=0,dropped=0,rejected=0} commands-actions{capacity=32,overflow=REJECT_NEW,size=0,highWater=0,accepted=0,coalesced=0,dropped=0,rejected=0} commands-superseded{capacity=32,overflow=REJECT_NEW,size=0,highWater=0,accepted=0,coalesced=0,dropped=0,rejected=0} rejections={} topology=topology-pending{capacity=8,overflow=COALESCE,size=0,highWater=0,accepted=0,coalesced=0,dropped=0,rejected=0} topology-completed{capacity=16,overflow=REJECT_NEW,size=0,highWater=0,accepted=0,coalesced=0,dropped=0,rejected=0} running=0 published=0 obligationsReturned=0 rejected={} journal=retainedDetail=0/64 aggregates=0/128 perShipDetailCapacity=8 trackedShips=0 aggregatedFacts=0 residualFolds=0 droppedFacts=0 state=aggregates=10 regions=0 dirtyRegions=0 staged-plans{capacity=16,overflow=REJECT_NEW,size=0,highWater=0,accepted=0,coalesced=0,dropped=0,rejected=0} planRejections={}
 t26 P0_RECONCILE_LIFECYCLE PHASE enter
 t26 P0_RECONCILE_LIFECYCLE RECONCILE_LOADED_SET loaded=5 active=5 visited=10 totalRecords=5
@@ -524,9 +524,9 @@ t26 P7_RESOLVE_INTERACTIONS PHASE enter
 t26 P8_COMMIT PHASE enter
 t26 P9_DERIVE_REPLICATION PHASE enter
 t26 P10_PERSIST_AND_PUBLISH PHASE enter
-t26 P10_PERSIST_AND_PUBLISH PHYSICS_COMMAND_PUBLISHED ship=1 frameVersion=126 epoch=2 superseded=121
-t26 P10_PERSIST_AND_PUBLISH PHYSICS_COMMAND_PUBLISHED ship=2 frameVersion=127 epoch=2 superseded=122
-t26 P10_PERSIST_AND_PUBLISH PHYSICS_COMMAND_PUBLISHED ship=3 frameVersion=128 epoch=2 superseded=123
-t26 P10_PERSIST_AND_PUBLISH PHYSICS_COMMAND_PUBLISHED ship=4 frameVersion=129 epoch=2 superseded=124
-t26 P10_PERSIST_AND_PUBLISH PHYSICS_COMMAND_PUBLISHED ship=5 frameVersion=130 epoch=2 superseded=125
+t26 P10_PERSIST_AND_PUBLISH PHYSICS_COMMAND_PUBLISHED ship=5 frameVersion=126 epoch=2 superseded=121
+t26 P10_PERSIST_AND_PUBLISH PHYSICS_COMMAND_PUBLISHED ship=1 frameVersion=127 epoch=2 superseded=122
+t26 P10_PERSIST_AND_PUBLISH PHYSICS_COMMAND_PUBLISHED ship=2 frameVersion=128 epoch=2 superseded=123
+t26 P10_PERSIST_AND_PUBLISH PHYSICS_COMMAND_PUBLISHED ship=3 frameVersion=129 epoch=2 superseded=124
+t26 P10_PERSIST_AND_PUBLISH PHYSICS_COMMAND_PUBLISHED ship=4 frameVersion=130 epoch=2 superseded=125
 t26 P10_PERSIST_AND_PUBLISH METRICS commands=commands-desired-state{capacity=32,overflow=COALESCE,size=0,highWater=0,accepted=0,coalesced=0,dropped=0,rejected=0} commands-actions{capacity=32,overflow=REJECT_NEW,size=0,highWater=0,accepted=0,coalesced=0,dropped=0,rejected=0} commands-superseded{capacity=32,overflow=REJECT_NEW,size=0,highWater=0,accepted=0,coalesced=0,dropped=0,rejected=0} rejections={} topology=topology-pending{capacity=8,overflow=COALESCE,size=0,highWater=0,accepted=0,coalesced=0,dropped=0,rejected=0} topology-completed{capacity=16,overflow=REJECT_NEW,size=0,highWater=0,accepted=0,coalesced=0,dropped=0,rejected=0} running=0 published=0 obligationsReturned=0 rejected={} journal=retainedDetail=0/64 aggregates=0/128 perShipDetailCapacity=8 trackedShips=0 aggregatedFacts=0 residualFolds=0 droppedFacts=0 state=aggregates=10 regions=0 dirtyRegions=0 staged-plans{capacity=16,overflow=REJECT_NEW,size=0,highWater=0,accepted=0,coalesced=0,dropped=0,rejected=0} planRejections={}

@@ -8,7 +8,7 @@ resourceFiles: 1
 sourceLines: 278
 references: 46
 violations: 27
-elapsedMillis: 139
+elapsedMillis: 65
 
 voidcraft-adapter-fabric/dev/voidcraft/adapter/fabric/ClientTypeOnServer.java:6: CLIENT_TYPE_ON_SERVER module=voidcraft-adapter-fabric ref=net.minecraft.client.Minecraft origin=IMPORT
 voidcraft-adapter-fabric/dev/voidcraft/adapter/fabric/PacketHandlerMutatesDomain.java:5: DISALLOWED_MODULE_DEPENDENCY module=voidcraft-adapter-fabric ref=dev.voidcraft.domain.power.PowerNetworkSolver origin=IMPORT

@@ -42,5 +42,5 @@ L1i cache:                               128 KiB (4 instances)
 L2 cache:                                16 MiB (4 instances)
 L3 cache:                                16 MiB (1 instance)
                total        used        free      shared  buff/cache   available
-Mem:            31Gi       4.9Gi       8.6Gi        37Mi        18Gi        26Gi
+Mem:            31Gi       4.7Gi       8.7Gi        37Mi        18Gi        26Gi
 Swap:             0B          0B          0B
