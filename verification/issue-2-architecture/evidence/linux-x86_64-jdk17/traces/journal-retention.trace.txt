@@ -1,0 +1,126 @@
+t1 P0_RECONCILE_LIFECYCLE PHASE enter
+t1 P0_RECONCILE_LIFECYCLE LIFECYCLE ship=1 UNTRACKED->DISCOVERED epoch=1 reason=appeared in the loaded set
+t1 P0_RECONCILE_LIFECYCLE RECONCILE_LOADED_SET loaded=1 active=0 visited=1 totalRecords=1
+t1 P0_RECONCILE_LIFECYCLE INDEX_BUILD_STARTED ship=1 steps=1
+t1 P1_INGEST_PHYSICS_RESULTS PHASE enter
+t1 P2_APPLY_STRUCTURE_EVENTS PHASE enter
+t1 P3_INGEST_COMMANDS PHASE enter
+t1 P4_PUBLISH_TOPOLOGY PHASE enter
+t1 P5_SOLVE_POWER PHASE enter
+t1 P5_SOLVE_POWER WORKING_SET solved=0 active=0
+t1 P6_SOLVE_SYSTEMS PHASE enter
+t1 P7_RESOLVE_INTERACTIONS PHASE enter
+t1 P8_COMMIT PHASE enter
+t1 P8_COMMIT LIFECYCLE ship=1 DISCOVERED->ACTIVE epoch=2 reason=index build published
+t1 P9_DERIVE_REPLICATION PHASE enter
+t1 P10_PERSIST_AND_PUBLISH PHASE enter
+t1 P10_PERSIST_AND_PUBLISH PHYSICS_COMMAND_PUBLISHED ship=1 frameVersion=1 epoch=2
+t1 P10_PERSIST_AND_PUBLISH METRICS commands=commands-desired-state{capacity=32,overflow=COALESCE,size=0,highWater=0,accepted=0,coalesced=0,dropped=0,rejected=0} commands-actions{capacity=32,overflow=REJECT_NEW,size=0,highWater=0,accepted=0,coalesced=0,dropped=0,rejected=0} commands-superseded{capacity=32,overflow=REJECT_NEW,size=0,highWater=0,accepted=0,coalesced=0,dropped=0,rejected=0} rejections={} topology=topology-pending{capacity=8,overflow=COALESCE,size=0,highWater=0,accepted=0,coalesced=0,dropped=0,rejected=0} topology-completed{capacity=16,overflow=REJECT_NEW,size=0,highWater=0,accepted=0,coalesced=0,dropped=0,rejected=0} running=0 published=0 obligationsReturned=0 rejected={} journal=retainedDetail=0/32 aggregates=0/64 perShipDetailCapacity=3 trackedShips=0 aggregatedFacts=0 residualFolds=0 droppedFacts=0 state=aggregates=2 regions=0 dirtyRegions=0 staged-plans{capacity=16,overflow=REJECT_NEW,size=0,highWater=0,accepted=0,coalesced=0,dropped=0,rejected=0} planRejections={}
+t2 P0_RECONCILE_LIFECYCLE PHASE enter
+t2 P0_RECONCILE_LIFECYCLE RECONCILE_LOADED_SET loaded=1 active=1 visited=2 totalRecords=1
+t2 P1_INGEST_PHYSICS_RESULTS PHASE enter
+t2 P2_APPLY_STRUCTURE_EVENTS PHASE enter
+t2 P3_INGEST_COMMANDS PHASE enter
+t2 P4_PUBLISH_TOPOLOGY PHASE enter
+t2 P5_SOLVE_POWER PHASE enter
+t2 P5_SOLVE_POWER SYSTEM_MUTATION ship:1.powerAvailable=200 cause=generation
+t2 P5_SOLVE_POWER WORKING_SET solved=1 active=1
+t2 P6_SOLVE_SYSTEMS PHASE enter
+t2 P6_SOLVE_SYSTEMS SYSTEM_MUTATION ship:1.thrust=0 cause=allocation
+t2 P7_RESOLVE_INTERACTIONS PHASE enter
+t2 P8_COMMIT PHASE enter
+t2 P8_COMMIT JOURNAL ship=1 seq=1 parent=0 cause=reactor-scram/reactor-scram-ref system=power region=deck1 outcome=recorded severity=CRITICAL
+t2 P8_COMMIT JOURNAL ship=1 seq=2 parent=0 cause=conduit-severed/conduit-severed-ref system=power region=deck2 outcome=recorded severity=CRITICAL
+t2 P8_COMMIT JOURNAL ship=1 seq=3 parent=0 cause=breach/breach-ref system=atmosphere region=deck3 outcome=recorded severity=CRITICAL
+t2 P8_COMMIT JOURNAL ship=1 seq=4 parent=0 cause=fire/fire-ref system=hazard region=deck4 outcome=recorded severity=CRITICAL
+t2 P8_COMMIT JOURNAL_AGGREGATED ship=1 key=reactor-scram|power|deck1 count=1
+t2 P8_COMMIT JOURNAL ship=1 seq=5 parent=0 cause=emitter-failure/emitter-failure-ref system=shields region=deck5 outcome=recorded severity=CRITICAL
+t2 P8_COMMIT JOURNAL_AGGREGATED ship=1 key=conduit-severed|power|deck2 count=1
+t2 P9_DERIVE_REPLICATION PHASE enter
+t2 P10_PERSIST_AND_PUBLISH PHASE enter
+t2 P10_PERSIST_AND_PUBLISH PHYSICS_COMMAND_PUBLISHED ship=1 frameVersion=2 epoch=2 superseded=1
+t2 P10_PERSIST_AND_PUBLISH METRICS commands=commands-desired-state{capacity=32,overflow=COALESCE,size=0,highWater=0,accepted=0,coalesced=0,dropped=0,rejected=0} commands-actions{capacity=32,overflow=REJECT_NEW,size=0,highWater=0,accepted=0,coalesced=0,dropped=0,rejected=0} commands-superseded{capacity=32,overflow=REJECT_NEW,size=0,highWater=0,accepted=0,coalesced=0,dropped=0,rejected=0} rejections={} topology=topology-pending{capacity=8,overflow=COALESCE,size=0,highWater=0,accepted=0,coalesced=0,dropped=0,rejected=0} topology-completed{capacity=16,overflow=REJECT_NEW,size=0,highWater=0,accepted=0,coalesced=0,dropped=0,rejected=0} running=0 published=0 obligationsReturned=0 rejected={} journal=retainedDetail=3/32 aggregates=2/64 perShipDetailCapacity=3 trackedShips=1 aggregatedFacts=2 residualFolds=0 droppedFacts=0 state=aggregates=2 regions=0 dirtyRegions=0 staged-plans{capacity=16,overflow=REJECT_NEW,size=0,highWater=0,accepted=0,coalesced=0,dropped=0,rejected=0} planRejections={}
+t3 P0_RECONCILE_LIFECYCLE PHASE enter
+t3 P0_RECONCILE_LIFECYCLE RECONCILE_LOADED_SET loaded=1 active=1 visited=2 totalRecords=1
+t3 P1_INGEST_PHYSICS_RESULTS PHASE enter
+t3 P2_APPLY_STRUCTURE_EVENTS PHASE enter
+t3 P3_INGEST_COMMANDS PHASE enter
+t3 P4_PUBLISH_TOPOLOGY PHASE enter
+t3 P5_SOLVE_POWER PHASE enter
+t3 P5_SOLVE_POWER WORKING_SET solved=0 active=1
+t3 P6_SOLVE_SYSTEMS PHASE enter
+t3 P7_RESOLVE_INTERACTIONS PHASE enter
+t3 P8_COMMIT PHASE enter
+t3 P8_COMMIT JOURNAL ship=1 seq=6 parent=0 cause=kind0/ref system=system0 region=region0 outcome=x severity=INFO
+t3 P8_COMMIT JOURNAL_AGGREGATED ship=1 key=breach|atmosphere|deck3 count=1
+t3 P8_COMMIT JOURNAL ship=1 seq=7 parent=0 cause=kind1/ref system=system1 region=region1 outcome=x severity=INFO
+t3 P8_COMMIT JOURNAL_AGGREGATED ship=1 key=fire|hazard|deck4 count=1
+t3 P8_COMMIT JOURNAL ship=1 seq=8 parent=0 cause=kind2/ref system=system2 region=region2 outcome=x severity=INFO
+t3 P8_COMMIT JOURNAL_AGGREGATE_FOLDED ship=1 key=reactor-scram|power|deck1 count=1 into=residual
+t3 P8_COMMIT JOURNAL ship=1 seq=9 parent=0 cause=kind3/ref system=system3 region=region3 outcome=x severity=INFO
+t3 P8_COMMIT JOURNAL_AGGREGATE_FOLDED ship=1 key=conduit-severed|power|deck2 count=1 into=residual
+t3 P8_COMMIT JOURNAL_AGGREGATED ship=1 key=kind0|system0|region0 count=1
+t3 P8_COMMIT JOURNAL ship=1 seq=10 parent=0 cause=kind4/ref system=system4 region=region4 outcome=x severity=INFO
+t3 P8_COMMIT JOURNAL_AGGREGATE_FOLDED ship=1 key=breach|atmosphere|deck3 count=1 into=residual
+t3 P8_COMMIT JOURNAL_AGGREGATED ship=1 key=kind1|system1|region1 count=1
+t3 P8_COMMIT JOURNAL ship=1 seq=11 parent=0 cause=kind5/ref system=system5 region=region5 outcome=x severity=INFO
+t3 P8_COMMIT JOURNAL_AGGREGATE_FOLDED ship=1 key=fire|hazard|deck4 count=1 into=residual
+t3 P8_COMMIT JOURNAL_AGGREGATED ship=1 key=kind2|system2|region2 count=1
+t3 P8_COMMIT JOURNAL ship=1 seq=12 parent=0 cause=kind6/ref system=system6 region=region6 outcome=x severity=INFO
+t3 P8_COMMIT JOURNAL_AGGREGATE_FOLDED ship=1 key=kind0|system0|region0 count=1 into=residual
+t3 P8_COMMIT JOURNAL_AGGREGATED ship=1 key=kind3|system3|region3 count=1
+t3 P8_COMMIT JOURNAL ship=1 seq=13 parent=0 cause=kind7/ref system=system7 region=region7 outcome=x severity=INFO
+t3 P8_COMMIT JOURNAL_AGGREGATE_FOLDED ship=1 key=kind1|system1|region1 count=1 into=residual
+t3 P8_COMMIT JOURNAL_AGGREGATED ship=1 key=kind4|system4|region4 count=1
+t3 P8_COMMIT JOURNAL ship=1 seq=14 parent=0 cause=kind8/ref system=system8 region=region8 outcome=x severity=INFO
+t3 P8_COMMIT JOURNAL_AGGREGATE_FOLDED ship=1 key=kind2|system2|region2 count=1 into=residual
+t3 P8_COMMIT JOURNAL_AGGREGATED ship=1 key=kind5|system5|region5 count=1
+t3 P8_COMMIT JOURNAL ship=1 seq=15 parent=0 cause=kind9/ref system=system9 region=region9 outcome=x severity=INFO
+t3 P8_COMMIT JOURNAL_AGGREGATE_FOLDED ship=1 key=kind3|system3|region3 count=1 into=residual
+t3 P8_COMMIT JOURNAL_AGGREGATED ship=1 key=kind6|system6|region6 count=1
+t3 P8_COMMIT JOURNAL ship=1 seq=16 parent=0 cause=kind10/ref system=system10 region=region10 outcome=x severity=INFO
+t3 P8_COMMIT JOURNAL_AGGREGATE_FOLDED ship=1 key=kind4|system4|region4 count=1 into=residual
+t3 P8_COMMIT JOURNAL_AGGREGATED ship=1 key=kind7|system7|region7 count=1
+t3 P8_COMMIT JOURNAL ship=1 seq=17 parent=0 cause=kind11/ref system=system11 region=region11 outcome=x severity=INFO
+t3 P8_COMMIT JOURNAL_AGGREGATE_FOLDED ship=1 key=kind5|system5|region5 count=1 into=residual
+t3 P8_COMMIT JOURNAL_AGGREGATED ship=1 key=kind8|system8|region8 count=1
+t3 P8_COMMIT JOURNAL ship=1 seq=18 parent=0 cause=kind12/ref system=system12 region=region12 outcome=x severity=INFO
+t3 P8_COMMIT JOURNAL_AGGREGATE_FOLDED ship=1 key=kind6|system6|region6 count=1 into=residual
+t3 P8_COMMIT JOURNAL_AGGREGATED ship=1 key=kind9|system9|region9 count=1
+t3 P8_COMMIT JOURNAL ship=1 seq=19 parent=0 cause=kind13/ref system=system13 region=region13 outcome=x severity=INFO
+t3 P8_COMMIT JOURNAL_AGGREGATE_FOLDED ship=1 key=kind7|system7|region7 count=1 into=residual
+t3 P8_COMMIT JOURNAL_AGGREGATED ship=1 key=kind10|system10|region10 count=1
+t3 P8_COMMIT JOURNAL ship=1 seq=20 parent=0 cause=kind14/ref system=system14 region=region14 outcome=x severity=INFO
+t3 P8_COMMIT JOURNAL_AGGREGATE_FOLDED ship=1 key=kind8|system8|region8 count=1 into=residual
+t3 P8_COMMIT JOURNAL_AGGREGATED ship=1 key=kind11|system11|region11 count=1
+t3 P8_COMMIT JOURNAL ship=1 seq=21 parent=0 cause=kind15/ref system=system15 region=region15 outcome=x severity=INFO
+t3 P8_COMMIT JOURNAL_AGGREGATE_FOLDED ship=1 key=kind9|system9|region9 count=1 into=residual
+t3 P8_COMMIT JOURNAL_AGGREGATED ship=1 key=kind12|system12|region12 count=1
+t3 P8_COMMIT JOURNAL ship=1 seq=22 parent=0 cause=kind16/ref system=system16 region=region16 outcome=x severity=INFO
+t3 P8_COMMIT JOURNAL_AGGREGATE_FOLDED ship=1 key=kind10|system10|region10 count=1 into=residual
+t3 P8_COMMIT JOURNAL_AGGREGATED ship=1 key=kind13|system13|region13 count=1
+t3 P8_COMMIT JOURNAL ship=1 seq=23 parent=0 cause=kind17/ref system=system17 region=region17 outcome=x severity=INFO
+t3 P8_COMMIT JOURNAL_AGGREGATE_FOLDED ship=1 key=kind11|system11|region11 count=1 into=residual
+t3 P8_COMMIT JOURNAL_AGGREGATED ship=1 key=kind14|system14|region14 count=1
+t3 P8_COMMIT JOURNAL ship=1 seq=24 parent=0 cause=kind18/ref system=system18 region=region18 outcome=x severity=INFO
+t3 P8_COMMIT JOURNAL_AGGREGATE_FOLDED ship=1 key=kind12|system12|region12 count=1 into=residual
+t3 P8_COMMIT JOURNAL_AGGREGATED ship=1 key=kind15|system15|region15 count=1
+t3 P8_COMMIT JOURNAL ship=1 seq=25 parent=0 cause=kind19/ref system=system19 region=region19 outcome=x severity=INFO
+t3 P8_COMMIT JOURNAL_AGGREGATE_FOLDED ship=1 key=kind13|system13|region13 count=1 into=residual
+t3 P8_COMMIT JOURNAL_AGGREGATED ship=1 key=kind16|system16|region16 count=1
+t3 P8_COMMIT JOURNAL ship=1 seq=26 parent=0 cause=kind20/ref system=system20 region=region20 outcome=x severity=INFO
+t3 P8_COMMIT JOURNAL_AGGREGATE_FOLDED ship=1 key=kind14|system14|region14 count=1 into=residual
+t3 P8_COMMIT JOURNAL_AGGREGATED ship=1 key=kind17|system17|region17 count=1
+t3 P8_COMMIT JOURNAL ship=1 seq=27 parent=0 cause=kind21/ref system=system21 region=region21 outcome=x severity=INFO
+t3 P8_COMMIT JOURNAL_AGGREGATE_FOLDED ship=1 key=kind15|system15|region15 count=1 into=residual
+t3 P8_COMMIT JOURNAL_AGGREGATED ship=1 key=kind18|system18|region18 count=1
+t3 P8_COMMIT JOURNAL ship=1 seq=28 parent=0 cause=kind22/ref system=system22 region=region22 outcome=x severity=INFO
+t3 P8_COMMIT JOURNAL_AGGREGATE_FOLDED ship=1 key=kind16|system16|region16 count=1 into=residual
+t3 P8_COMMIT JOURNAL_AGGREGATED ship=1 key=kind19|system19|region19 count=1
+t3 P8_COMMIT JOURNAL ship=1 seq=29 parent=0 cause=kind23/ref system=system23 region=region23 outcome=x severity=INFO
+t3 P8_COMMIT JOURNAL_AGGREGATE_FOLDED ship=1 key=kind17|system17|region17 count=1 into=residual
+t3 P8_COMMIT JOURNAL_AGGREGATED ship=1 key=kind20|system20|region20 count=1
+t3 P9_DERIVE_REPLICATION PHASE enter
+t3 P10_PERSIST_AND_PUBLISH PHASE enter
+t3 P10_PERSIST_AND_PUBLISH PHYSICS_COMMAND_PUBLISHED ship=1 frameVersion=3 epoch=2 superseded=2
+t3 P10_PERSIST_AND_PUBLISH METRICS commands=commands-desired-state{capacity=32,overflow=COALESCE,size=0,highWater=0,accepted=0,coalesced=0,dropped=0,rejected=0} commands-actions{capacity=32,overflow=REJECT_NEW,size=0,highWater=0,accepted=0,coalesced=0,dropped=0,rejected=0} commands-superseded{capacity=32,overflow=REJECT_NEW,size=0,highWater=0,accepted=0,coalesced=0,dropped=0,rejected=0} rejections={} topology=topology-pending{capacity=8,overflow=COALESCE,size=0,highWater=0,accepted=0,coalesced=0,dropped=0,rejected=0} topology-completed{capacity=16,overflow=REJECT_NEW,size=0,highWater=0,accepted=0,coalesced=0,dropped=0,rejected=0} running=0 published=0 obligationsReturned=0 rejected={} journal=retainedDetail=3/32 aggregates=4/64 perShipDetailCapacity=3 trackedShips=1 aggregatedFacts=25 residualFolds=23 droppedFacts=0 state=aggregates=2 regions=0 dirtyRegions=0 staged-plans{capacity=16,overflow=REJECT_NEW,size=0,highWater=0,accepted=0,coalesced=0,dropped=0,rejected=0} planRejections={}

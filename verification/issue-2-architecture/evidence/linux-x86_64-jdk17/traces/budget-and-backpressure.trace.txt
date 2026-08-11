@@ -1,0 +1,448 @@
+t0 - OBSERVER_SUBSCRIBED observer=100 ship=1 station=engineering
+t1 P0_RECONCILE_LIFECYCLE PHASE enter
+t1 P0_RECONCILE_LIFECYCLE LIFECYCLE ship=1 UNTRACKED->DISCOVERED epoch=1 reason=appeared in the loaded set
+t1 P0_RECONCILE_LIFECYCLE LIFECYCLE ship=6 UNTRACKED->DISCOVERED epoch=1 reason=appeared in the loaded set
+t1 P0_RECONCILE_LIFECYCLE RECONCILE_LOADED_SET loaded=2 active=0 visited=2 totalRecords=2
+t1 P0_RECONCILE_LIFECYCLE INDEX_BUILD_STARTED ship=1 steps=1
+t1 P0_RECONCILE_LIFECYCLE INDEX_BUILD_STARTED ship=6 steps=1
+t1 P1_INGEST_PHYSICS_RESULTS PHASE enter
+t1 P2_APPLY_STRUCTURE_EVENTS PHASE enter
+t1 P3_INGEST_COMMANDS PHASE enter
+t1 P4_PUBLISH_TOPOLOGY PHASE enter
+t1 P5_SOLVE_POWER PHASE enter
+t1 P5_SOLVE_POWER WORKING_SET solved=0 active=0
+t1 P6_SOLVE_SYSTEMS PHASE enter
+t1 P7_RESOLVE_INTERACTIONS PHASE enter
+t1 P8_COMMIT PHASE enter
+t1 P8_COMMIT LIFECYCLE ship=1 DISCOVERED->ACTIVE epoch=2 reason=index build published
+t1 P8_COMMIT LIFECYCLE ship=6 DISCOVERED->ACTIVE epoch=2 reason=index build published
+t1 P9_DERIVE_REPLICATION PHASE enter
+t1 P10_PERSIST_AND_PUBLISH PHASE enter
+t1 P10_PERSIST_AND_PUBLISH PHYSICS_COMMAND_PUBLISHED ship=6 frameVersion=1 epoch=2
+t1 P10_PERSIST_AND_PUBLISH PHYSICS_COMMAND_PUBLISHED ship=1 frameVersion=2 epoch=2
+t1 P10_PERSIST_AND_PUBLISH METRICS commands=commands-desired-state{capacity=8,overflow=COALESCE,size=0,highWater=0,accepted=0,coalesced=0,dropped=0,rejected=0} commands-actions{capacity=4,overflow=REJECT_NEW,size=0,highWater=0,accepted=0,coalesced=0,dropped=0,rejected=0} commands-superseded{capacity=8,overflow=REJECT_NEW,size=0,highWater=0,accepted=0,coalesced=0,dropped=0,rejected=0} rejections={} topology=topology-pending{capacity=2,overflow=COALESCE,size=0,highWater=0,accepted=0,coalesced=0,dropped=0,rejected=0} topology-completed{capacity=4,overflow=REJECT_NEW,size=0,highWater=0,accepted=0,coalesced=0,dropped=0,rejected=0} running=0 published=0 obligationsReturned=0 rejected={} journal=retainedDetail=0/64 aggregates=0/128 perShipDetailCapacity=8 trackedShips=0 aggregatedFacts=0 residualFolds=0 droppedFacts=0 state=aggregates=4 regions=0 dirtyRegions=0 staged-plans{capacity=16,overflow=REJECT_NEW,size=0,highWater=0,accepted=0,coalesced=0,dropped=0,rejected=0} planRejections={}
+t2 P0_RECONCILE_LIFECYCLE PHASE enter
+t2 P0_RECONCILE_LIFECYCLE RECONCILE_LOADED_SET loaded=2 active=2 visited=4 totalRecords=2
+t2 P1_INGEST_PHYSICS_RESULTS PHASE enter
+t2 P2_APPLY_STRUCTURE_EVENTS PHASE enter
+t2 P3_INGEST_COMMANDS PHASE enter
+t2 P4_PUBLISH_TOPOLOGY PHASE enter
+t2 P5_SOLVE_POWER PHASE enter
+t2 P5_SOLVE_POWER SYSTEM_MUTATION ship:6.powerAvailable=200 cause=generation
+t2 P5_SOLVE_POWER SYSTEM_MUTATION ship:1.powerAvailable=200 cause=generation
+t2 P5_SOLVE_POWER WORKING_SET solved=2 active=2
+t2 P6_SOLVE_SYSTEMS PHASE enter
+t2 P6_SOLVE_SYSTEMS SYSTEM_MUTATION ship:6.thrust=0 cause=allocation
+t2 P6_SOLVE_SYSTEMS SYSTEM_MUTATION ship:1.thrust=0 cause=allocation
+t2 P7_RESOLVE_INTERACTIONS PHASE enter
+t2 P7_RESOLVE_INTERACTIONS PLAN_STAGED plan=plan:small-0 ship=6 intents=1 cause=hit:small-0
+t2 P7_RESOLVE_INTERACTIONS INTERACTION_RESOLVED hit=small-0 ship=6 region=fore absorbed=4 leak=0
+t2 P7_RESOLVE_INTERACTIONS INTERACTION_DEFERRED hit=big-0 needs=3 budgetLeft=1
+t2 P8_COMMIT PHASE enter
+t2 P8_COMMIT SYSTEM_MUTATION ship:6.shieldFore=6 cause=hit:small-0
+t2 P8_COMMIT JOURNAL ship=6 seq=1 parent=0 cause=weapon-hit/small-0 system=shields region=fore outcome=absorbed=4 leak=0 severity=WARNING
+t2 P9_DERIVE_REPLICATION PHASE enter
+t2 P9_DERIVE_REPLICATION REPLICATION_ENQUEUED observer=100 class=DURABLE_DELTA stream=ship:1:engineering:DURABLE_DELTA journalRefs=0
+t2 P10_PERSIST_AND_PUBLISH PHASE enter
+t2 P10_PERSIST_AND_PUBLISH PHYSICS_COMMAND_PUBLISHED ship=6 frameVersion=3 epoch=2 superseded=1
+t2 P10_PERSIST_AND_PUBLISH PHYSICS_COMMAND_PUBLISHED ship=1 frameVersion=4 epoch=2 superseded=2
+t2 P10_PERSIST_AND_PUBLISH METRICS commands=commands-desired-state{capacity=8,overflow=COALESCE,size=0,highWater=0,accepted=0,coalesced=0,dropped=0,rejected=0} commands-actions{capacity=4,overflow=REJECT_NEW,size=0,highWater=0,accepted=0,coalesced=0,dropped=0,rejected=0} commands-superseded{capacity=8,overflow=REJECT_NEW,size=0,highWater=0,accepted=0,coalesced=0,dropped=0,rejected=0} rejections={} topology=topology-pending{capacity=2,overflow=COALESCE,size=0,highWater=0,accepted=0,coalesced=0,dropped=0,rejected=0} topology-completed{capacity=4,overflow=REJECT_NEW,size=0,highWater=0,accepted=0,coalesced=0,dropped=0,rejected=0} running=0 published=0 obligationsReturned=0 rejected={} journal=retainedDetail=1/64 aggregates=0/128 perShipDetailCapacity=8 trackedShips=1 aggregatedFacts=0 residualFolds=0 droppedFacts=0 state=aggregates=4 regions=0 dirtyRegions=0 staged-plans{capacity=16,overflow=REJECT_NEW,size=0,highWater=1,accepted=1,coalesced=0,dropped=0,rejected=0} planRejections={}
+t3 P0_RECONCILE_LIFECYCLE PHASE enter
+t3 P0_RECONCILE_LIFECYCLE RECONCILE_LOADED_SET loaded=2 active=2 visited=4 totalRecords=2
+t3 P1_INGEST_PHYSICS_RESULTS PHASE enter
+t3 P2_APPLY_STRUCTURE_EVENTS PHASE enter
+t3 P3_INGEST_COMMANDS PHASE enter
+t3 P4_PUBLISH_TOPOLOGY PHASE enter
+t3 P5_SOLVE_POWER PHASE enter
+t3 P5_SOLVE_POWER SYSTEM_MUTATION ship:6.powerAvailable=200 cause=generation
+t3 P5_SOLVE_POWER SYSTEM_MUTATION ship:1.powerAvailable=200 cause=generation
+t3 P5_SOLVE_POWER WORKING_SET solved=2 active=2
+t3 P6_SOLVE_SYSTEMS PHASE enter
+t3 P6_SOLVE_SYSTEMS SYSTEM_MUTATION ship:6.thrust=0 cause=allocation
+t3 P6_SOLVE_SYSTEMS SYSTEM_MUTATION ship:1.thrust=0 cause=allocation
+t3 P7_RESOLVE_INTERACTIONS PHASE enter
+t3 P7_RESOLVE_INTERACTIONS INTERACTION_ADMITTED_OVER_BUDGET hit=big-0 needs=3 budget=2 reason=forward-progress-guarantee
+t3 P7_RESOLVE_INTERACTIONS PLAN_STAGED plan=plan:big-0 ship=1 intents=3 cause=hit:big-0
+t3 P7_RESOLVE_INTERACTIONS INTERACTION_RESOLVED hit=big-0 ship=1 region=fore absorbed=10 leak=30
+t3 P7_RESOLVE_INTERACTIONS INTERACTION_DEFERRED hit=big-1 needs=3 budgetLeft=2
+t3 P7_RESOLVE_INTERACTIONS INTERACTION_DEFERRED hit=small-1 needs=1 budgetLeft=2
+t3 P8_COMMIT PHASE enter
+t3 P8_COMMIT SYSTEM_MUTATION ship:1.shieldFore=0 cause=hit:big-0
+t3 P8_COMMIT STRUCTURAL_MUTATION hull:1.hullFore=0 cause=hit:big-0
+t3 P8_COMMIT STRUCTURAL_MUTATION hull:1.thrustersOnline=3 cause=hit:big-0
+t3 P8_COMMIT JOURNAL ship=1 seq=1 parent=0 cause=weapon-hit/big-0 system=shields region=fore outcome=absorbed=10 leak=30 severity=CRITICAL
+t3 P8_COMMIT JOURNAL ship=1 seq=2 parent=1 cause=penetration/big-0 system=hull region=fore outcome=hullDamage=30 severity=CRITICAL
+t3 P8_COMMIT TOPOLOGY_DIRTY fore:ship1 atRegionVersion=1
+t3 P9_DERIVE_REPLICATION PHASE enter
+t3 P9_DERIVE_REPLICATION REPLICATION_ENQUEUED observer=100 class=DURABLE_DELTA stream=ship:1:engineering:DURABLE_DELTA journalRefs=0
+t3 P9_DERIVE_REPLICATION REPLICATION_ENQUEUED observer=100 class=CAUSAL_EVENT stream=ship:1:engineering:CAUSAL_EVENT journalRefs=2
+t3 P10_PERSIST_AND_PUBLISH PHASE enter
+t3 P10_PERSIST_AND_PUBLISH PHYSICS_COMMAND_PUBLISHED ship=6 frameVersion=5 epoch=2 superseded=3
+t3 P10_PERSIST_AND_PUBLISH PHYSICS_COMMAND_PUBLISHED ship=1 frameVersion=6 epoch=2 superseded=4
+t3 P10_PERSIST_AND_PUBLISH METRICS commands=commands-desired-state{capacity=8,overflow=COALESCE,size=0,highWater=0,accepted=0,coalesced=0,dropped=0,rejected=0} commands-actions{capacity=4,overflow=REJECT_NEW,size=0,highWater=0,accepted=0,coalesced=0,dropped=0,rejected=0} commands-superseded{capacity=8,overflow=REJECT_NEW,size=0,highWater=0,accepted=0,coalesced=0,dropped=0,rejected=0} rejections={} topology=topology-pending{capacity=2,overflow=COALESCE,size=0,highWater=0,accepted=0,coalesced=0,dropped=0,rejected=0} topology-completed{capacity=4,overflow=REJECT_NEW,size=0,highWater=0,accepted=0,coalesced=0,dropped=0,rejected=0} running=0 published=0 obligationsReturned=0 rejected={} journal=retainedDetail=3/64 aggregates=0/128 perShipDetailCapacity=8 trackedShips=2 aggregatedFacts=0 residualFolds=0 droppedFacts=0 state=aggregates=4 regions=1 dirtyRegions=1 staged-plans{capacity=16,overflow=REJECT_NEW,size=0,highWater=1,accepted=2,coalesced=0,dropped=0,rejected=0} planRejections={}
+t4 P0_RECONCILE_LIFECYCLE PHASE enter
+t4 P0_RECONCILE_LIFECYCLE RECONCILE_LOADED_SET loaded=2 active=2 visited=4 totalRecords=2
+t4 P1_INGEST_PHYSICS_RESULTS PHASE enter
+t4 P2_APPLY_STRUCTURE_EVENTS PHASE enter
+t4 P3_INGEST_COMMANDS PHASE enter
+t4 P4_PUBLISH_TOPOLOGY PHASE enter
+t4 P4_PUBLISH_TOPOLOGY TOPOLOGY_JOB_ENQUEUED job=1 ship=1 region=fore:ship1 inputRegionVersion=1
+t4 P5_SOLVE_POWER PHASE enter
+t4 P5_SOLVE_POWER SYSTEM_MUTATION ship:6.powerAvailable=200 cause=generation
+t4 P5_SOLVE_POWER SYSTEM_MUTATION ship:1.powerAvailable=200 cause=generation
+t4 P5_SOLVE_POWER WORKING_SET solved=2 active=2
+t4 P6_SOLVE_SYSTEMS PHASE enter
+t4 P6_SOLVE_SYSTEMS SYSTEM_MUTATION ship:6.thrust=0 cause=allocation
+t4 P6_SOLVE_SYSTEMS SYSTEM_MUTATION ship:1.thrust=0 cause=allocation
+t4 P7_RESOLVE_INTERACTIONS PHASE enter
+t4 P7_RESOLVE_INTERACTIONS PLAN_STAGED plan=plan:small-1 ship=6 intents=1 cause=hit:small-1
+t4 P7_RESOLVE_INTERACTIONS INTERACTION_RESOLVED hit=small-1 ship=6 region=fore absorbed=4 leak=0
+t4 P7_RESOLVE_INTERACTIONS INTERACTION_DEFERRED hit=small-2 needs=2 budgetLeft=1
+t4 P7_RESOLVE_INTERACTIONS INTERACTION_DEFERRED hit=big-1 needs=3 budgetLeft=1
+t4 P7_RESOLVE_INTERACTIONS INTERACTION_DEFERRED hit=big-2 needs=3 budgetLeft=1
+t4 P8_COMMIT PHASE enter
+t4 P8_COMMIT SYSTEM_MUTATION ship:6.shieldFore=2 cause=hit:small-1
+t4 P8_COMMIT JOURNAL ship=6 seq=2 parent=0 cause=weapon-hit/small-1 system=shields region=fore outcome=absorbed=4 leak=0 severity=WARNING
+t4 P9_DERIVE_REPLICATION PHASE enter
+t4 P9_DERIVE_REPLICATION REPLICATION_ENQUEUED observer=100 class=DURABLE_DELTA stream=ship:1:engineering:DURABLE_DELTA journalRefs=0
+t4 P10_PERSIST_AND_PUBLISH PHASE enter
+t4 P10_PERSIST_AND_PUBLISH PHYSICS_COMMAND_PUBLISHED ship=6 frameVersion=7 epoch=2 superseded=5
+t4 P10_PERSIST_AND_PUBLISH PHYSICS_COMMAND_PUBLISHED ship=1 frameVersion=8 epoch=2 superseded=6
+t4 P10_PERSIST_AND_PUBLISH METRICS commands=commands-desired-state{capacity=8,overflow=COALESCE,size=0,highWater=0,accepted=0,coalesced=0,dropped=0,rejected=0} commands-actions{capacity=4,overflow=REJECT_NEW,size=0,highWater=0,accepted=0,coalesced=0,dropped=0,rejected=0} commands-superseded{capacity=8,overflow=REJECT_NEW,size=0,highWater=0,accepted=0,coalesced=0,dropped=0,rejected=0} rejections={} topology=topology-pending{capacity=2,overflow=COALESCE,size=1,highWater=1,accepted=1,coalesced=0,dropped=0,rejected=0} topology-completed{capacity=4,overflow=REJECT_NEW,size=0,highWater=0,accepted=0,coalesced=0,dropped=0,rejected=0} running=0 published=0 obligationsReturned=0 rejected={} journal=retainedDetail=4/64 aggregates=0/128 perShipDetailCapacity=8 trackedShips=2 aggregatedFacts=0 residualFolds=0 droppedFacts=0 state=aggregates=4 regions=1 dirtyRegions=0 staged-plans{capacity=16,overflow=REJECT_NEW,size=0,highWater=1,accepted=3,coalesced=0,dropped=0,rejected=0} planRejections={}
+t5 P0_RECONCILE_LIFECYCLE PHASE enter
+t5 P0_RECONCILE_LIFECYCLE RECONCILE_LOADED_SET loaded=2 active=2 visited=4 totalRecords=2
+t5 P1_INGEST_PHYSICS_RESULTS PHASE enter
+t5 P2_APPLY_STRUCTURE_EVENTS PHASE enter
+t5 P3_INGEST_COMMANDS PHASE enter
+t5 P4_PUBLISH_TOPOLOGY PHASE enter
+t5 P5_SOLVE_POWER PHASE enter
+t5 P5_SOLVE_POWER SYSTEM_MUTATION ship:6.powerAvailable=200 cause=generation
+t5 P5_SOLVE_POWER SYSTEM_MUTATION ship:1.powerAvailable=200 cause=generation
+t5 P5_SOLVE_POWER WORKING_SET solved=2 active=2
+t5 P6_SOLVE_SYSTEMS PHASE enter
+t5 P6_SOLVE_SYSTEMS SYSTEM_MUTATION ship:6.thrust=0 cause=allocation
+t5 P6_SOLVE_SYSTEMS SYSTEM_MUTATION ship:1.thrust=0 cause=allocation
+t5 P7_RESOLVE_INTERACTIONS PHASE enter
+t5 P7_RESOLVE_INTERACTIONS INTERACTION_ADMITTED_OVER_BUDGET hit=big-1 needs=3 budget=2 reason=forward-progress-guarantee
+t5 P7_RESOLVE_INTERACTIONS PLAN_STAGED plan=plan:big-1 ship=1 intents=3 cause=hit:big-1
+t5 P7_RESOLVE_INTERACTIONS INTERACTION_RESOLVED hit=big-1 ship=1 region=fore absorbed=0 leak=40
+t5 P7_RESOLVE_INTERACTIONS INTERACTION_DEFERRED hit=big-2 needs=3 budgetLeft=2
+t5 P7_RESOLVE_INTERACTIONS INTERACTION_DEFERRED hit=big-3 needs=3 budgetLeft=2
+t5 P7_RESOLVE_INTERACTIONS INTERACTION_DEFERRED hit=small-2 needs=2 budgetLeft=2
+t5 P7_RESOLVE_INTERACTIONS INTERACTION_DEFERRED hit=small-3 needs=2 budgetLeft=2
+t5 P8_COMMIT PHASE enter
+t5 P8_COMMIT SYSTEM_MUTATION ship:1.shieldFore=0 cause=hit:big-1
+t5 P8_COMMIT STRUCTURAL_MUTATION hull:1.hullFore=0 cause=hit:big-1
+t5 P8_COMMIT STRUCTURAL_MUTATION hull:1.thrustersOnline=2 cause=hit:big-1
+t5 P8_COMMIT JOURNAL ship=1 seq=3 parent=0 cause=weapon-hit/big-1 system=shields region=fore outcome=absorbed=0 leak=40 severity=CRITICAL
+t5 P8_COMMIT JOURNAL ship=1 seq=4 parent=3 cause=penetration/big-1 system=hull region=fore outcome=hullDamage=40 severity=CRITICAL
+t5 P8_COMMIT TOPOLOGY_DIRTY fore:ship1 atRegionVersion=2
+t5 P9_DERIVE_REPLICATION PHASE enter
+t5 P9_DERIVE_REPLICATION REPLICATION_ENQUEUED observer=100 class=DURABLE_DELTA stream=ship:1:engineering:DURABLE_DELTA journalRefs=0
+t5 P9_DERIVE_REPLICATION REPLICATION_ENQUEUED observer=100 class=CAUSAL_EVENT stream=ship:1:engineering:CAUSAL_EVENT journalRefs=2
+t5 P10_PERSIST_AND_PUBLISH PHASE enter
+t5 P10_PERSIST_AND_PUBLISH PHYSICS_COMMAND_PUBLISHED ship=6 frameVersion=9 epoch=2 superseded=7
+t5 P10_PERSIST_AND_PUBLISH PHYSICS_COMMAND_PUBLISHED ship=1 frameVersion=10 epoch=2 superseded=8
+t5 P10_PERSIST_AND_PUBLISH METRICS commands=commands-desired-state{capacity=8,overflow=COALESCE,size=0,highWater=0,accepted=0,coalesced=0,dropped=0,rejected=0} commands-actions{capacity=4,overflow=REJECT_NEW,size=0,highWater=0,accepted=0,coalesced=0,dropped=0,rejected=0} commands-superseded{capacity=8,overflow=REJECT_NEW,size=0,highWater=0,accepted=0,coalesced=0,dropped=0,rejected=0} rejections={} topology=topology-pending{capacity=2,overflow=COALESCE,size=1,highWater=1,accepted=1,coalesced=0,dropped=0,rejected=0} topology-completed{capacity=4,overflow=REJECT_NEW,size=0,highWater=0,accepted=0,coalesced=0,dropped=0,rejected=0} running=0 published=0 obligationsReturned=0 rejected={} journal=retainedDetail=6/64 aggregates=0/128 perShipDetailCapacity=8 trackedShips=2 aggregatedFacts=0 residualFolds=0 droppedFacts=0 state=aggregates=4 regions=1 dirtyRegions=1 staged-plans{capacity=16,overflow=REJECT_NEW,size=0,highWater=1,accepted=4,coalesced=0,dropped=0,rejected=0} planRejections={}
+t6 P0_RECONCILE_LIFECYCLE PHASE enter
+t6 P0_RECONCILE_LIFECYCLE RECONCILE_LOADED_SET loaded=2 active=2 visited=4 totalRecords=2
+t6 P1_INGEST_PHYSICS_RESULTS PHASE enter
+t6 P2_APPLY_STRUCTURE_EVENTS PHASE enter
+t6 P3_INGEST_COMMANDS PHASE enter
+t6 P4_PUBLISH_TOPOLOGY PHASE enter
+t6 P4_PUBLISH_TOPOLOGY TOPOLOGY_DIRTY_REQUEUED fore:ship1 atRegionVersion=2 why=already-in-flight
+t6 P5_SOLVE_POWER PHASE enter
+t6 P5_SOLVE_POWER SYSTEM_MUTATION ship:6.powerAvailable=200 cause=generation
+t6 P5_SOLVE_POWER SYSTEM_MUTATION ship:1.powerAvailable=200 cause=generation
+t6 P5_SOLVE_POWER WORKING_SET solved=2 active=2
+t6 P6_SOLVE_SYSTEMS PHASE enter
+t6 P6_SOLVE_SYSTEMS SYSTEM_MUTATION ship:6.thrust=0 cause=allocation
+t6 P6_SOLVE_SYSTEMS SYSTEM_MUTATION ship:1.thrust=0 cause=allocation
+t6 P7_RESOLVE_INTERACTIONS PHASE enter
+t6 P7_RESOLVE_INTERACTIONS PLAN_STAGED plan=plan:small-2 ship=6 intents=2 cause=hit:small-2
+t6 P7_RESOLVE_INTERACTIONS INTERACTION_RESOLVED hit=small-2 ship=6 region=fore absorbed=2 leak=2
+t6 P7_RESOLVE_INTERACTIONS INTERACTION_DEFERRED hit=small-3 needs=2 budgetLeft=2
+t6 P7_RESOLVE_INTERACTIONS INTERACTION_DEFERRED hit=small-4 needs=2 budgetLeft=2
+t6 P7_RESOLVE_INTERACTIONS INTERACTION_DEFERRED hit=big-2 needs=3 budgetLeft=2
+t6 P7_RESOLVE_INTERACTIONS INTERACTION_DEFERRED hit=big-3 needs=3 budgetLeft=2
+t6 P7_RESOLVE_INTERACTIONS INTERACTION_DEFERRED hit=big-4 needs=3 budgetLeft=2
+t6 P8_COMMIT PHASE enter
+t6 P8_COMMIT SYSTEM_MUTATION ship:6.shieldFore=0 cause=hit:small-2
+t6 P8_COMMIT STRUCTURAL_MUTATION hull:6.hullFore=28 cause=hit:small-2
+t6 P8_COMMIT JOURNAL ship=6 seq=3 parent=0 cause=weapon-hit/small-2 system=shields region=fore outcome=absorbed=2 leak=2 severity=CRITICAL
+t6 P8_COMMIT JOURNAL ship=6 seq=4 parent=3 cause=penetration/small-2 system=hull region=fore outcome=hullDamage=2 severity=CRITICAL
+t6 P8_COMMIT TOPOLOGY_DIRTY fore:ship6 atRegionVersion=1
+t6 P9_DERIVE_REPLICATION PHASE enter
+t6 P9_DERIVE_REPLICATION REPLICATION_ENQUEUED observer=100 class=DURABLE_DELTA stream=ship:1:engineering:DURABLE_DELTA journalRefs=0
+t6 P10_PERSIST_AND_PUBLISH PHASE enter
+t6 P10_PERSIST_AND_PUBLISH PHYSICS_COMMAND_PUBLISHED ship=6 frameVersion=11 epoch=2 superseded=9
+t6 P10_PERSIST_AND_PUBLISH PHYSICS_COMMAND_PUBLISHED ship=1 frameVersion=12 epoch=2 superseded=10
+t6 P10_PERSIST_AND_PUBLISH METRICS commands=commands-desired-state{capacity=8,overflow=COALESCE,size=0,highWater=0,accepted=0,coalesced=0,dropped=0,rejected=0} commands-actions{capacity=4,overflow=REJECT_NEW,size=0,highWater=0,accepted=0,coalesced=0,dropped=0,rejected=0} commands-superseded{capacity=8,overflow=REJECT_NEW,size=0,highWater=0,accepted=0,coalesced=0,dropped=0,rejected=0} rejections={} topology=topology-pending{capacity=2,overflow=COALESCE,size=1,highWater=1,accepted=1,coalesced=0,dropped=0,rejected=0} topology-completed{capacity=4,overflow=REJECT_NEW,size=0,highWater=0,accepted=0,coalesced=0,dropped=0,rejected=0} running=0 published=0 obligationsReturned=0 rejected={} journal=retainedDetail=8/64 aggregates=0/128 perShipDetailCapacity=8 trackedShips=2 aggregatedFacts=0 residualFolds=0 droppedFacts=0 state=aggregates=4 regions=2 dirtyRegions=2 staged-plans{capacity=16,overflow=REJECT_NEW,size=0,highWater=1,accepted=5,coalesced=0,dropped=0,rejected=0} planRejections={}
+t7 P0_RECONCILE_LIFECYCLE PHASE enter
+t7 P0_RECONCILE_LIFECYCLE RECONCILE_LOADED_SET loaded=2 active=2 visited=4 totalRecords=2
+t7 P1_INGEST_PHYSICS_RESULTS PHASE enter
+t7 P2_APPLY_STRUCTURE_EVENTS PHASE enter
+t7 P3_INGEST_COMMANDS PHASE enter
+t7 P4_PUBLISH_TOPOLOGY PHASE enter
+t7 P4_PUBLISH_TOPOLOGY TOPOLOGY_DIRTY_REQUEUED fore:ship1 atRegionVersion=2 why=already-in-flight
+t7 P4_PUBLISH_TOPOLOGY TOPOLOGY_JOB_ENQUEUED job=2 ship=6 region=fore:ship6 inputRegionVersion=1
+t7 P5_SOLVE_POWER PHASE enter
+t7 P5_SOLVE_POWER SYSTEM_MUTATION ship:6.powerAvailable=200 cause=generation
+t7 P5_SOLVE_POWER SYSTEM_MUTATION ship:1.powerAvailable=200 cause=generation
+t7 P5_SOLVE_POWER WORKING_SET solved=2 active=2
+t7 P6_SOLVE_SYSTEMS PHASE enter
+t7 P6_SOLVE_SYSTEMS SYSTEM_MUTATION ship:6.thrust=0 cause=allocation
+t7 P6_SOLVE_SYSTEMS SYSTEM_MUTATION ship:1.thrust=0 cause=allocation
+t7 P7_RESOLVE_INTERACTIONS PHASE enter
+t7 P7_RESOLVE_INTERACTIONS INTERACTION_ADMITTED_OVER_BUDGET hit=big-2 needs=3 budget=2 reason=forward-progress-guarantee
+t7 P7_RESOLVE_INTERACTIONS PLAN_STAGED plan=plan:big-2 ship=1 intents=3 cause=hit:big-2
+t7 P7_RESOLVE_INTERACTIONS INTERACTION_RESOLVED hit=big-2 ship=1 region=fore absorbed=0 leak=40
+t7 P7_RESOLVE_INTERACTIONS INTERACTION_DEFERRED hit=big-3 needs=3 budgetLeft=2
+t7 P7_RESOLVE_INTERACTIONS INTERACTION_DEFERRED hit=big-4 needs=3 budgetLeft=2
+t7 P7_RESOLVE_INTERACTIONS INTERACTION_DEFERRED hit=big-5 needs=3 budgetLeft=2
+t7 P7_RESOLVE_INTERACTIONS INTERACTION_DEFERRED hit=small-3 needs=2 budgetLeft=2
+t7 P7_RESOLVE_INTERACTIONS INTERACTION_DEFERRED hit=small-4 needs=2 budgetLeft=2
+t7 P7_RESOLVE_INTERACTIONS INTERACTION_DEFERRED hit=small-5 needs=2 budgetLeft=2
+t7 P8_COMMIT PHASE enter
+t7 P8_COMMIT SYSTEM_MUTATION ship:1.shieldFore=0 cause=hit:big-2
+t7 P8_COMMIT STRUCTURAL_MUTATION hull:1.hullFore=0 cause=hit:big-2
+t7 P8_COMMIT STRUCTURAL_MUTATION hull:1.thrustersOnline=1 cause=hit:big-2
+t7 P8_COMMIT JOURNAL ship=1 seq=5 parent=0 cause=weapon-hit/big-2 system=shields region=fore outcome=absorbed=0 leak=40 severity=CRITICAL
+t7 P8_COMMIT JOURNAL ship=1 seq=6 parent=5 cause=penetration/big-2 system=hull region=fore outcome=hullDamage=40 severity=CRITICAL
+t7 P8_COMMIT TOPOLOGY_DIRTY fore:ship1 atRegionVersion=3
+t7 P9_DERIVE_REPLICATION PHASE enter
+t7 P9_DERIVE_REPLICATION REPLICATION_ENQUEUED observer=100 class=DURABLE_DELTA stream=ship:1:engineering:DURABLE_DELTA journalRefs=0
+t7 P9_DERIVE_REPLICATION REPLICATION_ENQUEUED observer=100 class=CAUSAL_EVENT stream=ship:1:engineering:CAUSAL_EVENT journalRefs=2
+t7 P10_PERSIST_AND_PUBLISH PHASE enter
+t7 P10_PERSIST_AND_PUBLISH PHYSICS_COMMAND_PUBLISHED ship=6 frameVersion=13 epoch=2 superseded=11
+t7 P10_PERSIST_AND_PUBLISH PHYSICS_COMMAND_PUBLISHED ship=1 frameVersion=14 epoch=2 superseded=12
+t7 P10_PERSIST_AND_PUBLISH METRICS commands=commands-desired-state{capacity=8,overflow=COALESCE,size=0,highWater=0,accepted=0,coalesced=0,dropped=0,rejected=0} commands-actions{capacity=4,overflow=REJECT_NEW,size=0,highWater=0,accepted=0,coalesced=0,dropped=0,rejected=0} commands-superseded{capacity=8,overflow=REJECT_NEW,size=0,highWater=0,accepted=0,coalesced=0,dropped=0,rejected=0} rejections={} topology=topology-pending{capacity=2,overflow=COALESCE,size=2,highWater=2,accepted=2,coalesced=0,dropped=0,rejected=0} topology-completed{capacity=4,overflow=REJECT_NEW,size=0,highWater=0,accepted=0,coalesced=0,dropped=0,rejected=0} running=0 published=0 obligationsReturned=0 rejected={} journal=retainedDetail=10/64 aggregates=0/128 perShipDetailCapacity=8 trackedShips=2 aggregatedFacts=0 residualFolds=0 droppedFacts=0 state=aggregates=4 regions=2 dirtyRegions=1 staged-plans{capacity=16,overflow=REJECT_NEW,size=0,highWater=1,accepted=6,coalesced=0,dropped=0,rejected=0} planRejections={}
+t8 P0_RECONCILE_LIFECYCLE PHASE enter
+t8 P0_RECONCILE_LIFECYCLE RECONCILE_LOADED_SET loaded=2 active=2 visited=4 totalRecords=2
+t8 P1_INGEST_PHYSICS_RESULTS PHASE enter
+t8 P2_APPLY_STRUCTURE_EVENTS PHASE enter
+t8 P3_INGEST_COMMANDS PHASE enter
+t8 P4_PUBLISH_TOPOLOGY PHASE enter
+t8 P4_PUBLISH_TOPOLOGY TOPOLOGY_DIRTY_REQUEUED fore:ship1 atRegionVersion=3 why=already-in-flight
+t8 P5_SOLVE_POWER PHASE enter
+t8 P5_SOLVE_POWER SYSTEM_MUTATION ship:6.powerAvailable=200 cause=generation
+t8 P5_SOLVE_POWER SYSTEM_MUTATION ship:1.powerAvailable=200 cause=generation
+t8 P5_SOLVE_POWER WORKING_SET solved=2 active=2
+t8 P6_SOLVE_SYSTEMS PHASE enter
+t8 P6_SOLVE_SYSTEMS SYSTEM_MUTATION ship:6.thrust=0 cause=allocation
+t8 P6_SOLVE_SYSTEMS SYSTEM_MUTATION ship:1.thrust=0 cause=allocation
+t8 P7_RESOLVE_INTERACTIONS PHASE enter
+t8 P7_RESOLVE_INTERACTIONS PLAN_STAGED plan=plan:small-3 ship=6 intents=2 cause=hit:small-3
+t8 P7_RESOLVE_INTERACTIONS INTERACTION_RESOLVED hit=small-3 ship=6 region=fore absorbed=0 leak=4
+t8 P7_RESOLVE_INTERACTIONS INTERACTION_DEFERRED hit=small-4 needs=2 budgetLeft=2
+t8 P7_RESOLVE_INTERACTIONS INTERACTION_DEFERRED hit=small-5 needs=2 budgetLeft=2
+t8 P7_RESOLVE_INTERACTIONS INTERACTION_DEFERRED hit=small-6 needs=2 budgetLeft=2
+t8 P7_RESOLVE_INTERACTIONS INTERACTION_DEFERRED hit=big-3 needs=3 budgetLeft=2
+t8 P7_RESOLVE_INTERACTIONS INTERACTION_DEFERRED hit=big-4 needs=3 budgetLeft=2
+t8 P7_RESOLVE_INTERACTIONS INTERACTION_DEFERRED hit=big-5 needs=3 budgetLeft=2
+t8 P7_RESOLVE_INTERACTIONS INTERACTION_DEFERRED hit=big-6 needs=3 budgetLeft=2
+t8 P8_COMMIT PHASE enter
+t8 P8_COMMIT SYSTEM_MUTATION ship:6.shieldFore=0 cause=hit:small-3
+t8 P8_COMMIT STRUCTURAL_MUTATION hull:6.hullFore=24 cause=hit:small-3
+t8 P8_COMMIT JOURNAL ship=6 seq=5 parent=0 cause=weapon-hit/small-3 system=shields region=fore outcome=absorbed=0 leak=4 severity=CRITICAL
+t8 P8_COMMIT JOURNAL ship=6 seq=6 parent=5 cause=penetration/small-3 system=hull region=fore outcome=hullDamage=4 severity=CRITICAL
+t8 P8_COMMIT TOPOLOGY_DIRTY fore:ship6 atRegionVersion=2
+t8 P9_DERIVE_REPLICATION PHASE enter
+t8 P9_DERIVE_REPLICATION REPLICATION_ENQUEUED observer=100 class=DURABLE_DELTA stream=ship:1:engineering:DURABLE_DELTA journalRefs=0
+t8 P10_PERSIST_AND_PUBLISH PHASE enter
+t8 P10_PERSIST_AND_PUBLISH PHYSICS_COMMAND_PUBLISHED ship=6 frameVersion=15 epoch=2 superseded=13
+t8 P10_PERSIST_AND_PUBLISH PHYSICS_COMMAND_PUBLISHED ship=1 frameVersion=16 epoch=2 superseded=14
+t8 P10_PERSIST_AND_PUBLISH METRICS commands=commands-desired-state{capacity=8,overflow=COALESCE,size=0,highWater=0,accepted=0,coalesced=0,dropped=0,rejected=0} commands-actions{capacity=4,overflow=REJECT_NEW,size=0,highWater=0,accepted=0,coalesced=0,dropped=0,rejected=0} commands-superseded{capacity=8,overflow=REJECT_NEW,size=0,highWater=0,accepted=0,coalesced=0,dropped=0,rejected=0} rejections={} topology=topology-pending{capacity=2,overflow=COALESCE,size=2,highWater=2,accepted=2,coalesced=0,dropped=0,rejected=0} topology-completed{capacity=4,overflow=REJECT_NEW,size=0,highWater=0,accepted=0,coalesced=0,dropped=0,rejected=0} running=0 published=0 obligationsReturned=0 rejected={} journal=retainedDetail=12/64 aggregates=0/128 perShipDetailCapacity=8 trackedShips=2 aggregatedFacts=0 residualFolds=0 droppedFacts=0 state=aggregates=4 regions=2 dirtyRegions=2 staged-plans{capacity=16,overflow=REJECT_NEW,size=0,highWater=1,accepted=7,coalesced=0,dropped=0,rejected=0} planRejections={}
+t9 P0_RECONCILE_LIFECYCLE PHASE enter
+t9 P0_RECONCILE_LIFECYCLE RECONCILE_LOADED_SET loaded=2 active=2 visited=4 totalRecords=2
+t9 P1_INGEST_PHYSICS_RESULTS PHASE enter
+t9 P2_APPLY_STRUCTURE_EVENTS PHASE enter
+t9 P3_INGEST_COMMANDS PHASE enter
+t9 P4_PUBLISH_TOPOLOGY PHASE enter
+t9 P4_PUBLISH_TOPOLOGY TOPOLOGY_DIRTY_REQUEUED fore:ship1 atRegionVersion=3 why=already-in-flight
+t9 P4_PUBLISH_TOPOLOGY TOPOLOGY_DIRTY_REQUEUED fore:ship6 atRegionVersion=2 why=already-in-flight
+t9 P5_SOLVE_POWER PHASE enter
+t9 P5_SOLVE_POWER SYSTEM_MUTATION ship:6.powerAvailable=200 cause=generation
+t9 P5_SOLVE_POWER SYSTEM_MUTATION ship:1.powerAvailable=200 cause=generation
+t9 P5_SOLVE_POWER WORKING_SET solved=2 active=2
+t9 P6_SOLVE_SYSTEMS PHASE enter
+t9 P6_SOLVE_SYSTEMS SYSTEM_MUTATION ship:6.thrust=0 cause=allocation
+t9 P6_SOLVE_SYSTEMS SYSTEM_MUTATION ship:1.thrust=0 cause=allocation
+t9 P7_RESOLVE_INTERACTIONS PHASE enter
+t9 P7_RESOLVE_INTERACTIONS INTERACTION_ADMITTED_OVER_BUDGET hit=big-3 needs=3 budget=2 reason=forward-progress-guarantee
+t9 P7_RESOLVE_INTERACTIONS PLAN_STAGED plan=plan:big-3 ship=1 intents=3 cause=hit:big-3
+t9 P7_RESOLVE_INTERACTIONS INTERACTION_RESOLVED hit=big-3 ship=1 region=fore absorbed=0 leak=40
+t9 P7_RESOLVE_INTERACTIONS INTERACTION_DEFERRED hit=big-4 needs=3 budgetLeft=2
+t9 P7_RESOLVE_INTERACTIONS INTERACTION_DEFERRED hit=big-5 needs=3 budgetLeft=2
+t9 P7_RESOLVE_INTERACTIONS INTERACTION_DEFERRED hit=big-6 needs=3 budgetLeft=2
+t9 P7_RESOLVE_INTERACTIONS INTERACTION_DEFERRED hit=big-7 needs=3 budgetLeft=2
+t9 P7_RESOLVE_INTERACTIONS INTERACTION_DEFERRED hit=small-4 needs=2 budgetLeft=2
+t9 P7_RESOLVE_INTERACTIONS INTERACTION_DEFERRED hit=small-5 needs=2 budgetLeft=2
+t9 P7_RESOLVE_INTERACTIONS INTERACTION_DEFERRED hit=small-6 needs=2 budgetLeft=2
+t9 P8_COMMIT PHASE enter
+t9 P8_COMMIT SYSTEM_MUTATION ship:1.shieldFore=0 cause=hit:big-3
+t9 P8_COMMIT STRUCTURAL_MUTATION hull:1.hullFore=0 cause=hit:big-3
+t9 P8_COMMIT STRUCTURAL_MUTATION hull:1.thrustersOnline=0 cause=hit:big-3
+t9 P8_COMMIT JOURNAL ship=1 seq=7 parent=0 cause=weapon-hit/big-3 system=shields region=fore outcome=absorbed=0 leak=40 severity=CRITICAL
+t9 P8_COMMIT JOURNAL ship=1 seq=8 parent=7 cause=penetration/big-3 system=hull region=fore outcome=hullDamage=40 severity=CRITICAL
+t9 P8_COMMIT TOPOLOGY_DIRTY fore:ship1 atRegionVersion=4
+t9 P9_DERIVE_REPLICATION PHASE enter
+t9 P9_DERIVE_REPLICATION REPLICATION_ENQUEUED observer=100 class=DURABLE_DELTA stream=ship:1:engineering:DURABLE_DELTA journalRefs=0
+t9 P9_DERIVE_REPLICATION REPLICATION_ENQUEUED observer=100 class=CAUSAL_EVENT stream=ship:1:engineering:CAUSAL_EVENT journalRefs=2
+t9 P10_PERSIST_AND_PUBLISH PHASE enter
+t9 P10_PERSIST_AND_PUBLISH PHYSICS_COMMAND_PUBLISHED ship=6 frameVersion=17 epoch=2 superseded=15
+t9 P10_PERSIST_AND_PUBLISH PHYSICS_COMMAND_PUBLISHED ship=1 frameVersion=18 epoch=2 superseded=16
+t9 P10_PERSIST_AND_PUBLISH METRICS commands=commands-desired-state{capacity=8,overflow=COALESCE,size=0,highWater=0,accepted=0,coalesced=0,dropped=0,rejected=0} commands-actions{capacity=4,overflow=REJECT_NEW,size=0,highWater=0,accepted=0,coalesced=0,dropped=0,rejected=0} commands-superseded{capacity=8,overflow=REJECT_NEW,size=0,highWater=0,accepted=0,coalesced=0,dropped=0,rejected=0} rejections={} topology=topology-pending{capacity=2,overflow=COALESCE,size=2,highWater=2,accepted=2,coalesced=0,dropped=0,rejected=0} topology-completed{capacity=4,overflow=REJECT_NEW,size=0,highWater=0,accepted=0,coalesced=0,dropped=0,rejected=0} running=0 published=0 obligationsReturned=0 rejected={} journal=retainedDetail=14/64 aggregates=0/128 perShipDetailCapacity=8 trackedShips=2 aggregatedFacts=0 residualFolds=0 droppedFacts=0 state=aggregates=4 regions=2 dirtyRegions=2 staged-plans{capacity=16,overflow=REJECT_NEW,size=0,highWater=1,accepted=8,coalesced=0,dropped=0,rejected=0} planRejections={}
+t10 P0_RECONCILE_LIFECYCLE PHASE enter
+t10 P0_RECONCILE_LIFECYCLE RECONCILE_LOADED_SET loaded=2 active=2 visited=4 totalRecords=2
+t10 P1_INGEST_PHYSICS_RESULTS PHASE enter
+t10 P2_APPLY_STRUCTURE_EVENTS PHASE enter
+t10 P3_INGEST_COMMANDS PHASE enter
+t10 P3_INGEST_COMMANDS COMMAND_SUPERSEDED actor=10 seq=10 kind=SET_THROTTLE
+t10 P3_INGEST_COMMANDS COMMAND_SUPERSEDED actor=10 seq=11 kind=SET_THROTTLE
+t10 P3_INGEST_COMMANDS COMMAND_SUPERSEDED actor=10 seq=12 kind=SET_THROTTLE
+t10 P3_INGEST_COMMANDS COMMAND_SUPERSEDED actor=10 seq=13 kind=SET_THROTTLE
+t10 P3_INGEST_COMMANDS COMMAND_SUPERSEDED actor=10 seq=14 kind=SET_THROTTLE
+t10 P3_INGEST_COMMANDS STATE_READ_SCOPE_ENTERED reason=command validation stages 1-3 must not touch authoritative state
+t10 P3_INGEST_COMMANDS COMMAND_ACCEPTED actor=10/PLAYER seq=15 kind=SET_THROTTLE ship=1 epoch=2
+t10 P3_INGEST_COMMANDS JOURNAL ship=0 seq=1 parent=0 cause=command-rejections/tick=10 system=command region=- outcome=count=5 severity=INFO
+t10 P4_PUBLISH_TOPOLOGY PHASE enter
+t10 P4_PUBLISH_TOPOLOGY TOPOLOGY_DIRTY_REQUEUED fore:ship1 atRegionVersion=4 why=already-in-flight
+t10 P4_PUBLISH_TOPOLOGY TOPOLOGY_DIRTY_REQUEUED fore:ship6 atRegionVersion=2 why=already-in-flight
+t10 P5_SOLVE_POWER PHASE enter
+t10 P5_SOLVE_POWER SYSTEM_MUTATION ship:6.powerAvailable=200 cause=generation
+t10 P5_SOLVE_POWER SYSTEM_MUTATION ship:1.powerAvailable=200 cause=generation
+t10 P5_SOLVE_POWER WORKING_SET solved=2 active=2
+t10 P6_SOLVE_SYSTEMS PHASE enter
+t10 P6_SOLVE_SYSTEMS SYSTEM_MUTATION ship:1.throttle=5 cause=command:15
+t10 P6_SOLVE_SYSTEMS SYSTEM_MUTATION ship:6.thrust=0 cause=allocation
+t10 P6_SOLVE_SYSTEMS SYSTEM_MUTATION ship:1.thrust=0 cause=allocation
+t10 P7_RESOLVE_INTERACTIONS PHASE enter
+t10 P7_RESOLVE_INTERACTIONS PLAN_STAGED plan=plan:small-4 ship=6 intents=2 cause=hit:small-4
+t10 P7_RESOLVE_INTERACTIONS INTERACTION_RESOLVED hit=small-4 ship=6 region=fore absorbed=0 leak=4
+t10 P7_RESOLVE_INTERACTIONS INTERACTION_DEFERRED hit=small-5 needs=2 budgetLeft=2
+t10 P7_RESOLVE_INTERACTIONS INTERACTION_DEFERRED hit=small-6 needs=2 budgetLeft=2
+t10 P7_RESOLVE_INTERACTIONS INTERACTION_DEFERRED hit=big-4 needs=3 budgetLeft=2
+t10 P7_RESOLVE_INTERACTIONS INTERACTION_DEFERRED hit=big-5 needs=3 budgetLeft=2
+t10 P7_RESOLVE_INTERACTIONS INTERACTION_DEFERRED hit=big-6 needs=3 budgetLeft=2
+t10 P7_RESOLVE_INTERACTIONS INTERACTION_DEFERRED hit=big-7 needs=3 budgetLeft=2
+t10 P8_COMMIT PHASE enter
+t10 P8_COMMIT SYSTEM_MUTATION ship:6.shieldFore=0 cause=hit:small-4
+t10 P8_COMMIT STRUCTURAL_MUTATION hull:6.hullFore=20 cause=hit:small-4
+t10 P8_COMMIT JOURNAL ship=1 seq=9 parent=0 cause=command/seq=15/SET_THROTTLE system=command region=- outcome=applied severity=INFO
+t10 P8_COMMIT JOURNAL_AGGREGATED ship=1 key=weapon-hit|shields|fore count=1
+t10 P8_COMMIT JOURNAL ship=6 seq=7 parent=0 cause=weapon-hit/small-4 system=shields region=fore outcome=absorbed=0 leak=4 severity=CRITICAL
+t10 P8_COMMIT JOURNAL ship=6 seq=8 parent=7 cause=penetration/small-4 system=hull region=fore outcome=hullDamage=4 severity=CRITICAL
+t10 P8_COMMIT TOPOLOGY_DIRTY fore:ship6 atRegionVersion=3
+t10 P9_DERIVE_REPLICATION PHASE enter
+t10 P9_DERIVE_REPLICATION REPLICATION_ENQUEUED observer=100 class=DURABLE_DELTA stream=ship:1:engineering:DURABLE_DELTA journalRefs=0
+t10 P9_DERIVE_REPLICATION COMMAND_ACK actor=10 session=900 incarnation=1 seq=10 outcome=REJECTED:SUPERSEDED
+t10 P9_DERIVE_REPLICATION COMMAND_ACK actor=10 session=900 incarnation=1 seq=11 outcome=REJECTED:SUPERSEDED
+t10 P9_DERIVE_REPLICATION COMMAND_ACK actor=10 session=900 incarnation=1 seq=12 outcome=REJECTED:SUPERSEDED
+t10 P9_DERIVE_REPLICATION COMMAND_ACK actor=10 session=900 incarnation=1 seq=13 outcome=REJECTED:SUPERSEDED
+t10 P9_DERIVE_REPLICATION COMMAND_ACK actor=10 session=900 incarnation=1 seq=14 outcome=REJECTED:SUPERSEDED
+t10 P9_DERIVE_REPLICATION COMMAND_ACK actor=10 session=900 incarnation=1 seq=15 outcome=APPLIED
+t10 P10_PERSIST_AND_PUBLISH PHASE enter
+t10 P10_PERSIST_AND_PUBLISH PHYSICS_COMMAND_PUBLISHED ship=6 frameVersion=19 epoch=2 superseded=17
+t10 P10_PERSIST_AND_PUBLISH PHYSICS_COMMAND_PUBLISHED ship=1 frameVersion=20 epoch=2 superseded=18
+t10 P10_PERSIST_AND_PUBLISH METRICS commands=commands-desired-state{capacity=8,overflow=COALESCE,size=0,highWater=1,accepted=1,coalesced=5,dropped=0,rejected=0} commands-actions{capacity=4,overflow=REJECT_NEW,size=0,highWater=0,accepted=0,coalesced=0,dropped=0,rejected=0} commands-superseded{capacity=8,overflow=REJECT_NEW,size=0,highWater=5,accepted=5,coalesced=0,dropped=0,rejected=0} rejections={SUPERSEDED=5} topology=topology-pending{capacity=2,overflow=COALESCE,size=2,highWater=2,accepted=2,coalesced=0,dropped=0,rejected=0} topology-completed{capacity=4,overflow=REJECT_NEW,size=0,highWater=0,accepted=0,coalesced=0,dropped=0,rejected=0} running=0 published=0 obligationsReturned=0 rejected={} journal=retainedDetail=17/64 aggregates=1/128 perShipDetailCapacity=8 trackedShips=3 aggregatedFacts=1 residualFolds=0 droppedFacts=0 state=aggregates=4 regions=2 dirtyRegions=2 staged-plans{capacity=16,overflow=REJECT_NEW,size=0,highWater=1,accepted=9,coalesced=0,dropped=0,rejected=0} planRejections={}
+t11 P0_RECONCILE_LIFECYCLE PHASE enter
+t11 P0_RECONCILE_LIFECYCLE RECONCILE_LOADED_SET loaded=2 active=2 visited=4 totalRecords=2
+t11 P1_INGEST_PHYSICS_RESULTS PHASE enter
+t11 P2_APPLY_STRUCTURE_EVENTS PHASE enter
+t11 P2_APPLY_STRUCTURE_EVENTS TOPOLOGY_DIRTY zone0:ship1 atRegionVersion=1
+t11 P2_APPLY_STRUCTURE_EVENTS TOPOLOGY_DIRTY zone1:ship1 atRegionVersion=1
+t11 P2_APPLY_STRUCTURE_EVENTS TOPOLOGY_DIRTY zone2:ship1 atRegionVersion=1
+t11 P2_APPLY_STRUCTURE_EVENTS TOPOLOGY_DIRTY zone3:ship1 atRegionVersion=1
+t11 P2_APPLY_STRUCTURE_EVENTS TOPOLOGY_DIRTY zone4:ship1 atRegionVersion=1
+t11 P2_APPLY_STRUCTURE_EVENTS TOPOLOGY_DIRTY zone5:ship1 atRegionVersion=1
+t11 P2_APPLY_STRUCTURE_EVENTS TOPOLOGY_DIRTY zone6:ship1 atRegionVersion=1
+t11 P2_APPLY_STRUCTURE_EVENTS TOPOLOGY_DIRTY zone7:ship1 atRegionVersion=1
+t11 P2_APPLY_STRUCTURE_EVENTS TOPOLOGY_DIRTY zone8:ship1 atRegionVersion=1
+t11 P2_APPLY_STRUCTURE_EVENTS TOPOLOGY_DIRTY zone9:ship1 atRegionVersion=1
+t11 P2_APPLY_STRUCTURE_EVENTS TOPOLOGY_DIRTY zone10:ship1 atRegionVersion=1
+t11 P2_APPLY_STRUCTURE_EVENTS TOPOLOGY_DIRTY zone11:ship1 atRegionVersion=1
+t11 P3_INGEST_COMMANDS PHASE enter
+t11 P3_INGEST_COMMANDS STATE_READ_SCOPE_ENTERED reason=command validation stages 1-3 must not touch authoritative state
+t11 P3_INGEST_COMMANDS COMMAND_ACCEPTED actor=10/PLAYER seq=100 kind=REQUEST_TARGET_LOCK ship=1 epoch=2
+t11 P3_INGEST_COMMANDS STATE_READ_SCOPE_ENTERED reason=command validation stages 1-3 must not touch authoritative state
+t11 P3_INGEST_COMMANDS COMMAND_ACCEPTED actor=10/PLAYER seq=101 kind=REQUEST_TARGET_LOCK ship=1 epoch=2
+t11 P3_INGEST_COMMANDS STATE_READ_SCOPE_ENTERED reason=command validation stages 1-3 must not touch authoritative state
+t11 P3_INGEST_COMMANDS COMMAND_ACCEPTED actor=10/PLAYER seq=102 kind=REQUEST_TARGET_LOCK ship=1 epoch=2
+t11 P3_INGEST_COMMANDS STATE_READ_SCOPE_ENTERED reason=command validation stages 1-3 must not touch authoritative state
+t11 P3_INGEST_COMMANDS COMMAND_ACCEPTED actor=10/PLAYER seq=103 kind=REQUEST_TARGET_LOCK ship=1 epoch=2
+t11 P4_PUBLISH_TOPOLOGY PHASE enter
+t11 P4_PUBLISH_TOPOLOGY TOPOLOGY_DIRTY_REQUEUED fore:ship1 atRegionVersion=4 why=already-in-flight
+t11 P4_PUBLISH_TOPOLOGY TOPOLOGY_DIRTY_REQUEUED fore:ship6 atRegionVersion=3 why=already-in-flight
+t11 P4_PUBLISH_TOPOLOGY TOPOLOGY_JOB_REFUSED ship=1 region=zone0:ship1 reason=queue-full
+t11 P4_PUBLISH_TOPOLOGY TOPOLOGY_DIRTY_REQUEUED zone0:ship1 atRegionVersion=1 why=queue-full
+t11 P4_PUBLISH_TOPOLOGY TOPOLOGY_JOB_REFUSED ship=1 region=zone1:ship1 reason=queue-full
+t11 P4_PUBLISH_TOPOLOGY TOPOLOGY_DIRTY_REQUEUED zone1:ship1 atRegionVersion=1 why=queue-full
+t11 P4_PUBLISH_TOPOLOGY TOPOLOGY_JOB_REFUSED ship=1 region=zone2:ship1 reason=queue-full
+t11 P4_PUBLISH_TOPOLOGY TOPOLOGY_DIRTY_REQUEUED zone2:ship1 atRegionVersion=1 why=queue-full
+t11 P4_PUBLISH_TOPOLOGY TOPOLOGY_JOB_REFUSED ship=1 region=zone3:ship1 reason=queue-full
+t11 P4_PUBLISH_TOPOLOGY TOPOLOGY_DIRTY_REQUEUED zone3:ship1 atRegionVersion=1 why=queue-full
+t11 P4_PUBLISH_TOPOLOGY TOPOLOGY_JOB_REFUSED ship=1 region=zone4:ship1 reason=queue-full
+t11 P4_PUBLISH_TOPOLOGY TOPOLOGY_DIRTY_REQUEUED zone4:ship1 atRegionVersion=1 why=queue-full
+t11 P4_PUBLISH_TOPOLOGY TOPOLOGY_JOB_REFUSED ship=1 region=zone5:ship1 reason=queue-full
+t11 P4_PUBLISH_TOPOLOGY TOPOLOGY_DIRTY_REQUEUED zone5:ship1 atRegionVersion=1 why=queue-full
+t11 P4_PUBLISH_TOPOLOGY TOPOLOGY_JOB_REFUSED ship=1 region=zone6:ship1 reason=queue-full
+t11 P4_PUBLISH_TOPOLOGY TOPOLOGY_DIRTY_REQUEUED zone6:ship1 atRegionVersion=1 why=queue-full
+t11 P4_PUBLISH_TOPOLOGY TOPOLOGY_JOB_REFUSED ship=1 region=zone7:ship1 reason=queue-full
+t11 P4_PUBLISH_TOPOLOGY TOPOLOGY_DIRTY_REQUEUED zone7:ship1 atRegionVersion=1 why=queue-full
+t11 P4_PUBLISH_TOPOLOGY TOPOLOGY_JOB_REFUSED ship=1 region=zone8:ship1 reason=queue-full
+t11 P4_PUBLISH_TOPOLOGY TOPOLOGY_DIRTY_REQUEUED zone8:ship1 atRegionVersion=1 why=queue-full
+t11 P4_PUBLISH_TOPOLOGY TOPOLOGY_JOB_REFUSED ship=1 region=zone9:ship1 reason=queue-full
+t11 P4_PUBLISH_TOPOLOGY TOPOLOGY_DIRTY_REQUEUED zone9:ship1 atRegionVersion=1 why=queue-full
+t11 P4_PUBLISH_TOPOLOGY TOPOLOGY_JOB_REFUSED ship=1 region=zone10:ship1 reason=queue-full
+t11 P4_PUBLISH_TOPOLOGY TOPOLOGY_DIRTY_REQUEUED zone10:ship1 atRegionVersion=1 why=queue-full
+t11 P4_PUBLISH_TOPOLOGY TOPOLOGY_JOB_REFUSED ship=1 region=zone11:ship1 reason=queue-full
+t11 P4_PUBLISH_TOPOLOGY TOPOLOGY_DIRTY_REQUEUED zone11:ship1 atRegionVersion=1 why=queue-full
+t11 P5_SOLVE_POWER PHASE enter
+t11 P5_SOLVE_POWER SYSTEM_MUTATION ship:6.powerAvailable=200 cause=generation
+t11 P5_SOLVE_POWER SYSTEM_MUTATION ship:1.powerAvailable=200 cause=generation
+t11 P5_SOLVE_POWER WORKING_SET solved=2 active=2
+t11 P6_SOLVE_SYSTEMS PHASE enter
+t11 P6_SOLVE_SYSTEMS SYSTEM_MUTATION ship:1.lockedTarget=0 cause=command:100
+t11 P6_SOLVE_SYSTEMS SYSTEM_MUTATION ship:1.lockedTarget=0 cause=command:101
+t11 P6_SOLVE_SYSTEMS SYSTEM_MUTATION ship:1.lockedTarget=0 cause=command:102
+t11 P6_SOLVE_SYSTEMS SYSTEM_MUTATION ship:1.lockedTarget=0 cause=command:103
+t11 P6_SOLVE_SYSTEMS SYSTEM_MUTATION ship:6.thrust=0 cause=allocation
+t11 P6_SOLVE_SYSTEMS SYSTEM_MUTATION ship:1.thrust=0 cause=allocation
+t11 P7_RESOLVE_INTERACTIONS PHASE enter
+t11 P7_RESOLVE_INTERACTIONS INTERACTION_ADMITTED_OVER_BUDGET hit=big-4 needs=3 budget=2 reason=forward-progress-guarantee
+t11 P7_RESOLVE_INTERACTIONS PLAN_STAGED plan=plan:big-4 ship=1 intents=3 cause=hit:big-4
+t11 P7_RESOLVE_INTERACTIONS INTERACTION_RESOLVED hit=big-4 ship=1 region=fore absorbed=0 leak=40
+t11 P7_RESOLVE_INTERACTIONS INTERACTION_DEFERRED hit=big-5 needs=3 budgetLeft=2
+t11 P7_RESOLVE_INTERACTIONS INTERACTION_DEFERRED hit=big-6 needs=3 budgetLeft=2
+t11 P7_RESOLVE_INTERACTIONS INTERACTION_DEFERRED hit=big-7 needs=3 budgetLeft=2
+t11 P7_RESOLVE_INTERACTIONS INTERACTION_DEFERRED hit=small-5 needs=2 budgetLeft=2
+t11 P7_RESOLVE_INTERACTIONS INTERACTION_DEFERRED hit=small-6 needs=2 budgetLeft=2
+t11 P8_COMMIT PHASE enter
+t11 P8_COMMIT SYSTEM_MUTATION ship:1.shieldFore=0 cause=hit:big-4
+t11 P8_COMMIT STRUCTURAL_MUTATION hull:1.hullFore=0 cause=hit:big-4
+t11 P8_COMMIT STRUCTURAL_MUTATION hull:1.thrustersOnline=0 cause=hit:big-4
+t11 P8_COMMIT JOURNAL ship=1 seq=10 parent=0 cause=command/seq=100/REQUEST_TARGET_LOCK system=command region=- outcome=applied severity=INFO
+t11 P8_COMMIT JOURNAL_AGGREGATED ship=1 key=penetration|hull|fore count=1
+t11 P8_COMMIT JOURNAL ship=1 seq=11 parent=0 cause=command/seq=101/REQUEST_TARGET_LOCK system=command region=- outcome=applied severity=INFO
+t11 P8_COMMIT JOURNAL_AGGREGATED ship=1 key=weapon-hit|shields|fore count=2
+t11 P8_COMMIT JOURNAL ship=1 seq=12 parent=0 cause=command/seq=102/REQUEST_TARGET_LOCK system=command region=- outcome=applied severity=INFO
+t11 P8_COMMIT JOURNAL_AGGREGATED ship=1 key=penetration|hull|fore count=2
+t11 P8_COMMIT JOURNAL ship=1 seq=13 parent=0 cause=command/seq=103/REQUEST_TARGET_LOCK system=command region=- outcome=applied severity=INFO
+t11 P8_COMMIT JOURNAL_AGGREGATED ship=1 key=weapon-hit|shields|fore count=3
+t11 P8_COMMIT JOURNAL ship=1 seq=14 parent=0 cause=weapon-hit/big-4 system=shields region=fore outcome=absorbed=0 leak=40 severity=CRITICAL
+t11 P8_COMMIT JOURNAL_AGGREGATED ship=1 key=penetration|hull|fore count=3
+t11 P8_COMMIT JOURNAL ship=1 seq=15 parent=14 cause=penetration/big-4 system=hull region=fore outcome=hullDamage=40 severity=CRITICAL
+t11 P8_COMMIT JOURNAL_AGGREGATED ship=1 key=weapon-hit|shields|fore count=4
+t11 P8_COMMIT TOPOLOGY_DIRTY fore:ship1 atRegionVersion=5
+t11 P9_DERIVE_REPLICATION PHASE enter
+t11 P9_DERIVE_REPLICATION REPLICATION_ENQUEUED observer=100 class=DURABLE_DELTA stream=ship:1:engineering:DURABLE_DELTA journalRefs=0
+t11 P9_DERIVE_REPLICATION REPLICATION_ENQUEUED observer=100 class=CAUSAL_EVENT stream=ship:1:engineering:CAUSAL_EVENT journalRefs=2
+t11 P9_DERIVE_REPLICATION COMMAND_ACK actor=10 session=900 incarnation=1 seq=100 outcome=APPLIED
+t11 P9_DERIVE_REPLICATION COMMAND_ACK actor=10 session=900 incarnation=1 seq=101 outcome=APPLIED
+t11 P9_DERIVE_REPLICATION COMMAND_ACK actor=10 session=900 incarnation=1 seq=102 outcome=APPLIED
+t11 P9_DERIVE_REPLICATION COMMAND_ACK actor=10 session=900 incarnation=1 seq=103 outcome=APPLIED
+t11 P10_PERSIST_AND_PUBLISH PHASE enter
+t11 P10_PERSIST_AND_PUBLISH PHYSICS_COMMAND_PUBLISHED ship=6 frameVersion=21 epoch=2 superseded=19
+t11 P10_PERSIST_AND_PUBLISH PHYSICS_COMMAND_PUBLISHED ship=1 frameVersion=22 epoch=2 superseded=20
+t11 P10_PERSIST_AND_PUBLISH METRICS commands=commands-desired-state{capacity=8,overflow=COALESCE,size=0,highWater=1,accepted=1,coalesced=5,dropped=0,rejected=0} commands-actions{capacity=4,overflow=REJECT_NEW,size=0,highWater=4,accepted=4,coalesced=0,dropped=0,rejected=8} commands-superseded{capacity=8,overflow=REJECT_NEW,size=0,highWater=5,accepted=5,coalesced=0,dropped=0,rejected=0} rejections={SUPERSEDED=5} topology=topology-pending{capacity=2,overflow=COALESCE,size=2,highWater=2,accepted=2,coalesced=0,dropped=0,rejected=12} topology-completed{capacity=4,overflow=REJECT_NEW,size=0,highWater=0,accepted=0,coalesced=0,dropped=0,rejected=0} running=0 published=0 obligationsReturned=0 rejected={} journal=retainedDetail=17/64 aggregates=2/128 perShipDetailCapacity=8 trackedShips=3 aggregatedFacts=7 residualFolds=0 droppedFacts=0 state=aggregates=4 regions=14 dirtyRegions=14 staged-plans{capacity=16,overflow=REJECT_NEW,size=0,highWater=1,accepted=10,coalesced=0,dropped=0,rejected=0} planRejections={}

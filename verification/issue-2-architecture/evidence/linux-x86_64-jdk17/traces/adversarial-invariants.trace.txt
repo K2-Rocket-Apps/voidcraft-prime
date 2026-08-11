@@ -1,0 +1,224 @@
+t0 - OBSERVER_SUBSCRIBED observer=100 ship=1 station=science
+t1 P0_RECONCILE_LIFECYCLE PHASE enter
+t1 P0_RECONCILE_LIFECYCLE LIFECYCLE ship=1 UNTRACKED->DISCOVERED epoch=1 reason=appeared in the loaded set
+t1 P0_RECONCILE_LIFECYCLE RECONCILE_LOADED_SET loaded=1 active=0 visited=1 totalRecords=1
+t1 P0_RECONCILE_LIFECYCLE INDEX_BUILD_STARTED ship=1 steps=1
+t1 P1_INGEST_PHYSICS_RESULTS PHASE enter
+t1 P2_APPLY_STRUCTURE_EVENTS PHASE enter
+t1 P3_INGEST_COMMANDS PHASE enter
+t1 P4_PUBLISH_TOPOLOGY PHASE enter
+t1 P5_SOLVE_POWER PHASE enter
+t1 P5_SOLVE_POWER WORKING_SET solved=0 active=0
+t1 P6_SOLVE_SYSTEMS PHASE enter
+t1 P7_RESOLVE_INTERACTIONS PHASE enter
+t1 P8_COMMIT PHASE enter
+t1 P8_COMMIT LIFECYCLE ship=1 DISCOVERED->ACTIVE epoch=2 reason=index build published
+t1 P9_DERIVE_REPLICATION PHASE enter
+t1 P10_PERSIST_AND_PUBLISH PHASE enter
+t1 P10_PERSIST_AND_PUBLISH PHYSICS_COMMAND_PUBLISHED ship=1 frameVersion=1 epoch=2
+t1 P10_PERSIST_AND_PUBLISH METRICS commands=commands-desired-state{capacity=32,overflow=COALESCE,size=0,highWater=0,accepted=0,coalesced=0,dropped=0,rejected=0} commands-actions{capacity=32,overflow=REJECT_NEW,size=0,highWater=0,accepted=0,coalesced=0,dropped=0,rejected=0} commands-superseded{capacity=32,overflow=REJECT_NEW,size=0,highWater=0,accepted=0,coalesced=0,dropped=0,rejected=0} rejections={} topology=topology-pending{capacity=8,overflow=COALESCE,size=0,highWater=0,accepted=0,coalesced=0,dropped=0,rejected=0} topology-completed{capacity=16,overflow=REJECT_NEW,size=0,highWater=0,accepted=0,coalesced=0,dropped=0,rejected=0} running=0 published=0 obligationsReturned=0 rejected={} journal=retainedDetail=0/64 aggregates=0/128 perShipDetailCapacity=8 trackedShips=0 aggregatedFacts=0 residualFolds=0 droppedFacts=0 state=aggregates=2 regions=0 dirtyRegions=0 staged-plans{capacity=16,overflow=REJECT_NEW,size=0,highWater=0,accepted=0,coalesced=0,dropped=0,rejected=0} planRejections={}
+t2 P0_RECONCILE_LIFECYCLE PHASE enter
+t2 P0_RECONCILE_LIFECYCLE RECONCILE_LOADED_SET loaded=1 active=1 visited=2 totalRecords=1
+t2 P1_INGEST_PHYSICS_RESULTS PHASE enter
+t2 P2_APPLY_STRUCTURE_EVENTS PHASE enter
+t2 P3_INGEST_COMMANDS PHASE enter
+t2 P3_INGEST_COMMANDS STATE_READ_SCOPE_ENTERED reason=adversarial probe
+t2 P4_PUBLISH_TOPOLOGY PHASE enter
+t2 P5_SOLVE_POWER PHASE enter
+t2 P5_SOLVE_POWER SYSTEM_MUTATION ship:1.powerAvailable=200 cause=generation
+t2 P5_SOLVE_POWER WORKING_SET solved=1 active=1
+t2 P6_SOLVE_SYSTEMS PHASE enter
+t2 P6_SOLVE_SYSTEMS SYSTEM_MUTATION ship:1.thrust=0 cause=allocation
+t2 P7_RESOLVE_INTERACTIONS PHASE enter
+t2 P8_COMMIT PHASE enter
+t2 P9_DERIVE_REPLICATION PHASE enter
+t2 P9_DERIVE_REPLICATION REPLICATION_ENQUEUED observer=100 class=DURABLE_DELTA stream=ship:1:science:DURABLE_DELTA journalRefs=0
+t2 P10_PERSIST_AND_PUBLISH PHASE enter
+t2 P10_PERSIST_AND_PUBLISH PHYSICS_COMMAND_PUBLISHED ship=1 frameVersion=2 epoch=2 superseded=1
+t2 P10_PERSIST_AND_PUBLISH METRICS commands=commands-desired-state{capacity=32,overflow=COALESCE,size=0,highWater=0,accepted=0,coalesced=0,dropped=0,rejected=0} commands-actions{capacity=32,overflow=REJECT_NEW,size=0,highWater=0,accepted=0,coalesced=0,dropped=0,rejected=0} commands-superseded{capacity=32,overflow=REJECT_NEW,size=0,highWater=0,accepted=0,coalesced=0,dropped=0,rejected=0} rejections={} topology=topology-pending{capacity=8,overflow=COALESCE,size=0,highWater=0,accepted=0,coalesced=0,dropped=0,rejected=0} topology-completed{capacity=16,overflow=REJECT_NEW,size=0,highWater=0,accepted=0,coalesced=0,dropped=0,rejected=0} running=0 published=0 obligationsReturned=0 rejected={} journal=retainedDetail=0/64 aggregates=0/128 perShipDetailCapacity=8 trackedShips=0 aggregatedFacts=0 residualFolds=0 droppedFacts=0 state=aggregates=2 regions=0 dirtyRegions=0 staged-plans{capacity=16,overflow=REJECT_NEW,size=0,highWater=0,accepted=0,coalesced=0,dropped=0,rejected=0} planRejections={}
+t3 P0_RECONCILE_LIFECYCLE PHASE enter
+t3 P0_RECONCILE_LIFECYCLE RECONCILE_LOADED_SET loaded=1 active=1 visited=2 totalRecords=1
+t3 P1_INGEST_PHYSICS_RESULTS PHASE enter
+t3 P2_APPLY_STRUCTURE_EVENTS PHASE enter
+t3 P3_INGEST_COMMANDS PHASE enter
+t3 P3_INGEST_COMMANDS STATE_READ_SCOPE_ENTERED reason=command validation stages 1-3 must not touch authoritative state
+t3 P3_INGEST_COMMANDS COMMAND_REJECTED actor=50 seq=1 kind=REQUEST_TARGET_LOCK reason=NO_PERMISSION
+t3 P3_INGEST_COMMANDS JOURNAL ship=0 seq=1 parent=0 cause=command-rejections/tick=3 system=command region=- outcome=count=1 severity=INFO
+t3 P4_PUBLISH_TOPOLOGY PHASE enter
+t3 P5_SOLVE_POWER PHASE enter
+t3 P5_SOLVE_POWER WORKING_SET solved=0 active=1
+t3 P6_SOLVE_SYSTEMS PHASE enter
+t3 P7_RESOLVE_INTERACTIONS PHASE enter
+t3 P8_COMMIT PHASE enter
+t3 P9_DERIVE_REPLICATION PHASE enter
+t3 P9_DERIVE_REPLICATION COMMAND_ACK actor=50 session=950 incarnation=1 seq=1 outcome=REJECTED:NO_PERMISSION
+t3 P10_PERSIST_AND_PUBLISH PHASE enter
+t3 P10_PERSIST_AND_PUBLISH PHYSICS_COMMAND_PUBLISHED ship=1 frameVersion=3 epoch=2 superseded=2
+t3 P10_PERSIST_AND_PUBLISH METRICS commands=commands-desired-state{capacity=32,overflow=COALESCE,size=0,highWater=0,accepted=0,coalesced=0,dropped=0,rejected=0} commands-actions{capacity=32,overflow=REJECT_NEW,size=0,highWater=1,accepted=1,coalesced=0,dropped=0,rejected=0} commands-superseded{capacity=32,overflow=REJECT_NEW,size=0,highWater=0,accepted=0,coalesced=0,dropped=0,rejected=0} rejections={NO_PERMISSION=1} topology=topology-pending{capacity=8,overflow=COALESCE,size=0,highWater=0,accepted=0,coalesced=0,dropped=0,rejected=0} topology-completed{capacity=16,overflow=REJECT_NEW,size=0,highWater=0,accepted=0,coalesced=0,dropped=0,rejected=0} running=0 published=0 obligationsReturned=0 rejected={} journal=retainedDetail=1/64 aggregates=0/128 perShipDetailCapacity=8 trackedShips=1 aggregatedFacts=0 residualFolds=0 droppedFacts=0 state=aggregates=2 regions=0 dirtyRegions=0 staged-plans{capacity=16,overflow=REJECT_NEW,size=0,highWater=0,accepted=0,coalesced=0,dropped=0,rejected=0} planRejections={}
+t4 P0_RECONCILE_LIFECYCLE PHASE enter
+t4 P0_RECONCILE_LIFECYCLE LIFECYCLE ship=2 UNTRACKED->DISCOVERED epoch=1 reason=appeared in the loaded set
+t4 P0_RECONCILE_LIFECYCLE RECONCILE_LOADED_SET loaded=2 active=1 visited=3 totalRecords=2
+t4 P0_RECONCILE_LIFECYCLE INDEX_BUILD_STARTED ship=2 steps=1
+t4 P1_INGEST_PHYSICS_RESULTS PHASE enter
+t4 P2_APPLY_STRUCTURE_EVENTS PHASE enter
+t4 P3_INGEST_COMMANDS PHASE enter
+t4 P4_PUBLISH_TOPOLOGY PHASE enter
+t4 P5_SOLVE_POWER PHASE enter
+t4 P5_SOLVE_POWER WORKING_SET solved=0 active=1
+t4 P6_SOLVE_SYSTEMS PHASE enter
+t4 P7_RESOLVE_INTERACTIONS PHASE enter
+t4 P8_COMMIT PHASE enter
+t4 P8_COMMIT LIFECYCLE ship=2 DISCOVERED->ACTIVE epoch=2 reason=index build published
+t4 P9_DERIVE_REPLICATION PHASE enter
+t4 P10_PERSIST_AND_PUBLISH PHASE enter
+t4 P10_PERSIST_AND_PUBLISH PHYSICS_COMMAND_PUBLISHED ship=2 frameVersion=4 epoch=2
+t4 P10_PERSIST_AND_PUBLISH PHYSICS_COMMAND_PUBLISHED ship=1 frameVersion=5 epoch=2 superseded=3
+t4 P10_PERSIST_AND_PUBLISH METRICS commands=commands-desired-state{capacity=32,overflow=COALESCE,size=0,highWater=0,accepted=0,coalesced=0,dropped=0,rejected=0} commands-actions{capacity=32,overflow=REJECT_NEW,size=0,highWater=1,accepted=1,coalesced=0,dropped=0,rejected=0} commands-superseded{capacity=32,overflow=REJECT_NEW,size=0,highWater=0,accepted=0,coalesced=0,dropped=0,rejected=0} rejections={NO_PERMISSION=1} topology=topology-pending{capacity=8,overflow=COALESCE,size=0,highWater=0,accepted=0,coalesced=0,dropped=0,rejected=0} topology-completed{capacity=16,overflow=REJECT_NEW,size=0,highWater=0,accepted=0,coalesced=0,dropped=0,rejected=0} running=0 published=0 obligationsReturned=0 rejected={} journal=retainedDetail=1/64 aggregates=0/128 perShipDetailCapacity=8 trackedShips=1 aggregatedFacts=0 residualFolds=0 droppedFacts=0 state=aggregates=4 regions=0 dirtyRegions=0 staged-plans{capacity=16,overflow=REJECT_NEW,size=0,highWater=0,accepted=0,coalesced=0,dropped=0,rejected=0} planRejections={}
+t5 P0_RECONCILE_LIFECYCLE PHASE enter
+t5 P0_RECONCILE_LIFECYCLE RECONCILE_LOADED_SET loaded=2 active=2 visited=4 totalRecords=2
+t5 P1_INGEST_PHYSICS_RESULTS PHASE enter
+t5 P2_APPLY_STRUCTURE_EVENTS PHASE enter
+t5 P3_INGEST_COMMANDS PHASE enter
+t5 P3_INGEST_COMMANDS STATE_READ_SCOPE_ENTERED reason=command validation stages 1-3 must not touch authoritative state
+t5 P3_INGEST_COMMANDS COMMAND_REJECTED actor=50 seq=2 kind=REQUEST_TARGET_LOCK reason=TARGET_UNAVAILABLE
+t5 P3_INGEST_COMMANDS JOURNAL ship=0 seq=2 parent=0 cause=command-rejections/tick=5 system=command region=- outcome=count=1 severity=INFO
+t5 P4_PUBLISH_TOPOLOGY PHASE enter
+t5 P5_SOLVE_POWER PHASE enter
+t5 P5_SOLVE_POWER SYSTEM_MUTATION ship:2.powerAvailable=200 cause=generation
+t5 P5_SOLVE_POWER WORKING_SET solved=1 active=2
+t5 P6_SOLVE_SYSTEMS PHASE enter
+t5 P6_SOLVE_SYSTEMS SYSTEM_MUTATION ship:2.thrust=0 cause=allocation
+t5 P7_RESOLVE_INTERACTIONS PHASE enter
+t5 P8_COMMIT PHASE enter
+t5 P9_DERIVE_REPLICATION PHASE enter
+t5 P9_DERIVE_REPLICATION COMMAND_ACK actor=50 session=950 incarnation=1 seq=2 outcome=REJECTED:TARGET_UNAVAILABLE
+t5 P10_PERSIST_AND_PUBLISH PHASE enter
+t5 P10_PERSIST_AND_PUBLISH PHYSICS_COMMAND_PUBLISHED ship=2 frameVersion=6 epoch=2 superseded=4
+t5 P10_PERSIST_AND_PUBLISH PHYSICS_COMMAND_PUBLISHED ship=1 frameVersion=7 epoch=2 superseded=5
+t5 P10_PERSIST_AND_PUBLISH METRICS commands=commands-desired-state{capacity=32,overflow=COALESCE,size=0,highWater=0,accepted=0,coalesced=0,dropped=0,rejected=0} commands-actions{capacity=32,overflow=REJECT_NEW,size=0,highWater=1,accepted=2,coalesced=0,dropped=0,rejected=0} commands-superseded{capacity=32,overflow=REJECT_NEW,size=0,highWater=0,accepted=0,coalesced=0,dropped=0,rejected=0} rejections={NO_PERMISSION=1, TARGET_UNAVAILABLE=1} topology=topology-pending{capacity=8,overflow=COALESCE,size=0,highWater=0,accepted=0,coalesced=0,dropped=0,rejected=0} topology-completed{capacity=16,overflow=REJECT_NEW,size=0,highWater=0,accepted=0,coalesced=0,dropped=0,rejected=0} running=0 published=0 obligationsReturned=0 rejected={} journal=retainedDetail=2/64 aggregates=0/128 perShipDetailCapacity=8 trackedShips=1 aggregatedFacts=0 residualFolds=0 droppedFacts=0 state=aggregates=4 regions=0 dirtyRegions=0 staged-plans{capacity=16,overflow=REJECT_NEW,size=0,highWater=0,accepted=0,coalesced=0,dropped=0,rejected=0} planRejections={}
+t6 P0_RECONCILE_LIFECYCLE PHASE enter
+t6 P0_RECONCILE_LIFECYCLE RECONCILE_LOADED_SET loaded=2 active=2 visited=4 totalRecords=2
+t6 P1_INGEST_PHYSICS_RESULTS PHASE enter
+t6 P2_APPLY_STRUCTURE_EVENTS PHASE enter
+t6 P3_INGEST_COMMANDS PHASE enter
+t6 P3_INGEST_COMMANDS STATE_READ_SCOPE_ENTERED reason=command validation stages 1-3 must not touch authoritative state
+t6 P3_INGEST_COMMANDS COMMAND_REJECTED actor=50 seq=3 kind=REQUEST_TARGET_LOCK reason=TARGET_UNAVAILABLE
+t6 P3_INGEST_COMMANDS JOURNAL ship=0 seq=3 parent=0 cause=command-rejections/tick=6 system=command region=- outcome=count=1 severity=INFO
+t6 P4_PUBLISH_TOPOLOGY PHASE enter
+t6 P5_SOLVE_POWER PHASE enter
+t6 P5_SOLVE_POWER WORKING_SET solved=0 active=2
+t6 P6_SOLVE_SYSTEMS PHASE enter
+t6 P7_RESOLVE_INTERACTIONS PHASE enter
+t6 P8_COMMIT PHASE enter
+t6 P9_DERIVE_REPLICATION PHASE enter
+t6 P9_DERIVE_REPLICATION COMMAND_ACK actor=50 session=950 incarnation=1 seq=3 outcome=REJECTED:TARGET_UNAVAILABLE
+t6 P10_PERSIST_AND_PUBLISH PHASE enter
+t6 P10_PERSIST_AND_PUBLISH PHYSICS_COMMAND_PUBLISHED ship=2 frameVersion=8 epoch=2 superseded=6
+t6 P10_PERSIST_AND_PUBLISH PHYSICS_COMMAND_PUBLISHED ship=1 frameVersion=9 epoch=2 superseded=7
+t6 P10_PERSIST_AND_PUBLISH METRICS commands=commands-desired-state{capacity=32,overflow=COALESCE,size=0,highWater=0,accepted=0,coalesced=0,dropped=0,rejected=0} commands-actions{capacity=32,overflow=REJECT_NEW,size=0,highWater=1,accepted=3,coalesced=0,dropped=0,rejected=0} commands-superseded{capacity=32,overflow=REJECT_NEW,size=0,highWater=0,accepted=0,coalesced=0,dropped=0,rejected=0} rejections={NO_PERMISSION=1, TARGET_UNAVAILABLE=2} topology=topology-pending{capacity=8,overflow=COALESCE,size=0,highWater=0,accepted=0,coalesced=0,dropped=0,rejected=0} topology-completed{capacity=16,overflow=REJECT_NEW,size=0,highWater=0,accepted=0,coalesced=0,dropped=0,rejected=0} running=0 published=0 obligationsReturned=0 rejected={} journal=retainedDetail=3/64 aggregates=0/128 perShipDetailCapacity=8 trackedShips=1 aggregatedFacts=0 residualFolds=0 droppedFacts=0 state=aggregates=4 regions=0 dirtyRegions=0 staged-plans{capacity=16,overflow=REJECT_NEW,size=0,highWater=0,accepted=0,coalesced=0,dropped=0,rejected=0} planRejections={}
+t7 P0_RECONCILE_LIFECYCLE PHASE enter
+t7 P0_RECONCILE_LIFECYCLE RECONCILE_LOADED_SET loaded=2 active=2 visited=4 totalRecords=2
+t7 P1_INGEST_PHYSICS_RESULTS PHASE enter
+t7 P2_APPLY_STRUCTURE_EVENTS PHASE enter
+t7 P3_INGEST_COMMANDS PHASE enter
+t7 P3_INGEST_COMMANDS STATE_READ_SCOPE_ENTERED reason=command validation stages 1-3 must not touch authoritative state
+t7 P3_INGEST_COMMANDS COMMAND_ACCEPTED actor=50/PLAYER seq=4 kind=REQUEST_TARGET_LOCK ship=1 epoch=2
+t7 P4_PUBLISH_TOPOLOGY PHASE enter
+t7 P5_SOLVE_POWER PHASE enter
+t7 P5_SOLVE_POWER SYSTEM_MUTATION ship:1.powerAvailable=200 cause=generation
+t7 P5_SOLVE_POWER WORKING_SET solved=1 active=2
+t7 P6_SOLVE_SYSTEMS PHASE enter
+t7 P6_SOLVE_SYSTEMS SYSTEM_MUTATION ship:1.lockedTarget=2 cause=command:4
+t7 P6_SOLVE_SYSTEMS SYSTEM_MUTATION ship:1.thrust=0 cause=allocation
+t7 P7_RESOLVE_INTERACTIONS PHASE enter
+t7 P8_COMMIT PHASE enter
+t7 P8_COMMIT JOURNAL ship=1 seq=1 parent=0 cause=command/seq=4/REQUEST_TARGET_LOCK system=command region=- outcome=applied severity=INFO
+t7 P9_DERIVE_REPLICATION PHASE enter
+t7 P9_DERIVE_REPLICATION REPLICATION_ENQUEUED observer=100 class=DURABLE_DELTA stream=ship:1:science:DURABLE_DELTA journalRefs=0
+t7 P9_DERIVE_REPLICATION COMMAND_ACK actor=50 session=950 incarnation=1 seq=4 outcome=APPLIED
+t7 P10_PERSIST_AND_PUBLISH PHASE enter
+t7 P10_PERSIST_AND_PUBLISH PHYSICS_COMMAND_PUBLISHED ship=2 frameVersion=10 epoch=2 superseded=8
+t7 P10_PERSIST_AND_PUBLISH PHYSICS_COMMAND_PUBLISHED ship=1 frameVersion=11 epoch=2 superseded=9
+t7 P10_PERSIST_AND_PUBLISH METRICS commands=commands-desired-state{capacity=32,overflow=COALESCE,size=0,highWater=0,accepted=0,coalesced=0,dropped=0,rejected=0} commands-actions{capacity=32,overflow=REJECT_NEW,size=0,highWater=1,accepted=4,coalesced=0,dropped=0,rejected=0} commands-superseded{capacity=32,overflow=REJECT_NEW,size=0,highWater=0,accepted=0,coalesced=0,dropped=0,rejected=0} rejections={NO_PERMISSION=1, TARGET_UNAVAILABLE=2} topology=topology-pending{capacity=8,overflow=COALESCE,size=0,highWater=0,accepted=0,coalesced=0,dropped=0,rejected=0} topology-completed{capacity=16,overflow=REJECT_NEW,size=0,highWater=0,accepted=0,coalesced=0,dropped=0,rejected=0} running=0 published=0 obligationsReturned=0 rejected={} journal=retainedDetail=4/64 aggregates=0/128 perShipDetailCapacity=8 trackedShips=2 aggregatedFacts=0 residualFolds=0 droppedFacts=0 state=aggregates=4 regions=0 dirtyRegions=0 staged-plans{capacity=16,overflow=REJECT_NEW,size=0,highWater=0,accepted=0,coalesced=0,dropped=0,rejected=0} planRejections={}
+t8 P0_RECONCILE_LIFECYCLE PHASE enter
+t8 P0_RECONCILE_LIFECYCLE RECONCILE_LOADED_SET loaded=2 active=2 visited=4 totalRecords=2
+t8 P1_INGEST_PHYSICS_RESULTS PHASE enter
+t8 P2_APPLY_STRUCTURE_EVENTS PHASE enter
+t8 P3_INGEST_COMMANDS PHASE enter
+t8 P3_INGEST_COMMANDS STATE_READ_SCOPE_ENTERED reason=command validation stages 1-3 must not touch authoritative state
+t8 P3_INGEST_COMMANDS COMMAND_REJECTED actor=50 seq=5 kind=REQUEST_TARGET_LOCK reason=WRONG_CONTEXT
+t8 P3_INGEST_COMMANDS JOURNAL ship=0 seq=4 parent=0 cause=command-rejections/tick=8 system=command region=- outcome=count=1 severity=INFO
+t8 P4_PUBLISH_TOPOLOGY PHASE enter
+t8 P5_SOLVE_POWER PHASE enter
+t8 P5_SOLVE_POWER WORKING_SET solved=0 active=2
+t8 P6_SOLVE_SYSTEMS PHASE enter
+t8 P7_RESOLVE_INTERACTIONS PHASE enter
+t8 P8_COMMIT PHASE enter
+t8 P9_DERIVE_REPLICATION PHASE enter
+t8 P9_DERIVE_REPLICATION COMMAND_ACK actor=50 session=950 incarnation=1 seq=5 outcome=REJECTED:WRONG_CONTEXT
+t8 P10_PERSIST_AND_PUBLISH PHASE enter
+t8 P10_PERSIST_AND_PUBLISH PHYSICS_COMMAND_PUBLISHED ship=2 frameVersion=12 epoch=2 superseded=10
+t8 P10_PERSIST_AND_PUBLISH PHYSICS_COMMAND_PUBLISHED ship=1 frameVersion=13 epoch=2 superseded=11
+t8 P10_PERSIST_AND_PUBLISH METRICS commands=commands-desired-state{capacity=32,overflow=COALESCE,size=0,highWater=0,accepted=0,coalesced=0,dropped=0,rejected=0} commands-actions{capacity=32,overflow=REJECT_NEW,size=0,highWater=1,accepted=5,coalesced=0,dropped=0,rejected=0} commands-superseded{capacity=32,overflow=REJECT_NEW,size=0,highWater=0,accepted=0,coalesced=0,dropped=0,rejected=0} rejections={NO_PERMISSION=1, TARGET_UNAVAILABLE=2, WRONG_CONTEXT=1} topology=topology-pending{capacity=8,overflow=COALESCE,size=0,highWater=0,accepted=0,coalesced=0,dropped=0,rejected=0} topology-completed{capacity=16,overflow=REJECT_NEW,size=0,highWater=0,accepted=0,coalesced=0,dropped=0,rejected=0} running=0 published=0 obligationsReturned=0 rejected={} journal=retainedDetail=5/64 aggregates=0/128 perShipDetailCapacity=8 trackedShips=2 aggregatedFacts=0 residualFolds=0 droppedFacts=0 state=aggregates=4 regions=0 dirtyRegions=0 staged-plans{capacity=16,overflow=REJECT_NEW,size=0,highWater=0,accepted=0,coalesced=0,dropped=0,rejected=0} planRejections={}
+t9 P0_RECONCILE_LIFECYCLE PHASE enter
+t9 P0_RECONCILE_LIFECYCLE RECONCILE_LOADED_SET loaded=2 active=2 visited=4 totalRecords=2
+t9 P1_INGEST_PHYSICS_RESULTS PHASE enter
+t9 P2_APPLY_STRUCTURE_EVENTS PHASE enter
+t9 P3_INGEST_COMMANDS PHASE enter
+t9 P3_INGEST_COMMANDS STATE_READ_SCOPE_ENTERED reason=command validation stages 1-3 must not touch authoritative state
+t9 P3_INGEST_COMMANDS COMMAND_REJECTED actor=50 seq=6 kind=REQUEST_TARGET_LOCK reason=INSUFFICIENT_RESOURCE
+t9 P3_INGEST_COMMANDS JOURNAL ship=0 seq=5 parent=0 cause=command-rejections/tick=9 system=command region=- outcome=count=1 severity=INFO
+t9 P4_PUBLISH_TOPOLOGY PHASE enter
+t9 P5_SOLVE_POWER PHASE enter
+t9 P5_SOLVE_POWER WORKING_SET solved=0 active=2
+t9 P6_SOLVE_SYSTEMS PHASE enter
+t9 P7_RESOLVE_INTERACTIONS PHASE enter
+t9 P8_COMMIT PHASE enter
+t9 P9_DERIVE_REPLICATION PHASE enter
+t9 P9_DERIVE_REPLICATION COMMAND_ACK actor=50 session=950 incarnation=1 seq=6 outcome=REJECTED:INSUFFICIENT_RESOURCE
+t9 P10_PERSIST_AND_PUBLISH PHASE enter
+t9 P10_PERSIST_AND_PUBLISH PHYSICS_COMMAND_PUBLISHED ship=2 frameVersion=14 epoch=2 superseded=12
+t9 P10_PERSIST_AND_PUBLISH PHYSICS_COMMAND_PUBLISHED ship=1 frameVersion=15 epoch=2 superseded=13
+t9 P10_PERSIST_AND_PUBLISH METRICS commands=commands-desired-state{capacity=32,overflow=COALESCE,size=0,highWater=0,accepted=0,coalesced=0,dropped=0,rejected=0} commands-actions{capacity=32,overflow=REJECT_NEW,size=0,highWater=1,accepted=6,coalesced=0,dropped=0,rejected=0} commands-superseded{capacity=32,overflow=REJECT_NEW,size=0,highWater=0,accepted=0,coalesced=0,dropped=0,rejected=0} rejections={NO_PERMISSION=1, TARGET_UNAVAILABLE=2, WRONG_CONTEXT=1, INSUFFICIENT_RESOURCE=1} topology=topology-pending{capacity=8,overflow=COALESCE,size=0,highWater=0,accepted=0,coalesced=0,dropped=0,rejected=0} topology-completed{capacity=16,overflow=REJECT_NEW,size=0,highWater=0,accepted=0,coalesced=0,dropped=0,rejected=0} running=0 published=0 obligationsReturned=0 rejected={} journal=retainedDetail=6/64 aggregates=0/128 perShipDetailCapacity=8 trackedShips=2 aggregatedFacts=0 residualFolds=0 droppedFacts=0 state=aggregates=4 regions=0 dirtyRegions=0 staged-plans{capacity=16,overflow=REJECT_NEW,size=0,highWater=0,accepted=0,coalesced=0,dropped=0,rejected=0} planRejections={}
+t10 P0_RECONCILE_LIFECYCLE PHASE enter
+t10 P0_RECONCILE_LIFECYCLE RECONCILE_LOADED_SET loaded=2 active=2 visited=4 totalRecords=2
+t10 P1_INGEST_PHYSICS_RESULTS PHASE enter
+t10 P2_APPLY_STRUCTURE_EVENTS PHASE enter
+t10 P2_APPLY_STRUCTURE_EVENTS STRUCTURAL_MUTATION hull:1.componentsOnline=0 cause=sensor suite disabled
+t10 P2_APPLY_STRUCTURE_EVENTS TOPOLOGY_DIRTY core:ship1 atRegionVersion=1
+t10 P3_INGEST_COMMANDS PHASE enter
+t10 P4_PUBLISH_TOPOLOGY PHASE enter
+t10 P4_PUBLISH_TOPOLOGY TOPOLOGY_JOB_ENQUEUED job=1 ship=1 region=core:ship1 inputRegionVersion=1
+t10 P5_SOLVE_POWER PHASE enter
+t10 P5_SOLVE_POWER SYSTEM_MUTATION ship:1.powerAvailable=200 cause=generation
+t10 P5_SOLVE_POWER WORKING_SET solved=1 active=2
+t10 P6_SOLVE_SYSTEMS PHASE enter
+t10 P6_SOLVE_SYSTEMS SYSTEM_MUTATION ship:1.thrust=0 cause=allocation
+t10 P7_RESOLVE_INTERACTIONS PHASE enter
+t10 P8_COMMIT PHASE enter
+t10 P9_DERIVE_REPLICATION PHASE enter
+t10 P9_DERIVE_REPLICATION REPLICATION_ENQUEUED observer=100 class=DURABLE_DELTA stream=ship:1:science:DURABLE_DELTA journalRefs=0
+t10 P10_PERSIST_AND_PUBLISH PHASE enter
+t10 P10_PERSIST_AND_PUBLISH PHYSICS_COMMAND_PUBLISHED ship=2 frameVersion=16 epoch=2 superseded=14
+t10 P10_PERSIST_AND_PUBLISH PHYSICS_COMMAND_PUBLISHED ship=1 frameVersion=17 epoch=2 superseded=15
+t10 P10_PERSIST_AND_PUBLISH METRICS commands=commands-desired-state{capacity=32,overflow=COALESCE,size=0,highWater=0,accepted=0,coalesced=0,dropped=0,rejected=0} commands-actions{capacity=32,overflow=REJECT_NEW,size=0,highWater=1,accepted=6,coalesced=0,dropped=0,rejected=0} commands-superseded{capacity=32,overflow=REJECT_NEW,size=0,highWater=0,accepted=0,coalesced=0,dropped=0,rejected=0} rejections={NO_PERMISSION=1, TARGET_UNAVAILABLE=2, WRONG_CONTEXT=1, INSUFFICIENT_RESOURCE=1} topology=topology-pending{capacity=8,overflow=COALESCE,size=1,highWater=1,accepted=1,coalesced=0,dropped=0,rejected=0} topology-completed{capacity=16,overflow=REJECT_NEW,size=0,highWater=0,accepted=0,coalesced=0,dropped=0,rejected=0} running=0 published=0 obligationsReturned=0 rejected={} journal=retainedDetail=6/64 aggregates=0/128 perShipDetailCapacity=8 trackedShips=2 aggregatedFacts=0 residualFolds=0 droppedFacts=0 state=aggregates=4 regions=1 dirtyRegions=0 staged-plans{capacity=16,overflow=REJECT_NEW,size=0,highWater=0,accepted=0,coalesced=0,dropped=0,rejected=0} planRejections={}
+t11 P0_RECONCILE_LIFECYCLE PHASE enter
+t11 P0_RECONCILE_LIFECYCLE RECONCILE_LOADED_SET loaded=2 active=2 visited=4 totalRecords=2
+t11 P1_INGEST_PHYSICS_RESULTS PHASE enter
+t11 P2_APPLY_STRUCTURE_EVENTS PHASE enter
+t11 P3_INGEST_COMMANDS PHASE enter
+t11 P3_INGEST_COMMANDS STATE_READ_SCOPE_ENTERED reason=command validation stages 1-3 must not touch authoritative state
+t11 P3_INGEST_COMMANDS COMMAND_REJECTED actor=50 seq=7 kind=REQUEST_TARGET_LOCK reason=COMPONENT_UNAVAILABLE
+t11 P3_INGEST_COMMANDS JOURNAL ship=0 seq=6 parent=0 cause=command-rejections/tick=11 system=command region=- outcome=count=1 severity=INFO
+t11 P4_PUBLISH_TOPOLOGY PHASE enter
+t11 P5_SOLVE_POWER PHASE enter
+t11 P5_SOLVE_POWER WORKING_SET solved=0 active=2
+t11 P6_SOLVE_SYSTEMS PHASE enter
+t11 P7_RESOLVE_INTERACTIONS PHASE enter
+t11 P8_COMMIT PHASE enter
+t11 P9_DERIVE_REPLICATION PHASE enter
+t11 P9_DERIVE_REPLICATION COMMAND_ACK actor=50 session=950 incarnation=1 seq=7 outcome=REJECTED:COMPONENT_UNAVAILABLE
+t11 P10_PERSIST_AND_PUBLISH PHASE enter
+t11 P10_PERSIST_AND_PUBLISH PHYSICS_COMMAND_PUBLISHED ship=2 frameVersion=18 epoch=2 superseded=16
+t11 P10_PERSIST_AND_PUBLISH PHYSICS_COMMAND_PUBLISHED ship=1 frameVersion=19 epoch=2 superseded=17
+t11 P10_PERSIST_AND_PUBLISH METRICS commands=commands-desired-state{capacity=32,overflow=COALESCE,size=0,highWater=0,accepted=0,coalesced=0,dropped=0,rejected=0} commands-actions{capacity=32,overflow=REJECT_NEW,size=0,highWater=1,accepted=7,coalesced=0,dropped=0,rejected=0} commands-superseded{capacity=32,overflow=REJECT_NEW,size=0,highWater=0,accepted=0,coalesced=0,dropped=0,rejected=0} rejections={NO_PERMISSION=1, TARGET_UNAVAILABLE=2, WRONG_CONTEXT=1, INSUFFICIENT_RESOURCE=1, COMPONENT_UNAVAILABLE=1} topology=topology-pending{capacity=8,overflow=COALESCE,size=1,highWater=1,accepted=1,coalesced=0,dropped=0,rejected=0} topology-completed{capacity=16,overflow=REJECT_NEW,size=0,highWater=0,accepted=0,coalesced=0,dropped=0,rejected=0} running=0 published=0 obligationsReturned=0 rejected={} journal=retainedDetail=7/64 aggregates=0/128 perShipDetailCapacity=8 trackedShips=2 aggregatedFacts=0 residualFolds=0 droppedFacts=0 state=aggregates=4 regions=1 dirtyRegions=0 staged-plans{capacity=16,overflow=REJECT_NEW,size=0,highWater=0,accepted=0,coalesced=0,dropped=0,rejected=0} planRejections={}

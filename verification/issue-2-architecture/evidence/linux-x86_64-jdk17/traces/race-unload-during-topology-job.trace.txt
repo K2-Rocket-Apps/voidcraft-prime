@@ -1,0 +1,76 @@
+t1 P0_RECONCILE_LIFECYCLE PHASE enter
+t1 P0_RECONCILE_LIFECYCLE LIFECYCLE ship=1 UNTRACKED->DISCOVERED epoch=1 reason=appeared in the loaded set
+t1 P0_RECONCILE_LIFECYCLE RECONCILE_LOADED_SET loaded=1 active=0 visited=1 totalRecords=1
+t1 P0_RECONCILE_LIFECYCLE INDEX_BUILD_STARTED ship=1 steps=1
+t1 P1_INGEST_PHYSICS_RESULTS PHASE enter
+t1 P2_APPLY_STRUCTURE_EVENTS PHASE enter
+t1 P3_INGEST_COMMANDS PHASE enter
+t1 P4_PUBLISH_TOPOLOGY PHASE enter
+t1 P5_SOLVE_POWER PHASE enter
+t1 P5_SOLVE_POWER WORKING_SET solved=0 active=0
+t1 P6_SOLVE_SYSTEMS PHASE enter
+t1 P7_RESOLVE_INTERACTIONS PHASE enter
+t1 P8_COMMIT PHASE enter
+t1 P8_COMMIT LIFECYCLE ship=1 DISCOVERED->ACTIVE epoch=2 reason=index build published
+t1 P9_DERIVE_REPLICATION PHASE enter
+t1 P10_PERSIST_AND_PUBLISH PHASE enter
+t1 P10_PERSIST_AND_PUBLISH PHYSICS_COMMAND_PUBLISHED ship=1 frameVersion=1 epoch=2
+t1 P10_PERSIST_AND_PUBLISH METRICS commands=commands-desired-state{capacity=32,overflow=COALESCE,size=0,highWater=0,accepted=0,coalesced=0,dropped=0,rejected=0} commands-actions{capacity=32,overflow=REJECT_NEW,size=0,highWater=0,accepted=0,coalesced=0,dropped=0,rejected=0} commands-superseded{capacity=32,overflow=REJECT_NEW,size=0,highWater=0,accepted=0,coalesced=0,dropped=0,rejected=0} rejections={} topology=topology-pending{capacity=8,overflow=COALESCE,size=0,highWater=0,accepted=0,coalesced=0,dropped=0,rejected=0} topology-completed{capacity=16,overflow=REJECT_NEW,size=0,highWater=0,accepted=0,coalesced=0,dropped=0,rejected=0} running=0 published=0 obligationsReturned=0 rejected={} journal=retainedDetail=0/64 aggregates=0/128 perShipDetailCapacity=8 trackedShips=0 aggregatedFacts=0 residualFolds=0 droppedFacts=0 state=aggregates=2 regions=0 dirtyRegions=0 staged-plans{capacity=16,overflow=REJECT_NEW,size=0,highWater=0,accepted=0,coalesced=0,dropped=0,rejected=0} planRejections={}
+t2 P0_RECONCILE_LIFECYCLE PHASE enter
+t2 P0_RECONCILE_LIFECYCLE RECONCILE_LOADED_SET loaded=1 active=1 visited=2 totalRecords=1
+t2 P1_INGEST_PHYSICS_RESULTS PHASE enter
+t2 P2_APPLY_STRUCTURE_EVENTS PHASE enter
+t2 P2_APPLY_STRUCTURE_EVENTS STRUCTURAL_MUTATION hull:1.conduitsOnline=7 cause=edit
+t2 P2_APPLY_STRUCTURE_EVENTS TOPOLOGY_DIRTY conduit-a:ship1 atRegionVersion=1
+t2 P3_INGEST_COMMANDS PHASE enter
+t2 P4_PUBLISH_TOPOLOGY PHASE enter
+t2 P4_PUBLISH_TOPOLOGY TOPOLOGY_JOB_ENQUEUED job=1 ship=1 region=conduit-a:ship1 inputRegionVersion=1
+t2 P5_SOLVE_POWER PHASE enter
+t2 P5_SOLVE_POWER SYSTEM_MUTATION ship:1.powerAvailable=200 cause=generation
+t2 P5_SOLVE_POWER WORKING_SET solved=1 active=1
+t2 P6_SOLVE_SYSTEMS PHASE enter
+t2 P6_SOLVE_SYSTEMS SYSTEM_MUTATION ship:1.thrust=0 cause=allocation
+t2 P7_RESOLVE_INTERACTIONS PHASE enter
+t2 P8_COMMIT PHASE enter
+t2 P9_DERIVE_REPLICATION PHASE enter
+t2 P10_PERSIST_AND_PUBLISH PHASE enter
+t2 P10_PERSIST_AND_PUBLISH PHYSICS_COMMAND_PUBLISHED ship=1 frameVersion=2 epoch=2 superseded=1
+t2 P10_PERSIST_AND_PUBLISH METRICS commands=commands-desired-state{capacity=32,overflow=COALESCE,size=0,highWater=0,accepted=0,coalesced=0,dropped=0,rejected=0} commands-actions{capacity=32,overflow=REJECT_NEW,size=0,highWater=0,accepted=0,coalesced=0,dropped=0,rejected=0} commands-superseded{capacity=32,overflow=REJECT_NEW,size=0,highWater=0,accepted=0,coalesced=0,dropped=0,rejected=0} rejections={} topology=topology-pending{capacity=8,overflow=COALESCE,size=1,highWater=1,accepted=1,coalesced=0,dropped=0,rejected=0} topology-completed{capacity=16,overflow=REJECT_NEW,size=0,highWater=0,accepted=0,coalesced=0,dropped=0,rejected=0} running=0 published=0 obligationsReturned=0 rejected={} journal=retainedDetail=0/64 aggregates=0/128 perShipDetailCapacity=8 trackedShips=0 aggregatedFacts=0 residualFolds=0 droppedFacts=0 state=aggregates=2 regions=1 dirtyRegions=0 staged-plans{capacity=16,overflow=REJECT_NEW,size=0,highWater=0,accepted=0,coalesced=0,dropped=0,rejected=0} planRejections={}
+t3 P0_RECONCILE_LIFECYCLE PHASE enter
+t3 P0_RECONCILE_LIFECYCLE LIFECYCLE_FENCE ship=1 cause=ACTIVE->QUIESCING
+t3 P0_RECONCILE_LIFECYCLE PHYSICS_FENCED ship=1 discardedResults=0
+t3 P0_RECONCILE_LIFECYCLE TOPOLOGY_JOBS_CANCELLED ship=1 count=1
+t3 P0_RECONCILE_LIFECYCLE COMMANDS_FENCED ship=1 evicted=0
+t3 P0_RECONCILE_LIFECYCLE FENCE_APPLIED ship=1 queuedWorkInvalidated=true
+t3 P0_RECONCILE_LIFECYCLE LIFECYCLE ship=1 ACTIVE->QUIESCING epoch=3 reason=absent from the loaded set
+t3 P0_RECONCILE_LIFECYCLE RECONCILE_LOADED_SET loaded=0 active=0 visited=1 totalRecords=1
+t3 P1_INGEST_PHYSICS_RESULTS PHASE enter
+t3 P2_APPLY_STRUCTURE_EVENTS PHASE enter
+t3 P3_INGEST_COMMANDS PHASE enter
+t3 P4_PUBLISH_TOPOLOGY PHASE enter
+t3 P5_SOLVE_POWER PHASE enter
+t3 P5_SOLVE_POWER WORKING_SET solved=0 active=0
+t3 P6_SOLVE_SYSTEMS PHASE enter
+t3 P7_RESOLVE_INTERACTIONS PHASE enter
+t3 P8_COMMIT PHASE enter
+t3 P9_DERIVE_REPLICATION PHASE enter
+t3 P10_PERSIST_AND_PUBLISH PHASE enter
+t3 P10_PERSIST_AND_PUBLISH PERSIST_PENDING ship=1 finalSnapshotEnqueued
+t3 P10_PERSIST_AND_PUBLISH METRICS commands=commands-desired-state{capacity=32,overflow=COALESCE,size=0,highWater=0,accepted=0,coalesced=0,dropped=0,rejected=0} commands-actions{capacity=32,overflow=REJECT_NEW,size=0,highWater=0,accepted=0,coalesced=0,dropped=0,rejected=0} commands-superseded{capacity=32,overflow=REJECT_NEW,size=0,highWater=0,accepted=0,coalesced=0,dropped=0,rejected=0} rejections={LIFECYCLE_INVALIDATED=0} topology=topology-pending{capacity=8,overflow=COALESCE,size=0,highWater=1,accepted=1,coalesced=0,dropped=0,rejected=0} topology-completed{capacity=16,overflow=REJECT_NEW,size=0,highWater=0,accepted=0,coalesced=0,dropped=0,rejected=0} running=1 published=0 obligationsReturned=0 rejected={} journal=retainedDetail=0/64 aggregates=0/128 perShipDetailCapacity=8 trackedShips=0 aggregatedFacts=0 residualFolds=0 droppedFacts=0 state=aggregates=2 regions=1 dirtyRegions=0 staged-plans{capacity=16,overflow=REJECT_NEW,size=0,highWater=0,accepted=0,coalesced=0,dropped=0,rejected=0} planRejections={}
+t4 P0_RECONCILE_LIFECYCLE PHASE enter
+t4 P0_RECONCILE_LIFECYCLE RECONCILE_LOADED_SET loaded=0 active=0 visited=0 totalRecords=1
+t4 P1_INGEST_PHYSICS_RESULTS PHASE enter
+t4 P2_APPLY_STRUCTURE_EVENTS PHASE enter
+t4 P3_INGEST_COMMANDS PHASE enter
+t4 P4_PUBLISH_TOPOLOGY PHASE enter
+t4 P4_PUBLISH_TOPOLOGY TOPOLOGY_RESULT_REJECTED job=1 ship=1 region=conduit-a:ship1 reason=CANCELLED obligationReturned=false
+t4 P5_SOLVE_POWER PHASE enter
+t4 P5_SOLVE_POWER WORKING_SET solved=0 active=0
+t4 P6_SOLVE_SYSTEMS PHASE enter
+t4 P7_RESOLVE_INTERACTIONS PHASE enter
+t4 P8_COMMIT PHASE enter
+t4 P8_COMMIT LIFECYCLE ship=1 QUIESCING->SUSPENDED epoch=4 reason=persistence acknowledged
+t4 P9_DERIVE_REPLICATION PHASE enter
+t4 P10_PERSIST_AND_PUBLISH PHASE enter
+t4 P10_PERSIST_AND_PUBLISH JOURNAL_RELEASED ship=1 entries=0
+t4 P10_PERSIST_AND_PUBLISH METRICS commands=commands-desired-state{capacity=32,overflow=COALESCE,size=0,highWater=0,accepted=0,coalesced=0,dropped=0,rejected=0} commands-actions{capacity=32,overflow=REJECT_NEW,size=0,highWater=0,accepted=0,coalesced=0,dropped=0,rejected=0} commands-superseded{capacity=32,overflow=REJECT_NEW,size=0,highWater=0,accepted=0,coalesced=0,dropped=0,rejected=0} rejections={LIFECYCLE_INVALIDATED=0} topology=topology-pending{capacity=8,overflow=COALESCE,size=0,highWater=1,accepted=1,coalesced=0,dropped=0,rejected=0} topology-completed{capacity=16,overflow=REJECT_NEW,size=0,highWater=1,accepted=1,coalesced=0,dropped=0,rejected=0} running=0 published=0 obligationsReturned=0 rejected={CANCELLED=1} journal=retainedDetail=0/64 aggregates=0/128 perShipDetailCapacity=8 trackedShips=0 aggregatedFacts=0 residualFolds=0 droppedFacts=0 state=aggregates=2 regions=1 dirtyRegions=0 staged-plans{capacity=16,overflow=REJECT_NEW,size=0,highWater=0,accepted=0,coalesced=0,dropped=0,rejected=0} planRejections={}

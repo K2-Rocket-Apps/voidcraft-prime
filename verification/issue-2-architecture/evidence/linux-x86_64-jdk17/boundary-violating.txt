@@ -1,0 +1,39 @@
+# boundary-rule-check report
+label: violating
+rules: /home/ubuntu/claude-projects/voidcraft-prime/verification/issue-2-architecture/rules/module-rules.txt
+root: /home/ubuntu/claude-projects/voidcraft-prime/verification/issue-2-architecture/fixtures/violating
+modules: 14
+sourceFiles: 19
+resourceFiles: 1
+sourceLines: 278
+references: 46
+violations: 27
+elapsedMillis: 139
+
+voidcraft-adapter-fabric/dev/voidcraft/adapter/fabric/ClientTypeOnServer.java:6: CLIENT_TYPE_ON_SERVER module=voidcraft-adapter-fabric ref=net.minecraft.client.Minecraft origin=IMPORT
+voidcraft-adapter-fabric/dev/voidcraft/adapter/fabric/PacketHandlerMutatesDomain.java:5: DISALLOWED_MODULE_DEPENDENCY module=voidcraft-adapter-fabric ref=dev.voidcraft.domain.power.PowerNetworkSolver origin=IMPORT
+voidcraft-adapter-fake/dev/voidcraft/adapter/fake/FakeWithVs.java:5: VS_OUTSIDE_ADAPTER module=voidcraft-adapter-fake ref=org.valkyrienskies.core.api.ships.ServerShip origin=IMPORT
+voidcraft-adapter-fake/dev/voidcraft/adapter/fake/FakeWithVs.java:10: VS_IN_PUBLIC_SIGNATURE module=voidcraft-adapter-fake ref=org.valkyrienskies.core.api.ships.ServerShip origin=PUBLIC_SIGNATURE
+voidcraft-adapter-vs-client/dev/voidcraft/adapter/vs/client/ServerTypeInClientAdapter.java:5: SERVER_TYPE_IN_CLIENT module=voidcraft-adapter-vs-client ref=net.minecraft.server.level.ServerLevel origin=IMPORT
+voidcraft-adapter-vs/dev/voidcraft/adapter/vs/LeakyAdapterApi.java:12: VS_IN_PUBLIC_SIGNATURE module=voidcraft-adapter-vs ref=org.valkyrienskies.core.api.ships.ServerShip origin=PUBLIC_SIGNATURE
+voidcraft-adapter-vs/dev/voidcraft/adapter/vs/VsInternalPeek.java:6: VS_IMPLEMENTATION_PACKAGE module=voidcraft-adapter-vs ref=org.valkyrienskies.core.impl.game.ships.ShipObjectServer origin=IMPORT
+voidcraft-adapter-vs/dev/voidcraft/adapter/vs/VsInternalPeek.java:7: VS_UNAPPROVED_SURFACE module=voidcraft-adapter-vs ref=org.valkyrienskies.physics_api.PhysicsWorldReference origin=IMPORT
+voidcraft-application/dev/voidcraft/application/FabricTickHook.java:5: FABRIC_OUTSIDE_PLATFORM module=voidcraft-application ref=net.fabricmc.fabric.api.event.lifecycle.v1.ServerTickEvents origin=IMPORT
+voidcraft-bootstrap/dev/voidcraft/bootstrap/PacketRegistrationInRoot.java:8: TRANSPORT_IN_COMPOSITION_ROOT module=voidcraft-bootstrap ref=net.minecraft.network.FriendlyByteBuf origin=IMPORT
+voidcraft-client/dev/voidcraft/client/ClientDamageResolver.java:6: DISALLOWED_MODULE_DEPENDENCY module=voidcraft-client ref=dev.voidcraft.domain.power.PowerNetworkSolver origin=IMPORT
+voidcraft-client/dev/voidcraft/client/ClientDamageResolver.java:8: SERVER_TYPE_IN_CLIENT module=voidcraft-client ref=net.minecraft.server.level.ServerLevel origin=IMPORT
+voidcraft-diagnostics/dev/voidcraft/wrongplace/MisplacedPackage.java:3: PACKAGE_OUTSIDE_MODULE module=voidcraft-diagnostics ref=dev.voidcraft.wrongplace origin=PACKAGE
+voidcraft-domain/dev/voidcraft/domain/atmosphere/FullyQualifiedLeak.java:10: MINECRAFT_OUTSIDE_PLATFORM module=voidcraft-domain ref=net.minecraft.world.level.Level origin=QUALIFIED_NAME
+voidcraft-domain/dev/voidcraft/domain/kotlinapi/KotlinTopLevelLeak.kt:9: VS_IMPLEMENTATION_PACKAGE module=voidcraft-domain ref=org.valkyrienskies.mod.common.getShipManagingPos origin=QUALIFIED_CALL
+voidcraft-domain/dev/voidcraft/domain/net/UndeclaredExternal.java:5: UNDECLARED_EXTERNAL module=voidcraft-domain ref=io.netty.buffer.ByteBuf origin=IMPORT
+voidcraft-domain/dev/voidcraft/domain/power/LeakyPowerSolver.java:7: VS_OUTSIDE_ADAPTER module=voidcraft-domain ref=org.valkyrienskies.core.api.ships.ServerShip origin=IMPORT
+voidcraft-domain/dev/voidcraft/domain/power/LeakyPowerSolver.java:8: VS_OUTSIDE_ADAPTER module=voidcraft-domain ref=org.valkyrienskies.core.api.ships origin=IMPORT
+voidcraft-domain/dev/voidcraft/domain/power/LeakyPowerSolver.java:9: VS_OUTSIDE_ADAPTER module=voidcraft-domain ref=org.valkyrienskies.mod.api.ValkyrienSkies origin=IMPORT
+voidcraft-domain/dev/voidcraft/domain/power/LeakyPowerSolver.java:16: VS_IN_PUBLIC_SIGNATURE module=voidcraft-domain ref=org.valkyrienskies.core.api.ships.ServerShip origin=PUBLIC_SIGNATURE
+voidcraft-domain/dev/voidcraft/domain/reflect/ReflectiveVsLookup.java:9: VS_IMPLEMENTATION_PACKAGE module=voidcraft-domain ref=org.valkyrienskies.mod.common.ValkyrienSkiesMod origin=STRING_LITERAL
+voidcraft-domain/dev/voidcraft/domain/render/MojangInDomain.java:5: MOJANG_OUTSIDE_PLATFORM module=voidcraft-domain ref=com.mojang.blaze3d.vertex.PoseStack origin=IMPORT
+voidcraft-domain/resources/voidcraft.mixins.json:5: VS_IMPLEMENTATION_PACKAGE module=voidcraft-domain ref=org.valkyrienskies.mod.common.ShipMixin origin=RESOURCE
+voidcraft-model/dev/voidcraft/model/InvertedDependency.java:5: DISALLOWED_MODULE_DEPENDENCY module=voidcraft-model ref=dev.voidcraft.domain.power.PowerNetworkSolver origin=IMPORT
+voidcraft-persistence/dev/voidcraft/persistence/NbtShipWriter.java:5: MINECRAFT_OUTSIDE_PLATFORM module=voidcraft-persistence ref=net.minecraft.nbt.CompoundTag origin=IMPORT
+voidcraft-replication/dev/voidcraft/replication/CommentedProjector.java:12: VS_OUTSIDE_ADAPTER module=voidcraft-replication ref=org.valkyrienskies.core.api.ships.ServerShip origin=IMPORT
+voidcraft-replication/dev/voidcraft/replication/CommentedProjector.java:18: VS_OUTSIDE_ADAPTER module=voidcraft-replication ref=org.valkyrienskies.core.api.ships.ServerShip origin=STRING_LITERAL

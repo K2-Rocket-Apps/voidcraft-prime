@@ -2,6 +2,8 @@
 
 Status: planning baseline, not an implemented API. Consequential names and contracts must be validated by the Phase 0 issues before code treats them as stable.
 
+Issue #2 accepted [ADR-0002](decisions/0002-boundaries-authority-tick-thread-model.md) at revision 7, which turns the module boundaries, dependency rule, server tick phases, thread ownership, ship lifecycle, command surface, and causal journal described below into approved contracts with executable verification. Six earlier revisions were rejected across nine independent reviews; the accepted text is the one that survived them. Where this plan and ADR-0002 differ, **ADR-0002 is authoritative**; the sections here are kept as the surrounding rationale.
+
 ## Architectural objective
 
 Voidcraft Prime needs a block-built ship to behave as one interconnected, authoritative simulation without turning every gameplay system into Valkyrien Skies integration code or performing work proportional to every block every tick.
@@ -42,6 +44,8 @@ The architecture therefore separates:
 ```
 
 Dependencies point inward: domain systems may depend on Voidcraft interfaces and value types, never on VS implementation types. The adapter may depend on both.
+
+[ADR-0002 Decision D1](decisions/0002-boundaries-authority-tick-thread-model.md#decision-d1--module-boundaries-and-the-dependency-rule) names the fourteen proposed modules that realise this picture — `voidcraft-model`, `-contract`, `-domain`, `-application`, `-persistence`, `-replication`, `-diagnostics`, `-adapter-fake`, `-adapter-vs`, `-adapter-vs-client`, `-adapter-fabric`, `-adapter-fabric-client`, `-client`, and `-bootstrap` — together with the permitted dependency edges, the packages each module may name, and an executable rule that fails the build when the boundary is crossed. Five consequences are worth restating here: the tick driver, the persistence codecs, and the replication projections name no Minecraft type; the transport modules that decode client bytes cannot reach the domain at all; the composition root that can reach the domain may not touch the network layer; no module outside the two VS adapters may name a Valkyrien Skies package, and no module anywhere may expose one in a public signature; and the client presentation module cannot reach a domain, persistence, replication, or server adapter module.
 
 ## Responsibility boundary
 
@@ -101,23 +105,27 @@ VS physics listeners run separately from Minecraft's server thread. The planned 
 4. Physics observations return as immutable, versioned results.
 5. The server thread rejects stale/unloaded results and applies permitted gameplay consequences.
 
-No mutable component, graph, world, inventory, or block entity is shared across the boundary. Issue #2 must specify tick phases and ordering; Issue #11 must prove force cadence and units experimentally.
+No mutable component, graph, world, inventory, or block entity is shared across the boundary. [ADR-0002 Decision D3](decisions/0002-boundaries-authority-tick-thread-model.md#decision-d3--thread-ownership-and-the-physics-bridge) specifies the concrete bridge: a single latest-wins actuator command slot per ship published in phase P10, a bounded result ring per ship drained in phase P1, an immutability gate that refuses any payload that is not an immutable record — including an unmodifiable *view* over a collection the sender still owns — seven named result-rejection rules with the ordering watermark scoped to a ship incarnation, and a quiesce protocol that never attempts to join the physics thread because Valkyrien Skies owns it and publishes no server unload event. The decision record also names the concurrency primitives a real bridge must use; the executable model is single threaded and proves ordering and staleness, not the Java memory model. Issue #7 owns the concurrency tests and Issue #11 must still prove force cadence and units experimentally.
 
 ## Authoritative simulation flow
 
-A candidate server tick is phased, with measured budgets and deferral rules:
+[ADR-0002 Decision D2](decisions/0002-boundaries-authority-tick-thread-model.md#decision-d2--server-tick-phases) specifies eleven server tick phases, each running once per tick, in order, on the server thread, from a single `END_SERVER_TICK` hook:
 
-1. ingest and validate player/AI commands;
-2. apply lifecycle/block mutation notifications and mark derived state dirty;
-3. publish or consume completed bounded topology jobs;
-4. solve power generation, routing, allocation, storage, heat, and coolant;
-5. update propulsion, shields, weapons, life support, sensors, and other active systems;
-6. resolve weapon hits and queue bounded world/component mutations;
-7. commit damage, topology invalidation, failure provenance, tasks, and alerts;
-8. derive relevant replication deltas and presentation events;
-9. persist dirty state according to policy and publish physics snapshots.
+| # | Phase | Role |
+|---|---|---|
+| P0 | `RECONCILE_LIFECYCLE` | reconcile the VS loaded set, apply transitions and deadlines, run the lifecycle fence |
+| P1 | `INGEST_PHYSICS_RESULTS` | drain the result mailbox, reject stale frames, fix the tick's physics view |
+| P2 | `APPLY_STRUCTURE_EVENTS` | apply block and dimension notifications; mark derived regions dirty |
+| P3 | `INGEST_COMMANDS` | validate player, automation, NPC, and enemy commands against settled state |
+| P4 | `PUBLISH_TOPOLOGY` | publish completed bounded topology jobs, then schedule work for dirty regions |
+| P5 | `SOLVE_POWER` | generation, storage, routing, allocation, heat, coolant |
+| P6 | `SOLVE_SYSTEMS` | propulsion, shields, life support, sensors, navigation, weapon readiness |
+| P7 | `RESOLVE_INTERACTIONS` | resolve hits and hazards into atomic mutation plans; commit nothing |
+| P8 | `COMMIT` | commit admitted plans, invalidate topology, append causal journal entries, move lifecycle |
+| P9 | `DERIVE_REPLICATION` | build per-observer deltas and events from committed state only |
+| P10 | `PERSIST_AND_PUBLISH` | enqueue persistence, publish the physics command frame, publish metrics |
 
-The approved order may differ, but it must be explicit, deterministic where required, and tested for one-tick causal expectations.
+Lifecycle is reconciled first on purpose: reconciling later leaves a whole tick in which a ship that has already disappeared can still have a physics frame applied and a command accepted against it. The ordering guarantees, the freeze of structural state from P3 through P7, the atomic-plan rule, the derived-state latency table, the one-tick causal expectations, and the command rejection taxonomy are all in ADR-0002 and are exercised by the scenario walkthroughs archived under [`verification/issue-2-architecture`](../verification/issue-2-architecture/README.md).
 
 ## Components and derived topology
 
@@ -150,6 +158,8 @@ Material state changes carry compact provenance such as:
 
 This is not an unbounded replay log. Retention and aggregation are budgeted. It exists to support player-facing explanations, engineering diagnostics, deterministic tests, and meaningful VFX/audio. A bridge spark may vary cosmetically, but the system/region/severity it represents must be real.
 
+[ADR-0002 Decision D6](decisions/0002-boundaries-authority-tick-thread-model.md#decision-d6--causal-journal-and-presentation-derivation) fixes the entry schema, the parent-chain link that makes "why did this fail?" answerable, the declared consumer set, and a bounded per-ship retention ring that coalesces by cause, system, and region on overflow so the fact survives even when its detail does not. Issue #3 owns the numeric retention budget.
+
 ## Persistence and lifecycle
 
 All persisted domain state is versioned. Stable identity and migration must be defined for:
@@ -164,9 +174,13 @@ All persisted domain state is versioned. Stable identity and migration must be d
 
 Cross-structure operations need transactional or recoverable staging. Saves should prefer compact domain state plus reconstructible derived indexes; never persist live engine objects or thread-owned references.
 
+[ADR-0002 Decision D4](decisions/0002-boundaries-authority-tick-thread-model.md#decision-d4--ship-lifecycle-and-error-semantics) specifies the eight Voidcraft lifecycle states — `UNTRACKED`, `DISCOVERED`, `ACTIVE`, `QUIESCING`, `SUSPENDED`, `RECONCILING`, `MISSING`, `RETIRED` — their legal transitions, the epoch bump that accompanies each, the single lifecycle fence that runs on every departure from `ACTIVE`, and the `TRANSIENT` / `DEGRADED` / `FATAL_FOR_SHIP` error classes. `DISCOVERED` is gated on a real index build, `RECONCILING` has an enforced deadline, and `QUIESCING` holds a ship's final snapshot until persistence acknowledges the write, so the tick never blocks on I/O and an unload cannot lose state. Because ADR-0001 found no public VS server unload event, unload is derived from a loaded-set reconciliation in phase P0 that diffs an active-id index and is therefore proportional to loaded and active ships rather than blocks. Because ADR-0001 found that public split and merge events describe connectivity components rather than ship identity, ADR-0002 fixes only the containment — fence, reconcile, bump the epoch, reject commands, cancel jobs, retain orphaned components — and leaves the reconciliation policy itself to Issue #8 with the Issue #5 spike as its evidence.
+
 ## Multiplayer command surface
 
 Stations, humans, NPCs, automation, and enemies submit the same typed commands with actor, ship/station, sequence, target, requested action, and context. The server checks identity, permission/control lease, range/station context, current state, rate, and resource availability. AI does not receive privileged mutation methods that humans cannot conceptually invoke.
+
+[ADR-0002 Decision D5](decisions/0002-boundaries-authority-tick-thread-model.md#decision-d5--the-authoritative-command-surface) specifies the envelope, the ten validation stages in order, and the rejection taxonomy. Two rules are worth restating: the first four stages run with authoritative state closed to reads so a rejection cannot be used to probe what exists, and "no such target" and "you have not discovered that target" deliberately return the same reason because two distinguishable reasons are a sensor oracle. Commands name requests and never outcomes, and that is enforced structurally rather than by convention.
 
 See [Networking Plan](NETWORKING_PLAN.md) for replication and abuse controls.
 
@@ -178,7 +192,7 @@ See [Networking Plan](NETWORKING_PLAN.md) for replication and abuse controls.
 - Dedicated-server/two-client tests: classloading, native physics, authority, reconnect, late join, desync/resync.
 - End-to-end causal scenario: torpedo → shield → penetration → breach/conduit loss → power/thruster/atmosphere failure → bridge alert → repair.
 - Benchmarks and soak tests: agreed ship tiers, pathological topology, multi-ship combat, network relevance, save/reload.
-- Architecture tests: gameplay modules must not import forbidden VS packages or internal APIs.
+- Architecture tests: gameplay modules must not import forbidden VS packages or internal APIs. ADR-0002 specifies an executable dependency rule for this; Issue #4 wires it as a failing build task.
 
 ## Cross-cutting risk register
 

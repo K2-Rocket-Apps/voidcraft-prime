@@ -80,6 +80,8 @@ The harness commits strict per-matrix locks, SHA-256 dependency verification wit
 
 Voidcraft gameplay may use only the approved public API exposed through its adapter. A dependency artifact named `internal` does not authorize domain code to rely on unstable internal symbols. Every required VS symbol must be inventoried as public, beta, experimental, or internal.
 
+[ADR-0002](decisions/0002-boundaries-authority-tick-thread-model.md) turns that rule into a machine-readable module boundary: only `voidcraft-adapter-vs` may name a Valkyrien Skies package, and only through `org.valkyrienskies.core.api` and `org.valkyrienskies.mod.api`. The four implementation package prefixes remain forbidden everywhere, including inside the adapter. Issue #4 must wire the checker as a failing Gradle verification task; it depends on the JDK alone and adds nothing to the pinned dependency graph.
+
 ## Required Phase 0/1 verification matrix
 
 | Question | Evidence required |
@@ -90,8 +92,8 @@ Voidcraft gameplay may use only the approved public API exposed through its adap
 | Which VS APIs are used? | **Inventoried and compile-probed in ADR-0001.** Stable, beta, experimental, internal, thread, and missing-lifecycle surfaces are explicit. |
 | Are native physics backends deployable? | **Packaging audited; deployment open.** Five upstream native targets and glibc/extraction/dummy-physics constraints are recorded; Issue #5 qualifies actual server/client deployments. |
 | What do force methods mean? | Executable tests for units, cadence, off-center torque, point/direction space, changing center of mass, and sleep/wake. |
-| How do threads communicate? | Immutable/versioned game-thread ↔ physics-thread snapshots with unload/race tests. |
-| How does lifecycle behave? | Assembly, disassembly, unload/reload, restart, reconnect, teleport, split, and merge observations. |
+| How do threads communicate? | **Design approved by [ADR-0002](decisions/0002-boundaries-authority-tick-thread-model.md) and verified against an executable model:** a latest-wins actuator command slot published in phase P10, a bounded result ring drained in phase P1, an immutability gate on every cross-thread payload, seven named result-rejection rules, and epoch-scoped rejection instead of joining the VS physics thread. The model is single threaded, so it proves ordering and staleness but not the Java memory model; ADR-0002 specifies the required primitives and Issue #7 owns the concurrency tests. Real cadence and unload timing remain open for Issues #5 and #11. |
+| How does lifecycle behave? | **States, transitions, epochs, and error classes approved by ADR-0002.** Because ADR-0001 found no public server unload event and no identity-level split/merge contract, unload is inferred from a per-tick loaded-set reconciliation and split/merge is contained rather than assumed. Assembly, disassembly, unload/reload, restart, reconnect, teleport, split, and merge observations are still owed by Issue #5. |
 | Does large-ship behavior remain viable? | Agreed fixture results for both candidate backends; no selection from anecdote. |
 
 ## Known integration cautions

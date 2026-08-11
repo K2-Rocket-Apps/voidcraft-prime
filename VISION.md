@@ -8,9 +8,9 @@
 |---|---|
 | Current phase | **Phase 0 — Research & architecture** |
 | Completed milestones | Issue #1 toolchain, dependency, public-API, and packaged-native baseline verified; no gameplay implementation milestone is complete |
-| Next milestone | Approve the authoritative architecture/tick model and measurable scale budgets |
-| Blocking dependencies | Authoritative tick/thread model; agreed scale fixtures; runtime client/dedicated-server and backend qualification; force/coordinate semantics |
-| Suggested next issue | [#2 — Approve system architecture, authority, tick phases, and causal event flow](https://github.com/CrazyMan28/voidcraft-prime/issues/2) |
+| Next milestone | Define scale tiers, budgets, fixtures, replication contract, and profiling policy (Issue #3) |
+| Blocking dependencies | Agreed scale fixtures and numeric budgets; runtime client/dedicated-server and backend qualification; VS lifecycle observations (unload, assembly, split/merge); force/coordinate semantics |
+| Suggested next issue | [#3 - Define scale tiers, budgets, fixtures, replication contract, and profiling policy](https://github.com/CrazyMan28/voidcraft-prime/issues/3) |
 | Suggested model | **Claude Opus 5**; fallback **GPT-5.6 Sol / Codex** |
 
 ### Planning/bootstrap completion
@@ -218,7 +218,7 @@ The original Phase 3/4 order is intentionally reversed: the core component frame
 ### Phase 0 — Research & architecture
 
 - [x] [#1 Pin the supported toolchain and physics-backend matrix](https://github.com/CrazyMan28/voidcraft-prime/issues/1)
-- [ ] [#2 Approve system architecture, authority, tick phases, and causal event flow](https://github.com/CrazyMan28/voidcraft-prime/issues/2)
+- [x] [#2 Approve system architecture, authority, tick phases, and causal event flow](https://github.com/CrazyMan28/voidcraft-prime/issues/2)
 - [ ] [#3 Define scale tiers, budgets, fixtures, replication contract, and profiling policy](https://github.com/CrazyMan28/voidcraft-prime/issues/3)
 
 ### Phase 1 — Fabric/Valkyrien Skies bootstrap
@@ -343,6 +343,7 @@ The original Phase 3/4 order is intentionally reversed: the core component frame
 | D-009 | Voidcraft owns atmosphere topology and does not build on VS's evolving air-pocket/connectivity feature. | Accepted principle |
 | D-010 | Core components precede thrusters (original Phases 3 and 4 swapped) to prevent disposable identity/persistence machinery. | Accepted roadmap change |
 | D-011 | Performance and networking are requirements in every phase; Phase 17 is integrated hardening. | Accepted roadmap change |
+| D-012 | Fourteen named modules with an executable, build-failing dependency rule that also forbids a Valkyrien Skies type in any public signature and keeps transport modules out of the domain; eleven ordered server tick phases, lifecycle reconciled first, structure frozen from P3 through P7, interactions committed as atomic plans; a latest-wins actuator command slot and bounded result ring between the server and physics threads with epoch-scoped stale rejection instead of joining the VS thread; eight ship lifecycle states with unload inferred from a bounded loaded-set reconciliation, a single lifecycle fence, and ownership held until persistence is acknowledged; one session-authenticated command surface for humans, automation, NPCs, and enemies that names requests and never outcomes; and a bounded causal journal that aggregates rather than discards, from which all presentation is derived. See [ADR-0002](docs/decisions/0002-boundaries-authority-tick-thread-model.md). | **Accepted** - ADR-0002 revision 7, approved by independent review L on Issue #2 |
 
 ## Explicit non-goals and deferred research
 
@@ -360,10 +361,10 @@ These are not rejected forever; they are intentionally outside the first coheren
 
 ## Open design questions
 
-1. How are component IDs, networks, compartments, crew/tasks, and damage ownership reconciled when VS splits or merges ships?
+1. How are component IDs, networks, compartments, crew/tasks, and damage ownership reconciled when VS splits or merges ships? ADR-0002 fixed the containment — reconcile, bump the epoch, reject commands, cancel jobs, retain orphaned components — but the reconciliation policy itself still needs the Issue #5 observations and belongs to Issue #8.
 2. Which concrete block/component/compartment/crew/concurrent-ship tiers define “mega-scale,” and on what reference hardware?
 3. Is Krunch, Jolt, or a tested compatibility matrix the supported physics-backend policy?
-4. What transactional model governs assembly/disassembly, unloaded chunks, save/restart, and cross-dimension transfer?
+4. What transactional model governs assembly/disassembly, unloaded chunks, save/restart, and cross-dimension transfer? ADR-0002 accepted the lifecycle states, epochs, quiesce protocol, and error classes; the staging and rollback model for a partially failed transfer still belongs to Issue #8.
 5. Does initial atmosphere model scalar pressure plus oxygen fraction, or a more general gas composition?
 6. What grief-protection, block-damage, salvage, rollback, and recovery policies should multiplayer servers control?
 7. Is initial space one large dimension, per-system dimensions, or instanced regions, and how does that interact with coordinates and VS?

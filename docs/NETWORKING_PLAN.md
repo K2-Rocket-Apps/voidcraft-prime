@@ -1,6 +1,8 @@
 # Multiplayer and Networking Plan
 
-Status: planning baseline. Issue #2 approves authority/thread phases; Issue #3 sets measured network budgets; every gameplay issue owns its replication and abuse tests.
+Status: planning baseline. [ADR-0002](decisions/0002-boundaries-authority-tick-thread-model.md) accepted the authority boundary, tick phases, thread ownership, command validation order, and rejection taxonomy that this plan assumes; Issue #3 sets measured network budgets; every gameplay issue owns its replication and abuse tests.
+
+Three ADR-0002 decisions constrain everything below. Replication is derived only in phase P9, from committed state and the current tick's causal journal entries, so a presentation event can never precede the outcome it reports. Serialisation consumes a per-observer projection and a field the observer has not earned cannot reach a payload, which is checked rather than reviewed. And each replication class below has its own bounded queue and its own overflow policy: durable state and topology summaries may coalesce, high-rate presentation may drop oldest, and a causal event may do neither — if it cannot be delivered the observer is flagged for resync rather than left believing nothing happened.
 
 ## Authority rule
 
@@ -33,7 +35,9 @@ actor + ship + station/role + sequence + requested action + target/context
   → causal journal and relevant replication
 ```
 
-Clients never send “target took 50 damage,” “shield is now 20%,” or “door sealed compartment.” They request fire, allocation, modulation, door operation, repair, or movement; the server resolves results.
+Clients never send “target took 50 damage,” “shield is now 20%,” or “door sealed compartment.” They request fire, allocation, modulation, door operation, repair, or movement; the server resolves results. ADR-0002 Decision D5 makes that structural: the shared command surface is checked against outcome-shaped names, so adding such a command fails the architecture specification instead of passing review.
+
+ADR-0002 also fixes the stage order. Identity, rate limit, payload shape, and sequence or replay checks all run **before** any authoritative state is read, so an unauthenticated or rate-limited actor cannot use rejection behaviour to discover what exists. Target existence and sensor entitlement are then merged into one `TARGET_UNAVAILABLE` reason for the same purpose.
 
 ## Replication classes
 

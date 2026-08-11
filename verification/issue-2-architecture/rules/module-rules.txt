@@ -1,0 +1,191 @@
+# Voidcraft Prime module dependency rules (ADR-0002, Decision D1)
+#
+# This file is the machine-readable form of the approved module boundary.
+# It is consumed by dev.voidcraft.verification.issue2.boundary.BoundaryRuleCheck.
+#
+# Grammar (whitespace separated, '#' starts a comment):
+#
+#   module          <id> <source-root> <package-prefix> <allowlist|open>
+#   allow           <from-module-id> <to-module-id>
+#   external        <module-id|*> <package-prefix>
+#   forbid          <module-id|*> <package-prefix> <code>
+#   permit          <module-id|*> <package-prefix>
+#   signature-forbid <module-id|*> <package-prefix> <code>
+#
+# * "allowlist" modules may reference only their own package prefix, the
+#   packages of modules named in an "allow" edge, and prefixes granted by
+#   "external". Anything else is UNDECLARED_EXTERNAL.
+# * "open" modules may reference any external package that is not matched by a
+#   "forbid" rule. Module-to-module edges are always checked against "allow".
+#   Open modules are deliberately open to platform APIs; the control that stops
+#   an unplanned third-party dependency appearing there is ADR-0001's locked and
+#   checksummed dependency graph, because a module cannot import what the build
+#   does not put on its classpath.
+# * "signature-forbid" additionally rejects a reference that appears in a public
+#   or protected declaration, even when the module is permitted to use the type
+#   internally. This is what stops the VS adapter from handing a raw Valkyrien
+#   Skies object to a caller that is not allowed to name one.
+# * For one reference the longest matching "permit"/"forbid" prefix wins; at
+#   equal length a module-specific rule beats a "*" rule. Prefix matching is
+#   package-boundary aware, so "org.valkyrienskies" never matches
+#   "org.valkyrienskiesfoo".
+# * Module ids, source roots, and package prefixes are approved by ADR-0002.
+#   Class names in the fixtures are illustrative and are not frozen.
+
+# --------------------------------------------------------------------------
+# Modules
+# --------------------------------------------------------------------------
+module voidcraft-model                voidcraft-model                dev.voidcraft.model                  allowlist
+module voidcraft-contract             voidcraft-contract             dev.voidcraft.contract               allowlist
+module voidcraft-domain               voidcraft-domain               dev.voidcraft.domain                 allowlist
+module voidcraft-application          voidcraft-application          dev.voidcraft.application            allowlist
+module voidcraft-persistence          voidcraft-persistence          dev.voidcraft.persistence            allowlist
+module voidcraft-replication          voidcraft-replication          dev.voidcraft.replication            allowlist
+module voidcraft-diagnostics          voidcraft-diagnostics          dev.voidcraft.diagnostics            allowlist
+module voidcraft-adapter-fake         voidcraft-adapter-fake         dev.voidcraft.adapter.fake           allowlist
+module voidcraft-adapter-vs           voidcraft-adapter-vs           dev.voidcraft.adapter.vs             open
+module voidcraft-adapter-vs-client    voidcraft-adapter-vs-client    dev.voidcraft.adapter.vs.client      open
+module voidcraft-adapter-fabric       voidcraft-adapter-fabric       dev.voidcraft.adapter.fabric         open
+module voidcraft-adapter-fabric-client voidcraft-adapter-fabric-client dev.voidcraft.adapter.fabric.client open
+module voidcraft-client               voidcraft-client               dev.voidcraft.client                 open
+module voidcraft-bootstrap            voidcraft-bootstrap            dev.voidcraft.bootstrap              open
+
+# --------------------------------------------------------------------------
+# Permitted module dependency edges (the declared graph must stay acyclic)
+# --------------------------------------------------------------------------
+allow voidcraft-contract              voidcraft-model
+
+allow voidcraft-domain                voidcraft-model
+
+allow voidcraft-application           voidcraft-model
+allow voidcraft-application           voidcraft-contract
+allow voidcraft-application           voidcraft-domain
+
+allow voidcraft-persistence           voidcraft-model
+allow voidcraft-persistence           voidcraft-contract
+allow voidcraft-persistence           voidcraft-domain
+
+allow voidcraft-replication           voidcraft-model
+allow voidcraft-replication           voidcraft-contract
+allow voidcraft-replication           voidcraft-domain
+
+allow voidcraft-diagnostics           voidcraft-model
+allow voidcraft-diagnostics           voidcraft-contract
+allow voidcraft-diagnostics           voidcraft-domain
+
+allow voidcraft-adapter-fake          voidcraft-model
+allow voidcraft-adapter-fake          voidcraft-contract
+allow voidcraft-adapter-fake          voidcraft-domain
+
+allow voidcraft-adapter-vs            voidcraft-model
+allow voidcraft-adapter-vs            voidcraft-contract
+allow voidcraft-adapter-vs            voidcraft-domain
+
+allow voidcraft-adapter-vs-client     voidcraft-model
+allow voidcraft-adapter-vs-client     voidcraft-contract
+
+# The Fabric transport modules carry client bytes. They may reach the
+# application's command ingress and the shared contract, and nothing else. A
+# packet handler that can name a domain mutator is one careless line away from
+# letting a client submit an outcome, which is exactly what D5 forbids.
+allow voidcraft-adapter-fabric        voidcraft-model
+allow voidcraft-adapter-fabric        voidcraft-contract
+allow voidcraft-adapter-fabric        voidcraft-application
+
+allow voidcraft-adapter-fabric-client voidcraft-model
+allow voidcraft-adapter-fabric-client voidcraft-contract
+allow voidcraft-adapter-fabric-client voidcraft-client
+allow voidcraft-adapter-fabric-client voidcraft-adapter-vs-client
+
+# The client presentation module may read shared value and wire types and the
+# client-side VS transform adapter. It must not reach a server simulation,
+# persistence, replication-authoring, diagnostics, or server adapter module.
+allow voidcraft-client                voidcraft-model
+allow voidcraft-client                voidcraft-contract
+allow voidcraft-client                voidcraft-adapter-vs-client
+
+# The composition root wires everything and handles nothing.
+allow voidcraft-bootstrap             voidcraft-model
+allow voidcraft-bootstrap             voidcraft-contract
+allow voidcraft-bootstrap             voidcraft-domain
+allow voidcraft-bootstrap             voidcraft-application
+allow voidcraft-bootstrap             voidcraft-persistence
+allow voidcraft-bootstrap             voidcraft-replication
+allow voidcraft-bootstrap             voidcraft-diagnostics
+allow voidcraft-bootstrap             voidcraft-adapter-fake
+allow voidcraft-bootstrap             voidcraft-adapter-vs
+allow voidcraft-bootstrap             voidcraft-adapter-vs-client
+allow voidcraft-bootstrap             voidcraft-adapter-fabric
+allow voidcraft-bootstrap             voidcraft-adapter-fabric-client
+allow voidcraft-bootstrap             voidcraft-client
+
+# --------------------------------------------------------------------------
+# External allowlist for inward modules
+# --------------------------------------------------------------------------
+external * java.
+external * javax.
+
+# --------------------------------------------------------------------------
+# Valkyrien Skies containment
+# --------------------------------------------------------------------------
+# No module may name a VS package ...
+forbid * org.valkyrienskies                 VS_OUTSIDE_ADAPTER
+# ... except the two VS adapter modules, and there only through the public
+# surfaces ADR-0001 inventoried as stable or explicitly adapter-scoped.
+permit voidcraft-adapter-vs        org.valkyrienskies.core.api
+permit voidcraft-adapter-vs        org.valkyrienskies.mod.api
+forbid voidcraft-adapter-vs        org.valkyrienskies              VS_UNAPPROVED_SURFACE
+permit voidcraft-adapter-vs-client org.valkyrienskies.core.api
+permit voidcraft-adapter-vs-client org.valkyrienskies.mod.api
+forbid voidcraft-adapter-vs-client org.valkyrienskies              VS_UNAPPROVED_SURFACE
+# VS implementation packages stay prohibited everywhere, including inside the
+# adapters (ADR-0001, "Unsupported or prohibited assumptions").
+forbid * org.valkyrienskies.core.internal   VS_IMPLEMENTATION_PACKAGE
+forbid * org.valkyrienskies.core.impl       VS_IMPLEMENTATION_PACKAGE
+forbid * org.valkyrienskies.mod.common      VS_IMPLEMENTATION_PACKAGE
+forbid * org.valkyrienskies.mod.api_impl    VS_IMPLEMENTATION_PACKAGE
+# A VS type may never appear in an adapter's public or protected signature: a
+# raw VS object returned to a caller moves VS operations outside the adapter
+# without any module naming a VS package.
+signature-forbid * org.valkyrienskies         VS_IN_PUBLIC_SIGNATURE
+
+# --------------------------------------------------------------------------
+# Minecraft and Fabric containment
+# --------------------------------------------------------------------------
+# Only platform-facing modules may name Minecraft or Fabric. This is what keeps
+# the tick driver, solvers, persistence codecs, and projections unit-testable
+# without a game runtime.
+forbid * net.minecraft  MINECRAFT_OUTSIDE_PLATFORM
+forbid * net.fabricmc   FABRIC_OUTSIDE_PLATFORM
+forbid * com.mojang     MOJANG_OUTSIDE_PLATFORM
+permit voidcraft-adapter-vs            net.minecraft
+permit voidcraft-adapter-vs            net.fabricmc
+permit voidcraft-adapter-vs-client     net.minecraft
+permit voidcraft-adapter-vs-client     net.fabricmc
+permit voidcraft-adapter-fabric        net.minecraft
+permit voidcraft-adapter-fabric        net.fabricmc
+permit voidcraft-adapter-fabric        com.mojang
+permit voidcraft-adapter-fabric-client net.minecraft
+permit voidcraft-adapter-fabric-client net.fabricmc
+permit voidcraft-adapter-fabric-client com.mojang
+permit voidcraft-client                net.minecraft
+permit voidcraft-client                net.fabricmc
+permit voidcraft-client                com.mojang
+permit voidcraft-bootstrap             net.minecraft
+permit voidcraft-bootstrap             net.fabricmc
+permit voidcraft-bootstrap             com.mojang
+
+# A presentation or client-side module that reaches for dedicated-server types
+# is either leaking authority or will classload a server-only type on a client.
+forbid voidcraft-client                net.minecraft.server SERVER_TYPE_IN_CLIENT
+forbid voidcraft-adapter-fabric-client net.minecraft.server SERVER_TYPE_IN_CLIENT
+forbid voidcraft-adapter-vs-client     net.minecraft.server SERVER_TYPE_IN_CLIENT
+# ... and the mirror image: a server-side module that names client-only types
+# will classload them on a dedicated server.
+forbid voidcraft-adapter-vs            net.minecraft.client CLIENT_TYPE_ON_SERVER
+forbid voidcraft-adapter-fabric        net.minecraft.client CLIENT_TYPE_ON_SERVER
+
+# The composition root wires modules; it does not decode client bytes. Keeping
+# transport out of the one module that can reach the domain is what makes the
+# transport-to-domain prohibition above meaningful.
+forbid voidcraft-bootstrap net.minecraft.network TRANSPORT_IN_COMPOSITION_ROOT

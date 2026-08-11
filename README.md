@@ -30,6 +30,7 @@ See [Technology Baseline](docs/TECHNOLOGY.md) and [Architecture Plan](docs/ARCHI
 Development starts with research and integration gates, then advances through the ship abstraction, flight, components, power, bridge operations, shields, damage, atmosphere, sensors, space, planets, warp, and AI. Mega-scale profiling and multiplayer verification are continuous gates, with a final dedicated hardening phase.
 
 - [Canonical vision and progress tracker](VISION.md)
+- [Architecture decision records](docs/decisions)
 - [GitHub milestone and issue index](docs/GITHUB_PROJECT_PLAN.md)
 - [Performance targets](docs/PERFORMANCE_TARGETS.md)
 - [Networking plan](docs/NETWORKING_PLAN.md)
@@ -44,6 +45,6 @@ Future agents must read [AGENTS.md](AGENTS.md) and [VISION.md](VISION.md) before
 
 ## Project phase
 
-Voidcraft Prime is in **Phase 0 — Research & architecture**. The next recommended task is [Issue #1: Validate and pin the Minecraft, Fabric, Java, and Valkyrien Skies toolchain](https://github.com/CrazyMan28/voidcraft-prime/issues/1).
+Voidcraft Prime is in **Phase 0 - Research & architecture**. Two decisions are accepted: [ADR-0001](docs/decisions/0001-toolchain-vs-physics-baseline.md) pins the toolchain, dependency graph, VS public API surface, and native constraints, and [ADR-0002](docs/decisions/0002-boundaries-authority-tick-thread-model.md) fixes the module boundaries, server tick phases, thread ownership, ship lifecycle, command surface, and causal journal. ADR-0002 was accepted at revision 7 after nine independent reviews rejected six earlier revisions; its executable verification lives in [`verification/issue-2-architecture`](verification/issue-2-architecture/README.md). The next recommended task is [Issue #3: Define scale tiers, budgets, fixtures, replication contract, and profiling policy](https://github.com/CrazyMan28/voidcraft-prime/issues/3).
 
 License selection is intentionally deferred; this private repository currently grants no public distribution license.

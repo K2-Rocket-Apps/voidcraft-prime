@@ -1,0 +1,19 @@
+# boundary-rule-check scan cost on 5000 synthetic files
+label: synthetic-5000-run1
+sourceFiles: 5000
+sourceLines: 160000
+references: 50000
+violations: 0
+elapsedMillis: 2165
+label: synthetic-5000-run2
+sourceFiles: 5000
+sourceLines: 160000
+references: 50000
+violations: 0
+elapsedMillis: 2353
+label: synthetic-5000-run3
+sourceFiles: 5000
+sourceLines: 160000
+references: 50000
+violations: 0
+elapsedMillis: 2399

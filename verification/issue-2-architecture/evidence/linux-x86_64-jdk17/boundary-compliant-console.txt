@@ -1,0 +1,12 @@
+# boundary-rule-check report
+label: compliant
+rules: /home/ubuntu/claude-projects/voidcraft-prime/verification/issue-2-architecture/rules/module-rules.txt
+root: /home/ubuntu/claude-projects/voidcraft-prime/verification/issue-2-architecture/fixtures/compliant
+modules: 14
+sourceFiles: 17
+resourceFiles: 0
+sourceLines: 444
+references: 118
+violations: 0
+elapsedMillis: 129
+CLEAN: no module boundary violations.

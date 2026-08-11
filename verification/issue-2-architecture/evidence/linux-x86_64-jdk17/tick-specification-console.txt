@@ -1,0 +1,414 @@
+# tick-specification report
+phases: 11
+
+## command
+Issue #2 required walkthrough: command against the tick phases
+checks: 16
+  PASS a newly loaded ship becomes ACTIVE only after its index build publishes
+  PASS a second actor cannot take a held control lease
+  PASS exactly one command is accepted
+  PASS the leaseless actor is rejected with NO_CONTROL_LEASE
+  PASS lifecycle is reconciled before anything else in the tick observes it
+  PASS commands are validated in P3, after lifecycle and structure have settled
+  PASS an accepted throttle takes effect in P6
+  PASS the command's causal journal entry is written in P8
+  PASS acknowledgements are derived in P9
+  PASS the actuator frame is published in P10
+  PASS validation precedes the state change it authorises
+  PASS every submitted command is answered in the same tick: none is silently dropped
+  PASS thrust is throttle 5 times the four surviving thrusters
+  PASS both outsider commands are refused
+  PASS membership refusal for a real ship is exactly NOT_AUTHENTICATED
+  PASS a non-member gets the same reason for a real ship and an invented one, so membership checks cannot be used to discover which ships exist
+
+## flight
+Issue #2 required walkthrough: flight against the tick phases
+checks: 8
+  PASS only the newest surviving result frame per ship reaches the domain
+  PASS the newest physics step wins; older steps are superseded, not replayed
+  PASS the result echoes the actuator frame version it was produced from
+  PASS physics results are ingested in P1, before any solver reads kinematics
+  PASS a bounded result ring drops superseded frames instead of growing
+  PASS an actuator frame version that does not increase is refused by the bridge [rejected: actuator frame version 1 for ship 1 is not newer than 4; frame versions must increase monotonically per ship]
+  PASS the game thread may never hand the backend a force it cannot integrate [rejected: actuator frame for ship 1 carries a non-finite force component; the game thread must never hand the physics backend a value it cannot integrate]
+  PASS after a reload the watermark restarts with the new incarnation, so a backend that resets its tick index does not starve the ship for the rest of the session
+
+## weapon-hit
+Issue #2 required walkthrough: weapon hit against the tick phases
+checks: 24
+  PASS interactions resolve in P7
+  PASS hits resolve in a documented deterministic order, not in map order
+  PASS the second hit sees the running intra-phase shield state, not the pre-tick value
+  PASS each hit commits as one atomic plan
+  PASS the fore shield is committed at zero
+  PASS the fore hull is committed at zero
+  PASS a destroyed hull face takes a thruster with it
+  PASS causal journal entries are appended in P8
+  PASS the cause chain walks from the effect back to its origin
+  PASS the chain terminates at the originating weapon hit, not at the symptom
+  PASS the entry names its presentation, task, and alert consumers
+  PASS the entry records only the aggregate the change actually moved, not a copy of the world
+  PASS the authoritative hull version captured before damage increases after damage
+  PASS each hit records its own version transition instead of fabricating every pair from the final version
+  PASS presentation is derived in P9 of the same tick as the commit
+  PASS the causal payload references committed journal entries rather than inventing an effect
+  PASS an entitled structural field really reaches the observer, not only system fields
+  PASS no presentation event can precede the committed outcome it reports
+  PASS combat damage invalidates topology in P8, after P4 has already run
+  PASS so no rebuild can be scheduled in the damage tick itself
+  PASS the rebuild is scheduled in P4 of the next tick
+  PASS the next tick's propulsion solve produces throttle 2 times three surviving thrusters, not the eight an undamaged ship would have made
+  PASS a command journal entry carries the exact version increment caused by its handler
+  PASS the command entry does not claim the later propulsion solve as part of the command
+
+## topology-change
+Issue #2 required walkthrough: topology change against the tick phases
+checks: 10
+  PASS authored block changes are applied in P2
+  PASS the invalidation accompanies the structural change
+  PASS a P2 edit is scheduled for rebuild in P4 of the same tick
+  PASS a rebuild for one ship publishes even though another ship was edited meanwhile: topology staleness is keyed per region, not by one global counter
+  PASS an unrelated region's edit supersedes nothing
+  PASS a topology result computed from an older region version is rejected, not applied
+  PASS the rejected region returns to the dirty set instead of being stranded stale
+  PASS returned obligations are counted for the #3 backpressure budget
+  PASS no region is marked in flight once nothing is pending, running, or completed
+  PASS structure never changes outside P2 and P8, so P3 to P7 always see one frozen view
+
+## save-restart
+Issue #2 required walkthrough: save and reload against the tick phases
+checks: 11
+  PASS no actuator frame is published while the server is quiescing
+  PASS a physics result that arrives during shutdown is rejected, not applied
+  PASS the save exports compact domain state for the loaded ship
+  PASS the exported record carries the version it was saved at
+  PASS the reconstructed server keeps the persisted version rather than restarting at zero
+  PASS persisted domain state survives a real reconstruction, not a reused object
+  PASS a rehydrated ship is DISCOVERED until its derived indexes are actually built
+  PASS commands against a ship whose indexes are not built yet are refused
+  PASS the restart schedules a real index build rather than declaring success
+  PASS the ship becomes ACTIVE only when the index build publishes
+  PASS a result frame carrying a foreign epoch is rejected on arrival
+
+## disconnect-reconnect
+Issue #2 required walkthrough: disconnect and reconnect against the tick phases
+checks: 23
+  PASS a subscribed observer receives bounded deltas
+  PASS an observer entitled only to thrust never receives shield state
+  PASS the withheld field does exist in committed state, so the projection really withheld it
+  PASS the causal event is queued on its own stream
+  PASS four ticks of durable state deltas do not displace the queued causal event, because each stream class has its own bounded queue and its own policy
+  PASS while the durable stream coalesces within its own bound
+  PASS the observer is no longer subscribed
+  PASS the outbound queues are released on disconnect
+  PASS closing a session revokes its station lease, so a dead connection cannot keep holding the helm against every live client
+  PASS a command from a dead session is refused at submission, before anything is allocated or queued under its claimed identity
+  PASS and nothing from the dead session reaches validation
+  PASS reconnecting mints a new session incarnation
+  PASS an envelope carrying a superseded incarnation is refused at submission
+  PASS and each such refusal is counted as NOT_AUTHENTICATED
+  PASS a client that reconnects and restarts its sequence at 1 is accepted, because closing a session forgets its replay window along with everything else
+  PASS deltas produced during the baseline transfer are buffered, not dropped
+  PASS the resync buffer holds them
+  PASS the resync buffer is bounded, so a client that never finishes cannot grow it forever
+  PASS buffered deltas replay within a per-tick budget rather than all at once
+  PASS an overflowing baseline transfer is abandoned and restarted instead of buffering forever
+  PASS the observer is flagged for a fresh resync rather than left silently stale
+  PASS with more buffered deltas than the replay budget the baseline is not yet complete
+  PASS the last queued durable delta carries the newest committed value: a delta derived during replay buffers behind the replayed ones, so an older buffered delta can never overwrite a newer one
+
+## race-lifecycle-during-tick
+Issue #2 required experiment: race analysis for a lifecycle change between ticks
+checks: 18
+  PASS the disappearance is detected in P0, before anything else in the tick reads lifecycle
+  PASS leaving ACTIVE runs the lifecycle fence as one operation, in P0
+  PASS the queued physics result is discarded by the fence rather than applied to a ship that has already gone
+  PASS the queued commands are evicted by the fence rather than validated against stale lifecycle
+  PASS both evicted envelopes are acknowledged: an action command is not silently dropped just because its queue does not coalesce
+  PASS and each is acknowledged with the reason that actually applies, not SUPERSEDED
+  PASS no state moved for the departed ship
+  PASS the physics command slot is cleared so the physics thread receives no further work
+  PASS leaving ACTIVE bumps the epoch
+  PASS the ship holds QUIESCING ownership of its final snapshot until persistence acknowledges
+  PASS ownership is released to SUSPENDED only after the write is acknowledged
+  PASS the ship's journal is released once its write is durable
+  PASS a failed final write quarantines the ship as MISSING instead of losing it quietly
+  PASS MISSING to DISCOVERED is actually taken when the structure reappears with state to rehydrate from, so a quarantined ship is not quarantined forever
+  PASS and its state was never released out from under it while it was still loaded
+  PASS the unloaded ship is eventually retired
+  PASS a ship whose structure reappears with nothing to rehydrate from is quarantined as MISSING rather than handed to a solver with no state
+  PASS and retirement is held while it is still in the loaded set, so its state cannot be released a second time underneath it
+
+## race-unload-during-physics
+Issue #2 required experiment: race analysis for unload during physics
+checks: 20
+  PASS the exact plausibility ceiling is refused as the first frame of a fresh incarnation, when no prior watermark can provide a second rejection path
+  PASS and the ship still receives kinematics afterwards, so the attack is not a denial of service
+  PASS a frame produced from a superseded actuator set is refused
+  PASS a frame carrying a non-finite value is refused rather than trusted
+  PASS a repeatedly re-delivered frame is re-delivery, not a renumbered backend, so it does not reset the watermark
+  PASS and the replayed frame is never accepted, so kinematics cannot be rewound by repetition alone
+  PASS the watermark is high before the renumbering test, so the run below it is genuinely out of order rather than trivially accepted
+  PASS alternating stale indices never constitute a strictly increasing rejected run
+  PASS a stale frame remains rejected after the alternating replay sequence
+  PASS the post-alternation stale frame is recorded as OUT_OF_ORDER
+  PASS a genuinely newer frame clears the abandoned alternating streak
+  PASS an increasing run of out-of-order frames is a renumbered backend and does reset the watermark, so the ship is not starved for the rest of the session
+  PASS resetting the watermark clamps it to 99, so stale index 1 remains rejected
+  PASS the post-reset stale frame is counted as OUT_OF_ORDER
+  PASS index 108 is accepted after the bounded reset, proving recovery without rewind
+  PASS a frame at exactly the plausibility ceiling is refused, not admitted by an off-by-one
+  PASS the ship is suspended
+  PASS a physics result for a suspended ship is rejected
+  PASS a physics result from the pre-unload epoch is rejected after reactivation
+  PASS no rejected physics result mutated structural state
+
+## race-unload-during-topology-job
+Issue #2 required experiment: race analysis for unload during a topology job
+checks: 5
+  PASS a rebuild job is in flight
+  PASS the lifecycle fence cancels the ship's in-flight topology jobs cooperatively
+  PASS the cooperatively cancelled job is rejected for exactly CANCELLED
+  PASS nothing was published for the unloaded ship
+  PASS the in-flight region set is empty once no job is pending, running, or completed
+
+## race-split-and-dimension-change
+Issue #2 required experiment: race analysis for split, reconciliation deadline, and cross-dimension transfer
+checks: 12
+  PASS a suspected identity change moves the ship to RECONCILING
+  PASS entering RECONCILING runs the same fence as any other departure from ACTIVE
+  PASS a reconciling ship receives no further actuator frames
+  PASS the fence releases the station lease, so a reconciling ship has no controller
+  PASS commands are rejected with LIFECYCLE_BUSY while identity is being reconciled, ahead of any permission or lease check
+  PASS a cross-dimension transfer records the new dimension on the ship's identity
+  PASS the dimension change bumps the epoch on top of the reconciliation bump
+  PASS the pre-split job is rejected for exactly CANCELLED after the fence marks it
+  PASS no stale topology is published across a split
+  PASS components with no successor are retained as orphaned rather than silently deleted
+  PASS a reconciliation that misses its deadline quarantines the ship instead of hanging
+  PASS and because its structure is still loaded and its state is still held, the next reconciliation recovers it rather than leaving it quarantined forever
+
+## journal-retention
+Issue #2 acceptance criterion: causal journal retention budget
+checks: 21
+  PASS the detail ring stays inside its per-ship capacity
+  PASS no fact is destroyed: eviction with a differently keyed neighbour still aggregates
+  PASS evicted detail becomes an aggregate rather than disappearing
+  PASS the root cause survives eviction as an aggregate, which is what makes a cascade explainable after the detail has aged out
+  PASS when the aggregate table is full the weakest entry folds into a residual bucket instead of the new fact being thrown away
+  PASS and the fold is counted
+  PASS the residual bucket keeps the count of everything folded into it
+  PASS this ship's aggregates stay inside the cap
+  PASS retained detail stays inside the global cap across every ship
+  PASS the global cap aggregates rather than destroys
+  PASS and the aggregate cap holds **across** ships, where six ships times a per-ship table would otherwise exceed it (6 of 24)
+  PASS and the sweep sees it, because it now measures nested totals rather than the outer map alone: []
+  PASS the sweep evaluates journal detail against this simulation's configured global cap, not a hand-picked constant that a smaller configuration would slip under
+  PASS and journal aggregates likewise: where the model enforces a runtime capacity, the sweep measures against that capacity
+  PASS and the topology worker set against the configured concurrency
+  PASS overflowing the per-tick list with diagnostics alone flags nothing: diagnostics are the droppable class
+  PASS a presentation-consumer entry really was dropped by the per-tick bound
+  PASS and the ship's observer is flagged for resync in the same tick, so a causal event lost before P9 cannot leave a client silently believing nothing happened
+  PASS the global aggregate ceiling holds under pressure from more ships than it has slots: an aggregate is inserted only once eviction has actually freed a slot, never merely because eviction was attempted
+  PASS and the facts that could not hold a slot are folded into a residual rather than silently inserted over the ceiling
+  PASS global aggregate pressure never destroys a fact while preserving the numeric cap
+
+## idle-cost
+Issue #2 performance consideration: work scales with changed and active state
+checks: 5
+  PASS an idle fleet performs no power or systems solve at all: work scales with changed and active state, not with the number of loaded ships
+  PASS no solve ran during any of the quiet ticks
+  PASS an unchanged observer costs a set lookup rather than a rebuilt payload
+  PASS an idle server sends no recurring full-state stream
+  PASS the bounded cadence refresh re-solves an idle ship eventually rather than never
+
+## retention-and-release
+Issue #2 performance consideration: retention is bounded by a window, not by history
+checks: 8
+  PASS a ship dormant beyond the rehydration window is retired rather than kept forever
+  PASS and its tombstone is pruned after the retention window, so the lifecycle table does not grow with every ship the server has ever seen
+  PASS the retired ship's domain state is released rather than retained forever
+  PASS and so is its journal
+  PASS and so are its physics structures
+  PASS after 80 load and unload cycles fewer than 80 lifecycle records remain: retention is bounded by the window, not by history (0)
+  PASS released ships no longer hold aggregates (0)
+  PASS every declared collection bound, including nested totals, still holds after 80 ship cycles and 200 sessions: []
+
+## abuse-resistance
+Issue #2 multiplayer consideration: a client cannot amplify server work, and honest clients are not rejected by the rules that stop dishonest ones
+checks: 16
+  PASS the per-session submission limit is applied at submit time, before any work is allocated, rather than during validation (8 accepted)
+  PASS the supersession record is a bounded queue, not a list the client can grow
+  PASS the journal stays inside its global cap under the burst
+  PASS the burst really did produce several rejections in one tick
+  PASS and they produce exactly one summary journal entry, not one entry each — a size bound alone would pass with one entry per rejection, because the ring caps it anyway
+  PASS acknowledgements stay inside their bounded queue
+  PASS no declared collection bound is exceeded by the burst: []
+  PASS every envelope claiming an unknown session is refused at submission, before anything is allocated under the claimed identity
+  PASS and each forged claim is counted as NOT_AUTHENTICATED
+  PASS the sweep is evaluated at the transient allocation point — between the forged burst and the tick that would clear a rate window — and every bound still holds: []
+  PASS all three commands from the two sessions are accepted: each session's envelopes drain in its own sequence order, and sequences from different sessions are never compared, so a bystander's high sequence at a queue head cannot make an interleaved pair look like a replay
+  PASS and no false replay rejection is recorded
+  PASS a fresh desired-state command is queued
+  PASS a delayed lower sequence from the same incarnation is refused at submission, against the highest-received watermark, before coalescing could let it replace the newer queued value
+  PASS the newer value is what commits
+  PASS and the newer command is acknowledged APPLIED rather than SUPERSEDED by a replay
+
+## adversarial-invariants
+Issue #2 required experiment: adversarial review for hidden client authority, unbounded queues, and mutable cross-thread state
+checks: 37
+  PASS an outcome-shaped command name is caught by the guard [rejected: command APPLY_DAMAGE names an outcome; clients, NPCs, and enemy logic may request actions only]
+  PASS a differently phrased outcome name is caught too [rejected: command SET_HULL_INTEGRITY names an outcome; clients, NPCs, and enemy logic may request actions only]
+  PASS a command kind with no handler fails the specification, because accepting a command the tick cannot apply would make the acknowledgement false [rejected: no handler registered for command kinds [REQUEST_TARGET_LOCK]; accepting a command the tick cannot apply would make the acknowledgement false]
+  PASS every collection field in the model declares a maximum: []
+  PASS and every declared maximum is evaluated against the live model rather than trusted: []
+  PASS the model's work lists really are bounded queues (11 across 8 classes)
+  PASS an unbounded queue cannot be constructed [rejected: queue unbounded declared without a positive capacity; ADR-0002 permits no unbounded queue]
+  PASS the causal journal cannot be given unbounded retention [rejected: causal journal retention must be bounded and positive in every dimension]
+  PASS a completion queue too small to hold everything in flight is refused, because a finished job that cannot be recorded would strand its region [rejected: topology completion capacity 4 must be at least pending capacity 8 plus concurrency 2]
+  PASS an acknowledgement channel too small for the tick's worst-case demand is refused at construction, because C1 promises every answered envelope its acknowledgement in the same tick and a refused enqueue would lose the outcome with no retry [rejected: acknowledgement capacity 1 cannot answer the worst-case per-tick demand of 176 (superseded records + validation budget + fence evictions); C1 requires every answered envelope to receive its acknowledgement in the same tick]
+  PASS and the declared worst case counts both fence phases: a channel of 175 is refused, because G4 permits a lifecycle departure in P0 and again in P8 and the transport can refill both queues in between [rejected: acknowledgement capacity 175 cannot answer the worst-case per-tick demand of 176 (superseded records + validation budget + fence evictions); C1 requires every answered envelope to receive its acknowledgement in the same tick]
+  PASS the full demand witness answers 64 P0 fence + 32 supersessions + 16 validations + 64 P8 fence = 176 envelopes
+  PASS a mutable collection cannot cross the physics thread boundary [rejected: cross-thread payload frame.forceInModel carries mutable collection java.util.ArrayList; use List.of, List.copyOf, Map.of, or Map.copyOf]
+  PASS an unmodifiable view over a collection the sender still owns is refused, because the sender can still mutate it while physics reads it [rejected: cross-thread payload frame.forceInModel carries java.util.Collections$UnmodifiableRandomAccessList, which is an unmodifiable view over a collection the sender still owns; copy it with List.copyOf or Map.copyOf instead]
+  PASS an arbitrary mutable object cannot cross the physics thread boundary [rejected: cross-thread payload frame is java.lang.StringBuilder, which is not a record; ADR-0002 permits only immutable value types across a thread boundary]
+  PASS an array cannot cross the physics thread boundary [rejected: cross-thread payload frame contains a mutable array of long]
+  PASS an unentitled field cannot be serialised to an observer [rejected: payload for observer 100 carries unentitled field 'enemyShieldFrequency'; per-observer projection is the only permitted serialisation source]
+  PASS an error with no declared class is refused rather than swallowed [rejected: unclassified lifecycle error kind something-new; ADR-0002 requires every error to declare a class]
+  PASS a fatal error class is declared, not implied
+  PASS a transient error class is declared
+  PASS a degraded error class is declared
+  PASS early validation stages cannot use state reads as an existence oracle [rejected: authoritative state read of ship:1.thrust attempted behind the read barrier (adversarial probe)]
+  PASS a phase cannot be skipped to reach the commit stage early [rejected: phase order violated: expected P4_PUBLISH_TOPOLOGY after P3_INGEST_COMMANDS, got P8_COMMIT]
+  PASS a solver cannot change structure mid-tick [rejected: structural mutation of hull:1.hullFore attempted in P6_SOLVE_SYSTEMS; structure is frozen outside P2_APPLY_STRUCTURE_EVENTS and P8_COMMIT]
+  PASS lifecycle cannot move inside a solver phase [rejected: ship lifecycle transition attempted in P6_SOLVE_SYSTEMS; lifecycle moves only in P0_RECONCILE_LIFECYCLE and P8_COMMIT]
+  PASS an actuator frame cannot be published before the tick has committed [rejected: publishing an actuator frame is only permitted in P10_PERSIST_AND_PUBLISH but was attempted in P7_RESOLVE_INTERACTIONS]
+  PASS an undeclared lifecycle transition is refused [rejected: illegal ship lifecycle transition ACTIVE -> UNTRACKED for ship 1]
+  PASS replication cannot read a plan that was never committed [rejected: staged plans read in P9_DERIVE_REPLICATION; replication and persistence may read committed state only]
+  PASS the replication phase cannot author causal history [rejected: causal journal append attempted in P9_DERIVE_REPLICATION; the replication and persistence phases read the journal, they do not write it]
+  PASS an ungranted capability is refused even from an authenticated station holder
+  PASS an existing but undiscovered target is TARGET_UNAVAILABLE
+  PASS an absent target is indistinguishable from an undiscovered one, so rejection is no oracle
+  PASS the same request succeeds once the observer has earned the contact
+  PASS and its APPLIED acknowledgement describes a committed effect — the lock is authoritative state written by the kind's real handler, not an acknowledgement with nothing behind it
+  PASS a player command naming no station has no context; remote and proximity contexts are Issue #6's proximity port
+  PASS an exhausted resource refuses the command at stage 10 rather than applying it anyway
+  PASS a command whose executing component is offline is refused at stage 10
+
+## budget-and-backpressure
+Issue #2 performance consideration: budgets, queues, coalescing, and backpressure attachment points are enforceable
+checks: 23
+  PASS an interaction larger than the whole budget is still admitted first, so backpressure cannot starve it forever
+  PASS and the ship behind it is not starved: the admission order rotates over the ship's index in the active set, so ship 6's interactions resolved on 4 of 8 ticks under sustained over-budget pressure from ship 1, with ids that a modulus-based rotation would have collided
+  PASS no outcome is journalled for a plan that did not commit
+  PASS work beyond the budget is deferred rather than dropped
+  PASS superseded desired-state commands coalesce onto one slot
+  PASS a superseded command is acknowledged as SUPERSEDED rather than vanishing
+  PASS and no command receives two contradictory acknowledgements
+  PASS action commands never coalesce; a full action queue refuses new work
+  PASS topology scheduling refuses work beyond its bounded queue and reports it
+  PASS refused topology region zone2:ship1 remains exactly dirty
+  PASS refused topology region zone3:ship1 remains exactly dirty
+  PASS refused topology region zone4:ship1 remains exactly dirty
+  PASS refused topology region zone5:ship1 remains exactly dirty
+  PASS refused topology region zone6:ship1 remains exactly dirty
+  PASS refused topology region zone7:ship1 remains exactly dirty
+  PASS refused topology region zone8:ship1 remains exactly dirty
+  PASS refused topology region zone9:ship1 remains exactly dirty
+  PASS refused topology region zone10:ship1 remains exactly dirty
+  PASS refused topology region zone11:ship1 remains exactly dirty
+  PASS every outbound and resync queue stays inside its declared capacity
+  PASS causal journal retention stays inside its global budget
+  PASS and does so without destroying a fact
+  PASS every declared collection bound holds under backpressure: []
+
+## revision-six-regressions
+ADR-0002 revision 6 targeted regression and mutation witnesses
+checks: 83
+  PASS the second same-actor session acquires the helm lease in its own incarnation
+  PASS closing a different same-actor session does not revoke the owner's lease
+  PASS the surviving lease owner can still submit after its sibling session closes
+  PASS the surviving same-actor session retains a valid session-owned lease
+  PASS the retained lease authorises the command's real state change
+  PASS the higher-id session's desired-state command is queued
+  PASS the fair-session cursor admits the higher-id session within a bounded queued-session rotation
+  PASS fair selective polling accepts both sessions in their own sequence order
+  PASS crossed queue heads cannot manufacture a replay by polling the wrong session
+  PASS the one-slot action queue accepts sequence 1
+  PASS the full action queue refuses sequence 2
+  PASS sequence 2 can be resubmitted after capacity returns because refusal did not advance its watermark
+  PASS eleven supersessions retain exactly the four bounded detail records
+  PASS the other seven supersessions survive as an exact diagnostic count
+  PASS the collapsed supersession diagnostic emits the exact count before clearing it
+  PASS a five-billion throttle is rejected as MALFORMED
+  PASS a malformed throttle cannot change authoritative state
+  PASS ordinary command evaluation enters the scoped early-state-read barrier
+  PASS the scoped operation itself refuses an authoritative state read [rejected: authoritative state read of ship:1.throttle attempted behind the read barrier (revision-six direct scope witness)]
+  PASS runtime rejection reasons contain no enum-only placeholder outcomes
+  PASS the first observer is admitted
+  PASS the observer limit admits its final available slot
+  PASS an observer beyond the configured live limit is refused before allocation
+  PASS observer refusal leaves the live registry at exactly its configured limit
+  PASS observer refusal creates no outbound queue set
+  PASS two admitted observers own exactly six stream queues each
+  PASS the live sweep derives its observer maximum from configuration
+  PASS the live sweep derives the nested queue maximum from observer limit times stream classes
+  PASS the admission-time observer bound and all derived sweep maxima agree
+  PASS two ticks fill the two-slot causal stream with two distinct payloads
+  PASS the filled causal queue retains the two original journal-reference sets
+  PASS the third causal payload increments the refusal count exactly once
+  PASS causal overflow requires an observer resync
+  PASS causal overflow leaves both original journal-reference payloads queued
+  PASS repeated same-stream durable updates coalesce to exactly one payload
+  PASS the one durable payload carries the newest authoritative value
+  PASS the hot aggregate survives with its exact count of 24
+  PASS rare0 is the weakest key selected for folding
+  PASS rare1 survives with its exact count of one
+  PASS the residual contains exactly rare0 and the first novel event
+  PASS P7 rejects a direct throttle mutation [rejected: system mutation of ship:1.throttle attempted in P7_RESOLVE_INTERACTIONS; system state changes only in P5_SOLVE_POWER, P6_SOLVE_SYSTEMS, and P8_COMMIT]
+  PASS the refused P7 mutation leaves throttle unchanged
+  PASS budget-exhausted state prevents a later smaller plan from being admitted
+  PASS the later smaller plan remains queued rather than bypassing exhausted state
+  PASS the deferred-event fixture keeps the ship DISCOVERED
+  PASS a DISCOVERED ship's deferred structure event does not mutate hull
+  PASS a DISCOVERED ship's deferred structure event does not advance the hull version
+  PASS the deferred structure event remains queued under the bounded examined-work budget
+  PASS the deferred structure event applies once the ship becomes ACTIVE
+  PASS the exact inactive topology region inactive:ship1 remains dirty
+  PASS queue-full obligation refused2:ship1 remains exactly dirty
+  PASS queue-full obligation refused3:ship1 remains exactly dirty
+  PASS queue-full obligation refused4:ship1 remains exactly dirty
+  PASS queue-full obligation refused5:ship1 remains exactly dirty
+  PASS queue-full obligation refused6:ship1 remains exactly dirty
+  PASS a completed job whose active owner changed epoch is rejected exactly EPOCH_CHANGED
+  PASS the epoch-changed topology result is not published
+  PASS a completed job whose owner departed is rejected exactly SHIP_NOT_ACTIVE
+  PASS the inactive-owner topology result is not published
+  PASS the live sweep reports the exact controlled 65-entry loadedShips excess
+  PASS the accepted command has already applied before the P8 departure
+  PASS the command receives exactly one acknowledgement across the later fence
+  PASS a P8 departure preserves APPLIED for the already-executed P6 command
+  PASS duplicate accepted commands produce one acknowledgement queue entry
+  PASS the duplicate acknowledgement is refused exactly once
+  PASS the positive duplicate control emits one refusal trace
+  PASS a real staged hit commits no plan after its ship departs
+  PASS the rejected staged hit leaves hull unchanged
+  PASS the departing hit is rejected exactly LIFECYCLE_CHANGED
+  PASS the rejected hit writes zero weapon-hit and penetration entries
+  PASS the missing hit journal entry has explicit plan-not-committed provenance
+  PASS an ACTIVE ship with a changed epoch rejects the staged hit exactly EPOCH_CHANGED
+  PASS the epoch-rejected hit commits zero plans
+  PASS the epoch-rejected hit leaves hull unchanged
+  PASS the epoch-rejected hit writes no false outcome entries
+  PASS a future-epoch plan whose epoch now matches is rejected exactly LIFECYCLE_CHANGED
+  PASS the lifecycle-rejected future plan commits nothing
+  PASS the lifecycle-rejected future plan leaves hull unchanged
+  PASS three sessions queued together all drain within one validation budget
+  PASS a session queued throughout is admitted repeatedly while two others churn either side of it, rather than once or never: served 12 of 24 selections, and an ordinal cursor served it 0 times
+  PASS and a session queued throughout is still admitted against an unbounded stream of ever-higher session ids: served 40 of 40 selections. A forward-only identity cursor served it once and then never again, because it wraps only when nothing ready is greater
+  PASS a resync baseline is refused for an observer that never subscribed, so the admission cap cannot be walked around by asking for a snapshot instead
+  PASS and no resync queue or scope entry is allocated for a refused snapshot: []
+
+scenarios: 17
+checks: 340
+RESULT: PASS
