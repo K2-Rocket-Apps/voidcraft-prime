@@ -4,8 +4,8 @@ matrix=candidate
 requestedBackend=KRUNCH_JOLT
 profile=backend
 clients=1
-serverPort=60923
-startedAt=2026-08-12T10:07:08Z
+serverPort=60585
+startedAt=2026-08-12T12:43:07Z
 host=Linux 6.8.0-137-generic x86_64
 openjdk version "17.0.19" 2026-04-21
 OpenJDK Runtime Environment (build 17.0.19+10-1-24.04.2-Ubuntu)
@@ -23,7 +23,7 @@ CPU family:                              15
 Model:                                   6
 Thread(s) per core:                      1
 Core(s) per socket:                      4
-finishedAt=2026-08-12T10:14:17Z
+finishedAt=2026-08-12T12:50:22Z
 shipId=3
 shipMass=122500.0
 liftForce=1470000.0

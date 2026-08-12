@@ -97,6 +97,7 @@ final class LifecycleEvidenceFixture {
             clientShipWorld(clientA, "ship-reloaded", List.of(ship(-59.5, 0.0, null, true)));
             clientShipWorld(clientB, "ship-reloaded", List.of(ship(-59.5, 0.0, null, true)));
 
+            clientB.add("{\"source\":\"client\",\"event\":\"client-disconnect-requested\",\"sequence\":9}");
             mark("client-b-disconnected");
             shipWorld("client-b-disconnected", 1, 1, List.of(ship(-59.5, 0.0, "fixture-marker", true)));
             clientB.add(record("client-probe-initialised", "\"matrix\":\"conservative\""));
@@ -236,13 +237,49 @@ final class LifecycleEvidenceFixture {
         return this;
     }
 
+    private String matrix = "conservative";
+    private String backend = "KRUNCH_CLASSIC";
+
+    LifecycleEvidenceFixture forCell(String matrix, String backend) {
+        this.matrix = matrix;
+        this.backend = backend;
+        return this;
+    }
+
+    /**
+     * Writes one run directory per approved matrix cell.
+     *
+     * <p>The gate requires all six, because ADR-0005's backend and matrix policy
+     * rests on all six having been run. A test that wants a clean result has to
+     * present what a clean run actually looks like.</p>
+     */
+    static Path writeCompleteMatrixTo(Path root) throws IOException {
+        for (String matrix : List.of("conservative", "candidate")) {
+            for (String backend : List.of("KRUNCH_CLASSIC", "KRUNCH_PHYSX", "KRUNCH_JOLT")) {
+                LifecycleEvidenceFixture cell = "KRUNCH_CLASSIC".equals(backend)
+                        ? passingFullRun()
+                        : passingBackendRun();
+                cell.forCell(matrix, backend).writeTo(root,
+                        matrix + "-" + backend.toLowerCase(java.util.Locale.ROOT).replace('_', '-'));
+            }
+        }
+        return root;
+    }
+
     /** Writes the run directory and returns the root that the checker is pointed at. */
     Path writeTo(Path root, String runName) throws IOException {
         Path run = root.resolve(runName);
         Files.createDirectories(run);
         Files.writeString(run.resolve("run-environment.txt"),
-                "label=" + runName + "\nmatrix=conservative\nrequestedBackend=KRUNCH_CLASSIC\nprofile="
-                        + profile + "\nclients=" + (writeClientB ? 2 : 1) + "\n",
+                "label=" + runName + "\nmatrix=" + matrix + "\nrequestedBackend=" + backend
+                        + "\nprofile=" + profile + "\nclients=" + (writeClientB ? 2 : 1) + "\n",
+                StandardCharsets.UTF_8);
+        // Real runs always have one; its absence, and a backend-correction line
+        // inside it, are both findings.
+        Files.writeString(run.resolve("log-signatures.txt"),
+                "# Issue #5 log signatures — " + runName + "\n\n## server\n"
+                        + "  [00:00:00] [Server thread/INFO] (Minecraft) [STDOUT]: "
+                        + "KrunchPhysicsAPISharedLibraryLoader loading library KrunchJni\n",
                 StandardCharsets.UTF_8);
         Files.writeString(run.resolve("evidence-server.jsonl"), String.join("\n", server) + "\n",
                 StandardCharsets.UTF_8);

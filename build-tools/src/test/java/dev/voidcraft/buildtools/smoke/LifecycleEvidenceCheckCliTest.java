@@ -19,7 +19,7 @@ class LifecycleEvidenceCheckCliTest {
     @Test
     void exitsZeroAndWritesAReportForACleanRun() throws IOException {
         Path evidence = root.resolve("evidence");
-        LifecycleEvidenceFixture.passingFullRun().writeTo(Files.createDirectories(evidence), "run");
+        LifecycleEvidenceFixture.writeCompleteMatrixTo(Files.createDirectories(evidence));
         Path report = root.resolve("reports").resolve("lifecycle-evidence.txt");
 
         int status = LifecycleEvidenceCheck.run(new String[] {
@@ -48,7 +48,7 @@ class LifecycleEvidenceCheckCliTest {
     @Test
     void runsWithoutAReportFile() throws IOException {
         Path evidence = root.resolve("evidence");
-        LifecycleEvidenceFixture.passingBackendRun().writeTo(Files.createDirectories(evidence), "run");
+        LifecycleEvidenceFixture.writeCompleteMatrixTo(Files.createDirectories(evidence));
 
         assertEquals(0, LifecycleEvidenceCheck.run(new String[] { "--root", evidence.toString() }));
     }

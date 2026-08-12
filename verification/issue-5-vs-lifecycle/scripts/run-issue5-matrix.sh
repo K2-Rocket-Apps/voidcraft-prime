@@ -35,9 +35,12 @@ matrix_report="${evidence_root}/matrix.txt"
 
 rm -rf -- "${stage_root}"
 mkdir -p -- "${stage_root}" "${evidence_root}"
-# Clear previous runs without touching the directory's own README, which is
-# written by hand and describes what these files are.
-find "${evidence_root}" -mindepth 1 -maxdepth 1 ! -name "README.md" -exec rm -rf {} +
+# Clear previous runs without touching the two files here that are not matrix
+# output: the hand-written README, and the gate-failure transcript, which comes
+# from `scripts/gate-failure-experiments.sh` and would otherwise be deleted by a
+# re-run that has nothing to do with it.
+find "${evidence_root}" -mindepth 1 -maxdepth 1 \
+    ! -name "README.md" ! -name "gate-failure-experiments.txt" -exec rm -rf {} +
 mkdir -p -- "${evidence_root}/unsupported"
 
 log() {

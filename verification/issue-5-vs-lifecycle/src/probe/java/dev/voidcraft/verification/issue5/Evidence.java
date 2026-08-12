@@ -19,9 +19,11 @@ import org.slf4j.LoggerFactory;
  * Issue #5 probe.
  *
  * <p>One line per observation, flushed as it is written. A run that is killed —
- * which is exactly what the reconnect and restart phases do on purpose — must
- * still leave every line it had already produced, and must never leave a half
- * written one for the checker to guess about.</p>
+ * which is exactly what the reconnect and restart phases do on purpose — still
+ * leaves every line it had already produced. A record longer than the writer's
+ * 8 KiB buffer could in principle tear at that boundary; the longest line any
+ * committed run has produced is about 1.8 KiB, so in practice a killed process
+ * leaves whole lines, and the checker reports any that are not.</p>
  *
  * <p>Records are written from the server thread, the client thread, and the
  * Valkyrien Skies physics thread, so every write is serialised on one monitor.

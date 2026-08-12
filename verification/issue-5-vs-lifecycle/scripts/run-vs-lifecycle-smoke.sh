@@ -139,6 +139,14 @@ kill_group() {
     local pgid="$1"
     local pid="$2"
     [ -n "${pgid}" ] || return 0
+    # Refuse to signal our own process group. `setsid` skips its fork when the
+    # caller is already a process-group leader, so under a job-control shell the
+    # launched child can end up sharing this script's group — and this function
+    # would then SIGTERM and SIGKILL the driver itself.
+    if [ "${pgid}" = "$(process_group_of $$)" ]; then
+        log "WARNING: refusing to signal process group ${pgid}; it is this script's own"
+        return 0
+    fi
     kill -TERM "-${pgid}" 2>/dev/null || true
     local deadline=$(( SECONDS + 90 ))
     while [ -n "${pid}" ] && kill -0 "${pid}" 2>/dev/null && (( SECONDS < deadline )); do
@@ -152,7 +160,11 @@ cleanup() {
     kill_group "${client_a_pgid}" "${client_a_pid}"
     kill_group "${client_b_pgid}" "${client_b_pid}"
     kill_group "${server_pgid}" "${server_pid}"
-    exec 9>&- 2>/dev/null || true
+    # `exec` with no command word applies every redirection to the shell, so a
+    # trailing `2>/dev/null` here would send the driver's own stderr to the void
+    # for the rest of the run. Closing an already-closed descriptor is not an
+    # error in bash, so nothing needs suppressing.
+    exec 9>&-
     rm -f -- "${fifo}"
     # A run that leaves a Krunch-owning JVM behind would poison the next
     # backend cell, which is exactly the "hanging native process" failure the
@@ -160,7 +172,11 @@ cleanup() {
     local strays
     strays="$(pgrep -f "voidcraft-issue-5-vs-lifecycle" 2>/dev/null | tr '\n' ' ' || true)"
     if [ -n "${strays}" ]; then
-        log "WARNING: processes still alive after cleanup: ${strays}"
+        # A leftover Krunch-owning JVM poisons the next matrix cell. Warning
+        # about it while still exiting 0 would let the matrix march on through
+        # cells that were never running alone.
+        log "FAIL: processes still alive after cleanup: ${strays}"
+        status=1
     fi
     exit "${status}"
 }
@@ -188,7 +204,14 @@ wait_for_log() {
     local description="$5"
     local deadline=$(( SECONDS + timeout ))
     while (( SECONDS < deadline )); do
-        if tail -n "+$(( from_line + 1 ))" "${file}" 2>/dev/null | grep -qF -- "${pattern}"; then
+        # Process substitution, not a pipeline. `grep -q` exits at the first
+        # match and closes the pipe, `tail` then dies of SIGPIPE with 141, and
+        # under `set -o pipefail` the pipeline's status is that 141 — so a
+        # `tail | grep -q` here reports "no match" precisely when it matched.
+        # It only bites once the tailed region exceeds the pipe buffer, which is
+        # to say once the log has grown, so it would have made this wait less
+        # reliable the longer a run went on.
+        if grep -qF -- "${pattern}" <(tail -n "+$(( from_line + 1 ))" "${file}" 2>/dev/null); then
             log "ok   ${description}"
             return 0
         fi
@@ -255,7 +278,7 @@ sample_all() {
     for which in $(active_clients); do
         client_cmd "${which}" "sample ${phase}"
     done
-    # One second is four client ticks and twenty server ticks: enough for the
+    # Three seconds is sixty client ticks and sixty server ticks: enough for the
     # control file poll and the command to land before the next phase moves on.
     sleep 3
 }
@@ -359,7 +382,11 @@ stop_server() {
         fail "server did not exit within 300s of the stop command"
     fi
     wait "${server_pid}" 2>/dev/null || true
-    exec 9>&- 2>/dev/null || true
+    # `exec` with no command word applies every redirection to the shell, so a
+    # trailing `2>/dev/null` here would send the driver's own stderr to the void
+    # for the rest of the run. Closing an already-closed descriptor is not an
+    # error in bash, so nothing needs suppressing.
+    exec 9>&-
     server_pid=""
     server_pgid=""
 }
@@ -767,6 +794,10 @@ signature_pattern="${signature_pattern}|NoClassDefFoundError|ClassNotFoundExcept
 signature_pattern="${signature_pattern}|Mod resolution|Could not (execute|find) entrypoint"
 signature_pattern="${signature_pattern}|A fatal error|ran into a problem|Exception in server tick loop"
 signature_pattern="${signature_pattern}|FAILED TO BIND|joined the game|left the game|MixinExtras"
+# The backend line is the one the evidence gate reads. An unrecognised backend
+# name is corrected to KRUNCH_CLASSIC with exactly this warning and a server that
+# starts anyway, so its absence is what says the requested backend was accepted.
+signature_pattern="${signature_pattern}|physicsBackend was corrected|Failed to load Krunch"
 
 {
     echo "# Issue #5 log signatures — ${label}"

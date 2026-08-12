@@ -125,10 +125,15 @@ claim.
 
 ## Reviewer subagents
 
-Five independent reviewer subagents were dispatched against
-`44b7318..2ba0351` and later HEAD — one for the Java, one for the shell
-orchestration, one for repository fit, one consolidated pre-merge review, and one
-cross-model audit. Their status at the time this was written is recorded in
-[`disposition.md`](disposition.md), including which of them returned. Nothing in
-this file depends on them: every finding above came from a probe recorded here
-and is reproducible from the commands given.
+Six independent reviewers were dispatched. Three returned, after PR #54 had
+already merged: [`cross-model-audit.md`](cross-model-audit.md) and
+[`pre-merge-review.md`](pre-merge-review.md) hold their reports verbatim, and
+[`disposition.md`](disposition.md) records what happened to every finding and
+which reviewers produced nothing.
+
+Between them they found three critical defects the probes above did not: an
+ADR observation that stated the opposite of its own evidence, a
+`pipefail`-and-SIGPIPE bug that made the driver's only synchronisation primitive
+lose matches as a log grew, and a NaN path that could silently disable the force
+check. The probes in this file and the reviews were complementary rather than
+redundant, and the reviews were the more valuable half.

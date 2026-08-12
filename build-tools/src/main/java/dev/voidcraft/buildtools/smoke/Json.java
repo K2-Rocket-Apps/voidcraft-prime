@@ -95,6 +95,14 @@ public final class Json {
         if (raw != Math.rint(raw) || Double.isInfinite(raw)) {
             throw new MalformedJsonException("expected a whole number, found " + raw, 0);
         }
+        // A double past the long range has no fractional part either, so the
+        // integrality test above waves it through and the narrowing cast then
+        // saturates to Long.MAX_VALUE — a wrong, sentinel-looking id returned
+        // with no exception, for exactly the corrupted input this class exists
+        // to refuse.
+        if (raw < -0x1p63 || raw >= 0x1p63) {
+            throw new MalformedJsonException("whole number outside the long range: " + raw, 0);
+        }
         return (long) raw;
     }
 
@@ -243,6 +251,14 @@ public final class Json {
                 return value.toString();
             }
             if (character != '\\') {
+                // RFC 8259 section 7: a control character inside a string has to
+                // be escaped. A raw one here means the line was assembled by
+                // something other than the probe's encoder.
+                if (character < 0x20) {
+                    throw new MalformedJsonException(
+                            String.format("unescaped control character U+%04X in string", (int) character),
+                            cursor - 1);
+                }
                 value.append(character);
                 continue;
             }

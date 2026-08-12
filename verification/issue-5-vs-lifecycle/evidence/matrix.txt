@@ -1,5 +1,5 @@
 # Issue #5 runtime matrix
-startedAt=2026-08-12T09:13:30Z
+startedAt=2026-08-12T11:47:18Z
 host=Linux 6.8.0-137-generic x86_64
 
 | matrix | backend | profile | outcome |
@@ -12,4 +12,4 @@ host=Linux 6.8.0-137-generic x86_64
 | candidate | KRUNCH_JOLT | backend | completed |
 | conservative | negative experiments | n/a | exit 0 |
 
-finishedAt=2026-08-12T10:18:44Z
+finishedAt=2026-08-12T12:54:44Z
