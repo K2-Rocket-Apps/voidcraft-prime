@@ -43,6 +43,7 @@ and runs all of the checks below. CI runs exactly this and nothing more.
 | `./gradlew checkArchitectureSources` | ADR-0002 boundary rules over source (fast, gives `file:line`) |
 | `./gradlew checkArchitectureBytecode` | ADR-0002 boundary rules over compiled classes (authoritative) |
 | `./gradlew verifySelectedPins` | the resolved graph still matches the ADR-0001 pins |
+| `./gradlew verifyClientOnlyPackaging` | the built jar keeps client-only classes off the dedicated server |
 | `./gradlew writeResolutionManifest` | records server/client classpaths with SHA-256 |
 | `./gradlew :voidcraft-build-tools:jacocoTestCoverageVerification` | coverage floor on the build tooling |
 

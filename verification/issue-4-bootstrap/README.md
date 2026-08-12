@@ -17,6 +17,7 @@ archived output.
 | `./gradlew checkArchitectureSources` | ADR-0002 boundaries hold in source (fast, reports `file:line`) |
 | `./gradlew checkArchitectureBytecode` | ADR-0002 boundaries hold in compiled classes — the authoritative gate ADR-0002 required this issue to add |
 | `./gradlew verifySelectedPins` | the resolved graph matches the exact ADR-0001 pins and no excluded optional integration reappeared |
+| `./gradlew verifyClientOnlyPackaging` | the built jar marks every client class client-only, so a dedicated server cannot load one |
 | `scripts/dedicated-server-smoke.sh` | a headless dedicated server boots with the mod, runs no client code, and shuts down cleanly on a console command |
 | `scripts/client-smoke.sh` | the development client starts, creates a GL context, completes its resource reload, and stops without errors |
 | `scripts/gate-failure-experiments.sh` | every gate above still fails when a matching defect is seeded |

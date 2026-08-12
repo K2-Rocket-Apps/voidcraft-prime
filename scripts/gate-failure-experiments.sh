@@ -97,13 +97,13 @@ run_gate() {
     fi
 }
 
-echo "==> 1/7 formatting gate"
+echo "==> 1/8 formatting gate"
 copy="${workspace}/format"; fresh_copy "${copy}"
 printf 'package dev.voidcraft.model;\n\nfinal class SeededDefect {   \n}\n' \
     > "${copy}/modules/voidcraft-model/src/main/java/dev/voidcraft/model/SeededDefect.java"
 run_gate "format" fail "${copy}" "TRAILING_WHITESPACE" checkFormat
 
-echo "==> 2/7 compiler lint gate (-Werror on an inward module)"
+echo "==> 2/8 compiler lint gate (-Werror on an inward module)"
 copy="${workspace}/lint"; fresh_copy "${copy}"
 cat > "${copy}/modules/voidcraft-model/src/main/java/dev/voidcraft/model/SeededDefect.java" <<'JAVA'
 package dev.voidcraft.model;
@@ -122,7 +122,7 @@ final class SeededDefect {
 JAVA
 run_gate "lint" fail "${copy}" "warnings found and -Werror specified" :voidcraft-model:compileJava
 
-echo "==> 3/7 unit test gate"
+echo "==> 3/8 unit test gate"
 copy="${workspace}/unit"; fresh_copy "${copy}"
 mkdir -p "${copy}/build-tools/src/test/java/dev/voidcraft/buildtools/seeded"
 cat > "${copy}/build-tools/src/test/java/dev/voidcraft/buildtools/seeded/SeededFailureTest.java" <<'JAVA'
@@ -141,7 +141,7 @@ final class SeededFailureTest {
 JAVA
 run_gate "unit-test" fail "${copy}" "SeededFailureTest" :voidcraft-build-tools:test
 
-echo "==> 4/7 architecture gate, source scan"
+echo "==> 4/8 architecture gate, source scan"
 copy="${workspace}/arch-source"; fresh_copy "${copy}"
 cat > "${copy}/modules/voidcraft-domain/src/main/java/dev/voidcraft/domain/SeededDefect.java" <<'JAVA'
 package dev.voidcraft.domain;
@@ -165,7 +165,7 @@ run_gate "architecture-source" fail "${copy}" "MINECRAFT_OUTSIDE_PLATFORM" check
 # If the source scan ever starts failing this case, the pair below stops being
 # evidence and this script says so.
 # ---------------------------------------------------------------------------
-echo "==> 5/7 architecture gate, bytecode-only leak"
+echo "==> 5/8 architecture gate, bytecode-only leak"
 copy="${workspace}/arch-bytecode"; fresh_copy "${copy}"
 
 # Run the gate clean first, so it is genuinely UP-TO-DATE when the defect is
@@ -210,7 +210,21 @@ run_gate "architecture-bytecode-source-scan-control" pass "${copy}" "" checkArch
 run_gate "architecture-bytecode-incremental" fail "${copy}" "TRANSPORT_IN_COMPOSITION_ROOT" \
     checkArchitectureBytecode
 
-echo "==> 6/7 dependency verification gate"
+# ---------------------------------------------------------------------------
+# Client-only packaging. ADR-0002 split the platform so a client-only type cannot
+# be classloaded by a dedicated server, and Loom implements that by marking the
+# client source set's classes in the jar manifest. Removing the client source
+# would leave the check with nothing to assert, so the gate treats an empty
+# expectation as the failure — which is what this experiment seeds.
+# ---------------------------------------------------------------------------
+echo "==> 6/8 client-only packaging gate"
+copy="${workspace}/packaging"; fresh_copy "${copy}"
+find "${copy}/modules/voidcraft-adapter-fabric-client" "${copy}/modules/voidcraft-client" \
+    -name '*.java' -delete 2>/dev/null || true
+run_gate "client-only-packaging" fail "${copy}" \
+    "the client source set produced no classes" verifyClientOnlyPackaging
+
+echo "==> 7/8 dependency verification gate"
 copy="${workspace}/verification"; fresh_copy "${copy}"
 python3 - "${copy}/gradle/verification-metadata.xml" <<'PY'
 import re, sys
@@ -241,7 +255,7 @@ run_gate "dependency-verification" fail "${copy}" "Dependency verification faile
 # version disagree. The second message is the one a reviewer can act on, which is
 # why the gate asserts on it rather than on a lock-state error.
 # ---------------------------------------------------------------------------
-echo "==> 7/7 dependency pin gate"
+echo "==> 8/8 dependency pin gate"
 copy="${workspace}/pins"; fresh_copy "${copy}"
 sed -i 's/^vs_version=2\.4\.11$/vs_version=2.4.10/' "${copy}/gradle.properties"
 grep -q '^vs_version=2.4.10$' "${copy}/gradle.properties" || {
