@@ -34,6 +34,13 @@ def scannedPaths = [
     // wrote.
     "verification/issue-5-vs-lifecycle/review",
     "verification/issue-5-vs-lifecycle/README.md",
+    // Issue #6, on the same split: `review/` is prose this repository authors and
+    // is scanned; `evidence/` is machine-written run output — a gate transcript,
+    // a JUnit summary, and `lscpu`/`java -version` capture — and is not, for the
+    // same reason Issue #5's evidence is not. A formatter rule over a transcript
+    // either reformats the record or rejects the machine that produced it.
+    "verification/issue-6-ship-api/review",
+    "verification/issue-6-ship-api/README.md",
     "verification/issue-5-vs-lifecycle/build.gradle",
     "verification/issue-5-vs-lifecycle/settings.gradle",
     "verification/issue-5-vs-lifecycle/gradle.properties",

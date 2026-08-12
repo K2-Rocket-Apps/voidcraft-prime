@@ -70,17 +70,24 @@ Dependencies point inward: domain systems may depend on Voidcraft interfaces and
 
 ## Voidcraft Ship API boundary
 
-Names below are conceptual; Issue #6 approves exact APIs.
+Issue #6 accepted [ADR-0006](decisions/0006-ship-api-coordinate-lifecycle-and-error-model.md), which turns the conceptual names below into an approved signature set. Unlike ADR-0002, that record's class and method names **are** the names in the code, so changing one is a change to the record. Where this section and ADR-0006 differ, ADR-0006 is authoritative.
 
-- `VoidShipRef`: stable Voidcraft identity and lifecycle-safe reference, not a raw VS ship object.
-- `ShipFrame`: explicitly typed transforms among world, ship/model, block, physics/body, and render spaces.
-- `ShipKinematics`: immutable mass, center of mass, transform, linear/angular velocity, and timestamp/version snapshot.
-- `ShipBlockView`: bounded, authoritative block/component queries and mutation requests.
-- `ShipPhysicsPort`: submits force/torque or force-at-position commands using explicit space and units.
-- `ShipLifecyclePort`: discovery, load/unload, assembly/disassembly, split/merge, and migration events.
-- `ShipSpatialIndex`: Voidcraft component and compartment queries; never a disguised full block scan.
+**It was accepted on two independent reviews**, which between them ran eleven mutations, returned six blocking findings, and re-verified every fix by execution. Neither reviewer found what the other did. The cross-model review ADR-0002 Decision D8 asks for did not happen; the repository owner's standing bar is that independent review by a separate context is sufficient, same model family included, with cross-model review on request. ADR-0006's Review section records that, and notes that D8's own text still says otherwise and would need a superseding record to change.
 
-The boundary must define absence, unload, stale version, split/merge, cross-dimension, and thread errors. Returning a nullable live VS object and hoping it remains valid is not an acceptable contract.
+| Planned name | Approved surface | Note |
+|---|---|---|
+| `VoidShipRef` | `ShipKey` + `ShipEpoch` = `ShipHandle`, resolved through `ShipDirectory` | Every call takes a handle, so a stale reference is refused with `EPOCH_SUPERSEDED` rather than silently addressing its replacement |
+| `ShipFrame` | `ShipFrame`, anchored rather than translated, plus `Rotation` and the typed point/vector families | Render space is declared and deliberately has no server-side value type |
+| `ShipKinematics` | `ShipKinematics` + `MassProperties`, read through `ShipStatePort` | The inertia tensor is deferred to Issue #11, which owns its convention |
+| `ShipBlockView` | `ShipBlockPort` — `extentOf`, bounded `sample`/`sampleRegion`, and `commit` of one atomic `BlockMutationPlan` in phase P8 | There is no single-block mutation method; ADR-0002 deleted that shape. `extentOf` is where an index build starts, since a rehydrated ship has no events to accumulate from |
+| `ShipPhysicsPort` | `ShipPhysicsPort` — one net `Wrench` per ship per tick on ship axes | Per-actuator submission would be an unbounded cross-thread payload |
+| `ShipLifecyclePort` | `ShipLifecyclePort` + `ShipLifecycleTransition` | Observation only: ADR-0001 found no supported create, assemble, or teleport API to expose |
+| `ShipSpatialIndex` | Split. `ShipLocatorPort` answers "which ship is this world position on"; the component and compartment index is Issue #9's, not the ship boundary's | A ship-boundary port cannot own an index over gameplay concepts it is forbidden to know about |
+| *(added by ADR-0002)* | `ShipProximityPort` | So command validation stage 7 needs no Minecraft position |
+
+The boundary defines absence, unload, stale version, split/merge, cross-dimension, and thread errors as first-class results: `ShipResult<T>` with a fault taxonomy in which every code declares one of ADR-0002's three error classes. Returning a nullable live VS object and hoping it remains valid is not an acceptable contract — and neither is a bare null, which is the same contract with the object removed.
+
+ADR-0006 also records two deliberate narrowings of ADR-0002's inherited-work list, both flagged for review rather than quietly taken: stage 8 command freshness is **specified but not switched on** until Issue #8 persists the token and Issue #49 replicates it, and the operator command-kind surface is **delegated** to Issue #18 and the individual gameplay issues, because ADR-0002's own rule forbids declaring a kind without its handler and this issue's non-goals forbid implementing one.
 
 ## Coordinate and physics contract
 
@@ -94,6 +101,8 @@ Every position, vector, direction, velocity, and transform must state:
 - thread on which it may be consumed.
 
 Golden tests must cover translation, rotation, scale if applicable, inverse transforms, points versus directions, large coordinates, changing center of mass, off-axis force, and split/merge lifecycle. VS 2.4 distinguishes WORLD, MODEL, and BODY force spaces; the adapter owns that mapping.
+
+[ADR-0006](decisions/0006-ship-api-coordinate-lifecycle-and-error-model.md) settles the vocabulary and the numbers. It uses **point** and **vector** rather than point and direction, because the same rule governs headings, velocities, forces, and torques: a point transforms with translation, rotation, and scale; a free vector transforms by rotation alone. MODEL and BODY share axes and differ only in origin, so there is one ship-axes vector type rather than two. The body origin is the transform's model anchor and is **not** assumed to be the center of mass, which is reported separately and moves as the ship is damaged — taking a torque arm from a body offset would be silently wrong on any damaged ship. Published round-trip tolerances are 1e-9 m at ship scale and 1e-6 m at the world coordinate limit, and a ship whose scale is not exactly 1.0 is quarantined rather than approximated. Off-axis force and changing center of mass remain Issue #11's to measure; ADR-0006 declares the units and the adapter is where a discrepancy will surface.
 
 Thruster allocation is Voidcraft gameplay. Each actuator contributes a feasible force vector and torque `r × F` about the current center of mass, limited by orientation, health, power, heat, and control. A bounded solver chooses commands for desired linear/angular acceleration. Damping and assists request forces through the same allocator, so destroyed hardware cannot be bypassed by a hidden generic handling modifier.
 

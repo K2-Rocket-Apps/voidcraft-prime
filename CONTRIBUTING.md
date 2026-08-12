@@ -82,10 +82,15 @@ JAVA_HOME=/path/to/jdk-17 scripts/gate-failure-experiments.sh
 ```
 
 Seeds one defect per gate — bad formatting, a compiler warning, a failing test, a
-forbidden import, a `var`-inferred boundary leak, client-only classes reaching the
+forbidden import, a `var`-inferred boundary leak, a Ship API port naming a
+Valkyrien Skies package, an adapter returning a raw Valkyrien Skies object, an
+inward module reaching an adapter module, client-only classes reaching the
 server, a corrupted dependency checksum, an unapproved version change, and
 committed Issue #5 evidence that no longer shows a clean shutdown — and requires
-each gate to fail for the right reason. It works on a throwaway copy of the tree, so your working directory is
+each gate to fail for the right reason. Twelve experiments; the three Ship API
+ones were added by Issue #6 and are described in
+[`verification/issue-6-ship-api/README.md`](verification/issue-6-ship-api/README.md).
+It works on a throwaway copy of the tree, so your working directory is
 never modified. Run it after changing a gate.
 
 ## Re-run the Valkyrien Skies runtime matrix

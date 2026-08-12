@@ -12,6 +12,21 @@ Decision D1. The machine-readable form of this row is
 [`module-rules.txt`](../../verification/issue-2-architecture/rules/module-rules.txt);
 both architecture gates read that file, not this table.
 
-This module is declared, not populated. Issue #4 creates the approved structure
-and its enforcement; it deliberately adds no gameplay type. Code arrives with
-the issue that needs it.
+Issue #4 created the structure and its enforcement. Issue #6 populated it with
+the Ship API's value types, approved by
+[ADR-0006](../../docs/decisions/0006-ship-api-coordinate-lifecycle-and-error-model.md):
+
+| Package | Holds |
+|---|---|
+| `dev.voidcraft.model.space` | `CoordinateSpace`, the typed point and vector families, `Rotation`, `ShipFrame`, `BlockCell`, `BlockRegion`, `WorldAabb`, `DimensionKey` |
+| `dev.voidcraft.model.ship` | `ShipKey`, `ShipEpoch`, `ShipHandle`, `ShipLifecycleState`, `ShipLifecycleTransition`, `LifecycleReason`, `MassProperties`, `ShipKinematics` |
+| `dev.voidcraft.model.block` | `BlockTypeId`, `BlockSample`, `BlockMutation`, `BlockMutationPlan`, `CommittedPlan`, `ShipStructureChange` |
+| `dev.voidcraft.model.physics` | `ActuatorFrame`, `Wrench`, `ActuatorGeneration`, `PhysicsResultFrame`, `PhysicsResultRejection` |
+| `dev.voidcraft.model.fault` | `ShipResult`, `ShipFault`, `FaultCode`, `FaultClass`, `ShipApiContractViolation` |
+| `dev.voidcraft.model.time` | `TickStamp`, `StateVersion`, `ControlVersion`, `ControlVersionCause` |
+| `dev.voidcraft.model.thread` | `ThreadRole`, `TickPhase`, `@CalledOn`, `@CalledIn` |
+| `dev.voidcraft.model.actor` | `ActorKey` |
+
+Everything here is an immutable record or an enum, validates its own invariants
+at construction, and names no other module. Code still arrives with the issue
+that needs it.

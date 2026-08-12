@@ -1,0 +1,110 @@
+package dev.voidcraft.domain.ship;
+
+import dev.voidcraft.model.block.BlockMutationPlan;
+import dev.voidcraft.model.block.BlockSample;
+import dev.voidcraft.model.block.CommittedPlan;
+import dev.voidcraft.model.fault.ShipResult;
+import dev.voidcraft.model.ship.ShipHandle;
+import dev.voidcraft.model.space.BlockCell;
+import dev.voidcraft.model.space.BlockRegion;
+import dev.voidcraft.model.thread.CalledIn;
+import dev.voidcraft.model.thread.CalledOn;
+import dev.voidcraft.model.thread.ThreadRole;
+import dev.voidcraft.model.thread.TickPhase;
+import java.util.List;
+
+/**
+ * Authoritative reads of a ship's blocks, and the one way they are allowed to change.
+ *
+ * <p>Reading and writing are deliberately asymmetric. A read is a query in ship-local coordinates
+ * available to any game-thread caller in any phase. A write is a whole {@link BlockMutationPlan}
+ * submitted in phase P8 and nowhere else, which is what "block mutation is an authoritative
+ * request/transaction surface, never direct arbitrary client or physics-thread access" means in
+ * practice.
+ *
+ * <p>There is no method here that changes one block. That is the point: an interaction resolves
+ * into one plan, and ADR-0002 arrived at that shape after a revision in which individually deferred
+ * mutations silently reverted a completed repair.
+ *
+ * <p><b>What this port does not do.</b> It does not check protection, grief limits, salvage rules,
+ * or rollback policy. ADR-0002 Decision D7 makes those a Voidcraft-owned gate on every mutation
+ * plan, and a gate that lives inside the adapter would be a gate the domain could route around.
+ * The application admits a plan; this port applies an admitted one.
+ */
+@CalledOn(ThreadRole.GAME)
+public interface ShipBlockPort {
+
+    /**
+     * The ship-local region its blocks occupy.
+     *
+     * <p><b>This is where an index build starts.</b> ADR-0002 gates {@code DISCOVERED -> ACTIVE} on
+     * an index build actually publishing, and ADR-0005 observed a ship loaded at server start with
+     * no player present and no structure events to accumulate from — so a rehydrated ship has to be
+     * read from scratch, and something has to say where. Without this, every consumer that builds
+     * derived state would have to guess a region or be handed one out of band, which is the kind of
+     * gap that gets closed by reaching around the API.
+     *
+     * <p>The region is a bound, not an occupancy map: most cells inside it are empty. A caller walks
+     * it in {@link #maxSampleRegionCells()}-sized pieces rather than asking for it whole, which is
+     * what keeps an index build proportional to a bounded job rather than to a mega-ship.
+     *
+     * @param ship the incarnation
+     * @return the smallest region known to contain every block of the ship, or a fault
+     */
+    ShipResult<BlockRegion> extentOf(ShipHandle ship);
+
+    /**
+     * The largest region {@link #sampleRegion} will answer for, in cells.
+     *
+     * <p>ADR-0003 owns the number. This port owns the fact that there is one, that it is visible
+     * before the call, and that exceeding it is refused rather than served slowly: a bulk read with
+     * no bound is the "all-block-per-tick scan" every governing document in this repository
+     * prohibits, wearing an API's clothes.
+     *
+     * @return the maximum cell count, positive
+     */
+    long maxSampleRegionCells();
+
+    /**
+     * What one ship-local cell contains.
+     *
+     * @param ship the incarnation
+     * @param cell the ship-local cell
+     * @return the sample, or {@code REGION_NOT_RESIDENT} when answering would require loading
+     *     chunks, or another fault
+     */
+    ShipResult<BlockSample> sample(ShipHandle ship, BlockCell cell);
+
+    /**
+     * What a bounded region of ship-local cells contains.
+     *
+     * @param ship the incarnation
+     * @param region the region, no larger than {@link #maxSampleRegionCells()}
+     * @return one sample per cell in the region, or {@code REQUEST_TOO_LARGE}, or another fault
+     */
+    ShipResult<List<BlockSample>> sampleRegion(ShipHandle ship, BlockRegion region);
+
+    /**
+     * Apply an admitted mutation plan, whole or not at all.
+     *
+     * <p>Legal only in phase P8. Committing anywhere else would change structure that phases P3
+     * through P7 have already read as frozen, which is ADR-0002's guarantee G2.
+     *
+     * @param plan the plan, already admitted against this tick's commit budget
+     * @return proof it committed, or {@code EPOCH_SUPERSEDED} when the plan names an incarnation
+     *     that has ended, or another fault; a fault means nothing was changed
+     */
+    @CalledIn(TickPhase.P8_COMMIT)
+    ShipResult<CommittedPlan> commit(BlockMutationPlan plan);
+
+    /**
+     * Subscribe to structural changes.
+     *
+     * <p>Registration is a composition-root activity and belongs before the first tick. ADR-0005
+     * measured several hundred connectivity events in about two seconds during a 49-block assembly,
+     * so a subscriber must be dirty-driven and bounded rather than doing work per event.
+     *
+     * @param listener the subscriber
+     */
+    void addStructureListener(ShipStructureListener listener);
+}

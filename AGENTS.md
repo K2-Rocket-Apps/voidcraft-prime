@@ -49,6 +49,18 @@ The GitHub issue is the unit of ownership. A valid implementation issue contains
   | `scripts/gate-failure-experiments.sh` | every gate above still fails on a seeded defect |
 
   [`CONTRIBUTING.md`](CONTRIBUTING.md) documents each of these, the dependency-update flow, and troubleshooting. Never pass `--write-locks`, `--refresh-dependencies`, or `--write-verification-metadata` outside the deliberate update flow: those flags rewrite the state the gates exist to protect.
+- **Independent review by a separate agent context is the review bar, and it is
+  met by the same model family.** It counts when the reviewer actually found
+  issues and those issues were fixed and *re-verified by execution* — a review
+  that ran and found nothing is not evidence, and neither is a fix nobody re-ran.
+  Give concurrent reviewers deliberately different briefs; on Issue #6 two
+  same-family reviewers with different briefs found disjoint sets of real
+  blockers, which is where the value came from. **Cross-model review is not
+  required unless the repository owner asks for it**, including on an issue
+  labelled `review:cross-model` — ADR-0002 Decision D8's text still says
+  otherwise and would need a superseding record to match. When a record demands a
+  review that did not happen, say so and name what the work *was* reviewed by;
+  never relabel a same-family review as cross-model to close a checklist item.
 - Profile before claiming a performance improvement. Include fixture, hardware/runtime context, before/after measurements, percentiles, allocation/network data where relevant, and the profiler or harness used.
 - For asynchronous work, prove that snapshots are immutable or safely owned, budgets are bounded, cancellation/staleness is handled, and world mutation returns to the authoritative server thread.
 - Validate client-only and dedicated-server paths separately whenever rendering, networking, classloading, native libraries, or environment detection is involved.
