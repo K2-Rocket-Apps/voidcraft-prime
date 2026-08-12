@@ -24,8 +24,7 @@ final class ConformanceEvidenceFixture {
 
     static final Set<String> ALLOWED_SKIPS = Set.of(
             "scale.a-scaled-ship-is-refused-by-frame-of",
-            "scale.a-scaled-ship-is-refused-by-kinematics-of",
-            "proximity.an-absent-actor-is-not-present");
+            "scale.a-scaled-ship-is-refused-by-kinematics-of");
 
     static final int CHECK_COUNT = SORTED_CHECK_IDS.size();
 
@@ -45,7 +44,7 @@ final class ConformanceEvidenceFixture {
         fixture.records.add("{\"seq\":1,\"event\":\"probe-initialised\",\"source\":\"server\"}");
         fixture.records.add("{\"seq\":2,\"event\":\"adapter-attached\",\"levels\":3.0}");
         fixture.records.add("{\"seq\":3,\"event\":\"status\",\"activeShips\":1.0,\"ticks\":400.0}");
-        fixture.records.add(report(CHECK_COUNT, CHECK_COUNT - 3, 0, 3, 120.0, 4.0, 49.0, 12288.0));
+        fixture.records.add(report(CHECK_COUNT, CHECK_COUNT - 2, 0, 2, 120.0, 4.0, 48.0, 49.0));
         // The real ids, taken from the checker's own pinned set rather than invented: a fixture with
         // made-up ids would exercise the count and never the identity, which is the part that stops
         // a stale recording being credited for a check the suite has since changed.
@@ -113,7 +112,9 @@ final class ConformanceEvidenceFixture {
         Path runDir = root.resolve(runName);
         Files.createDirectories(runDir);
         Files.writeString(runDir.resolve("run-environment.txt"),
-                "issue=CrazyMan28/voidcraft-prime#7\nlabel=" + runName + "\n", StandardCharsets.UTF_8);
+                "issue=CrazyMan28/voidcraft-prime#7\nlabel=" + runName + "\n"
+                        + "tickFailures=0\nexpectedExtentCells=49\nexpectedSolidCells=48\n",
+                StandardCharsets.UTF_8);
         Files.writeString(runDir.resolve("evidence-server.jsonl"),
                 String.join("\n", records) + "\n", StandardCharsets.UTF_8);
         for (String client : List.of("clientA", "clientB")) {

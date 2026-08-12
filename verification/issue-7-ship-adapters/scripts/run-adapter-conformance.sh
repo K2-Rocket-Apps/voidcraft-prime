@@ -317,8 +317,10 @@ wait_for_log "${server_log}" "${fill_from}" "Successfully filled 49 block(s)" 60
 # would also sample as solid and a consumer treating a locator hit as a block hit
 # would pass. Removing one corner leaves the remaining 48 blocks connected, so
 # the assembler still takes the whole plate and the ship's bound is unchanged.
+hatch_from="$(lines_in "${server_log}")"
 send "setblock $(( fixture_x + 3 )) ${fixture_y} $(( fixture_z + 3 )) minecraft:air"
-sleep 2
+wait_for_log "${server_log}" "${hatch_from}" "Changed the block at" 60 \
+    "the hatch was cut out of the plate"
 
 send "tp ConformAlpha ${fixture_x}.5 $(( fixture_y + 1 )) ${fixture_z}.5"
 send "item replace entity ConformAlpha hotbar.0 with valkyrienskies:ship_assembler"
@@ -381,6 +383,14 @@ sleep 6
 # The suite
 # ---------------------------------------------------------------------------
 
+# Arm first: the probe stops draining for two seconds so the result ring is
+# genuinely non-empty when the suite runs. Two rows assert what happens to a
+# queued physics result, and over an empty ring they assert 0 == 0 ΓÇö a reviewer
+# proved that by deleting the bridge's handle guard and watching every row pass.
+log "arming the probe so a physics result is queued when the suite runs"
+send "vcconform arm"
+sleep 3
+
 log "running the shared Ship API contract suite against the live adapter"
 send "vcconform run"
 for _ in $(seq 1 30); do
@@ -418,11 +428,19 @@ if [ "${tick_failures}" -ne 0 ]; then
     log "WARNING: ${tick_failures} tick(s) threw; the checker will reject this run"
 fi
 
+# What this driver actually built, so the gate can compare the adapter's answers
+# against ground truth rather than only against the adapter's other answers. The
+# plate is 7x7 = 49 cells with one corner removed, so 48 of them hold stone.
 {
     echo "finishedAt=$(date -u +%Y-%m-%dT%H:%M:%SZ)"
     echo "tickFailures=${tick_failures}"
+    echo "expectedExtentCells=49"
+    echo "expectedSolidCells=48"
 } >> "${stage}/run-environment.txt"
 
 gzip -f "${server_log}" "${client_log}" "${client_b_log}" 2>/dev/null || true
 
-log "PASS: scenario ${label} completed; evidence in ${stage}"
+# COMPLETED rather than PASS. This script produces evidence and does not judge
+# it ΓÇö checkAdapterConformanceEvidence does ΓÇö and printing PASS beside a tick
+# that threw would be the script grading its own run.
+log "COMPLETED: scenario ${label} ran to the end; evidence in ${stage}"

@@ -13,8 +13,8 @@ and a suite in a module runs on every commit.
 export JAVA_HOME=/usr/lib/jvm/java-17-openjdk-amd64
 ./gradlew build                        # compilation, 377 unit tests, and every gate
 bash scripts/gate-failure-experiments.sh   # all 14 gates still fail on a seeded defect
-bash scripts/dedicated-server-smoke.sh     # the adapter's classes load on a server
-bash scripts/client-smoke.sh               # ... and on a client
+bash scripts/dedicated-server-smoke.sh     # the mod jar boots a server; see the note below
+bash scripts/client-smoke.sh               # ... and a client
 ```
 
 | File | What it records |
@@ -22,6 +22,14 @@ bash scripts/client-smoke.sh               # ... and on a client
 | [`evidence/module-test-report.txt`](evidence/module-test-report.txt) | every suite, tests, failures |
 | [`evidence/gate-failure-experiments.txt`](evidence/gate-failure-experiments.txt) | each gate failing on its seeded defect |
 | [`evidence/runtime-smoke.txt`](evidence/runtime-smoke.txt) | the dedicated-server and client boots |
+
+**What the two smoke scripts do and do not establish.** They boot the shipped mod
+jar, which contains `voidcraft-adapter-vs`, and show that neither boot breaks.
+They do **not** load the adapter's classes: nothing in the shipped mod references
+`VsShipAdapter`, and Java classloading is lazy, so those classes are never
+initialised on either path. An earlier revision of this README and of ADR-0007
+claimed otherwise; a reviewer caught it. The adapter is loaded and exercised by
+the live run below, and by nothing else.
 | [`evidence/environment.txt`](evidence/environment.txt) | the machine and JDK that produced the above |
 
 ## The contract suite is the point
@@ -73,15 +81,18 @@ the build if its pins drift from the root's, because a harness that qualified a
 different Valkyrien Skies would produce evidence about software the project does
 not ship.
 
-**Result:** 45 checks, **42 passed, 0 failed, 3 skipped**. The three skips are the
-two scaled-ship rows and the absent-actor row, which a live server genuinely
-cannot supply and which the fake executes on every build. See
+**Result:** 45 checks, **43 passed, 0 failed, 2 skipped**. The two skips are the
+scaled-ship rows: Valkyrien Skies has no API to produce a scaled ship on demand,
+so ADR-0006 D3's refusal is not tested against the live adapter at all, and the
+fake executes both on every build. See
 [`evidence/live-vs-conformance/`](evidence/live-vs-conformance/).
 
 ### What the live run found that no unit test could
 
 Three defects, each a disagreement between what the engine means and what the
-adapter assumed. ADR-0007's "What the live run found" section has the detail.
+adapter assumed. ADR-0007's "What the live run found" section has the detail, and
+its "What independent review found" section has the eleven more that five
+independent reviewers caught afterwards.
 
 1. **The locator was asking about the wrong space.** The port takes a world
    point; Valkyrien Skies' `getShipManagingBlock` takes a shipyard one. This

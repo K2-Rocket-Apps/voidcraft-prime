@@ -27,6 +27,7 @@ import dev.voidcraft.model.fault.ShipApiContractViolation;
 import dev.voidcraft.model.fault.ShipFault;
 import dev.voidcraft.model.fault.ShipResult;
 import dev.voidcraft.model.physics.ActuatorFrame;
+import dev.voidcraft.model.physics.ActuatorGeneration;
 import dev.voidcraft.model.physics.PhysicsResultFrame;
 import dev.voidcraft.model.physics.Wrench;
 import dev.voidcraft.model.ship.LifecycleReason;
@@ -59,6 +60,7 @@ import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerLevel;
+import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.Blocks;
@@ -140,7 +142,17 @@ public final class VsShipAdapter {
             DimensionKey dimension,
             ModelPoint centreOfMassInModel,
             ShipPhysicsBridge bridge,
-            AtomicLong physTickCounter) {
+            AtomicLong physTickCounter,
+            /**
+             * What to stamp an observation with when no actuator frame is pending.
+             *
+             * <p>ADR-0006 D4 defines {@code sourceTick} as the tick whose committed state produced
+             * the frame the observation was integrated under. When there is no such frame the
+             * honest answer is the tick that last reconciled this ship — which the game thread knows
+             * and the physics thread must not ask for, so it is carried here.
+             */
+            TickStamp reconciledAt,
+            long reconciledFrameVersion) {
     }
 
     private final MinecraftServer server;
@@ -370,7 +382,9 @@ public final class VsShipAdapter {
                     record.dimension(),
                     mass.orElseThrow().centreOfMassInModel(),
                     record.bridge(),
-                    record.physTickCounter()));
+                    record.physTickCounter(),
+                    tick,
+                    Math.max(1L, publishedFrameVersions)));
         }
         // One immutable list, published through one atomic write. The physics thread reads the
         // reference once per callback and never sees a half-built working set.
@@ -399,12 +413,20 @@ public final class VsShipAdapter {
             }
             ShipPhysicsBridge.Incarnation incarnation = view.bridge().incarnation();
             Optional<ActuatorFrame> pending = incarnation.mailbox().read();
-            if (pending.isEmpty()) {
-                continue;
-            }
-            ActuatorFrame frame = pending.get();
-            applyWrench(physShip, frame.wrench(), view.centreOfMassInModel());
-            publishResult(physShip, view, incarnation, frame);
+
+            // A wrench is applied only when there is one. An observation is published either way,
+            // and the difference is a defect a reviewer found rather than a refinement.
+            //
+            // An earlier revision skipped the whole ship when the mailbox was empty. That made
+            // `kinematicsOf` refuse with PHYSICS_VIEW_UNAVAILABLE *permanently* for any ship
+            // Voidcraft was not actively thrusting — a ship drifting, colliding, or falling is fully
+            // simulated by the engine and was completely unobservable through the Ship API. It
+            // inverted ADR-0006 D9's "no result ingested this tick" into "nobody has commanded this
+            // ship yet", and it is exactly what #34 sensors and #42 navigation need, since they read
+            // ships they do not control. The conformance harness could not see it, because its tick
+            // driver publishes a zero wrench for every active ship on every tick.
+            pending.ifPresent(frame -> applyWrench(physShip, frame.wrench(), view.centreOfMassInModel()));
+            publishResult(physShip, view, incarnation, pending.orElse(null));
         }
     }
 
@@ -455,21 +477,36 @@ public final class VsShipAdapter {
             return;
         }
 
+        // Echo the pending frame when there is one; otherwise stamp the observation with what the
+        // game thread last reconciled. ADR-0002's rules R3 to R6 are the application's to apply and
+        // it can tell the two apart, because an echoed version advances and a reconciled one does
+        // not.
+        long frameVersion = frame == null ? view.reconciledFrameVersion() : frame.frameVersion();
+        ActuatorGeneration generation =
+                frame == null ? ActuatorGeneration.INITIAL : frame.generation();
+        TickStamp sourceTick = frame == null ? view.reconciledAt() : frame.sourceTick();
+
+        // Counted only once the frame is accepted, and only for the current incarnation. Bumping it
+        // first let a listener holding a superseded incarnation advance game-visible state while its
+        // frame was dropped — the one thing the incarnation design exists to prevent.
+        if (incarnation.fenceGeneration() != view.bridge().incarnation().fenceGeneration()) {
+            return;
+        }
         long physTickIndex = view.physTickCounter().incrementAndGet();
 
         view.bridge().acceptResult(
                 incarnation,
                 new PhysicsResultFrame(
                         handle,
-                        frame.frameVersion(),
-                        frame.generation(),
+                        frameVersion,
+                        generation,
                         new ShipKinematics(
                                 handle,
                                 shipFrame.orElseThrow(),
                                 new MassProperties(mass, view.centreOfMassInModel()),
                                 linear.orElseThrow(),
                                 angular.orElseThrow(),
-                                frame.sourceTick(),
+                                sourceTick,
                                 physTickIndex)),
                 System.nanoTime());
     }
@@ -982,8 +1019,21 @@ public final class VsShipAdapter {
             if (level == null) {
                 return ShipResult.of(ProximityVerdict.NOT_PRESENT);
             }
-            Entity actor = level.getEntity((int) query.actor().value());
-            if (actor == null) {
+            // Refused rather than truncated. This adapter's ActorKey *is* a Minecraft entity id, and
+            // an entity id is an int — so a key beyond int range names no entity this adapter can
+            // resolve. Casting it would alias: ActorKey(2^32 + 5) would become entity 5, and
+            // evaluate() would answer WITHIN or OUT_OF_RANGE about a different actor, with no fault,
+            // on the verdict that gates stations and control leases.
+            long actorId = query.actor().value();
+            if (actorId > Integer.MAX_VALUE) {
+                return ShipResult.unavailable(
+                        ShipFault.of(FaultCode.ADAPTER_CONTRACT_BROKEN, query.ship()));
+            }
+            Entity actor = level.getEntity((int) actorId);
+            if (!(actor instanceof ServerPlayer)) {
+                // ADR-0006 D8's ActorKey carries no kind, and getEntity answers about any entity —
+                // an arrow with the right id is not a crew member. Issue #18 owns the real actor
+                // registry; until then this adapter admits the one kind it can resolve honestly.
                 return ShipResult.of(ProximityVerdict.NOT_PRESENT);
             }
             LoadedServerShip ship = engineShipOf(record);

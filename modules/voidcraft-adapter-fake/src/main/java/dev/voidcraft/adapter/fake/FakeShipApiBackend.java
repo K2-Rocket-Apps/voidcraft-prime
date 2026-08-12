@@ -12,6 +12,7 @@ import dev.voidcraft.model.actor.ActorKey;
 import dev.voidcraft.model.ship.ShipHandle;
 import dev.voidcraft.model.ship.ShipKey;
 import dev.voidcraft.model.space.BlockCell;
+import dev.voidcraft.model.space.DimensionKey;
 import dev.voidcraft.model.space.WorldPoint;
 import dev.voidcraft.model.time.TickStamp;
 import java.util.Objects;
@@ -181,5 +182,24 @@ public final class FakeShipApiBackend implements ShipApiBackend {
     @Override
     public Optional<ShipHandle> scaledShip() {
         return Optional.of(world.handleOf(Objects.requireNonNull(scaled, "scaled")));
+    }
+
+    /**
+     * Produces one result synchronously and reports that the ring is now non-empty.
+     *
+     * <p>The fake can do this because its "physics thread" is the caller. It is what turns the two
+     * drain checks from {@code 0 == 0} into assertions about a queued frame.
+     */
+    @Override
+    public boolean physicsResultIsPending() {
+        world.simulatePhysicsTick(ship);
+        return true;
+    }
+
+    @Override
+    public Optional<DimensionKey> otherRealDimension() {
+        // A dimension this world genuinely has — the scaled ship lives in it — and the fixture ship
+        // does not. A fabricated key would be refused by any implementation and prove nothing.
+        return Optional.of(FakeShipWorld.DEEP_SPACE);
     }
 }

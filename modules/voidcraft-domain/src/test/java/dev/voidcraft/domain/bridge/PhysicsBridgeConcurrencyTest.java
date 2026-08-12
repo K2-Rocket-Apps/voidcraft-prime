@@ -87,17 +87,28 @@ class PhysicsBridgeConcurrencyTest {
 
     @Test
     @Timeout(value = 60, unit = TimeUnit.SECONDS)
-    @DisplayName("the mailbox always hands the physics thread a whole frame, never a torn one")
-    void mailboxNeverPublishesATornFrame() throws InterruptedException {
+    @DisplayName("a reader always sees the newest published frame, and never an older one")
+    void mailboxPublishesMonotonicallyAndVisibly() throws InterruptedException {
         ActuatorMailbox mailbox = new ActuatorMailbox();
         AtomicReference<Throwable> failure = new AtomicReference<>();
         CountDownLatch started = new CountDownLatch(2);
         long[] observed = {0L};
 
+        // Published before either thread starts, so the reader's first look always finds a frame.
+        //
+        // The liveness assertion below used to depend on the reader being scheduled at least once
+        // inside the producer's run; two reviewers measured that failing 26/300 and 5/200 in a warm
+        // JVM, where 100,000 publishes take about 2.5 ms. The test is also renamed: it was called
+        // "never publishes a torn frame", which it cannot check — ActuatorFrame is a record of
+        // records, so JMM final-field semantics make tearing unreachable whatever the mailbox does,
+        // and a plain non-volatile field would have passed. What it really proves is visibility and
+        // monotonicity, which is what the name now says.
+        mailbox.publish(actuator(FIRST, 1L));
+
         Thread producer = new Thread(() -> {
             started.countDown();
             await(started);
-            for (long version = 1; version <= FRAMES; version++) {
+            for (long version = 2; version <= FRAMES; version++) {
                 mailbox.publish(actuator(FIRST, version));
             }
         }, "game-publisher");
@@ -106,24 +117,23 @@ class PhysicsBridgeConcurrencyTest {
             started.countDown();
             await(started);
             long highest = 0L;
-            while (producerAlive(producer)) {
+            // do-while: one observation is guaranteed regardless of scheduling, because a frame was
+            // published before either thread started.
+            do {
                 ActuatorFrame frame = mailbox.read().orElse(null);
                 if (frame == null) {
-                    continue;
+                    throw new AssertionError("the mailbox was empty after a frame was published");
                 }
-                // A frame is one immutable record. If the reader ever saw a version that had gone
-                // backwards, the slot would be handing out something the publisher had already
-                // replaced — the aliasing ADR-0002 forbids.
+                // If the reader ever saw a version that had gone backwards, the slot would be
+                // handing out something the publisher had already replaced — the aliasing ADR-0002
+                // forbids, and the failure a plain non-volatile field would actually produce.
                 if (frame.frameVersion() < highest) {
                     throw new AssertionError("frame version went backwards: "
                             + frame.frameVersion() + " after " + highest);
                 }
                 highest = frame.frameVersion();
-                if (frame.sourceTick().tick() != frame.frameVersion()) {
-                    throw new AssertionError("a frame was observed half-written");
-                }
                 observed[0]++;
-            }
+            } while (producerAlive(producer));
         }, "phys-reader");
 
         runBoth(producer, reader, failure);
@@ -141,13 +151,23 @@ class PhysicsBridgeConcurrencyTest {
         CountDownLatch started = new CountDownLatch(2);
         ShipHandle second = nextIncarnationOf(FIRST);
 
+        // Captured here, on the main thread, before either thread starts.
+        //
+        // An earlier revision captured it inside the physics thread, after the same latch the game
+        // thread used to reach `fence`. Nothing ordered the two, so the test asserted its property
+        // only when the physics thread happened to win — and two reviewers measured independently
+        // that it stops winning once `fence` is JIT-compiled: 9/12 and 18/40 failures warm against
+        // 0/12 cold. It passed on this machine for the same reason it would have failed on a faster
+        // one. Thread.start() gives the happens-before edge, the fence still races the offers, and
+        // the property under test is now the one the name claims.
+        ShipPhysicsBridge.Incarnation held = bridge.incarnation();
+
         Thread physics = new Thread(() -> {
             started.countDown();
             await(started);
-            ShipPhysicsBridge.Incarnation held = bridge.incarnation();
             for (long index = 0; index < FRAMES; index++) {
-                // Deliberately keeps the incarnation it captured, exactly as a Valkyrien Skies
-                // listener that has not noticed the ship left the loaded set would.
+                // Deliberately keeps the incarnation captured before the fence, exactly as a
+                // Valkyrien Skies listener that has not noticed the ship left the loaded set would.
                 bridge.acceptResult(held, result(FIRST, index + 1, index), index);
             }
         }, "phys-producer");
@@ -175,10 +195,17 @@ class PhysicsBridgeConcurrencyTest {
         Thread.UncaughtExceptionHandler handler = (thread, thrown) -> failure.compareAndSet(null, thrown);
         first.setUncaughtExceptionHandler(handler);
         second.setUncaughtExceptionHandler(handler);
+        // Daemon, so that a genuinely wedged thread fails the build instead of hanging it: these
+        // loops are unbounded by design, and a non-daemon survivor keeps the Gradle test JVM alive
+        // forever after the results have already been reported.
+        first.setDaemon(true);
+        second.setDaemon(true);
         first.start();
         second.start();
-        first.join(TimeUnit.SECONDS.toMillis(45));
-        second.join(TimeUnit.SECONDS.toMillis(45));
+        // Two joins of 20s each fit inside the 60s @Timeout, so a hang surfaces as this assertion
+        // rather than as JUnit interrupting the first join and never reaching the second.
+        first.join(TimeUnit.SECONDS.toMillis(20));
+        second.join(TimeUnit.SECONDS.toMillis(20));
         assertTrue(!first.isAlive() && !second.isAlive(), "both threads must finish");
     }
 

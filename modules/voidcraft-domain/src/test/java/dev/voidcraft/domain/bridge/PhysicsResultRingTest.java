@@ -28,11 +28,18 @@ class PhysicsResultRingTest {
     }
 
     @Test
-    @DisplayName("capacity must be a positive power of two")
-    void capacityIsAPositivePowerOfTwo() {
+    @DisplayName("capacity must be a power of two of at least two")
+    void capacityIsAPowerOfTwoOfAtLeastTwo() {
         assertThrows(IllegalArgumentException.class, () -> new PhysicsResultRing(0));
         assertThrows(IllegalArgumentException.class, () -> new PhysicsResultRing(-4));
         assertThrows(IllegalArgumentException.class, () -> new PhysicsResultRing(6));
+        // One is a power of two and passed the original guard. Vyukov's encoding cannot express it:
+        // "filled at position p" and "free for position p + 1" are the same sequence value, so the
+        // ring never reports full, overwrites in place — losing a frame neither delivered nor
+        // counted — and then leaves drain() spinning forever on the game thread. Three independent
+        // reviewers found this; one executed the hang.
+        assertThrows(IllegalArgumentException.class, () -> new PhysicsResultRing(1));
+        assertEquals(2, new PhysicsResultRing(2).capacity());
         assertEquals(4, new PhysicsResultRing(4).capacity());
     }
 

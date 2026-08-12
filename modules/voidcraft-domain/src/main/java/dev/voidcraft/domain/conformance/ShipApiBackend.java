@@ -11,6 +11,7 @@ import dev.voidcraft.model.actor.ActorKey;
 import dev.voidcraft.model.ship.ShipHandle;
 import dev.voidcraft.model.ship.ShipKey;
 import dev.voidcraft.model.space.BlockCell;
+import dev.voidcraft.model.space.DimensionKey;
 import dev.voidcraft.model.time.TickStamp;
 import java.util.Optional;
 
@@ -105,6 +106,36 @@ public interface ShipApiBackend {
      * and the report says so.
      */
     default Optional<ShipHandle> scaledShip() {
+        return Optional.empty();
+    }
+
+    /**
+     * Whether a physics result is queued in the fixture ship's bridge right now.
+     *
+     * <p>Two checks — that a stale handle drains nothing, and that a drain reports a bounded summary
+     * — assert what happens to a queued result. Against an <b>empty</b> ring they assert
+     * {@code 0 == 0} and cannot fail: a reviewer proved exactly that by deleting the handle guard in
+     * {@code ShipPhysicsBridge} and watching all 45 rows still pass, while the bridge's own suite
+     * caught it. A backend that can guarantee a queued result says so here, and those checks then
+     * additionally require the ring to have been non-empty.
+     *
+     * <p>The fake produces one synchronously. The live adapter cannot — its results arrive from the
+     * engine's physics thread — so the harness arranges it instead, by pausing its tick driver's
+     * drain for a moment before running the suite.
+     */
+    default boolean physicsResultIsPending() {
+        return false;
+    }
+
+    /**
+     * A dimension this backend really has, that the fixture ship is not in.
+     *
+     * <p>Distinct from a fabricated one. A check that queries a dimension which does not exist is
+     * answered "no ship" by any adapter that maps a {@link DimensionKey} to a level at all, so it
+     * cannot catch the bug it is written for: an adapter that ignores the dimension when the
+     * dimension is <b>real</b>.
+     */
+    default Optional<DimensionKey> otherRealDimension() {
         return Optional.empty();
     }
 }

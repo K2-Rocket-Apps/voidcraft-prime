@@ -27,6 +27,18 @@ import java.util.concurrent.atomic.AtomicReferenceArray;
  * exactly once or dropped exactly once, never both and never neither — which is the property the
  * concurrency test asserts by conservation over a hundred thousand frames.
  *
+ * <p><b>Two stated conditions on that guarantee</b>, because an unqualified one would be false:
+ *
+ * <ul>
+ *   <li>the capacity is at least two. At one, Vyukov's encoding cannot distinguish a filled slot
+ *       from a free one and the ring overwrites silently; the constructor refuses it;
+ *   <li>the consumer does not throw. A {@link PhysicsResultConsumer} that propagates out of
+ *       {@link #drain} leaves a frame already claimed from the ring and neither delivered nor
+ *       counted. ADR-0002 makes phase P1 the tick's own code, so a throwing consumer is a defect in
+ *       the tick driver rather than a case to recover from — but the guarantee is conditional on it
+ *       and says so rather than implying otherwise.
+ * </ul>
+ *
  * <p>The sequence counters are the publication edge. A producer writes the value and <i>then</i>
  * releases the slot by advancing its sequence; a consumer acquires the sequence before reading the
  * value. A consumer therefore cannot observe a slot the producer has not finished writing, which is
@@ -50,13 +62,23 @@ public final class PhysicsResultRing {
     private final AtomicLong dropped = new AtomicLong();
 
     /**
-     * @param capacity slots in the ring; a positive power of two, so the position wraps by masking
-     *                 rather than by a modulo that would break when the position counter overflows
+     * @param capacity slots in the ring; a power of two of <b>at least two</b>, so the position
+     *                 wraps by masking rather than by a modulo that would break when the position
+     *                 counter overflows
+     * @throws IllegalArgumentException for a capacity of one, which this algorithm cannot express.
+     *         Vyukov's encoding distinguishes "filled at position p" ({@code seq == p + 1}) from
+     *         "free for position p" ({@code seq == p + capacity}); at capacity one those are the
+     *         same value, so the ring never reports itself full. It overwrites in place — losing a
+     *         frame without delivering it and without counting it as dropped, which is precisely the
+     *         conservation property this class exists to provide — and then leaves the enqueue
+     *         position a lap ahead of a dequeue position that can never catch up, so {@link #drain}
+     *         spins forever on the <b>game thread</b>. Three independent reviewers found this; one
+     *         executed it. Vyukov's original asserts the same bound for the same reason.
      */
     public PhysicsResultRing(int capacity) {
-        if (capacity <= 0 || Integer.bitCount(capacity) != 1) {
+        if (capacity < 2 || Integer.bitCount(capacity) != 1) {
             throw new IllegalArgumentException(
-                    "result ring capacity must be a positive power of two, got " + capacity);
+                    "result ring capacity must be a power of two of at least two, got " + capacity);
         }
         this.capacity = capacity;
         this.mask = capacity - 1;
@@ -72,22 +94,47 @@ public final class PhysicsResultRing {
     }
 
     /**
-     * Publishes a result, dropping the oldest queued frame if the ring is full.
+     * Publishes a result, dropping the oldest queued frame if the ring is full — and dropping the
+     * <b>new</b> one rather than waiting, in the one case where the oldest cannot be taken.
      *
-     * <p>Never blocks and never allocates. ADR-0002 forbids the physics thread from touching
-     * anything that could block, and a bounded structure that blocks when full is a bounded
-     * structure only on paper.
+     * <p>Never blocks, never allocates, and <b>terminates in a bounded number of steps</b>. The last
+     * of those was not true of an earlier revision and the difference matters, because this runs on
+     * the thread ADR-0002 says must never block.
+     *
+     * <p>The case is narrow and real. When the ring is full the enqueue slot <i>is</i> the dequeue
+     * slot. A consumer that has won the dequeue compare-and-set but not yet executed its sequence
+     * release — three instructions later — leaves that slot satisfying neither the enqueue condition
+     * nor a further dequeue's. The producer's loop then alternates failed-enqueue and empty-poll
+     * with nothing to do but retry, so an earlier revision spun until the consumer was rescheduled:
+     * the physics thread's forward progress coupled to the game thread holding a core, and one
+     * scheduler quantum of preemption costing a full spin. On the way in it also drained and counted
+     * the entire rest of the ring, so a moment's preemption reported downstream as a starving
+     * bridge.
+     *
+     * <p>Bounding the loop trades that for a documented inversion: in that window the newest frame
+     * is discarded instead of the oldest. It is still counted, the physics thread still never waits
+     * on the game thread, and the frame lost is the one whose absence matters least — the next
+     * physics tick produces another.
      */
     @CalledOn(ThreadRole.PHYSICS)
     public void offer(PhysicsResultFrame frame) {
         Objects.requireNonNull(frame, "frame");
-        while (!enqueue(frame)) {
+        // capacity + 1 attempts: enough to walk a full ring's worth of drops and try once more,
+        // which covers every case except a consumer stalled inside its own handoff window.
+        for (int attempt = 0; attempt <= capacity; attempt++) {
+            if (enqueue(frame)) {
+                return;
+            }
             if (poll() != null) {
                 dropped.incrementAndGet();
             }
-            // A null poll means the consumer emptied the ring between the failed enqueue and here,
-            // so a slot is free and the retry will take it. Nothing was dropped, so nothing counts.
+            // A null poll means either the consumer emptied the ring between the failed enqueue and
+            // here — so a slot is free and the retry takes it — or it is mid-handoff and no slot can
+            // be taken by anyone. Nothing was removed, so nothing is counted either way.
+            Thread.onSpinWait();
         }
+        // The consumer is inside its handoff window. The physics thread does not wait for it.
+        dropped.incrementAndGet();
     }
 
     /**

@@ -121,6 +121,11 @@ final class VsShipRecord {
                 new ShipLifecycleTransition(before, after, state, target, reason, tick);
         handle = after;
         state = target;
+        // The counter belongs to an incarnation, not to a ship. Letting it survive made the "never
+        // reported on" gate in kinematicsOf one-shot: after any suspend-and-reload the count was
+        // already non-zero, so a new incarnation that had produced nothing passed a guard whose
+        // whole purpose is to refuse a physics view that has not happened.
+        observedPhysTicks.set(0L);
         // Every transition ends an incarnation, so the bridge is re-pointed on every one of them.
         // A physics listener still holding the previous incarnation keeps writing into a ring
         // nothing drains, which is what makes a late frame harmless without joining its thread.

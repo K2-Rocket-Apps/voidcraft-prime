@@ -14,6 +14,7 @@ import dev.voidcraft.model.physics.Wrench;
 import dev.voidcraft.model.ship.ShipHandle;
 import dev.voidcraft.model.space.BlockCell;
 import dev.voidcraft.model.space.BlockRegion;
+import dev.voidcraft.model.space.DimensionKey;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -28,7 +29,9 @@ import net.fabricmc.fabric.api.event.lifecycle.v1.ServerTickEvents;
 import net.minecraft.commands.CommandSourceStack;
 import net.minecraft.commands.Commands;
 import net.minecraft.network.chat.Component;
+import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.MinecraftServer;
+import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 
 /**
@@ -58,8 +61,22 @@ public final class ConformanceProbe implements ModInitializer {
     /** Bounded, because an index build walks the extent in pieces and must be seen to do so. */
     private static final int MAX_INDEX_BATCHES = 512;
 
+    /** Ticks the drain stays paused after `arm`; six seconds at twenty ticks per second. */
+    private static final int ARM_TICKS = 120;
+
     private static volatile VsShipAdapter adapter;
     private static final AtomicLong ticks = new AtomicLong();
+    /**
+     * Ticks for which the driver has asked this probe not to drain.
+     *
+     * <p>Two conformance rows assert what happens to a <b>queued</b> physics result, and over an
+     * empty ring they assert 0 == 0 ΓÇö a reviewer proved that by deleting the bridge's handle guard
+     * and watching every row still pass. This adapter cannot queue a result synchronously, so the
+     * harness arranges it: `vcconform arm` stops the drain for a moment, the ring fills at 60 Hz,
+     * and `vcconform run` then finds it non-empty. Publishing continues throughout, so nothing else
+     * about the tick changes.
+     */
+    private static final AtomicInteger drainPause = new AtomicInteger();
     private static final AtomicInteger drained = new AtomicInteger();
     private static final AtomicInteger dropped = new AtomicInteger();
 
@@ -85,7 +102,8 @@ public final class ConformanceProbe implements ModInitializer {
                         .requires(source -> source.hasPermission(2))
                         .then(Commands.literal("status").executes(ConformanceProbe::commandStatus))
                         .then(Commands.literal("run").executes(ConformanceProbe::commandRun))
-                        .then(Commands.literal("baseline").executes(ConformanceProbe::commandBaseline))));
+                        .then(Commands.literal("baseline").executes(ConformanceProbe::commandBaseline))
+                        .then(Commands.literal("arm").executes(ConformanceProbe::commandArm))));
     }
 
     private static int countLevels(MinecraftServer server) {
@@ -113,9 +131,16 @@ public final class ConformanceProbe implements ModInitializer {
             current.beginTick(server.getTickCount());
             current.reconcileLifecycle();
 
+            boolean draining = drainPause.get() <= 0;
+            if (!draining) {
+                drainPause.decrementAndGet();
+            }
             for (ShipHandle ship : current.directory().activeShips()) {
-                var summary = current.physics().drainResults(ship, frame -> drained.incrementAndGet());
-                dropped.addAndGet(summary.droppedBySupersession());
+                if (draining) {
+                    var summary =
+                            current.physics().drainResults(ship, frame -> drained.incrementAndGet());
+                    dropped.addAndGet(summary.droppedBySupersession());
+                }
 
                 current.physics().publish(new ActuatorFrame(
                         ship,
@@ -132,6 +157,18 @@ public final class ConformanceProbe implements ModInitializer {
                     "exception", failure.getClass().getName(),
                     "message", String.valueOf(failure.getMessage())));
         }
+    }
+
+    /** Stops draining for a moment so the next `run` finds a queued physics result. */
+    private static int commandArm(CommandContext<CommandSourceStack> context) {
+        // Long enough to still be paused when `run` arrives. The driver sleeps three seconds
+        // between arm and run, which is about sixty ticks; an earlier value of forty had expired by
+        // then and the two rows this exists for failed rather than passed ΓÇö the right direction for
+        // a claim the backend makes about itself, and how the window was found to be too short.
+        drainPause.set(ARM_TICKS);
+        Evidence.record("armed", Evidence.fields("pausedTicks", ARM_TICKS));
+        context.getSource().sendSuccess(() -> Component.literal("vcconform armed"), false);
+        return 1;
     }
 
     private static int commandStatus(CommandContext<CommandSourceStack> context) {
@@ -182,13 +219,27 @@ public final class ConformanceProbe implements ModInitializer {
         }
 
         ActorKey stationed = null;
+        ActorKey absent = null;
         List<ServerPlayer> players = context.getSource().getServer().getPlayerList().getPlayers();
         if (!players.isEmpty()) {
             stationed = new ActorKey(players.get(0).getId());
         }
+        if (players.size() > 1) {
+            // The second client. A reviewer pointed out that the absent-actor row was skipping for
+            // a stated reason that was false of this run ΓÇö the driver puts ConformBravo eight blocks
+            // off the ship, which is exactly the actor the row needs. It was being passed null by
+            // choice, not by inability.
+            absent = new ActorKey(players.get(1).getId());
+        }
+
+        // A dimension this server really has and the ship is not in. A fabricated key is refused by
+        // any adapter that maps a dimension at all, so it cannot catch one that ignores the
+        // dimension when the dimension is real.
+        DimensionKey otherDimension = otherRealDimension(context.getSource().getServer(), current, ship);
 
         VsShipApiBackend backend = VsShipApiBackend.over(
-                current, ship, fixture.occupied, fixture.vacant, fixture.occupied, stationed, null);
+                current, ship, fixture.occupied, fixture.vacant, fixture.occupied, stationed, absent,
+                drainPause.get() > 0, otherDimension);
         ConformanceReport report = ShipApiConformance.run(backend);
 
         Evidence.record("conformance-report", reportFields(report, fixture, stationed));
@@ -228,6 +279,28 @@ public final class ConformanceProbe implements ModInitializer {
     }
 
     private record Fixture(BlockCell occupied, BlockCell vacant, long extentCells, int batches, int solidSeen) {
+    }
+
+    /**
+     * A dimension this server really has, that the fixture ship is not in.
+     *
+     * <p>Read from the server's own level list rather than assumed, so that a server configured
+     * without the nether simply reports no such dimension and the row skips honestly instead of
+     * failing for the wrong reason.
+     */
+    private static DimensionKey otherRealDimension(MinecraftServer server,
+                                                   VsShipAdapter adapter,
+                                                   ShipHandle ship) {
+        ShipResult<dev.voidcraft.model.space.ShipFrame> frame = adapter.state().frameOf(ship);
+        DimensionKey shipDimension = frame.isAvailable() ? frame.orElseThrow().dimension() : null;
+        for (ServerLevel level : server.getAllLevels()) {
+            ResourceLocation id = level.dimension().location();
+            DimensionKey candidate = new DimensionKey(id.getNamespace(), id.getPath());
+            if (!candidate.equals(shipDimension)) {
+                return candidate;
+            }
+        }
+        return null;
     }
 
     /** Iterations per measured operation. Enough to average out a tick boundary, small enough to fit one. */
