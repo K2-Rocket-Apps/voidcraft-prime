@@ -31,12 +31,15 @@ reformat the record or reject the machine that produced it.
 | `review/independent-review-a.md` | Independent review of commit `0c4d60c` — BLOCKERS, 5 blocking, 8 major, 11 minor |
 | `review/review-disposition.md` | What happened to every finding, including the two this record declined to change and why |
 
-**The cross-model review ADR-0002 Decision D8 requires never happened, and was
-waived.** The Codex worker it was dispatched to was over its account usage limit,
-and the repository owner waived the requirement rather than hold the work. Review
-B is a second Claude model in a separate context — a second *independent* review,
-not a cross-model one, and it is not relabelled as one. ADR-0006's Review section
-records what the record is accepted on and what that leaves unexercised.
+**The cross-model review ADR-0002 Decision D8 asks for did not happen, and was
+not required.** The owner's standing bar is that independent review by a separate
+context is sufficient — same model family included — provided it finds real issues
+and those are fixed and re-verified by execution. Cross-model review happens on
+request. Both reviews here cleared that bar: eleven mutations, six blocking
+findings, every fix re-verified.
+
+Review B is a second Claude model in a separate context, so it is recorded as a
+second *independent* review rather than relabelled as a cross-model one.
 
 ## Where the tests actually are
 

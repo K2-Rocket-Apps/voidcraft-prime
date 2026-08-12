@@ -9,21 +9,23 @@ absorbed.
 |---|---|---|---|
 | [A](independent-review-a.md) | Claude Opus 5, separate context | commit `0c4d60c` | **BLOCKERS** — 5 blocking, 8 major, 11 minor |
 | [B](independent-review-b.md) | Claude Fable 5, separate context | commit `0c4d60c` | **APPROVED WITH FINDINGS** — 1 blocking, 4 major, 7 minor |
-| C | GPT-5.6-Sol (Codex), max effort | — | **NOT RUN, AND WAIVED.** The Codex account was over its usage limit at dispatch. This is the `review:cross-model` review ADR-0002 D8 requires; the repository owner waived it on 2026-08-12 rather than hold the work for a reset, and ADR-0006 is accepted on reviews A and B alone with the waiver recorded |
+| C | GPT-5.6-Sol (Codex), max effort | — | **NOT RUN, AND NOT REQUIRED.** Dispatched, but the Codex account was over its usage limit. The owner's standing bar, set 2026-08-12, is that independent review by a separate context is sufficient — same model family included — when it finds real issues that are fixed and re-verified by execution. Cross-model review happens on request |
 
 Between them, A and B ran eleven mutations and reported which survived. Every
 survivor became a finding, and every fix was re-run against the mutation that
 found it. That is the standard the rest of this table is judged by.
 
-**Review B is not a substitute for the cross-model review.** It was commissioned
-in the Codex worker's place so that the physics and coordinate coverage the issue
-asks for would happen at all. It is a different Claude model in a separate
-context, which is a second independent review; ADR-0002 D8 asks for a different
-*model family*, and that has not happened.
+**Review B is recorded as a second independent review, not as the cross-model
+one.** It is a different Claude model in a separate context. Under the owner's
+standing bar that is sufficient; it is simply not the thing ADR-0002 D8's text
+calls cross-model, and the two are kept distinct in the record because relabelling
+costs nothing to avoid.
 
 B found the blocker A missed, and A found four blockers B did not look for. Their
 briefs were deliberately different, and the overlap they did have — the scale
-coverage gap — both found independently.
+coverage gap — both found independently. That two same-family reviewers with
+different briefs found disjoint sets of real defects is the evidence the standing
+bar rests on.
 
 ## Blocking findings
 

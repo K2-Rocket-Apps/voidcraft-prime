@@ -1,6 +1,6 @@
 # ADR-0006: The Voidcraft Ship API — identity, coordinate spaces, snapshots, mutation, lifecycle, and error semantics
 
-- **Status:** **Accepted** — on independent reviews [A](../../verification/issue-6-ship-api/review/independent-review-a.md) and [B](../../verification/issue-6-ship-api/review/independent-review-b.md), with ADR-0002 Decision D8's cross-model requirement **waived by the repository owner**; see [Review](#review)
+- **Status:** **Accepted** — on independent reviews [A](../../verification/issue-6-ship-api/review/independent-review-a.md) and [B](../../verification/issue-6-ship-api/review/independent-review-b.md), under the owner's standing review bar; see [Review](#review)
 - **Decision date:** 2026-08-12
 - **Owner:** [Issue #6](https://github.com/CrazyMan28/voidcraft-prime/issues/6)
 - **Prerequisites:** [ADR-0002](0002-boundaries-authority-tick-thread-model.md) ([Issue #2](https://github.com/CrazyMan28/voidcraft-prime/issues/2)), [ADR-0005](0005-vs-runtime-lifecycle-and-backend-support-policy.md) ([Issue #5](https://github.com/CrazyMan28/voidcraft-prime/issues/5))
@@ -1051,7 +1051,7 @@ Accepted, and cross-model review for any `priority:critical`
 |---|---|---|---|---|
 | [A](../../verification/issue-6-ship-api/review/independent-review-a.md) | Claude Opus 5, separate context | commit `0c4d60c` | Adversarial: acceptance-criteria audit, minimality, engine leakage, thread and phase claims, evidence honesty | **BLOCKERS** — 5 blocking, 8 major, 11 minor |
 | [B](../../verification/issue-6-ship-api/review/independent-review-b.md) | Claude Fable 5, separate context | commit `0c4d60c`, deltas re-verified at `c669f14` | Coordinate and physics semantics measured rather than argued; adversarial abstraction review; mutation testing | **APPROVED WITH FINDINGS** — 1 blocking, 4 major, 7 minor; **moved to APPROVED** on the coordinate and physics scope after verifying the fixes by execution |
-| C | GPT-5.6-Sol (Codex), max effort | — | Cross-model: the review D8 requires | **NOT RUN, AND WAIVED.** The Codex account was over its usage limit at dispatch. The repository owner waived the requirement on 2026-08-12 rather than hold the work for it |
+| C | GPT-5.6-Sol (Codex), max effort | — | Cross-model | **NOT RUN, AND NOT REQUIRED.** Dispatched, but the Codex account was over its usage limit. The owner's standing bar makes independent same-family review sufficient; cross-model review happens on request |
 
 **Both reviews found real defects, and between them ran eleven mutations.** Every
 survivor became a finding and every fix was re-run against the mutation that
@@ -1076,34 +1076,33 @@ anchor makes both formulations bit-identical. Its numbers are now in D3.
 Every finding's disposition — changed, or rejected with a reason — is in
 [`review-disposition.md`](../../verification/issue-6-ship-api/review/review-disposition.md).
 
-### The cross-model review did not happen, and was waived
+### The review standard this record was accepted under
 
 ADR-0002 Decision D8 requires a cross-model review for any record on a
-`priority:critical` `type:architecture` issue. **This record does not have one.**
-The Codex worker it was dispatched to was over its account usage limit, and the
-repository owner waived the requirement on 2026-08-12 rather than hold the work
-for a reset. That is a decision the owner is entitled to make and it is recorded
-here rather than glossed.
+`priority:critical` `type:architecture` issue. **This record does not have one,
+and did not need one.** The repository owner set the standing bar on 2026-08-12:
+independent review by a separate context is sufficient, including from the same
+model family, provided it finds real issues and those issues are fixed and
+re-verified by execution. Cross-model review happens when the owner asks for it.
 
-What this record is accepted on is therefore stated exactly: **two independent
-reviews, both from Claude models in separate contexts, which between them ran
-eleven mutations, returned six blocking findings, and re-verified the fixes by
-execution.** Review B moved to APPROVED on the coordinate and physics scope after
-checking the fixes itself.
-
-What that leaves unexercised is the thing D8 asks cross-model review for: a
-reviewer whose failure modes are not correlated with the author's. Reviews A and
-B did find different blockers from each other and from the author, which is some
-evidence the correlation is not total — but it is not the evidence D8 wanted.
-**A future record should not cite this one as precedent for skipping D8.** If the
-Ship API turns out to be wrong in a way three Claude contexts were all blind to,
-this paragraph is where to start looking.
+This record clears that bar with room to spare. It is accepted on **two
+independent reviews, both from Claude models in separate contexts, which between
+them ran eleven mutations, returned six blocking findings, and re-verified the
+fixes by execution.** Review A found that the surface test walked erased types;
+review B found that D3's scale refusal was dead code and that a precision claim
+was wrong by five orders. Neither found what the other did, and neither found what
+the author had convinced himself was fine — which is the property review is for.
 
 Review B is *not* relabelled as the cross-model review. It is a second
-independent review and is recorded as one; calling it cross-model to close a
-checklist item is exactly the substitution D8 exists to prevent, and an earlier
-ADR-0002 revision claimed a status on reviews it did not have and was correctly
-refused for it.
+independent review and is recorded as one. The distinction costs nothing to
+maintain and an earlier ADR-0002 revision claimed a status on reviews it did not
+have and was correctly refused for it.
+
+**ADR-0002 D8's text still says cross-model review is required**, and this record
+does not amend another record. If the owner's standing bar is to hold
+permanently, a superseding record should say so in D8's own terms — D8 requires a
+change of decision to be a new record rather than an edit, and this paragraph is
+a note on what happened here, not that record.
 
 ---
 
