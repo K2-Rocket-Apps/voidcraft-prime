@@ -79,8 +79,16 @@ public final class ForceProbeAttachment implements ShipPhysicsListener {
         physTick(physShip, physLevel, Double.NaN);
     }
 
+    /**
+     * Synchronised even though every observed run reported a single physics
+     * thread. {@code recentDeltas} and {@code active} are ordinary fields, and
+     * "Valkyrien Skies happens to call this from one thread today" is an
+     * assumption rather than a contract. The evidence records the thread name on
+     * every sample so the assumption is checked rather than trusted, and the
+     * monitor costs nothing at 60 Hz.
+     */
     @Override
-    public void physTick(PhysShip physShip, PhysLevel physLevel, double delta) {
+    public synchronized void physTick(PhysShip physShip, PhysLevel physLevel, double delta) {
         observedTicks.incrementAndGet();
         if (!Double.isNaN(delta)) {
             recentDeltas.addLast(delta);

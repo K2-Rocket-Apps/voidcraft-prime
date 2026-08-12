@@ -240,18 +240,31 @@ public final class LifecycleEvidenceCheck {
         boolean sawSample = false;
         boolean onServerThread = false;
         boolean drainedElsewhere = false;
+        Set<String> physicsThreads = new LinkedHashSet<>();
         for (Map<String, Object> record : server) {
             if (!"physics-sample".equals(string(record, "event"))) {
                 continue;
             }
             sawSample = true;
-            if (serverThread != null && serverThread.equals(string(record, "physicsThread"))) {
+            String physicsThread = string(record, "physicsThread");
+            if (physicsThread != null) {
+                physicsThreads.add(physicsThread);
+            }
+            if (serverThread != null && serverThread.equals(physicsThread)) {
                 onServerThread = true;
             }
             String drained = string(record, "drainedOnThread");
             if (serverThread != null && drained != null && !serverThread.equals(drained)) {
                 drainedElsewhere = true;
             }
+        }
+        // The probe's per-ship state assumes one physics thread. That is an
+        // observation about this release, not a contract, so every run has to
+        // re-establish it rather than inherit it.
+        if (physicsThreads.size() > 1) {
+            findings.add(new Finding(run, "MULTIPLE_PHYSICS_THREADS",
+                    "physics ticks arrived on " + physicsThreads
+                            + "; the probe's per-ship state assumes one"));
         }
         if (!sawSample) {
             findings.add(new Finding(run, "NO_PHYSICS_SAMPLE",

@@ -138,6 +138,16 @@ class LifecycleEvidenceCheckTest {
     }
 
     @Test
+    void rejectsPhysicsTicksArrivingOnMoreThanOneThread() throws IOException {
+        assertTrue(codes(LifecycleEvidenceFixture.passingFullRun()
+                .appendServer("{\"event\":\"physics-sample\",\"kind\":\"burst-tick\",\"label\":\"lift-burst\","
+                        + "\"shipId\":3,\"physicsThread\":\"Physics thread 2\","
+                        + "\"drainedOnThread\":\"Server thread\",\"mass\":4900.0,"
+                        + "\"velocityInWorld\":[0.0,0.0,0.0]}"))
+                .contains("MULTIPLE_PHYSICS_THREADS"));
+    }
+
+    @Test
     void rejectsPhysicsSamplesDrainedOffTheServerThread() throws IOException {
         assertTrue(codes(LifecycleEvidenceFixture.passingFullRun()
                 .replaceInServer("\"drainedOnThread\":\"Server thread\"",
