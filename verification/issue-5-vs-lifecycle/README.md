@@ -37,6 +37,7 @@ does.
 | `scripts/run-native-failure-experiments.sh` | the negative native/backend cases |
 | `scripts/evidence_query.py` | small read-only queries the driver needs mid-run |
 | `evidence/` | committed run output, re-judged by the root build |
+| `review/` | the independent and cross-model reviews, verbatim, and the disposition of every finding |
 
 ## The probe is not a Voidcraft feature
 

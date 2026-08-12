@@ -28,6 +28,11 @@ def scannedPaths = [
     // whitespace from what it writes, and CI's `git diff --check` still sees it.
     "verification/issue-5-vs-lifecycle/src",
     "verification/issue-5-vs-lifecycle/scripts",
+    // The review record is prose this repository authors, unlike the run output
+    // beside it. The reports themselves are quoted verbatim inside fenced
+    // blocks, so the rule applies to the framing rather than to what a reviewer
+    // wrote.
+    "verification/issue-5-vs-lifecycle/review",
     "verification/issue-5-vs-lifecycle/README.md",
     "verification/issue-5-vs-lifecycle/build.gradle",
     "verification/issue-5-vs-lifecycle/settings.gradle",

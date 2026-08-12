@@ -112,4 +112,89 @@ class JsonTest {
     void rejectsANonStringKey() {
         assertThrows(Json.MalformedJsonException.class, () -> Json.parseObject("{1:2}"));
     }
+
+    @Test
+    void rejectsNumbersOnlyDoubleValueOfWouldAccept() {
+        // Double.valueOf takes all three; JSON does not, and a parser that
+        // silently normalised them would be reading a format nothing writes.
+        assertThrows(Json.MalformedJsonException.class, () -> Json.parseObject("{\"a\":01}"));
+        assertThrows(Json.MalformedJsonException.class, () -> Json.parseObject("{\"a\":1.}"));
+        assertThrows(Json.MalformedJsonException.class, () -> Json.parseObject("{\"a\":+5}"));
+    }
+
+    @Test
+    void acceptsEveryNumericShapeTheProbeWrites() {
+        // Java's Double.toString output, which is what the probe emits.
+        Map<String, Object> parsed = Json.parseObject(
+                "{\"a\":-0.0,\"b\":1.0E10,\"c\":4.9E-324,\"d\":1786518802216,\"e\":-7}");
+
+        assertEquals(-0.0, parsed.get("a"));
+        assertEquals(1.0E10, parsed.get("b"));
+        assertEquals(4.9E-324, parsed.get("c"));
+        assertEquals(1.786518802216E12, parsed.get("d"));
+        assertEquals(-7.0, parsed.get("e"));
+    }
+
+    @Test
+    void rejectsInputNestedDeeperThanTheLimitInsteadOfOverflowingTheStack() {
+        // Without a depth limit this raises StackOverflowError, which is an
+        // Error: callers catching MalformedJsonException would not catch it and
+        // the build would die instead of reporting an unreadable record.
+        StringBuilder deep = new StringBuilder();
+        int levels = 20_000;
+        for (int level = 0; level < levels; level++) {
+            deep.append("{\"a\":");
+        }
+        deep.append("1");
+        for (int level = 0; level < levels; level++) {
+            deep.append('}');
+        }
+
+        assertThrows(Json.MalformedJsonException.class, () -> Json.parseObject(deep.toString()));
+    }
+
+    @Test
+    void acceptsNestingUpToTheLimit() {
+        StringBuilder nested = new StringBuilder();
+        int levels = 32;
+        for (int level = 0; level < levels; level++) {
+            nested.append("{\"a\":");
+        }
+        nested.append("1");
+        for (int level = 0; level < levels; level++) {
+            nested.append('}');
+        }
+
+        assertTrue(Json.parseObject(nested.toString()).containsKey("a"));
+    }
+
+    @Test
+    void countsSiblingsSeparatelyFromNesting() {
+        // A record with many sibling ship entries is shallow, however long it is.
+        StringBuilder wide = new StringBuilder("{\"ships\":[");
+        for (int index = 0; index < 500; index++) {
+            wide.append(index == 0 ? "" : ",").append("{\"shipId\":").append(index).append('}');
+        }
+        wide.append("]}");
+
+        assertEquals(500, ((List<?>) Json.parseObject(wide.toString()).get("ships")).size());
+    }
+
+    @Test
+    void readsWholeNumbersAndRejectsFractionalOnes() {
+        assertEquals(3L, Json.asLong(Json.parseObject("{\"a\":3}").get("a")));
+        assertEquals(-3L, Json.asLong(Json.parseObject("{\"a\":-3}").get("a")));
+        assertThrows(Json.MalformedJsonException.class,
+                () -> Json.asLong(Json.parseObject("{\"a\":3.5}").get("a")));
+        assertThrows(Json.MalformedJsonException.class,
+                () -> Json.asLong(Json.parseObject("{\"a\":\"3\"}").get("a")));
+        assertThrows(Json.MalformedJsonException.class, () -> Json.asLong(null));
+    }
+
+    @Test
+    void readsDoubles() {
+        assertEquals(1.5, Json.asDouble(Json.parseObject("{\"a\":1.5}").get("a")));
+        assertThrows(Json.MalformedJsonException.class,
+                () -> Json.asDouble(Json.parseObject("{\"a\":true}").get("a")));
+    }
 }

@@ -16,10 +16,12 @@ import java.util.Map;
  * record the checker must not silently skip.</p>
  *
  * <p>Numbers are all read as {@code double}. Ship ids are longs in Valkyrien
- * Skies, and every id this project has observed is far inside the range a double
- * represents exactly; {@link #asLong} rejects any value that is not integral, so
- * a future id that did not survive the round trip fails loudly instead of
- * comparing equal to the wrong ship.</p>
+ * Skies, and every id this project has observed is a small integer, far inside
+ * the range a double represents exactly. {@link #asLong} rejects a value that is
+ * not integral, which catches a truncated or malformed id — but it cannot catch
+ * an id above 2^53, because such a value is already rounded to an integral
+ * double by the time this parser sees it. If Valkyrien Skies ever issues ids
+ * that large, this class needs a real long path, not a tighter check.</p>
  */
 public final class Json {
 
@@ -33,8 +35,30 @@ public final class Json {
         }
     }
 
+    /**
+     * How deeply containers may nest.
+     *
+     * <p>The parser is recursive, so without a limit a deeply nested document
+     * raises {@link StackOverflowError} — an {@link Error}, which callers
+     * catching {@link MalformedJsonException} do not catch, so the build would
+     * die instead of reporting an unreadable record. Evidence records nest four
+     * deep; sixty-four is far beyond anything the probe writes and far below
+     * where the stack runs out.</p>
+     */
+    private static final int MAXIMUM_DEPTH = 64;
+
+    /**
+     * The JSON number grammar. The scanner takes a run of plausible characters
+     * and this decides whether that run was actually a number, which is what
+     * rejects {@code 01}, {@code 1.}, and {@code +5} — all of which
+     * {@link Double#valueOf} would otherwise accept.
+     */
+    private static final java.util.regex.Pattern NUMBER =
+            java.util.regex.Pattern.compile("-?(0|[1-9][0-9]*)(\\.[0-9]+)?([eE][-+]?[0-9]+)?");
+
     private final String text;
     private int cursor;
+    private int depth;
 
     private Json(String text) {
         this.text = text;
@@ -57,6 +81,9 @@ public final class Json {
 
     /**
      * Reads a value that must be a whole number, such as a ship id or a count.
+     *
+     * <p>See the class note on ids above 2^53: this checks integrality, not
+     * round-trip fidelity.</p>
      *
      * @throws MalformedJsonException if the value is absent, not a number, or not integral
      */
@@ -85,12 +112,20 @@ public final class Json {
 
     // -----------------------------------------------------------------------
 
+    private void enter() {
+        if (++depth > MAXIMUM_DEPTH) {
+            throw new MalformedJsonException("nested deeper than " + MAXIMUM_DEPTH, cursor);
+        }
+    }
+
     private Map<String, Object> readObject() {
+        enter();
         expect('{');
         Map<String, Object> object = new LinkedHashMap<>();
         skipWhitespace();
         if (peek() == '}') {
             cursor++;
+            depth--;
             return object;
         }
         while (true) {
@@ -106,6 +141,7 @@ public final class Json {
             char next = peek();
             cursor++;
             if (next == '}') {
+                depth--;
                 return object;
             }
             if (next != ',') {
@@ -115,11 +151,13 @@ public final class Json {
     }
 
     private List<Object> readArray() {
+        enter();
         expect('[');
         List<Object> array = new ArrayList<>();
         skipWhitespace();
         if (peek() == ']') {
             cursor++;
+            depth--;
             return array;
         }
         while (true) {
@@ -128,6 +166,7 @@ public final class Json {
             char next = peek();
             cursor++;
             if (next == ']') {
+                depth--;
                 return array;
             }
             if (next != ',') {
@@ -176,6 +215,9 @@ public final class Json {
             cursor++;
         }
         String literal = text.substring(start, cursor);
+        if (!NUMBER.matcher(literal).matches()) {
+            throw new MalformedJsonException("expected a number, found '" + literal + "'", start);
+        }
         try {
             return Double.valueOf(literal);
         } catch (NumberFormatException notANumber) {
