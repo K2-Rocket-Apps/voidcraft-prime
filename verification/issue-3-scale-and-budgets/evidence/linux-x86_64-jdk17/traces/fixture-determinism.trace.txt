@@ -1,0 +1,4 @@
+fixture tier-s-patrol/normal-operation revision=1.0.0 lines=1435 digest=99e5035febd652c03b3778971738ca19d49ace334bcc21e92d00bc0bc17bfd4d
+fixture tier-l-capital/normal-operation revision=1.0.0 lines=8463 digest=77bf7d0611da8a26b010666d35c59c3237696882947404abcc80c0af7a9e1c95
+fixture tier-m-mega/normal-operation revision=1.0.0 lines=22423 digest=2cf53b0623440f51868693f11f067e26963c750f49b1e27c0c65092a9ee4ecd4
+fixture tier-fleet/normal-operation revision=1.0.0 lines=18326 digest=ad4fd016462c38aadfa6a472246f6259adc10541a8a7736ed1cede3e2fdd5f70

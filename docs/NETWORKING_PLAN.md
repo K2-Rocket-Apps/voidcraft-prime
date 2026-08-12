@@ -1,6 +1,6 @@
 # Multiplayer and Networking Plan
 
-Status: planning baseline. [ADR-0002](decisions/0002-boundaries-authority-tick-thread-model.md) accepted the authority boundary, tick phases, thread ownership, command validation order, and rejection taxonomy that this plan assumes; Issue #3 sets measured network budgets; every gameplay issue owns its replication and abuse tests.
+Status: **replication contract and network budgets approved for Phase 0**. [ADR-0002](decisions/0002-boundaries-authority-tick-thread-model.md) accepted the authority boundary, tick phases, thread ownership, command validation order, and rejection taxonomy that this plan assumes. [ADR-0003](decisions/0003-scale-tiers-budgets-fixtures-replication-profiling.md) accepted the high-level dirty-delta/interest/snapshot replication contract, the per-observer bandwidth budgets, the late-join and resync budgets, and the interest-set bounds recorded below; where this document and ADR-0003 differ, **ADR-0003 is authoritative** and the machine-readable form is [`spec/voidcraft-budgets.txt`](../verification/issue-3-scale-and-budgets/spec/voidcraft-budgets.txt). Every gameplay issue still owns its own replication and abuse tests.
 
 Three ADR-0002 decisions constrain everything below. Replication is derived only in phase P9, from committed state and the current tick's causal journal entries, so a presentation event can never precede the outcome it reports. Serialisation consumes a per-observer projection and a field the observer has not earned cannot reach a payload, which is checked rather than reviewed. And each replication class below has its own bounded queue and its own overflow policy: durable state and topology summaries may coalesce, high-rate presentation may drop oldest, and a causal event may do neither — if it cannot be delivered the observer is flagged for resync rather than left believing nothing happened.
 
@@ -41,15 +41,50 @@ ADR-0002 also fixes the stage order. Identity, rate limit, payload shape, and se
 
 ## Replication classes
 
-| Class | Examples | Delivery strategy |
-|---|---|---|
-| Lifecycle snapshot | ship identity, loaded state, component schema/version | Reliable, versioned, chunked for late join/resync |
-| Durable state delta | component health, breaker state, shield capacity, station lease | Reliable/coalesced dirty delta |
-| High-rate kinematic/presentation | transforms, velocities, beam endpoints, shield ripple parameters | Rate-limited snapshots/events with interpolation; only critical transitions reliable |
-| Causal event | hit, penetration, conduit failure, breach, alarm, task creation | Ordered/idempotent within a scoped stream; event references authoritative entity/state versions |
-| Topology summary | power region connectivity, compartment state, damaged route | Role- and interest-specific aggregate delta; raw graph only for privileged diagnostics |
-| Sensor knowledge | contact estimate, confidence, discovered subsystem/frequency | Per-observer projection; never serialize hidden truth |
-| UI query response | selected component details, route estimate, damage report | Request/response with permission, rate, and staleness handling |
+Six stream classes, matching ADR-0002 D6's six per-observer queues. Each declares
+reliability, ordering, an overflow policy from the approved set, its share of the
+per-observer byte budget, and where its entitlement comes from. The shares sum to
+100, and each class's per-observer queue must carry the same overflow policy as
+the class itself — a table that says "reliable" beside a queue that drops is
+worse than no table, so the specification checker refuses the mismatch.
+
+| Class | Examples | Reliability | Ordering | Overflow | Byte share | Entitlement |
+|---|---|---|---|---|---:|---|
+| Lifecycle snapshot | ship identity, loaded state, component schema/version | reliable | versioned, chunked | **REJECT_NEW** | 10% | membership + spatial |
+| Durable state delta | component health, breaker state, shield capacity, station lease | reliable | per aggregate | COALESCE | 30% | role + membership |
+| High-rate kinematic/presentation | transforms, velocities, beam endpoints, shield ripple parameters | unreliable | timestamped | DROP_OLDEST | 35% | spatial |
+| Causal event | hit, penetration, conduit failure, breach, alarm, task creation | reliable | scoped sequence | **REJECT_NEW** | 10% | membership + spatial + severity |
+| Topology summary | power region connectivity, compartment state, damaged route | reliable | per aggregate | COALESCE | 10% | role |
+| Sensor knowledge | contact estimate, confidence, discovered subsystem/frequency | reliable | per observer | COALESCE | 5% | **per-observer projection** |
+
+**Two classes may neither coalesce nor drop.** A lifecycle snapshot or a causal
+event that cannot be delivered flags the observer for **resync** rather than
+leaving it believing nothing happened.
+
+**UI query and response is not a stream class.** It is a request/response channel
+with permission, rate, and staleness handling and its own bounded queue, kept out
+of the six so that "six classes" means six.
+
+**Sensor knowledge is entitlement-bound in the specification, not only in
+review.** Its entitlement source is declared as the per-observer projection and
+the checker refuses any other value.
+
+### Per-observer budgets
+
+Voidcraft traffic only; vanilla Minecraft and Valkyrien Skies traffic is
+additional and is not budgeted here.
+
+| Tier | Observers | Mean | p95 | Burst multiple | Hard per-tick ceiling | Interest-set maximum |
+|---|---:|---:|---:|---:|---:|---:|
+| S — Patrol | 8 | 8 KiB/s | 24 KiB/s | 3× | 16 KiB | 256 |
+| L — Capital | 32 | 24 KiB/s | 64 KiB/s | 3× | 16 KiB | 1,024 |
+| M — Mega | 48 | 40 KiB/s | 96 KiB/s | 3× | 20 KiB | 2,048 |
+| Fleet | 64 | 48 KiB/s | 128 KiB/s | 3× | 24 KiB | 2,048 |
+
+A tier's burst rate may not exceed its own per-tick ceiling times 20, and
+aggregate egress — observers times p95 — may not exceed half the reference
+server's 250 Mbit/s uplink. At the fleet tier that is 8,192 KiB/s against an
+allowance of 15,258 KiB/s.
 
 ## Interest management
 
@@ -63,6 +98,8 @@ Relevance is multidimensional:
 - diagnostic privilege: development/admin tools may request deeper state through audited, rate-limited paths.
 
 Interest sets change incrementally. Joining a station or selecting a system triggers a versioned snapshot followed by deltas. Leaving removes subscriptions and bounds queued data.
+
+An interest set is bounded per observer by tier — 256 at S, 1,024 at L, 2,048 at M and Fleet — and observer registration is refused at the configured cardinality limit **before** any of the six per-stream queues is allocated. Detecting excess after allocation is not admission control.
 
 ## State versioning and resynchronization
 
@@ -78,6 +115,21 @@ Late join/reconnect flow:
 6. request scoped repair if a gap/checksum mismatch remains.
 
 Snapshot generation must not freeze the server or allocate an unbounded duplicate of a mega-ship. Derived indexes may be rebuilt locally from compact authoritative state where safe.
+
+### Late-join and resync budgets
+
+A baseline transfer is chunked at **8 KiB per chunk, one chunk per observer per tick**, with at most **four concurrent transfers**.
+
+| Tier | Baseline size | Declared completion | Feasible at the declared chunk rate |
+|---|---:|---:|---:|
+| S — Patrol | 128 KiB | 2 s | 0.80 s |
+| L — Capital | 768 KiB | 6 s | 4.80 s |
+| M — Mega | 2,048 KiB | 15 s | 12.80 s |
+| Fleet | 1,536 KiB | 10 s | 9.60 s |
+
+The feasibility is checked against the **constrained client** — 5 Mbit/s down, 1 Mbit/s up, 150 ms RTT — not against the reference client: baseline plus steady traffic may not exceed half of that downlink. A late join that only works on a fast connection is a late join that excludes players.
+
+The resync delta buffer holds **256** entries and refuses rather than grows; an overflow **abandons and restarts the baseline**. Replay is bounded at **64 deltas per tick**, and the observer stays in the replaying state until its buffer has fully drained, so an older buffered delta can never overwrite a newer live one. A baseline may not be restarted for the same observer more often than once per **10 seconds**, and in a soak more than **two resyncs per observer per hour** is a defect rather than a tuning knob.
 
 ## Prediction and interpolation
 
@@ -112,7 +164,7 @@ Rejected commands return bounded, non-sensitive reasons. Logging and metrics dis
 
 ## Failure and backpressure
 
-- Per-client outbound queues are bounded; superseded state coalesces, low-priority presentation may drop, and durable state triggers resync rather than unlimited backlog.
+- Per-client outbound queues are bounded by the capacities in ADR-0003 D4; superseded state coalesces, high-rate presentation drops oldest, and a lossless class refuses and flags the observer for resync rather than accumulating unlimited backlog.
 - Topology/damage bursts generate aggregate or staged updates within budgets.
 - A slow/disconnected client cannot delay server simulation or physics.
 - Unknown schema/version fails safely with an actionable compatibility error.
@@ -146,4 +198,6 @@ Expose development metrics per ship/client/stream:
 - hidden-field serialization assertions in tests.
 
 Metrics are bounded and disabled or sampled appropriately in production. They support player-facing explanations and profiling without exposing secret opponent state.
+
+The subset of these that a profiling report must carry is fixed by ADR-0003 D9 and refused if absent: queue high-water, coalesced, dropped and rejected counts, deferred work, returned obligations, degradation events, physics rejections, dropped journal facts, per-observer mean and p95 bandwidth, packets per observer per second, snapshot size and time, and resync count.
 

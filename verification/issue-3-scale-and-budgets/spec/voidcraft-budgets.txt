@@ -1,0 +1,591 @@
+# Voidcraft Prime scale tiers, budgets, fixtures, and replication contract
+# (ADR-0003, owned by Issue #3, attached to the ADR-0002 tick model)
+#
+# This file is the machine-readable form of the approved specification. It is
+# consumed by dev.voidcraft.verification.issue3.spec.SpecCheck and is the
+# artifact later issue templates cite. Prose lives in ADR-0003; numbers live
+# here, so a later issue can assert against a value rather than a sentence.
+#
+# Grammar (whitespace separated, '#' starts a comment, blank lines ignored):
+#
+#   policy       <key> <value>
+#   hardware     <profile-id> <key> <value>
+#   ship-class   <class-id> <blocks> <components> <compartments> <entities> <active-systems>
+#   system-kind  <class-id> <kind> <count>
+#   tier         <tier-id> <label> <active-ships> <observers>
+#   tier-ship    <tier-id> <class-id> <count>
+#   phase        <budget-id> <phase-name> <policy-list>
+#   phase-budget <budget-id> <tier-id> <p95-ms>
+#   tier-total   <tier-id> <voidcraft-p50> <voidcraft-p95> <voidcraft-p99> <server-p50> <server-p95> <server-p99>   (ms)
+#   queue        <queue-id> <scope> <overflow-policy> <stream-class|->
+#   queue-cap    <queue-id> <tier-id> <capacity>
+#   command      <tier-id> <validation-budget> <desired-cap> <action-cap> <ack-cap>
+#   topology     <tier-id> <workers> <job-wall-ms> <job-input-max> <job-output-max> <dirty-regions-per-tick>
+#   mutation     <tier-id> <commit-units-per-tick> <max-plan-units>
+#   journal      <tier-id> <detail-ring> <aggregate-table> <global-detail> <global-aggregate> <per-tick-append>
+#   memory       <tier-id> <alloc-kib-tick> <alloc-kib-s> <retained-mib> <gc-p99-ms> <gc-max-ms> <gc-overhead-pct>
+#   network      <tier-id> <mean-kib-s> <p95-kib-s> <burst-multiple> <tick-ceiling-kib> <interest-set-max>
+#   snapshot     <tier-id> <bytes-kib> <seconds>
+#   stream-class <class-id> <reliability> <ordering> <overflow-policy> <byte-share-pct> <entitlement>
+#   save-class   <class-id> <state-kib> <index-build-ms>
+#   save-tier    <tier-id> <enqueue-p95-ms> <async-write-ms> <migration-multiple>
+#   soak         <tier-id> <ci-minutes> <gate-hours> <release-hours> <heap-drift-pct> <p99-drift-pct> <resync-per-observer-hour>
+#   idle         <tier-id> <per-ship-micros> <solves> <payloads>
+#   workload     <id> <ticks> <damage-per-1k> <commands-per-observer-s> <edits-per-1k> <observer-churn-per-1k> <backpressure yes|no>
+#   sampling     <key> <value>
+#   retention    <trigger> <days|permanent>
+#   regression   <metric> <threshold-pct> <policy>
+#   cadence      <trigger> <tier-id> <warmup-ticks> <measure-ticks> <host-profile> <absolute|relative>
+#   report-field <name> <required|optional>
+#
+# Rules the checker enforces are listed in ADR-0003 and are named by code in
+# spec/negative/mutations.txt, where each rule has at least one fixture that
+# fires it.
+
+# ---------------------------------------------------------------------------
+# Global policy scalars
+# ---------------------------------------------------------------------------
+# The nominal Minecraft tick is 50 ms. Voidcraft may never claim all of it:
+# max-voidcraft-share-pct and min-reserve-ms are the executable form of the
+# Issue #3 non-goal "do not consume Minecraft's full 50 ms tick budget".
+policy nominal-tick-ms                50
+policy ticks-per-second               20
+policy max-voidcraft-share-pct        50
+policy min-reserve-ms                 25
+policy server-tick-p50-ms             40
+policy server-tick-p95-ms             50
+policy server-tick-p99-ms             75
+policy save-throughput-kib-s          102400
+policy job-wall-ceiling-ms            250
+policy snapshot-chunk-kib             8
+policy snapshot-chunks-per-tick       1
+policy snapshot-concurrent-transfers  4
+# A transfer slot is not held forever: a stalled or malicious client that made
+# no progress inside this window releases its slot. The checker requires the
+# window to be long enough that a healthy transfer of the largest baseline
+# cannot be killed by it.
+policy snapshot-transfer-timeout-s    60
+# The resync delta buffer must outlast the baseline it is buffering behind.
+# At 512 it carries the mega tier's 256-tick baseline with margin; at 256 it
+# would overflow at exactly the completion boundary and restart forever.
+policy resync-buffer-capacity         512
+policy resync-buffer-margin           1.5
+policy resync-replay-per-tick         64
+policy resync-min-interval-s          10
+policy link-utilisation-max-pct       50
+policy retained-heap-share-max-pct    25
+policy worker-cores-reserved          4
+policy replication-stream-classes     6
+# An idle ship performs no solve. The bounded cadence refresh is what stops
+# "no solve" from meaning "never solved again"; it is a number, not a promise.
+policy cadence-refresh-ticks          100
+
+# ---------------------------------------------------------------------------
+# Reference hardware
+#
+# Exactly one profile may set absolute-budgets=yes. Every other profile is a
+# relative-regression host: it may detect a change against its own recorded
+# baseline, and it may not be used to assert that a tier budget was met.
+# harness-host-a is the machine this verification ran on and is deliberately
+# not the reference server.
+# ---------------------------------------------------------------------------
+hardware ref-server          role                 reference-server
+hardware ref-server          cores                8
+hardware ref-server          base-clock-ghz       3.5
+hardware ref-server          ram-gib              32
+hardware ref-server          heap-gib             12
+hardware ref-server          storage              nvme-ssd
+hardware ref-server          storage-write-mib-s  500
+hardware ref-server          uplink-mbit          250
+hardware ref-server          os                   ubuntu-24.04-lts
+hardware ref-server          jdk                  openjdk-17
+hardware ref-server          view-distance        10
+hardware ref-server          simulation-distance  8
+hardware ref-server          absolute-budgets     yes
+
+hardware ref-client          role                 reference-client
+hardware ref-client          cores                6
+hardware ref-client          ram-gib              16
+hardware ref-client          vram-gib             8
+hardware ref-client          heap-gib             4
+hardware ref-client          downlink-mbit        25
+hardware ref-client          uplink-mbit          5
+hardware ref-client          rtt-ms               60
+hardware ref-client          render-distance      12
+hardware ref-client          absolute-budgets     no
+
+hardware constrained-client  role                 constrained-client
+hardware constrained-client  cores                4
+hardware constrained-client  ram-gib              8
+hardware constrained-client  heap-gib             3
+hardware constrained-client  downlink-mbit        5
+hardware constrained-client  uplink-mbit          1
+hardware constrained-client  rtt-ms               150
+hardware constrained-client  render-distance      8
+hardware constrained-client  absolute-budgets     no
+
+hardware ci-shared           role                 ci-runner
+hardware ci-shared           cores                6
+hardware ci-shared           ram-gib              40
+hardware ci-shared           shared               yes
+hardware ci-shared           absolute-budgets     no
+
+hardware harness-host-a      role                 harness-host
+hardware harness-host-a      cores                4
+hardware harness-host-a      ram-gib              31
+hardware harness-host-a      virtualisation       kvm
+hardware harness-host-a      absolute-budgets     no
+
+# ---------------------------------------------------------------------------
+# Ship classes
+#
+# "blocks" counts authored hull and enclosed blocks. No budget below is
+# proportional to it; that is the point of listing it separately from the
+# component, compartment, and active-system counts that budgets do scale with.
+# ---------------------------------------------------------------------------
+ship-class ship-patrol    25000   150    30    8   24
+ship-class ship-capital  250000  1500   300   40  120
+ship-class ship-mega    1000000  6000  1200  120  400
+
+system-kind ship-patrol   power-network        2
+system-kind ship-patrol   shield-quadrant      6
+system-kind ship-patrol   thruster-group       4
+system-kind ship-patrol   weapon-mount         4
+system-kind ship-patrol   life-support-unit    2
+system-kind ship-patrol   sensor-array         2
+system-kind ship-patrol   reactor              1
+system-kind ship-patrol   coolant-loop         1
+system-kind ship-patrol   bulkhead-controller  2
+
+system-kind ship-capital  power-network       12
+system-kind ship-capital  shield-quadrant      6
+system-kind ship-capital  thruster-group      16
+system-kind ship-capital  weapon-mount        32
+system-kind ship-capital  life-support-unit   24
+system-kind ship-capital  sensor-array         6
+system-kind ship-capital  reactor              2
+system-kind ship-capital  coolant-loop         8
+system-kind ship-capital  bulkhead-controller 14
+
+system-kind ship-mega     power-network       40
+system-kind ship-mega     shield-quadrant      6
+system-kind ship-mega     thruster-group      48
+system-kind ship-mega     weapon-mount        96
+system-kind ship-mega     life-support-unit   96
+system-kind ship-mega     sensor-array        12
+system-kind ship-mega     reactor              4
+system-kind ship-mega     coolant-loop        32
+system-kind ship-mega     bulkhead-controller 66
+
+# ---------------------------------------------------------------------------
+# Scale tiers
+# ---------------------------------------------------------------------------
+tier tier-s-patrol   S-Patrol    4   8
+tier tier-l-capital  L-Capital   6  32
+tier tier-m-mega     M-Mega      7  48
+tier tier-fleet      Fleet      16  64
+
+tier-ship tier-s-patrol   ship-patrol    4
+tier-ship tier-l-capital  ship-capital   2
+tier-ship tier-l-capital  ship-patrol    4
+tier-ship tier-m-mega     ship-mega      1
+tier-ship tier-m-mega     ship-capital   2
+tier-ship tier-m-mega     ship-patrol    4
+tier-ship tier-fleet      ship-capital   4
+tier-ship tier-fleet      ship-patrol   12
+
+# ---------------------------------------------------------------------------
+# Tick phase budgets
+#
+# Phase ids, names, and over-budget policies are ADR-0002 Decision D2. The
+# checker holds that table as a constant and refuses a spec that disagrees with
+# it, so this file cannot quietly redefine an accepted contract.
+#
+# BOUNDED_INPUT is ADR-0002's own declared bound for P1 ("ring capacity bounds
+# it") named so the table can be machine-checked. It is not a fourth
+# over-budget policy: P1 cannot exceed its budget by construction because its
+# only input is the bounded result ring, so its number is a ceiling check.
+# ---------------------------------------------------------------------------
+phase voidcraft.tick.p0   RECONCILE_LIFECYCLE       DEFER
+phase voidcraft.tick.p1   INGEST_PHYSICS_RESULTS    BOUNDED_INPUT
+phase voidcraft.tick.p2   APPLY_STRUCTURE_EVENTS    DEFER
+phase voidcraft.tick.p3   INGEST_COMMANDS           DEFER,SHED
+phase voidcraft.tick.p4   PUBLISH_TOPOLOGY          DEFER
+phase voidcraft.tick.p5   SOLVE_POWER               DEGRADE
+phase voidcraft.tick.p6   SOLVE_SYSTEMS             DEGRADE
+phase voidcraft.tick.p7   RESOLVE_INTERACTIONS      DEFER
+phase voidcraft.tick.p8   COMMIT                    DEFER
+phase voidcraft.tick.p9   DERIVE_REPLICATION        DEGRADE
+phase voidcraft.tick.p10  PERSIST_AND_PUBLISH       DEFER
+
+phase-budget voidcraft.tick.p0   tier-s-patrol   0.20
+phase-budget voidcraft.tick.p1   tier-s-patrol   0.15
+phase-budget voidcraft.tick.p2   tier-s-patrol   0.30
+phase-budget voidcraft.tick.p3   tier-s-patrol   0.30
+phase-budget voidcraft.tick.p4   tier-s-patrol   0.50
+phase-budget voidcraft.tick.p5   tier-s-patrol   0.80
+phase-budget voidcraft.tick.p6   tier-s-patrol   1.20
+phase-budget voidcraft.tick.p7   tier-s-patrol   0.70
+phase-budget voidcraft.tick.p8   tier-s-patrol   0.70
+phase-budget voidcraft.tick.p9   tier-s-patrol   0.85
+phase-budget voidcraft.tick.p10  tier-s-patrol   0.30
+
+phase-budget voidcraft.tick.p0   tier-l-capital  0.50
+phase-budget voidcraft.tick.p1   tier-l-capital  0.40
+phase-budget voidcraft.tick.p2   tier-l-capital  0.90
+phase-budget voidcraft.tick.p3   tier-l-capital  0.90
+phase-budget voidcraft.tick.p4   tier-l-capital  1.80
+phase-budget voidcraft.tick.p5   tier-l-capital  2.60
+phase-budget voidcraft.tick.p6   tier-l-capital  3.60
+phase-budget voidcraft.tick.p7   tier-l-capital  2.00
+phase-budget voidcraft.tick.p8   tier-l-capital  2.00
+phase-budget voidcraft.tick.p9   tier-l-capital  2.60
+phase-budget voidcraft.tick.p10  tier-l-capital  0.70
+
+phase-budget voidcraft.tick.p0   tier-m-mega     0.80
+phase-budget voidcraft.tick.p1   tier-m-mega     0.60
+phase-budget voidcraft.tick.p2   tier-m-mega     1.30
+phase-budget voidcraft.tick.p3   tier-m-mega     1.20
+phase-budget voidcraft.tick.p4   tier-m-mega     2.60
+phase-budget voidcraft.tick.p5   tier-m-mega     3.60
+phase-budget voidcraft.tick.p6   tier-m-mega     5.20
+phase-budget voidcraft.tick.p7   tier-m-mega     2.60
+phase-budget voidcraft.tick.p8   tier-m-mega     2.80
+phase-budget voidcraft.tick.p9   tier-m-mega     3.40
+phase-budget voidcraft.tick.p10  tier-m-mega     0.90
+
+phase-budget voidcraft.tick.p0   tier-fleet      0.80
+phase-budget voidcraft.tick.p1   tier-fleet      0.70
+phase-budget voidcraft.tick.p2   tier-fleet      1.10
+phase-budget voidcraft.tick.p3   tier-fleet      1.40
+phase-budget voidcraft.tick.p4   tier-fleet      2.20
+phase-budget voidcraft.tick.p5   tier-fleet      3.00
+phase-budget voidcraft.tick.p6   tier-fleet      4.20
+phase-budget voidcraft.tick.p7   tier-fleet      2.40
+phase-budget voidcraft.tick.p8   tier-fleet      2.20
+phase-budget voidcraft.tick.p9   tier-fleet      3.00
+phase-budget voidcraft.tick.p10  tier-fleet      1.00
+
+# voidcraft p50 / p95 / p99, then whole-server p50 / p95 / p99.
+# A p50 target is not decoration: a tier whose median already sits near its p95
+# has no headroom left for the ordinary variance a real server has, and the
+# acceptance criterion names p50 alongside p95 and p99.
+tier-total tier-s-patrol    3.00   6.00  12.00  30.00  50.00  75.00
+tier-total tier-l-capital   9.00  18.00  30.00  35.00  50.00  75.00
+tier-total tier-m-mega     12.50  25.00  40.00  40.00  50.00  75.00
+tier-total tier-fleet      11.00  22.00  35.00  38.00  50.00  75.00
+
+# ---------------------------------------------------------------------------
+# Bounded queues (ADR-0002 "every queue has a declared capacity and overflow
+# policy"). Overflow policy is one of COALESCE, DROP_OLDEST, REJECT_NEW.
+# ---------------------------------------------------------------------------
+queue voidcraft.queue.physics.command-slot               per-ship      COALESCE     -
+queue voidcraft.queue.physics.result-ring                per-ship      DROP_OLDEST  -
+queue voidcraft.queue.structure-events                   per-ship      REJECT_NEW   -
+queue voidcraft.queue.command.desired-state              per-session   COALESCE     -
+queue voidcraft.queue.command.action                     per-session   REJECT_NEW   -
+queue voidcraft.queue.command.acknowledgement            per-server    REJECT_NEW   -
+queue voidcraft.queue.topology.pending                   per-server    REJECT_NEW   -
+queue voidcraft.queue.topology.completion                per-server    REJECT_NEW   -
+queue voidcraft.queue.interaction.pending                per-server    REJECT_NEW   -
+queue voidcraft.queue.persistence                        per-server    REJECT_NEW   -
+queue voidcraft.queue.replication.lifecycle-snapshot     per-observer  REJECT_NEW   lifecycle-snapshot
+queue voidcraft.queue.replication.durable-delta          per-observer  COALESCE     durable-delta
+queue voidcraft.queue.replication.high-rate-presentation per-observer  DROP_OLDEST  high-rate-presentation
+queue voidcraft.queue.replication.causal-event           per-observer  REJECT_NEW   causal-event
+queue voidcraft.queue.replication.topology-summary       per-observer  COALESCE     topology-summary
+queue voidcraft.queue.replication.sensor-knowledge       per-observer  COALESCE     sensor-knowledge
+queue voidcraft.queue.replication.resync-buffer          per-observer  REJECT_NEW   -
+queue voidcraft.queue.ui-query                           per-observer  REJECT_NEW   -
+
+queue-cap voidcraft.queue.physics.command-slot                tier-s-patrol     1
+queue-cap voidcraft.queue.physics.command-slot                tier-l-capital    1
+queue-cap voidcraft.queue.physics.command-slot                tier-m-mega       1
+queue-cap voidcraft.queue.physics.command-slot                tier-fleet        1
+queue-cap voidcraft.queue.physics.result-ring                 tier-s-patrol     4
+queue-cap voidcraft.queue.physics.result-ring                 tier-l-capital    8
+queue-cap voidcraft.queue.physics.result-ring                 tier-m-mega       8
+queue-cap voidcraft.queue.physics.result-ring                 tier-fleet        8
+queue-cap voidcraft.queue.structure-events                    tier-s-patrol   256
+queue-cap voidcraft.queue.structure-events                    tier-l-capital 1024
+queue-cap voidcraft.queue.structure-events                    tier-m-mega    4096
+queue-cap voidcraft.queue.structure-events                    tier-fleet     2048
+queue-cap voidcraft.queue.command.desired-state               tier-s-patrol     8
+queue-cap voidcraft.queue.command.desired-state               tier-l-capital    8
+queue-cap voidcraft.queue.command.desired-state               tier-m-mega       8
+queue-cap voidcraft.queue.command.desired-state               tier-fleet        8
+queue-cap voidcraft.queue.command.action                      tier-s-patrol    16
+queue-cap voidcraft.queue.command.action                      tier-l-capital   16
+queue-cap voidcraft.queue.command.action                      tier-m-mega      16
+queue-cap voidcraft.queue.command.action                      tier-fleet       16
+queue-cap voidcraft.queue.command.acknowledgement             tier-s-patrol   120
+queue-cap voidcraft.queue.command.acknowledgement             tier-l-capital  184
+queue-cap voidcraft.queue.command.acknowledgement             tier-m-mega     248
+queue-cap voidcraft.queue.command.acknowledgement             tier-fleet      312
+queue-cap voidcraft.queue.topology.pending                    tier-s-patrol    64
+queue-cap voidcraft.queue.topology.pending                    tier-l-capital  256
+queue-cap voidcraft.queue.topology.pending                    tier-m-mega     768
+queue-cap voidcraft.queue.topology.pending                    tier-fleet      512
+queue-cap voidcraft.queue.topology.completion                 tier-s-patrol    65
+queue-cap voidcraft.queue.topology.completion                 tier-l-capital  258
+queue-cap voidcraft.queue.topology.completion                 tier-m-mega     771
+queue-cap voidcraft.queue.topology.completion                 tier-fleet      515
+queue-cap voidcraft.queue.interaction.pending                 tier-s-patrol    64
+queue-cap voidcraft.queue.interaction.pending                 tier-l-capital  256
+queue-cap voidcraft.queue.interaction.pending                 tier-m-mega     512
+queue-cap voidcraft.queue.interaction.pending                 tier-fleet      384
+queue-cap voidcraft.queue.persistence                         tier-s-patrol    32
+queue-cap voidcraft.queue.persistence                         tier-l-capital   64
+queue-cap voidcraft.queue.persistence                         tier-m-mega     128
+queue-cap voidcraft.queue.persistence                         tier-fleet      128
+queue-cap voidcraft.queue.replication.lifecycle-snapshot      tier-s-patrol     4
+queue-cap voidcraft.queue.replication.lifecycle-snapshot      tier-l-capital    4
+queue-cap voidcraft.queue.replication.lifecycle-snapshot      tier-m-mega       4
+queue-cap voidcraft.queue.replication.lifecycle-snapshot      tier-fleet        4
+queue-cap voidcraft.queue.replication.durable-delta           tier-s-patrol    32
+queue-cap voidcraft.queue.replication.durable-delta           tier-l-capital   64
+queue-cap voidcraft.queue.replication.durable-delta           tier-m-mega      96
+queue-cap voidcraft.queue.replication.durable-delta           tier-fleet       96
+queue-cap voidcraft.queue.replication.high-rate-presentation  tier-s-patrol    16
+queue-cap voidcraft.queue.replication.high-rate-presentation  tier-l-capital   32
+queue-cap voidcraft.queue.replication.high-rate-presentation  tier-m-mega      48
+queue-cap voidcraft.queue.replication.high-rate-presentation  tier-fleet       48
+queue-cap voidcraft.queue.replication.causal-event            tier-s-patrol    64
+queue-cap voidcraft.queue.replication.causal-event            tier-l-capital  128
+queue-cap voidcraft.queue.replication.causal-event            tier-m-mega     192
+queue-cap voidcraft.queue.replication.causal-event            tier-fleet      192
+queue-cap voidcraft.queue.replication.topology-summary        tier-s-patrol    16
+queue-cap voidcraft.queue.replication.topology-summary        tier-l-capital   32
+queue-cap voidcraft.queue.replication.topology-summary        tier-m-mega      48
+queue-cap voidcraft.queue.replication.topology-summary        tier-fleet       48
+queue-cap voidcraft.queue.replication.sensor-knowledge        tier-s-patrol    16
+queue-cap voidcraft.queue.replication.sensor-knowledge        tier-l-capital   32
+queue-cap voidcraft.queue.replication.sensor-knowledge        tier-m-mega      48
+queue-cap voidcraft.queue.replication.sensor-knowledge        tier-fleet       48
+queue-cap voidcraft.queue.replication.resync-buffer           tier-s-patrol   512
+queue-cap voidcraft.queue.replication.resync-buffer           tier-l-capital   512
+queue-cap voidcraft.queue.replication.resync-buffer           tier-m-mega   512
+queue-cap voidcraft.queue.replication.resync-buffer           tier-fleet   512
+queue-cap voidcraft.queue.ui-query                            tier-s-patrol     8
+queue-cap voidcraft.queue.ui-query                            tier-l-capital   16
+queue-cap voidcraft.queue.ui-query                            tier-m-mega      16
+queue-cap voidcraft.queue.ui-query                            tier-fleet       16
+
+# Acknowledgement capacity is not a free number. ADR-0002 C1 fixes it at
+#   desired + validation-budget + 2 * (desired + action)
+# and refuses an undersized channel at construction.
+command tier-s-patrol    64   8  16  120
+command tier-l-capital  128   8  16  184
+command tier-m-mega     192   8  16  248
+command tier-fleet      256   8  16  312
+
+# Topology completion capacity must hold every pending and running job, so it
+# is pending + workers by construction (ADR-0002 "Topology obligations").
+topology tier-s-patrol   1   4    8192   4096   32
+topology tier-l-capital  2   8   65536  16384   96
+topology tier-m-mega     3  12  262144  65536  192
+topology tier-fleet      3   8   65536  16384  160
+
+# Atomic mutation plans (ADR-0002 P7/P8). The maximum single plan is
+# deliberately larger than one tick's commit budget: ADR-0002's forward-progress
+# guarantee admits the first plan of a tick even when it alone exceeds the
+# budget, and a specification in which no plan can exceed the budget would make
+# that guarantee unreachable and untestable.
+mutation tier-s-patrol    64   96
+mutation tier-l-capital  192  384
+mutation tier-m-mega     320  640
+mutation tier-fleet      256  512
+
+# ---------------------------------------------------------------------------
+# Causal journal retention (ADR-0002 D6's five bounds)
+# ---------------------------------------------------------------------------
+journal tier-s-patrol    256  128   768   384  128
+journal tier-l-capital   512  256  2048  1024  384
+journal tier-m-mega     1024  512  4096  2048  768
+journal tier-fleet       512  256  4096  2048  512
+
+# ---------------------------------------------------------------------------
+# Memory, allocation, and GC
+# ---------------------------------------------------------------------------
+memory tier-s-patrol    400   8000    64  25  150  5.0
+memory tier-l-capital  2048  40960   384  25  150  5.0
+memory tier-m-mega     4800  96000  1280  35  200  5.0
+memory tier-fleet      4000  80000  1024  35  200  5.0
+
+# ---------------------------------------------------------------------------
+# Per-observer network budgets (Voidcraft traffic only; vanilla Minecraft and
+# Valkyrien Skies traffic is additional and is not budgeted here)
+# ---------------------------------------------------------------------------
+network tier-s-patrol    8   24  3.0  16   256
+network tier-l-capital  24   64  3.0  16  1024
+network tier-m-mega     40   96  3.0  20  2048
+network tier-fleet      48  128  3.0  24  2048
+
+# Late-join / resync baseline transfer, chunked at policy snapshot-chunk-kib
+snapshot tier-s-patrol   128   2
+snapshot tier-l-capital  768   6
+snapshot tier-m-mega    2048  15
+snapshot tier-fleet     1536  10
+
+# ---------------------------------------------------------------------------
+# Replication stream classes
+#
+# Six classes, matching the Issue #3 acceptance criterion and ADR-0002 D6's six
+# per-observer queues. A causal event and a lifecycle snapshot may neither
+# coalesce nor drop; if one cannot be delivered the observer is flagged for
+# resync. UI query/response is a request/response channel, not a stream class,
+# and is bounded separately as voidcraft.queue.ui-query.
+# ---------------------------------------------------------------------------
+stream-class lifecycle-snapshot      reliable    versioned-chunked  REJECT_NEW   10  membership-spatial
+stream-class durable-delta           reliable    per-aggregate      COALESCE     30  role-membership
+stream-class high-rate-presentation  unreliable  timestamped        DROP_OLDEST  35  spatial
+stream-class causal-event            reliable    scoped-sequence    REJECT_NEW   10  membership-spatial-severity
+stream-class topology-summary        reliable    per-aggregate      COALESCE     10  role
+stream-class sensor-knowledge        reliable    per-observer       COALESCE      5  observer-projection
+
+# ---------------------------------------------------------------------------
+# Save, load, and migration
+# ---------------------------------------------------------------------------
+save-class ship-patrol     96   40
+save-class ship-capital   768  250
+save-class ship-mega     2560  900
+
+save-tier tier-s-patrol   0.3   250  2.0
+save-tier tier-l-capital  0.5  1500  2.0
+save-tier tier-m-mega     0.7  5000  2.0
+save-tier tier-fleet      0.6  4000  2.0
+
+# ---------------------------------------------------------------------------
+# Soak and idle
+# ---------------------------------------------------------------------------
+soak tier-s-patrol    2  1   4  3.0  10.0  2.0
+soak tier-l-capital  20  4  24  3.0  10.0  2.0
+soak tier-m-mega      0  4  12  3.0  12.0  2.0
+soak tier-fleet       0  4  24  3.0  12.0  2.0
+
+idle tier-s-patrol   15  0  0
+idle tier-l-capital  15  0  0
+idle tier-m-mega     20  0  0
+idle tier-fleet      15  0  0
+
+# ---------------------------------------------------------------------------
+# Canonical workloads
+#
+# Rates are per thousand ticks per active ship, except the command rate, which
+# is per observer per second.
+#
+# The last column is the approved claim about that fixture. "no" means the
+# budgets above are sized for it and the harness asserts zero rejected
+# submissions and zero returned topology obligations. "yes" names it as a stress
+# fixture whose whole purpose is to drive backpressure, and the harness asserts
+# that the backpressure is bounded and reported rather than absent. Which
+# fixtures a budget is meant to absorb is a decision, so it is written down.
+# ---------------------------------------------------------------------------
+workload normal-operation       24000     0  2.0     20    0  no
+workload combat                 24000   400  8.0    200    0  no
+workload damage-burst            2000  2000  4.0   4000    0  yes
+workload pathological-topology   6000   100  1.0   2000    0  yes
+workload late-join               4000   200  4.0    200  100  no
+workload soak                  288000   200  3.0    400   20  no
+
+# ---------------------------------------------------------------------------
+# Sampling, retention, regression, and cadence
+#
+# A 24-hour release soak is 1,728,000 ticks. Raw per-tick samples are therefore
+# bounded and a reservoir plus histogram carries the percentiles beyond the cap.
+# ---------------------------------------------------------------------------
+sampling raw-sample-max            200000
+sampling reservoir-size             65536
+sampling histogram-min-us               1
+sampling histogram-max-us          2000000
+sampling histogram-buckets           4096
+sampling percentile-tolerance-pct     1.0
+
+retention pull-request  14
+retention nightly       90
+retention phase-gate    permanent
+retention release       permanent
+
+regression tick-p50              8.0   fail-gate
+regression tick-p95              8.0   fail-gate
+regression tick-p99             12.0   fail-gate
+regression alloc-per-tick       10.0   fail-gate
+regression retained-heap        10.0   fail-gate
+regression network-mean         10.0   fail-gate
+regression save-bytes           10.0   fail-gate
+regression snapshot-bytes       10.0   fail-gate
+regression correctness-checksum  0.0   fail-correctness
+regression absolute-budget       0.0   fail-gate
+
+sampling regression-runs              3
+sampling regression-variance-multiple 2.0
+
+cadence pull-request  tier-s-patrol     400     2000  ci-shared   relative
+cadence nightly       tier-l-capital    600    24000  ci-shared   relative
+cadence phase-gate    tier-l-capital    600    24000  ref-server  absolute
+cadence phase-gate    tier-m-mega      1200    24000  ref-server  absolute
+cadence phase-gate    tier-fleet       1200    24000  ref-server  absolute
+cadence release       tier-fleet       1200  1728000  ref-server  absolute
+
+# ---------------------------------------------------------------------------
+# Profiling report schema
+#
+# A profiling report that omits a required field is refused. This is the
+# executable form of the Issue #3 acceptance criterion "profiling reports
+# require versions, JVM flags, fixture revision, warm-up, run length, raw
+# artifacts, and comparable before/after data".
+# ---------------------------------------------------------------------------
+report-field host-profile              required
+report-field os                        required
+report-field kernel                    required
+report-field jdk-version               required
+report-field jvm-flags                 required
+report-field minecraft-version         required
+report-field fabric-version            required
+report-field vs-version                required
+report-field voidcraft-version         required
+report-field commit-sha                required
+report-field tier-id                   required
+report-field workload-id               required
+report-field fixture-id                required
+report-field fixture-revision          required
+report-field fixture-checksum          required
+report-field fixture-seed              required
+report-field warmup-ticks              required
+report-field measure-ticks             required
+report-field profiler                  required
+report-field raw-artifact              required
+report-field baseline-artifact         required
+report-field tick-mean-us              required
+report-field tick-p50-us               required
+report-field tick-p95-us               required
+report-field tick-p99-us               required
+report-field tick-max-us               required
+report-field alloc-kib-tick            required
+report-field alloc-kib-s               required
+report-field alloc-source              required
+report-field retained-mib              required
+report-field gc-p99-ms                 required
+report-field gc-max-ms                 required
+report-field gc-overhead-pct           required
+report-field queue-high-water          required
+report-field queue-coalesced           required
+report-field queue-dropped             required
+report-field queue-rejected            required
+report-field deferred-work             required
+report-field returned-obligations      required
+report-field degradation-events        required
+report-field physics-rejections        required
+report-field journal-dropped-facts     required
+report-field bytes-observer-mean-kib-s required
+report-field bytes-observer-p95-kib-s  required
+report-field packets-observer-s        required
+report-field snapshot-bytes-kib        required
+report-field snapshot-seconds          required
+report-field resync-count              required
+report-field save-bytes-kib            required
+report-field save-enqueue-p95-ms       required
+report-field load-ms                   required
+report-field correctness-checksum      required
+report-field assertion-mode            required
+report-field notes                     optional

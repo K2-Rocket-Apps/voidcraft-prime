@@ -1,0 +1,27 @@
+# generated fixture manifest index
+spec-digest b834c88e39763844a4a0cb83e7d539ef5497db3da6e58d1b3a2f47c745cdb7c7
+fixture-revision 1.0.0
+tier-s-patrol/normal-operation digest=99e5035febd652c03b3778971738ca19d49ace334bcc21e92d00bc0bc17bfd4d lines=1435 ships=4 blocks=100000 components=600 compartments=120 conduits=661 systems=96 observers=8 seed=20260811
+tier-s-patrol/combat digest=b2f50d4c71dcee13ef97ad4a295e569a97c1e4df8fe3650db3ed60431c03a693 lines=1443 ships=4 blocks=100000 components=600 compartments=120 conduits=669 systems=96 observers=8 seed=20260811
+tier-s-patrol/damage-burst digest=2adc884bad2618b9ff237351c83d36861bc99c6d32a8d875a430a25603dd2744 lines=1460 ships=4 blocks=100000 components=600 compartments=120 conduits=686 systems=96 observers=8 seed=20260811
+tier-s-patrol/pathological-topology digest=e981f746efadd2d0eb53d74af6fa0ac883ca52b93b9f41977c51cd34cd728bc5 lines=1435 ships=4 blocks=100000 components=600 compartments=120 conduits=661 systems=96 observers=8 seed=20260811
+tier-s-patrol/late-join digest=2763d2cbf740a5524245e993aaa002b20380d40ff40c50de2e5e6b3174c72345 lines=1449 ships=4 blocks=100000 components=600 compartments=120 conduits=675 systems=96 observers=8 seed=20260811
+tier-s-patrol/soak digest=068f5fee456dfedad924266285bc348cf73ed258c34e49640507f52fdf44598d lines=1449 ships=4 blocks=100000 components=600 compartments=120 conduits=675 systems=96 observers=8 seed=20260811
+tier-l-capital/normal-operation digest=77bf7d0611da8a26b010666d35c59c3237696882947404abcc80c0af7a9e1c95 lines=8463 ships=6 blocks=600000 components=3600 compartments=720 conduits=4051 systems=336 observers=32 seed=20260811
+tier-l-capital/combat digest=4caf9af228d45e89b2c5209c19e228af935c74dc17189592e5541743dd6e4828 lines=8458 ships=6 blocks=600000 components=3600 compartments=720 conduits=4046 systems=336 observers=32 seed=20260811
+tier-l-capital/damage-burst digest=076912b21dfa53d6f94cce83778edd81b12eaf63ad1275cc3606b6260e0bedfa lines=8468 ships=6 blocks=600000 components=3600 compartments=720 conduits=4056 systems=336 observers=32 seed=20260811
+tier-l-capital/pathological-topology digest=52d2c207e0fdfc16f9acd889eda9a77acf7cd93943b1d6418d10daaed378f2b1 lines=8471 ships=6 blocks=600000 components=3600 compartments=720 conduits=4059 systems=336 observers=32 seed=20260811
+tier-l-capital/late-join digest=8bc6008f82e55412aa2ad9e6b8d8576ff4e410b2747fa893d965fad3742921ed lines=8464 ships=6 blocks=600000 components=3600 compartments=720 conduits=4052 systems=336 observers=32 seed=20260811
+tier-l-capital/soak digest=a8614edf83ada41f3b44ce7948437cefe9037a038fe7872fa9077e3ca8343877 lines=8417 ships=6 blocks=600000 components=3600 compartments=720 conduits=4005 systems=336 observers=32 seed=20260811
+tier-m-mega/normal-operation digest=2cf53b0623440f51868693f11f067e26963c750f49b1e27c0c65092a9ee4ecd4 lines=22423 ships=7 blocks=1600000 components=9600 compartments=1920 conduits=10788 systems=736 observers=48 seed=20260811
+tier-m-mega/combat digest=273f80bfba1ba91257520c8e352a2d1811aba41986aec121a92688b1db4f6d3d lines=22415 ships=7 blocks=1600000 components=9600 compartments=1920 conduits=10780 systems=736 observers=48 seed=20260811
+tier-m-mega/damage-burst digest=3be1b117749e70f2660fe603906d51364974cfc1c8e7e99956c5759e2471e341 lines=22414 ships=7 blocks=1600000 components=9600 compartments=1920 conduits=10779 systems=736 observers=48 seed=20260811
+tier-m-mega/pathological-topology digest=58e22721b14ac6cddd3f24de7c22b4d0c0218d90d9cff3144f54c2ae25b3a232 lines=22401 ships=7 blocks=1600000 components=9600 compartments=1920 conduits=10766 systems=736 observers=48 seed=20260811
+tier-m-mega/late-join digest=13224558602f0170ddab3f4a6e41f84cfe8bf58044a47915ab912cb142bdf8b1 lines=22421 ships=7 blocks=1600000 components=9600 compartments=1920 conduits=10786 systems=736 observers=48 seed=20260811
+tier-m-mega/soak digest=42683d9c65a72a36d6489e40ea7e5abbdc6780acf24248e4b788d36be7665758 lines=22386 ships=7 blocks=1600000 components=9600 compartments=1920 conduits=10751 systems=736 observers=48 seed=20260811
+tier-fleet/normal-operation digest=ad4fd016462c38aadfa6a472246f6259adc10541a8a7736ed1cede3e2fdd5f70 lines=18326 ships=16 blocks=1300000 components=7800 compartments=1560 conduits=8772 systems=768 observers=64 seed=20260811
+tier-fleet/combat digest=b065a2dab2fe8bd4b58aff90332a8760063256ab60d6a3e6059605da1cdeecd2 lines=18280 ships=16 blocks=1300000 components=7800 compartments=1560 conduits=8726 systems=768 observers=64 seed=20260811
+tier-fleet/damage-burst digest=2b2d19448f8e765b3651de9ddc119791c392a6e688b70fb7b88337c5b9b237e4 lines=18323 ships=16 blocks=1300000 components=7800 compartments=1560 conduits=8769 systems=768 observers=64 seed=20260811
+tier-fleet/pathological-topology digest=074f68c179f1827479a5b641f3cb352bc7e0f6b7286e60ea91fdc110ecb14231 lines=18320 ships=16 blocks=1300000 components=7800 compartments=1560 conduits=8766 systems=768 observers=64 seed=20260811
+tier-fleet/late-join digest=e7cf65a1d5a019d948f212f4e5033fca1ddc4dd71a3f8b338df716170044e30c lines=18338 ships=16 blocks=1300000 components=7800 compartments=1560 conduits=8784 systems=768 observers=64 seed=20260811
+tier-fleet/soak digest=6adbea847634c3b71f392b530f58fbced4f94d85fd3d1c0b5e79323335438984 lines=18303 ships=16 blocks=1300000 components=7800 compartments=1560 conduits=8749 systems=768 observers=64 seed=20260811

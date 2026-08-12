@@ -1,0 +1,63 @@
+tier-s-patrol/normal-operation (declares 24000 ticks, 600 sampled, backpressure=no): marked=93 scheduled=93 outstanding=0 returned=0 deferred=0 rejectedPlans=0 rejectedEdits=0
+tier-s-patrol/combat (declares 24000 ticks, 600 sampled, backpressure=no): marked=1891 scheduled=1890 outstanding=1 returned=0 deferred=20 rejectedPlans=0 rejectedEdits=0
+tier-s-patrol/damage-burst (declares 2000 ticks, 600 sampled, backpressure=yes): marked=24018 scheduled=7252 outstanding=16766 returned=2390 deferred=6240 rejectedPlans=12 rejectedEdits=0
+tier-s-patrol/pathological-topology (declares 6000 ticks, 600 sampled, backpressure=yes): marked=9797 scheduled=7252 outstanding=2545 returned=2341 deferred=0 rejectedPlans=0 rejectedEdits=0
+tier-s-patrol/late-join (declares 4000 ticks, 600 sampled, backpressure=no): marked=1448 scheduled=1447 outstanding=1 returned=0 deferred=0 rejectedPlans=0 rejectedEdits=0
+tier-s-patrol/soak (declares 288000 ticks, 600 sampled, backpressure=no): marked=2402 scheduled=2401 outstanding=1 returned=0 deferred=0 rejectedPlans=0 rejectedEdits=0
+tier-l-capital/normal-operation (declares 24000 ticks, 600 sampled, backpressure=no): marked=119 scheduled=119 outstanding=0 returned=0 deferred=0 rejectedPlans=0 rejectedEdits=0
+tier-l-capital/combat (declares 24000 ticks, 600 sampled, backpressure=no): marked=2880 scheduled=2877 outstanding=3 returned=0 deferred=231 rejectedPlans=0 rejectedEdits=0
+tier-l-capital/damage-burst (declares 2000 ticks, 600 sampled, backpressure=yes): marked=35002 scheduled=7444 outstanding=27558 returned=3564 deferred=125903 rejectedPlans=713 rejectedEdits=0
+tier-l-capital/pathological-topology (declares 6000 ticks, 600 sampled, backpressure=yes): marked=14681 scheduled=7444 outstanding=7237 returned=3465 deferred=0 rejectedPlans=0 rejectedEdits=0
+tier-l-capital/late-join (declares 4000 ticks, 600 sampled, backpressure=no): marked=2156 scheduled=2154 outstanding=2 returned=0 deferred=21 rejectedPlans=0 rejectedEdits=0
+tier-l-capital/soak (declares 288000 ticks, 600 sampled, backpressure=no): marked=3605 scheduled=3604 outstanding=1 returned=0 deferred=26 rejectedPlans=0 rejectedEdits=0
+tier-m-mega/normal-operation (declares 24000 ticks, 600 sampled, backpressure=no): marked=187 scheduled=187 outstanding=0 returned=0 deferred=0 rejectedPlans=0 rejectedEdits=0
+tier-m-mega/combat (declares 24000 ticks, 600 sampled, backpressure=no): marked=3344 scheduled=3341 outstanding=3 returned=0 deferred=513 rejectedPlans=0 rejectedEdits=0
+tier-m-mega/damage-burst (declares 2000 ticks, 600 sampled, backpressure=yes): marked=40488 scheduled=7956 outstanding=32532 returned=4095 deferred=265365 rejectedPlans=1001 rejectedEdits=0
+tier-m-mega/pathological-topology (declares 6000 ticks, 600 sampled, backpressure=yes): marked=17241 scheduled=7956 outstanding=9285 returned=3880 deferred=0 rejectedPlans=0 rejectedEdits=0
+tier-m-mega/late-join (declares 4000 ticks, 600 sampled, backpressure=no): marked=2515 scheduled=2513 outstanding=2 returned=0 deferred=35 rejectedPlans=0 rejectedEdits=0
+tier-m-mega/soak (declares 288000 ticks, 600 sampled, backpressure=no): marked=4211 scheduled=4209 outstanding=2 returned=0 deferred=31 rejectedPlans=0 rejectedEdits=0
+tier-fleet/normal-operation (declares 24000 ticks, 600 sampled, backpressure=no): marked=342 scheduled=342 outstanding=0 returned=0 deferred=0 rejectedPlans=0 rejectedEdits=0
+tier-fleet/combat (declares 24000 ticks, 600 sampled, backpressure=no): marked=7622 scheduled=7616 outstanding=6 returned=0 deferred=14545 rejectedPlans=0 rejectedEdits=0
+tier-fleet/damage-burst (declares 2000 ticks, 600 sampled, backpressure=yes): marked=82955 scheduled=11294 outstanding=71661 returned=9530 deferred=221138 rejectedPlans=12583 rejectedEdits=0
+tier-fleet/pathological-topology (declares 6000 ticks, 600 sampled, backpressure=yes): marked=39321 scheduled=11294 outstanding=28027 returned=9419 deferred=93 rejectedPlans=0 rejectedEdits=0
+tier-fleet/late-join (declares 4000 ticks, 600 sampled, backpressure=no): marked=5721 scheduled=5718 outstanding=3 returned=0 deferred=1420 rejectedPlans=0 rejectedEdits=0
+tier-fleet/soak (declares 288000 ticks, 600 sampled, backpressure=no): marked=9621 scheduled=9619 outstanding=2 returned=0 deferred=1317 rejectedPlans=0 rejectedEdits=0
+burst counter ticks=1200 (calm 1200)
+burst counter structureEventsOffered=73267 (calm 1449)
+burst counter structureEventsApplied=21696 (calm 1449)
+burst counter structureEventsRejected=51571 (calm 0)
+burst counter dirtyRegionsMarked=47690 (calm 5746)
+burst counter dirtyRegionsExamined=17883 (calm 5743)
+burst counter dirtyRegionsOutstanding=35189 (calm 3)
+burst counter topologyJobsScheduled=12501 (calm 5743)
+burst counter topologyJobsCompleted=12245 (calm 5736)
+burst counter topologyObligationsReturned=5382 (calm 0)
+burst counter topologyCompletionRefusals=0 (calm 0)
+burst counter commandsOffered=15385 (calm 15392)
+burst counter commandsValidated=15385 (calm 15392)
+burst counter commandsCoalesced=0 (calm 0)
+burst counter commandsRejected=0 (calm 0)
+burst counter plansOffered=146490 (calm 2851)
+burst counter plansCommitted=4290 (calm 2851)
+burst counter plansDeferred=42444 (calm 452)
+burst counter plansRejected=142200 (calm 0)
+burst counter plansOverBudgetAdmitted=109 (calm 71)
+burst counter commitUnitsCommitted=73211 (calm 48231)
+burst counter payloadsBuilt=38400 (calm 38400)
+burst counter observersSkippedUnchanged=0 (calm 0)
+burst counter streamCoalesced=0 (calm 0)
+burst counter streamDropped=0 (calm 0)
+burst counter streamRejected=0 (calm 0)
+burst counter resyncFlags=0 (calm 0)
+burst counter resyncBaselineRestarts=0 (calm 0)
+burst counter resyncCompleted=0 (calm 0)
+burst counter replayingTicks=0 (calm 0)
+burst counter liveEnqueueWhileResyncing=0 (calm 0)
+burst counter resyncRestartWait=0 (calm 0)
+burst counter bytesEnqueued=33560709 (calm 34744584)
+burst counter bytesDelivered=33560709 (calm 34744584)
+burst counter activeSystemsSolved=403200 (calm 403200)
+burst counter cadenceRefreshes=12 (calm 12)
+burst counter workUnits=2015185 (calm 1884465)
+burst counter resyncWaitingForSlot=0 (calm 0)
+commits by ship under burst: [728, 734, 704, 686, 740, 698] min=686 max=740

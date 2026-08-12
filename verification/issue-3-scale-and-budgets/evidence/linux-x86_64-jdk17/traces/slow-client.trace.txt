@@ -1,0 +1,41 @@
+healthy tier=tier-l-capital workload=combat ticks=2000 p50us=2524 p95us=2827 p99us=3045 maxus=5174 allocKiBTick=8.37 checksum=b384f55946d261de
+slow    tier=tier-l-capital workload=combat ticks=2000 p50us=2532 p95us=2827 p99us=3045 maxus=3462 allocKiBTick=6.97 checksum=f59148deaf437314
+slow counter ticks=2000
+slow counter structureEventsOffered=2402
+slow counter structureEventsApplied=2402
+slow counter structureEventsRejected=0
+slow counter dirtyRegionsMarked=9586
+slow counter dirtyRegionsExamined=9584
+slow counter dirtyRegionsOutstanding=2
+slow counter topologyJobsScheduled=9584
+slow counter topologyJobsCompleted=9578
+slow counter topologyObligationsReturned=0
+slow counter topologyCompletionRefusals=0
+slow counter commandsOffered=25620
+slow counter commandsValidated=25620
+slow counter commandsCoalesced=0
+slow counter commandsRejected=0
+slow counter plansOffered=4760
+slow counter plansCommitted=4760
+slow counter plansDeferred=765
+slow counter plansRejected=0
+slow counter plansOverBudgetAdmitted=116
+slow counter commitUnitsCommitted=78792
+slow counter payloadsBuilt=64000
+slow counter observersSkippedUnchanged=0
+slow counter streamCoalesced=15115
+slow counter streamDropped=11472
+slow counter streamRejected=29
+slow counter resyncFlags=29
+slow counter resyncBaselineRestarts=0
+slow counter resyncCompleted=27
+slow counter replayingTicks=61
+slow counter liveEnqueueWhileResyncing=0
+slow counter resyncRestartWait=0
+slow counter bytesEnqueued=58928291
+slow counter bytesDelivered=43703845
+slow counter activeSystemsSolved=672000
+slow counter cadenceRefreshes=20
+slow counter workUnits=3139264
+slow counter resyncWaitingForSlot=377
+per-observer stream high water 128 against a maximum declared capacity of 128

@@ -1,0 +1,4 @@
+tier=tier-s-patrol workload=normal-operation ticks=2000 p50us=185 p95us=373 p99us=446 maxus=768 allocKiBTick=0.44 checksum=f0d8cb26a401bf86
+tier-s-patrol exact p50=185us p95=373us p99=446us max=768us mean=172.8us
+tier=tier-l-capital workload=normal-operation ticks=2000 p50us=1264 p95us=2033 p99us=2277 maxus=3170 allocKiBTick=3.35 checksum=0e8b6474e9c80386
+tier-l-capital exact p50=1265us p95=2031us p99=2274us max=3170us mean=1339.0us

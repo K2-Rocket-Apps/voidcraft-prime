@@ -1,0 +1,45 @@
+tier-s-patrol baseline 128KiB at 160KiB/s needs 0.80s against a declared 2s
+tier-l-capital baseline 768KiB at 160KiB/s needs 4.80s against a declared 6s
+tier-m-mega baseline 2048KiB at 160KiB/s needs 12.80s against a declared 15s
+tier-fleet baseline 1536KiB at 160KiB/s needs 9.60s against a declared 10s
+tier=tier-l-capital workload=late-join ticks=1200 p50us=2453 p95us=2633 p99us=2970 maxus=3486 allocKiBTick=7.48 checksum=cc3005e72dc36d10
+counter ticks=1200
+counter structureEventsOffered=1447
+counter structureEventsApplied=1447
+counter structureEventsRejected=0
+counter dirtyRegionsMarked=4358
+counter dirtyRegionsExamined=4357
+counter dirtyRegionsOutstanding=1
+counter topologyJobsScheduled=4357
+counter topologyJobsCompleted=4352
+counter topologyObligationsReturned=0
+counter topologyCompletionRefusals=0
+counter commandsOffered=7694
+counter commandsValidated=7694
+counter commandsCoalesced=0
+counter commandsRejected=0
+counter plansOffered=1452
+counter plansCommitted=1452
+counter plansDeferred=31
+counter plansRejected=0
+counter plansOverBudgetAdmitted=36
+counter commitUnitsCommitted=23259
+counter payloadsBuilt=37640
+counter observersSkippedUnchanged=760
+counter streamCoalesced=0
+counter streamDropped=0
+counter streamRejected=0
+counter resyncFlags=1
+counter resyncBaselineRestarts=0
+counter resyncCompleted=1
+counter replayingTicks=2
+counter liveEnqueueWhileResyncing=0
+counter resyncRestartWait=0
+counter bytesEnqueued=32841228
+counter bytesDelivered=32722015
+counter activeSystemsSolved=399576
+counter cadenceRefreshes=12
+counter workUnits=1807839
+counter resyncWaitingForSlot=0
+mega late join: baselineTicks=256 bufferCapacity=512 margin=2.00 restarts=0 completed=1
+starved buffer (8 entries): restarts=9 restartWaitTicks=1791 minIntervalTicks=200

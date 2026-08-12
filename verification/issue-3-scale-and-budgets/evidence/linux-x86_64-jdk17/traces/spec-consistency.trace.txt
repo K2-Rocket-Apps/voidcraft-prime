@@ -1,0 +1,7 @@
+tier tier-s-patrol phaseSum=6.00ms declared=6.00ms share=12.0% reserve=44.00ms
+tier tier-l-capital phaseSum=18.00ms declared=18.00ms share=36.0% reserve=32.00ms
+tier tier-m-mega phaseSum=25.00ms declared=25.00ms share=50.0% reserve=25.00ms
+tier tier-fleet phaseSum=22.00ms declared=22.00ms share=44.0% reserve=28.00ms
+tier-m-mega mix ship-mega x1
+tier-m-mega mix ship-capital x2
+tier-m-mega mix ship-patrol x4

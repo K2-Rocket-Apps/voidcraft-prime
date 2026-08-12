@@ -1,0 +1,2 @@
+idle fleet: solved=7680 payloads=0 cadenceRefreshes=10
+declared idle fleet cost 0.240ms against a P0 budget of 0.800ms
