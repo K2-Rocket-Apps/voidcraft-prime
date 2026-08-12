@@ -1,0 +1,102 @@
+// ADR-0002 Decision D1 enforcement.
+//
+// Two gates, deliberately not one:
+//
+//   checkArchitectureSources  - the reviewed ADR-0002 source scan. Fast, reads
+//                               unmodified source, and gives a file:line error
+//                               with a rule code. It cannot see a type inferred
+//                               through `var`, generated sources, or a reference
+//                               that only exists after compilation.
+//   checkArchitectureBytecode - the authoritative gate ADR-0002 requires Issue
+//                               #4 to add. It reads compiled classes, so it sees
+//                               every reference the compiler actually emitted.
+//
+// Adding a `permit` line stays a reviewed change to a committed rules file;
+// neither gate honours a suppression annotation at the call site.
+
+def moduleRulesFile = rootProject.file("verification/issue-2-architecture/rules/module-rules.txt")
+def moduleSourceTree = rootProject.file("modules")
+def sourceBoundaryReport = layout.buildDirectory.file("reports/architecture/source-boundary.txt")
+def bytecodeBoundaryReport = layout.buildDirectory.file("reports/architecture/bytecode-boundary.txt")
+def buildTools = project(":voidcraft-build-tools")
+
+tasks.register("checkArchitectureSources", JavaExec) {
+    group = "verification"
+    description = "Scan module sources for ADR-0002 boundary violations (fast lint)."
+
+    dependsOn buildTools.tasks.named("classes")
+    classpath = buildTools.sourceSets.main.runtimeClasspath
+    mainClass = "dev.voidcraft.verification.issue2.boundary.BoundaryRuleCheck"
+
+    inputs.file(moduleRulesFile).withPropertyName("moduleRules")
+    inputs.files(fileTree(moduleSourceTree))
+            .withPropertyName("moduleSources")
+            .withPathSensitivity(PathSensitivity.RELATIVE)
+    // Each gate owns one report file. Declaring the shared directory as the
+    // output of both tasks would make them overlapping producers of the same
+    // location, which Gradle cannot reason about for up-to-date checks.
+    outputs.file(sourceBoundaryReport)
+
+    args "--rules", moduleRulesFile.absolutePath,
+            "--root", moduleSourceTree.absolutePath,
+            "--label", "voidcraft-modules",
+            "--report", sourceBoundaryReport.get().asFile.absolutePath
+}
+
+// Every place compiled Voidcraft classes land. The platform modules share one
+// output directory, so the bytecode gate attributes a class to its module by the
+// class's own package rather than by which directory it came from.
+def compiledClassProviders = []
+compiledClassProviders << tasks.named("classes")
+compiledClassProviders << tasks.named("clientClasses")
+rootProject.subprojects.each { sub ->
+    if (sub.path != ":voidcraft-build-tools") {
+        compiledClassProviders << sub.tasks.named("classes")
+    }
+}
+
+tasks.register("checkArchitectureBytecode", JavaExec) {
+    group = "verification"
+    description = "Reject ADR-0002 boundary violations in compiled classes (authoritative gate)."
+
+    dependsOn buildTools.tasks.named("classes")
+    dependsOn compiledClassProviders
+    classpath = buildTools.sourceSets.main.runtimeClasspath
+    mainClass = "dev.voidcraft.buildtools.boundary.BytecodeBoundaryCheck"
+
+    def classRoots = []
+    classRoots.addAll(sourceSets.main.output.classesDirs.files)
+    classRoots.addAll(sourceSets.client.output.classesDirs.files)
+    rootProject.subprojects.each { sub ->
+        if (sub.path != ":voidcraft-build-tools") {
+            classRoots.addAll(sub.sourceSets.main.output.classesDirs.files)
+        }
+    }
+
+    inputs.file(moduleRulesFile).withPropertyName("moduleRules")
+    // Without this the gate's only declared input is the rules file, so Gradle
+    // considers it up to date whenever the rules are unchanged — and a build that
+    // introduced a boundary violation in *code* would report UP-TO-DATE and pass.
+    // That was observed before this line existed; the classes are the input.
+    inputs.files(classRoots)
+            .withPropertyName("compiledClasses")
+            .withPathSensitivity(PathSensitivity.RELATIVE)
+    outputs.file(bytecodeBoundaryReport)
+
+    def arguments = ["--rules", moduleRulesFile.absolutePath,
+                     "--report", bytecodeBoundaryReport.get().asFile.absolutePath]
+    classRoots.each { root ->
+        arguments << "--classes" << root.absolutePath
+    }
+    args arguments
+}
+
+tasks.register("checkArchitecture") {
+    group = "verification"
+    description = "Run both ADR-0002 boundary gates."
+    dependsOn tasks.named("checkArchitectureSources"), tasks.named("checkArchitectureBytecode")
+}
+
+tasks.named("check") {
+    dependsOn tasks.named("checkArchitecture")
+}

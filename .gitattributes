@@ -10,3 +10,10 @@
 *.kts text eol=lf
 *.bat text eol=crlf
 
+# Executable POSIX scripts must keep LF regardless of the checkout platform.
+# A CRLF `gradlew` fails with "cannot execute: required file not found", which
+# would break the exact wrapper command a fresh checkout is documented to run.
+*.sh text eol=lf
+gradlew text eol=lf
+gradle/wrapper/gradle-wrapper.jar binary
+

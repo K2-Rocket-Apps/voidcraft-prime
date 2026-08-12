@@ -1,0 +1,55 @@
+# GitHub Actions runner isolation probe
+date: 2026-08-12T04:00:08Z
+host: gh-runner-linux (Linux 6.8.0-137-generic x86_64)
+
+## Service identities
+voidcraft-prime-linux-1      User=vcrunner1    Active=active
+voidcraft-prime-linux-2      User=vcrunner2    Active=active
+
+## Other repositories' listeners on the same VM (must be untouched)
+  actions.runner.CrazyMan28-game.game-linux-runner-1.service
+  actions.runner.CrazyMan28-jarvis.pve-ubuntu-runner-2.service
+  actions.runner.CrazyMan28-jarvis.pve-ubuntu-runner-3.service
+  actions.runner.CrazyMan28-jarvis.pve-ubuntu-runner-4.service
+  actions.runner.CrazyMan28-jarvis.pve-ubuntu-runner-5.service
+  actions.runner.CrazyMan28-jarvis.pve-ubuntu-runner-6.service
+  actions.runner.CrazyMan28-jarvis.pve-ubuntu-runner.service
+
+## Voidcraft job identity capabilities
+uid=997(vcrunner1) gid=988(vcrunner1) groups=988(vcrunner1)
+uid=995(vcrunner2) gid=987(vcrunner2) groups=987(vcrunner2)
+vcrunner1 in sudo group      : no
+vcrunner1 in docker group    : no
+vcrunner1 passwordless sudo  : no
+vcrunner1 docker socket      : no
+
+## Cross-listener reads attempted as the Voidcraft job identity
+  /home/ubuntu/actions-runner/.credentials             denied
+  /home/ubuntu/actions-runner-game/.credentials        denied
+  /home/ubuntu/actions-runner-3/.credentials           denied
+  /home/ubuntu/actions-runner/_work                    denied
+  /home/ubuntu                                         denied
+  /home/vcrunner2/actions-runner/.credentials          denied
+
+## Home directory permissions
+drwxr-x--- ubuntu:ubuntu /home/ubuntu
+drwx------ vcrunner1:vcrunner1 /home/vcrunner1
+drwx------ vcrunner2:vcrunner2 /home/vcrunner2
+stat: cannot statx '/home/vcrunner1/actions-runner/.credentials': Permission denied
+stat: cannot statx '/home/vcrunner2/actions-runner/.credentials': Permission denied
+
+## Reverse direction: can the shared account still read Voidcraft job state?
+(The two errors above are this same boundary observed from the other side.)
+  ubuntu reads /home/vcrunner1/actions-runner/.credentials          denied
+  ubuntu reads /home/vcrunner2/actions-runner/.credentials          denied
+
+## Credential file permissions (read via root, which is trusted by definition)
+-rw------- vcrunner1:vcrunner1 /home/vcrunner1/actions-runner/.credentials
+-rw------- vcrunner2:vcrunner2 /home/vcrunner2/actions-runner/.credentials
+
+## Result
+A Voidcraft CI job can no longer read another repository's runner
+registration credentials, another listener's workspace, the shared account's
+home directory, the sibling Voidcraft runner's state, sudo, or the Docker
+socket. Before this change every one of those was readable, because all nine
+listeners ran as the shared 'ubuntu' account.

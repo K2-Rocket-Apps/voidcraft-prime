@@ -1,0 +1,121 @@
+import java.security.MessageDigest
+
+// ADR-0001 pinned an exact dependency graph and forbade dynamic versions. Strict
+// locking plus checksum verification already make an unnoticed change fail, but
+// both fail with a message about a hash. These tasks fail with a message about a
+// *pin*, which is the sentence a reviewer actually needs, and they catch the case
+// locking cannot: a version that changed deliberately in gradle.properties
+// without anyone re-running the ADR-0001 evidence.
+
+def sha256 = { File file ->
+    MessageDigest digest = MessageDigest.getInstance("SHA-256")
+    file.withInputStream { input ->
+        byte[] buffer = new byte[64 * 1024]
+        int read
+        while ((read = input.read(buffer)) >= 0) {
+            digest.update(buffer, 0, read)
+        }
+    }
+    digest.digest().collect { String.format("%02x", it) }.join()
+}
+
+tasks.register("verifySelectedPins") {
+    group = "verification"
+    description = "Assert the exact ADR-0001 dependency pins actually resolved."
+
+    doLast {
+        // Loom turns mod dependencies into remapped file dependencies on the Java
+        // classpaths, which loses group/module provenance. The original resolvable
+        // graph is audited here instead.
+        def selected = [:].withDefault { new TreeSet<String>() }
+        configurations.modImplementation.incoming.resolutionResult.allComponents.each { component ->
+            def id = component.moduleVersion
+            if (id != null) {
+                selected["${id.group}:${id.name}"] << id.version
+            }
+        }
+
+        def expected = [
+            "net.fabricmc:fabric-loader"                  : project.loader_version,
+            "net.fabricmc.fabric-api:fabric-api"          : project.fabric_api_version,
+            "org.valkyrienskies:valkyrienskies-120-fabric": project.vs_version,
+            "org.valkyrienskies.core:api"                 : project.vs_core_version,
+            "org.valkyrienskies.core:internal"            : project.vs_core_version,
+            "org.valkyrienskies.core:impl"                : project.vs_core_version,
+            "org.valkyrienskies.core:util"                : project.vs_core_version
+        ]
+
+        def problems = []
+        expected.each { coordinate, expectedVersion ->
+            def actual = selected[coordinate]
+            if (actual != ([expectedVersion] as Set)) {
+                problems << "expected ${coordinate}:${expectedVersion}, selected ${actual}"
+            }
+        }
+
+        // ADR-0001 excluded these optional Create/Flywheel/UI integration roots
+        // by exact group. A reappearance means an exclusion stopped matching.
+        def forbiddenGroups = [
+            "com.simibubi.create",
+            "com.tterrag.registrate_fabric",
+            "dev.engine-room.flywheel",
+            "com.jozufozu.flywheel",
+            "io.github.fabricators_of_create.Porting-Lib",
+            "net.createmod.ponder",
+            "maven.modrinth",
+            "teamreborn"
+        ]
+        selected.keySet().findAll { coordinate ->
+            forbiddenGroups.any { group -> coordinate.startsWith("${group}:") }
+        }.sort().each { leaked ->
+            problems << "excluded optional integration resolved: ${leaked}"
+        }
+
+        selected.each { coordinate, versions ->
+            versions.each { version ->
+                // A literal '+' inside fabric_api_version and vs_core_version is
+                // SemVer build metadata and part of the published coordinate.
+                // Only a trailing '+' is a Gradle dynamic version.
+                def lowered = version.toLowerCase(Locale.ROOT)
+                if (version.endsWith("+") || lowered.contains("latest") || lowered.contains("snapshot")) {
+                    problems << "non-reproducible version ${coordinate}:${version}"
+                }
+            }
+        }
+
+        if (!problems.empty) {
+            throw new GradleException("ADR-0001 dependency pins are not satisfied:\n  "
+                    + problems.join("\n  "))
+        }
+        logger.lifecycle("verifySelectedPins: {} pinned coordinates resolved exactly.", expected.size())
+    }
+}
+
+tasks.register("writeResolutionManifest") {
+    group = "verification"
+    description = "Record sorted dedicated-server and client classpaths with SHA-256 values."
+
+    def reportDirectory = layout.buildDirectory.dir("reports/dependency-matrix")
+    outputs.dir(reportDirectory)
+
+    doLast {
+        def outputDir = reportDirectory.get().asFile
+        outputDir.mkdirs()
+        [
+            server: configurations.runtimeClasspath,
+            client: configurations.clientRuntimeClasspath,
+            mods  : configurations.modImplementation
+        ].each { environment, configuration ->
+            def lines = configuration.files.collect { file ->
+                "${file.name},${file.length()},${sha256(file)}"
+            }.sort()
+            new File(outputDir, "${environment}-classpath.csv").setText(
+                    "file,size,sha256\n" + lines.join("\n") + "\n", "UTF-8")
+        }
+        logger.lifecycle("writeResolutionManifest: wrote classpath manifests to {}", outputDir)
+    }
+}
+
+tasks.named("check") {
+    dependsOn tasks.named("verifySelectedPins"), tasks.named("writeResolutionManifest")
+}

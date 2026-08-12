@@ -1,0 +1,54 @@
+// Architecture enforcement tooling. It depends on the JDK alone, so it adds
+// nothing to the pinned mod dependency graph (ADR-0001) and can run before, or
+// entirely without, a Minecraft classpath.
+
+sourceSets {
+    main {
+        java {
+            // ADR-0002's rule engine is accepted, reviewed evidence. Wiring the
+            // reviewed implementation itself — rather than a fork of it — is what
+            // keeps "the rules live in a machine-readable file" true of the gate
+            // that actually runs in CI.
+            // `src/main/java` is already the convention default; adding it again
+            // would list every local source twice.
+            srcDir rootProject.file("verification/issue-2-architecture/tools/src")
+            include "dev/voidcraft/verification/issue2/boundary/**"
+            include "dev/voidcraft/buildtools/**"
+        }
+    }
+}
+
+tasks.withType(JavaCompile).configureEach {
+    options.compilerArgs << "-Werror"
+}
+
+tasks.named("test", Test) {
+    systemProperty "voidcraft.moduleRules",
+            rootProject.file("verification/issue-2-architecture/rules/module-rules.txt").absolutePath
+}
+
+// A coverage gate is only worth having where it constrains something. It is
+// scoped to the packages this issue authored: the imported ADR-0002 rule engine
+// is verified by its own accepted harness in verification/issue-2-architecture,
+// and re-asserting a number over it here would either be met by accident or push
+// someone into writing tests that duplicate that evidence.
+tasks.named("jacocoTestCoverageVerification", JacocoCoverageVerification) {
+    violationRules {
+        rule {
+            element = "PACKAGE"
+            includes = ["dev.voidcraft.buildtools.*"]
+            limit {
+                counter = "INSTRUCTION"
+                minimum = 0.80
+            }
+            limit {
+                counter = "BRANCH"
+                minimum = 0.70
+            }
+        }
+    }
+}
+
+tasks.named("check") {
+    dependsOn tasks.named("jacocoTestCoverageVerification")
+}

@@ -1,0 +1,32 @@
+{
+  "schemaVersion": 1,
+  "id": "voidcraft",
+  "version": "${version}",
+  "name": "Voidcraft Prime",
+  "description": "Mega-scale multiplayer starship simulation on Valkyrien Skies. This build is the reproducible development baseline: it loads and registers no gameplay content.",
+  "authors": [
+    "Voidcraft Prime contributors"
+  ],
+  "contact": {
+    "homepage": "https://github.com/CrazyMan28/voidcraft-prime",
+    "sources": "https://github.com/CrazyMan28/voidcraft-prime",
+    "issues": "https://github.com/CrazyMan28/voidcraft-prime/issues"
+  },
+  "license": "ARR",
+  "environment": "*",
+  "entrypoints": {
+    "main": [
+      "dev.voidcraft.bootstrap.VoidcraftBootstrap"
+    ],
+    "client": [
+      "dev.voidcraft.adapter.fabric.client.VoidcraftClientBootstrap"
+    ]
+  },
+  "depends": {
+    "fabricloader": ">=${loader_version}",
+    "minecraft": "${minecraft_version}",
+    "java": ">=17",
+    "fabric-api": "*",
+    "valkyrienskies": ">=${vs_version}"
+  }
+}

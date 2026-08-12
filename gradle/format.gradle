@@ -1,0 +1,62 @@
+// Whitespace and encoding gate for the files this repository authors.
+//
+// The scanned set is explicit rather than "everything": `verification/` holds
+// frozen ADR evidence that must not be reformatted by a rule introduced after it
+// was accepted, and generated output is not ours to police.
+
+def buildTools = project(":voidcraft-build-tools")
+def formatReport = layout.buildDirectory.file("reports/format/format-check.txt")
+
+def scannedPaths = [
+    "modules",
+    "build-tools/src",
+    "scripts",
+    "gradle",
+    "docs",
+    ".github",
+    // This issue's own archived evidence. The older verification/ directories are
+    // deliberately excluded — they are frozen ADR evidence that must not be
+    // reformatted by a rule introduced after they were accepted — but evidence
+    // this issue generates is ours, and CI's `git diff --check` will reject
+    // trailing whitespace in it anyway. Better to fail locally than in CI.
+    "verification/issue-4-bootstrap",
+    "build.gradle",
+    "settings.gradle",
+    "gradle.properties",
+    // The file whose CRLF line endings actually broke this repository's
+    // documented first command, and the file that now prevents that. Neither has
+    // an extension the directory walk would pick up, so both are named
+    // explicitly; the single-file path deliberately bypasses the extension
+    // filter. gradlew.bat is excluded because it legitimately requires CRLF.
+    "gradlew",
+    ".gitattributes",
+    "AGENTS.md",
+    "CONTRIBUTING.md",
+    "README.md",
+    "VISION.md"
+]
+
+tasks.register("checkFormat", JavaExec) {
+    group = "verification"
+    description = "Reject carriage returns, trailing whitespace, tabs, and overlong code lines."
+
+    dependsOn buildTools.tasks.named("classes")
+    classpath = buildTools.sourceSets.main.runtimeClasspath
+    mainClass = "dev.voidcraft.buildtools.format.FormatCheck"
+
+    inputs.files(scannedPaths.collect { rootProject.file(it) }.findAll { it.exists() })
+            .withPropertyName("scannedPaths")
+            .withPathSensitivity(PathSensitivity.RELATIVE)
+    outputs.file(formatReport)
+
+    def arguments = ["--root", rootProject.projectDir.absolutePath,
+                     "--report", formatReport.get().asFile.absolutePath]
+    scannedPaths.each { path ->
+        arguments << "--path" << path
+    }
+    args arguments
+}
+
+tasks.named("check") {
+    dependsOn tasks.named("checkFormat")
+}

@@ -34,7 +34,20 @@ The GitHub issue is the unit of ownership. A valid implementation issue contains
 
 - Commit coherent work. Keep generated files and mechanical formatting separate when that improves reviewability.
 - Add tests in proportion to risk: pure unit tests for math and graphs, contract tests at boundaries, dedicated-server tests for authority, integration tests for subsystem chains, and benchmarks for scale-sensitive code.
-- Report the exact build, test, benchmark, and manual verification commands used. Do not say "tests pass" without naming them.
+- Report the exact build, test, benchmark, and manual verification commands used. Do not say "tests pass" without naming them. The baseline set is:
+
+  | Command | Enforces |
+  |---|---|
+  | `./gradlew build` | compilation, unit tests, and every gate below |
+  | `./gradlew checkFormat` | whitespace, encoding, and code column limit |
+  | `./gradlew checkArchitectureSources` | ADR-0002 boundaries over source (fast, `file:line`) |
+  | `./gradlew checkArchitectureBytecode` | ADR-0002 boundaries over compiled classes (authoritative) |
+  | `./gradlew verifySelectedPins` | the resolved graph still matches the ADR-0001 pins |
+  | `scripts/dedicated-server-smoke.sh` | headless server boots, loads the mod, and shuts down cleanly |
+  | `scripts/client-smoke.sh` | development client starts under Xvfb without errors |
+  | `scripts/gate-failure-experiments.sh` | every gate above still fails on a seeded defect |
+
+  [`CONTRIBUTING.md`](CONTRIBUTING.md) documents each of these, the dependency-update flow, and troubleshooting. Never pass `--write-locks`, `--refresh-dependencies`, or `--write-verification-metadata` outside the deliberate update flow: those flags rewrite the state the gates exist to protect.
 - Profile before claiming a performance improvement. Include fixture, hardware/runtime context, before/after measurements, percentiles, allocation/network data where relevant, and the profiler or harness used.
 - For asynchronous work, prove that snapshots are immutable or safely owned, budgets are bounded, cancellation/staleness is handled, and world mutation returns to the authoritative server thread.
 - Validate client-only and dedicated-server paths separately whenever rendering, networking, classloading, native libraries, or environment detection is involved.

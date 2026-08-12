@@ -1,0 +1,5 @@
+# client-only packaging
+jar: voidcraft-prime-0.1.0.jar
+splitEnvironment: true
+clientOnlyEntries: 1
+  dev/voidcraft/adapter/fabric/client/VoidcraftClientBootstrap.class

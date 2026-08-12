@@ -1,0 +1,11 @@
+# boundary-rule-check report
+label: voidcraft-modules
+rules: /home/ubuntu/claude-projects/voidcraft-prime/verification/issue-2-architecture/rules/module-rules.txt
+root: /home/ubuntu/claude-projects/voidcraft-prime/modules
+modules: 14
+sourceFiles: 2
+resourceFiles: 1
+sourceLines: 64
+references: 8
+violations: 0
+elapsedMillis: 74

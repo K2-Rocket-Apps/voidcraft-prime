@@ -1,0 +1,28 @@
+# Issue #4 verification environment
+date: 2026-08-12T04:13:00Z
+
+## Host
+kernel: Linux 6.8.0-137-generic x86_64 GNU/Linux
+distribution: Ubuntu 24.04.4 LTS
+cpus: 4 x Common KVM processor
+memory: 31Gi
+libc: ldd (Ubuntu GLIBC 2.39-0ubuntu8.8) 2.39
+
+## Toolchain
+java (JAVA_HOME=/usr/lib/jvm/java-17-openjdk-amd64):
+  openjdk version "17.0.19" 2026-04-21
+  OpenJDK Runtime Environment (build 17.0.19+10-1-24.04.2-Ubuntu)
+  OpenJDK 64-Bit Server VM (build 17.0.19+10-1-24.04.2-Ubuntu, mixed mode, sharing)
+gradle wrapper: 8.12
+wrapper distribution sha256: 7a00d51fb93147819aab76024feece20b6b84e420694101f276be952e08bef03
+gradle-wrapper.jar sha256: 2db75c40782f5e8ba1fc278a5574bab070adccb2d21ca5a6e5ed840888448046
+
+## Pins (gradle.properties)
+  minecraft_version=1.20.1
+  loader_version=0.17.2
+  fabric_api_version=0.92.6+1.20.1
+  vs_version=2.4.11
+
+## Display and audio
+xvfb: use: X [:<display>] [option]
+audio devices: seq timer

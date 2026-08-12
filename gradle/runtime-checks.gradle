@@ -1,0 +1,118 @@
+// Loom's generated run tasks are JavaExec tasks whose standard input is empty by
+// default. The dedicated-server smoke needs to send a real `stop` command so the
+// shutdown it verifies is Minecraft's ordinary clean shutdown path, not a signal
+// killing the JVM mid-save. Connecting stdin is what makes
+// `printf 'stop\n' | ./gradlew runServer` behave like a console operator.
+tasks.matching { it.name == "runServer" || it.name == "runClient" }.configureEach {
+    if (it instanceof JavaExec) {
+        it.standardInput = System.in
+    }
+}
+
+tasks.matching { it.name == "runServer" }.configureEach {
+    if (it instanceof JavaExec) {
+        // A dedicated server must never need a display. Making that explicit
+        // turns an accidental AWT dependency into an immediate failure instead
+        // of a headless-environment error much later.
+        it.jvmArgs("-Djava.awt.headless=true")
+    }
+}
+
+// ADR-0002 split the platform into server and client modules so a client-only
+// type cannot be classloaded by a dedicated server. Loom implements that by
+// listing the client source set's classes in the jar manifest, and Fabric Loader
+// hides those entries from a server.
+//
+// The dedicated-server smoke proves the client *entrypoint* does not run, but
+// `fabric.mod.json` alone would guarantee that much. This asserts the stronger
+// property — that the packaging keeps client classes off the server at all —
+// against the built artifact, where it is a fact rather than an expectation.
+tasks.register("verifyClientOnlyPackaging") {
+    group = "verification"
+    description = "Assert the remapped jar keeps every client-only class off the dedicated server."
+
+    def remapJar = tasks.named("remapJar")
+    dependsOn remapJar, tasks.named("clientClasses")
+
+    def jarProvider = remapJar.flatMap { it.archiveFile }
+    def clientClassDirs = sourceSets.client.output.classesDirs
+    def reportFile = layout.buildDirectory.file("reports/packaging/client-only-entries.txt")
+
+    inputs.file(jarProvider)
+    inputs.files(clientClassDirs).withPropertyName("clientClasses")
+    outputs.file(reportFile)
+
+    doLast {
+        def expected = new TreeSet<String>()
+        clientClassDirs.each { dir ->
+            if (dir.directory) {
+                dir.traverse(type: groovy.io.FileType.FILES) { file ->
+                    if (file.name.endsWith(".class")) {
+                        expected << dir.toPath().relativize(file.toPath()).toString().replace('\\', '/')
+                    }
+                }
+            }
+        }
+
+        def jarFile = jarProvider.get().asFile
+        def declared = new TreeSet<String>()
+        def splitEnvironment
+        new java.util.jar.JarFile(jarFile).withCloseable { archive ->
+            def attributes = archive.manifest.mainAttributes
+            splitEnvironment = attributes.getValue("Fabric-Loom-Split-Environment")
+            def entries = attributes.getValue("Fabric-Loom-Client-Only-Entries")
+            if (entries != null) {
+                entries.split("\\s+").findAll { !it.isEmpty() }.each { declared << it }
+            }
+        }
+
+        def problems = []
+        // Without this the check passes vacuously the moment the client source
+        // set stops producing classes — which is exactly what removing
+        // splitEnvironmentSourceSets(), or moving client code into the common
+        // source set, would look like. An empty expectation is the failure, not
+        // a pass.
+        // Note the trailing '+': a leading '+' on a continuation line after a
+        // complete `list << "string"` statement parses as unary plus on a String
+        // and throws at runtime, which is a defect that only surfaces on the
+        // failure path. The gate-failure experiment for this task exists partly
+        // because that is exactly what happened here.
+        if (expected.isEmpty()) {
+            problems << "the client source set produced no classes, so this check would " +
+                    "assert nothing; either the split-environment configuration was " +
+                    "removed or client code moved into the common source set"
+        }
+        if (splitEnvironment != "true") {
+            problems << "the jar does not declare Fabric-Loom-Split-Environment=true " +
+                    "(found ${splitEnvironment})"
+        }
+        def missing = expected - declared
+        if (!missing.isEmpty()) {
+            problems << "client classes not marked client-only, so a dedicated server " +
+                    "would load them: ${missing.join(', ')}"
+        }
+        def unexpected = declared - expected
+        if (!unexpected.isEmpty()) {
+            problems << "marked client-only but not produced by the client source set: " +
+                    "${unexpected.join(', ')}"
+        }
+        if (!problems.isEmpty()) {
+            throw new GradleException("client-only packaging is not intact:\n  "
+                    + problems.join("\n  "))
+        }
+
+        def report = reportFile.get().asFile
+        report.parentFile.mkdirs()
+        report.setText("# client-only packaging\n"
+                + "jar: ${jarFile.name}\n"
+                + "splitEnvironment: ${splitEnvironment}\n"
+                + "clientOnlyEntries: ${declared.size()}\n"
+                + declared.collect { "  ${it}\n" }.join(), "UTF-8")
+        logger.lifecycle("verifyClientOnlyPackaging: {} client-only entries are kept off the server.",
+                declared.size())
+    }
+}
+
+tasks.named("check") {
+    dependsOn tasks.named("verifyClientOnlyPackaging")
+}
