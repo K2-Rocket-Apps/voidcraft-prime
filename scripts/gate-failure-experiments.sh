@@ -167,6 +167,16 @@ run_gate "architecture-source" fail "${copy}" "MINECRAFT_OUTSIDE_PLATFORM" check
 # ---------------------------------------------------------------------------
 echo "==> 5/7 architecture gate, bytecode-only leak"
 copy="${workspace}/arch-bytecode"; fresh_copy "${copy}"
+
+# Run the gate clean first, so it is genuinely UP-TO-DATE when the defect is
+# seeded below. An earlier revision of the gate declared only the rules file as
+# an input, so it reported UP-TO-DATE and passed after code changed underneath
+# it. Establishing that state before seeding is what makes the failure below
+# evidence that the gate re-runs on a code change rather than only on a clean
+# build.
+run_gate "architecture-bytecode-clean-baseline" pass "${copy}" "" checkArchitectureBytecode
+
+mkdir -p "${copy}/modules/voidcraft-adapter-fabric/src/main/java/dev/voidcraft/adapter/fabric"
 cat > "${copy}/modules/voidcraft-adapter-fabric/src/main/java/dev/voidcraft/adapter/fabric/SeededConnectionSource.java" <<'JAVA'
 package dev.voidcraft.adapter.fabric;
 
@@ -197,7 +207,8 @@ public final class SeededInferredTransport {
 }
 JAVA
 run_gate "architecture-bytecode-source-scan-control" pass "${copy}" "" checkArchitectureSources
-run_gate "architecture-bytecode" fail "${copy}" "TRANSPORT_IN_COMPOSITION_ROOT" checkArchitectureBytecode
+run_gate "architecture-bytecode-incremental" fail "${copy}" "TRANSPORT_IN_COMPOSITION_ROOT" \
+    checkArchitectureBytecode
 
 echo "==> 6/7 dependency verification gate"
 copy="${workspace}/verification"; fresh_copy "${copy}"

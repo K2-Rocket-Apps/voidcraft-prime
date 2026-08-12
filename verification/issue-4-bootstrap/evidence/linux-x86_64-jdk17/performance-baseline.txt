@@ -1,0 +1,56 @@
+# Build and startup reference data
+
+Issue #4 section 9 asks for clean/warm build time, an idle server baseline, and
+artifact sizes "as reference data". These are reference numbers from one machine,
+not budgets and not a claim about any other host. The fixture is
+`environment.txt` in this directory (Ubuntu 24.04.4, OpenJDK 17.0.19, 4 vCPU KVM
+guest, 31 GiB RAM).
+
+## Build
+
+| Measurement | Value | Source |
+|---|---:|---|
+| Cold build: `git clone` + empty Gradle home + `./gradlew build` | 366 s | `fresh-clone-build.txt` |
+| Gradle home after a cold build | 655 MiB | `fresh-clone-build.txt` |
+| Warm build: `./gradlew clean build` with a populated cache | 67 s | timed run, 2026-08-12 |
+| Incremental no-op: `./gradlew build` with nothing changed | 33 s | timed run, 2026-08-12 |
+
+The no-op figure is dominated by `org.gradle.daemon=false`, which the build sets
+deliberately: a single-use daemon is forked per invocation, so JVM startup and
+Loom configuration are paid every time. That is the same trade ADR-0001's harness
+made — reproducibility over incremental speed.
+
+## Artifacts
+
+| Artifact | Size |
+|---|---:|
+| `build/libs/voidcraft-prime-0.1.0.jar` | 3 481 bytes |
+| `build/libs/voidcraft-prime-0.1.0-sources.jar` | 3 822 bytes |
+| `build/` total | 2.5 MiB |
+
+The mod jar is small because it contains two entry-point classes, the mod
+metadata, and eight empty module jars' worth of nothing. It is a baseline to
+compare against, not an achievement.
+
+## Server startup
+
+From `dedicated-server-smoke.txt` and its log: a superflat world on loopback,
+booted from a populated Gradle cache, reaches "Done ... For help, type help" and
+then shuts down cleanly on a console `stop`, saving the world. The run is
+single-shot and unprofiled.
+
+## What is deliberately absent
+
+**No idle tick-rate or allocation baseline is recorded here.** Producing one that
+means anything requires the profiling harness, report schema, percentile method,
+and sample-retention rules that ADR-0003 specifies, and the reference-hardware
+registration that ADR-0003 says every absolute figure depends on. Neither exists
+yet: ADR-0003 records that no reference server is registered and that the
+Minecraft-plus-Valkyrien-Skies tick reserve its budgets assume is unmeasured,
+and it assigns that measurement to Issue #5.
+
+Printing a tick number from a single unprofiled superflat run on a shared
+4-vCPU virtual machine would look like a baseline while being worth nothing, and
+ADR-0003 is explicit that a budget may be asserted only on registered reference
+hardware. The honest position is that this issue produced the environment in
+which that measurement becomes possible, and Issue #5 owns taking it.

@@ -1,0 +1,17 @@
+# fresh-clone build
+date: 2026-08-12T04:38:36Z
+host: Linux 6.8.0-137-generic x86_64, 4 cpus
+java: openjdk version "17.0.19" 2026-04-21
+commit: 4f7ce4a1630211ad364d2aec5703753fa8e5a486
+command: ./gradlew build --no-daemon --console=plain
+gradleUserHome: empty at start
+exitStatus: 0
+elapsedSeconds: 366
+
+## Downloaded Gradle home
+size: 655M
+
+## Produced artifacts
+voidcraft-prime-0.1.0-sources.jar	3822 bytes
+voidcraft-prime-0.1.0.jar	3481 bytes
+PASS: a fresh clone builds green with an empty Gradle cache

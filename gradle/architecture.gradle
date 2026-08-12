@@ -16,7 +16,8 @@
 
 def moduleRulesFile = rootProject.file("verification/issue-2-architecture/rules/module-rules.txt")
 def moduleSourceTree = rootProject.file("modules")
-def architectureReports = layout.buildDirectory.dir("reports/architecture")
+def sourceBoundaryReport = layout.buildDirectory.file("reports/architecture/source-boundary.txt")
+def bytecodeBoundaryReport = layout.buildDirectory.file("reports/architecture/bytecode-boundary.txt")
 def buildTools = project(":voidcraft-build-tools")
 
 tasks.register("checkArchitectureSources", JavaExec) {
@@ -27,16 +28,19 @@ tasks.register("checkArchitectureSources", JavaExec) {
     classpath = buildTools.sourceSets.main.runtimeClasspath
     mainClass = "dev.voidcraft.verification.issue2.boundary.BoundaryRuleCheck"
 
-    inputs.file(moduleRulesFile)
+    inputs.file(moduleRulesFile).withPropertyName("moduleRules")
     inputs.files(fileTree(moduleSourceTree))
             .withPropertyName("moduleSources")
             .withPathSensitivity(PathSensitivity.RELATIVE)
-    outputs.dir(architectureReports)
+    // Each gate owns one report file. Declaring the shared directory as the
+    // output of both tasks would make them overlapping producers of the same
+    // location, which Gradle cannot reason about for up-to-date checks.
+    outputs.file(sourceBoundaryReport)
 
     args "--rules", moduleRulesFile.absolutePath,
             "--root", moduleSourceTree.absolutePath,
             "--label", "voidcraft-modules",
-            "--report", architectureReports.get().file("source-boundary.txt").asFile.absolutePath
+            "--report", sourceBoundaryReport.get().asFile.absolutePath
 }
 
 // Every place compiled Voidcraft classes land. The platform modules share one
@@ -69,11 +73,18 @@ tasks.register("checkArchitectureBytecode", JavaExec) {
         }
     }
 
-    inputs.file(moduleRulesFile)
-    outputs.dir(architectureReports)
+    inputs.file(moduleRulesFile).withPropertyName("moduleRules")
+    // Without this the gate's only declared input is the rules file, so Gradle
+    // considers it up to date whenever the rules are unchanged — and a build that
+    // introduced a boundary violation in *code* would report UP-TO-DATE and pass.
+    // That was observed before this line existed; the classes are the input.
+    inputs.files(classRoots)
+            .withPropertyName("compiledClasses")
+            .withPathSensitivity(PathSensitivity.RELATIVE)
+    outputs.file(bytecodeBoundaryReport)
 
     def arguments = ["--rules", moduleRulesFile.absolutePath,
-                     "--report", architectureReports.get().file("bytecode-boundary.txt").asFile.absolutePath]
+                     "--report", bytecodeBoundaryReport.get().asFile.absolutePath]
     classRoots.each { root ->
         arguments << "--classes" << root.absolutePath
     }

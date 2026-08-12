@@ -73,6 +73,7 @@ ever starts catching that case, the experiment fails and says so.
 | [`evidence/linux-x86_64-jdk17/bytecode-boundary.txt`](evidence/linux-x86_64-jdk17/bytecode-boundary.txt) | ADR-0002 bytecode gate over every compiled class root |
 | [`evidence/linux-x86_64-jdk17/format-check.txt`](evidence/linux-x86_64-jdk17/format-check.txt) | formatting gate over the authored file set |
 | [`evidence/linux-x86_64-jdk17/test-summary.txt`](evidence/linux-x86_64-jdk17/test-summary.txt) | unit test counts and coverage by package |
+| [`evidence/linux-x86_64-jdk17/performance-baseline.txt`](evidence/linux-x86_64-jdk17/performance-baseline.txt) | cold/warm/incremental build times and artifact sizes, and why no tick baseline is claimed |
 
 ## What this issue does not claim
 
