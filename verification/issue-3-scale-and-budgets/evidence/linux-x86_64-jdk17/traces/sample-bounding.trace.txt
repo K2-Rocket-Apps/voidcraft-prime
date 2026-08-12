@@ -1,0 +1,4 @@
+soak workload declares 288000 ticks; raw cap is 200000
+soak-length p50 exact=549601ns histogram=550108ns error=0.0922%
+soak-length p95 exact=954571ns histogram=956065ns error=0.1565%
+soak-length p99 exact=990866ns histogram=990545ns error=0.0324%

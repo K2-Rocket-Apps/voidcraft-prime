@@ -4,6 +4,8 @@ Status: planning baseline, not an implemented API. Consequential names and contr
 
 Issue #2 accepted [ADR-0002](decisions/0002-boundaries-authority-tick-thread-model.md) at revision 7, which turns the module boundaries, dependency rule, server tick phases, thread ownership, ship lifecycle, command surface, and causal journal described below into approved contracts with executable verification. Six earlier revisions were rejected across nine independent reviews; the accepted text is the one that survived them. Where this plan and ADR-0002 differ, **ADR-0002 is authoritative**; the sections here are kept as the surrounding rationale.
 
+Issue #3 then accepted [ADR-0003](decisions/0003-scale-tiers-budgets-fixtures-replication-profiling.md), which sets the numbers those contracts attach to: reference hardware and what may be asserted on it, the S/L/M/Fleet scale tiers, per-phase tick budgets, memory, queue, journal, network, save and soak budgets, the canonical benchmark fixtures, the six-class replication contract, and the profiling and regression policy. See [Performance Targets](PERFORMANCE_TARGETS.md) and the [Networking Plan](NETWORKING_PLAN.md).
+
 ## Architectural objective
 
 Voidcraft Prime needs a block-built ship to behave as one interconnected, authoritative simulation without turning every gameplay system into Valkyrien Skies integration code or performing work proportional to every block every tick.
@@ -158,7 +160,7 @@ Material state changes carry compact provenance such as:
 
 This is not an unbounded replay log. Retention and aggregation are budgeted. It exists to support player-facing explanations, engineering diagnostics, deterministic tests, and meaningful VFX/audio. A bridge spark may vary cosmetically, but the system/region/severity it represents must be real.
 
-[ADR-0002 Decision D6](decisions/0002-boundaries-authority-tick-thread-model.md#decision-d6--causal-journal-and-presentation-derivation) fixes the entry schema, the parent-chain link that makes "why did this fail?" answerable, the declared consumer set, and a bounded per-ship retention ring that coalesces by cause, system, and region on overflow so the fact survives even when its detail does not. Issue #3 owns the numeric retention budget.
+[ADR-0002 Decision D6](decisions/0002-boundaries-authority-tick-thread-model.md#decision-d6--causal-journal-and-presentation-derivation) fixes the entry schema, the parent-chain link that makes "why did this fail?" answerable, the declared consumer set, and a bounded per-ship retention ring that coalesces by cause, system, and region on overflow so the fact survives even when its detail does not. [ADR-0003](decisions/0003-scale-tiers-budgets-fixtures-replication-profiling.md) sets the numeric retention budget: a per-ship detail ring and aggregate table, global caps over both that a per-ship sum can actually reach, and a per-tick append bound, all four numbers per scale tier.
 
 ## Persistence and lifecycle
 

@@ -1,0 +1,21 @@
+identical -> PASS []
++3% p95 -> PASS []
++20% p95 -> FAIL_GATE [tick-p50 regressed 20.00% against a 8.00% threshold (baseline variance 1.00%), tick-p95 regressed 20.00% against a 8.00% threshold (baseline variance 1.00%), tick-p99 regressed 20.00% against a 12.00% threshold (baseline variance 1.00%)]
++20% p95 on a host with 12% measured variance -> PASS
+-30% p95 with a changed checksum -> FAIL_CORRECTNESS
+different fixture checksum -> INCOMPARABLE
+absolute run exactly at every budget -> PASS
+absolute over budget on tick-p50-us -> FAIL_GATE [absolute run exceeded the approved tick-p50-us budget: 9.090ms > 9.000ms]
+absolute over budget on tick-p95-us -> FAIL_GATE [absolute run exceeded the approved tick-p95-us budget: 18.180ms > 18.000ms]
+absolute over budget on tick-p99-us -> FAIL_GATE [absolute run exceeded the approved tick-p99-us budget: 30.300ms > 30.000ms]
+absolute over budget on alloc-kib-tick -> FAIL_GATE [absolute run exceeded the approved alloc-kib-tick budget: 2068.480KiB/tick > 2048.000KiB/tick]
+absolute over budget on alloc-kib-s -> FAIL_GATE [absolute run exceeded the approved alloc-kib-s budget: 41369.600KiB/s > 40960.000KiB/s]
+absolute over budget on retained-mib -> FAIL_GATE [absolute run exceeded the approved retained-mib budget: 387.840MiB > 384.000MiB]
+absolute over budget on gc-p99-ms -> FAIL_GATE [absolute run exceeded the approved gc-p99-ms budget: 25.250ms > 25.000ms]
+absolute over budget on gc-max-ms -> FAIL_GATE [absolute run exceeded the approved gc-max-ms budget: 151.500ms > 150.000ms]
+absolute over budget on gc-overhead-pct -> FAIL_GATE [absolute run exceeded the approved gc-overhead-pct budget: 5.050% > 5.000%]
+absolute over budget on bytes-observer-mean-kib-s -> FAIL_GATE [absolute run exceeded the approved bytes-observer-mean-kib-s budget: 24.240KiB/s > 24.000KiB/s]
+absolute over budget on bytes-observer-p95-kib-s -> FAIL_GATE [absolute run exceeded the approved bytes-observer-p95-kib-s budget: 64.640KiB/s > 64.000KiB/s]
+absolute over budget on snapshot-bytes-kib -> FAIL_GATE [absolute run exceeded the approved snapshot-bytes-kib budget: 775.680KiB > 768.000KiB]
+absolute over budget on snapshot-seconds -> FAIL_GATE [absolute run exceeded the approved snapshot-seconds budget: 6.060s > 6.000s]
+absolute over budget on save-enqueue-p95-ms -> FAIL_GATE [absolute run exceeded the approved save-enqueue-p95-ms budget: 0.505ms > 0.500ms]

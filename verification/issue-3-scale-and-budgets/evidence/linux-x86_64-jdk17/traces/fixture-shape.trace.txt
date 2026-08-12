@@ -1,0 +1,4 @@
+tier-s-patrol ships=4 blocks=100000 components=600 compartments=120 conduits=669 systems=96 observers=8
+tier-l-capital ships=6 blocks=600000 components=3600 compartments=720 conduits=4046 systems=336 observers=32
+tier-m-mega ships=7 blocks=1600000 components=9600 compartments=1920 conduits=10780 systems=736 observers=48
+tier-fleet ships=16 blocks=1300000 components=7800 compartments=1560 conduits=8726 systems=768 observers=64

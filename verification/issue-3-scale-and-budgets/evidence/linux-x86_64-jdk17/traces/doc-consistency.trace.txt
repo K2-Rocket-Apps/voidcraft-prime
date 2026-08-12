@@ -1,0 +1,9 @@
+derived tier-s-patrol {ships=4, observers=8, components=600, compartments=120, blocks=100000, entities=32, active-systems=96}
+derived tier-l-capital {ships=6, observers=32, components=3600, compartments=720, blocks=600000, entities=112, active-systems=336}
+derived tier-m-mega {ships=7, observers=48, components=9600, compartments=1920, blocks=1600000, entities=232, active-systems=736}
+derived tier-fleet {ships=16, observers=64, components=7800, compartments=1560, blocks=1300000, entities=256, active-systems=768}
+skipped 0003-scale-tiers-budgets-fixtures-replication-profiling.md phase-budgets row not checked: Budget id
+0003-scale-tiers-budgets-fixtures-replication-profiling.md cells checked: 148
+skipped PERFORMANCE_TARGETS.md phase-budgets row not checked: Budget id
+PERFORMANCE_TARGETS.md cells checked: 108
+positive control mismatches: 1

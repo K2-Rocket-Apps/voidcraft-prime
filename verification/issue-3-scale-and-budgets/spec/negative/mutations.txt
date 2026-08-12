@@ -1,0 +1,113 @@
+# Negative fixtures for the budget specification rule engine.
+#
+# Format (five '|' separated fields):
+#
+#   <id>|<expected-codes>|<replace|delete|append>|<selector>|<replacement>
+#
+# * expected-codes is a '+' separated set. The run fails if the produced set
+#   differs in either direction, so a mutation cannot pass by firing a
+#   different rule than the one it targets.
+# * A selector must match exactly one line of the approved spec, compared
+#   against the line with comments stripped and whitespace collapsed. A
+#   selector matching none or several lines aborts the run as a fixture defect.
+# * delete uses '-' as its replacement; append uses '-' as its selector.
+# * Every rule code declared by SpecRules.ALL_CODES must appear in at least one
+#   expected set. The runner fails on an uncovered code, so a rule cannot be
+#   added without a fixture that proves it detects something.
+#
+# Most mutations below are single-code on purpose. Where a cascade is genuine —
+# renaming a phase really does orphan its budgets — the whole cascade is
+# declared rather than hidden.
+
+unknown-directive|UNKNOWN_DIRECTIVE|append|-|budget-of-the-week tier-s-patrol 5
+malformed-record|MALFORMED_RECORD|append|-|policy extra-key value surplus
+malformed-number|MALFORMED_NUMBER|replace|network tier-fleet|network tier-fleet 48 12x 3.0 24 2048
+duplicate-record|DUPLICATE_RECORD|append|-|idle tier-fleet 15 0 0
+
+policy-missing|POLICY_MISSING|delete|policy min-reserve-ms|-
+sampling-missing|SAMPLING_MISSING|delete|sampling histogram-buckets|-
+reservoir-too-small|SAMPLING_RESERVOIR_TOO_SMALL|replace|sampling reservoir-size|sampling reservoir-size 1024
+
+hardware-absolute-undeclared|HARDWARE_ABSOLUTE_UNDECLARED|delete|hardware ci-shared absolute-budgets|-
+two-reference-hosts|REFERENCE_HOST_NOT_UNIQUE|replace|hardware ci-shared absolute-budgets|hardware ci-shared absolute-budgets yes
+
+unknown-ship-class|SHIP_CLASS_UNKNOWN|append|-|save-class ship-frigate 100 50
+active-system-sum|ACTIVE_SYSTEM_SUM_MISMATCH|replace|system-kind ship-patrol reactor|system-kind ship-patrol reactor 2
+unknown-tier|TIER_UNKNOWN|append|-|soak tier-x 1 1 2 3.0 10.0 2.0
+ship-mix-sum|TIER_SHIP_COUNT_MISMATCH|replace|tier-ship tier-fleet ship-patrol|tier-ship tier-fleet ship-patrol 11
+tier-record-missing|TIER_RECORD_MISSING|delete|snapshot tier-fleet|-
+retained-not-monotonic|TIER_NOT_MONOTONIC|replace|memory tier-m-mega|memory tier-m-mega 4800 96000 300 35 200 5.0
+
+phase-renamed-id|PHASE_SET_MISMATCH+PHASE_BUDGET_UNKNOWN+PHASE_BUDGET_MISSING|replace|phase voidcraft.tick.p10 PERSIST_AND_PUBLISH|phase voidcraft.tick.p11 PERSIST_AND_PUBLISH DEFER
+phase-renamed-name|PHASE_NAME_MISMATCH|replace|phase voidcraft.tick.p8 COMMIT|phase voidcraft.tick.p8 COMMIT_PLANS DEFER
+phase-policy-changed|PHASE_POLICY_MISMATCH|replace|phase voidcraft.tick.p5 SOLVE_POWER|phase voidcraft.tick.p5 SOLVE_POWER DEFER
+phase-budget-missing|PHASE_BUDGET_MISSING|delete|phase-budget voidcraft.tick.p6 tier-fleet|-
+phase-budget-unknown|PHASE_BUDGET_UNKNOWN|append|-|phase-budget voidcraft.tick.p99 tier-s-patrol 0.10
+phase-budget-zero|PHASE_BUDGET_NON_POSITIVE+TIER_SUM_MISMATCH|replace|phase-budget voidcraft.tick.p1 tier-s-patrol|phase-budget voidcraft.tick.p1 tier-s-patrol 0.00
+
+tier-sum-drift|TIER_SUM_MISMATCH|replace|phase-budget voidcraft.tick.p2 tier-l-capital|phase-budget voidcraft.tick.p2 tier-l-capital 1.00
+voidcraft-share-exceeded|TIER_SHARE_EXCEEDED|replace|policy max-voidcraft-share-pct|policy max-voidcraft-share-pct 40
+reserve-too-small|TIER_RESERVE_TOO_SMALL|replace|policy min-reserve-ms|policy min-reserve-ms 30
+percentile-inverted|TIER_PERCENTILE_ORDER|replace|tier-total tier-s-patrol|tier-total tier-s-patrol 3.00 6.00 5.00 30.00 50.00 75.00
+p50-above-p95|TIER_PERCENTILE_ORDER|replace|tier-total tier-m-mega|tier-total tier-m-mega 26.00 25.00 40.00 40.00 50.00 75.00
+server-tick-exceeded|SERVER_TICK_TARGET_EXCEEDED|replace|tier-total tier-l-capital|tier-total tier-l-capital 9.00 18.00 30.00 35.00 55.00 75.00
+server-p50-exceeded|SERVER_TICK_TARGET_EXCEEDED|replace|policy server-tick-p50-ms|policy server-tick-p50-ms 34
+
+queue-policy-invented|QUEUE_POLICY_UNKNOWN|replace|queue voidcraft.queue.persistence|queue voidcraft.queue.persistence per-server DROP_NEWEST -
+queue-capacity-missing|QUEUE_CAPACITY_MISSING|delete|queue-cap voidcraft.queue.ui-query tier-m-mega|-
+queue-capacity-zero|QUEUE_CAPACITY_NON_POSITIVE|replace|queue-cap voidcraft.queue.persistence tier-s-patrol|queue-cap voidcraft.queue.persistence tier-s-patrol 0
+queue-cap-orphan|QUEUE_CAP_UNKNOWN|append|-|queue-cap voidcraft.queue.ghost tier-s-patrol 4
+ack-capacity-formula|ACK_CAPACITY_FORMULA|replace|command tier-m-mega|command tier-m-mega 192 8 16 240
+completion-too-small|COMPLETION_CAPACITY_TOO_SMALL|replace|queue-cap voidcraft.queue.topology.completion tier-l-capital|queue-cap voidcraft.queue.topology.completion tier-l-capital 257
+resync-capacity-drift|RESYNC_BUFFER_CAPACITY_MISMATCH+RESYNC_BUFFER_MARGIN_TOO_SMALL|replace|queue-cap voidcraft.queue.replication.resync-buffer tier-fleet|queue-cap voidcraft.queue.replication.resync-buffer tier-fleet 128
+resync-margin-too-small|RESYNC_BUFFER_MARGIN_TOO_SMALL|replace|policy resync-buffer-margin|policy resync-buffer-margin 3.0
+snapshot-timeout-too-short|SNAPSHOT_TIMEOUT_TOO_SHORT|replace|policy snapshot-transfer-timeout-s|policy snapshot-transfer-timeout-s 10
+job-bound-non-positive|JOB_BOUND_NON_POSITIVE|replace|topology tier-m-mega|topology tier-m-mega 3 12 262144 65536 0
+
+journal-bound-zero|JOURNAL_BOUND_NON_POSITIVE|replace|journal tier-s-patrol|journal tier-s-patrol 256 128 768 384 0
+journal-cap-not-binding|JOURNAL_GLOBAL_CAP_NOT_BINDING|replace|journal tier-l-capital|journal tier-l-capital 512 256 4096 1024 384
+
+alloc-rate-drift|ALLOC_RATE_INCONSISTENT|replace|memory tier-l-capital|memory tier-l-capital 2048 40000 384 25 150 5.0
+retained-heap-share|RETAINED_HEAP_EXCEEDS_SHARE|replace|memory tier-m-mega|memory tier-m-mega 4800 96000 4000 35 200 5.0
+gc-bounds-inverted|GC_BOUND_ORDER|replace|memory tier-s-patrol|memory tier-s-patrol 400 8000 64 200 150 5.0
+
+stream-class-renamed|STREAM_CLASS_SET_MISMATCH+STREAM_QUEUE_MISSING|replace|stream-class topology-summary|stream-class topology-digest reliable per-aggregate COALESCE 10 role
+stream-class-count|STREAM_CLASS_COUNT_MISMATCH|replace|policy replication-stream-classes|policy replication-stream-classes 7
+stream-share-sum|STREAM_SHARE_SUM_MISMATCH|replace|stream-class sensor-knowledge|stream-class sensor-knowledge reliable per-observer COALESCE 6 observer-projection
+causal-event-coalesces|STREAM_LOSSLESS_POLICY_VIOLATION+STREAM_QUEUE_POLICY_MISMATCH|replace|stream-class causal-event|stream-class causal-event reliable scoped-sequence COALESCE 10 membership-spatial-severity
+durable-queue-policy|STREAM_QUEUE_POLICY_MISMATCH|replace|queue voidcraft.queue.replication.durable-delta|queue voidcraft.queue.replication.durable-delta per-observer DROP_OLDEST durable-delta
+sensor-entitlement|SENSOR_ENTITLEMENT_NOT_PROJECTION|replace|stream-class sensor-knowledge|stream-class sensor-knowledge reliable per-observer COALESCE 5 role
+
+network-mean-above-p95|NETWORK_PERCENTILE_ORDER|replace|network tier-s-patrol|network tier-s-patrol 30 24 3.0 16 256
+burst-above-ceiling|BURST_EXCEEDS_TICK_CEILING|replace|network tier-l-capital|network tier-l-capital 24 64 6.0 16 1024
+egress-above-uplink|AGGREGATE_EGRESS_EXCEEDS_UPLINK|replace|hardware ref-server uplink-mbit|hardware ref-server uplink-mbit 50
+snapshot-time-infeasible|SNAPSHOT_TIME_INFEASIBLE+RESYNC_BUFFER_MARGIN_TOO_SMALL|replace|snapshot tier-m-mega|snapshot tier-m-mega 4096 15
+snapshot-rate-above-link|SNAPSHOT_RATE_EXCEEDS_LINK|replace|policy snapshot-chunk-kib|policy snapshot-chunk-kib 16
+
+save-class-missing|SAVE_CLASS_MISSING|delete|save-class ship-mega|-
+save-write-infeasible|SAVE_WRITE_INFEASIBLE|replace|save-tier tier-fleet|save-tier tier-fleet 0.6 20 2.0
+index-build-inverted|INDEX_BUILD_NOT_MONOTONIC|replace|save-class ship-capital|save-class ship-capital 768 950
+
+soak-drift-unbounded|SOAK_DRIFT_UNBOUNDED|replace|soak tier-m-mega|soak tier-m-mega 0 4 12 8.0 12.0 2.0
+idle-solves-nonzero|IDLE_WORK_NONZERO|replace|idle tier-l-capital|idle tier-l-capital 15 1 0
+idle-cost-above-p0|IDLE_COST_EXCEEDS_PHASE_BUDGET|replace|idle tier-fleet|idle tier-fleet 60 0 0
+
+workers-above-hardware|WORKER_CONCURRENCY_EXCEEDS_HARDWARE|replace|policy worker-cores-reserved|policy worker-cores-reserved 6
+job-wall-above-ceiling|JOB_WALL_EXCEEDS_CEILING|replace|topology tier-l-capital|topology tier-l-capital 2 300 65536 16384 96
+plan-cannot-exceed-budget|MUTATION_BUDGET_ORDER|replace|mutation tier-l-capital|mutation tier-l-capital 192 192
+
+cadence-unknown-host|CADENCE_UNKNOWN_HOST|replace|cadence nightly|cadence nightly tier-l-capital 600 24000 bare-metal-x relative
+cadence-absolute-on-ci|CADENCE_ABSOLUTE_ON_NON_REFERENCE|replace|cadence nightly|cadence nightly tier-l-capital 600 24000 ci-shared absolute
+cadence-unretained|CADENCE_TRIGGER_UNRETAINED|replace|cadence pull-request|cadence adhoc tier-s-patrol 400 2000 ci-shared relative
+cadence-no-warmup|CADENCE_NO_WARMUP|replace|cadence release|cadence release tier-fleet 0 1728000 ref-server absolute
+
+regression-metric-missing|REGRESSION_METRIC_MISSING|delete|regression save-bytes|-
+regression-threshold-negative|REGRESSION_THRESHOLD_NEGATIVE|replace|regression network-mean|regression network-mean -5.0 fail-gate
+correctness-tolerance|CORRECTNESS_THRESHOLD_NONZERO|replace|regression correctness-checksum|regression correctness-checksum 5.0 fail-correctness
+
+report-field-downgraded|REPORT_FIELD_MISSING|replace|report-field jvm-flags|report-field jvm-flags optional
+report-field-kind|REPORT_FIELD_KIND_UNKNOWN|replace|report-field notes|report-field notes maybe
+
+workload-renamed|WORKLOAD_SET_MISMATCH|replace|workload late-join|workload late-arrival 4000 200 4.0 200 100 no
+workload-zero-ticks|WORKLOAD_TICKS_NON_POSITIVE|replace|workload combat|workload combat 0 400 8.0 200 0 no
+workload-backpressure-undeclared|WORKLOAD_BACKPRESSURE_UNDECLARED|replace|workload soak|workload soak 288000 200 3.0 400 20 maybe
