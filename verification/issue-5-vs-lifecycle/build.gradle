@@ -1,0 +1,313 @@
+import org.gradle.api.artifacts.dsl.LockMode
+
+// Issue #5 runtime harness.
+//
+// This is a separate Gradle build for the same reason Issue #1's dependency
+// matrix was: it has to resolve two different Loader/Fabric-API matrices, and the
+// root build is pinned, locked, and checksum-verified to exactly one of them.
+// Running the upgrade candidate inside the root build would mean rewriting the
+// state the root gates exist to protect.
+//
+// What it produces is a dev-only Fabric mod — the lifecycle probe — that observes
+// Valkyrien Skies through its public API and writes JSONL evidence. It is never
+// packaged, never published, and never on the shipped mod's classpath. That is
+// deliberate: AGENTS.md puts capability probes in test/integration scope and
+// forbids them becoming a backdoor gameplay API.
+
+plugins {
+    id "base"
+    id "fabric-loom" version "1.10.5" apply false
+}
+
+def matrixPins = [
+    conservative: [
+        loader   : conservative_loader_version,
+        fabricApi: conservative_fabric_api_version
+    ],
+    candidate: [
+        loader   : candidate_loader_version,
+        fabricApi: candidate_fabric_api_version
+    ]
+]
+
+// The scenario driver passes these in. They are read at configuration time
+// because Loom run configurations are built during configuration; a run that
+// needs a different address or a different evidence label is a different
+// invocation, not a mutable global.
+def smokeServerAddress = providers.gradleProperty("smokeServerAddress").getOrElse("")
+def smokeEvidenceDir = providers.gradleProperty("smokeEvidenceDir").getOrElse("")
+def smokeRequestedBackend = providers.gradleProperty("smokeRequestedBackend").getOrElse("")
+// Space-separated extra JVM arguments, used only by the negative native
+// experiments (an unsupported `os.arch`, an unwritable extraction directory).
+// They are a deliberate per-invocation override, never a default.
+def smokeExtraVmArgs = providers.gradleProperty("smokeExtraVmArgs").getOrElse("")
+
+subprojects {
+    def pins = matrixPins[project.name]
+    if (pins == null) {
+        throw new GradleException("No Loader/Fabric-API matrix pins are defined for ${project.path}")
+    }
+
+    apply plugin: "fabric-loom"
+    apply plugin: "java"
+
+    group = "dev.voidcraft.verification"
+    version = "1.0.0"
+
+    repositories {
+        exclusiveContent {
+            forRepository {
+                maven {
+                    name = "Valkyrien Skies"
+                    url = "https://maven.valkyrienskies.org/"
+                }
+            }
+            filter {
+                includeGroup("org.valkyrienskies")
+                includeGroup("org.valkyrienskies.core")
+                includeGroup("com.github.Rubydesic")
+            }
+        }
+        exclusiveContent {
+            forRepository {
+                maven {
+                    name = "Fabric"
+                    url = "https://maven.fabricmc.net/"
+                }
+            }
+            filter {
+                includeGroup("net.fabricmc")
+                includeGroup("net.fabricmc.fabric-api")
+            }
+        }
+        exclusiveContent {
+            forRepository {
+                maven {
+                    name = "Forge Config API Port"
+                    url = "https://raw.githubusercontent.com/Fuzss/modresources/main/maven/"
+                }
+            }
+            filter {
+                includeGroup("fuzs.forgeconfigapiport")
+            }
+        }
+        mavenCentral()
+    }
+
+    java {
+        toolchain {
+            languageVersion = JavaLanguageVersion.of(17)
+        }
+    }
+
+    loom {
+        // The probe has a client half. Split source sets keep it off the
+        // dedicated server's classpath here for the same reason the root build
+        // does it for the mod: an environment check at runtime is not a boundary.
+        splitEnvironmentSourceSets()
+
+        mods {
+            "voidcraft-issue5-smoke" {
+                sourceSet sourceSets.main
+                sourceSet sourceSets.client
+            }
+        }
+
+        runs {
+            // Loom's stock `server` run, aimed at its own directory so a client
+            // run cannot inherit its world or its logs.
+            server {
+                runDir "run/server"
+                vmArg "-Dvoidcraft.smoke.source=server"
+            }
+            // Two named client runs rather than one reused twice: they need
+            // distinct usernames, distinct game directories, and distinct
+            // evidence files, and two processes have to be able to hold all six
+            // at the same time.
+            clientA {
+                client()
+                configName = "Smoke client A"
+                runDir "run/client-a"
+                programArgs "--username", "SmokeAlpha"
+                vmArg "-Dvoidcraft.smoke.source=clientA"
+                if (!smokeServerAddress.isEmpty()) {
+                    programArgs "--quickPlayMultiplayer", smokeServerAddress
+                }
+            }
+            clientB {
+                client()
+                configName = "Smoke client B"
+                runDir "run/client-b"
+                programArgs "--username", "SmokeBravo"
+                vmArg "-Dvoidcraft.smoke.source=clientB"
+                if (!smokeServerAddress.isEmpty()) {
+                    programArgs "--quickPlayMultiplayer", smokeServerAddress
+                }
+            }
+        }
+    }
+
+    sourceSets {
+        main {
+            java.srcDir(rootProject.file("src/probe/java"))
+            resources.srcDir(rootProject.file("src/probe/resources"))
+        }
+        client {
+            java.srcDir(rootProject.file("src/probe/clientJava"))
+        }
+    }
+
+    configurations.configureEach {
+        resolutionStrategy {
+            eachDependency { details ->
+                if (details.requested.group == "net.fabricmc" &&
+                    details.requested.name == "fabric-loader") {
+                    details.useVersion(pins.loader)
+                    details.because("Issue #5 runtime matrix pin")
+                }
+                if (details.requested.group == "net.fabricmc.fabric-api" &&
+                    details.requested.name == "fabric-api") {
+                    details.useVersion(pins.fabricApi)
+                    details.because("Issue #5 runtime matrix pin")
+                }
+            }
+        }
+    }
+
+    dependencies {
+        minecraft("com.mojang:minecraft:${minecraft_version}")
+        mappings(loom.officialMojangMappings())
+
+        modImplementation("net.fabricmc:fabric-loader:${pins.loader}")
+        modImplementation("net.fabricmc.fabric-api:fabric-api:${pins.fabricApi}")
+        modImplementation("org.valkyrienskies:valkyrienskies-120-fabric:${vs_version}") {
+            // ADR-0001's exact exclusion set. Copied rather than relaxed: the
+            // point of a runtime matrix is that it runs the graph the project
+            // actually ships against.
+            exclude group: "com.simibubi.create", module: "create-fabric"
+            exclude group: "com.tterrag.registrate_fabric", module: "Registrate"
+            exclude group: "dev.engine-room.flywheel"
+            exclude group: "com.jozufozu.flywheel"
+            exclude group: "maven.modrinth", module: "modmenu"
+            exclude group: "maven.modrinth", module: "forge-config-screens"
+            exclude group: "teamreborn", module: "energy"
+        }
+
+        // Valkyrien Skies embeds Core at runtime and its public signatures name
+        // Core types; this compile-only edge makes that contract explicit without
+        // duplicating it on the runtime classpath.
+        compileOnly("org.valkyrienskies.core:api:${vs_core_version}") {
+            exclude group: "org.joml"
+        }
+        clientCompileOnly("org.valkyrienskies.core:api:${vs_core_version}") {
+            exclude group: "org.joml"
+        }
+    }
+
+    dependencyLocking {
+        lockAllConfigurations()
+        lockMode = LockMode.STRICT
+    }
+
+    tasks.withType(JavaCompile).configureEach {
+        options.encoding = "UTF-8"
+        options.release = 17
+        options.compilerArgs << "-Xlint:all" << "-Xlint:-processing"
+    }
+
+    // The same boundary rule ADR-0001 established, applied to this harness's own
+    // source. A probe that reached into VS internals would prove something about
+    // internals rather than about the API Voidcraft is allowed to depend on.
+    tasks.register("verifyNoInternalApiImports") {
+        group = "verification"
+        description = "Reject probe sources that couple to VS Core or VS mod implementation APIs."
+        def probeSources = files(sourceSets.main.allSource, sourceSets.client.allSource)
+        inputs.files(probeSources)
+        doLast {
+            def forbidden = [
+                "org.valkyrienskies.core.internal",
+                "org.valkyrienskies.core.impl",
+                "org.valkyrienskies.mod.common",
+                "org.valkyrienskies.mod.api_impl"
+            ]
+            def violations = []
+            probeSources.files.findAll { it.name.endsWith(".java") }.sort().each { source ->
+                source.readLines("UTF-8").eachWithIndex { line, index ->
+                    forbidden.each { prefix ->
+                        if (line.contains(prefix)) {
+                            violations << "${source}:${index + 1}: ${prefix}"
+                        }
+                    }
+                }
+            }
+            if (!violations.empty) {
+                throw new GradleException(
+                    "Issue #5 probe contains forbidden VS implementation imports:\n" + violations.join("\n")
+                )
+            }
+        }
+    }
+
+    tasks.register("verifySelectedPins") {
+        group = "verification"
+        description = "Resolve this matrix and assert its exact Loader, Fabric API, and VS coordinates."
+        doLast {
+            def selected = [:].withDefault { new TreeSet<String>() }
+            configurations.modImplementation.incoming.resolutionResult.allComponents.each { component ->
+                def id = component.moduleVersion
+                if (id != null) {
+                    selected["${id.group}:${id.name}"] << id.version
+                }
+            }
+
+            def expected = [
+                "net.fabricmc:fabric-loader"                  : pins.loader,
+                "net.fabricmc.fabric-api:fabric-api"          : pins.fabricApi,
+                "org.valkyrienskies:valkyrienskies-120-fabric": vs_version,
+                "org.valkyrienskies.core:api"                 : vs_core_version,
+                "org.valkyrienskies.core:internal"            : vs_core_version,
+                "org.valkyrienskies.core:impl"                : vs_core_version,
+                "org.valkyrienskies.core:util"                : vs_core_version
+            ]
+            expected.each { coordinate, expectedVersion ->
+                def actual = selected[coordinate]
+                if (actual != ([expectedVersion] as Set)) {
+                    throw new GradleException(
+                        "${project.path} expected ${coordinate}:${expectedVersion}, selected ${actual}"
+                    )
+                }
+            }
+        }
+    }
+
+    // Run-time facts the probe stamps into every evidence file so a file can be
+    // read on its own: which matrix produced it, which backend the run asked
+    // for, and where the run was told to write. The backend value is recorded as
+    // what was *requested*; ADR-0001 is explicit that a configuration value is
+    // not proof of the active pipeline, and the evidence proves that separately.
+    loom.runs.configureEach {
+        vmArg "-Dvoidcraft.smoke.matrix=${project.name}"
+        vmArg "-Dvoidcraft.smoke.requestedBackend=${smokeRequestedBackend}"
+        if (!smokeEvidenceDir.isEmpty()) {
+            vmArg "-Dvoidcraft.smoke.evidenceDir=${smokeEvidenceDir}"
+        }
+        smokeExtraVmArgs.split(" ").findAll { !it.isEmpty() }.each { extra -> vmArg extra }
+    }
+
+    tasks.register("verifyMatrix") {
+        group = "verification"
+        description = "Compile the probe and verify this matrix resolves to its approved coordinates."
+        dependsOn(
+            tasks.named("compileJava"),
+            tasks.named("compileClientJava"),
+            tasks.named("verifyNoInternalApiImports"),
+            tasks.named("verifySelectedPins")
+        )
+    }
+}
+
+tasks.register("verifyMatrix") {
+    group = "verification"
+    description = "Verify both runtime matrices build their probe and resolve their approved coordinates."
+    dependsOn(subprojects.collect { it.tasks.named("verifyMatrix") })
+}

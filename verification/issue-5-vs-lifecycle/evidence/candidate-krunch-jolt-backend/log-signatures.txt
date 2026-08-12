@@ -1,0 +1,151 @@
+# Issue #5 log signatures — candidate-krunch-jolt-backend
+# Extracted from the dedicated server and client logs of this run.
+
+## server
+      - valkyrienskies 2.4.11
+  [10:07:36] [main/WARN] (FabricLoader/Mixin) Error loading class: dan200/computercraft/client/render/CustomLecternRenderer (java.lang.ClassNotFoundException: dan200/computercraft/client/render/CustomLecternRenderer)
+  [10:07:36] [main/WARN] (FabricLoader/Mixin) Error loading class: dan200/computercraft/shared/peripheral/speaker/SpeakerPosition (java.lang.ClassNotFoundException: dan200/computercraft/shared/peripheral/speaker/SpeakerPosition)
+  [10:07:36] [main/WARN] (FabricLoader/Mixin) Error loading class: dan200/computercraft/client/sound/SpeakerSound (java.lang.ClassNotFoundException: dan200/computercraft/client/sound/SpeakerSound)
+  [10:07:36] [main/WARN] (FabricLoader/Mixin) Error loading class: dan200/computercraft/shared/turtle/core/TurtleBrain (java.lang.ClassNotFoundException: dan200/computercraft/shared/turtle/core/TurtleBrain)
+  [10:07:36] [main/WARN] (FabricLoader/Mixin) Error loading class: dan200/computercraft/shared/turtle/core/TurtleMoveCommand (java.lang.ClassNotFoundException: dan200/computercraft/shared/turtle/core/TurtleMoveCommand)
+  [10:07:36] [main/WARN] (FabricLoader/Mixin) Error loading class: dan200/computercraft/shared/peripheral/modem/wireless/WirelessNetwork (java.lang.ClassNotFoundException: dan200/computercraft/shared/peripheral/modem/wireless/WirelessNetwork)
+  [10:07:36] [main/WARN] (FabricLoader/Mixin) Error loading class: fuzs/echochest/world/level/block/entity/EchoChestBlockEntity (java.lang.ClassNotFoundException: fuzs/echochest/world/level/block/entity/EchoChestBlockEntity)
+  [10:07:36] [main/WARN] (FabricLoader/Mixin) Error loading class: fuzs/echochest/world/level/block/entity/EchoChestListener (java.lang.ClassNotFoundException: fuzs/echochest/world/level/block/entity/EchoChestListener)
+  [10:07:36] [main/WARN] (FabricLoader/Mixin) Error loading class: dev/ftb/mods/ftbchunks/data/ClaimedChunkManagerImpl (java.lang.ClassNotFoundException: dev/ftb/mods/ftbchunks/data/ClaimedChunkManagerImpl)
+  [10:07:36] [main/WARN] (FabricLoader/Mixin) Error loading class: at/petrak/hexcasting/client/render/HexAdditionalRenderers (java.lang.ClassNotFoundException: at/petrak/hexcasting/client/render/HexAdditionalRenderers)
+  [10:07:36] [main/WARN] (FabricLoader/Mixin) Error loading class: at/petrak/hexcasting/common/casting/actions/raycast/OpEntityRaycast (java.lang.ClassNotFoundException: at/petrak/hexcasting/common/casting/actions/raycast/OpEntityRaycast)
+  [10:07:36] [main/WARN] (FabricLoader/Mixin) Error loading class: at/petrak/hexcasting/common/casting/actions/spells/great/OpTeleport (java.lang.ClassNotFoundException: at/petrak/hexcasting/common/casting/actions/spells/great/OpTeleport)
+  [10:07:36] [main/WARN] (FabricLoader/Mixin) Error loading class: at/petrak/hexcasting/common/casting/actions/spells/great/OpTeleport$Spell (java.lang.ClassNotFoundException: at/petrak/hexcasting/common/casting/actions/spells/great/OpTeleport$Spell)
+  [10:07:36] [main/WARN] (FabricLoader/Mixin) Error loading class: net/beholderface/ephemera/casting/patterns/link/OpNetworkTeleport (java.lang.ClassNotFoundException: net/beholderface/ephemera/casting/patterns/link/OpNetworkTeleport)
+  [10:07:36] [main/WARN] (FabricLoader/Mixin) Error loading class: ram/talia/hexal/common/casting/actions/spells/link/OpLink (java.lang.ClassNotFoundException: ram/talia/hexal/common/casting/actions/spells/link/OpLink)
+  [10:07:36] [main/WARN] (FabricLoader/Mixin) Error loading class: ram/talia/hexal/common/casting/actions/spells/link/OpLinkOthers (java.lang.ClassNotFoundException: ram/talia/hexal/common/casting/actions/spells/link/OpLinkOthers)
+  [10:07:36] [main/WARN] (FabricLoader/Mixin) Error loading class: ram/talia/hexal/client/RenderHelperKt (java.lang.ClassNotFoundException: ram/talia/hexal/client/RenderHelperKt)
+  [10:07:36] [main/WARN] (FabricLoader/Mixin) Error loading class: ram/talia/hexal/api/linkable/ServerLinkableHolder (java.lang.ClassNotFoundException: ram/talia/hexal/api/linkable/ServerLinkableHolder)
+  [10:07:36] [main/WARN] (FabricLoader/Mixin) Error loading class: net/mehvahdjukaar/moonlight/core/misc/FakeServerLevel (java.lang.ClassNotFoundException: net/mehvahdjukaar/moonlight/core/misc/FakeServerLevel)
+  [10:07:36] [main/WARN] (FabricLoader/Mixin) Error loading class: com/jamieswhiteshirt/reachentityattributes/ReachEntityAttributes (java.lang.ClassNotFoundException: com/jamieswhiteshirt/reachentityattributes/ReachEntityAttributes)
+  [10:07:36] [main/WARN] (FabricLoader/Mixin) Error loading class: li/cil/tis3d/common/entity/InfraredPacketEntity (java.lang.ClassNotFoundException: li/cil/tis3d/common/entity/InfraredPacketEntity)
+  [10:07:36] [main/WARN] (FabricLoader/Mixin) Error loading class: com/github/legoatoom/connectiblechains/entity/Chainable (java.lang.ClassNotFoundException: com/github/legoatoom/connectiblechains/entity/Chainable)
+  [10:07:36] [main/WARN] (FabricLoader/Mixin) Error loading class: com/github/legoatoom/connectiblechains/entity/ChainCollisionEntity (java.lang.ClassNotFoundException: com/github/legoatoom/connectiblechains/entity/ChainCollisionEntity)
+  [10:07:36] [main/WARN] (FabricLoader/Mixin) Error loading class: com/simibubi/create/content/kinetics/base/BlockBreakingKineticBlockEntity (java.lang.ClassNotFoundException: com/simibubi/create/content/kinetics/base/BlockBreakingKineticBlockEntity)
+  [10:07:36] [main/WARN] (FabricLoader/Mixin) Error loading class: com/simibubi/create/content/contraptions/ControlledContraptionEntity (java.lang.ClassNotFoundException: com/simibubi/create/content/contraptions/ControlledContraptionEntity)
+  [10:07:36] [main/INFO] (FabricLoader/MixinExtras|Service) Initializing MixinExtras via com.llamalad7.mixinextras.service.MixinExtrasServiceImpl(version=0.5.4).
+  [10:07:55] [Server thread/INFO] (Minecraft) [STDOUT]: KrunchPhysicsAPISharedLibraryLoader loading library KrunchJni
+  [10:08:00] [Server thread/INFO] (Minecraft) Done (5.251s)! For help, type "help"
+  [10:09:40] [Server thread/INFO] (Minecraft) SmokeAlpha joined the game
+  [10:11:43] [Server thread/INFO] (Minecraft) Stopping server
+  [10:11:43] [Physics thread/INFO] ((VS Core) Burger Factory) Deleting VSPhysicsPipelineStage resources!
+  [10:11:43] [Server thread/INFO] (Minecraft) SmokeAlpha left the game
+  [10:11:43] [Physics thread/WARN] (FM) Physics pipeline ending
+  [10:11:43] [Server thread/INFO] (Minecraft) Saving worlds
+      - valkyrienskies 2.4.11
+  [10:12:11] [main/WARN] (FabricLoader/Mixin) Error loading class: dan200/computercraft/client/render/CustomLecternRenderer (java.lang.ClassNotFoundException: dan200/computercraft/client/render/CustomLecternRenderer)
+  [10:12:11] [main/WARN] (FabricLoader/Mixin) Error loading class: dan200/computercraft/shared/peripheral/speaker/SpeakerPosition (java.lang.ClassNotFoundException: dan200/computercraft/shared/peripheral/speaker/SpeakerPosition)
+  [10:12:11] [main/WARN] (FabricLoader/Mixin) Error loading class: dan200/computercraft/client/sound/SpeakerSound (java.lang.ClassNotFoundException: dan200/computercraft/client/sound/SpeakerSound)
+  [10:12:11] [main/WARN] (FabricLoader/Mixin) Error loading class: dan200/computercraft/shared/turtle/core/TurtleBrain (java.lang.ClassNotFoundException: dan200/computercraft/shared/turtle/core/TurtleBrain)
+  [10:12:11] [main/WARN] (FabricLoader/Mixin) Error loading class: dan200/computercraft/shared/turtle/core/TurtleMoveCommand (java.lang.ClassNotFoundException: dan200/computercraft/shared/turtle/core/TurtleMoveCommand)
+  [10:12:11] [main/WARN] (FabricLoader/Mixin) Error loading class: dan200/computercraft/shared/peripheral/modem/wireless/WirelessNetwork (java.lang.ClassNotFoundException: dan200/computercraft/shared/peripheral/modem/wireless/WirelessNetwork)
+  [10:12:11] [main/WARN] (FabricLoader/Mixin) Error loading class: fuzs/echochest/world/level/block/entity/EchoChestBlockEntity (java.lang.ClassNotFoundException: fuzs/echochest/world/level/block/entity/EchoChestBlockEntity)
+  [10:12:11] [main/WARN] (FabricLoader/Mixin) Error loading class: fuzs/echochest/world/level/block/entity/EchoChestListener (java.lang.ClassNotFoundException: fuzs/echochest/world/level/block/entity/EchoChestListener)
+  [10:12:11] [main/WARN] (FabricLoader/Mixin) Error loading class: dev/ftb/mods/ftbchunks/data/ClaimedChunkManagerImpl (java.lang.ClassNotFoundException: dev/ftb/mods/ftbchunks/data/ClaimedChunkManagerImpl)
+  [10:12:11] [main/WARN] (FabricLoader/Mixin) Error loading class: at/petrak/hexcasting/client/render/HexAdditionalRenderers (java.lang.ClassNotFoundException: at/petrak/hexcasting/client/render/HexAdditionalRenderers)
+  [10:12:11] [main/WARN] (FabricLoader/Mixin) Error loading class: at/petrak/hexcasting/common/casting/actions/raycast/OpEntityRaycast (java.lang.ClassNotFoundException: at/petrak/hexcasting/common/casting/actions/raycast/OpEntityRaycast)
+  [10:12:11] [main/WARN] (FabricLoader/Mixin) Error loading class: at/petrak/hexcasting/common/casting/actions/spells/great/OpTeleport (java.lang.ClassNotFoundException: at/petrak/hexcasting/common/casting/actions/spells/great/OpTeleport)
+  [10:12:11] [main/WARN] (FabricLoader/Mixin) Error loading class: at/petrak/hexcasting/common/casting/actions/spells/great/OpTeleport$Spell (java.lang.ClassNotFoundException: at/petrak/hexcasting/common/casting/actions/spells/great/OpTeleport$Spell)
+  [10:12:11] [main/WARN] (FabricLoader/Mixin) Error loading class: net/beholderface/ephemera/casting/patterns/link/OpNetworkTeleport (java.lang.ClassNotFoundException: net/beholderface/ephemera/casting/patterns/link/OpNetworkTeleport)
+  [10:12:11] [main/WARN] (FabricLoader/Mixin) Error loading class: ram/talia/hexal/common/casting/actions/spells/link/OpLink (java.lang.ClassNotFoundException: ram/talia/hexal/common/casting/actions/spells/link/OpLink)
+  [10:12:11] [main/WARN] (FabricLoader/Mixin) Error loading class: ram/talia/hexal/common/casting/actions/spells/link/OpLinkOthers (java.lang.ClassNotFoundException: ram/talia/hexal/common/casting/actions/spells/link/OpLinkOthers)
+  [10:12:11] [main/WARN] (FabricLoader/Mixin) Error loading class: ram/talia/hexal/client/RenderHelperKt (java.lang.ClassNotFoundException: ram/talia/hexal/client/RenderHelperKt)
+  [10:12:11] [main/WARN] (FabricLoader/Mixin) Error loading class: ram/talia/hexal/api/linkable/ServerLinkableHolder (java.lang.ClassNotFoundException: ram/talia/hexal/api/linkable/ServerLinkableHolder)
+  [10:12:11] [main/WARN] (FabricLoader/Mixin) Error loading class: net/mehvahdjukaar/moonlight/core/misc/FakeServerLevel (java.lang.ClassNotFoundException: net/mehvahdjukaar/moonlight/core/misc/FakeServerLevel)
+  [10:12:11] [main/WARN] (FabricLoader/Mixin) Error loading class: com/jamieswhiteshirt/reachentityattributes/ReachEntityAttributes (java.lang.ClassNotFoundException: com/jamieswhiteshirt/reachentityattributes/ReachEntityAttributes)
+  [10:12:11] [main/WARN] (FabricLoader/Mixin) Error loading class: li/cil/tis3d/common/entity/InfraredPacketEntity (java.lang.ClassNotFoundException: li/cil/tis3d/common/entity/InfraredPacketEntity)
+  [10:12:11] [main/WARN] (FabricLoader/Mixin) Error loading class: com/github/legoatoom/connectiblechains/entity/Chainable (java.lang.ClassNotFoundException: com/github/legoatoom/connectiblechains/entity/Chainable)
+  [10:12:11] [main/WARN] (FabricLoader/Mixin) Error loading class: com/github/legoatoom/connectiblechains/entity/ChainCollisionEntity (java.lang.ClassNotFoundException: com/github/legoatoom/connectiblechains/entity/ChainCollisionEntity)
+  [10:12:11] [main/WARN] (FabricLoader/Mixin) Error loading class: com/simibubi/create/content/kinetics/base/BlockBreakingKineticBlockEntity (java.lang.ClassNotFoundException: com/simibubi/create/content/kinetics/base/BlockBreakingKineticBlockEntity)
+  [10:12:11] [main/WARN] (FabricLoader/Mixin) Error loading class: com/simibubi/create/content/contraptions/ControlledContraptionEntity (java.lang.ClassNotFoundException: com/simibubi/create/content/contraptions/ControlledContraptionEntity)
+  [10:12:11] [main/INFO] (FabricLoader/MixinExtras|Service) Initializing MixinExtras via com.llamalad7.mixinextras.service.MixinExtrasServiceImpl(version=0.5.4).
+  [10:12:29] [Server thread/INFO] (Minecraft) [STDOUT]: KrunchPhysicsAPISharedLibraryLoader loading library KrunchJni
+  [10:12:35] [Server thread/INFO] (Minecraft) Done (7.098s)! For help, type "help"
+  [10:13:29] [Server thread/INFO] (Minecraft) SmokeAlpha joined the game
+  [10:14:11] [Server thread/INFO] (Minecraft) Stopping server
+  [10:14:11] [Physics thread/INFO] ((VS Core) Burger Factory) Deleting VSPhysicsPipelineStage resources!
+  [10:14:11] [Physics thread/WARN] (FM) Physics pipeline ending
+  [10:14:11] [Server thread/INFO] (Minecraft) Saving worlds
+
+## client-a
+      - valkyrienskies 2.4.11
+  [10:09:12] [main/WARN] (FabricLoader/Mixin) Error loading class: dan200/computercraft/client/render/CustomLecternRenderer (java.lang.ClassNotFoundException: dan200/computercraft/client/render/CustomLecternRenderer)
+  [10:09:12] [main/WARN] (FabricLoader/Mixin) Error loading class: dan200/computercraft/shared/peripheral/speaker/SpeakerPosition (java.lang.ClassNotFoundException: dan200/computercraft/shared/peripheral/speaker/SpeakerPosition)
+  [10:09:12] [main/WARN] (FabricLoader/Mixin) Error loading class: dan200/computercraft/client/sound/SpeakerSound (java.lang.ClassNotFoundException: dan200/computercraft/client/sound/SpeakerSound)
+  [10:09:12] [main/WARN] (FabricLoader/Mixin) Error loading class: dan200/computercraft/shared/turtle/core/TurtleBrain (java.lang.ClassNotFoundException: dan200/computercraft/shared/turtle/core/TurtleBrain)
+  [10:09:12] [main/WARN] (FabricLoader/Mixin) Error loading class: dan200/computercraft/shared/turtle/core/TurtleMoveCommand (java.lang.ClassNotFoundException: dan200/computercraft/shared/turtle/core/TurtleMoveCommand)
+  [10:09:12] [main/WARN] (FabricLoader/Mixin) Error loading class: dan200/computercraft/shared/peripheral/modem/wireless/WirelessNetwork (java.lang.ClassNotFoundException: dan200/computercraft/shared/peripheral/modem/wireless/WirelessNetwork)
+  [10:09:12] [main/WARN] (FabricLoader/Mixin) Error loading class: fuzs/echochest/world/level/block/entity/EchoChestBlockEntity (java.lang.ClassNotFoundException: fuzs/echochest/world/level/block/entity/EchoChestBlockEntity)
+  [10:09:12] [main/WARN] (FabricLoader/Mixin) Error loading class: fuzs/echochest/world/level/block/entity/EchoChestListener (java.lang.ClassNotFoundException: fuzs/echochest/world/level/block/entity/EchoChestListener)
+  [10:09:12] [main/WARN] (FabricLoader/Mixin) Error loading class: dev/ftb/mods/ftbchunks/data/ClaimedChunkManagerImpl (java.lang.ClassNotFoundException: dev/ftb/mods/ftbchunks/data/ClaimedChunkManagerImpl)
+  [10:09:12] [main/WARN] (FabricLoader/Mixin) Error loading class: at/petrak/hexcasting/client/render/HexAdditionalRenderers (java.lang.ClassNotFoundException: at/petrak/hexcasting/client/render/HexAdditionalRenderers)
+  [10:09:12] [main/WARN] (FabricLoader/Mixin) Error loading class: at/petrak/hexcasting/common/casting/actions/raycast/OpEntityRaycast (java.lang.ClassNotFoundException: at/petrak/hexcasting/common/casting/actions/raycast/OpEntityRaycast)
+  [10:09:12] [main/WARN] (FabricLoader/Mixin) Error loading class: at/petrak/hexcasting/common/casting/actions/spells/great/OpTeleport (java.lang.ClassNotFoundException: at/petrak/hexcasting/common/casting/actions/spells/great/OpTeleport)
+  [10:09:12] [main/WARN] (FabricLoader/Mixin) Error loading class: at/petrak/hexcasting/common/casting/actions/spells/great/OpTeleport$Spell (java.lang.ClassNotFoundException: at/petrak/hexcasting/common/casting/actions/spells/great/OpTeleport$Spell)
+  [10:09:12] [main/WARN] (FabricLoader/Mixin) Error loading class: net/beholderface/ephemera/casting/patterns/link/OpNetworkTeleport (java.lang.ClassNotFoundException: net/beholderface/ephemera/casting/patterns/link/OpNetworkTeleport)
+  [10:09:12] [main/WARN] (FabricLoader/Mixin) Error loading class: ram/talia/hexal/common/casting/actions/spells/link/OpLink (java.lang.ClassNotFoundException: ram/talia/hexal/common/casting/actions/spells/link/OpLink)
+  [10:09:12] [main/WARN] (FabricLoader/Mixin) Error loading class: ram/talia/hexal/common/casting/actions/spells/link/OpLinkOthers (java.lang.ClassNotFoundException: ram/talia/hexal/common/casting/actions/spells/link/OpLinkOthers)
+  [10:09:12] [main/WARN] (FabricLoader/Mixin) Error loading class: ram/talia/hexal/client/RenderHelperKt (java.lang.ClassNotFoundException: ram/talia/hexal/client/RenderHelperKt)
+  [10:09:12] [main/WARN] (FabricLoader/Mixin) Error loading class: ram/talia/hexal/api/linkable/ServerLinkableHolder (java.lang.ClassNotFoundException: ram/talia/hexal/api/linkable/ServerLinkableHolder)
+  [10:09:12] [main/WARN] (FabricLoader/Mixin) Error loading class: net/mehvahdjukaar/moonlight/core/misc/FakeServerLevel (java.lang.ClassNotFoundException: net/mehvahdjukaar/moonlight/core/misc/FakeServerLevel)
+  [10:09:12] [main/WARN] (FabricLoader/Mixin) Error loading class: com/jamieswhiteshirt/reachentityattributes/ReachEntityAttributes (java.lang.ClassNotFoundException: com/jamieswhiteshirt/reachentityattributes/ReachEntityAttributes)
+  [10:09:12] [main/WARN] (FabricLoader/Mixin) Error loading class: li/cil/tis3d/common/entity/InfraredPacketEntity (java.lang.ClassNotFoundException: li/cil/tis3d/common/entity/InfraredPacketEntity)
+  [10:09:12] [main/WARN] (FabricLoader/Mixin) Error loading class: com/sonicether/soundphysics/SoundPhysics (java.lang.ClassNotFoundException: com/sonicether/soundphysics/SoundPhysics)
+  [10:09:12] [main/WARN] (FabricLoader/Mixin) Error loading class: li/cil/tis3d/client/renderer/block/entity/CasingBlockEntityRenderer (java.lang.ClassNotFoundException: li/cil/tis3d/client/renderer/block/entity/CasingBlockEntityRenderer)
+  [10:09:12] [main/WARN] (FabricLoader/Mixin) Error loading class: li/cil/tis3d/client/renderer/RenderContextImpl (java.lang.ClassNotFoundException: li/cil/tis3d/client/renderer/RenderContextImpl)
+  [10:09:12] [main/WARN] (FabricLoader/Mixin) Error loading class: com/github/legoatoom/connectiblechains/entity/Chainable (java.lang.ClassNotFoundException: com/github/legoatoom/connectiblechains/entity/Chainable)
+  [10:09:12] [main/WARN] (FabricLoader/Mixin) Error loading class: com/github/legoatoom/connectiblechains/entity/ChainCollisionEntity (java.lang.ClassNotFoundException: com/github/legoatoom/connectiblechains/entity/ChainCollisionEntity)
+  [10:09:12] [main/WARN] (FabricLoader/Mixin) Error loading class: com/simibubi/create/content/kinetics/base/BlockBreakingKineticBlockEntity (java.lang.ClassNotFoundException: com/simibubi/create/content/kinetics/base/BlockBreakingKineticBlockEntity)
+  [10:09:12] [main/WARN] (FabricLoader/Mixin) Error loading class: com/simibubi/create/content/contraptions/ControlledContraptionEntity (java.lang.ClassNotFoundException: com/simibubi/create/content/contraptions/ControlledContraptionEntity)
+  [10:09:12] [main/WARN] (FabricLoader/Mixin) Error loading class: com/github/legoatoom/connectiblechains/client/render/entity/ChainKnotEntityRenderer (java.lang.ClassNotFoundException: com/github/legoatoom/connectiblechains/client/render/entity/ChainKnotEntityRenderer)
+  [10:09:12] [main/WARN] (FabricLoader/Mixin) Error loading class: com/simibubi/create/foundation/render/BlockEntityRenderHelper (java.lang.ClassNotFoundException: com/simibubi/create/foundation/render/BlockEntityRenderHelper)
+  [10:09:12] [main/WARN] (FabricLoader/Mixin) Error loading class: com/simibubi/create/content/kinetics/chainConveyor/ChainConveyorBlockEntity (java.lang.ClassNotFoundException: com/simibubi/create/content/kinetics/chainConveyor/ChainConveyorBlockEntity)
+  [10:09:12] [main/WARN] (FabricLoader/Mixin) Error loading class: com/simibubi/create/content/contraptions/ContraptionHandlerClient (java.lang.ClassNotFoundException: com/simibubi/create/content/contraptions/ContraptionHandlerClient)
+  [10:09:12] [main/WARN] (FabricLoader/Mixin) Error loading class: io/github/fabricators_of_create/porting_lib/block/CullingBlockEntityIterator (java.lang.ClassNotFoundException: io/github/fabricators_of_create/porting_lib/block/CullingBlockEntityIterator)
+  [10:09:12] [main/WARN] (FabricLoader/Mixin) Error loading class: com/simibubi/create/content/contraptions/glue/SuperGlueSelectionHandler (java.lang.ClassNotFoundException: com/simibubi/create/content/contraptions/glue/SuperGlueSelectionHandler)
+  [10:09:12] [main/WARN] (FabricLoader/Mixin) Error loading class: traben/entity_model_features/models/animation/EMFAnimationEntityContext (java.lang.ClassNotFoundException: traben/entity_model_features/models/animation/EMFAnimationEntityContext)
+  [10:09:12] [main/WARN] (FabricLoader/Mixin) Error loading class: me/jellysquid/mods/sodium/client/render/SodiumWorldRenderer (java.lang.ClassNotFoundException: me/jellysquid/mods/sodium/client/render/SodiumWorldRenderer)
+  [10:09:12] [main/INFO] (FabricLoader/MixinExtras|Service) Initializing MixinExtras via com.llamalad7.mixinextras.service.MixinExtrasServiceImpl(version=0.5.4).
+      - valkyrienskies 2.4.11
+  [10:13:04] [main/WARN] (FabricLoader/Mixin) Error loading class: dan200/computercraft/client/render/CustomLecternRenderer (java.lang.ClassNotFoundException: dan200/computercraft/client/render/CustomLecternRenderer)
+  [10:13:04] [main/WARN] (FabricLoader/Mixin) Error loading class: dan200/computercraft/shared/peripheral/speaker/SpeakerPosition (java.lang.ClassNotFoundException: dan200/computercraft/shared/peripheral/speaker/SpeakerPosition)
+  [10:13:04] [main/WARN] (FabricLoader/Mixin) Error loading class: dan200/computercraft/client/sound/SpeakerSound (java.lang.ClassNotFoundException: dan200/computercraft/client/sound/SpeakerSound)
+  [10:13:04] [main/WARN] (FabricLoader/Mixin) Error loading class: dan200/computercraft/shared/turtle/core/TurtleBrain (java.lang.ClassNotFoundException: dan200/computercraft/shared/turtle/core/TurtleBrain)
+  [10:13:04] [main/WARN] (FabricLoader/Mixin) Error loading class: dan200/computercraft/shared/turtle/core/TurtleMoveCommand (java.lang.ClassNotFoundException: dan200/computercraft/shared/turtle/core/TurtleMoveCommand)
+  [10:13:04] [main/WARN] (FabricLoader/Mixin) Error loading class: dan200/computercraft/shared/peripheral/modem/wireless/WirelessNetwork (java.lang.ClassNotFoundException: dan200/computercraft/shared/peripheral/modem/wireless/WirelessNetwork)
+  [10:13:04] [main/WARN] (FabricLoader/Mixin) Error loading class: fuzs/echochest/world/level/block/entity/EchoChestBlockEntity (java.lang.ClassNotFoundException: fuzs/echochest/world/level/block/entity/EchoChestBlockEntity)
+  [10:13:04] [main/WARN] (FabricLoader/Mixin) Error loading class: fuzs/echochest/world/level/block/entity/EchoChestListener (java.lang.ClassNotFoundException: fuzs/echochest/world/level/block/entity/EchoChestListener)
+  [10:13:04] [main/WARN] (FabricLoader/Mixin) Error loading class: dev/ftb/mods/ftbchunks/data/ClaimedChunkManagerImpl (java.lang.ClassNotFoundException: dev/ftb/mods/ftbchunks/data/ClaimedChunkManagerImpl)
+  [10:13:04] [main/WARN] (FabricLoader/Mixin) Error loading class: at/petrak/hexcasting/client/render/HexAdditionalRenderers (java.lang.ClassNotFoundException: at/petrak/hexcasting/client/render/HexAdditionalRenderers)
+  [10:13:04] [main/WARN] (FabricLoader/Mixin) Error loading class: at/petrak/hexcasting/common/casting/actions/raycast/OpEntityRaycast (java.lang.ClassNotFoundException: at/petrak/hexcasting/common/casting/actions/raycast/OpEntityRaycast)
+  [10:13:04] [main/WARN] (FabricLoader/Mixin) Error loading class: at/petrak/hexcasting/common/casting/actions/spells/great/OpTeleport (java.lang.ClassNotFoundException: at/petrak/hexcasting/common/casting/actions/spells/great/OpTeleport)
+  [10:13:04] [main/WARN] (FabricLoader/Mixin) Error loading class: at/petrak/hexcasting/common/casting/actions/spells/great/OpTeleport$Spell (java.lang.ClassNotFoundException: at/petrak/hexcasting/common/casting/actions/spells/great/OpTeleport$Spell)
+  [10:13:04] [main/WARN] (FabricLoader/Mixin) Error loading class: net/beholderface/ephemera/casting/patterns/link/OpNetworkTeleport (java.lang.ClassNotFoundException: net/beholderface/ephemera/casting/patterns/link/OpNetworkTeleport)
+  [10:13:04] [main/WARN] (FabricLoader/Mixin) Error loading class: ram/talia/hexal/common/casting/actions/spells/link/OpLink (java.lang.ClassNotFoundException: ram/talia/hexal/common/casting/actions/spells/link/OpLink)
+  [10:13:04] [main/WARN] (FabricLoader/Mixin) Error loading class: ram/talia/hexal/common/casting/actions/spells/link/OpLinkOthers (java.lang.ClassNotFoundException: ram/talia/hexal/common/casting/actions/spells/link/OpLinkOthers)
+  [10:13:04] [main/WARN] (FabricLoader/Mixin) Error loading class: ram/talia/hexal/client/RenderHelperKt (java.lang.ClassNotFoundException: ram/talia/hexal/client/RenderHelperKt)
+  [10:13:04] [main/WARN] (FabricLoader/Mixin) Error loading class: ram/talia/hexal/api/linkable/ServerLinkableHolder (java.lang.ClassNotFoundException: ram/talia/hexal/api/linkable/ServerLinkableHolder)
+  [10:13:04] [main/WARN] (FabricLoader/Mixin) Error loading class: net/mehvahdjukaar/moonlight/core/misc/FakeServerLevel (java.lang.ClassNotFoundException: net/mehvahdjukaar/moonlight/core/misc/FakeServerLevel)
+  [10:13:04] [main/WARN] (FabricLoader/Mixin) Error loading class: com/jamieswhiteshirt/reachentityattributes/ReachEntityAttributes (java.lang.ClassNotFoundException: com/jamieswhiteshirt/reachentityattributes/ReachEntityAttributes)
+  [10:13:04] [main/WARN] (FabricLoader/Mixin) Error loading class: li/cil/tis3d/common/entity/InfraredPacketEntity (java.lang.ClassNotFoundException: li/cil/tis3d/common/entity/InfraredPacketEntity)
+  [10:13:04] [main/WARN] (FabricLoader/Mixin) Error loading class: com/sonicether/soundphysics/SoundPhysics (java.lang.ClassNotFoundException: com/sonicether/soundphysics/SoundPhysics)
+  [10:13:04] [main/WARN] (FabricLoader/Mixin) Error loading class: li/cil/tis3d/client/renderer/block/entity/CasingBlockEntityRenderer (java.lang.ClassNotFoundException: li/cil/tis3d/client/renderer/block/entity/CasingBlockEntityRenderer)
+  [10:13:04] [main/WARN] (FabricLoader/Mixin) Error loading class: li/cil/tis3d/client/renderer/RenderContextImpl (java.lang.ClassNotFoundException: li/cil/tis3d/client/renderer/RenderContextImpl)
+  [10:13:04] [main/WARN] (FabricLoader/Mixin) Error loading class: com/github/legoatoom/connectiblechains/entity/Chainable (java.lang.ClassNotFoundException: com/github/legoatoom/connectiblechains/entity/Chainable)
+  [10:13:04] [main/WARN] (FabricLoader/Mixin) Error loading class: com/github/legoatoom/connectiblechains/entity/ChainCollisionEntity (java.lang.ClassNotFoundException: com/github/legoatoom/connectiblechains/entity/ChainCollisionEntity)
+  [10:13:04] [main/WARN] (FabricLoader/Mixin) Error loading class: com/simibubi/create/content/kinetics/base/BlockBreakingKineticBlockEntity (java.lang.ClassNotFoundException: com/simibubi/create/content/kinetics/base/BlockBreakingKineticBlockEntity)
+  [10:13:04] [main/WARN] (FabricLoader/Mixin) Error loading class: com/simibubi/create/content/contraptions/ControlledContraptionEntity (java.lang.ClassNotFoundException: com/simibubi/create/content/contraptions/ControlledContraptionEntity)
+  [10:13:04] [main/WARN] (FabricLoader/Mixin) Error loading class: com/github/legoatoom/connectiblechains/client/render/entity/ChainKnotEntityRenderer (java.lang.ClassNotFoundException: com/github/legoatoom/connectiblechains/client/render/entity/ChainKnotEntityRenderer)
+  [10:13:04] [main/WARN] (FabricLoader/Mixin) Error loading class: com/simibubi/create/foundation/render/BlockEntityRenderHelper (java.lang.ClassNotFoundException: com/simibubi/create/foundation/render/BlockEntityRenderHelper)
+  [10:13:04] [main/WARN] (FabricLoader/Mixin) Error loading class: com/simibubi/create/content/kinetics/chainConveyor/ChainConveyorBlockEntity (java.lang.ClassNotFoundException: com/simibubi/create/content/kinetics/chainConveyor/ChainConveyorBlockEntity)
+  [10:13:04] [main/WARN] (FabricLoader/Mixin) Error loading class: com/simibubi/create/content/contraptions/ContraptionHandlerClient (java.lang.ClassNotFoundException: com/simibubi/create/content/contraptions/ContraptionHandlerClient)
+  [10:13:04] [main/WARN] (FabricLoader/Mixin) Error loading class: io/github/fabricators_of_create/porting_lib/block/CullingBlockEntityIterator (java.lang.ClassNotFoundException: io/github/fabricators_of_create/porting_lib/block/CullingBlockEntityIterator)
+  [10:13:04] [main/WARN] (FabricLoader/Mixin) Error loading class: com/simibubi/create/content/contraptions/glue/SuperGlueSelectionHandler (java.lang.ClassNotFoundException: com/simibubi/create/content/contraptions/glue/SuperGlueSelectionHandler)
+  [10:13:04] [main/WARN] (FabricLoader/Mixin) Error loading class: traben/entity_model_features/models/animation/EMFAnimationEntityContext (java.lang.ClassNotFoundException: traben/entity_model_features/models/animation/EMFAnimationEntityContext)
+  [10:13:04] [main/WARN] (FabricLoader/Mixin) Error loading class: me/jellysquid/mods/sodium/client/render/SodiumWorldRenderer (java.lang.ClassNotFoundException: me/jellysquid/mods/sodium/client/render/SodiumWorldRenderer)
+  [10:13:04] [main/INFO] (FabricLoader/MixinExtras|Service) Initializing MixinExtras via com.llamalad7.mixinextras.service.MixinExtrasServiceImpl(version=0.5.4).

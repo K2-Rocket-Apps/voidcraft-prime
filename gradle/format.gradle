@@ -20,6 +20,23 @@ def scannedPaths = [
     // this issue generates is ours, and CI's `git diff --check` will reject
     // trailing whitespace in it anyway. Better to fail locally than in CI.
     "verification/issue-4-bootstrap",
+    // Issue #5's harness, on the same principle. Its `evidence/` directory is
+    // deliberately not listed: those files are machine-written run output that
+    // embeds third-party command output (`lscpu`, `java -version`), and a
+    // formatter rule over a transcript would either reformat the record or
+    // reject the machine that produced it. The scenario script strips trailing
+    // whitespace from what it writes, and CI's `git diff --check` still sees it.
+    "verification/issue-5-vs-lifecycle/src",
+    "verification/issue-5-vs-lifecycle/scripts",
+    // The review record is prose this repository authors, unlike the run output
+    // beside it. The reports themselves are quoted verbatim inside fenced
+    // blocks, so the rule applies to the framing rather than to what a reviewer
+    // wrote.
+    "verification/issue-5-vs-lifecycle/review",
+    "verification/issue-5-vs-lifecycle/README.md",
+    "verification/issue-5-vs-lifecycle/build.gradle",
+    "verification/issue-5-vs-lifecycle/settings.gradle",
+    "verification/issue-5-vs-lifecycle/gradle.properties",
     "build.gradle",
     "settings.gradle",
     "gradle.properties",

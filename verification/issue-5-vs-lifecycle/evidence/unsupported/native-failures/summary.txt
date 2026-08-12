@@ -1,0 +1,90 @@
+# Issue #5 negative native and backend experiments
+matrix=conservative
+startedAt=2026-08-12T10:14:20Z
+host=Linux 6.8.0-137-generic x86_64
+serverPort=56493
+openjdk version "17.0.19" 2026-04-21
+OpenJDK Runtime Environment (build 17.0.19+10-1-24.04.2-Ubuntu)
+OpenJDK 64-Bit Server VM (build 17.0.19+10-1-24.04.2-Ubuntu, mixed mode, sharing)
+
+## n1-unsupported-architecture
+requestedBackend=KRUNCH_CLASSIC
+extraVmArgs=-Dos.arch=x86
+gradleExitStatus=0
+serverFinishedStarting=0
+krunchLoaderLines:
+  132:Caused by: java.lang.ExceptionInInitializerError: Exception java.lang.UnsatisfiedLinkError: /home/ubuntu/.cache/JNA/temp/jna5850581383694174391.tmp: /home/ubuntu/.cache/JNA/temp/jna5850581383694174391.tmp: wrong ELF class: ELFCLASS32 (Possible cause: can't load IA 32 .so on a AMD 64 platform) [in thread "main"]
+  201:[10:15:00] [main/ERROR] (Minecraft) No data fixer registered for valkyrienskies:vs_physics_entity
+  308:[10:15:04] [Server thread/WARN] (Forge Config API Port) Incorrect key Krunch Konfig.physicsSpeed was corrected from null to its default, 1.0.
+  309:[10:15:04] [Server thread/WARN] (Forge Config API Port) Incorrect key Krunch Konfig.physicsSubSteps was corrected from null to its default, 20.
+  310:[10:15:04] [Server thread/WARN] (Forge Config API Port) Incorrect key Krunch Konfig.physicsThreads was corrected from null to its default, 0.
+  315:[10:15:04] [Server thread/WARN] (Forge Config API Port) Incorrect key Physics Thread Settings.physicsTicksPerGameTick was corrected from null to its default, 3.
+  395:[10:15:09] [Server thread/INFO] (Minecraft) [STDOUT]: KrunchPhysicsAPISharedLibraryLoader loading library KrunchJni
+  396:[10:15:09] [Server thread/ERROR] (VSCore) Failed to load Krunch binary!
+
+## n2-unwritable-extraction-paths
+requestedBackend=KRUNCH_CLASSIC
+extraVmArgs=-Djava.io.tmpdir=/home/ubuntu/claude-projects/voidcraft-prime/verification/issue-5-vs-lifecycle/build/evidence/native-failures/readonly -Duser.home=/home/ubuntu/claude-projects/voidcraft-prime/verification/issue-5-vs-lifecycle/build/evidence/native-failures/readonly
+gradleExitStatus=0
+serverFinishedStarting=1
+krunchLoaderLines:
+  159:Caused by: java.lang.ExceptionInInitializerError: Exception java.lang.UnsatisfiedLinkError: Failed to create temporary file for /com/sun/jna/linux-x86-64/libjnidispatch.so library: JNA temporary directory '/home/ubuntu/claude-projects/voidcraft-prime/verification/issue-5-vs-lifecycle/build/evidence/native-failures/readonly' is not writable [in thread "main"]
+  202:[10:16:44] [main/ERROR] (Minecraft) No data fixer registered for valkyrienskies:vs_physics_entity
+  309:[10:16:49] [Server thread/WARN] (Forge Config API Port) Incorrect key Krunch Konfig.physicsSpeed was corrected from null to its default, 1.0.
+  310:[10:16:49] [Server thread/WARN] (Forge Config API Port) Incorrect key Krunch Konfig.physicsSubSteps was corrected from null to its default, 20.
+  311:[10:16:49] [Server thread/WARN] (Forge Config API Port) Incorrect key Krunch Konfig.physicsThreads was corrected from null to its default, 0.
+  316:[10:16:49] [Server thread/WARN] (Forge Config API Port) Incorrect key Physics Thread Settings.physicsTicksPerGameTick was corrected from null to its default, 3.
+  345:[10:16:50] [Server thread/INFO] (Minecraft) [STDOUT]: KrunchPhysicsAPISharedLibraryLoader loading library KrunchJni
+
+## n4-invalid-backend-name
+requestedBackend=KRUNCH_NONSENSE
+extraVmArgs=
+gradleExitStatus=0
+serverFinishedStarting=1
+krunchLoaderLines:
+  107:[10:17:33] [main/ERROR] (Minecraft) No data fixer registered for valkyrienskies:vs_physics_entity
+  214:[10:17:38] [Server thread/WARN] (Forge Config API Port) Incorrect key Krunch Konfig.physicsBackend was corrected from KRUNCH_NONSENSE to its default, KRUNCH_CLASSIC.
+  215:[10:17:38] [Server thread/WARN] (Forge Config API Port) Incorrect key Krunch Konfig.physicsSpeed was corrected from null to its default, 1.0.
+  216:[10:17:38] [Server thread/WARN] (Forge Config API Port) Incorrect key Krunch Konfig.physicsSubSteps was corrected from null to its default, 20.
+  217:[10:17:38] [Server thread/WARN] (Forge Config API Port) Incorrect key Krunch Konfig.physicsThreads was corrected from null to its default, 0.
+  222:[10:17:38] [Server thread/WARN] (Forge Config API Port) Incorrect key Physics Thread Settings.physicsTicksPerGameTick was corrected from null to its default, 3.
+  251:[10:17:40] [Server thread/INFO] (Minecraft) [STDOUT]: KrunchPhysicsAPISharedLibraryLoader loading library KrunchJni
+
+## n3-corrupted-native
+valkyrienSkiesJar=valkyrienskies-120-fabric-2.4.11.jar
+intactSha256=41793c0fc48ee1feb0780fb57a7a6c47c43ddae9d39d4006b21703bd5e0a7222
+corruptSha256=a9e2bf9ec0887cac0521654d76b72addbee352bf5b959113607a8f2467850a5e
+libKrunchJni64.so: exit 0
+  library=/home/ubuntu/claude-projects/voidcraft-prime/verification/issue-5-vs-lifecycle/build/evidence/native-failures/n3-corrupted-native/libKrunchJni64.so
+  osName=Linux
+  osArch=amd64
+  javaVersion=17.0.19
+  result=LOADED
+libKrunchJni64-corrupt.so: exit 1
+  library=/home/ubuntu/claude-projects/voidcraft-prime/verification/issue-5-vs-lifecycle/build/evidence/native-failures/n3-corrupted-native/libKrunchJni64-corrupt.so
+  osName=Linux
+  osArch=amd64
+  javaVersion=17.0.19
+  OpenJDK 64-Bit Server VM warning: You have loaded library /home/ubuntu/claude-projects/voidcraft-prime/verification/issue-5-vs-lifecycle/build/evidence/native-failures/n3-corrupted-native/libKrunchJni64-corrupt.so which might have disabled stack guard. The VM will try to fix the stack guard now.
+  It's highly recommended that you fix the library with 'execstack -c <libfile>', or link it with '-z noexecstack'.
+  result=FAILED
+  errorClass=java.lang.UnsatisfiedLinkError
+  errorMessage=/home/ubuntu/claude-projects/voidcraft-prime/verification/issue-5-vs-lifecycle/build/evidence/native-failures/n3-corrupted-native/libKrunchJni64-corrupt.so: /home/ubuntu/claude-projects/voidcraft-prime/verification/issue-5-vs-lifecycle/build/evidence/native-failures/n3-corrupted-native/libKrunchJni64-corrupt.so: invalid ELF header
+
+## cleanup
+strayProcessesAfterExperiments=none
+## cleanup-recovery-boot
+requestedBackend=KRUNCH_CLASSIC
+extraVmArgs=
+gradleExitStatus=0
+serverFinishedStarting=1
+krunchLoaderLines:
+  108:[10:18:25] [main/ERROR] (Minecraft) No data fixer registered for valkyrienskies:vs_physics_entity
+  214:[10:18:30] [Server thread/WARN] (Forge Config API Port) Incorrect key Krunch Konfig.physicsSpeed was corrected from null to its default, 1.0.
+  215:[10:18:30] [Server thread/WARN] (Forge Config API Port) Incorrect key Krunch Konfig.physicsSubSteps was corrected from null to its default, 20.
+  216:[10:18:30] [Server thread/WARN] (Forge Config API Port) Incorrect key Krunch Konfig.physicsThreads was corrected from null to its default, 0.
+  221:[10:18:30] [Server thread/WARN] (Forge Config API Port) Incorrect key Physics Thread Settings.physicsTicksPerGameTick was corrected from null to its default, 3.
+  250:[10:18:33] [Server thread/INFO] (Minecraft) [STDOUT]: KrunchPhysicsAPISharedLibraryLoader loading library KrunchJni
+
+worldRecovered=1
+finishedAt=2026-08-12T10:18:44Z

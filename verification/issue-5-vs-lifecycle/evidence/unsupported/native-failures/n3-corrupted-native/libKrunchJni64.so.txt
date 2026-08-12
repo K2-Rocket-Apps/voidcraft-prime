@@ -1,0 +1,5 @@
+library=/home/ubuntu/claude-projects/voidcraft-prime/verification/issue-5-vs-lifecycle/build/evidence/native-failures/n3-corrupted-native/libKrunchJni64.so
+osName=Linux
+osArch=amd64
+javaVersion=17.0.19
+result=LOADED

@@ -44,6 +44,7 @@ and runs all of the checks below. CI runs exactly this and nothing more.
 | `./gradlew checkArchitectureBytecode` | ADR-0002 boundary rules over compiled classes (authoritative) |
 | `./gradlew verifySelectedPins` | the resolved graph still matches the ADR-0001 pins |
 | `./gradlew verifyClientOnlyPackaging` | the built jar keeps client-only classes off the dedicated server |
+| `./gradlew checkLifecycleEvidence` | the committed Issue #5 Valkyrien Skies runtime evidence still satisfies its acceptance criteria |
 | `./gradlew writeResolutionManifest` | records server/client classpaths with SHA-256 |
 | `./gradlew :voidcraft-build-tools:jacocoTestCoverageVerification` | coverage floor on the build tooling |
 
@@ -81,10 +82,29 @@ JAVA_HOME=/path/to/jdk-17 scripts/gate-failure-experiments.sh
 ```
 
 Seeds one defect per gate — bad formatting, a compiler warning, a failing test, a
-forbidden import, a `var`-inferred boundary leak, a corrupted dependency checksum,
-and an unapproved version change — and requires each gate to fail for the right
-reason. It works on a throwaway copy of the tree, so your working directory is
+forbidden import, a `var`-inferred boundary leak, client-only classes reaching the
+server, a corrupted dependency checksum, an unapproved version change, and
+committed Issue #5 evidence that no longer shows a clean shutdown — and requires
+each gate to fail for the right reason. It works on a throwaway copy of the tree, so your working directory is
 never modified. Run it after changing a gate.
+
+## Re-run the Valkyrien Skies runtime matrix
+
+Issue #5's evidence — two clients plus a dedicated server, every physics
+backend, both Loader/Fabric-API matrices, and the negative native cases — is
+committed under `verification/issue-5-vs-lifecycle/evidence/` and re-judged by
+`./gradlew checkLifecycleEvidence` on every build. Producing it again takes
+about an hour, a display, and a JDK 17:
+
+```bash
+cd verification/issue-5-vs-lifecycle
+JAVA_HOME=/path/to/jdk-17 scripts/run-issue5-matrix.sh
+```
+
+That harness is a separate Gradle build with its own lockfiles and verification
+metadata, because it resolves both Loader/Fabric-API matrices and the root build
+is pinned to one of them. See its
+[`README.md`](verification/issue-5-vs-lifecycle/README.md).
 
 ## Import into an IDE
 

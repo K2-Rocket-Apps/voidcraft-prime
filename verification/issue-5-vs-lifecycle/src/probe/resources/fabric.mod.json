@@ -1,0 +1,27 @@
+{
+  "schemaVersion": 1,
+  "id": "voidcraft-issue5-smoke",
+  "version": "1.0.0",
+  "name": "Voidcraft Issue #5 lifecycle probe",
+  "description": "Development-only Valkyrien Skies lifecycle probe. It observes ships through the public VS API and writes JSONL evidence. It registers no gameplay content and is never packaged into the Voidcraft mod.",
+  "authors": [
+    "Voidcraft Prime contributors"
+  ],
+  "license": "ARR",
+  "environment": "*",
+  "entrypoints": {
+    "main": [
+      "dev.voidcraft.verification.issue5.SmokeProbe"
+    ],
+    "client": [
+      "dev.voidcraft.verification.issue5.client.SmokeClientProbe"
+    ]
+  },
+  "depends": {
+    "fabricloader": ">=0.14.25",
+    "minecraft": "1.20.1",
+    "java": ">=17",
+    "fabric-api": "*",
+    "valkyrienskies": "*"
+  }
+}

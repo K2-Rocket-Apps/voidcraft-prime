@@ -7,11 +7,11 @@
 | Field | Status |
 |---|---|
 | Current phase | **Phase 1 — Fabric/Valkyrien Skies bootstrap** |
-| Completed milestones | **Phase 0 complete.** Issue #1 toolchain, dependency, public-API, and packaged-native baseline verified; Issue #2 architecture, authority, tick phases, and causal flow accepted as ADR-0002; Issue #3 scale tiers, budgets, fixtures, replication contract, and profiling policy accepted as ADR-0003. **Phase 1 in progress:** Issue #4 delivered the reproducible build, CI, quality gates, and hardened runner pool, and accepted ADR-0004 on licensing. No gameplay implementation milestone is complete |
-| Next milestone | Prove client, dedicated-server, persistence, reconnect, splitting, and backend smoke scenarios (Issue #5) |
-| Blocking dependencies | **No reference server is registered, so every absolute benchmark gate is blocked on infrastructure**; the Minecraft-plus-Valkyrien-Skies tick reserve that ADR-0003's budgets assume is unmeasured (Issue #5); physics-backend qualification; VS lifecycle observations (unload, assembly, split/merge); force/coordinate semantics. Issue #4 established that the client and dedicated server both start with the mod installed, which narrows but does not close the runtime qualification Issue #5 owns |
-| Suggested next issue | [#5 - Prove client, dedicated-server, persistence, reconnect, splitting, and backend smoke scenarios](https://github.com/CrazyMan28/voidcraft-prime/issues/5) |
-| Suggested model | **Claude Sonnet 5**; fallback **GPT-5.6 Terra / Codex** |
+| Completed milestones | **Phase 0 complete.** Issue #1 toolchain, dependency, public-API, and packaged-native baseline verified; Issue #2 architecture, authority, tick phases, and causal flow accepted as ADR-0002; Issue #3 scale tiers, budgets, fixtures, replication contract, and profiling policy accepted as ADR-0003. **Phase 1 in progress:** Issue #4 delivered the reproducible build, CI, quality gates, and hardened runner pool, and accepted ADR-0004 on licensing; Issue #5 qualified the Valkyrien Skies runtime — two clients plus a dedicated server, all three physics backends, both Loader/API matrices, and the negative native cases — and accepted ADR-0005. No gameplay implementation milestone is complete |
+| Next milestone | Specify the Voidcraft Ship API and its coordinate, error, and lifecycle model (Issue #6) |
+| Blocking dependencies | **No reference server is registered, so every absolute benchmark gate is blocked on infrastructure.** The tick reserve ADR-0003's budgets assume is now measured — about 1 ms of a 50 ms tick on an idle four-vCPU server ([ADR-0005](docs/decisions/0005-vs-runtime-lifecycle-and-backend-support-policy.md)) — but that is one host, not the reference hardware. Force and coordinate semantics remain open for Issue #11, and Windows, macOS, and AArch64 remain unqualified because no run has happened on them |
+| Suggested next issue | [#6 - Specify Voidcraft Ship API and coordinate/error/lifecycle model](https://github.com/CrazyMan28/voidcraft-prime/issues/6) |
+| Suggested model | **Claude Opus 5**; fallback **GPT-5.6 Sol / Codex** |
 
 ### Planning/bootstrap completion
 
@@ -226,7 +226,7 @@ The original Phase 3/4 order is intentionally reversed: the core component frame
 ### Phase 1 — Fabric/Valkyrien Skies bootstrap
 
 - [x] [#4 Create the reproducible Fabric/VS development and CI baseline](https://github.com/CrazyMan28/voidcraft-prime/issues/4)
-- [ ] [#5 Prove client, dedicated-server, persistence, reconnect, splitting, and backend smoke scenarios](https://github.com/CrazyMan28/voidcraft-prime/issues/5)
+- [x] [#5 Prove client, dedicated-server, persistence, reconnect, splitting, and backend smoke scenarios](https://github.com/CrazyMan28/voidcraft-prime/issues/5)
 
 ### Phase 2 — Voidcraft Ship API
 
@@ -340,6 +340,7 @@ The original Phase 3/4 order is intentionally reversed: the core component frame
 | D-004 | Power and atmosphere simulate cached graphs with dirty/localized topology work, never full block scans every tick. | Accepted principle |
 | D-005 | Presentation consumes causal authoritative state; disconnected fake damage feedback is prohibited. | Accepted principle |
 | D-006 | Human, automation, NPC, and enemy operators share ship commands/capabilities. | Accepted principle |
+| D-007 | Qualify Linux x86-64/JDK 17 only; support all three Krunch backends there without ranking them; keep the conservative Loader/API pair as the baseline and treat the upgrade candidate as runtime-qualified; do not build on a VS server-side unload, and verify the backend that is actually running. See [ADR-0005](docs/decisions/0005-vs-runtime-lifecycle-and-backend-support-policy.md). | Accepted by Issue #5 |
 | D-007 | Normal flight and warp are separate execution models joined by navigation, power, condition, and transition contracts. | Accepted principle |
 | D-008 | Version one does not require spherical voxel planets; staged orbit/atmosphere/surface worlds preserve future evolution. | Accepted principle |
 | D-009 | Voidcraft owns atmosphere topology and does not build on VS's evolving air-pocket/connectivity feature. | Accepted principle |
@@ -367,9 +368,9 @@ These are not rejected forever; they are intentionally outside the first coheren
 
 ## Open design questions
 
-1. How are component IDs, networks, compartments, crew/tasks, and damage ownership reconciled when VS splits or merges ships? ADR-0002 fixed the containment — reconcile, bump the epoch, reject commands, cancel jobs, retain orphaned components — but the reconciliation policy itself still needs the Issue #5 observations and belongs to Issue #8.
-2. ~~Which concrete block/component/compartment/crew/concurrent-ship tiers define “mega-scale,” and on what reference hardware?~~ **Answered by ADR-0003** (Issue #3). What remains open is not the tiers but the reserve underneath them: nobody has measured what Minecraft plus Valkyrien Skies costs per tick at these ship sizes, and Issue #5 owns that. If the 25 ms reserve is not there, every budget in ADR-0003 shrinks.
-3. Is Krunch, Jolt, or a tested compatibility matrix the supported physics-backend policy?
+1. How are component IDs, networks, compartments, crew/tasks, and damage ownership reconciled when VS splits or merges ships? ADR-0002 fixed the containment — reconcile, bump the epoch, reject commands, cancel jobs, retain orphaned components — and [ADR-0005](docs/decisions/0005-vs-runtime-lifecycle-and-backend-support-policy.md) supplied the observation the policy was waiting on: on VS 2.4.11 cutting a ship in half changes its mass and nothing else, so there is no VS-side split to reconcile with. The reconciliation policy still belongs to Issue #8, but it is now a policy about Voidcraft's own topology rather than about a VS event.
+2. ~~Which concrete block/component/compartment/crew/concurrent-ship tiers define “mega-scale,” and on what reference hardware?~~ **Answered by ADR-0003** (Issue #3). The reserve underneath them is now partly measured: [ADR-0005](docs/decisions/0005-vs-runtime-lifecycle-and-backend-support-policy.md) records about 1 ms of a 50 ms tick for an idle dedicated server with Valkyrien Skies loaded on a four-vCPU virtual machine. That is a floor on one host with one 7x7 fixture, not the reference hardware and not a mega-ship, so ADR-0003's 25 ms reserve is still unconfirmed at scale.
+3. ~~Is Krunch, Jolt, or a tested compatibility matrix the supported physics-backend policy?~~ **Partly answered by ADR-0005:** all three Krunch backends are supported on Linux x86-64 and none is canonical. Which one Voidcraft should default to needs Issue #11's semantic and performance fixtures.
 4. What transactional model governs assembly/disassembly, unloaded chunks, save/restart, and cross-dimension transfer? ADR-0002 accepted the lifecycle states, epochs, quiesce protocol, and error classes; the staging and rollback model for a partially failed transfer still belongs to Issue #8.
 5. Does initial atmosphere model scalar pressure plus oxygen fraction, or a more general gas composition?
 6. What grief-protection, block-damage, salvage, rollback, and recovery policies should multiplayer servers control?
