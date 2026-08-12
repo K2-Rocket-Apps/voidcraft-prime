@@ -125,6 +125,23 @@ allow voidcraft-bootstrap             voidcraft-client
 external * java.
 external * javax.
 
+# Test sources live under modules/ as well, so the source scan sees them; the
+# bytecode gate does not, because it reads main output only. Keeping tests in
+# scope is deliberate rather than an oversight — a test that pulls Valkyrien
+# Skies or Minecraft into an inward module is exactly the leak these rules
+# exist to stop, and it is the kind of leak that arrives as "just for the
+# fixture". Declaring the test framework is therefore the right fix and
+# excluding the tree is not.
+#
+# The declaration cannot weaken production code. JUnit is a testImplementation
+# dependency, so an inward module's main source set physically cannot see it —
+# the same classpath argument ADR-0002 already makes when it leaves the open
+# modules open to platform APIs.
+#
+# Added by Issue #6, which is the first issue to put source files in an inward
+# module at all.
+external * org.junit
+
 # --------------------------------------------------------------------------
 # Valkyrien Skies containment
 # --------------------------------------------------------------------------

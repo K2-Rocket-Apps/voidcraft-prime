@@ -1,0 +1,13 @@
+==> 1/12 formatting gate
+ok   format: exited 1 citing 'TRAILING_WHITESPACE'
+==> 2/12 compiler lint gate (-Werror on an inward module)
+ok   lint: exited 1 citing 'warnings found and -Werror specified'
+==> 3/12 unit test gate
+ok   unit-test: exited 1 citing 'SeededFailureTest'
+==> 4/12 architecture gate, source scan
+ok   architecture-source: exited 1 citing 'MINECRAFT_OUTSIDE_PLATFORM'
+==> 5/12 architecture gate, bytecode-only leak
+ok   architecture-bytecode-clean-baseline: passed as expected
+ok   architecture-bytecode-source-scan-control: passed as expected
+ok   architecture-bytecode-incremental: exited 1 citing 'TRANSPORT_IN_COMPOSITION_ROOT'
+==> 6/12 Ship API: a domain port naming a Valkyrien Skies package
