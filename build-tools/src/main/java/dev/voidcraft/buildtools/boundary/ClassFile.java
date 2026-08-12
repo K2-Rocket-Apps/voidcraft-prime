@@ -126,14 +126,21 @@ final class ClassFile {
                     case CONSTANT_UTF8 -> {
                         // Annotation types live inside attribute bodies this
                         // reader otherwise skips, but their descriptors are still
-                        // interned here. Requiring the full `Lsome/type;` shape
-                        // keeps ordinary strings, member names, and attribute
-                        // names out of the result.
+                        // interned here. Requiring a descriptor shape — a field
+                        // descriptor `Lsome/Type;` or a method descriptor
+                        // `(...)...` containing one — keeps ordinary strings,
+                        // member names, and attribute names out of the result.
                         String value = utf8[index];
-                        if (value.length() > 2
+                        boolean fieldDescriptor = value.length() > 2
                                 && value.charAt(0) == 'L'
                                 && value.charAt(value.length() - 1) == ';'
-                                && value.indexOf('/') > 0) {
+                                && value.indexOf('/') > 0;
+                        boolean methodDescriptor = value.length() > 3
+                                && value.charAt(0) == '('
+                                && value.indexOf(')') > 0
+                                && value.indexOf('L') >= 0
+                                && value.indexOf(';') > 0;
+                        if (fieldDescriptor || methodDescriptor) {
                             addDescriptorTypes(referenced, value);
                         }
                     }
@@ -166,6 +173,11 @@ final class ClassFile {
                     int access = input.readUnsignedShort();
                     input.readUnsignedShort(); // name index
                     String descriptor = utf8[input.readUnsignedShort()];
+                    // Always a reference, whatever the member's visibility. A
+                    // non-public method whose parameter type is never touched in
+                    // the body leaves that type in exactly one place — this
+                    // descriptor — with no CONSTANT_Class entry to find it by.
+                    addDescriptorTypes(referenced, descriptor);
                     boolean exposedMember = isExposed(classAccess) && isExposed(access);
                     if (exposedMember) {
                         addDescriptorTypes(exposed, descriptor);

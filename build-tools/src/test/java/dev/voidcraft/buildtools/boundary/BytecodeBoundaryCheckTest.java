@@ -133,6 +133,48 @@ final class BytecodeBoundaryCheckTest {
                 "expected the inferred Valkyrien Skies reference to be caught, got " + violations);
     }
 
+    /**
+     * A non-public method whose parameter type is forbidden, with a body that
+     * never touches it. The type then appears in exactly one place in the class
+     * file: the method descriptor. It is not a {@code CONSTANT_Class} entry,
+     * because nothing needs to load it; it is not caught by the public-signature
+     * pass, because the method is package-private; and the descriptor is a method
+     * descriptor, so it does not have the bare {@code Lsome/Type;} shape.
+     *
+     * <p>An earlier revision of the reader recorded member descriptors only when
+     * the member was exposed, and missed exactly this.</p>
+     */
+    @Test
+    void rejectsAForbiddenTypeThatExistsOnlyInANonPublicMethodDescriptor(@TempDir Path work)
+            throws IOException {
+        List<BytecodeBoundaryCheck.Violation> violations = compileAndAnalyse(work, Map.of(
+                "dev/voidcraft/domain/tick/UnusedParameter.java",
+                "package dev.voidcraft.domain.tick;\n"
+                        + "final class UnusedParameter {\n"
+                        + "    void accept(net.minecraft.server.MinecraftServer server) {\n"
+                        + "        // deliberately never touches the parameter\n"
+                        + "    }\n"
+                        + "}\n"));
+
+        assertEquals(List.of("MINECRAFT_OUTSIDE_PLATFORM"), codesOf(violations));
+    }
+
+    /** The same hole in return position. */
+    @Test
+    void rejectsAForbiddenTypeThatExistsOnlyInANonPublicReturnType(@TempDir Path work)
+            throws IOException {
+        List<BytecodeBoundaryCheck.Violation> violations = compileAndAnalyse(work, Map.of(
+                "dev/voidcraft/domain/tick/UnusedReturn.java",
+                "package dev.voidcraft.domain.tick;\n"
+                        + "final class UnusedReturn {\n"
+                        + "    net.minecraft.server.MinecraftServer supply() {\n"
+                        + "        return null;\n"
+                        + "    }\n"
+                        + "}\n"));
+
+        assertEquals(List.of("MINECRAFT_OUTSIDE_PLATFORM"), codesOf(violations));
+    }
+
     @Test
     void rejectsAnUndeclaredModuleEdge(@TempDir Path work) throws IOException {
         List<BytecodeBoundaryCheck.Violation> violations = compileAndAnalyse(work, Map.of(
