@@ -92,6 +92,24 @@ coverage gap — both found independently.
 | B-6 | A result frame for an incarnation that has never had an actuator frame published cannot be represented; free-fall before the first P10 needed a stated convention | **Fixed by stating it.** `kinematicsOf` documents that it reports `PHYSICS_VIEW_UNAVAILABLE` until phase P10 has run once for the incarnation, because a result frame echoes a frame version and there is nothing yet to echo |
 | B-7 | "MODEL and BODY share axes; **only** their origins differ" is untrue at non-unit scale, where they also differ in unit length | **Fixed.** The heading and the text drop "only" and name the scale difference, pointing at the refusal that contains it |
 
+## Review B — delta verification at `c669f14`
+
+Review B was asked to verify only the two deltas it named, by execution, and did.
+Its verdict on the coordinate and physics scope moved to **APPROVED**.
+
+| Delta | B's verdict |
+|---|---|
+| B-B1 closed? | **Closed at the value level.** B audited every path a `ShipFrame` can leave the domain surface: it escapes only through `frameOf`, which refuses, and inside `ShipKinematics`, whose constructor refuses structurally and whose port refuses with the fault before construction. No other port or event type carries a frame |
+| M8 pinned? | **Confirmed twice, independently.** Deleting all three checks fails two tests; deleting only the two port checks while keeping the constructor still fails one. Neither test rides on the other's check |
+| M-C real? | **Verified by hand and by mutation.** τ about the centre of mass is (−40000, 10000, 0) against (−10000, 10000, 0) from the anchor — a 30 kN·m difference — and taking the arm from the anchor now fails the test |
+
+It raised two residuals in the process, both acted on:
+
+| Residual | Disposition |
+|---|---|
+| Pre-quarantine, `shipManagingChunkAt` still answers for a scaled `ACTIVE` ship: the locator converts internally and has no fault channel. No frame value escapes and the follow-up refuses, but the window is real | **Recorded as a protocol obligation.** D3 now states that Issue #7's adapter must report the scale fault during phase P0's reconciliation, so the quarantine lands before any phase queries the locator — a ship must not be observed `ACTIVE` at scale for a whole tick. Added to Issue #7's inherited obligations |
+| `thrusterPlacementBecomesAWrench` asserted only `torque.length() > 0`, which passes for an arm taken from the body anchor — so the scenario demonstrating wrench composition could not catch the bug in the composition it demonstrates | **Fixed.** The scenario pins the exact torque components |
+
 ## Findings the reviewer raised and this record does not change
 
 - **`PhysicsResultRejection` referenced only by its own test** (part of M2). Kept.

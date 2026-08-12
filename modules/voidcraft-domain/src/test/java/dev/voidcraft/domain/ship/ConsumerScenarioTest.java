@@ -123,8 +123,15 @@ class ConsumerScenarioTest {
 
             ActuatorFrame published = api.physics().lastPublished().orElseThrow();
             assertEquals(-20_000.0, published.wrench().forceNewtons().z());
-            assertTrue(published.wrench().torqueNewtonMetres().length() > 0.0,
-                    "an off-centre thruster must produce torque");
+
+            // Exact components, not merely a non-zero length. A reviewer pointed out that
+            // `length() > 0` passes just as happily for an arm taken from the body anchor —
+            // so the scenario that demonstrates wrench composition could not catch the bug in
+            // the composition it demonstrates. Arm (0.5, 2, 6.5) crossed with (0, 0, -20000).
+            ModelVector torque = published.wrench().torqueNewtonMetres();
+            assertEquals(-40_000.0, torque.x(), 1.0e-9, "pitching moment about the centre of mass");
+            assertEquals(10_000.0, torque.y(), 1.0e-9, "yawing moment");
+            assertEquals(0.0, torque.z(), 1.0e-9, "no roll from a thrust in the ZX plane");
         }
 
         /**

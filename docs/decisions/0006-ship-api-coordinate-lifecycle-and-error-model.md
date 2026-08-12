@@ -315,9 +315,23 @@ The containment is now three things rather than a sentence:
    is a normal one there. A quarantined ship is not `ACTIVE`, and the locator only
    returns `ACTIVE` ships.
 
+**And the window between detection and quarantine is an obligation on the
+adapter, not an accident.** A reviewer verifying the fix found the one path that
+remains: while a scaled ship is still `ACTIVE`, `shipManagingChunkAt` will answer
+for it, because the locator converts internally and has no fault to return. No
+frame value escapes there and the conversion itself is now golden-tested at
+scale, so the answer is at least arithmetically right — and D6's mandated
+follow-up, `frameOf` then `sample`, refuses at its first step. **Issue #7's
+adapter must therefore report the scale fault during phase P0's reconciliation,
+so that the quarantine happens before the tick proceeds to any phase that
+queries the locator.** A ship must not be observed as `ACTIVE` at scale for a
+whole tick.
+
 A scenario drives a scale-2 ship through every state-reading port, observes the
 refusal, quarantines it, and observes it leave the locator. The reviewer's
-mutation now fails.
+mutation fails at two independent layers: deleting all three checks fails two
+tests, and deleting only the port checks while keeping the constructor still
+fails one — so neither test is riding on the other's check.
 
 `ShipFrame` also owns the model↔body conversion (`toBody`, `fromBody`), because
 the body origin is a property of the transform rather than a separate frame.
@@ -994,9 +1008,12 @@ here so a reviewer sees it rather than finding it.
 
 - **Issue #7** implements `voidcraft-adapter-vs` and `voidcraft-adapter-fake`
   against these interfaces, and both must pass the same contract tests. It owns
-  the concurrency primitives ADR-0002 D3 names, and it inherits three obligations
-  from this record: refuse a non-unit scale, convert backend units into the ones
-  named in D2, and never apply R1–R7 itself.
+  the concurrency primitives ADR-0002 D3 names, and it inherits five obligations
+  from this record: refuse a non-unit scale, **report that fault during phase P0
+  so the quarantine lands before any phase queries the locator** (D3), convert
+  backend units into the ones named in D2, **verify that Valkyrien Skies' body
+  axes equal its model axes before any BODY-space mapping is ever added** (D2),
+  and never apply R1–R7 itself.
 - **Issue #8** carries the `ShipKey`-to-engine-id mapping, the `ControlVersion`
   token, and ADR-0002's P7 admission cursor in the save schema, and owns the
   split/merge reconciliation policy behind `LifecycleReason.IDENTITY_CHANGE_HINT`.
@@ -1033,7 +1050,7 @@ Accepted, and cross-model review for any `priority:critical`
 | Review | Reviewer | Revision reviewed | Brief | Verdict |
 |---|---|---|---|---|
 | [A](../../verification/issue-6-ship-api/review/independent-review-a.md) | Claude Opus 5, separate context | commit `0c4d60c` | Adversarial: acceptance-criteria audit, minimality, engine leakage, thread and phase claims, evidence honesty | **BLOCKERS** — 5 blocking, 8 major, 11 minor |
-| [B](../../verification/issue-6-ship-api/review/independent-review-b.md) | Claude Fable 5, separate context | commit `0c4d60c` | Coordinate and physics semantics measured rather than argued; adversarial abstraction review; mutation testing | **APPROVED WITH FINDINGS** — 1 blocking, 4 major, 7 minor |
+| [B](../../verification/issue-6-ship-api/review/independent-review-b.md) | Claude Fable 5, separate context | commit `0c4d60c`, deltas re-verified at `c669f14` | Coordinate and physics semantics measured rather than argued; adversarial abstraction review; mutation testing | **APPROVED WITH FINDINGS** — 1 blocking, 4 major, 7 minor; **moved to APPROVED** on the coordinate and physics scope after verifying the fixes by execution |
 | C | GPT-5.6-Sol (Codex), max effort | — | Cross-model: the review D8 requires | **NOT RUN** — the Codex account was over its usage limit at dispatch, resetting 2026-08-17 |
 
 **Both reviews found real defects, and between them ran eleven mutations.** Every
