@@ -144,6 +144,31 @@ class ShipPhysicsBridgeTest {
     }
 
     @Test
+    @DisplayName("a fenced incarnation gets a fresh physics tick counter, with no reset and no window")
+    void eachIncarnationCountsItsOwnPhysicsTicks() {
+        ShipPhysicsBridge bridge = new ShipPhysicsBridge(FIRST, CAPACITY);
+        ShipPhysicsBridge.Incarnation before = bridge.incarnation();
+        before.physTickIndex().incrementAndGet();
+        before.physTickIndex().incrementAndGet();
+        assertEquals(2L, before.physTickIndex().get());
+
+        ShipHandle second = nextIncarnationOf(FIRST);
+        bridge.fence(second);
+
+        assertEquals(0L, bridge.incarnation().physTickIndex().get(),
+                "a new incarnation has produced nothing, so its count is zero");
+
+        // The window this closes: a physics thread holding the old incarnation, descheduled past
+        // the fence, incrementing afterwards. With a counter owned by the ship and reset beside the
+        // fence, that increment landed on the new incarnation and its "never reported on" guard
+        // passed a frame early. Owned by the incarnation, it lands where it belongs.
+        before.physTickIndex().incrementAndGet();
+        assertEquals(0L, bridge.incarnation().physTickIndex().get(),
+                "a stale incarnation's counter must not advance the current one's");
+        assertEquals(3L, before.physTickIndex().get());
+    }
+
+    @Test
     @DisplayName("the backend generation advances when a physics listener attaches")
     void backendGenerationAdvancesOnAttach() {
         ShipPhysicsBridge bridge = new ShipPhysicsBridge(FIRST, CAPACITY);

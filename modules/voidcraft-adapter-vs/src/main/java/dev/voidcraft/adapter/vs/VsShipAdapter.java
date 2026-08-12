@@ -53,7 +53,6 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
-import java.util.concurrent.atomic.AtomicLong;
 import java.util.concurrent.atomic.AtomicReference;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.registries.BuiltInRegistries;
@@ -142,7 +141,6 @@ public final class VsShipAdapter {
             DimensionKey dimension,
             ModelPoint centreOfMassInModel,
             ShipPhysicsBridge bridge,
-            AtomicLong physTickCounter,
             /**
              * What to stamp an observation with when no actuator frame is pending.
              *
@@ -382,7 +380,6 @@ public final class VsShipAdapter {
                     record.dimension(),
                     mass.orElseThrow().centreOfMassInModel(),
                     record.bridge(),
-                    record.physTickCounter(),
                     tick,
                     Math.max(1L, publishedFrameVersions)));
         }
@@ -486,13 +483,15 @@ public final class VsShipAdapter {
                 frame == null ? ActuatorGeneration.INITIAL : frame.generation();
         TickStamp sourceTick = frame == null ? view.reconciledAt() : frame.sourceTick();
 
-        // Counted only once the frame is accepted, and only for the current incarnation. Bumping it
-        // first let a listener holding a superseded incarnation advance game-visible state while its
-        // frame was dropped — the one thing the incarnation design exists to prevent.
-        if (incarnation.fenceGeneration() != view.bridge().incarnation().fenceGeneration()) {
-            return;
-        }
-        long physTickIndex = view.physTickCounter().incrementAndGet();
+        // The incarnation's own counter, and there is deliberately no generation check here any
+        // more. An earlier revision reset a per-ship counter beside the fence and guarded the
+        // increment with a comparison; a reviewer showed the window that leaves — a physics thread
+        // that passes the comparison and then stalls increments after the reset, so a new
+        // incarnation inherits a count of one and the "never reported on" guard passes a frame
+        // early. Swapping the two lines only moves the window. A counter owned by the incarnation
+        // starts at zero by construction: a stale incarnation increments a counter nobody reads,
+        // for exactly the reason it writes into a ring nobody drains.
+        long physTickIndex = incarnation.physTickIndex().incrementAndGet();
 
         view.bridge().acceptResult(
                 incarnation,

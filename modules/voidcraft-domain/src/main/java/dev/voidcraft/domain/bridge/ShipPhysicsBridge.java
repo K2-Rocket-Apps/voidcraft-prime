@@ -44,17 +44,33 @@ public final class ShipPhysicsBridge {
      * @param results         the physics-to-game result ring
      * @param fenceGeneration how many fences preceded this incarnation, so a holder of a stale
      *                        incarnation is identifiable without comparing object identity
+     * @param physTickIndex   how many results the backend has produced <b>for this incarnation</b>.
+     *                        It lives here for the same reason the mailbox and the ring do: a
+     *                        counter reset beside the fence leaves a window in which a physics
+     *                        thread that passed the generation check, then stalled, increments after
+     *                        the reset ΓÇö so a new incarnation inherits a count of one and the
+     *                        "never reported on" guard passes a frame early. A component of the
+     *                        incarnation starts at zero by construction, with no reset and no
+     *                        window. ADR-0002's rule R4 asks for exactly this: the watermark clears
+     *                        on every departure from ACTIVE.
      */
     public record Incarnation(
             ShipHandle ship,
             ActuatorMailbox mailbox,
             PhysicsResultRing results,
-            long fenceGeneration) {
+            long fenceGeneration,
+            AtomicLong physTickIndex) {
 
         public Incarnation {
             Objects.requireNonNull(ship, "ship");
             Objects.requireNonNull(mailbox, "mailbox");
             Objects.requireNonNull(results, "results");
+            Objects.requireNonNull(physTickIndex, "physTickIndex");
+        }
+
+        Incarnation(ShipHandle ship, int ringCapacity, long fenceGeneration) {
+            this(ship, new ActuatorMailbox(), new PhysicsResultRing(ringCapacity), fenceGeneration,
+                    new AtomicLong());
         }
     }
 
@@ -78,8 +94,8 @@ public final class ShipPhysicsBridge {
     public ShipPhysicsBridge(ShipHandle ship, int ringCapacity, long createdAtNanos) {
         Objects.requireNonNull(ship, "ship");
         this.ringCapacity = ringCapacity;
-        this.current = new AtomicReference<>(new Incarnation(
-                ship, new ActuatorMailbox(), new PhysicsResultRing(ringCapacity), fenceGeneration.get()));
+        this.current = new AtomicReference<>(
+                new Incarnation(ship, ringCapacity, fenceGeneration.get()));
         this.lastResultNanos = new AtomicLong(createdAtNanos);
     }
 
@@ -200,11 +216,7 @@ public final class ShipPhysicsBridge {
             throw new ShipApiContractViolation("a lifecycle fence must advance the epoch of the ship it"
                     + " fences: " + incarnation.ship() + " -> " + nextIncarnation);
         }
-        current.set(new Incarnation(
-                nextIncarnation,
-                new ActuatorMailbox(),
-                new PhysicsResultRing(ringCapacity),
-                fenceGeneration.incrementAndGet()));
+        current.set(new Incarnation(nextIncarnation, ringCapacity, fenceGeneration.incrementAndGet()));
         lastResultNanos.set(atNanos);
     }
 
