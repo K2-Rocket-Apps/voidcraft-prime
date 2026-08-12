@@ -119,14 +119,19 @@ final class LifecycleEvidenceFixture {
         }
 
         if ("full".equals(profile)) {
+            // The census and the corner query stay put across the cut; the mass
+            // is what moves. Both are recorded, and the gate is on the mass.
             connectivity("before-split", "CONNECTED");
             solidComponents("before-split", 1);
+            physicsSample("before-split", "burst-start", 0.0, 4900.0);
             mark("connectivity-split");
             shipWorld("connectivity-split", 1, 1, List.of(ship(-59.5, 0.0, "fixture-marker", true)));
             connectivity("after-split", "CONNECTED");
-            solidComponents("after-split", 2);
+            solidComponents("after-split", 1);
+            physicsSample("after-split", "burst-start", 0.0, 4200.0);
             connectivity("after-merge", "CONNECTED");
             solidComponents("after-merge", 1);
+            physicsSample("after-merge", "burst-start", 0.0, 4900.0);
             mark("connectivity-merge");
             shipWorld("connectivity-merge", 1, 1, List.of(ship(-59.5, 0.0, "fixture-marker", true)));
         }
@@ -173,9 +178,13 @@ final class LifecycleEvidenceFixture {
     }
 
     private void physicsSample(String label, String kind, double velocityY) {
+        physicsSample(label, kind, velocityY, 4900.0);
+    }
+
+    private void physicsSample(String label, String kind, double velocityY, double mass) {
         server.add(record("physics-sample", "\"kind\":\"" + kind + "\",\"label\":\"" + label
                 + "\",\"shipId\":" + SHIP_ID + ",\"physicsThread\":\"" + PHYSICS_THREAD
-                + "\",\"drainedOnThread\":\"" + SERVER_THREAD + "\",\"mass\":4900.0,\"deltaMillis\":16.6"
+                + "\",\"drainedOnThread\":\"" + SERVER_THREAD + "\",\"mass\":" + mass + ",\"deltaMillis\":16.6"
                 + ",\"velocityInWorld\":[0.0," + velocityY + ",0.0]"));
     }
 

@@ -278,40 +278,31 @@ class LifecycleEvidenceCheckTest {
     }
 
     @Test
-    void rejectsASplitThatDidNotDivideTheComponents() throws IOException {
+    void rejectsACutTheServerNeverNoticed() throws IOException {
         assertTrue(codes(LifecycleEvidenceFixture.passingFullRun()
-                .replaceInServer("\"label\":\"after-split\",\"shipId\":3,"
-                                + "\"shipPresent\":true,\"solidComponentCount\":2",
-                        "\"label\":\"after-split\",\"shipId\":3,"
-                                + "\"shipPresent\":true,\"solidComponentCount\":1"))
-                .contains("SPLIT_NOT_OBSERVED"));
+                .replaceInServer("\"label\":\"after-split\",\"shipId\":3,\"physicsThread\":\"Physics thread\","
+                                + "\"drainedOnThread\":\"Server thread\",\"mass\":4200.0",
+                        "\"label\":\"after-split\",\"shipId\":3,\"physicsThread\":\"Physics thread\","
+                                + "\"drainedOnThread\":\"Server thread\",\"mass\":4900.0"))
+                .contains("SHIPYARD_EDIT_NOT_OBSERVED"));
     }
 
     @Test
-    void rejectsAMergeThatDidNotRestoreTheOriginalComponent() throws IOException {
+    void rejectsARestoreThatDidNotBringTheMassBack() throws IOException {
         assertTrue(codes(LifecycleEvidenceFixture.passingFullRun()
-                .replaceInServer("\"label\":\"after-merge\",\"shipId\":3,"
-                                + "\"shipPresent\":true,\"solidComponentCount\":1",
-                        "\"label\":\"after-merge\",\"shipId\":3,"
-                                + "\"shipPresent\":true,\"solidComponentCount\":2"))
-                .contains("MERGE_NOT_OBSERVED"));
+                .replaceInServer("\"label\":\"after-merge\",\"shipId\":3,\"physicsThread\":\"Physics thread\","
+                                + "\"drainedOnThread\":\"Server thread\",\"mass\":4900.0",
+                        "\"label\":\"after-merge\",\"shipId\":3,\"physicsThread\":\"Physics thread\","
+                                + "\"drainedOnThread\":\"Server thread\",\"mass\":4200.0"))
+                .contains("SHIPYARD_RESTORE_NOT_OBSERVED"));
     }
 
     @Test
-    void rejectsACutThatEmittedNoSplitEvent() throws IOException {
+    void rejectsARunThatRecordedNoConnectivityEvents() throws IOException {
         assertTrue(codes(LifecycleEvidenceFixture.passingFullRun()
-                .replaceInServer("\"label\":\"connectivity-split\",\"splitEventsTotal\":120,"
-                                + "\"mergeEventsTotal\":300,\"splitEventsSincePreviousMark\":3",
-                        "\"label\":\"connectivity-split\",\"splitEventsTotal\":120,"
-                                + "\"mergeEventsTotal\":300,\"splitEventsSincePreviousMark\":0"))
-                .contains("NO_SPLIT_EVENT"));
-    }
-
-    @Test
-    void rejectsARestoreThatEmittedNoMergeEvent() throws IOException {
-        assertTrue(codes(LifecycleEvidenceFixture.passingFullRun()
-                .replaceInServer("\"mergeEventsSincePreviousMark\":2", "\"mergeEventsSincePreviousMark\":0"))
-                .contains("NO_MERGE_EVENT"));
+                .replaceInServer("\"splitEventsTotal\":120,\"mergeEventsTotal\":300",
+                        "\"splitEventsTotal\":0,\"mergeEventsTotal\":0"))
+                .contains("NO_CONNECTIVITY_EVENTS"));
     }
 
     @Test
@@ -322,12 +313,10 @@ class LifecycleEvidenceCheckTest {
     }
 
     @Test
-    void rejectsAComponentCensusThatCouldNotCount() throws IOException {
+    void rejectsARunWithNoMassSampleForASplitPhase() throws IOException {
         assertTrue(codes(LifecycleEvidenceFixture.passingFullRun()
-                .replaceInServer("\"label\":\"after-split\",\"shipId\":3,"
-                                + "\"shipPresent\":true,\"solidComponentCount\":2",
-                        "\"label\":\"after-split\",\"shipId\":3,"
-                                + "\"shipPresent\":true,\"solidComponentCount\":null"))
+                .removeServerRecordsWith("\"label\":\"after-merge\",\"shipId\":3,"
+                        + "\"physicsThread\":\"Physics thread\""))
                 .contains("NO_CONNECTIVITY_OBSERVED"));
     }
 

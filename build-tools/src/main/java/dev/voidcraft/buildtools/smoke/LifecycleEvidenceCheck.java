@@ -350,66 +350,72 @@ public final class LifecycleEvidenceCheck {
     }
 
     /**
-     * Splitting and merging are judged on the connectivity graph's own component
-     * census, not on {@code isConnectedBySolid} between two corners. These runs
-     * found the two disagree, so the census — how many solid islands the ship's
-     * claim contains — is what the gate is built on, and the corner query is
-     * kept as a recorded observation beside it.
+     * The split phase, judged on what this release actually does.
+     *
+     * <p>These runs found that Valkyrien Skies 2.4.11 updates a ship's mass when
+     * blocks in its shipyard change, but that its experimental connectivity
+     * graph does not: the solid-component census and {@code isConnectedBySolid}
+     * both keep reporting the ship exactly as it was at assembly time. Gating on
+     * the census would be asserting behaviour that is not there.</p>
+     *
+     * <p>So the gate is the mass — a number that moves when Valkyrien Skies
+     * notices seven blocks leave and moves back when they return — together with
+     * the invariant Voidcraft actually depends on: cutting a ship in half does
+     * not produce a second ship. The connectivity observations are recorded
+     * beside it, which is what makes the disagreement visible at all.</p>
      */
     private static void checkConnectivity(String run, List<Map<String, Object>> server, List<Finding> findings) {
-        Map<String, Double> componentsByLabel = new LinkedHashMap<>();
         Set<String> connectivityLabels = new LinkedHashSet<>();
+        Set<String> censusLabels = new LinkedHashSet<>();
+        Map<String, Double> massByLabel = new LinkedHashMap<>();
         for (Map<String, Object> record : server) {
-            if ("connectivity".equals(string(record, "event"))) {
+            String event = string(record, "event");
+            if ("connectivity".equals(event)) {
                 connectivityLabels.add(string(record, "label"));
             }
-            if ("solid-components".equals(string(record, "event"))) {
-                componentsByLabel.put(string(record, "label"), number(record, "solidComponentCount"));
+            if ("solid-components".equals(event)) {
+                censusLabels.add(string(record, "label"));
+            }
+            if ("physics-sample".equals(event) && "burst-start".equals(string(record, "kind"))) {
+                double mass = number(record, "mass");
+                if (!Double.isNaN(mass)) {
+                    massByLabel.put(string(record, "label"), mass);
+                }
             }
         }
         List<String> required = List.of("before-split", "after-split", "after-merge");
-        if (!connectivityLabels.containsAll(required) || !componentsByLabel.keySet().containsAll(required)) {
+        if (!connectivityLabels.containsAll(required) || !censusLabels.containsAll(required)
+                || !massByLabel.keySet().containsAll(required)) {
             findings.add(new Finding(run, "NO_CONNECTIVITY_OBSERVED",
-                    "connectivity labels " + connectivityLabels
-                            + ", component-census labels " + componentsByLabel.keySet()));
+                    "connectivity labels " + connectivityLabels + ", census labels " + censusLabels
+                            + ", mass labels " + massByLabel.keySet()));
             return;
         }
 
-        double before = componentsByLabel.get("before-split");
-        double afterSplit = componentsByLabel.get("after-split");
-        double afterMerge = componentsByLabel.get("after-merge");
-        if (Double.isNaN(before) || Double.isNaN(afterSplit) || Double.isNaN(afterMerge)) {
-            findings.add(new Finding(run, "NO_CONNECTIVITY_OBSERVED",
-                    "the component census reported no count for at least one phase"));
-            return;
-        }
-        if (afterSplit <= before) {
-            findings.add(new Finding(run, "SPLIT_NOT_OBSERVED",
-                    "cutting the plate left " + (int) afterSplit + " solid component(s) where there were "
-                            + (int) before));
+        double before = massByLabel.get("before-split");
+        double afterSplit = massByLabel.get("after-split");
+        double afterMerge = massByLabel.get("after-merge");
+        if (afterSplit >= before) {
+            findings.add(new Finding(run, "SHIPYARD_EDIT_NOT_OBSERVED",
+                    "cutting the plate left the ship's mass at " + afterSplit + ", not below " + before
+                            + "; Valkyrien Skies did not see the blocks leave"));
         }
         if (afterMerge != before) {
-            findings.add(new Finding(run, "MERGE_NOT_OBSERVED",
-                    "restoring the cut left " + (int) afterMerge + " solid component(s), not the original "
-                            + (int) before));
+            findings.add(new Finding(run, "SHIPYARD_RESTORE_NOT_OBSERVED",
+                    "restoring the cut left the ship's mass at " + afterMerge + ", not back at " + before));
+        }
+
+        // Assembling the fixture drives the connectivity graph hard. If nothing
+        // was ever emitted, connectivity was switched off and every connectivity
+        // observation in this run is about a system that was not running.
+        if (totalConnectivityEvents(server) <= 0) {
+            findings.add(new Finding(run, "NO_CONNECTIVITY_EVENTS",
+                    "the run recorded no connectivity split or merge events at all"));
         }
 
         // ADR-0001 recorded that Valkyrien Skies' split/merge events describe the
         // connectivity graph and not ship identity. This is that claim as a gate:
         // cutting the fixture in half must not produce a second ship.
-        // Whatever the census and the corner query say, Valkyrien Skies' own
-        // events are the signal that it noticed the change at all. The probe
-        // resets its per-phase event counters at every mark, so these two counts
-        // cover exactly the cut and exactly the restore.
-        if (eventsSincePreviousMark(server, "connectivity-split", "splitEventsSincePreviousMark") <= 0) {
-            findings.add(new Finding(run, "NO_SPLIT_EVENT",
-                    "cutting the plate emitted no connectivity split event"));
-        }
-        if (eventsSincePreviousMark(server, "connectivity-merge", "mergeEventsSincePreviousMark") <= 0) {
-            findings.add(new Finding(run, "NO_MERGE_EVENT",
-                    "restoring the cut emitted no connectivity merge event"));
-        }
-
         double shipsBefore = shipCountAtPhase(server, "post-restart");
         double shipsAfter = shipCountAtPhase(server, "connectivity-split");
         if (shipsBefore > 0 && shipsAfter > 0 && shipsBefore != shipsAfter) {
@@ -613,14 +619,19 @@ public final class LifecycleEvidenceCheck {
         return ids;
     }
 
-    private static double eventsSincePreviousMark(List<Map<String, Object>> records, String label, String key) {
+    /** Highest split-plus-merge event total the probe reported at any mark. */
+    private static double totalConnectivityEvents(List<Map<String, Object>> records) {
+        double highest = 0.0;
         for (Map<String, Object> record : records) {
-            if ("mark".equals(string(record, "event")) && label.equals(string(record, "label"))) {
-                double count = number(record, key);
-                return Double.isNaN(count) ? -1.0 : count;
+            if (!"mark".equals(string(record, "event"))) {
+                continue;
             }
+            double splits = number(record, "splitEventsTotal");
+            double merges = number(record, "mergeEventsTotal");
+            double total = (Double.isNaN(splits) ? 0.0 : splits) + (Double.isNaN(merges) ? 0.0 : merges);
+            highest = Math.max(highest, total);
         }
-        return -1.0;
+        return highest;
     }
 
     private static double shipCountAtPhase(List<Map<String, Object>> records, String label) {

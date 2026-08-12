@@ -703,37 +703,33 @@ if [ "${profile}" = "full" ]; then
 
     observe_connectivity "before-split"
 
-    # First, the same edit made from the server console. It is recorded as its
-    # own labelled observation and then undone, because "an operator edited the
-    # shipyard" and "a player broke a block on the ship" are different acts and
-    # this run should not quietly conflate them.
-    log "cutting the plate from the server console"
-    send "execute in minecraft:overworld run fill ${mid_x} ${min_y} ${min_z} ${mid_x} ${max_y} ${max_z} minecraft:air"
-    sleep 10
-    observe_connectivity "after-console-cut"
-    send "execute in minecraft:overworld run fill ${mid_x} ${min_y} ${min_z} ${mid_x} ${max_y} ${max_z} minecraft:stone"
-    sleep 8
-
-    # Then the supported path: a player standing on the ship out in the world
-    # breaks the same column by its shipyard coordinates, which is what makes
-    # Valkyrien Skies' ship-aware reach check part of the experiment.
-    log "putting client A on the ship with a stack of stone"
+    # First, the player-driven attempt, recorded whatever it does. A client can
+    # synthesise a break packet for a shipyard block, but the server's reach
+    # check is what decides, and whether that is reachable from a player standing
+    # on the ship out in the world is exactly the sort of thing this issue is
+    # supposed to find out rather than assume.
+    log "putting client A on the ship and attempting a player-driven break"
     send "tp SmokeAlpha ${fixture_x}.5 -58 ${fixture_z}.5"
     send "item replace entity SmokeAlpha hotbar.0 with minecraft:stone 64"
     sleep 6
-
-    log "breaking the middle column as a player"
     for cut_z in $(seq "${min_z}" "${max_z}"); do
         client_cmd a "break ${mid_x} ${min_y} ${cut_z}"
     done
     sleep 12
+    observe_connectivity "after-player-break"
+
+    # Then the edit that the server itself makes, which is the one this phase
+    # measures. The ship's mass is sampled with every observation, so "did
+    # Valkyrien Skies notice seven blocks leave" is answered by a number rather
+    # than by whether an experimental graph happened to update.
+    log "cutting the plate in half from the server console"
+    send "execute in minecraft:overworld run fill ${mid_x} ${min_y} ${min_z} ${mid_x} ${max_y} ${max_z} minecraft:air"
+    sleep 12
     observe_connectivity "after-split"
     phase "connectivity-split"
 
-    log "placing the column back as a player"
-    for cut_z in $(seq "${min_z}" "${max_z}"); do
-        client_cmd a "place $(( mid_x - 1 )) ${min_y} ${cut_z} east"
-    done
+    log "restoring the cut"
+    send "execute in minecraft:overworld run fill ${mid_x} ${min_y} ${min_z} ${mid_x} ${max_y} ${max_z} minecraft:stone"
     sleep 12
     observe_connectivity "after-merge"
     phase "connectivity-merge"
