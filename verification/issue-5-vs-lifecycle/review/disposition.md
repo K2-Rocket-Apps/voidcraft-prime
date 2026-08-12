@@ -66,7 +66,7 @@ reason the committed evidence means anything.
 | Reviewer | Scope | Returned |
 |---|---|---|
 | Codex (`gpt-5.6-sol`, high effort) | full cross-model audit | **No.** The provider refused immediately: `You've hit your usage limit … try again at Aug 17th, 2026`. The task was discarded rather than left half-run. |
-| **Claude Sonnet 5** | cross-model audit of the claims against the evidence | **Yes** — [`cross-model-audit.md`](cross-model-audit.md). Different model from the author (Claude Opus 5), but not a different vendor. |
+| **Claude Sonnet 5** | cross-model audit of the claims against the evidence | **Yes, twice** — [`cross-model-audit.md`](cross-model-audit.md): once before the first merge, and again against merged `main`, with no blocking objections. Different model from the author (Claude Opus 5), but not a different vendor. |
 | Claude (consolidated pre-merge) | the highest-risk files | **Yes** — [`pre-merge-review.md`](pre-merge-review.md). Three critical and eight important findings. |
 | Claude (parser) | `Json.java` and its tests | **Yes** — summarised in [`pre-merge-review.md`](pre-merge-review.md). |
 | Claude (Java), Claude (shell), Claude (repository fit) | probe internals, shell orchestration, repository fit | No report returned. |
@@ -78,3 +78,18 @@ different-vendor one. ADR-0001's own review used an independent Codex audit
 *plus* a Claude review; this issue got the Claude half. Whether that is
 sufficient is a call for the issue owner, and it is stated plainly here rather
 than left to be inferred from a green check.
+
+## One conclusion of the audit that is not adopted
+
+The audit's second pass upgraded acceptance criterion 6 from partial to
+established, on the strength of ADR-0005's `Force reached` column looking
+backend-distinguishing. A second independent run of the whole matrix shows that
+column is sampling artefact — Classic and PhysX land on the same number in the
+re-run and the ordering does not survive. Criterion 6 therefore stays partial,
+and O7 rests on the 60 Hz physics-thread peak instead, which reproduced to four
+decimals across both runs.
+
+[`cross-model-audit.md`](cross-model-audit.md) sets out the numbers. It is worth
+being explicit that two independent readers — the audit and an earlier draft of
+this record — both read the same noise as signal, and that a second run is what
+caught it.
