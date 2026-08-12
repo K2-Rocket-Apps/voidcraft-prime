@@ -65,10 +65,10 @@ import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.state.BlockState;
 import org.joml.Vector3d;
 import org.joml.primitives.AABBd;
+import org.joml.primitives.AABBic;
 import org.valkyrienskies.core.api.ships.LoadedServerShip;
 import org.valkyrienskies.core.api.ships.PhysShip;
 import org.valkyrienskies.core.api.ships.Ship;
-import org.valkyrienskies.core.api.ships.properties.ChunkClaim;
 import org.valkyrienskies.core.api.world.PhysLevel;
 import org.valkyrienskies.core.api.world.ServerShipWorld;
 import org.valkyrienskies.mod.api.ValkyrienSkies;
@@ -114,6 +114,15 @@ public final class VsShipAdapter {
     private static final long MAX_SAMPLE_REGION_CELLS = 32_768L;
     private static final double MAX_INTERSECTION_EDGE_METRES = 256.0;
     private static final int RESULT_RING_CAPACITY = 8;
+
+    /**
+     * How far outside a ship's own voxel bound an actor may stand and still count as aboard.
+     *
+     * <p>A crew member stands on a deck rather than inside it, so their position is legitimately
+     * just outside the block bound. Three metres covers a player on a hull plate or a ladder without
+     * covering one standing on the ground beside a landed ship.
+     */
+    private static final double ABOARD_MARGIN_METRES = 3.0;
 
     /**
      * What the physics thread is allowed to see about one ship.
@@ -689,17 +698,26 @@ public final class VsShipAdapter {
                 return ShipResult.unavailable(ShipFault.of(FaultCode.SHIP_NOT_LOADED, handle));
             }
             // ADR-0006 D5: this is where an index build starts, and the region is a bound rather
-            // than an occupancy map. The chunk claim is the honest bound the engine can supply for a
-            // ship that was rehydrated with no accumulated structure events to rebuild from.
-            ChunkClaim claim = ship.getChunkClaim();
-            ServerLevel level = levelOf(record.dimension());
-            if (level == null) {
+            // than an occupancy map — but a bound is only useful if it is proportional to the ship.
+            //
+            // The chunk claim is emphatically not that bound. ChunkClaimImpl computes its middle as
+            // `xStart + 128`, so start and end are **chunk** coordinates spanning a 256x256-chunk
+            // region: 4096 blocks square, full height, about 6.4e9 cells. A caller walking that in
+            // maxSampleRegionCells()-sized pieces would issue nearly two hundred thousand batches to
+            // index a ship the size of a shed, which is the all-block scan every governing document
+            // here prohibits, wearing a bound's clothes.
+            //
+            // Ship.getShipAABB() is the ship's own integer voxel bound in shipyard coordinates,
+            // which is what BLOCK space is, so it is both correct and proportional. Its maximum is
+            // treated as inclusive; if the engine's is exclusive the bound is one cell larger than
+            // necessary, which is the safe direction to be wrong in for a bound.
+            AABBic voxels = ship.getShipAABB();
+            if (voxels == null) {
                 return ShipResult.unavailable(ShipFault.of(FaultCode.REGION_NOT_RESIDENT, handle));
             }
             return ShipResult.of(BlockRegion.between(
-                    new BlockCell(claim.getXStart() * 16, level.getMinBuildHeight(), claim.getZStart() * 16),
-                    new BlockCell(claim.getXEnd() * 16 + 15, level.getMaxBuildHeight() - 1,
-                            claim.getZEnd() * 16 + 15)));
+                    new BlockCell(voxels.minX(), voxels.minY(), voxels.minZ()),
+                    new BlockCell(voxels.maxX(), voxels.maxY(), voxels.maxZ())));
         }
 
         @Override
@@ -909,10 +927,19 @@ public final class VsShipAdapter {
             }
             ModelPoint actorInModel = frame.orElseThrow().toModel(
                     new WorldPoint(actor.getX(), actor.getY(), actor.getZ()));
-            ChunkClaim claim = ship.getChunkClaim();
-            boolean aboard = claim.contains((int) Math.floor(actorInModel.x()) >> 4,
-                    (int) Math.floor(actorInModel.z()) >> 4);
-            if (!aboard) {
+            // Membership is tested against the ship's own voxel bound, not against its chunk claim.
+            // A claim spans 256x256 chunks — 4096 blocks square — so a claim-based test would call
+            // an actor four kilometres away "on this ship", and NOT_ON_THIS_SHIP would be a verdict
+            // nothing could ever produce. Issue #7's non-goal is that the fake must never be more
+            // permissive than the live contract; a claim test would have made the live one more
+            // permissive than the fake, which is the same defect facing the other way.
+            //
+            // The margin exists because a crew member stands *on* a deck rather than inside it, so
+            // their position is legitimately just outside the block bound. The precise membership
+            // rule — mounted, seated, inside a sealed compartment — belongs to Issue #18 with the
+            // stations and leases it is for; this is the smallest test that makes the verdict real.
+            AABBic voxels = ship.getShipAABB();
+            if (voxels == null || !withinInflated(voxels, actorInModel, ABOARD_MARGIN_METRES)) {
                 return ShipResult.of(ProximityVerdict.NOT_ON_THIS_SHIP);
             }
             double distance = actorInModel.minus(query.station().centreInModel()).length();
@@ -921,6 +948,12 @@ public final class VsShipAdapter {
             return ShipResult.of(distance <= query.radiusMetres()
                     ? ProximityVerdict.WITHIN
                     : ProximityVerdict.OUT_OF_RANGE);
+        }
+
+        private boolean withinInflated(AABBic voxels, ModelPoint point, double margin) {
+            return point.x() >= voxels.minX() - margin && point.x() <= voxels.maxX() + 1 + margin
+                    && point.y() >= voxels.minY() - margin && point.y() <= voxels.maxY() + 1 + margin
+                    && point.z() >= voxels.minZ() - margin && point.z() <= voxels.maxZ() + 1 + margin;
         }
     }
 
