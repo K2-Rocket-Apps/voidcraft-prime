@@ -1,7 +1,6 @@
 # GitHub Actions runner isolation probe
 date: 2026-08-12T04:00:08Z
 host: gh-runner-linux (Linux 6.8.0-137-generic x86_64)
-runner: 
 
 ## Service identities
 voidcraft-prime-linux-1      User=vcrunner1    Active=active

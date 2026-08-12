@@ -14,6 +14,12 @@ def scannedPaths = [
     "gradle",
     "docs",
     ".github",
+    // This issue's own archived evidence. The older verification/ directories are
+    // deliberately excluded — they are frozen ADR evidence that must not be
+    // reformatted by a rule introduced after they were accepted — but evidence
+    // this issue generates is ours, and CI's `git diff --check` will reject
+    // trailing whitespace in it anyway. Better to fail locally than in CI.
+    "verification/issue-4-bootstrap",
     "build.gradle",
     "settings.gradle",
     "gradle.properties",

@@ -25,4 +25,4 @@ gradle-wrapper.jar sha256: 2db75c40782f5e8ba1fc278a5574bab070adccb2d21ca5a6e5ed8
 
 ## Display and audio
 xvfb: use: X [:<display>] [option]
-audio devices: seq timer 
+audio devices: seq timer
