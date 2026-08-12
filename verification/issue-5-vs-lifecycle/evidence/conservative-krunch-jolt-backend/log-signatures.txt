@@ -2,7 +2,7 @@
 # Extracted from the dedicated server and client logs of this run.
 
 ## server
-  	- valkyrienskies 2.4.11
+      - valkyrienskies 2.4.11
   [09:53:14] [main/WARN] (FabricLoader/Mixin) Error loading class: dan200/computercraft/client/render/CustomLecternRenderer (java.lang.ClassNotFoundException: dan200/computercraft/client/render/CustomLecternRenderer)
   [09:53:14] [main/WARN] (FabricLoader/Mixin) Error loading class: dan200/computercraft/shared/peripheral/speaker/SpeakerPosition (java.lang.ClassNotFoundException: dan200/computercraft/shared/peripheral/speaker/SpeakerPosition)
   [09:53:14] [main/WARN] (FabricLoader/Mixin) Error loading class: dan200/computercraft/client/sound/SpeakerSound (java.lang.ClassNotFoundException: dan200/computercraft/client/sound/SpeakerSound)
@@ -36,7 +36,7 @@
   [09:57:22] [Physics thread/INFO] ((VS Core) Burger Factory) Deleting VSPhysicsPipelineStage resources!
   [09:57:22] [Server thread/INFO] (Minecraft) Saving worlds
   [09:57:22] [Physics thread/WARN] (FM) Physics pipeline ending
-  	- valkyrienskies 2.4.11
+      - valkyrienskies 2.4.11
   [09:57:48] [main/WARN] (FabricLoader/Mixin) Error loading class: dan200/computercraft/client/render/CustomLecternRenderer (java.lang.ClassNotFoundException: dan200/computercraft/client/render/CustomLecternRenderer)
   [09:57:48] [main/WARN] (FabricLoader/Mixin) Error loading class: dan200/computercraft/shared/peripheral/speaker/SpeakerPosition (java.lang.ClassNotFoundException: dan200/computercraft/shared/peripheral/speaker/SpeakerPosition)
   [09:57:48] [main/WARN] (FabricLoader/Mixin) Error loading class: dan200/computercraft/client/sound/SpeakerSound (java.lang.ClassNotFoundException: dan200/computercraft/client/sound/SpeakerSound)
@@ -72,7 +72,7 @@
   [09:59:53] [Physics thread/WARN] (FM) Physics pipeline ending
 
 ## client-a
-  	- valkyrienskies 2.4.11
+      - valkyrienskies 2.4.11
   [09:54:52] [main/WARN] (FabricLoader/Mixin) Error loading class: dan200/computercraft/client/render/CustomLecternRenderer (java.lang.ClassNotFoundException: dan200/computercraft/client/render/CustomLecternRenderer)
   [09:54:52] [main/WARN] (FabricLoader/Mixin) Error loading class: dan200/computercraft/shared/peripheral/speaker/SpeakerPosition (java.lang.ClassNotFoundException: dan200/computercraft/shared/peripheral/speaker/SpeakerPosition)
   [09:54:52] [main/WARN] (FabricLoader/Mixin) Error loading class: dan200/computercraft/client/sound/SpeakerSound (java.lang.ClassNotFoundException: dan200/computercraft/client/sound/SpeakerSound)
@@ -110,7 +110,7 @@
   [09:54:52] [main/WARN] (FabricLoader/Mixin) Error loading class: traben/entity_model_features/models/animation/EMFAnimationEntityContext (java.lang.ClassNotFoundException: traben/entity_model_features/models/animation/EMFAnimationEntityContext)
   [09:54:52] [main/WARN] (FabricLoader/Mixin) Error loading class: me/jellysquid/mods/sodium/client/render/SodiumWorldRenderer (java.lang.ClassNotFoundException: me/jellysquid/mods/sodium/client/render/SodiumWorldRenderer)
   [09:54:53] [main/INFO] (FabricLoader/MixinExtras|Service) Initializing MixinExtras via com.llamalad7.mixinextras.service.MixinExtrasServiceImpl(version=0.5.0).
-  	- valkyrienskies 2.4.11
+      - valkyrienskies 2.4.11
   [09:58:42] [main/WARN] (FabricLoader/Mixin) Error loading class: dan200/computercraft/client/render/CustomLecternRenderer (java.lang.ClassNotFoundException: dan200/computercraft/client/render/CustomLecternRenderer)
   [09:58:42] [main/WARN] (FabricLoader/Mixin) Error loading class: dan200/computercraft/shared/peripheral/speaker/SpeakerPosition (java.lang.ClassNotFoundException: dan200/computercraft/shared/peripheral/speaker/SpeakerPosition)
   [09:58:42] [main/WARN] (FabricLoader/Mixin) Error loading class: dan200/computercraft/client/sound/SpeakerSound (java.lang.ClassNotFoundException: dan200/computercraft/client/sound/SpeakerSound)
@@ -148,4 +148,3 @@
   [09:58:42] [main/WARN] (FabricLoader/Mixin) Error loading class: traben/entity_model_features/models/animation/EMFAnimationEntityContext (java.lang.ClassNotFoundException: traben/entity_model_features/models/animation/EMFAnimationEntityContext)
   [09:58:42] [main/WARN] (FabricLoader/Mixin) Error loading class: me/jellysquid/mods/sodium/client/render/SodiumWorldRenderer (java.lang.ClassNotFoundException: me/jellysquid/mods/sodium/client/render/SodiumWorldRenderer)
   [09:58:42] [main/INFO] (FabricLoader/MixinExtras|Service) Initializing MixinExtras via com.llamalad7.mixinextras.service.MixinExtrasServiceImpl(version=0.5.0).
-

@@ -779,7 +779,11 @@ for source_log in "${server_log}" "${client_a_log}" "${client_b_log}"; do
     name="$(basename "${source_log}" .log)"
     {
         echo "## ${name}"
-        grep -hE -- "${signature_pattern}" "${source_log}" | sed 's/^/  /' || echo "  (no matching lines)"
+        # Minecraft indents its mod list with tabs. Quoting those lines under a
+        # two-space indent produces "space before tab", which CI's
+        # `git diff --check` rejects, so tabs become spaces on the way in.
+        grep -hE -- "${signature_pattern}" "${source_log}" | sed 's/\t/    /g; s/^/  /' \
+            || echo "  (no matching lines)"
         echo
     } >> "${stage}/log-signatures.txt"
     grep -E "^\[[0-9]{2}:[0-9]{2}:[0-9]{2}\]" "${source_log}" > "${stage}/${name}-minecraft.log" || true
@@ -787,10 +791,13 @@ for source_log in "${server_log}" "${client_a_log}" "${client_b_log}"; do
     rm -f "${source_log}"
 done
 
-# Trailing whitespace in committed evidence fails CI's `git diff --check` before
-# anyone gets to read the evidence itself. Third-party command output in
-# run-environment.txt is the usual source.
+# `git diff --check` in CI rejects trailing whitespace, a tab after a space, and
+# a blank line at end of file. All three arrive from third-party output — the
+# mod list's tabs, `lscpu`'s padding — rather than from anything written here,
+# so they are normalised once, in the place that writes the evidence.
 find "${stage}" -maxdepth 1 -type f \( -name "*.txt" -o -name "*.log" \) \
-    -exec sed -i 's/[[:space:]]*$//' {} +
+    -exec sed -i 's/\t/    /g; s/[[:space:]]*$//' {} +
+find "${stage}" -maxdepth 1 -type f \( -name "*.txt" -o -name "*.log" \) \
+    -exec sed -i -e ':a' -e '/^$/{$d;N;ba' -e '}' {} +
 
 log "PASS: scenario ${label} completed; evidence in ${stage}"

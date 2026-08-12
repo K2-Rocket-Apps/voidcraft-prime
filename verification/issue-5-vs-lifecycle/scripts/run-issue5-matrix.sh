@@ -123,10 +123,14 @@ echo "| conservative | negative experiments | n/a | exit ${native_status} |" >> 
     echo "finishedAt=$(date -u +%Y-%m-%dT%H:%M:%SZ)"
 } >> "${matrix_report}"
 
-# Trailing whitespace in committed evidence fails CI's `git diff --check` before
-# anyone gets to read the evidence.
-find "${evidence_root}" -type f \( -name "*.txt" -o -name "*.log" -o -name "*.md" \) \
-    -exec sed -i 's/[[:space:]]*$//' {} +
+# CI's `git diff --check` rejects trailing whitespace, a tab after a space, and a
+# blank line at end of file, and third-party output carries all three. Normalised
+# here as well as in the scenario driver, because the negative experiments write
+# through a different path.
+find "${evidence_root}" -type f \( -name "*.txt" -o -name "*.log" \) \
+    -exec sed -i 's/\t/    /g; s/[[:space:]]*$//' {} +
+find "${evidence_root}" -type f \( -name "*.txt" -o -name "*.log" \) \
+    -exec sed -i -e ':a' -e '/^$/{$d;N;ba' -e '}' {} +
 
 log "re-judging the collected evidence with the root build's checker"
 ( cd "${repository_root}" && ./gradlew checkLifecycleEvidence --console=plain )

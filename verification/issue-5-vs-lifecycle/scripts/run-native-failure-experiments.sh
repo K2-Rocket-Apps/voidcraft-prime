@@ -238,10 +238,12 @@ recovered="$(grep -cF 'For help, type "help"' "${stage}/cleanup-recovery-boot/mi
 record "worldRecovered=${recovered}"
 record "finishedAt=$(date -u +%Y-%m-%dT%H:%M:%SZ)"
 
-# Trailing whitespace in committed evidence would fail CI's `git diff --check`
-# before anyone read the evidence itself.
-find "${stage}" -name "*.txt" -type f -exec sed -i 's/[[:space:]]*$//' {} +
-find "${stage}" -name "*.log" -type f -exec sed -i 's/[[:space:]]*$//' {} +
+# CI's `git diff --check` rejects trailing whitespace, a tab after a space, and a
+# blank line at end of file. Minecraft's own output carries all three.
+find "${stage}" -type f \( -name "*.txt" -o -name "*.log" \) \
+    -exec sed -i 's/\t/    /g; s/[[:space:]]*$//' {} +
+find "${stage}" -type f \( -name "*.txt" -o -name "*.log" \) \
+    -exec sed -i -e ':a' -e '/^$/{$d;N;ba' -e '}' {} +
 
 if [ -n "${strays}" ]; then
     log "FAIL: processes survived the experiments: ${strays}"
