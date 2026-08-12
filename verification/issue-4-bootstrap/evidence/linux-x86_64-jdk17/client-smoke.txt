@@ -1,0 +1,18 @@
+# development client smoke
+date: 2026-08-12T04:26:17Z
+host: Linux 6.8.0-137-generic x86_64
+java: openjdk version "17.0.19" 2026-04-21
+display: Xvfb 1280x720x24, software rendering (llvmpipe)
+observedSeconds: 40
+
+ok   client entry point ran
+ok   window and OpenGL context created
+ok   startup resource reload built its texture atlases
+ok   the pinned Valkyrien Skies version loaded
+ok   no class-loading failure (36 Valkyrien Skies optional-compat mixin warnings ignored)
+ok   no Voidcraft class failed to load
+ok   no mod resolution failure
+ok   no crash report
+ok   no render thread exception
+note audio unavailable on this host; Minecraft disabled sound and continued
+PASS: development client started, rendered, and was stopped without errors
