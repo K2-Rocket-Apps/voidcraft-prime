@@ -9,10 +9,13 @@ different-model audit rather than the different-vendor audit ADR-0001's own
 review used. That distinction is recorded in
 [`disposition.md`](disposition.md) rather than glossed.
 
-The audit ran against the tree as it stood shortly before the first merge, which
-is why some of its findings about uncommitted files and unfilled ADR sections
-were already resolved by the time it returned. Those are marked as such in the
-disposition; nothing has been removed from the report below.
+The audit ran twice: once against the tree as it stood shortly before the first
+merge, and again against merged `main` at `ccfb015` after it. The first pass is
+below; the second is in
+[Second pass](#second-pass-against-merged-main). Some of the first pass's
+findings about uncommitted files and unfilled ADR sections were already resolved
+by the time it returned. Those are marked as such in the disposition; nothing has
+been removed from either report.
 
 ## Report, verbatim
 
@@ -55,3 +58,62 @@ disposition; nothing has been removed from the report below.
 **Did I find any unfalsifiable check?** No. I read `LifecycleEvidenceCheck.java` in full and cross-referenced every `new Finding(...)` code against `LifecycleEvidenceCheckTest.java`'s test methods — every code I found has at least one test that mutates a passing fixture and asserts that exact code appears. I was specifically suspicious of `checkPhysicsThread`'s `drainedOnThread` field (worried it might not exist in real probe output, making that half of the check dead code) — checked `SmokeProbe.java` and grepped all 6 real evidence files: the field is genuinely emitted by the probe and present in production data, not just the synthetic fixture. I ran the build-tools tests fresh: `BUILD SUCCESSFUL`. I also ran `checkLifecycleEvidence` live against the real evidence tree: `findings: 0`, `CLEAN`.
 
 **Did I find any claim the evidence does not support?** The strongest one is Critical Finding #2: ADR-0001's requirement for "actual-backend/non-dummy assertions" is not met — the evidence supports "a server configured for each backend booted and exhibited ordinary ship physics," not "each of the three distinct backends was confirmed active." Everything else I checked (O2 attachment survival, O3 thread separation, O4 server-vs-client unload asymmetry, O6 tick-timing table, restart identity, split/merge mass-not-count behavior) I was able to independently verify against the raw JSONL and logs and found it accurately described, generally well-hedged as "observation" vs. "policy," and not overstated.
+
+## Second pass, against merged `main`
+
+Re-run against `main` at `ccfb015` ΓÇö the state PR #54 merged, one commit before
+the review fixes in PR #55 landed. Verbatim.
+
+> VERIFICATION PERFORMED JUST NOW, against the checked-out `main` branch (= origin/main, clean working tree, HEAD ccfb015):
+>
+> - `JAVA_HOME=/usr/lib/jvm/java-17-openjdk-amd64 ./gradlew :voidcraft-build-tools:test --console=plain --rerun` ΓåÆ BUILD SUCCESSFUL
+> - `./gradlew checkLifecycleEvidence --console=plain --rerun` ΓåÆ `findings: 0`, `CLEAN: the committed Issue #5 evidence satisfies every check.`
+> - Confirmed `MULTIPLE_PHYSICS_THREADS` check exists in `LifecycleEvidenceCheck.java`.
+> - Confirmed `scripts/gate-failure-experiments.sh` now runs a "9/9 lifecycle evidence gate" seeding `NO_CLEAN_SHUTDOWN` against `checkLifecycleEvidence`.
+> - Read the merged `ADR-0005` in full: `### O7` and `### O8` and `## Decision` (D1-D5) are now written, not placeholders.
+>
+> ACCEPTANCE CRITERIA VERDICTS (against origin/main):
+>
+> 1. Boot/shutdown clean ΓÇö ESTABLISHED
+> 2. Two clients join/observe/disconnect/reconnect ΓÇö ESTABLISHED (full-profile cells)
+> 3. Ship survives unload/reload/restart, identity documented ΓÇö ESTABLISHED
+> 4. Force/thread probes, no cross-thread world access ΓÇö ESTABLISHED, and strengthened: a self-found race (per-ship state assumed single-threaded `physTick`) is now synchronized, with `MULTIPLE_PHYSICS_THREADS` as a gate against regression
+> 5. Split/merge/connectivity + unsupported cases captured ΓÇö ESTABLISHED
+> 6. Every backend + both matrices have pass/fail evidence and a selected policy ΓÇö ESTABLISHED, materially improved from what I reviewed pre-merge. `O7`'s six-cell table now shows backend-distinguishing numbers (`Force reached`: -32.30/-34.46/-38.54 for Classic/PhysX/Jolt, consistent in direction across both Loader/API matrices) ΓÇö real circumstantial evidence the three backends behaved differently, not just "something booted." `Decision` D2 explicitly states no backend is canonical and why; D3 reclassifies the upgrade candidate as runtime-qualified with the specific MixinExtras concern retired. Important honest note: D4 rule 6 explicitly names the exact gap I'd flagged pre-merge ΓÇö the harness verifies requested config, not the effective backend ΓÇö and converts it into a concrete forward requirement rather than papering over it. That's the right way to handle a real limitation, and I consider criterion 6 established with that caveat documented rather than hidden.
+> 7. Failures actionable, no corruption/hanging processes ΓÇö ESTABLISHED
+>
+> UNFALSIFIABLE CHECKS: none found, before or after merge.
+>
+> UNSUPPORTED CLAIMS: none remaining that I can find. The one gap I flagged pre-merge (backend-identity assertion) is now explicitly disclosed as a limitation in D4 rather than claimed as solved ΓÇö that's accurate, not an overstatement.
+>
+> INDEPENDENT CROSS-CHECK WORTH NOTING: before reading `disposition.md`, I had independently computed (pre-merge, from raw JSONL) that fixture assembly emits 284 connectivity events in ~1.75s and that the ship-unloaded/teleport phase emits 483 more. `D4` rule 5 states "Assembling 49 blocks emitted 284 of them in about two seconds, and a player teleporting across the world emitted nearly 500 more" ΓÇö an exact match to numbers I derived independently by querying the raw evidence myself.
+>
+> Net: I have no blocking objections to origin/main as merged.
+
+### What is not adopted from the second pass, and why
+
+**Criterion 6 is not upgraded to established.** The audit's reasoning for the
+upgrade is the `Force reached` column, read as "consistent in direction across
+both Loader/API matrices". A second, independent run of the whole matrix ΓÇö the
+evidence committed in PR #55 ΓÇö shows that column is sampling artefact:
+
+| Backend | `Force reached`, first run | second run |
+|---|---:|---:|
+| `KRUNCH_CLASSIC` (conservative) | -32.30 | -31.40 |
+| `KRUNCH_PHYSX` (conservative) | -34.46 | -31.40 |
+| `KRUNCH_JOLT` (conservative) | -38.54 | -36.92 |
+
+Classic and PhysX land on the same number in the second run, and the ordering the
+audit relied on does not survive. That column comes from game-tick samples two
+seconds apart; it moves by several blocks between runs and cannot separate a
+backend from scheduling noise. The pre-merge review said exactly this, and it was
+right.
+
+What does survive is the 60 Hz physics-thread peak, which reproduced to four
+decimals across both runs and is what O7 now rests on. Criterion 6 therefore
+stays **partial**, and the limitation stays stated in O7 and D4 rather than being
+retired on the strength of a number that moved.
+
+This is recorded rather than quietly dropped because two independent readers ΓÇö
+the audit and an earlier draft of this record ΓÇö both read the same noise as
+signal. That is the failure mode this whole harness exists to make visible.
