@@ -286,10 +286,30 @@ public final class VsShipAdapter {
         republishPhysicsViews(shipWorld);
     }
 
+    /**
+     * Advances a ship that the engine reports as loaded, and refuses to advance one that is not
+     * ready.
+     *
+     * <p><b>The promotion gate is weaker than ADR-0002 D4's, and saying so is the point.</b> D4 gates
+     * {@code DISCOVERED -> ACTIVE} on an index build actually publishing, and there is no index
+     * build yet — Issue #9 owns the component registry and the spatial index. Promoting
+     * unconditionally would be exactly the hard-coded success path {@code AGENTS.md} prohibits, so
+     * what this gates on instead is the precondition an index build has: the ship's own extent must
+     * be readable, which is where ADR-0006 D5 says an index build starts. A ship whose extent cannot
+     * be read stays {@code DISCOVERED} and is retried on the next reconciliation.
+     *
+     * <p>That is a real gate — it fails for a ship whose dimension is unmapped or whose voxel bound
+     * the engine will not report — but it is not the gate D4 asks for, and it must be tightened to
+     * the real index build when Issue #9 lands.
+     */
     private void promote(VsShipRecord record) {
         switch (record.state()) {
-            case DISCOVERED -> publish(record.transitionTo(
-                    ShipLifecycleState.ACTIVE, LifecycleReason.INDEX_BUILD_PUBLISHED, tick));
+            case DISCOVERED -> {
+                if (extentIsReadable(record)) {
+                    publish(record.transitionTo(
+                            ShipLifecycleState.ACTIVE, LifecycleReason.INDEX_BUILD_PUBLISHED, tick));
+                }
+            }
             case SUSPENDED -> publish(record.transitionTo(
                     ShipLifecycleState.DISCOVERED, LifecycleReason.APPEARED_IN_LOADED_SET, tick));
             case MISSING -> {
@@ -302,6 +322,12 @@ public final class VsShipAdapter {
                 // ACTIVE, QUIESCING, RECONCILING, RETIRED, UNTRACKED: nothing to do here.
             }
         }
+    }
+
+    /** Whether the ship's own extent can be read, which is where ADR-0006 D5 says an index starts. */
+    private boolean extentIsReadable(VsShipRecord record) {
+        LoadedServerShip ship = engineShipOf(record);
+        return ship != null && ship.getShipAABB() != null && levelOf(record.dimension()) != null;
     }
 
     private void quarantine(VsShipRecord record) {
