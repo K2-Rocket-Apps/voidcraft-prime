@@ -43,6 +43,7 @@ The GitHub issue is the unit of ownership. A valid implementation issue contains
   | `./gradlew checkArchitectureSources` | ADR-0002 boundaries over source (fast, `file:line`) |
   | `./gradlew checkArchitectureBytecode` | ADR-0002 boundaries over compiled classes (authoritative) |
   | `./gradlew verifySelectedPins` | the resolved graph still matches the ADR-0001 pins |
+  | `./gradlew checkLifecycleEvidence` | the committed Issue #5 Valkyrien Skies runtime evidence still satisfies its acceptance criteria |
   | `scripts/dedicated-server-smoke.sh` | headless server boots, loads the mod, and shuts down cleanly |
   | `scripts/client-smoke.sh` | development client starts under Xvfb without errors |
   | `scripts/gate-failure-experiments.sh` | every gate above still fails on a seeded defect |

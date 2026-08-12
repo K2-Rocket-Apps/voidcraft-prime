@@ -1,0 +1,19 @@
+pluginManagement {
+    repositories {
+        maven {
+            name = "Fabric"
+            url = "https://maven.fabricmc.net/"
+        }
+        gradlePluginPortal()
+        mavenCentral()
+    }
+}
+
+rootProject.name = "voidcraft-issue-5-vs-lifecycle"
+
+// The same two Loader/Fabric-API matrices ADR-0001 resolved and compiled, now
+// carried into a real runtime. ADR-0001 could not qualify the upgrade candidate
+// because "only clean client and dedicated-server boots can establish loader
+// deduplication/classloading behavior"; that is what this harness does.
+include("conservative")
+include("candidate")

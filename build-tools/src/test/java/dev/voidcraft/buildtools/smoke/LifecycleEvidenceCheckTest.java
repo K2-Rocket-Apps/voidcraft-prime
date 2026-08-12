@@ -1,0 +1,366 @@
+package dev.voidcraft.buildtools.smoke;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
+import java.io.IOException;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.util.List;
+import java.util.Set;
+import java.util.stream.Collectors;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
+
+class LifecycleEvidenceCheckTest {
+
+    @TempDir
+    Path root;
+
+    private Set<String> codes(LifecycleEvidenceFixture fixture) throws IOException {
+        fixture.writeTo(root, "run");
+        return LifecycleEvidenceCheck.check(root).stream()
+                .map(LifecycleEvidenceCheck.Finding::code)
+                .collect(Collectors.toSet());
+    }
+
+    @Test
+    void acceptsACompleteTwoClientRun() throws IOException {
+        assertEquals(Set.of(), codes(LifecycleEvidenceFixture.passingFullRun()));
+    }
+
+    @Test
+    void acceptsABackendProfileRunWithoutTheTwoClientPhases() throws IOException {
+        assertEquals(Set.of(), codes(LifecycleEvidenceFixture.passingBackendRun()));
+    }
+
+    @Test
+    void rejectsARootWithNoRuns() throws IOException {
+        List<LifecycleEvidenceCheck.Finding> findings = LifecycleEvidenceCheck.check(root);
+
+        assertEquals(List.of("NO_RUNS"), findings.stream()
+                .map(LifecycleEvidenceCheck.Finding::code).toList());
+    }
+
+    @Test
+    void rejectsAMissingServerEvidenceFile() throws IOException {
+        LifecycleEvidenceFixture.passingFullRun().writeTo(root, "run");
+        Files.delete(root.resolve("run").resolve("evidence-server.jsonl"));
+
+        assertTrue(codesFor().contains("MISSING_SERVER_EVIDENCE"));
+    }
+
+    @Test
+    void rejectsAnUnparseableRecord() throws IOException {
+        LifecycleEvidenceFixture.passingFullRun().writeTo(root, "run");
+        Files.writeString(root.resolve("run").resolve("evidence-server.jsonl"),
+                "{\"event\":\"mark\"\n", StandardCharsets.UTF_8);
+
+        assertTrue(codesFor().contains("UNREADABLE_RECORD"));
+    }
+
+    @Test
+    void rejectsARunThatNeverStartedAServer() throws IOException {
+        assertTrue(codes(LifecycleEvidenceFixture.passingFullRun()
+                .removeServerRecordsWith("\"event\":\"server-started\""))
+                .contains("NO_SERVER_START"));
+    }
+
+    @Test
+    void rejectsARunThatNeverShutDownCleanly() throws IOException {
+        assertTrue(codes(LifecycleEvidenceFixture.passingFullRun()
+                .removeServerRecordsWith("\"event\":\"server-stopped\""))
+                .contains("NO_CLEAN_SHUTDOWN"));
+    }
+
+    @Test
+    void rejectsARunThatLostEvidenceWrites() throws IOException {
+        assertTrue(codes(LifecycleEvidenceFixture.passingFullRun()
+                .replaceInServer("\"evidenceWriteFailures\":0", "\"evidenceWriteFailures\":4"))
+                .contains("EVIDENCE_WRITE_FAILURE"));
+    }
+
+    @Test
+    void rejectsARunWhereNoShipWasEverCreated() throws IOException {
+        assertTrue(codes(LifecycleEvidenceFixture.passingFullRun()
+                .removeServerRecordsWith("\"shipId\":3"))
+                .contains("NO_SHIP_CREATED"));
+    }
+
+    @Test
+    void rejectsARunWhereTheShipIdChanged() throws IOException {
+        assertTrue(codes(LifecycleEvidenceFixture.passingFullRun()
+                .appendServer("{\"event\":\"ship-world\",\"label\":\"watch\",\"allShipCount\":1,"
+                        + "\"loadedShipCount\":1,\"ships\":["
+                        + LifecycleEvidenceFixture.ship(-59.5, 0.0, "fixture-marker", true)
+                        .replace("\"shipId\":3", "\"shipId\":9") + "]}"))
+                .contains("UNSTABLE_SHIP_ID"));
+    }
+
+    @Test
+    void rejectsAShipThatNeverMoved() throws IOException {
+        assertTrue(codes(LifecycleEvidenceFixture.passingFullRun()
+                .replaceInServer("-50.0", "-44.5")
+                .replaceInServer("-59.5", "-44.5")
+                .replaceInServer("-58.0", "-44.5")
+                .replaceInServer("-52.0", "-44.5"))
+                .contains("NO_SHIP_MOTION"));
+    }
+
+    @Test
+    void rejectsARunWithNoPerformanceBaseline() throws IOException {
+        assertTrue(codes(LifecycleEvidenceFixture.passingFullRun()
+                .replaceInServer("\"averageTickTimeMillis\":2.4", "\"averageTickTimeMillis\":0.0"))
+                .contains("NO_PERFORMANCE_BASELINE"));
+    }
+
+    @Test
+    void rejectsARunMissingTheIdleBaselineButKeepingTheMotionOne() throws IOException {
+        assertTrue(codes(LifecycleEvidenceFixture.passingFullRun()
+                .removeServerRecordsWith("\"label\":\"idle-baseline\""))
+                .contains("NO_PERFORMANCE_BASELINE"));
+    }
+
+    @Test
+    void rejectsARunWithNoPhysicsThreadSamples() throws IOException {
+        assertTrue(codes(LifecycleEvidenceFixture.passingFullRun()
+                .removeServerRecordsWith("\"event\":\"physics-sample\""))
+                .contains("NO_PHYSICS_SAMPLE"));
+    }
+
+    @Test
+    void rejectsPhysicsWorkObservedOnTheServerThread() throws IOException {
+        assertTrue(codes(LifecycleEvidenceFixture.passingFullRun()
+                .replaceInServer("\"physicsThread\":\"Physics thread\"",
+                        "\"physicsThread\":\"Server thread\""))
+                .contains("PHYSICS_ON_SERVER_THREAD"));
+    }
+
+    @Test
+    void rejectsPhysicsSamplesDrainedOffTheServerThread() throws IOException {
+        assertTrue(codes(LifecycleEvidenceFixture.passingFullRun()
+                .replaceInServer("\"drainedOnThread\":\"Server thread\"",
+                        "\"drainedOnThread\":\"Physics thread\""))
+                .contains("PHYSICS_DRAINED_OFF_SERVER_THREAD"));
+    }
+
+    @Test
+    void rejectsAForceBurstThatDidNothing() throws IOException {
+        assertTrue(codes(LifecycleEvidenceFixture.passingFullRun()
+                .replaceInServer("\"velocityInWorld\":[0.0,3.4,0.0]", "\"velocityInWorld\":[0.0,0.0,0.0]")
+                .replaceInServer("\"velocityInWorld\":[0.0,4.1,0.0]", "\"velocityInWorld\":[0.0,0.0,0.0]"))
+                .contains("FORCE_HAD_NO_EFFECT"));
+    }
+
+    @Test
+    void rejectsARunThatNeverRestarted() throws IOException {
+        LifecycleEvidenceFixture.passingFullRun().writeTo(root, "run");
+        Path evidence = root.resolve("run").resolve("evidence-server.jsonl");
+        List<String> lines = Files.readAllLines(evidence, StandardCharsets.UTF_8);
+        // Drop everything from the second server-started onwards.
+        int second = -1;
+        int seen = 0;
+        for (int index = 0; index < lines.size(); index++) {
+            if (lines.get(index).contains("\"event\":\"server-started\"") && ++seen == 2) {
+                second = index;
+                break;
+            }
+        }
+        Files.writeString(evidence, String.join("\n", lines.subList(0, second)) + "\n", StandardCharsets.UTF_8);
+
+        assertTrue(codesFor().contains("NO_RESTART"));
+    }
+
+    @Test
+    void rejectsAShipThatDidNotSurviveTheRestart() throws IOException {
+        LifecycleEvidenceFixture.passingFullRun().writeTo(root, "run");
+        Path evidence = root.resolve("run").resolve("evidence-server.jsonl");
+        List<String> lines = Files.readAllLines(evidence, StandardCharsets.UTF_8);
+        int seen = 0;
+        for (int index = 0; index < lines.size(); index++) {
+            if (lines.get(index).contains("\"event\":\"server-started\"")) {
+                seen++;
+            }
+            if (seen == 2 && lines.get(index).contains("\"shipId\":3")) {
+                lines.set(index, lines.get(index).replace("\"shipId\":3", "\"shipId\":11"));
+            }
+        }
+        Files.writeString(evidence, String.join("\n", lines) + "\n", StandardCharsets.UTF_8);
+
+        assertTrue(codesFor().contains("UNSTABLE_SHIP_ID"));
+    }
+
+    @Test
+    void rejectsAnAttachmentThatDidNotSurviveTheRestart() throws IOException {
+        LifecycleEvidenceFixture.passingFullRun().writeTo(root, "run");
+        Path evidence = root.resolve("run").resolve("evidence-server.jsonl");
+        List<String> lines = Files.readAllLines(evidence, StandardCharsets.UTF_8);
+        int seen = 0;
+        for (int index = 0; index < lines.size(); index++) {
+            if (lines.get(index).contains("\"event\":\"server-started\"")) {
+                seen++;
+            }
+            if (seen == 2) {
+                lines.set(index, lines.get(index).replace("{\"marker\":\"fixture-marker\"}", "null"));
+            }
+        }
+        Files.writeString(evidence, String.join("\n", lines) + "\n", StandardCharsets.UTF_8);
+
+        assertTrue(codesFor().contains("MARKER_LOST_ON_RESTART"));
+    }
+
+    @Test
+    void rejectsAMissingPhase() throws IOException {
+        assertTrue(codes(LifecycleEvidenceFixture.passingFullRun()
+                .removeServerRecordsWith("\"label\":\"force-peak\""))
+                .contains("MISSING_PHASE"));
+    }
+
+    @Test
+    void rejectsAFullRunWithOnlyOneClient() throws IOException {
+        assertTrue(codes(LifecycleEvidenceFixture.passingFullRun().withoutClientB())
+                .contains("CLIENT_EVIDENCE_MISSING"));
+    }
+
+    @Test
+    void rejectsAClientThatNeverObservedTheShip() throws IOException {
+        assertTrue(codes(LifecycleEvidenceFixture.passingFullRun()
+                .replaceInClientB("\"shipId\":3", "\"shipId\":42"))
+                .contains("CLIENT_DID_NOT_OBSERVE_SHIP"));
+    }
+
+    @Test
+    void rejectsAClientWhoseShipPositionDisagreesWithTheServer() throws IOException {
+        assertTrue(codes(LifecycleEvidenceFixture.passingFullRun()
+                .replaceInClientB("\"positionInWorld\":[0.5,-59.5,0.5]",
+                        "\"positionInWorld\":[0.5,-20.0,0.5]"))
+                .contains("CLIENT_SERVER_POSITION_MISMATCH"));
+    }
+
+    @Test
+    void rejectsARunWhereTheServerLostTheShipWhileThePlayersWereAway() throws IOException {
+        assertTrue(codes(LifecycleEvidenceFixture.passingFullRun()
+                .replaceInServer("\"label\":\"ship-unloaded\",\"allShipCount\":1",
+                        "\"label\":\"ship-unloaded\",\"allShipCount\":0"))
+                .contains("SHIP_LOST_WHILE_PLAYERS_AWAY"));
+    }
+
+    @Test
+    void rejectsARunWithNoSampleWhileThePlayersWereAway() throws IOException {
+        assertTrue(codes(LifecycleEvidenceFixture.passingFullRun()
+                .removeServerRecordsWith("\"label\":\"ship-unloaded\""))
+                .contains("SHIP_LOST_WHILE_PLAYERS_AWAY"));
+    }
+
+    @Test
+    void rejectsAClientThatNeverLostSightOfTheShip() throws IOException {
+        assertTrue(codes(LifecycleEvidenceFixture.passingFullRun()
+                .replaceInClientA("\"label\":\"ship-unloaded\",\"allShipCount\":0,\"loadedShipCount\":0,"
+                                + "\"ships\":[]",
+                        "\"label\":\"ship-unloaded\",\"allShipCount\":1,\"loadedShipCount\":1,\"ships\":["
+                                + LifecycleEvidenceFixture.ship(-59.5, 0.0, null, true) + "]"))
+                .contains("NO_CLIENT_UNLOAD_OBSERVED"));
+    }
+
+    @Test
+    void rejectsARunWhereClientBNeverReconnected() throws IOException {
+        assertTrue(codes(LifecycleEvidenceFixture.passingFullRun()
+                .replaceInClientB("\"event\":\"client-probe-initialised\"", "\"event\":\"noise\""))
+                .contains("NO_RECONNECT_OBSERVED"));
+    }
+
+    @Test
+    void rejectsARunWithNoConnectivityObservations() throws IOException {
+        assertTrue(codes(LifecycleEvidenceFixture.passingFullRun()
+                .removeServerRecordsWith("\"event\":\"connectivity\""))
+                .contains("NO_CONNECTIVITY_OBSERVED"));
+    }
+
+    @Test
+    void rejectsASplitThatDidNotDivideTheComponents() throws IOException {
+        assertTrue(codes(LifecycleEvidenceFixture.passingFullRun()
+                .replaceInServer("\"label\":\"after-split\",\"shipId\":3,"
+                                + "\"shipPresent\":true,\"solidComponentCount\":2",
+                        "\"label\":\"after-split\",\"shipId\":3,"
+                                + "\"shipPresent\":true,\"solidComponentCount\":1"))
+                .contains("SPLIT_NOT_OBSERVED"));
+    }
+
+    @Test
+    void rejectsAMergeThatDidNotRestoreTheOriginalComponent() throws IOException {
+        assertTrue(codes(LifecycleEvidenceFixture.passingFullRun()
+                .replaceInServer("\"label\":\"after-merge\",\"shipId\":3,"
+                                + "\"shipPresent\":true,\"solidComponentCount\":1",
+                        "\"label\":\"after-merge\",\"shipId\":3,"
+                                + "\"shipPresent\":true,\"solidComponentCount\":2"))
+                .contains("MERGE_NOT_OBSERVED"));
+    }
+
+    @Test
+    void rejectsACutThatEmittedNoSplitEvent() throws IOException {
+        assertTrue(codes(LifecycleEvidenceFixture.passingFullRun()
+                .replaceInServer("\"label\":\"connectivity-split\",\"splitEventsTotal\":120,"
+                                + "\"mergeEventsTotal\":300,\"splitEventsSincePreviousMark\":3",
+                        "\"label\":\"connectivity-split\",\"splitEventsTotal\":120,"
+                                + "\"mergeEventsTotal\":300,\"splitEventsSincePreviousMark\":0"))
+                .contains("NO_SPLIT_EVENT"));
+    }
+
+    @Test
+    void rejectsARestoreThatEmittedNoMergeEvent() throws IOException {
+        assertTrue(codes(LifecycleEvidenceFixture.passingFullRun()
+                .replaceInServer("\"mergeEventsSincePreviousMark\":2", "\"mergeEventsSincePreviousMark\":0"))
+                .contains("NO_MERGE_EVENT"));
+    }
+
+    @Test
+    void rejectsARunWithNoComponentCensus() throws IOException {
+        assertTrue(codes(LifecycleEvidenceFixture.passingFullRun()
+                .removeServerRecordsWith("\"event\":\"solid-components\""))
+                .contains("NO_CONNECTIVITY_OBSERVED"));
+    }
+
+    @Test
+    void rejectsAComponentCensusThatCouldNotCount() throws IOException {
+        assertTrue(codes(LifecycleEvidenceFixture.passingFullRun()
+                .replaceInServer("\"label\":\"after-split\",\"shipId\":3,"
+                                + "\"shipPresent\":true,\"solidComponentCount\":2",
+                        "\"label\":\"after-split\",\"shipId\":3,"
+                                + "\"shipPresent\":true,\"solidComponentCount\":null"))
+                .contains("NO_CONNECTIVITY_OBSERVED"));
+    }
+
+    @Test
+    void rejectsAConnectivitySplitThatChangedTheShipCount() throws IOException {
+        assertTrue(codes(LifecycleEvidenceFixture.passingFullRun()
+                .replaceInServer("\"label\":\"connectivity-split\",\"allShipCount\":1",
+                        "\"label\":\"connectivity-split\",\"allShipCount\":2"))
+                .contains("SHIP_COUNT_CHANGED_ON_SPLIT"));
+    }
+
+    @Test
+    void rejectsAFailedProbeCommand() throws IOException {
+        assertTrue(codes(LifecycleEvidenceFixture.passingFullRun()
+                .appendServer("{\"event\":\"command-failed\",\"reason\":\"no loaded ship\",\"shipId\":3}"))
+                .contains("COMMAND_FAILED"));
+    }
+
+    @Test
+    void rejectsAClientControlChannelFailure() throws IOException {
+        LifecycleEvidenceFixture.passingFullRun().writeTo(root, "run");
+        Path clientEvidence = root.resolve("run").resolve("evidence-clientA.jsonl");
+        Files.writeString(clientEvidence,
+                Files.readString(clientEvidence, StandardCharsets.UTF_8)
+                        + "{\"event\":\"client-command-malformed\",\"line\":\"oops\"}\n",
+                StandardCharsets.UTF_8);
+
+        assertTrue(codesFor().contains("CLIENT_CONTROL_FAILURE"));
+    }
+
+    private Set<String> codesFor() throws IOException {
+        return LifecycleEvidenceCheck.check(root).stream()
+                .map(LifecycleEvidenceCheck.Finding::code)
+                .collect(Collectors.toSet());
+    }
+}
