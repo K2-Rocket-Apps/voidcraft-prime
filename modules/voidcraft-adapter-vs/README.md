@@ -27,7 +27,14 @@ Everything the engine offers stops here. Nothing below this module names a
 Valkyrien Skies type, and both boundary gates enforce that rather than trusting
 it — including two seeded-defect experiments added by Issue #7.
 
-**Status.** This module compiles against remapped Minecraft 1.20.1 and Valkyrien
-Skies 2.4.11, which checks every signature it uses. It has **not** been run
-against a Minecraft server. ADR-0007's "What is not proven" section lists exactly
-what that leaves unestablished, and Issue #7 stays open for it.
+**Status.** Proved by execution. This module runs inside a dedicated server with
+Valkyrien Skies 2.4.11 on Minecraft 1.20.1 and passes the same 45-check contract
+suite the fake is held to — 42 passed, 0 failed, 3 skipped, against a real
+assembled ship with two clients connected. The harness is
+[`verification/issue-7-ship-adapters`](../../verification/issue-7-ship-adapters/README.md)
+and its evidence is re-judged on every build by
+`./gradlew checkAdapterConformanceEvidence`.
+
+The first live run failed two checks, both real defects in this module. ADR-0007
+records them, and they are the reason the harness exists rather than a footnote
+to it.

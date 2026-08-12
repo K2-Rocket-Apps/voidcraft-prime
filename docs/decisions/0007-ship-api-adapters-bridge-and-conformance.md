@@ -1,10 +1,10 @@
 # ADR-0007: The Ship API's adapters — the physics bridge, one contract suite, and what the live adapter does not yet prove
 
-- **Status:** **Proposed** — the fake adapter is proved by execution on every build; the live adapter is proved by compilation against the real engine and is **not yet proved by a running server**. See [What is not proven](#what-is-not-proven).
+- **Status:** **Proposed** — both adapters are proved by execution against the same contract suite: the fake on every build, the live Valkyrien Skies adapter inside a running dedicated server with a real assembled ship. See [Verification](#verification) and [What is still not proven](#what-is-still-not-proven).
 - **Decision date:** 2026-08-12
 - **Owner:** [Issue #7](https://github.com/CrazyMan28/voidcraft-prime/issues/7)
 - **Prerequisites:** [ADR-0002](0002-boundaries-authority-tick-thread-model.md) ([Issue #2](https://github.com/CrazyMan28/voidcraft-prime/issues/2)), [ADR-0005](0005-vs-runtime-lifecycle-and-backend-support-policy.md) ([Issue #5](https://github.com/CrazyMan28/voidcraft-prime/issues/5)), [ADR-0006](0006-ship-api-coordinate-lifecycle-and-error-model.md) ([Issue #6](https://github.com/CrazyMan28/voidcraft-prime/issues/6))
-- **Verification harness:** the adapters' own tests, run by `./gradlew build`
+- **Verification harness:** the adapters' own tests, run by `./gradlew build`; the live run under [`verification/issue-7-ship-adapters`](../../verification/issue-7-ship-adapters/README.md), re-judged on every build by `checkAdapterConformanceEvidence`
 
 ## Context
 
@@ -222,46 +222,127 @@ public surface. Experiment 9 matters most for the fake — its whole value is th
 a subsystem tested against it cannot have been tested against Valkyrien Skies by
 accident.
 
-## What is not proven
+## Decision D6 — The live harness runs the repository's own sources, and the suite gets one attempt
 
-**The live adapter has not been run against a Minecraft server.** It compiles
-against remapped Minecraft 1.20.1 and Valkyrien Skies 2.4.11, which checks every
-signature it uses and is not nothing — ADR-0001 established exactly that much for
-the dependency graph and was explicit that it proved nothing about a running
-game. The same caveat applies here, and this record does not claim more.
+`verification/issue-7-ship-adapters` is a separate pinned and locked Gradle build
+that boots a dedicated server, joins one real Minecraft client under `xvfb`, has
+that client use the ship assembler — the only supported way to create a ship,
+since ADR-0001 found no public API and ADR-0005 confirmed it against a running
+server — and then runs `ShipApiConformance` against `VsShipApiBackend` inside the
+server.
 
-Concretely, the following are **specified and implemented but unexecuted**:
+Three properties of it are deliberate:
+
+- **It compiles the repository's own module sources** rather than a copy of them.
+  If the adapter changes, this harness compiles the change or fails. A harness
+  built against a snapshot would qualify software the project no longer has.
+- **`verifyRootPinsMatch` fails the build if its pins drift from the root
+  build's.** A harness that qualified a different Valkyrien Skies would produce
+  evidence about software the project does not ship, and would do it silently.
+- **The suite gets one attempt.** The driver waits for the physics bridge to turn
+  before running it and then runs it once. Retrying until a run passed would make
+  the evidence a report about the luckiest attempt.
+
+**The probe runs a miniature tick driver** — P0 reconcile, P1 drain, P10 publish a
+zero wrench — because without it the adapter's physics loop never turns,
+`kinematicsOf` refuses forever with `PHYSICS_VIEW_UNAVAILABLE`, and the run would
+"pass" having exercised nothing. ADR-0006 D4 says every active ship publishes a
+frame in P10 of every tick and that a ship with no thrust publishes a zero
+wrench; that is what it publishes.
+
+**The evidence is judged by a committed checker, not by the shell that produced
+it.** `checkAdapterConformanceEvidence` runs on every build against
+`verification/issue-7-ship-adapters/evidence/`, and most of its checks exist to
+reject a run that *passed by doing nothing*: no ship discovered, no physics frame
+across the bridge, no index batch, a claim-sized extent, or a skip that is not on
+a literal three-item allowlist. Each has a test that makes it fail.
+
+## What the live run found
+
+**Three defects, none of which any unit test could have found**, because each is a
+disagreement between what the engine means and what the adapter assumed. This is
+the entire argument for the harness.
+
+### 1. The locator was asking about the wrong space, and always answered nothing
+
+`ShipLocatorPort.shipManagingChunkAt` takes a **world** point. Valkyrien Skies'
+`getShipManagingBlock` takes a **shipyard** one. The fixture's shipyard sits at
+x = −28,669,955 while its world position is x = 1997, so the call returned null
+for every ship, for every point, always. Two checks failed on the first live run.
+
+The fix resolves a world point the only way it can be resolved: narrow the
+candidates to ships whose world volume contains it, then convert into each
+candidate's own model space and ask its chunk claim. ADR-0006 D6's semantics are
+intact — the answer is still chunk ownership rather than occupancy.
+
+**The fake had this right and the live adapter did not, which is what a shared
+suite is for.** Two suites written separately would have agreed with themselves.
+
+### 2. The fake was more permissive than the engine
+
+The fake's locator tested only the chunk claim. A Valkyrien Skies claim is full
+height, so it answered "yes" for a point two hundred metres above a ship. The
+live adapter never did, because the engine narrows by world volume first.
+
+Issue #7's explicit non-goal is that the fake must not be more permissive than
+the live contract, and this was a breach of it in the direction that matters: a
+subsystem tested against the fake would have passed and then missed on a real
+server. The fake now requires the cell to be inside the ship's block extent too.
+
+### 3. `Ship.getShipAABB()`'s maximum is exclusive
+
+Measured, not assumed. A 7×7×1 stone plate reported min (−28669955, 128,
+12290044) and max (−28669948, 129, 12290051) — a span of 8 × 2 × 8 — while the
+same run counted 49 solid cells inside it.
+
+An earlier revision treated the maximum as inclusive, reasoning that an over-large
+bound is the safe direction to be wrong in for a bound. **It is not.** The phantom
+outer row samples as air, which is indistinguishable from a real hole, and the
+harness duly picked its "vacant cell" from a row of the ship that does not exist —
+which is how the error surfaced at all.
+
+### A note on the fixture
+
+The live fixture is a 7×7 plate with one corner removed, and the fake's is a
+16×16 plate with a one-cell hatch. Both holes are load-bearing: ADR-0006 D6's
+claim-is-not-occupancy rule needs a cell that is inside a ship's extent and empty,
+and a solid rectangle has none. Without the hole the check reports `SKIPPED`,
+which the evidence gate rejects — so the fixture cannot quietly stop testing it.
+
+## What is still not proven
 
 | Claim | Status |
 |---|---|
-| `ShipApiConformance` passes against `VsShipApiBackend` | not run |
-| Ship discovery, transforms, and kinematics from a real assembled ship | not run |
-| Block sampling against real shipyard chunks, including `REGION_NOT_RESIDENT` | not run |
-| A wrench reaching the backend and moving a ship | not run |
-| The `PhysTickEvent` subscription firing on a dedicated server | not run |
-| Two-client observation of an adapter-driven ship | not run |
-| Allocation and latency baselines for snapshots and query batches | not measured |
+| The adapter across a server save and restart | not run — `ShipKey` is in-memory until Issue #8 persists the mapping, so a restart mints new keys **by design**; testing it before then would pin behaviour Issue #8 is meant to change |
+| A wrench of non-zero magnitude moving a ship | not run — the probe publishes a zero wrench, and force units, cadence, off-centre torque, and whether the backend accumulates or replaces per-step force are all Issue #11's to measure. ADR-0006 D7 says so explicitly |
+| Behaviour on the PhysX and Jolt backends | not run — the live run uses KRUNCH_CLASSIC, which ADR-0005 qualified as the default. The adapter names no backend, so there is nothing backend-specific in it to vary |
+| `REGION_NOT_RESIDENT` from a real unloaded chunk | not run — the fixture's chunks stay loaded for the whole run. The fake reaches the code path, and the live path is one `hasChunk` call |
+| The measured baseline against ADR-0003's budgets | measured, **not gated** — no reference server is registered, so a figure from one four-vCPU cloud host is a starting point rather than a threshold |
 
-**Why it is not here.** A live run needs what Issue #5 built: a separate pinned,
-locked, and checksum-verified Gradle build, a dev-only probe mod, and a scenario
-driver that boots a dedicated server and a real Minecraft client under `xvfb`,
-because ADR-0001 found no public API to create a ship and ADR-0005 confirmed
-against a running server that a ship exists because a player used the assembler.
-That harness is roughly 2,600 lines and took its own pull request plus two
-follow-ups. Attempting it inside this change would have produced a half-built
-harness beside a half-reviewed adapter.
+None of these is a hole in the contract this record approves. Each is either
+owned by a named issue or needs a fixture this scenario deliberately does not
+build.
 
-**Two things make the gap smaller than it looks, and neither closes it.** The
-contract the live adapter must satisfy is executable and is executed on every
-build against the fake, so the suite itself is known to work and known to be
-strict. And `scripts/dedicated-server-smoke.sh` and `scripts/client-smoke.sh`
-establish that the adapter's classes load on both paths without breaking either
-boot. Neither establishes that the adapter returns correct values from a real
-ship.
+### The measured baseline
 
-**Issue #7 must therefore stay open.** Its acceptance criteria include "Live
-adapter passes discovery, transforms, kinematics, block access, lifecycle, and
-force-command contract tests", and that criterion is not met.
+Recorded on the live run, on one four-vCPU cloud host, 2000 iterations per
+operation after a warm-up. Allocation is `ThreadMXBean.getThreadAllocatedBytes`,
+which is the only measure available without attaching a profiler to a running
+server and is exact enough to tell "a few objects per call" from "an object per
+cell".
+
+| Operation | ns/call | bytes/call |
+|---|---:|---:|
+| `frameOf` | 1,757 | 184 |
+| `kinematicsOf` | 13,243 | 440 |
+| `sample` | 5,238 | 144 |
+| `extentOf` | 3,030 | 144 |
+| `sampleRegion` (49 cells) | 18,614 | 6,600 — **135 B and 380 ns per cell** |
+
+The per-cell figure is the one Issue #9's index build will care about, and it is
+what an immutable `BlockSample` per cell costs. ADR-0006 D5 chose that shape
+deliberately; this is its price, recorded rather than guessed, so that a change
+which starts allocating per block on a path that used not to is visible.
 
 ## Rejected options
 
@@ -278,7 +359,44 @@ force-command contract tests", and that criterion is not met.
 | Clear the mailbox and the ring as two operations | A window in which one is fenced and the other is not is what the atomic swap removes |
 | Use `PhysShip.centerOfMass` for the wrench's application point | `@Experimental`, reserved to Issue #11, and it would disagree with the value the wrench was composed about |
 | Edit `module-rules.txt` so an attachment could be written | The adapter does not need it; a rule change belongs to the issue that needs it, with its own experiments |
-| Claim the live adapter works because it compiles | ADR-0001 already established what compilation proves, and said so |
+| Claim the live adapter works because it compiles | ADR-0001 already established what compilation proves, and said so — and the first live run then failed two checks |
+| Retry the suite until a live run passed | The evidence would be a report about the luckiest attempt |
+| Let the live fixture be a solid rectangle | It has no empty cell inside its own extent, so the claim-is-not-occupancy check could only skip |
+| Judge the live run in the shell that produced it | It would have passed once, on one machine, because a script printed PASS |
+| Treat `getShipAABB`'s maximum as inclusive "to be safe" | The phantom outer row is indistinguishable from a real hole; measured exclusive instead |
+
+---
+
+## Verification
+
+```bash
+export JAVA_HOME=/usr/lib/jvm/java-17-openjdk-amd64
+./gradlew build                                            # 377 unit tests and every gate
+bash scripts/gate-failure-experiments.sh                   # 14/14 gates fail on a seeded defect
+bash scripts/dedicated-server-smoke.sh                     # the adapter loads on a server
+bash scripts/client-smoke.sh                               # ... and on a client
+cd verification/issue-7-ship-adapters
+bash scripts/run-adapter-conformance.sh                    # the live run
+```
+
+| Suite | What it establishes |
+|---|---|
+| `ActuatorMailboxTest`, `PhysicsResultRingTest`, `ShipPhysicsBridgeTest` | the slot, the bounded ring, and the fence, single-threaded |
+| `PhysicsBridgeConcurrencyTest` | conservation, ordering, and the fence under two real threads over 100,000 frames |
+| `FakeAdapterConformanceTest` | all 45 contract checks against the fake, **nothing skipped**, the id list pinned |
+| `FakeAdapterLifecycleTest` | unload, reload, split, stale-result rejection, the bounded ring's drops, and P0's scale quarantine |
+| `ConformanceEvidenceCheckTest` | every finding the live-evidence gate can report, each made to fire |
+
+**The live run:** 45 checks, **42 passed, 0 failed, 3 skipped** against Valkyrien
+Skies 2.4.11 on Minecraft 1.20.1, KRUNCH_CLASSIC, **two clients**, a real
+assembled ship. The three skips are the two scaled-ship rows and the absent-actor
+row, all of which the fake executes on every build.
+
+The same run drained **7,497** physics result frames and dropped 101 over 4,419
+ticks, so the bridge was under real load rather than idle. The ship's extent was
+49 cells and the bounded index build found 48 solid ones — the 49th is the corner
+hatch — through one batch. Both clients independently reported ship id 3 at world
+position (2000.44, −59.50, 2000.44), the same to every digit recorded.
 
 ## Inherited work
 
@@ -292,7 +410,6 @@ force-command contract tests", and that criterion is not met.
   exposed only when `isExposed(classAccess) && isExposed(access)`, so it already
   ignores members of a package-private type, while the source lint does not.
   **Needs its own issue**, with seeded-defect experiments pinning both directions.
-- **The live conformance harness**, as described above. Needs its own issue.
 - **Phase P2 structure events for world-authored edits.** ADR-0006 D5 has
   `ShipStructureListener` deliver in P2 for a world-authored edit and in P8 for a
   Voidcraft commit. The live adapter implements P8; P2 needs a Minecraft

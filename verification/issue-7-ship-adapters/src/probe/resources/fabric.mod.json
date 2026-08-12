@@ -1,0 +1,27 @@
+{
+  "schemaVersion": 1,
+  "id": "voidcraft-issue7-conformance",
+  "version": "1.0.0",
+  "name": "Voidcraft Issue #7 Ship API conformance probe",
+  "description": "Development-only harness. It runs the real Voidcraft Valkyrien Skies adapter inside a dedicated server and runs the same Ship API contract suite the fake is held to on every build, writing JSONL evidence. It registers no gameplay content and is never packaged into the Voidcraft mod.",
+  "authors": [
+    "Voidcraft Prime contributors"
+  ],
+  "license": "ARR",
+  "environment": "*",
+  "entrypoints": {
+    "main": [
+      "dev.voidcraft.verification.issue7.ConformanceProbe"
+    ],
+    "client": [
+      "dev.voidcraft.verification.issue7.client.ConformanceClientProbe"
+    ]
+  },
+  "depends": {
+    "fabricloader": ">=0.14.25",
+    "minecraft": "1.20.1",
+    "java": ">=17",
+    "fabric-api": "*",
+    "valkyrienskies": "*"
+  }
+}

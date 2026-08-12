@@ -47,6 +47,11 @@ def scannedPaths = [
     // capture — and is not, because a formatter rule over a transcript either
     // reformats the record or rejects the machine that produced it.
     "verification/issue-7-ship-adapters/README.md",
+    "verification/issue-7-ship-adapters/src",
+    "verification/issue-7-ship-adapters/scripts",
+    "verification/issue-7-ship-adapters/build.gradle",
+    "verification/issue-7-ship-adapters/settings.gradle",
+    "verification/issue-7-ship-adapters/gradle.properties",
     "verification/issue-5-vs-lifecycle/build.gradle",
     "verification/issue-5-vs-lifecycle/settings.gradle",
     "verification/issue-5-vs-lifecycle/gradle.properties",

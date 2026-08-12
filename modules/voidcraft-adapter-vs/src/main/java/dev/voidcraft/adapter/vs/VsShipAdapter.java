@@ -661,20 +661,51 @@ public final class VsShipAdapter {
             if (level == null) {
                 return Optional.empty();
             }
-            // ADR-0001 recorded what this call answers: which ship owns this shipyard chunk, not
-            // "there is a block of that ship here". ADR-0006 D6 keeps the warning in the method name
-            // and requires the caller to follow up with frameOf and sample.
-            Ship ship = ValkyrienSkies.api().getShipManagingBlock(
-                    level, new BlockPos((int) Math.floor(point.x()),
-                            (int) Math.floor(point.y()), (int) Math.floor(point.z())));
-            if (ship == null) {
-                return Optional.empty();
+            // The port takes a WORLD point. Valkyrien Skies' getShipManagingBlock takes a SHIPYARD
+            // one — ADR-0001 recorded that it answers "which ship owns this shipyard chunk" — and
+            // the two are nowhere near each other: this fixture's shipyard sits at x = -28,669,955
+            // while its world position is x = 1997. Handing the world point to that call finds
+            // nothing, always, for every ship. The first live run caught exactly that.
+            //
+            // So the world point is resolved the only way it can be: narrow the candidates by the
+            // ships whose world volume contains it, then convert into each candidate's own model
+            // space and ask its chunk claim. That keeps ADR-0006 D6's semantics intact — the answer
+            // is still chunk ownership rather than occupancy, and the caller still has to follow up
+            // with frameOf and sample to learn whether a block is actually there.
+            // Inflated by a micrometre rather than degenerate: an intersection test written with
+            // strict inequalities would answer "no" for a zero-volume box, and which way the engine
+            // wrote its test is not something this adapter should depend on. A micrometre cannot
+            // change which chunk claim a point falls in.
+            double epsilon = 1.0e-6;
+            AABBd probe = new AABBd(
+                    point.x() - epsilon, point.y() - epsilon, point.z() - epsilon,
+                    point.x() + epsilon, point.y() + epsilon, point.z() + epsilon);
+            for (Ship ship : ValkyrienSkies.api().getShipsIntersecting(level, probe)) {
+                VsShipRecord record = byEngineId.get(ship.getId());
+                if (record == null || record.state() != ShipLifecycleState.ACTIVE) {
+                    continue;
+                }
+                ShipResult<ShipFrame> frame =
+                        VsConversions.frameOf(record.handle(), record.dimension(), ship.getTransform());
+                if (!frame.isAvailable()) {
+                    continue;
+                }
+                if (claimContains(ship, frame.orElseThrow(), point)) {
+                    return Optional.of(record.handle());
+                }
             }
-            VsShipRecord record = byEngineId.get(ship.getId());
-            if (record == null || record.state() != ShipLifecycleState.ACTIVE) {
-                return Optional.empty();
+            return Optional.empty();
+        }
+
+        private boolean claimContains(Ship ship, ShipFrame frame, WorldPoint point) {
+            try {
+                BlockCell cell = frame.toModel(point).containingCell();
+                return ship.getChunkClaim().contains(cell.x() >> 4, cell.z() >> 4);
+            } catch (IllegalArgumentException outsideBlockRange) {
+                // A world point that maps outside the block index range is in no claim. That is the
+                // ordinary answer for a distant point, not a fault.
+                return false;
             }
-            return Optional.of(record.handle());
         }
 
         @Override
@@ -734,16 +765,29 @@ public final class VsShipAdapter {
             // here prohibits, wearing a bound's clothes.
             //
             // Ship.getShipAABB() is the ship's own integer voxel bound in shipyard coordinates,
-            // which is what BLOCK space is, so it is both correct and proportional. Its maximum is
-            // treated as inclusive; if the engine's is exclusive the bound is one cell larger than
-            // necessary, which is the safe direction to be wrong in for a bound.
+            // which is what BLOCK space is, so it is both correct and proportional.
+            //
+            // **Its maximum is exclusive, and that is measured rather than assumed.** A live run
+            // against a 7x7x1 stone plate reported min (-28669955, 128, 12290044) and max
+            // (-28669948, 129, 12290051) — a span of 8 x 2 x 8 for a ship of 7 x 1 x 7, which the
+            // same run confirmed by counting 49 solid cells inside it. An earlier revision treated
+            // the maximum as inclusive on the reasoning that an over-large bound is the safe
+            // direction to be wrong in. It is not: the phantom outer row samples as air, which is
+            // indistinguishable from a real hole, and the harness duly picked its "vacant cell"
+            // from a row of the ship that does not exist.
             AABBic voxels = ship.getShipAABB();
             if (voxels == null) {
                 return ShipResult.unavailable(ShipFault.of(FaultCode.REGION_NOT_RESIDENT, handle));
             }
+            if (voxels.maxX() <= voxels.minX() || voxels.maxY() <= voxels.minY()
+                    || voxels.maxZ() <= voxels.minZ()) {
+                // An empty or inverted bound describes no ship. Refusing is honest; clamping would
+                // invent a one-cell ship out of a value the engine could not supply.
+                return ShipResult.unavailable(ShipFault.of(FaultCode.REGION_NOT_RESIDENT, handle));
+            }
             return ShipResult.of(BlockRegion.between(
                     new BlockCell(voxels.minX(), voxels.minY(), voxels.minZ()),
-                    new BlockCell(voxels.maxX(), voxels.maxY(), voxels.maxZ())));
+                    new BlockCell(voxels.maxX() - 1, voxels.maxY() - 1, voxels.maxZ() - 1)));
         }
 
         @Override

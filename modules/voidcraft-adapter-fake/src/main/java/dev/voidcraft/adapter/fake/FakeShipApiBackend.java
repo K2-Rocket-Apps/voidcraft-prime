@@ -78,7 +78,10 @@ public final class FakeShipApiBackend implements ShipApiBackend {
         world.reload(ship);
 
         BlockCell occupied = new BlockCell(4, 8, 4);
-        BlockCell vacant = new BlockCell(4, 20, 4);
+        // The hatch: inside the ship's own extent and empty. A cell high above the plate would be
+        // inside the chunk claim and outside the extent, which is a point the live adapter answers
+        // "no" for — and a fake that answered "yes" would be more permissive than the engine.
+        BlockCell vacant = FakeShipWorld.PLATE_HATCH;
         ActorKey stationed = new ActorKey(1L);
         world.placeActor(ship, stationed, occupied);
 

@@ -133,12 +133,27 @@ public final class FakeShipWorld {
         return world;
     }
 
-    /** Adds a 16x16 plate ship and returns its key. */
+    /** The hatch cut out of the plate; a cell inside the extent that holds nothing. */
+    public static final BlockCell PLATE_HATCH = new BlockCell(8, 8, 8);
+
+    /**
+     * Adds a 16x16 plate ship with a one-cell hatch, and returns its key.
+     *
+     * <p><b>The hatch is load-bearing.</b> ADR-0006 D6's claim-is-not-occupancy rule needs a cell
+     * that is inside the ship's own extent and empty, and a solid rectangle has none — every point
+     * the locator answers for would also sample as solid, the mandated follow-up would always agree,
+     * and a consumer treating a locator hit as a block hit would pass every test here. The first
+     * live run made the same point from the other side: a real 7x7 plate sits inside an 8x8 voxel
+     * bound, so a real ship has this property and a fake without it was easier than the engine.
+     */
     public ShipKey addPlateShip(DimensionKey dimension, WorldPoint at, double scale) {
         Map<BlockCell, BlockTypeId> plate = new LinkedHashMap<>();
         for (int x = 0; x < 16; x++) {
             for (int z = 0; z < 16; z++) {
-                plate.put(new BlockCell(x, 8, z), STONE);
+                BlockCell cell = new BlockCell(x, 8, z);
+                if (!cell.equals(PLATE_HATCH)) {
+                    plate.put(cell, STONE);
+                }
             }
         }
         ShipFrame frame = new ShipFrame(
@@ -413,6 +428,35 @@ public final class FakeShipWorld {
         return Optional.empty();
     }
 
+    /**
+     * The bounding box of a ship's blocks, which is what {@code extentOf} answers and what the
+     * locator narrows by.
+     *
+     * <p>Recomputed rather than cached: this is a fixture, its ships hold a few hundred cells, and a
+     * cache invalidated on {@code commit} is a second thing that can be wrong.
+     */
+    private static Optional<BlockRegion> blockExtentOf(FakeShip ship) {
+        if (ship.blocks().isEmpty()) {
+            return Optional.empty();
+        }
+        int minX = Integer.MAX_VALUE;
+        int minY = Integer.MAX_VALUE;
+        int minZ = Integer.MAX_VALUE;
+        int maxX = Integer.MIN_VALUE;
+        int maxY = Integer.MIN_VALUE;
+        int maxZ = Integer.MIN_VALUE;
+        for (BlockCell cell : ship.blocks().keySet()) {
+            minX = Math.min(minX, cell.x());
+            minY = Math.min(minY, cell.y());
+            minZ = Math.min(minZ, cell.z());
+            maxX = Math.max(maxX, cell.x());
+            maxY = Math.max(maxY, cell.y());
+            maxZ = Math.max(maxZ, cell.z());
+        }
+        return Optional.of(BlockRegion.between(
+                new BlockCell(minX, minY, minZ), new BlockCell(maxX, maxY, maxZ)));
+    }
+
     private ShipKinematics snapshotOf(FakeShip ship, ShipHandle handle) {
         return new ShipKinematics(
                 handle,
@@ -548,7 +592,16 @@ public final class FakeShipWorld {
         private boolean claimContains(FakeShip ship, WorldPoint point) {
             try {
                 BlockCell cell = ship.frame().toModel(point).containingCell();
-                return ship.claim().contains(cell);
+                // Both bounds, and the second one is here because a live run found it missing.
+                //
+                // A Valkyrien Skies chunk claim is full height, so a claim test alone answers "yes"
+                // for a point two hundred metres above the ship — this fake used to, and the live
+                // adapter never did, because the engine narrows by the ship's world volume first.
+                // Issue #7's non-goal is that the fake must never be more permissive than the live
+                // contract, and that was exactly a breach of it, in the direction that matters:
+                // a subsystem tested here would have passed and then missed on a real server.
+                return ship.claim().contains(cell)
+                        && blockExtentOf(ship).map(extent -> extent.contains(cell)).orElse(false);
             } catch (IllegalArgumentException outsideBlockRange) {
                 // A world point that maps outside the block index range is not in any claim. This is
                 // the ordinary answer for a distant point, not a fault.
@@ -569,25 +622,10 @@ public final class FakeShipWorld {
             if (!ship.regionResident()) {
                 return ShipResult.unavailable(ShipFault.of(FaultCode.REGION_NOT_RESIDENT, handle));
             }
-            if (ship.blocks().isEmpty()) {
-                return ShipResult.unavailable(ShipFault.of(FaultCode.REGION_NOT_RESIDENT, handle));
-            }
-            int minX = Integer.MAX_VALUE;
-            int minY = Integer.MAX_VALUE;
-            int minZ = Integer.MAX_VALUE;
-            int maxX = Integer.MIN_VALUE;
-            int maxY = Integer.MIN_VALUE;
-            int maxZ = Integer.MIN_VALUE;
-            for (BlockCell cell : ship.blocks().keySet()) {
-                minX = Math.min(minX, cell.x());
-                minY = Math.min(minY, cell.y());
-                minZ = Math.min(minZ, cell.z());
-                maxX = Math.max(maxX, cell.x());
-                maxY = Math.max(maxY, cell.y());
-                maxZ = Math.max(maxZ, cell.z());
-            }
-            return ShipResult.of(BlockRegion.between(
-                    new BlockCell(minX, minY, minZ), new BlockCell(maxX, maxY, maxZ)));
+            return blockExtentOf(ship)
+                    .map(ShipResult::of)
+                    .orElseGet(() -> ShipResult.unavailable(
+                            ShipFault.of(FaultCode.REGION_NOT_RESIDENT, handle)));
         }
 
         @Override

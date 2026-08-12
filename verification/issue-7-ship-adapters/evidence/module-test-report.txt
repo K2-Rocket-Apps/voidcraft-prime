@@ -1,7 +1,7 @@
 # Issue #7 module test report
 
 Produced by: JAVA_HOME=/usr/lib/jvm/java-17-openjdk-amd64 ./gradlew build
-Recorded:    2026-08-12T18:50:20Z
+Recorded:    2026-08-12T20:09:07Z
 Environment: see environment.txt
 
 ## Per suite
@@ -19,6 +19,7 @@ buildtools.boundary.BytecodeBoundaryCheckCliTest                                
 buildtools.boundary.BytecodeBoundaryCheckTest                                             20        0       0        0
 buildtools.format.FormatCheckCliTest                                                       5        0       0        0
 buildtools.format.FormatCheckTest                                                         10        0       0        0
+buildtools.smoke.ConformanceEvidenceCheckTest                                             32        0       0        0
 buildtools.smoke.JsonTest                                                                 25        0       0        0
 buildtools.smoke.LifecycleEvidenceCheckCliTest                                             7        0       0        0
 buildtools.smoke.LifecycleEvidenceCheckTest                                               45        0       0        0
@@ -51,14 +52,15 @@ torque arithmetic                                                               
 value discipline                                                                           5        0       0        0
 warp transfer (Issue #43)                                                                  3        0       0        0
 ------------------------------------------------------------------------------------- ------ -------- ------- --------
-TOTAL                                                                                    377        0       0        0
+TOTAL                                                                                    409        0       0        0
 
 ## What Issue #7 added
 
 The bridge suites (domain.bridge.*), the shared contract suite executed against the
 fake (adapter.fake.FakeAdapterConformanceTest, 45 dynamic checks plus 3 pinning tests),
-and the fake's own lifecycle suite (adapter.fake.FakeAdapterLifecycleTest).
+the fake's own lifecycle suite (adapter.fake.FakeAdapterLifecycleTest), and the gate that
+re-judges the live run's evidence (buildtools.smoke.ConformanceEvidenceCheckTest).
 
-The Valkyrien Skies adapter has no row here. It has no unit tests, because a unit test
-of an adapter with the engine stubbed out would assert the stub. Its evidence is that
-it compiles against the real remapped engine, and the two runtime smokes below.
+The Valkyrien Skies adapter has no row here, and deliberately so: a unit test of an adapter
+with the engine stubbed out asserts the stub. Its evidence is the live run under
+verification/issue-7-ship-adapters/evidence, where it passes the same 45 checks.

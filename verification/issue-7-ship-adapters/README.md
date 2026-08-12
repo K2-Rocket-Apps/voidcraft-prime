@@ -53,20 +53,60 @@ The conformance suite also caught a defect in its own first draft: the
 point-versus-vector identity subtracted `worldAnchor` alone and was out by
 `|R * modelAnchor|`, which is 13.86 m on the fixture.
 
-## What this directory does not contain
+## The live run
 
-**There is no live Valkyrien Skies run here, and that is the issue's main
-outstanding item.** ADR-0007's "What is not proven" section lists row by row what
-that leaves unestablished. In short: the adapter compiles against the real
-remapped engine and its classes load on both a dedicated server and a client, but
-nothing has yet read a transform, a kinematic snapshot, or a block from a real
-assembled ship through it.
+This directory is also a Gradle build. It boots a dedicated server with the
+**real** adapter, joins two real Minecraft clients under `xvfb`, has the first
+use the ship assembler — the only supported way to create a ship, since ADR-0001
+found no public API and ADR-0005 confirmed it against a running server — and then
+runs the same 45-check suite against the live adapter inside the server.
 
-A live run needs what Issue #5 built — a separate pinned, locked, and
-checksum-verified Gradle build, a dev-only probe mod, and a scenario driver that
-boots a dedicated server and a real Minecraft client under `xvfb`, because
-ADR-0001 found no public API to create a ship and ADR-0005 confirmed against a
-running server that a ship exists because a player used the assembler. That
-harness is roughly 2,600 lines and took its own pull request plus two follow-ups.
+```bash
+export JAVA_HOME=/usr/lib/jvm/java-17-openjdk-amd64
+bash scripts/run-adapter-conformance.sh          # about ten minutes
+./gradlew verifyRootPinsMatch                    # its pins are the root build's
+```
 
-**Issue #7 therefore stays open.**
+It compiles the repository's own module sources rather than a copy, so a change
+to the adapter is compiled here or the harness fails. `verifyRootPinsMatch` fails
+the build if its pins drift from the root's, because a harness that qualified a
+different Valkyrien Skies would produce evidence about software the project does
+not ship.
+
+**Result:** 45 checks, **42 passed, 0 failed, 3 skipped**. The three skips are the
+two scaled-ship rows and the absent-actor row, which a live server genuinely
+cannot supply and which the fake executes on every build. See
+[`evidence/live-vs-conformance/`](evidence/live-vs-conformance/).
+
+### What the live run found that no unit test could
+
+Three defects, each a disagreement between what the engine means and what the
+adapter assumed. ADR-0007's "What the live run found" section has the detail.
+
+1. **The locator was asking about the wrong space.** The port takes a world
+   point; Valkyrien Skies' `getShipManagingBlock` takes a shipyard one. This
+   fixture's shipyard is at x = −28,669,955 and its world position is x = 1997, so
+   the call returned null for every ship, always. Two checks failed.
+2. **The fake was more permissive than the engine.** Its locator tested only the
+   chunk claim, which is full height, so it answered "yes" two hundred metres
+   above a ship. That is a breach of this issue's own non-goal, in the direction
+   that matters.
+3. **`Ship.getShipAABB()`'s maximum is exclusive.** A 7×7×1 plate reported an
+   8×2×8 span. Treating it as inclusive produced a phantom outer row that samples
+   as air and is indistinguishable from a real hole.
+
+### The fixture has a hole on purpose
+
+The live plate has one corner removed and the fake's has a one-cell hatch.
+ADR-0006 D6's claim-is-not-occupancy rule needs a cell that is inside a ship's
+extent and empty; a solid rectangle has none, so the check could only ever skip —
+and the evidence gate rejects an unexpected skip, so it cannot quietly stop
+testing.
+
+### The evidence is judged, not trusted
+
+`./gradlew checkAdapterConformanceEvidence` re-judges what is committed here on
+every build. Most of its findings exist to reject a run that **passed by doing
+nothing**: no ship discovered, no physics frame across the bridge, no index batch,
+a claim-sized extent, a missing baseline, only one client, or a skip that is not
+on a literal three-item allowlist. Each has a test that makes it fire.
