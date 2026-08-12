@@ -194,7 +194,7 @@ See [Networking Plan](NETWORKING_PLAN.md) for replication and abuse controls.
 - Dedicated-server/two-client tests: classloading, native physics, authority, reconnect, late join, desync/resync.
 - End-to-end causal scenario: torpedo → shield → penetration → breach/conduit loss → power/thruster/atmosphere failure → bridge alert → repair.
 - Benchmarks and soak tests: agreed ship tiers, pathological topology, multi-ship combat, network relevance, save/reload.
-- Architecture tests: gameplay modules must not import forbidden VS packages or internal APIs. ADR-0002 specifies an executable dependency rule for this; Issue #4 wires it as a failing build task.
+- Architecture tests: gameplay modules must not import forbidden VS packages or internal APIs. ADR-0002 specifies an executable dependency rule for this; Issue #4 wired it as two failing build tasks — `checkArchitectureSources` over source and `checkArchitectureBytecode` over compiled classes — both reading the same committed rules file. Seeded-defect experiments in [`scripts/gate-failure-experiments.sh`](../scripts/gate-failure-experiments.sh) keep them honest.
 
 ## Cross-cutting risk register
 

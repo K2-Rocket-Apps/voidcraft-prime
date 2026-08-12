@@ -80,7 +80,7 @@ The harness commits strict per-matrix locks, SHA-256 dependency verification wit
 
 Voidcraft gameplay may use only the approved public API exposed through its adapter. A dependency artifact named `internal` does not authorize domain code to rely on unstable internal symbols. Every required VS symbol must be inventoried as public, beta, experimental, or internal.
 
-[ADR-0002](decisions/0002-boundaries-authority-tick-thread-model.md) turns that rule into a machine-readable module boundary: only `voidcraft-adapter-vs` may name a Valkyrien Skies package, and only through `org.valkyrienskies.core.api` and `org.valkyrienskies.mod.api`. The four implementation package prefixes remain forbidden everywhere, including inside the adapter. Issue #4 must wire the checker as a failing Gradle verification task; it depends on the JDK alone and adds nothing to the pinned dependency graph.
+[ADR-0002](decisions/0002-boundaries-authority-tick-thread-model.md) turns that rule into a machine-readable module boundary: only `voidcraft-adapter-vs` may name a Valkyrien Skies package, and only through `org.valkyrienskies.core.api` and `org.valkyrienskies.mod.api`. The four implementation package prefixes remain forbidden everywhere, including inside the adapter. Issue #4 wired that rule as two failing Gradle verification tasks: `checkArchitectureSources` runs the reviewed ADR-0002 engine over source, and `checkArchitectureBytecode` runs a new check over compiled classes as the authoritative gate ADR-0002 required. Both depend on the JDK alone and add nothing to the pinned dependency graph — the bytecode gate parses class files directly rather than taking a bytecode library.
 
 ## Required Phase 0/1 verification matrix
 
