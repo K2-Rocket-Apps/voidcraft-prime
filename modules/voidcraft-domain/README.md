@@ -31,5 +31,21 @@ phase-scoped operation declares its tick phases with `@CalledIn`.
 `ShipApiSurfaceTest` asserts both, plus that no engine type and no client-only
 coordinate space reaches a signature.
 
+Issue #7 added two sibling packages, approved by
+[ADR-0007](../../docs/decisions/0007-ship-api-adapters-bridge-and-conformance.md).
+They are siblings rather than children of `dev.voidcraft.domain.ship` on purpose:
+`ShipApiSurfaceTest` walks the port package and holds everything in it to the
+Ship API's invariants, and neither of these is a port.
+
+| Package | What it is |
+|---|---|
+| `dev.voidcraft.domain.bridge` | the concurrency primitives ADR-0002 D3 assigned to Issue #7 — a latest-wins `ActuatorMailbox`, a bounded `PhysicsResultRing`, and a `ShipPhysicsBridge` whose lifecycle fence is one atomic swap |
+| `dev.voidcraft.domain.conformance` | the 45-check contract every adapter must satisfy, executable against any of them |
+
+The conformance suite lives in the domain rather than in a test source set
+because it has two callers: an ordinary unit test on every build, and a probe
+running inside a real server. A contract that only one of them could reach would
+not be the shared contract it exists to be.
+
 No simulation system lives here yet. Code still arrives with the issue that
 needs it.

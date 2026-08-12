@@ -12,6 +12,24 @@ Decision D1. The machine-readable form of this row is
 [`module-rules.txt`](../../verification/issue-2-architecture/rules/module-rules.txt);
 both architecture gates read that file, not this table.
 
-This module is declared, not populated. Issue #4 creates the approved structure
-and its enforcement; it deliberately adds no gameplay type. Code arrives with
-the issue that needs it.
+Issue #4 created the structure and its enforcement. Issue #7 populated it with
+the deterministic Ship API implementation ADR-0006 deferred, approved by
+[ADR-0007](../../docs/decisions/0007-ship-api-adapters-bridge-and-conformance.md):
+
+| Type | What it is |
+|---|---|
+| `FakeShipWorld` | every Ship API port over a deterministic in-memory world |
+| `FakeShip` | one ship's game-thread-owned state |
+| `FakeShipApiBackend` | that world, presented to the shared contract suite |
+
+Three properties are deliberate rather than incidental, and ADR-0007 D3 explains
+each: the world holds **many ships**, it drives the **real**
+`ShipPhysicsBridge` rather than a queue a test can reach into, and its chunk
+claim is **larger than its blocks** — which is the only reason ADR-0006 D6's
+claim-is-not-occupancy rule is observable at all.
+
+**It is never more permissive than the live contract.** Every refusal the
+Valkyrien Skies adapter can produce is reachable here, which is why `suspend`,
+`markRegionNotResident`, and `withholdPhysicsView` exist. A subsystem that passes
+against this fake is meant to pass against the engine, and a fake that only ever
+succeeded would make that promise false.

@@ -12,6 +12,29 @@ Decision D1. The machine-readable form of this row is
 [`module-rules.txt`](../../verification/issue-2-architecture/rules/module-rules.txt);
 both architecture gates read that file, not this table.
 
-This module is declared, not populated. Issue #4 creates the approved structure
-and its enforcement; it deliberately adds no gameplay type. Code arrives with
-the issue that needs it.
+Issue #4 created the structure and its enforcement. Issue #7 populated it with
+the live Valkyrien Skies implementation of the Ship API, approved by
+[ADR-0007](../../docs/decisions/0007-ship-api-adapters-bridge-and-conformance.md):
+
+| Type | What it is |
+|---|---|
+| `VsShipAdapter` | every Ship API port over a running server, plus phase P0 reconciliation |
+| `VsShipRecord` | Voidcraft's own record of one engine ship — key, epoch, state, bridge |
+| `VsConversions` | the one place an engine value becomes a Voidcraft value, and refuses |
+| `VsShipApiBackend` | the adapter, presented to the shared contract suite |
+
+Everything the engine offers stops here. Nothing below this module names a
+Valkyrien Skies type, and both boundary gates enforce that rather than trusting
+it — including two seeded-defect experiments added by Issue #7.
+
+**Status.** Proved by execution. This module runs inside a dedicated server with
+Valkyrien Skies 2.4.11 on Minecraft 1.20.1 and passes the same 45-check contract
+suite the fake is held to — 42 passed, 0 failed, 3 skipped, against a real
+assembled ship with two clients connected. The harness is
+[`verification/issue-7-ship-adapters`](../../verification/issue-7-ship-adapters/README.md)
+and its evidence is re-judged on every build by
+`./gradlew checkAdapterConformanceEvidence`.
+
+The first live run failed two checks, both real defects in this module. ADR-0007
+records them, and they are the reason the harness exists rather than a footnote
+to it.

@@ -1,0 +1,16 @@
+# Issue #7 environment
+
+recorded: 2026-08-12T18:50:40Z
+host:     Linux 6.8.0-137-generic x86_64
+distro:   Ubuntu 24.04.4 LTS
+JAVA_HOME: /usr/lib/jvm/java-17-openjdk-amd64
+openjdk version "17.0.19" 2026-04-21
+OpenJDK Runtime Environment (build 17.0.19+10-1-24.04.2-Ubuntu)
+OpenJDK 64-Bit Server VM (build 17.0.19+10-1-24.04.2-Ubuntu, mixed mode, sharing)
+
+Architecture:                            x86_64
+CPU(s):                                  4
+Vendor ID:                               GenuineIntel
+Model name:                              Common KVM processor
+               total        used        free      shared  buff/cache   available
+Mem:            31Gi       4.6Gi        13Gi        30Mi        13Gi        26Gi

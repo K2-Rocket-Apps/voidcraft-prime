@@ -1,0 +1,804 @@
+package dev.voidcraft.adapter.fake;
+
+import dev.voidcraft.domain.bridge.ShipPhysicsBridge;
+import dev.voidcraft.domain.ship.PhysicsDrainSummary;
+import dev.voidcraft.domain.ship.PhysicsResultConsumer;
+import dev.voidcraft.domain.ship.ProximityQuery;
+import dev.voidcraft.domain.ship.ProximityVerdict;
+import dev.voidcraft.domain.ship.ShipBlockPort;
+import dev.voidcraft.domain.ship.ShipDirectory;
+import dev.voidcraft.domain.ship.ShipLifecycleListener;
+import dev.voidcraft.domain.ship.ShipLifecyclePort;
+import dev.voidcraft.domain.ship.ShipLocatorPort;
+import dev.voidcraft.domain.ship.ShipPhysicsPort;
+import dev.voidcraft.domain.ship.ShipProximityPort;
+import dev.voidcraft.domain.ship.ShipStatePort;
+import dev.voidcraft.domain.ship.ShipStructureListener;
+import dev.voidcraft.model.actor.ActorKey;
+import dev.voidcraft.model.block.BlockMutation;
+import dev.voidcraft.model.block.BlockMutationPlan;
+import dev.voidcraft.model.block.BlockSample;
+import dev.voidcraft.model.block.BlockTypeId;
+import dev.voidcraft.model.block.CommittedPlan;
+import dev.voidcraft.model.block.ShipStructureChange;
+import dev.voidcraft.model.block.StructureChangeKind;
+import dev.voidcraft.model.fault.FaultCode;
+import dev.voidcraft.model.fault.ShipApiContractViolation;
+import dev.voidcraft.model.fault.ShipFault;
+import dev.voidcraft.model.fault.ShipResult;
+import dev.voidcraft.model.physics.ActuatorFrame;
+import dev.voidcraft.model.physics.ActuatorGeneration;
+import dev.voidcraft.model.physics.PhysicsResultFrame;
+import dev.voidcraft.model.ship.LifecycleReason;
+import dev.voidcraft.model.ship.MassProperties;
+import dev.voidcraft.model.ship.ShipHandle;
+import dev.voidcraft.model.ship.ShipKey;
+import dev.voidcraft.model.ship.ShipKinematics;
+import dev.voidcraft.model.ship.ShipLifecycleState;
+import dev.voidcraft.model.ship.ShipLifecycleTransition;
+import dev.voidcraft.model.space.BlockCell;
+import dev.voidcraft.model.space.BlockRegion;
+import dev.voidcraft.model.space.DimensionKey;
+import dev.voidcraft.model.space.ModelPoint;
+import dev.voidcraft.model.space.Rotation;
+import dev.voidcraft.model.space.ShipFrame;
+import dev.voidcraft.model.space.WorldAabb;
+import dev.voidcraft.model.space.WorldPoint;
+import dev.voidcraft.model.space.WorldVector;
+import dev.voidcraft.model.thread.CalledOn;
+import dev.voidcraft.model.thread.ThreadRole;
+import dev.voidcraft.model.time.TickStamp;
+import java.util.ArrayList;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.Objects;
+import java.util.Optional;
+import java.util.Set;
+
+/**
+ * A deterministic implementation of every Ship API port, with no engine behind it.
+ *
+ * <p>ADR-0006 shipped a test-local implementation so its consumer scenarios could be executed rather
+ * than merely compiled, and said outright that the shipped fake belonged to Issue #7 "together with
+ * the contract tests both adapters must pass". This is that fake. It differs from the scenario
+ * fixture in the three ways that matter for its new job:
+ *
+ * <ul>
+ *   <li>it holds <b>many ships</b>, because a locator that can only ever answer with one ship cannot
+ *       demonstrate that it answers with the right one;
+ *   <li>it drives the real {@link ShipPhysicsBridge} rather than an {@code ArrayDeque}, so the
+ *       staleness and bounded-ring behaviour a subsystem test relies on is the same code the live
+ *       adapter runs;
+ *   <li>it models a <b>chunk claim that is larger than the ship's blocks</b>, which is what makes
+ *       ADR-0006 D6's claim-is-not-occupancy rule observable at all. A fake whose claim was exactly
+ *       its blocks would let a consumer treat a non-empty locator answer as a hit and never notice.
+ * </ul>
+ *
+ * <p><b>It is never more permissive than the live contract.</b> That is Issue #7's explicit non-goal,
+ * and it is the property that makes a fake worth having: a subsystem that passes against this must
+ * pass against Valkyrien Skies. Every refusal the live adapter can produce is reachable here, which
+ * is why the fixture controls below exist — {@link #suspend}, {@link #markRegionNotResident},
+ * {@link #withholdPhysicsView} — rather than the fake simply always succeeding.
+ */
+@CalledOn(ThreadRole.GAME)
+public final class FakeShipWorld {
+
+    public static final DimensionKey OVERWORLD = new DimensionKey("minecraft", "overworld");
+    public static final DimensionKey DEEP_SPACE = new DimensionKey("voidcraft", "deep_space");
+    public static final BlockTypeId STONE = new BlockTypeId("minecraft", "stone");
+
+    /** ADR-0003 owns the number; this is a bound the fake declares so a caller can read one. */
+    private static final long MAX_SAMPLE_REGION_CELLS = 32_768L;
+    private static final double MAX_INTERSECTION_EDGE_METRES = 256.0;
+
+    /** Deliberately small, so a test can overflow it without producing a thousand frames. */
+    private static final int RESULT_RING_CAPACITY = 8;
+
+    /** Valkyrien Skies claims whole chunks; a fake whose claim hugged its blocks would prove less. */
+    private static final int CHUNK_EDGE = 16;
+    private static final int CLAIM_MIN_Y = -64;
+    private static final int CLAIM_MAX_Y = 320;
+
+    private final Map<ShipKey, FakeShip> ships = new LinkedHashMap<>();
+    private final List<ShipLifecycleListener> lifecycleListeners = new ArrayList<>();
+    private final List<ShipStructureListener> structureListeners = new ArrayList<>();
+
+    private final Directory directory = new Directory();
+    private final State state = new State();
+    private final Locator locator = new Locator();
+    private final Blocks blocks = new Blocks();
+    private final Physics physics = new Physics();
+    private final Lifecycle lifecycle = new Lifecycle();
+    private final Proximity proximity = new Proximity();
+
+    private TickStamp tick = new TickStamp(100L);
+    private long nextShipKey = 1L;
+    private long publishedFrameVersions;
+
+    // -----------------------------------------------------------------
+    // Construction
+    // -----------------------------------------------------------------
+
+    /**
+     * A world holding one 16x16 stone plate on a ship turned a quarter turn about +Y.
+     *
+     * <p>Deliberately echoes the fixture ADR-0005 measured against a running server, and keeps the
+     * centre of mass off the model anchor so that an implementation taking torque arms from the
+     * anchor — the exact bug ADR-0006 D2 warns about — fails rather than passes.
+     */
+    public static FakeShipWorld withOnePlateShip() {
+        FakeShipWorld world = new FakeShipWorld();
+        world.addPlateShip(OVERWORLD, new WorldPoint(1000, 70, 2000), 1.0);
+        return world;
+    }
+
+    /** The hatch cut out of the plate; a cell inside the extent that holds nothing. */
+    public static final BlockCell PLATE_HATCH = new BlockCell(8, 8, 8);
+
+    /**
+     * Adds a 16x16 plate ship with a one-cell hatch, and returns its key.
+     *
+     * <p><b>The hatch is load-bearing.</b> ADR-0006 D6's claim-is-not-occupancy rule needs a cell
+     * that is inside the ship's own extent and empty, and a solid rectangle has none — every point
+     * the locator answers for would also sample as solid, the mandated follow-up would always agree,
+     * and a consumer treating a locator hit as a block hit would pass every test here. The first
+     * live run made the same point from the other side: a real 7x7 plate sits inside an 8x8 voxel
+     * bound, so a real ship has this property and a fake without it was easier than the engine.
+     */
+    public ShipKey addPlateShip(DimensionKey dimension, WorldPoint at, double scale) {
+        Map<BlockCell, BlockTypeId> plate = new LinkedHashMap<>();
+        for (int x = 0; x < 16; x++) {
+            for (int z = 0; z < 16; z++) {
+                BlockCell cell = new BlockCell(x, 8, z);
+                if (!cell.equals(PLATE_HATCH)) {
+                    plate.put(cell, STONE);
+                }
+            }
+        }
+        ShipFrame frame = new ShipFrame(
+                dimension,
+                new ModelPoint(8, 8, 8),
+                at,
+                Rotation.ofAxisAngle(0, 1, 0, Math.PI / 2),
+                scale);
+        return addShip(frame, new MassProperties(122_500.0, new ModelPoint(8, 6.5, 8)), plate);
+    }
+
+    /** Adds a ship with the given placement, mass, and blocks; the chunk claim is derived. */
+    public ShipKey addShip(ShipFrame frame, MassProperties mass, Map<BlockCell, BlockTypeId> blocks) {
+        Objects.requireNonNull(frame, "frame");
+        Objects.requireNonNull(mass, "mass");
+        Objects.requireNonNull(blocks, "blocks");
+        ShipKey key = new ShipKey(nextShipKey++);
+        FakeShip ship = new FakeShip(key, frame, mass, claimFor(blocks), RESULT_RING_CAPACITY);
+        ship.blocks().putAll(blocks);
+        ships.put(key, ship);
+        return key;
+    }
+
+    /**
+     * The chunk claim a ship's blocks would sit inside.
+     *
+     * <p>Rounded out to whole chunks in x and z and to the world's height in y, because that is what
+     * Valkyrien Skies claims and because the gap between the claim and the blocks is exactly the
+     * space ADR-0006 D6's warning lives in.
+     */
+    private static BlockRegion claimFor(Map<BlockCell, BlockTypeId> blocks) {
+        if (blocks.isEmpty()) {
+            return BlockRegion.between(
+                    new BlockCell(0, CLAIM_MIN_Y, 0), new BlockCell(CHUNK_EDGE - 1, CLAIM_MAX_Y, CHUNK_EDGE - 1));
+        }
+        int minX = Integer.MAX_VALUE;
+        int minZ = Integer.MAX_VALUE;
+        int maxX = Integer.MIN_VALUE;
+        int maxZ = Integer.MIN_VALUE;
+        for (BlockCell cell : blocks.keySet()) {
+            minX = Math.min(minX, cell.x());
+            minZ = Math.min(minZ, cell.z());
+            maxX = Math.max(maxX, cell.x());
+            maxZ = Math.max(maxZ, cell.z());
+        }
+        return BlockRegion.between(
+                new BlockCell(floorToChunk(minX), CLAIM_MIN_Y, floorToChunk(minZ)),
+                new BlockCell(floorToChunk(maxX) + CHUNK_EDGE - 1, CLAIM_MAX_Y,
+                        floorToChunk(maxZ) + CHUNK_EDGE - 1));
+    }
+
+    private static int floorToChunk(int coordinate) {
+        return Math.floorDiv(coordinate, CHUNK_EDGE) * CHUNK_EDGE;
+    }
+
+    // -----------------------------------------------------------------
+    // Ports
+    // -----------------------------------------------------------------
+
+    public ShipDirectory directory() {
+        return directory;
+    }
+
+    public ShipStatePort state() {
+        return state;
+    }
+
+    public ShipLocatorPort locator() {
+        return locator;
+    }
+
+    public ShipBlockPort blocks() {
+        return blocks;
+    }
+
+    public ShipPhysicsPort physics() {
+        return physics;
+    }
+
+    public ShipLifecyclePort lifecycle() {
+        return lifecycle;
+    }
+
+    public ShipProximityPort proximity() {
+        return proximity;
+    }
+
+    // -----------------------------------------------------------------
+    // Fixture control — the game thread's own view of the world
+    // -----------------------------------------------------------------
+
+    public TickStamp tick() {
+        return tick;
+    }
+
+    public void advanceTick() {
+        tick = tick.next();
+    }
+
+    public ShipHandle handleOf(ShipKey key) {
+        return require(key).handle();
+    }
+
+    public ShipFrame frameOf(ShipKey key) {
+        return require(key).frame();
+    }
+
+    public BlockRegion claimOf(ShipKey key) {
+        return require(key).claim();
+    }
+
+    public long nextFrameVersion() {
+        return ++publishedFrameVersions;
+    }
+
+    public void placeActor(ShipKey key, ActorKey actor, BlockCell cell) {
+        require(key).actors().put(Objects.requireNonNull(actor, "actor"), Objects.requireNonNull(cell, "cell"));
+    }
+
+    public void removeActor(ShipKey key, ActorKey actor) {
+        require(key).actors().remove(actor);
+    }
+
+    /** Withholds the physics view, which is what a tick with no ingested result looks like. */
+    public void withholdPhysicsView(ShipKey key, boolean withheld) {
+        require(key).physicsViewAvailable(!withheld);
+    }
+
+    /** Makes block reads report {@code REGION_NOT_RESIDENT}, as a chunk that is not loaded would. */
+    public void markRegionNotResident(ShipKey key, boolean notResident) {
+        require(key).regionResident(!notResident);
+    }
+
+    public void setVelocities(ShipKey key, WorldVector linear, WorldVector angular) {
+        require(key).velocities(linear, angular);
+    }
+
+    /**
+     * What phase P0 does: reconcile the loaded set and quarantine anything fatal.
+     *
+     * <p>ADR-0006 D3 puts an obligation on this issue by name — the adapter must report the scale
+     * fault "during phase P0's reconciliation, so that the quarantine happens before the tick
+     * proceeds to any phase that queries the locator". A ship must not be observed as {@code ACTIVE}
+     * at scale for a whole tick, and this is the method that makes that true.
+     */
+    public void reconcileLifecycle() {
+        for (FakeShip ship : List.copyOf(ships.values())) {
+            boolean live = ship.state() == ShipLifecycleState.ACTIVE
+                    || ship.state() == ShipLifecycleState.DISCOVERED;
+            if (live && !ship.frame().isUnitScale()) {
+                transition(ship, ShipLifecycleState.MISSING, LifecycleReason.FATAL_ERROR);
+            }
+        }
+    }
+
+    /** Takes a ship out of the loaded set and durably suspends it, as the quiesce protocol does. */
+    public void suspend(ShipKey key) {
+        FakeShip ship = require(key);
+        transition(ship, ShipLifecycleState.QUIESCING, LifecycleReason.ABSENT_FROM_LOADED_SET);
+        transition(ship, ShipLifecycleState.SUSPENDED, LifecycleReason.PERSISTENCE_ACKNOWLEDGED);
+    }
+
+    /** Brings a suspended ship back, gated on an index build as ADR-0002 D4 requires. */
+    public void reload(ShipKey key) {
+        FakeShip ship = require(key);
+        transition(ship, ShipLifecycleState.DISCOVERED, LifecycleReason.APPEARED_IN_LOADED_SET);
+        transition(ship, ShipLifecycleState.ACTIVE, LifecycleReason.INDEX_BUILD_PUBLISHED);
+    }
+
+    /** A connectivity hint that never resolves, so the reconciliation deadline quarantines the ship. */
+    public void unresolvedSplit(ShipKey key) {
+        FakeShip ship = require(key);
+        transition(ship, ShipLifecycleState.RECONCILING, LifecycleReason.IDENTITY_CHANGE_HINT);
+        transition(ship, ShipLifecycleState.MISSING, LifecycleReason.RECONCILIATION_DEADLINE_EXPIRED);
+    }
+
+    /** Moves a ship to another dimension the way ADR-0002 requires: through RECONCILING. */
+    public void moveToDimension(ShipKey key, DimensionKey dimension, WorldPoint at) {
+        FakeShip ship = require(key);
+        transition(ship, ShipLifecycleState.RECONCILING, LifecycleReason.DIMENSION_CHANGED);
+        ship.frame(new ShipFrame(dimension, ship.frame().modelAnchor(), at,
+                ship.frame().rotation(), ship.frame().scale()));
+        transition(ship, ShipLifecycleState.ACTIVE, LifecycleReason.INDEX_BUILD_PUBLISHED);
+    }
+
+    /**
+     * Produces one physics result for a ship, as the physics thread would.
+     *
+     * <p>Goes through the real bridge, so a caller that then drains gets the real ordering, the real
+     * bound, and the real drop count rather than a queue a test can reach into.
+     */
+    public void simulatePhysicsTick(ShipKey key) {
+        FakeShip ship = require(key);
+        ship.physTickIndex(ship.physTickIndex() + 1L);
+        ShipPhysicsBridge bridge = ship.bridge();
+        ShipPhysicsBridge.Incarnation incarnation = bridge.incarnation();
+        if (!ship.frame().isUnitScale()) {
+            // A scaled ship has no physics view at all: ShipKinematics cannot be constructed around
+            // a scaled frame, which is ADR-0006 D3's structural containment.
+            return;
+        }
+        bridge.acceptResult(incarnation, new PhysicsResultFrame(
+                incarnation.ship(),
+                Math.max(1L, publishedFrameVersions),
+                ActuatorGeneration.INITIAL,
+                snapshotOf(ship, incarnation.ship())), System.nanoTime());
+    }
+
+    /** The bridge behind one ship, for the concurrency and staleness tests that drive it directly. */
+    public ShipPhysicsBridge bridgeOf(ShipKey key) {
+        return require(key).bridge();
+    }
+
+    /**
+     * Builds a result frame the way the physics thread would, against a handle the caller chooses.
+     *
+     * <p>Letting the caller choose the handle is the whole value: it is how a test produces the
+     * frame a listener that has not noticed a lifecycle transition would still be writing.
+     */
+    public PhysicsResultFrame resultFrameFor(ShipKey key, ShipHandle handle, long frameVersion) {
+        FakeShip ship = require(key);
+        return new PhysicsResultFrame(
+                handle, frameVersion, ActuatorGeneration.INITIAL, snapshotOf(ship, handle));
+    }
+
+    // -----------------------------------------------------------------
+    // Internals
+    // -----------------------------------------------------------------
+
+    private FakeShip require(ShipKey key) {
+        FakeShip ship = ships.get(Objects.requireNonNull(key, "key"));
+        if (ship == null) {
+            throw new IllegalArgumentException("no fake ship for " + key);
+        }
+        return ship;
+    }
+
+    private void transition(FakeShip ship, ShipLifecycleState target, LifecycleReason reason) {
+        ShipHandle before = ship.handle();
+        ShipHandle after = new ShipHandle(ship.key(), before.epoch().next());
+        ShipLifecycleTransition change =
+                new ShipLifecycleTransition(before, after, ship.state(), target, reason, tick);
+        ship.advanceTo(after, target);
+        // Every transition ends an incarnation, so the bridge is re-pointed on every one of them.
+        // ADR-0002's heavier fence — cancelling jobs, invalidating queued commands — additionally
+        // applies when `change.runsLifecycleFence()`, and belongs to the issues that own those.
+        ship.bridge().fence(after);
+        for (ShipLifecycleListener listener : List.copyOf(lifecycleListeners)) {
+            listener.onLifecycleTransition(change);
+        }
+    }
+
+    /**
+     * The reason a call against {@code requested} cannot be served, or empty when it can.
+     *
+     * <p>A handle that is not the ship's current one is {@code EPOCH_SUPERSEDED} whichever direction
+     * it differs in. A caller holding a <i>future</i> epoch is holding an incarnation that has not
+     * happened, and answering for the ship that exists today is exactly the silent substitution
+     * ADR-0006 D1 introduced handles to prevent.
+     */
+    private Optional<ShipFault> refusalFor(ShipHandle requested) {
+        FakeShip ship = ships.get(requested.ship());
+        if (ship == null) {
+            return Optional.of(ShipFault.of(FaultCode.SHIP_UNKNOWN, requested));
+        }
+        if (!requested.equals(ship.handle())) {
+            return Optional.of(ShipFault.of(FaultCode.EPOCH_SUPERSEDED, requested));
+        }
+        if (ship.state() != ShipLifecycleState.ACTIVE) {
+            return Optional.of(ShipFault.of(ship.state().commandRefusal().orElseThrow(), requested));
+        }
+        return Optional.empty();
+    }
+
+    /**
+     * The bounding box of a ship's blocks, which is what {@code extentOf} answers and what the
+     * locator narrows by.
+     *
+     * <p>Recomputed rather than cached: this is a fixture, its ships hold a few hundred cells, and a
+     * cache invalidated on {@code commit} is a second thing that can be wrong.
+     */
+    private static Optional<BlockRegion> blockExtentOf(FakeShip ship) {
+        if (ship.blocks().isEmpty()) {
+            return Optional.empty();
+        }
+        int minX = Integer.MAX_VALUE;
+        int minY = Integer.MAX_VALUE;
+        int minZ = Integer.MAX_VALUE;
+        int maxX = Integer.MIN_VALUE;
+        int maxY = Integer.MIN_VALUE;
+        int maxZ = Integer.MIN_VALUE;
+        for (BlockCell cell : ship.blocks().keySet()) {
+            minX = Math.min(minX, cell.x());
+            minY = Math.min(minY, cell.y());
+            minZ = Math.min(minZ, cell.z());
+            maxX = Math.max(maxX, cell.x());
+            maxY = Math.max(maxY, cell.y());
+            maxZ = Math.max(maxZ, cell.z());
+        }
+        return Optional.of(BlockRegion.between(
+                new BlockCell(minX, minY, minZ), new BlockCell(maxX, maxY, maxZ)));
+    }
+
+    private ShipKinematics snapshotOf(FakeShip ship, ShipHandle handle) {
+        return new ShipKinematics(
+                handle,
+                ship.frame(),
+                ship.mass(),
+                ship.linearVelocity(),
+                ship.angularVelocity(),
+                tick,
+                ship.physTickIndex());
+    }
+
+    private static <T> ShipResult<T> refuse(ShipFault fault) {
+        return ShipResult.unavailable(fault);
+    }
+
+    // -----------------------------------------------------------------
+    // Port implementations
+    // -----------------------------------------------------------------
+
+    private final class Directory implements ShipDirectory {
+
+        @Override
+        public ShipResult<ShipHandle> resolve(ShipKey key) {
+            FakeShip ship = ships.get(Objects.requireNonNull(key, "key"));
+            if (ship == null) {
+                return ShipResult.unavailable(ShipFault.of(FaultCode.SHIP_UNKNOWN));
+            }
+            if (!ship.state().acceptsCommands()) {
+                return ShipResult.unavailable(
+                        ShipFault.of(ship.state().commandRefusal().orElseThrow(), ship.handle()));
+            }
+            return ShipResult.of(ship.handle());
+        }
+
+        @Override
+        public ShipResult<ShipLifecycleState> stateOf(ShipKey key) {
+            FakeShip ship = ships.get(Objects.requireNonNull(key, "key"));
+            return ship == null
+                    ? ShipResult.unavailable(ShipFault.of(FaultCode.SHIP_UNKNOWN))
+                    : ShipResult.of(ship.state());
+        }
+
+        @Override
+        public Set<ShipHandle> activeShips() {
+            List<ShipHandle> active = new ArrayList<>();
+            for (FakeShip ship : ships.values()) {
+                if (ship.state() == ShipLifecycleState.ACTIVE) {
+                    active.add(ship.handle());
+                }
+            }
+            return Set.copyOf(active);
+        }
+    }
+
+    private final class State implements ShipStatePort {
+
+        @Override
+        public ShipResult<ShipFrame> frameOf(ShipHandle handle) {
+            Optional<ShipFault> refusal = refusalFor(handle);
+            if (refusal.isPresent()) {
+                return refuse(refusal.get());
+            }
+            FakeShip ship = ships.get(handle.ship());
+            if (!ship.frame().isUnitScale()) {
+                return ShipResult.unavailable(ShipFault.of(FaultCode.UNSUPPORTED_SHIP_SCALE, handle));
+            }
+            return ShipResult.of(ship.frame());
+        }
+
+        @Override
+        public ShipResult<ShipKinematics> kinematicsOf(ShipHandle handle) {
+            Optional<ShipFault> refusal = refusalFor(handle);
+            if (refusal.isPresent()) {
+                return refuse(refusal.get());
+            }
+            FakeShip ship = ships.get(handle.ship());
+            // The same refusal as frameOf, and not a duplicated accident: a snapshot embeds the
+            // frame, so refusing in one place and not the other hands out exactly what was refused.
+            if (!ship.frame().isUnitScale()) {
+                return ShipResult.unavailable(ShipFault.of(FaultCode.UNSUPPORTED_SHIP_SCALE, handle));
+            }
+            if (!ship.physicsViewAvailable()) {
+                return ShipResult.unavailable(ShipFault.of(FaultCode.PHYSICS_VIEW_UNAVAILABLE, handle));
+            }
+            return ShipResult.of(snapshotOf(ship, handle));
+        }
+    }
+
+    private final class Locator implements ShipLocatorPort {
+
+        @Override
+        public Optional<ShipHandle> shipManagingChunkAt(DimensionKey dimension, WorldPoint point) {
+            Objects.requireNonNull(dimension, "dimension");
+            Objects.requireNonNull(point, "point");
+            for (FakeShip ship : ships.values()) {
+                if (ship.state() != ShipLifecycleState.ACTIVE || !ship.frame().dimension().equals(dimension)) {
+                    continue;
+                }
+                if (claimContains(ship, point)) {
+                    return Optional.of(ship.handle());
+                }
+            }
+            return Optional.empty();
+        }
+
+        @Override
+        public ShipResult<List<ShipHandle>> shipsIntersecting(WorldAabb box) {
+            Objects.requireNonNull(box, "box");
+            double edge = Math.max(box.max().x() - box.min().x(),
+                    Math.max(box.max().y() - box.min().y(), box.max().z() - box.min().z()));
+            if (edge > MAX_INTERSECTION_EDGE_METRES) {
+                // Refused rather than truncated: a truncated answer to "what did the blast hit?"
+                // silently spares a ship.
+                return ShipResult.unavailable(FaultCode.REQUEST_TOO_LARGE);
+            }
+            List<ShipHandle> found = new ArrayList<>();
+            for (FakeShip ship : ships.values()) {
+                if (ship.state() != ShipLifecycleState.ACTIVE) {
+                    continue;
+                }
+                if (box.contains(ship.frame().dimension(), ship.frame().worldAnchor())) {
+                    found.add(ship.handle());
+                }
+            }
+            return ShipResult.of(List.copyOf(found));
+        }
+
+        @Override
+        public double maxIntersectionEdgeMetres() {
+            return MAX_INTERSECTION_EDGE_METRES;
+        }
+
+        private boolean claimContains(FakeShip ship, WorldPoint point) {
+            try {
+                BlockCell cell = ship.frame().toModel(point).containingCell();
+                // Both bounds, and the second one is here because a live run found it missing.
+                //
+                // A Valkyrien Skies chunk claim is full height, so a claim test alone answers "yes"
+                // for a point two hundred metres above the ship — this fake used to, and the live
+                // adapter never did, because the engine narrows by the ship's world volume first.
+                // Issue #7's non-goal is that the fake must never be more permissive than the live
+                // contract, and that was exactly a breach of it, in the direction that matters:
+                // a subsystem tested here would have passed and then missed on a real server.
+                return ship.claim().contains(cell)
+                        && blockExtentOf(ship).map(extent -> extent.contains(cell)).orElse(false);
+            } catch (IllegalArgumentException outsideBlockRange) {
+                // A world point that maps outside the block index range is not in any claim. This is
+                // the ordinary answer for a distant point, not a fault.
+                return false;
+            }
+        }
+    }
+
+    private final class Blocks implements ShipBlockPort {
+
+        @Override
+        public ShipResult<BlockRegion> extentOf(ShipHandle handle) {
+            Optional<ShipFault> refusal = refusalFor(handle);
+            if (refusal.isPresent()) {
+                return refuse(refusal.get());
+            }
+            FakeShip ship = ships.get(handle.ship());
+            if (!ship.regionResident()) {
+                return ShipResult.unavailable(ShipFault.of(FaultCode.REGION_NOT_RESIDENT, handle));
+            }
+            return blockExtentOf(ship)
+                    .map(ShipResult::of)
+                    .orElseGet(() -> ShipResult.unavailable(
+                            ShipFault.of(FaultCode.REGION_NOT_RESIDENT, handle)));
+        }
+
+        @Override
+        public long maxSampleRegionCells() {
+            return MAX_SAMPLE_REGION_CELLS;
+        }
+
+        @Override
+        public ShipResult<BlockSample> sample(ShipHandle handle, BlockCell cell) {
+            Objects.requireNonNull(cell, "cell");
+            Optional<ShipFault> refusal = refusalFor(handle);
+            if (refusal.isPresent()) {
+                return refuse(refusal.get());
+            }
+            FakeShip ship = ships.get(handle.ship());
+            if (!ship.regionResident()) {
+                return ShipResult.unavailable(ShipFault.of(FaultCode.REGION_NOT_RESIDENT, handle));
+            }
+            return ShipResult.of(sampleOf(ship, cell));
+        }
+
+        @Override
+        public ShipResult<List<BlockSample>> sampleRegion(ShipHandle handle, BlockRegion region) {
+            Objects.requireNonNull(region, "region");
+            Optional<ShipFault> refusal = refusalFor(handle);
+            if (refusal.isPresent()) {
+                return refuse(refusal.get());
+            }
+            if (region.cellCount() > MAX_SAMPLE_REGION_CELLS) {
+                return ShipResult.unavailable(ShipFault.of(FaultCode.REQUEST_TOO_LARGE, handle));
+            }
+            FakeShip ship = ships.get(handle.ship());
+            if (!ship.regionResident()) {
+                return ShipResult.unavailable(ShipFault.of(FaultCode.REGION_NOT_RESIDENT, handle));
+            }
+            List<BlockSample> samples = new ArrayList<>((int) region.cellCount());
+            for (int x = region.min().x(); x <= region.max().x(); x++) {
+                for (int y = region.min().y(); y <= region.max().y(); y++) {
+                    for (int z = region.min().z(); z <= region.max().z(); z++) {
+                        samples.add(sampleOf(ship, new BlockCell(x, y, z)));
+                    }
+                }
+            }
+            return ShipResult.of(List.copyOf(samples));
+        }
+
+        @Override
+        public ShipResult<CommittedPlan> commit(BlockMutationPlan plan) {
+            Objects.requireNonNull(plan, "plan");
+            Optional<ShipFault> refusal = refusalFor(plan.ship());
+            if (refusal.isPresent()) {
+                return refuse(refusal.get());
+            }
+            FakeShip ship = ships.get(plan.ship().ship());
+            if (!ship.regionResident()) {
+                return ShipResult.unavailable(ShipFault.of(FaultCode.REGION_NOT_RESIDENT, plan.ship()));
+            }
+            boolean added = false;
+            boolean removed = false;
+            boolean replaced = false;
+            for (BlockMutation mutation : plan.mutations()) {
+                boolean occupied = ship.blocks().containsKey(mutation.cell());
+                if (mutation instanceof BlockMutation.RemoveBlock) {
+                    ship.blocks().remove(mutation.cell());
+                    removed |= occupied;
+                } else if (mutation instanceof BlockMutation.SetBlock set) {
+                    ship.blocks().put(set.cell(), set.type());
+                    added |= !occupied;
+                    replaced |= occupied;
+                }
+            }
+            ShipStructureChange change = new ShipStructureChange(
+                    ship.handle(), plan.affectedRegion(), kindOf(added, removed, replaced),
+                    tick, Optional.of(plan.plan()));
+            for (ShipStructureListener listener : List.copyOf(structureListeners)) {
+                listener.onStructureChanged(change);
+            }
+            return ShipResult.of(
+                    new CommittedPlan(plan.plan(), ship.handle(), tick, plan.mutations().size()));
+        }
+
+        @Override
+        public void addStructureListener(ShipStructureListener listener) {
+            structureListeners.add(Objects.requireNonNull(listener, "listener"));
+        }
+
+        private BlockSample sampleOf(FakeShip ship, BlockCell cell) {
+            return ship.blockAt(cell)
+                    .map(type -> new BlockSample(cell, type, true))
+                    .orElseGet(() -> BlockSample.empty(cell));
+        }
+
+        private StructureChangeKind kindOf(boolean added, boolean removed, boolean replaced) {
+            int distinct = (added ? 1 : 0) + (removed ? 1 : 0) + (replaced ? 1 : 0);
+            if (distinct > 1) {
+                return StructureChangeKind.BLOCKS_MIXED;
+            }
+            if (removed) {
+                return StructureChangeKind.BLOCKS_REMOVED;
+            }
+            if (replaced) {
+                return StructureChangeKind.BLOCKS_REPLACED;
+            }
+            return StructureChangeKind.BLOCKS_ADDED;
+        }
+    }
+
+    private final class Physics implements ShipPhysicsPort {
+
+        @Override
+        public void publish(ActuatorFrame frame) {
+            Objects.requireNonNull(frame, "frame");
+            FakeShip ship = ships.get(frame.ship().ship());
+            if (ship == null) {
+                throw new ShipApiContractViolation(
+                        "an actuator frame was published for " + frame.ship() + ", which this adapter"
+                                + " does not know; a publisher must have resolved the ship first");
+            }
+            publishedFrameVersions = Math.max(publishedFrameVersions, frame.frameVersion());
+            ship.bridge().publish(frame);
+        }
+
+        @Override
+        public PhysicsDrainSummary drainResults(ShipHandle handle, PhysicsResultConsumer consumer) {
+            Objects.requireNonNull(handle, "handle");
+            Objects.requireNonNull(consumer, "consumer");
+            FakeShip ship = ships.get(handle.ship());
+            if (ship == null) {
+                return PhysicsDrainSummary.EMPTY;
+            }
+            return ship.bridge().drainResults(handle, consumer);
+        }
+    }
+
+    private final class Lifecycle implements ShipLifecyclePort {
+
+        @Override
+        public void addLifecycleListener(ShipLifecycleListener listener) {
+            lifecycleListeners.add(Objects.requireNonNull(listener, "listener"));
+        }
+    }
+
+    private final class Proximity implements ShipProximityPort {
+
+        @Override
+        public ShipResult<ProximityVerdict> evaluate(ProximityQuery query) {
+            Objects.requireNonNull(query, "query");
+            Optional<ShipFault> refusal = refusalFor(query.ship());
+            if (refusal.isPresent()) {
+                return refuse(refusal.get());
+            }
+            FakeShip ship = ships.get(query.ship().ship());
+            BlockCell standingOn = ship.actors().get(query.actor());
+            if (standingOn == null) {
+                return ShipResult.of(onAnotherShip(query.actor())
+                        ? ProximityVerdict.NOT_ON_THIS_SHIP
+                        : ProximityVerdict.NOT_PRESENT);
+            }
+            if (!ship.claim().contains(standingOn)) {
+                return ShipResult.of(ProximityVerdict.NOT_ON_THIS_SHIP);
+            }
+            double distance = standingOn.centreInModel()
+                    .minus(query.station().centreInModel())
+                    .length();
+            // A verdict, never a position: handing back where the actor is standing would let any
+            // caller with a proximity check locate every crew member on the ship.
+            return ShipResult.of(distance <= query.radiusMetres()
+                    ? ProximityVerdict.WITHIN
+                    : ProximityVerdict.OUT_OF_RANGE);
+        }
+
+        private boolean onAnotherShip(ActorKey actor) {
+            return ships.values().stream().anyMatch(other -> other.actors().containsKey(actor));
+        }
+    }
+}

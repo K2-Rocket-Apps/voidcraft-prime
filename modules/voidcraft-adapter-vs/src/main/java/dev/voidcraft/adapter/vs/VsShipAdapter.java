@@ -1,0 +1,1030 @@
+package dev.voidcraft.adapter.vs;
+
+import dev.voidcraft.domain.bridge.ShipPhysicsBridge;
+import dev.voidcraft.domain.ship.PhysicsDrainSummary;
+import dev.voidcraft.domain.ship.PhysicsResultConsumer;
+import dev.voidcraft.domain.ship.ProximityQuery;
+import dev.voidcraft.domain.ship.ProximityVerdict;
+import dev.voidcraft.domain.ship.ShipBlockPort;
+import dev.voidcraft.domain.ship.ShipDirectory;
+import dev.voidcraft.domain.ship.ShipLifecycleListener;
+import dev.voidcraft.domain.ship.ShipLifecyclePort;
+import dev.voidcraft.domain.ship.ShipLocatorPort;
+import dev.voidcraft.domain.ship.ShipPhysicsPort;
+import dev.voidcraft.domain.ship.ShipProximityPort;
+import dev.voidcraft.domain.ship.ShipStatePort;
+import dev.voidcraft.domain.ship.ShipStructureListener;
+import dev.voidcraft.model.block.BlockMutation;
+import dev.voidcraft.model.block.BlockMutationPlan;
+import dev.voidcraft.model.block.BlockSample;
+import dev.voidcraft.model.block.BlockTypeId;
+import dev.voidcraft.model.block.CommittedPlan;
+import dev.voidcraft.model.block.ShipStructureChange;
+import dev.voidcraft.model.block.StructureChangeKind;
+import dev.voidcraft.model.fault.FaultClass;
+import dev.voidcraft.model.fault.FaultCode;
+import dev.voidcraft.model.fault.ShipApiContractViolation;
+import dev.voidcraft.model.fault.ShipFault;
+import dev.voidcraft.model.fault.ShipResult;
+import dev.voidcraft.model.physics.ActuatorFrame;
+import dev.voidcraft.model.physics.PhysicsResultFrame;
+import dev.voidcraft.model.physics.Wrench;
+import dev.voidcraft.model.ship.LifecycleReason;
+import dev.voidcraft.model.ship.MassProperties;
+import dev.voidcraft.model.ship.ShipHandle;
+import dev.voidcraft.model.ship.ShipKey;
+import dev.voidcraft.model.ship.ShipKinematics;
+import dev.voidcraft.model.ship.ShipLifecycleState;
+import dev.voidcraft.model.ship.ShipLifecycleTransition;
+import dev.voidcraft.model.space.BlockCell;
+import dev.voidcraft.model.space.BlockRegion;
+import dev.voidcraft.model.space.DimensionKey;
+import dev.voidcraft.model.space.ModelPoint;
+import dev.voidcraft.model.space.ShipFrame;
+import dev.voidcraft.model.space.WorldAabb;
+import dev.voidcraft.model.space.WorldPoint;
+import dev.voidcraft.model.space.WorldVector;
+import dev.voidcraft.model.time.TickStamp;
+import java.util.ArrayList;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.Objects;
+import java.util.Optional;
+import java.util.Set;
+import java.util.concurrent.atomic.AtomicLong;
+import java.util.concurrent.atomic.AtomicReference;
+import net.minecraft.core.BlockPos;
+import net.minecraft.core.registries.BuiltInRegistries;
+import net.minecraft.resources.ResourceLocation;
+import net.minecraft.server.MinecraftServer;
+import net.minecraft.server.level.ServerLevel;
+import net.minecraft.world.entity.Entity;
+import net.minecraft.world.level.block.Block;
+import net.minecraft.world.level.block.Blocks;
+import net.minecraft.world.level.block.state.BlockState;
+import org.joml.Vector3d;
+import org.joml.primitives.AABBd;
+import org.joml.primitives.AABBic;
+import org.valkyrienskies.core.api.ships.LoadedServerShip;
+import org.valkyrienskies.core.api.ships.PhysShip;
+import org.valkyrienskies.core.api.ships.Ship;
+import org.valkyrienskies.core.api.world.PhysLevel;
+import org.valkyrienskies.core.api.world.ServerShipWorld;
+import org.valkyrienskies.mod.api.ValkyrienSkies;
+
+/**
+ * The Valkyrien Skies implementation of the Voidcraft Ship API.
+ *
+ * <p>Everything the engine offers stops here. Nothing below {@code voidcraft-adapter-vs} names a
+ * Valkyrien Skies type, and both boundary gates enforce that rather than trusting it.
+ *
+ * <h2>Where the physics side lives, and why it is a lambda</h2>
+ *
+ * <p>ADR-0006's inventory lists two approved routes onto the physics thread: a per-ship
+ * {@code ShipPhysicsListener} attachment, and the level-wide {@code PhysTickEvent}. This adapter
+ * uses the event, for a reason worth recording because it is not the obvious choice:
+ *
+ * <ul>
+ *   <li>an attachment requires a class that <b>implements</b> a Valkyrien Skies interface, and an
+ *       override of an engine SPI method must be {@code public} and must name the engine's parameter
+ *       types. The boundary rules forbid a Valkyrien Skies type in any public or protected
+ *       declaration and have no way to grant an exception — {@code signature-forbid} exists,
+ *       {@code signature-permit} does not. So the attachment route cannot be written at all without
+ *       first changing an accepted ADR-0002 artifact;
+ *   <li>the event route needs no engine type in any declaration, because a lambda's parameter types
+ *       are inferred. It also reaches every ship in one callback via
+ *       {@code PhysLevel.getShipById}, which is bounded work rather than per-ship dispatch.
+ * </ul>
+ *
+ * <p>That rule gap is real and is reported rather than worked around: see the ADR's inherited work.
+ * This adapter simply does not need the exception, so this issue does not take one.
+ *
+ * <h2>What crosses the thread boundary</h2>
+ *
+ * <p>Exactly one thing in each direction, and neither is mutable. The game thread republishes an
+ * immutable {@code List<PhysicsShipView>} into an {@link AtomicReference} during phase P0; the
+ * physics thread reads that reference once per callback. ADR-0002 forbids the physics thread from
+ * touching any mutable Voidcraft object, and a {@code LinkedHashMap} the game thread is still
+ * editing is precisely that.
+ */
+public final class VsShipAdapter {
+
+    /** ADR-0003 owns these numbers; this adapter owns declaring the ones it enforces. */
+    private static final long MAX_SAMPLE_REGION_CELLS = 32_768L;
+    private static final double MAX_INTERSECTION_EDGE_METRES = 256.0;
+    private static final int RESULT_RING_CAPACITY = 8;
+
+    /**
+     * How far outside a ship's own voxel bound an actor may stand and still count as aboard.
+     *
+     * <p>A crew member stands on a deck rather than inside it, so their position is legitimately
+     * just outside the block bound. Three metres covers a player on a hull plate or a ladder without
+     * covering one standing on the ground beside a landed ship.
+     */
+    private static final double ABOARD_MARGIN_METRES = 3.0;
+
+    /**
+     * What the physics thread is allowed to see about one ship.
+     *
+     * <p>An immutable record of immutables plus the bridge, which is the one object designed to be
+     * shared. The centre of mass is the value <b>the game thread last observed</b>, which is what
+     * ADR-0006 D7 specifies and names a residual error of: after a P8 commit changes the mass
+     * distribution it lags the engine's own by at least one bridge round trip. Reading the engine's
+     * live {@code PhysShip.centerOfMass} instead would be more current and less correct — it is
+     * {@code @Experimental}, ADR-0006 reserves it for Issue #11's measurement, and it would silently
+     * disagree with the centre of mass the game thread composed the wrench about.
+     */
+    private record PhysicsShipView(
+            long engineId,
+            DimensionKey dimension,
+            ModelPoint centreOfMassInModel,
+            ShipPhysicsBridge bridge,
+            AtomicLong physTickCounter) {
+    }
+
+    private final MinecraftServer server;
+    private final Map<Long, VsShipRecord> byEngineId = new LinkedHashMap<>();
+    private final Map<ShipKey, VsShipRecord> byKey = new LinkedHashMap<>();
+    private final List<ShipLifecycleListener> lifecycleListeners = new ArrayList<>();
+    private final List<ShipStructureListener> structureListeners = new ArrayList<>();
+    private final AtomicReference<List<PhysicsShipView>> physicsViews =
+            new AtomicReference<>(List.of());
+
+    private final Directory directory = new Directory();
+    private final State state = new State();
+    private final Locator locator = new Locator();
+    private final BlockAccess blocks = new BlockAccess();
+    private final Physics physics = new Physics();
+    private final Lifecycle lifecycle = new Lifecycle();
+    private final Proximity proximity = new Proximity();
+
+    private long nextKeyValue = 1L;
+    private long publishedFrameVersions;
+    private TickStamp tick = new TickStamp(0L);
+
+    private VsShipAdapter(MinecraftServer server) {
+        this.server = Objects.requireNonNull(server, "server");
+    }
+
+    /**
+     * Builds an adapter over a running server and subscribes to the physics tick.
+     *
+     * <p>Call once, on the game thread, after the server has started.
+     */
+    public static VsShipAdapter attachTo(MinecraftServer server) {
+        VsShipAdapter adapter = new VsShipAdapter(server);
+        ValkyrienSkies.api().getPhysTickEvent().on((event, handler) -> adapter.onPhysicsTick(event.getWorld()));
+        return adapter;
+    }
+
+    // -----------------------------------------------------------------
+    // Ports
+    // -----------------------------------------------------------------
+
+    public ShipDirectory directory() {
+        return directory;
+    }
+
+    public ShipStatePort state() {
+        return state;
+    }
+
+    public ShipLocatorPort locator() {
+        return locator;
+    }
+
+    public ShipBlockPort blocks() {
+        return blocks;
+    }
+
+    public ShipPhysicsPort physics() {
+        return physics;
+    }
+
+    public ShipLifecyclePort lifecycle() {
+        return lifecycle;
+    }
+
+    public ShipProximityPort proximity() {
+        return proximity;
+    }
+
+    // -----------------------------------------------------------------
+    // Tick driving
+    // -----------------------------------------------------------------
+
+    public TickStamp tick() {
+        return tick;
+    }
+
+    public void beginTick(long serverTick) {
+        this.tick = new TickStamp(serverTick);
+    }
+
+    public long nextFrameVersion() {
+        return ++publishedFrameVersions;
+    }
+
+    /** The handle Voidcraft minted for an engine ship id, if it has one. */
+    public Optional<ShipHandle> handleForEngineId(long engineId) {
+        VsShipRecord record = byEngineId.get(engineId);
+        return record == null ? Optional.empty() : Optional.of(record.handle());
+    }
+
+    /**
+     * Phase P0: reconcile Voidcraft's records against the engine's loaded set.
+     *
+     * <p>Three obligations land here, and all three are ADR-mandated rather than convenient:
+     *
+     * <ul>
+     *   <li><b>Scale is refused during P0.</b> ADR-0006 D3 requires the fault to be reported here
+     *       "so that the quarantine happens before the tick proceeds to any phase that queries the
+     *       locator". A ship must not be observed as {@code ACTIVE} at scale for a whole tick,
+     *       because {@code shipManagingChunkAt} has no fault channel and would answer for it.
+     *   <li><b>A ship appears as {@code DISCOVERED}, never {@code ACTIVE}.</b> ADR-0002 D4 gates the
+     *       promotion on an index build publishing.
+     *   <li><b>Departure from the loaded set quiesces.</b> ADR-0005 found no server-side trigger for
+     *       this on the qualified release — the fixture stayed loaded with both players two thousand
+     *       blocks away — so this path is specified and exercised but is not expected to fire in
+     *       production today. It costs nothing when the set never shrinks.
+     * </ul>
+     */
+    public void reconcileLifecycle() {
+        ServerShipWorld shipWorld = serverShipWorld();
+        if (shipWorld == null) {
+            return;
+        }
+        for (VsShipRecord record : byEngineId.values()) {
+            record.markUnseen();
+        }
+
+        for (LoadedServerShip ship : shipWorld.getLoadedShips()) {
+            VsShipRecord record = recordFor(ship);
+            record.markSeen();
+            record.dimension(dimensionKeyOf(ship.getChunkClaimDimension()));
+
+            ShipResult<ShipFrame> frame =
+                    VsConversions.frameOf(record.handle(), record.dimension(), ship.getTransform());
+            if (!frame.isAvailable()
+                    && frame.fault().orElseThrow().code().faultClass() == FaultClass.FATAL_FOR_SHIP) {
+                quarantine(record);
+                continue;
+            }
+            promote(record);
+        }
+
+        for (VsShipRecord record : List.copyOf(byEngineId.values())) {
+            if (!record.seenThisReconciliation() && record.state() == ShipLifecycleState.ACTIVE) {
+                publish(record.transitionTo(
+                        ShipLifecycleState.QUIESCING, LifecycleReason.ABSENT_FROM_LOADED_SET, tick));
+                publish(record.transitionTo(
+                        ShipLifecycleState.SUSPENDED, LifecycleReason.PERSISTENCE_ACKNOWLEDGED, tick));
+            }
+        }
+
+        republishPhysicsViews(shipWorld);
+    }
+
+    /**
+     * Advances a ship that the engine reports as loaded, and refuses to advance one that is not
+     * ready.
+     *
+     * <p><b>The promotion gate is weaker than ADR-0002 D4's, and saying so is the point.</b> D4 gates
+     * {@code DISCOVERED -> ACTIVE} on an index build actually publishing, and there is no index
+     * build yet — Issue #9 owns the component registry and the spatial index. Promoting
+     * unconditionally would be exactly the hard-coded success path {@code AGENTS.md} prohibits, so
+     * what this gates on instead is the precondition an index build has: the ship's own extent must
+     * be readable, which is where ADR-0006 D5 says an index build starts. A ship whose extent cannot
+     * be read stays {@code DISCOVERED} and is retried on the next reconciliation.
+     *
+     * <p>That is a real gate — it fails for a ship whose dimension is unmapped or whose voxel bound
+     * the engine will not report — but it is not the gate D4 asks for, and it must be tightened to
+     * the real index build when Issue #9 lands.
+     */
+    private void promote(VsShipRecord record) {
+        switch (record.state()) {
+            case DISCOVERED -> {
+                if (extentIsReadable(record)) {
+                    publish(record.transitionTo(
+                            ShipLifecycleState.ACTIVE, LifecycleReason.INDEX_BUILD_PUBLISHED, tick));
+                }
+            }
+            case SUSPENDED -> publish(record.transitionTo(
+                    ShipLifecycleState.DISCOVERED, LifecycleReason.APPEARED_IN_LOADED_SET, tick));
+            case MISSING -> {
+                // ADR-0002: recovery from MISSING is conditional on there being something to
+                // rehydrate from. Issue #8 owns the persisted state that makes that judgement
+                // possible, so until it exists a quarantined ship stays quarantined rather than
+                // being resurrected into a solver with no aggregates behind it.
+            }
+            default -> {
+                // ACTIVE, QUIESCING, RECONCILING, RETIRED, UNTRACKED: nothing to do here.
+            }
+        }
+    }
+
+    /** Whether the ship's own extent can be read, which is where ADR-0006 D5 says an index starts. */
+    private boolean extentIsReadable(VsShipRecord record) {
+        LoadedServerShip ship = engineShipOf(record);
+        return ship != null && ship.getShipAABB() != null && levelOf(record.dimension()) != null;
+    }
+
+    private void quarantine(VsShipRecord record) {
+        if (record.state() == ShipLifecycleState.MISSING || record.state() == ShipLifecycleState.RETIRED) {
+            return;
+        }
+        if (record.state() == ShipLifecycleState.QUIESCING) {
+            publish(record.transitionTo(ShipLifecycleState.MISSING, LifecycleReason.FATAL_ERROR, tick));
+            return;
+        }
+        if (record.state() == ShipLifecycleState.SUSPENDED) {
+            publish(record.transitionTo(
+                    ShipLifecycleState.RECONCILING, LifecycleReason.FATAL_ERROR, tick));
+        }
+        publish(record.transitionTo(ShipLifecycleState.MISSING, LifecycleReason.FATAL_ERROR, tick));
+    }
+
+    private void publish(ShipLifecycleTransition transition) {
+        for (ShipLifecycleListener listener : List.copyOf(lifecycleListeners)) {
+            listener.onLifecycleTransition(transition);
+        }
+    }
+
+    private void republishPhysicsViews(ServerShipWorld shipWorld) {
+        List<PhysicsShipView> views = new ArrayList<>();
+        for (VsShipRecord record : byEngineId.values()) {
+            if (record.state() != ShipLifecycleState.ACTIVE) {
+                continue;
+            }
+            LoadedServerShip ship = shipWorld.getLoadedShips().getById(record.engineId());
+            if (ship == null) {
+                continue;
+            }
+            ShipResult<MassProperties> mass = VsConversions.massOf(record.handle(), ship.getInertiaData());
+            if (!mass.isAvailable()) {
+                continue;
+            }
+            views.add(new PhysicsShipView(
+                    record.engineId(),
+                    record.dimension(),
+                    mass.orElseThrow().centreOfMassInModel(),
+                    record.bridge(),
+                    record.physTickCounter()));
+        }
+        // One immutable list, published through one atomic write. The physics thread reads the
+        // reference once per callback and never sees a half-built working set.
+        physicsViews.set(List.copyOf(views));
+    }
+
+    // -----------------------------------------------------------------
+    // Physics thread
+    // -----------------------------------------------------------------
+
+    /**
+     * The physics side of the bridge.
+     *
+     * <p>Runs on Valkyrien Skies' physics thread. It touches no Minecraft object, no mutable
+     * Voidcraft object, no graph, no journal, and no network — which is ADR-0002's whole rule for
+     * this thread. What it reads is one immutable list and one immutable actuator frame; what it
+     * writes is one immutable result frame into a bounded ring.
+     */
+    private void onPhysicsTick(PhysLevel level) {
+        List<PhysicsShipView> views = physicsViews.get();
+        for (int index = 0; index < views.size(); index++) {
+            PhysicsShipView view = views.get(index);
+            PhysShip physShip = level.getShipById(view.engineId());
+            if (physShip == null) {
+                continue;
+            }
+            ShipPhysicsBridge.Incarnation incarnation = view.bridge().incarnation();
+            Optional<ActuatorFrame> pending = incarnation.mailbox().read();
+            if (pending.isEmpty()) {
+                continue;
+            }
+            ActuatorFrame frame = pending.get();
+            applyWrench(physShip, frame.wrench(), view.centreOfMassInModel());
+            publishResult(physShip, view, incarnation, frame);
+        }
+    }
+
+    /**
+     * One net wrench, in ship axes, delivered as ADR-0006 D7 specifies.
+     *
+     * <p>Applying the net force <b>at the centre of mass</b> contributes no torque of its own, so the
+     * pure torque call carries the whole rotational term and the two are independent. That is what
+     * makes one wrench able to reproduce any set of forces — and it holds provided the engine
+     * computes a force's torque contribution about the centre of mass rather than about the body
+     * origin. ADR-0006 D7 records that assumption explicitly and assigns confirming it to Issue #11;
+     * a ship that yaws when it is asked to translate is what a wrong answer looks like.
+     */
+    private static void applyWrench(PhysShip physShip, Wrench wrench, ModelPoint centreOfMass) {
+        physShip.applyModelForce(
+                new Vector3d(
+                        wrench.forceNewtons().x(),
+                        wrench.forceNewtons().y(),
+                        wrench.forceNewtons().z()),
+                new Vector3d(centreOfMass.x(), centreOfMass.y(), centreOfMass.z()));
+        physShip.applyModelTorque(new Vector3d(
+                wrench.torqueNewtonMetres().x(),
+                wrench.torqueNewtonMetres().y(),
+                wrench.torqueNewtonMetres().z()));
+    }
+
+    private void publishResult(PhysShip physShip,
+                               PhysicsShipView view,
+                               ShipPhysicsBridge.Incarnation incarnation,
+                               ActuatorFrame frame) {
+        ShipHandle handle = incarnation.ship();
+        ShipResult<ShipFrame> shipFrame =
+                VsConversions.frameOf(handle, view.dimension(), physShip.getTransform());
+        if (!shipFrame.isAvailable()) {
+            return;
+        }
+        ShipResult<WorldVector> linear = VsConversions.worldVector(handle, physShip.getVelocity());
+        ShipResult<WorldVector> angular = VsConversions.worldVector(handle, physShip.getAngularVelocity());
+        if (!linear.isAvailable() || !angular.isAvailable()) {
+            // A non-finite value from the backend is refused here rather than thrown from a value
+            // constructor inside a Valkyrien Skies callback. ADR-0002 has rules R1-R7 applied by the
+            // application, not the adapter; this is not one of them, it is the adapter declining to
+            // manufacture a frame it cannot legally build.
+            return;
+        }
+        double mass = physShip.getMass();
+        if (!Double.isFinite(mass) || mass <= 0.0) {
+            return;
+        }
+
+        long physTickIndex = view.physTickCounter().incrementAndGet();
+
+        view.bridge().acceptResult(
+                incarnation,
+                new PhysicsResultFrame(
+                        handle,
+                        frame.frameVersion(),
+                        frame.generation(),
+                        new ShipKinematics(
+                                handle,
+                                shipFrame.orElseThrow(),
+                                new MassProperties(mass, view.centreOfMassInModel()),
+                                linear.orElseThrow(),
+                                angular.orElseThrow(),
+                                frame.sourceTick(),
+                                physTickIndex)),
+                System.nanoTime());
+    }
+
+    // -----------------------------------------------------------------
+    // Engine access
+    // -----------------------------------------------------------------
+
+    private ServerShipWorld serverShipWorld() {
+        return ValkyrienSkies.api().getServerShipWorld(server);
+    }
+
+    private VsShipRecord recordFor(Ship ship) {
+        VsShipRecord existing = byEngineId.get(ship.getId());
+        if (existing != null) {
+            return existing;
+        }
+        VsShipRecord record = new VsShipRecord(
+                new ShipKey(nextKeyValue++),
+                ship.getId(),
+                dimensionKeyOf(ship.getChunkClaimDimension()),
+                RESULT_RING_CAPACITY);
+        byEngineId.put(ship.getId(), record);
+        byKey.put(record.key(), record);
+        return record;
+    }
+
+    /**
+     * Valkyrien Skies' dimension id string, mapped onto a Voidcraft {@link DimensionKey}.
+     *
+     * <p>The engine's string is treated as opaque and matched against the same string the engine
+     * reports for each level, rather than parsed. ADR-0005 established that this format is the
+     * engine's, and a parser for it would be an assumption about a value nothing requires to have a
+     * shape.
+     */
+    private DimensionKey dimensionKeyOf(String engineDimensionId) {
+        for (ServerLevel level : server.getAllLevels()) {
+            if (ValkyrienSkies.api().getDimensionId(level).equals(engineDimensionId)) {
+                ResourceLocation location = level.dimension().location();
+                return new DimensionKey(location.getNamespace(), location.getPath());
+            }
+        }
+        return new DimensionKey("valkyrienskies", "unmapped");
+    }
+
+    private ServerLevel levelOf(DimensionKey dimension) {
+        for (ServerLevel level : server.getAllLevels()) {
+            ResourceLocation location = level.dimension().location();
+            if (location.getNamespace().equals(dimension.namespace())
+                    && location.getPath().equals(dimension.path())) {
+                return level;
+            }
+        }
+        return null;
+    }
+
+    private LoadedServerShip engineShipOf(VsShipRecord record) {
+        ServerShipWorld shipWorld = serverShipWorld();
+        return shipWorld == null ? null : shipWorld.getLoadedShips().getById(record.engineId());
+    }
+
+    private Optional<ShipFault> refusalFor(ShipHandle handle) {
+        VsShipRecord record = byKey.get(handle.ship());
+        if (record == null) {
+            return Optional.of(ShipFault.of(FaultCode.SHIP_UNKNOWN, handle));
+        }
+        if (!handle.equals(record.handle())) {
+            return Optional.of(ShipFault.of(FaultCode.EPOCH_SUPERSEDED, handle));
+        }
+        if (record.state() != ShipLifecycleState.ACTIVE) {
+            return Optional.of(ShipFault.of(record.state().commandRefusal().orElseThrow(), handle));
+        }
+        return Optional.empty();
+    }
+
+    // -----------------------------------------------------------------
+    // Port implementations
+    // -----------------------------------------------------------------
+
+    private final class Directory implements ShipDirectory {
+
+        @Override
+        public ShipResult<ShipHandle> resolve(ShipKey key) {
+            VsShipRecord record = byKey.get(Objects.requireNonNull(key, "key"));
+            if (record == null) {
+                return ShipResult.unavailable(ShipFault.of(FaultCode.SHIP_UNKNOWN));
+            }
+            if (!record.state().acceptsCommands()) {
+                return ShipResult.unavailable(
+                        ShipFault.of(record.state().commandRefusal().orElseThrow(), record.handle()));
+            }
+            return ShipResult.of(record.handle());
+        }
+
+        @Override
+        public ShipResult<ShipLifecycleState> stateOf(ShipKey key) {
+            VsShipRecord record = byKey.get(Objects.requireNonNull(key, "key"));
+            return record == null
+                    ? ShipResult.unavailable(ShipFault.of(FaultCode.SHIP_UNKNOWN))
+                    : ShipResult.of(record.state());
+        }
+
+        @Override
+        public Set<ShipHandle> activeShips() {
+            List<ShipHandle> active = new ArrayList<>();
+            for (VsShipRecord record : byEngineId.values()) {
+                if (record.state() == ShipLifecycleState.ACTIVE) {
+                    active.add(record.handle());
+                }
+            }
+            return Set.copyOf(active);
+        }
+    }
+
+    private final class State implements ShipStatePort {
+
+        @Override
+        public ShipResult<ShipFrame> frameOf(ShipHandle handle) {
+            Optional<ShipFault> refusal = refusalFor(handle);
+            if (refusal.isPresent()) {
+                return ShipResult.unavailable(refusal.get());
+            }
+            VsShipRecord record = byKey.get(handle.ship());
+            LoadedServerShip ship = engineShipOf(record);
+            if (ship == null) {
+                return ShipResult.unavailable(ShipFault.of(FaultCode.SHIP_NOT_LOADED, handle));
+            }
+            return VsConversions.frameOf(handle, record.dimension(), ship.getTransform());
+        }
+
+        @Override
+        public ShipResult<ShipKinematics> kinematicsOf(ShipHandle handle) {
+            Optional<ShipFault> refusal = refusalFor(handle);
+            if (refusal.isPresent()) {
+                return ShipResult.unavailable(refusal.get());
+            }
+            VsShipRecord record = byKey.get(handle.ship());
+            LoadedServerShip ship = engineShipOf(record);
+            if (ship == null) {
+                return ShipResult.unavailable(ShipFault.of(FaultCode.SHIP_NOT_LOADED, handle));
+            }
+            ShipResult<ShipFrame> frame =
+                    VsConversions.frameOf(handle, record.dimension(), ship.getTransform());
+            if (!frame.isAvailable()) {
+                // The same refusal as frameOf: a snapshot embeds the frame, so refusing in one place
+                // and not the other hands out exactly what was refused.
+                return ShipResult.unavailable(frame.fault().orElseThrow());
+            }
+            ShipResult<MassProperties> mass = VsConversions.massOf(handle, ship.getInertiaData());
+            if (!mass.isAvailable()) {
+                return ShipResult.unavailable(mass.fault().orElseThrow());
+            }
+            ShipResult<WorldVector> linear = VsConversions.worldVector(handle, ship.getVelocity());
+            if (!linear.isAvailable()) {
+                return ShipResult.unavailable(linear.fault().orElseThrow());
+            }
+            ShipResult<WorldVector> angular = VsConversions.worldVector(handle, ship.getAngularVelocity());
+            if (!angular.isAvailable()) {
+                return ShipResult.unavailable(angular.fault().orElseThrow());
+            }
+            long observed = record.observedPhysTicks();
+            if (observed == 0L) {
+                // ADR-0006 D9 lists PHYSICS_VIEW_UNAVAILABLE as "no result ingested this tick", and
+                // a ship the physics thread has never reported on is the strongest form of that. A
+                // snapshot stamped with index zero would claim a physics view that has not happened.
+                return ShipResult.unavailable(
+                        ShipFault.of(FaultCode.PHYSICS_VIEW_UNAVAILABLE, handle));
+            }
+            // ADR-0006 D4 splits the two clocks: `tick` is the server tick whose committed state
+            // this observation is being read under, and `observed` is the backend's counter.
+            return ShipResult.of(new ShipKinematics(
+                    handle,
+                    frame.orElseThrow(),
+                    mass.orElseThrow(),
+                    linear.orElseThrow(),
+                    angular.orElseThrow(),
+                    tick,
+                    observed));
+        }
+    }
+
+    private final class Locator implements ShipLocatorPort {
+
+        @Override
+        public Optional<ShipHandle> shipManagingChunkAt(DimensionKey dimension, WorldPoint point) {
+            Objects.requireNonNull(dimension, "dimension");
+            Objects.requireNonNull(point, "point");
+            ServerLevel level = levelOf(dimension);
+            if (level == null) {
+                return Optional.empty();
+            }
+            // The port takes a WORLD point. Valkyrien Skies' getShipManagingBlock takes a SHIPYARD
+            // one — ADR-0001 recorded that it answers "which ship owns this shipyard chunk" — and
+            // the two are nowhere near each other: this fixture's shipyard sits at x = -28,669,955
+            // while its world position is x = 1997. Handing the world point to that call finds
+            // nothing, always, for every ship. The first live run caught exactly that.
+            //
+            // So the world point is resolved the only way it can be: narrow the candidates by the
+            // ships whose world volume contains it, then convert into each candidate's own model
+            // space and ask its chunk claim. That keeps ADR-0006 D6's semantics intact — the answer
+            // is still chunk ownership rather than occupancy, and the caller still has to follow up
+            // with frameOf and sample to learn whether a block is actually there.
+            // Inflated by a micrometre rather than degenerate: an intersection test written with
+            // strict inequalities would answer "no" for a zero-volume box, and which way the engine
+            // wrote its test is not something this adapter should depend on. A micrometre cannot
+            // change which chunk claim a point falls in.
+            double epsilon = 1.0e-6;
+            AABBd probe = new AABBd(
+                    point.x() - epsilon, point.y() - epsilon, point.z() - epsilon,
+                    point.x() + epsilon, point.y() + epsilon, point.z() + epsilon);
+            for (Ship ship : ValkyrienSkies.api().getShipsIntersecting(level, probe)) {
+                VsShipRecord record = byEngineId.get(ship.getId());
+                if (record == null || record.state() != ShipLifecycleState.ACTIVE) {
+                    continue;
+                }
+                ShipResult<ShipFrame> frame =
+                        VsConversions.frameOf(record.handle(), record.dimension(), ship.getTransform());
+                if (!frame.isAvailable()) {
+                    continue;
+                }
+                if (claimContains(ship, frame.orElseThrow(), point)) {
+                    return Optional.of(record.handle());
+                }
+            }
+            return Optional.empty();
+        }
+
+        private boolean claimContains(Ship ship, ShipFrame frame, WorldPoint point) {
+            try {
+                BlockCell cell = frame.toModel(point).containingCell();
+                return ship.getChunkClaim().contains(cell.x() >> 4, cell.z() >> 4);
+            } catch (IllegalArgumentException outsideBlockRange) {
+                // A world point that maps outside the block index range is in no claim. That is the
+                // ordinary answer for a distant point, not a fault.
+                return false;
+            }
+        }
+
+        @Override
+        public ShipResult<List<ShipHandle>> shipsIntersecting(WorldAabb box) {
+            Objects.requireNonNull(box, "box");
+            double edge = Math.max(box.max().x() - box.min().x(),
+                    Math.max(box.max().y() - box.min().y(), box.max().z() - box.min().z()));
+            if (edge > MAX_INTERSECTION_EDGE_METRES) {
+                // Refused rather than truncated: a truncated answer to "what did the blast hit?"
+                // silently spares a ship.
+                return ShipResult.unavailable(FaultCode.REQUEST_TOO_LARGE);
+            }
+            ServerLevel level = levelOf(box.dimension());
+            if (level == null) {
+                return ShipResult.of(List.of());
+            }
+            List<ShipHandle> found = new ArrayList<>();
+            AABBd volume = new AABBd(
+                    box.min().x(), box.min().y(), box.min().z(),
+                    box.max().x(), box.max().y(), box.max().z());
+            for (Ship ship : ValkyrienSkies.api().getShipsIntersecting(level, volume)) {
+                VsShipRecord record = byEngineId.get(ship.getId());
+                if (record != null && record.state() == ShipLifecycleState.ACTIVE) {
+                    found.add(record.handle());
+                }
+            }
+            return ShipResult.of(List.copyOf(found));
+        }
+
+        @Override
+        public double maxIntersectionEdgeMetres() {
+            return MAX_INTERSECTION_EDGE_METRES;
+        }
+    }
+
+    private final class BlockAccess implements ShipBlockPort {
+
+        @Override
+        public ShipResult<BlockRegion> extentOf(ShipHandle handle) {
+            Optional<ShipFault> refusal = refusalFor(handle);
+            if (refusal.isPresent()) {
+                return ShipResult.unavailable(refusal.get());
+            }
+            VsShipRecord record = byKey.get(handle.ship());
+            LoadedServerShip ship = engineShipOf(record);
+            if (ship == null) {
+                return ShipResult.unavailable(ShipFault.of(FaultCode.SHIP_NOT_LOADED, handle));
+            }
+            // ADR-0006 D5: this is where an index build starts, and the region is a bound rather
+            // than an occupancy map — but a bound is only useful if it is proportional to the ship.
+            //
+            // The chunk claim is emphatically not that bound. ChunkClaimImpl computes its middle as
+            // `xStart + 128`, so start and end are **chunk** coordinates spanning a 256x256-chunk
+            // region: 4096 blocks square, full height, about 6.4e9 cells. A caller walking that in
+            // maxSampleRegionCells()-sized pieces would issue nearly two hundred thousand batches to
+            // index a ship the size of a shed, which is the all-block scan every governing document
+            // here prohibits, wearing a bound's clothes.
+            //
+            // Ship.getShipAABB() is the ship's own integer voxel bound in shipyard coordinates,
+            // which is what BLOCK space is, so it is both correct and proportional.
+            //
+            // **Its maximum is exclusive, and that is measured rather than assumed.** A live run
+            // against a 7x7x1 stone plate reported min (-28669955, 128, 12290044) and max
+            // (-28669948, 129, 12290051) — a span of 8 x 2 x 8 for a ship of 7 x 1 x 7, which the
+            // same run confirmed by counting 49 solid cells inside it. An earlier revision treated
+            // the maximum as inclusive on the reasoning that an over-large bound is the safe
+            // direction to be wrong in. It is not: the phantom outer row samples as air, which is
+            // indistinguishable from a real hole, and the harness duly picked its "vacant cell"
+            // from a row of the ship that does not exist.
+            AABBic voxels = ship.getShipAABB();
+            if (voxels == null) {
+                return ShipResult.unavailable(ShipFault.of(FaultCode.REGION_NOT_RESIDENT, handle));
+            }
+            if (voxels.maxX() <= voxels.minX() || voxels.maxY() <= voxels.minY()
+                    || voxels.maxZ() <= voxels.minZ()) {
+                // An empty or inverted bound describes no ship. Refusing is honest; clamping would
+                // invent a one-cell ship out of a value the engine could not supply.
+                return ShipResult.unavailable(ShipFault.of(FaultCode.REGION_NOT_RESIDENT, handle));
+            }
+            return ShipResult.of(BlockRegion.between(
+                    new BlockCell(voxels.minX(), voxels.minY(), voxels.minZ()),
+                    new BlockCell(voxels.maxX() - 1, voxels.maxY() - 1, voxels.maxZ() - 1)));
+        }
+
+        @Override
+        public long maxSampleRegionCells() {
+            return MAX_SAMPLE_REGION_CELLS;
+        }
+
+        @Override
+        public ShipResult<BlockSample> sample(ShipHandle handle, BlockCell cell) {
+            Objects.requireNonNull(cell, "cell");
+            Optional<ShipFault> refusal = refusalFor(handle);
+            if (refusal.isPresent()) {
+                return ShipResult.unavailable(refusal.get());
+            }
+            VsShipRecord record = byKey.get(handle.ship());
+            ServerLevel level = levelOf(record.dimension());
+            if (level == null) {
+                return ShipResult.unavailable(ShipFault.of(FaultCode.REGION_NOT_RESIDENT, handle));
+            }
+            BlockPos pos = new BlockPos(cell.x(), cell.y(), cell.z());
+            if (!resident(level, pos)) {
+                // ADR-0002 G8 forbids blocking on I/O inside a tick, so "answering would require
+                // loading chunks" is a refusal a caller handles rather than a stall nobody sees.
+                return ShipResult.unavailable(ShipFault.of(FaultCode.REGION_NOT_RESIDENT, handle));
+            }
+            return ShipResult.of(sampleAt(level, cell));
+        }
+
+        @Override
+        public ShipResult<List<BlockSample>> sampleRegion(ShipHandle handle, BlockRegion region) {
+            Objects.requireNonNull(region, "region");
+            Optional<ShipFault> refusal = refusalFor(handle);
+            if (refusal.isPresent()) {
+                return ShipResult.unavailable(refusal.get());
+            }
+            if (region.cellCount() > MAX_SAMPLE_REGION_CELLS) {
+                return ShipResult.unavailable(ShipFault.of(FaultCode.REQUEST_TOO_LARGE, handle));
+            }
+            VsShipRecord record = byKey.get(handle.ship());
+            ServerLevel level = levelOf(record.dimension());
+            if (level == null) {
+                return ShipResult.unavailable(ShipFault.of(FaultCode.REGION_NOT_RESIDENT, handle));
+            }
+            List<BlockSample> samples = new ArrayList<>((int) region.cellCount());
+            for (int x = region.min().x(); x <= region.max().x(); x++) {
+                for (int y = region.min().y(); y <= region.max().y(); y++) {
+                    for (int z = region.min().z(); z <= region.max().z(); z++) {
+                        BlockPos pos = new BlockPos(x, y, z);
+                        if (!resident(level, pos)) {
+                            return ShipResult.unavailable(
+                                    ShipFault.of(FaultCode.REGION_NOT_RESIDENT, handle));
+                        }
+                        samples.add(sampleAt(level, new BlockCell(x, y, z)));
+                    }
+                }
+            }
+            return ShipResult.of(List.copyOf(samples));
+        }
+
+        @Override
+        public ShipResult<CommittedPlan> commit(BlockMutationPlan plan) {
+            Objects.requireNonNull(plan, "plan");
+            Optional<ShipFault> refusal = refusalFor(plan.ship());
+            if (refusal.isPresent()) {
+                return ShipResult.unavailable(refusal.get());
+            }
+            VsShipRecord record = byKey.get(plan.ship().ship());
+            ServerLevel level = levelOf(record.dimension());
+            if (level == null) {
+                return ShipResult.unavailable(ShipFault.of(FaultCode.REGION_NOT_RESIDENT, plan.ship()));
+            }
+            for (BlockMutation mutation : plan.mutations()) {
+                BlockPos pos = new BlockPos(mutation.cell().x(), mutation.cell().y(), mutation.cell().z());
+                if (!resident(level, pos)) {
+                    // The plan commits whole or not at all, so residency is established for every
+                    // cell before any of them is written.
+                    return ShipResult.unavailable(
+                            ShipFault.of(FaultCode.REGION_NOT_RESIDENT, plan.ship()));
+                }
+            }
+
+            boolean added = false;
+            boolean removed = false;
+            boolean replaced = false;
+            for (BlockMutation mutation : plan.mutations()) {
+                BlockPos pos = new BlockPos(mutation.cell().x(), mutation.cell().y(), mutation.cell().z());
+                boolean occupied = !level.getBlockState(pos).isAir();
+                if (mutation instanceof BlockMutation.RemoveBlock) {
+                    level.setBlock(pos, Blocks.AIR.defaultBlockState(), Block.UPDATE_ALL);
+                    removed |= occupied;
+                } else if (mutation instanceof BlockMutation.SetBlock set) {
+                    Block block = BuiltInRegistries.BLOCK.get(
+                            new ResourceLocation(set.type().namespace(), set.type().path()));
+                    level.setBlock(pos, block.defaultBlockState(), Block.UPDATE_ALL);
+                    added |= !occupied;
+                    replaced |= occupied;
+                }
+            }
+
+            ShipStructureChange change = new ShipStructureChange(
+                    record.handle(), plan.affectedRegion(), kindOf(added, removed, replaced),
+                    tick, Optional.of(plan.plan()));
+            for (ShipStructureListener listener : List.copyOf(structureListeners)) {
+                listener.onStructureChanged(change);
+            }
+            return ShipResult.of(
+                    new CommittedPlan(plan.plan(), record.handle(), tick, plan.mutations().size()));
+        }
+
+        @Override
+        public void addStructureListener(ShipStructureListener listener) {
+            structureListeners.add(Objects.requireNonNull(listener, "listener"));
+        }
+
+        private boolean resident(ServerLevel level, BlockPos pos) {
+            return level.getChunkSource().hasChunk(pos.getX() >> 4, pos.getZ() >> 4);
+        }
+
+        private BlockSample sampleAt(ServerLevel level, BlockCell cell) {
+            BlockState state = level.getBlockState(new BlockPos(cell.x(), cell.y(), cell.z()));
+            if (state.isAir()) {
+                return BlockSample.empty(cell);
+            }
+            ResourceLocation id = BuiltInRegistries.BLOCK.getKey(state.getBlock());
+            // ADR-0006 D5 keeps BlockSample to cell, type, and solid "and nothing more". Hardness,
+            // component identity, health, and seal behaviour belong to Issues #23, #9, and #28; an
+            // adapter that answered them here would be deciding them.
+            return new BlockSample(cell, new BlockTypeId(id.getNamespace(), id.getPath()), true);
+        }
+
+        private StructureChangeKind kindOf(boolean added, boolean removed, boolean replaced) {
+            int distinct = (added ? 1 : 0) + (removed ? 1 : 0) + (replaced ? 1 : 0);
+            if (distinct > 1) {
+                return StructureChangeKind.BLOCKS_MIXED;
+            }
+            if (removed) {
+                return StructureChangeKind.BLOCKS_REMOVED;
+            }
+            if (replaced) {
+                return StructureChangeKind.BLOCKS_REPLACED;
+            }
+            return StructureChangeKind.BLOCKS_ADDED;
+        }
+    }
+
+    private final class Physics implements ShipPhysicsPort {
+
+        @Override
+        public void publish(ActuatorFrame frame) {
+            Objects.requireNonNull(frame, "frame");
+            VsShipRecord record = byKey.get(frame.ship().ship());
+            if (record == null) {
+                throw new ShipApiContractViolation(
+                        "an actuator frame was published for " + frame.ship() + ", which this adapter"
+                                + " does not know; a publisher must have resolved the ship first");
+            }
+            publishedFrameVersions = Math.max(publishedFrameVersions, frame.frameVersion());
+            record.bridge().publish(frame);
+        }
+
+        @Override
+        public PhysicsDrainSummary drainResults(ShipHandle handle, PhysicsResultConsumer consumer) {
+            Objects.requireNonNull(handle, "handle");
+            Objects.requireNonNull(consumer, "consumer");
+            VsShipRecord record = byKey.get(handle.ship());
+            if (record == null) {
+                return PhysicsDrainSummary.EMPTY;
+            }
+            return record.bridge().drainResults(handle, consumer);
+        }
+    }
+
+    private final class Lifecycle implements ShipLifecyclePort {
+
+        @Override
+        public void addLifecycleListener(ShipLifecycleListener listener) {
+            lifecycleListeners.add(Objects.requireNonNull(listener, "listener"));
+        }
+    }
+
+    private final class Proximity implements ShipProximityPort {
+
+        @Override
+        public ShipResult<ProximityVerdict> evaluate(ProximityQuery query) {
+            Objects.requireNonNull(query, "query");
+            Optional<ShipFault> refusal = refusalFor(query.ship());
+            if (refusal.isPresent()) {
+                return ShipResult.unavailable(refusal.get());
+            }
+            VsShipRecord record = byKey.get(query.ship().ship());
+            ServerLevel level = levelOf(record.dimension());
+            if (level == null) {
+                return ShipResult.of(ProximityVerdict.NOT_PRESENT);
+            }
+            Entity actor = level.getEntity((int) query.actor().value());
+            if (actor == null) {
+                return ShipResult.of(ProximityVerdict.NOT_PRESENT);
+            }
+            LoadedServerShip ship = engineShipOf(record);
+            if (ship == null) {
+                return ShipResult.of(ProximityVerdict.NOT_PRESENT);
+            }
+            ShipResult<ShipFrame> frame =
+                    VsConversions.frameOf(query.ship(), record.dimension(), ship.getTransform());
+            if (!frame.isAvailable()) {
+                return ShipResult.unavailable(frame.fault().orElseThrow());
+            }
+            ModelPoint actorInModel = frame.orElseThrow().toModel(
+                    new WorldPoint(actor.getX(), actor.getY(), actor.getZ()));
+            // Membership is tested against the ship's own voxel bound, not against its chunk claim.
+            // A claim spans 256x256 chunks — 4096 blocks square — so a claim-based test would call
+            // an actor four kilometres away "on this ship", and NOT_ON_THIS_SHIP would be a verdict
+            // nothing could ever produce. Issue #7's non-goal is that the fake must never be more
+            // permissive than the live contract; a claim test would have made the live one more
+            // permissive than the fake, which is the same defect facing the other way.
+            //
+            // The margin exists because a crew member stands *on* a deck rather than inside it, so
+            // their position is legitimately just outside the block bound. The precise membership
+            // rule — mounted, seated, inside a sealed compartment — belongs to Issue #18 with the
+            // stations and leases it is for; this is the smallest test that makes the verdict real.
+            AABBic voxels = ship.getShipAABB();
+            if (voxels == null || !withinInflated(voxels, actorInModel, ABOARD_MARGIN_METRES)) {
+                return ShipResult.of(ProximityVerdict.NOT_ON_THIS_SHIP);
+            }
+            double distance = actorInModel.minus(query.station().centreInModel()).length();
+            // A verdict, never a position. Handing back where the actor is standing would let any
+            // caller with a proximity check locate every crew member on the ship.
+            return ShipResult.of(distance <= query.radiusMetres()
+                    ? ProximityVerdict.WITHIN
+                    : ProximityVerdict.OUT_OF_RANGE);
+        }
+
+        private boolean withinInflated(AABBic voxels, ModelPoint point, double margin) {
+            return point.x() >= voxels.minX() - margin && point.x() <= voxels.maxX() + 1 + margin
+                    && point.y() >= voxels.minY() - margin && point.y() <= voxels.maxY() + 1 + margin
+                    && point.z() >= voxels.minZ() - margin && point.z() <= voxels.maxZ() + 1 + margin;
+        }
+    }
+
+}
