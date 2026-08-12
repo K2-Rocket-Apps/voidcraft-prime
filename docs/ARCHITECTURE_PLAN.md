@@ -70,9 +70,9 @@ Dependencies point inward: domain systems may depend on Voidcraft interfaces and
 
 ## Voidcraft Ship API boundary
 
-Issue #6 **proposed** [ADR-0006](decisions/0006-ship-api-coordinate-lifecycle-and-error-model.md), which turns the conceptual names below into a signature set. Unlike ADR-0002, that record's class and method names **are** the names in the code, so changing one is a change to the record. Where this section and ADR-0006 differ, ADR-0006 is authoritative.
+Issue #6 accepted [ADR-0006](decisions/0006-ship-api-coordinate-lifecycle-and-error-model.md), which turns the conceptual names below into an approved signature set. Unlike ADR-0002, that record's class and method names **are** the names in the code, so changing one is a change to the record. Where this section and ADR-0006 differ, ADR-0006 is authoritative.
 
-**ADR-0006 is Proposed, not Accepted.** ADR-0002 Decision D8 requires independent review before a record may be marked Accepted, and cross-model review for any record on a `priority:critical` `type:architecture` issue. One independent review is archived; the cross-model review is outstanding. This paragraph goes away in the commit that archives it — an earlier ADR-0002 revision claimed an Accepted status on reviews it did not have, and a reviewer correctly refused it.
+**It was accepted on two independent reviews and without the cross-model review ADR-0002 Decision D8 requires**, which the repository owner waived when the Codex worker it was dispatched to proved unavailable. Both reviews returned blocking findings and both re-verified their fixes; what is missing is a reviewer whose failure modes are uncorrelated with the author's. ADR-0006's Review section records the waiver and says where to look first if the API turns out to be wrong in a way three Claude contexts were all blind to.
 
 | Planned name | Approved surface | Note |
 |---|---|---|

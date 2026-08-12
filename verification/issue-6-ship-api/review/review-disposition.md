@@ -9,7 +9,7 @@ absorbed.
 |---|---|---|---|
 | [A](independent-review-a.md) | Claude Opus 5, separate context | commit `0c4d60c` | **BLOCKERS** — 5 blocking, 8 major, 11 minor |
 | [B](independent-review-b.md) | Claude Fable 5, separate context | commit `0c4d60c` | **APPROVED WITH FINDINGS** — 1 blocking, 4 major, 7 minor |
-| C | GPT-5.6-Sol (Codex), max effort | — | **NOT RUN.** The Codex account was over its usage limit at dispatch and reports a reset date of 2026-08-17. This is the `review:cross-model` review ADR-0002 D8 requires, and it is outstanding. ADR-0006 stays `Proposed` until it is archived here |
+| C | GPT-5.6-Sol (Codex), max effort | — | **NOT RUN, AND WAIVED.** The Codex account was over its usage limit at dispatch. This is the `review:cross-model` review ADR-0002 D8 requires; the repository owner waived it on 2026-08-12 rather than hold the work for a reset, and ADR-0006 is accepted on reviews A and B alone with the waiver recorded |
 
 Between them, A and B ran eleven mutations and reported which survived. Every
 survivor became a finding, and every fix was re-run against the mutation that
