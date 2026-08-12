@@ -1,0 +1,213 @@
+[09:29:41] starting dedicated server (first boot) on 127.0.0.1:34717
+[09:30:33] ok   server finished starting (first boot)
+[09:30:33] server> gamerule doDaylightCycle false
+[09:30:33] server> gamerule randomTickSpeed 0
+[09:30:33] server> gamerule doMobSpawning false
+[09:30:33] server> gamerule keepInventory true
+[09:30:33] server> difficulty peaceful
+[09:30:33] server> vcsmoke watch 0
+[09:30:35] === phase: boot
+[09:30:35] server> vcsmoke mark boot
+[09:30:35] server> vcsmoke sample boot
+[09:30:38] recording the idle baseline
+[09:30:38] server> vcsmoke watch 40
+[09:31:08] === phase: idle-baseline
+[09:31:08] server> vcsmoke mark idle-baseline
+[09:31:08] server> vcsmoke sample idle-baseline
+[09:31:11] server> vcsmoke watch 0
+[09:31:11] launching client a under Xvfb
+[09:32:12] ok   SmokeAlpha joined the game
+[09:32:22] server> op SmokeAlpha
+[09:32:22] server> gamemode creative SmokeAlpha
+[09:32:22] moving the player to the fixture site so its chunks load
+[09:32:22] server> tp SmokeAlpha 2000.5 -55 2000.5
+[09:32:30] building the fixture platform at 2000, 2000
+[09:32:30] server> fill 1997 -45 1997 2003 -45 2003 minecraft:stone
+[09:32:32] ok   the 7x7 fixture platform was placed
+[09:32:32] server> tp SmokeAlpha 2000.5 -44 2000.5
+[09:32:32] server> item replace entity SmokeAlpha hotbar.0 with valkyrienskies:ship_assembler
+[09:32:38] launching client b under Xvfb
+[09:34:02] ok   SmokeBravo joined the game
+[09:34:13] server> gamemode creative SmokeBravo
+[09:34:13] server> tp SmokeBravo 2006.5 -44 2000.5
+[09:34:16] === phase: clients-joined
+[09:34:16] server> vcsmoke mark clients-joined
+[09:34:16] client-a> mark clients-joined
+[09:34:16] client-b> mark clients-joined
+[09:34:16] server> vcsmoke sample clients-joined
+[09:34:16] client-a> sample clients-joined
+[09:34:16] client-b> sample clients-joined
+[09:34:19] creating the ship fixture through a player interaction
+[09:34:19] server> vcsmoke watch 10
+[09:34:19] client-a> use 2000 -45 2000
+[09:34:24] server> vcsmoke sample await-ship
+[09:34:27] ship id 3
+[09:34:27] server> vcsmoke watch 40
+[09:34:27] server> vcsmoke stamp 3 fixture-marker
+[09:34:29] === phase: ship-created
+[09:34:29] server> vcsmoke mark ship-created
+[09:34:29] client-a> mark ship-created
+[09:34:29] client-b> mark ship-created
+[09:34:29] server> vcsmoke sample ship-created
+[09:34:29] client-a> sample ship-created
+[09:34:29] client-b> sample ship-created
+[09:34:32] letting the fixture settle after its fall
+[09:34:57] === phase: ship-fell
+[09:34:57] server> vcsmoke mark ship-fell
+[09:34:57] client-a> mark ship-fell
+[09:34:57] client-b> mark ship-fell
+[09:34:57] server> vcsmoke sample ship-fell
+[09:34:57] client-a> sample ship-fell
+[09:34:57] client-b> sample ship-fell
+[09:35:00] probing mass before choosing a force
+[09:35:00] server> vcsmoke force 3 0 0 0 1 mass-probe
+[09:35:04] ship mass 122500.0
+[09:35:04] === phase: force-applied
+[09:35:04] server> vcsmoke mark force-applied
+[09:35:04] client-a> mark force-applied
+[09:35:04] client-b> mark force-applied
+[09:35:04] server> vcsmoke sample force-applied
+[09:35:04] client-a> sample force-applied
+[09:35:04] client-b> sample force-applied
+[09:35:07] applying an upward world force of 1470000.0 for 300 physics ticks
+[09:35:07] server> vcsmoke force 3 0 1470000.0 0 300 lift-burst
+[09:35:10] === phase: force-peak
+[09:35:10] server> vcsmoke mark force-peak
+[09:35:10] client-a> mark force-peak
+[09:35:10] client-b> mark force-peak
+[09:35:10] server> vcsmoke sample force-peak
+[09:35:10] client-a> sample force-peak
+[09:35:10] client-b> sample force-peak
+[09:35:25] === phase: force-released
+[09:35:25] server> vcsmoke mark force-released
+[09:35:25] client-a> mark force-released
+[09:35:25] client-b> mark force-released
+[09:35:25] server> vcsmoke sample force-released
+[09:35:25] client-a> sample force-released
+[09:35:25] client-b> sample force-released
+[09:35:43] server> vcsmoke watch 0
+[09:35:43] moving every player out of ship load range
+[09:35:43] server> tp SmokeAlpha 0.5 -55 0.5
+[09:35:43] server> tp SmokeBravo 10.5 -55 0.5
+[09:37:43] === phase: ship-unloaded
+[09:37:43] server> vcsmoke mark ship-unloaded
+[09:37:43] client-a> mark ship-unloaded
+[09:37:44] client-b> mark ship-unloaded
+[09:37:44] server> vcsmoke sample ship-unloaded
+[09:37:44] client-a> sample ship-unloaded
+[09:37:44] client-b> sample ship-unloaded
+[09:37:47] bringing players back into range
+[09:37:47] server> tp SmokeAlpha 2000.5 -55 2000.5
+[09:37:47] server> tp SmokeBravo 2006.5 -55 2000.5
+[09:38:17] === phase: ship-reloaded
+[09:38:17] server> vcsmoke mark ship-reloaded
+[09:38:17] client-a> mark ship-reloaded
+[09:38:17] client-b> mark ship-reloaded
+[09:38:17] server> vcsmoke sample ship-reloaded
+[09:38:17] client-a> sample ship-reloaded
+[09:38:17] client-b> sample ship-reloaded
+[09:38:20] disconnecting client B
+[09:38:20] client-b> disconnect
+[09:38:22] ok   SmokeBravo left the game
+[09:38:29] === phase: client-b-disconnected
+[09:38:29] server> vcsmoke mark client-b-disconnected
+[09:38:29] client-a> mark client-b-disconnected
+[09:38:29] server> vcsmoke sample client-b-disconnected
+[09:38:29] client-a> sample client-b-disconnected
+[09:38:32] reconnecting client B
+[09:38:32] launching client b under Xvfb
+[09:39:46] ok   SmokeBravo joined the game
+[09:39:56] server> gamemode creative SmokeBravo
+[09:39:56] server> tp SmokeBravo 2006.5 -55 2000.5
+[09:40:06] === phase: client-b-reconnected
+[09:40:06] server> vcsmoke mark client-b-reconnected
+[09:40:06] client-a> mark client-b-reconnected
+[09:40:06] client-b> mark client-b-reconnected
+[09:40:06] server> vcsmoke sample client-b-reconnected
+[09:40:06] client-a> sample client-b-reconnected
+[09:40:06] client-b> sample client-b-reconnected
+[09:40:09] saving and restarting the server
+[09:40:09] server> save-all flush
+[09:40:14] === phase: pre-restart
+[09:40:14] server> vcsmoke mark pre-restart
+[09:40:14] client-a> mark pre-restart
+[09:40:14] client-b> mark pre-restart
+[09:40:14] server> vcsmoke sample pre-restart
+[09:40:14] client-a> sample pre-restart
+[09:40:14] client-b> sample pre-restart
+[09:40:17] server> vcsmoke watch 0
+[09:40:17] stopping dedicated server (restart)
+[09:40:17] server> stop
+[09:40:26] starting dedicated server (after restart) on 127.0.0.1:34717
+[09:41:10] ok   server finished starting (after restart)
+[09:41:10] server> vcsmoke sample post-restart-no-players
+[09:41:15] launching client a under Xvfb
+[09:42:03] ok   SmokeAlpha joined the game
+[09:42:13] server> op SmokeAlpha
+[09:42:13] server> gamemode creative SmokeAlpha
+[09:42:13] server> tp SmokeAlpha 2000.5 -55 2000.5
+[09:42:38] launching client b under Xvfb
+[09:43:53] ok   SmokeBravo joined the game
+[09:44:03] server> gamemode creative SmokeBravo
+[09:44:03] server> tp SmokeBravo 2006.5 -55 2000.5
+[09:44:13] === phase: post-restart
+[09:44:13] server> vcsmoke mark post-restart
+[09:44:13] client-a> mark post-restart
+[09:44:13] client-b> mark post-restart
+[09:44:13] server> vcsmoke sample post-restart
+[09:44:13] client-a> sample post-restart
+[09:44:13] client-b> sample post-restart
+[09:44:16] reading the ship's shipyard block region
+[09:44:16] shipyard region -28669955,128,12290044 .. -28669949,128,12290050 (7x1x7)
+[09:44:16] server> vcsmoke connectivity -28669955 128 12290044 -28669949 128 12290050 before-split
+[09:44:16] server> vcsmoke components 3 before-split
+[09:44:16] server> vcsmoke force 3 0 0 0 1 before-split
+[09:44:20] putting client A on the ship and attempting a player-driven break
+[09:44:20] server> tp SmokeAlpha 2000.5 -58 2000.5
+[09:44:20] server> item replace entity SmokeAlpha hotbar.0 with minecraft:stone 64
+[09:44:26] client-a> break -28669952 128 12290044
+[09:44:26] client-a> break -28669952 128 12290045
+[09:44:26] client-a> break -28669952 128 12290046
+[09:44:26] client-a> break -28669952 128 12290047
+[09:44:26] client-a> break -28669952 128 12290048
+[09:44:26] client-a> break -28669952 128 12290049
+[09:44:26] client-a> break -28669952 128 12290050
+[09:44:38] server> vcsmoke connectivity -28669955 128 12290044 -28669949 128 12290050 after-player-break
+[09:44:38] server> vcsmoke components 3 after-player-break
+[09:44:38] server> vcsmoke force 3 0 0 0 1 after-player-break
+[09:44:42] cutting the plate in half from the server console
+[09:44:42] server> execute in minecraft:overworld run fill -28669952 128 12290044 -28669952 128 12290050 minecraft:air
+[09:44:54] server> vcsmoke connectivity -28669955 128 12290044 -28669949 128 12290050 after-split
+[09:44:54] server> vcsmoke components 3 after-split
+[09:44:54] server> vcsmoke force 3 0 0 0 1 after-split
+[09:44:58] === phase: connectivity-split
+[09:44:58] server> vcsmoke mark connectivity-split
+[09:44:58] client-a> mark connectivity-split
+[09:44:58] client-b> mark connectivity-split
+[09:44:58] server> vcsmoke sample connectivity-split
+[09:44:58] client-a> sample connectivity-split
+[09:44:58] client-b> sample connectivity-split
+[09:45:01] restoring the cut
+[09:45:01] server> execute in minecraft:overworld run fill -28669952 128 12290044 -28669952 128 12290050 minecraft:stone
+[09:45:13] server> vcsmoke connectivity -28669955 128 12290044 -28669949 128 12290050 after-merge
+[09:45:13] server> vcsmoke components 3 after-merge
+[09:45:13] server> vcsmoke force 3 0 0 0 1 after-merge
+[09:45:17] === phase: connectivity-merge
+[09:45:17] server> vcsmoke mark connectivity-merge
+[09:45:17] client-a> mark connectivity-merge
+[09:45:17] client-b> mark connectivity-merge
+[09:45:17] server> vcsmoke sample connectivity-merge
+[09:45:17] client-a> sample connectivity-merge
+[09:45:17] client-b> sample connectivity-merge
+[09:45:20] === phase: shutdown
+[09:45:20] server> vcsmoke mark shutdown
+[09:45:20] client-a> mark shutdown
+[09:45:20] client-b> mark shutdown
+[09:45:20] server> vcsmoke sample shutdown
+[09:45:20] client-a> sample shutdown
+[09:45:20] client-b> sample shutdown
+[09:45:23] server> vcsmoke watch 0
+[09:45:23] stopping dedicated server (end of scenario)
+[09:45:23] server> stop
+[09:45:34] collecting evidence
+[09:45:34] PASS: scenario candidate-krunch-classic-full completed; evidence in /home/ubuntu/claude-projects/voidcraft-prime/verification/issue-5-vs-lifecycle/build/evidence/candidate-krunch-classic-full

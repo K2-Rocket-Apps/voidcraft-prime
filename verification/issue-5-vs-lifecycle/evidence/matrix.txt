@@ -1,0 +1,15 @@
+# Issue #5 runtime matrix
+startedAt=2026-08-12T09:13:30Z
+host=Linux 6.8.0-137-generic x86_64
+
+| matrix | backend | profile | outcome |
+|---|---|---|---|
+| conservative | KRUNCH_CLASSIC | full | completed |
+| candidate | KRUNCH_CLASSIC | full | completed |
+| conservative | KRUNCH_PHYSX | backend | completed |
+| conservative | KRUNCH_JOLT | backend | completed |
+| candidate | KRUNCH_PHYSX | backend | completed |
+| candidate | KRUNCH_JOLT | backend | completed |
+| conservative | negative experiments | n/a | exit 0 |
+
+finishedAt=2026-08-12T10:18:44Z

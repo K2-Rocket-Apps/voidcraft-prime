@@ -1,0 +1,9 @@
+library=/home/ubuntu/claude-projects/voidcraft-prime/verification/issue-5-vs-lifecycle/build/evidence/native-failures/n3-corrupted-native/libKrunchJni64-corrupt.so
+osName=Linux
+osArch=amd64
+javaVersion=17.0.19
+OpenJDK 64-Bit Server VM warning: You have loaded library /home/ubuntu/claude-projects/voidcraft-prime/verification/issue-5-vs-lifecycle/build/evidence/native-failures/n3-corrupted-native/libKrunchJni64-corrupt.so which might have disabled stack guard. The VM will try to fix the stack guard now.
+It's highly recommended that you fix the library with 'execstack -c <libfile>', or link it with '-z noexecstack'.
+result=FAILED
+errorClass=java.lang.UnsatisfiedLinkError
+errorMessage=/home/ubuntu/claude-projects/voidcraft-prime/verification/issue-5-vs-lifecycle/build/evidence/native-failures/n3-corrupted-native/libKrunchJni64-corrupt.so: /home/ubuntu/claude-projects/voidcraft-prime/verification/issue-5-vs-lifecycle/build/evidence/native-failures/n3-corrupted-native/libKrunchJni64-corrupt.so: invalid ELF header

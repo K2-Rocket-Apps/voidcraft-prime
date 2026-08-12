@@ -1,0 +1,105 @@
+[10:07:08] starting dedicated server (first boot) on 127.0.0.1:60923
+[10:08:01] ok   server finished starting (first boot)
+[10:08:01] server> gamerule doDaylightCycle false
+[10:08:01] server> gamerule randomTickSpeed 0
+[10:08:01] server> gamerule doMobSpawning false
+[10:08:01] server> gamerule keepInventory true
+[10:08:01] server> difficulty peaceful
+[10:08:01] server> vcsmoke watch 0
+[10:08:03] === phase: boot
+[10:08:03] server> vcsmoke mark boot
+[10:08:03] server> vcsmoke sample boot
+[10:08:06] recording the idle baseline
+[10:08:06] server> vcsmoke watch 40
+[10:08:36] === phase: idle-baseline
+[10:08:36] server> vcsmoke mark idle-baseline
+[10:08:36] server> vcsmoke sample idle-baseline
+[10:08:39] server> vcsmoke watch 0
+[10:08:39] launching client a under Xvfb
+[10:09:41] ok   SmokeAlpha joined the game
+[10:09:51] server> op SmokeAlpha
+[10:09:51] server> gamemode creative SmokeAlpha
+[10:09:51] moving the player to the fixture site so its chunks load
+[10:09:51] server> tp SmokeAlpha 2000.5 -55 2000.5
+[10:09:59] building the fixture platform at 2000, 2000
+[10:09:59] server> fill 1997 -45 1997 2003 -45 2003 minecraft:stone
+[10:10:01] ok   the 7x7 fixture platform was placed
+[10:10:01] server> tp SmokeAlpha 2000.5 -44 2000.5
+[10:10:01] server> item replace entity SmokeAlpha hotbar.0 with valkyrienskies:ship_assembler
+[10:10:07] === phase: clients-joined
+[10:10:07] server> vcsmoke mark clients-joined
+[10:10:07] client-a> mark clients-joined
+[10:10:07] server> vcsmoke sample clients-joined
+[10:10:07] client-a> sample clients-joined
+[10:10:10] creating the ship fixture through a player interaction
+[10:10:10] server> vcsmoke watch 10
+[10:10:10] client-a> use 2000 -45 2000
+[10:10:15] server> vcsmoke sample await-ship
+[10:10:18] ship id 3
+[10:10:18] server> vcsmoke watch 40
+[10:10:18] server> vcsmoke stamp 3 fixture-marker
+[10:10:20] === phase: ship-created
+[10:10:20] server> vcsmoke mark ship-created
+[10:10:20] client-a> mark ship-created
+[10:10:20] server> vcsmoke sample ship-created
+[10:10:20] client-a> sample ship-created
+[10:10:23] letting the fixture settle after its fall
+[10:10:48] === phase: ship-fell
+[10:10:48] server> vcsmoke mark ship-fell
+[10:10:48] client-a> mark ship-fell
+[10:10:48] server> vcsmoke sample ship-fell
+[10:10:48] client-a> sample ship-fell
+[10:10:51] probing mass before choosing a force
+[10:10:51] server> vcsmoke force 3 0 0 0 1 mass-probe
+[10:10:55] ship mass 122500.0
+[10:10:56] === phase: force-applied
+[10:10:56] server> vcsmoke mark force-applied
+[10:10:56] client-a> mark force-applied
+[10:10:56] server> vcsmoke sample force-applied
+[10:10:56] client-a> sample force-applied
+[10:10:59] applying an upward world force of 1470000.0 for 300 physics ticks
+[10:10:59] server> vcsmoke force 3 0 1470000.0 0 300 lift-burst
+[10:11:02] === phase: force-peak
+[10:11:02] server> vcsmoke mark force-peak
+[10:11:02] client-a> mark force-peak
+[10:11:02] server> vcsmoke sample force-peak
+[10:11:02] client-a> sample force-peak
+[10:11:17] === phase: force-released
+[10:11:17] server> vcsmoke mark force-released
+[10:11:17] client-a> mark force-released
+[10:11:17] server> vcsmoke sample force-released
+[10:11:17] client-a> sample force-released
+[10:11:35] server> vcsmoke watch 0
+[10:11:35] saving and restarting the server
+[10:11:35] server> save-all flush
+[10:11:40] === phase: pre-restart
+[10:11:40] server> vcsmoke mark pre-restart
+[10:11:40] client-a> mark pre-restart
+[10:11:40] server> vcsmoke sample pre-restart
+[10:11:40] client-a> sample pre-restart
+[10:11:43] server> vcsmoke watch 0
+[10:11:43] stopping dedicated server (restart)
+[10:11:43] server> stop
+[10:11:53] starting dedicated server (after restart) on 127.0.0.1:60923
+[10:12:37] ok   server finished starting (after restart)
+[10:12:37] server> vcsmoke sample post-restart-no-players
+[10:12:42] launching client a under Xvfb
+[10:13:30] ok   SmokeAlpha joined the game
+[10:13:40] server> op SmokeAlpha
+[10:13:40] server> gamemode creative SmokeAlpha
+[10:13:40] server> tp SmokeAlpha 2000.5 -55 2000.5
+[10:14:05] === phase: post-restart
+[10:14:05] server> vcsmoke mark post-restart
+[10:14:05] client-a> mark post-restart
+[10:14:05] server> vcsmoke sample post-restart
+[10:14:05] client-a> sample post-restart
+[10:14:08] === phase: shutdown
+[10:14:08] server> vcsmoke mark shutdown
+[10:14:08] client-a> mark shutdown
+[10:14:08] server> vcsmoke sample shutdown
+[10:14:08] client-a> sample shutdown
+[10:14:11] server> vcsmoke watch 0
+[10:14:11] stopping dedicated server (end of scenario)
+[10:14:11] server> stop
+[10:14:17] collecting evidence
+[10:14:17] PASS: scenario candidate-krunch-jolt-backend completed; evidence in /home/ubuntu/claude-projects/voidcraft-prime/verification/issue-5-vs-lifecycle/build/evidence/candidate-krunch-jolt-backend

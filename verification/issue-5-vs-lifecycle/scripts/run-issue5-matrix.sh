@@ -105,6 +105,11 @@ if [ -d "${stage_root}/native-failures" ]; then
     cp -r "${stage_root}/native-failures/." "${evidence_root}/unsupported/native-failures/"
     rm -rf "${evidence_root}/unsupported/native-failures/gradle-cache" \
            "${evidence_root}/unsupported/native-failures/readonly"
+    # The extracted Krunch libraries are 14 MiB each and are reproducible from
+    # the pinned Valkyrien Skies jar. Their SHA-256 values are in summary.txt,
+    # which is the part that is actually evidence.
+    find "${evidence_root}/unsupported/native-failures" \
+        \( -name "*.so" -o -name "*.class" \) -type f -delete
 else
     log "the negative experiments produced no evidence directory at all"
 fi
