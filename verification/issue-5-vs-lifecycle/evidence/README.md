@@ -15,7 +15,7 @@ The root build re-judges everything in this directory on every build:
 | File | What it is |
 |---|---|
 | `run-environment.txt` | matrix, requested backend, profile, host, JDK, CPU, and the run's ship id, mass, and force |
-| `evidence-server.jsonl` | every observation the dedicated-server probe made, one JSON object per line |
+| `evidence-server.jsonl` | the dedicated-server probe's observations, one JSON object per line |
 | `evidence-clientA.jsonl`, `evidence-clientB.jsonl` | the same from each client process, including across a reconnect |
 | `log-signatures.txt` | the native-loader, physics-thread, mod-resolution, and failure lines extracted from the logs |
 | `server-minecraft.log.gz`, `client-*-minecraft.log.gz` | the game's own log lines, with the Gradle noise removed |
@@ -24,6 +24,14 @@ The root build re-judges everything in this directory on every build:
 Every JSONL record carries `seq`, `epochMs`, `source`, `event`, and `thread`.
 The thread is part of the envelope rather than an optional extra because half of
 what this harness exists to show is which thread observed what.
+
+**Connectivity events are sampled, not logged in full.** Assembling the fixture
+emits several hundred of them in about two seconds, so the probe records the
+first twenty-five of each kind per phase and counts the rest. The true totals are
+on every `mark` record as `splitEventsTotal` and `mergeEventsTotal`, with
+`splitEventsSincePreviousMark` and `mergeEventsSincePreviousMark` for the phase
+just ended — those counters, not the individual `vs-split-event` records, are
+what the checker reads.
 
 ## `unsupported/`
 

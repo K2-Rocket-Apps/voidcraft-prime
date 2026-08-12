@@ -8,8 +8,9 @@ visible rather than asserted.
 
 | File | What it is |
 |---|---|
-| `cross-model-audit.md` | the independent audit, verbatim |
-| `code-review.md` | the pre-merge code reviews, verbatim |
+| `cross-model-audit.md` | the independent audit by a different model, verbatim |
+| `pre-merge-review.md` | the independent code reviews, verbatim |
+| `code-review.md` | the author's own adversarial probes, with the commands to reproduce them |
 | `disposition.md` | every finding, what was done about it, and where |
 
 Reports here are quoted as they were returned, including anything they got

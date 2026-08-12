@@ -4,8 +4,8 @@ matrix=candidate
 requestedBackend=KRUNCH_CLASSIC
 profile=full
 clients=2
-serverPort=34717
-startedAt=2026-08-12T09:29:41Z
+serverPort=42393
+startedAt=2026-08-12T12:04:15Z
 host=Linux 6.8.0-137-generic x86_64
 openjdk version "17.0.19" 2026-04-21
 OpenJDK Runtime Environment (build 17.0.19+10-1-24.04.2-Ubuntu)
@@ -23,7 +23,7 @@ CPU family:                              15
 Model:                                   6
 Thread(s) per core:                      1
 Core(s) per socket:                      4
-finishedAt=2026-08-12T09:45:34Z
+finishedAt=2026-08-12T12:20:18Z
 shipId=3
 shipMass=122500.0
 liftForce=1470000.0

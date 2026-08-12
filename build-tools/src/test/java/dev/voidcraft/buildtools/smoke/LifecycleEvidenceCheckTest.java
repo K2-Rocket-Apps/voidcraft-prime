@@ -26,13 +26,30 @@ class LifecycleEvidenceCheckTest {
     }
 
     @Test
-    void acceptsACompleteTwoClientRun() throws IOException {
-        assertEquals(Set.of(), codes(LifecycleEvidenceFixture.passingFullRun()));
+    void acceptsACompleteApprovedMatrix() throws IOException {
+        LifecycleEvidenceFixture.writeCompleteMatrixTo(root);
+
+        assertEquals(Set.of(), codesFor());
     }
 
     @Test
-    void acceptsABackendProfileRunWithoutTheTwoClientPhases() throws IOException {
-        assertEquals(Set.of(), codes(LifecycleEvidenceFixture.passingBackendRun()));
+    void rejectsAMatrixMissingAnApprovedCell() throws IOException {
+        LifecycleEvidenceFixture.writeCompleteMatrixTo(root);
+        try (var entries = java.nio.file.Files.list(root)) {
+            java.nio.file.Path victim = entries.filter(java.nio.file.Files::isDirectory)
+                    .sorted().findFirst().orElseThrow();
+            try (var files = java.nio.file.Files.walk(victim)) {
+                files.sorted(java.util.Comparator.reverseOrder()).forEach(path -> {
+                    try {
+                        java.nio.file.Files.delete(path);
+                    } catch (IOException failure) {
+                        throw new java.io.UncheckedIOException(failure);
+                    }
+                });
+            }
+        }
+
+        assertTrue(codesFor().contains("MATRIX_CELL_MISSING"));
     }
 
     @Test
@@ -138,6 +155,58 @@ class LifecycleEvidenceCheckTest {
     }
 
     @Test
+    void rejectsARunWhoseRequestedBackendWasCorrectedAway() throws IOException {
+        LifecycleEvidenceFixture.passingFullRun().writeTo(root, "run");
+        Path signatures = root.resolve("run").resolve("log-signatures.txt");
+        Files.writeString(signatures, Files.readString(signatures, StandardCharsets.UTF_8)
+                + "  [00:00:01] [Server thread/WARN] (Forge Config API Port) Incorrect key"
+                + " Krunch Konfig.physicsBackend was corrected from KRUNCH_NONSENSE to its default,"
+                + " KRUNCH_CLASSIC.\n", StandardCharsets.UTF_8);
+
+        assertTrue(codesFor().contains("BACKEND_REJECTED"));
+    }
+
+    @Test
+    void rejectsARunWithNoLogSignatures() throws IOException {
+        LifecycleEvidenceFixture.passingFullRun().writeTo(root, "run");
+        Files.delete(root.resolve("run").resolve("log-signatures.txt"));
+
+        assertTrue(codesFor().contains("NO_LOG_SIGNATURES"));
+    }
+
+    @Test
+    void rejectsARunWhoseServerStartNamesNoThread() throws IOException {
+        assertTrue(codes(LifecycleEvidenceFixture.passingFullRun()
+                .replaceInServer("\"serverThread\":\"Server thread\",", ""))
+                .contains("NO_SERVER_THREAD_RECORDED"));
+    }
+
+    @Test
+    void rejectsAPhysicsSampleThatNamesNoThreads() throws IOException {
+        assertTrue(codes(LifecycleEvidenceFixture.passingFullRun()
+                .appendServer("{\"event\":\"physics-sample\",\"kind\":\"burst-tick\",\"label\":\"lift-burst\","
+                        + "\"shipId\":3,\"mass\":4900.0,\"velocityInWorld\":[0.0,0.0,0.0]}"))
+                .contains("UNATTRIBUTED_PHYSICS_SAMPLE"));
+    }
+
+    @Test
+    void rejectsANonNumericVelocityAfterTheForceBurst() throws IOException {
+        // The probe writes a non-finite velocity as the string "NaN" so the
+        // observation survives; the gate must not swallow it.
+        assertTrue(codes(LifecycleEvidenceFixture.passingFullRun()
+                .replaceInServer("\"velocityInWorld\":[0.0,4.1,0.0]",
+                        "\"velocityInWorld\":[0.0,\"NaN\",0.0]"))
+                .contains("UNREADABLE_VELOCITY"));
+    }
+
+    @Test
+    void rejectsASplitPhaseThatWasMarkedButNeverSampled() throws IOException {
+        assertTrue(codes(LifecycleEvidenceFixture.passingFullRun()
+                .removeServerRecordsWith("\"label\":\"connectivity-split\",\"allShipCount\""))
+                .contains("SHIP_COUNT_NOT_SAMPLED"));
+    }
+
+    @Test
     void rejectsPhysicsTicksArrivingOnMoreThanOneThread() throws IOException {
         assertTrue(codes(LifecycleEvidenceFixture.passingFullRun()
                 .appendServer("{\"event\":\"physics-sample\",\"kind\":\"burst-tick\",\"label\":\"lift-burst\","
@@ -216,6 +285,29 @@ class LifecycleEvidenceCheckTest {
             }
         }
         Files.writeString(evidence, String.join("\n", lines) + "\n", StandardCharsets.UTF_8);
+
+        assertTrue(codesFor().contains("MARKER_LOST_ON_RESTART"));
+    }
+
+    @Test
+    void rejectsARunWithNoShipAtAllAfterTheRestart() throws IOException {
+        LifecycleEvidenceFixture.passingFullRun().writeTo(root, "run");
+        Path evidence = root.resolve("run").resolve("evidence-server.jsonl");
+        List<String> lines = Files.readAllLines(evidence, StandardCharsets.UTF_8);
+        int seen = 0;
+        List<String> kept = new java.util.ArrayList<>();
+        for (String line : lines) {
+            if (line.contains("\"event\":\"server-started\"")) {
+                seen++;
+            }
+            // Drop every ship-bearing sample after the restart, leaving the
+            // phases marked but the ship never observed again.
+            if (seen == 2 && line.contains("\"shipId\":3")) {
+                continue;
+            }
+            kept.add(line);
+        }
+        Files.writeString(evidence, String.join("\n", kept) + "\n", StandardCharsets.UTF_8);
 
         assertTrue(codesFor().contains("MARKER_LOST_ON_RESTART"));
     }

@@ -154,9 +154,29 @@ class JsonTest {
     }
 
     @Test
+    void rejectsAnUnescapedControlCharacterInsideAString() {
+        assertThrows(Json.MalformedJsonException.class,
+                () -> Json.parseObject("{\"a\":\"line\nbreak\"}"));
+        assertThrows(Json.MalformedJsonException.class,
+                () -> Json.parseObject("{\"a\":\"tab\there\"}"));
+    }
+
+    @Test
+    void rejectsAWholeNumberOutsideTheLongRange() {
+        // Integral, finite, and far past Long.MAX_VALUE: the narrowing cast
+        // would otherwise saturate and return a sentinel-looking id silently.
+        assertThrows(Json.MalformedJsonException.class,
+                () -> Json.asLong(Json.parseObject("{\"a\":1e300}").get("a")));
+        assertThrows(Json.MalformedJsonException.class,
+                () -> Json.asLong(Json.parseObject("{\"a\":-1e300}").get("a")));
+    }
+
+    @Test
     void acceptsNestingUpToTheLimit() {
         StringBuilder nested = new StringBuilder();
-        int levels = 32;
+        // The actual boundary, not a comfortable value below it: 64 accepts and
+        // 65 rejects.
+        int levels = 64;
         for (int level = 0; level < levels; level++) {
             nested.append("{\"a\":");
         }
@@ -166,6 +186,21 @@ class JsonTest {
         }
 
         assertTrue(Json.parseObject(nested.toString()).containsKey("a"));
+    }
+
+    @Test
+    void rejectsNestingOneLevelPastTheLimit() {
+        StringBuilder nested = new StringBuilder();
+        int levels = 65;
+        for (int level = 0; level < levels; level++) {
+            nested.append("{\"a\":");
+        }
+        nested.append("1");
+        for (int level = 0; level < levels; level++) {
+            nested.append('}');
+        }
+
+        assertThrows(Json.MalformedJsonException.class, () -> Json.parseObject(nested.toString()));
     }
 
     @Test

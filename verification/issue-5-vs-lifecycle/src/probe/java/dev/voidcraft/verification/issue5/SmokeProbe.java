@@ -73,11 +73,16 @@ public final class SmokeProbe implements ModInitializer {
         registerValkyrienSkiesEvents();
 
         ServerLifecycleEvents.SERVER_STARTED.register(this::onServerStarted);
-        ServerLifecycleEvents.SERVER_STOPPING.register(server -> Evidence.record("server-stopping",
-                Evidence.fields(
-                        "splitEventsObserved", SPLIT_EVENTS.get(),
-                        "mergeEventsObserved", MERGE_EVENTS.get(),
-                        "connectivityRecordLimitPerKind", CONNECTIVITY_RECORD_LIMIT)));
+        ServerLifecycleEvents.SERVER_STOPPING.register(server -> {
+            // Anything the physics thread published after the last server tick
+            // would otherwise be dropped, which is the one way this probe could
+            // lose an observation without its write counter noticing.
+            drainPhysicsSamples();
+            Evidence.record("server-stopping", Evidence.fields(
+                    "splitEventsObserved", SPLIT_EVENTS.get(),
+                    "mergeEventsObserved", MERGE_EVENTS.get(),
+                    "connectivityRecordLimitPerKind", CONNECTIVITY_RECORD_LIMIT));
+        });
         ServerLifecycleEvents.SERVER_STOPPED.register(server -> Evidence.record("server-stopped",
                 Evidence.fields("evidenceWriteFailures", Evidence.writeFailures())));
         ServerTickEvents.END_SERVER_TICK.register(this::onEndServerTick);
@@ -219,11 +224,11 @@ public final class SmokeProbe implements ModInitializer {
     // Per-tick work
     // ---------------------------------------------------------------------
 
-    private void onEndServerTick(MinecraftServer server) {
-        serverTicks++;
-
-        // Physics-thread samples cross the boundary here and nowhere else: the
-        // physics thread publishes immutable maps, the server thread writes them.
+    /**
+     * Physics-thread samples cross the boundary here and nowhere else: the
+     * physics thread publishes immutable maps, the server thread writes them.
+     */
+    private static void drainPhysicsSamples() {
         List<Map<String, Object>> drained = new ArrayList<>();
         FORCE_PROBES.forEach((shipId, probe) -> probe.drainInto(drained));
         for (Map<String, Object> sample : drained) {
@@ -232,6 +237,11 @@ public final class SmokeProbe implements ModInitializer {
             fields.put("drainedOnThread", Thread.currentThread().getName());
             Evidence.record("physics-sample", fields);
         }
+    }
+
+    private void onEndServerTick(MinecraftServer server) {
+        serverTicks++;
+        drainPhysicsSamples();
 
         int interval = watchIntervalTicks;
         if (interval > 0 && serverTicks % interval == 0) {

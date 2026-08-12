@@ -92,8 +92,48 @@ public final class LifecycleEvidenceCheck {
         for (Path run : runs) {
             checkRun(run, findings);
         }
+        checkMatrixCoverage(root, runs, findings);
         findings.sort(Comparator.comparing(Finding::run).thenComparing(Finding::code));
         return findings;
+    }
+
+    /** The two Loader/Fabric-API matrices ADR-0001 approved. */
+    private static final List<String> MATRICES = List.of("conservative", "candidate");
+
+    /** The three physics backends ADR-0001 approved. */
+    private static final List<String> BACKENDS =
+            List.of("KRUNCH_CLASSIC", "KRUNCH_PHYSX", "KRUNCH_JOLT");
+
+    /**
+     * ADR-0005's backend and matrix policy rests on every approved combination
+     * having been run. Without this the gate is satisfied by any one surviving
+     * run directory, so deleting five of six cells would still report CLEAN and
+     * the decision would keep citing evidence that is no longer there.
+     */
+    private static void checkMatrixCoverage(Path root, List<Path> runs, List<Finding> findings)
+            throws IOException {
+        Set<String> covered = new LinkedHashSet<>();
+        for (Path run : runs) {
+            Map<String, String> environment = readEnvironment(run.resolve("run-environment.txt"));
+            String matrix = environment.get("matrix");
+            String backend = environment.get("requestedBackend");
+            if (matrix != null && backend != null) {
+                covered.add(matrix + "/" + backend);
+            }
+        }
+        List<String> missing = new ArrayList<>();
+        for (String matrix : MATRICES) {
+            for (String backend : BACKENDS) {
+                if (!covered.contains(matrix + "/" + backend)) {
+                    missing.add(matrix + "/" + backend);
+                }
+            }
+        }
+        if (!missing.isEmpty()) {
+            findings.add(new Finding(root.getFileName() == null ? root.toString()
+                    : root.getFileName().toString(),
+                    "MATRIX_CELL_MISSING", "no run covers " + String.join(", ", missing)));
+        }
     }
 
     private static void checkRun(Path runDir, List<Finding> findings) throws IOException {
@@ -125,6 +165,7 @@ public final class LifecycleEvidenceCheck {
         }
 
         checkMotion(run, server, findings);
+        checkBackendWasAccepted(runDir, run, findings);
         checkPerformanceBaseline(run, server, findings);
         checkPhysicsThread(run, server, serverThread, findings);
         checkForce(run, server, findings);
@@ -155,7 +196,14 @@ public final class LifecycleEvidenceCheck {
         }
         for (Integer stop : stops) {
             Object failures = server.get(stop).get("evidenceWriteFailures");
-            if (failures instanceof Double count && count.doubleValue() != 0.0) {
+            if (!(failures instanceof Double count)) {
+                // Absent means "this run does not say whether it lost evidence",
+                // which is not the same as "it lost none".
+                findings.add(new Finding(run, "EVIDENCE_WRITE_FAILURE",
+                        "a server-stopped record does not report its evidence write failures"));
+                break;
+            }
+            if (count.doubleValue() != 0.0) {
                 findings.add(new Finding(run, "EVIDENCE_WRITE_FAILURE",
                         "the probe failed to write " + count.intValue() + " evidence records"));
                 break;
@@ -206,6 +254,36 @@ public final class LifecycleEvidenceCheck {
      * Valkyrien Skies that nobody has measured. Both have to be present and both
      * have to be real numbers.
      */
+    /**
+     * The weakest link in the backend evidence, checked for what it can be.
+     *
+     * <p>Nothing in the public Valkyrien Skies surface reports the active
+     * physics pipeline, and the native-loader line is identical whichever
+     * backend is configured. What a run can show is that the backend it asked
+     * for was not rejected: an unrecognised name is corrected to
+     * {@code KRUNCH_CLASSIC} with this exact warning and a server that starts
+     * anyway, which the negative experiments demonstrate. Its presence in a
+     * cell's log signatures means that cell ran something other than what its
+     * directory name says.</p>
+     */
+    private static void checkBackendWasAccepted(Path runDir, String run, List<Finding> findings)
+            throws IOException {
+        Path signatures = runDir.resolve("log-signatures.txt");
+        if (!Files.isRegularFile(signatures)) {
+            findings.add(new Finding(run, "NO_LOG_SIGNATURES",
+                    "log-signatures.txt is missing, so the requested backend cannot be shown to have"
+                            + " been accepted"));
+            return;
+        }
+        for (String line : Files.readAllLines(signatures, StandardCharsets.UTF_8)) {
+            if (line.contains("physicsBackend was corrected")) {
+                findings.add(new Finding(run, "BACKEND_REJECTED",
+                        "Valkyrien Skies corrected the requested backend: " + line.trim()));
+                return;
+            }
+        }
+    }
+
     private static void checkPerformanceBaseline(String run, List<Map<String, Object>> server,
             List<Finding> findings) {
         boolean idle = false;
@@ -237,9 +315,19 @@ public final class LifecycleEvidenceCheck {
 
     private static void checkPhysicsThread(String run, List<Map<String, Object>> server, String serverThread,
             List<Finding> findings) {
+        // Every comparison below is against serverThread. Without this, a
+        // server-started record missing that one field would turn both thread
+        // checks into no-ops that still report success.
+        if (serverThread == null || serverThread.isBlank()) {
+            findings.add(new Finding(run, "NO_SERVER_THREAD_RECORDED",
+                    "the server-started record names no server thread, so the thread checks cannot run"));
+            return;
+        }
+
         boolean sawSample = false;
         boolean onServerThread = false;
         boolean drainedElsewhere = false;
+        int unattributed = 0;
         Set<String> physicsThreads = new LinkedHashSet<>();
         for (Map<String, Object> record : server) {
             if (!"physics-sample".equals(string(record, "event"))) {
@@ -247,16 +335,25 @@ public final class LifecycleEvidenceCheck {
             }
             sawSample = true;
             String physicsThread = string(record, "physicsThread");
-            if (physicsThread != null) {
-                physicsThreads.add(physicsThread);
+            String drained = string(record, "drainedOnThread");
+            // A sample that names neither thread proves nothing about either,
+            // and `serverThread.equals(null)` is false, so it would otherwise
+            // pass both checks by omission.
+            if (physicsThread == null || physicsThread.isBlank() || drained == null || drained.isBlank()) {
+                unattributed++;
+                continue;
             }
-            if (serverThread != null && serverThread.equals(physicsThread)) {
+            physicsThreads.add(physicsThread);
+            if (serverThread.equals(physicsThread)) {
                 onServerThread = true;
             }
-            String drained = string(record, "drainedOnThread");
-            if (serverThread != null && drained != null && !serverThread.equals(drained)) {
+            if (!serverThread.equals(drained)) {
                 drainedElsewhere = true;
             }
+        }
+        if (unattributed > 0) {
+            findings.add(new Finding(run, "UNATTRIBUTED_PHYSICS_SAMPLE",
+                    unattributed + " physics sample(s) named no producing or draining thread"));
         }
         // The probe's per-ship state assumes one physics thread. That is an
         // observation about this release, not a contract, so every run has to
@@ -286,15 +383,35 @@ public final class LifecycleEvidenceCheck {
         if (forceApplied < 0) {
             return;
         }
+        // NaN has to be filtered before the maximum, not after. Math.max is
+        // NaN-absorbing and `NaN < 0.5` is false, so a single unreadable
+        // velocity anywhere after the burst would have silently disabled this
+        // check for the rest of the run — and the probe's encoder deliberately
+        // writes a non-finite velocity as the string "NaN" so the observation
+        // survives, which is exactly the input that would have triggered it.
         double fastestRise = 0.0;
+        int unreadable = 0;
+        List<Object> velocities = new ArrayList<>();
         for (int index = forceApplied; index < server.size(); index++) {
             Map<String, Object> record = server.get(index);
             if ("physics-sample".equals(string(record, "event"))) {
-                fastestRise = Math.max(fastestRise, componentY(record.get("velocityInWorld")));
+                velocities.add(record.get("velocityInWorld"));
             }
         }
         for (Map<String, Object> ship : shipsIn(server, forceApplied)) {
-            fastestRise = Math.max(fastestRise, componentY(ship.get("velocityInWorld")));
+            velocities.add(ship.get("velocityInWorld"));
+        }
+        for (Object velocity : velocities) {
+            double rise = componentY(velocity);
+            if (Double.isNaN(rise)) {
+                unreadable++;
+                continue;
+            }
+            fastestRise = Math.max(fastestRise, rise);
+        }
+        if (unreadable > 0) {
+            findings.add(new Finding(run, "UNREADABLE_VELOCITY",
+                    unreadable + " velocity sample(s) after the force burst were not numeric"));
         }
         if (fastestRise < MINIMUM_LIFT_VELOCITY) {
             findings.add(new Finding(run, "FORCE_HAD_NO_EFFECT",
@@ -350,9 +467,15 @@ public final class LifecycleEvidenceCheck {
                 continue;
             }
             sawPhase = true;
-            if (number(record, "allShipCount") < 1.0) {
+            double all = number(record, "allShipCount");
+            // NaN when the field is absent, and `NaN < 1.0` is false. The probe
+            // writes exactly such a record when the ship world itself is null,
+            // so without this a sample taken with no ship world at all would
+            // pass.
+            if (Double.isNaN(all) || all < 1.0) {
                 findings.add(new Finding(run, "SHIP_LOST_WHILE_PLAYERS_AWAY",
-                        "the server stopped tracking the ship once every player left its range"));
+                        "the server was not tracking the ship once every player left its range"
+                                + " (allShipCount " + (Double.isNaN(all) ? "absent" : (int) all) + ")"));
                 return;
             }
         }
@@ -383,10 +506,17 @@ public final class LifecycleEvidenceCheck {
         Map<String, Double> massByLabel = new LinkedHashMap<>();
         for (Map<String, Object> record : server) {
             String event = string(record, "event");
-            if ("connectivity".equals(event)) {
+            // A label alone is not an observation. The probe writes a
+            // connectivity record with a null status and an error field when the
+            // experimental API throws, and a census record with shipPresent
+            // false when the ship is gone; counting those would let a run whose
+            // connectivity calls all failed satisfy this gate.
+            if ("connectivity".equals(event) && string(record, "connectedBySolid") != null) {
                 connectivityLabels.add(string(record, "label"));
             }
-            if ("solid-components".equals(event)) {
+            if ("solid-components".equals(event)
+                    && Boolean.TRUE.equals(record.get("shipPresent"))
+                    && !Double.isNaN(number(record, "solidComponentCount"))) {
                 censusLabels.add(string(record, "label"));
             }
             if ("physics-sample".equals(event) && "burst-start".equals(string(record, "kind"))) {
@@ -431,7 +561,15 @@ public final class LifecycleEvidenceCheck {
         // cutting the fixture in half must not produce a second ship.
         double shipsBefore = shipCountAtPhase(server, "post-restart");
         double shipsAfter = shipCountAtPhase(server, "connectivity-split");
-        if (shipsBefore > 0 && shipsAfter > 0 && shipsBefore != shipsAfter) {
+        if (shipsBefore < 0 || shipsAfter < 0) {
+            // `checkPhases` looks at mark records and this looks at ship-world
+            // samples, so a phase can be marked without ever being sampled. That
+            // would leave this comparison with nothing to compare and no finding
+            // anywhere.
+            findings.add(new Finding(run, "SHIP_COUNT_NOT_SAMPLED",
+                    "no ship-world sample at post-restart and connectivity-split, so the split could not"
+                            + " be compared"));
+        } else if (shipsBefore != shipsAfter) {
             findings.add(new Finding(run, "SHIP_COUNT_CHANGED_ON_SPLIT",
                     "ship count went from " + (int) shipsBefore + " to " + (int) shipsAfter
                             + "; ADR-0001 records that a connectivity split is not a ship split"));
@@ -455,12 +593,19 @@ public final class LifecycleEvidenceCheck {
     private static void checkOneClient(String run, String client, List<Map<String, Object>> records,
             List<Map<String, Object>> server, Set<Long> shipIds, boolean full, List<Finding> findings) {
         Set<Long> observed = new LinkedHashSet<>();
-        int launches = 0;
+        // A reconnect is a disconnect followed by a later session, not a count
+        // of sessions: the restart phase relaunches every client anyway, so both
+        // clients reach two sessions whether or not the reconnect phase ran.
+        boolean disconnectRequested = false;
+        boolean reconnected = false;
         boolean controlFailure = false;
         for (Map<String, Object> record : records) {
             String event = string(record, "event");
-            if ("client-probe-initialised".equals(event)) {
-                launches++;
+            if ("client-disconnect-requested".equals(event)) {
+                disconnectRequested = true;
+            }
+            if ("client-probe-initialised".equals(event) && disconnectRequested) {
+                reconnected = true;
             }
             if ("client-control-read-failed".equals(event)
                     || "client-command-malformed".equals(event)
@@ -482,9 +627,10 @@ public final class LifecycleEvidenceCheck {
             findings.add(new Finding(run, "CLIENT_DID_NOT_OBSERVE_SHIP",
                     client + " observed " + observed + " but the server had " + shipIds));
         }
-        if (full && "clientB".equals(client) && launches < 2) {
+        if (full && "clientB".equals(client) && !(disconnectRequested && reconnected)) {
             findings.add(new Finding(run, "NO_RECONNECT_OBSERVED",
-                    "clientB's evidence records " + launches + " client session(s); a reconnect needs two"));
+                    "clientB requested a disconnect: " + disconnectRequested
+                            + ", and started a session afterwards: " + reconnected));
         }
         if (full && !shipIds.isEmpty()) {
             checkClientUnloadAndReload(run, client, records, shipIds, findings);
@@ -709,6 +855,12 @@ public final class LifecycleEvidenceCheck {
             System.exit(run(args));
         } catch (IllegalArgumentException usage) {
             System.err.println("lifecycle-evidence-check: " + usage.getMessage());
+            System.exit(2);
+        } catch (Json.MalformedJsonException unreadable) {
+            // A record can be malformed in a way the per-line catch does not see
+            // — a shipId that is a string, say — and aborting with a stack trace
+            // would skip every run after it.
+            System.err.println("lifecycle-evidence-check: unreadable evidence: " + unreadable.getMessage());
             System.exit(2);
         } catch (IOException | UncheckedIOException failure) {
             System.err.println("lifecycle-evidence-check: I/O failure: " + failure);

@@ -53,9 +53,11 @@ has a test per check that makes that check fail.
 Backends are selected in `config/valkyrienskies/vs-core-server.toml` before the
 first boot, never with `/vs backend`: ADR-0001 recorded that the command's config
 value is not proof of the active pipeline and required a fresh JVM per backend.
-No run trusts that configuration either. What is asserted is behaviour — that the
-ship falls, that a force burst moves it, and that the work happens on a thread
-that is not the server thread.
+
+**What these runs assert about a backend is weaker than that, and O7 says how
+much weaker.** The behaviour each cell checks — the ship falls, a force burst
+moves it, the work happens off the server thread — is the same behaviour for all
+three backends, so it establishes that physics ran, not which pipeline ran it.
 
 ## Observations
 
@@ -109,13 +111,23 @@ which derives Voidcraft's `SUSPENDED` state from a Valkyrien Skies unload that
 this release does not appear to perform on the server. What Voidcraft can rely
 on is that the ship is still tracked while nobody is near it.
 
-### O5 — Splitting is a connectivity event, not a ship event
+### O5 — Splitting changes a ship's mass and nothing else
 
-Cutting the fixture in half inside its shipyard claim, and restoring the cut,
-changes the connectivity graph and leaves the ship alone: the ship count, the
-ship id, and the attachment are identical before and after. This is ADR-0001's
-claim — that public `SplitEvent` and `MergeEvent` describe connectivity
-components rather than ship identity — confirmed against a running server.
+Cutting the fixture in half inside its shipyard claim moves its mass from
+122500 kg to 105000 kg and moves it back when the cut is restored. Nothing else
+moves. The ship count, the ship id, and the attachment are identical before and
+after, which is consistent with ADR-0001's claim that public `SplitEvent` and
+`MergeEvent` describe connectivity components rather than ship identity — though
+it does not confirm that claim, because the cut emitted no such event to
+inspect.
+
+The connectivity graph does not move either, which was not expected. Across all
+four phases of both full-profile runs the solid-component census reports one
+component of 49 voxels and `isConnectedBySolid` reports `CONNECTED`, before the
+cut and after it, and no split or merge event is emitted by the cut at all.
+Valkyrien Skies sees the blocks leave — that is what the mass shows — but its
+experimental connectivity graph keeps reporting the ship as it was at assembly
+time. D4.4 is the consequence.
 
 Assembling the 7x7 fixture emits several hundred connectivity events in about
 two seconds, which is worth knowing before any Voidcraft subsystem subscribes to
@@ -130,13 +142,15 @@ run's `run-environment.txt` — the conservative/`KRUNCH_CLASSIC` run measured:
 
 | Phase | Average tick | p50 | p95 | Max |
 |---|---:|---:|---:|---:|
-| Idle: server started, no ship, no players | 1.10 ms | 1.19 ms | 1.65 ms | 1.91 ms |
-| Ship at rest after its fall, two clients connected | 9.78 ms | 10.11 ms | 23.09 ms | 45.23 ms |
-| Ship under an upward force burst, two clients connected | 11.53 ms | 10.15 ms | 19.20 ms | 29.91 ms |
+| Idle: server started, no ship, no players | 1.23 ms | 1.22 ms | 1.62 ms | 1.95 ms |
+| Ship at rest after its fall, two clients connected | 14.63 ms | 10.29 ms | 21.42 ms | 33.42 ms |
+| Ship under an upward force burst, two clients connected | 28.31 ms | 20.99 ms | 39.88 ms | 51.41 ms |
 
 The idle row is a server-only floor and is the one
 [ADR-0003](0003-scale-tiers-budgets-fixtures-replication-profiling.md) was
 missing: about 1 ms of the 50 ms tick, leaving the reserve its budgets assume.
+It is stable across the matrix — the six cells measured 1.05 ms to 1.55 ms
+average, 1.48 ms to 2.41 ms at p95.
 
 **The two-client rows are not a server cost.** Two Minecraft clients, rendering
 in software under Xvfb, share those four vCPUs with the server. They are an
@@ -154,23 +168,61 @@ from.
 Six cells, each a fresh JVM with its backend selected in
 `config/valkyrienskies/vs-core-server.toml` before the first boot. Every one
 booted, created the fixture through a player, simulated it, survived a save and
-restart, and shut down cleanly. `min y` is where the fixture landed and `max y`
-where the force burst carried it; `max upward velocity` is the burst working
-against gravity.
+restart, and shut down cleanly. `Fall to` is where the fixture landed and
+`Force reached` how high the burst carried it.
 
-| Loader / Fabric API | Backend | Profile | Fall to | Force reached | Max upward velocity | Idle tick (avg / p95) |
-|---|---|---|---:|---:|---:|---:|
-| 0.17.2 / 0.92.6+1.20.1 | `KRUNCH_CLASSIC` | two clients, every phase | -59.50 | -32.30 | 8.30 | 1.10 ms / 1.65 ms |
-| 0.17.2 / 0.92.6+1.20.1 | `KRUNCH_PHYSX` | one client | -59.50 | -34.46 | 7.99 | 1.36 ms / 2.03 ms |
-| 0.17.2 / 0.92.6+1.20.1 | `KRUNCH_JOLT` | one client | -59.51 | -38.54 | 7.95 | 1.37 ms / 1.86 ms |
-| 0.19.3 / 0.92.11+1.20.1 | `KRUNCH_CLASSIC` | two clients, every phase | -59.50 | -31.65 | 7.94 | 1.14 ms / 1.63 ms |
-| 0.19.3 / 0.92.11+1.20.1 | `KRUNCH_PHYSX` | one client | -59.50 | -33.73 | 6.95 | 1.39 ms / 1.63 ms |
-| 0.19.3 / 0.92.11+1.20.1 | `KRUNCH_JOLT` | one client | -59.51 | -35.17 | 5.95 | 1.22 ms / 1.63 ms |
+| Loader / Fabric API | Backend | Profile | Fall to | Force reached | Idle tick (avg / p95) |
+|---|---|---|---:|---:|---:|
+| 0.17.2 / 0.92.6+1.20.1 | `KRUNCH_CLASSIC` | two clients, every phase | -59.50 | -31.40 | 1.23 ms / 1.62 ms |
+| 0.17.2 / 0.92.6+1.20.1 | `KRUNCH_PHYSX` | one client | -59.50 | -31.40 | 1.55 ms / 1.77 ms |
+| 0.17.2 / 0.92.6+1.20.1 | `KRUNCH_JOLT` | one client | -59.51 | -36.92 | 1.05 ms / 1.48 ms |
+| 0.19.3 / 0.92.11+1.20.1 | `KRUNCH_CLASSIC` | two clients, every phase | -59.50 | -32.50 | 1.18 ms / 2.16 ms |
+| 0.19.3 / 0.92.11+1.20.1 | `KRUNCH_PHYSX` | one client | -59.50 | -31.76 | 1.45 ms / 2.15 ms |
+| 0.19.3 / 0.92.11+1.20.1 | `KRUNCH_JOLT` | one client | -59.51 | -34.34 | 1.50 ms / 2.41 ms |
 
-The per-backend differences are visible but are **not** a ranking. One 7x7 plate
-on a four-vCPU virtual machine, sampled every two seconds, cannot separate a
-backend from scheduling noise, and nothing here measures collision quality,
-joints, or scale. Issue #11 owns that comparison.
+The `Force reached` column comes from game-tick samples taken every two seconds,
+which is coarse enough that its spread is mostly sampling artefact. It is **not**
+a ranking.
+
+#### How much of "which backend ran" this actually establishes
+
+Not as much as the table implies, and this is the weakest part of the record.
+
+Nothing in the public Valkyrien Skies surface reports the active physics
+pipeline. `isUsingDummyPhysics` is on `VsiPipeline` in
+`org.valkyrienskies.core.internal`, which ADR-0001 forbids the probe to touch,
+and every run's native-loader line is byte-identical — `KrunchPhysicsAPISharedLibraryLoader loading library KrunchJni` —
+whichever backend was configured. O8 row 3 shows why that matters: an
+unrecognised backend name produces a running server, one config warning, and
+Classic.
+
+What the runs do establish, in increasing strength:
+
+1. **The name was accepted.** No run logged
+   `Incorrect key Krunch Konfig.physicsBackend was corrected`, which O8 proves is
+   what a rejected name looks like.
+2. **Physics ran.** The ship falls under gravity and rises under force in every
+   cell — so no cell was on dummy physics.
+3. **The three configurations do not produce the same dynamics.** The 60 Hz
+   physics-thread samples, which are far finer than the game-tick column above,
+   separate them — and the separation reproduced exactly across two independent
+   runs of the whole matrix, on four different days' worth of scheduling noise:
+
+   | Backend | Peak upward velocity, conservative | …candidate |
+   |---|---:|---:|
+   | `KRUNCH_CLASSIC` | 9.2000 | 9.2007 |
+   | `KRUNCH_PHYSX` | 9.1989 | 9.1989 |
+   | `KRUNCH_JOLT` | 8.2159 | 8.2159 |
+
+   Jolt is unmistakably a different integrator. Classic and PhysX differ by
+   about 0.002, which is small — but it is the same 0.002 every time, while the
+   game-tick column beside it moved by five blocks between runs. A configuration
+   that was quietly ignored would land on its neighbour's number, not one
+   reproducibly beside it.
+
+That is short of the "actual-backend/non-dummy assertions" ADR-0001 asked Issue
+#5 for. It is what the public API allows without reaching into VS internals, and
+D2 is scoped to it rather than to the stronger claim.
 
 The upgrade candidate is the more consequential row. ADR-0001 rejected Loader
 `0.19.3` / Fabric API `0.92.11+1.20.1` for adoption specifically because

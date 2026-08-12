@@ -142,6 +142,21 @@ public final class SmokeClientProbe implements ClientModInitializer {
     }
 
     private boolean execute(Minecraft client, long sequence, String[] parts) {
+        try {
+            return executeVerb(client, sequence, parts);
+        } catch (NumberFormatException malformed) {
+            // A bad coordinate would otherwise throw out of the client tick
+            // event and take the client down mid-run. Recording it is what the
+            // evidence gate already watches for.
+            Evidence.record("client-command-malformed", Evidence.fields(
+                    "sequence", sequence,
+                    "line", String.join(" ", parts),
+                    "error", malformed.toString()));
+            return true;
+        }
+    }
+
+    private boolean executeVerb(Minecraft client, long sequence, String[] parts) {
         String verb = parts.length > 1 ? parts[1].toLowerCase(Locale.ROOT) : "";
         switch (verb) {
             case "mark" -> {
