@@ -1,0 +1,64 @@
+# Issue #7 module test report
+
+Produced by: JAVA_HOME=/usr/lib/jvm/java-17-openjdk-amd64 ./gradlew build
+Recorded:    2026-08-12T18:50:20Z
+Environment: see environment.txt
+
+## Per suite
+
+suite                                                                                 tests failures  errors  skipped
+------------------------------------------------------------------------------------- ------ -------- ------- --------
+a scaled ship is refused and then quarantined                                              4        0       0        0
+adapter.fake.FakeAdapterConformanceTest                                                   48        0       0        0
+adapter.fake.FakeAdapterLifecycleTest                                                     12        0       0        0
+atmosphere rebuild (Issues #27 and #28)                                                    3        0       0        0
+block damage (Issues #23 and #24)                                                          6        0       0        0
+block space                                                                               11        0       0        0
+body space                                                                                 3        0       0        0
+buildtools.boundary.BytecodeBoundaryCheckCliTest                                           6        0       0        0
+buildtools.boundary.BytecodeBoundaryCheckTest                                             20        0       0        0
+buildtools.format.FormatCheckCliTest                                                       5        0       0        0
+buildtools.format.FormatCheckTest                                                         10        0       0        0
+buildtools.smoke.JsonTest                                                                 25        0       0        0
+buildtools.smoke.LifecycleEvidenceCheckCliTest                                             7        0       0        0
+buildtools.smoke.LifecycleEvidenceCheckTest                                               45        0       0        0
+component lookup (Issue #9)                                                                2        0       0        0
+composition                                                                                3        0       0        0
+domain.bridge.ActuatorMailboxTest                                                          7        0       0        0
+domain.bridge.PhysicsBridgeConcurrencyTest                                                 3        0       0        0
+domain.bridge.PhysicsResultRingTest                                                        8        0       0        0
+domain.bridge.ShipPhysicsBridgeTest                                                       12        0       0        0
+domain.ship.ShipApiSurfaceTest                                                            11        0       0        0
+force at a position (Issues #12 and #13)                                                   4        0       0        0
+index build on a rehydrated ship (Issues #9, #10, #28)                                     4        0       0        0
+large coordinates                                                                          4        0       0        0
+model to world                                                                             5        0       0        0
+model.fault.ShipFaultModelTest                                                            11        0       0        0
+model.physics.PhysicsBridgeValueTest                                                      10        0       0        0
+model.ship.ShipIdentityTest                                                                9        0       0        0
+model.ship.ShipLifecycleStateTest                                                         12        0       0        0
+model.time.ControlVersionTest                                                              9        0       0        0
+player departure and return                                                                4        0       0        0
+point versus vector                                                                        3        0       0        0
+rotation                                                                                   5        0       0        0
+save and restart                                                                           4        0       0        0
+scale, on every conversion that carries it                                                18        0       0        0
+shield hit mapping (Issue #20)                                                             2        0       0        0
+split and merge                                                                            5        0       0        0
+stale physics results                                                                      4        0       0        0
+the scale refusal, which was dead code until a reviewer deleted it and nothing failed      3        0       0        0
+torque arithmetic                                                                          2        0       0        0
+value discipline                                                                           5        0       0        0
+warp transfer (Issue #43)                                                                  3        0       0        0
+------------------------------------------------------------------------------------- ------ -------- ------- --------
+TOTAL                                                                                    377        0       0        0
+
+## What Issue #7 added
+
+The bridge suites (domain.bridge.*), the shared contract suite executed against the
+fake (adapter.fake.FakeAdapterConformanceTest, 45 dynamic checks plus 3 pinning tests),
+and the fake's own lifecycle suite (adapter.fake.FakeAdapterLifecycleTest).
+
+The Valkyrien Skies adapter has no row here. It has no unit tests, because a unit test
+of an adapter with the engine stubbed out would assert the stub. Its evidence is that
+it compiles against the real remapped engine, and the two runtime smokes below.

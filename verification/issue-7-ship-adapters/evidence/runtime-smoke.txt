@@ -1,0 +1,40 @@
+# Issue #7 runtime smoke evidence
+
+Both scripts run the built mod jar, which now contains voidcraft-adapter-vs.
+Neither proves the adapter returns correct values; both prove its classes load
+on their path without breaking the boot, which is acceptance criterion 7.
+
+recorded: 2026-08-12T18:50:32Z
+
+## scripts/dedicated-server-smoke.sh
+
+    ok   server finished starting
+    ok   Voidcraft common entry point ran
+    ok   the pinned Valkyrien Skies version loaded
+    ok   server stopped on the console command
+    ok   world saved during shutdown
+    ok   client entry point did not run on the server
+    ok   no class-loading failure (25 Valkyrien Skies optional-compat mixin warnings ignored)
+    ok   no Voidcraft class failed to load
+    ok   no mod resolution failure
+    ok   no crash report
+    ok   server bound its port
+    ok   no server initialisation failure
+    PASS: dedicated server booted and shut down cleanly
+
+## scripts/client-smoke.sh
+
+    ok   client entry point ran
+    ok   window and OpenGL context created
+    ok   startup resource reload built its texture atlases
+    ok   client entry point ran
+    ok   window and OpenGL context created
+    ok   startup resource reload built its texture atlases
+    ok   the pinned Valkyrien Skies version loaded
+    ok   no class-loading failure (36 Valkyrien Skies optional-compat mixin warnings ignored)
+    ok   no Voidcraft class failed to load
+    ok   no mod resolution failure
+    ok   no crash report
+    ok   no render thread exception
+    note audio unavailable on this host; Minecraft disabled sound and continued
+    PASS: development client started, rendered, and was stopped without errors
