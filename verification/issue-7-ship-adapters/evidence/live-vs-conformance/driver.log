@@ -1,39 +1,44 @@
-[19:55:03] starting dedicated server on 127.0.0.1:59207
-[19:55:54] ok   server finished starting
-[19:55:54] server> gamerule doDaylightCycle false
-[19:55:54] server> gamerule doWeatherCycle false
-[19:55:54] server> gamerule randomTickSpeed 0
-[19:55:54] launching the client under Xvfb
-[19:56:52] ok   ConformAlpha joined the game
-[19:57:02] server> op ConformAlpha
-[19:57:02] server> gamemode creative ConformAlpha
-[19:57:02] moving the player to the fixture site so its chunks load
-[19:57:02] server> tp ConformAlpha 2000.5 -55 2000.5
-[19:57:10] building the fixture platform at 2000, 2000
-[19:57:10] server> fill 1997 -45 1997 2003 -45 2003 minecraft:stone
-[19:57:12] ok   the 7x7 fixture platform was placed
-[19:57:12] server> setblock 2003 -45 2003 minecraft:air
-[19:57:14] server> tp ConformAlpha 2000.5 -44 2000.5
-[19:57:14] server> item replace entity ConformAlpha hotbar.0 with valkyrienskies:ship_assembler
-[19:57:20] creating the ship through a player interaction, the only supported path
-[19:57:20] client-a> use 2000 -45 2000
-[19:57:25] waiting for the adapter to discover and activate the ship
-[19:57:25] server> vcconform status
-[19:57:28] ok   the adapter reports 1 active ship(s)
-[19:57:28] launching the second client under Xvfb
-[19:59:05] ok   ConformBravo joined the game
-[19:59:15] server> gamemode creative ConformBravo
-[19:59:15] server> tp ConformBravo 2008.5 -43 2000.5
-[19:59:20] letting the physics bridge turn for 10s before running the suite
-[19:59:30] asking both clients what they can see of the adapter-driven ship
-[19:59:30] client-a> sample two-clients
-[19:59:30] client-b> sample two-clients
-[19:59:36] running the shared Ship API contract suite against the live adapter
-[19:59:36] server> vcconform run
-[19:59:38] ok   checks=45 passed=42 failed=0 skipped=3
-[19:59:38] measuring the allocation and latency baseline
-[19:59:38] server> vcconform baseline
-[19:59:46] server> vcconform status
-[19:59:49] stopping the dedicated server
-[19:59:49] server> stop
-[19:59:57] PASS: scenario live-vs-conformance completed; evidence in /home/ubuntu/claude-projects/voidcraft-prime/verification/issue-7-ship-adapters/build/evidence/live-vs-conformance
+[20:16:43] starting dedicated server on 127.0.0.1:35851
+[20:18:30] ok   server finished starting
+[20:18:30] server> gamerule doDaylightCycle false
+[20:18:30] server> gamerule doWeatherCycle false
+[20:18:30] server> gamerule randomTickSpeed 0
+[20:18:30] launching the client under Xvfb
+[20:22:02] ok   ConformAlpha joined the game
+[20:22:12] server> op ConformAlpha
+[20:22:12] server> gamemode creative ConformAlpha
+[20:22:12] moving the player to the fixture site so its chunks load
+[20:22:12] server> tp ConformAlpha 2000.5 -55 2000.5
+[20:22:20] building the fixture platform at 2000, 2000
+[20:22:20] server> fill 1997 -45 1997 2003 -45 2003 minecraft:stone
+[20:22:23] ok   the 7x7 fixture platform was placed
+[20:22:23] server> setblock 2003 -45 2003 minecraft:air
+[20:22:25] server> tp ConformAlpha 2000.5 -44 2000.5
+[20:22:25] server> item replace entity ConformAlpha hotbar.0 with valkyrienskies:ship_assembler
+[20:22:31] creating the ship through a player interaction, the only supported path
+[20:22:31] client-a> use 2000 -45 2000
+[20:22:36] waiting for the adapter to discover and activate the ship
+[20:22:37] server> vcconform status
+[20:22:40] server> vcconform status
+[20:22:44] server> vcconform status
+[20:22:48] server> vcconform status
+[20:22:52] server> vcconform status
+[20:22:55] server> vcconform status
+[20:22:59] ok   the adapter reports 1 active ship(s)
+[20:22:59] launching the second client under Xvfb
+[20:27:24] ok   ConformBravo joined the game
+[20:27:34] server> gamemode creative ConformBravo
+[20:27:34] server> tp ConformBravo 2008.5 -43 2000.5
+[20:27:39] letting the physics bridge turn for 10s before running the suite
+[20:27:49] asking both clients what they can see of the adapter-driven ship
+[20:27:49] client-a> sample two-clients
+[20:27:49] client-b> sample two-clients
+[20:27:55] running the shared Ship API contract suite against the live adapter
+[20:27:55] server> vcconform run
+[20:27:57] ok   checks=45 passed=42 failed=0 skipped=3
+[20:27:57] measuring the allocation and latency baseline
+[20:27:57] server> vcconform baseline
+[20:28:05] server> vcconform status
+[20:28:08] stopping the dedicated server
+[20:28:08] server> stop
+[20:28:20] PASS: scenario live-vs-conformance completed; evidence in /home/ubuntu/claude-projects/voidcraft-prime/verification/issue-7-ship-adapters/build/evidence/live-vs-conformance

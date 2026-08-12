@@ -6,6 +6,7 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Set;
 
 /**
  * Builds a run directory that {@link ConformanceEvidenceCheck} accepts, so a test can break exactly
@@ -17,8 +18,22 @@ import java.util.List;
  */
 final class ConformanceEvidenceFixture {
 
-    /** Mirrors ShipApiConformance's declared count; the checker pins the same number. */
-    static final int CHECK_COUNT = 45;
+    /** The ids the checker pins, in a stable order so a test can name one. */
+    static final List<String> SORTED_CHECK_IDS =
+            ConformanceEvidenceCheck.EXPECTED_CHECK_IDS.stream().sorted().toList();
+
+    static final Set<String> ALLOWED_SKIPS = Set.of(
+            "scale.a-scaled-ship-is-refused-by-frame-of",
+            "scale.a-scaled-ship-is-refused-by-kinematics-of",
+            "proximity.an-absent-actor-is-not-present");
+
+    static final int CHECK_COUNT = SORTED_CHECK_IDS.size();
+
+    /** A check id that is expected to pass, for tests that need to break exactly one. */
+    static final String A_PASSING_CHECK = SORTED_CHECK_IDS.stream()
+            .filter(id -> !ALLOWED_SKIPS.contains(id))
+            .findFirst()
+            .orElseThrow();
 
     private final List<String> records = new ArrayList<>();
 
@@ -31,12 +46,13 @@ final class ConformanceEvidenceFixture {
         fixture.records.add("{\"seq\":2,\"event\":\"adapter-attached\",\"levels\":3.0}");
         fixture.records.add("{\"seq\":3,\"event\":\"status\",\"activeShips\":1.0,\"ticks\":400.0}");
         fixture.records.add(report(CHECK_COUNT, CHECK_COUNT - 3, 0, 3, 120.0, 4.0, 49.0, 12288.0));
-        for (int index = 0; index < CHECK_COUNT - 3; index++) {
-            fixture.records.add(check("check.number-" + index, "PASSED", ""));
+        // The real ids, taken from the checker's own pinned set rather than invented: a fixture with
+        // made-up ids would exercise the count and never the identity, which is the part that stops
+        // a stale recording being credited for a check the suite has since changed.
+        for (String id : SORTED_CHECK_IDS) {
+            fixture.records.add(check(id, ALLOWED_SKIPS.contains(id) ? "SKIPPED" : "PASSED",
+                    ALLOWED_SKIPS.contains(id) ? "not available on this backend" : ""));
         }
-        fixture.records.add(check("scale.a-scaled-ship-is-refused-by-frame-of", "SKIPPED", "no scaled ship"));
-        fixture.records.add(check("scale.a-scaled-ship-is-refused-by-kinematics-of", "SKIPPED", "no scaled ship"));
-        fixture.records.add(check("proximity.an-absent-actor-is-not-present", "SKIPPED", "one player"));
         for (String operation : List.of("frameOf", "kinematicsOf", "sample", "extentOf", "sampleRegion")) {
             fixture.records.add("{\"seq\":800,\"event\":\"baseline\",\"operation\":\"" + operation
                     + "\",\"iterations\":2000.0,\"nanosPerCall\":900.0,\"bytesPerCall\":320.0}");

@@ -575,16 +575,28 @@ public final class ShipApiConformance {
             backend.blocks().addStructureListener(change -> { });
         });
 
-        check("lifecycle.every-state-publishes-a-refusal-except-active", () -> {
-            for (ShipLifecycleState state : ShipLifecycleState.values()) {
-                boolean refuses = state.commandRefusal().isPresent();
-                if (state == ShipLifecycleState.ACTIVE && refuses) {
-                    fail("ACTIVE publishes a refusal code");
-                }
-                if (state != ShipLifecycleState.ACTIVE && !refuses) {
-                    fail(state + " publishes no refusal code, so a caller cannot be told why");
-                }
-            }
+        check("lifecycle.refusals-agree-across-ports", () -> {
+            // An earlier revision of this row asserted that every ShipLifecycleState except ACTIVE
+            // publishes a refusal code. That is a property of the enum, so it passed identically for
+            // every backend and duplicated a voidcraft-model test — a check no adapter could fail is
+            // not an adapter check.
+            //
+            // This asks something an adapter can get wrong and one plausibly would: that a ship it
+            // does not know is refused the same way by every port that can refuse. An adapter that
+            // returned EPOCH_SUPERSEDED from one port and SHIP_UNKNOWN from another would send a
+            // caller obeying the taxonomy into retrying a ship that does not exist, because those
+            // two codes are in different fault classes.
+            ShipHandle unknown = new ShipHandle(backend.unknownShipKey(), ShipEpoch.INITIAL);
+            expectFault(backend.directory().stateOf(unknown.ship()),
+                    FaultCode.SHIP_UNKNOWN, "stateOf an unknown ship");
+            expectFault(backend.state().frameOf(unknown),
+                    FaultCode.SHIP_UNKNOWN, "frameOf an unknown ship");
+            expectFault(backend.state().kinematicsOf(unknown),
+                    FaultCode.SHIP_UNKNOWN, "kinematicsOf an unknown ship");
+            expectFault(backend.blocks().extentOf(unknown),
+                    FaultCode.SHIP_UNKNOWN, "extentOf an unknown ship");
+            expectFault(backend.blocks().sample(unknown, backend.occupiedCell()),
+                    FaultCode.SHIP_UNKNOWN, "sample of an unknown ship");
         });
     }
 

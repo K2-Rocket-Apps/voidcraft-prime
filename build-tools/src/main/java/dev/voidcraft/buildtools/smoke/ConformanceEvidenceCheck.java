@@ -38,13 +38,66 @@ public final class ConformanceEvidenceCheck {
     }
 
     /**
-     * The number of checks {@code ShipApiConformance} declares.
+     * Every check {@code ShipApiConformance} declares, pinned by id.
      *
-     * <p>Pinned so that deleting a check cannot make a live run quietly easier. The same list is
-     * pinned literally in {@code FakeAdapterConformanceTest}; if the two disagree, one of them is
-     * out of date and this gate says so.
+     * <p>A count alone was not enough, and the reason is worth stating. The committed evidence is a
+     * recording of a run that happened once. If the suite later gains a check and loses another, the
+     * count still matches and the old recording keeps passing this gate — so the live adapter would
+     * be credited with a check it has never been run against. Pinning the ids means changing the
+     * suite forces both this list and a fresh live run, which is the discipline the evidence is for.
+     *
+     * <p>This module compiles against the JDK alone and cannot import the suite, so the list is a
+     * literal. {@code FakeAdapterConformanceTest} pins the same one on the other side; a drift
+     * between them shows up here as {@code CHECK_RECORDS_INCOMPLETE} on the next run.
      */
-    private static final int EXPECTED_CHECKS = 45;
+    static final Set<String> EXPECTED_CHECK_IDS = Set.of(
+            "discovery.active-set-contains-fixture",
+            "discovery.active-set-is-unmodifiable",
+            "discovery.resolve-returns-the-current-handle",
+            "discovery.state-of-the-fixture-is-active",
+            "discovery.unknown-key-is-ship-unknown",
+            "discovery.unknown-key-state-is-ship-unknown",
+            "staleness.superseded-handle-refused-by-state",
+            "staleness.superseded-handle-refused-by-blocks",
+            "staleness.future-handle-is-refused",
+            "staleness.drain-with-a-stale-handle-delivers-nothing",
+            "transform.frame-is-available",
+            "transform.scale-is-exactly-one",
+            "transform.model-world-round-trip-is-within-tolerance",
+            "transform.a-point-and-a-vector-transform-differently",
+            "transform.body-offset-round-trips-through-the-frame",
+            "transform.frame-dimension-is-the-fixture-dimension",
+            "kinematics.snapshot-is-available-or-explicitly-unavailable",
+            "kinematics.mass-is-positive-and-finite",
+            "kinematics.frame-matches-frame-of",
+            "kinematics.carries-both-clocks",
+            "kinematics.velocities-are-finite",
+            "blocks.max-sample-region-is-declared-and-positive",
+            "blocks.extent-contains-the-occupied-cell",
+            "blocks.the-occupied-cell-samples-as-solid",
+            "blocks.a-vacant-cell-samples-as-not-solid",
+            "blocks.sample-region-returns-one-sample-per-cell",
+            "blocks.sample-region-is-unmodifiable",
+            "blocks.an-oversized-region-is-request-too-large",
+            "locator.finds-the-ship-from-an-occupied-cell",
+            "locator.a-claim-is-not-occupancy",
+            "locator.another-dimension-finds-nothing",
+            "locator.max-intersection-edge-is-declared-and-positive",
+            "locator.an-oversized-box-is-request-too-large",
+            "locator.a-box-around-the-ship-finds-it",
+            "physics.publish-accepts-an-advancing-frame",
+            "physics.publish-refuses-a-non-advancing-frame",
+            "physics.publish-refuses-a-frame-for-another-ship",
+            "physics.draining-reports-a-bounded-summary",
+            "proximity.a-stationed-actor-is-within-range",
+            "proximity.a-distant-station-is-out-of-range",
+            "proximity.an-absent-actor-is-not-present",
+            "lifecycle.a-listener-can-be-registered",
+            "lifecycle.refusals-agree-across-ports",
+            "scale.a-scaled-ship-is-refused-by-frame-of",
+            "scale.a-scaled-ship-is-refused-by-kinematics-of");
+
+    private static final int EXPECTED_CHECKS = EXPECTED_CHECK_IDS.size();
 
     /**
      * The rows a live run may legitimately skip, and nothing else.
@@ -303,10 +356,28 @@ public final class ConformanceEvidenceCheck {
                         id + " — " + string(record, "detail")));
             }
         }
-        if (seen.size() != EXPECTED_CHECKS) {
-            findings.add(new Finding(run, "CHECK_RECORDS_INCOMPLETE",
-                    "the evidence carries " + seen.size() + " distinct check records; the suite"
-                            + " declares " + EXPECTED_CHECKS));
+        List<String> missing = EXPECTED_CHECK_IDS.stream()
+                .filter(id -> !seen.contains(id))
+                .sorted()
+                .toList();
+        List<String> unknown = seen.stream()
+                .filter(id -> !EXPECTED_CHECK_IDS.contains(id))
+                .sorted()
+                .toList();
+        if (!missing.isEmpty() || !unknown.isEmpty()) {
+            // Named rather than counted: "the evidence has 45 rows" is satisfied by any 45 rows,
+            // including a recording made before the suite changed.
+            StringBuilder detail = new StringBuilder();
+            if (!missing.isEmpty()) {
+                detail.append("never run: ").append(String.join(", ", missing));
+            }
+            if (!unknown.isEmpty()) {
+                if (detail.length() > 0) {
+                    detail.append("; ");
+                }
+                detail.append("not declared by the suite: ").append(String.join(", ", unknown));
+            }
+            findings.add(new Finding(run, "CHECK_RECORDS_INCOMPLETE", detail.toString()));
         }
     }
 

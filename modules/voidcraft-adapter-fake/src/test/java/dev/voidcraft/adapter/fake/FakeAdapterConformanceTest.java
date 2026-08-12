@@ -73,7 +73,7 @@ class FakeAdapterConformanceTest {
             "proximity.a-distant-station-is-out-of-range",
             "proximity.an-absent-actor-is-not-present",
             "lifecycle.a-listener-can-be-registered",
-            "lifecycle.every-state-publishes-a-refusal-except-active",
+            "lifecycle.refusals-agree-across-ports",
             "scale.a-scaled-ship-is-refused-by-frame-of",
             "scale.a-scaled-ship-is-refused-by-kinematics-of");
 

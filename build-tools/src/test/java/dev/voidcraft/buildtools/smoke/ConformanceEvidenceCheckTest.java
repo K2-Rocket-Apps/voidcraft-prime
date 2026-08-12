@@ -1,6 +1,8 @@
 package dev.voidcraft.buildtools.smoke;
 
 import static dev.voidcraft.buildtools.smoke.ConformanceEvidenceFixture.CHECK_COUNT;
+import static dev.voidcraft.buildtools.smoke.ConformanceEvidenceFixture.A_PASSING_CHECK;
+import static dev.voidcraft.buildtools.smoke.ConformanceEvidenceFixture.SORTED_CHECK_IDS;
 import static dev.voidcraft.buildtools.smoke.ConformanceEvidenceFixture.check;
 import static dev.voidcraft.buildtools.smoke.ConformanceEvidenceFixture.passingRun;
 import static dev.voidcraft.buildtools.smoke.ConformanceEvidenceFixture.report;
@@ -165,21 +167,21 @@ class ConformanceEvidenceCheckTest {
     @DisplayName("an individual failed check names itself")
     void individualCheckFailureNamesItself(@TempDir Path root) throws IOException {
         passingRun()
-                .replacing("check.number-0",
-                        check("check.number-0", "FAILED", "frameOf was refused with SHIP_UNKNOWN"))
+                .replacing(A_PASSING_CHECK,
+                        check(A_PASSING_CHECK, "FAILED", "frameOf was refused with SHIP_UNKNOWN"))
                 .writeTo(root, "run");
         List<ConformanceEvidenceCheck.Finding> findings =
                 ConformanceEvidenceCheck.check(root);
         assertTrue(findings.stream().anyMatch(finding -> finding.code().equals("CHECK_FAILED")
-                && finding.detail().contains("check.number-0")));
+                && finding.detail().contains(A_PASSING_CHECK)));
     }
 
     @Test
     @DisplayName("a skip the live backend has no excuse for is reported")
     void unexpectedSkipIsReported(@TempDir Path root) throws IOException {
         passingRun()
-                .replacing("check.number-0",
-                        check("check.number-0", "SKIPPED", "could not be bothered"))
+                .replacing(A_PASSING_CHECK,
+                        check(A_PASSING_CHECK, "SKIPPED", "could not be bothered"))
                 .writeTo(root, "run");
         // A skip is how a check disappears without failing, which is why the allowed set is a
         // literal list rather than a policy.
@@ -196,7 +198,7 @@ class ConformanceEvidenceCheckTest {
     @Test
     @DisplayName("a run missing check records is reported even when the summary looks right")
     void incompleteCheckRecords(@TempDir Path root) throws IOException {
-        passingRun().without("check.number-1").writeTo(root, "run");
+        passingRun().without(SORTED_CHECK_IDS.get(1)).writeTo(root, "run");
         assertTrue(codes(root).contains("CHECK_RECORDS_INCOMPLETE"));
     }
 

@@ -1,7 +1,7 @@
 # Issue #7 module test report
 
 Produced by: JAVA_HOME=/usr/lib/jvm/java-17-openjdk-amd64 ./gradlew build
-Recorded:    2026-08-12T20:09:07Z
+Recorded:    2026-08-12T20:35:54Z
 Environment: see environment.txt
 
 ## Per suite
@@ -56,9 +56,9 @@ TOTAL                                                                           
 
 ## What Issue #7 added
 
-The bridge suites (domain.bridge.*), the shared contract suite executed against the
-fake (adapter.fake.FakeAdapterConformanceTest, 45 dynamic checks plus 3 pinning tests),
-the fake's own lifecycle suite (adapter.fake.FakeAdapterLifecycleTest), and the gate that
+The bridge suites (domain.bridge.*), the shared contract suite executed against the fake
+(adapter.fake.FakeAdapterConformanceTest, 45 dynamic checks plus 3 pinning tests), the
+fake's own lifecycle suite (adapter.fake.FakeAdapterLifecycleTest), and the gate that
 re-judges the live run's evidence (buildtools.smoke.ConformanceEvidenceCheckTest).
 
 The Valkyrien Skies adapter has no row here, and deliberately so: a unit test of an adapter
