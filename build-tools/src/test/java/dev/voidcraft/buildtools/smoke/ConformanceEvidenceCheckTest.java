@@ -94,7 +94,7 @@ class ConformanceEvidenceCheckTest {
     void wrongBackend(@TempDir Path root) throws IOException {
         passingRun()
                 .replacing("\"event\":\"conformance-report\"",
-                        report(CHECK_COUNT, CHECK_COUNT - 3, 0, 3, 120.0, 4.0, 49.0, 12288.0)
+                        report(CHECK_COUNT, CHECK_COUNT - 2, 0, 2, 120.0, 4.0, 48.0, 49.0)
                                 .replace("valkyrien-skies", "fake"))
                 .writeTo(root, "run");
         // A run that quietly measured the fake would otherwise look exactly like a live one.
@@ -106,7 +106,7 @@ class ConformanceEvidenceCheckTest {
     void contractFailureIsReported(@TempDir Path root) throws IOException {
         passingRun()
                 .replacing("\"event\":\"conformance-report\"",
-                        report(CHECK_COUNT, CHECK_COUNT - 4, 1, 3, 120.0, 4.0, 49.0, 12288.0))
+                        report(CHECK_COUNT, CHECK_COUNT - 3, 1, 2, 120.0, 4.0, 48.0, 49.0))
                 .writeTo(root, "run");
         assertTrue(codes(root).contains("CONTRACT_FAILED"));
     }
@@ -116,7 +116,7 @@ class ConformanceEvidenceCheckTest {
     void checkCountDriftIsReported(@TempDir Path root) throws IOException {
         passingRun()
                 .replacing("\"event\":\"conformance-report\"",
-                        report(CHECK_COUNT - 1, CHECK_COUNT - 4, 0, 3, 120.0, 4.0, 49.0, 12288.0))
+                        report(CHECK_COUNT - 1, CHECK_COUNT - 3, 0, 2, 120.0, 4.0, 48.0, 49.0))
                 .writeTo(root, "run");
         assertTrue(codes(root).contains("CHECK_COUNT_CHANGED"));
     }
@@ -126,7 +126,7 @@ class ConformanceEvidenceCheckTest {
     void physicsNeverTurned(@TempDir Path root) throws IOException {
         passingRun()
                 .replacing("\"event\":\"conformance-report\"",
-                        report(CHECK_COUNT, CHECK_COUNT - 3, 0, 3, 0.0, 4.0, 49.0, 12288.0))
+                        report(CHECK_COUNT, CHECK_COUNT - 2, 0, 2, 0.0, 4.0, 48.0, 49.0))
                 .writeTo(root, "run");
         assertTrue(codes(root).contains("PHYSICS_NEVER_TURNED"));
     }
@@ -136,7 +136,7 @@ class ConformanceEvidenceCheckTest {
     void indexBuildDidNothing(@TempDir Path root) throws IOException {
         passingRun()
                 .replacing("\"event\":\"conformance-report\"",
-                        report(CHECK_COUNT, CHECK_COUNT - 3, 0, 3, 120.0, 0.0, 49.0, 12288.0))
+                        report(CHECK_COUNT, CHECK_COUNT - 2, 0, 2, 120.0, 0.0, 48.0, 49.0))
                 .writeTo(root, "run");
         assertTrue(codes(root).contains("INDEX_BUILD_DID_NOTHING"));
     }
@@ -146,7 +146,7 @@ class ConformanceEvidenceCheckTest {
     void noSolidCells(@TempDir Path root) throws IOException {
         passingRun()
                 .replacing("\"event\":\"conformance-report\"",
-                        report(CHECK_COUNT, CHECK_COUNT - 3, 0, 3, 120.0, 4.0, 0.0, 12288.0))
+                        report(CHECK_COUNT, CHECK_COUNT - 2, 0, 2, 120.0, 4.0, 0.0, 49.0))
                 .writeTo(root, "run");
         assertTrue(codes(root).contains("NO_SOLID_CELLS"));
     }
@@ -156,7 +156,7 @@ class ConformanceEvidenceCheckTest {
     void extentNotProportional(@TempDir Path root) throws IOException {
         passingRun()
                 .replacing("\"event\":\"conformance-report\"",
-                        report(CHECK_COUNT, CHECK_COUNT - 3, 0, 3, 120.0, 4.0, 49.0, 6.4e9))
+                        report(CHECK_COUNT, CHECK_COUNT - 2, 0, 2, 120.0, 4.0, 48.0, 6.4e9))
                 .writeTo(root, "run");
         // ADR-0007 D4: a claim-sized extent makes a "bounded" index build unbounded in everything
         // but name, and it is invisible in a report that otherwise passes.
@@ -301,6 +301,85 @@ class ConformanceEvidenceCheckTest {
                 "{\"seq\":1,\"event\":\"client-ship-world\",\"phase\":\"two-clients\",\"shipCount\":0.0}\n",
                 StandardCharsets.UTF_8);
         assertTrue(codes(root).contains("TWO_CLIENT_OBSERVATION_MISSING"));
+    }
+
+    @Test
+    @DisplayName("a report whose own totals do not add up is reported")
+    void reportThatDoesNotAddUp(@TempDir Path root) throws IOException {
+        passingRun()
+                .replacing("\"event\":\"conformance-report\"",
+                        report(CHECK_COUNT, 0, 0, 0, 120.0, 4.0, 48.0, 49.0))
+                .writeTo(root, "run");
+        assertTrue(codes(root).contains("REPORT_DOES_NOT_ADD_UP"));
+    }
+
+    @Test
+    @DisplayName("a report that disagrees with the rows beneath it is reported")
+    void reportDisagreesWithRows(@TempDir Path root) throws IOException {
+        // The reviewer's actual attack: totals that add up, describing a run that did not happen.
+        // passed=0 and skipped=45 sum correctly to 45 while 43 PASSED rows sit underneath.
+        passingRun()
+                .replacing("\"event\":\"conformance-report\"",
+                        report(CHECK_COUNT, 0, 0, CHECK_COUNT, 120.0, 4.0, 48.0, 49.0))
+                .writeTo(root, "run");
+        assertTrue(codes(root).contains("REPORT_DISAGREES_WITH_ROWS"));
+    }
+
+    @Test
+    @DisplayName("a report that omits the extent it walked is reported")
+    void reportMissingExtent(@TempDir Path root) throws IOException {
+        passingRun()
+                .replacing("\"event\":\"conformance-report\"",
+                        "{\"seq\":10,\"event\":\"conformance-report\",\"backend\":\"valkyrien-skies\""
+                                + ",\"checks\":45.0,\"passed\":43.0,\"failed\":0.0,\"skipped\":2.0"
+                                + ",\"physicsFramesDrained\":120.0,\"indexBatches\":4.0"
+                                + ",\"solidCellsSeen\":48.0}")
+                .writeTo(root, "run");
+        // Only an upper bound was tested before, so omitting the field entirely passed.
+        assertTrue(codes(root).contains("MALFORMED_REPORT"));
+    }
+
+    @Test
+    @DisplayName("an adapter that disagrees with what the scenario built is reported")
+    void groundTruthMismatchIsReported(@TempDir Path root) throws IOException {
+        passingRun()
+                .replacing("\"event\":\"conformance-report\"",
+                        report(CHECK_COUNT, CHECK_COUNT - 2, 0, 2, 120.0, 4.0, 40.0, 49.0))
+                .writeTo(root, "run");
+        // The scenario built 49 cells holding 48 blocks. Every other check in the gate asks whether
+        // the adapter's answers agree with each other; this is the only one that asks whether they
+        // are right.
+        assertTrue(codes(root).contains("GROUND_TRUTH_MISMATCH"));
+    }
+
+    @Test
+    @DisplayName("an empty run-environment.txt is reported rather than treated as a marker")
+    void emptyRunEnvironmentIsReported(@TempDir Path root) throws IOException {
+        passingRun().writeTo(root, "run");
+        Files.writeString(root.resolve("run").resolve("run-environment.txt"), "",
+                StandardCharsets.UTF_8);
+        assertTrue(codes(root).contains("EMPTY_RUN_ENVIRONMENT"));
+    }
+
+    @Test
+    @DisplayName("a tick that threw is reported from the driver's own record too")
+    void tickFailureInEnvironmentIsReported(@TempDir Path root) throws IOException {
+        passingRun().writeTo(root, "run");
+        Files.writeString(root.resolve("run").resolve("run-environment.txt"),
+                "label=run\ntickFailures=3\n", StandardCharsets.UTF_8);
+        assertTrue(codes(root).contains("TICK_THREW"));
+    }
+
+    @Test
+    @DisplayName("the absent-actor row may no longer skip")
+    void absentActorSkipIsNoLongerAllowed(@TempDir Path root) throws IOException {
+        passingRun()
+                .replacing("proximity.an-absent-actor-is-not-present",
+                        check("proximity.an-absent-actor-is-not-present", "SKIPPED", "one player"))
+                .writeTo(root, "run");
+        // Its stated reason was false of a two-client run: the driver parks the second player eight
+        // blocks off the ship, which is exactly the actor the row needs.
+        assertTrue(codes(root).contains("UNEXPECTED_SKIP"));
     }
 
     // -----------------------------------------------------------------------

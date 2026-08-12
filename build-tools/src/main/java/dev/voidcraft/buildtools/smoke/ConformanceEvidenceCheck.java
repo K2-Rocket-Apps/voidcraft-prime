@@ -102,17 +102,23 @@ public final class ConformanceEvidenceCheck {
     /**
      * The rows a live run may legitimately skip, and nothing else.
      *
-     * <p>Each is a capability a running server genuinely cannot be asked for, not a row that is
-     * inconvenient. Valkyrien Skies has no API to produce a ship at a scale other than one on
-     * demand, and a run with a single player cannot name a second actor who is not aboard. Both are
-     * executed against the fake on every build, which is what stops them being enforced by nobody.
+     * <p>Valkyrien Skies has no API to produce a ship at a scale other than one on demand, so
+     * ADR-0006 D3's refusal cannot be exercised against the live adapter at all. It is executed
+     * against the fake on every build, which is what stops it being enforced by nobody — but this
+     * list is exactly two rows long and neither is a row a broken adapter could cause to skip.
+     *
+     * <p><b>The absent-actor row used to be here, and its stated reason was false.</b> It claimed a
+     * run cannot name an actor who is not aboard; the run has two clients and the driver parks the
+     * second eight blocks off the ship, which is precisely that actor. The harness was passing null
+     * by choice. A reviewer found it, the harness now passes the second player, and the row runs.
+     * That is the difference between a skip that records a real limitation and one that records an
+     * absent fixture.
      *
      * <p>Anything else skipping is a finding. A skip is how a check disappears without failing.
      */
     private static final Set<String> ALLOWED_SKIPS = Set.of(
             "scale.a-scaled-ship-is-refused-by-frame-of",
-            "scale.a-scaled-ship-is-refused-by-kinematics-of",
-            "proximity.an-absent-actor-is-not-present");
+            "scale.a-scaled-ship-is-refused-by-kinematics-of");
 
     private ConformanceEvidenceCheck() {
     }
@@ -163,6 +169,101 @@ public final class ConformanceEvidenceCheck {
         checkCleanShutdown(run, records, findings);
         checkBaseline(run, records, findings);
         checkTwoClientObservation(runDir, run, findings);
+        checkAgainstGroundTruth(runDir, run, records, findings);
+    }
+
+    /**
+     * Compares what the adapter reported against what the driver actually built.
+     *
+     * <p>Everything else here asks whether the adapter's answers agree with each other. This is the
+     * only check that asks whether they are <b>right</b>. The scenario builds a 7x7 plate and cuts
+     * one corner out of it, so it knows there are 49 cells in the extent and 48 blocks in them; it
+     * writes both into {@code run-environment.txt} and this compares them. Without it, an adapter
+     * whose block ports were consistently wrong — off by a row, or reporting the claim instead of
+     * the ship — would satisfy every other check in this file.
+     *
+     * <p>A run whose environment file states no expectation is not failed for it: older runs predate
+     * the convention. A run that states one and disagrees with it is.
+     */
+    private static void checkAgainstGroundTruth(Path runDir,
+                                                String run,
+                                                List<Map<String, Object>> records,
+                                                List<Finding> findings) throws IOException {
+        Path environment = runDir.resolve("run-environment.txt");
+        if (!Files.isRegularFile(environment)) {
+            return;
+        }
+        String text = Files.readString(environment, StandardCharsets.UTF_8);
+        if (text.isBlank()) {
+            findings.add(new Finding(run, "EMPTY_RUN_ENVIRONMENT",
+                    "run-environment.txt is empty, so it records nothing about the run it marks"));
+            return;
+        }
+        for (String line : text.split("\n")) {
+            String trimmed = line.trim();
+            if (trimmed.startsWith("tickFailures=") && !trimmed.equals("tickFailures=0")) {
+                findings.add(new Finding(run, "TICK_THREW",
+                        "the driver recorded " + trimmed.substring("tickFailures=".length())
+                                + " ticks that threw"));
+            }
+        }
+
+        Map<String, Object> report = lastReport(records);
+        if (report == null) {
+            return;
+        }
+        expect(text, "expectedExtentCells", number(report, "extentCells"),
+                "extentOf", run, findings);
+        expect(text, "expectedSolidCells", number(report, "solidCellsSeen"),
+                "the index build", run, findings);
+    }
+
+    private static void expect(String environment,
+                               String key,
+                               double reported,
+                               String what,
+                               String run,
+                               List<Finding> findings) {
+        for (String line : environment.split("\n")) {
+            String trimmed = line.trim();
+            if (!trimmed.startsWith(key + "=")) {
+                continue;
+            }
+            try {
+                double expected = Double.parseDouble(trimmed.substring(key.length() + 1));
+                if (Double.isNaN(reported) || reported != expected) {
+                    findings.add(new Finding(run, "GROUND_TRUTH_MISMATCH",
+                            what + " reported " + render(reported) + " where the scenario built "
+                                    + render(expected)));
+                }
+            } catch (NumberFormatException malformed) {
+                findings.add(new Finding(run, "MALFORMED_RUN_ENVIRONMENT",
+                        key + " is not a number: " + trimmed));
+            }
+            return;
+        }
+    }
+
+    private static void compare(String run,
+                                String field,
+                                double reported,
+                                int rows,
+                                List<Finding> findings) {
+        if (Double.isNaN(reported) || reported != rows) {
+            findings.add(new Finding(run, "REPORT_DISAGREES_WITH_ROWS",
+                    "the report says " + render(reported) + " " + field + " but the evidence carries "
+                            + rows + " " + field.toUpperCase(java.util.Locale.ROOT) + " rows"));
+        }
+    }
+
+    private static Map<String, Object> lastReport(List<Map<String, Object>> records) {
+        Map<String, Object> last = null;
+        for (Map<String, Object> record : records) {
+            if ("conformance-report".equals(string(record, "event"))) {
+                last = record;
+            }
+        }
+        return last;
     }
 
     /** Operations Issue #7 requires an allocation and latency baseline for. */
@@ -321,8 +422,26 @@ public final class ConformanceEvidenceCheck {
             findings.add(new Finding(run, "NO_SOLID_CELLS",
                     "the index build walked the ship's extent and found no block in it"));
         }
+        // Cross-field coherence. A reviewer hand-wrote 54 JSON lines that this gate accepted — no
+        // server, no ship, no Minecraft — carrying a report that claimed passed=0 skipped=45 beside
+        // 42 PASSED rows. Every field was individually plausible and no two of them agreed.
+        double passed = number(report, "passed");
+        double skipped = number(report, "skipped");
+        if (Double.isNaN(passed) || Double.isNaN(skipped)) {
+            findings.add(new Finding(run, "MALFORMED_REPORT",
+                    "the report does not state how many checks passed and skipped"));
+        } else if (passed + failed + skipped != checks) {
+            findings.add(new Finding(run, "REPORT_DOES_NOT_ADD_UP",
+                    render(passed) + " passed + " + render(failed) + " failed + " + render(skipped)
+                            + " skipped is not " + render(checks) + " checks"));
+        }
+
         double extentCells = number(report, "extentCells");
-        if (!Double.isNaN(extentCells) && extentCells > 100_000_000.0) {
+        if (Double.isNaN(extentCells)) {
+            // Only an upper bound used to be tested, so omitting the field entirely passed.
+            findings.add(new Finding(run, "MALFORMED_REPORT",
+                    "the report does not state the extent it walked"));
+        } else if (extentCells > 100_000_000.0) {
             // ADR-0007 D4: extentOf returns the ship's own voxel bound, not its chunk claim. A
             // claim-sized extent is about 6.4e9 cells and would make an index build unbounded in
             // everything but name.
@@ -336,6 +455,9 @@ public final class ConformanceEvidenceCheck {
                                               List<Map<String, Object>> records,
                                               List<Finding> findings) {
         Set<String> seen = new LinkedHashSet<>();
+        int passedRows = 0;
+        int failedRows = 0;
+        int skippedRows = 0;
         for (Map<String, Object> record : records) {
             if (!"conformance-check".equals(string(record, "event"))) {
                 continue;
@@ -349,12 +471,28 @@ public final class ConformanceEvidenceCheck {
             }
             seen.add(id);
             if ("FAILED".equals(outcome)) {
+                failedRows++;
                 findings.add(new Finding(run, "CHECK_FAILED",
                         id + " — " + string(record, "detail")));
-            } else if ("SKIPPED".equals(outcome) && !ALLOWED_SKIPS.contains(id)) {
-                findings.add(new Finding(run, "UNEXPECTED_SKIP",
-                        id + " — " + string(record, "detail")));
+            } else if ("SKIPPED".equals(outcome)) {
+                skippedRows++;
+                if (!ALLOWED_SKIPS.contains(id)) {
+                    findings.add(new Finding(run, "UNEXPECTED_SKIP",
+                            id + " — " + string(record, "detail")));
+                }
+            } else if ("PASSED".equals(outcome)) {
+                passedRows++;
             }
+        }
+
+        // The summary must agree with the rows it summarises. A reviewer hand-wrote evidence this
+        // gate accepted in which the report claimed passed=0 and skipped=45 while 42 PASSED rows sat
+        // beneath it — the totals added up, and nothing compared them to what actually happened.
+        Map<String, Object> report = lastReport(records);
+        if (report != null) {
+            compare(run, "passed", number(report, "passed"), passedRows, findings);
+            compare(run, "failed", number(report, "failed"), failedRows, findings);
+            compare(run, "skipped", number(report, "skipped"), skippedRows, findings);
         }
         List<String> missing = EXPECTED_CHECK_IDS.stream()
                 .filter(id -> !seen.contains(id))

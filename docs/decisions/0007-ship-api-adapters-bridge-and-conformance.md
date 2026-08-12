@@ -309,6 +309,42 @@ claim-is-not-occupancy rule needs a cell that is inside a ship's extent and empt
 and a solid rectangle has none. Without the hole the check reports `SKIPPED`,
 which the evidence gate rejects — so the fixture cannot quietly stop testing it.
 
+## What independent review found after this record was first written
+
+Five reviewers in separate contexts reviewed this work. Their reports arrived
+after the first pull request had already merged, which is a process failure worth
+recording as plainly as the findings: the branch was pushed on the basis that no
+report had arrived, and "no report yet" was treated as "no findings". It was not.
+
+**Three of them independently found the same defect**, and one executed it:
+`PhysicsResultRing` accepted a capacity of **one**. Vyukov's encoding needs
+"filled at position p" and "free for position p" to be different sequence values;
+at capacity one they are the same, so the ring never reports itself full,
+overwrites in place — losing a frame neither delivered nor counted, which is the
+one property the class exists to provide — and then leaves `drain()` spinning
+forever on the game thread. An unkillable server hang, reachable through a public
+constructor, admitted by the guard whose entire job is rejecting bad capacities.
+
+The rest, in the order they matter:
+
+| Finding | What it was |
+|---|---|
+| `offer()` spun unbounded | While a consumer sat in the three-instruction window between its dequeue compare-and-set and its sequence release, the producer alternated failed-enqueue and empty-poll with no backoff — and drained the entire rest of the ring as drops on the way in. It falsified both "never blocks" and ADR-0002's rule for the physics thread. It is now bounded, and discards the newest frame rather than waiting. |
+| `kinematicsOf` refused forever | The adapter published a result only when an actuator frame was pending, so a ship nothing was thrusting was fully simulated and completely unobservable — ADR-0006 D9's "no result ingested this tick" inverted into "nobody has commanded this ship yet". The harness's own tick driver hid it by publishing a zero wrench every tick. |
+| `ActorKey` was truncated to an int | A key beyond int range aliased to a different entity, and proximity answered about the wrong subject with no fault, on the verdict that gates stations and leases. It now refuses, and admits only the actor kind it can resolve honestly. |
+| The fake was still more permissive in proximity | The locator's claim-versus-extent fix was applied to one port and not the other, so an actor a hundred metres above the deck was "aboard" in the fake and not in the engine. The same non-goal, breached in the place nobody looked. |
+| `observedPhysTicks` survived a fence | Making the "never reported on" guard one-shot: after any suspend-and-reload a new incarnation inherited a non-zero count. |
+| Two concurrency tests passed by accident | Both rested on unordered races that resolved correctly only while the code under them was interpreted. Warmed, one failed 9/12 and 18/40 in two independent measurements. One of them also did not test its own claim when it passed. |
+| Three conformance rows could not fail | A reviewer deleted the bridge's handle guard and watched all 45 rows pass. The fixture never ingested a physics result, so every drain asserted `0 == 0`; and the intersection row's box was centred on the exact point the fake tested containment of. |
+| One row was a negative control against a dimension that does not exist | So it could not catch an adapter that ignores the dimension when the dimension is real. |
+| A skip's stated reason was false | The absent-actor row claimed a run cannot name an actor who is not aboard. The run has two clients and parks the second eight blocks off the ship. The harness was passing null by choice. |
+| The evidence gate could be fooled | A reviewer hand-wrote 54 JSON lines it accepted — no server, no ship — with a report claiming `passed=0, skipped=45` beside 42 `PASSED` rows. Nothing compared the summary to the rows, and nothing compared either to what the scenario built. |
+| This record claimed the smoke scripts load the adapter's classes | They do not. Nothing in the shipped mod references `VsShipAdapter`, and classloading is lazy. That was a false evidence claim in an accepted record, and it is the finding that should have blocked the first merge. |
+
+Every one of these is fixed, and each fix has a test or an executed mutation
+behind it. The strengthened suite immediately earned its keep: it failed the live
+adapter twice on the next run, both times for the right reason.
+
 ## What is still not proven
 
 | Claim | Status |
@@ -386,17 +422,22 @@ bash scripts/run-adapter-conformance.sh                    # the live run
 | `FakeAdapterConformanceTest` | all 45 contract checks against the fake, **nothing skipped**, the id list pinned |
 | `FakeAdapterLifecycleTest` | unload, reload, split, stale-result rejection, the bounded ring's drops, and P0's scale quarantine |
 | `ConformanceEvidenceCheckTest` | every finding the live-evidence gate can report, each made to fire |
+| `PhysicsResultRingTest` | the capacity guard, including the capacity of one three reviewers found |
 
-**The live run:** 45 checks, **42 passed, 0 failed, 3 skipped** against Valkyrien
+**The live run:** 45 checks, **43 passed, 0 failed, 2 skipped** against Valkyrien
 Skies 2.4.11 on Minecraft 1.20.1, KRUNCH_CLASSIC, **two clients**, a real
-assembled ship. The three skips are the two scaled-ship rows and the absent-actor
-row, all of which the fake executes on every build.
+assembled ship. The two skips are the scaled-ship rows, which the fake executes on
+every build. Valkyrien Skies has no API to produce a scaled ship on demand, so
+ADR-0006 D3's refusal is **not tested against the live adapter at all** — 43/45 does
+not imply otherwise.
 
-The same run drained **7,497** physics result frames and dropped 101 over 4,419
-ticks, so the bridge was under real load rather than idle. The ship's extent was
-49 cells and the bounded index build found 48 solid ones — the 49th is the corner
-hatch — through one batch. Both clients independently reported ship id 3 at world
-position (2000.44, −59.50, 2000.44), the same to every digit recorded.
+The same run drained **7,771** physics result frames over 4,725 ticks, so the
+bridge was under real load rather than idle. The ship's extent was 49 cells and
+the bounded index build found 48 solid ones — the 49th is the corner hatch —
+through one batch, and **the gate compares both figures against what the driver
+actually built** rather than only against the adapter's other answers. Both
+clients independently reported the same ship at the same world position, differing
+in the seventh decimal, which is two interpolations rather than one copy.
 
 ## Inherited work
 

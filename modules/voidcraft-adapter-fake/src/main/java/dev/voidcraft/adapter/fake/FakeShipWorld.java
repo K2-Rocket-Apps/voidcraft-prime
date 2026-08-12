@@ -95,6 +95,9 @@ public final class FakeShipWorld {
     /** Deliberately small, so a test can overflow it without producing a thousand frames. */
     private static final int RESULT_RING_CAPACITY = 8;
 
+    /** The fake's counterpart of the live adapter's three-metre aboard margin. */
+    private static final int ABOARD_MARGIN_CELLS = 3;
+
     /** Valkyrien Skies claims whole chunks; a fake whose claim hugged its blocks would prove less. */
     private static final int CHUNK_EDGE = 16;
     private static final int CLAIM_MIN_Y = -64;
@@ -784,7 +787,13 @@ public final class FakeShipWorld {
                         ? ProximityVerdict.NOT_ON_THIS_SHIP
                         : ProximityVerdict.NOT_PRESENT);
             }
-            if (!ship.claim().contains(standingOn)) {
+            // The block extent, not the chunk claim — and this is the same defect the locator had,
+            // left behind when that one was fixed. A claim is full height, so a claim test calls an
+            // actor a hundred metres above the deck "aboard"; the live adapter tests the ship's own
+            // voxel bound inflated by a margin and does not. Issue #7's non-goal is that the fake
+            // must never be more permissive than the live contract, and a rule fixed in one port and
+            // not the other is that non-goal breached in the place nobody looks.
+            if (!blockExtentOf(ship).map(extent -> withinInflated(extent, standingOn)).orElse(false)) {
                 return ShipResult.of(ProximityVerdict.NOT_ON_THIS_SHIP);
             }
             double distance = standingOn.centreInModel()
@@ -799,6 +808,22 @@ public final class FakeShipWorld {
 
         private boolean onAnotherShip(ActorKey actor) {
             return ships.values().stream().anyMatch(other -> other.actors().containsKey(actor));
+        }
+
+        /**
+         * The same margin rule the live adapter applies, in cells.
+         *
+         * <p>A crew member stands <i>on</i> a deck rather than inside it, so their cell is
+         * legitimately just outside the block bound. Three cells is the fake's counterpart of the
+         * live adapter's three metres.
+         */
+        private boolean withinInflated(BlockRegion extent, BlockCell cell) {
+            return cell.x() >= extent.min().x() - ABOARD_MARGIN_CELLS
+                    && cell.x() <= extent.max().x() + ABOARD_MARGIN_CELLS
+                    && cell.y() >= extent.min().y() - ABOARD_MARGIN_CELLS
+                    && cell.y() <= extent.max().y() + ABOARD_MARGIN_CELLS
+                    && cell.z() >= extent.min().z() - ABOARD_MARGIN_CELLS
+                    && cell.z() <= extent.max().z() + ABOARD_MARGIN_CELLS;
         }
     }
 }

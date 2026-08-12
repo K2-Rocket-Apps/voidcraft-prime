@@ -1,10 +1,13 @@
 # Issue #7 runtime smoke evidence
 
-Both scripts run the built mod jar, which now contains voidcraft-adapter-vs.
-Neither proves the adapter returns correct values; both prove its classes load
-on their path without breaking the boot, which is acceptance criterion 7.
+Both scripts boot the shipped mod jar, which contains voidcraft-adapter-vs,
+and show that neither boot breaks. They do NOT load the adapter's classes:
+nothing in the shipped mod references VsShipAdapter and classloading is lazy,
+so those classes are never initialised on either path. An earlier revision of
+this file claimed otherwise; a reviewer caught it. The adapter is loaded and
+exercised by the live conformance run, and by nothing else.
 
-recorded: 2026-08-12T18:50:32Z
+recorded: 2026-08-12T22:07:39Z
 
 ## scripts/dedicated-server-smoke.sh
 

@@ -1,7 +1,7 @@
 # Issue #7 module test report
 
 Produced by: JAVA_HOME=/usr/lib/jvm/java-17-openjdk-amd64 ./gradlew build
-Recorded:    2026-08-12T20:35:54Z
+Recorded:    2026-08-12T22:07:28Z
 Environment: see environment.txt
 
 ## Per suite
@@ -19,7 +19,7 @@ buildtools.boundary.BytecodeBoundaryCheckCliTest                                
 buildtools.boundary.BytecodeBoundaryCheckTest                                             20        0       0        0
 buildtools.format.FormatCheckCliTest                                                       5        0       0        0
 buildtools.format.FormatCheckTest                                                         10        0       0        0
-buildtools.smoke.ConformanceEvidenceCheckTest                                             32        0       0        0
+buildtools.smoke.ConformanceEvidenceCheckTest                                             39        0       0        0
 buildtools.smoke.JsonTest                                                                 25        0       0        0
 buildtools.smoke.LifecycleEvidenceCheckCliTest                                             7        0       0        0
 buildtools.smoke.LifecycleEvidenceCheckTest                                               45        0       0        0
@@ -52,7 +52,7 @@ torque arithmetic                                                               
 value discipline                                                                           5        0       0        0
 warp transfer (Issue #43)                                                                  3        0       0        0
 ------------------------------------------------------------------------------------- ------ -------- ------- --------
-TOTAL                                                                                    409        0       0        0
+TOTAL                                                                                    416        0       0        0
 
 ## What Issue #7 added
 

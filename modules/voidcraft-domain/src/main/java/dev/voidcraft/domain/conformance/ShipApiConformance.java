@@ -169,11 +169,25 @@ public final class ShipApiConformance {
             if (fixtureIsFirstIncarnation) {
                 skip("the fixture ship is still on its first epoch, so no superseded handle exists");
             }
+            // The ring has to be non-empty, or this asserts nothing. A reviewer deleted the handle
+            // guard in ShipPhysicsBridge and watched all 45 rows still pass, because the fixture
+            // never ingested a result and every drain was over an empty ring.
+            boolean pending = backend.physicsResultIsPending();
             PhysicsDrainSummary summary = backend.physics().drainResults(stale, frame -> {
                 throw new AssertionError("a result was delivered for the superseded handle " + stale);
             });
             if (summary.delivered() != 0) {
                 fail("drainResults delivered " + summary.delivered() + " frames for a superseded handle");
+            }
+            if (!pending) {
+                fail("no physics result was queued, so the stale-handle refusal was not exercised;"
+                        + " a backend that cannot queue one must say so through physicsResultIsPending");
+            }
+            int[] delivered = {0};
+            backend.physics().drainResults(backend.fixtureShip(), frame -> delivered[0]++);
+            if (delivered[0] == 0) {
+                fail("the backend reported a queued result, but the current handle drained nothing —"
+                        + " so the refusal above was over an empty ring after all");
             }
         });
     }
@@ -442,11 +456,25 @@ public final class ShipApiConformance {
         check("locator.another-dimension-finds-nothing", () -> {
             ShipFrame frame = required(frameOfFixture(), "frameOf");
             WorldPoint point = frame.toWorld(backend.occupiedCell().centreInModel());
-            DimensionKey elsewhere = new DimensionKey("voidcraft", "conformance_absent_dimension");
-            Optional<ShipHandle> found = backend.locator().shipManagingChunkAt(elsewhere, point);
-            if (found.isPresent()) {
-                fail("a world point matched " + found.get() + " in " + elsewhere
-                        + "; a query without a dimension would match ships in another one");
+
+            // A dimension the backend really has, not a fabricated one. Querying a dimension that
+            // does not exist is answered "no ship" by any adapter that maps a DimensionKey to a
+            // level at all, so it cannot catch the bug this row is written for — an adapter that
+            // ignores the dimension when the dimension is real. The fabricated key is still tested
+            // second, because refusing an unknown dimension is also part of the contract.
+            DimensionKey real = backend.otherRealDimension().orElseGet(() ->
+                    skip("this backend has only one dimension, so a real negative control does not"
+                            + " exist here"));
+            Optional<ShipHandle> inReal = backend.locator().shipManagingChunkAt(real, point);
+            if (inReal.isPresent()) {
+                fail("the ship's own world point matched " + inReal.get() + " in " + real
+                        + ", a dimension it is not in; the locator is ignoring the dimension");
+            }
+            DimensionKey fabricated = new DimensionKey("voidcraft", "conformance_absent_dimension");
+            Optional<ShipHandle> inFabricated =
+                    backend.locator().shipManagingChunkAt(fabricated, point);
+            if (inFabricated.isPresent()) {
+                fail("a world point matched " + inFabricated.get() + " in " + fabricated);
             }
         });
 
@@ -468,12 +496,32 @@ public final class ShipApiConformance {
         check("locator.a-box-around-the-ship-finds-it", () -> {
             ShipFrame frame = required(frameOfFixture(), "frameOf");
             double radius = Math.min(16.0, backend.locator().maxIntersectionEdgeMetres() / 4.0);
-            WorldAabb box = WorldAabb.around(frame.dimension(), frame.worldAnchor(), radius);
+            // Centred on an occupied cell rather than on the frame's world anchor. A backend whose
+            // intersection test simply asks whether the box contains the anchor — which the fake's
+            // did — passes an anchor-centred box unconditionally, so the row could not distinguish a
+            // real intersection test from that one. An occupied cell is a point on the ship that is
+            // not the anchor, so the box has to intersect the ship rather than merely straddle a
+            // stored coordinate.
+            WorldPoint onTheShip = frame.toWorld(backend.occupiedCell().centreInModel());
+            WorldAabb box = WorldAabb.around(frame.dimension(), onTheShip, radius);
             List<ShipHandle> found =
                     required(backend.locator().shipsIntersecting(box), "shipsIntersecting");
             if (!found.contains(backend.fixtureShip())) {
-                fail("a box of radius " + radius + " m around the ship's own world anchor did not"
-                        + " contain it; it reported " + found);
+                fail("a box of radius " + radius + " m around one of the ship's own occupied cells"
+                        + " did not contain it; it reported " + found);
+            }
+
+            // And a box nowhere near it must not. Without this the row passes for an adapter that
+            // returns every active ship regardless of the box, which a reviewer demonstrated.
+            WorldPoint faraway = new WorldPoint(
+                    onTheShip.x() + 100_000.0, onTheShip.y(), onTheShip.z() + 100_000.0);
+            List<ShipHandle> elsewhere = required(
+                    backend.locator().shipsIntersecting(
+                            WorldAabb.around(frame.dimension(), faraway, radius)),
+                    "shipsIntersecting far from the ship");
+            if (elsewhere.contains(backend.fixtureShip())) {
+                fail("a box 100 km away also contained the fixture ship, so the intersection test"
+                        + " is not testing intersection");
             }
         });
     }
@@ -512,6 +560,7 @@ public final class ShipApiConformance {
         });
 
         check("physics.draining-reports-a-bounded-summary", () -> {
+            boolean pending = backend.physicsResultIsPending();
             int[] delivered = {0};
             PhysicsDrainSummary summary =
                     backend.physics().drainResults(backend.fixtureShip(), frame -> delivered[0]++);
@@ -521,6 +570,15 @@ public final class ShipApiConformance {
             }
             if (summary.droppedBySupersession() < 0) {
                 fail("a negative drop count is not a count");
+            }
+            // Over an empty ring the agreement above is 0 == 0, which every implementation satisfies
+            // including one that never calls the consumer at all.
+            if (pending && delivered[0] == 0) {
+                fail("a result was queued and the drain delivered none of it");
+            }
+            if (!pending) {
+                fail("no physics result was queued, so the summary agreement was asserted over an"
+                        + " empty ring and could not have failed");
             }
         });
     }
