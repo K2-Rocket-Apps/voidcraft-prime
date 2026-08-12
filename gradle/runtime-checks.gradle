@@ -1,0 +1,19 @@
+// Loom's generated run tasks are JavaExec tasks whose standard input is empty by
+// default. The dedicated-server smoke needs to send a real `stop` command so the
+// shutdown it verifies is Minecraft's ordinary clean shutdown path, not a signal
+// killing the JVM mid-save. Connecting stdin is what makes
+// `printf 'stop\n' | ./gradlew runServer` behave like a console operator.
+tasks.matching { it.name == "runServer" || it.name == "runClient" }.configureEach {
+    if (it instanceof JavaExec) {
+        it.standardInput = System.in
+    }
+}
+
+tasks.matching { it.name == "runServer" }.configureEach {
+    if (it instanceof JavaExec) {
+        // A dedicated server must never need a display. Making that explicit
+        // turns an accidental AWT dependency into an immediate failure instead
+        // of a headless-environment error much later.
+        it.jvmArgs("-Djava.awt.headless=true")
+    }
+}

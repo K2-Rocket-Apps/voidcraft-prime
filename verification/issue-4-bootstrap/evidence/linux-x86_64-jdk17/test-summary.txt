@@ -1,0 +1,18 @@
+# unit tests and coverage
+
+## Tests
+  dev.voidcraft.buildtools.boundary.BytecodeBoundaryCheckCliTest: 6 tests, 0 failures, 0 errors
+  dev.voidcraft.buildtools.boundary.BytecodeBoundaryCheckTest: 8 tests, 0 failures, 0 errors
+  dev.voidcraft.buildtools.format.FormatCheckCliTest: 5 tests, 0 failures, 0 errors
+  dev.voidcraft.buildtools.format.FormatCheckTest: 10 tests, 0 failures, 0 errors
+  TOTAL: 29 tests, 0 failures, 0 errors
+
+## Coverage by package (JaCoCo instruction counter)
+  dev.voidcraft.buildtools.boundary: 89.3% (913/1022 instructions)
+  dev.voidcraft.buildtools.format: 92.8% (563/607 instructions)
+  dev.voidcraft.verification.issue2.boundary: 29.1% (868/2984 instructions)
+
+The coverage gate requires >= 80% instruction and >= 70% branch coverage for
+dev.voidcraft.buildtools.*, the packages Issue #4 authored. The imported
+ADR-0002 rule engine is verified by its own harness in
+verification/issue-2-architecture and is deliberately outside that rule.

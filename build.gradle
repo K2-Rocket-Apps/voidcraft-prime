@@ -1,0 +1,331 @@
+import org.gradle.api.artifacts.dsl.LockMode
+
+plugins {
+    id "fabric-loom" version "1.10.5"
+    id "java"
+    id "jacoco"
+}
+
+// ---------------------------------------------------------------------------
+// Shared configuration for every Voidcraft project
+// ---------------------------------------------------------------------------
+
+allprojects {
+    group = project.maven_group
+    version = project.mod_version
+
+    // java-library, not java: an inward module's `api` edge is the ADR-0002
+    // dependency edge, and a consumer inherits exactly the modules the approved
+    // graph says it may see.
+    apply plugin: "java-library"
+    apply plugin: "jacoco"
+
+    java {
+        toolchain {
+            languageVersion = JavaLanguageVersion.of(17)
+        }
+        withSourcesJar()
+    }
+
+    tasks.withType(JavaCompile).configureEach {
+        options.encoding = "UTF-8"
+        options.release = 17
+        // "Empty or tautological tests do not count as quality gates" (Issue #4)
+        // applies to compilation too: a warning nobody reads is not a gate.
+        options.compilerArgs << "-Xlint:all" << "-Xlint:-processing"
+    }
+
+    tasks.withType(Test).configureEach {
+        useJUnitPlatform()
+        testLogging {
+            events "failed", "skipped"
+            exceptionFormat = "full"
+        }
+        finalizedBy(tasks.named("jacocoTestReport"))
+    }
+
+    tasks.withType(JacocoReport).configureEach {
+        reports {
+            xml.required = true
+            html.required = true
+        }
+    }
+
+    repositories {
+        exclusiveContent {
+            forRepository {
+                maven {
+                    name = "Valkyrien Skies"
+                    url = "https://maven.valkyrienskies.org/"
+                }
+            }
+            filter {
+                includeGroup("org.valkyrienskies")
+                includeGroup("org.valkyrienskies.core")
+                includeGroup("com.github.Rubydesic")
+            }
+        }
+        exclusiveContent {
+            forRepository {
+                maven {
+                    name = "Fabric"
+                    url = "https://maven.fabricmc.net/"
+                }
+            }
+            filter {
+                includeGroup("net.fabricmc")
+                includeGroup("net.fabricmc.fabric-api")
+            }
+        }
+        exclusiveContent {
+            forRepository {
+                maven {
+                    name = "Forge Config API Port"
+                    url = "https://raw.githubusercontent.com/Fuzss/modresources/main/maven/"
+                }
+            }
+            filter {
+                includeGroup("fuzs.forgeconfigapiport")
+            }
+        }
+        mavenCentral()
+    }
+
+    dependencyLocking {
+        lockAllConfigurations()
+        lockMode = LockMode.STRICT
+    }
+}
+
+// ---------------------------------------------------------------------------
+// The eight inward modules (ADR-0002 D1)
+//
+// These name no Minecraft, Fabric, or Valkyrien Skies type. Their compile
+// classpaths are the approved dependency edges, so the boundary is enforced by
+// the compiler before any checker runs.
+// ---------------------------------------------------------------------------
+
+subprojects {
+    // Keep `modules/` a pure source tree. The architecture check scans it by
+    // path, so a build directory nested inside a module root would put generated
+    // copies of a file next to the original and make each module its own
+    // producer and consumer of the same directory.
+    layout.buildDirectory = rootProject.layout.buildDirectory.dir("subprojects/${project.name}")
+
+    dependencies {
+        testImplementation(platform("org.junit:junit-bom:5.10.2"))
+        testImplementation("org.junit.jupiter:junit-jupiter")
+        testRuntimeOnly("org.junit.platform:junit-platform-launcher")
+    }
+
+    tasks.withType(JavaCompile).configureEach {
+        // An inward module has no excuse for a warning: it compiles against the
+        // JDK and its own declared edges only.
+        options.compilerArgs << "-Werror"
+    }
+
+    // A module with no sources never resolves its classpath, so `--write-locks`
+    // would silently leave it without lock state and the first commit that adds
+    // a source file would fail strict locking in CI instead of on a developer's
+    // machine. This task forces resolution so every module is locked from the
+    // start. It is a maintenance task and is not wired into `check`.
+    tasks.register("resolveAllConfigurations") {
+        group = "help"
+        description = "Resolve every resolvable configuration so dependency lock state can be written."
+        notCompatibleWithConfigurationCache("Resolves configurations at execution time.")
+        doLast {
+            configurations.matching { it.canBeResolved }.each { configuration ->
+                configuration.resolve()
+            }
+        }
+    }
+}
+
+project(":voidcraft-contract") {
+    dependencies { api project(":voidcraft-model") }
+}
+project(":voidcraft-domain") {
+    dependencies { api project(":voidcraft-model") }
+}
+project(":voidcraft-application") {
+    dependencies {
+        api project(":voidcraft-model")
+        api project(":voidcraft-contract")
+        api project(":voidcraft-domain")
+    }
+}
+project(":voidcraft-persistence") {
+    dependencies {
+        api project(":voidcraft-model")
+        api project(":voidcraft-contract")
+        api project(":voidcraft-domain")
+    }
+}
+project(":voidcraft-replication") {
+    dependencies {
+        api project(":voidcraft-model")
+        api project(":voidcraft-contract")
+        api project(":voidcraft-domain")
+    }
+}
+project(":voidcraft-diagnostics") {
+    dependencies {
+        api project(":voidcraft-model")
+        api project(":voidcraft-contract")
+        api project(":voidcraft-domain")
+    }
+}
+project(":voidcraft-adapter-fake") {
+    dependencies {
+        api project(":voidcraft-model")
+        api project(":voidcraft-contract")
+        api project(":voidcraft-domain")
+    }
+}
+
+// ---------------------------------------------------------------------------
+// The Fabric platform project
+// ---------------------------------------------------------------------------
+
+base {
+    archivesName = project.archives_base_name
+}
+
+loom {
+    // ADR-0001 recorded client-only Valkyrien Skies load/unload events and a
+    // client-only ship-world overload. A split environment keeps those classes
+    // out of the dedicated server's classpath instead of relying on a runtime
+    // environment check.
+    splitEnvironmentSourceSets()
+
+    mods {
+        "voidcraft" {
+            sourceSet sourceSets.main
+            sourceSet sourceSets.client
+        }
+    }
+}
+
+// The six platform modules are source roots of this project. Each keeps its own
+// directory so that `modules/` remains the tree the architecture check scans and
+// every file's module is derivable from its path.
+sourceSets {
+    main {
+        java.setSrcDirs([
+            file("modules/voidcraft-adapter-vs/src/main/java"),
+            file("modules/voidcraft-adapter-fabric/src/main/java"),
+            file("modules/voidcraft-bootstrap/src/main/java")
+        ])
+        resources.setSrcDirs([
+            file("modules/voidcraft-bootstrap/src/main/resources")
+        ])
+    }
+    client {
+        java.setSrcDirs([
+            file("modules/voidcraft-adapter-vs-client/src/main/java"),
+            file("modules/voidcraft-adapter-fabric-client/src/main/java"),
+            file("modules/voidcraft-client/src/main/java")
+        ])
+        resources.setSrcDirs([
+            file("modules/voidcraft-client/src/main/resources")
+        ])
+    }
+    test {
+        java.setSrcDirs([file("modules/voidcraft-bootstrap/src/test/java")])
+    }
+}
+
+configurations {
+    // The inward modules ship inside the mod jar. They are ordinary libraries,
+    // not nested mods, so they are bundled rather than jar-in-jar'd.
+    voidcraftBundle {
+        canBeConsumed = false
+        canBeResolved = true
+    }
+    implementation.extendsFrom(voidcraftBundle)
+}
+
+dependencies {
+    minecraft("com.mojang:minecraft:${project.minecraft_version}")
+    mappings(loom.officialMojangMappings())
+
+    modImplementation("net.fabricmc:fabric-loader:${project.loader_version}")
+    modImplementation("net.fabricmc.fabric-api:fabric-api:${project.fabric_api_version}")
+    modImplementation("org.valkyrienskies:valkyrienskies-120-fabric:${project.vs_version}") {
+        // Optional Create/Flywheel integration roots in the published Valkyrien
+        // Skies graph. ADR-0001 established that the upstream README's broad
+        // group example does not remove these subgroup coordinates, so each
+        // observed group is excluded exactly.
+        exclude group: "com.simibubi.create", module: "create-fabric"
+        exclude group: "com.tterrag.registrate_fabric", module: "Registrate"
+        exclude group: "dev.engine-room.flywheel"
+        exclude group: "com.jozufozu.flywheel"
+
+        // Optional development/UI/compat roots that the exact Valkyrien Skies
+        // fabric.mod.json does not depend on.
+        exclude group: "maven.modrinth", module: "modmenu"
+        exclude group: "maven.modrinth", module: "forge-config-screens"
+        exclude group: "teamreborn", module: "energy"
+    }
+
+    // Public Valkyrien Skies Core types appear in public Valkyrien Skies
+    // signatures. Valkyrien Skies embeds Core at runtime; this compile-only
+    // dependency makes the contract explicit without duplicating it at runtime.
+    compileOnly("org.valkyrienskies.core:api:${project.vs_core_version}") {
+        // Minecraft 1.20.1 supplies the JOML version used on the mapped classpath.
+        exclude group: "org.joml"
+    }
+
+    voidcraftBundle project(":voidcraft-model")
+    voidcraftBundle project(":voidcraft-contract")
+    voidcraftBundle project(":voidcraft-domain")
+    voidcraftBundle project(":voidcraft-application")
+    voidcraftBundle project(":voidcraft-persistence")
+    voidcraftBundle project(":voidcraft-replication")
+    voidcraftBundle project(":voidcraft-diagnostics")
+    voidcraftBundle project(":voidcraft-adapter-fake")
+
+    testImplementation(platform("org.junit:junit-bom:5.10.2"))
+    testImplementation("org.junit.jupiter:junit-jupiter")
+    testRuntimeOnly("org.junit.platform:junit-platform-launcher")
+}
+
+// Gradle refuses dependency locking together with failOnDynamicVersions, and
+// locking is the stronger of the two: a dynamic version cannot survive a strict
+// lockfile. `verifySelectedPins` below asserts the resulting coordinates instead,
+// which also catches a pin that drifted without the version string looking dynamic.
+
+processResources {
+    def expansions = [
+        version               : project.version,
+        minecraft_version     : project.minecraft_version,
+        loader_version        : project.loader_version,
+        fabric_api_version    : project.fabric_api_version,
+        vs_version            : project.vs_version
+    ]
+    inputs.properties(expansions)
+    filesMatching("fabric.mod.json") {
+        expand(expansions)
+    }
+}
+
+tasks.named("jar", Jar) {
+    duplicatesStrategy = DuplicatesStrategy.FAIL
+    // The contents are resolved lazily inside the closure, which hides the
+    // producing tasks from Gradle's inference. Declaring the configuration as a
+    // dependency is what makes the module jars exist before this task unzips them.
+    dependsOn(configurations.voidcraftBundle)
+    from({
+        configurations.voidcraftBundle.collect { it.isDirectory() ? it : zipTree(it) }
+    }) {
+        exclude "META-INF/MANIFEST.MF"
+        exclude "META-INF/*.SF"
+        exclude "META-INF/*.DSA"
+        exclude "META-INF/*.RSA"
+    }
+}
+
+apply from: rootProject.file("gradle/format.gradle")
+apply from: rootProject.file("gradle/architecture.gradle")
+apply from: rootProject.file("gradle/dependency-pins.gradle")
+apply from: rootProject.file("gradle/runtime-checks.gradle")

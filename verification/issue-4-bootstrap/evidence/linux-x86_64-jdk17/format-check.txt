@@ -1,0 +1,4 @@
+# format-check report
+root: /home/ubuntu/claude-projects/voidcraft-prime
+paths: modules, build-tools/src, scripts, gradle, docs, .github, build.gradle, settings.gradle, gradle.properties, AGENTS.md, CONTRIBUTING.md, README.md, VISION.md
+findings: 0

@@ -1,0 +1,49 @@
+// Whitespace and encoding gate for the files this repository authors.
+//
+// The scanned set is explicit rather than "everything": `verification/` holds
+// frozen ADR evidence that must not be reformatted by a rule introduced after it
+// was accepted, and generated output is not ours to police.
+
+def buildTools = project(":voidcraft-build-tools")
+def formatReport = layout.buildDirectory.file("reports/format/format-check.txt")
+
+def scannedPaths = [
+    "modules",
+    "build-tools/src",
+    "scripts",
+    "gradle",
+    "docs",
+    ".github",
+    "build.gradle",
+    "settings.gradle",
+    "gradle.properties",
+    "AGENTS.md",
+    "CONTRIBUTING.md",
+    "README.md",
+    "VISION.md"
+]
+
+tasks.register("checkFormat", JavaExec) {
+    group = "verification"
+    description = "Reject carriage returns, trailing whitespace, tabs, and overlong code lines."
+
+    dependsOn buildTools.tasks.named("classes")
+    classpath = buildTools.sourceSets.main.runtimeClasspath
+    mainClass = "dev.voidcraft.buildtools.format.FormatCheck"
+
+    inputs.files(scannedPaths.collect { rootProject.file(it) }.findAll { it.exists() })
+            .withPropertyName("scannedPaths")
+            .withPathSensitivity(PathSensitivity.RELATIVE)
+    outputs.file(formatReport)
+
+    def arguments = ["--root", rootProject.projectDir.absolutePath,
+                     "--report", formatReport.get().asFile.absolutePath]
+    scannedPaths.each { path ->
+        arguments << "--path" << path
+    }
+    args arguments
+}
+
+tasks.named("check") {
+    dependsOn tasks.named("checkFormat")
+}

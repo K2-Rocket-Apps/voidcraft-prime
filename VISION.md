@@ -7,10 +7,10 @@
 | Field | Status |
 |---|---|
 | Current phase | **Phase 1 — Fabric/Valkyrien Skies bootstrap** |
-| Completed milestones | **Phase 0 complete.** Issue #1 toolchain, dependency, public-API, and packaged-native baseline verified; Issue #2 architecture, authority, tick phases, and causal flow accepted as ADR-0002; Issue #3 scale tiers, budgets, fixtures, replication contract, and profiling policy accepted as ADR-0003. No gameplay implementation milestone is complete |
-| Next milestone | Create the reproducible Fabric/VS development and CI baseline (Issue #4) |
-| Blocking dependencies | **No reference server is registered, so every absolute benchmark gate is blocked on infrastructure**; the Minecraft-plus-Valkyrien-Skies tick reserve that ADR-0003's budgets assume is unmeasured (Issue #5); runtime client/dedicated-server and backend qualification; VS lifecycle observations (unload, assembly, split/merge); force/coordinate semantics |
-| Suggested next issue | [#4 - Create the reproducible Fabric/VS development and CI baseline](https://github.com/CrazyMan28/voidcraft-prime/issues/4) |
+| Completed milestones | **Phase 0 complete.** Issue #1 toolchain, dependency, public-API, and packaged-native baseline verified; Issue #2 architecture, authority, tick phases, and causal flow accepted as ADR-0002; Issue #3 scale tiers, budgets, fixtures, replication contract, and profiling policy accepted as ADR-0003. **Phase 1 in progress:** Issue #4 delivered the reproducible build, CI, quality gates, and hardened runner pool, and accepted ADR-0004 on licensing. No gameplay implementation milestone is complete |
+| Next milestone | Prove client, dedicated-server, persistence, reconnect, splitting, and backend smoke scenarios (Issue #5) |
+| Blocking dependencies | **No reference server is registered, so every absolute benchmark gate is blocked on infrastructure**; the Minecraft-plus-Valkyrien-Skies tick reserve that ADR-0003's budgets assume is unmeasured (Issue #5); physics-backend qualification; VS lifecycle observations (unload, assembly, split/merge); force/coordinate semantics. Issue #4 established that the client and dedicated server both start with the mod installed, which narrows but does not close the runtime qualification Issue #5 owns |
+| Suggested next issue | [#5 - Prove client, dedicated-server, persistence, reconnect, splitting, and backend smoke scenarios](https://github.com/CrazyMan28/voidcraft-prime/issues/5) |
 | Suggested model | **Claude Sonnet 5**; fallback **GPT-5.6 Terra / Codex** |
 
 ### Planning/bootstrap completion
@@ -21,6 +21,8 @@
 - [x] Planning-only repository initialized with agent and issue workflow guidance.
 - [x] Two repository-scoped self-hosted runners registered and the planning integrity workflow verified.
 - [x] Phase 0 research decisions validated through executable issues.
+- [x] Reproducible Fabric/Valkyrien Skies build, CI, formatting/lint/architecture/coverage gates, dependency locking and checksum verification, and contributor documentation established (Issue #4).
+- [x] Self-hosted runner pool hardened: each Voidcraft listener runs as a dedicated unprivileged identity that cannot read another repository's runner credentials, and no job holds a secret (Issue #4).
 - [ ] Any gameplay implementation begun.
 
 ## Vision
@@ -223,7 +225,7 @@ The original Phase 3/4 order is intentionally reversed: the core component frame
 
 ### Phase 1 — Fabric/Valkyrien Skies bootstrap
 
-- [ ] [#4 Create the reproducible Fabric/VS development and CI baseline](https://github.com/CrazyMan28/voidcraft-prime/issues/4)
+- [x] [#4 Create the reproducible Fabric/VS development and CI baseline](https://github.com/CrazyMan28/voidcraft-prime/issues/4)
 - [ ] [#5 Prove client, dedicated-server, persistence, reconnect, splitting, and backend smoke scenarios](https://github.com/CrazyMan28/voidcraft-prime/issues/5)
 
 ### Phase 2 — Voidcraft Ship API
@@ -344,6 +346,9 @@ The original Phase 3/4 order is intentionally reversed: the core component frame
 | D-010 | Core components precede thrusters (original Phases 3 and 4 swapped) to prevent disposable identity/persistence machinery. | Accepted roadmap change |
 | D-011 | Performance and networking are requirements in every phase; Phase 17 is integrated hardening. | Accepted roadmap change |
 | D-013 | Four scale tiers built from three ship classes (S 4×patrol, L 2×capital+4×patrol, M 1×mega+2×capital+4×patrol, Fleet 4×capital+12×patrol) with declared component, compartment, entity, observer, and active-system counts; five hardware profiles of which exactly one may assert that a budget was met; per-ADR-0002-phase tick budgets whose totals may never exceed half the 50 ms tick, leaving at least 25 ms for Minecraft, Valkyrien Skies, and I/O; allocation, retained-heap, GC, queue, journal, network, late-join, resync, save, load, and soak budgets by tier; six replication stream classes of which lifecycle snapshots and causal events may neither coalesce nor drop; deterministic versioned fixtures with six canonical workloads, each declaring whether the budgets absorb it; a 53-field profiling report that is refused if incomplete; nearest-rank percentiles with bounded sample retention; and regression thresholds under which any change to the correctness checksum fails however favourable the timings. See [ADR-0003](docs/decisions/0003-scale-tiers-budgets-fixtures-replication-profiling.md). | **Accepted** - ADR-0003 revision 3, approved by independent review D on Issue #3 after reviews B and C each rejected an earlier revision |
+| D-014 | Licence selection stays deferred with binding constraints rather than being chosen under no time pressure: the repository is private, `fabric.mod.json` declares `ARR`, no job may publish the jar to any distribution channel, no dependency may narrow the choice without an issue that states its licence, and contributions are limited to the owner and project agents. Valkyrien Skies is LGPL-3.0 and is depended on rather than bundled, which is the constraint a future issue must analyse. See [ADR-0004](docs/decisions/0004-licensing-and-contribution-terms.md). | Accepted by Issue #4 |
+| D-015 | Two complementary architecture gates rather than one: the ADR-0002 source scan runs as a fast lint with `file:line` errors, and a new bytecode gate over compiled classes is authoritative, because a source rule provably cannot see a reference the compiler emits from a `var`-inferred type. Both read the same committed rules file, and a seeded experiment proves the source scan passes while the bytecode gate fails on exactly that case. | Accepted by Issue #4 |
+| D-016 | Each Voidcraft self-hosted runner listener runs as a dedicated unprivileged system identity instead of the shared `ubuntu` account that all nine listeners on the VM previously used, closing a cross-repository exposure in which a Voidcraft job could read another repository's runner OAuth credentials. The boundary is a POSIX user boundary, not a sandbox, so no job may hold a build, publish, or deployment secret. See [`docs/RUNNERS.md`](docs/RUNNERS.md). | Accepted by Issue #4 |
 | D-012 | Fourteen named modules with an executable, build-failing dependency rule that also forbids a Valkyrien Skies type in any public signature and keeps transport modules out of the domain; eleven ordered server tick phases, lifecycle reconciled first, structure frozen from P3 through P7, interactions committed as atomic plans; a latest-wins actuator command slot and bounded result ring between the server and physics threads with epoch-scoped stale rejection instead of joining the VS thread; eight ship lifecycle states with unload inferred from a bounded loaded-set reconciliation, a single lifecycle fence, and ownership held until persistence is acknowledged; one session-authenticated command surface for humans, automation, NPCs, and enemies that names requests and never outcomes; and a bounded causal journal that aggregates rather than discards, from which all presentation is derived. See [ADR-0002](docs/decisions/0002-boundaries-authority-tick-thread-model.md). | **Accepted** - ADR-0002 revision 7, approved by independent review L on Issue #2 |
 
 ## Explicit non-goals and deferred research

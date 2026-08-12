@@ -1,0 +1,15 @@
+# bytecode-boundary-check report
+rules: /home/ubuntu/claude-projects/voidcraft-prime/verification/issue-2-architecture/rules/module-rules.txt
+classRoots: 10
+  root: /home/ubuntu/claude-projects/voidcraft-prime/build/classes/java/main
+  root: /home/ubuntu/claude-projects/voidcraft-prime/build/classes/java/client
+  root: /home/ubuntu/claude-projects/voidcraft-prime/build/subprojects/voidcraft-adapter-fake/classes/java/main
+  root: /home/ubuntu/claude-projects/voidcraft-prime/build/subprojects/voidcraft-application/classes/java/main
+  root: /home/ubuntu/claude-projects/voidcraft-prime/build/subprojects/voidcraft-contract/classes/java/main
+  root: /home/ubuntu/claude-projects/voidcraft-prime/build/subprojects/voidcraft-diagnostics/classes/java/main
+  root: /home/ubuntu/claude-projects/voidcraft-prime/build/subprojects/voidcraft-domain/classes/java/main
+  root: /home/ubuntu/claude-projects/voidcraft-prime/build/subprojects/voidcraft-model/classes/java/main
+  root: /home/ubuntu/claude-projects/voidcraft-prime/build/subprojects/voidcraft-persistence/classes/java/main
+  root: /home/ubuntu/claude-projects/voidcraft-prime/build/subprojects/voidcraft-replication/classes/java/main
+violations: 0
+elapsedMillis: 58

@@ -1,0 +1,43 @@
+pluginManagement {
+    repositories {
+        maven {
+            name = "Fabric"
+            url = "https://maven.fabricmc.net/"
+        }
+        gradlePluginPortal()
+        mavenCentral()
+    }
+}
+
+rootProject.name = "voidcraft-prime"
+
+// ADR-0002 Decision D1 approves fourteen modules. Eight of them name no
+// Minecraft, Fabric, or Valkyrien Skies type, so they are ordinary Java
+// subprojects whose compile classpaths reproduce the approved dependency edges
+// exactly: voidcraft-domain physically cannot see voidcraft-application because
+// Gradle never puts it on the classpath.
+//
+// The six platform modules must compile against remapped Minecraft, so they are
+// source roots of the single Fabric Loom project (the root project) rather than
+// separate Loom builds. One Loom project produces one remapped mod jar; six
+// would produce six. Their boundary is enforced by the architecture check rather
+// than by the classpath, which is the split ADR-0002 anticipated when it made
+// the rule engine the authoritative gate.
+[
+    "voidcraft-model",
+    "voidcraft-contract",
+    "voidcraft-domain",
+    "voidcraft-application",
+    "voidcraft-persistence",
+    "voidcraft-replication",
+    "voidcraft-diagnostics",
+    "voidcraft-adapter-fake"
+].each { moduleId ->
+    include(moduleId)
+    project(":${moduleId}").projectDir = file("modules/${moduleId}")
+}
+
+// Build tooling, not an ADR-0002 module: it never ships in the mod jar and the
+// architecture check does not scan it as mod code.
+include("voidcraft-build-tools")
+project(":voidcraft-build-tools").projectDir = file("build-tools")

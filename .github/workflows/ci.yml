@@ -1,0 +1,249 @@
+name: CI
+
+# Replaces the Phase 0 "Planning smoke" workflow. docs/RUNNERS.md required the
+# planning-only assertion to be deliberately retired by the first change that
+# adds implementation source; this is that change. The repository-integrity job
+# below keeps the plan checks and swaps "there must be no source tree" for "the
+# declared module set must still match ADR-0002".
+#
+# One workflow rather than several on purpose: every Voidcraft workflow shares a
+# single concurrency slot on a 6-vCPU VM, so splitting the gates across files
+# would only make them queue behind each other and make `gh pr checks` racy.
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+
+# Least privilege. No job here publishes, deploys, or comments, so nothing needs
+# more than read. Raising this requires the issue that needs it to say why.
+permissions:
+  contents: read
+
+# The runner pool is shared infrastructure. Do not introduce a second group to
+# work around the queue; see docs/RUNNERS.md.
+concurrency:
+  group: voidcraft-prime-shared-runner
+  cancel-in-progress: false
+
+env:
+  # Keep every Gradle artifact inside the workspace so that cleanup is a single
+  # deterministic delete and one job cannot inherit another run's cache state.
+  GRADLE_USER_HOME: ${{ github.workspace }}/.gradle-home
+
+jobs:
+  repository-integrity:
+    name: Repository integrity
+    if: >-
+      github.event_name != 'pull_request' ||
+      github.event.pull_request.head.repo.full_name == github.repository
+    runs-on: [self-hosted, Linux, X64, voidcraft-prime]
+    timeout-minutes: 10
+
+    steps:
+      - name: Check out the repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 2
+          persist-credentials: false
+
+      - name: Verify the planning baseline
+        shell: bash
+        run: |
+          set -euo pipefail
+
+          required_files=(
+            AGENTS.md
+            CONTRIBUTING.md
+            README.md
+            VISION.md
+            docs/ARCHITECTURE_PLAN.md
+            docs/GITHUB_PROJECT_PLAN.md
+            docs/NETWORKING_PLAN.md
+            docs/PERFORMANCE_TARGETS.md
+            docs/RUNNERS.md
+            docs/TECHNOLOGY.md
+          )
+
+          for required_file in "${required_files[@]}"; do
+            test -s "${required_file}" || {
+              echo "Missing or empty required plan: ${required_file}" >&2
+              exit 1
+            }
+          done
+
+          issue_link_count="$({
+            grep -rhoE 'issues/[0-9]+' VISION.md docs/GITHUB_PROJECT_PLAN.md || true
+          } | sort -u | wc -l | tr -d ' ')"
+          test "${issue_link_count}" -eq 50 || {
+            echo "Expected links to 50 planned issues; found ${issue_link_count}." >&2
+            exit 1
+          }
+
+      - name: Verify the module set still matches ADR-0002
+        shell: bash
+        run: |
+          set -euo pipefail
+
+          # The Phase 0 workflow asserted that no source tree existed. That gate
+          # has done its job. Its replacement asserts the property that actually
+          # matters now: the directories on disk are exactly the modules the
+          # accepted architecture decision declares, no more and no fewer.
+          declared="$(mktemp)"
+          on_disk="$(mktemp)"
+          trap 'rm -f "${declared}" "${on_disk}"' EXIT
+
+          awk '$1 == "module" { print $2 }' \
+            verification/issue-2-architecture/rules/module-rules.txt | sort > "${declared}"
+          find modules -mindepth 1 -maxdepth 1 -type d -printf '%f\n' | sort > "${on_disk}"
+
+          if ! diff -u "${declared}" "${on_disk}"; then
+            echo "The modules/ tree has drifted from ADR-0002's approved module set." >&2
+            exit 1
+          fi
+          echo "Module set matches ADR-0002: $(wc -l < "${declared}") modules."
+
+      - name: Check whitespace
+        shell: bash
+        run: |
+          set -euo pipefail
+          if git rev-parse --verify HEAD^ >/dev/null 2>&1; then
+            git diff --check HEAD^ HEAD
+          else
+            git diff --check 4b825dc642cb6eb9a060e54bf8d69288fbee4904 HEAD
+          fi
+
+  build:
+    name: Build, checks, and unit tests
+    needs: repository-integrity
+    runs-on: [self-hosted, Linux, X64, voidcraft-prime]
+    timeout-minutes: 90
+
+    steps:
+      - name: Reset the workspace
+        shell: bash
+        run: |
+          set -euo pipefail
+          # A persistent runner workspace is not an isolation boundary
+          # (docs/RUNNERS.md). Start every job from a known state instead of
+          # inheriting whatever the previous run left behind.
+          rm -rf "${GITHUB_WORKSPACE}/.gradle-home" "${GITHUB_WORKSPACE}/build" \
+                 "${GITHUB_WORKSPACE}/run" "${GITHUB_WORKSPACE}/.gradle"
+
+      - name: Check out the repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Install the pinned JDK
+        # v5.7.0. ADR-0001 pins JDK 17; docs/RUNNERS.md required Issue #4 to
+        # reverify this commit before first use, which was done against
+        # actions/setup-java's v5.7.0 tag.
+        uses: actions/setup-java@b6effb05e454b25005698d916606bdc6ffcbf961 # v5.7.0
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - name: Report the toolchain
+        shell: bash
+        run: |
+          set -euo pipefail
+          java -version
+          echo "JAVA_HOME=${JAVA_HOME}"
+          ./gradlew --version
+
+      - name: Build, verify, and test
+        shell: bash
+        run: |
+          set -euo pipefail
+          # No --write-locks and no --refresh-dependencies: a lock or checksum
+          # that no longer matches must fail this job rather than be rewritten by
+          # it. That is the whole point of committing the lock state.
+          ./gradlew build --no-daemon --console=plain --stacktrace
+
+      - name: Summarise retained reports
+        if: always()
+        shell: bash
+        run: |
+          set -euo pipefail
+          find . -path ./.gradle-home -prune -o -type d -name reports -print 2>/dev/null || true
+          find . -path ./.gradle-home -prune -o -type d -name 'test-results' -print 2>/dev/null || true
+
+      - name: Retain build reports
+        if: always()
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        with:
+          name: build-reports
+          path: |
+            build/reports/**
+            build/test-results/**
+            build/subprojects/*/reports/**
+            build/subprojects/*/test-results/**
+          retention-days: 14
+          if-no-files-found: error
+
+      - name: Retain the built mod jar
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        with:
+          name: voidcraft-prime-jar
+          path: build/libs/*.jar
+          retention-days: 14
+          if-no-files-found: error
+
+      - name: Clean up the workspace
+        if: always()
+        shell: bash
+        run: |
+          set -euo pipefail
+          # Bounded cache: the workspace-local Gradle home is deleted outright,
+          # so a job never accumulates unbounded state on the shared VM and the
+          # next run cannot read this one's downloads.
+          du -sh "${GITHUB_WORKSPACE}/.gradle-home" 2>/dev/null || true
+          rm -rf "${GITHUB_WORKSPACE}/.gradle-home" "${GITHUB_WORKSPACE}/run"
+
+  dedicated-server-smoke:
+    name: Headless dedicated-server smoke
+    needs: build
+    runs-on: [self-hosted, Linux, X64, voidcraft-prime]
+    timeout-minutes: 60
+
+    steps:
+      - name: Reset the workspace
+        shell: bash
+        run: |
+          set -euo pipefail
+          rm -rf "${GITHUB_WORKSPACE}/.gradle-home" "${GITHUB_WORKSPACE}/build" \
+                 "${GITHUB_WORKSPACE}/run" "${GITHUB_WORKSPACE}/.gradle"
+
+      - name: Check out the repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Install the pinned JDK
+        uses: actions/setup-java@b6effb05e454b25005698d916606bdc6ffcbf961 # v5.7.0
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - name: Boot and cleanly stop a dedicated server
+        shell: bash
+        run: ./scripts/dedicated-server-smoke.sh
+
+      - name: Retain the dedicated-server log
+        if: always()
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        with:
+          name: dedicated-server-smoke
+          path: build/reports/runtime/**
+          retention-days: 14
+          if-no-files-found: error
+
+      - name: Clean up the workspace
+        if: always()
+        shell: bash
+        run: |
+          set -euo pipefail
+          rm -rf "${GITHUB_WORKSPACE}/.gradle-home" "${GITHUB_WORKSPACE}/run"
