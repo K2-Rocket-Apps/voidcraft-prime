@@ -29,9 +29,21 @@ concurrency:
   cancel-in-progress: false
 
 env:
-  # Keep every Gradle artifact inside the workspace so that cleanup is a single
-  # deterministic delete and one job cannot inherit another run's cache state.
-  GRADLE_USER_HOME: ${{ github.workspace }}/.gradle-home
+  # The Gradle cache lives in the runner identity's own home, not the workspace.
+  #
+  # Since Issue #4 each Voidcraft listener runs as a dedicated unprivileged
+  # account, so that home is already unreadable by the other repositories'
+  # listeners on this VM — the isolation comes from the account boundary rather
+  # than from re-downloading everything. A workspace-local cache was tried first
+  # and would have made every job fetch ~650 MiB of dependencies plus Minecraft's
+  # asset index, on a 6-vCPU machine shared with seven other listeners, for no
+  # additional isolation.
+  #
+  # Cold-cache reproducibility is still verified, but explicitly and on demand by
+  # scripts/fresh-clone-build.sh, which clones and builds with an empty Gradle
+  # home. That script is what caught five dependency checksums missing from
+  # gradle/verification-metadata.xml.
+  GRADLE_CACHE_LIMIT_MIB: '12288'
 
 jobs:
   repository-integrity:
@@ -122,15 +134,29 @@ jobs:
     timeout-minutes: 90
 
     steps:
-      - name: Reset the workspace
+      - name: Reset the workspace and bound the cache
         shell: bash
         run: |
           set -euo pipefail
           # A persistent runner workspace is not an isolation boundary
-          # (docs/RUNNERS.md). Start every job from a known state instead of
-          # inheriting whatever the previous run left behind.
-          rm -rf "${GITHUB_WORKSPACE}/.gradle-home" "${GITHUB_WORKSPACE}/build" \
-                 "${GITHUB_WORKSPACE}/run" "${GITHUB_WORKSPACE}/.gradle"
+          # (docs/RUNNERS.md). Start every job from a known build state instead
+          # of inheriting whatever the previous run left behind.
+          rm -rf "${GITHUB_WORKSPACE}/build" "${GITHUB_WORKSPACE}/run" \
+                 "${GITHUB_WORKSPACE}/.gradle"
+
+          # Bounded cache: the dependency cache persists for speed, but is not
+          # allowed to grow without limit on a shared VM. Past the limit it is
+          # discarded whole rather than pruned selectively, so the next run starts
+          # from a state that is defined rather than partially evicted.
+          gradle_home="${HOME}/.gradle"
+          if [ -d "${gradle_home}" ]; then
+            size_mib="$(du -sm "${gradle_home}" | cut -f1)"
+            echo "Gradle cache: ${size_mib} MiB (limit ${GRADLE_CACHE_LIMIT_MIB} MiB)"
+            if [ "${size_mib}" -gt "${GRADLE_CACHE_LIMIT_MIB}" ]; then
+              echo "Over the limit; discarding the cache."
+              rm -rf "${gradle_home}"
+            fi
+          fi
 
       - name: Check out the repository
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -168,8 +194,7 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          find . -path ./.gradle-home -prune -o -type d -name reports -print 2>/dev/null || true
-          find . -path ./.gradle-home -prune -o -type d -name 'test-results' -print 2>/dev/null || true
+          find build -type d \( -name reports -o -name test-results \) -print 2>/dev/null || true
 
       - name: Retain build reports
         if: always()
@@ -197,11 +222,10 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          # Bounded cache: the workspace-local Gradle home is deleted outright,
-          # so a job never accumulates unbounded state on the shared VM and the
-          # next run cannot read this one's downloads.
-          du -sh "${GITHUB_WORKSPACE}/.gradle-home" 2>/dev/null || true
-          rm -rf "${GITHUB_WORKSPACE}/.gradle-home" "${GITHUB_WORKSPACE}/run"
+          # The dependency cache is deliberately kept (see the env block); the
+          # working state is not.
+          rm -rf "${GITHUB_WORKSPACE}/run"
+          du -sh "${HOME}/.gradle" 2>/dev/null || true
 
   dedicated-server-smoke:
     name: Headless dedicated-server smoke
@@ -214,8 +238,10 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          rm -rf "${GITHUB_WORKSPACE}/.gradle-home" "${GITHUB_WORKSPACE}/build" \
-                 "${GITHUB_WORKSPACE}/run" "${GITHUB_WORKSPACE}/.gradle"
+          # A Minecraft run directory from a previous job must never be inherited:
+          # the smoke test asserts on a clean boot.
+          rm -rf "${GITHUB_WORKSPACE}/build" "${GITHUB_WORKSPACE}/run" \
+                 "${GITHUB_WORKSPACE}/.gradle"
 
       - name: Check out the repository
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -246,4 +272,4 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          rm -rf "${GITHUB_WORKSPACE}/.gradle-home" "${GITHUB_WORKSPACE}/run"
+          rm -rf "${GITHUB_WORKSPACE}/run"

@@ -120,16 +120,28 @@ behind one another for no benefit and made `gh pr checks` racy.
 A persistent runner workspace is not an isolation boundary, so the workflow does
 not treat it as one:
 
-- every job begins by deleting the workspace-local Gradle home, `build/`, `run/`,
-  and `.gradle/` before checkout, so a job never inherits the previous run's state;
-- `GRADLE_USER_HOME` points inside the workspace, so all downloaded dependencies
-  are job-local and are removed with a single delete rather than accumulating in
-  a shared `~/.gradle` that grows without bound;
-- the same cleanup runs in an `if: always()` step, so a failed or cancelled job
-  still releases its disk;
-- the cost of this is a cold dependency cache on every run. That is a deliberate
-  trade of build minutes for the guarantee that no job reads another's downloads,
-  and it is also what makes CI a continuous fresh-cache reproducibility check.
+- every job begins by deleting `build/`, `run/`, and `.gradle/` before checkout,
+  so a job never inherits the previous run's build or game state;
+- the Minecraft `run/` directory is deleted again in an `if: always()` step, so a
+  failed or cancelled job cannot leave a world, a log, or an accepted EULA behind
+  for the next one;
+- the Gradle dependency cache **is** kept, in the runner identity's own `~/.gradle`.
+  Since the identity split above, that directory is unreadable by the other
+  repositories' listeners, so the isolation comes from the account boundary rather
+  than from re-downloading. A workspace-local cache was tried first and discarded:
+  it made every job fetch roughly 650 MiB of dependencies plus Minecraft's asset
+  index, on a 6-vCPU machine shared with seven other listeners, and bought no
+  isolation the account boundary was not already providing;
+- the cache is bounded. Each job measures `~/.gradle` and discards it whole when
+  it exceeds `GRADLE_CACHE_LIMIT_MIB` (12 GiB). Discarding rather than pruning
+  selectively means the next run starts from a state that is defined rather than
+  partially evicted;
+- what this costs is that CI is no longer a continuous cold-cache check. That
+  check still exists, explicitly, as `scripts/fresh-clone-build.sh`, which clones
+  and builds with an empty Gradle home. It is what caught five dependency
+  checksums missing from `gradle/verification-metadata.xml` — recorded from a warm
+  cache, so Gradle had never re-fetched them and never wrote them down. Run it
+  after any dependency change.
 
 ## Supply chain policy
 
