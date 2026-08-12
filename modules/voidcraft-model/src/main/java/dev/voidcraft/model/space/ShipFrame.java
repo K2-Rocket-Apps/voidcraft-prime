@@ -12,13 +12,32 @@ import java.util.Objects;
  * <pre>{@code world = worldAnchor + rotation * (scale * (model - modelAnchor))}</pre>
  *
  * <p>Storing a raw translation instead would be algebraically identical and numerically worse: it
- * would rotate a large world-scale number and then subtract, where this form subtracts inside the
- * ship's own small extent first. That is the difference between micrometre and millimetre error at
- * the world limit, and the golden tests assert it.
+ * would rotate a large number and subtract afterwards, where this form takes the difference first,
+ * while both operands are large and close together.
+ *
+ * <p><b>Measured, because an earlier revision asserted a figure that was wrong by five orders and
+ * pointed at a test that could not have shown it.</b> Against a {@code BigDecimal}-exact reference
+ * over a &plusmn;128&nbsp;m grid, maximum round-trip error is:
+ *
+ * <pre>{@code
+ * modelAnchor      worldAnchor        anchored     stored translation
+ * (0,0,0)          world limit        2.4e-9 m     2.4e-9 m   (identical)
+ * (2e5,64,2e5)     world limit        2.4e-9 m     2.6e-9 m
+ * (2e7,64,2e7)     world limit        3.7e-9 m     7.5e-9 m
+ * (2e7,64,2e7)     (0,320,0)          2.8e-14 m    7.5e-9 m
+ * }</pre>
+ *
+ * <p>Two things follow. The win is real but it is nanometres at the world limit, not the
+ * micrometre-versus-millimetre an earlier revision claimed; and it comes from the <i>model</i>
+ * anchor being large, not the world one — with a zero model anchor the two formulations are
+ * bit-identical, which is why the golden tests now use a non-zero anchor and compare against an
+ * explicit translation-form reference.
  *
  * <p><b>Body space.</b> The model anchor is the rigid body's origin, so a body offset is the
  * scaled displacement of a model point from that anchor. The anchor is not assumed to be the
- * centre of mass; see {@link BodyOffset}.
+ * centre of mass; see {@link BodyOffset}. Model and body share axes and orientation and differ in
+ * origin — and, at a scale Voidcraft refuses, in unit length, which is one more reason the refusal
+ * has to be airtight rather than advisory.
  *
  * <p><b>Scale.</b> Carried so an adapter can report what it observed, not because Voidcraft
  * supports it. ADR-0006 requires the Ship API to refuse a ship whose scale is not exactly

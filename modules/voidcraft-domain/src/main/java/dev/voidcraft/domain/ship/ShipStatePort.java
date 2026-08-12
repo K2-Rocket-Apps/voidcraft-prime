@@ -55,9 +55,21 @@ public interface ShipStatePort {
     /**
      * A ship's full kinematic snapshot for this tick.
      *
+     * <p>Refuses a scaled ship for the same reason {@link #frameOf} does, and refuses it with the
+     * same code. A snapshot embeds a {@link ShipFrame}, so an implementation that refused only in
+     * {@code frameOf} would hand the identical scaled frame to every caller through
+     * {@code kinematicsOf(ship).frame()}. {@code ShipKinematics} additionally refuses one at
+     * construction, so this is a contract restated rather than a second place to get it wrong.
+     *
+     * <p>Also refuses before the ship's first actuator frame has been published: a result frame
+     * echoes the frame version and source tick it was produced under, so until phase P10 has run
+     * once for this incarnation there is nothing for the physics thread to echo and no snapshot to
+     * return. That window is one tick of an incarnation's life and reports
+     * {@code PHYSICS_VIEW_UNAVAILABLE} like any other empty view.
+     *
      * @param ship the incarnation
      * @return the snapshot, or {@code PHYSICS_VIEW_UNAVAILABLE} when no result has been ingested
-     *     for this ship in this tick's view, or another fault
+     *     for this ship in this tick's view, or {@code UNSUPPORTED_SHIP_SCALE}, or another fault
      */
     ShipResult<ShipKinematics> kinematicsOf(ShipHandle ship);
 }

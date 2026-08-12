@@ -8,11 +8,22 @@ absorbed.
 | Review | Reviewer | Revision reviewed | Verdict |
 |---|---|---|---|
 | [A](independent-review-a.md) | Claude Opus 5, separate context | commit `0c4d60c` | **BLOCKERS** — 5 blocking, 8 major, 11 minor |
-| B | GPT-5.6-Sol (Codex), max effort | — | **NOT RUN.** The Codex account was over its usage limit at dispatch and reports a reset date of 2026-08-17. This is the `review:cross-model` review ADR-0002 D8 requires, and it is outstanding. ADR-0006 stays `Proposed` until it is archived here |
+| [B](independent-review-b.md) | Claude Fable 5, separate context | commit `0c4d60c` | **APPROVED WITH FINDINGS** — 1 blocking, 4 major, 7 minor |
+| C | GPT-5.6-Sol (Codex), max effort | — | **NOT RUN.** The Codex account was over its usage limit at dispatch and reports a reset date of 2026-08-17. This is the `review:cross-model` review ADR-0002 D8 requires, and it is outstanding. ADR-0006 stays `Proposed` until it is archived here |
 
-Review A demonstrated two of its five blockers by mutation rather than by
-argument, and both mutations were re-run after the fix. That is the standard the
-rest of this table is judged by.
+Between them, A and B ran eleven mutations and reported which survived. Every
+survivor became a finding, and every fix was re-run against the mutation that
+found it. That is the standard the rest of this table is judged by.
+
+**Review B is not a substitute for the cross-model review.** It was commissioned
+in the Codex worker's place so that the physics and coordinate coverage the issue
+asks for would happen at all. It is a different Claude model in a separate
+context, which is a second independent review; ADR-0002 D8 asks for a different
+*model family*, and that has not happened.
+
+B found the blocker A missed, and A found four blockers B did not look for. Their
+briefs were deliberately different, and the overlap they did have — the scale
+coverage gap — both found independently.
 
 ## Blocking findings
 
@@ -53,6 +64,33 @@ rest of this table is judged by.
 | 10 | Empty Note cell in the `ARCHITECTURE_PLAN.md` mapping table | **Fixed** |
 | 11 | ADR-0005 O4's consequence — no observed server-side unload trigger on 2.4.11 — was quoted in Context but never carried into the lifecycle text | **Fixed.** D9's lifecycle section now states that `ACTIVE -> QUIESCING -> SUSPENDED` is specified and testable but not expected to fire on the qualified release, and that the disappearance ADR-0005 did observe was client-side and belongs to Issue #49 |
 | — | ADR-0002 D5 still says the operator surface "is Issue #6's Ship API contract" with nothing redirecting a reader | **Fixed.** D11 now states which half of that bullet it supersedes and which half stands |
+
+## Review B — blocking
+
+| # | Finding | Disposition |
+|---|---|---|
+| B-B1 | D3's scale refusal was enforced in `frameOf` alone, so `kinematicsOf(ship).frame()` handed back the identical frame it refused — and deleting the refusal outright left all 119 tests green. The rule that exists to prevent invisible wrong hit mapping was itself invisible | **Fixed structurally and verified by mutation.** `ShipKinematics` now refuses a non-unit-scale frame at construction, so the physics view cannot carry one; `kinematicsOf` refuses with the same code as `frameOf`; and the `FATAL_FOR_SHIP` class quarantines the ship as `MISSING`, which is what contains it in `ShipLocatorPort`, whose methods have no fault channel. A scenario drives a scale-2 ship through every state-reading port, quarantines it, and watches it leave the locator. B's mutation now fails |
+
+## Review B — major
+
+| # | Finding | Disposition |
+|---|---|---|
+| B-M-A | The anchored-transform claim was asserted rather than tested, and its stated magnitude was wrong by about five orders — micrometre-versus-millimetre against a measured 1.8e-9 versus 4.8e-9 m. The golden test cited for it used a zero model anchor, which makes the two formulations bit-identical and so incapable of distinguishing them | **Fixed, using B's measurements.** D3 and `ShipFrame`'s javadoc carry the measured table and the corrected magnitude, and say the advantage comes from a large *model* anchor rather than a large world one. Two new golden tests: one comparing against an explicit stored-translation reference at a large model anchor, and one pinning the bit-identical case so the reason the old test proved nothing stays visible. `ModelPoint`'s "model coordinates are small" claim is corrected — what is small is the difference from the anchor |
+| B-M-B | `toModel` and `toBody` survived scale mutations | **Already fixed** in response to review A's M1, and independently confirmed here. Both mutations now fail |
+| B-M-C | The fixture's centre of mass equalled its model anchor, so the COM-versus-anchor distinction D2 is proudest of was untestable in the scenarios meant to demonstrate it | **Fixed.** The centre of mass moves to (8, 6.5, 8) against an anchor of (8, 8, 8) — offset on an axis *not* parallel to the thrust the scenarios apply, since a parallel offset crosses to the same torque and would have been just as untestable. A new test asserts an arm taken from the anchor understates the pitching moment, and asserts the two points do not coincide so the test cannot silently stop proving anything |
+| B-M-D | Two wrench semantics were unnamed: a world-fixed force rotates with the ship across the zero-order hold, and the delivered torque is about a centre of mass that lags the engine's by a bridge round trip after a P8 mass change | **Fixed.** Both are named in D7 with their error terms, assigned to Issues #11, #12, and #13, and framed as consequences of holding one wrench for a tick rather than as defects |
+
+## Review B — minor
+
+| # | Finding | Disposition |
+|---|---|---|
+| B-1 | `Rotation.ofAxisAngle` silently returned the identity for an axis whose length overflows to infinity — a quiet wrong answer where everything else in the API throws | **Fixed.** Refuses a non-finite axis length with a message naming the components; the zero-length message now names them too |
+| B-2 | `containingCell` and `BlockCell.offset` threw bare `ArithmeticException` | **Fixed.** Both throw `IllegalArgumentException` with a message, matching the rest of the API |
+| B-3 | `ShipFrame` accepts `scale = Double.MIN_VALUE` and then explodes confusingly inside `toModel` | **Contained rather than separately fixed.** B-B1's containment refuses any non-unit scale before a conversion runs. A denormal scale is refused by the same rule that refuses 2.0 |
+| B-4 | `BodyOffset` reaches no port signature, and its javadoc overstates how long an offset stays meaningful | **Fixed as documentation.** Kept, because BODY is the space Valkyrien Skies' own transform is anchored in and the adapter needs a name for it; both D2 and the type now say plainly that no port takes or returns one and that an offset is only meaningful relative to the frame that produced it — B's point about a release re-anchoring `positionInModel` is exactly right |
+| B-5 | `vectorRoundTrip` used a pure +Y vector under a +Y rotation, a fixed point of that rotation, and walked past B's broken-`unrotate` mutation | **Fixed.** Off-axis vector, all three components asserted, plus a test that the rotation moves the vector at all so the round trip means something |
+| B-6 | A result frame for an incarnation that has never had an actuator frame published cannot be represented; free-fall before the first P10 needed a stated convention | **Fixed by stating it.** `kinematicsOf` documents that it reports `PHYSICS_VIEW_UNAVAILABLE` until phase P10 has run once for the incarnation, because a result frame echoes a frame version and there is nothing yet to echo |
+| B-7 | "MODEL and BODY share axes; **only** their origins differ" is untrue at non-unit scale, where they also differ in unit length | **Fixed.** The heading and the text drop "only" and name the scale difference, pointing at the refusal that contains it |
 
 ## Findings the reviewer raised and this record does not change
 

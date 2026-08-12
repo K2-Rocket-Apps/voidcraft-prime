@@ -75,7 +75,16 @@ public record Rotation(double x, double y, double z, double w) {
         }
         double axisLength = Coordinates.length(axisX, axisY, axisZ);
         if (axisLength == 0.0) {
-            throw new IllegalArgumentException("rotation axis must not be zero length");
+            throw new IllegalArgumentException(
+                    "rotation axis must not be zero length, got (" + axisX + ", " + axisY + ", " + axisZ + ")");
+        }
+        // An axis whose components are finite can still square to infinity. Without this the
+        // division below silently produces a zero imaginary part and the method returns the
+        // identity — a wrong answer where every other bad input in this API throws.
+        if (!Double.isFinite(axisLength)) {
+            throw new IllegalArgumentException(
+                    "rotation axis length overflowed to " + axisLength + " for ("
+                            + axisX + ", " + axisY + ", " + axisZ + ")");
         }
         double half = radians / 2.0;
         double s = Math.sin(half) / axisLength;

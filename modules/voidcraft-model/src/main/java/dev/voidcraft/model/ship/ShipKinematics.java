@@ -13,6 +13,12 @@ import java.util.Objects;
  * immutability gate by construction rather than by inspection, and the physics thread can publish
  * one without the game thread having to copy it.
  *
+ * <p><b>It cannot carry a scaled ship.</b> ADR-0006 D3 refuses a ship whose scale is not exactly
+ * one, and a review found that refusing it only in {@code frameOf} left the identical frame
+ * reachable through {@code kinematicsOf(ship).frame()} — the rule was documentation on one method
+ * rather than a property of the API. Refusing it here makes the physics view structurally unable
+ * to carry one, so an adapter cannot leak it by implementing the contract to the letter.
+ *
  * <p><b>Units.</b> Mass is kilograms, positions and offsets are metres, linear velocity is metres
  * per second, angular velocity is radians per second about the world axes. ADR-0005 measured that
  * {@code ShipPhysicsListener.physTick}'s documented-as-milliseconds delta is in fact seconds;
@@ -59,6 +65,12 @@ public record ShipKinematics(
         Objects.requireNonNull(sourceTick, "sourceTick");
         if (physTickIndex < 0L) {
             throw new IllegalArgumentException("physics tick index must not be negative, got " + physTickIndex);
+        }
+        if (!frame.isUnitScale()) {
+            throw new IllegalArgumentException(
+                    "a physics view cannot carry a ship at scale " + frame.scale()
+                            + "; ADR-0006 D3 refuses a non-unit scale, and a snapshot that carried one"
+                            + " would hand every consumer the scaled frame that frameOf refused");
         }
     }
 }

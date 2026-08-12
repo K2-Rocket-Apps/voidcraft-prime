@@ -2,7 +2,7 @@ package dev.voidcraft.domain.ship;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
-import static org.junit.jupiter.api.Assertions.assertSame;
+import static org.junit.jupiter.api.Assertions.assertNotEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -14,6 +14,7 @@ import dev.voidcraft.model.block.CommittedPlan;
 import dev.voidcraft.model.block.PlanId;
 import dev.voidcraft.model.block.ShipStructureChange;
 import dev.voidcraft.model.block.StructureChangeKind;
+import dev.voidcraft.model.fault.FaultClass;
 import dev.voidcraft.model.fault.FaultCode;
 import dev.voidcraft.model.fault.ShipApiContractViolation;
 import dev.voidcraft.model.fault.ShipResult;
@@ -22,6 +23,7 @@ import dev.voidcraft.model.physics.ActuatorGeneration;
 import dev.voidcraft.model.physics.Wrench;
 import dev.voidcraft.model.ship.ShipHandle;
 import dev.voidcraft.model.ship.ShipKinematics;
+import dev.voidcraft.model.ship.ShipLifecycleState;
 import dev.voidcraft.model.space.BlockCell;
 import dev.voidcraft.model.space.BlockRegion;
 import dev.voidcraft.model.space.ModelPoint;
@@ -123,6 +125,47 @@ class ConsumerScenarioTest {
             assertEquals(-20_000.0, published.wrench().forceNewtons().z());
             assertTrue(published.wrench().torqueNewtonMetres().length() > 0.0,
                     "an off-centre thruster must produce torque");
+        }
+
+        /**
+         * The distinction D2 is proudest of, made observable.
+         *
+         * <p>A reviewer found that the fixture's centre of mass and its model anchor were the same
+         * point, so every torque scenario passed identically for an implementation taking arms from
+         * {@code frame.modelAnchor()} — the exact bug D2 warns about. They are different points
+         * now, and this test fails if a caller uses the wrong one.
+         */
+        @Test
+        @DisplayName("a torque arm taken from the body anchor instead of the centre of mass is wrong")
+        void armMustComeFromTheCentreOfMass() {
+            ScenarioShipApi api = ScenarioShipApi.withOneQuarterTurnedShip();
+            ShipKinematics kinematics = api.state().kinematicsOf(api.ship()).orElseThrow();
+            ShipFrame frame = api.state().frameOf(api.ship()).orElseThrow();
+            ModelPoint centreOfMass = kinematics.mass().centreOfMassInModel();
+
+            assertNotEquals(frame.modelAnchor(), centreOfMass,
+                    "the fixture must not let the two points coincide, or this test proves nothing");
+
+            ModelPoint thruster = new ModelPoint(8.5, 8.5, 14.5);
+            ModelVector thrust = new ModelVector(0, 0, -20_000);
+            ModelVector correct = thruster.minus(centreOfMass).cross(thrust);
+            ModelVector wrong = thruster.minus(frame.modelAnchor()).cross(thrust);
+
+            assertNotEquals(correct, wrong);
+            assertTrue(Math.abs(correct.x() - wrong.x()) > 1.0,
+                    "using the anchor understates the pitching moment by "
+                            + Math.abs(correct.x() - wrong.x()) + " N m");
+        }
+
+        @Test
+        @DisplayName("a force through the centre of mass produces no torque, whatever the anchor is")
+        void forceThroughCentreProducesNoTorque() {
+            ScenarioShipApi api = ScenarioShipApi.withOneQuarterTurnedShip();
+            ModelPoint centreOfMass = api.state().kinematicsOf(api.ship())
+                    .orElseThrow().mass().centreOfMassInModel();
+            ModelVector force = new ModelVector(0, -500, 0);
+            Wrench wrench = new Wrench(force, centreOfMass.minus(centreOfMass).cross(force));
+            assertEquals(0.0, wrench.torqueNewtonMetres().length());
         }
 
         @Test
@@ -300,6 +343,60 @@ class ConsumerScenarioTest {
                 slices.add(api.blocks().sampleRegion(ship, slice).orElseThrow());
             }
             return slices;
+        }
+    }
+
+    /**
+     * D3's scale rule, which a reviewer found was enforced nowhere.
+     *
+     * <p>Deleting the {@code isUnitScale} refusal outright left the entire suite green: no test
+     * anywhere drove a scaled ship through a port. The rule that exists to prevent invisible wrong
+     * hit mapping was itself invisible.
+     */
+    @Nested
+    @DisplayName("a scaled ship is refused and then quarantined")
+    class ScaledShipRefusal {
+
+        @Test
+        @DisplayName("every state-reading port refuses a scaled ship, not just the one that documents it")
+        void everyStateReadRefuses() {
+            ScenarioShipApi api = ScenarioShipApi.withScaledShip(2.0);
+            ShipHandle ship = api.ship();
+
+            assertEquals(FaultCode.UNSUPPORTED_SHIP_SCALE,
+                    api.state().frameOf(ship).fault().orElseThrow().code());
+            assertEquals(FaultCode.UNSUPPORTED_SHIP_SCALE,
+                    api.state().kinematicsOf(ship).fault().orElseThrow().code());
+        }
+
+        @Test
+        @DisplayName("the refusal is fatal for the ship, so it is a quarantine and not a retry")
+        void refusalIsFatal() {
+            assertEquals(FaultClass.FATAL_FOR_SHIP, FaultCode.UNSUPPORTED_SHIP_SCALE.faultClass());
+            assertFalse(FaultCode.UNSUPPORTED_SHIP_SCALE.faultClass().isRetryable());
+        }
+
+        @Test
+        @DisplayName("once quarantined the ship leaves the locator, which has no fault channel of its own")
+        void quarantineRemovesItFromTheLocator() {
+            ScenarioShipApi api = ScenarioShipApi.withScaledShip(2.0);
+            WorldPoint inside = api.worldPointOfModelPoint(new ModelPoint(3.5, 8.5, 8.5));
+            assertEquals(Optional.of(api.ship()), api.locator().shipManagingChunkAt(api.dimension(), inside));
+
+            api.quarantineForUnsupportedScale();
+
+            assertEquals(ShipLifecycleState.MISSING, api.lifecycleState());
+            assertEquals(Optional.empty(), api.locator().shipManagingChunkAt(api.dimension(), inside));
+            assertEquals(FaultCode.SHIP_QUARANTINED,
+                    api.directory().resolve(api.ship().ship()).fault().orElseThrow().code());
+        }
+
+        @Test
+        @DisplayName("an unscaled ship is unaffected, so the refusal is about scale and nothing else")
+        void unscaledShipIsUnaffected() {
+            ScenarioShipApi api = ScenarioShipApi.withOneQuarterTurnedShip();
+            assertTrue(api.state().frameOf(api.ship()).isAvailable());
+            assertTrue(api.state().kinematicsOf(api.ship()).isAvailable());
         }
     }
 

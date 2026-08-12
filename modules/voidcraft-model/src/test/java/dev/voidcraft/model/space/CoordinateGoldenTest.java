@@ -279,11 +279,25 @@ class CoordinateGoldenTest {
         }
 
         @Test
-        @DisplayName("a world vector converts back to the model vector it came from")
+        @DisplayName("a world vector converts back to the model vector it came from, on every axis")
         void vectorRoundTrip() {
-            ModelVector start = new ModelVector(0, -9.81, 0);
+            // Deliberately off-axis and asserted componentwise. An earlier revision used a pure +Y
+            // vector under a +Y rotation, which is a fixed point of that rotation — it round-tripped
+            // through a broken inverse and a reviewer's mutation walked straight past it.
+            ModelVector start = new ModelVector(3.25, -9.81, 7.5);
             ModelVector back = frame.toModel(frame.toWorld(start));
-            assertEquals(start.y(), back.y(), SHIP_SCALE_TOLERANCE);
+            assertEquals(start.x(), back.x(), SHIP_SCALE_TOLERANCE, "x");
+            assertEquals(start.y(), back.y(), SHIP_SCALE_TOLERANCE, "y");
+            assertEquals(start.z(), back.z(), SHIP_SCALE_TOLERANCE, "z");
+        }
+
+        @Test
+        @DisplayName("a rotated vector is not the vector it started as, so the round trip means something")
+        void vectorActuallyMoves() {
+            ModelVector start = new ModelVector(3.25, -9.81, 7.5);
+            WorldVector rotated = frame.toWorld(start);
+            assertNotEquals(start.x(), rotated.x());
+            assertNotEquals(start.z(), rotated.z());
         }
     }
 
@@ -324,9 +338,119 @@ class CoordinateGoldenTest {
                     "error near the origin was " + nearError);
         }
 
+        /**
+         * The claim the anchored form exists for, compared against the form it replaced.
+         *
+         * <p>A reviewer measured that the two formulations are <b>bit-identical</b> when the model
+         * anchor is the origin — which is what the other tests here used, so they could not have
+         * shown any difference at all. The anchored form's advantage comes from a large <i>model</i>
+         * anchor, which is what Valkyrien Skies actually produces, and this is where it shows.
+         */
+        @Test
+        @DisplayName("with a large model anchor the anchored form beats a stored translation outright")
+        void anchoredBeatsStoredTranslation() {
+            Rotation rotation = Rotation.ofAxisAngle(0, 1, 0, 0.7);
+            ModelPoint anchor = new ModelPoint(2.0e7, 64, 2.0e7);
+            ShipFrame frame = new ShipFrame(OVERWORLD, anchor, new WorldPoint(0, 320, 0), rotation, 1.0);
+
+            double anchored = 0.0;
+            double translated = 0.0;
+            for (double dx = -128; dx <= 128; dx += 64) {
+                for (double dz = -128; dz <= 128; dz += 64) {
+                    ModelPoint start = new ModelPoint(anchor.x() + dx, anchor.y() + 16, anchor.z() + dz);
+                    anchored = Math.max(anchored, error(start, frame.toModel(frame.toWorld(start))));
+                    translated = Math.max(translated, error(start, storedTranslationRoundTrip(frame, start)));
+                }
+            }
+
+            assertTrue(anchored < translated / 1000.0,
+                    "anchored error " + anchored + " should be orders below stored-translation "
+                            + translated);
+            assertTrue(anchored < 1.0e-12, "anchored error was " + anchored);
+            assertTrue(translated > 1.0e-10, "the comparison is meaningless if both are exact: "
+                    + translated);
+        }
+
+        @Test
+        @DisplayName("with a zero model anchor the two forms are identical, which is why the old test proved nothing")
+        void zeroAnchorMakesTheFormsIdentical() {
+            Rotation rotation = Rotation.ofAxisAngle(0, 1, 0, 0.7);
+            ShipFrame frame = new ShipFrame(
+                    OVERWORLD, ModelPoint.ORIGIN, new WorldPoint(29_999_000, 320, -29_999_000), rotation, 1.0);
+            ModelPoint start = new ModelPoint(128.25, -64.5, 96.75);
+            ModelPoint anchored = frame.toModel(frame.toWorld(start));
+            ModelPoint translated = storedTranslationRoundTrip(frame, start);
+            assertEquals(anchored, translated);
+        }
+
+        /**
+         * The formulation ADR-0006 rejected: collapse the anchor into a single translation up
+         * front, then rotate the whole world-scale coordinate and subtract afterwards.
+         */
+        private ModelPoint storedTranslationRoundTrip(ShipFrame frame, ModelPoint start) {
+            WorldVector anchorInWorld = frame.rotation().rotate(
+                    new ModelVector(frame.modelAnchor().x(), frame.modelAnchor().y(), frame.modelAnchor().z()));
+            WorldPoint translation = new WorldPoint(
+                    frame.worldAnchor().x() - anchorInWorld.x(),
+                    frame.worldAnchor().y() - anchorInWorld.y(),
+                    frame.worldAnchor().z() - anchorInWorld.z());
+
+            WorldVector rotated = frame.rotation().rotate(new ModelVector(start.x(), start.y(), start.z()));
+            WorldPoint world = new WorldPoint(
+                    translation.x() + rotated.x(),
+                    translation.y() + rotated.y(),
+                    translation.z() + rotated.z());
+
+            ModelVector back = frame.rotation().unrotate(world.minus(translation));
+            return new ModelPoint(back.x(), back.y(), back.z());
+        }
+
         private double error(ModelPoint expected, ModelPoint actual) {
             return Math.max(Math.abs(expected.x() - actual.x()),
                     Math.max(Math.abs(expected.y() - actual.y()), Math.abs(expected.z() - actual.z())));
+        }
+    }
+
+    @Nested
+    @DisplayName("the scale refusal, which was dead code until a reviewer deleted it and nothing failed")
+    class ScaleRefusal {
+
+        private ShipFrame scaledFrame() {
+            return new ShipFrame(
+                    OVERWORLD, new ModelPoint(8, 8, 8), new WorldPoint(500, 100, 500), QUARTER_TURN_Y, 2.0);
+        }
+
+        @Test
+        @DisplayName("a physics view cannot be built around a scaled frame at all")
+        void kinematicsRefuseAScaledFrame() {
+            IllegalArgumentException thrown = assertThrows(IllegalArgumentException.class,
+                    () -> new dev.voidcraft.model.ship.ShipKinematics(
+                            new dev.voidcraft.model.ship.ShipHandle(
+                                    new dev.voidcraft.model.ship.ShipKey(1),
+                                    dev.voidcraft.model.ship.ShipEpoch.INITIAL),
+                            scaledFrame(),
+                            new dev.voidcraft.model.ship.MassProperties(1000.0, new ModelPoint(8, 8, 8)),
+                            WorldVector.ZERO,
+                            WorldVector.ZERO,
+                            new dev.voidcraft.model.time.TickStamp(1),
+                            0L));
+            assertTrue(thrown.getMessage().contains("scale 2.0"), thrown.getMessage());
+        }
+
+        @Test
+        @DisplayName("a unit-scale frame builds one, so the refusal is about scale and nothing else")
+        void unitScaleIsAccepted() {
+            ShipFrame unit = new ShipFrame(
+                    OVERWORLD, new ModelPoint(8, 8, 8), new WorldPoint(500, 100, 500), QUARTER_TURN_Y, 1.0);
+            assertTrue(unit.isUnitScale());
+            assertEquals(1.0, unit.scale());
+        }
+
+        @Test
+        @DisplayName("a scaled frame is still constructible, because an adapter has to report what it saw")
+        void aScaledFrameCanStillBeObserved() {
+            assertFalse(scaledFrame().isUnitScale());
+            assertEquals(2.0, scaledFrame().scale());
         }
     }
 
@@ -450,10 +574,11 @@ class CoordinateGoldenTest {
         }
 
         @Test
-        @DisplayName("offsetting a cell past the index range is refused rather than wrapping")
+        @DisplayName("offsetting a cell past the index range is refused in this API's own vocabulary")
         void offsetRefusesOverflow() {
-            assertThrows(ArithmeticException.class,
+            IllegalArgumentException thrown = assertThrows(IllegalArgumentException.class,
                     () -> new BlockCell(Integer.MAX_VALUE, 0, 0).offset(1, 0, 0));
+            assertTrue(thrown.getMessage().contains("leaves block index range"), thrown.getMessage());
         }
     }
 

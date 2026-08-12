@@ -7,9 +7,12 @@ package dev.voidcraft.model.space;
  * its transform API calls it model. The origin is arbitrary but fixed for the ship's lifetime, so
  * a model point means the same physical part of the ship whatever the ship is doing.
  *
- * <p><b>Precision.</b> Model coordinates stay within the ship's own extent, so they are small.
- * That is the reason {@link ShipFrame} is anchored: converting a model point takes the difference
- * in model space, where the numbers are small, before moving to world space, where they are not.
+ * <p><b>Precision.</b> A model coordinate is <i>not</i> necessarily small — Valkyrien Skies places
+ * shipyard coordinates far from the origin, and a review measured what that costs. What is small is
+ * a model point's <i>difference from the frame's anchor</i>, because that difference is bounded by
+ * the ship's own extent. That is what {@link ShipFrame} is anchored for: it takes the difference
+ * first, while both numbers are large and close together, rather than rotating a large number and
+ * subtracting afterwards.
  *
  * @param x metres along the ship's local x axis
  * @param y metres along the ship's local y axis

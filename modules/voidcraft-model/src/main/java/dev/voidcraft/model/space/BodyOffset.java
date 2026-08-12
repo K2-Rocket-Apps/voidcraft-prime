@@ -10,8 +10,16 @@ package dev.voidcraft.model.space;
  * on a ship that has lost a reactor. Torque arms are taken in model space against the reported
  * centre of mass.
  *
- * <p>This is a point-like value, not a free vector: it names a place on the ship. A force expressed
- * on ship axes is a {@link ModelVector}.
+ * <p>This is a point-like value, not a free vector: it names a place on the ship <i>relative to the
+ * frame that produced it</i>. That qualification is not pedantry — if a Valkyrien Skies release
+ * re-anchors {@code positionInModel}, for instance onto a moving centre of mass, a stored body
+ * offset silently names a different place on the next tick. Convert to a {@link ModelPoint} to
+ * store one. A force expressed on ship axes is a {@link ModelVector}.
+ *
+ * <p>No Ship API port takes or returns one, deliberately: the actuator path is model-space only and
+ * the engine's four BODY-space force methods are intentionally absent. This type exists so that the
+ * adapter has a name for the space the engine's transform is anchored in, not because anything
+ * converts through it.
  *
  * @param x metres from the body origin along the ship's local x axis
  * @param y metres from the body origin along the ship's local y axis

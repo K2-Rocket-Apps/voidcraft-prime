@@ -138,13 +138,32 @@ heading and the same rule governs velocities, forces, and torques:
 The golden tests assert the difference directly: under a translated frame the
 same three numbers reach different world coordinates as a point and as a vector.
 
-### MODEL and BODY share axes; only their origins differ
+### MODEL and BODY share axes; their origins differ
 
 There is no `BodyVector`. A body-space force and a model-space force are the
 same three numbers on the same axes; what differs is the *point* they are applied
 at, and that is a `BodyOffset` or a `ModelPoint`. Declaring two vector types for
 one set of axes would create a conversion that is the identity function and a
 place for somebody to write the wrong one.
+
+**This is declared, not measured against Valkyrien Skies, and a review was right
+to press on it.** The engine's force surface distinguishes `forceInBody` from
+`forceInModel`, and ADR-0001 is explicit that its probe proved signatures rather
+than semantics — so if those spaces genuinely differed in orientation, a mapping
+built on this assumption would be wrong. What makes the assumption harmless today
+is that **nothing maps onto it**: the wrench path uses `applyModelForce` and
+`applyModelTorque` only, the four BODY-space force methods are intentionally
+absent, and `BodyOffset` appears in no port signature. It is a vocabulary the
+adapter needs in order to name what it sees, not a conversion anything performs.
+
+**Obligation on Issue #7:** the adapter contract tests must verify that Valkyrien
+Skies' body axes equal its model axes *before* any BODY-space mapping is added.
+Until they do, this is an assumption with nothing resting on it, which is the only
+safe kind.
+
+(At a non-unit scale the two spaces would additionally differ in unit length,
+since `toBody` scales. That is contained by D3's refusal — and is one more reason
+the refusal has to be airtight.)
 
 ### The body origin is not assumed to be the centre of mass
 
@@ -209,10 +228,35 @@ world = worldAnchor + rotation * (scale * (model - modelAnchor))
 
 This is Valkyrien Skies' own parameterisation — `position`, `positionInModel`,
 `rotation`, `scaling` — and it is kept rather than collapsed to a translation
-because the anchored form is numerically better. A raw translation would rotate a
-world-scale number and then subtract; this form subtracts inside the ship's own
-small extent first. That is the difference between micrometre and millimetre
-error at the world limit.
+because the anchored form is numerically better. A raw translation rotates a large
+number and subtracts afterwards; this form takes the difference first, while both
+operands are large and close together.
+
+**Measured, because an earlier revision of this record asserted a figure that was
+wrong by five orders of magnitude and cited a test that could not have shown it.**
+A review compared both formulations against a `BigDecimal`-exact reference over a
+±128 m grid:
+
+| model anchor | world anchor | anchored | stored translation |
+|---|---|---:|---:|
+| (0, 0, 0) | world limit | 2.4e-9 m | 2.4e-9 m *(bit-identical)* |
+| (2e5, 64, 2e5) | world limit | 2.4e-9 m | 2.6e-9 m |
+| (2e7, 64, 2e7) | world limit | 3.7e-9 m | 7.5e-9 m |
+| (2e7, 64, 2e7) | (0, 320, 0) | **2.8e-14 m** | 7.5e-9 m |
+
+Two corrections follow, and both matter. The advantage is **nanometres** at the
+world limit, not micrometre-versus-millimetre. And it comes from a large **model**
+anchor — which is what Valkyrien Skies actually produces, since shipyard
+coordinates sit far from the origin — not from a large world one. With a zero
+model anchor the two formulations are bit-identical, and the old golden tests used
+exactly that, so they demonstrated nothing. The tests now use a non-zero model
+anchor and compare against an explicit stored-translation reference, asserting the
+anchored form is orders better; a second test pins the bit-identical case so the
+reason the old one proved nothing stays visible.
+
+The published tolerances — 1e-9 m at ship scale, 1e-6 m at the world limit — are
+bounds rather than measurements, and the measured figures sit roughly 17,000× and
+270× inside them respectively.
 
 `Rotation` is a unit quaternion with exactly two operations: `rotate` takes a
 `ModelVector` to a `WorldVector`, `unrotate` takes it back. There is no general
@@ -240,16 +284,40 @@ scale factor from the other three and the whole suite still passed. Nothing abou
 this is reachable while the ports refuse a scaled ship, which is precisely why it
 needed a test rather than a reader.
 
-**One question about scale stays open, and refusing scaled ships is what makes
-that safe.** D2's rule is that a free vector transforms by rotation alone. That is
-unambiguously right for a force and a torque, which do not scale with a body's
-size. It is *not* obviously right for a velocity: if a scaled ship's model space
-were a different metre from the world's, a model-space velocity would need
-scaling to become a world-space one. Voidcraft has no model-space velocity today —
-`ShipKinematics` reports velocity on world axes — so nothing depends on the
-answer, and the ship that would make it matter is refused. Whichever issue
-measures scaled ships owns settling it, and must not read D2's rule as having
-settled it already.
+**The refusal is not merely caution: it is what keeps the vector algebra
+closed.** A review supplied the sharper argument and it belongs in the record.
+Under a scale *s*, a model-space **velocity** of a material point maps to world
+space as `s · R · v` — displacement per unit time inherits the scaling that
+displacement gets — while a **force** maps as `R · F`, unscaled. So D2's rule that
+free vectors transform by rotation alone is universally true *only at s = 1*.
+Allowing scale would not require one more conversion; it would require splitting
+free vectors into scale-variant and scale-invariant families, which is a different
+type system from the one this record approves.
+
+Nothing depends on the answer today, because `ShipKinematics` reports velocity on
+world axes and Voidcraft has no model-space velocity at all. Whichever issue
+measures scaled ships owns settling it, and **must not read D2's rule as having
+settled it already.**
+
+**The refusal has to be airtight rather than advisory, and an earlier revision's
+was not.** A review deleted the `isUnitScale` check outright and every test stayed
+green — nothing anywhere drove a scaled ship through a port, so D3's flagship rule
+was dead code. Worse, refusing only in `frameOf` left the identical frame
+reachable through `kinematicsOf(ship).frame()`, because a snapshot embeds a frame.
+The containment is now three things rather than a sentence:
+
+1. `ShipKinematics` **cannot be constructed** around a non-unit-scale frame, so
+   the physics view is structurally unable to carry one.
+2. Both `frameOf` and `kinematicsOf` refuse with `UNSUPPORTED_SHIP_SCALE`.
+3. `UNSUPPORTED_SHIP_SCALE` is `FATAL_FOR_SHIP`, so detection quarantines the ship
+   as `MISSING` in the same tick — which is what contains it in
+   `ShipLocatorPort`, whose methods have no fault channel because an absent answer
+   is a normal one there. A quarantined ship is not `ACTIVE`, and the locator only
+   returns `ACTIVE` ships.
+
+A scenario drives a scale-2 ship through every state-reading port, observes the
+refusal, quarantines it, and observes it leave the locator. The reviewer's
+mutation now fails.
 
 `ShipFrame` also owns the model↔body conversion (`toBody`, `fromBody`), because
 the body origin is a property of the transform rather than a separate frame.
@@ -439,6 +507,31 @@ physics step is the correct reading of a continuous force held for a tick, and i
 is the only reading available given that an unread frame is replaced rather than
 queued. Issue #11 owns confirming the cadence and whether the engine accumulates
 or replaces per-step force.
+
+### Two residual errors this contract has, named rather than discovered later
+
+A review identified both. Neither is a defect in the contract — they are
+consequences of holding one wrench for a tick — but an unnamed residual is one a
+gameplay issue will rediscover as a bug.
+
+**A world-fixed force rotates with the ship across the hold.** The wrench is
+expressed on ship axes and held for roughly three physics substeps. For a
+thruster that is exactly right: the thruster is bolted to the ship and turns with
+it. For a *world-fixed* intent — a flight assist damping world-space motion, which
+is Issue #13's — the vector is rotated into ship axes once at tick time and then
+turns with the ship for the rest of the hold. The error is on the order of
+`ω · 50 ms` and cannot be expressed away, because model-space submission is the
+only submission there is. Issues #11 and #13 own bounding it; a world-space
+submission channel is the obvious remedy and is deliberately not added on
+speculation.
+
+**Whose centre of mass.** The torque is about the centre of mass the game thread
+last observed. After a phase P8 commit changes the ship's mass distribution, that
+figure lags the engine's actual centre of mass by at least one bridge round trip,
+and the delivered wrench errs by `(COM_observed − COM_actual) × F_net` until it
+catches up. One tick of that on a large ship that has just lost a reactor is a
+real transient, not a rounding error. Issue #11 owns measuring it; Issue #12 owns
+whether control allocation needs to compensate.
 
 `publish` is `@CalledIn(P10_PERSIST_AND_PUBLISH)`, because expectation C5
 requires a published frame to reflect state committed in P8 of the same tick.
@@ -784,38 +877,44 @@ JAVA_HOME=/path/to/jdk-17 ./gradlew build
 
 | Suite | Tests | What it establishes |
 |---|---|---|
-| `CoordinateGoldenTest` | 56 | translation, rotation with asserted axis mapping, inverse, block-to-model-to-world-to-block composition across a whole plate, large coordinates against a published tolerance and a measured comparison against the near-origin case, point versus vector, all four scale-bearing conversions at four scales in both directions, block centres and corners, negative-coordinate flooring, integer-range and overflow refusals, value discipline |
+| `CoordinateGoldenTest` | 62 | translation, rotation with asserted axis mapping, an off-axis inverse asserted componentwise, block-to-model-to-world-to-block composition across a whole plate, large coordinates against the published tolerance **and** against an explicit stored-translation reference, point versus vector, all four scale-bearing conversions at four scales in both directions, the scale refusal, block centres and corners, negative-coordinate flooring, integer-range and overflow refusals, value discipline |
 | `ShipLifecycleStateTest` | 12 | the eight states, the transition table, job policies, refusal codes including the quarantine split, and the fence rule, all against ADR-0002 D4 |
 | `ShipIdentityTest` | 9 | key, epoch, handle, supersession, mass validation, and that a snapshot carries both a server tick and the backend's counter |
 | `ShipFaultModelTest` | 11 | the whole taxonomy pinned code by code, no dead class, only transient is retryable, result algebra, faults versus contract violations, fixed-shape faults |
 | `PhysicsBridgeValueTest` | 10 | one-wrench frames, monotonic versions, the seven rejection rules, and a walk of the whole cross-thread payload graph asserting no collection or array anywhere in it |
 | `ControlVersionTest` | 9 | two causes only, no argument-free advance, window arithmetic, future echoes refused |
-| `ConsumerScenarioTest` | 24 | the six compile-contract scenarios plus a bounded index build over a rehydrated ship, all executed |
-| `LifecycleSequenceTest` | 15 | save and restart, player departure and return, split and merge, stale physics results and a bounded result ring that really overflows |
+| `ConsumerScenarioTest` | 28 | the six compile-contract scenarios, a bounded index build over a rehydrated ship, a scaled ship refused and quarantined, and a torque arm that fails if taken from the body anchor — all executed |
+| `LifecycleSequenceTest` | 17 | save and restart, player departure and return, split and merge, stale physics results and a bounded result ring that really overflows |
 | `ShipApiSurfaceTest` | 11 | surface invariants: threads declared, phases pinned, no engine type, no client-only space, unmodifiable returns |
 
-**Result: 157 tests, 0 failures** across `voidcraft-model` (107) and
-`voidcraft-domain` (50), on Ubuntu 24.04, OpenJDK 17.0.19, alongside the existing
+**Result: 169 tests, 0 failures** across `voidcraft-model` (113) and
+`voidcraft-domain` (56), on Ubuntu 24.04, OpenJDK 17.0.19, alongside the existing
 `voidcraft-build-tools` suite. See
 [`module-test-report.txt`](../../verification/issue-6-ship-api/evidence/module-test-report.txt).
 
 ### Mutation evidence
 
-An independent review demonstrated two of its blockers by mutation rather than by
-argument, which is the standard this record is held to. Both mutations now fail,
-and both were re-run after the fix:
+Two independent reviews demonstrated their findings by mutation rather than by
+argument, which is the standard this record is held to. Every survivor became a
+finding, and each fix was re-run against the mutation that found it:
 
-| Mutation | Before | After |
+| Mutation | Before the fix | After |
 |---|---|---|
+| Delete the `isUnitScale` refusal entirely | whole suite passed — **D3's flagship rule was dead code** | `a physics view cannot be built around a scaled frame at all` **FAILS** |
 | Declare `CoordinateSpace.BODY` client-only | whole suite passed | `no client-only coordinate space reaches a Ship API signature` **FAILS** |
-| Delete the scale factor from `toModel`, `toBody`, and `fromBody` | whole suite passed | **12 scale cases FAIL** across all three conversions |
+| Delete the scale factor from `toModel`, `toBody`, `fromBody` | whole suite passed | **12 scale cases FAIL** across all three conversions |
+| `unrotate` reuses the forward formula | caught (6 tests) — but the vector round trip walked past it, using a pure +Y vector under a +Y rotation | the round trip is off-axis and asserted componentwise |
 
-The first was possible because the surface closure walked erased types, so it
-never saw `BodyOffset` — the ship's own body-space value type — nor the payload of
-any `ShipResult<T>`. The closure now walks generic type arguments, wildcard and
-type-variable bounds, sealed permitted subtypes, and the methods of Voidcraft
-types, and deduplicates on the `Type` rather than the erasure, which is what
-stops `E extends Enum<E>` from expanding forever.
+Eight further mutations — a truncating `containingCell`, a non-normalising
+`BlockRegion.between`, a scale-applying vector transform, a zero-mass
+`MassProperties` — were caught before either review ran.
+
+The BODY mutation was possible because the surface closure walked erased types,
+so it never saw `BodyOffset` — the ship's own body-space value type — nor the
+payload of any `ShipResult<T>`. The closure now walks generic type arguments,
+wildcard and type-variable bounds, sealed permitted subtypes, and the methods of
+Voidcraft types, and deduplicates on the `Type` rather than the erasure, which is
+what stops `E extends Enum<E>` from expanding forever.
 
 ### Dependency-direction enforcement
 
@@ -933,29 +1032,44 @@ Accepted, and cross-model review for any `priority:critical`
 
 | Review | Reviewer | Revision reviewed | Brief | Verdict |
 |---|---|---|---|---|
-| [A](../../verification/issue-6-ship-api/review/independent-review-a.md) | Claude Opus 5, separate context | commit `0c4d60c` | Adversarial: acceptance-criteria audit, minimality, engine leakage, thread and phase claims, coordinate correctness, evidence honesty | **BLOCKERS** — 5 blocking, 8 major, 11 minor |
-| B | GPT-5.6-Sol (Codex), max effort | — | Cross-model: coordinate and physics semantics, adversarial abstraction review | **NOT RUN** — the Codex account was over its usage limit at dispatch, resetting 2026-08-17 |
+| [A](../../verification/issue-6-ship-api/review/independent-review-a.md) | Claude Opus 5, separate context | commit `0c4d60c` | Adversarial: acceptance-criteria audit, minimality, engine leakage, thread and phase claims, evidence honesty | **BLOCKERS** — 5 blocking, 8 major, 11 minor |
+| [B](../../verification/issue-6-ship-api/review/independent-review-b.md) | Claude Fable 5, separate context | commit `0c4d60c` | Coordinate and physics semantics measured rather than argued; adversarial abstraction review; mutation testing | **APPROVED WITH FINDINGS** — 1 blocking, 4 major, 7 minor |
+| C | GPT-5.6-Sol (Codex), max effort | — | Cross-model: the review D8 requires | **NOT RUN** — the Codex account was over its usage limit at dispatch, resetting 2026-08-17 |
 
-**Review A found real defects and demonstrated two of them by mutation rather
-than by argument.** It established that the coordinate maths, the lifecycle
-transcription, and every one of the nine test counts in the record were correct,
-and then found that no consumer could obtain a ship's block extent, that a
-kinematic snapshot could not be placed on the server's timeline, that the surface
-test's own signature closure walked erased types and would have passed
-`ShipResult<SomeEngineType>`, that three fault codes could never be produced,
-and that the plan document claimed an Accepted status this record does not have.
+**Both reviews found real defects, and between them ran eleven mutations.** Every
+survivor became a finding and every fix was re-run against the mutation that
+found it.
+
+Review A established that the coordinate maths, the lifecycle transcription, and
+every one of the nine test counts were correct, and then found that no consumer
+could obtain a ship's block extent, that a kinematic snapshot could not be placed
+on the server's timeline, that the surface test's own signature closure walked
+erased types and would have passed `ShipResult<SomeEngineType>`, that three fault
+codes could never be produced, and that the plan document claimed an Accepted
+status this record does not have.
+
+Review B derived the quaternion algebra by hand, measured the anchored transform
+against a `BigDecimal`-exact reference, and found the blocker A had missed: **D3's
+scale refusal was dead code.** Deleting it left every test green, and refusing only
+in `frameOf` left the identical frame reachable through `kinematicsOf`. It also
+established that the record's stated precision advantage was wrong by five orders
+and that the test cited for it could not have shown anything, since a zero model
+anchor makes both formulations bit-identical. Its numbers are now in D3.
+
 Every finding's disposition — changed, or rejected with a reason — is in
 [`review-disposition.md`](../../verification/issue-6-ship-api/review/review-disposition.md).
-Both mutations it used now fail.
 
 **The cross-model review ADR-0002 D8 requires for a `priority:critical`
 `type:architecture` issue has not happened**, and this record is therefore
-`Proposed` rather than `Accepted`. A second Claude context is an independent
-review, not a cross-model one, and calling it one to close a checklist item is
-exactly the substitution D8 exists to prevent. An earlier ADR-0002 revision
-claimed a status on reviews it did not have and a reviewer correctly refused it;
-this record will not repeat that. The remaining work is one command against a
-Codex worker once its limit resets.
+`Proposed` rather than `Accepted`. Review B was commissioned in the Codex
+worker's place so that the physics and coordinate coverage the issue asks for
+would happen at all, and it earned its keep — it found the blocker A missed. But
+a second Claude model in a separate context is a second *independent* review; D8
+asks for a different **model family**, and calling B a cross-model review to close
+a checklist item is exactly the substitution D8 exists to prevent. An earlier
+ADR-0002 revision claimed a status on reviews it did not have and a reviewer
+correctly refused it; this record will not repeat that. The remaining work is one
+command against a Codex worker once its limit resets.
 
 ---
 

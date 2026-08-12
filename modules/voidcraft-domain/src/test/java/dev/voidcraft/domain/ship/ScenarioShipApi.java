@@ -78,7 +78,20 @@ final class ScenarioShipApi {
     private ShipHandle handle = new ShipHandle(key, ShipEpoch.INITIAL);
     private ShipLifecycleState state = ShipLifecycleState.ACTIVE;
     private ShipFrame frame;
-    private MassProperties mass = new MassProperties(122_500.0, new ModelPoint(8, 8, 8));
+
+    /**
+     * Deliberately <b>not</b> the frame's model anchor, which is (8, 8, 8).
+     *
+     * <p>A reviewer found the two coinciding in an earlier fixture, which made the distinction D2
+     * is proudest of — that the body origin is not assumed to be the centre of mass — untestable in
+     * the very scenarios that were supposed to demonstrate it: an implementation taking torque arms
+     * from {@code frame.modelAnchor()}, the exact bug D2 warns about, passed identically.
+     *
+     * <p>The offset is on +Y rather than along the plate, and that matters: an offset parallel to
+     * the thrust a scenario applies would cross to the same torque and be just as untestable. Mass
+     * sitting below the geometric anchor is also what a real ship looks like.
+     */
+    private MassProperties mass = new MassProperties(122_500.0, new ModelPoint(8, 6.5, 8));
     private ActuatorFrame lastPublished;
     private TickStamp tick = new TickStamp(100);
     private int droppedResults;
@@ -91,13 +104,13 @@ final class ScenarioShipApi {
     private final Lifecycle lifecycle = new Lifecycle();
     private final Proximity proximity = new Proximity();
 
-    private ScenarioShipApi() {
+    private ScenarioShipApi(double scale) {
         frame = new ShipFrame(
                 OVERWORLD,
                 new ModelPoint(8, 8, 8),
                 new WorldPoint(1000, 70, 2000),
                 Rotation.ofAxisAngle(0, 1, 0, Math.PI / 2),
-                1.0);
+                scale);
         for (int x = 0; x < PLATE_EDGE; x++) {
             for (int z = 0; z < PLATE_EDGE; z++) {
                 blocks.put(new BlockCell(x, PLATE_LEVEL, z), STONE);
@@ -106,7 +119,29 @@ final class ScenarioShipApi {
     }
 
     static ScenarioShipApi withOneQuarterTurnedShip() {
-        return new ScenarioShipApi();
+        return new ScenarioShipApi(1.0);
+    }
+
+    /**
+     * The same ship at a scale ADR-0006 D3 refuses.
+     *
+     * <p>A reviewer deleted the {@code isUnitScale} refusal outright and every test stayed green,
+     * because nothing anywhere drove a scaled ship through a port. This factory is what makes the
+     * rule observable.
+     */
+    static ScenarioShipApi withScaledShip(double scale) {
+        return new ScenarioShipApi(scale);
+    }
+
+    /**
+     * What phase P0 does when a port reports {@code UNSUPPORTED_SHIP_SCALE}.
+     *
+     * <p>The code is {@code FATAL_FOR_SHIP}, so ADR-0002 D4 quarantines the ship as {@code MISSING}
+     * with its state preserved. That is the containment for the ports with no fault channel: a
+     * quarantined ship is not {@code ACTIVE}, so the locator stops returning it.
+     */
+    void quarantineForUnsupportedScale() {
+        transitionTo(ShipLifecycleState.MISSING, LifecycleReason.FATAL_ERROR);
     }
 
     ShipHandle ship() {
@@ -308,6 +343,11 @@ final class ScenarioShipApi {
             ShipFault refusal = refusalFor(ship);
             if (refusal != null) {
                 return ShipResult.unavailable(refusal);
+            }
+            // The same refusal as frameOf, and not a duplicated accident: a snapshot embeds the
+            // frame, so refusing in one place and not the other hands out exactly what was refused.
+            if (!frame.isUnitScale()) {
+                return ShipResult.unavailable(ShipFault.of(FaultCode.UNSUPPORTED_SHIP_SCALE, ship));
             }
             return ShipResult.of(new ShipKinematics(
                     handle, frame, mass, WorldVector.ZERO, WorldVector.ZERO, tick, tick.tick()));

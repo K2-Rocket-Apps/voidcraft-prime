@@ -1,7 +1,7 @@
 # Issue #6 module test report
 
 Produced by: JAVA_HOME=/usr/lib/jvm/java-17-openjdk-amd64 ./gradlew clean build
-Recorded:    2026-08-12T16:09:26Z
+Recorded:    2026-08-12T16:22:09Z
 Environment: see environment.txt
 
 ## Per suite
@@ -15,19 +15,21 @@ model.ship.ShipLifecycleStateTest                              12        0      
 model.space.CoordinateGoldenTest$BlockSpace                    11        0       0        0
 model.space.CoordinateGoldenTest$BodySpace                      3        0       0        0
 model.space.CoordinateGoldenTest$Composition                    3        0       0        0
-model.space.CoordinateGoldenTest$LargeCoordinates               2        0       0        0
-model.space.CoordinateGoldenTest$ModelToWorld                   4        0       0        0
+model.space.CoordinateGoldenTest$LargeCoordinates               4        0       0        0
+model.space.CoordinateGoldenTest$ModelToWorld                   5        0       0        0
 model.space.CoordinateGoldenTest$PointVersusVector              3        0       0        0
 model.space.CoordinateGoldenTest$RotationCases                  5        0       0        0
 model.space.CoordinateGoldenTest$ScaleCases                    18        0       0        0
+model.space.CoordinateGoldenTest$ScaleRefusal                   3        0       0        0
 model.space.CoordinateGoldenTest$TorqueArithmetic               2        0       0        0
 model.space.CoordinateGoldenTest$ValueDiscipline                5        0       0        0
 model.time.ControlVersionTest                                   9        0       0        0
 domain.ship.ConsumerScenarioTest$AtmosphereRebuild              3        0       0        0
 domain.ship.ConsumerScenarioTest$BlockDamage                    6        0       0        0
 domain.ship.ConsumerScenarioTest$ComponentLookup                2        0       0        0
-domain.ship.ConsumerScenarioTest$ForceAtPosition                2        0       0        0
+domain.ship.ConsumerScenarioTest$ForceAtPosition                4        0       0        0
 domain.ship.ConsumerScenarioTest$IndexBuild                     4        0       0        0
+domain.ship.ConsumerScenarioTest$ScaledShipRefusal              4        0       0        0
 domain.ship.ConsumerScenarioTest$ShieldHitMapping               2        0       0        0
 domain.ship.ConsumerScenarioTest$WarpTransfer                   3        0       0        0
 domain.ship.LifecycleSequenceTest$DepartureAndReturn            4        0       0        0
@@ -38,8 +40,8 @@ domain.ship.ShipApiSurfaceTest                                 11        0      
 
 ## Totals
 
-voidcraft-model: 107 tests, 0 failures, 0 errors
-voidcraft-domain: 50 tests, 0 failures, 0 errors
+voidcraft-model: 113 tests, 0 failures, 0 errors
+voidcraft-domain: 56 tests, 0 failures, 0 errors
 
 ## Gates run by the same command
 
@@ -50,4 +52,4 @@ voidcraft-domain: 50 tests, 0 failures, 0 errors
 :verifyClientOnlyPackaging
 :verifySelectedPins
 
-BUILD SUCCESSFUL in 46s
+BUILD SUCCESSFUL in 47s

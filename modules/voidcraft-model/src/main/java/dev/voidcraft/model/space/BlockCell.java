@@ -45,6 +45,17 @@ public record BlockCell(int x, int y, int z) implements SpatialValue {
      * @return the displaced cell
      */
     public BlockCell offset(int dx, int dy, int dz) {
-        return new BlockCell(Math.addExact(x, dx), Math.addExact(y, dy), Math.addExact(z, dz));
+        try {
+            return new BlockCell(Math.addExact(x, dx), Math.addExact(y, dy), Math.addExact(z, dz));
+        } catch (ArithmeticException overflow) {
+            throw new IllegalArgumentException(
+                    "offsetting " + this + " by (" + dx + ", " + dy + ", " + dz
+                            + ") leaves block index range", overflow);
+        }
+    }
+
+    @Override
+    public String toString() {
+        return "cell(" + x + ", " + y + ", " + z + ")";
     }
 }

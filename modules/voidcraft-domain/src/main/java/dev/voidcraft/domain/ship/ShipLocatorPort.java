@@ -15,6 +15,13 @@ import java.util.Optional;
  *
  * <p>This is the entry point for anything that starts in world space — a projectile, an explosion,
  * a player's reach, a sensor sweep — and needs to become ship-local before it can mean anything.
+ *
+ * <p><b>Only {@code ACTIVE} ships are ever returned</b>, from either method. That is what contains
+ * a scaled ship here: {@code UNSUPPORTED_SHIP_SCALE} is {@code FATAL_FOR_SHIP}, so detecting it
+ * quarantines the ship as {@code MISSING} in the same tick, and a locator that only reports
+ * {@code ACTIVE} ships cannot then hand anyone a handle whose frame nobody is allowed to use.
+ * Neither method has a fault channel — an absent answer is a normal one here — so the containment
+ * has to come from the lifecycle rather than from a return value, and it does.
  */
 @CalledOn(ThreadRole.GAME)
 public interface ShipLocatorPort {
