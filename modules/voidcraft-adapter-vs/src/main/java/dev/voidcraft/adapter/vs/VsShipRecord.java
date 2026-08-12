@@ -10,7 +10,6 @@ import dev.voidcraft.model.ship.ShipLifecycleTransition;
 import dev.voidcraft.model.space.DimensionKey;
 import dev.voidcraft.model.time.TickStamp;
 import java.util.Objects;
-import java.util.concurrent.atomic.AtomicLong;
 
 /**
  * Voidcraft's own record of one Valkyrien Skies ship.
@@ -28,20 +27,6 @@ final class VsShipRecord {
     private final long engineId;
     private final ShipPhysicsBridge bridge;
 
-    /**
-     * How many physics callbacks this adapter has observed for this ship.
-     *
-     * <p>ADR-0006 D4 calls {@code physTickIndex} "the backend's own counter". Valkyrien Skies
-     * publishes no such counter — {@code PhysTickEvent} carries a delta and nothing else — so this
-     * is the adapter's count of the callbacks it was given. It serves ADR-0002's rules R4 and R5 for
-     * reordering and replay <i>within this adapter's view</i>, and it cannot detect a backend that
-     * renumbered its own stream, because there is no backend number to compare against. That is a
-     * real limitation of the mapping rather than of the rules, and it is stated here rather than
-     * left for a solver to discover.
-     *
-     * <p>Written by the physics thread, read by the game thread, so it is atomic rather than long.
-     */
-    private final AtomicLong observedPhysTicks = new AtomicLong();
 
     private ShipHandle handle;
     private ShipLifecycleState state;
@@ -84,13 +69,19 @@ final class VsShipRecord {
         return bridge;
     }
 
-    /** The shared counter, published to the physics thread inside an immutable view. */
-    AtomicLong physTickCounter() {
-        return observedPhysTicks;
-    }
 
+    /**
+     * How many results the backend has produced for the <b>current</b> incarnation.
+     *
+     * <p>Read from the incarnation rather than held here. A counter owned by the ship had to be
+     * reset beside the fence, and a physics thread that passed the fence check and then stalled
+     * could increment after the reset ΓÇö leaving a new incarnation with a count of one and the
+     * "never reported on" guard passing a frame early. A counter owned by the incarnation starts at
+     * zero by construction. ADR-0002's rule R4 asks for exactly that: the watermark clears on every
+     * departure from ACTIVE.
+     */
     long observedPhysTicks() {
-        return observedPhysTicks.get();
+        return bridge.incarnation().physTickIndex().get();
     }
 
     void dimension(DimensionKey next) {
@@ -121,11 +112,6 @@ final class VsShipRecord {
                 new ShipLifecycleTransition(before, after, state, target, reason, tick);
         handle = after;
         state = target;
-        // The counter belongs to an incarnation, not to a ship. Letting it survive made the "never
-        // reported on" gate in kinematicsOf one-shot: after any suspend-and-reload the count was
-        // already non-zero, so a new incarnation that had produced nothing passed a guard whose
-        // whole purpose is to refuse a physics view that has not happened.
-        observedPhysTicks.set(0L);
         // Every transition ends an incarnation, so the bridge is re-pointed on every one of them.
         // A physics listener still holding the previous incarnation keeps writing into a ring
         // nothing drains, which is what makes a late frame harmless without joining its thread.

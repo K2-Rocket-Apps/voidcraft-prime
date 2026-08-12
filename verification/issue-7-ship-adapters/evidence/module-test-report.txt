@@ -1,7 +1,7 @@
 # Issue #7 module test report
 
 Produced by: JAVA_HOME=/usr/lib/jvm/java-17-openjdk-amd64 ./gradlew build
-Recorded:    2026-08-12T22:07:28Z
+Recorded:    2026-08-12T23:01:59Z
 Environment: see environment.txt
 
 ## Per suite
@@ -28,7 +28,7 @@ composition                                                                     
 domain.bridge.ActuatorMailboxTest                                                          7        0       0        0
 domain.bridge.PhysicsBridgeConcurrencyTest                                                 3        0       0        0
 domain.bridge.PhysicsResultRingTest                                                        8        0       0        0
-domain.bridge.ShipPhysicsBridgeTest                                                       12        0       0        0
+domain.bridge.ShipPhysicsBridgeTest                                                       13        0       0        0
 domain.ship.ShipApiSurfaceTest                                                            11        0       0        0
 force at a position (Issues #12 and #13)                                                   4        0       0        0
 index build on a rehydrated ship (Issues #9, #10, #28)                                     4        0       0        0
@@ -52,7 +52,7 @@ torque arithmetic                                                               
 value discipline                                                                           5        0       0        0
 warp transfer (Issue #43)                                                                  3        0       0        0
 ------------------------------------------------------------------------------------- ------ -------- ------- --------
-TOTAL                                                                                    416        0       0        0
+TOTAL                                                                                    417        0       0        0
 
 ## What Issue #7 added
 
