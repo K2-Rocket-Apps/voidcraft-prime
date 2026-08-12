@@ -183,6 +183,29 @@ class ConsumerScenarioTest {
         }
 
         @Test
+        @DisplayName("a plan that mutates one cell twice is refused, because its outcome would depend on order")
+        void duplicateCellRefused() {
+            ScenarioShipApi api = ScenarioShipApi.withOneQuarterTurnedShip();
+            IllegalArgumentException thrown = assertThrows(IllegalArgumentException.class,
+                    () -> new BlockMutationPlan(api.ship(), new PlanId(6), List.of(
+                            new BlockMutation.RemoveBlock(new BlockCell(3, 8, 8)),
+                            new BlockMutation.SetBlock(new BlockCell(3, 8, 8),
+                                    new BlockTypeId("minecraft", "cobblestone")))));
+            assertTrue(thrown.getMessage().contains("more than once"));
+        }
+
+        @Test
+        @DisplayName("the region a plan dirties is the smallest box containing every cell it touches")
+        void affectedRegionIsTight() {
+            ScenarioShipApi api = ScenarioShipApi.withOneQuarterTurnedShip();
+            BlockMutationPlan plan = new BlockMutationPlan(api.ship(), new PlanId(7), List.of(
+                    new BlockMutation.RemoveBlock(new BlockCell(3, 8, 8)),
+                    new BlockMutation.RemoveBlock(new BlockCell(5, 8, 11))));
+            assertEquals(BlockRegion.between(new BlockCell(3, 8, 8), new BlockCell(5, 8, 11)),
+                    plan.affectedRegion());
+        }
+
+        @Test
         @DisplayName("a plan does not alias the list the caller still holds")
         void planCopiesItsMutations() {
             ScenarioShipApi api = ScenarioShipApi.withOneQuarterTurnedShip();
@@ -191,6 +214,92 @@ class ConsumerScenarioTest {
             BlockMutationPlan plan = new BlockMutationPlan(api.ship(), new PlanId(4), mutable);
             mutable.add(new BlockMutation.RemoveBlock(new BlockCell(4, 8, 8)));
             assertEquals(1, plan.mutations().size());
+        }
+    }
+
+    /**
+     * The scenario a reviewer found missing, and the capability it forced into the API.
+     *
+     * <p>ADR-0002 gates {@code DISCOVERED -> ACTIVE} on an index build actually publishing, and
+     * ADR-0005 O4 observed a ship loaded at server start with no player nearby and no structure
+     * events to accumulate from. So a rehydrated ship must be read from scratch — and until
+     * {@code extentOf} existed, nothing in the API said where to start reading. Every consumer that
+     * builds derived state would have had to be handed a region out of band, which is how an API
+     * gets reached around.
+     */
+    @Nested
+    @DisplayName("index build on a rehydrated ship (Issues #9, #10, #28)")
+    class IndexBuild {
+
+        @Test
+        @DisplayName("a newly discovered ship reports where its blocks are")
+        void extentIsAvailable() {
+            ScenarioShipApi api = ScenarioShipApi.withOneQuarterTurnedShip();
+            BlockRegion extent = api.blocks().extentOf(api.ship()).orElseThrow();
+            assertEquals(new BlockCell(0, 8, 0), extent.min());
+            assertEquals(new BlockCell(15, 8, 15), extent.max());
+            assertEquals(16L * 16L, extent.cellCount());
+        }
+
+        @Test
+        @DisplayName("an index build walks the extent in bounded pieces and never asks for it whole")
+        void indexBuildIsBounded() {
+            ScenarioShipApi api = ScenarioShipApi.withOneQuarterTurnedShip();
+            ShipHandle ship = api.ship();
+            BlockRegion extent = api.blocks().extentOf(ship).orElseThrow();
+            long budget = api.blocks().maxSampleRegionCells();
+
+            int solid = 0;
+            long largestRequest = 0;
+            for (List<BlockSample> slice : sliceAndSample(api, ship, extent, budget)) {
+                largestRequest = Math.max(largestRequest, slice.size());
+                for (BlockSample sample : slice) {
+                    if (sample.solid()) {
+                        solid++;
+                    }
+                }
+            }
+
+            assertEquals(256, solid, "the fixture is a 16x16 plate");
+            assertTrue(largestRequest <= budget,
+                    "no single request may exceed the bound the port publishes");
+        }
+
+        @Test
+        @DisplayName("the extent survives a save and restart, so the rebuild starts from the same place")
+        void extentSurvivesReload() {
+            ScenarioShipApi api = ScenarioShipApi.withOneQuarterTurnedShip();
+            BlockRegion before = api.blocks().extentOf(api.ship()).orElseThrow();
+            api.simulateUnloadAndSuspend();
+            api.simulateReload();
+            assertEquals(before, api.blocks().extentOf(api.ship()).orElseThrow());
+        }
+
+        @Test
+        @DisplayName("a suspended ship reports no extent, because there is nothing loaded to measure")
+        void extentRefusedWhileSuspended() {
+            ScenarioShipApi api = ScenarioShipApi.withOneQuarterTurnedShip();
+            ShipHandle before = api.ship();
+            api.simulateUnloadAndSuspend();
+            assertEquals(FaultCode.EPOCH_SUPERSEDED,
+                    api.blocks().extentOf(before).fault().orElseThrow().code());
+        }
+
+        /** Split a region into slices no larger than the port's bound, and sample each. */
+        private List<List<BlockSample>> sliceAndSample(
+                ScenarioShipApi api, ShipHandle ship, BlockRegion extent, long budget) {
+            List<List<BlockSample>> slices = new ArrayList<>();
+            long rowCells = (long) (extent.max().x() - extent.min().x() + 1)
+                    * (extent.max().z() - extent.min().z() + 1);
+            int layersPerSlice = (int) Math.max(1L, budget / Math.max(1L, rowCells));
+            for (int y = extent.min().y(); y <= extent.max().y(); y += layersPerSlice) {
+                int top = Math.min(extent.max().y(), y + layersPerSlice - 1);
+                BlockRegion slice = BlockRegion.between(
+                        new BlockCell(extent.min().x(), y, extent.min().z()),
+                        new BlockCell(extent.max().x(), top, extent.max().z()));
+                slices.add(api.blocks().sampleRegion(ship, slice).orElseThrow());
+            }
+            return slices;
         }
     }
 
@@ -305,7 +414,10 @@ class ConsumerScenarioTest {
             ScenarioShipApi api = ScenarioShipApi.withOneQuarterTurnedShip();
             ShipHandle before = api.ship();
             api.simulateDimensionChange();
-            assertSame(before.ship(), api.directory().resolve(before.ship()).orElseThrow().ship());
+            // Equality, not identity: a real implementation that rebuilt an equal key from
+            // persistence must pass this, and assertSame would only have passed because the
+            // test double happens to reuse one object.
+            assertEquals(before.ship(), api.directory().resolve(before.ship()).orElseThrow().ship());
         }
 
         @Test

@@ -20,6 +20,15 @@ import java.util.Objects;
  * correct on a ship whose mass distribution has changed; see
  * {@link dev.voidcraft.model.space.BodyOffset}.
  *
+ * <p><b>The adapter's obligation, and the assumption behind it.</b> A wrench is delivered by
+ * applying the net force <i>at the centre of mass</i> — contributing no torque of its own — and
+ * then the torque as a pure couple. That is correct provided the physics backend computes a
+ * force's torque contribution about the centre of mass rather than about the body origin, which
+ * is what every rigid-body integrator does and what has not yet been measured here. ADR-0001 was
+ * explicit that its probe proved signatures rather than torque semantics; Issue #11 owns
+ * confirming this mapping, and a ship that yaws when asked to translate is what a wrong answer
+ * looks like.
+ *
  * @param forceNewtons the net force on ship axes, in newtons
  * @param torqueNewtonMetres the net torque about the centre of mass on ship axes, in newton-metres
  */

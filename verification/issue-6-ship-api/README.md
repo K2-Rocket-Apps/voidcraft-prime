@@ -18,14 +18,23 @@ architecture, formatting, and pin gates over it.
 
 ## What is committed here
 
+`evidence/` is machine-written run output. `review/` is prose this repository
+authors, with each report quoted verbatim inside it. Issue #5 drew the same line
+and for the same reason: a formatting rule over a transcript would either
+reformat the record or reject the machine that produced it.
+
 | Path | What it is |
 |---|---|
-| `evidence/gate-failure-experiments.txt` | The full console transcript of `scripts/gate-failure-experiments.sh`, including the three dependency-direction experiments this issue added |
-| `evidence/module-test-report.txt` | Per-suite test counts and results from `./gradlew build` |
+| `evidence/gate-failure-experiments.txt` | The full console transcript of `scripts/gate-failure-experiments.sh`, all twelve experiments, ending `EXIT=0` |
+| `evidence/module-test-report.txt` | Per-suite test counts and results from `./gradlew clean build` |
 | `evidence/environment.txt` | The machine and JDK the above were produced on |
+| `review/independent-review-a.md` | Independent review of commit `0c4d60c` — BLOCKERS, 5 blocking, 8 major, 11 minor |
+| `review/review-disposition.md` | What happened to every finding, including the two this record declined to change and why |
 
-Independent and cross-model review reports are archived in `evidence/` as they
-arrive, together with their disposition, exactly as Issue #2 and Issue #5 did.
+**The cross-model review ADR-0002 Decision D8 requires is outstanding.** The
+Codex worker it was dispatched to was over its account usage limit, which resets
+2026-08-17. ADR-0006 stays `Proposed` until that review is archived here. A
+second Claude context is an independent review, not a cross-model one.
 
 ## Where the tests actually are
 

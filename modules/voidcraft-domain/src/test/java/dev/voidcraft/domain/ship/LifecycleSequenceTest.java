@@ -5,7 +5,7 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
-import dev.voidcraft.model.fault.FaultClass;
+import dev.voidcraft.model.actor.ActorKey;
 import dev.voidcraft.model.fault.FaultCode;
 import dev.voidcraft.model.physics.ActuatorGeneration;
 import dev.voidcraft.model.physics.PhysicsResultFrame;
@@ -17,12 +17,14 @@ import dev.voidcraft.model.ship.ShipKey;
 import dev.voidcraft.model.ship.ShipKinematics;
 import dev.voidcraft.model.ship.ShipLifecycleState;
 import dev.voidcraft.model.ship.ShipLifecycleTransition;
+import dev.voidcraft.model.space.BlockCell;
 import dev.voidcraft.model.space.ModelPoint;
 import dev.voidcraft.model.space.WorldVector;
 import dev.voidcraft.model.time.TickStamp;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
+import java.util.Optional;
 import java.util.stream.Stream;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
@@ -91,7 +93,7 @@ class LifecycleSequenceTest {
                     List.of(ShipLifecycleState.DISCOVERED, ShipLifecycleState.ACTIVE),
                     seen.stream().map(ShipLifecycleTransition::to).toList());
             assertEquals(LifecycleReason.INDEX_BUILD_PUBLISHED, seen.get(1).reason());
-            assertEquals(FaultCode.LIFECYCLE_BUSY, ShipLifecycleState.DISCOVERED.commandRefusal());
+            assertEquals(Optional.of(FaultCode.LIFECYCLE_BUSY), ShipLifecycleState.DISCOVERED.commandRefusal());
             assertTrue(api.directory().resolve(key).isAvailable());
         }
 
@@ -109,9 +111,19 @@ class LifecycleSequenceTest {
         }
     }
 
+    /**
+     * What the Ship API owns of "reconnect", and what it does not.
+     *
+     * <p>Session reconnect — a client losing its connection and coming back — is a command-surface
+     * and replication concern, owned by Issues #18 and #49; the Ship API has no session concept for
+     * a test here to act on, and inventing one would be inventing the thing ADR-0006 delegates.
+     * What the Ship API does own is the two properties ADR-0005 D4.1 and D4.2 put on it: a ship's
+     * lifecycle must not move because players went away, and an actor leaving and returning must
+     * change a proximity verdict without changing the ship at all.
+     */
     @Nested
-    @DisplayName("reconnect and player proximity")
-    class Reconnect {
+    @DisplayName("player departure and return")
+    class DepartureAndReturn {
 
         @Test
         @DisplayName("nothing in the lifecycle model can be triggered by players being far away")
@@ -137,6 +149,41 @@ class LifecycleSequenceTest {
             assertEquals(before, api.ship());
             assertTrue(api.state().kinematicsOf(before).isAvailable());
         }
+
+        @Test
+        @DisplayName("an actor leaving and returning moves the proximity verdict and nothing else")
+        void actorLeavesAndReturns() {
+            ScenarioShipApi api = ScenarioShipApi.withOneQuarterTurnedShip();
+            List<ShipLifecycleTransition> seen = record(api);
+            ShipHandle before = api.ship();
+            ActorKey pilot = new ActorKey(1);
+            BlockCell helm = new BlockCell(8, 8, 8);
+            ProximityQuery atHelm = new ProximityQuery(pilot, before, helm, 4.0);
+
+            assertEquals(ProximityVerdict.NOT_PRESENT, api.proximity().evaluate(atHelm).orElseThrow());
+
+            api.placeActorAt(pilot, helm);
+            assertEquals(ProximityVerdict.WITHIN, api.proximity().evaluate(atHelm).orElseThrow());
+
+            api.removeActor(pilot);
+            assertEquals(ProximityVerdict.NOT_PRESENT, api.proximity().evaluate(atHelm).orElseThrow());
+
+            api.placeActorAt(pilot, helm);
+            assertEquals(ProximityVerdict.WITHIN, api.proximity().evaluate(atHelm).orElseThrow());
+
+            assertEquals(List.of(), seen, "a client coming and going is not a ship lifecycle event");
+            assertEquals(before, api.ship());
+        }
+
+        @Test
+        @DisplayName("an actor on the ship but away from the station is out of range, not absent")
+        void distanceIsDistinctFromAbsence() {
+            ScenarioShipApi api = ScenarioShipApi.withOneQuarterTurnedShip();
+            ActorKey pilot = new ActorKey(2);
+            api.placeActorAt(pilot, new BlockCell(0, 8, 0));
+            ProximityQuery atHelm = new ProximityQuery(pilot, api.ship(), new BlockCell(15, 8, 15), 4.0);
+            assertEquals(ProximityVerdict.OUT_OF_RANGE, api.proximity().evaluate(atHelm).orElseThrow());
+        }
     }
 
     @Nested
@@ -153,7 +200,7 @@ class LifecycleSequenceTest {
 
             assertEquals(LifecycleReason.IDENTITY_CHANGE_HINT, seen.get(0).reason());
             assertEquals(ShipLifecycleState.RECONCILING, seen.get(0).to());
-            assertEquals(FaultCode.LIFECYCLE_BUSY, ShipLifecycleState.RECONCILING.commandRefusal());
+            assertEquals(Optional.of(FaultCode.LIFECYCLE_BUSY), ShipLifecycleState.RECONCILING.commandRefusal());
         }
 
         @Test
@@ -211,6 +258,7 @@ class LifecycleSequenceTest {
                     new MassProperties(1000.0, ModelPoint.ORIGIN),
                     WorldVector.ZERO,
                     WorldVector.ZERO,
+                    api.currentTick(),
                     physTickIndex));
         }
 
@@ -241,24 +289,35 @@ class LifecycleSequenceTest {
         }
 
         @Test
-        @DisplayName("a drain reports the frames the bounded ring discarded rather than hiding them")
-        void droppedFramesAreCounted() {
+        @DisplayName("a bounded ring drops the oldest frame when it overflows, and reports the count")
+        void overflowingRingDropsOldestAndCounts() {
+            ScenarioShipApi api = ScenarioShipApi.withOneQuarterTurnedShip();
+            int capacity = api.resultRingCapacity();
+            for (int i = 0; i <= capacity; i++) {
+                api.enqueuePhysicsResult(resultFor(api, api.ship(), 500L + i));
+            }
+
+            List<Long> delivered = new ArrayList<>();
+            PhysicsDrainSummary summary =
+                    api.physics().drainResults(api.ship(), frame -> delivered.add(frame.physTickIndex()));
+
+            assertEquals(capacity, summary.delivered());
+            assertEquals(1, summary.droppedBySupersession(),
+                    "one more frame than the ring holds was published, so exactly one was superseded");
+            assertEquals(List.of(501L, 502L), delivered,
+                    "the oldest frame is the one dropped; the newest survive");
+        }
+
+        @Test
+        @DisplayName("a ring that never overflows reports no drops")
+        void ringWithinCapacityDropsNothing() {
             ScenarioShipApi api = ScenarioShipApi.withOneQuarterTurnedShip();
             api.enqueuePhysicsResult(resultFor(api, api.ship(), 501));
-            api.dropOnePhysicsResult();
 
             PhysicsDrainSummary summary = api.physics().drainResults(api.ship(), frame -> { });
 
             assertEquals(1, summary.delivered());
-            assertEquals(1, summary.droppedBySupersession());
-        }
-
-        @Test
-        @DisplayName("a stale query fault is transient, so a caller retries rather than quarantining")
-        void staleFaultsAreTransient() {
-            assertEquals(FaultClass.TRANSIENT, FaultCode.EPOCH_SUPERSEDED.faultClass());
-            assertEquals(FaultClass.TRANSIENT, FaultCode.SNAPSHOT_STALE.faultClass());
-            assertEquals(FaultClass.TRANSIENT, FaultCode.PHYSICS_VIEW_UNAVAILABLE.faultClass());
+            assertEquals(0, summary.droppedBySupersession());
         }
     }
 }

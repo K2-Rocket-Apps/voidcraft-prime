@@ -57,11 +57,21 @@ public record ModelPoint(double x, double y, double z) implements SpatialValue {
      * <p>Floors on every axis, so the cell below the origin is {@code -1} and not {@code 0}.
      *
      * @return the containing cell
+     * @throws IllegalArgumentException when a coordinate is outside the range a block index can
+     *     hold. A ship-local coordinate that large is a caller defect rather than a fault, and it
+     *     is rejected in this API's own vocabulary rather than as a bare {@code ArithmeticException}
+     *     from an arithmetic helper
      */
     public BlockCell containingCell() {
-        return new BlockCell(
-                Math.toIntExact((long) Math.floor(x)),
-                Math.toIntExact((long) Math.floor(y)),
-                Math.toIntExact((long) Math.floor(z)));
+        return new BlockCell(toCellIndex(x, "x"), toCellIndex(y, "y"), toCellIndex(z, "z"));
+    }
+
+    private static int toCellIndex(double coordinate, String axis) {
+        double floored = Math.floor(coordinate);
+        if (floored < Integer.MIN_VALUE || floored > Integer.MAX_VALUE) {
+            throw new IllegalArgumentException(
+                    "model " + axis + " coordinate " + coordinate + " is outside block index range");
+        }
+        return (int) floored;
     }
 }

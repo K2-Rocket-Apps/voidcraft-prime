@@ -4,8 +4,10 @@ import dev.voidcraft.model.fault.ShipResult;
 import dev.voidcraft.model.ship.ShipHandle;
 import dev.voidcraft.model.ship.ShipKinematics;
 import dev.voidcraft.model.space.ShipFrame;
+import dev.voidcraft.model.thread.CalledIn;
 import dev.voidcraft.model.thread.CalledOn;
 import dev.voidcraft.model.thread.ThreadRole;
+import dev.voidcraft.model.thread.TickPhase;
 
 /**
  * Where a ship is, and how it is moving.
@@ -14,12 +16,27 @@ import dev.voidcraft.model.thread.ThreadRole;
  * "the physics view captured at P1 is constant for the whole tick" — holds for every caller in
  * every later phase without any of them having to coordinate.
  *
+ * <p><b>That is why neither method is legal in P0 or P1.</b> P0 reconciles lifecycle before any
+ * physics has been ingested and P1 is the phase that fixes the view; a read from either would be a
+ * read of last tick's answer dressed as this tick's, which is precisely the confusion G5 exists to
+ * remove.
+ *
  * <p>The two methods are separate because they fail separately. A ship's transform is readable on
  * the game thread whether or not a physics result arrived; its velocity and mass are not. A
  * consumer that only needs to map a hit into ship-local space should not be blocked by a physics
  * backend that has not reported yet, and merging the two would force exactly that.
  */
 @CalledOn(ThreadRole.GAME)
+@CalledIn({
+        TickPhase.P2_APPLY_STRUCTURE_EVENTS,
+        TickPhase.P3_INGEST_COMMANDS,
+        TickPhase.P4_PUBLISH_TOPOLOGY,
+        TickPhase.P5_SOLVE_POWER,
+        TickPhase.P6_SOLVE_SYSTEMS,
+        TickPhase.P7_RESOLVE_INTERACTIONS,
+        TickPhase.P8_COMMIT,
+        TickPhase.P9_DERIVE_REPLICATION,
+        TickPhase.P10_PERSIST_AND_PUBLISH})
 public interface ShipStatePort {
 
     /**

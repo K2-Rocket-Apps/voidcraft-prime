@@ -9,7 +9,10 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import dev.voidcraft.model.ship.ShipEpoch;
 import dev.voidcraft.model.ship.ShipHandle;
 import dev.voidcraft.model.ship.ShipKey;
+import java.lang.reflect.RecordComponent;
 import java.util.EnumSet;
+import java.util.List;
+import java.util.Map;
 import java.util.NoSuchElementException;
 import java.util.Optional;
 import java.util.Set;
@@ -22,12 +25,35 @@ class ShipFaultModelTest {
 
     private static final ShipHandle SHIP = new ShipHandle(new ShipKey(11), ShipEpoch.INITIAL);
 
+    /**
+     * The whole taxonomy, pinned by class.
+     *
+     * <p>ADR-0006 requires every code to name the operations that produce it, so a code nothing can
+     * return is a placeholder — and a class with no code is a rule nothing obeys. Pinning the full
+     * map means adding, deleting, or reclassifying a code is a deliberate edit to this list and
+     * therefore a reviewed change, which is the same discipline ADR-0002 applies to a {@code permit}
+     * line in its boundary rules. A reviewer found three codes here that no operation could ever
+     * produce; this test is what stops the fourth.
+     */
+    private static final Map<FaultCode, FaultClass> DECLARED_TAXONOMY = Map.ofEntries(
+            Map.entry(FaultCode.SHIP_NOT_LOADED, FaultClass.TRANSIENT),
+            Map.entry(FaultCode.LIFECYCLE_BUSY, FaultClass.TRANSIENT),
+            Map.entry(FaultCode.EPOCH_SUPERSEDED, FaultClass.TRANSIENT),
+            Map.entry(FaultCode.PHYSICS_VIEW_UNAVAILABLE, FaultClass.TRANSIENT),
+            Map.entry(FaultCode.REGION_NOT_RESIDENT, FaultClass.TRANSIENT),
+            Map.entry(FaultCode.SHIP_UNKNOWN, FaultClass.DEGRADED),
+            Map.entry(FaultCode.SHIP_QUARANTINED, FaultClass.DEGRADED),
+            Map.entry(FaultCode.REQUEST_TOO_LARGE, FaultClass.DEGRADED),
+            Map.entry(FaultCode.UNSUPPORTED_SHIP_SCALE, FaultClass.FATAL_FOR_SHIP),
+            Map.entry(FaultCode.IDENTITY_COLLISION, FaultClass.FATAL_FOR_SHIP),
+            Map.entry(FaultCode.ADAPTER_CONTRACT_BROKEN, FaultClass.FATAL_FOR_SHIP));
+
     @Test
-    @DisplayName("ADR-0002 D4 refuses an error kind with no declared class, so every code declares one")
-    void everyCodeDeclaresAClass() {
-        for (FaultCode code : FaultCode.values()) {
-            assertTrue(EnumSet.allOf(FaultClass.class).contains(code.faultClass()), code.name());
-        }
+    @DisplayName("the fault taxonomy is exactly the one ADR-0006 publishes, code by code")
+    void taxonomyIsPinned() {
+        Map<FaultCode, FaultClass> actual = Stream.of(FaultCode.values())
+                .collect(Collectors.toUnmodifiableMap(code -> code, FaultCode::faultClass));
+        assertEquals(DECLARED_TAXONOMY, actual);
     }
 
     @Test
@@ -40,24 +66,12 @@ class ShipFaultModelTest {
     }
 
     @Test
-    @DisplayName("the fatal-for-ship set is exactly the one ADR-0006 publishes")
-    void fatalSetIsPinned() {
-        Set<FaultCode> fatal = Stream.of(FaultCode.values())
-                .filter(code -> code.faultClass() == FaultClass.FATAL_FOR_SHIP)
-                .collect(Collectors.toUnmodifiableSet());
-        assertEquals(
-                Set.of(FaultCode.UNSUPPORTED_SHIP_SCALE,
-                        FaultCode.IDENTITY_COLLISION,
-                        FaultCode.ADAPTER_CONTRACT_BROKEN),
-                fatal);
-    }
-
-    @Test
-    @DisplayName("a transient fault says it is worth retrying and a fatal one does not")
-    void retryability() {
-        assertTrue(FaultClass.TRANSIENT.isRetryable());
-        assertFalse(FaultClass.DEGRADED.isRetryable());
-        assertFalse(FaultClass.FATAL_FOR_SHIP.isRetryable());
+    @DisplayName("only a transient fault is worth retrying, so a quarantine is not retried forever")
+    void onlyTransientIsRetryable() {
+        for (FaultCode code : FaultCode.values()) {
+            assertEquals(code.faultClass() == FaultClass.TRANSIENT, code.faultClass().isRetryable(),
+                    code.name());
+        }
     }
 
     @Test
@@ -98,7 +112,7 @@ class ShipFaultModelTest {
     @Test
     @DisplayName("a fault about no particular ship is expressible without a fake handle")
     void shiplessFault() {
-        ShipFault fault = ShipFault.of(FaultCode.CAPABILITY_UNAVAILABLE);
+        ShipFault fault = ShipFault.of(FaultCode.SHIP_UNKNOWN);
         assertEquals(Optional.empty(), fault.ship());
         assertEquals(FaultClass.DEGRADED, fault.faultClass());
     }
@@ -111,11 +125,20 @@ class ShipFaultModelTest {
     }
 
     @Test
-    @DisplayName("a contract violation is thrown, not returned, because no caller can recover from it")
-    void contractViolationIsAnException() {
-        ShipApiContractViolation thrown = assertThrows(ShipApiContractViolation.class, () -> {
-            throw new ShipApiContractViolation("kinematics read on the physics thread");
+    @DisplayName("a contract violation is not a fault, so it cannot be carried by a ShipResult")
+    void contractViolationIsNotAFault() {
+        assertFalse(ShipApiContractViolation.class.isAssignableFrom(ShipFault.class));
+        assertTrue(RuntimeException.class.isAssignableFrom(ShipApiContractViolation.class),
+                "a contract violation must be unchecked: there is no correct handling to write");
+        assertThrows(ShipApiContractViolation.class, () -> {
+            throw new ShipApiContractViolation("frame version did not advance");
         });
-        assertTrue(thrown.getMessage().contains("physics thread"));
+    }
+
+    @Test
+    @DisplayName("a fault carries no free-text field, so it is not an allocation channel")
+    void faultIsFixedShape() {
+        assertEquals(List.of("code", "ship"),
+                Stream.of(ShipFault.class.getRecordComponents()).map(RecordComponent::getName).toList());
     }
 }

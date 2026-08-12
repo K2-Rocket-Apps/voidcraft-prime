@@ -69,7 +69,7 @@ record.
 | Type | Package | Purpose |
 |---|---|---|
 | `ShipKey` | `dev.voidcraft.model.ship` | Voidcraft's stable identity for a ship, positive, minted by the adapter |
-| `ShipEpoch` | `dev.voidcraft.model.ship` | The incarnation counter, starting at 1, only ever increasing |
+| `ShipEpoch` | `dev.voidcraft.model.ship` | The lifecycle-transition counter, starting at 1, only ever increasing |
 | `ShipHandle` | `dev.voidcraft.model.ship` | `(ShipKey, ShipEpoch)` — a reference to one incarnation |
 
 **Every Ship API call takes a `ShipHandle`, never a `ShipKey`.** A handle names
@@ -97,6 +97,13 @@ early.
 
 `ShipHandle.supersedes` compares ships before epochs, so two different ships
 never supersede one another however their epochs happen to compare.
+
+**The epoch counts transitions, not incarnations**, and ADR-0002 is the reason:
+it bumps on *every* lifecycle transition, so an ordinary unload-and-reload
+advances it twice. What the contract needs is that it never goes backwards and
+never repeats — that is what makes a stale reference detectable. A reviewer
+correctly objected to an earlier revision calling it an incarnation counter,
+which it is not.
 
 ---
 
@@ -222,9 +229,27 @@ so an adapter can report what it observed. Nothing has ever measured how a scale
 Valkyrien Skies ship reports mass, inertia, or force, and a wrong transform there
 is wrong hit mapping and wrong thrust — invisible until a shield absorbs a shot
 that should have penetrated. Quarantining the ship preserves its state and makes
-the problem diagnosable. The scaling arithmetic is nevertheless implemented and
-golden-tested, so the day an issue measures scaled ships the maths already exists
-and is already covered.
+the problem diagnosable.
+
+The scaling arithmetic is nevertheless implemented, and **all four scale-bearing
+conversions** — `toWorld(ModelPoint)`, `toModel(WorldPoint)`, `toBody`, and
+`fromBody` — are golden-tested at scales 1.0, 2.0, 0.5, and 8.0, in both
+directions and against absolute expected values rather than only round trips. An
+earlier revision tested scale on the first of the four; a reviewer deleted the
+scale factor from the other three and the whole suite still passed. Nothing about
+this is reachable while the ports refuse a scaled ship, which is precisely why it
+needed a test rather than a reader.
+
+**One question about scale stays open, and refusing scaled ships is what makes
+that safe.** D2's rule is that a free vector transforms by rotation alone. That is
+unambiguously right for a force and a torque, which do not scale with a body's
+size. It is *not* obviously right for a velocity: if a scaled ship's model space
+were a different metre from the world's, a model-space velocity would need
+scaling to become a world-space one. Voidcraft has no model-space velocity today —
+`ShipKinematics` reports velocity on world axes — so nothing depends on the
+answer, and the ship that would make it matter is refused. Whichever issue
+measures scaled ships owns settling it, and must not read D2's rule as having
+settled it already.
 
 `ShipFrame` also owns the model↔body conversion (`toBody`, `fromBody`), because
 the body origin is a property of the transform rather than a separate frame.
@@ -234,8 +259,21 @@ the body origin is a property of the transform rather than a separate frame.
 ## Decision D4 — Snapshots are immutable records, fixed for the tick, on the game thread
 
 `ShipKinematics` is `(ShipHandle, ShipFrame, MassProperties, WorldVector
-linearVelocityMetresPerSecond, WorldVector angularVelocityRadiansPerSecond, long
-physTickIndex)`.
+linearVelocityMetresPerSecond, WorldVector angularVelocityRadiansPerSecond,
+TickStamp sourceTick, long physTickIndex)`.
+
+**Two clocks, because there are two.** `physTickIndex` is the *backend's* own
+counter and is meaningful only to ADR-0002's rules R4 and R5, which use it to
+detect a renumbered or replayed physics stream. `sourceTick` is a *server* tick —
+the tick whose committed state produced the actuator frame the observation was
+integrated under — and it is the one a gameplay consumer wants, because it
+answers "how old is what I am looking at?" in the units the rest of the tick
+pipeline is stated in. An earlier revision carried only the backend counter,
+which meant a snapshot could not be placed on the server's timeline at all, and
+the inventory row promising that the adapter "stamps a version the engine does not
+supply" was unfulfilled. Every `ACTIVE` ship has a frame published in P10 of every
+tick — a ship with no thrust publishes a zero wrench — so `sourceTick` is always
+available and never more than a tick behind.
 
 It is a record of records with no collection and no reference to anything
 mutable, so ADR-0002's immutability gate has nothing to refuse and the physics
@@ -271,9 +309,20 @@ coordinating.
 
 ## Decision D5 — Reads are bounded queries; writes are one atomic plan in P8
 
-`ShipBlockPort` reads with `sample(ShipHandle, BlockCell)` and
-`sampleRegion(ShipHandle, BlockRegion)`, and writes with
+`ShipBlockPort` reads with `extentOf(ShipHandle)`, `sample(ShipHandle,
+BlockCell)`, and `sampleRegion(ShipHandle, BlockRegion)`, and writes with
 `commit(BlockMutationPlan)` and nothing else.
+
+**`extentOf` is where an index build starts, and it exists because a reviewer
+found that nothing else could tell one where to begin.** ADR-0002 gates
+`DISCOVERED -> ACTIVE` on an index build actually publishing, and ADR-0005 O4
+observed a ship loaded at server start with no player nearby — so a rehydrated
+ship has no accumulated structure events to rebuild from and must be read from
+scratch. Without this, Issues #9, #10, and #28 would each have had to be handed a
+region out of band, which is how an API gets reached around. The region is a
+bound rather than an occupancy map; a caller walks it in
+`maxSampleRegionCells()`-sized pieces, which is what keeps an index build
+proportional to a bounded job rather than to a mega-ship. A scenario walks it.
 
 **There is no method that changes one block.** An interaction resolves into one
 `BlockMutationPlan` that commits whole or not at all. ADR-0002 reached that shape
@@ -306,7 +355,9 @@ around. The application admits a plan; the port applies an admitted one.
 
 `ShipStructureListener` delivers `ShipStructureChange` in P2 for a world-authored
 edit and in P8 for a Voidcraft commit — the only two phases structure may move
-in. Each event names a **region**, never a ship. ADR-0005 D4.4 requires Voidcraft
+in. Each event names a **bounded region** as well as the ship it belongs to, and
+the region is the point: a subscriber is told which cells changed, never merely
+that something did. ADR-0005 D4.4 requires Voidcraft
 topology to derive from Voidcraft's own block observations because the engine's
 connectivity graph did not move when the fixture was cut in half; this event is
 those observations. ADR-0005 D4.5 measured 284 connectivity events in about two
@@ -364,6 +415,31 @@ one canonical space rather than offering the engine's eight force methods means
 there is exactly one place the space mapping can be wrong, and it is inside the
 adapter.
 
+**The mapping onto the engine, and the assumption it rests on.** The adapter
+delivers a `Wrench` as `applyModelForce(forceNewtons, centreOfMassInModel)`
+followed by `applyModelTorque(torqueNewtonMetres)`. Applying the net force *at
+the centre of mass* contributes no torque of its own, so the pure torque call
+carries the whole rotational term and the two are independent — which is what
+makes one wrench reproduce any set of forces.
+
+That is correct **provided the engine computes a force's torque contribution
+about the centre of mass rather than about the body origin**, which is what every
+rigid-body integrator does and what the method's shape implies. It has not been
+measured. ADR-0001 was explicit that its compile probe "proves signatures, not
+units, cadence, force accumulation, wake behavior, or torque semantics", and
+**Issue #11 owns confirming this specific mapping** — a ship that yaws when it is
+asked to translate is what a wrong answer looks like. The assumption is recorded
+here rather than left in the adapter, so that the issue which measures it knows
+what claim it is testing.
+
+**Cadence.** The physics thread runs faster than the server tick — ADR-0005
+observed the default 60 Hz physics rate against a 20 Hz tick — so the same frame
+is read several times before it is replaced. Applying the same force on each
+physics step is the correct reading of a continuous force held for a tick, and it
+is the only reading available given that an unread frame is replaced rather than
+queued. Issue #11 owns confirming the cadence and whether the engine accumulates
+or replaces per-step force.
+
 `publish` is `@CalledIn(P10_PERSIST_AND_PUBLISH)`, because expectation C5
 requires a published frame to reflect state committed in P8 of the same tick.
 `drainResults` is `@CalledIn(P1_INGEST_PHYSICS_RESULTS)`, because G5 fixes the
@@ -416,15 +492,30 @@ an NPC would offer somewhere to put a difference that is not allowed to exist.
 ## Decision D9 — Faults are returned, contract violations are thrown
 
 `ShipResult<T>` is a sealed interface with `Available` and `Unavailable`. Every
-port that can fail recoverably returns one. There are no nullable returns in the
-Ship API.
+port that can fail recoverably returns one. **There are no nullable returns in
+the Ship API**, and that includes the state machine: `ShipLifecycleState`'s
+`commandRefusal()` returns `Optional<FaultCode>`, because "this state refuses
+nothing" is exactly the case a null would otherwise have been used for. An
+earlier revision returned null there and a reviewer found it on the path a caller
+takes to answer "why can I not talk to this ship?".
 
 A **fault** is something a running server does routinely and a caller is expected
-to handle. A **contract violation** is a defect in the caller — reading state
-from the wrong thread, committing outside P8, publishing a non-advancing frame
-version — and is thrown as `ShipApiContractViolation`. Returning a fault for a
-defect would invite handling code to be written for it, and the defect would
-ship.
+to handle. A **contract violation** is a defect in the caller — committing
+outside P8, publishing a non-advancing frame version, calling a port from a
+thread it does not declare — and is thrown as `ShipApiContractViolation`.
+Returning a fault for a defect would invite handling code to be written for it,
+and the defect would ship.
+
+**What is enforced, and what is declared.** The non-advancing frame version is
+enforced by the port implementation and demonstrated by a scenario. `@CalledOn`
+and `@CalledIn` are **declarations, not enforcement**: they are retained at
+runtime so a test can assert that every port declares them and that the set of
+phase-scoped operations is exactly a pinned list, and nothing checks the calling
+thread or the current phase at the call site. ADR-0002 already makes entering a
+phase out of sequence an error in the tick driver, and Issue #7 owns the
+concurrency tests for the bridge; a decorator reading these annotations against a
+phase clock belongs with the adapters it would wrap. This record does not claim
+an enforcement it has not built.
 
 `ShipFault` is `(FaultCode, Optional<ShipHandle>)`. There is deliberately no
 free-text detail field: a per-call string is an allocation channel a caller can
@@ -435,21 +526,31 @@ Every code declares a class, which is what ADR-0002 D4 requires, and tests asser
 that no class is declared without a code that uses it and that the fatal set is
 exactly the one published here.
 
-| Code | Class | Meaning |
-|---|---|---|
-| `SHIP_NOT_LOADED` | `TRANSIENT` | suspended, quiescing, missing, or retired |
-| `LIFECYCLE_BUSY` | `TRANSIENT` | discovered or reconciling; indexes or identity not settled |
-| `EPOCH_SUPERSEDED` | `TRANSIENT` | the handle names an incarnation that has ended |
-| `PHYSICS_VIEW_UNAVAILABLE` | `TRANSIENT` | no result ingested for this ship in this tick's view |
-| `REGION_NOT_RESIDENT` | `TRANSIENT` | answering would require loading chunks |
-| `SNAPSHOT_STALE` | `TRANSIENT` | the caller's snapshot is older than the tick's fixed view |
-| `SHIP_UNKNOWN` | `DEGRADED` | no Voidcraft record for that key |
-| `REQUEST_TOO_LARGE` | `DEGRADED` | beyond the port's declared bound |
-| `CAPABILITY_UNAVAILABLE` | `DEGRADED` | no adapter on this deployment provides it |
-| `DIMENSION_MISMATCH` | `DEGRADED` | the query names a different dimension from the ship's |
-| `UNSUPPORTED_SHIP_SCALE` | `FATAL_FOR_SHIP` | scale is not exactly one (D3) |
-| `IDENTITY_COLLISION` | `FATAL_FOR_SHIP` | two structures claim one key |
-| `ADAPTER_CONTRACT_BROKEN` | `FATAL_FOR_SHIP` | the adapter returned a value its contract forbids |
+**Every code names the operations that produce it**, and the whole map is pinned by a test. A code
+no operation can return is a placeholder wearing a taxonomy's clothes; an independent review found
+three of those in an earlier revision of this record — `SNAPSHOT_STALE` (nothing takes a snapshot),
+`DIMENSION_MISMATCH` (no ship-scoped query takes a dimension), and `CAPABILITY_UNAVAILABLE` (no
+port could raise it) — and they are deleted rather than justified.
+
+| Code | Class | Produced by | Meaning |
+|---|---|---|---|
+| `SHIP_NOT_LOADED` | `TRANSIENT` | any port taking a handle | quiescing or suspended; expected back |
+| `LIFECYCLE_BUSY` | `TRANSIENT` | any port taking a handle | discovered or reconciling; not settled |
+| `EPOCH_SUPERSEDED` | `TRANSIENT` | any port taking a handle | the handle's incarnation has ended |
+| `PHYSICS_VIEW_UNAVAILABLE` | `TRANSIENT` | `ShipStatePort.kinematicsOf` | no result ingested this tick |
+| `REGION_NOT_RESIDENT` | `TRANSIENT` | `ShipBlockPort.sample`, `sampleRegion`, `extentOf` | answering would require loading chunks, and G8 forbids blocking on I/O |
+| `SHIP_UNKNOWN` | `DEGRADED` | `ShipDirectory.resolve`, `stateOf` | no Voidcraft record for that key |
+| `SHIP_QUARANTINED` | `DEGRADED` | any port taking a handle | missing or retired |
+| `REQUEST_TOO_LARGE` | `DEGRADED` | `ShipBlockPort.sampleRegion`, `ShipLocatorPort.shipsIntersecting` | beyond the port's declared bound |
+| `UNSUPPORTED_SHIP_SCALE` | `FATAL_FOR_SHIP` | `ShipStatePort.frameOf` | scale is not exactly one (D3) |
+| `IDENTITY_COLLISION` | `FATAL_FOR_SHIP` | `ShipDirectory.resolve` | two structures claim one key |
+| `ADAPTER_CONTRACT_BROKEN` | `FATAL_FOR_SHIP` | any adapter-backed port | the adapter returned a value its contract forbids |
+
+**`SHIP_QUARANTINED` is separate from `SHIP_NOT_LOADED` because the classes differ.** An earlier
+revision refused a `MISSING` or `RETIRED` ship with `SHIP_NOT_LOADED`, which is `TRANSIENT` — so a
+caller obeying the taxonomy would retry a quarantined ship forever, and a tombstoned one after
+that. ADR-0002 D4 puts fatal-for-ship errors in `MISSING` precisely so a subsystem stands down for
+that ship; the fault code has to say so.
 
 `ShipLifecycleState` carries the eight ADR-0002 states, their job policies, the
 refusal code each publishes, and the legal transition table, all executable. A
@@ -458,6 +559,18 @@ epoch, cannot be constructed. `LifecycleReason` records why each one happened, a
 a test asserts that **no reason names player proximity, distance, or range** —
 ADR-0005 D4.1 forbids assuming a ship stops being tracked because nobody is near
 it, and this is that rule in a form that fails.
+
+**Two consequences of ADR-0005 that this record inherits rather than resolves.**
+First, on the qualified release there is *no observed server-side trigger* for
+`ABSENT_FROM_LOADED_SET`: the fixture stayed in the server's loaded set with both
+players two thousand blocks away and after a restart with nobody connected. So
+the `ACTIVE -> QUIESCING -> SUSPENDED` path is specified and testable but is not
+expected to fire in production today. ADR-0002 accepted that containment — the
+loaded-set reconciliation costs nothing when the set never shrinks and is the
+right shape if a later release adds an event — and this record keeps it rather
+than pretending the trigger exists. Second, the disappearance ADR-0005 *did*
+observe was client-side, and D4.2 requires that not to read as destruction; that
+is a replication concern and belongs to Issue #49, not to a lifecycle state.
 
 ---
 
@@ -473,8 +586,14 @@ driven only by wire payloads, or record its own decision not to have it.
 **This record does neither of those two things exactly, and says so plainly.** It
 specifies the token and its two properties, and leaves the check switched off.
 
-- `ControlVersion` is a monotonic per-ship counter, distinct from `StateVersion`,
-  which is the aggregate version the causal journal captures at mutation time.
+- `ControlVersion` is a monotonic counter, maintained by the server per ship. It
+  carries no ship identity of its own, deliberately: it must survive an epoch
+  bump and a restart, so binding it to a `ShipHandle` would make it die with the
+  incarnation it was minted under. Issue #8's save schema owns the association.
+  It is distinct from the aggregate versions ADR-0002 Decision D6 requires the
+  causal journal to capture at mutation time; those belong to the journal, which
+  does not exist yet, and this record deliberately does not declare a type for
+  them in advance of it.
 - `ControlVersionCause` has exactly two constants, `COMMAND_APPLIED` and
   `STRUCTURE_CHANGED`, and `advancedBy` requires one. There is no argument-free
   advance, so a solver that wanted to move this version would have to add a
@@ -538,7 +657,14 @@ is already "shared station commands, permissions, and control leases". Each
 gameplay issue adds its own kind with its handler and its scenario, under the D5
 idempotence discipline — action kinds never coalesce, desired-state kinds may.
 
-**This is a deviation from an accepted record and needs the reviewer's
+**This partially supersedes ADR-0002 Decision D5's bullet** that the remaining
+operator surface "is Issue #6's Ship API contract". That sentence stands as to
+*where the capability comes from* — this record's capability table is that
+contract — and is superseded as to *who declares the kinds*. ADR-0002 D8 requires
+a change of decision to be recorded rather than reinterpreted, and this paragraph
+is that record.
+
+**It is still a deviation from an accepted record and needs the reviewer's
 attention.** If the reviewer disagrees, the remedy is a superseding ADR that moves
 the assignment explicitly, not a silent reinterpretation.
 
@@ -552,6 +678,7 @@ hole in it.
 
 | Capability | Port and operation | Near-term consumers |
 |---|---|---|
+| Read a ship's block extent | `ShipBlockPort.extentOf` | #9 index build, #10 incremental discovery, #28 compartments |
 | Resolve a persisted identity | `ShipDirectory.resolve` | #8 persistence, #9 components, every subsystem after a restart |
 | Read a lifecycle state | `ShipDirectory.stateOf` | #10 diagnostics, #13 helm, #43 warp |
 | Iterate active ships | `ShipDirectory.activeShips` | the tick driver's P5/P6 working set, #47 fleet fairness |
@@ -657,19 +784,38 @@ JAVA_HOME=/path/to/jdk-17 ./gradlew build
 
 | Suite | Tests | What it establishes |
 |---|---|---|
-| `CoordinateGoldenTest` | 30 | translation, rotation with asserted axis mapping, inverse, composition, large coordinates against a published tolerance, point versus vector, block centres and corners, negative-coordinate flooring, value discipline |
-| `ShipLifecycleStateTest` | 10 | the eight states, the transition table, job policies, refusal codes, and the fence rule, all against ADR-0002 D4 |
-| `ShipIdentityTest` | 7 | key, epoch, handle, supersession, mass validation, snapshot construction |
-| `ShipFaultModelTest` | 11 | every code declares a class, no dead class, the fatal set is pinned, result algebra, faults versus contract violations |
-| `PhysicsBridgeValueTest` | 10 | one-wrench frames, monotonic versions, the seven rejection rules, every bridge payload is a record with no collection |
+| `CoordinateGoldenTest` | 56 | translation, rotation with asserted axis mapping, inverse, block-to-model-to-world-to-block composition across a whole plate, large coordinates against a published tolerance and a measured comparison against the near-origin case, point versus vector, all four scale-bearing conversions at four scales in both directions, block centres and corners, negative-coordinate flooring, integer-range and overflow refusals, value discipline |
+| `ShipLifecycleStateTest` | 12 | the eight states, the transition table, job policies, refusal codes including the quarantine split, and the fence rule, all against ADR-0002 D4 |
+| `ShipIdentityTest` | 9 | key, epoch, handle, supersession, mass validation, and that a snapshot carries both a server tick and the backend's counter |
+| `ShipFaultModelTest` | 11 | the whole taxonomy pinned code by code, no dead class, only transient is retryable, result algebra, faults versus contract violations, fixed-shape faults |
+| `PhysicsBridgeValueTest` | 10 | one-wrench frames, monotonic versions, the seven rejection rules, and a walk of the whole cross-thread payload graph asserting no collection or array anywhere in it |
 | `ControlVersionTest` | 9 | two causes only, no argument-free advance, window arithmetic, future echoes refused |
-| `ConsumerScenarioTest` | 16 | the six compile-contract scenarios, executed |
-| `LifecycleSequenceTest` | 15 | save and restart, reconnect, split and merge, stale physics results |
+| `ConsumerScenarioTest` | 24 | the six compile-contract scenarios plus a bounded index build over a rehydrated ship, all executed |
+| `LifecycleSequenceTest` | 15 | save and restart, player departure and return, split and merge, stale physics results and a bounded result ring that really overflows |
 | `ShipApiSurfaceTest` | 11 | surface invariants: threads declared, phases pinned, no engine type, no client-only space, unmodifiable returns |
 
-**Result: 119 tests, 0 failures** across `voidcraft-model` (77) and
-`voidcraft-domain` (42), on Ubuntu 24.04, OpenJDK 17, alongside the existing
-`voidcraft-build-tools` suite.
+**Result: 157 tests, 0 failures** across `voidcraft-model` (107) and
+`voidcraft-domain` (50), on Ubuntu 24.04, OpenJDK 17.0.19, alongside the existing
+`voidcraft-build-tools` suite. See
+[`module-test-report.txt`](../../verification/issue-6-ship-api/evidence/module-test-report.txt).
+
+### Mutation evidence
+
+An independent review demonstrated two of its blockers by mutation rather than by
+argument, which is the standard this record is held to. Both mutations now fail,
+and both were re-run after the fix:
+
+| Mutation | Before | After |
+|---|---|---|
+| Declare `CoordinateSpace.BODY` client-only | whole suite passed | `no client-only coordinate space reaches a Ship API signature` **FAILS** |
+| Delete the scale factor from `toModel`, `toBody`, and `fromBody` | whole suite passed | **12 scale cases FAIL** across all three conversions |
+
+The first was possible because the surface closure walked erased types, so it
+never saw `BodyOffset` — the ship's own body-space value type — nor the payload of
+any `ShipResult<T>`. The closure now walks generic type arguments, wildcard and
+type-variable bounds, sealed permitted subtypes, and the methods of Voidcraft
+types, and deduplicates on the `Type` rather than the erasure, which is what
+stops `E extends Enum<E>` from expanding forever.
 
 ### Dependency-direction enforcement
 
@@ -785,16 +931,31 @@ ADR-0002 Decision D8 requires independent review before a record is marked
 Accepted, and cross-model review for any `priority:critical`
 `type:architecture` issue. Issue #6 carries both labels.
 
-| Review | Reviewer | Brief | Verdict |
-|---|---|---|---|
-| A | (pending) | Adversarial: minimality, engine leakage, thread and phase claims, evidence honesty | (pending) |
-| B | (pending) | Cross-model: coordinate and physics semantics, abstraction adequacy | (pending) |
+| Review | Reviewer | Revision reviewed | Brief | Verdict |
+|---|---|---|---|---|
+| [A](../../verification/issue-6-ship-api/review/independent-review-a.md) | Claude Opus 5, separate context | commit `0c4d60c` | Adversarial: acceptance-criteria audit, minimality, engine leakage, thread and phase claims, coordinate correctness, evidence honesty | **BLOCKERS** — 5 blocking, 8 major, 11 minor |
+| B | GPT-5.6-Sol (Codex), max effort | — | Cross-model: coordinate and physics semantics, adversarial abstraction review | **NOT RUN** — the Codex account was over its usage limit at dispatch, resetting 2026-08-17 |
 
-Reports are archived under
-[`verification/issue-6-ship-api/evidence/`](../../verification/issue-6-ship-api/README.md)
-and their disposition recorded beside them. **This record must not be marked
-Accepted until both are archived**, which is the rule an earlier ADR-0002
-revision broke and a reviewer correctly refused.
+**Review A found real defects and demonstrated two of them by mutation rather
+than by argument.** It established that the coordinate maths, the lifecycle
+transcription, and every one of the nine test counts in the record were correct,
+and then found that no consumer could obtain a ship's block extent, that a
+kinematic snapshot could not be placed on the server's timeline, that the surface
+test's own signature closure walked erased types and would have passed
+`ShipResult<SomeEngineType>`, that three fault codes could never be produced,
+and that the plan document claimed an Accepted status this record does not have.
+Every finding's disposition — changed, or rejected with a reason — is in
+[`review-disposition.md`](../../verification/issue-6-ship-api/review/review-disposition.md).
+Both mutations it used now fail.
+
+**The cross-model review ADR-0002 D8 requires for a `priority:critical`
+`type:architecture` issue has not happened**, and this record is therefore
+`Proposed` rather than `Accepted`. A second Claude context is an independent
+review, not a cross-model one, and calling it one to close a checklist item is
+exactly the substitution D8 exists to prevent. An earlier ADR-0002 revision
+claimed a status on reviews it did not have and a reviewer correctly refused it;
+this record will not repeat that. The remaining work is one command against a
+Codex worker once its limit resets.
 
 ---
 

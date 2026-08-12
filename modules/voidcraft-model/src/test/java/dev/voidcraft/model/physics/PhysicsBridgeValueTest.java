@@ -1,7 +1,6 @@
 package dev.voidcraft.model.physics;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
-import static org.junit.jupiter.api.Assertions.assertNotSame;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -18,7 +17,14 @@ import dev.voidcraft.model.space.ShipFrame;
 import dev.voidcraft.model.space.WorldPoint;
 import dev.voidcraft.model.space.WorldVector;
 import dev.voidcraft.model.time.TickStamp;
+import java.lang.reflect.RecordComponent;
+import java.util.ArrayDeque;
+import java.util.Collection;
+import java.util.Deque;
 import java.util.EnumSet;
+import java.util.LinkedHashSet;
+import java.util.List;
+import java.util.Map;
 import java.util.Set;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
@@ -37,6 +43,7 @@ class PhysicsBridgeValueTest {
                 new MassProperties(1000.0, ModelPoint.ORIGIN),
                 WorldVector.ZERO,
                 WorldVector.ZERO,
+                new TickStamp(100),
                 physTickIndex);
     }
 
@@ -117,23 +124,58 @@ class PhysicsBridgeValueTest {
                 EnumSet.allOf(PhysicsResultRejection.class));
     }
 
-    @Test
-    @DisplayName("every value crossing the bridge is a record, so ADR-0002's immutability gate has nothing to refuse")
-    void bridgePayloadsAreRecords() {
-        for (Class<?> type : new Class<?>[] {
-                ActuatorFrame.class, Wrench.class, PhysicsResultFrame.class,
-                ShipKinematics.class, MassProperties.class, ShipFrame.class }) {
-            assertTrue(type.isRecord(), type.getName() + " must be a record");
+    /**
+     * Every type reachable from a cross-thread payload, discovered rather than listed.
+     *
+     * <p>ADR-0002's immutability gate refuses a mutable collection, an array, an arbitrary object,
+     * and — importantly — a {@code Collections.unmodifiable*} <i>view</i>, because that is a
+     * read-only window onto a collection the sender still owns. Checking the two outermost records
+     * by hand would miss a collection three components down, so the closure is walked.
+     */
+    private static Set<Class<?>> bridgePayloadClosure() {
+        Set<Class<?>> seen = new LinkedHashSet<>();
+        Deque<Class<?>> queue = new ArrayDeque<>(List.of(ActuatorFrame.class, PhysicsResultFrame.class));
+        while (!queue.isEmpty()) {
+            Class<?> type = queue.removeFirst();
+            if (type.isPrimitive() || !seen.add(type)) {
+                continue;
+            }
+            if (type.isRecord()) {
+                for (RecordComponent component : type.getRecordComponents()) {
+                    queue.add(component.getType());
+                }
+            }
         }
+        return seen;
     }
 
     @Test
-    @DisplayName("a wrench holds no collection, so there is no aliasing back to a sender-owned list")
-    void wrenchHoldsNoCollection() {
-        for (var component : Wrench.class.getRecordComponents()) {
-            assertTrue(ModelVector.class.equals(component.getType()),
-                    component.getName() + " must be a ModelVector, not a collection");
+    @DisplayName("every value crossing the bridge is a record, an enum, or a primitive wrapper")
+    void bridgePayloadsAreImmutableShapes() {
+        for (Class<?> type : bridgePayloadClosure()) {
+            boolean acceptable = type.isRecord() || type.isEnum() || type.isPrimitive()
+                    || type == String.class || Number.class.isAssignableFrom(type)
+                    || type == Boolean.class || type == Character.class;
+            assertTrue(acceptable,
+                    type.getName() + " crosses the thread boundary but is neither a record, an enum,"
+                            + " nor a primitive-like value");
         }
+        assertTrue(bridgePayloadClosure().contains(ShipKinematics.class), "the closure must reach the snapshot");
+        assertTrue(bridgePayloadClosure().contains(ShipFrame.class), "the closure must reach the frame");
+    }
+
+    @Test
+    @DisplayName("no bridge payload holds a collection or an array anywhere in its component graph")
+    void bridgePayloadsHoldNoCollections() {
+        List<String> offenders = bridgePayloadClosure().stream()
+                .filter(type -> type.isArray()
+                        || Collection.class.isAssignableFrom(type)
+                        || Map.class.isAssignableFrom(type)
+                        || Iterable.class.isAssignableFrom(type))
+                .map(Class::getName)
+                .toList();
+        assertEquals(List.of(), offenders,
+                "a collection crossing the bridge is what ADR-0002's immutability gate exists to refuse");
     }
 
     @Test
@@ -141,7 +183,8 @@ class PhysicsBridgeValueTest {
     void tickStamps() {
         assertThrows(IllegalArgumentException.class, () -> new TickStamp(-1));
         assertTrue(new TickStamp(11).isAfter(new TickStamp(10)));
-        assertNotSame(new TickStamp(10), new TickStamp(10));
-        assertEquals(new TickStamp(10), new TickStamp(10));
+        assertTrue(!new TickStamp(10).isAfter(new TickStamp(10)));
+        assertTrue(!new TickStamp(10).isAfter(new TickStamp(11)));
+        assertEquals(new TickStamp(11), new TickStamp(10).next());
     }
 }

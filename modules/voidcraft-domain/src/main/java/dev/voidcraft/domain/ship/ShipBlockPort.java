@@ -35,6 +35,25 @@ import java.util.List;
 public interface ShipBlockPort {
 
     /**
+     * The ship-local region its blocks occupy.
+     *
+     * <p><b>This is where an index build starts.</b> ADR-0002 gates {@code DISCOVERED -> ACTIVE} on
+     * an index build actually publishing, and ADR-0005 observed a ship loaded at server start with
+     * no player present and no structure events to accumulate from — so a rehydrated ship has to be
+     * read from scratch, and something has to say where. Without this, every consumer that builds
+     * derived state would have to guess a region or be handed one out of band, which is the kind of
+     * gap that gets closed by reaching around the API.
+     *
+     * <p>The region is a bound, not an occupancy map: most cells inside it are empty. A caller walks
+     * it in {@link #maxSampleRegionCells()}-sized pieces rather than asking for it whole, which is
+     * what keeps an index build proportional to a bounded job rather than to a mega-ship.
+     *
+     * @param ship the incarnation
+     * @return the smallest region known to contain every block of the ship, or a fault
+     */
+    ShipResult<BlockRegion> extentOf(ShipHandle ship);
+
+    /**
      * The largest region {@link #sampleRegion} will answer for, in cells.
      *
      * <p>ADR-0003 owns the number. This port owns the fact that there is one, that it is visible

@@ -7,6 +7,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import dev.voidcraft.model.fault.FaultCode;
 import java.util.EnumSet;
+import java.util.Optional;
 import java.util.Set;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -62,19 +63,34 @@ class ShipLifecycleStateTest {
     @Test
     @DisplayName("a state that refuses commands names the reason ADR-0002 stage 5 publishes")
     void refusalReasons() {
-        assertEquals(FaultCode.LIFECYCLE_BUSY, ShipLifecycleState.DISCOVERED.commandRefusal());
-        assertEquals(FaultCode.LIFECYCLE_BUSY, ShipLifecycleState.RECONCILING.commandRefusal());
-        assertEquals(FaultCode.SHIP_NOT_LOADED, ShipLifecycleState.SUSPENDED.commandRefusal());
-        assertEquals(FaultCode.SHIP_NOT_LOADED, ShipLifecycleState.QUIESCING.commandRefusal());
-        assertEquals(FaultCode.SHIP_NOT_LOADED, ShipLifecycleState.MISSING.commandRefusal());
-        assertEquals(FaultCode.SHIP_NOT_LOADED, ShipLifecycleState.RETIRED.commandRefusal());
-        assertEquals(FaultCode.SHIP_UNKNOWN, ShipLifecycleState.UNTRACKED.commandRefusal());
+        assertEquals(Optional.of(FaultCode.LIFECYCLE_BUSY), ShipLifecycleState.DISCOVERED.commandRefusal());
+        assertEquals(Optional.of(FaultCode.LIFECYCLE_BUSY), ShipLifecycleState.RECONCILING.commandRefusal());
+        assertEquals(Optional.of(FaultCode.SHIP_NOT_LOADED), ShipLifecycleState.SUSPENDED.commandRefusal());
+        assertEquals(Optional.of(FaultCode.SHIP_NOT_LOADED), ShipLifecycleState.QUIESCING.commandRefusal());
+        assertEquals(Optional.of(FaultCode.SHIP_UNKNOWN), ShipLifecycleState.UNTRACKED.commandRefusal());
     }
 
     @Test
-    @DisplayName("ACTIVE has no refusal reason because it refuses nothing")
+    @DisplayName("a quarantined or tombstoned ship refuses with a code no caller will retry forever")
+    void quarantineIsNotTransient() {
+        assertEquals(Optional.of(FaultCode.SHIP_QUARANTINED), ShipLifecycleState.MISSING.commandRefusal());
+        assertEquals(Optional.of(FaultCode.SHIP_QUARANTINED), ShipLifecycleState.RETIRED.commandRefusal());
+        assertFalse(FaultCode.SHIP_QUARANTINED.faultClass().isRetryable());
+        assertTrue(FaultCode.SHIP_NOT_LOADED.faultClass().isRetryable());
+    }
+
+    @Test
+    @DisplayName("ACTIVE has no refusal reason, expressed as empty rather than as null")
     void activeHasNoRefusal() {
-        assertEquals(null, ShipLifecycleState.ACTIVE.commandRefusal());
+        assertEquals(Optional.empty(), ShipLifecycleState.ACTIVE.commandRefusal());
+    }
+
+    @Test
+    @DisplayName("every state except ACTIVE names a refusal, so no call can be refused without a reason")
+    void everyRefusingStateNamesItsReason() {
+        for (ShipLifecycleState state : ShipLifecycleState.values()) {
+            assertEquals(state != ShipLifecycleState.ACTIVE, state.commandRefusal().isPresent(), state.name());
+        }
     }
 
     @Test

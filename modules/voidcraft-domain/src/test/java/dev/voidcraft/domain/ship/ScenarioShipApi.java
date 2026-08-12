@@ -64,6 +64,9 @@ final class ScenarioShipApi {
     private static final int PLATE_EDGE = 16;
     private static final int PLATE_LEVEL = 8;
 
+    /** Deliberately tiny, so a test can overflow it without producing a thousand frames. */
+    private static final int RESULT_RING_CAPACITY = 2;
+
     private final ShipKey key = new ShipKey(1);
     private final Map<BlockCell, BlockTypeId> blocks = new HashMap<>();
     private final List<ShipStructureListener> structureListeners = new ArrayList<>();
@@ -155,12 +158,28 @@ final class ScenarioShipApi {
         actorStations.put(actor, cell);
     }
 
+    void removeActor(ActorKey actor) {
+        actorStations.remove(actor);
+    }
+
+    /**
+     * Publish a physics result into the bounded ring.
+     *
+     * <p>The ring really is bounded, and dropping really is a consequence of its capacity rather
+     * than a counter a test can set. ADR-0002's result ring "drops the oldest superseded frame and
+     * counts it", and a fixture that let a test increment the count directly would assert nothing
+     * about the behaviour it names.
+     */
     void enqueuePhysicsResult(PhysicsResultFrame result) {
+        if (pendingResults.size() == RESULT_RING_CAPACITY) {
+            pendingResults.removeFirst();
+            droppedResults++;
+        }
         pendingResults.addLast(result);
     }
 
-    void dropOnePhysicsResult() {
-        droppedResults++;
+    int resultRingCapacity() {
+        return RESULT_RING_CAPACITY;
     }
 
     /** Move the ship to another dimension the way ADR-0002 requires: through RECONCILING. */
@@ -239,7 +258,7 @@ final class ScenarioShipApi {
             return ShipFault.of(FaultCode.EPOCH_SUPERSEDED, requested);
         }
         if (state != ShipLifecycleState.ACTIVE) {
-            return ShipFault.of(state.commandRefusal(), requested);
+            return ShipFault.of(state.commandRefusal().orElseThrow(), requested);
         }
         return null;
     }
@@ -252,7 +271,7 @@ final class ScenarioShipApi {
                 return ShipResult.unavailable(ShipFault.of(FaultCode.SHIP_UNKNOWN));
             }
             if (!state.acceptsCommands()) {
-                return ShipResult.unavailable(ShipFault.of(state.commandRefusal(), handle));
+                return ShipResult.unavailable(ShipFault.of(state.commandRefusal().orElseThrow(), handle));
             }
             return ShipResult.of(handle);
         }
@@ -291,7 +310,7 @@ final class ScenarioShipApi {
                 return ShipResult.unavailable(refusal);
             }
             return ShipResult.of(new ShipKinematics(
-                    handle, frame, mass, WorldVector.ZERO, WorldVector.ZERO, tick.tick()));
+                    handle, frame, mass, WorldVector.ZERO, WorldVector.ZERO, tick, tick.tick()));
         }
     }
 
@@ -329,6 +348,33 @@ final class ScenarioShipApi {
     }
 
     final class Blocks implements ShipBlockPort {
+
+        @Override
+        public ShipResult<BlockRegion> extentOf(ShipHandle ship) {
+            ShipFault refusal = refusalFor(ship);
+            if (refusal != null) {
+                return ShipResult.unavailable(refusal);
+            }
+            if (blocks.isEmpty()) {
+                return ShipResult.unavailable(ShipFault.of(FaultCode.REGION_NOT_RESIDENT, ship));
+            }
+            int minX = Integer.MAX_VALUE;
+            int minY = Integer.MAX_VALUE;
+            int minZ = Integer.MAX_VALUE;
+            int maxX = Integer.MIN_VALUE;
+            int maxY = Integer.MIN_VALUE;
+            int maxZ = Integer.MIN_VALUE;
+            for (BlockCell cell : blocks.keySet()) {
+                minX = Math.min(minX, cell.x());
+                minY = Math.min(minY, cell.y());
+                minZ = Math.min(minZ, cell.z());
+                maxX = Math.max(maxX, cell.x());
+                maxY = Math.max(maxY, cell.y());
+                maxZ = Math.max(maxZ, cell.z());
+            }
+            return ShipResult.of(BlockRegion.between(
+                    new BlockCell(minX, minY, minZ), new BlockCell(maxX, maxY, maxZ)));
+        }
 
         @Override
         public long maxSampleRegionCells() {

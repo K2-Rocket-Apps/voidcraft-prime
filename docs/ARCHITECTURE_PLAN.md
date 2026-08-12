@@ -70,17 +70,19 @@ Dependencies point inward: domain systems may depend on Voidcraft interfaces and
 
 ## Voidcraft Ship API boundary
 
-Issue #6 accepted [ADR-0006](decisions/0006-ship-api-coordinate-lifecycle-and-error-model.md), which turns the conceptual names below into an approved signature set. Unlike ADR-0002, that record's class and method names **are** the names in the code, so changing one is a change to the record. Where this section and ADR-0006 differ, ADR-0006 is authoritative.
+Issue #6 **proposed** [ADR-0006](decisions/0006-ship-api-coordinate-lifecycle-and-error-model.md), which turns the conceptual names below into a signature set. Unlike ADR-0002, that record's class and method names **are** the names in the code, so changing one is a change to the record. Where this section and ADR-0006 differ, ADR-0006 is authoritative.
+
+**ADR-0006 is Proposed, not Accepted.** ADR-0002 Decision D8 requires independent review before a record may be marked Accepted, and cross-model review for any record on a `priority:critical` `type:architecture` issue. One independent review is archived; the cross-model review is outstanding. This paragraph goes away in the commit that archives it — an earlier ADR-0002 revision claimed an Accepted status on reviews it did not have, and a reviewer correctly refused it.
 
 | Planned name | Approved surface | Note |
 |---|---|---|
 | `VoidShipRef` | `ShipKey` + `ShipEpoch` = `ShipHandle`, resolved through `ShipDirectory` | Every call takes a handle, so a stale reference is refused with `EPOCH_SUPERSEDED` rather than silently addressing its replacement |
 | `ShipFrame` | `ShipFrame`, anchored rather than translated, plus `Rotation` and the typed point/vector families | Render space is declared and deliberately has no server-side value type |
 | `ShipKinematics` | `ShipKinematics` + `MassProperties`, read through `ShipStatePort` | The inertia tensor is deferred to Issue #11, which owns its convention |
-| `ShipBlockView` | `ShipBlockPort` — bounded `sample`/`sampleRegion`, and `commit` of one atomic `BlockMutationPlan` in phase P8 | There is no single-block mutation method; ADR-0002 deleted that shape |
+| `ShipBlockView` | `ShipBlockPort` — `extentOf`, bounded `sample`/`sampleRegion`, and `commit` of one atomic `BlockMutationPlan` in phase P8 | There is no single-block mutation method; ADR-0002 deleted that shape. `extentOf` is where an index build starts, since a rehydrated ship has no events to accumulate from |
 | `ShipPhysicsPort` | `ShipPhysicsPort` — one net `Wrench` per ship per tick on ship axes | Per-actuator submission would be an unbounded cross-thread payload |
 | `ShipLifecyclePort` | `ShipLifecyclePort` + `ShipLifecycleTransition` | Observation only: ADR-0001 found no supported create, assemble, or teleport API to expose |
-| `ShipSpatialIndex` | Split. `ShipLocatorPort` answers "which ship is this world position on"; the component and compartment index is Issue #9's, not the ship boundary's | |
+| `ShipSpatialIndex` | Split. `ShipLocatorPort` answers "which ship is this world position on"; the component and compartment index is Issue #9's, not the ship boundary's | A ship-boundary port cannot own an index over gameplay concepts it is forbidden to know about |
 | *(added by ADR-0002)* | `ShipProximityPort` | So command validation stage 7 needs no Minecraft position |
 
 The boundary defines absence, unload, stale version, split/merge, cross-dimension, and thread errors as first-class results: `ShipResult<T>` with a fault taxonomy in which every code declares one of ADR-0002's three error classes. Returning a nullable live VS object and hoping it remains valid is not an acceptable contract — and neither is a bare null, which is the same contract with the object removed.

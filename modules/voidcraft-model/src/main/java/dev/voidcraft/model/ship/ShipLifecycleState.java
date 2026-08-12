@@ -5,6 +5,7 @@ import java.util.Collections;
 import java.util.EnumMap;
 import java.util.EnumSet;
 import java.util.Map;
+import java.util.Optional;
 import java.util.Set;
 
 /**
@@ -38,11 +39,16 @@ public enum ShipLifecycleState {
     /** A structural identity change is being resolved under an enforced deadline. */
     RECONCILING(JobPolicy.CANCELLED, FaultCode.LIFECYCLE_BUSY),
 
-    /** A persisted record with no matching structure, or a fatal-for-ship error. */
-    MISSING(JobPolicy.NONE, FaultCode.SHIP_NOT_LOADED),
+    /**
+     * A persisted record with no matching structure, or a fatal-for-ship error. Refuses with
+     * {@link FaultCode#SHIP_QUARANTINED} rather than {@link FaultCode#SHIP_NOT_LOADED}: the latter
+     * is {@code TRANSIENT}, and a caller following the taxonomy would retry a quarantined ship
+     * forever.
+     */
+    MISSING(JobPolicy.NONE, FaultCode.SHIP_QUARANTINED),
 
     /** Tombstoned; pruned after a bounded retention window. */
-    RETIRED(JobPolicy.NONE, FaultCode.SHIP_NOT_LOADED);
+    RETIRED(JobPolicy.NONE, FaultCode.SHIP_QUARANTINED);
 
     private static final Map<ShipLifecycleState, Set<ShipLifecycleState>> SUCCESSORS = successors();
 
@@ -116,13 +122,16 @@ public enum ShipLifecycleState {
     }
 
     /**
-     * The reason a command against a ship in this state is refused.
+     * The reason a call against a ship in this state is refused.
      *
-     * @return the fault code, or null for {@link #ACTIVE}, which refuses nothing on lifecycle
-     *     grounds
+     * <p>Empty for {@link #ACTIVE}, which refuses nothing on lifecycle grounds. ADR-0006 forbids a
+     * nullable return anywhere in the Ship API, and a state machine's "there is no refusal" is
+     * exactly the case a null would be used for.
+     *
+     * @return the fault code, or empty for {@link #ACTIVE}
      */
-    public FaultCode commandRefusal() {
-        return commandRefusal;
+    public Optional<FaultCode> commandRefusal() {
+        return Optional.ofNullable(commandRefusal);
     }
 
     /**

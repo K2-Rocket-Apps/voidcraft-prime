@@ -1,14 +1,16 @@
 package dev.voidcraft.model.ship;
 
 /**
- * A ship's incarnation counter.
+ * A ship's lifecycle-transition counter.
  *
- * <p>ADR-0002 bumps the epoch on every lifecycle transition, and epoch-based rejection is what
- * makes a late physics frame harmless when Valkyrien Skies publishes no unload event and Voidcraft
- * is forbidden to join the physics thread. A stale reference therefore fails loudly rather than
- * operating on a ship that has been reloaded underneath it.
+ * <p>ADR-0002 bumps the epoch on <b>every</b> lifecycle transition, not once per load, so an
+ * ordinary unload-and-reload advances it several times. What the contract needs is that it never
+ * goes backwards and never repeats — that is what makes a stale reference detectable — rather than
+ * that it counts incarnations. Epoch-based rejection is what keeps a late physics frame harmless
+ * when Valkyrien Skies publishes no unload event and Voidcraft is forbidden to join the physics
+ * thread.
  *
- * @param value the incarnation number, starting at one and only ever increasing
+ * @param value the transition number, starting at one and only ever increasing
  */
 public record ShipEpoch(long value) {
 
@@ -22,7 +24,7 @@ public record ShipEpoch(long value) {
     }
 
     /**
-     * The next incarnation.
+     * The epoch after one lifecycle transition.
      *
      * @return this epoch plus one
      */

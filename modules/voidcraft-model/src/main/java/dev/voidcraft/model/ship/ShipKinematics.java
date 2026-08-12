@@ -2,6 +2,7 @@ package dev.voidcraft.model.ship;
 
 import dev.voidcraft.model.space.ShipFrame;
 import dev.voidcraft.model.space.WorldVector;
+import dev.voidcraft.model.time.TickStamp;
 import java.util.Objects;
 
 /**
@@ -18,15 +19,26 @@ import java.util.Objects;
  * Issue #11 owns cadence, and the adapter owns converting whatever the backend reports into the
  * units named here.
  *
- * <p><b>Staleness.</b> {@code physTickIndex} is the backend's own counter, and ADR-0002's R4 and R5
- * rules are stated against it. ADR-0002 lists it on the result frame; carrying it on the snapshot
- * instead removes a second copy that could disagree with the first.
+ * <p><b>Two clocks, because there are two.</b> {@code physTickIndex} is the <i>backend's</i> own
+ * counter, and ADR-0002's R4 and R5 rules are stated against it; it is meaningful only for
+ * detecting a renumbered or replayed physics stream. {@code sourceTick} is a <i>server</i> tick and
+ * is the one a gameplay consumer wants: it is the tick whose committed state produced the actuator
+ * frame this observation was integrated under, so it answers "how old is what I am looking at?" in
+ * the units the rest of the tick pipeline is stated in. A snapshot with only a backend counter
+ * could not answer that at all, and ADR-0006's inventory row for velocity promises the adapter
+ * stamps a version the engine does not supply. This is that stamp.
+ *
+ * <p>Every {@code ACTIVE} ship has an actuator frame published for it in phase P10 of every tick —
+ * a ship with no thrust publishes a zero wrench — so {@code sourceTick} is always available and
+ * always current to within one tick.
  *
  * @param ship the incarnation this observation belongs to
  * @param frame the ship's placement, including the dimension it is in
  * @param mass the ship's mass and centre of mass
  * @param linearVelocityMetresPerSecond the body's linear velocity on world axes
  * @param angularVelocityRadiansPerSecond the body's angular velocity on world axes
+ * @param sourceTick the server tick whose committed state produced the actuator frame this
+ *     observation was integrated under
  * @param physTickIndex the physics backend's tick counter when the observation was taken
  */
 public record ShipKinematics(
@@ -35,6 +47,7 @@ public record ShipKinematics(
         MassProperties mass,
         WorldVector linearVelocityMetresPerSecond,
         WorldVector angularVelocityRadiansPerSecond,
+        TickStamp sourceTick,
         long physTickIndex) {
 
     public ShipKinematics {
@@ -43,6 +56,7 @@ public record ShipKinematics(
         Objects.requireNonNull(mass, "mass");
         Objects.requireNonNull(linearVelocityMetresPerSecond, "linearVelocityMetresPerSecond");
         Objects.requireNonNull(angularVelocityRadiansPerSecond, "angularVelocityRadiansPerSecond");
+        Objects.requireNonNull(sourceTick, "sourceTick");
         if (physTickIndex < 0L) {
             throw new IllegalArgumentException("physics tick index must not be negative, got " + physTickIndex);
         }

@@ -11,3 +11,20 @@ ok   architecture-bytecode-clean-baseline: passed as expected
 ok   architecture-bytecode-source-scan-control: passed as expected
 ok   architecture-bytecode-incremental: exited 1 citing 'TRANSPORT_IN_COMPOSITION_ROOT'
 ==> 6/12 Ship API: a domain port naming a Valkyrien Skies package
+ok   shipapi-vs-in-domain: exited 1 citing 'VS_OUTSIDE_ADAPTER'
+==> 7/12 Ship API: an adapter returning a raw Valkyrien Skies object
+ok   shipapi-vs-public-signature: exited 1 citing 'VS_IN_PUBLIC_SIGNATURE'
+==> 8/12 Ship API: the compiler refuses an inward module reaching an adapter
+ok   shipapi-inward-module-edge: exited 1 citing 'package dev.voidcraft.adapter.vs does not exist'
+==> 9/12 client-only packaging gate
+ok   client-only-packaging: exited 1 citing 'the client source set produced no classes'
+==> 10/12 dependency verification gate
+corrupted checksum for the first recorded artifact
+ok   dependency-verification: exited 1 citing 'Dependency verification failed'
+==> 11/12 dependency pin gate
+ok   dependency-pins: exited 1 citing 'ADR-0001 dependency pins are not satisfied'
+==> 12/12 lifecycle evidence gate
+ok   lifecycle-evidence: exited 1 citing 'NO_CLEAN_SHUTDOWN'
+
+PASS: every gate failed on its seeded defect, and the source-scan control passed.
+EXIT=0

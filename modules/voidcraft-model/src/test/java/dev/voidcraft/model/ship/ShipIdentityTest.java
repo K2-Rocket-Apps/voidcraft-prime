@@ -3,6 +3,7 @@ package dev.voidcraft.model.ship;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotEquals;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -12,6 +13,7 @@ import dev.voidcraft.model.space.Rotation;
 import dev.voidcraft.model.space.ShipFrame;
 import dev.voidcraft.model.space.WorldPoint;
 import dev.voidcraft.model.space.WorldVector;
+import dev.voidcraft.model.time.TickStamp;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
@@ -81,10 +83,42 @@ class ShipIdentityTest {
                 new MassProperties(122_500.0, new ModelPoint(3.5, 0.5, 3.5)),
                 WorldVector.ZERO,
                 WorldVector.ZERO,
+                new TickStamp(700),
                 42L);
         assertEquals(handle, kinematics.ship());
         assertEquals(42L, kinematics.physTickIndex());
         assertEquals(OVERWORLD, kinematics.frame().dimension());
+    }
+
+    @Test
+    @DisplayName("a snapshot carries a server tick as well as the backend's own counter")
+    void kinematicsCarryBothClocks() {
+        ShipKinematics kinematics = new ShipKinematics(
+                new ShipHandle(new ShipKey(3), ShipEpoch.INITIAL),
+                frame(),
+                new MassProperties(1.0, ModelPoint.ORIGIN),
+                WorldVector.ZERO,
+                WorldVector.ZERO,
+                new TickStamp(700),
+                42L);
+        assertEquals(new TickStamp(700), kinematics.sourceTick());
+        assertEquals(42L, kinematics.physTickIndex());
+        assertNotEquals(kinematics.sourceTick().tick(), kinematics.physTickIndex(),
+                "the two clocks are different clocks; a consumer asking how old this is wants the"
+                        + " server tick, and the rejection rules want the backend's counter");
+    }
+
+    @Test
+    @DisplayName("a snapshot without a server tick cannot be constructed")
+    void kinematicsRequireASourceTick() {
+        assertThrows(NullPointerException.class, () -> new ShipKinematics(
+                new ShipHandle(new ShipKey(3), ShipEpoch.INITIAL),
+                frame(),
+                new MassProperties(1.0, ModelPoint.ORIGIN),
+                WorldVector.ZERO,
+                WorldVector.ZERO,
+                null,
+                1L));
     }
 
     @Test
@@ -96,6 +130,7 @@ class ShipIdentityTest {
                 new MassProperties(1.0, ModelPoint.ORIGIN),
                 WorldVector.ZERO,
                 WorldVector.ZERO,
+                new TickStamp(1),
                 -1L));
     }
 }

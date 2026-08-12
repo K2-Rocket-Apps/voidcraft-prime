@@ -1,6 +1,7 @@
 package dev.voidcraft.model.space;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
@@ -8,6 +9,8 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 
 /**
  * Golden coordinate examples for ADR-0006.
@@ -123,6 +126,123 @@ class CoordinateGoldenTest {
                     OVERWORLD, ModelPoint.ORIGIN, WorldPoint.ORIGIN, Rotation.IDENTITY, 2.0);
             assertPoint(6, 0, 0, doubled.toWorld(new ModelPoint(3, 0, 0)), SHIP_SCALE_TOLERANCE);
             assertVector(3, 0, 0, doubled.toWorld(new ModelVector(3, 0, 0)), SHIP_SCALE_TOLERANCE);
+        }
+    }
+
+    /**
+     * Every scale-bearing conversion, at every scale.
+     *
+     * <p>An earlier revision exercised scale on {@code toWorld(ModelPoint)} alone. A reviewer
+     * deleted the scale factor from {@code toModel}, {@code toBody}, and {@code fromBody} and the
+     * whole suite still passed, which made ADR-0006's "the scaling arithmetic is golden-tested"
+     * false for three of the four. Voidcraft refuses a non-unit-scale ship at the port, so none of
+     * this is reachable today — which is exactly why it needed a test rather than a reader.
+     */
+    @Nested
+    @DisplayName("scale, on every conversion that carries it")
+    class ScaleCases {
+
+        private ShipFrame frameAt(double scale) {
+            return new ShipFrame(
+                    OVERWORLD,
+                    new ModelPoint(8, 8, 8),
+                    new WorldPoint(1000, 70, 2000),
+                    QUARTER_TURN_Y,
+                    scale);
+        }
+
+        @ParameterizedTest(name = "scale {0}")
+        @ValueSource(doubles = {1.0, 2.0, 0.5, 8.0})
+        @DisplayName("a model point round-trips through world space at any scale")
+        void pointRoundTrip(double scale) {
+            ShipFrame frame = frameAt(scale);
+            ModelPoint start = new ModelPoint(-3.5, 12.25, 7.125);
+            assertPoint(start.x(), start.y(), start.z(),
+                    frame.toModel(frame.toWorld(start)), SHIP_SCALE_TOLERANCE);
+        }
+
+        @ParameterizedTest(name = "scale {0}")
+        @ValueSource(doubles = {1.0, 2.0, 0.5, 8.0})
+        @DisplayName("a body offset round-trips through model space at any scale")
+        void bodyRoundTrip(double scale) {
+            ShipFrame frame = frameAt(scale);
+            ModelPoint start = new ModelPoint(-4, 19.5, 33.25);
+            assertPoint(start.x(), start.y(), start.z(),
+                    frame.fromBody(frame.toBody(start)), SHIP_SCALE_TOLERANCE);
+        }
+
+        @ParameterizedTest(name = "scale {0}")
+        @ValueSource(doubles = {2.0, 0.5, 8.0})
+        @DisplayName("toModel actually divides by the scale rather than ignoring it")
+        void toModelAppliesScale(double scale) {
+            ShipFrame frame = frameAt(scale);
+            // Five metres of model displacement along +X becomes 5*scale world metres along -Z.
+            WorldPoint world = new WorldPoint(1000, 70, 2000 - 5.0 * scale);
+            assertPoint(13, 8, 8, frame.toModel(world), SHIP_SCALE_TOLERANCE);
+        }
+
+        @ParameterizedTest(name = "scale {0}")
+        @ValueSource(doubles = {2.0, 0.5, 8.0})
+        @DisplayName("toBody actually multiplies by the scale rather than ignoring it")
+        void toBodyAppliesScale(double scale) {
+            BodyOffset offset = frameAt(scale).toBody(new ModelPoint(11, 8, 8));
+            assertEquals(3.0 * scale, offset.x(), SHIP_SCALE_TOLERANCE);
+        }
+
+        @ParameterizedTest(name = "scale {0}")
+        @ValueSource(doubles = {2.0, 0.5, 8.0})
+        @DisplayName("fromBody actually divides by the scale rather than ignoring it")
+        void fromBodyAppliesScale(double scale) {
+            ModelPoint point = frameAt(scale).fromBody(new BodyOffset(3.0 * scale, 0, 0));
+            assertEquals(11.0, point.x(), SHIP_SCALE_TOLERANCE);
+        }
+
+        @Test
+        @DisplayName("only a scale of exactly one is the scale Voidcraft supports")
+        void onlyUnitScaleIsSupported() {
+            assertTrue(frameAt(1.0).isUnitScale());
+            assertFalse(frameAt(2.0).isUnitScale());
+            assertFalse(frameAt(1.0 + 1e-12).isUnitScale());
+        }
+    }
+
+    @Nested
+    @DisplayName("composition")
+    class Composition {
+
+        private final ShipFrame frame = new ShipFrame(
+                OVERWORLD,
+                new ModelPoint(8, 8, 8),
+                new WorldPoint(1000, 70, 2000),
+                QUARTER_TURN_Y,
+                1.0);
+
+        @Test
+        @DisplayName("block to model to world to model to block returns the cell it started from")
+        void fullChainRoundTrip() {
+            BlockCell start = new BlockCell(3, 8, 12);
+            WorldPoint world = frame.toWorld(start.centreInModel());
+            BlockCell back = frame.toModel(world).containingCell();
+            assertEquals(start, back);
+        }
+
+        @Test
+        @DisplayName("the chain holds for every cell of a plate, not just a convenient one")
+        void chainHoldsAcrossAPlate() {
+            for (int x = -8; x <= 8; x++) {
+                for (int z = -8; z <= 8; z++) {
+                    BlockCell cell = new BlockCell(x, 8, z);
+                    assertEquals(cell, frame.toModel(frame.toWorld(cell.centreInModel())).containingCell(),
+                            "cell " + cell);
+                }
+            }
+        }
+
+        @Test
+        @DisplayName("a corner is not a centre, so composing through the wrong one is visible")
+        void cornerIsNotCentre() {
+            BlockCell cell = new BlockCell(3, 8, 12);
+            assertNotEquals(frame.toWorld(cell.centreInModel()), frame.toWorld(cell.cornerInModel()));
         }
     }
 
@@ -291,6 +411,49 @@ class CoordinateGoldenTest {
         void regionNormalisesCorners() {
             assertEquals(BlockRegion.between(new BlockCell(0, 0, 0), new BlockCell(1, 2, 3)),
                     BlockRegion.between(new BlockCell(1, 2, 3), new BlockCell(0, 0, 0)));
+        }
+
+        @Test
+        @DisplayName("a region whose cell count would overflow a long is refused, not silently wrong")
+        void regionRefusesOverflow() {
+            IllegalArgumentException thrown = assertThrows(IllegalArgumentException.class,
+                    () -> BlockRegion.between(
+                            new BlockCell(Integer.MIN_VALUE, Integer.MIN_VALUE, Integer.MIN_VALUE),
+                            new BlockCell(Integer.MAX_VALUE, Integer.MAX_VALUE, Integer.MAX_VALUE)));
+            assertTrue(thrown.getMessage().contains("cannot be counted"));
+        }
+
+        @Test
+        @DisplayName("the widest region that can be counted still reports an exact count")
+        void widestCountableRegion() {
+            BlockRegion region = BlockRegion.between(
+                    new BlockCell(0, 0, 0), new BlockCell(2_000_000, 2_000_000, 1_000));
+            assertEquals(2_000_001L * 2_000_001L * 1_001L, region.cellCount());
+        }
+
+        @Test
+        @DisplayName("a model coordinate outside block index range is refused in this API's vocabulary")
+        void containingCellRefusesOutOfRange() {
+            assertThrows(IllegalArgumentException.class,
+                    () -> new ModelPoint(3.0e9, 0, 0).containingCell());
+            assertThrows(IllegalArgumentException.class,
+                    () -> new ModelPoint(0, -3.0e9, 0).containingCell());
+        }
+
+        @Test
+        @DisplayName("the extremes of block index range still convert")
+        void containingCellAtTheExtremes() {
+            assertEquals(new BlockCell(Integer.MAX_VALUE, 0, 0),
+                    new ModelPoint(Integer.MAX_VALUE, 0.5, 0.5).containingCell());
+            assertEquals(new BlockCell(Integer.MIN_VALUE, 0, 0),
+                    new ModelPoint(Integer.MIN_VALUE, 0.5, 0.5).containingCell());
+        }
+
+        @Test
+        @DisplayName("offsetting a cell past the index range is refused rather than wrapping")
+        void offsetRefusesOverflow() {
+            assertThrows(ArithmeticException.class,
+                    () -> new BlockCell(Integer.MAX_VALUE, 0, 0).offset(1, 0, 0));
         }
     }
 
