@@ -8,4 +8,4 @@ resourceFiles: 1
 sourceLines: 64
 references: 8
 violations: 0
-elapsedMillis: 215
+elapsedMillis: 80

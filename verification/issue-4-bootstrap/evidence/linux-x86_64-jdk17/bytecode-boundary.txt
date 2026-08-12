@@ -12,4 +12,4 @@ classRoots: 10
   root: /home/ubuntu/claude-projects/voidcraft-prime/build/subprojects/voidcraft-persistence/classes/java/main
   root: /home/ubuntu/claude-projects/voidcraft-prime/build/subprojects/voidcraft-replication/classes/java/main
 violations: 0
-elapsedMillis: 64
+elapsedMillis: 35
