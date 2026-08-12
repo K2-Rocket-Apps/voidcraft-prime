@@ -82,9 +82,10 @@ JAVA_HOME=/path/to/jdk-17 scripts/gate-failure-experiments.sh
 ```
 
 Seeds one defect per gate — bad formatting, a compiler warning, a failing test, a
-forbidden import, a `var`-inferred boundary leak, a corrupted dependency checksum,
-and an unapproved version change — and requires each gate to fail for the right
-reason. It works on a throwaway copy of the tree, so your working directory is
+forbidden import, a `var`-inferred boundary leak, client-only classes reaching the
+server, a corrupted dependency checksum, an unapproved version change, and
+committed Issue #5 evidence that no longer shows a clean shutdown — and requires
+each gate to fail for the right reason. It works on a throwaway copy of the tree, so your working directory is
 never modified. Run it after changing a gate.
 
 ## Re-run the Valkyrien Skies runtime matrix

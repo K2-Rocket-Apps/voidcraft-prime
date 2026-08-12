@@ -59,7 +59,10 @@ collect() {
     local label="$1"
     local destination="$2"
     mkdir -p "${destination}"
-    find "${stage_root}/${label}" -maxdepth 1 -type f \
+    # `-size +0` drops the placeholder logs a one-client profile leaves for the
+    # client it never started; an empty file in the evidence would look like a
+    # client that produced nothing rather than one that never ran.
+    find "${stage_root}/${label}" -maxdepth 1 -type f -size +0 \
         \( -name "*.jsonl" -o -name "*.txt" -o -name "*.log" -o -name "*.gz" \) \
         -exec cp {} "${destination}/" \;
     if [ -d "${stage_root}/${label}/crash-reports" ]; then
