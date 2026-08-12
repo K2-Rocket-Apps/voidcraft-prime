@@ -37,9 +37,16 @@ because the corrections are the reason the committed evidence means anything.
 | Claude (shell) | scenario driver, matrix runner, negative experiments | No report returned. |
 | Claude (repository fit) | Gradle wiring, gates, `AGENTS.md`/`CONTRIBUTING.md` accuracy | No report returned. |
 | Claude (consolidated pre-merge) | the highest-risk files | No report returned. |
+| GitHub Copilot | pull request review | **No.** `Copilot was unable to review this pull request because the user who requested the review has reached their quota limit.` |
+| CoderabbitAI | pull request review | Reported `pass` with no findings, but its own status says `Review rate limited`, so the pass is not evidence that it read anything. |
 
 **The cross-model review this issue's `review:cross-model` label requires is
-therefore not complete.** Codex is unavailable until 2026-08-17. Everything in
-[`code-review.md`](code-review.md) was found by reproducible probes rather than
-by a reviewer, which is a weaker independence claim than the label asks for, and
-this file says so rather than presenting the probes as the audit.
+therefore not complete.** Every independent reviewer available on the day was
+either quota-limited or returned nothing: Codex until 2026-08-17, Copilot on its
+own quota, CodeRabbit rate limited, and five Claude subagents silent. Everything
+in [`code-review.md`](code-review.md) was found by reproducible probes rather
+than by a reviewer, which is a weaker independence claim than the label asks
+for, and this file says so rather than presenting the probes as the audit.
+
+Issue #5 stays open on that criterion alone. Re-running the audit needs nothing
+but an available reviewer and this branch.
