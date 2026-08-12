@@ -103,13 +103,13 @@ run_gate() {
     fi
 }
 
-echo "==> 1/12 formatting gate"
+echo "==> 1/14 formatting gate"
 copy="${workspace}/format"; fresh_copy "${copy}"
 printf 'package dev.voidcraft.model;\n\nfinal class SeededDefect {   \n}\n' \
     > "${copy}/modules/voidcraft-model/src/main/java/dev/voidcraft/model/SeededDefect.java"
 run_gate "format" fail "${copy}" "TRAILING_WHITESPACE" checkFormat
 
-echo "==> 2/12 compiler lint gate (-Werror on an inward module)"
+echo "==> 2/14 compiler lint gate (-Werror on an inward module)"
 copy="${workspace}/lint"; fresh_copy "${copy}"
 cat > "${copy}/modules/voidcraft-model/src/main/java/dev/voidcraft/model/SeededDefect.java" <<'JAVA'
 package dev.voidcraft.model;
@@ -128,7 +128,7 @@ final class SeededDefect {
 JAVA
 run_gate "lint" fail "${copy}" "warnings found and -Werror specified" :voidcraft-model:compileJava
 
-echo "==> 3/12 unit test gate"
+echo "==> 3/14 unit test gate"
 copy="${workspace}/unit"; fresh_copy "${copy}"
 mkdir -p "${copy}/build-tools/src/test/java/dev/voidcraft/buildtools/seeded"
 cat > "${copy}/build-tools/src/test/java/dev/voidcraft/buildtools/seeded/SeededFailureTest.java" <<'JAVA'
@@ -147,7 +147,7 @@ final class SeededFailureTest {
 JAVA
 run_gate "unit-test" fail "${copy}" "SeededFailureTest" :voidcraft-build-tools:test
 
-echo "==> 4/12 architecture gate, source scan"
+echo "==> 4/14 architecture gate, source scan"
 copy="${workspace}/arch-source"; fresh_copy "${copy}"
 cat > "${copy}/modules/voidcraft-domain/src/main/java/dev/voidcraft/domain/SeededDefect.java" <<'JAVA'
 package dev.voidcraft.domain;
@@ -171,7 +171,7 @@ run_gate "architecture-source" fail "${copy}" "MINECRAFT_OUTSIDE_PLATFORM" check
 # If the source scan ever starts failing this case, the pair below stops being
 # evidence and this script says so.
 # ---------------------------------------------------------------------------
-echo "==> 5/12 architecture gate, bytecode-only leak"
+echo "==> 5/14 architecture gate, bytecode-only leak"
 copy="${workspace}/arch-bytecode"; fresh_copy "${copy}"
 
 # Run the gate clean first, so it is genuinely UP-TO-DATE when the defect is
@@ -234,7 +234,7 @@ run_gate "architecture-bytecode-incremental" fail "${copy}" "TRANSPORT_IN_COMPOS
 # eight inward modules ordinary Java subprojects: their dependency rule is their
 # compile classpath, so the boundary holds even if every checker is deleted.
 # ---------------------------------------------------------------------------
-echo "==> 6/12 Ship API: a domain port naming a Valkyrien Skies package"
+echo "==> 6/14 Ship API: a domain port naming a Valkyrien Skies package"
 copy="${workspace}/shipapi-vs-in-domain"; fresh_copy "${copy}"
 cat > "${copy}/modules/voidcraft-domain/src/main/java/dev/voidcraft/domain/ship/SeededLeakingPort.java" <<'JAVA'
 package dev.voidcraft.domain.ship;
@@ -248,7 +248,7 @@ public interface SeededLeakingPort {
 JAVA
 run_gate "shipapi-vs-in-domain" fail "${copy}" "VS_OUTSIDE_ADAPTER" checkArchitectureSources
 
-echo "==> 7/12 Ship API: an adapter returning a raw Valkyrien Skies object"
+echo "==> 7/14 Ship API: an adapter returning a raw Valkyrien Skies object"
 copy="${workspace}/shipapi-vs-signature"; fresh_copy "${copy}"
 mkdir -p "${copy}/modules/voidcraft-adapter-vs/src/main/java/dev/voidcraft/adapter/vs"
 cat > "${copy}/modules/voidcraft-adapter-vs/src/main/java/dev/voidcraft/adapter/vs/SeededRawShipAccess.java" <<'JAVA'
@@ -269,7 +269,7 @@ public final class SeededRawShipAccess {
 JAVA
 run_gate "shipapi-vs-public-signature" fail "${copy}" "VS_IN_PUBLIC_SIGNATURE" checkArchitectureSources
 
-echo "==> 8/12 Ship API: the compiler refuses an inward module reaching an adapter"
+echo "==> 8/14 Ship API: the compiler refuses an inward module reaching an adapter"
 copy="${workspace}/shipapi-module-edge"; fresh_copy "${copy}"
 cat > "${copy}/modules/voidcraft-domain/src/main/java/dev/voidcraft/domain/ship/SeededAdapterReach.java" <<'JAVA'
 package dev.voidcraft.domain.ship;
@@ -285,20 +285,62 @@ run_gate "shipapi-inward-module-edge" fail "${copy}" "package dev.voidcraft.adap
     :voidcraft-domain:compileJava
 
 # ---------------------------------------------------------------------------
+# Issue #7's adapters. Acceptance criterion 4 requires the architecture test to
+# fail on a deliberate forbidden Valkyrien Skies import outside the allowlist,
+# and the two directions that matter are different rules: an inward module
+# naming the engine at all, and an approved adapter reaching past the public
+# surface into an implementation package.
+# ---------------------------------------------------------------------------
+echo "==> 9/14 Ship API: the fake adapter importing Valkyrien Skies"
+copy="${workspace}/adapter-fake-vs-import"; fresh_copy "${copy}"
+cat > "${copy}/modules/voidcraft-adapter-fake/src/main/java/dev/voidcraft/adapter/fake/SeededEngineLeak.java" <<'JAVA'
+package dev.voidcraft.adapter.fake;
+
+import org.valkyrienskies.core.api.ships.ServerShip;
+
+/**
+ * voidcraft-adapter-fake is an inward module. Its whole value is that a subsystem
+ * tested against it cannot have been tested against Valkyrien Skies by accident.
+ */
+final class SeededEngineLeak {
+    ServerShip held;
+}
+JAVA
+run_gate "adapter-fake-vs-import" fail "${copy}" "VS_OUTSIDE_ADAPTER" checkArchitectureSources
+
+echo "==> 10/14 Ship API: the VS adapter reaching a Valkyrien Skies implementation package"
+copy="${workspace}/adapter-vs-internal"; fresh_copy "${copy}"
+cat > "${copy}/modules/voidcraft-adapter-vs/src/main/java/dev/voidcraft/adapter/vs/SeededInternalReach.java" <<'JAVA'
+package dev.voidcraft.adapter.vs;
+
+/**
+ * ADR-0001 prohibits the engine's implementation packages everywhere, including
+ * inside the adapters that are allowed to name its public API. The reference is
+ * written as a fully qualified name so the experiment also exercises the scan
+ * path that has no import to read.
+ */
+final class SeededInternalReach {
+    Object held = org.valkyrienskies.mod.common.ValkyrienSkiesMod.class;
+}
+JAVA
+run_gate "adapter-vs-internal-package" fail "${copy}" "VS_IMPLEMENTATION_PACKAGE" checkArchitectureSources
+
+
+# ---------------------------------------------------------------------------
 # Client-only packaging. ADR-0002 split the platform so a client-only type cannot
 # be classloaded by a dedicated server, and Loom implements that by marking the
 # client source set's classes in the jar manifest. Removing the client source
 # would leave the check with nothing to assert, so the gate treats an empty
 # expectation as the failure — which is what this experiment seeds.
 # ---------------------------------------------------------------------------
-echo "==> 9/12 client-only packaging gate"
+echo "==> 11/14 client-only packaging gate"
 copy="${workspace}/packaging"; fresh_copy "${copy}"
 find "${copy}/modules/voidcraft-adapter-fabric-client" "${copy}/modules/voidcraft-client" \
     -name '*.java' -delete 2>/dev/null || true
 run_gate "client-only-packaging" fail "${copy}" \
     "the client source set produced no classes" verifyClientOnlyPackaging
 
-echo "==> 10/12 dependency verification gate"
+echo "==> 12/14 dependency verification gate"
 copy="${workspace}/verification"; fresh_copy "${copy}"
 python3 - "${copy}/gradle/verification-metadata.xml" <<'PY'
 import re, sys
@@ -329,7 +371,7 @@ run_gate "dependency-verification" fail "${copy}" "Dependency verification faile
 # version disagree. The second message is the one a reviewer can act on, which is
 # why the gate asserts on it rather than on a lock-state error.
 # ---------------------------------------------------------------------------
-echo "==> 11/12 dependency pin gate"
+echo "==> 13/14 dependency pin gate"
 copy="${workspace}/pins"; fresh_copy "${copy}"
 sed -i 's/^vs_version=2\.4\.11$/vs_version=2.4.10/' "${copy}/gradle.properties"
 grep -q '^vs_version=2.4.10$' "${copy}/gradle.properties" || {
@@ -346,7 +388,7 @@ run_gate "dependency-pins" fail "${copy}" "ADR-0001 dependency pins are not sati
 # cheapest way to make that evidence dishonest: the run still looks complete,
 # but nothing in it says the server ever stopped cleanly.
 # ---------------------------------------------------------------------------
-echo "==> 12/12 lifecycle evidence gate"
+echo "==> 14/14 lifecycle evidence gate"
 copy="${workspace}/lifecycle-evidence"; fresh_copy "${copy}"
 evidence="${copy}/verification/issue-5-vs-lifecycle/evidence/conservative-krunch-classic-full/evidence-server.jsonl"
 test -s "${evidence}" || {
