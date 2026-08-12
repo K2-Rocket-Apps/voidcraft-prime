@@ -105,7 +105,9 @@ public final class FormatCheck {
         if (content.isEmpty()) {
             return findings;
         }
-        if (content.charAt(0) == '﻿') {
+        // Written as an escape on purpose: a literal byte order mark here would be
+        // an invisible character in the very file that exists to reject them.
+        if (content.charAt(0) == '\uFEFF') {
             findings.add(new Finding(relative, 1, "BYTE_ORDER_MARK", "file starts with a byte order mark"));
         }
         if (content.indexOf('\r') >= 0) {

@@ -76,7 +76,7 @@ final class FormatCheckTest {
 
     @Test
     void rejectsAByteOrderMark(@TempDir Path root) throws IOException {
-        write(root, "modules/a/Example.java", "﻿package example;\n\nfinal class Example { }\n");
+        write(root, "modules/a/Example.java", "\uFEFFpackage example;\n\nfinal class Example { }\n");
 
         assertTrue(codesOf(FormatCheck.check(root, List.of("modules"))).contains("BYTE_ORDER_MARK"));
     }

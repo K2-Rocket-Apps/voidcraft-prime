@@ -47,6 +47,37 @@ type through `var` without any source file naming that package, then requires
 that **the source scan passes and the bytecode gate fails**. If the source scan
 ever starts catching that case, the experiment fails and says so.
 
+### What review found in the gate itself
+
+An independent reviewer attacked the bytecode gate by compiling fixtures and
+running the real checker, and confirmed four ways to make it **miss** a real
+violation. Every one was fixed and every one now has a regression test:
+
+| Evasion | Why the gate missed it |
+|---|---|
+| A `dev.voidcraft.*` package that no module prefix owns | attribution returned no module and the class was skipped entirely, exempting it from every rule at once |
+| `implements Supplier<ServerShip>`, and `<T extends Serializable & ServerShip>` | the class's own `Signature` never reached the signature check, and interface-first erasure keeps the type out of every descriptor |
+| `public void go() throws ShipFault` | the `Exceptions` attribute was skipped, so a thrown type never reached the signature check |
+| `@Types({ Minecraft[].class })` | the annotation descriptor sweep required a leading `L`, so an array descriptor was rejected |
+
+The review also caught a **false positive introduced by an earlier fix in this
+same PR**: a heuristic that treated any `(`…`;` UTF-8 constant as a method
+descriptor flagged the string literal `"(x, y) coordinates: Lat/Long; degrees"`
+as a reference to `at.Long`, failing the build with no suppression available.
+That heuristic was removed — declared members' descriptors are recorded directly,
+so it was redundant — and a prose fixture now guards it.
+
+Coverage told the same story: the generic-signature branch, the long/double
+double-slot rule, the interface loop, and the array-descriptor branch had **zero**
+test coverage and could have been deleted without failing a test. They are
+covered now.
+
+Two consequences worth stating plainly. First, on the four evasions above the
+"authoritative" gate was *weaker* than the source lint it supersedes, which
+caught all four — the pair is complementary in both directions, not a hierarchy.
+Second, every defect found in this issue's work was found by an adversarial
+attempt to break it, never by reading it.
+
 ### Honest limits
 
 - The bytecode gate cannot see a reference assembled at runtime from string

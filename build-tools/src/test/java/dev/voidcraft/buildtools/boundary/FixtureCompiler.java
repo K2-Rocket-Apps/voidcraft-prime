@@ -38,7 +38,9 @@ final class FixtureCompiler {
             "org/valkyrienskies/mod/api/VsApi.java",
             "package org.valkyrienskies.mod.api; "
                     + "public final class VsApi { "
-                    + "public static org.valkyrienskies.core.api.ships.ServerShip lookup() { return null; } }");
+                    + "public static org.valkyrienskies.core.api.ships.ServerShip lookup() { return null; } }",
+            "org/valkyrienskies/core/api/ships/ShipFault.java",
+            "package org.valkyrienskies.core.api.ships; public class ShipFault extends Exception { }");
 
     private FixtureCompiler() {
     }
@@ -62,7 +64,12 @@ final class FixtureCompiler {
 
         JavaCompiler compiler = ToolProvider.getSystemJavaCompiler();
         assertTrue(compiler != null, "a JDK (not a JRE) is required to run these tests");
-        List<String> arguments = new ArrayList<>(List.of("-d", classRoot.toString(), "-proc:none"));
+        // -g mirrors Gradle's default `options.debug`, which the real build also
+        // sets explicitly. Some references — a generic local variable's type
+        // arguments, for one — survive only in debug attributes, so a fixture
+        // compiled without it would test a weaker class file than the build
+        // produces.
+        List<String> arguments = new ArrayList<>(List.of("-d", classRoot.toString(), "-proc:none", "-g"));
         arguments.addAll(paths);
         assertEquals(0, compiler.run(null, null, null, arguments.toArray(new String[0])),
                 "fixture sources must compile");

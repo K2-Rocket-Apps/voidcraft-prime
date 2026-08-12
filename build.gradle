@@ -30,6 +30,11 @@ allprojects {
     tasks.withType(JavaCompile).configureEach {
         options.encoding = "UTF-8"
         options.release = 17
+        // Gradle defaults this to true, but the architecture gate's ability to
+        // see a generic local variable's type arguments depends on the debug
+        // attributes it produces. A property a gate depends on should be stated,
+        // not inherited silently.
+        options.debug = true
         // "Empty or tautological tests do not count as quality gates" (Issue #4)
         // applies to compilation too: a warning nobody reads is not a gate.
         options.compilerArgs << "-Xlint:all" << "-Xlint:-processing"

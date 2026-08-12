@@ -23,6 +23,13 @@ def scannedPaths = [
     "build.gradle",
     "settings.gradle",
     "gradle.properties",
+    // The file whose CRLF line endings actually broke this repository's
+    // documented first command, and the file that now prevents that. Neither has
+    // an extension the directory walk would pick up, so both are named
+    // explicitly; the single-file path deliberately bypasses the extension
+    // filter. gradlew.bat is excluded because it legitimately requires CRLF.
+    "gradlew",
+    ".gitattributes",
     "AGENTS.md",
     "CONTRIBUTING.md",
     "README.md",

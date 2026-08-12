@@ -124,24 +124,29 @@ final class ClassFile {
                     case CONSTANT_METHOD_TYPE -> addDescriptorTypes(referenced, utf8[firstRef[index]]);
                     case CONSTANT_NAME_AND_TYPE -> addDescriptorTypes(referenced, utf8[secondRef[index]]);
                     case CONSTANT_UTF8 -> {
-                        // Annotation types live inside attribute bodies this
-                        // reader otherwise skips, but their descriptors are still
-                        // interned here. Requiring a descriptor shape — a field
-                        // descriptor `Lsome/Type;` or a method descriptor
-                        // `(...)...` containing one — keeps ordinary strings,
-                        // member names, and attribute names out of the result.
+                        // Annotation element values are the one place a type name
+                        // can exist with no backing CONSTANT_Class, because this
+                        // reader skips annotation attribute bodies. Their
+                        // descriptors are still interned here.
+                        //
+                        // The shape test is deliberately narrow: a field
+                        // descriptor, optionally arrayed. It is NOT extended to
+                        // method descriptors — a `(`-and-`;` test matches ordinary
+                        // prose such as "(x, y) coordinates: Lat/Long; degrees",
+                        // which would fail the build on a string literal with no
+                        // suppression available. Declared members' descriptors are
+                        // recorded directly below, so nothing is lost.
                         String value = utf8[index];
-                        boolean fieldDescriptor = value.length() > 2
-                                && value.charAt(0) == 'L'
-                                && value.charAt(value.length() - 1) == ';'
-                                && value.indexOf('/') > 0;
-                        boolean methodDescriptor = value.length() > 3
-                                && value.charAt(0) == '('
-                                && value.indexOf(')') > 0
-                                && value.indexOf('L') >= 0
-                                && value.indexOf(';') > 0;
-                        if (fieldDescriptor || methodDescriptor) {
-                            addDescriptorTypes(referenced, value);
+                        int arrayDepth = 0;
+                        while (arrayDepth < value.length() && value.charAt(arrayDepth) == '[') {
+                            arrayDepth++;
+                        }
+                        String element = value.substring(arrayDepth);
+                        if (element.length() > 2
+                                && element.charAt(0) == 'L'
+                                && element.charAt(element.length() - 1) == ';'
+                                && element.indexOf('/') > 0) {
+                            addDescriptorTypes(referenced, element);
                         }
                     }
                     default -> {
@@ -182,10 +187,17 @@ final class ClassFile {
                     if (exposedMember) {
                         addDescriptorTypes(exposed, descriptor);
                     }
-                    readAttributes(input, utf8, exposedMember ? exposed : null, referenced);
+                    readAttributes(input, utf8, tags, firstRef,
+                            exposedMember ? exposed : null, referenced);
                 }
             }
-            readAttributes(input, utf8, null, referenced);
+            // The class's own Signature carries a generic supertype such as
+            // `implements Supplier<ServerShip>`, and an interface-first type bound
+            // such as `<T extends Serializable & ServerShip>` that erasure hides
+            // from every descriptor. Both are part of the public surface of an
+            // exposed class, so the sink has to be `exposed`, not null.
+            readAttributes(input, utf8, tags, firstRef,
+                    isExposed(classAccess) ? exposed : null, referenced);
 
             referenced.remove(thisName);
             exposed.remove(thisName);
@@ -195,13 +207,35 @@ final class ClassFile {
 
     private static void readAttributes(DataInputStream input,
                                        String[] utf8,
+                                       int[] tags,
+                                       int[] firstRef,
                                        Set<String> exposedSink,
                                        Set<String> referencedSink) throws IOException {
         int count = input.readUnsignedShort();
         for (int index = 0; index < count; index++) {
             String name = utf8[input.readUnsignedShort()];
             long length = Integer.toUnsignedLong(input.readInt());
-            if ("Signature".equals(name) && length == 2) {
+            if ("Exceptions".equals(name) && length >= 2) {
+                // A thrown type is part of the public surface: a caller has to
+                // name it to catch it. The constant pool keeps `referenced`
+                // honest on its own, so this exists for the signature rule.
+                int exceptionCount = input.readUnsignedShort();
+                long consumed = 2;
+                for (int exception = 0; exception < exceptionCount && consumed + 2 <= length; exception++) {
+                    int poolIndex = input.readUnsignedShort();
+                    consumed += 2;
+                    if (poolIndex > 0 && poolIndex < tags.length && tags[poolIndex] == CONSTANT_CLASS) {
+                        String thrown = internalToBinary(utf8[firstRef[poolIndex]]);
+                        if (referencedSink != null) {
+                            referencedSink.add(thrown);
+                        }
+                        if (exposedSink != null) {
+                            exposedSink.add(thrown);
+                        }
+                    }
+                }
+                input.skipNBytes(length - consumed);
+            } else if ("Signature".equals(name) && length == 2) {
                 // The generic signature carries type arguments that the erased
                 // descriptor has already thrown away, which is where a leak such
                 // as List<ServerShip> would otherwise hide.

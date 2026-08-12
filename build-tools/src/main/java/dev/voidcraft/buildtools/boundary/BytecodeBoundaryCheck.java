@@ -9,6 +9,8 @@ import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.List;
+import java.util.Set;
+import java.util.TreeSet;
 import java.util.stream.Stream;
 
 /**
@@ -47,6 +49,7 @@ public final class BytecodeBoundaryCheck {
 
     private static final String ORIGIN_REFERENCE = "BYTECODE";
     private static final String ORIGIN_SIGNATURE = "BYTECODE_PUBLIC_SIGNATURE";
+    private static final String ORIGIN_PACKAGE = "PACKAGE";
 
     private BytecodeBoundaryCheck() {
     }
@@ -59,6 +62,15 @@ public final class BytecodeBoundaryCheck {
      */
     public static List<Violation> analyse(ModuleRules rules, List<Path> classRoots) throws IOException {
         List<Violation> violations = new ArrayList<>();
+
+        // The first package segment every declared module shares. A class under
+        // that root that no module owns is a misplaced Voidcraft file, not a
+        // foreign artifact, and must not be skipped. This mirrors how the
+        // ADR-0002 source scan decides the same question.
+        Set<String> voidcraftRoots = new TreeSet<>();
+        for (ModuleRules.Module module : rules.modules()) {
+            voidcraftRoots.add(firstSegment(module.packagePrefix()));
+        }
 
         for (Path root : classRoots) {
             if (!Files.isDirectory(root)) {
@@ -83,6 +95,12 @@ public final class BytecodeBoundaryCheck {
 
                 ModuleRules.Module module = rules.owningModuleOfPackage(parsed.binaryName());
                 if (module == null) {
+                    if (voidcraftRoots.contains(firstSegment(parsed.binaryName()))) {
+                        // Exempting this would exempt it from every rule at once,
+                        // which is the opposite of what an unowned package deserves.
+                        violations.add(new Violation(parsed.binaryName(), "PACKAGE_OUTSIDE_MODULE",
+                                "-", packageOf(parsed.binaryName()), ORIGIN_PACKAGE));
+                    }
                     continue;
                 }
 
@@ -110,6 +128,17 @@ public final class BytecodeBoundaryCheck {
                 .thenComparing(Violation::origin));
         return violations;
     }
+
+    private static String firstSegment(String qualified) {
+        int dot = qualified.indexOf('.');
+        return dot < 0 ? qualified : qualified.substring(0, dot);
+    }
+
+    private static String packageOf(String binaryName) {
+        int dot = binaryName.lastIndexOf('.');
+        return dot < 0 ? "" : binaryName.substring(0, dot);
+    }
+
 
     public static void main(String[] args) {
         try {

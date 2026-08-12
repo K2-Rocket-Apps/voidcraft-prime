@@ -121,11 +121,6 @@ final class BytecodeBoundaryCheckTest {
                 + "    }\n"
                 + "}\n";
 
-        // Guard the premise: voidcraft-bootstrap is forbidden Valkyrien Skies,
-        // and the local variable's declared type is genuinely absent from the
-        // source text, so only the bytecode carries it.
-        assertTrue(source.contains("var ship ="));
-
         List<BytecodeBoundaryCheck.Violation> violations = compileAndAnalyse(work, Map.of(
                 "dev/voidcraft/bootstrap/InferredLeak.java", source));
 
@@ -173,6 +168,183 @@ final class BytecodeBoundaryCheckTest {
                         + "}\n"));
 
         assertEquals(List.of("MINECRAFT_OUTSIDE_PLATFORM"), codesOf(violations));
+    }
+
+    /**
+     * A {@code dev.voidcraft.*} package that no module prefix owns. Attribution
+     * returns no module, and skipping those classes is right for platform
+     * artifacts and build tooling — but a Voidcraft package that belongs to no
+     * declared module is a misplaced file, not a foreign one, and exempting it
+     * exempts it from every rule at once.
+     */
+    @Test
+    void rejectsAVoidcraftPackageThatNoModuleOwns(@TempDir Path work) throws IOException {
+        List<BytecodeBoundaryCheck.Violation> violations = compileAndAnalyse(work, Map.of(
+                "dev/voidcraft/internal/Backdoor.java",
+                "package dev.voidcraft.internal;\n"
+                        + "public final class Backdoor {\n"
+                        + "    public org.valkyrienskies.core.impl.ShipObjectServer peek() { return null; }\n"
+                        + "    public net.minecraft.server.MinecraftServer server() { return null; }\n"
+                        + "}\n"));
+
+        assertTrue(codesOf(violations).contains("PACKAGE_OUTSIDE_MODULE"),
+                "a Voidcraft package outside every module must not be silently exempt, got " + violations);
+    }
+
+    /** The generic supertype carries the type; the erased descriptor does not. */
+    @Test
+    void rejectsAValkyrienSkiesTypeInAGenericSupertype(@TempDir Path work) throws IOException {
+        List<BytecodeBoundaryCheck.Violation> violations = compileAndAnalyse(work, Map.of(
+                "dev/voidcraft/adapter/vs/ShipHandle.java",
+                "package dev.voidcraft.adapter.vs;\n"
+                        + "import org.valkyrienskies.core.api.ships.ServerShip;\n"
+                        + "public abstract class ShipHandle"
+                        + " implements java.util.function.Supplier<ServerShip> { }\n"));
+
+        assertTrue(codesOf(violations).contains("VS_IN_PUBLIC_SIGNATURE"),
+                "callers write `ServerShip s = handle.get();`, got " + violations);
+    }
+
+    /**
+     * An interface-first type bound. Erasure picks the first bound, so both the
+     * method descriptor and the method signature stay clean and only the class
+     * signature names the type — unlike the single-bound form, which erasure
+     * exposes and which would give false confidence on its own.
+     */
+    @Test
+    void rejectsAValkyrienSkiesTypeInAnInterfaceFirstTypeBound(@TempDir Path work) throws IOException {
+        List<BytecodeBoundaryCheck.Violation> violations = compileAndAnalyse(work, Map.of(
+                "dev/voidcraft/adapter/vs/Box.java",
+                "package dev.voidcraft.adapter.vs;\n"
+                        + "import org.valkyrienskies.core.api.ships.ServerShip;\n"
+                        + "public class Box<T extends java.io.Serializable & ServerShip> {\n"
+                        + "    public void take(T value) { }\n"
+                        + "}\n"));
+
+        assertTrue(codesOf(violations).contains("VS_IN_PUBLIC_SIGNATURE"),
+                "callers must write Box<SomeVsType>, got " + violations);
+    }
+
+    /** A caller of this method has to name the thrown type in a catch clause. */
+    @Test
+    void rejectsAValkyrienSkiesTypeInAThrowsClause(@TempDir Path work) throws IOException {
+        List<BytecodeBoundaryCheck.Violation> violations = compileAndAnalyse(work, Map.of(
+                "dev/voidcraft/adapter/vs/ThrowsApi.java",
+                "package dev.voidcraft.adapter.vs;\n"
+                        + "public class ThrowsApi {\n"
+                        + "    public void go() throws org.valkyrienskies.core.api.ships.ShipFault { }\n"
+                        + "}\n"));
+
+        assertTrue(codesOf(violations).contains("VS_IN_PUBLIC_SIGNATURE"),
+                "a thrown type is part of the public surface, got " + violations);
+    }
+
+    @Test
+    void rejectsAValkyrienSkiesArrayInAPublicSignature(@TempDir Path work) throws IOException {
+        List<BytecodeBoundaryCheck.Violation> violations = compileAndAnalyse(work, Map.of(
+                "dev/voidcraft/adapter/vs/Fleet.java",
+                "package dev.voidcraft.adapter.vs;\n"
+                        + "import org.valkyrienskies.core.api.ships.ServerShip;\n"
+                        + "public final class Fleet {\n"
+                        + "    public ServerShip[] all() { return null; }\n"
+                        + "}\n"));
+
+        assertTrue(codesOf(violations).contains("VS_IN_PUBLIC_SIGNATURE"), violations.toString());
+    }
+
+    @Test
+    void rejectsAValkyrienSkiesTypeInAGenericReturnType(@TempDir Path work) throws IOException {
+        List<BytecodeBoundaryCheck.Violation> violations = compileAndAnalyse(work, Map.of(
+                "dev/voidcraft/adapter/vs/Ships.java",
+                "package dev.voidcraft.adapter.vs;\n"
+                        + "import java.util.List;\n"
+                        + "import org.valkyrienskies.core.api.ships.ServerShip;\n"
+                        + "public final class Ships {\n"
+                        + "    public List<ServerShip> all() { return List.of(); }\n"
+                        + "}\n"));
+
+        assertTrue(codesOf(violations).contains("VS_IN_PUBLIC_SIGNATURE"), violations.toString());
+    }
+
+    /**
+     * An array class literal inside an annotation. The type exists only as a
+     * {@code [Lnet/minecraft/client/Minecraft;} UTF-8 constant with no backing
+     * {@code CONSTANT_Class}, so a guard that requires a leading {@code L} misses
+     * it. This one is a plain forbidden reference, not merely a signature leak.
+     */
+    @Test
+    void rejectsAnArrayClassLiteralInsideAnAnnotation(@TempDir Path work) throws IOException {
+        List<BytecodeBoundaryCheck.Violation> violations = compileAndAnalyse(work, Map.of(
+                "dev/voidcraft/domain/Types.java",
+                "package dev.voidcraft.domain;\n"
+                        + "@java.lang.annotation.Retention(java.lang.annotation.RetentionPolicy.CLASS)\n"
+                        + "public @interface Types { Class<?>[] value(); }\n",
+                "dev/voidcraft/domain/ArrayAnnotated.java",
+                "package dev.voidcraft.domain;\n"
+                        + "@Types({ net.minecraft.client.Minecraft[].class })\n"
+                        + "public final class ArrayAnnotated { }\n"));
+
+        assertTrue(codesOf(violations).contains("MINECRAFT_OUTSIDE_PLATFORM"), violations.toString());
+    }
+
+    /**
+     * Long and double constants occupy two constant-pool slots each. Getting that
+     * wrong shifts every later pool index and can silently mis-resolve or drop
+     * references, so a forbidden type after four of them must still be found.
+     */
+    @Test
+    void stillDetectsAReferenceAfterLongAndDoubleConstants(@TempDir Path work) throws IOException {
+        List<BytecodeBoundaryCheck.Violation> violations = compileAndAnalyse(work, Map.of(
+                "dev/voidcraft/domain/WideConstants.java",
+                "package dev.voidcraft.domain;\n"
+                        + "final class WideConstants {\n"
+                        + "    static final long FIRST = 1234567890123L;\n"
+                        + "    static final double SECOND = 2.5d;\n"
+                        + "    static final int THIRD = 987654321;\n"
+                        + "    static final float FOURTH = 3.5f;\n"
+                        + "    static final long FIFTH = 9876543210987L;\n"
+                        + "    static final double SIXTH = 1.25d;\n"
+                        + "    net.minecraft.server.MinecraftServer held;\n"
+                        + "}\n"));
+
+        assertEquals(List.of("MINECRAFT_OUTSIDE_PLATFORM"), codesOf(violations));
+    }
+
+    /**
+     * An array type reaches the constant pool as a {@code CONSTANT_Class} whose
+     * name is a descriptor ({@code [Lnet/minecraft/...;}) rather than an internal
+     * name, so it has to be parsed as one.
+     */
+    @Test
+    void rejectsAForbiddenArrayTypeInAConstantPoolClassEntry(@TempDir Path work) throws IOException {
+        List<BytecodeBoundaryCheck.Violation> violations = compileAndAnalyse(work, Map.of(
+                "dev/voidcraft/domain/ArrayCast.java",
+                "package dev.voidcraft.domain;\n"
+                        + "final class ArrayCast {\n"
+                        + "    Object cast(Object value) {\n"
+                        + "        return (net.minecraft.server.MinecraftServer[]) value;\n"
+                        + "    }\n"
+                        + "}\n"));
+
+        assertEquals(List.of("MINECRAFT_OUTSIDE_PLATFORM"), codesOf(violations));
+    }
+
+    /**
+     * Prose that happens to contain descriptor punctuation. A heuristic keyed on
+     * brackets and semicolons rather than descriptor grammar reads
+     * {@code Lat/Long;} as a type name and fails the build on a string literal,
+     * with no suppression available.
+     */
+    @Test
+    void doesNotFlagProseThatLooksLikeADescriptor(@TempDir Path work) throws IOException {
+        List<BytecodeBoundaryCheck.Violation> violations = compileAndAnalyse(work, Map.of(
+                "dev/voidcraft/model/Prose.java",
+                "package dev.voidcraft.model;\n"
+                        + "public final class Prose {\n"
+                        + "    public String label() { return \"(x, y) coordinates: Lat/Long; degrees\"; }\n"
+                        + "}\n"));
+
+        assertEquals(List.of(), violations, "a string literal is not a type reference");
     }
 
     @Test
