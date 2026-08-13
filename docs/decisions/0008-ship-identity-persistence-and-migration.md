@@ -1,6 +1,6 @@
 # ADR-0008: Ship identity persistence — a durable mapping, a versioned byte codec, and the fail-safe policy for what nothing can detect yet
 
-- **Status:** **Proposed** — the identity mapping's persistence, its codec, and its restart behaviour are proved by execution: 40 unit tests in `voidcraft-persistence` on every build (including seeded property/fuzz tests over the codec and the resolution algorithm), and a live dedicated-server restart under [`verification/issue-8-ship-identity`](../../verification/issue-8-ship-identity/README.md). See [Verification](#verification) and [What is still not proven](#what-is-still-not-proven).
+- **Status:** **Proposed** — the identity mapping's persistence, its codec, and its restart behaviour are proved by execution: 41 unit tests in `voidcraft-persistence` on every build (including seeded property/fuzz tests over the codec and the resolution algorithm), and a live dedicated-server restart under [`verification/issue-8-ship-identity`](../../verification/issue-8-ship-identity/README.md). See [Verification](#verification) and [What is still not proven](#what-is-still-not-proven).
 - **Decision date:** 2026-08-13
 - **Owner:** [Issue #8](https://github.com/CrazyMan28/voidcraft-prime/issues/8)
 - **Prerequisites:** [ADR-0002](0002-boundaries-authority-tick-thread-model.md) ([Issue #2](https://github.com/CrazyMan28/voidcraft-prime/issues/2)), [ADR-0003](0003-scale-tiers-budgets-fixtures-replication-profiling.md) ([Issue #3](https://github.com/CrazyMan28/voidcraft-prime/issues/3)), [ADR-0005](0005-vs-runtime-lifecycle-and-backend-support-policy.md) ([Issue #5](https://github.com/CrazyMan28/voidcraft-prime/issues/5)), [ADR-0006](0006-ship-api-coordinate-lifecycle-and-error-model.md) ([Issue #6](https://github.com/CrazyMan28/voidcraft-prime/issues/6)), [ADR-0007](0007-ship-api-adapters-bridge-and-conformance.md) ([Issue #7](https://github.com/CrazyMan28/voidcraft-prime/issues/7))
@@ -129,6 +129,26 @@ pops whatever the writer thread finished since the last tick and transitions
 the matching record to `SUSPENDED` (`PERSISTENCE_ACKNOWLEDGED`) on success or
 `MISSING` (`PERSISTENCE_FAILED`) on failure — both reasons ADR-0002 already
 named and neither previously reachable by any code path.
+
+**Every write is the whole snapshot, not only the record that changed, and
+this is a deliberate simplification stated rather than hidden.** Issue #8's
+own "Performance considerations" ask for persistence that "writes only dirty
+records." `buildIdentitySnapshot` instead serialises every currently tracked
+ship — `SUSPENDED` and `MISSING` ones included, not only the one that just
+quiesced — on every enqueued write. The reason is the wire format: one flat
+file with no per-record offset table has no way to patch a single record in
+place, and building one would be real additional complexity for a workload
+this issue's own measurements say does not need it. `FileShipIdentityStoreTest.saveAndLoadTimingIsMeasuredAndSane`
+measures a representative fifty-ship snapshot — the whole test, save, load,
+and equality assertion together — completing in **12 milliseconds** on the
+same host the live run used, for a ~2 KiB file. A genuinely dirty-only write
+would save bytes, not meaningful wall-clock time, at this scale. The
+consequence worth naming plainly: a server tracking enough ships that a full
+snapshot rewrite becomes measurable — hundreds to thousands, well past
+ADR-0003's mega tier for a single ship class — would pay a real, currently
+unmeasured cost here, and would be the point at which a dirty-only or
+per-ship-file format stops being a premature optimisation. Nothing in this
+issue's own required tests reaches that scale.
 
 **Idempotence is a state check, not a generation counter.** A completion
 callback captures the `ShipKey` it was writing for; when it runs, it looks the
@@ -347,7 +367,7 @@ bash scripts/run-identity-restart.sh                      # the live restart run
 |---|---|
 | `ShipIdentityRecordTest`, `ShipIdentitySnapshotTest` | the persisted value types and their invariants (no duplicate key or engine id, counter always ahead of every stored key) |
 | `ShipIdentityCodecTest` | round-trip encoding, checksum-detected corruption (including inside the version field itself), refusal of a newer schema version, an implausible or negative declared ship count, and the migration-chain mechanism walked against a synthetic older version; and the encoded byte sizes this record cites (70 bytes for one ship, 1,932 for fifty) |
-| `FileShipIdentityStoreTest` | atomic writes (no temporary file survives a successful save), missing-file-is-empty, corrupt-file-fails-loudly-and-is-preserved |
+| `FileShipIdentityStoreTest` | atomic writes (no temporary file survives a successful save), missing-file-is-empty, corrupt-file-fails-loudly-and-is-preserved, and the measured save/load time for a representative fifty-ship snapshot |
 | `ShipIdentityRegistryTest` | the resolution algorithm: a persisted engine id returns its stored key without consuming the counter; a new one mints from the counter and never collides with a stored key |
 | `ShipIdentityCodecFuzzTest` | Issue #8's own required "property/fuzz tests for IDs and schema validation", hand-rolled with a declared seed since no fuzzing framework is on this repository's classpath (adding one is a dependency-policy decision this issue's scope does not cover): 500 random valid snapshots round-trip exactly; 500 randomly-corrupted encodings never decode to a *different* snapshot than the one corrupted, only to the same one or a refusal; 500 entirely random byte arrays never throw anything but the two declared refusal exceptions |
 | `ShipIdentityRegistryFuzzTest` | the same requirement for the resolution algorithm: across long random sequences of engine-id resolutions, the mapping is always a consistent bijection (same id → same key, no two ids share a key, the counter never repeats a minted value) whether starting empty or seeded from a random persisted snapshot |
