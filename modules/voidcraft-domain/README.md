@@ -47,5 +47,17 @@ because it has two callers: an ordinary unit test on every build, and a probe
 running inside a real server. A contract that only one of them could reach would
 not be the shared contract it exists to be.
 
-No simulation system lives here yet. Code still arrives with the issue that
-needs it.
+Issue #9 populated `dev.voidcraft.domain.component` with the component registry,
+approved by
+[ADR-0009](../../docs/decisions/0009-component-registry.md):
+
+| Type | Answers |
+|---|---|
+| `ComponentTypeCatalog` | which types this process can construct and persist |
+| `ComponentRegistry` | live components, indexed by id, capability, and ship-local region |
+| `ComponentCommands` | the origin gate in front of the registry; CLIENT never mutates |
+| `ComponentSpatialIndex` | occupied 16-cell cubes, never a volume scan |
+| `dev.voidcraft.domain.component.fixture` | the non-gameplay probe/marker that proves extension |
+
+No gameplay component type lives here. Thrusters, conduits, emitters, and
+weapons each register a type when their issue implements them.

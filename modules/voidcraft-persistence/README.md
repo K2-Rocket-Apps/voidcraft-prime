@@ -12,6 +12,13 @@ Decision D1. The machine-readable form of this row is
 [`module-rules.txt`](../../verification/issue-2-architecture/rules/module-rules.txt);
 both architecture gates read that file, not this table.
 
-This module is declared, not populated. Issue #4 creates the approved structure
-and its enforcement; it deliberately adds no gameplay type. Code arrives with
-the issue that needs it.
+Issue #8 populated `dev.voidcraft.persistence.identity` with the `ShipKey`
+mapping, approved by
+[ADR-0008](../../docs/decisions/0008-ship-identity-persistence-and-migration.md).
+
+Issue #9 populated `dev.voidcraft.persistence.component` with per-ship component
+snapshots and a dirty-only file store, approved by
+[ADR-0009](../../docs/decisions/0009-component-registry.md). The catalog file
+holds the minting counter and is rewritten only when that counter changes; each
+dirty ship is its own checksummed file. A failed load rolls the registry back
+to empty. Neither package names Minecraft or Valkyrien Skies.

@@ -12,6 +12,8 @@ Decision D1. The machine-readable form of this row is
 [`module-rules.txt`](../../verification/issue-2-architecture/rules/module-rules.txt);
 both architecture gates read that file, not this table.
 
-This module is declared, not populated. Issue #4 creates the approved structure
-and its enforcement; it deliberately adds no gameplay type. Code arrives with
-the issue that needs it.
+Issue #9 populated `dev.voidcraft.diagnostics.component` with
+`ComponentInspector`: a bounded, read-only view of the registry that never
+returns a type's raw extension payload. Approved by
+[ADR-0009](../../docs/decisions/0009-component-registry.md). Causal explanation
+of *why* a component failed remains Issue #10's journal work.

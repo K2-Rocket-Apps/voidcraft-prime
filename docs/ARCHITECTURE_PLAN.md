@@ -142,7 +142,14 @@ Lifecycle is reconciled first on purpose: reconciling later leaves a whole tick 
 
 ### Component registry
 
-Components need stable IDs, ship ID, type/capabilities, local position/orientation, health/operating state, persistence version, and optional system-specific state. The registry maintains spatial and capability indexes. Discovery occurs on assembly and relevant block changes; it does not rescan the ship each tick.
+Issue #9 accepted [ADR-0009](decisions/0009-component-registry.md). Components have a
+Voidcraft-owned `ComponentKey`, a namespaced type and capability set, ship-local
+placement and orientation transformed through `ShipFrame`, per-component health
+and operating state, a revision, and optional typed extension state. The
+registry indexes by identity, capability, and 16-cell spatial cubes; it does
+not scan the ship each tick. Persistence is a versioned per-ship byte file
+written only for dirty ships, plus a catalog file written only when the minting
+counter changes. Discovery on assembly and block change is Issue #10's.
 
 ### Power network
 
