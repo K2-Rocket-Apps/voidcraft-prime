@@ -113,9 +113,11 @@ class FileShipIdentityStoreTest {
     }
 
     /**
-     * Fifty ships is ADR-0003's mega-tier ship count; the identity mapping for it is what Issue #8's
-     * scope actually covers, not the full ship-state budgets a later issue's component and topology
-     * persistence adds.
+     * Matches {@code ShipIdentityCodecTest}'s own fifty-ship fixture, so the two measurements — bytes
+     * and time — are over the same representative size rather than two different ones. ADR-0003's
+     * actual mega tier is smaller (its tier-totals table gives it 7 active ships); fifty is chosen for
+     * round numbers and consistency with the existing fixture, not because it matches any approved
+     * tier.
      */
     private static final int MEASURED_SHIP_COUNT = 50;
 

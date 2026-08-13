@@ -131,8 +131,8 @@ the matching record to `SUSPENDED` (`PERSISTENCE_ACKNOWLEDGED`) on success or
 named and neither previously reachable by any code path.
 
 **Every write is the whole snapshot, not only the record that changed, and
-this is a deliberate simplification stated rather than hidden.** Issue #3's
-"Performance considerations" ask for persistence that "writes only dirty
+this is a deliberate simplification stated rather than hidden.** Issue #8's
+own "Performance considerations" ask for persistence that "writes only dirty
 records." `buildIdentitySnapshot` instead serialises every currently tracked
 ship — `SUSPENDED` and `MISSING` ones included, not only the one that just
 quiesced — on every enqueued write. The reason is the wire format: one flat
