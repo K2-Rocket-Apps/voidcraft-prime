@@ -14,7 +14,9 @@ refusal, the migration-chain mechanism, the atomic file store, and the
 export JAVA_HOME=/usr/lib/jvm/java-17-openjdk-amd64
 ./gradlew build                              # compilation and every unit test, including
                                               # ShipIdentityCodecTest, ShipIdentityRegistryTest,
-                                              # FileShipIdentityStoreTest, ShipIdentitySnapshotTest
+                                              # FileShipIdentityStoreTest, ShipIdentitySnapshotTest,
+                                              # and the seeded property/fuzz tests
+                                              # ShipIdentityCodecFuzzTest, ShipIdentityRegistryFuzzTest
 bash scripts/gate-failure-experiments.sh     # all 15 gates still fail on a seeded defect
 ```
 
