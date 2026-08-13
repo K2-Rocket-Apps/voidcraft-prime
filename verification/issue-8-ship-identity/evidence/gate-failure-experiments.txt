@@ -1,0 +1,23 @@
+# gate failure experiments
+date: 2026-08-13T08:07:52Z
+host: Linux 6.8.0-137-generic x86_64
+java: openjdk version "17.0.19" 2026-04-21
+
+ok   format: exited 1 citing 'TRAILING_WHITESPACE'
+ok   lint: exited 1 citing 'warnings found and -Werror specified'
+ok   unit-test: exited 1 citing 'SeededFailureTest'
+ok   architecture-source: exited 1 citing 'MINECRAFT_OUTSIDE_PLATFORM'
+ok   architecture-bytecode-clean-baseline: passed as expected
+ok   architecture-bytecode-source-scan-control: passed as expected
+ok   architecture-bytecode-incremental: exited 1 citing 'TRANSPORT_IN_COMPOSITION_ROOT'
+ok   shipapi-vs-in-domain: exited 1 citing 'VS_OUTSIDE_ADAPTER'
+ok   shipapi-vs-public-signature: exited 1 citing 'VS_IN_PUBLIC_SIGNATURE'
+ok   shipapi-inward-module-edge: exited 1 citing 'package dev.voidcraft.adapter.vs does not exist'
+ok   adapter-fake-vs-import: exited 1 citing 'VS_OUTSIDE_ADAPTER'
+ok   adapter-vs-internal-package: exited 1 citing 'VS_IMPLEMENTATION_PACKAGE'
+ok   client-only-packaging: exited 1 citing 'the client source set produced no classes'
+ok   dependency-verification: exited 1 citing 'Dependency verification failed'
+ok   dependency-pins: exited 1 citing 'ADR-0001 dependency pins are not satisfied'
+ok   lifecycle-evidence: exited 1 citing 'NO_CLEAN_SHUTDOWN'
+ok   identity-persistence-evidence: exited 1 citing 'IDENTITY_NOT_STABLE_ACROSS_RESTART'
+PASS: every gate failed on its seeded defect, and the source-scan control passed.

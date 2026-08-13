@@ -1,0 +1,27 @@
+{
+  "schemaVersion": 1,
+  "id": "voidcraft-issue8-identity",
+  "version": "1.0.0",
+  "name": "Voidcraft Issue #8 ship identity persistence probe",
+  "description": "Development-only harness. It runs the real Voidcraft Valkyrien Skies adapter inside a dedicated server, across a full server restart, and proves the persisted ShipKey-to-engine-id mapping survives it. It registers no gameplay content and is never packaged into the Voidcraft mod.",
+  "authors": [
+    "Voidcraft Prime contributors"
+  ],
+  "license": "ARR",
+  "environment": "*",
+  "entrypoints": {
+    "main": [
+      "dev.voidcraft.verification.issue8.IdentityProbe"
+    ],
+    "client": [
+      "dev.voidcraft.verification.issue8.client.IdentityClientProbe"
+    ]
+  },
+  "depends": {
+    "fabricloader": ">=0.14.25",
+    "minecraft": "1.20.1",
+    "java": ">=17",
+    "fabric-api": "*",
+    "valkyrienskies": "*"
+  }
+}

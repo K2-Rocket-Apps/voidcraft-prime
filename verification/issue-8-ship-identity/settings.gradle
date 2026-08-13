@@ -1,0 +1,17 @@
+pluginManagement {
+    repositories {
+        maven {
+            name = "Fabric"
+            url = "https://maven.fabricmc.net/"
+        }
+        gradlePluginPortal()
+        mavenCentral()
+    }
+}
+
+rootProject.name = "voidcraft-issue-8-ship-identity"
+
+// One project, not two. Issue #5's harness needed subprojects because it had to
+// resolve two different Loader/Fabric-API matrices; this one runs the single
+// matrix ADR-0001 pinned and the root build ships, because what it is qualifying
+// is Voidcraft's persisted ship identity rather than the engine underneath it.

@@ -80,6 +80,11 @@ allow voidcraft-adapter-fake          voidcraft-domain
 allow voidcraft-adapter-vs            voidcraft-model
 allow voidcraft-adapter-vs            voidcraft-contract
 allow voidcraft-adapter-vs            voidcraft-domain
+# Issue #8: the live adapter is where the ShipKey-to-engine-id mapping is
+# minted, so it is the module that persists it. voidcraft-persistence owns the
+# codec and the file store; neither names Minecraft or Valkyrien Skies, so the
+# adapter is what supplies the world-save path both need a platform module for.
+allow voidcraft-adapter-vs            voidcraft-persistence
 
 allow voidcraft-adapter-vs-client     voidcraft-model
 allow voidcraft-adapter-vs-client     voidcraft-contract

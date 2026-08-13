@@ -1,0 +1,47 @@
+[07:39:23] starting dedicated server on 127.0.0.1:52817 (first boot, fresh world)
+[07:40:15] ok   server finished starting (first boot, fresh world)
+[07:40:15] server> gamerule doDaylightCycle false
+[07:40:15] server> gamerule doWeatherCycle false
+[07:40:15] server> gamerule randomTickSpeed 0
+[07:40:15] launching the client under Xvfb
+[07:41:15] ok   IdentityAlpha joined the game
+[07:41:25] server> op IdentityAlpha
+[07:41:25] server> gamemode creative IdentityAlpha
+[07:41:25] moving the player to the fixture site so its chunks load
+[07:41:25] server> tp IdentityAlpha 2000.5 -55 2000.5
+[07:41:33] building the fixture platform at 2000, 2000
+[07:41:33] server> fill 1997 -45 1997 2003 -45 2003 minecraft:stone
+[07:41:35] ok   the 7x7 fixture platform was placed
+[07:41:35] server> setblock 2003 -45 2003 minecraft:air
+[07:41:37] ok   the hatch was cut out of the plate
+[07:41:37] server> tp IdentityAlpha 2000.5 -44 2000.5
+[07:41:37] server> item replace entity IdentityAlpha hotbar.0 with valkyrienskies:ship_assembler
+[07:41:43] creating the ship through a player interaction, the only supported path
+[07:41:43] client-a> use 2000 -45 2000
+[07:41:48] waiting for the adapter to discover and activate the ship (pre-restart)
+[07:41:48] server> vcidentity status
+[07:41:51] ok   pre-restart ShipKey = 1
+[07:41:51] stopping the dedicated server (before restart)
+[07:41:51] server> stop
+[07:41:57] ok   server exited cleanly (before restart)
+[07:41:57] disconnecting the first client
+[07:42:00] restarting the server against the same world save at /home/ubuntu/claude-projects/voidcraft-prime/verification/issue-8-ship-identity/run/server
+[07:42:00] starting dedicated server on 127.0.0.1:52817 (restart, same world)
+[07:42:42] ok   server finished starting (restart, same world)
+[07:42:42] server> gamerule doDaylightCycle false
+[07:42:42] server> gamerule doWeatherCycle false
+[07:42:42] server> gamerule randomTickSpeed 0
+[07:42:42] waiting for the adapter to rediscover and reactivate the ship (post-restart)
+[07:42:42] server> vcidentity status
+[07:42:45] ok   post-restart ShipKey = 1
+[07:42:45] ok   Issue #8's core guarantee held: ShipKey 1 survived a full server restart
+[07:42:45] launching the second client under Xvfb (post-restart reconnect/late-join)
+[07:43:47] ok   IdentityBravo joined the game (late join after restart)
+[07:43:57] server> gamemode creative IdentityBravo
+[07:43:57] server> tp IdentityBravo 2008.5 -43 2000.5
+[07:44:02] server> vcidentity status
+[07:44:05] ok   the rehydrated ship's identity is unchanged with a second client connected: 1
+[07:44:05] stopping the dedicated server (end of scenario)
+[07:44:05] server> stop
+[07:44:11] ok   server exited cleanly (end of scenario)
+[07:44:13] COMPLETED: scenario identity-restart ran to the end; ShipKey 1 survived a restart; evidence in /home/ubuntu/claude-projects/voidcraft-prime/verification/issue-8-ship-identity/build/evidence/identity-restart
