@@ -33,3 +33,7 @@ Valkyrien Skies adapter can produce is reachable here, which is why `suspend`,
 `markRegionNotResident`, and `withholdPhysicsView` exist. A subsystem that passes
 against this fake is meant to pass against the engine, and a fake that only ever
 succeeded would make that promise false.
+
+Issue #9 added `FakeShipWorld.reposition` so a component's ship-local placement
+can be proved stable across a transform change without rewriting the record.
+Approved by [ADR-0009](../../docs/decisions/0009-component-registry.md).

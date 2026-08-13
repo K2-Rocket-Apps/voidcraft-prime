@@ -264,6 +264,23 @@ public final class FakeShipWorld {
         return require(key).frame();
     }
 
+    /**
+     * Moves and reorients a ship in the world without changing its model-space structure.
+     *
+     * <p>Issue #9 uses this to prove that a component's ship-local placement is unchanged when the
+     * ship's transform changes, and that world-space answers are derived through {@link ShipFrame}.
+     *
+     * @param key the ship
+     * @param at the new world anchor
+     * @param rotation the new orientation
+     */
+    public void reposition(ShipKey key, WorldPoint at, Rotation rotation) {
+        FakeShip ship = require(key);
+        ShipFrame current = ship.frame();
+        ship.frame(new ShipFrame(
+                current.dimension(), current.modelAnchor(), at, rotation, current.scale()));
+    }
+
     public BlockRegion claimOf(ShipKey key) {
         return require(key).claim();
     }

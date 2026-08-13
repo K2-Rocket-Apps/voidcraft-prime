@@ -12,6 +12,11 @@ Decision D1. The machine-readable form of this row is
 [`module-rules.txt`](../../verification/issue-2-architecture/rules/module-rules.txt);
 both architecture gates read that file, not this table.
 
-This module is declared, not populated. Issue #4 creates the approved structure
-and its enforcement; it deliberately adds no gameplay type. Code arrives with
-the issue that needs it.
+Issue #9 populated `dev.voidcraft.replication.component` with a disclosure
+filter, approved by
+[ADR-0009](../../docs/decisions/0009-component-registry.md): unauthorized
+observers receive no component projections, and allied observers receive the
+same core state as owners. The command-origin gate lives in
+`voidcraft-domain` (`ComponentCommands`) so the future tick driver can name it
+without a replication dependency. The networking stack that will carry those
+projections is Issue #49's.
