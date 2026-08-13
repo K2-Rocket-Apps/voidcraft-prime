@@ -46,6 +46,14 @@ import dev.voidcraft.model.space.WorldAabb;
 import dev.voidcraft.model.space.WorldPoint;
 import dev.voidcraft.model.space.WorldVector;
 import dev.voidcraft.model.time.TickStamp;
+import dev.voidcraft.persistence.identity.CorruptShipIdentityDataException;
+import dev.voidcraft.persistence.identity.FileShipIdentityStore;
+import dev.voidcraft.persistence.identity.ShipIdentityRecord;
+import dev.voidcraft.persistence.identity.ShipIdentityRegistry;
+import dev.voidcraft.persistence.identity.ShipIdentitySnapshot;
+import dev.voidcraft.persistence.identity.ShipIdentityStore;
+import dev.voidcraft.persistence.identity.UnsupportedSchemaVersionException;
+import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -53,7 +61,11 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
+import java.util.concurrent.ConcurrentLinkedQueue;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
 import java.util.concurrent.atomic.AtomicReference;
+import net.fabricmc.fabric.api.event.lifecycle.v1.ServerLifecycleEvents;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.resources.ResourceLocation;
@@ -64,9 +76,12 @@ import net.minecraft.world.entity.Entity;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.state.BlockState;
+import net.minecraft.world.level.storage.LevelResource;
 import org.joml.Vector3d;
 import org.joml.primitives.AABBd;
 import org.joml.primitives.AABBic;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.valkyrienskies.core.api.ships.LoadedServerShip;
 import org.valkyrienskies.core.api.ships.PhysShip;
 import org.valkyrienskies.core.api.ships.Ship;
@@ -111,10 +126,34 @@ import org.valkyrienskies.mod.api.ValkyrienSkies;
  */
 public final class VsShipAdapter {
 
+    private static final Logger LOGGER = LoggerFactory.getLogger(VsShipAdapter.class);
+
     /** ADR-0003 owns these numbers; this adapter owns declaring the ones it enforces. */
     private static final long MAX_SAMPLE_REGION_CELLS = 32_768L;
     private static final double MAX_INTERSECTION_EDGE_METRES = 256.0;
     private static final int RESULT_RING_CAPACITY = 8;
+
+    /**
+     * How long a ship may sit in {@code RECONCILING} before Issue #8's non-goal applies: "do not
+     * guess unsupported split/merge ownership; fail safely and record the unresolved policy." Ten
+     * seconds is long enough for a same-tick identity hint to resolve and short enough that a ship
+     * nothing ever resolves does not block indexing or commands forever.
+     */
+    private static final long RECONCILIATION_DEADLINE_TICKS = 200L;
+
+    /**
+     * How long a ship may stay {@code SUSPENDED} before it is presumed gone for good and tombstoned.
+     * Valkyrien Skies publishes no disassembly event (ADR-0001, ADR-0005), so Voidcraft cannot tell
+     * "unloaded, will return" from "destroyed" at the moment a ship leaves the loaded set; this window
+     * is the bound that turns silence into an explicit {@code RETIRED} outcome instead of an
+     * unbounded wait. Six hours of real, continuous server uptime — a ship a player is still building
+     * is not usually unvisited that long, and a ship that is really gone should not haunt the save
+     * file forever.
+     */
+    private static final long RETENTION_WINDOW_TICKS = 6L * 60L * 60L * 20L;
+
+    /** The file, relative to the world save root, that Issue #8's identity mapping is kept in. */
+    private static final Path IDENTITY_FILE_RELATIVE_PATH = Path.of("voidcraft", "ship-identity.bin");
 
     /**
      * How far outside a ship's own voxel bound an actor may stand and still count as aboard.
@@ -169,23 +208,73 @@ public final class VsShipAdapter {
     private final Lifecycle lifecycle = new Lifecycle();
     private final Proximity proximity = new Proximity();
 
-    private long nextKeyValue = 1L;
+    private final ShipIdentityStore identityStore;
+    private final ShipIdentityRegistry identityRegistry;
+    private final long admissionCursor;
+    private final ExecutorService persistenceWriter =
+            Executors.newSingleThreadExecutor(runnable -> {
+                Thread thread = new Thread(runnable, "voidcraft-ship-identity-writer");
+                thread.setDaemon(true);
+                return thread;
+            });
+    private final ConcurrentLinkedQueue<Runnable> pendingPersistenceCompletions = new ConcurrentLinkedQueue<>();
+
     private long publishedFrameVersions;
     private TickStamp tick = new TickStamp(0L);
 
-    private VsShipAdapter(MinecraftServer server) {
+    private VsShipAdapter(MinecraftServer server, ShipIdentityStore identityStore, ShipIdentitySnapshot loaded) {
         this.server = Objects.requireNonNull(server, "server");
+        this.identityStore = Objects.requireNonNull(identityStore, "identityStore");
+        this.identityRegistry = new ShipIdentityRegistry(loaded);
+        this.admissionCursor = loaded.admissionCursor();
     }
 
     /**
-     * Builds an adapter over a running server and subscribes to the physics tick.
+     * Builds an adapter over a running server, rehydrates Issue #8's persisted ship identity mapping,
+     * and subscribes to the physics tick.
      *
      * <p>Call once, on the game thread, after the server has started.
      */
     public static VsShipAdapter attachTo(MinecraftServer server) {
-        VsShipAdapter adapter = new VsShipAdapter(server);
+        Path identityFile = server.getWorldPath(LevelResource.ROOT).resolve(IDENTITY_FILE_RELATIVE_PATH);
+        ShipIdentityStore identityStore = new FileShipIdentityStore(identityFile);
+        ShipIdentitySnapshot loaded = loadIdentitySnapshot(identityStore, identityFile);
+
+        VsShipAdapter adapter = new VsShipAdapter(server, identityStore, loaded);
         ValkyrienSkies.api().getPhysTickEvent().on((event, handler) -> adapter.onPhysicsTick(event.getWorld()));
+        ServerLifecycleEvents.SERVER_STOPPING.register(stoppingServer -> {
+            if (stoppingServer == server) {
+                adapter.flushForShutdown();
+            }
+        });
         return adapter;
+    }
+
+    /**
+     * Loads the persisted identity snapshot, treating a corrupt or unreadably-versioned file as a
+     * fresh start rather than a boot failure.
+     *
+     * <p>The architecture invariant is "handle... missing/corrupt mappings", not "refuse to boot on
+     * one". A corrupted identity file must not stop the server from starting — every ship still
+     * exists in Valkyrien Skies' own save data and will simply be rediscovered under freshly minted
+     * keys, which is exactly what happened on every boot before this issue existed. What must not
+     * happen is silence: the file is preserved untouched (this method never writes to it) and the
+     * failure is logged at error level with the exception, so an operator can see that identity
+     * continuity was lost for this boot and why.
+     */
+    private static ShipIdentitySnapshot loadIdentitySnapshot(ShipIdentityStore identityStore, Path identityFile) {
+        try {
+            return identityStore.load();
+        } catch (CorruptShipIdentityDataException | UnsupportedSchemaVersionException e) {
+            LOGGER.error(
+                    "Voidcraft ship identity file {} could not be read ({}); starting this boot with no"
+                            + " persisted ship identity mapping. Every ship will be rediscovered under a newly"
+                            + " minted key. The unreadable file has been left in place for inspection.",
+                    identityFile,
+                    e.toString(),
+                    e);
+            return ShipIdentitySnapshot.EMPTY;
+        }
     }
 
     // -----------------------------------------------------------------
@@ -261,6 +350,9 @@ public final class VsShipAdapter {
      * </ul>
      */
     public void reconcileLifecycle() {
+        drainPersistenceCompletions();
+        sweepStaleRecords();
+
         ServerShipWorld shipWorld = serverShipWorld();
         if (shipWorld == null) {
             return;
@@ -288,12 +380,125 @@ public final class VsShipAdapter {
             if (!record.seenThisReconciliation() && record.state() == ShipLifecycleState.ACTIVE) {
                 publish(record.transitionTo(
                         ShipLifecycleState.QUIESCING, LifecycleReason.ABSENT_FROM_LOADED_SET, tick));
-                publish(record.transitionTo(
-                        ShipLifecycleState.SUSPENDED, LifecycleReason.PERSISTENCE_ACKNOWLEDGED, tick));
+                // ADR-0003 D7: persistence is enqueued, never performed inline on the server-tick
+                // thread. The ship holds its final snapshot in QUIESCING — commands and jobs are
+                // already cancelled by the lifecycle fence — until the write this enqueues completes
+                // and drainPersistenceCompletions() on a later tick moves it to SUSPENDED or, on
+                // failure, to MISSING.
+                enqueuePersistenceWrite(record);
             }
         }
 
         republishPhysicsViews(shipWorld);
+    }
+
+    /**
+     * Moves every record whose asynchronous persistence write has finished since the last
+     * reconciliation out of {@code QUIESCING}.
+     *
+     * <p>Runs on the game thread, which is the only thread allowed to call {@code transitionTo} on a
+     * {@link VsShipRecord}. A completion for a record that has since moved on from {@code QUIESCING}
+     * — because a later write for the same ship already completed, or because the ship was rediscovered
+     * before this one drained — is a no-op rather than an error: this is what makes a duplicate or
+     * out-of-order completion idempotent instead of a corrupted transition.
+     */
+    private void drainPersistenceCompletions() {
+        Runnable completion;
+        while ((completion = pendingPersistenceCompletions.poll()) != null) {
+            completion.run();
+        }
+    }
+
+    /**
+     * Serialises the current identity mapping and hands the write to a background thread.
+     *
+     * <p>The snapshot is built here, on the game thread, from the live maps — never on the writer
+     * thread, which touches no Voidcraft object per ADR-0002's authority rule. The writer thread's
+     * only job is the byte encode and the file write, both of which are pure functions of the
+     * snapshot it was handed.
+     */
+    private void enqueuePersistenceWrite(VsShipRecord quiescingRecord) {
+        ShipIdentitySnapshot snapshot = buildIdentitySnapshot();
+        ShipKey key = quiescingRecord.key();
+        persistenceWriter.execute(() -> {
+            RuntimeException failure = null;
+            try {
+                identityStore.save(snapshot);
+            } catch (RuntimeException e) {
+                failure = e;
+            }
+            RuntimeException completedWith = failure;
+            pendingPersistenceCompletions.add(() -> onPersistenceWriteCompleted(key, completedWith));
+        });
+    }
+
+    private void onPersistenceWriteCompleted(ShipKey key, RuntimeException failure) {
+        VsShipRecord record = byKey.get(key);
+        if (record == null || record.state() != ShipLifecycleState.QUIESCING) {
+            // Superseded: the ship was rediscovered, retired by a later sweep, or a newer write for
+            // the same key already resolved this record. Acting on a stale completion here is exactly
+            // the duplicate/out-of-order case Issue #8's idempotence requirement names.
+            return;
+        }
+        if (failure == null) {
+            publish(record.transitionTo(ShipLifecycleState.SUSPENDED, LifecycleReason.PERSISTENCE_ACKNOWLEDGED, tick));
+        } else {
+            LOGGER.error("failed to persist Voidcraft ship identity for {}", record.key(), failure);
+            publish(record.transitionTo(ShipLifecycleState.MISSING, LifecycleReason.PERSISTENCE_FAILED, tick));
+        }
+    }
+
+    /**
+     * Fails safely two identity-affecting waits this issue's non-goal covers: a ship stuck in {@code
+     * RECONCILING} past its deadline, and a ship left {@code SUSPENDED} past its retention window.
+     *
+     * <p>Neither transition guesses an outcome. ADR-0002 approved both states with exactly this
+     * escape: "Issue #8's non-goal is explicit — do not guess unsupported split/merge ownership; fail
+     * safely and record the unresolved policy" is what a {@code RECONCILING} ship past its deadline
+     * does by moving to {@code MISSING} rather than staying stuck forever or being resolved by a
+     * coin flip. A {@code SUSPENDED} ship past its retention window is presumed permanently gone —
+     * Valkyrien Skies publishes no disassembly event to confirm it either way — and is tombstoned and
+     * pruned from the live maps so an abandoned ship's mapping does not grow the save file forever.
+     */
+    private void sweepStaleRecords() {
+        for (VsShipRecord record : List.copyOf(byEngineId.values())) {
+            long ticksInState = tick.tick() - record.stateEnteredAt().tick();
+            if (record.state() == ShipLifecycleState.RECONCILING && ticksInState >= RECONCILIATION_DEADLINE_TICKS) {
+                publish(record.transitionTo(
+                        ShipLifecycleState.MISSING, LifecycleReason.RECONCILIATION_DEADLINE_EXPIRED, tick));
+            } else if (record.state() == ShipLifecycleState.SUSPENDED && ticksInState >= RETENTION_WINDOW_TICKS) {
+                publish(record.transitionTo(
+                        ShipLifecycleState.RETIRED, LifecycleReason.RETENTION_WINDOW_EXPIRED, tick));
+                byEngineId.remove(record.engineId());
+                byKey.remove(record.key());
+            }
+        }
+    }
+
+    /**
+     * Persists every currently tracked ship's mapping synchronously, for a graceful shutdown.
+     *
+     * <p>The normal path only ever enqueues a write when a ship leaves {@code ACTIVE}, so a ship that
+     * is still {@code ACTIVE} at shutdown — the common case, since most ships are not mid-unload when
+     * an operator stops the server — would otherwise never be captured. {@code SERVER_STOPPING} fires
+     * before the world is closed, and a shutdown can afford to block briefly on one small file write
+     * where a tick cannot.
+     */
+    private void flushForShutdown() {
+        try {
+            identityStore.save(buildIdentitySnapshot());
+        } catch (RuntimeException e) {
+            LOGGER.error("failed to persist Voidcraft ship identity on shutdown", e);
+        }
+        persistenceWriter.shutdown();
+    }
+
+    private ShipIdentitySnapshot buildIdentitySnapshot() {
+        List<ShipIdentityRecord> records = new ArrayList<>(byEngineId.size());
+        for (VsShipRecord record : byEngineId.values()) {
+            records.add(new ShipIdentityRecord(record.key(), record.engineId(), record.dimension()));
+        }
+        return new ShipIdentitySnapshot(records, identityRegistry.nextKeyValue(), admissionCursor);
     }
 
     /**
@@ -324,9 +529,15 @@ public final class VsShipAdapter {
                     ShipLifecycleState.DISCOVERED, LifecycleReason.APPEARED_IN_LOADED_SET, tick));
             case MISSING -> {
                 // ADR-0002: recovery from MISSING is conditional on there being something to
-                // rehydrate from. Issue #8 owns the persisted state that makes that judgement
-                // possible, so until it exists a quarantined ship stays quarantined rather than
-                // being resurrected into a solver with no aggregates behind it.
+                // rehydrate from. Issue #8 persists the identity mapping, but a MISSING ship's engine
+                // id is still present in byEngineId (quarantine never removes it) and still reachable
+                // here every reconciliation while Valkyrien Skies keeps reporting it loaded — so
+                // recovering it would mean resurrecting the same FATAL_FOR_SHIP incarnation that was
+                // quarantined, with nothing to say the condition that quarantined it has cleared. That
+                // is a different question from identity persistence and remains unresolved here: a
+                // quarantined ship stays quarantined for this session. Only a fresh incarnation — this
+                // engine id leaving the loaded set and being rediscovered — resolves it, through
+                // recordFor's normal path.
             }
             default -> {
                 // ACTIVE, QUIESCING, RECONCILING, RETIRED, UNTRACKED: nothing to do here.
@@ -523,11 +734,16 @@ public final class VsShipAdapter {
         if (existing != null) {
             return existing;
         }
+        // Issue #8: resolve() returns the same key this engine id had before a restart, if the
+        // persisted mapping has one, and mints a fresh one only for an engine id never seen before —
+        // this session or any prior one.
+        ShipKey key = identityRegistry.resolve(ship.getId());
         VsShipRecord record = new VsShipRecord(
-                new ShipKey(nextKeyValue++),
+                key,
                 ship.getId(),
                 dimensionKeyOf(ship.getChunkClaimDimension()),
-                RESULT_RING_CAPACITY);
+                RESULT_RING_CAPACITY,
+                tick);
         byEngineId.put(ship.getId(), record);
         byKey.put(record.key(), record);
         return record;
