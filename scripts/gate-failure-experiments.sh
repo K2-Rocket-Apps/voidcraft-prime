@@ -418,21 +418,29 @@ test -s "${evidence}" || {
     echo "the committed Issue #8 evidence is missing; nothing to seed" >&2
     exit 1
 }
-# The last identity-status record is the post-restart-with-clientB observation.
-# Editing its ShipKey to a value that disagrees with the pre-restart one is
-# exactly the defect IDENTITY_NOT_STABLE_ACROSS_RESTART exists to catch.
+# Every identity-status record after the LAST adapter-attached event is the
+# post-restart observation window. All of them are edited to the SAME wrong
+# ShipKey, not just the final one: the checker compares every observation in
+# a phase against the others (SHIP_KEY_CHANGED_WITHIN_PHASE exists precisely
+# to catch a phase that disagrees with itself), so editing only the last
+# record would produce that finding instead of the one this experiment means
+# to demonstrate. Making every post-restart record agree on a value that
+# disagrees with the pre-restart one isolates IDENTITY_NOT_STABLE_ACROSS_RESTART
+# cleanly.
 python3 - "${evidence}" <<'PYTHON'
 import json, sys
 path = sys.argv[1]
 with open(path, encoding="utf-8") as handle:
     lines = [line for line in handle.read().splitlines() if line.strip()]
-last_status_index = max(
-    index for index, line in enumerate(lines)
-    if json.loads(line).get("event") == "identity-status"
-)
-record = json.loads(lines[last_status_index])
-record["shipKeys"] = [(record["shipKeys"][0] if record["shipKeys"] else 0) + 999]
-lines[last_status_index] = json.dumps(record)
+records = [json.loads(line) for line in lines]
+attach_indices = [i for i, r in enumerate(records) if r.get("event") == "adapter-attached"]
+last_attach = attach_indices[-1]
+for index in range(last_attach, len(records)):
+    record = records[index]
+    if record.get("event") != "identity-status":
+        continue
+    record["shipKeys"] = [(record["shipKeys"][0] if record["shipKeys"] else 0) + 999]
+    lines[index] = json.dumps(record)
 with open(path, "w", encoding="utf-8") as handle:
     handle.write("\n".join(lines) + "\n")
 PYTHON
