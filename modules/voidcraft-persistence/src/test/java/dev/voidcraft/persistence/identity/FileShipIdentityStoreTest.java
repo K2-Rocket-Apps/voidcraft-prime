@@ -111,4 +111,49 @@ class FileShipIdentityStoreTest {
         assertThrows(RuntimeException.class, store::load);
         assertFalse(Files.isRegularFile(file));
     }
+
+    /**
+     * Fifty ships is ADR-0003's mega-tier ship count; the identity mapping for it is what Issue #8's
+     * scope actually covers, not the full ship-state budgets a later issue's component and topology
+     * persistence adds.
+     */
+    private static final int MEASURED_SHIP_COUNT = 50;
+
+    /**
+     * Measures save and load time for a representative snapshot, per Issue #8's "measure save/load
+     * size/time" requirement.
+     *
+     * <p>This does not assert a threshold. ADR-0003 records that no reference server is registered, so
+     * a figure from one host is a starting point rather than a budget to gate on — the same position
+     * ADR-0007's own baseline measurement takes. What it asserts is a generous sanity bound: two
+     * seconds for a ~2 KiB local file write and read is loose enough to never flake on a busy CI
+     * runner, and tight enough to catch a regression that turned this into a linear-per-byte or
+     * per-block-device-round-trip operation instead of the single small write and read it is.
+     */
+    @Test
+    @DisplayName("saving and loading a representative fifty-ship snapshot is measured and sane")
+    void saveAndLoadTimingIsMeasuredAndSane() {
+        Path file = tempDir.resolve("identity.bin");
+        ShipIdentityStore store = new FileShipIdentityStore(file);
+        List<ShipIdentityRecord> ships = new java.util.ArrayList<>(MEASURED_SHIP_COUNT);
+        for (long i = 1; i <= MEASURED_SHIP_COUNT; i++) {
+            ships.add(new ShipIdentityRecord(new ShipKey(i), i * 1000L, OVERWORLD));
+        }
+        ShipIdentitySnapshot snapshot = new ShipIdentitySnapshot(ships, MEASURED_SHIP_COUNT + 1L, 0L);
+
+        long saveStartNanos = System.nanoTime();
+        store.save(snapshot);
+        long saveNanos = System.nanoTime() - saveStartNanos;
+
+        long loadStartNanos = System.nanoTime();
+        ShipIdentitySnapshot loaded = store.load();
+        long loadNanos = System.nanoTime() - loadStartNanos;
+
+        assertEquals(snapshot, loaded);
+        long twoSeconds = 2_000_000_000L;
+        assertTrue(saveNanos < twoSeconds,
+                "save of " + MEASURED_SHIP_COUNT + " ships took " + saveNanos + "ns, expected well under 2s");
+        assertTrue(loadNanos < twoSeconds,
+                "load of " + MEASURED_SHIP_COUNT + " ships took " + loadNanos + "ns, expected well under 2s");
+    }
 }
