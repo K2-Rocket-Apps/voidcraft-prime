@@ -29,7 +29,7 @@ final class IdentityPersistenceEvidenceFixture {
         fixture.records.add("{\"seq\":1,\"event\":\"probe-initialised\",\"source\":\"server\"}");
         fixture.records.add("{\"seq\":2,\"event\":\"adapter-attached\",\"levels\":3.0}");
         fixture.records.add(status(1, STABLE_SHIP_KEY));
-        fixture.records.add("{\"seq\":9,\"event\":\"server-stopping\",\"ticks\":400.0}");
+        fixture.records.add("{\"seq\":9,\"event\":\"server-stopping\",\"ticks\":400.0,\"writeFailures\":0.0}");
         fixture.records.add("{\"seq\":10,\"event\":\"adapter-attached\",\"levels\":3.0}");
         fixture.records.add(status(1, STABLE_SHIP_KEY));
         fixture.records.add(status(1, STABLE_SHIP_KEY));

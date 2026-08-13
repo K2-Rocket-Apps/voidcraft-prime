@@ -1,6 +1,6 @@
 # ADR-0008: Ship identity persistence — a durable mapping, a versioned byte codec, and the fail-safe policy for what nothing can detect yet
 
-- **Status:** **Proposed** — the identity mapping's persistence, its codec, and its restart behaviour are proved by execution: 24 unit tests in `voidcraft-persistence` on every build, and a live dedicated-server restart under [`verification/issue-8-ship-identity`](../../verification/issue-8-ship-identity/README.md). See [Verification](#verification) and [What is still not proven](#what-is-still-not-proven).
+- **Status:** **Proposed** — the identity mapping's persistence, its codec, and its restart behaviour are proved by execution: 35 unit tests in `voidcraft-persistence` on every build, and a live dedicated-server restart under [`verification/issue-8-ship-identity`](../../verification/issue-8-ship-identity/README.md). See [Verification](#verification) and [What is still not proven](#what-is-still-not-proven).
 - **Decision date:** 2026-08-13
 - **Owner:** [Issue #8](https://github.com/CrazyMan28/voidcraft-prime/issues/8)
 - **Prerequisites:** [ADR-0002](0002-boundaries-authority-tick-thread-model.md) ([Issue #2](https://github.com/CrazyMan28/voidcraft-prime/issues/2)), [ADR-0003](0003-scale-tiers-budgets-fixtures-replication-profiling.md) ([Issue #3](https://github.com/CrazyMan28/voidcraft-prime/issues/3)), [ADR-0005](0005-vs-runtime-lifecycle-and-backend-support-policy.md) ([Issue #5](https://github.com/CrazyMan28/voidcraft-prime/issues/5)), [ADR-0006](0006-ship-api-coordinate-lifecycle-and-error-model.md) ([Issue #6](https://github.com/CrazyMan28/voidcraft-prime/issues/6)), [ADR-0007](0007-ship-api-adapters-bridge-and-conformance.md) ([Issue #7](https://github.com/CrazyMan28/voidcraft-prime/issues/7))
@@ -67,10 +67,19 @@ N * { 8 bytes: ShipKey value, 8 bytes: engine id, UTF: dimension namespace, UTF:
 The checksum covers the version field too, deliberately: a corrupted byte in
 the version itself must fail as `CorruptShipIdentityDataException`, not be
 misread as `UnsupportedSchemaVersionException` or, worse, as a valid older
-version whose migration chain then runs over garbage. Measured on the live
-run's real fixture: **70 bytes for one ship**, **1,932 bytes for fifty**
-(38.64 bytes/ship in steady state, the fixed 24-byte header amortising away).
-ADR-0003 D7's smallest compact-state budget — ship-patrol at 96 KiB — is for
+version whose migration chain then runs over garbage —
+`corruptedVersionFieldIsRejectedByChecksum` pins exactly that.
+
+`ShipIdentityCodecTest.encodedSizeOfOneShipIsMeasuredAndStable` and
+`encodedSizeOfFiftyShipsAmortisesTheHeader` measure and pin the actual
+encoded size: **70 bytes for one ship**, **1,932 bytes for fifty**
+(38.64 bytes/ship in steady state, the fixed 32-byte header — 8 checksum + 4
+version + 8 admission cursor + 8 next-key counter + 4 ship count — amortising
+away). These are unit-test measurements of the codec directly, not a claim
+about the live restart run in this record: that run only ever assembles one
+ship, so it could not have produced the fifty-ship figure, and an earlier
+draft of this record said otherwise. ADR-0003 D7's smallest compact-state
+budget — ship-patrol at 96 KiB — is for
 the complete persisted ship state a later issue's component and topology
 persistence will add on top of this. Identity alone is roughly 1,400 times
 smaller than that budget for one ship, which is the expected shape: this
@@ -131,6 +140,31 @@ nothing about acting on a stale completion can corrupt a transition, because
 `ShipLifecycleTransition`'s own constructor already refuses a non-advancing
 epoch, and the state guard means the second of two completions for the same
 key never reaches that constructor at all.
+
+**Making the write genuinely asynchronous opens a real, bounded window where
+a rediscovered ship refuses commands it would previously have accepted
+immediately, and this is stated rather than hidden.** Before this issue,
+`QUIESCING → SUSPENDED` happened synchronously in the same reconciliation
+pass, so `QUIESCING` was never actually observable across a tick boundary. A
+code review pass on this issue found the consequence of making it real:
+`promote()` has no `QUIESCING` case — by design, `ShipLifecycleState`'s
+already-accepted transition table gives `QUIESCING` exactly two legal
+successors, `SUSPENDED` and `MISSING`, with no shortcut back to `ACTIVE` — so
+a ship whose engine id reappears in the loaded set while its write is still
+in flight stays `QUIESCING`, refusing commands with `SHIP_NOT_LOADED`, until
+`drainPersistenceCompletions` on a later tick moves it to `SUSPENDED` and the
+ordinary `SUSPENDED → DISCOVERED → ACTIVE` path picks it back up. The window
+is bounded by how long the write actually takes: for one ~70-byte snapshot on
+local storage that is normally well under a tick, but every ship that
+quiesces in the same reconciliation pass enqueues its own full snapshot
+rewrite on the same single writer thread, so the window grows with how many
+ships quiesce simultaneously — something the qualified Valkyrien Skies
+release has not been observed to do (ADR-0005 found no server-side unload
+trigger at all on it) but that a future release or a different engine
+behavior could. Reopening `ShipLifecycleState`'s transition table to add a
+faster path is a bigger, separately-reviewable change than this issue's own
+scope; coalescing redundant simultaneous writes into one is a narrower one
+that remains open. Neither is implemented here.
 
 ## Decision D4 — A graceful shutdown gets one final flush; nothing else does
 
@@ -277,6 +311,7 @@ key both happen well inside the very first reconciliation pass.
 | A corrupt or future-schema identity file recovered at a real boot | not run live — `FileShipIdentityStoreTest` and `ShipIdentityCodecTest` prove the codec and store refuse correctly in isolation; `VsShipAdapter.loadIdentitySnapshot`'s catch-log-continue path around that refusal has no live-boot proof |
 | The reserved P7 admission-cursor field surviving a restart at a non-default value | not run — nothing advances the cursor yet, so every run of this harness carries it through as `0` |
 | `lastTransitionReasonOf`'s diagnostic accuracy under contention or across many transitions in one tick | not run beyond what compiles and what the live run's single, uncontended ship exercised |
+| A rediscovered `QUIESCING` ship being unavailable until its persistence write drains | not run, and not something the live run's single ship (which never quiesced before shutdown) could have exercised — see Decision D3. `voidcraft-adapter-vs` has no unit test suite (only the live harness proves it, matching every prior issue's adapter code), and nothing here can drive it into `QUIESCING` and rediscover it within one test run |
 
 None of these is a hole in what this record approves. Each is either owned by
 a named future issue, needs an engine behaviour the qualified Valkyrien Skies
@@ -311,17 +346,18 @@ bash scripts/run-identity-restart.sh                      # the live restart run
 | Suite | What it establishes |
 |---|---|
 | `ShipIdentityRecordTest`, `ShipIdentitySnapshotTest` | the persisted value types and their invariants (no duplicate key or engine id, counter always ahead of every stored key) |
-| `ShipIdentityCodecTest` | round-trip encoding, checksum-detected corruption, refusal of a newer schema version, and the migration-chain mechanism walked against a synthetic older version |
+| `ShipIdentityCodecTest` | round-trip encoding, checksum-detected corruption (including inside the version field itself), refusal of a newer schema version, an implausible or negative declared ship count, and the migration-chain mechanism walked against a synthetic older version; and the encoded byte sizes this record cites (70 bytes for one ship, 1,932 for fifty) |
 | `FileShipIdentityStoreTest` | atomic writes (no temporary file survives a successful save), missing-file-is-empty, corrupt-file-fails-loudly-and-is-preserved |
 | `ShipIdentityRegistryTest` | the resolution algorithm: a persisted engine id returns its stored key without consuming the counter; a new one mints from the counter and never collides with a stored key |
-| `IdentityPersistenceEvidenceCheckTest` | every finding the live-evidence gate can report, each made to fire, including the one this whole issue exists to be able to report: `IDENTITY_NOT_STABLE_ACROSS_RESTART` |
+| `IdentityPersistenceEvidenceCheckTest` | every finding the live-evidence gate can report, each made to fire, including the one this whole issue exists to be able to report — `IDENTITY_NOT_STABLE_ACROSS_RESTART`, checked over every qualifying observation in each phase rather than only the last, so a transient flicker mid-phase cannot hide behind a final value that happens to be right — and `EVIDENCE_WRITE_FAILED` if the probe ever lost part of its own evidence |
 
 **The live run:** a real dedicated server, one real client assembling a real
 ship via the ship assembler, `ShipKey(1)` before a clean `stop`, `ShipKey(1)`
 again after a full restart against the same world save (rediscovered by
 server tick 18), and a second client's late join afterward confirming the
-identity held with it connected. Zero ticks threw across either boot. Full
-scenario: 5 minutes 52 seconds on one four-vCPU cloud host.
+identity held with it connected. Zero ticks threw across either boot, and
+every `server-stopping` record reports zero evidence write failures. Full
+scenario: 4 minutes 51 seconds on one four-vCPU cloud host.
 
 ## Inherited work
 

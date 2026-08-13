@@ -26,6 +26,7 @@ here as a separate Gradle build, the same pattern Issue #5 and Issue #7 used.
 
 | File | What it records |
 |---|---|
+| [`evidence/gate-failure-experiments.txt`](evidence/gate-failure-experiments.txt) | all 15 gates, including this issue's own, failing on their seeded defects |
 | [`evidence/identity-restart/evidence-server.jsonl`](evidence/identity-restart/evidence-server.jsonl) | the adapter's own record: two boots, one restart, three identity-status observations |
 | [`evidence/identity-restart/evidence-clientA.jsonl`](evidence/identity-restart/evidence-clientA.jsonl), [`evidence-clientB.jsonl`](evidence/identity-restart/evidence-clientB.jsonl) | each client's own record |
 | [`evidence/identity-restart/run-environment.txt`](evidence/identity-restart/run-environment.txt) | host, JDK, and the driver's own K1/K2 comparison |
@@ -71,18 +72,19 @@ The actual run committed here, on one four-vCPU cloud host, JDK 17.0.19:
 
 | Phase | Tick | ShipKey |
 |---|---:|---|
-| Ship discovered and activated (first boot) | 2219 | **1** |
-| Server stopped cleanly | 2282 | — |
+| Ship discovered and activated (first boot) | 1870 | **1** |
+| Server stopped cleanly | 1932 | — |
 | *(server restarted, same world save)* | | |
 | Ship rediscovered and reactivated (restart) | 18 | **1** |
-| Second client joined, re-checked | 1982 | **1** |
-| Server stopped cleanly | 2045 | — |
+| Second client joined, re-checked | 1582 | **1** |
+| Server stopped cleanly | 1646 | — |
 
 `run-environment.txt` records the driver's own comparison:
 `preRestartShipKey=1`, `postRestartShipKey=1`,
 `identitySurvivedRestart=true`. Total wall-clock time for the whole scenario:
-5 minutes 52 seconds. Zero ticks threw on either boot
-(`tickFailures=0`).
+4 minutes 51 seconds. Zero ticks threw on either boot
+(`tickFailures=0`), and both `server-stopping` records report
+`writeFailures=0`.
 
 **The ship was rediscovered and reactivated by tick 18 of the restart** — well
 under a second after `VsShipAdapter.attachTo` ran — which is Valkyrien Skies
@@ -115,6 +117,7 @@ hook — not a construction the adapter never saw persisted at all.
 | A corrupt or future-schema identity file recovered at boot | not run live — `FileShipIdentityStoreTest.loadingCorruptFileFailsLoudly` and `ShipIdentityCodecTest`'s version-refusal tests prove the codec and store refuse correctly; `VsShipAdapter.loadIdentitySnapshot`'s catch-and-log-and-continue behavior around that refusal has no live-boot proof here |
 | Two-client agreement on ship position after a restart, in the sense Issue #7's harness checked | not run — this harness's second client demonstrates reconnect and late join (it sees the ship, at the correct identity), not position agreement, which is a different claim Issue #7 already established for the non-restart case |
 | The P7 admission-cursor field surviving a restart with a non-default value | not run — nothing in the repository advances the cursor yet (it is reserved by ADR-0002/ADR-0003 for a later issue), so every run of this harness carries it through as `0`. The field itself round-trips through `ShipIdentityCodecTest`'s ordinary snapshot tests, which do not special-case it as zero |
+| A rediscovered `QUIESCING` ship being briefly unavailable until its persistence write drains | not run — this harness's one ship never quiesces before shutdown, so the async write-and-drain path this issue makes real is never actually exercised here. See ADR-0008 Decision D3 for what a code review pass found about this window's bound |
 
 None of these is a hole in what this record approves. Each is either owned by
 a named issue, needs an engine behavior that does not exist on the qualified
@@ -129,5 +132,15 @@ active with a readable `ShipKey` before a `server-stopping` record, a second
 `adapter-attached` after it, the ship active again afterwards, and — the one
 finding this whole harness exists to be able to produce —
 `IDENTITY_NOT_STABLE_ACROSS_RESTART` if the two `ShipKey` values ever
-disagree. `IdentityPersistenceEvidenceCheckTest` has a test that makes every
-one of those findings fire, including that exact one.
+disagree. That comparison is made against every qualifying `identity-status`
+record in each phase, not only the last one, so a key that flickered mid-phase
+and happened to end on the right value still fails as
+`SHIP_KEY_CHANGED_WITHIN_PHASE` — a check that only looked at the final
+observation would have missed exactly that case. It also requires every
+`server-stopping` record to report zero evidence write failures
+(`EVIDENCE_WRITE_FAILED` otherwise, including when the field is missing
+entirely — a silently incomplete evidence file is not treated as a clean one).
+`IdentityPersistenceEvidenceCheckTest` has a test that makes every one of
+those findings fire, including the two that a code review pass added after
+the first version of this harness only checked the final observation and
+never checked for a lost write at all.

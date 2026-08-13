@@ -439,23 +439,28 @@ public final class VsShipAdapter {
      * thread, which touches no Voidcraft object per ADR-0002's authority rule. The writer thread's
      * only job is the byte encode and the file write, both of which are pure functions of the
      * snapshot it was handed.
+     *
+     * <p>Catches {@link Error} as well as {@link RuntimeException}: nothing here is expected to throw
+     * one, but if disk I/O somehow did, the alternative is the completion never being enqueued at all,
+     * which would leave this ship in {@code QUIESCING} — refusing commands — for the rest of the
+     * session with no path back out, even after the executor's dead worker thread is replaced.
      */
     private void enqueuePersistenceWrite(VsShipRecord quiescingRecord) {
         ShipIdentitySnapshot snapshot = buildIdentitySnapshot();
         ShipKey key = quiescingRecord.key();
         persistenceWriter.execute(() -> {
-            RuntimeException failure = null;
+            Throwable failure = null;
             try {
                 identityStore.save(snapshot);
-            } catch (RuntimeException e) {
+            } catch (RuntimeException | Error e) {
                 failure = e;
             }
-            RuntimeException completedWith = failure;
+            Throwable completedWith = failure;
             pendingPersistenceCompletions.add(() -> onPersistenceWriteCompleted(key, completedWith));
         });
     }
 
-    private void onPersistenceWriteCompleted(ShipKey key, RuntimeException failure) {
+    private void onPersistenceWriteCompleted(ShipKey key, Throwable failure) {
         VsShipRecord record = byKey.get(key);
         if (record == null || record.state() != ShipLifecycleState.QUIESCING) {
             // Superseded: the ship was rediscovered, retired by a later sweep, or a newer write for
@@ -565,15 +570,16 @@ public final class VsShipAdapter {
                     ShipLifecycleState.DISCOVERED, LifecycleReason.APPEARED_IN_LOADED_SET, tick));
             case MISSING -> {
                 // ADR-0002: recovery from MISSING is conditional on there being something to
-                // rehydrate from. Issue #8 persists the identity mapping, but a MISSING ship's engine
-                // id is still present in byEngineId (quarantine never removes it) and still reachable
-                // here every reconciliation while Valkyrien Skies keeps reporting it loaded — so
-                // recovering it would mean resurrecting the same FATAL_FOR_SHIP incarnation that was
-                // quarantined, with nothing to say the condition that quarantined it has cleared. That
-                // is a different question from identity persistence and remains unresolved here: a
-                // quarantined ship stays quarantined for this session. Only a fresh incarnation — this
-                // engine id leaving the loaded set and being rediscovered — resolves it, through
-                // recordFor's normal path.
+                // rehydrate from. Issue #8 persists the identity mapping, but that does not supply
+                // the missing condition here: a MISSING record is never removed from byEngineId or
+                // byKey (only sweepStaleRecords' SUSPENDED -> RETIRED prune ever removes anything),
+                // so recordFor's `existing != null` branch keeps returning this same record — the
+                // same FATAL_FOR_SHIP incarnation that was quarantined — for as long as Valkyrien
+                // Skies keeps reporting the engine id loaded, which ADR-0005 found is indefinitely on
+                // the qualified release. There is no path back to DISCOVERED for this engine id within
+                // the session: recovering would mean resurrecting an incarnation with nothing to say
+                // the condition that quarantined it has cleared, which is a different question from
+                // identity persistence and remains unresolved here by design, not by oversight.
             }
             default -> {
                 // ACTIVE, QUIESCING, RECONCILING, RETIRED, UNTRACKED: nothing to do here.

@@ -16,7 +16,7 @@ import org.slf4j.LoggerFactory;
 
 /**
  * Append-only JSONL evidence sink shared by the server and client halves of the
- * Issue #7 probe.
+ * Issue #8 probe.
  *
  * <p>One line per observation, flushed as it is written. A run that is killed —
  * which is exactly what the reconnect and restart phases do on purpose — still
@@ -115,7 +115,7 @@ public final class Evidence {
                 // passing one, so the count is published in the run's final
                 // record and the checker rejects any run with a non-zero count.
                 WRITE_FAILURES.incrementAndGet();
-                LOGGER.error("Issue #7 probe could not append evidence to {}", FILE, failure);
+                LOGGER.error("Issue #8 probe could not append evidence to {}", FILE, failure);
             }
         }
     }

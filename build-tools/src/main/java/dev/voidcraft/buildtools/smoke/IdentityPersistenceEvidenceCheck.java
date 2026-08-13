@@ -102,6 +102,7 @@ public final class IdentityPersistenceEvidenceCheck {
         }
 
         checkNoTickThrew(run, records, findings);
+        checkNoWriteFailures(run, records, findings);
 
         Long beforeKey = lastStableSingleShipKey(run, records, 0, stopping, "SHIP_NEVER_ACTIVE_BEFORE_RESTART",
                 findings);
@@ -116,17 +117,21 @@ public final class IdentityPersistenceEvidenceCheck {
     }
 
     /**
-     * The {@code ShipKey} of the last {@code identity-status} record in {@code [from, to)} that
-     * reports exactly one active ship, or {@code null} (with a finding recorded) if none does.
+     * The {@code ShipKey} every {@code identity-status} record in {@code [from, to)} that reports
+     * exactly one active ship agrees on, or {@code null} (with a finding recorded) if none does.
      *
-     * <p>Also records {@code MULTIPLE_ACTIVE_SHIPS} for any status record in range reporting more
-     * than one, and {@code MALFORMED_STATUS} for one that claims one active ship but carries no key —
-     * both would otherwise let a broken fixture pass silently or make this method return a value that
-     * does not mean what it claims to.
+     * <p>Every qualifying record in the window is checked, not just the last — a stale check that
+     * only looked at the final observation would report zero findings for a run where the resolved
+     * key flickered mid-phase (a fresh mint immediately corrected to the stored key, say) and then
+     * happened to end on the right value, which is exactly the kind of transient failure a "did
+     * identity stay stable" gate exists to catch. Also records {@code MULTIPLE_ACTIVE_SHIPS} for any
+     * status record in range reporting more than one, and {@code MALFORMED_STATUS} for one that
+     * claims one active ship but carries no key — both would otherwise let a broken fixture pass
+     * silently or make this method return a value that does not mean what it claims to.
      */
     private static Long lastStableSingleShipKey(String run, List<Map<String, Object>> records,
             int from, int to, String neverActiveCode, List<Finding> findings) {
-        Long lastSingle = null;
+        java.util.LinkedHashSet<Long> observed = new java.util.LinkedHashSet<>();
         boolean anyStatus = false;
         for (int index = from; index < to; index++) {
             Map<String, Object> record = records.get(index);
@@ -150,14 +155,41 @@ public final class IdentityPersistenceEvidenceCheck {
                         "a status record claims one active ship but carries no readable ShipKey"));
                 continue;
             }
-            lastSingle = keyValue.longValue();
+            observed.add(keyValue.longValue());
         }
-        if (!anyStatus || lastSingle == null) {
+        if (!anyStatus || observed.isEmpty()) {
             findings.add(new Finding(run, neverActiveCode,
                     "no identity-status record in this phase reports exactly one active ship with a"
                             + " readable ShipKey"));
+            return null;
         }
-        return lastSingle;
+        if (observed.size() > 1) {
+            findings.add(new Finding(run, "SHIP_KEY_CHANGED_WITHIN_PHASE",
+                    "this phase's own status records do not agree with each other: observed " + observed));
+        }
+        return observed.iterator().next();
+    }
+
+    /**
+     * Every {@code server-stopping} record must report zero evidence write failures, and must report
+     * the field at all. A run that silently lost part of its own evidence — disk pressure, a
+     * permission hiccup — would otherwise look identical to a clean one; a missing field is treated
+     * the same as a non-zero count rather than assumed to mean zero, since {@code Evidence.record}
+     * always writes it when it writes the event at all.
+     */
+    private static void checkNoWriteFailures(String run, List<Map<String, Object>> records, List<Finding> findings) {
+        for (Map<String, Object> record : records) {
+            if (!"server-stopping".equals(string(record, "event"))) {
+                continue;
+            }
+            double failures = number(record, "writeFailures");
+            if (Double.isNaN(failures) || failures != 0.0) {
+                findings.add(new Finding(run, "EVIDENCE_WRITE_FAILED",
+                        Double.isNaN(failures)
+                                ? "a server-stopping record does not report its evidence write failures"
+                                : (int) failures + " evidence record(s) could not be written"));
+            }
+        }
     }
 
     private static void checkNoTickThrew(String run, List<Map<String, Object>> records, List<Finding> findings) {

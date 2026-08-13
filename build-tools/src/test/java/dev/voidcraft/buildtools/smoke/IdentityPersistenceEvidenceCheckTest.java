@@ -131,10 +131,47 @@ class IdentityPersistenceEvidenceCheckTest {
     @Test
     @DisplayName("this is the whole point: a ShipKey that changed across the restart is reported")
     void identityNotStableAcrossRestart(@TempDir Path root) throws IOException {
+        // Both post-restart status records agree with each other on a different key than the
+        // pre-restart one, isolating cross-restart instability from within-phase instability.
+        String differentKey = status(1, STABLE_SHIP_KEY + 100);
         passingRun()
-                .replacingLast("\"event\":\"identity-status\"", 1, status(1, STABLE_SHIP_KEY + 100))
+                .replacingLast("\"event\":\"identity-status\"", 2, differentKey)
                 .writeTo(root, "run");
         assertTrue(codes(root).contains("IDENTITY_NOT_STABLE_ACROSS_RESTART"));
+    }
+
+    @Test
+    @DisplayName("a ShipKey that flickers within one phase is reported even if the phase's last"
+            + " observation happens to be right")
+    void shipKeyChangedWithinPhaseIsReported(@TempDir Path root) throws IOException {
+        // Only the post-restart (not the post-clientB) status record disagrees, so the phase's LAST
+        // observation is the stable key — a checker that only looked at the last record would miss
+        // this entirely.
+        passingRun()
+                .replacingLast("\"event\":\"identity-status\"", 2, status(1, STABLE_SHIP_KEY + 100))
+                .replacingLast("\"event\":\"identity-status\"", 1, status(1, STABLE_SHIP_KEY))
+                .writeTo(root, "run");
+        assertTrue(codes(root).contains("SHIP_KEY_CHANGED_WITHIN_PHASE"));
+    }
+
+    @Test
+    @DisplayName("a lost evidence write fails the gate, since a silently incomplete record is not honest evidence")
+    void evidenceWriteFailureIsReported(@TempDir Path root) throws IOException {
+        passingRun()
+                .replacing("\"event\":\"server-stopping\"",
+                        "{\"seq\":9,\"event\":\"server-stopping\",\"ticks\":400.0,\"writeFailures\":2.0}")
+                .writeTo(root, "run");
+        assertTrue(codes(root).contains("EVIDENCE_WRITE_FAILED"));
+    }
+
+    @Test
+    @DisplayName("a server-stopping record with no writeFailures field is reported, not assumed clean")
+    void missingWriteFailuresFieldIsReported(@TempDir Path root) throws IOException {
+        passingRun()
+                .replacing("\"event\":\"server-stopping\"",
+                        "{\"seq\":9,\"event\":\"server-stopping\",\"ticks\":400.0}")
+                .writeTo(root, "run");
+        assertTrue(codes(root).contains("EVIDENCE_WRITE_FAILED"));
     }
 
     @Test

@@ -5,6 +5,10 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 
 import dev.voidcraft.model.ship.ShipKey;
 import dev.voidcraft.model.space.DimensionKey;
+import java.io.ByteArrayOutputStream;
+import java.io.DataOutputStream;
+import java.io.IOException;
+import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
 import org.junit.jupiter.api.DisplayName;
@@ -42,6 +46,37 @@ class ShipIdentityCodecTest {
     }
 
     @Test
+    @DisplayName("the encoded size of one ship's identity is small and stable, backing ADR-0008's size claim")
+    void encodedSizeOfOneShipIsMeasuredAndStable() {
+        ShipIdentityCodec codec = new ShipIdentityCodec();
+        ShipIdentitySnapshot oneShip = new ShipIdentitySnapshot(
+                List.of(new ShipIdentityRecord(new ShipKey(1), 42L, OVERWORLD)), 2L, 0L);
+
+        int size = codec.encode(oneShip).length;
+
+        // 8 (checksum) + 4 (version) + 8 (admissionCursor) + 8 (nextKeyValue) + 4 (shipCount) = 32
+        // fixed bytes, plus 8 (key) + 8 (engineId) + 11 ("minecraft") + 11 ("overworld") = 38 for the
+        // one record. A change to this number is a change to the wire format and should be a
+        // deliberate, reviewed edit — including to ADR-0008, which cites this exact figure.
+        assertEquals(70, size);
+    }
+
+    @Test
+    @DisplayName("fifty ships cost about 38 bytes each in steady state, the fixed header amortising away")
+    void encodedSizeOfFiftyShipsAmortisesTheHeader() {
+        ShipIdentityCodec codec = new ShipIdentityCodec();
+        List<ShipIdentityRecord> fiftyShips = new ArrayList<>(50);
+        for (long i = 1; i <= 50; i++) {
+            fiftyShips.add(new ShipIdentityRecord(new ShipKey(i), i * 1000L, OVERWORLD));
+        }
+        ShipIdentitySnapshot fleet = new ShipIdentitySnapshot(fiftyShips, 51L, 0L);
+
+        int size = codec.encode(fleet).length;
+
+        assertEquals(1_932, size);
+    }
+
+    @Test
     @DisplayName("a flipped byte in the middle of the data fails the checksum rather than decoding wrongly")
     void corruptedByteIsRejected() {
         ShipIdentityCodec codec = new ShipIdentityCodec();
@@ -49,6 +84,52 @@ class ShipIdentityCodecTest {
         byte[] corrupted = Arrays.copyOf(bytes, bytes.length);
         corrupted[corrupted.length / 2] ^= 0xFF;
         assertThrows(CorruptShipIdentityDataException.class, () -> codec.decode(corrupted));
+    }
+
+    @Test
+    @DisplayName("a flipped byte inside the version field itself is caught by the checksum, not misread as a"
+            + " different version")
+    void corruptedVersionFieldIsRejectedByChecksum() {
+        ShipIdentityCodec codec = new ShipIdentityCodec();
+        byte[] bytes = codec.encode(sampleSnapshot());
+        byte[] corrupted = Arrays.copyOf(bytes, bytes.length);
+        // Bytes 0-7 are the checksum; byte 8 is the first byte of the 4-byte version field.
+        corrupted[8] ^= 0xFF;
+        assertThrows(CorruptShipIdentityDataException.class, () -> codec.decode(corrupted));
+    }
+
+    @Test
+    @DisplayName("a ship count that cannot possibly fit in the remaining bytes is rejected before allocating")
+    void implausibleShipCountIsRejected() {
+        ShipIdentityCodec codec = new ShipIdentityCodec();
+        ByteArrayOutputStream body = new ByteArrayOutputStream();
+        try (DataOutputStream out = new DataOutputStream(body)) {
+            out.writeLong(0L); // admissionCursor
+            out.writeLong(1L); // nextKeyValue
+            out.writeInt(Integer.MAX_VALUE); // no remaining bytes could hold this many records
+        } catch (IOException e) {
+            throw new AssertionError("writing to a ByteArrayOutputStream cannot fail", e);
+        }
+        byte[] data = ShipIdentityCodec.frame(ShipIdentityCodec.CURRENT_VERSION, body.toByteArray());
+
+        assertThrows(CorruptShipIdentityDataException.class, () -> codec.decode(data));
+    }
+
+    @Test
+    @DisplayName("a negative ship count is rejected")
+    void negativeShipCountIsRejected() {
+        ShipIdentityCodec codec = new ShipIdentityCodec();
+        ByteArrayOutputStream body = new ByteArrayOutputStream();
+        try (DataOutputStream out = new DataOutputStream(body)) {
+            out.writeLong(0L); // admissionCursor
+            out.writeLong(1L); // nextKeyValue
+            out.writeInt(-1); // negative ship count
+        } catch (IOException e) {
+            throw new AssertionError("writing to a ByteArrayOutputStream cannot fail", e);
+        }
+        byte[] data = ShipIdentityCodec.frame(ShipIdentityCodec.CURRENT_VERSION, body.toByteArray());
+
+        assertThrows(CorruptShipIdentityDataException.class, () -> codec.decode(data));
     }
 
     @Test

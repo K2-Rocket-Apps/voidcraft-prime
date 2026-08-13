@@ -185,8 +185,16 @@ public final class ShipIdentityCodec {
         long admissionCursor = in.readLong();
         long nextKeyValue = in.readLong();
         int shipCount = in.readInt();
-        if (shipCount < 0) {
-            throw new CorruptShipIdentityDataException("ship identity data declares a negative ship count");
+        // Every record needs at least 20 bytes (two longs plus two empty-string UTF length prefixes),
+        // so a declared count that could not possibly fit in what is left of the body is corrupt data,
+        // not a legitimately huge snapshot. Checked before allocating: the checksum already verified
+        // by the time this runs makes a hostile count astronomically unlikely, but there is no reason
+        // to let a corrupted count reach `new ArrayList<>(shipCount)` and risk an OutOfMemoryError
+        // when a bounds check is this cheap.
+        int remaining = body.length - Long.BYTES - Long.BYTES - Integer.BYTES;
+        if (shipCount < 0 || shipCount > remaining / 20) {
+            throw new CorruptShipIdentityDataException(
+                    "ship identity data declares an impossible ship count: " + shipCount);
         }
         List<ShipIdentityRecord> ships = new ArrayList<>(shipCount);
         for (int i = 0; i < shipCount; i++) {

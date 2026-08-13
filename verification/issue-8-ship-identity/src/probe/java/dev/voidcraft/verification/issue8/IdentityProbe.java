@@ -60,7 +60,8 @@ public final class IdentityProbe implements ModInitializer {
         // probe rather than the adapter, is what lets the driver script tell "the server actually
         // reached a clean stop" apart from "the process was killed" in the evidence timeline.
         ServerLifecycleEvents.SERVER_STOPPING.register(server ->
-                Evidence.record("server-stopping", Evidence.fields("ticks", ticks.get())));
+                Evidence.record("server-stopping",
+                        Evidence.fields("ticks", ticks.get(), "writeFailures", Evidence.writeFailures())));
 
         ServerTickEvents.END_SERVER_TICK.register(this::driveTick);
 

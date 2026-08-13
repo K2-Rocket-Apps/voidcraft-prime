@@ -103,7 +103,7 @@ final class VsShipRecord {
         return stateEnteredAt;
     }
 
-    /** Why this record last moved, for diagnostics and for {@link #transitionTo} to compare against. */
+    /** Why this record last moved — Issue #8's diagnostic surface, read by {@code VsShipAdapter}. */
     LifecycleReason lastTransitionReason() {
         return lastTransitionReason;
     }
