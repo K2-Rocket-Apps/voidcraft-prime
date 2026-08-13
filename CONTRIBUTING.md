@@ -85,11 +85,14 @@ Seeds one defect per gate — bad formatting, a compiler warning, a failing test
 forbidden import, a `var`-inferred boundary leak, a Ship API port naming a
 Valkyrien Skies package, an adapter returning a raw Valkyrien Skies object, an
 inward module reaching an adapter module, client-only classes reaching the
-server, a corrupted dependency checksum, an unapproved version change, and
-committed Issue #5 evidence that no longer shows a clean shutdown — and requires
-each gate to fail for the right reason. Twelve experiments; the three Ship API
-ones were added by Issue #6 and are described in
-[`verification/issue-6-ship-api/README.md`](verification/issue-6-ship-api/README.md).
+server, a corrupted dependency checksum, an unapproved version change,
+committed Issue #5 evidence that no longer shows a clean shutdown, and committed
+Issue #8 evidence whose post-restart ShipKey no longer matches its pre-restart
+one — and requires each gate to fail for the right reason. Fifteen experiments;
+the three Ship API ones were added by Issue #6 and are described in
+[`verification/issue-6-ship-api/README.md`](verification/issue-6-ship-api/README.md),
+and the identity persistence one was added by Issue #8 and is described in
+[`verification/issue-8-ship-identity/README.md`](verification/issue-8-ship-identity/README.md).
 It works on a throwaway copy of the tree, so your working directory is
 never modified. Run it after changing a gate.
 

@@ -103,13 +103,13 @@ run_gate() {
     fi
 }
 
-echo "==> 1/14 formatting gate"
+echo "==> 1/15 formatting gate"
 copy="${workspace}/format"; fresh_copy "${copy}"
 printf 'package dev.voidcraft.model;\n\nfinal class SeededDefect {   \n}\n' \
     > "${copy}/modules/voidcraft-model/src/main/java/dev/voidcraft/model/SeededDefect.java"
 run_gate "format" fail "${copy}" "TRAILING_WHITESPACE" checkFormat
 
-echo "==> 2/14 compiler lint gate (-Werror on an inward module)"
+echo "==> 2/15 compiler lint gate (-Werror on an inward module)"
 copy="${workspace}/lint"; fresh_copy "${copy}"
 cat > "${copy}/modules/voidcraft-model/src/main/java/dev/voidcraft/model/SeededDefect.java" <<'JAVA'
 package dev.voidcraft.model;
@@ -128,7 +128,7 @@ final class SeededDefect {
 JAVA
 run_gate "lint" fail "${copy}" "warnings found and -Werror specified" :voidcraft-model:compileJava
 
-echo "==> 3/14 unit test gate"
+echo "==> 3/15 unit test gate"
 copy="${workspace}/unit"; fresh_copy "${copy}"
 mkdir -p "${copy}/build-tools/src/test/java/dev/voidcraft/buildtools/seeded"
 cat > "${copy}/build-tools/src/test/java/dev/voidcraft/buildtools/seeded/SeededFailureTest.java" <<'JAVA'
@@ -147,7 +147,7 @@ final class SeededFailureTest {
 JAVA
 run_gate "unit-test" fail "${copy}" "SeededFailureTest" :voidcraft-build-tools:test
 
-echo "==> 4/14 architecture gate, source scan"
+echo "==> 4/15 architecture gate, source scan"
 copy="${workspace}/arch-source"; fresh_copy "${copy}"
 cat > "${copy}/modules/voidcraft-domain/src/main/java/dev/voidcraft/domain/SeededDefect.java" <<'JAVA'
 package dev.voidcraft.domain;
@@ -171,7 +171,7 @@ run_gate "architecture-source" fail "${copy}" "MINECRAFT_OUTSIDE_PLATFORM" check
 # If the source scan ever starts failing this case, the pair below stops being
 # evidence and this script says so.
 # ---------------------------------------------------------------------------
-echo "==> 5/14 architecture gate, bytecode-only leak"
+echo "==> 5/15 architecture gate, bytecode-only leak"
 copy="${workspace}/arch-bytecode"; fresh_copy "${copy}"
 
 # Run the gate clean first, so it is genuinely UP-TO-DATE when the defect is
@@ -234,7 +234,7 @@ run_gate "architecture-bytecode-incremental" fail "${copy}" "TRANSPORT_IN_COMPOS
 # eight inward modules ordinary Java subprojects: their dependency rule is their
 # compile classpath, so the boundary holds even if every checker is deleted.
 # ---------------------------------------------------------------------------
-echo "==> 6/14 Ship API: a domain port naming a Valkyrien Skies package"
+echo "==> 6/15 Ship API: a domain port naming a Valkyrien Skies package"
 copy="${workspace}/shipapi-vs-in-domain"; fresh_copy "${copy}"
 cat > "${copy}/modules/voidcraft-domain/src/main/java/dev/voidcraft/domain/ship/SeededLeakingPort.java" <<'JAVA'
 package dev.voidcraft.domain.ship;
@@ -248,7 +248,7 @@ public interface SeededLeakingPort {
 JAVA
 run_gate "shipapi-vs-in-domain" fail "${copy}" "VS_OUTSIDE_ADAPTER" checkArchitectureSources
 
-echo "==> 7/14 Ship API: an adapter returning a raw Valkyrien Skies object"
+echo "==> 7/15 Ship API: an adapter returning a raw Valkyrien Skies object"
 copy="${workspace}/shipapi-vs-signature"; fresh_copy "${copy}"
 mkdir -p "${copy}/modules/voidcraft-adapter-vs/src/main/java/dev/voidcraft/adapter/vs"
 cat > "${copy}/modules/voidcraft-adapter-vs/src/main/java/dev/voidcraft/adapter/vs/SeededRawShipAccess.java" <<'JAVA'
@@ -269,7 +269,7 @@ public final class SeededRawShipAccess {
 JAVA
 run_gate "shipapi-vs-public-signature" fail "${copy}" "VS_IN_PUBLIC_SIGNATURE" checkArchitectureSources
 
-echo "==> 8/14 Ship API: the compiler refuses an inward module reaching an adapter"
+echo "==> 8/15 Ship API: the compiler refuses an inward module reaching an adapter"
 copy="${workspace}/shipapi-module-edge"; fresh_copy "${copy}"
 cat > "${copy}/modules/voidcraft-domain/src/main/java/dev/voidcraft/domain/ship/SeededAdapterReach.java" <<'JAVA'
 package dev.voidcraft.domain.ship;
@@ -291,7 +291,7 @@ run_gate "shipapi-inward-module-edge" fail "${copy}" "package dev.voidcraft.adap
 # naming the engine at all, and an approved adapter reaching past the public
 # surface into an implementation package.
 # ---------------------------------------------------------------------------
-echo "==> 9/14 Ship API: the fake adapter importing Valkyrien Skies"
+echo "==> 9/15 Ship API: the fake adapter importing Valkyrien Skies"
 copy="${workspace}/adapter-fake-vs-import"; fresh_copy "${copy}"
 cat > "${copy}/modules/voidcraft-adapter-fake/src/main/java/dev/voidcraft/adapter/fake/SeededEngineLeak.java" <<'JAVA'
 package dev.voidcraft.adapter.fake;
@@ -308,7 +308,7 @@ final class SeededEngineLeak {
 JAVA
 run_gate "adapter-fake-vs-import" fail "${copy}" "VS_OUTSIDE_ADAPTER" checkArchitectureSources
 
-echo "==> 10/14 Ship API: the VS adapter reaching a Valkyrien Skies implementation package"
+echo "==> 10/15 Ship API: the VS adapter reaching a Valkyrien Skies implementation package"
 copy="${workspace}/adapter-vs-internal"; fresh_copy "${copy}"
 cat > "${copy}/modules/voidcraft-adapter-vs/src/main/java/dev/voidcraft/adapter/vs/SeededInternalReach.java" <<'JAVA'
 package dev.voidcraft.adapter.vs;
@@ -333,14 +333,14 @@ run_gate "adapter-vs-internal-package" fail "${copy}" "VS_IMPLEMENTATION_PACKAGE
 # would leave the check with nothing to assert, so the gate treats an empty
 # expectation as the failure — which is what this experiment seeds.
 # ---------------------------------------------------------------------------
-echo "==> 11/14 client-only packaging gate"
+echo "==> 11/15 client-only packaging gate"
 copy="${workspace}/packaging"; fresh_copy "${copy}"
 find "${copy}/modules/voidcraft-adapter-fabric-client" "${copy}/modules/voidcraft-client" \
     -name '*.java' -delete 2>/dev/null || true
 run_gate "client-only-packaging" fail "${copy}" \
     "the client source set produced no classes" verifyClientOnlyPackaging
 
-echo "==> 12/14 dependency verification gate"
+echo "==> 12/15 dependency verification gate"
 copy="${workspace}/verification"; fresh_copy "${copy}"
 python3 - "${copy}/gradle/verification-metadata.xml" <<'PY'
 import re, sys
@@ -371,7 +371,7 @@ run_gate "dependency-verification" fail "${copy}" "Dependency verification faile
 # version disagree. The second message is the one a reviewer can act on, which is
 # why the gate asserts on it rather than on a lock-state error.
 # ---------------------------------------------------------------------------
-echo "==> 13/14 dependency pin gate"
+echo "==> 13/15 dependency pin gate"
 copy="${workspace}/pins"; fresh_copy "${copy}"
 sed -i 's/^vs_version=2\.4\.11$/vs_version=2.4.10/' "${copy}/gradle.properties"
 grep -q '^vs_version=2.4.10$' "${copy}/gradle.properties" || {
@@ -388,7 +388,7 @@ run_gate "dependency-pins" fail "${copy}" "ADR-0001 dependency pins are not sati
 # cheapest way to make that evidence dishonest: the run still looks complete,
 # but nothing in it says the server ever stopped cleanly.
 # ---------------------------------------------------------------------------
-echo "==> 14/14 lifecycle evidence gate"
+echo "==> 14/15 lifecycle evidence gate"
 copy="${workspace}/lifecycle-evidence"; fresh_copy "${copy}"
 evidence="${copy}/verification/issue-5-vs-lifecycle/evidence/conservative-krunch-classic-full/evidence-server.jsonl"
 test -s "${evidence}" || {
@@ -402,6 +402,42 @@ if grep -q '"event":"server-stopped"' "${evidence}"; then
     exit 1
 fi
 run_gate "lifecycle-evidence" fail "${copy}" "NO_CLEAN_SHUTDOWN" checkLifecycleEvidence
+
+# ---------------------------------------------------------------------------
+# Issue #8's identity persistence evidence gate. Committed evidence claims a
+# ShipKey survived a server restart; this seeds a run where the pre-restart and
+# post-restart ShipKey disagree and requires checkIdentityPersistenceEvidence
+# to catch it. Same shape as the lifecycle-evidence experiment above: the point
+# is not that a restart happened, it is that the committed *evidence* of one
+# cannot be silently edited into a false claim without the gate noticing.
+# ---------------------------------------------------------------------------
+echo "==> 15/15 identity persistence evidence gate"
+copy="${workspace}/identity-persistence-evidence"; fresh_copy "${copy}"
+evidence="${copy}/verification/issue-8-ship-identity/evidence/identity-restart/evidence-server.jsonl"
+test -s "${evidence}" || {
+    echo "the committed Issue #8 evidence is missing; nothing to seed" >&2
+    exit 1
+}
+# The last identity-status record is the post-restart-with-clientB observation.
+# Editing its ShipKey to a value that disagrees with the pre-restart one is
+# exactly the defect IDENTITY_NOT_STABLE_ACROSS_RESTART exists to catch.
+python3 - "${evidence}" <<'PYTHON'
+import json, sys
+path = sys.argv[1]
+with open(path, encoding="utf-8") as handle:
+    lines = [line for line in handle.read().splitlines() if line.strip()]
+last_status_index = max(
+    index for index, line in enumerate(lines)
+    if json.loads(line).get("event") == "identity-status"
+)
+record = json.loads(lines[last_status_index])
+record["shipKeys"] = [(record["shipKeys"][0] if record["shipKeys"] else 0) + 999]
+lines[last_status_index] = json.dumps(record)
+with open(path, "w", encoding="utf-8") as handle:
+    handle.write("\n".join(lines) + "\n")
+PYTHON
+run_gate "identity-persistence-evidence" fail "${copy}" "IDENTITY_NOT_STABLE_ACROSS_RESTART" \
+    checkIdentityPersistenceEvidence
 
 echo
 if [ "${failures}" -eq 0 ]; then

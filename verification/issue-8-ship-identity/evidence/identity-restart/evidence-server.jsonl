@@ -1,0 +1,9 @@
+{"seq":1,"epochMs":1786602224666,"source":"server","event":"probe-initialised","thread":"main","evidenceFile":"/home/ubuntu/claude-projects/voidcraft-prime/verification/issue-8-ship-identity/build/evidence/identity-restart/evidence-server.jsonl"}
+{"seq":2,"epochMs":1786602236077,"source":"server","event":"adapter-attached","thread":"Server thread","levels":3}
+{"seq":3,"epochMs":1786602349562,"source":"server","event":"identity-status","thread":"Server thread","activeShipCount":1,"shipKeys":[1],"adapterAttached":true,"ticks":2219}
+{"seq":4,"epochMs":1786602352703,"source":"server","event":"server-stopping","thread":"Server thread","ticks":2282}
+{"seq":1,"epochMs":1786602409316,"source":"server","event":"probe-initialised","thread":"main","evidenceFile":"/home/ubuntu/claude-projects/voidcraft-prime/verification/issue-8-ship-identity/build/evidence/identity-restart/evidence-server.jsonl"}
+{"seq":2,"epochMs":1786602422256,"source":"server","event":"adapter-attached","thread":"Server thread","levels":3}
+{"seq":3,"epochMs":1786602423165,"source":"server","event":"identity-status","thread":"Server thread","activeShipCount":1,"shipKeys":[1],"adapterAttached":true,"ticks":18}
+{"seq":4,"epochMs":1786602523872,"source":"server","event":"identity-status","thread":"Server thread","activeShipCount":1,"shipKeys":[1],"adapterAttached":true,"ticks":1982}
+{"seq":5,"epochMs":1786602526981,"source":"server","event":"server-stopping","thread":"Server thread","ticks":2045}

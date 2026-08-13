@@ -62,8 +62,12 @@ import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
 import java.util.concurrent.ConcurrentLinkedQueue;
+import java.util.concurrent.ExecutionException;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.TimeoutException;
 import java.util.concurrent.atomic.AtomicReference;
 import net.fabricmc.fabric.api.event.lifecycle.v1.ServerLifecycleEvents;
 import net.minecraft.core.BlockPos;
@@ -332,6 +336,25 @@ public final class VsShipAdapter {
     }
 
     /**
+     * Issue #8's diagnostic surface: why the given key's tracked record last moved.
+     *
+     * <p>Combined with {@link ShipDirectory#resolve} (the current runtime binding and epoch, i.e.
+     * lifecycle version) and {@link ShipDirectory#stateOf} (the lifecycle state), this is what "show
+     * the Voidcraft ID, current runtime binding, lifecycle version/state, and last transition cause"
+     * means in code. A dedicated diagnostics port was deliberately not added for this: nothing outside
+     * this issue's own verification harness consumes it yet, and Ship API D6 line ADR-0006's
+     * "preserve extension boundaries without implementing speculative complexity" applies as much to a
+     * new port as to a new implementation.
+     *
+     * @param key the stable identity to inspect
+     * @return the reason, or empty if this adapter has no record of the key at all
+     */
+    public Optional<LifecycleReason> lastTransitionReasonOf(ShipKey key) {
+        VsShipRecord record = byKey.get(key);
+        return record == null ? Optional.empty() : Optional.of(record.lastTransitionReason());
+    }
+
+    /**
      * Phase P0: reconcile Voidcraft's records against the engine's loaded set.
      *
      * <p>Three obligations land here, and all three are ADR-mandated rather than convenient:
@@ -476,21 +499,34 @@ public final class VsShipAdapter {
     }
 
     /**
-     * Persists every currently tracked ship's mapping synchronously, for a graceful shutdown.
+     * Persists every currently tracked ship's mapping, and blocks until it is written, for a graceful
+     * shutdown.
      *
      * <p>The normal path only ever enqueues a write when a ship leaves {@code ACTIVE}, so a ship that
      * is still {@code ACTIVE} at shutdown — the common case, since most ships are not mid-unload when
      * an operator stops the server — would otherwise never be captured. {@code SERVER_STOPPING} fires
      * before the world is closed, and a shutdown can afford to block briefly on one small file write
      * where a tick cannot.
+     *
+     * <p>The write is submitted to {@link #persistenceWriter} rather than performed directly on the
+     * calling thread, and deliberately so: an ordinary {@code enqueuePersistenceWrite} for a ship that
+     * quiesced moments before shutdown could still be running on that thread, and
+     * {@link FileShipIdentityStore#save} writes through a fixed temporary-file path — two writers
+     * racing on it at once could interleave their bytes before either atomic rename runs. Submitting
+     * to the same single-threaded executor orders this write strictly after any write already queued,
+     * which is what keeps the file's writer single at all times without an explicit lock.
      */
     private void flushForShutdown() {
+        ShipIdentitySnapshot snapshot = buildIdentitySnapshot();
+        Future<?> shutdownWrite = persistenceWriter.submit(() -> identityStore.save(snapshot));
+        persistenceWriter.shutdown();
         try {
-            identityStore.save(buildIdentitySnapshot());
-        } catch (RuntimeException e) {
+            shutdownWrite.get(30, TimeUnit.SECONDS);
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+        } catch (ExecutionException | TimeoutException e) {
             LOGGER.error("failed to persist Voidcraft ship identity on shutdown", e);
         }
-        persistenceWriter.shutdown();
     }
 
     private ShipIdentitySnapshot buildIdentitySnapshot() {

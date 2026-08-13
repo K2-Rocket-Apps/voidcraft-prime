@@ -7,7 +7,9 @@ package dev.voidcraft.model.ship;
  * departure, disconnect, reconnect, and a server restart, and concluded that Voidcraft may key
  * per-ship state on them <i>behind the adapter</i>. This type is that key: the adapter mints it and
  * owns the mapping, so a release that changes Valkyrien Skies' identity scheme is one adapter's
- * problem rather than every subsystem's. Issue #8 owns persisting the mapping.
+ * problem rather than every subsystem's. ADR-0008 persists the mapping, through {@code
+ * dev.voidcraft.persistence.identity.ShipIdentityRegistry} and a {@code
+ * dev.voidcraft.persistence.identity.ShipIdentityStore}.
  *
  * <p>It is deliberately not a client-facing identifier. What a client sees is a per-observer opaque
  * token in {@code voidcraft-contract}, so possession of a wire value grants nothing.
