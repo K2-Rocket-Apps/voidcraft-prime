@@ -42,13 +42,23 @@ public final class ComponentPersister {
             return;
         }
         ComponentPersistBatch batch = snapshot.get();
+        saveBatch(batch);
+        registry.acknowledge(batch);
+    }
+
+    /** Writes one immutable game-thread snapshot; safe for a dedicated writer thread. */
+    void saveBatch(ComponentPersistBatch batch) {
+        Objects.requireNonNull(batch, "batch");
         if (batch.catalogDirty()) {
             store.saveCatalog(new ComponentCatalogSnapshot(batch.nextKeyValue()));
         }
         for (ComponentShipPersist ship : batch.ships()) {
-            store.saveShip(new ComponentShipSnapshot(ship.ship(), ship.records()));
+            if (ship.deleted()) {
+                store.deleteShip(ship.ship());
+            } else {
+                store.saveShip(new ComponentShipSnapshot(ship.ship(), ship.records()));
+            }
         }
-        registry.acknowledge(batch);
     }
 
     /**

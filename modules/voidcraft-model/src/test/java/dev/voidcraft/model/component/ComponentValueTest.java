@@ -64,6 +64,11 @@ class ComponentCauseTest {
         assertEquals(0, ComponentCause.EXPLICIT_MUTATION.ordinal());
         assertEquals(1, ComponentCause.PERSISTENCE_REHYDRATE.ordinal());
         assertEquals(2, ComponentCause.FIXTURE.ordinal());
-        assertEquals(3, ComponentCause.values().length);
+        assertEquals(3, ComponentCause.DISCOVERY.ordinal());
+        assertEquals(4, ComponentCause.REVALIDATION.ordinal());
+        assertEquals(5, ComponentCause.DAMAGE.ordinal());
+        assertEquals(6, ComponentCause.REPAIR.ordinal());
+        assertEquals(7, ComponentCause.OWNERSHIP_RECONCILIATION.ordinal());
+        assertEquals(8, ComponentCause.values().length);
     }
 }

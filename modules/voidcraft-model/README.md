@@ -26,9 +26,13 @@ the Ship API's value types, approved by
 | `dev.voidcraft.model.time` | `TickStamp`, `StateVersion`, `ControlVersion`, `ControlVersionCause` |
 | `dev.voidcraft.model.thread` | `ThreadRole`, `TickPhase`, `@CalledOn`, `@CalledIn` |
 | `dev.voidcraft.model.actor` | `ActorKey` |
-| `dev.voidcraft.model.component` | `ComponentKey`, `ComponentTypeId`, `CapabilityId`, `ComponentHealth`, `ComponentOperatingState`, `ComponentPlacement`, `ComponentRevision`, `ComponentRecord`, `ComponentExtension`, `ComponentEvent`, `ComponentCause`, `ComponentResult`, `ComponentFault`, `ComponentFaultCode` |
+| `dev.voidcraft.model.component` | `ComponentKey`, `ComponentTypeId`, durable `ComponentOrigin`, health, placement, revision, events, causes, results, faults, and extension values |
+| `dev.voidcraft.model.topology` | `TopologyInvalidation`, downstream `InvalidationTopic`, and typed `InvalidationSource` |
+| `dev.voidcraft.model.telemetry` | `CausalEntry`, typed outcomes, consumers, kinds, and severity |
 
 Everything here is an immutable record or an enum, validates its own invariants
 at construction, and names no other module. Issue #9 added the component value
 types approved by
 [ADR-0009](../../docs/decisions/0009-component-registry.md).
+Issue #10 adds the topology and causal values proposed by
+[ADR-0010](../../docs/decisions/0010-incremental-component-discovery-causal-topology.md).

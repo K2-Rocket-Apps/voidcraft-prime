@@ -1,0 +1,1074 @@
+package dev.voidcraft.domain.component;
+
+import dev.voidcraft.domain.ship.ShipBlockPort;
+import dev.voidcraft.domain.ship.ShipLifecycleListener;
+import dev.voidcraft.domain.ship.ShipLifecyclePort;
+import dev.voidcraft.domain.ship.ShipStructureListener;
+import dev.voidcraft.model.block.BlockSample;
+import dev.voidcraft.model.block.ShipStructureChange;
+import dev.voidcraft.model.block.StructureChangeKind;
+import dev.voidcraft.model.component.ComponentCause;
+import dev.voidcraft.model.component.ComponentEvent;
+import dev.voidcraft.model.component.ComponentKey;
+import dev.voidcraft.model.component.ComponentRecord;
+import dev.voidcraft.model.component.ComponentResult;
+import dev.voidcraft.model.fault.ShipResult;
+import dev.voidcraft.model.ship.ShipHandle;
+import dev.voidcraft.model.ship.ShipKey;
+import dev.voidcraft.model.ship.ShipLifecycleState;
+import dev.voidcraft.model.ship.ShipLifecycleTransition;
+import dev.voidcraft.model.space.BlockCell;
+import dev.voidcraft.model.space.BlockRegion;
+import dev.voidcraft.model.telemetry.CausalConsumer;
+import dev.voidcraft.model.telemetry.CausalEntry;
+import dev.voidcraft.model.telemetry.CausalKind;
+import dev.voidcraft.model.telemetry.CausalOutcome;
+import dev.voidcraft.model.telemetry.CausalSeverity;
+import dev.voidcraft.model.thread.CalledIn;
+import dev.voidcraft.model.thread.CalledOn;
+import dev.voidcraft.model.thread.ThreadRole;
+import dev.voidcraft.model.thread.TickPhase;
+import dev.voidcraft.model.time.TickStamp;
+import dev.voidcraft.model.topology.InvalidationSource;
+import dev.voidcraft.model.topology.InvalidationTopic;
+import dev.voidcraft.model.topology.TopologyInvalidation;
+import java.util.ArrayDeque;
+import java.util.Deque;
+import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
+import java.util.List;
+import java.util.Map;
+import java.util.Objects;
+import java.util.Optional;
+import java.util.Set;
+
+/**
+ * Event-driven component discovery and ownership reconciliation.
+ *
+ * <p>Structure and lifecycle callbacks only coalesce bounded obligations. P2 explicitly calls
+ * {@link #processDiscovery(TickStamp, int)} with a cell budget; P8 explicitly calls {@link
+ * #processOwnership(TickStamp, int)} with a component budget. An unchanged ship has no job and is
+ * never sampled. Same-ship overload collapses to a whole-ship cursor rather than dropping edits.
+ */
+@CalledOn(ThreadRole.GAME)
+public final class IncrementalComponentDiscovery
+        implements ShipStructureListener, ShipLifecycleListener, ComponentTopologyView {
+
+    private static final Set<CausalConsumer> DIAGNOSTIC_CONSUMERS =
+            Set.of(CausalConsumer.DIAGNOSTIC, CausalConsumer.TEST);
+    private final ComponentRegistry registry;
+    private final ComponentDiscoveryCatalog catalog;
+    private final ShipBlockPort blocks;
+    private final int jobCapacity;
+    private final long collapseToWholeShipCells;
+    private final BoundedInvalidationQueue invalidations;
+    private final BoundedCausalJournal journal;
+    private final ComponentCausalPipeline componentPipeline;
+    private final Map<ShipKey, DiscoveryJob> discoveryJobs = new LinkedHashMap<>();
+    private final Map<ShipKey, DiscoveryJob> overflowDiscoveryJobs = new LinkedHashMap<>();
+    private final Deque<OwnershipJob> ownershipJobs = new ArrayDeque<>();
+    private final Map<ComponentKey, ComponentProvenance> provenance = new LinkedHashMap<>();
+    private final Set<ShipKey> ownershipInvalidated = new LinkedHashSet<>();
+    private final Set<ShipKey> discoveryDegraded = new LinkedHashSet<>();
+    private int maximumQueuedJobs;
+
+    /** Composes the S/Fleet-sized default queue and S-tier causal retention. */
+    public IncrementalComponentDiscovery(
+            ComponentRegistry registry,
+            ComponentDiscoveryCatalog catalog,
+            ShipBlockPort blocks,
+            ShipLifecyclePort lifecycle) {
+        this(
+                registry,
+                catalog,
+                blocks,
+                lifecycle,
+                16,
+                262_144L,
+                new BoundedInvalidationQueue(64),
+                new BoundedCausalJournal(CausalJournalLimits.patrol()));
+    }
+
+    public IncrementalComponentDiscovery(
+            ComponentRegistry registry,
+            ComponentDiscoveryCatalog catalog,
+            ShipBlockPort blocks,
+            ShipLifecyclePort lifecycle,
+            int jobCapacity,
+            long collapseToWholeShipCells,
+            BoundedInvalidationQueue invalidations,
+            BoundedCausalJournal journal) {
+        this.registry = Objects.requireNonNull(registry, "registry");
+        this.catalog = Objects.requireNonNull(catalog, "catalog");
+        this.blocks = Objects.requireNonNull(blocks, "blocks");
+        Objects.requireNonNull(lifecycle, "lifecycle");
+        if (jobCapacity < 1 || collapseToWholeShipCells < 1L) {
+            throw new IllegalArgumentException("job capacity and collapse threshold must be positive");
+        }
+        this.jobCapacity = jobCapacity;
+        this.collapseToWholeShipCells = collapseToWholeShipCells;
+        this.invalidations = Objects.requireNonNull(invalidations, "invalidations");
+        this.journal = Objects.requireNonNull(journal, "journal");
+        this.componentPipeline = new ComponentCausalPipeline(catalog, journal, invalidations);
+        registry.addCommitListener(componentPipeline);
+        registry.addCommitListener(this::observeComponentEvent);
+        blocks.addStructureListener(this);
+        lifecycle.addLifecycleListener(this);
+    }
+
+    /** Schedules the bounded initial index build that gates a discovered ship becoming active. */
+    @CalledIn({TickPhase.P0_RECONCILE_LIFECYCLE, TickPhase.P2_APPLY_STRUCTURE_EVENTS})
+    public boolean scheduleAssembly(ShipHandle ship, TickStamp tick) {
+        Objects.requireNonNull(ship, "ship");
+        Objects.requireNonNull(tick, "tick");
+        CausalEntry root = journal.append(new BoundedCausalJournal.Draft(
+                ship.ship(),
+                tick,
+                CausalKind.STRUCTURE_OBSERVED,
+                "assembly",
+                InvalidationTopic.COMPONENT_DISCOVERY,
+                Optional.empty(),
+                Optional.empty(),
+                0L,
+                1L,
+                new CausalOutcome.Structure(StructureChangeKind.BLOCKS_MIXED),
+                DIAGNOSTIC_CONSUMERS,
+                CausalSeverity.INFO));
+        return enqueueDiscovery(
+                ship,
+                Optional.empty(),
+                InvalidationSource.ASSEMBLY,
+                root.sequence(),
+                1L,
+                tick);
+    }
+
+    /** Callback path: append one root fact and coalesce work; never samples blocks here. */
+    @Override
+    public void onStructureChanged(ShipStructureChange change) {
+        Objects.requireNonNull(change, "change");
+        InvalidationSource source = change.plan().isPresent()
+                ? InvalidationSource.COMMITTED_BLOCK_MUTATION
+                : InvalidationSource.AUTHORED_BLOCK_EDIT;
+        String causeRef = change.plan().map(Object::toString).orElse(change.kind().name());
+        CausalEntry root = journal.append(new BoundedCausalJournal.Draft(
+                change.ship().ship(),
+                change.tick(),
+                CausalKind.STRUCTURE_OBSERVED,
+                causeRef,
+                InvalidationTopic.COMPONENT_DISCOVERY,
+                Optional.of(change.region()),
+                Optional.empty(),
+                0L,
+                1L,
+                new CausalOutcome.Structure(change.kind()),
+                DIAGNOSTIC_CONSUMERS,
+                CausalSeverity.INFO));
+        enqueueDiscovery(
+                change.ship(),
+                Optional.of(change.region()),
+                source,
+                root.sequence(),
+                1L,
+                change.tick());
+    }
+
+    /** Lifecycle callbacks cancel stale work and schedule reload revalidation for the new epoch. */
+    @Override
+    public void onLifecycleTransition(ShipLifecycleTransition transition) {
+        Objects.requireNonNull(transition, "transition");
+        CausalEntry root = journal.append(new BoundedCausalJournal.Draft(
+                transition.after().ship(),
+                transition.tick(),
+                CausalKind.LIFECYCLE_TRANSITION,
+                transition.reason().name(),
+                InvalidationTopic.COMPONENT_DISCOVERY,
+                Optional.empty(),
+                Optional.empty(),
+                transition.before().epoch().value(),
+                transition.after().epoch().value(),
+                new CausalOutcome.Lifecycle(transition.from(), transition.to(), transition.reason()),
+                DIAGNOSTIC_CONSUMERS,
+                CausalSeverity.INFO));
+        ownershipJobs.removeIf(job -> job.involves(transition.before().ship()));
+        if (transition.runsLifecycleFence()) {
+            discoveryJobs.remove(transition.before().ship());
+            overflowDiscoveryJobs.remove(transition.before().ship());
+        }
+        if (transition.to() == ShipLifecycleState.DISCOVERED) {
+            enqueueDiscovery(
+                    transition.after(),
+                    Optional.empty(),
+                    InvalidationSource.RELOAD_REVALIDATION,
+                    root.sequence(),
+                    1L,
+                    transition.tick());
+        }
+        if (transition.to() == ShipLifecycleState.ACTIVE) {
+            DiscoveryJob queued = discoveryJobs.get(transition.after().ship());
+            if (queued != null) {
+                queued.rebind(transition.after());
+            }
+        }
+        if (transition.from() == ShipLifecycleState.DISCOVERED
+                && transition.to() != ShipLifecycleState.ACTIVE) {
+            discoveryJobs.remove(transition.before().ship());
+            overflowDiscoveryJobs.remove(transition.before().ship());
+        }
+        if (transition.to() == ShipLifecycleState.RECONCILING) {
+            invalidateOwnership(transition.after().ship(), root.sequence(), transition.tick());
+        }
+        if (transition.to() == ShipLifecycleState.RETIRED) {
+            ShipKey ship = transition.after().ship();
+            registry.retireShip(ship);
+            discoveryJobs.remove(ship);
+            overflowDiscoveryJobs.remove(ship);
+            ownershipJobs.removeIf(job -> job.source().equals(ship) || job.target().equals(ship));
+            provenance.entrySet().removeIf(entry -> entry.getValue().ship().equals(ship));
+            ownershipInvalidated.remove(ship);
+            discoveryDegraded.remove(ship);
+            invalidations.releaseShip(ship);
+            journal.releaseShip(ship);
+            componentPipeline.releaseShip(ship);
+        }
+    }
+
+    /**
+     * Processes no more than {@code cellBudget} authoritative block samples in phase P2.
+     *
+     * <p>Jobs whose region is not resident remain queued exactly where they were. The cursor only
+     * advances after a successful sample batch.
+     */
+    @CalledIn(TickPhase.P2_APPLY_STRUCTURE_EVENTS)
+    public DiscoveryTickResult processDiscovery(TickStamp tick, int cellBudget) {
+        Objects.requireNonNull(tick, "tick");
+        if (cellBudget < 1) {
+            throw new IllegalArgumentException("cell budget must be positive");
+        }
+        int examined = 0;
+        int mutations = 0;
+        int completed = 0;
+        int deferred = 0;
+        int attemptsWithoutProgress = 0;
+        promoteOverflow();
+        while (examined < cellBudget && !discoveryJobs.isEmpty()) {
+            DiscoveryJob job = firstDiscoveryJob();
+            if (!job.initialized()) {
+                if (!initialize(job)) {
+                    rotate(job.ship());
+                    deferred++;
+                    if (++attemptsWithoutProgress >= discoveryJobs.size()) {
+                        break;
+                    }
+                    continue;
+                }
+            }
+            if (job.cleanupPending()) {
+                int remainingBudget = cellBudget - examined;
+                List<ComponentRecord> batch =
+                        registry.physicalAfter(job.ship(), job.cleanupAfter(), remainingBudget);
+                if (batch.isEmpty()) {
+                    job.finishCleanup();
+                    continue;
+                }
+                BlockRegion liveExtent = job.region().orElseThrow();
+                for (ComponentRecord record : batch) {
+                    examined++;
+                    job.advanceCleanupTo(record.key());
+                    if (!liveExtent.contains(record.placement().cell())) {
+                        mutations += remove(job, record, tick);
+                    }
+                }
+                continue;
+            }
+            int remainingBudget = cellBudget - examined;
+            int zRemaining = job.region().orElseThrow().max().z() - job.nextZ() + 1;
+            int batchSize = (int) Math.min(
+                    Math.min((long) remainingBudget, blocks.maxSampleRegionCells()),
+                    (long) zRemaining);
+            BlockCell start = new BlockCell(job.nextX(), job.nextY(), job.nextZ());
+            BlockCell end = new BlockCell(job.nextX(), job.nextY(), job.nextZ() + batchSize - 1);
+            ShipResult<List<BlockSample>> sampled =
+                    blocks.sampleRegion(job.handle(), BlockRegion.between(start, end));
+            if (!sampled.isAvailable()) {
+                rotate(job.ship());
+                deferred++;
+                if (++attemptsWithoutProgress >= discoveryJobs.size()) {
+                    break;
+                }
+                continue;
+            }
+            attemptsWithoutProgress = 0;
+            for (BlockSample sample : sampled.orElseThrow()) {
+                mutations += reconcile(job, sample, tick);
+            }
+            examined += batchSize;
+            if (job.advance(batchSize)) {
+                discoveryJobs.remove(job.ship());
+                if (!overflowDiscoveryJobs.containsKey(job.ship())) {
+                    discoveryDegraded.remove(job.ship());
+                }
+                completed++;
+                promoteOverflow();
+            } else {
+                rotate(job.ship());
+            }
+        }
+        return new DiscoveryTickResult(
+                examined,
+                mutations,
+                completed,
+                deferred,
+                discoveryJobs.size() + overflowDiscoveryJobs.size(),
+                maximumQueuedJobs);
+    }
+
+    /** Queues one bounded region of components to move to a stable successor owner. */
+    @CalledIn({TickPhase.P0_RECONCILE_LIFECYCLE, TickPhase.P8_COMMIT})
+    public boolean enqueueOwnershipMigration(
+            ShipKey source,
+            ShipKey target,
+            BlockRegion region,
+            TickStamp tick) {
+        return enqueueOwnershipMigration(
+                source, target, region, OwnershipPlacementMapper.SAME_LOCAL_FRAME, tick);
+    }
+
+    /** Queues an ownership migration with an explicit source-to-successor placement mapping. */
+    @CalledIn({TickPhase.P0_RECONCILE_LIFECYCLE, TickPhase.P8_COMMIT})
+    public boolean enqueueOwnershipMigration(
+            ShipKey source,
+            ShipKey target,
+            BlockRegion region,
+            OwnershipPlacementMapper placementMapper,
+            TickStamp tick) {
+        Objects.requireNonNull(source, "source");
+        Objects.requireNonNull(target, "target");
+        Objects.requireNonNull(region, "region");
+        Objects.requireNonNull(placementMapper, "placementMapper");
+        Objects.requireNonNull(tick, "tick");
+        if (source.equals(target)) {
+            throw new IllegalArgumentException("ownership migration must name a different successor");
+        }
+        if (ownershipJobs.size() >= jobCapacity) {
+            return false;
+        }
+        CausalEntry root = journal.append(new BoundedCausalJournal.Draft(
+                source,
+                tick,
+                CausalKind.LIFECYCLE_TRANSITION,
+                "ownership-migration",
+                InvalidationTopic.COMPONENT_INDEX,
+                Optional.of(region),
+                Optional.empty(),
+                0L,
+                1L,
+                new CausalOutcome.Ownership(source, Optional.of(target), true),
+                DIAGNOSTIC_CONSUMERS,
+                CausalSeverity.WARNING));
+        CausalEntry targetRoot = journal.append(new BoundedCausalJournal.Draft(
+                target,
+                tick,
+                CausalKind.LIFECYCLE_TRANSITION,
+                "ownership-migration",
+                InvalidationTopic.COMPONENT_INDEX,
+                Optional.empty(),
+                Optional.empty(),
+                0L,
+                1L,
+                new CausalOutcome.Ownership(source, Optional.of(target), true),
+                DIAGNOSTIC_CONSUMERS,
+                CausalSeverity.WARNING));
+        ownershipInvalidated.add(source);
+        ownershipInvalidated.add(target);
+        ownershipJobs.addLast(new OwnershipJob(
+                source,
+                target,
+                region,
+                root.sequence(),
+                targetRoot.sequence(),
+                placementMapper));
+        maximumQueuedJobs = Math.max(
+                maximumQueuedJobs,
+                discoveryJobs.size() + overflowDiscoveryJobs.size() + ownershipJobs.size());
+        return true;
+    }
+
+    /** Moves no more than {@code componentBudget} components in phase P8. */
+    @CalledIn(TickPhase.P8_COMMIT)
+    public DiscoveryTickResult processOwnership(TickStamp tick, int componentBudget) {
+        Objects.requireNonNull(tick, "tick");
+        if (componentBudget < 1) {
+            throw new IllegalArgumentException("component budget must be positive");
+        }
+        int examined = 0;
+        int mutations = 0;
+        int completed = 0;
+        int deferred = 0;
+        while (examined < componentBudget && !ownershipJobs.isEmpty()) {
+            OwnershipJob job = ownershipJobs.peekFirst();
+            int remainingBudget = componentBudget - examined;
+            ComponentCursorPage page = registry.componentsInRegionAfter(
+                    job.source(), job.region(), job.after(), remainingBudget);
+            if (page.examined() == 0 && page.exhausted()) {
+                ownershipJobs.removeFirst();
+                completed++;
+                continue;
+            }
+            examined += page.examined();
+            for (ComponentRecord before : page.matches()) {
+                ComponentResult<ComponentRecord> live = registry.get(before.key(), job.source());
+                if (!live.isAvailable()) {
+                    continue;
+                }
+                ComponentRecord current = live.orElseThrow();
+                ComponentResult<ComponentRecord> moved = componentPipeline.withOwnershipParents(
+                        job.source(), job.sourceParentSequence(),
+                        job.target(), job.targetParentSequence(),
+                        () -> registry.transferOwnership(
+                                current.key(),
+                                job.source(),
+                                current.revision(),
+                                job.target(),
+                                job.placementMapper().placementInTarget(current),
+                                ComponentCause.OWNERSHIP_RECONCILIATION,
+                                tick));
+                if (moved.isAvailable()) {
+                    mutations++;
+                }
+            }
+            page.lastExamined().ifPresent(job::advanceTo);
+            if (page.exhausted()) {
+                ownershipJobs.removeFirst();
+                completed++;
+            }
+        }
+        return new DiscoveryTickResult(
+                examined,
+                mutations,
+                completed,
+                deferred,
+                discoveryJobs.size() + overflowDiscoveryJobs.size() + ownershipJobs.size(),
+                maximumQueuedJobs);
+    }
+
+    /** Explicitly completes a caller-validated split/merge assignment. */
+    @CalledIn(TickPhase.P8_COMMIT)
+    public void markOwnershipResolved(ShipKey ship, TickStamp tick) {
+        Objects.requireNonNull(ship, "ship");
+        Objects.requireNonNull(tick, "tick");
+        if (ownershipJobs.stream().anyMatch(job -> job.involves(ship))) {
+            throw new IllegalStateException("ownership work is still queued for " + ship);
+        }
+        ownershipInvalidated.remove(ship);
+        journal.append(new BoundedCausalJournal.Draft(
+                ship,
+                tick,
+                CausalKind.LIFECYCLE_TRANSITION,
+                "ownership-resolved",
+                InvalidationTopic.COMPONENT_INDEX,
+                Optional.empty(),
+                Optional.empty(),
+                0L,
+                1L,
+                new CausalOutcome.Ownership(ship, Optional.of(ship), true),
+                DIAGNOSTIC_CONSUMERS,
+                CausalSeverity.INFO));
+    }
+
+    public boolean hasPendingDiscovery() {
+        return !discoveryJobs.isEmpty() || !overflowDiscoveryJobs.isEmpty();
+    }
+
+    /** True only after this exact incarnation's bounded index obligation has published. */
+    public boolean readyForActivation(ShipHandle handle) {
+        Objects.requireNonNull(handle, "handle");
+        DiscoveryJob active = discoveryJobs.get(handle.ship());
+        DiscoveryJob overflow = overflowDiscoveryJobs.get(handle.ship());
+        return active == null && overflow == null && !discoveryDegraded.contains(handle.ship());
+    }
+
+    public boolean hasPendingOwnership() {
+        return !ownershipJobs.isEmpty();
+    }
+
+    public boolean discoveryDegraded(ShipKey ship) {
+        return discoveryDegraded.contains(Objects.requireNonNull(ship, "ship"));
+    }
+
+    public BoundedInvalidationQueue invalidations() {
+        return invalidations;
+    }
+
+    public BoundedCausalJournal journal() {
+        return journal;
+    }
+
+    @Override
+    public Optional<ComponentProvenance> provenanceOf(ComponentKey component) {
+        return Optional.ofNullable(provenance.get(Objects.requireNonNull(component, "component")));
+    }
+
+    @Override
+    public Set<InvalidationTopic> dependenciesOf(ComponentKey component) {
+        ComponentResult<ComponentRecord> record = registry.get(Objects.requireNonNull(component, "component"));
+        return record.isAvailable() ? catalog.topicsFor(record.orElseThrow().typeId()) : Set.of();
+    }
+
+    @Override
+    public List<TopologyInvalidation> queuedInvalidations(ShipKey ship, int limit) {
+        return invalidations.snapshot(ship, limit);
+    }
+
+    @Override
+    public List<TopologyInvalidation> queuedInvalidationsFor(
+            ShipKey ship, ComponentKey component, BlockCell cell, int limit) {
+        return invalidations.snapshotMatching(ship, component, cell, limit);
+    }
+
+    @Override
+    public List<CausalEntry> explain(ComponentKey component, int limit) {
+        ComponentResult<ComponentRecord> current = registry.get(component);
+        return current.isAvailable()
+                ? journal.explain(component, current.orElseThrow().ship(), limit)
+                : journal.explain(component, limit);
+    }
+
+    @Override
+    public boolean ownershipInvalidated(ShipKey ship) {
+        return ownershipInvalidated.contains(Objects.requireNonNull(ship, "ship"));
+    }
+
+    private boolean enqueueDiscovery(
+            ShipHandle handle,
+            Optional<BlockRegion> region,
+            InvalidationSource source,
+            long parentSequence,
+            long causeCount,
+            TickStamp tick) {
+        ShipKey ship = handle.ship();
+        DiscoveryJob existing = discoveryJobs.get(ship);
+        if (existing == null) {
+            existing = overflowDiscoveryJobs.get(ship);
+        }
+        if (existing != null) {
+            long mergedCauseCount = Math.addExact(existing.causeCount(), causeCount);
+            Optional<BlockRegion> mergedRegion = mergeRegion(
+                    existing.region(), region, collapseToWholeShipCells);
+            CausalEntry coalescedRoot = journal.append(new BoundedCausalJournal.Draft(
+                    ship,
+                    tick,
+                    CausalKind.STRUCTURE_OBSERVED,
+                    "coalesced-structure",
+                    InvalidationTopic.COMPONENT_DISCOVERY,
+                    mergedRegion,
+                    Optional.empty(),
+                    0L,
+                    mergedCauseCount,
+                    new CausalOutcome.Invalidation(
+                            InvalidationSource.COALESCED,
+                            Set.of(InvalidationTopic.COMPONENT_DISCOVERY),
+                            mergedCauseCount),
+                    DIAGNOSTIC_CONSUMERS,
+                    CausalSeverity.INFO));
+            existing.merge(
+                    handle,
+                    mergedRegion,
+                    source,
+                    coalescedRoot.sequence(),
+                    causeCount);
+            componentPipeline.enqueueExternal(
+                    ship,
+                    existing.region(),
+                    existing.region().isEmpty(),
+                    InvalidationSource.COALESCED,
+                    Set.of(InvalidationTopic.COMPONENT_DISCOVERY),
+                    coalescedRoot.sequence(),
+                    mergedCauseCount,
+                    tick);
+            return true;
+        }
+        if (discoveryJobs.size() >= jobCapacity) {
+            discoveryDegraded.add(ship);
+            journal.withParent(ship, parentSequence, () -> journal.append(
+                    new BoundedCausalJournal.Draft(
+                            ship,
+                            tick,
+                            CausalKind.QUEUE_OVERLOAD,
+                            "discovery-job-capacity",
+                            InvalidationTopic.COMPONENT_DISCOVERY,
+                            region,
+                            Optional.empty(),
+                            0L,
+                            0L,
+                            new CausalOutcome.Invalidation(source, Set.of(InvalidationTopic.COMPONENT_DISCOVERY),
+                                    causeCount),
+                            DIAGNOSTIC_CONSUMERS,
+                            CausalSeverity.CRITICAL)));
+            if (overflowDiscoveryJobs.size() >= jobCapacity) {
+                return false;
+            }
+            DiscoveryJob overflow = new DiscoveryJob(
+                    handle, Optional.empty(), InvalidationSource.COALESCED, parentSequence, causeCount);
+            overflowDiscoveryJobs.put(ship, overflow);
+            maximumQueuedJobs = Math.max(
+                    maximumQueuedJobs,
+                    discoveryJobs.size() + overflowDiscoveryJobs.size() + ownershipJobs.size());
+            componentPipeline.enqueueExternal(
+                    ship,
+                    Optional.empty(),
+                    true,
+                    InvalidationSource.COALESCED,
+                    Set.of(InvalidationTopic.COMPONENT_DISCOVERY),
+                    parentSequence,
+                    causeCount,
+                    tick);
+            return true;
+        }
+        Optional<BlockRegion> normalizedRegion = normalizeRegion(region, collapseToWholeShipCells);
+        DiscoveryJob job = new DiscoveryJob(
+                handle, normalizedRegion, source, parentSequence, causeCount);
+        discoveryJobs.put(ship, job);
+        maximumQueuedJobs = Math.max(
+                maximumQueuedJobs,
+                discoveryJobs.size() + overflowDiscoveryJobs.size() + ownershipJobs.size());
+        componentPipeline.enqueueExternal(
+                ship,
+                normalizedRegion,
+                normalizedRegion.isEmpty(),
+                source,
+                Set.of(InvalidationTopic.COMPONENT_DISCOVERY),
+                parentSequence,
+                causeCount,
+                tick);
+        return true;
+    }
+
+    private void observeComponentEvent(ComponentEvent event) {
+        if (event instanceof ComponentEvent.Removed) {
+            provenance.remove(event.component());
+            return;
+        }
+        if (event instanceof ComponentEvent.OwnershipTransferred transferred) {
+            ComponentProvenance existing = provenance.get(event.component());
+            if (existing != null) {
+                provenance.put(event.component(), existing.migrated(
+                        transferred.after().ship(),
+                        transferred.after().placement().cell(),
+                        event.tick(),
+                        componentPipeline.lastMutationSequence(event.component())));
+            }
+            return;
+        }
+        if (event instanceof ComponentEvent.Updated updated
+                && !updated.before().placement().equals(updated.after().placement())) {
+            provenance.remove(event.component());
+        }
+    }
+
+    private void invalidateOwnership(ShipKey ship, long parentSequence, TickStamp tick) {
+        ownershipInvalidated.add(ship);
+        componentPipeline.enqueueExternal(
+                ship,
+                Optional.empty(),
+                true,
+                InvalidationSource.OWNERSHIP_INVALIDATED,
+                Set.of(InvalidationTopic.COMPONENT_INDEX),
+                parentSequence,
+                1L,
+                tick);
+    }
+
+    private boolean initialize(DiscoveryJob job) {
+        if (job.region().isEmpty()) {
+            ShipResult<BlockRegion> extent = blocks.extentOf(job.handle());
+            if (!extent.isAvailable()) {
+                return false;
+            }
+            job.initialize(extent.orElseThrow());
+        } else {
+            job.initialize(job.region().orElseThrow());
+        }
+        return true;
+    }
+
+    private int reconcile(DiscoveryJob job, BlockSample sample, TickStamp tick) {
+        ComponentResult<List<ComponentRecord>> atCell =
+                registry.inRegion(job.ship(), BlockRegion.of(sample.cell()));
+        if (!atCell.isAvailable()) {
+            throw new IllegalStateException("a single-cell component query exceeded its configured bound");
+        }
+        List<ComponentRecord> managed = atCell.orElseThrow().stream()
+                .filter(this::discoveryManaged)
+                .toList();
+        Optional<ComponentDiscoveryCatalog.Entry> rule = catalog.find(sample.type());
+        if (rule.isEmpty()) {
+            return removeManaged(job, managed, tick);
+        }
+        ComponentDiscoveryCatalog.Entry entry = rule.orElseThrow();
+        DiscoveredComponent discovered = entry.rule().discover(sample);
+        if (!discovered.typeId().equals(entry.componentType())) {
+            throw new IllegalStateException("discovery rule returned undeclared type " + discovered.typeId());
+        }
+        if (!discovered.placement().cell().equals(sample.cell())) {
+            throw new IllegalStateException("discovery rule moved sample " + sample.cell()
+                    + " to " + discovered.placement().cell());
+        }
+        if (!registry.catalog().contains(discovered.typeId())) {
+            throw new IllegalStateException("discovery rule names unregistered component type "
+                    + discovered.typeId());
+        }
+        ComponentRecord matching = managed.stream()
+                .filter(record -> record.typeId().equals(discovered.typeId()))
+                .findFirst()
+                .orElse(null);
+        boolean revalidatedExisting = matching != null;
+        int mutations = 0;
+        for (ComponentRecord record : managed) {
+            if (matching == null || !record.key().equals(matching.key())) {
+                mutations += remove(job, record, tick);
+            }
+        }
+        if (matching == null) {
+            ComponentCause cause = job.source() == InvalidationSource.RELOAD_REVALIDATION
+                    ? ComponentCause.REVALIDATION
+                    : ComponentCause.DISCOVERY;
+            ComponentResult<ComponentRecord> registered = journal.withParent(
+                    job.ship(),
+                    job.parentSequence(),
+                    () -> registry.registerPhysical(
+                            job.ship(),
+                            discovered.typeId(),
+                            discovered.placement(),
+                            discovered.health(),
+                            discovered.operatingState(),
+                            discovered.extension(),
+                            cause,
+                            tick));
+            if (!registered.isAvailable()) {
+                throw new IllegalStateException("discovery registration refused: "
+                        + registered.fault().orElseThrow().code());
+            }
+            matching = registered.orElseThrow();
+            mutations++;
+        }
+        long causalSequence = componentPipeline.lastMutationSequence(matching.key());
+        if (revalidatedExisting) {
+            ComponentRecord revalidated = matching;
+            CausalEntry revalidationEntry = journal.withParent(
+                    job.ship(), job.parentSequence(), () -> journal.append(
+                    new BoundedCausalJournal.Draft(
+                            job.ship(),
+                            tick,
+                            CausalKind.COMPONENT_REVALIDATED,
+                            job.source().name(),
+                            InvalidationTopic.COMPONENT_INDEX,
+                            Optional.of(BlockRegion.of(sample.cell())),
+                            Optional.of(revalidated.key()),
+                            revalidated.revision().value(),
+                            revalidated.revision().value(),
+                            new CausalOutcome.ComponentMutation(
+                                    CausalOutcome.MutationKind.REVALIDATED,
+                                    Optional.of(revalidated.health()),
+                                    Optional.of(revalidated.health()),
+                                    Optional.of(revalidated.operatingState()),
+                                    Optional.of(revalidated.operatingState()),
+                                    ComponentCause.REVALIDATION),
+                            DIAGNOSTIC_CONSUMERS,
+                            CausalSeverity.INFO)));
+            causalSequence = revalidationEntry.sequence();
+        } else if (causalSequence == 0L) {
+            causalSequence = job.parentSequence();
+        }
+        ComponentProvenance previous = provenance.get(matching.key());
+        ComponentProvenance current = previous == null
+                ? new ComponentProvenance(
+                        matching.key(),
+                        matching.ship(),
+                        sample.cell(),
+                        sample.type(),
+                        job.source(),
+                        tick,
+                        tick,
+                        causalSequence)
+                : previous.reverified(
+                        matching.ship(), sample.type(), job.source(), tick, causalSequence);
+        provenance.put(matching.key(), current);
+        return mutations;
+    }
+
+    private int removeManaged(DiscoveryJob job, List<ComponentRecord> managed, TickStamp tick) {
+        int mutations = 0;
+        for (ComponentRecord record : managed) {
+            mutations += remove(job, record, tick);
+        }
+        return mutations;
+    }
+
+    private int remove(DiscoveryJob job, ComponentRecord record, TickStamp tick) {
+        ComponentResult<ComponentRecord> removed = journal.withParent(
+                job.ship(),
+                job.parentSequence(),
+                () -> registry.remove(
+                        record.key(),
+                        job.ship(),
+                        record.revision(),
+                        job.source() == InvalidationSource.RELOAD_REVALIDATION
+                                ? ComponentCause.REVALIDATION
+                                : ComponentCause.DISCOVERY,
+                        tick));
+        if (!removed.isAvailable()) {
+            return 0;
+        }
+        provenance.remove(record.key());
+        return 1;
+    }
+
+    private boolean discoveryManaged(ComponentRecord record) {
+        return record.origin() == dev.voidcraft.model.component.ComponentOrigin.PHYSICAL;
+    }
+
+    private DiscoveryJob firstDiscoveryJob() {
+        return discoveryJobs.values().iterator().next();
+    }
+
+    private void rotate(ShipKey ship) {
+        DiscoveryJob job = discoveryJobs.remove(ship);
+        if (job != null) {
+            discoveryJobs.put(ship, job);
+        }
+    }
+
+    private void promoteOverflow() {
+        while (discoveryJobs.size() < jobCapacity && !overflowDiscoveryJobs.isEmpty()) {
+            Map.Entry<ShipKey, DiscoveryJob> next = overflowDiscoveryJobs.entrySet().iterator().next();
+            overflowDiscoveryJobs.remove(next.getKey());
+            discoveryJobs.put(next.getKey(), next.getValue());
+        }
+    }
+
+    private static BlockRegion union(BlockRegion left, BlockRegion right) {
+        return BlockRegion.between(
+                new BlockCell(
+                        Math.min(left.min().x(), right.min().x()),
+                        Math.min(left.min().y(), right.min().y()),
+                        Math.min(left.min().z(), right.min().z())),
+                new BlockCell(
+                        Math.max(left.max().x(), right.max().x()),
+                        Math.max(left.max().y(), right.max().y()),
+                        Math.max(left.max().z(), right.max().z())));
+    }
+
+    private static Optional<BlockRegion> normalizeRegion(
+            Optional<BlockRegion> region, long collapseThreshold) {
+        return region.filter(candidate -> candidate.cellCount() <= collapseThreshold);
+    }
+
+    private static Optional<BlockRegion> mergeRegion(
+            Optional<BlockRegion> left,
+            Optional<BlockRegion> right,
+            long collapseThreshold) {
+        if (left.isEmpty() || right.isEmpty()) {
+            return Optional.empty();
+        }
+        try {
+            return normalizeRegion(
+                    Optional.of(union(left.orElseThrow(), right.orElseThrow())),
+                    collapseThreshold);
+        } catch (IllegalArgumentException uncountableUnion) {
+            return Optional.empty();
+        }
+    }
+
+    private static final class DiscoveryJob {
+        private ShipHandle handle;
+        private Optional<BlockRegion> region;
+        private InvalidationSource source;
+        private long parentSequence;
+        private long causeCount;
+        private boolean cleanupPending;
+        private Optional<ComponentKey> cleanupAfter = Optional.empty();
+        private boolean initialized;
+        private int nextX;
+        private int nextY;
+        private int nextZ;
+
+        DiscoveryJob(
+                ShipHandle handle,
+                Optional<BlockRegion> region,
+                InvalidationSource source,
+                long parentSequence,
+                long causeCount) {
+            this.handle = handle;
+            this.region = region;
+            this.source = source;
+            this.parentSequence = parentSequence;
+            this.causeCount = causeCount;
+            this.cleanupPending = region.isEmpty();
+        }
+
+        void merge(
+                ShipHandle newHandle,
+                Optional<BlockRegion> mergedRegion,
+                InvalidationSource newSource,
+                long newParentSequence,
+                long additionalCauses) {
+            handle = newHandle;
+            source = source == newSource ? source : InvalidationSource.COALESCED;
+            parentSequence = newParentSequence;
+            causeCount = Math.addExact(causeCount, additionalCauses);
+            region = mergedRegion;
+            if (mergedRegion.isEmpty()) {
+                cleanupPending = true;
+                cleanupAfter = Optional.empty();
+            }
+            initialized = false;
+        }
+
+        void initialize(BlockRegion workRegion) {
+            region = Optional.of(workRegion);
+            nextX = workRegion.min().x();
+            nextY = workRegion.min().y();
+            nextZ = workRegion.min().z();
+            initialized = true;
+        }
+
+        void rebind(ShipHandle currentHandle) {
+            handle = currentHandle;
+        }
+
+        /** Advances along z, then y, then x; returns true when the inclusive region is complete. */
+        boolean advance(int cells) {
+            BlockRegion work = region.orElseThrow();
+            nextZ += cells;
+            if (nextZ <= work.max().z()) {
+                return false;
+            }
+            nextZ = work.min().z();
+            nextY++;
+            if (nextY <= work.max().y()) {
+                return false;
+            }
+            nextY = work.min().y();
+            nextX++;
+            return nextX > work.max().x();
+        }
+
+        ShipKey ship() {
+            return handle.ship();
+        }
+
+        ShipHandle handle() {
+            return handle;
+        }
+
+        Optional<BlockRegion> region() {
+            return region;
+        }
+
+        InvalidationSource source() {
+            return source;
+        }
+
+        long parentSequence() {
+            return parentSequence;
+        }
+
+        long causeCount() {
+            return causeCount;
+        }
+
+        boolean initialized() {
+            return initialized;
+        }
+
+        boolean cleanupPending() {
+            return cleanupPending;
+        }
+
+        Optional<ComponentKey> cleanupAfter() {
+            return cleanupAfter;
+        }
+
+        void advanceCleanupTo(ComponentKey key) {
+            cleanupAfter = Optional.of(key);
+        }
+
+        void finishCleanup() {
+            cleanupPending = false;
+        }
+
+        int nextX() {
+            return nextX;
+        }
+
+        int nextY() {
+            return nextY;
+        }
+
+        int nextZ() {
+            return nextZ;
+        }
+    }
+
+    private static final class OwnershipJob {
+        private final ShipKey source;
+        private final ShipKey target;
+        private final BlockRegion region;
+        private final long sourceParentSequence;
+        private final long targetParentSequence;
+        private final OwnershipPlacementMapper placementMapper;
+        private Optional<ComponentKey> after = Optional.empty();
+
+        OwnershipJob(
+                ShipKey source,
+                ShipKey target,
+                BlockRegion region,
+                long sourceParentSequence,
+                long targetParentSequence,
+                OwnershipPlacementMapper placementMapper) {
+            this.source = source;
+            this.target = target;
+            this.region = region;
+            this.sourceParentSequence = sourceParentSequence;
+            this.targetParentSequence = targetParentSequence;
+            this.placementMapper = placementMapper;
+        }
+
+        void advanceTo(ComponentKey key) {
+            after = Optional.of(key);
+        }
+
+        ShipKey source() {
+            return source;
+        }
+
+        ShipKey target() {
+            return target;
+        }
+
+        BlockRegion region() {
+            return region;
+        }
+
+        long sourceParentSequence() {
+            return sourceParentSequence;
+        }
+
+        long targetParentSequence() {
+            return targetParentSequence;
+        }
+
+        OwnershipPlacementMapper placementMapper() {
+            return placementMapper;
+        }
+
+        Optional<ComponentKey> after() {
+            return after;
+        }
+
+        boolean involves(ShipKey ship) {
+            return source.equals(ship) || target.equals(ship);
+        }
+    }
+}

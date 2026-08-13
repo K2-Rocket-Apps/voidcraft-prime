@@ -9,6 +9,7 @@ import dev.voidcraft.model.component.ComponentFaultCode;
 import dev.voidcraft.model.component.ComponentHealth;
 import dev.voidcraft.model.component.ComponentKey;
 import dev.voidcraft.model.component.ComponentOperatingState;
+import dev.voidcraft.model.component.ComponentOrigin;
 import dev.voidcraft.model.component.ComponentPlacement;
 import dev.voidcraft.model.component.ComponentRecord;
 import dev.voidcraft.model.component.ComponentResult;
@@ -26,9 +27,11 @@ import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.NavigableSet;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
+import java.util.TreeSet;
 
 /**
  * The authoritative live set of ship components, indexed by identity, capability, and ship-local
@@ -57,12 +60,18 @@ public final class ComponentRegistry {
     private final int regionLimit;
     private final Map<ComponentKey, ComponentRecord> byId = new LinkedHashMap<>();
     private final Map<ShipKey, LinkedHashSet<ComponentKey>> byShip = new LinkedHashMap<>();
+    private final Map<ShipKey, NavigableSet<ComponentKey>> orderedByShip = new LinkedHashMap<>();
+    private final Map<ShipKey, NavigableSet<ComponentKey>> physicalOrderedByShip =
+            new LinkedHashMap<>();
     private final Map<ShipKey, ComponentSpatialIndex> spatialByShip = new LinkedHashMap<>();
+    private final Map<ShipKey, ComponentSpatialIndex> physicalSpatialByShip = new LinkedHashMap<>();
     private final Map<ShipKey, Map<CapabilityId, LinkedHashSet<ComponentKey>>> capabilityByShip =
             new LinkedHashMap<>();
     private final Set<ShipKey> dirtyShips = new LinkedHashSet<>();
+    private final Set<ShipKey> retiredShips = new LinkedHashSet<>();
     private final Map<ShipKey, Long> dirtyGeneration = new LinkedHashMap<>();
     private final List<ComponentListener> listeners = new ArrayList<>();
+    private final List<ComponentListener> commitListeners = new ArrayList<>();
     private long nextKeyValue;
     private boolean catalogDirty;
     private long catalogGeneration;
@@ -142,6 +151,11 @@ public final class ComponentRegistry {
         listeners.add(Objects.requireNonNull(listener, "listener"));
     }
 
+    /** Adds an observer that runs only after veto-capable listeners and the live commit succeed. */
+    void addCommitListener(ComponentListener listener) {
+        commitListeners.add(Objects.requireNonNull(listener, "listener"));
+    }
+
     /**
      * Registers a new component, minting a stable id.
      *
@@ -165,8 +179,53 @@ public final class ComponentRegistry {
             Optional<ComponentExtension> extension,
             ComponentCause cause,
             TickStamp tick) {
+        return registerWithOrigin(
+                ship,
+                typeId,
+                ComponentOrigin.EXPLICIT,
+                placement,
+                health,
+                operatingState,
+                extension,
+                cause,
+                tick);
+    }
+
+    /** Registers a component whose identity is durably backed by a physical block. */
+    ComponentResult<ComponentRecord> registerPhysical(
+            ShipKey ship,
+            ComponentTypeId typeId,
+            ComponentPlacement placement,
+            ComponentHealth health,
+            ComponentOperatingState operatingState,
+            Optional<ComponentExtension> extension,
+            ComponentCause cause,
+            TickStamp tick) {
+        return registerWithOrigin(
+                ship,
+                typeId,
+                ComponentOrigin.PHYSICAL,
+                placement,
+                health,
+                operatingState,
+                extension,
+                cause,
+                tick);
+    }
+
+    private ComponentResult<ComponentRecord> registerWithOrigin(
+            ShipKey ship,
+            ComponentTypeId typeId,
+            ComponentOrigin origin,
+            ComponentPlacement placement,
+            ComponentHealth health,
+            ComponentOperatingState operatingState,
+            Optional<ComponentExtension> extension,
+            ComponentCause cause,
+            TickStamp tick) {
         Objects.requireNonNull(ship, "ship");
         Objects.requireNonNull(typeId, "typeId");
+        Objects.requireNonNull(origin, "origin");
         Objects.requireNonNull(placement, "placement");
         Objects.requireNonNull(health, "health");
         Objects.requireNonNull(operatingState, "operatingState");
@@ -186,6 +245,7 @@ public final class ComponentRegistry {
                 key,
                 ship,
                 typeId,
+                origin,
                 placement,
                 health,
                 operatingState,
@@ -194,13 +254,15 @@ public final class ComponentRegistry {
                 tick,
                 cause);
         index(record);
+        ComponentEvent event = new ComponentEvent.Registered(record, tick, cause);
         try {
-            publish(new ComponentEvent.Registered(record, tick, cause));
+            publish(event);
         } catch (RuntimeException thrown) {
             unindex(record);
             throw thrown;
         }
         markDirty(ship);
+        publishCommitted(event);
         return ComponentResult.of(record);
     }
 
@@ -244,6 +306,7 @@ public final class ComponentRegistry {
                 before.key(),
                 before.ship(),
                 before.typeId(),
+                before.origin(),
                 before.placement(),
                 health,
                 operatingState,
@@ -252,13 +315,15 @@ public final class ComponentRegistry {
                 tick,
                 cause);
         byId.put(after.key(), after);
+        ComponentEvent event = new ComponentEvent.Updated(before, after, tick, cause);
         try {
-            publish(new ComponentEvent.Updated(before, after, tick, cause));
+            publish(event);
         } catch (RuntimeException thrown) {
             byId.put(before.key(), before);
             throw thrown;
         }
         markDirty(ship);
+        publishCommitted(event);
         return ComponentResult.of(after);
     }
 
@@ -291,6 +356,7 @@ public final class ComponentRegistry {
                 before.key(),
                 before.ship(),
                 before.typeId(),
+                before.origin(),
                 placement,
                 before.health(),
                 before.operatingState(),
@@ -300,14 +366,113 @@ public final class ComponentRegistry {
                 cause);
         byId.put(after.key(), after);
         spatialOf(ship).put(after.key(), placement.cell());
+        if (after.origin() == ComponentOrigin.PHYSICAL) {
+            physicalSpatialOf(ship).put(after.key(), placement.cell());
+        }
+        ComponentEvent event = new ComponentEvent.Updated(before, after, tick, cause);
         try {
-            publish(new ComponentEvent.Updated(before, after, tick, cause));
+            publish(event);
         } catch (RuntimeException thrown) {
             byId.put(before.key(), before);
             spatialOf(ship).put(before.key(), before.placement().cell());
+            if (before.origin() == ComponentOrigin.PHYSICAL) {
+                physicalSpatialOf(ship).put(before.key(), before.placement().cell());
+            }
             throw thrown;
         }
         markDirty(ship);
+        publishCommitted(event);
+        return ComponentResult.of(after);
+    }
+
+    /**
+     * Preserves a component's stable key while assigning it to a reconciled successor ship.
+     *
+     * <p>This is a structural mutation and therefore commits in P8. Both ship snapshots become
+     * dirty. A listener failure restores the old owner and every index before propagating.
+     *
+     * @param key component to migrate
+     * @param from current owner asserted by the reconciliation plan
+     * @param expectedRevision revision observed by the plan
+     * @param to successor owner
+     * @param cause reconciliation cause
+     * @param tick committing tick
+     * @return migrated record, or a named fault
+     */
+    @CalledIn(TickPhase.P8_COMMIT)
+    public ComponentResult<ComponentRecord> transferOwnership(
+            ComponentKey key,
+            ShipKey from,
+            ComponentRevision expectedRevision,
+            ShipKey to,
+            ComponentCause cause,
+            TickStamp tick) {
+        ComponentResult<ComponentRecord> live = requireMutable(key, from, expectedRevision);
+        if (!live.isAvailable()) {
+            return live;
+        }
+        return transferOwnership(
+                key,
+                from,
+                expectedRevision,
+                to,
+                live.orElseThrow().placement(),
+                cause,
+                tick);
+    }
+
+    /**
+     * Transfers ownership while explicitly remapping placement into the successor's local frame.
+     *
+     * @param targetPlacement placement expressed in the target ship's block/model axes
+     * @return migrated record, or a named fault
+     */
+    @CalledIn(TickPhase.P8_COMMIT)
+    public ComponentResult<ComponentRecord> transferOwnership(
+            ComponentKey key,
+            ShipKey from,
+            ComponentRevision expectedRevision,
+            ShipKey to,
+            ComponentPlacement targetPlacement,
+            ComponentCause cause,
+            TickStamp tick) {
+        Objects.requireNonNull(to, "to");
+        Objects.requireNonNull(targetPlacement, "targetPlacement");
+        Objects.requireNonNull(cause, "cause");
+        Objects.requireNonNull(tick, "tick");
+        if (from.equals(to)) {
+            throw new IllegalArgumentException("ownership transfer must change the owning ship");
+        }
+        ComponentResult<ComponentRecord> live = requireMutable(key, from, expectedRevision);
+        if (!live.isAvailable()) {
+            return live;
+        }
+        ComponentRecord before = live.orElseThrow();
+        ComponentRecord after = new ComponentRecord(
+                before.key(),
+                to,
+                before.typeId(),
+                before.origin(),
+                targetPlacement,
+                before.health(),
+                before.operatingState(),
+                before.revision().next(),
+                before.extension(),
+                tick,
+                cause);
+        unindex(before);
+        index(after);
+        ComponentEvent event = new ComponentEvent.OwnershipTransferred(before, after, tick, cause);
+        try {
+            publish(event);
+        } catch (RuntimeException thrown) {
+            unindex(after);
+            index(before);
+            throw thrown;
+        }
+        markDirty(from);
+        markDirty(to);
+        publishCommitted(event);
         return ComponentResult.of(after);
     }
 
@@ -334,13 +499,15 @@ public final class ComponentRegistry {
         }
         ComponentRecord record = live.orElseThrow();
         unindex(record);
+        ComponentEvent event = new ComponentEvent.Removed(record, tick, cause);
         try {
-            publish(new ComponentEvent.Removed(record, tick, cause));
+            publish(event);
         } catch (RuntimeException thrown) {
             index(record);
             throw thrown;
         }
         markDirty(ship);
+        publishCommitted(event);
         return ComponentResult.of(record);
     }
 
@@ -442,6 +609,95 @@ public final class ComponentRegistry {
     }
 
     /**
+     * At most {@code limit} physical components in a region after a stable identity cursor.
+     *
+     * <p>This is the bounded ownership-reconciliation primitive. It never materializes more than
+     * one processing call can examine, regardless of the registry's ordinary region result limit.
+     */
+    ComponentCursorPage physicalInRegionAfter(
+            ShipKey ship, BlockRegion region, Optional<ComponentKey> after, int limit) {
+        return inRegionAfter(physicalOrderedByShip, ship, region, after, limit);
+    }
+
+    /**
+     * At most {@code limit} component identities examined in a region after a stable cursor.
+     *
+     * <p>Ownership migration applies to physical and explicit records alike. The physical-only
+     * cursor remains separate for whole-ship discovery cleanup.
+     */
+    ComponentCursorPage componentsInRegionAfter(
+            ShipKey ship, BlockRegion region, Optional<ComponentKey> after, int limit) {
+        return inRegionAfter(orderedByShip, ship, region, after, limit);
+    }
+
+    private ComponentCursorPage inRegionAfter(
+            Map<ShipKey, NavigableSet<ComponentKey>> index,
+            ShipKey ship,
+            BlockRegion region,
+            Optional<ComponentKey> after,
+            int limit) {
+        Objects.requireNonNull(ship, "ship");
+        Objects.requireNonNull(region, "region");
+        Objects.requireNonNull(after, "after");
+        if (limit < 1) {
+            throw new IllegalArgumentException("component region limit must be positive");
+        }
+        NavigableSet<ComponentKey> ordered = index.get(ship);
+        if (ordered == null || ordered.isEmpty()) {
+            return new ComponentCursorPage(List.of(), Optional.empty(), 0, true);
+        }
+        java.util.Iterator<ComponentKey> candidates = (after.isPresent()
+                        ? ordered.tailSet(after.orElseThrow(), false)
+                        : ordered)
+                .iterator();
+        List<ComponentRecord> records = new ArrayList<>();
+        ComponentKey lastExamined = null;
+        int examined = 0;
+        while (candidates.hasNext() && examined < limit) {
+            ComponentKey key = candidates.next();
+            lastExamined = key;
+            examined++;
+            ComponentRecord record = byId.get(key);
+            if (record != null && region.contains(record.placement().cell())) {
+                records.add(record);
+            }
+        }
+        return new ComponentCursorPage(
+                records,
+                Optional.ofNullable(lastExamined),
+                examined,
+                !candidates.hasNext());
+    }
+
+    /** At most {@code limit} physical records after a stable identity cursor. */
+    List<ComponentRecord> physicalAfter(
+            ShipKey ship, Optional<ComponentKey> after, int limit) {
+        Objects.requireNonNull(ship, "ship");
+        Objects.requireNonNull(after, "after");
+        if (limit < 1) {
+            throw new IllegalArgumentException("physical cursor limit must be positive");
+        }
+        NavigableSet<ComponentKey> ordered = physicalOrderedByShip.get(ship);
+        if (ordered == null || ordered.isEmpty()) {
+            return List.of();
+        }
+        Iterable<ComponentKey> candidates = after.isPresent()
+                ? ordered.tailSet(after.orElseThrow(), false)
+                : ordered;
+        List<ComponentRecord> records = new ArrayList<>(Math.min(limit, ordered.size()));
+        for (ComponentKey key : candidates) {
+            ComponentRecord record = byId.get(key);
+            if (record != null) {
+                records.add(record);
+                if (records.size() == limit) {
+                    break;
+                }
+            }
+        }
+        return List.copyOf(records);
+    }
+
+    /**
      * Every live record on a ship, in registration order.
      *
      * @param ship the ship
@@ -461,6 +717,42 @@ public final class ComponentRegistry {
             }
         }
         return List.copyOf(records);
+    }
+
+    /**
+     * At most {@code limit} live records on a ship, without copying the rest of the ship's set.
+     *
+     * @param ship the ship
+     * @param limit maximum returned records, positive
+     * @return bounded records in registration order
+     */
+    public List<ComponentRecord> recordsOf(ShipKey ship, int limit) {
+        Objects.requireNonNull(ship, "ship");
+        if (limit < 1) {
+            throw new IllegalArgumentException("record limit must be positive");
+        }
+        LinkedHashSet<ComponentKey> keys = byShip.get(ship);
+        if (keys == null || keys.isEmpty()) {
+            return List.of();
+        }
+        List<ComponentRecord> records = new ArrayList<>(Math.min(keys.size(), limit));
+        for (ComponentKey key : keys) {
+            ComponentRecord record = byId.get(key);
+            if (record != null) {
+                records.add(record);
+                if (records.size() == limit) {
+                    break;
+                }
+            }
+        }
+        return List.copyOf(records);
+    }
+
+    /** Number of live records on one ship, available from the identity index in constant time. */
+    public int countOf(ShipKey ship) {
+        Objects.requireNonNull(ship, "ship");
+        Set<ComponentKey> keys = byShip.get(ship);
+        return keys == null ? 0 : keys.size();
     }
 
     /**
@@ -534,6 +826,7 @@ public final class ComponentRegistry {
                 noteCatalogChanged();
             }
         }
+        retiredShips.remove(ship);
         return ComponentResult.of(incoming);
     }
 
@@ -559,7 +852,22 @@ public final class ComponentRegistry {
         }
         dirtyShips.remove(ship);
         dirtyGeneration.remove(ship);
+        retiredShips.remove(ship);
         return records;
+    }
+
+    /**
+     * Removes a tombstoned ship from live indexes and queues deletion of its durable ship file.
+     */
+    @CalledIn({TickPhase.P0_RECONCILE_LIFECYCLE, TickPhase.P8_COMMIT})
+    public void retireShip(ShipKey ship) {
+        Objects.requireNonNull(ship, "ship");
+        List<ComponentRecord> records = recordsOf(ship);
+        for (ComponentRecord record : records) {
+            unindex(record);
+        }
+        retiredShips.add(ship);
+        markDirty(ship);
     }
 
     /**
@@ -596,7 +904,12 @@ public final class ComponentRegistry {
         List<ComponentShipPersist> ships = new ArrayList<>(dirtyShips.size());
         for (ShipKey ship : dirtyShips) {
             ships.add(new ComponentShipPersist(
-                    ship, dirtyGeneration.getOrDefault(ship, 0L), recordsOf(ship)));
+                    ship,
+                    dirtyGeneration.getOrDefault(ship, 0L),
+                    retiredShips.contains(ship),
+                    retiredShips.contains(ship)
+                            ? List.of()
+                            : List.of(new ComponentRecordChunk(recordsOf(ship)))));
         }
         return Optional.of(new ComponentPersistBatch(catalogGeneration, catalogDirty, nextKeyValue, ships));
     }
@@ -616,8 +929,88 @@ public final class ComponentRegistry {
             if (dirtyGeneration.getOrDefault(entry.ship(), 0L) == entry.generation()) {
                 dirtyShips.remove(entry.ship());
                 dirtyGeneration.remove(entry.ship());
+                retiredShips.remove(entry.ship());
             }
         }
+    }
+
+    /** Selects one dirty ship without copying its records or the dirty set. */
+    @CalledIn(TickPhase.P10_PERSIST_AND_PUBLISH)
+    public Optional<ComponentPersistTarget> nextDirtyPersistenceTarget(
+            Optional<ShipKey> after) {
+        Objects.requireNonNull(after, "after");
+        ComponentPersistTarget first = null;
+        boolean returnNext = after.isEmpty();
+        for (ShipKey ship : dirtyShips) {
+            ComponentPersistTarget target = new ComponentPersistTarget(
+                    ship,
+                    dirtyGeneration.getOrDefault(ship, 0L),
+                    retiredShips.contains(ship));
+            if (first == null) {
+                first = target;
+            }
+            if (returnNext) {
+                return Optional.of(target);
+            }
+            if (after.filter(ship::equals).isPresent()) {
+                returnNext = true;
+            }
+        }
+        return Optional.ofNullable(first);
+    }
+
+    /** Returns the current persistence state for one ship without copying its records. */
+    @CalledIn(TickPhase.P10_PERSIST_AND_PUBLISH)
+    public Optional<ComponentPersistTarget> persistenceTarget(ShipKey ship) {
+        Objects.requireNonNull(ship, "ship");
+        if (!dirtyShips.contains(ship)) {
+            return Optional.empty();
+        }
+        return Optional.of(new ComponentPersistTarget(
+                ship,
+                dirtyGeneration.getOrDefault(ship, 0L),
+                retiredShips.contains(ship)));
+    }
+
+    /** Captures at most {@code limit} immutable records after a stable key cursor. */
+    @CalledIn(TickPhase.P10_PERSIST_AND_PUBLISH)
+    public ComponentCursorPage snapshotRecordsAfter(
+            ShipKey ship, Optional<ComponentKey> after, int limit) {
+        Objects.requireNonNull(ship, "ship");
+        Objects.requireNonNull(after, "after");
+        if (limit < 1) {
+            throw new IllegalArgumentException("snapshot record limit must be positive");
+        }
+        NavigableSet<ComponentKey> ordered = orderedByShip.get(ship);
+        if (ordered == null || ordered.isEmpty()) {
+            return new ComponentCursorPage(List.of(), Optional.empty(), 0, true);
+        }
+        java.util.Iterator<ComponentKey> candidates = (after.isPresent()
+                        ? ordered.tailSet(after.orElseThrow(), false)
+                        : ordered)
+                .iterator();
+        List<ComponentRecord> records = new ArrayList<>(Math.min(limit, ordered.size()));
+        ComponentKey last = null;
+        while (candidates.hasNext() && records.size() < limit) {
+            ComponentKey key = candidates.next();
+            last = key;
+            ComponentRecord record = byId.get(key);
+            if (record != null) {
+                records.add(record);
+            }
+        }
+        return new ComponentCursorPage(
+                records, Optional.ofNullable(last), records.size(), !candidates.hasNext());
+    }
+
+    /** Wraps already bounded ship chunks with the current constant-size catalog snapshot. */
+    @CalledIn(TickPhase.P10_PERSIST_AND_PUBLISH)
+    public ComponentPersistBatch persistenceBatch(List<ComponentShipPersist> ships) {
+        return new ComponentPersistBatch(
+                catalogGeneration,
+                catalogDirty,
+                nextKeyValue,
+                Objects.requireNonNull(ships, "ships"));
     }
 
     /**
@@ -633,10 +1026,14 @@ public final class ComponentRegistry {
         }
         byId.clear();
         byShip.clear();
+        orderedByShip.clear();
+        physicalOrderedByShip.clear();
         spatialByShip.clear();
+        physicalSpatialByShip.clear();
         capabilityByShip.clear();
         dirtyShips.clear();
         dirtyGeneration.clear();
+        retiredShips.clear();
         catalogDirty = false;
         catalogGeneration = 0L;
         nextKeyValue = resumeAt;
@@ -669,6 +1066,7 @@ public final class ComponentRegistry {
         Objects.requireNonNull(ship, "ship");
         dirtyShips.remove(ship);
         dirtyGeneration.remove(ship);
+        retiredShips.remove(ship);
     }
 
     /**
@@ -730,7 +1128,18 @@ public final class ComponentRegistry {
     private void index(ComponentRecord record) {
         byId.put(record.key(), record);
         byShip.computeIfAbsent(record.ship(), ignored -> new LinkedHashSet<>()).add(record.key());
+        orderedByShip
+                .computeIfAbsent(record.ship(), ignored -> new TreeSet<>(
+                        java.util.Comparator.comparingLong(ComponentKey::value)))
+                .add(record.key());
         spatialOf(record.ship()).put(record.key(), record.placement().cell());
+        if (record.origin() == ComponentOrigin.PHYSICAL) {
+            physicalOrderedByShip
+                    .computeIfAbsent(record.ship(), ignored -> new TreeSet<>(
+                            java.util.Comparator.comparingLong(ComponentKey::value)))
+                    .add(record.key());
+            physicalSpatialOf(record.ship()).put(record.key(), record.placement().cell());
+        }
         Set<CapabilityId> capabilities = catalog.find(record.typeId())
                 .map(ComponentTypeDescriptor::capabilities)
                 .orElse(Set.of());
@@ -752,11 +1161,32 @@ public final class ComponentRegistry {
                 byShip.remove(record.ship());
             }
         }
+        NavigableSet<ComponentKey> ordered = orderedByShip.get(record.ship());
+        if (ordered != null) {
+            ordered.remove(record.key());
+            if (ordered.isEmpty()) {
+                orderedByShip.remove(record.ship());
+            }
+        }
         ComponentSpatialIndex spatial = spatialByShip.get(record.ship());
         if (spatial != null) {
             spatial.remove(record.key());
             if (spatial.size() == 0) {
                 spatialByShip.remove(record.ship());
+            }
+        }
+        ComponentSpatialIndex physical = physicalSpatialByShip.get(record.ship());
+        if (physical != null) {
+            physical.remove(record.key());
+            if (physical.size() == 0) {
+                physicalSpatialByShip.remove(record.ship());
+            }
+        }
+        NavigableSet<ComponentKey> physicalOrdered = physicalOrderedByShip.get(record.ship());
+        if (physicalOrdered != null) {
+            physicalOrdered.remove(record.key());
+            if (physicalOrdered.isEmpty()) {
+                physicalOrderedByShip.remove(record.ship());
             }
         }
         Map<CapabilityId, LinkedHashSet<ComponentKey>> byCapability = capabilityByShip.get(record.ship());
@@ -781,6 +1211,10 @@ public final class ComponentRegistry {
         return spatialByShip.computeIfAbsent(ship, ignored -> new ComponentSpatialIndex());
     }
 
+    private ComponentSpatialIndex physicalSpatialOf(ShipKey ship) {
+        return physicalSpatialByShip.computeIfAbsent(ship, ignored -> new ComponentSpatialIndex());
+    }
+
     private ComponentKey mint() {
         if (nextKeyValue == Long.MAX_VALUE) {
             throw new IllegalStateException("component key space exhausted");
@@ -797,6 +1231,13 @@ public final class ComponentRegistry {
 
     private void publish(ComponentEvent event) {
         List<ComponentListener> snapshot = List.copyOf(listeners);
+        for (ComponentListener listener : snapshot) {
+            listener.onComponentEvent(event);
+        }
+    }
+
+    private void publishCommitted(ComponentEvent event) {
+        List<ComponentListener> snapshot = List.copyOf(commitListeners);
         for (ComponentListener listener : snapshot) {
             listener.onComponentEvent(event);
         }

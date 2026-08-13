@@ -8,6 +8,7 @@ import dev.voidcraft.model.component.ComponentExtension;
 import dev.voidcraft.model.component.ComponentHealth;
 import dev.voidcraft.model.component.ComponentKey;
 import dev.voidcraft.model.component.ComponentOperatingState;
+import dev.voidcraft.model.component.ComponentOrigin;
 import dev.voidcraft.model.component.ComponentPlacement;
 import dev.voidcraft.model.component.ComponentRecord;
 import dev.voidcraft.model.component.ComponentRevision;
@@ -41,7 +42,7 @@ import java.util.zip.CRC32;
 public final class ComponentCodec {
 
     /** The schema version this build writes, and the newest one it will read. */
-    static final int CURRENT_VERSION = 1;
+    static final int CURRENT_VERSION = 2;
 
     private static final int CHECKSUM_BYTES = Long.BYTES;
 
@@ -50,7 +51,7 @@ public final class ComponentCodec {
      * operating state, tick, cause, and two ints for a missing extension. A declared count that
      * could not fit that many records is corrupt, checked before {@code new ArrayList<>(count)}.
      */
-    private static final int MIN_RECORD_BYTES = 82;
+    private static final int MIN_RECORD_BYTES = 83;
 
     private final ComponentTypeCatalog catalog;
     private final List<ComponentSchemaMigration> migrations;
@@ -122,7 +123,7 @@ public final class ComponentCodec {
      */
     public byte[] encodeShip(ComponentShipSnapshot snapshot) {
         Objects.requireNonNull(snapshot, "snapshot");
-        return frame(CURRENT_VERSION, encodeShipBodyV1(snapshot));
+        return frame(CURRENT_VERSION, encodeShipBodyV2(snapshot));
     }
 
     /**
@@ -132,9 +133,11 @@ public final class ComponentCodec {
      * @return the ship snapshot
      */
     public ComponentShipSnapshot decodeShip(byte[] data) {
-        byte[] body = decodeFramedBody(data);
+        DecodedBody decoded = decodeFramed(data);
         try {
-            return decodeShipBodyV1(body);
+            return decoded.version() == 1
+                    ? decodeShipBody(decoded.body(), false)
+                    : decodeShipBody(decoded.body(), true);
         } catch (EOFException | UTFDataFormatException e) {
             throw new CorruptComponentDataException("component ship data is truncated or malformed", e);
         } catch (IOException e) {
@@ -181,10 +184,18 @@ public final class ComponentCodec {
      * @return the version-1 body
      */
     byte[] encodeShipBodyForTest(ComponentShipSnapshot snapshot) {
-        return encodeShipBodyV1(snapshot);
+        return encodeShipBodyV2(snapshot);
+    }
+
+    byte[] encodeShipBodyV1ForTest(ComponentShipSnapshot snapshot) {
+        return encodeShipBody(snapshot, false);
     }
 
     private byte[] decodeFramedBody(byte[] data) {
+        return decodeFramed(data).body();
+    }
+
+    private DecodedBody decodeFramed(byte[] data) {
         if (data.length < CHECKSUM_BYTES + Integer.BYTES) {
             throw new CorruptComponentDataException(
                     "component data too short to hold a header: " + data.length + " bytes");
@@ -204,11 +215,11 @@ public final class ComponentCodec {
             if (version > CURRENT_VERSION) {
                 throw new UnsupportedComponentSchemaException(version, CURRENT_VERSION);
             }
-            while (version < CURRENT_VERSION) {
+            while (version < 1) {
                 body = migrationFrom(version).migrate(body);
                 version++;
             }
-            return body;
+            return new DecodedBody(version, body);
         } catch (EOFException | UTFDataFormatException e) {
             throw new CorruptComponentDataException("component data is truncated or malformed", e);
         } catch (IOException e) {
@@ -225,13 +236,17 @@ public final class ComponentCodec {
         throw new UnsupportedComponentSchemaException(version, CURRENT_VERSION);
     }
 
-    private byte[] encodeShipBodyV1(ComponentShipSnapshot snapshot) {
+    private byte[] encodeShipBodyV2(ComponentShipSnapshot snapshot) {
+        return encodeShipBody(snapshot, true);
+    }
+
+    private byte[] encodeShipBody(ComponentShipSnapshot snapshot, boolean includeOrigin) {
         ByteArrayOutputStream bytes = new ByteArrayOutputStream();
         try (DataOutputStream out = new DataOutputStream(bytes)) {
             out.writeLong(snapshot.ship().value());
             out.writeInt(snapshot.records().size());
             for (ComponentRecord record : snapshot.records()) {
-                writeRecordV1(out, record);
+                writeRecord(out, record, includeOrigin);
             }
         } catch (IOException e) {
             throw new AssertionError("writing to a ByteArrayOutputStream cannot fail", e);
@@ -239,7 +254,8 @@ public final class ComponentCodec {
         return bytes.toByteArray();
     }
 
-    private void writeRecordV1(DataOutputStream out, ComponentRecord record) throws IOException {
+    private void writeRecord(DataOutputStream out, ComponentRecord record, boolean includeOrigin)
+            throws IOException {
         out.writeLong(record.key().value());
         out.writeLong(record.revision().value());
         out.writeUTF(record.typeId().namespace());
@@ -255,6 +271,9 @@ public final class ComponentCodec {
         out.writeByte(record.operatingState().ordinal());
         out.writeLong(record.changedAt().tick());
         out.writeByte(record.lastCause().ordinal());
+        if (includeOrigin) {
+            out.writeByte(record.origin().ordinal());
+        }
         if (record.extension().isEmpty()) {
             out.writeInt(0);
             out.writeInt(0);
@@ -268,7 +287,7 @@ public final class ComponentCodec {
         out.write(encoded);
     }
 
-    private ComponentShipSnapshot decodeShipBodyV1(byte[] body) throws IOException {
+    private ComponentShipSnapshot decodeShipBody(byte[] body, boolean includesOrigin) throws IOException {
         DataInputStream in = new DataInputStream(new ByteArrayInputStream(body));
         long shipValue = in.readLong();
         int count = in.readInt();
@@ -280,7 +299,7 @@ public final class ComponentCodec {
         ShipKey ship = new ShipKey(shipValue);
         List<ComponentRecord> records = new ArrayList<>(count);
         for (int i = 0; i < count; i++) {
-            records.add(readRecordV1(in, ship));
+            records.add(readRecord(in, ship, includesOrigin));
         }
         if (in.available() != 0) {
             throw new CorruptComponentDataException("component ship body has trailing bytes");
@@ -288,7 +307,8 @@ public final class ComponentCodec {
         return new ComponentShipSnapshot(ship, records);
     }
 
-    private ComponentRecord readRecordV1(DataInputStream in, ShipKey ship) throws IOException {
+    private ComponentRecord readRecord(DataInputStream in, ShipKey ship, boolean includesOrigin)
+            throws IOException {
         try {
             ComponentKey key = new ComponentKey(in.readLong());
             ComponentRevision revision = new ComponentRevision(in.readLong());
@@ -299,6 +319,9 @@ public final class ComponentCodec {
             ComponentOperatingState operatingState = operatingStateOf(in.readUnsignedByte());
             TickStamp changedAt = new TickStamp(in.readLong());
             ComponentCause cause = causeOf(in.readUnsignedByte());
+            ComponentOrigin origin = includesOrigin
+                    ? originOf(in.readUnsignedByte())
+                    : originFromLegacyCause(cause);
             int extensionSchema = in.readInt();
             int extensionLength = in.readInt();
             if (extensionLength < 0 || extensionLength > in.available()) {
@@ -314,6 +337,7 @@ public final class ComponentCodec {
                     key,
                     ship,
                     typeId,
+                    origin,
                     new ComponentPlacement(cell, forward),
                     health,
                     operatingState,
@@ -366,5 +390,23 @@ public final class ComponentCodec {
             throw new CorruptComponentDataException("unknown component cause ordinal " + ordinal);
         }
         return values[ordinal];
+    }
+
+    private static ComponentOrigin originOf(int ordinal) {
+        ComponentOrigin[] values = ComponentOrigin.values();
+        if (ordinal < 0 || ordinal >= values.length) {
+            throw new CorruptComponentDataException("unknown component origin ordinal " + ordinal);
+        }
+        return values[ordinal];
+    }
+
+    private static ComponentOrigin originFromLegacyCause(ComponentCause cause) {
+        return switch (cause) {
+            case DISCOVERY, REVALIDATION, OWNERSHIP_RECONCILIATION -> ComponentOrigin.PHYSICAL;
+            default -> ComponentOrigin.EXPLICIT;
+        };
+    }
+
+    private record DecodedBody(int version, byte[] body) {
     }
 }

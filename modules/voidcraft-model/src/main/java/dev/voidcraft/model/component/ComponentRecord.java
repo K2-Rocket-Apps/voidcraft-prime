@@ -16,6 +16,7 @@ import java.util.Optional;
  * @param key the stable identity
  * @param ship the ship that owns this component
  * @param typeId the registered type
+ * @param origin whether identity came from physical discovery or explicit registration
  * @param placement ship-local cell and forward axis
  * @param health remaining and maximum integrity
  * @param operatingState whether the component can currently function
@@ -28,6 +29,7 @@ public record ComponentRecord(
         ComponentKey key,
         ShipKey ship,
         ComponentTypeId typeId,
+        ComponentOrigin origin,
         ComponentPlacement placement,
         ComponentHealth health,
         ComponentOperatingState operatingState,
@@ -40,6 +42,7 @@ public record ComponentRecord(
         Objects.requireNonNull(key, "key");
         Objects.requireNonNull(ship, "ship");
         Objects.requireNonNull(typeId, "typeId");
+        Objects.requireNonNull(origin, "origin");
         Objects.requireNonNull(placement, "placement");
         Objects.requireNonNull(health, "health");
         Objects.requireNonNull(operatingState, "operatingState");

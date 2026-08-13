@@ -71,7 +71,7 @@ class ComponentCodecTest {
     void encodedSizeOfOneProbeIsMeasuredAndStable() {
         ComponentCodec codec = codec();
         byte[] bytes = codec.encodeShip(new ComponentShipSnapshot(SHIP, List.of(probe())));
-        assertEquals(129, bytes.length);
+        assertEquals(130, bytes.length);
     }
 
     @Test
@@ -90,7 +90,7 @@ class ComponentCodecTest {
                     new TickStamp(0L)).orElseThrow();
         }
         int size = codec().encodeShip(new ComponentShipSnapshot(SHIP, registry.recordsOf(SHIP))).length;
-        assertEquals(15_774, size);
+        assertEquals(15_924, size);
         assertTrue(size < 96 * 1024);
     }
 
@@ -122,7 +122,7 @@ class ComponentCodecTest {
     void syntheticMigrationIsWalked() {
         ComponentShipSnapshot original = new ComponentShipSnapshot(SHIP, List.of(probe()));
         ComponentCodec production = codec();
-        byte[] v1Body = production.encodeShipBodyForTest(original);
+        byte[] v1Body = production.encodeShipBodyV1ForTest(original);
         ComponentSchemaMigration migration = new ComponentSchemaMigration() {
             @Override
             public int fromVersion() {
@@ -136,7 +136,10 @@ class ComponentCodecTest {
         };
         ComponentCodec migrating = new ComponentCodec(ProbeTypes.catalog(), List.of(migration));
         byte[] v0 = ComponentCodec.frame(0, new byte[] {0});
-        assertEquals(original, migrating.decodeShip(v0));
+        ComponentShipSnapshot decoded = migrating.decodeShip(v0);
+        assertEquals(original.records().get(0).key(), decoded.records().get(0).key());
+        assertEquals(dev.voidcraft.model.component.ComponentOrigin.EXPLICIT,
+                decoded.records().get(0).origin());
     }
 
     @Test

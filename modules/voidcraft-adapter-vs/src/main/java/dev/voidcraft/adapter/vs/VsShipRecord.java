@@ -42,10 +42,10 @@ final class VsShipRecord {
         this.engineId = engineId;
         this.dimension = Objects.requireNonNull(dimension, "dimension");
         this.handle = new ShipHandle(key, ShipEpoch.INITIAL);
-        // A ship is DISCOVERED when it first appears, never ACTIVE: ADR-0002 D4 gates the promotion
-        // on an index build actually publishing, and starting ACTIVE would be the fake success path
-        // that gate exists to prevent.
-        this.state = ShipLifecycleState.DISCOVERED;
+        // The adapter publishes the real UNTRACKED -> DISCOVERED transition only after this record
+        // is visible through both indexes. That event is what schedules the initial index build;
+        // constructing the record directly in DISCOVERED would let a no-job publication gate pass.
+        this.state = ShipLifecycleState.UNTRACKED;
         this.bridge = new ShipPhysicsBridge(handle, ringCapacity);
         this.stateEnteredAt = Objects.requireNonNull(tick, "tick");
         this.lastTransitionReason = LifecycleReason.APPEARED_IN_LOADED_SET;

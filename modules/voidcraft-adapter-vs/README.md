@@ -23,6 +23,13 @@ the live Valkyrien Skies implementation of the Ship API, approved by
 | `VsConversions` | the one place an engine value becomes a Voidcraft value, and refuses |
 | `VsShipApiBackend` | the adapter, presented to the shared contract suite |
 
+Issue #10 gates `DISCOVERED -> ACTIVE` on the incremental component index
+publishing, admits block reads during that declared index-build state, and
+coalesces every successful server `setBlock` mutation into the Ship API
+structure-event path. Voidcraft-authored plans preserve their explicit plan
+provenance; their generic callbacks may coalesce redundantly so secondary
+neighbor-authored mutations can never be hidden.
+
 Everything the engine offers stops here. Nothing below this module names a
 Valkyrien Skies type, and both boundary gates enforce that rather than trusting
 it — including two seeded-defect experiments added by Issue #7.

@@ -75,6 +75,7 @@ class ComponentRecordTest {
                 new ComponentKey(1L),
                 new ShipKey(1L),
                 new ComponentTypeId("voidcraft", "test/marker"),
+                ComponentOrigin.EXPLICIT,
                 new ComponentPlacement(new BlockCell(0, 0, 0), new ModelVector(0, 1, 0)),
                 health,
                 state,

@@ -43,6 +43,9 @@ public interface ComponentStore {
      */
     void saveShip(ComponentShipSnapshot snapshot);
 
+    /** Deletes a tombstoned ship's durable component file when one exists. */
+    void deleteShip(ShipKey ship);
+
     /**
      * Every ship that currently has a component file.
      *

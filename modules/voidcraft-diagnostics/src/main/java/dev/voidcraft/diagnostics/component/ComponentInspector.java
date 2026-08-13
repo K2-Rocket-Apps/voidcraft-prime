@@ -1,6 +1,8 @@
 package dev.voidcraft.diagnostics.component;
 
 import dev.voidcraft.domain.component.ComponentRegistry;
+import dev.voidcraft.domain.component.ComponentProvenance;
+import dev.voidcraft.domain.component.ComponentTopologyView;
 import dev.voidcraft.model.component.CapabilityId;
 import dev.voidcraft.model.component.ComponentCause;
 import dev.voidcraft.model.component.ComponentHealth;
@@ -12,6 +14,11 @@ import dev.voidcraft.model.component.ComponentRevision;
 import dev.voidcraft.model.component.ComponentTypeId;
 import dev.voidcraft.model.ship.ShipKey;
 import dev.voidcraft.model.time.TickStamp;
+import dev.voidcraft.model.telemetry.CausalEntry;
+import dev.voidcraft.model.thread.CalledOn;
+import dev.voidcraft.model.thread.ThreadRole;
+import dev.voidcraft.model.topology.InvalidationTopic;
+import dev.voidcraft.model.topology.TopologyInvalidation;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Objects;
@@ -25,19 +32,23 @@ import java.util.Set;
  * returns a type's raw extension payload — only the bounded {@link
  * dev.voidcraft.model.component.ComponentExtension#diagnosticSummary()} phrase.
  */
+@CalledOn(ThreadRole.GAME)
 public final class ComponentInspector {
 
     /** Default cap on a per-ship inspection. */
     public static final int DEFAULT_SHIP_LIMIT = 64;
 
     private final ComponentRegistry registry;
+    private final ComponentTopologyView topology;
     private final int shipLimit;
+    private final int invalidationLimit;
+    private final int causalLimit;
 
     /**
      * @param registry the live registry
      */
     public ComponentInspector(ComponentRegistry registry) {
-        this(registry, DEFAULT_SHIP_LIMIT);
+        this(registry, ComponentTopologyView.EMPTY, DEFAULT_SHIP_LIMIT, 16, 16);
     }
 
     /**
@@ -45,11 +56,30 @@ public final class ComponentInspector {
      * @param shipLimit the maximum number of records {@link #inspectShip(ShipKey)} will return
      */
     public ComponentInspector(ComponentRegistry registry, int shipLimit) {
+        this(registry, ComponentTopologyView.EMPTY, shipLimit, 16, 16);
+    }
+
+    /**
+     * @param registry live component registry
+     * @param topology provenance, dependencies, causal detail, and queued invalidations
+     * @param shipLimit maximum records returned by a ship inspection
+     * @param invalidationLimit maximum queued consequences attached to one component inspection
+     * @param causalLimit maximum retained causal entries attached to one component inspection
+     */
+    public ComponentInspector(
+            ComponentRegistry registry,
+            ComponentTopologyView topology,
+            int shipLimit,
+            int invalidationLimit,
+            int causalLimit) {
         this.registry = Objects.requireNonNull(registry, "registry");
-        if (shipLimit < 1) {
-            throw new IllegalArgumentException("ship inspection limit must be at least 1, got " + shipLimit);
+        this.topology = Objects.requireNonNull(topology, "topology");
+        if (shipLimit < 1 || invalidationLimit < 1 || causalLimit < 1) {
+            throw new IllegalArgumentException("inspection limits must be positive");
         }
         this.shipLimit = shipLimit;
+        this.invalidationLimit = invalidationLimit;
+        this.causalLimit = causalLimit;
     }
 
     /**
@@ -70,18 +100,20 @@ public final class ComponentInspector {
      */
     public ShipInspection inspectShip(ShipKey ship) {
         Objects.requireNonNull(ship, "ship");
-        List<ComponentRecord> records = registry.recordsOf(ship);
-        boolean truncated = records.size() > shipLimit;
-        int count = Math.min(records.size(), shipLimit);
-        List<ComponentInspection> inspections = new ArrayList<>(count);
-        for (int i = 0; i < count; i++) {
-            inspections.add(inspectionOf(records.get(i)));
+        int liveCount = registry.countOf(ship);
+        List<ComponentRecord> records = registry.recordsOf(ship, shipLimit);
+        boolean truncated = liveCount > records.size();
+        List<ComponentInspection> inspections = new ArrayList<>(records.size());
+        for (ComponentRecord record : records) {
+            inspections.add(inspectionOf(record));
         }
-        return new ShipInspection(ship, records.size(), truncated, List.copyOf(inspections));
+        return new ShipInspection(ship, liveCount, truncated, List.copyOf(inspections));
     }
 
     private ComponentInspection inspectionOf(ComponentRecord record) {
         String extensionSummary = record.extension().map(ext -> ext.diagnosticSummary()).orElse("");
+        List<TopologyInvalidation> queued = topology.queuedInvalidationsFor(
+                record.ship(), record.key(), record.placement().cell(), invalidationLimit);
         return new ComponentInspection(
                 record.key(),
                 record.ship(),
@@ -93,7 +125,12 @@ public final class ComponentInspector {
                 record.revision(),
                 record.lastCause(),
                 record.changedAt(),
-                extensionSummary);
+                extensionSummary,
+                topology.provenanceOf(record.key()),
+                topology.dependenciesOf(record.key()),
+                topology.ownershipInvalidated(record.ship()),
+                queued,
+                topology.explain(record.key(), causalLimit));
     }
 
     /**
@@ -110,6 +147,11 @@ public final class ComponentInspector {
      * @param lastCause why it last changed
      * @param changedAt when it last changed
      * @param extensionSummary bounded extension phrase, empty when there is no extension
+     * @param provenance physical upstream block, when incrementally discovered
+     * @param dependencies downstream dirty topics declared for this type
+     * @param ownershipInvalidated whether split/merge ownership still needs explicit resolution
+     * @param queuedInvalidations bounded queued consequences affecting this component
+     * @param causalChain bounded retained explanation, root first
      */
     public record ComponentInspection(
             ComponentKey key,
@@ -122,7 +164,12 @@ public final class ComponentInspector {
             ComponentRevision revision,
             ComponentCause lastCause,
             TickStamp changedAt,
-            String extensionSummary) {
+            String extensionSummary,
+            Optional<ComponentProvenance> provenance,
+            Set<InvalidationTopic> dependencies,
+            boolean ownershipInvalidated,
+            List<TopologyInvalidation> queuedInvalidations,
+            List<CausalEntry> causalChain) {
 
         public ComponentInspection {
             Objects.requireNonNull(key, "key");
@@ -137,6 +184,13 @@ public final class ComponentInspector {
             Objects.requireNonNull(lastCause, "lastCause");
             Objects.requireNonNull(changedAt, "changedAt");
             Objects.requireNonNull(extensionSummary, "extensionSummary");
+            Objects.requireNonNull(provenance, "provenance");
+            Objects.requireNonNull(dependencies, "dependencies");
+            Objects.requireNonNull(queuedInvalidations, "queuedInvalidations");
+            Objects.requireNonNull(causalChain, "causalChain");
+            dependencies = Set.copyOf(dependencies);
+            queuedInvalidations = List.copyOf(queuedInvalidations);
+            causalChain = List.copyOf(causalChain);
         }
     }
 
