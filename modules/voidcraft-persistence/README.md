@@ -22,3 +22,10 @@ snapshots and a dirty-only file store, approved by
 holds the minting counter and is rewritten only when that counter changes; each
 dirty ship is its own checksummed file. A failed load rolls the registry back
 to empty. Neither package names Minecraft or Valkyrien Skies.
+
+Issue #10 advances component storage to schema version 2 for durable physical
+versus explicit origin while retaining a version 1 decoder. Its asynchronous
+persistence boundary captures at most 256 immutable records per game tick,
+writes and flattens owned chunks on one serialized worker, and applies
+generation-checked acknowledgements back on the game thread. Tombstoned ships
+delete their per-ship file. Shutdown waits for one final current snapshot.

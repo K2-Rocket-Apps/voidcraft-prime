@@ -236,7 +236,10 @@ sourceSets {
         ])
     }
     test {
-        java.setSrcDirs([file("modules/voidcraft-bootstrap/src/test/java")])
+        java.setSrcDirs([
+            file("modules/voidcraft-adapter-vs/src/test/java"),
+            file("modules/voidcraft-bootstrap/src/test/java")
+        ])
     }
 }
 

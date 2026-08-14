@@ -327,6 +327,32 @@ class ComponentRegistryTest {
         assertTrue(registry.dirtyShips().isEmpty());
     }
 
+    @Test
+    @DisplayName("ownership transfer preserves identity, reindexes both ships, and dirties both snapshots")
+    void ownershipTransferPreservesStableIdentity() {
+        ComponentRegistry registry = registry();
+        List<ComponentEvent> events = new ArrayList<>();
+        registry.addListener(events::add);
+        ComponentRecord before = registerMarker(registry, new BlockCell(3, 0, 0)).orElseThrow();
+        registry.markClean(SHIP);
+
+        ComponentRecord after = registry.transferOwnership(
+                before.key(),
+                SHIP,
+                before.revision(),
+                OTHER,
+                ComponentCause.OWNERSHIP_RECONCILIATION,
+                new TickStamp(1L)).orElseThrow();
+
+        assertEquals(before.key(), after.key());
+        assertEquals(OTHER, after.ship());
+        assertEquals(before.revision().next(), after.revision());
+        assertTrue(registry.recordsOf(SHIP).isEmpty());
+        assertEquals(List.of(after), registry.recordsOf(OTHER));
+        assertEquals(java.util.Set.of(SHIP, OTHER), registry.dirtyShips());
+        assertTrue(events.get(1) instanceof ComponentEvent.OwnershipTransferred);
+    }
+
     private static final class ImpostorExtension implements ComponentExtension {
         @Override
         public ComponentTypeId typeId() {

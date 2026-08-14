@@ -1,6 +1,20 @@
 package dev.voidcraft.bootstrap;
 
+import dev.voidcraft.adapter.vs.VsShipAdapter;
+import dev.voidcraft.application.component.ComponentTickDriver;
+import dev.voidcraft.domain.component.ComponentDiscoveryCatalog;
+import dev.voidcraft.domain.component.ComponentRegistry;
+import dev.voidcraft.domain.component.ComponentTypeCatalog;
+import dev.voidcraft.domain.component.IncrementalComponentDiscovery;
+import dev.voidcraft.persistence.component.AsyncComponentPersistence;
+import dev.voidcraft.persistence.component.ComponentCodec;
+import dev.voidcraft.persistence.component.FileComponentStore;
+import java.nio.file.Path;
 import net.fabricmc.api.ModInitializer;
+import net.fabricmc.fabric.api.event.lifecycle.v1.ServerLifecycleEvents;
+import net.fabricmc.fabric.api.event.lifecycle.v1.ServerTickEvents;
+import net.minecraft.server.MinecraftServer;
+import net.minecraft.world.level.storage.LevelResource;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -9,14 +23,14 @@ import org.slf4j.LoggerFactory;
  *
  * <p>ADR-0002 Decision D1 makes this module the only one that may see every
  * other module, and in exchange forbids it {@code net.minecraft.network}: it
- * wires collaborators and handles nothing. At the Issue #4 baseline there is
- * nothing to wire yet, so this entry point exists to prove one thing and claims
- * nothing more — that the mod loads on a dedicated server with no gameplay
- * content, no renderer, and no client-only class on the server classpath.</p>
+ * wires collaborators and handles nothing. Issue #10 composes the live Ship
+ * API adapter with bounded component discovery, its tick driver, and
+ * asynchronous persistence. The gameplay component and discovery catalogs
+ * intentionally remain empty until their owning subsystem issues register
+ * concrete types and rules.</p>
  *
  * <p>The class is deliberately not a registry, a feature flag holder, or a
- * service locator. Wiring arrives with the issue that introduces the first
- * collaborator to wire.</p>
+ * service locator.</p>
  */
 public final class VoidcraftBootstrap implements ModInitializer {
 
@@ -24,10 +38,89 @@ public final class VoidcraftBootstrap implements ModInitializer {
     public static final String MOD_ID = "voidcraft";
 
     private static final Logger LOGGER = LoggerFactory.getLogger(MOD_ID);
+    private static final int DISCOVERY_CELL_BUDGET = 4_096;
+    private static final int OWNERSHIP_COMPONENT_BUDGET = 256;
+    private static final int PERSISTENCE_CAPTURE_BUDGET = 256;
+
+    private RuntimeState runtime;
 
     @Override
     public void onInitialize() {
+        ServerLifecycleEvents.SERVER_STARTED.register(this::startRuntime);
+        ServerLifecycleEvents.SERVER_STOPPING.register(this::stopRuntime);
+        ServerTickEvents.START_SERVER_TICK.register(this::startTick);
+        ServerTickEvents.END_SERVER_TICK.register(this::endTick);
         LOGGER.info("Voidcraft Prime baseline initialised on the common entry point. "
-                + "No gameplay system is registered at this milestone.");
+                + "Incremental component discovery is registered with an empty gameplay catalog.");
+    }
+
+    private void startRuntime(MinecraftServer server) {
+        ComponentTypeCatalog componentTypes = new ComponentTypeCatalog();
+        ComponentRegistry registry = new ComponentRegistry(componentTypes);
+        VsShipAdapter ships = VsShipAdapter.attachTo(server);
+        IncrementalComponentDiscovery discovery = new IncrementalComponentDiscovery(
+                registry,
+                new ComponentDiscoveryCatalog(),
+                ships.blocks(),
+                ships.lifecycle());
+        ships.setIndexPublicationGate(discovery::readyForActivation);
+        ComponentTickDriver tickDriver = new ComponentTickDriver(
+                discovery, DISCOVERY_CELL_BUDGET, OWNERSHIP_COMPONENT_BUDGET);
+
+        Path componentDirectory = server.getWorldPath(LevelResource.ROOT)
+                .resolve("voidcraft")
+                .resolve("components");
+        AsyncComponentPersistence persistence = new AsyncComponentPersistence(
+                new FileComponentStore(componentDirectory, new ComponentCodec(componentTypes)),
+                PERSISTENCE_CAPTURE_BUDGET);
+        try {
+            persistence.loadAll(registry);
+        } catch (RuntimeException corruptOrUnsupported) {
+            LOGGER.error(
+                    "Voidcraft component state in {} could not be loaded; the files were left in place",
+                    componentDirectory,
+                    corruptOrUnsupported);
+        }
+        runtime = new RuntimeState(server, ships, registry, discovery, tickDriver, persistence);
+    }
+
+    private void startTick(MinecraftServer server) {
+        RuntimeState active = runtime;
+        if (active == null || active.server() != server) {
+            return;
+        }
+        active.persistence().drain(active.registry(), failure ->
+                LOGGER.error("asynchronous Voidcraft component persistence failed", failure));
+        active.ships().beginTick(server.getTickCount());
+        active.ships().reconcileLifecycle();
+        active.tickDriver().applyStructureEvents(active.ships().tick());
+    }
+
+    private void endTick(MinecraftServer server) {
+        RuntimeState active = runtime;
+        if (active == null || active.server() != server) {
+            return;
+        }
+        active.tickDriver().commitOwnership(active.ships().tick());
+        active.persistence().capture(active.registry());
+    }
+
+    private void stopRuntime(MinecraftServer server) {
+        RuntimeState active = runtime;
+        if (active == null || active.server() != server) {
+            return;
+        }
+        active.persistence().flush(active.registry(), failure ->
+                LOGGER.error("Voidcraft component persistence did not flush during shutdown", failure));
+        runtime = null;
+    }
+
+    private record RuntimeState(
+            MinecraftServer server,
+            VsShipAdapter ships,
+            ComponentRegistry registry,
+            IncrementalComponentDiscovery discovery,
+            ComponentTickDriver tickDriver,
+            AsyncComponentPersistence persistence) {
     }
 }

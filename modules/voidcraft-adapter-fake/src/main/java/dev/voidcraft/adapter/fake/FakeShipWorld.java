@@ -312,6 +312,39 @@ public final class FakeShipWorld {
     }
 
     /**
+     * Applies one world-authored edit and emits the P2-shaped notification with no plan id.
+     *
+     * <p>This is the fake counterpart of a Minecraft placement/break callback. It exists so
+     * topology consumers prove that authored edits and P8 Voidcraft commits use the same bounded
+     * listener path without pretending the authored edit was an admitted mutation plan.
+     */
+    public void authorBlockChange(ShipKey key, BlockMutation mutation) {
+        Objects.requireNonNull(mutation, "mutation");
+        FakeShip ship = require(key);
+        boolean occupied = ship.blocks().containsKey(mutation.cell());
+        StructureChangeKind kind;
+        if (mutation instanceof BlockMutation.RemoveBlock) {
+            if (!occupied) {
+                return;
+            }
+            ship.blocks().remove(mutation.cell());
+            kind = StructureChangeKind.BLOCKS_REMOVED;
+        } else if (mutation instanceof BlockMutation.SetBlock set) {
+            ship.blocks().put(set.cell(), set.type());
+            kind = occupied
+                    ? StructureChangeKind.BLOCKS_REPLACED
+                    : StructureChangeKind.BLOCKS_ADDED;
+        } else {
+            throw new IllegalArgumentException("unknown fake block mutation " + mutation.getClass());
+        }
+        ShipStructureChange change = new ShipStructureChange(
+                ship.handle(), BlockRegion.of(mutation.cell()), kind, tick, Optional.empty());
+        for (ShipStructureListener listener : List.copyOf(structureListeners)) {
+            listener.onStructureChanged(change);
+        }
+    }
+
+    /**
      * What phase P0 does: reconcile the loaded set and quarantine anything fatal.
      *
      * <p>ADR-0006 D3 puts an obligation on this issue by name — the adapter must report the scale
@@ -338,8 +371,19 @@ public final class FakeShipWorld {
 
     /** Brings a suspended ship back, gated on an index build as ADR-0002 D4 requires. */
     public void reload(ShipKey key) {
+        beginReload(key);
+        publishReloadIndex(key);
+    }
+
+    /** Enters DISCOVERED and publishes the lifecycle event that schedules an index build. */
+    public void beginReload(ShipKey key) {
         FakeShip ship = require(key);
         transition(ship, ShipLifecycleState.DISCOVERED, LifecycleReason.APPEARED_IN_LOADED_SET);
+    }
+
+    /** Publishes a caller-verified completed reload index. */
+    public void publishReloadIndex(ShipKey key) {
+        FakeShip ship = require(key);
         transition(ship, ShipLifecycleState.ACTIVE, LifecycleReason.INDEX_BUILD_PUBLISHED);
     }
 
@@ -348,6 +392,13 @@ public final class FakeShipWorld {
         FakeShip ship = require(key);
         transition(ship, ShipLifecycleState.RECONCILING, LifecycleReason.IDENTITY_CHANGE_HINT);
         transition(ship, ShipLifecycleState.MISSING, LifecycleReason.RECONCILIATION_DEADLINE_EXPIRED);
+    }
+
+    /** Tombstones and prunes one loaded ship after publishing its retirement fence. */
+    public void retire(ShipKey key) {
+        FakeShip ship = require(key);
+        transition(ship, ShipLifecycleState.RETIRED, LifecycleReason.RETENTION_WINDOW_EXPIRED);
+        ships.remove(key);
     }
 
     /** Moves a ship to another dimension the way ADR-0002 requires: through RECONCILING. */
@@ -443,6 +494,22 @@ public final class FakeShipWorld {
             return Optional.of(ShipFault.of(FaultCode.EPOCH_SUPERSEDED, requested));
         }
         if (ship.state() != ShipLifecycleState.ACTIVE) {
+            return Optional.of(ShipFault.of(ship.state().commandRefusal().orElseThrow(), requested));
+        }
+        return Optional.empty();
+    }
+
+    /** Block reads are the sole Ship API capability admitted while an index build is DISCOVERED. */
+    private Optional<ShipFault> blockReadRefusalFor(ShipHandle requested) {
+        FakeShip ship = ships.get(requested.ship());
+        if (ship == null) {
+            return Optional.of(ShipFault.of(FaultCode.SHIP_UNKNOWN, requested));
+        }
+        if (!requested.equals(ship.handle())) {
+            return Optional.of(ShipFault.of(FaultCode.EPOCH_SUPERSEDED, requested));
+        }
+        if (ship.state() != ShipLifecycleState.ACTIVE
+                && ship.state() != ShipLifecycleState.DISCOVERED) {
             return Optional.of(ShipFault.of(ship.state().commandRefusal().orElseThrow(), requested));
         }
         return Optional.empty();
@@ -634,7 +701,7 @@ public final class FakeShipWorld {
 
         @Override
         public ShipResult<BlockRegion> extentOf(ShipHandle handle) {
-            Optional<ShipFault> refusal = refusalFor(handle);
+            Optional<ShipFault> refusal = blockReadRefusalFor(handle);
             if (refusal.isPresent()) {
                 return refuse(refusal.get());
             }
@@ -656,7 +723,7 @@ public final class FakeShipWorld {
         @Override
         public ShipResult<BlockSample> sample(ShipHandle handle, BlockCell cell) {
             Objects.requireNonNull(cell, "cell");
-            Optional<ShipFault> refusal = refusalFor(handle);
+            Optional<ShipFault> refusal = blockReadRefusalFor(handle);
             if (refusal.isPresent()) {
                 return refuse(refusal.get());
             }
@@ -670,7 +737,7 @@ public final class FakeShipWorld {
         @Override
         public ShipResult<List<BlockSample>> sampleRegion(ShipHandle handle, BlockRegion region) {
             Objects.requireNonNull(region, "region");
-            Optional<ShipFault> refusal = refusalFor(handle);
+            Optional<ShipFault> refusal = blockReadRefusalFor(handle);
             if (refusal.isPresent()) {
                 return refuse(refusal.get());
             }

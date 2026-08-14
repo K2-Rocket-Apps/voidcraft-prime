@@ -12,6 +12,7 @@ Decision D1. The machine-readable form of this row is
 [`module-rules.txt`](../../verification/issue-2-architecture/rules/module-rules.txt);
 both architecture gates read that file, not this table.
 
-This module is declared, not populated. Issue #4 creates the approved structure
-and its enforcement; it deliberately adds no gameplay type. Code arrives with
-the issue that needs it.
+Issue #10 adds `ComponentTickDriver`, the runtime-independent P2/P8 budget
+driver for incremental component discovery and ownership reconciliation. Fabric
+only supplies the tick at the composition boundary; this driver names no
+Minecraft or Valkyrien Skies type.

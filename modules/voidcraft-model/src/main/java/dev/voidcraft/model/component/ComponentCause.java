@@ -3,9 +3,9 @@ package dev.voidcraft.model.component;
 /**
  * Why a component record changed.
  *
- * <p>This is the closed set of causes Issue #9 can persist. Discovery, damage, repair, and power
- * loss each arrive with the issue that implements them. {@link #FIXTURE} exists so the
- * non-gameplay test components can name themselves rather than pretending to be a command.
+ * <p>This is the closed set of causes the component schema persists. New values are appended so a
+ * stored ordinal never changes meaning. {@link #FIXTURE} exists so the non-gameplay test
+ * components can name themselves rather than pretending to be a command.
  *
  * <p>{@link #PERSISTENCE_REHYDRATE} is a reserved ordinal: drop/restore around a round-trip is
  * silent and preserves the stored cause (ADR-0009 D8). A later persistence-driven mutation that
@@ -24,5 +24,20 @@ public enum ComponentCause {
     PERSISTENCE_REHYDRATE,
 
     /** A non-gameplay fixture installed or mutated a probe/marker component. */
-    FIXTURE
+    FIXTURE,
+
+    /** Incremental block discovery registered or removed a physically backed component. */
+    DISCOVERY,
+
+    /** Reload or a superseding edit revalidated a physically backed component. */
+    REVALIDATION,
+
+    /** A damage-like authoritative outcome changed component condition. */
+    DAMAGE,
+
+    /** A physical repair changed component condition. */
+    REPAIR,
+
+    /** A bounded split/merge reconciliation changed stable ship ownership. */
+    OWNERSHIP_RECONCILIATION
 }

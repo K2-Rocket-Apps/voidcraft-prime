@@ -149,7 +149,21 @@ and operating state, a revision, and optional typed extension state. The
 registry indexes by identity, capability, and 16-cell spatial cubes; it does
 not scan the ship each tick. Persistence is a versioned per-ship byte file
 written only for dirty ships, plus a catalog file written only when the minting
-counter changes. Discovery on assembly and block change is Issue #10's.
+counter changes.
+
+Issue #10 proposes
+[ADR-0010](decisions/0010-incremental-component-discovery-causal-topology.md).
+Physical discovery rules are explicit and initially empty. Assembly, reload,
+and localized structure events coalesce one bounded cursor per ship; P2 samples
+only within its caller-supplied cell budget, and an idle ship has no cursor to
+scan. Registry events emit versioned downstream topics through a bounded queue
+and a five-bound causal journal. Split/merge ownership remains invalid until an
+explicit P8 migration plan assigns stable keys to successor ships, with a named
+local-frame placement mapper when their grids differ. Developer inspection is
+permissioned and rate-limited before per-principal allocation. Physical origin
+is durable through damage and migration. P10 captures persistence in bounded
+immutable chunks for one serialized writer, and retirement deletes both live
+registry records and the old per-ship file.
 
 ### Power network
 
@@ -225,4 +239,3 @@ See [Networking Plan](NETWORKING_PLAN.md) for replication and abuse controls.
 | Feedback diverges from simulation | Derive events from committed causal journal |
 | AI shortcuts fork the rules | Shared commands/capabilities and contract tests |
 | Content work outruns core simulation | Gate space expansion on the Phase 9 end-to-end vertical slice |
-

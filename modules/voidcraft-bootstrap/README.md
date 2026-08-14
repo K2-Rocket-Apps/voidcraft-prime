@@ -12,6 +12,7 @@ Decision D1. The machine-readable form of this row is
 [`module-rules.txt`](../../verification/issue-2-architecture/rules/module-rules.txt);
 both architecture gates read that file, not this table.
 
-This module is declared, not populated. Issue #4 creates the approved structure
-and its enforcement; it deliberately adds no gameplay type. Code arrives with
-the issue that needs it.
+Issue #10 composes the live Ship API adapter, empty production component and
+discovery catalogs, registry, P2/P8 application driver, and asynchronous
+component persistence. Real types and physical block rules remain owned by
+their gameplay subsystem issues.

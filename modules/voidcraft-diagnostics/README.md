@@ -15,5 +15,12 @@ both architecture gates read that file, not this table.
 Issue #9 populated `dev.voidcraft.diagnostics.component` with
 `ComponentInspector`: a bounded, read-only view of the registry that never
 returns a type's raw extension payload. Approved by
-[ADR-0009](../../docs/decisions/0009-component-registry.md). Causal explanation
-of *why* a component failed remains Issue #10's journal work.
+[ADR-0009](../../docs/decisions/0009-component-registry.md).
+
+Issue #10 extends that view with bounded physical provenance, upstream block,
+last transition, dependencies, queued invalidations, ownership validity, and a
+retained causal chain. `PermissionedComponentInspector` checks the server-owned
+authority before allocating per-principal rate state, so an ordinary client
+cannot turn diagnostics into a component-existence oracle. Approved contract
+is proposed in
+[ADR-0010](../../docs/decisions/0010-incremental-component-discovery-causal-topology.md).

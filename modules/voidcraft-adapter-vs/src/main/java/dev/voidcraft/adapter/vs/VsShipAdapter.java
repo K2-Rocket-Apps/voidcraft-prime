@@ -58,9 +58,11 @@ import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.WeakHashMap;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
+import java.util.function.Predicate;
 import java.util.concurrent.ConcurrentLinkedQueue;
 import java.util.concurrent.ExecutionException;
 import java.util.concurrent.ExecutorService;
@@ -131,6 +133,7 @@ import org.valkyrienskies.mod.api.ValkyrienSkies;
 public final class VsShipAdapter {
 
     private static final Logger LOGGER = LoggerFactory.getLogger(VsShipAdapter.class);
+    private static final Map<MinecraftServer, VsShipAdapter> ACTIVE_BY_SERVER = new WeakHashMap<>();
 
     /** ADR-0003 owns these numbers; this adapter owns declaring the ones it enforces. */
     private static final long MAX_SAMPLE_REGION_CELLS = 32_768L;
@@ -201,6 +204,7 @@ public final class VsShipAdapter {
     private final Map<ShipKey, VsShipRecord> byKey = new LinkedHashMap<>();
     private final List<ShipLifecycleListener> lifecycleListeners = new ArrayList<>();
     private final List<ShipStructureListener> structureListeners = new ArrayList<>();
+    private final Map<ShipKey, BlockRegion> authoredRegions = new LinkedHashMap<>();
     private final AtomicReference<List<PhysicsShipView>> physicsViews =
             new AtomicReference<>(List.of());
 
@@ -225,6 +229,7 @@ public final class VsShipAdapter {
 
     private long publishedFrameVersions;
     private TickStamp tick = new TickStamp(0L);
+    private Predicate<ShipHandle> indexPublicationGate = ignored -> true;
 
     private VsShipAdapter(MinecraftServer server, ShipIdentityStore identityStore, ShipIdentitySnapshot loaded) {
         this.server = Objects.requireNonNull(server, "server");
@@ -245,9 +250,11 @@ public final class VsShipAdapter {
         ShipIdentitySnapshot loaded = loadIdentitySnapshot(identityStore, identityFile);
 
         VsShipAdapter adapter = new VsShipAdapter(server, identityStore, loaded);
+        ACTIVE_BY_SERVER.put(server, adapter);
         ValkyrienSkies.api().getPhysTickEvent().on((event, handler) -> adapter.onPhysicsTick(event.getWorld()));
         ServerLifecycleEvents.SERVER_STOPPING.register(stoppingServer -> {
             if (stoppingServer == server) {
+                ACTIVE_BY_SERVER.remove(server);
                 adapter.flushForShutdown();
             }
         });
@@ -323,6 +330,25 @@ public final class VsShipAdapter {
 
     public void beginTick(long serverTick) {
         this.tick = new TickStamp(serverTick);
+        publishAuthoredRegions();
+    }
+
+    /** Installs the real index-publication predicate before the first lifecycle reconciliation. */
+    public void setIndexPublicationGate(Predicate<ShipHandle> gate) {
+        indexPublicationGate = Objects.requireNonNull(gate, "gate");
+    }
+
+    /** Platform hook for any successful server-authored block state mutation. */
+    public static void observeAuthoredBlockChange(ServerLevel level, BlockPos position) {
+        Objects.requireNonNull(level, "level");
+        Objects.requireNonNull(position, "position");
+        if (!level.getServer().isSameThread()) {
+            return;
+        }
+        VsShipAdapter adapter = ACTIVE_BY_SERVER.get(level.getServer());
+        if (adapter != null) {
+            adapter.queueAuthoredCell(level, position);
+        }
     }
 
     public long nextFrameVersion() {
@@ -561,7 +587,7 @@ public final class VsShipAdapter {
     private void promote(VsShipRecord record) {
         switch (record.state()) {
             case DISCOVERED -> {
-                if (extentIsReadable(record)) {
+                if (extentIsReadable(record) && indexPublicationGate.test(record.handle())) {
                     publish(record.transitionTo(
                             ShipLifecycleState.ACTIVE, LifecycleReason.INDEX_BUILD_PUBLISHED, tick));
                 }
@@ -788,6 +814,10 @@ public final class VsShipAdapter {
                 tick);
         byEngineId.put(ship.getId(), record);
         byKey.put(record.key(), record);
+        publish(record.transitionTo(
+                ShipLifecycleState.DISCOVERED,
+                LifecycleReason.APPEARED_IN_LOADED_SET,
+                tick));
         return record;
     }
 
@@ -837,6 +867,67 @@ public final class VsShipAdapter {
             return Optional.of(ShipFault.of(record.state().commandRefusal().orElseThrow(), handle));
         }
         return Optional.empty();
+    }
+
+    private Optional<ShipFault> blockReadRefusalFor(ShipHandle handle) {
+        VsShipRecord record = byKey.get(handle.ship());
+        if (record == null) {
+            return Optional.of(ShipFault.of(FaultCode.SHIP_UNKNOWN, handle));
+        }
+        if (!handle.equals(record.handle())) {
+            return Optional.of(ShipFault.of(FaultCode.EPOCH_SUPERSEDED, handle));
+        }
+        if (record.state() != ShipLifecycleState.ACTIVE
+                && record.state() != ShipLifecycleState.DISCOVERED) {
+            return Optional.of(ShipFault.of(record.state().commandRefusal().orElseThrow(), handle));
+        }
+        return Optional.empty();
+    }
+
+    private void queueAuthoredCell(ServerLevel level, BlockPos position) {
+        Ship managed = ValkyrienSkies.api().getShipManagingBlock(level, position);
+        if (managed == null) {
+            return;
+        }
+        VsShipRecord record = byEngineId.get(managed.getId());
+        if (record == null || (record.state() != ShipLifecycleState.ACTIVE
+                && record.state() != ShipLifecycleState.DISCOVERED)) {
+            return;
+        }
+        BlockRegion cell = BlockRegion.of(new BlockCell(position.getX(), position.getY(), position.getZ()));
+        authoredRegions.merge(record.key(), cell, VsShipAdapter::union);
+    }
+
+    private void publishAuthoredRegions() {
+        for (Map.Entry<ShipKey, BlockRegion> entry : List.copyOf(authoredRegions.entrySet())) {
+            VsShipRecord record = byKey.get(entry.getKey());
+            if (record == null || (record.state() != ShipLifecycleState.ACTIVE
+                    && record.state() != ShipLifecycleState.DISCOVERED)) {
+                continue;
+            }
+            ShipStructureChange change = new ShipStructureChange(
+                    record.handle(),
+                    entry.getValue(),
+                    StructureChangeKind.BLOCKS_MIXED,
+                    tick,
+                    Optional.empty());
+            for (ShipStructureListener listener : List.copyOf(structureListeners)) {
+                listener.onStructureChanged(change);
+            }
+        }
+        authoredRegions.clear();
+    }
+
+    private static BlockRegion union(BlockRegion left, BlockRegion right) {
+        return BlockRegion.between(
+                new BlockCell(
+                        Math.min(left.min().x(), right.min().x()),
+                        Math.min(left.min().y(), right.min().y()),
+                        Math.min(left.min().z(), right.min().z())),
+                new BlockCell(
+                        Math.max(left.max().x(), right.max().x()),
+                        Math.max(left.max().y(), right.max().y()),
+                        Math.max(left.max().z(), right.max().z())));
     }
 
     // -----------------------------------------------------------------
@@ -1039,7 +1130,7 @@ public final class VsShipAdapter {
 
         @Override
         public ShipResult<BlockRegion> extentOf(ShipHandle handle) {
-            Optional<ShipFault> refusal = refusalFor(handle);
+            Optional<ShipFault> refusal = blockReadRefusalFor(handle);
             if (refusal.isPresent()) {
                 return ShipResult.unavailable(refusal.get());
             }
@@ -1092,7 +1183,7 @@ public final class VsShipAdapter {
         @Override
         public ShipResult<BlockSample> sample(ShipHandle handle, BlockCell cell) {
             Objects.requireNonNull(cell, "cell");
-            Optional<ShipFault> refusal = refusalFor(handle);
+            Optional<ShipFault> refusal = blockReadRefusalFor(handle);
             if (refusal.isPresent()) {
                 return ShipResult.unavailable(refusal.get());
             }
@@ -1113,7 +1204,7 @@ public final class VsShipAdapter {
         @Override
         public ShipResult<List<BlockSample>> sampleRegion(ShipHandle handle, BlockRegion region) {
             Objects.requireNonNull(region, "region");
-            Optional<ShipFault> refusal = refusalFor(handle);
+            Optional<ShipFault> refusal = blockReadRefusalFor(handle);
             if (refusal.isPresent()) {
                 return ShipResult.unavailable(refusal.get());
             }
@@ -1167,7 +1258,8 @@ public final class VsShipAdapter {
             boolean removed = false;
             boolean replaced = false;
             for (BlockMutation mutation : plan.mutations()) {
-                BlockPos pos = new BlockPos(mutation.cell().x(), mutation.cell().y(), mutation.cell().z());
+                BlockPos pos = new BlockPos(
+                        mutation.cell().x(), mutation.cell().y(), mutation.cell().z());
                 boolean occupied = !level.getBlockState(pos).isAir();
                 if (mutation instanceof BlockMutation.RemoveBlock) {
                     level.setBlock(pos, Blocks.AIR.defaultBlockState(), Block.UPDATE_ALL);

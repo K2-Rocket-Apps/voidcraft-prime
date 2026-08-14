@@ -70,6 +70,18 @@ public final class FileComponentStore implements ComponentStore {
     }
 
     @Override
+    public void deleteShip(ShipKey ship) {
+        Objects.requireNonNull(ship, "ship");
+        Path file = shipFile(ship);
+        try {
+            Files.deleteIfExists(file);
+            Files.deleteIfExists(file.resolveSibling(file.getFileName() + ".tmp"));
+        } catch (IOException e) {
+            throw new UncheckedIOException("failed to delete component file " + file, e);
+        }
+    }
+
+    @Override
     public List<ShipKey> listShips() {
         if (!Files.isDirectory(directory)) {
             return List.of();

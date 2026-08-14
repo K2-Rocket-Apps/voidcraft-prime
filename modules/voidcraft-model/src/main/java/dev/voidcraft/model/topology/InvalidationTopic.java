@@ -1,0 +1,29 @@
+package dev.voidcraft.model.topology;
+
+/**
+ * A derived view that may need localized rebuilding after structure or component state changes.
+ *
+ * <p>The values are routing topics, not implementations. They let power, atmosphere, damage, and
+ * sensor work subscribe to the same bounded invalidation pipeline without making the component
+ * registry depend on any of those future systems.
+ */
+public enum InvalidationTopic {
+
+    /** Physical cells must be compared with the component registry. */
+    COMPONENT_DISCOVERY,
+
+    /** Component identity, placement, capability, or ownership changed. */
+    COMPONENT_INDEX,
+
+    /** A future power-network view may depend on the affected component or region. */
+    POWER_TOPOLOGY,
+
+    /** A future atmosphere view may depend on the affected component or region. */
+    ATMOSPHERE_TOPOLOGY,
+
+    /** A future damage view may depend on the affected component or region. */
+    DAMAGE_TOPOLOGY,
+
+    /** A future sensor index may depend on the affected component or region. */
+    SENSOR_TOPOLOGY
+}

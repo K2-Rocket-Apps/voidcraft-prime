@@ -61,3 +61,24 @@ approved by
 
 No gameplay component type lives here. Thrusters, conduits, emitters, and
 weapons each register a type when their issue implements them.
+
+Issue #10 adds the event-driven topology layer proposed by
+[ADR-0010](../../docs/decisions/0010-incremental-component-discovery-causal-topology.md):
+
+| Type | Answers |
+|---|---|
+| `ComponentDiscoveryCatalog` | which physical block rule authors a component and which downstream topics depend on it |
+| `IncrementalComponentDiscovery` | bounded P2 discovery/revalidation and bounded P8 ownership migration |
+| `BoundedInvalidationQueue` | typed dirty consequences with same-ship whole-extent overload fallback |
+| `BoundedCausalJournal` | per-ship detail, eviction aggregates, global caps, and current-tick delivery facts |
+| `ComponentTopologyView` | bounded provenance, dependencies, invalidations, ownership status, and explanations for diagnostics |
+
+Structure/lifecycle listeners only queue and coalesce. They do not sample a
+ship or rebuild another system synchronously. Registry veto listeners run
+before commit observers, so a rolled-back mutation publishes neither causal
+facts nor invalidations. Active discovery and whole-ship retry maps are both
+bounded; ownership walks durable physical identities under its per-call budget.
+Split/merge ownership walks all component origins; physical-only cursors are
+reserved for discovery cleanup. Persistence exposes an independently bounded
+identity cursor and durable retirement marker rather than copying a dirty ship
+in one tick.

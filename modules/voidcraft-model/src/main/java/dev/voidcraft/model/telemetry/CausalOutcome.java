@@ -1,0 +1,92 @@
+package dev.voidcraft.model.telemetry;
+
+import dev.voidcraft.model.block.StructureChangeKind;
+import dev.voidcraft.model.component.ComponentCause;
+import dev.voidcraft.model.component.ComponentHealth;
+import dev.voidcraft.model.component.ComponentOperatingState;
+import dev.voidcraft.model.ship.ShipKey;
+import dev.voidcraft.model.ship.LifecycleReason;
+import dev.voidcraft.model.ship.ShipLifecycleState;
+import dev.voidcraft.model.topology.InvalidationSource;
+import dev.voidcraft.model.topology.InvalidationTopic;
+import java.util.Objects;
+import java.util.Optional;
+import java.util.Set;
+
+/** Small typed payloads carried by causal entries. */
+public sealed interface CausalOutcome {
+
+    /** A bounded block region changed. */
+    record Structure(StructureChangeKind kind) implements CausalOutcome {
+        public Structure {
+            Objects.requireNonNull(kind, "kind");
+        }
+    }
+
+    /** The registry mutation represented by a component event. */
+    record ComponentMutation(
+            MutationKind kind,
+            Optional<ComponentHealth> healthBefore,
+            Optional<ComponentHealth> healthAfter,
+            Optional<ComponentOperatingState> stateBefore,
+            Optional<ComponentOperatingState> stateAfter,
+            ComponentCause cause)
+            implements CausalOutcome {
+
+        public ComponentMutation {
+            Objects.requireNonNull(kind, "kind");
+            Objects.requireNonNull(healthBefore, "healthBefore");
+            Objects.requireNonNull(healthAfter, "healthAfter");
+            Objects.requireNonNull(stateBefore, "stateBefore");
+            Objects.requireNonNull(stateAfter, "stateAfter");
+            Objects.requireNonNull(cause, "cause");
+        }
+    }
+
+    /** A dirty consequence was queued or coalesced. */
+    record Invalidation(InvalidationSource source, Set<InvalidationTopic> topics, long causeCount)
+            implements CausalOutcome {
+
+        public Invalidation {
+            Objects.requireNonNull(source, "source");
+            Objects.requireNonNull(topics, "topics");
+            topics = Set.copyOf(topics);
+            if (topics.isEmpty()) {
+                throw new IllegalArgumentException("an invalidation outcome needs at least one topic");
+            }
+            if (causeCount <= 0L) {
+                throw new IllegalArgumentException("cause count must be positive, got " + causeCount);
+            }
+        }
+    }
+
+    /** A bounded ownership reconciliation either assigned a successor or invalidated the owner. */
+    record Ownership(ShipKey before, Optional<ShipKey> after, boolean resolved) implements CausalOutcome {
+        public Ownership {
+            Objects.requireNonNull(before, "before");
+            Objects.requireNonNull(after, "after");
+            if (resolved != after.isPresent()) {
+                throw new IllegalArgumentException("resolved ownership must name its successor");
+            }
+        }
+    }
+
+    /** One legal lifecycle transition observed by the component topology service. */
+    record Lifecycle(ShipLifecycleState from, ShipLifecycleState to, LifecycleReason reason)
+            implements CausalOutcome {
+        public Lifecycle {
+            Objects.requireNonNull(from, "from");
+            Objects.requireNonNull(to, "to");
+            Objects.requireNonNull(reason, "reason");
+        }
+    }
+
+    /** Component event category, append-only because it is retained in diagnostics. */
+    enum MutationKind {
+        REGISTERED,
+        UPDATED,
+        REVALIDATED,
+        REMOVED,
+        OWNERSHIP_TRANSFERRED
+    }
+}

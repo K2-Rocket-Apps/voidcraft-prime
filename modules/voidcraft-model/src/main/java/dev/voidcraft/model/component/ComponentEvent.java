@@ -151,4 +151,49 @@ public sealed interface ComponentEvent {
             return record.revision();
         }
     }
+
+    /**
+     * A component kept its stable identity while moving between stable ship owners.
+     *
+     * @param before record before reconciliation
+     * @param after record after reconciliation
+     * @param tick committing tick
+     * @param cause why ownership changed
+     */
+    record OwnershipTransferred(
+            ComponentRecord before, ComponentRecord after, TickStamp tick, ComponentCause cause)
+            implements ComponentEvent {
+
+        public OwnershipTransferred {
+            Objects.requireNonNull(before, "before");
+            Objects.requireNonNull(after, "after");
+            Objects.requireNonNull(tick, "tick");
+            Objects.requireNonNull(cause, "cause");
+            if (!before.key().equals(after.key())) {
+                throw new IllegalArgumentException(
+                        "ownership transfer keys do not match: " + before.key() + " vs " + after.key());
+            }
+            if (before.ship().equals(after.ship())) {
+                throw new IllegalArgumentException("ownership transfer must change the owning ship");
+            }
+            if (!after.revision().equals(before.revision().next())) {
+                throw new IllegalArgumentException("ownership transfer must advance the component revision");
+            }
+        }
+
+        @Override
+        public ComponentKey component() {
+            return after.key();
+        }
+
+        @Override
+        public ShipKey ship() {
+            return after.ship();
+        }
+
+        @Override
+        public ComponentRevision revision() {
+            return after.revision();
+        }
+    }
 }
