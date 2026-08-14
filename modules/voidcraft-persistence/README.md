@@ -29,3 +29,7 @@ persistence boundary captures at most 256 immutable records per game tick,
 writes and flattens owned chunks on one serialized worker, and applies
 generation-checked acknowledgements back on the game thread. Tombstoned ships
 delete their per-ship file. Shutdown waits for one final current snapshot.
+
+Issue #20 adds `dev.voidcraft.persistence.shield`: checksummed per-ship shield
+banks (geometry plus six independent region states and emitter keys) written
+dirty-only. Hit events are not persisted.

@@ -16,3 +16,6 @@ Issue #9 populated `dev.voidcraft.contract.component` with `ComponentToken`,
 `ComponentProjection`, and `ObserverRelation` — the shapes an entitled observer
 may see, not a client-trusted copy of the registry. Approved by
 [ADR-0009](../../docs/decisions/0009-component-registry.md).
+
+Issue #20 adds `dev.voidcraft.contract.shield` with per-region and last-hit
+projections. Clients cannot name a region on the wire.

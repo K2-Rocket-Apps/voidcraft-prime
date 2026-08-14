@@ -289,6 +289,15 @@ public final class FakeShipWorld {
         return ++publishedFrameVersions;
     }
 
+    /**
+     * The last value {@link #nextFrameVersion()} returned, or zero before any frame was published.
+     *
+     * @return the current published frame version
+     */
+    public long currentFrameVersion() {
+        return publishedFrameVersions;
+    }
+
     public void placeActor(ShipKey key, ActorKey actor, BlockCell cell) {
         require(key).actors().put(Objects.requireNonNull(actor, "actor"), Objects.requireNonNull(cell, "cell"));
     }

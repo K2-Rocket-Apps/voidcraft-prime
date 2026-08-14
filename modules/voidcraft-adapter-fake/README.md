@@ -37,3 +37,6 @@ succeeded would make that promise false.
 Issue #9 added `FakeShipWorld.reposition` so a component's ship-local placement
 can be proved stable across a transform change without rewriting the record.
 Approved by [ADR-0009](../../docs/decisions/0009-component-registry.md).
+
+Issue #20 uses `frameOf` and `reposition` to classify impacts against a moving
+ship, a stale frame version, and an unloaded ship without touching VS types.

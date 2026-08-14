@@ -7,6 +7,9 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import dev.voidcraft.model.block.BlockMutation;
+import dev.voidcraft.model.shield.ShieldClassifier;
+import dev.voidcraft.model.shield.ShieldFieldGeometry;
+import dev.voidcraft.model.shield.ShieldRegion;
 import dev.voidcraft.model.block.BlockMutationPlan;
 import dev.voidcraft.model.block.BlockSample;
 import dev.voidcraft.model.block.BlockTypeId;
@@ -83,6 +86,18 @@ class ConsumerScenarioTest {
             BlockSample sample = api.blocks().sample(ship, cell).orElseThrow();
             assertEquals(new BlockTypeId("minecraft", "stone"), sample.type());
             assertTrue(sample.solid());
+
+            // Default 32x16x32 m box: y=8.5 sits just outside the dorsal face (half-extent 8).
+            assertEquals(
+                    ShieldRegion.DORSAL,
+                    ShieldClassifier.classify(
+                                    ShieldFieldGeometry.standard(),
+                                    frame,
+                                    impact,
+                                    Optional.empty(),
+                                    Optional.empty())
+                            .orElseThrow()
+                            .region());
         }
 
         @Test

@@ -16,3 +16,6 @@ Issue #10 adds `ComponentTickDriver`, the runtime-independent P2/P8 budget
 driver for incremental component discovery and ownership reconciliation. Fabric
 only supplies the tick at the composition boundary; this driver names no
 Minecraft or Valkyrien Skies type.
+
+Issue #20's P8 shield-hit commit lives on `ShieldSystem`. Frame bind after P1
+uses `ShipStatePort.frameOf` from the composition root.

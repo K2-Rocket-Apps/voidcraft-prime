@@ -98,3 +98,15 @@ Issue #14 adds the power-graph prototypes proposed by
 Issue #15 registers real conduit blocks. Issue #16 implements allocation against
 `PowerAllocationContract`. The prototypes do not scan Minecraft blocks and do
 not run a flow solver.
+
+Issue #20 adds six-region shields proposed by
+[ADR-0013](../../docs/decisions/0013-six-region-shield-classification.md):
+
+| Type | Answers |
+|---|---|
+| `ShieldClassifier` | (in model) bounded local-space region from a versioned `ShipFrame` |
+| `ShieldSystem` | P2/P6 `frameOf` bind, P7 plan bound to the ship, P8 commit, independent per-region state, lifecycle install/unbind/retire |
+| `ShieldCommands` | CLIENT origin never classifies or mutates; spoofed region is ignored |
+| `ShieldEmitterTypes` | `voidcraft:shield/emitter` capability for association through `ComponentKey` |
+
+Recharge, heat, overcharge, and frequency bypass are Issues #21 and #22.

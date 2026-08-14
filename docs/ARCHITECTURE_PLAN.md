@@ -176,6 +176,18 @@ until it finishes. P5 reads a cached `PowerPublishedView`; it does not walk the 
 Allocation, watts, and heat remain Issues #16 and #17. A full reconstruction oracle exists in
 tests and is forbidden as production per-tick behaviour.
 
+### Shields
+
+Issue #20 proposed [ADR-0013](decisions/0013-six-region-shield-classification.md).
+Six regions are model-space faces (`+Z` forward, `+X` starboard, `+Y` dorsal).
+Classification is bounded arithmetic against a configurable model-space box and a
+versioned `ShipFrame`: no block scan, no mesh. Resolve is P7; commit is P8.
+Each region persists independent capacity, charge, enabled, collapsed, a
+frequency placeholder, and emitter `ComponentKey`s. Clients cannot name a
+region. Debug faces are derived from the same geometry and frame. Recharge,
+heat, overcharge, frequency bypass, and weapon damage remain Issues #21, #22,
+and #25.
+
 ### Atmosphere network
 
 Blocks define seals; compartments are aggregate nodes with volume and atmosphere state. Doors, vents, breaches, and vacuum boundaries are connections. Seal-affecting edits trigger localized topology reconstruction. Normal ticks integrate bounded flows among compartments rather than visiting air blocks.

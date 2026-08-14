@@ -24,3 +24,6 @@ authority before allocating per-principal rate state, so an ordinary client
 cannot turn diagnostics into a component-existence oracle. Approved contract
 is proposed in
 [ADR-0010](../../docs/decisions/0010-incremental-component-discovery-causal-topology.md).
+
+Issue #20 adds `ShieldInspector`: a read-only view of six debug faces derived
+from the same field geometry and versioned `ShipFrame` the classifier uses.
