@@ -71,6 +71,8 @@ def scannedPaths = [
     "verification/issue-11-force-backends/gradle.properties",
     "verification/issue-14-power-topology/README.md",
     "verification/issue-14-power-topology/review",
+    "verification/issue-20-shield-regions/README.md",
+    "verification/issue-20-shield-regions/review",
     "verification/issue-5-vs-lifecycle/build.gradle",
     "verification/issue-5-vs-lifecycle/settings.gradle",
     "verification/issue-5-vs-lifecycle/gradle.properties",

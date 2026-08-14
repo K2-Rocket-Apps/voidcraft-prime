@@ -20,3 +20,8 @@ same core state as owners. The command-origin gate lives in
 `voidcraft-domain` (`ComponentCommands`) so the future tick driver can name it
 without a replication dependency. The networking stack that will carry those
 projections is Issue #49's.
+
+Issue #20 adds `ShieldProjector`: entitled observers receive per-region charge
+and the server-classified last hit; unauthorized observers receive an omitted
+projection. Frequency is not on the wire. A spoofed client region never appears
+because it never reaches the system.

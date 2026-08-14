@@ -16,3 +16,8 @@ Issue #10 composes the live Ship API adapter, empty production component and
 discovery catalogs, registry, P2/P8 application driver, and asynchronous
 component persistence. Real types and physical block rules remain owned by
 their gameplay subsystem issues.
+
+Issue #20 registers the `voidcraft:shield/emitter` type, loads per-ship
+shield banks from `voidcraft/shields`, listens for lifecycle transitions, and
+binds `frameOf` for active ships each tick. The discovery catalog stays empty
+because this issue does not author emitter blocks.

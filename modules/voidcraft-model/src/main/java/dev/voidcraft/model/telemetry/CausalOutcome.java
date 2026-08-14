@@ -4,6 +4,8 @@ import dev.voidcraft.model.block.StructureChangeKind;
 import dev.voidcraft.model.component.ComponentCause;
 import dev.voidcraft.model.component.ComponentHealth;
 import dev.voidcraft.model.component.ComponentOperatingState;
+import dev.voidcraft.model.shield.ShieldOccupancy;
+import dev.voidcraft.model.shield.ShieldRegion;
 import dev.voidcraft.model.ship.ShipKey;
 import dev.voidcraft.model.ship.LifecycleReason;
 import dev.voidcraft.model.ship.ShipLifecycleState;
@@ -78,6 +80,19 @@ public sealed interface CausalOutcome {
             Objects.requireNonNull(from, "from");
             Objects.requireNonNull(to, "to");
             Objects.requireNonNull(reason, "reason");
+        }
+    }
+
+    /** A classified shield hit was committed. */
+    record ShieldHit(ShieldRegion region, long frameVersion, ShieldOccupancy occupancy)
+            implements CausalOutcome {
+        public ShieldHit {
+            Objects.requireNonNull(region, "region");
+            Objects.requireNonNull(occupancy, "occupancy");
+            if (frameVersion <= 0L) {
+                throw new IllegalArgumentException(
+                        "frame version must be positive, got " + frameVersion);
+            }
         }
     }
 

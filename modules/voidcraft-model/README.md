@@ -29,6 +29,7 @@ the Ship API's value types, approved by
 | `dev.voidcraft.model.component` | `ComponentKey`, `ComponentTypeId`, durable `ComponentOrigin`, health, placement, revision, events, causes, results, faults, and extension values |
 | `dev.voidcraft.model.topology` | `TopologyInvalidation`, downstream `InvalidationTopic`, and typed `InvalidationSource` |
 | `dev.voidcraft.model.power` | `PowerNodeId`, undirected `PowerEdge`, `PowerPublishedView`, allocation contract, job staleness key (ADR-0012) |
+| `dev.voidcraft.model.shield` | six `ShieldRegion`s, field geometry, classifier, independent region state, hit plans/results, faults (ADR-0013) |
 | `dev.voidcraft.model.telemetry` | `CausalEntry`, typed outcomes, consumers, kinds, and severity |
 
 Everything here is an immutable record or an enum, validates its own invariants

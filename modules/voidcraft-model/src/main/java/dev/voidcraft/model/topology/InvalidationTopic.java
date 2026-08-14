@@ -3,9 +3,9 @@ package dev.voidcraft.model.topology;
 /**
  * A derived view that may need localized rebuilding after structure or component state changes.
  *
- * <p>The values are routing topics, not implementations. They let power, atmosphere, damage, and
- * sensor work subscribe to the same bounded invalidation pipeline without making the component
- * registry depend on any of those future systems.
+ * <p>The values are routing topics, not implementations. They let power, atmosphere, damage,
+ * sensor, and shield work subscribe to the same bounded invalidation pipeline without making the
+ * component registry depend on any of those systems.
  */
 public enum InvalidationTopic {
 
@@ -25,5 +25,8 @@ public enum InvalidationTopic {
     DAMAGE_TOPOLOGY,
 
     /** A future sensor index may depend on the affected component or region. */
-    SENSOR_TOPOLOGY
+    SENSOR_TOPOLOGY,
+
+    /** Six-region shield state or a classified hit changed. See ADR-0013. */
+    SHIELD_STATE
 }

@@ -6,9 +6,14 @@ import dev.voidcraft.domain.component.ComponentDiscoveryCatalog;
 import dev.voidcraft.domain.component.ComponentRegistry;
 import dev.voidcraft.domain.component.ComponentTypeCatalog;
 import dev.voidcraft.domain.component.IncrementalComponentDiscovery;
+import dev.voidcraft.domain.shield.ShieldEmitterTypes;
+import dev.voidcraft.domain.shield.ShieldSystem;
 import dev.voidcraft.persistence.component.AsyncComponentPersistence;
 import dev.voidcraft.persistence.component.ComponentCodec;
 import dev.voidcraft.persistence.component.FileComponentStore;
+import dev.voidcraft.persistence.shield.FileShieldStore;
+import dev.voidcraft.persistence.shield.ShieldCodec;
+import dev.voidcraft.persistence.shield.ShieldPersister;
 import java.nio.file.Path;
 import net.fabricmc.api.ModInitializer;
 import net.fabricmc.fabric.api.event.lifecycle.v1.ServerLifecycleEvents;
@@ -25,9 +30,10 @@ import org.slf4j.LoggerFactory;
  * other module, and in exchange forbids it {@code net.minecraft.network}: it
  * wires collaborators and handles nothing. Issue #10 composes the live Ship
  * API adapter with bounded component discovery, its tick driver, and
- * asynchronous persistence. The gameplay component and discovery catalogs
- * intentionally remain empty until their owning subsystem issues register
- * concrete types and rules.</p>
+ * asynchronous persistence. Issue #20 registers the shield-emitter component
+ * type and loads per-ship shield banks; the discovery catalog stays empty
+ * because this issue does not author emitter blocks. Each tick binds
+ * {@code frameOf} for active ships so classification uses the P1-fixed view.</p>
  *
  * <p>The class is deliberately not a registry, a feature flag holder, or a
  * service locator.</p>
@@ -51,13 +57,16 @@ public final class VoidcraftBootstrap implements ModInitializer {
         ServerTickEvents.START_SERVER_TICK.register(this::startTick);
         ServerTickEvents.END_SERVER_TICK.register(this::endTick);
         LOGGER.info("Voidcraft Prime baseline initialised on the common entry point. "
-                + "Incremental component discovery is registered with an empty gameplay catalog.");
+                + "Shield emitter type is registered; discovery rules remain empty.");
     }
 
     private void startRuntime(MinecraftServer server) {
         ComponentTypeCatalog componentTypes = new ComponentTypeCatalog();
+        componentTypes.register(ShieldEmitterTypes.emitterDescriptor());
         ComponentRegistry registry = new ComponentRegistry(componentTypes);
+        ShieldSystem shields = new ShieldSystem(registry);
         VsShipAdapter ships = VsShipAdapter.attachTo(server);
+        ships.lifecycle().addLifecycleListener(shields);
         IncrementalComponentDiscovery discovery = new IncrementalComponentDiscovery(
                 registry,
                 new ComponentDiscoveryCatalog(),
@@ -81,7 +90,21 @@ public final class VoidcraftBootstrap implements ModInitializer {
                     componentDirectory,
                     corruptOrUnsupported);
         }
-        runtime = new RuntimeState(server, ships, registry, discovery, tickDriver, persistence);
+        Path shieldDirectory = server.getWorldPath(LevelResource.ROOT)
+                .resolve("voidcraft")
+                .resolve("shields");
+        ShieldPersister shieldPersister = new ShieldPersister(
+                new FileShieldStore(shieldDirectory, new ShieldCodec()));
+        try {
+            shieldPersister.loadAll(shields);
+        } catch (RuntimeException corruptOrUnsupported) {
+            LOGGER.error(
+                    "Voidcraft shield state in {} could not be loaded; the files were left in place",
+                    shieldDirectory,
+                    corruptOrUnsupported);
+        }
+        runtime = new RuntimeState(
+                server, ships, registry, shields, discovery, tickDriver, persistence, shieldPersister);
     }
 
     private void startTick(MinecraftServer server) {
@@ -94,6 +117,8 @@ public final class VoidcraftBootstrap implements ModInitializer {
         active.ships().beginTick(server.getTickCount());
         active.ships().reconcileLifecycle();
         active.tickDriver().applyStructureEvents(active.ships().tick());
+        active.shields().bindActiveFrames(
+                active.ships().directory(), active.ships().state(), active.ships().tick());
     }
 
     private void endTick(MinecraftServer server) {
@@ -103,6 +128,7 @@ public final class VoidcraftBootstrap implements ModInitializer {
         }
         active.tickDriver().commitOwnership(active.ships().tick());
         active.persistence().capture(active.registry());
+        active.shieldPersister().saveDirty(active.shields());
     }
 
     private void stopRuntime(MinecraftServer server) {
@@ -112,6 +138,7 @@ public final class VoidcraftBootstrap implements ModInitializer {
         }
         active.persistence().flush(active.registry(), failure ->
                 LOGGER.error("Voidcraft component persistence did not flush during shutdown", failure));
+        active.shieldPersister().saveDirty(active.shields());
         runtime = null;
     }
 
@@ -119,8 +146,10 @@ public final class VoidcraftBootstrap implements ModInitializer {
             MinecraftServer server,
             VsShipAdapter ships,
             ComponentRegistry registry,
+            ShieldSystem shields,
             IncrementalComponentDiscovery discovery,
             ComponentTickDriver tickDriver,
-            AsyncComponentPersistence persistence) {
+            AsyncComponentPersistence persistence,
+            ShieldPersister shieldPersister) {
     }
 }
