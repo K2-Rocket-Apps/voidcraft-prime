@@ -22,8 +22,8 @@ import java.util.Objects;
  * <p><b>Units.</b> Mass is kilograms, positions and offsets are metres, linear velocity is metres
  * per second, angular velocity is radians per second about the world axes. ADR-0005 measured that
  * {@code ShipPhysicsListener.physTick}'s documented-as-milliseconds delta is in fact seconds;
- * Issue #11 owns cadence, and the adapter owns converting whatever the backend reports into the
- * units named here.
+ * ADR-0011 confirmed that cadence ({@code 1/60} s, ~3 physics steps per server tick), and the
+ * adapter owns converting whatever the backend reports into the units named here.
  *
  * <p><b>Two clocks, because there are two.</b> {@code physTickIndex} is the <i>backend's</i> own
  * counter, and ADR-0002's R4 and R5 rules are stated against it; it is meaningful only for

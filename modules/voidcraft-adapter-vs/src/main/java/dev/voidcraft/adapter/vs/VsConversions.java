@@ -93,10 +93,10 @@ final class VsConversions {
     /**
      * Takes mass and centre of mass, and nothing else.
      *
-     * <p>ADR-0006 D4 leaves the inertia tensor out deliberately: the getter is stable but nothing has
-     * measured which point or which axes Valkyrien Skies reports it about, and a wrong convention is
-     * invisible wrong angular control rather than a visible error. Issue #11 owns it. Reading it here
-     * "because it is right there" is how an unmeasured convention gets into a solver.
+     * <p>ADR-0006 D4 leaves the inertia tensor out of {@code MassProperties} deliberately: the
+     * getter is stable but a wrong convention is invisible wrong angular control rather than a
+     * visible error. ADR-0011 recorded the tensor on {@code PhysicsForceSnapshot} instead. Reading
+     * it here "because it is right there" is how an unconsumed convention gets into a solver.
      */
     static ShipResult<MassProperties> massOf(ShipHandle handle, BodyInertia inertia) {
         double mass = inertia.getMass();

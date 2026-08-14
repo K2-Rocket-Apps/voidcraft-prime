@@ -191,7 +191,9 @@ signature position.
 
 **ADR-0005 measured that `ShipPhysicsListener.physTick`'s delta, documented as
 milliseconds, is in fact seconds.** The adapter owns converting whatever the
-backend reports into the units named here. Issue #11 owns cadence.
+backend reports into the units named here. [ADR-0011](0011-force-torque-cadence-and-backend-policy.md)
+confirmed that delta is `1/60` s on every backend (~3 physics steps per server
+tick).
 
 ### Precision, stated as a limit rather than as a hope
 
@@ -362,11 +364,12 @@ mutable, so ADR-0002's immutability gate has nothing to refuse and the physics
 thread can publish one without the game thread copying it. `MassProperties` is
 `(double massKg, ModelPoint centreOfMassInModel)`.
 
-**The inertia tensor is deliberately absent.** ADR-0001 records the getter as
-stable, but nothing has measured which point or which axes Valkyrien Skies
-reports it about, and a wrong convention is wrong angular control rather than a
-visible error. Issue #11 owns force and inertia semantics and is where the tensor
-lands, together with the measurement that fixes its convention.
+**The inertia tensor is deliberately absent from `MassProperties`.** ADR-0001
+records the getter as stable, but a wrong convention is wrong angular control
+rather than a visible error. [ADR-0011](0011-force-torque-cadence-and-backend-policy.md)
+landed the tensor on `PhysicsForceSnapshot` (positive trace, identical across
+backends on the measurement fixture) and refused to invent a Ship API consumer.
+Which point a solver should take it about is Issue #12's.
 
 **Thread ownership is on the types.** `@CalledOn(ThreadRole...)` and
 `@CalledIn(TickPhase...)` are retained at runtime, and `ShipApiSurfaceTest`
@@ -506,21 +509,23 @@ makes one wrench reproduce any set of forces.
 
 That is correct **provided the engine computes a force's torque contribution
 about the centre of mass rather than about the body origin**, which is what every
-rigid-body integrator does and what the method's shape implies. It has not been
-measured. ADR-0001 was explicit that its compile probe "proves signatures, not
-units, cadence, force accumulation, wake behavior, or torque semantics", and
-**Issue #11 owns confirming this specific mapping** — a ship that yaws when it is
-asked to translate is what a wrong answer looks like. The assumption is recorded
-here rather than left in the adapter, so that the issue which measures it knows
-what claim it is testing.
+rigid-body integrator does and what the method's shape implies. ADR-0001 was
+explicit that its compile probe "proves signatures, not units, cadence, force
+accumulation, wake behavior, or torque semantics", and Issue #11 owned confirming
+this mapping — a ship that yaws when it is asked to translate is what a wrong
+answer looks like. [ADR-0011](0011-force-torque-cadence-and-backend-policy.md)
+measured it: a through-CoM force did not add yaw, an off-centre force produced
+the expected sign, and `applyModelForce` at a point agreed with
+`applyModelForce` at CoM plus `applyModelTorque` within a factor of two.
 
 **Cadence.** The physics thread runs faster than the server tick — ADR-0005
 observed the default 60 Hz physics rate against a 20 Hz tick — so the same frame
 is read several times before it is replaced. Applying the same force on each
 physics step is the correct reading of a continuous force held for a tick, and it
 is the only reading available given that an unread frame is replaced rather than
-queued. Issue #11 owns confirming the cadence and whether the engine accumulates
-or replaces per-step force.
+queued. [ADR-0011](0011-force-torque-cadence-and-backend-policy.md) confirmed that
+cadence (~3 physics steps per server tick, delta `1/60` s) and that the engine
+treats the held wrench as replace-per-step of the command.
 
 ### Two residual errors this contract has, named rather than discovered later
 
@@ -544,8 +549,10 @@ last observed. After a phase P8 commit changes the ship's mass distribution, tha
 figure lags the engine's actual centre of mass by at least one bridge round trip,
 and the delivered wrench errs by `(COM_observed − COM_actual) × F_net` until it
 catches up. One tick of that on a large ship that has just lost a reactor is a
-real transient, not a rounding error. Issue #11 owns measuring it; Issue #12 owns
-whether control allocation needs to compensate.
+real transient, not a rounding error. [ADR-0011](0011-force-torque-cadence-and-backend-policy.md)
+measured that a P8 trim moves the game-thread centre of mass and the lever arm;
+Issue #12 owns whether control allocation needs to compensate for the one-tick
+lag.
 
 `publish` is `@CalledIn(P10_PERSIST_AND_PUBLISH)`, because expectation C5
 requires a published frame to reflect state committed in P8 of the same tick.
@@ -818,7 +825,7 @@ the absence is a deferral rather than an oversight.
 |---|---|---|
 | Create, assemble, disassemble, or delete a ship | ADR-0001 found no supported public API; ADR-0005 confirmed against a running server that a ship exists because a player used the assembler | upstream |
 | Teleport or set a transform | `unsafeSetTransform` is not a teleport transaction (ADR-0001) | #43 with its own containment |
-| Inertia tensor | The getter is stable but its reference point and axes are unmeasured | #11 |
+| Inertia tensor | Recorded on `PhysicsForceSnapshot` (ADR-0011); still absent from `MassProperties` until a consumer exists | #12 |
 | Per-actuator force submission | A resultant is equivalent and fixed-size; per-actuator would be an unbounded payload | — |
 | World-space or BODY-space force submission | One canonical space means one place the mapping can be wrong | — |
 | Component identity, capability, or health | The Ship API answers *where*; the registry answers *what* | #9 |
@@ -863,9 +870,9 @@ seeded-defect experiments 6 and 7 demonstrate.
 | `ShipPhysicsListener`, `PhysLevel` (`@VsBeta`) | The physics side of the bridge; hands over `PhysicsResultFrame` and nothing else |
 | Attachment registration (`@VsBeta`) | ADR-0005 D4.3: namespace them, never enumerate expecting only Voidcraft's; cannot define `ShipKey` by itself |
 | Server `ShipLoadEvent`, client load/unload (`@VsBeta`) | Feed `LifecycleReason.APPEARED_IN_LOADED_SET`; do not infer a server unload from a client one |
-| `PhysTickEvent` (`@VsBeta`) | Physics thread only; delta is seconds (ADR-0005 O6), Issue #11 owns cadence |
+| `PhysTickEvent` (`@VsBeta`) | Physics thread only; delta is seconds (ADR-0005 O6, ADR-0011) |
 | `unsafeSetTransform` (`@Experimental`) | Not exposed at all |
-| `PhysShip.centerOfMass`, sleep, buoyancy (`@Experimental`) | Issue #11 measurement only |
+| `PhysShip.centerOfMass`, sleep, buoyancy (`@Experimental`) | Measured by Issue #11; still not used as the wrench application point |
 | Connectivity queries and events | Not exposed; ADR-0005 D4.4 requires Voidcraft's own block observations |
 
 ### Prohibited everywhere, including inside the adapters
@@ -1020,10 +1027,10 @@ here so a reviewer sees it rather than finding it.
 - **Issue #9** owns the component registry and the spatial index this API
   deliberately does not provide, built on `ShipBlockPort` and its structure
   events.
-- **Issue #11** owns force units, cadence, off-centre torque, changing centre of
-  mass, and the inertia tensor's convention. Until it reports, `Wrench` is
-  specified in newtons and newton-metres by declaration rather than by
-  measurement, and the adapter is where a discrepancy will surface.
+- **Issue #11** measured force units, cadence, off-centre torque, changing centre
+  of mass, and landed the inertia tensor on `PhysicsForceSnapshot`. See
+  [ADR-0011](0011-force-torque-cadence-and-backend-policy.md). `Wrench` is in
+  newtons and newton-metres by measurement, not only by declaration.
 - **Issue #18** owns the command framework; each gameplay issue lands its own
   kind (D11).
 - **Issue #49** replicates `ControlVersion`, at which point stage 8 can be

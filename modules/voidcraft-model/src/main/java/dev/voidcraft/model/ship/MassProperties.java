@@ -11,11 +11,12 @@ import java.util.Objects;
  * ship turns. Torque arms are taken against this point, not against the rigid body origin — see
  * {@link dev.voidcraft.model.space.BodyOffset} for why those are not the same thing.
  *
- * <p><b>The inertia tensor is deliberately absent.</b> ADR-0001 records that the getter is stable,
- * but nothing has ever measured which point or which axes Valkyrien Skies reports it about, and a
- * wrong convention there is wrong angular control rather than a visible error. Issue #11 owns force
- * and inertia semantics and is where the tensor lands, with the measurement that fixes its
- * convention. Until then no consumer can quietly depend on a guess.
+ * <p><b>The inertia tensor is deliberately absent.</b> It lives on
+ * {@link dev.voidcraft.model.physics.PhysicsForceSnapshot} until a gameplay consumer exists —
+ * putting it here would force every fake, scenario, and persistence test to invent a tensor nobody
+ * reads. Issue #11 recorded the live tensor on that snapshot; ADR-0011 is the record of the
+ * measurement. Until a control-allocation issue consumes it, no Ship API caller may treat the
+ * snapshot tensor as an input. Which point the tensor is taken about remains unconsumed.
  *
  * @param massKg the ship's total mass in kilograms; positive and finite
  * @param centreOfMassInModel where that mass acts, in the ship's own space

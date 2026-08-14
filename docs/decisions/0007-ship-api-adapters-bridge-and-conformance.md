@@ -186,9 +186,8 @@ channel and would answer for a ship nothing else will serve.
 ### The wrench is applied at the centre of mass the game thread last observed
 
 Not at `PhysShip.centerOfMass`. The live value is more current and less correct:
-it is `@Experimental`, ADR-0006 reserves it for Issue #11's measurement, and it
-would silently disagree with the centre of mass the game thread composed the
-wrench about. ADR-0006 D7 specifies the observed value and names the lag as a
+it is `@Experimental`, ADR-0011 measured it, and it would silently disagree with
+the centre of mass the game thread composed the wrench about. ADR-0006 D7 specifies the observed value and names the lag as a
 residual error; using the engine's would replace a named error with an unnamed
 one.
 
@@ -350,8 +349,8 @@ adapter twice on the next run, both times for the right reason.
 | Claim | Status |
 |---|---|
 | The adapter across a server save and restart | not run — `ShipKey` is in-memory until Issue #8 persists the mapping, so a restart mints new keys **by design**; testing it before then would pin behaviour Issue #8 is meant to change |
-| A wrench of non-zero magnitude moving a ship | not run — the probe publishes a zero wrench, and force units, cadence, off-centre torque, and whether the backend accumulates or replaces per-step force are all Issue #11's to measure. ADR-0006 D7 says so explicitly |
-| Behaviour on the PhysX and Jolt backends | not run — the live run uses KRUNCH_CLASSIC, which ADR-0005 qualified as the default. The adapter names no backend, so there is nothing backend-specific in it to vary |
+| A wrench of non-zero magnitude moving a ship | not run here — the Issue #7 probe publishes a zero wrench. Issue #11 later measured units, cadence, off-centre torque, and replace-per-step force; see [ADR-0011](0011-force-torque-cadence-and-backend-policy.md) |
+| Behaviour on the PhysX and Jolt backends | not run here — the Issue #7 live run uses KRUNCH_CLASSIC. Issue #11 later compared all three; see ADR-0011 |
 | `REGION_NOT_RESIDENT` from a real unloaded chunk | not run — the fixture's chunks stay loaded for the whole run. The fake reaches the code path, and the live path is one `hasChunk` call |
 | The measured baseline against ADR-0003's budgets | measured, **not gated** — no reference server is registered, so a figure from one four-vCPU cloud host is a starting point rather than a threshold |
 
@@ -393,7 +392,7 @@ which starts allocating per block on a path that used not to is visible.
 | Drain the result ring until empty | A physics thread at 3× the tick rate would hold phase P1 indefinitely |
 | Re-check finiteness in the mailbox | ADR-0006 D2 made it structurally impossible; the check could never fire |
 | Clear the mailbox and the ring as two operations | A window in which one is fenced and the other is not is what the atomic swap removes |
-| Use `PhysShip.centerOfMass` for the wrench's application point | `@Experimental`, reserved to Issue #11, and it would disagree with the value the wrench was composed about |
+| Use `PhysShip.centerOfMass` for the wrench's application point | `@Experimental`; ADR-0011 measured it and still does not use it, because it would disagree with the value the wrench was composed about |
 | Edit `module-rules.txt` so an attachment could be written | The adapter does not need it; a rule change belongs to the issue that needs it, with its own experiments |
 | Claim the live adapter works because it compiles | ADR-0001 already established what compilation proves, and said so — and the first live run then failed two checks |
 | Retry the suite until a live run passed | The evidence would be a report about the luckiest attempt |
@@ -459,10 +458,10 @@ in the seventh decimal, which is two interpolations rather than one copy.
   the mapping is in-memory and is rebuilt at start-up, so a `ShipKey` is not yet
   stable across a server restart — which is the property ADR-0006 D1 says it must
   eventually have.
-- **Issue #11** owns confirming that the engine computes a force's torque
-  contribution about the centre of mass rather than the body origin, the cadence
-  of the held wrench, and whether the backend accumulates or replaces per-step
-  force. ADR-0006 D7 records all three as assumptions.
+- **Issue #11** confirmed that the engine computes a force's torque contribution
+  about the centre of mass rather than the body origin, the cadence of the held
+  wrench, and that the backend replaces per-step force (accumulated impulse over
+  the tick). See [ADR-0011](0011-force-torque-cadence-and-backend-policy.md).
 - **ADR-0006 D2's body-axes obligation is not yet due.** It requires the adapter
   contract tests to verify that Valkyrien Skies' body axes equal its model axes
   *before any BODY-space mapping is added*. No BODY-space mapping exists: the
