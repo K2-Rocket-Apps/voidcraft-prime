@@ -15,7 +15,7 @@ public enum InvalidationTopic {
     /** Component identity, placement, capability, or ownership changed. */
     COMPONENT_INDEX,
 
-    /** A future power-network view may depend on the affected component or region. */
+    /** A power-network view depends on the affected component or region. See ADR-0012. */
     POWER_TOPOLOGY,
 
     /** A future atmosphere view may depend on the affected component or region. */

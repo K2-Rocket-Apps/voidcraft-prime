@@ -82,3 +82,19 @@ Split/merge ownership walks all component origins; physical-only cursors are
 reserved for discovery cleanup. Persistence exposes an independently bounded
 identity cursor and durable retirement marker rather than copying a dirty ship
 in one tick.
+
+Issue #14 adds the power-graph prototypes proposed by
+[ADR-0012](../../docs/decisions/0012-incremental-power-network-topology.md):
+
+| Type | Answers |
+|---|---|
+| `PowerGraph` | authoritative per-ship nodes and undirected edges |
+| `SpanningForestEngine` | production connectivity: fast adds/non-tree deletes, bounded rebuild otherwise |
+| `AffectedNetworkEngine` | viable alternative that rebuilds only touched networks |
+| `FullRebuildOracle` | test-only whole-graph reconstruction |
+| `PowerTopologyScheduler` | P4 publication, immutable async snapshots, split/unload cancellation |
+| `PowerGraphCodec` | versioned nodes-and-edges persistence; derived networks rebuild on load |
+
+Issue #15 registers real conduit blocks. Issue #16 implements allocation against
+`PowerAllocationContract`. The prototypes do not scan Minecraft blocks and do
+not run a flow solver.

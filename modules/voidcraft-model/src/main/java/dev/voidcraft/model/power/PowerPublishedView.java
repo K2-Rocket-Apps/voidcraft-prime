@@ -1,0 +1,97 @@
+package dev.voidcraft.model.power;
+
+import dev.voidcraft.model.ship.ShipKey;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.Objects;
+import java.util.Optional;
+
+/**
+ * Immutable published connectivity for one ship.
+ *
+ * <p>P5 reads this cached view. It must not walk the live graph. A missing node means the node is
+ * damaged, absent, or the view is still catching up; solvers degrade rather than inventing a path.
+ * A dirty or ownership-invalid view is not solvable.
+ *
+ * @param ship the ship this view describes
+ * @param topologyVersion graph version the view was computed from
+ * @param ownershipValid false while split/merge ownership is unassigned
+ * @param dirty true when the live graph is ahead of this view
+ * @param networkOf conducting node to network; damaged nodes are omitted
+ * @param members network to conducting members, insertion-stable
+ * @param aggregates per-network declared capacities
+ * @param isolated why a known node is absent from {@link #networkOf}
+ */
+public record PowerPublishedView(
+        ShipKey ship,
+        long topologyVersion,
+        boolean ownershipValid,
+        boolean dirty,
+        Map<PowerNodeId, PowerNetworkId> networkOf,
+        Map<PowerNetworkId, List<PowerNodeId>> members,
+        Map<PowerNetworkId, PowerNetworkAggregates> aggregates,
+        Map<PowerNodeId, PowerIsolationCause> isolated) {
+
+    public PowerPublishedView {
+        Objects.requireNonNull(ship, "ship");
+        Objects.requireNonNull(networkOf, "networkOf");
+        Objects.requireNonNull(members, "members");
+        Objects.requireNonNull(aggregates, "aggregates");
+        Objects.requireNonNull(isolated, "isolated");
+        if (topologyVersion < 0L) {
+            throw new IllegalArgumentException(
+                    "topology version must not be negative, got " + topologyVersion);
+        }
+        networkOf = Map.copyOf(networkOf);
+        Map<PowerNetworkId, List<PowerNodeId>> copiedMembers = new LinkedHashMap<>();
+        for (Map.Entry<PowerNetworkId, List<PowerNodeId>> entry : members.entrySet()) {
+            copiedMembers.put(entry.getKey(), List.copyOf(entry.getValue()));
+        }
+        members = Map.copyOf(copiedMembers);
+        aggregates = Map.copyOf(aggregates);
+        isolated = Map.copyOf(isolated);
+    }
+
+    /** Empty current view for a ship that has no conducting nodes. */
+    public static PowerPublishedView empty(ShipKey ship, long topologyVersion) {
+        return new PowerPublishedView(
+                ship, topologyVersion, true, false, Map.of(), Map.of(), Map.of(), Map.of());
+    }
+
+    /**
+     * The network a conducting node currently belongs to.
+     *
+     * @param node the node
+     * @return the network, or empty when the node does not conduct in this view
+     */
+    public Optional<PowerNetworkId> networkOf(PowerNodeId node) {
+        return Optional.ofNullable(networkOf.get(Objects.requireNonNull(node, "node")));
+    }
+
+    /**
+     * Topology provenance for a node omitted from {@link #networkOf}.
+     *
+     * @param node the node
+     * @return the cause, or empty when the node is conducting in this view
+     */
+    public Optional<PowerIsolationCause> isolationOf(PowerNodeId node) {
+        Objects.requireNonNull(node, "node");
+        if (dirty) {
+            return Optional.of(PowerIsolationCause.UNPUBLISHED);
+        }
+        if (!ownershipValid) {
+            return Optional.of(PowerIsolationCause.OWNERSHIP_INVALID);
+        }
+        if (networkOf.containsKey(node)) {
+            return Optional.empty();
+        }
+        return Optional.of(
+                isolated.getOrDefault(node, PowerIsolationCause.UNPUBLISHED));
+    }
+
+    /** Canonical partition fingerprint, independent of network ids. */
+    public PowerChecksum checksum() {
+        return PowerChecksum.ofGroups(members.values());
+    }
+}

@@ -167,7 +167,14 @@ registry records and the old per-ship file.
 
 ### Power network
 
-Conduits and connection-capable components form a graph with edge/node capacity, enabled/isolated state, damage, and ownership. Topology edits enqueue localized split/merge/reachability work. Normal ticks solve aggregate production, storage, demand, priority, and overload on stable graph regions.
+Issue #14 proposed [ADR-0012](decisions/0012-incremental-power-network-topology.md).
+Conduits and connection-capable components form a graph with node/edge capacity, enabled/isolated
+state, damage, and per-ship ownership. Topology edits enqueue localized split/merge work under a
+visit budget. `SpanningForestEngine` is the production candidate: adds and non-tree deletes are
+constant-time, and anything that might split falls back to a bounded BFS that does not publish
+until it finishes. P5 reads a cached `PowerPublishedView`; it does not walk the live graph.
+Allocation, watts, and heat remain Issues #16 and #17. A full reconstruction oracle exists in
+tests and is forbidden as production per-tick behaviour.
 
 ### Atmosphere network
 
