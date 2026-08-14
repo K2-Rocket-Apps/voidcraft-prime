@@ -1,0 +1,41 @@
+// Issue #11's live force/torque/backend evidence gate.
+//
+// The three-backend scenario cannot run here: it needs a display, two real
+// Minecraft clients, and about ten minutes per backend. What can run here, on
+// every build, is the judgement over what that scenario produced.
+// `verification/issue-11-force-backends/evidence/` holds the committed runs;
+// this re-checks them against Issue #11's acceptance criteria with a tool that
+// has its own tests.
+//
+// The distinction is the same one Issues #5, #7, and #8 make. Without this, the
+// evidence would be a set of files that passed once, on one machine, because a
+// shell script printed PASS. With it, a run whose evidence is edited, truncated,
+// or replaced by one that never applied a force fails the build.
+
+def buildTools = project(":voidcraft-build-tools")
+def evidenceRoot = rootProject.file("verification/issue-11-force-backends/evidence")
+def evidenceReport = layout.buildDirectory.file("reports/force-evidence/force-evidence-check.txt")
+
+tasks.register("checkForceEvidence", JavaExec) {
+    group = "verification"
+    description = "Re-judge the committed Issue #11 force/torque/backend evidence."
+
+    dependsOn buildTools.tasks.named("classes")
+    classpath = buildTools.sourceSets.main.runtimeClasspath
+    mainClass = "dev.voidcraft.buildtools.smoke.ForceEvidenceCheck"
+
+    // A file tree rather than inputs.dir: a missing evidence directory has to
+    // reach the checker, which reports it as NO_RUNS, instead of failing during
+    // Gradle's input snapshotting with a message about a directory.
+    inputs.files(fileTree(evidenceRoot))
+            .withPropertyName("forceEvidence")
+            .withPathSensitivity(PathSensitivity.RELATIVE)
+    outputs.file(evidenceReport)
+
+    args "--root", evidenceRoot.absolutePath,
+            "--report", evidenceReport.get().asFile.absolutePath
+}
+
+tasks.named("check") {
+    dependsOn tasks.named("checkForceEvidence")
+}

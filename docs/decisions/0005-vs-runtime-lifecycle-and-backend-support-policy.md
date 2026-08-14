@@ -160,8 +160,8 @@ simulate one 7x7 plate, and nothing should be budgeted from them.
 One incidental measurement is worth recording because a later issue will trip
 over it: `ShipPhysicsListener.physTick`'s `delta` parameter, documented as
 milliseconds, measures `0.017` at the default 60 Hz physics rate. That is
-seconds. Issue #11 owns cadence semantics; this is the observation it starts
-from.
+seconds. Issue #11 owned cadence semantics; [ADR-0011](0011-force-torque-cadence-and-backend-policy.md)
+confirmed the delta is exactly `1/60` s on every backend.
 
 ### O7 — Every backend and both matrices ran
 
@@ -281,8 +281,10 @@ Every backend completed every cell on the qualified target, so all three are
 supported for development and testing there. **No canonical backend is selected
 by this record.** The differences these runs can see are one small plate on a
 shared four-vCPU machine, which is not the evidence a default should rest on;
-ADR-0001 assigned that to Issue #11 and it stays there. `KRUNCH_CLASSIC` remains
-the effective default because it is upstream's, not because it won anything.
+ADR-0001 assigned that comparison to Issue #11. [ADR-0011](0011-force-torque-cadence-and-backend-policy.md)
+recorded it and still selected none: Jolt is more damped on the same fixture,
+Classic remains the effective default because it is upstream's, not because it
+won anything.
 
 A backend is chosen in configuration before a JVM starts. There is no supported
 hot switch, and `/vs backend` changes a value rather than a running pipeline.
@@ -333,10 +335,12 @@ is that the blocker is gone.
 
 ### D5 — Still open
 
-Force units, cadence, torque correctness, sleep and wake, collision and joint
-quality, and any comparison at gameplay scale belong to Issue #11 and are
-untouched here. So does the `physTick` `delta` unit discrepancy in O6. The
-unqualified platforms in D1 belong to whoever needs them.
+Collision and joint quality, and any comparison at gameplay scale, remain
+unmeasured. Force units, cadence, torque about the centre of mass, changing
+centre of mass, and the three-backend semantic comparison are in
+[ADR-0011](0011-force-torque-cadence-and-backend-policy.md). Sleep was attempted
+there and not observed. The unqualified platforms in D1 belong to whoever needs
+them.
 
 ## Rollback and re-verification
 

@@ -45,6 +45,7 @@ and runs all of the checks below. CI runs exactly this and nothing more.
 | `./gradlew verifySelectedPins` | the resolved graph still matches the ADR-0001 pins |
 | `./gradlew verifyClientOnlyPackaging` | the built jar keeps client-only classes off the dedicated server |
 | `./gradlew checkLifecycleEvidence` | the committed Issue #5 Valkyrien Skies runtime evidence still satisfies its acceptance criteria |
+| `./gradlew checkForceEvidence` | the committed Issue #11 force/torque/backend evidence still satisfies its acceptance criteria |
 | `./gradlew writeResolutionManifest` | records server/client classpaths with SHA-256 |
 | `./gradlew :voidcraft-build-tools:jacocoTestCoverageVerification` | coverage floor on the build tooling |
 
@@ -86,13 +87,16 @@ forbidden import, a `var`-inferred boundary leak, a Ship API port naming a
 Valkyrien Skies package, an adapter returning a raw Valkyrien Skies object, an
 inward module reaching an adapter module, client-only classes reaching the
 server, a corrupted dependency checksum, an unapproved version change,
-committed Issue #5 evidence that no longer shows a clean shutdown, and committed
+committed Issue #5 evidence that no longer shows a clean shutdown, committed
 Issue #8 evidence whose post-restart ShipKey no longer matches its pre-restart
-one — and requires each gate to fail for the right reason. Fifteen experiments;
+one, and committed Issue #11 evidence whose through-CoM force added yaw — and
+requires each gate to fail for the right reason. Sixteen experiments;
 the three Ship API ones were added by Issue #6 and are described in
 [`verification/issue-6-ship-api/README.md`](verification/issue-6-ship-api/README.md),
-and the identity persistence one was added by Issue #8 and is described in
-[`verification/issue-8-ship-identity/README.md`](verification/issue-8-ship-identity/README.md).
+the identity persistence one was added by Issue #8 and is described in
+[`verification/issue-8-ship-identity/README.md`](verification/issue-8-ship-identity/README.md),
+and the force-evidence one was added by Issue #11 and is described in
+[`verification/issue-11-force-backends/README.md`](verification/issue-11-force-backends/README.md).
 It works on a throwaway copy of the tree, so your working directory is
 never modified. Run it after changing a gate.
 
@@ -113,6 +117,22 @@ That harness is a separate Gradle build with its own lockfiles and verification
 metadata, because it resolves both Loader/Fabric-API matrices and the root build
 is pinned to one of them. See its
 [`README.md`](verification/issue-5-vs-lifecycle/README.md).
+
+## Re-run the force, torque, and backend matrix
+
+Issue #11's evidence — wrenches through `ShipPhysicsPort` on a dedicated server
+with two clients, every physics backend — is committed under
+`verification/issue-11-force-backends/evidence/` and re-judged by
+`./gradlew checkForceEvidence` on every build. Producing it again takes a
+display, two Minecraft clients, and about ten minutes per backend:
+
+```bash
+cd verification/issue-11-force-backends
+JAVA_HOME=/path/to/jdk-17 bash scripts/run-force-matrix.sh
+```
+
+See its [`README.md`](verification/issue-11-force-backends/README.md) and
+[ADR-0011](docs/decisions/0011-force-torque-cadence-and-backend-policy.md).
 
 ## Import into an IDE
 

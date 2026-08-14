@@ -1,0 +1,27 @@
+{
+  "schemaVersion": 1,
+  "id": "voidcraft-issue11-force",
+  "version": "1.0.0",
+  "name": "Voidcraft Issue #11 force/torque/backend probe",
+  "description": "Development-only harness. It runs the real Voidcraft Valkyrien Skies adapter inside a dedicated server and drives wrenches through ShipPhysicsPort, writing JSONL evidence of force units, cadence, torque, centre-of-mass changes, and backend behaviour. It registers no gameplay content and is never packaged into the Voidcraft mod.",
+  "authors": [
+    "Voidcraft Prime contributors"
+  ],
+  "license": "ARR",
+  "environment": "*",
+  "entrypoints": {
+    "main": [
+      "dev.voidcraft.verification.issue11.ForceProbe"
+    ],
+    "client": [
+      "dev.voidcraft.verification.issue11.client.ForceClientProbe"
+    ]
+  },
+  "depends": {
+    "fabricloader": ">=0.14.25",
+    "minecraft": "1.20.1",
+    "java": ">=17",
+    "fabric-api": "*",
+    "valkyrienskies": "*"
+  }
+}

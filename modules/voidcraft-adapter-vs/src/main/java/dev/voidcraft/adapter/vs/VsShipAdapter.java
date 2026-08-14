@@ -28,8 +28,10 @@ import dev.voidcraft.model.fault.ShipFault;
 import dev.voidcraft.model.fault.ShipResult;
 import dev.voidcraft.model.physics.ActuatorFrame;
 import dev.voidcraft.model.physics.ActuatorGeneration;
+import dev.voidcraft.model.physics.PhysicsForceSnapshot;
 import dev.voidcraft.model.physics.PhysicsResultFrame;
 import dev.voidcraft.model.physics.Wrench;
+import dev.voidcraft.model.ship.InertiaTensor;
 import dev.voidcraft.model.ship.LifecycleReason;
 import dev.voidcraft.model.ship.MassProperties;
 import dev.voidcraft.model.ship.ShipHandle;
@@ -41,6 +43,7 @@ import dev.voidcraft.model.space.BlockCell;
 import dev.voidcraft.model.space.BlockRegion;
 import dev.voidcraft.model.space.DimensionKey;
 import dev.voidcraft.model.space.ModelPoint;
+import dev.voidcraft.model.space.ModelVector;
 import dev.voidcraft.model.space.ShipFrame;
 import dev.voidcraft.model.space.WorldAabb;
 import dev.voidcraft.model.space.WorldPoint;
@@ -62,6 +65,7 @@ import java.util.WeakHashMap;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
+import java.util.concurrent.ConcurrentHashMap;
 import java.util.function.Predicate;
 import java.util.concurrent.ConcurrentLinkedQueue;
 import java.util.concurrent.ExecutionException;
@@ -83,7 +87,9 @@ import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.storage.LevelResource;
+import org.joml.Matrix3dc;
 import org.joml.Vector3d;
+import org.joml.Vector3dc;
 import org.joml.primitives.AABBd;
 import org.joml.primitives.AABBic;
 import org.slf4j.Logger;
@@ -140,6 +146,9 @@ public final class VsShipAdapter {
     private static final double MAX_INTERSECTION_EDGE_METRES = 256.0;
     private static final int RESULT_RING_CAPACITY = 8;
 
+    /** Enables {@link #armDiagnosticForceAt}; the Issue #11 harness sets this, production does not. */
+    private static final String DIAGNOSTIC_PROPERTY = "voidcraft.force.diagnostic";
+
     /**
      * How long a ship may sit in {@code RECONCILING} before Issue #8's non-goal applies: "do not
      * guess unsupported split/merge ownership; fail safely and record the unresolved policy." Ten
@@ -179,8 +188,8 @@ public final class VsShipAdapter {
      * ADR-0006 D7 specifies and names a residual error of: after a P8 commit changes the mass
      * distribution it lags the engine's own by at least one bridge round trip. Reading the engine's
      * live {@code PhysShip.centerOfMass} instead would be more current and less correct — it is
-     * {@code @Experimental}, ADR-0006 reserves it for Issue #11's measurement, and it would silently
-     * disagree with the centre of mass the game thread composed the wrench about.
+     * {@code @Experimental}, ADR-0011 measured it, and it would silently disagree with the centre
+     * of mass the game thread composed the wrench about.
      */
     private record PhysicsShipView(
             long engineId,
@@ -199,6 +208,9 @@ public final class VsShipAdapter {
             long reconciledFrameVersion) {
     }
 
+    private record DiagnosticForceAt(ModelVector force, ModelPoint at) {
+    }
+
     private final MinecraftServer server;
     private final Map<Long, VsShipRecord> byEngineId = new LinkedHashMap<>();
     private final Map<ShipKey, VsShipRecord> byKey = new LinkedHashMap<>();
@@ -207,6 +219,11 @@ public final class VsShipAdapter {
     private final Map<ShipKey, BlockRegion> authoredRegions = new LinkedHashMap<>();
     private final AtomicReference<List<PhysicsShipView>> physicsViews =
             new AtomicReference<>(List.of());
+    private final ConcurrentHashMap<Long, PhysicsForceSnapshot> physicsSnapshots =
+            new ConcurrentHashMap<>();
+    private final AtomicReference<DiagnosticForceAt> diagnosticForceAt = new AtomicReference<>();
+    private final AtomicReference<Double> lastPhysTickDeltaSeconds =
+            new AtomicReference<>(Double.NaN);
 
     private final Directory directory = new Directory();
     private final State state = new State();
@@ -251,7 +268,8 @@ public final class VsShipAdapter {
 
         VsShipAdapter adapter = new VsShipAdapter(server, identityStore, loaded);
         ACTIVE_BY_SERVER.put(server, adapter);
-        ValkyrienSkies.api().getPhysTickEvent().on((event, handler) -> adapter.onPhysicsTick(event.getWorld()));
+        ValkyrienSkies.api().getPhysTickEvent().on((event, handler) ->
+                adapter.onPhysicsTick(event.getWorld(), event.getDelta()));
         ServerLifecycleEvents.SERVER_STOPPING.register(stoppingServer -> {
             if (stoppingServer == server) {
                 ACTIVE_BY_SERVER.remove(server);
@@ -378,6 +396,63 @@ public final class VsShipAdapter {
     public Optional<LifecycleReason> lastTransitionReasonOf(ShipKey key) {
         VsShipRecord record = byKey.get(key);
         return record == null ? Optional.empty() : Optional.of(record.lastTransitionReason());
+    }
+
+    /**
+     * Issue #11 measurement: the last physics-thread snapshot for this incarnation.
+     *
+     * <p>Not a Ship API port. The inertia tensor, experimental centre of mass, and sleep flag live
+     * here until a gameplay consumer exists. A dedicated port that returned them would be
+     * speculative complexity with no Issue #12 caller yet.
+     *
+     * @param handle the incarnation
+     * @return the last snapshot, or empty if the physics thread has not yet observed this ship
+     */
+    public Optional<PhysicsForceSnapshot> lastPhysicsSnapshot(ShipHandle handle) {
+        Objects.requireNonNull(handle, "handle");
+        VsShipRecord record = byKey.get(handle.ship());
+        if (record == null || !handle.equals(record.handle())) {
+            return Optional.empty();
+        }
+        return Optional.ofNullable(physicsSnapshots.get(record.engineId()));
+    }
+
+    /**
+     * Issue #11 measurement: the most recent {@code PhysTickEvent} delta, in the units the event
+     * actually carries (seconds, despite a milliseconds docstring).
+     *
+     * @return the delta, or NaN if no physics tick has run
+     */
+    public double lastPhysTickDeltaSeconds() {
+        Double delta = lastPhysTickDeltaSeconds.get();
+        return delta == null ? Double.NaN : delta.doubleValue();
+    }
+
+    /**
+     * Issue #11 measurement: apply a model-space force at a model-space point on the next physics
+     * ticks, <i>in addition to</i> the held wrench. Used to compare {@code applyModelForce} at an
+     * offset with the production wrench mapping while the probe still holds a lift wrench. Not a
+     * Ship API port. The probe must not put the same force in both channels.
+     *
+     * <p>Armed only when {@code -Dvoidcraft.force.diagnostic=true}. A gameplay caller without that
+     * property is refused rather than silently overlaying a second force on every ship.
+     *
+     * @param force the force on ship axes, in newtons
+     * @param at the model-space application point
+     */
+    public void armDiagnosticForceAt(ModelVector force, ModelPoint at) {
+        if (!Boolean.getBoolean(DIAGNOSTIC_PROPERTY)) {
+            throw new IllegalStateException(
+                    "diagnostic force-at is measurement-only; set -D" + DIAGNOSTIC_PROPERTY + "=true");
+        }
+        diagnosticForceAt.set(new DiagnosticForceAt(
+                Objects.requireNonNull(force, "force"),
+                Objects.requireNonNull(at, "at")));
+    }
+
+    /** Stops the diagnostic force-at-position overlay. The held wrench is unaffected. */
+    public void clearDiagnosticForceAt() {
+        diagnosticForceAt.set(null);
     }
 
     /**
@@ -679,8 +754,10 @@ public final class VsShipAdapter {
      * this thread. What it reads is one immutable list and one immutable actuator frame; what it
      * writes is one immutable result frame into a bounded ring.
      */
-    private void onPhysicsTick(PhysLevel level) {
+    private void onPhysicsTick(PhysLevel level, double delta) {
+        lastPhysTickDeltaSeconds.set(delta);
         List<PhysicsShipView> views = physicsViews.get();
+        DiagnosticForceAt diagnostic = diagnosticForceAt.get();
         for (int index = 0; index < views.size(); index++) {
             PhysicsShipView view = views.get(index);
             PhysShip physShip = level.getShipById(view.engineId());
@@ -690,18 +767,21 @@ public final class VsShipAdapter {
             ShipPhysicsBridge.Incarnation incarnation = view.bridge().incarnation();
             Optional<ActuatorFrame> pending = incarnation.mailbox().read();
 
-            // A wrench is applied only when there is one. An observation is published either way,
-            // and the difference is a defect a reviewer found rather than a refinement.
-            //
-            // An earlier revision skipped the whole ship when the mailbox was empty. That made
-            // `kinematicsOf` refuse with PHYSICS_VIEW_UNAVAILABLE *permanently* for any ship
-            // Voidcraft was not actively thrusting — a ship drifting, colliding, or falling is fully
-            // simulated by the engine and was completely unobservable through the Ship API. It
-            // inverted ADR-0006 D9's "no result ingested this tick" into "nobody has commanded this
-            // ship yet", and it is exactly what #34 sensors and #42 navigation need, since they read
-            // ships they do not control. The conformance harness could not see it, because its tick
-            // driver publishes a zero wrench for every active ship on every tick.
+            if (diagnostic != null && Boolean.getBoolean(DIAGNOSTIC_PROPERTY)) {
+                // Overlay, not a replacement: the probe holds a lift wrench so the body is
+                // airborne, and the diagnostic is the off-centre force being compared to
+                // {@code Wrench.fromForceAt}. Replacing the wrench would drop the lift and the
+                // comparison would be against ground friction rather than against the mapping.
+                physShip.applyModelForce(
+                        new Vector3d(diagnostic.force().x(), diagnostic.force().y(), diagnostic.force().z()),
+                        new Vector3d(diagnostic.at().x(), diagnostic.at().y(), diagnostic.at().z()));
+            }
+            // A wrench is applied only when there is one. An observation is published either way.
+            // An earlier revision skipped the whole ship when the mailbox was empty, which made
+            // kinematicsOf refuse with PHYSICS_VIEW_UNAVAILABLE permanently for any ship Voidcraft
+            // was not thrusting.
             pending.ifPresent(frame -> applyWrench(physShip, frame.wrench(), view.centreOfMassInModel()));
+            capturePhysicsSnapshot(physShip, view, incarnation, delta);
             publishResult(physShip, view, incarnation, pending.orElse(null));
         }
     }
@@ -713,8 +793,8 @@ public final class VsShipAdapter {
      * pure torque call carries the whole rotational term and the two are independent. That is what
      * makes one wrench able to reproduce any set of forces — and it holds provided the engine
      * computes a force's torque contribution about the centre of mass rather than about the body
-     * origin. ADR-0006 D7 records that assumption explicitly and assigns confirming it to Issue #11;
-     * a ship that yaws when it is asked to translate is what a wrong answer looks like.
+     * origin. ADR-0006 D7 recorded that assumption; ADR-0011 measured it. A ship that yaws when it
+     * is asked to translate is still what a wrong answer looks like.
      */
     private static void applyWrench(PhysShip physShip, Wrench wrench, ModelPoint centreOfMass) {
         physShip.applyModelForce(
@@ -727,6 +807,55 @@ public final class VsShipAdapter {
                 wrench.torqueNewtonMetres().x(),
                 wrench.torqueNewtonMetres().y(),
                 wrench.torqueNewtonMetres().z()));
+    }
+
+    /**
+     * Records inertia, sleep, and both centres of mass from the physics thread.
+     *
+     * <p>{@code PhysShip.centerOfMass} and {@code isSleeping} are {@code @Experimental}; Issue #11
+     * is the measurement they were reserved for, and ADR-0011 records what they showed. A
+     * non-finite experimental centre of mass falls back to the game-thread value rather than
+     * throwing inside the callback.
+     */
+    @SuppressWarnings("UnstableApiUsage")
+    private void capturePhysicsSnapshot(
+            PhysShip physShip,
+            PhysicsShipView view,
+            ShipPhysicsBridge.Incarnation incarnation,
+            double delta) {
+        double mass = physShip.getMass();
+        if (!Double.isFinite(mass) || mass <= 0.0 || !Double.isFinite(delta)) {
+            return;
+        }
+        Vector3dc experimental = physShip.getCenterOfMass();
+        ModelPoint experimentalCom = view.centreOfMassInModel();
+        if (experimental != null && VsConversions.finite(experimental)) {
+            experimentalCom = new ModelPoint(experimental.x(), experimental.y(), experimental.z());
+        }
+        Vector3dc bodyOrigin = physShip.getTransform().getPositionInModel();
+        if (!VsConversions.finite(bodyOrigin)) {
+            return;
+        }
+        Matrix3dc tensor = physShip.getMomentOfInertia();
+        if (tensor == null
+                || !Double.isFinite(tensor.m00()) || !Double.isFinite(tensor.m11())
+                || !Double.isFinite(tensor.m22())) {
+            return;
+        }
+        long physTickIndex = incarnation.physTickIndex().get();
+        physicsSnapshots.put(view.engineId(), new PhysicsForceSnapshot(
+                incarnation.ship(),
+                mass,
+                view.centreOfMassInModel(),
+                experimentalCom,
+                new ModelPoint(bodyOrigin.x(), bodyOrigin.y(), bodyOrigin.z()),
+                InertiaTensor.rowMajor(
+                        tensor.m00(), tensor.m01(), tensor.m02(),
+                        tensor.m10(), tensor.m11(), tensor.m12(),
+                        tensor.m20(), tensor.m21(), tensor.m22()),
+                physShip.isSleeping(),
+                delta,
+                physTickIndex));
     }
 
     private void publishResult(PhysShip physShip,

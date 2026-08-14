@@ -1,0 +1,40 @@
+[04:03:06] starting dedicated server on 127.0.0.1:42857 backend=KRUNCH_CLASSIC
+[04:04:01] ok   server finished starting
+[04:04:01] server> gamerule doDaylightCycle false
+[04:04:01] server> gamerule doWeatherCycle false
+[04:04:01] server> gamerule randomTickSpeed 0
+[04:04:01] launching the client under Xvfb
+[04:05:09] ok   ForceAlpha joined the game
+[04:05:19] server> op ForceAlpha
+[04:05:19] server> gamemode creative ForceAlpha
+[04:05:19] moving the player to the fixture site so its chunks load
+[04:05:19] server> tp ForceAlpha 2000.5 -55 2000.5
+[04:05:27] building the asymmetric fixture at 2000, 2000
+[04:05:27] server> fill 1997 -45 1999 2003 -45 2001 minecraft:stone
+[04:05:29] ok   the 7x3 plate was placed
+[04:05:29] server> fill 2004 -45 1999 2006 -45 2001 minecraft:stone
+[04:05:31] ok   the 3x3 +X pad was placed
+[04:05:31] server> tp ForceAlpha 2000.5 -44 2000.5
+[04:05:31] server> item replace entity ForceAlpha hotbar.0 with valkyrienskies:ship_assembler
+[04:05:37] creating the ship through a player interaction, the only supported path
+[04:05:37] client-a> use 2000 -45 2000
+[04:05:42] waiting for the adapter to discover and activate the ship
+[04:05:42] server> vcforce status
+[04:05:46] ok   the adapter reports 1 active ship(s)
+[04:05:46] launching the second client under Xvfb
+[04:07:47] ok   ForceBravo joined the game
+[04:07:57] server> gamemode creative ForceBravo
+[04:07:57] server> tp ForceBravo 2008.5 -43 2000.5
+[04:08:02] letting the physics bridge turn for 10s before starting the suite
+[04:08:12] asking both clients what they can see of the adapter-driven ship
+[04:08:12] client-a> sample two-clients
+[04:08:12] client-b> sample two-clients
+[04:08:18] starting the tick-driven force/torque suite
+[04:08:18] server> vcforce start-suite
+[04:09:09] ok   suite recorded 14 experiment-result names
+[04:09:09] asking both clients what they can see of the adapter-driven ship
+[04:09:09] client-a> sample two-clients
+[04:09:09] client-b> sample two-clients
+[04:09:15] server> vcforce status
+[04:09:18] stopping the dedicated server
+[04:09:18] server> stop

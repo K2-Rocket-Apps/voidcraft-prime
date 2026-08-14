@@ -1259,9 +1259,10 @@ JAVA_HOME=/usr/lib/jvm/java-17-openjdk-amd64 \
   reconciliation policy, the staging and rollback model for a partially failed
   transfer, and must carry the P7 admission cursor in the save snapshot so a
   restart resumes the same rotation phase.
-- **Issue #11** owns force units, cadence, off-centre torque, changing centre of
-  mass, and sleep/wake, and must confirm the P10-publish/P1-ingest cadence
-  against real VS physics behaviour.
+- **Issue #11** measured force units, cadence, off-centre torque, changing centre
+  of mass, and sleep/wake (the last as never-slept on the fixture), and confirmed
+  the P10-publish/P1-ingest cadence against real VS physics behaviour. See
+  [ADR-0011](0011-force-torque-cadence-and-backend-policy.md).
 - **Issues #23, #24, #27, #34, #49** inherit the atomic plan contract, the
   topology job contract, the per-observer projection rule, the stream-class
   delivery policies, and the backpressure vocabulary.
