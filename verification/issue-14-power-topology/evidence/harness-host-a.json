@@ -1,0 +1,55 @@
+{
+  "issue": 14,
+  "adr": "0012",
+  "assertionMode": "instrument",
+  "hardwareProfile": "harness-host-a",
+  "host": {
+    "os": "Linux 6.8.0-137-generic",
+    "arch": "x86_64",
+    "vcpus": 4,
+    "memoryGiB": 31,
+    "jdkToolchain": "17",
+    "hostJava": "21.0.11"
+  },
+  "measuredAt": "2026-08-14T05:45:56Z",
+  "workloads": [
+    {
+      "id": "localized-bridge-plus-spare",
+      "forestVisits": 32,
+      "affectedVisits": 32,
+      "oracleVisits": 96
+    },
+    {
+      "id": "localized-cut-percentiles",
+      "samples": 31,
+      "visitP50": 24,
+      "visitP95": 24,
+      "visitP99": 24,
+      "nsP50": 1968996,
+      "nsP95": 4178501,
+      "nsP99": 20345220
+    },
+    {
+      "id": "worst-case-split",
+      "clique": 20,
+      "damagedNetwork": 40,
+      "forestVisits": 40,
+      "oracleVisits": 104
+    },
+    {
+      "id": "idle-capital-ring",
+      "pumps": 10000,
+      "visits": 0,
+      "ns": 993026
+    },
+    {
+      "id": "persist-bytes",
+      "rings": [
+        {"nodes": 150, "edges": 150, "bytes": 8898},
+        {"nodes": 1500, "edges": 1500, "bytes": 88548}
+      ]
+    }
+  ],
+  "chosenAlgorithm": "spanning-forest",
+  "absoluteBudgetClaim": false
+}

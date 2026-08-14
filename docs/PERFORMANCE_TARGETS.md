@@ -20,7 +20,10 @@ A run on the shared CI runner may detect a change against its own recorded
 baseline and nothing else, and both the specification checker and the report
 validator refuse a run that claims otherwise. No `ref-server` is registered yet,
 so the absolute phase gates are blocked on infrastructure rather than satisfiable
-somewhere convenient.
+somewhere convenient. Issue #14 recorded instrument-mode power-topology
+measurements on `harness-host-a` ([ADR-0012](decisions/0012-incremental-power-network-topology.md));
+those numbers compare algorithms on this host and are not an absolute P4/P5
+claim.
 
 [ADR-0002](decisions/0002-boundaries-authority-tick-thread-model.md) fixes where
 these budgets attach and the vocabulary they use, so ADR-0003 sets numbers rather
