@@ -13,6 +13,8 @@ import dev.voidcraft.model.shield.ShieldOccupancy;
 import dev.voidcraft.model.shield.ShieldRegion;
 import dev.voidcraft.model.ship.ShipKey;
 import dev.voidcraft.model.ship.LifecycleReason;
+import dev.voidcraft.model.station.CommandStatus;
+import dev.voidcraft.model.station.StationFaultCode;
 import dev.voidcraft.model.ship.ShipLifecycleState;
 import dev.voidcraft.model.topology.InvalidationSource;
 import dev.voidcraft.model.topology.InvalidationTopic;
@@ -235,6 +237,55 @@ public sealed interface CausalOutcome {
             if (sequence <= 0L) {
                 throw new IllegalArgumentException(
                         "power overload sequence must be positive, got " + sequence);
+            }
+        }
+    }
+
+    /**
+     * One station command reached a terminal status, or one control lease changed hands.
+     *
+     * <p>This is the causal metadata Issue #18 requires to link an accepted command to its
+     * outcome. It is appended once per terminal decision — applied, refused, or superseded — and
+     * never per tick, so an operator holding a steady stick appends nothing after the first
+     * admitted packet and the journal's declared bounds hold on a crewed fleet.
+     *
+     * <p>The kind is carried as its {@code namespace:path} identifier rather than an enum, because
+     * command kinds are extensible and a fixed enum here would make the journal the one place an
+     * add-on could not name its own command.
+     *
+     * @param kindId the command kind's identifier, or the lease event's name
+     * @param status the terminal status
+     * @param reason the refusal, empty when the command was applied
+     * @param sequence the submitted command sequence, zero for a lease event with no envelope
+     * @param leaseId the lease the decision was made under, zero when none was held
+     */
+    record StationCommand(
+            String kindId,
+            CommandStatus status,
+            Optional<StationFaultCode> reason,
+            long sequence,
+            long leaseId)
+            implements CausalOutcome {
+        public StationCommand {
+            Objects.requireNonNull(kindId, "kindId");
+            Objects.requireNonNull(status, "status");
+            Objects.requireNonNull(reason, "reason");
+            if (kindId.isEmpty()) {
+                throw new IllegalArgumentException("station command kind id must not be empty");
+            }
+            if (sequence < 0L) {
+                throw new IllegalArgumentException(
+                        "station command sequence must not be negative, got " + sequence);
+            }
+            if (leaseId < 0L) {
+                throw new IllegalArgumentException(
+                        "station lease id must not be negative, got " + leaseId);
+            }
+            boolean refused = status == CommandStatus.REJECTED || status == CommandStatus.SUPERSEDED;
+            if (refused != reason.isPresent()) {
+                throw new IllegalArgumentException(
+                        "a " + status + " station outcome must" + (refused ? "" : " not")
+                                + " name a reason");
             }
         }
     }

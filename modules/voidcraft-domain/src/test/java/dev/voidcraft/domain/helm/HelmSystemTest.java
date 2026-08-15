@@ -73,6 +73,7 @@ class HelmSystemTest {
     private final StubState state = new StubState(ship);
     private final StubDirectory directory = new StubDirectory(ship);
     private TickStamp tick = new TickStamp(400);
+    private long leaseId;
 
     HelmSystemTest() {
         registry.addListener(propulsion);
@@ -107,8 +108,16 @@ class HelmSystemTest {
         return tick;
     }
 
+    /**
+     * Stands in for the station protocol, which is the only thing that mints lease ids since
+     * Issue #18. Helm no longer has a counter of its own, so the test has to supply one.
+     */
+    private long nextLease() {
+        return ++leaseId;
+    }
+
     private ControlToken grant() {
-        return commands.grant(HelmCommandOrigin.SERVER, ship, PILOT, tick).orElseThrow();
+        return commands.grant(HelmCommandOrigin.SERVER, ship, PILOT, nextLease(), tick).orElseThrow();
     }
 
     private HelmIntent forwardStick() {
@@ -125,7 +134,8 @@ class HelmSystemTest {
         @DisplayName("a client cannot mint a token; a granted token admits intent")
         void clientCannotGrant() {
             assertEquals(HelmFaultCode.UNAUTHORIZED_ORIGIN, commands.grant(
-                    HelmCommandOrigin.CLIENT, ship, PILOT, tick).fault().orElseThrow().code());
+                    HelmCommandOrigin.CLIENT, ship, PILOT, nextLease(), tick)
+                    .fault().orElseThrow().code());
             ControlToken token = grant();
             assertTrue(commands.submitIntent(
                     HelmCommandOrigin.CLIENT, ship, PILOT, token.id(), 1L, forwardStick(), tick)
@@ -194,7 +204,7 @@ class HelmSystemTest {
                     HelmCommandOrigin.CLIENT, ship, PILOT, first.id(), 5L, forwardStick(), tick)
                     .orElseThrow();
             ControlToken second = commands.grant(
-                    HelmCommandOrigin.SERVER, ship, INTRUDER, tick).orElseThrow();
+                    HelmCommandOrigin.SERVER, ship, INTRUDER, nextLease(), tick).orElseThrow();
             assertEquals(HelmIntent.IDLE, helm.intentOf(key));
             assertTrue(commands.submitIntent(
                     HelmCommandOrigin.CLIENT, ship, INTRUDER, second.id(), 1L, forwardStick(), nextTick())
@@ -298,7 +308,7 @@ class HelmSystemTest {
                     HelmCommandOrigin.CLIENT, successor, PILOT, 1L, 1L, forwardStick(), tick)
                     .fault().orElseThrow().code());
             assertEquals(HelmFaultCode.SHIP_UNLOADED, commands.grant(
-                    HelmCommandOrigin.SERVER, successor, PILOT, tick)
+                    HelmCommandOrigin.SERVER, successor, PILOT, nextLease(), tick)
                     .fault().orElseThrow().code());
             assertEquals(HelmFaultCode.EPOCH_SUPERSEDED, commands.submitIntent(
                     HelmCommandOrigin.CLIENT, ship, PILOT, 1L, 1L, forwardStick(), tick)
@@ -312,7 +322,7 @@ class HelmSystemTest {
         void unknownShipAndInvalidSequence() {
             ShipHandle stranger = new ShipHandle(new ShipKey(99), ShipEpoch.INITIAL);
             assertEquals(HelmFaultCode.SHIP_UNKNOWN, commands.grant(
-                    HelmCommandOrigin.SERVER, stranger, PILOT, tick)
+                    HelmCommandOrigin.SERVER, stranger, PILOT, nextLease(), tick)
                     .fault().orElseThrow().code());
             ControlToken token = grant();
             assertEquals(HelmFaultCode.INVALID_INTENT, commands.submitIntent(
@@ -367,7 +377,8 @@ class HelmSystemTest {
                     ship, s1, ShipLifecycleState.ACTIVE, ShipLifecycleState.QUIESCING,
                     LifecycleReason.ABSENT_FROM_LOADED_SET, tick));
             assertEquals(HelmFaultCode.SHIP_UNLOADED, commands.grant(
-                    HelmCommandOrigin.SERVER, s1, PILOT, tick).fault().orElseThrow().code());
+                    HelmCommandOrigin.SERVER, s1, PILOT, nextLease(), tick)
+                    .fault().orElseThrow().code());
             ShipHandle s2 = new ShipHandle(key, s1.epoch().next());
             helm.onLifecycleTransition(new ShipLifecycleTransition(
                     s1, s2, ShipLifecycleState.QUIESCING, ShipLifecycleState.SUSPENDED,
@@ -380,7 +391,8 @@ class HelmSystemTest {
             helm.onLifecycleTransition(new ShipLifecycleTransition(
                     s3, s4, ShipLifecycleState.DISCOVERED, ShipLifecycleState.ACTIVE,
                     LifecycleReason.INDEX_BUILD_PUBLISHED, tick));
-            assertTrue(commands.grant(HelmCommandOrigin.SERVER, s4, PILOT, tick).isAvailable());
+            assertTrue(commands.grant(
+                    HelmCommandOrigin.SERVER, s4, PILOT, nextLease(), tick).isAvailable());
         }
     }
 
@@ -395,7 +407,8 @@ class HelmSystemTest {
             HelmSystem journalled = new HelmSystem(propulsion, propulsionCommands, Optional.of(journal));
             HelmCommands gated = new HelmCommands(journalled);
             journalled.bindActiveShips(directory, state);
-            ControlToken token = gated.grant(HelmCommandOrigin.SERVER, ship, PILOT, tick).orElseThrow();
+            ControlToken token = gated.grant(
+                    HelmCommandOrigin.SERVER, ship, PILOT, nextLease(), tick).orElseThrow();
             long afterGrant = helmEntries(journal);
             assertTrue(afterGrant >= 1, "grant is a session transition");
             gated.submitIntent(

@@ -1,0 +1,37 @@
+package dev.voidcraft.model.station;
+
+/**
+ * The subsystem a station command asks something of.
+ *
+ * <p>Permissions are expressed per domain rather than per command kind so a later issue can add a
+ * kind to an existing domain without reopening every role's permission table. The domains that do
+ * not yet have a command kind are the extension contracts Issue #18's scope names: they exist so
+ * the shields, weapons, sensors, navigation, and AI slices have a declared place to land, and a
+ * domain with no kind registered grants nothing to anyone.
+ */
+public enum CommandDomain {
+
+    /** Helm intent, assists, and emergency stop. Issue #13's surface. */
+    FLIGHT,
+
+    /** Breakers, priorities, reactor and allocation requests. Issues #14 to #17's surface. */
+    POWER,
+
+    /** Captain-level orders and station administration. */
+    COMMAND,
+
+    /** Shield allocation and modulation. Extension contract; no kind yet. */
+    SHIELDS,
+
+    /** Weapon fire, target locks, ammunition. Extension contract; no kind yet. */
+    WEAPONS,
+
+    /** Scans, contacts, and sensor knowledge. Extension contract; no kind yet. */
+    SENSORS,
+
+    /** Orbit, surface transfer, warp, and autopilot. Extension contract; no kind yet. */
+    NAVIGATION,
+
+    /** Repair, bulkheads, and damage response. Extension contract; no kind yet. */
+    DAMAGE_CONTROL
+}

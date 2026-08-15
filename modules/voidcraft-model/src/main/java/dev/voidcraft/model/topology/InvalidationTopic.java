@@ -40,5 +40,8 @@ public enum InvalidationTopic {
     POWER_ALLOCATION,
 
     /** Reactor mode, thermal alarm, overload stress, or a protective trip changed. See ADR-0017. */
-    THERMAL_STATE
+    THERMAL_STATE,
+
+    /** A station session, control lease, or admitted command changed. See ADR-0018. */
+    STATION_STATE
 }

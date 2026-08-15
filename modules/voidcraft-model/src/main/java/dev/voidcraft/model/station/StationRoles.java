@@ -1,0 +1,43 @@
+package dev.voidcraft.model.station;
+
+import java.util.List;
+
+/**
+ * The six roles Issue #18's scope names, as ordinary values rather than a closed enum.
+ *
+ * <p>Nothing in the protocol consults this list: a {@link StationRole} minted elsewhere is
+ * admitted on exactly the same terms. The constants exist so the built-in bridge, the default
+ * permission table, and the tests all name the same strings.
+ */
+public final class StationRoles {
+
+    /** Ship-wide command and station administration. */
+    public static final StationRole CAPTAIN = new StationRole("voidcraft", "captain");
+
+    /** Flight control. */
+    public static final StationRole HELM = new StationRole("voidcraft", "helm");
+
+    /** Shields and weapons. */
+    public static final StationRole TACTICAL = new StationRole("voidcraft", "tactical");
+
+    /** Power, heat, and coolant. */
+    public static final StationRole ENGINEERING = new StationRole("voidcraft", "engineering");
+
+    /** Sensors and contacts. */
+    public static final StationRole SCIENCE = new StationRole("voidcraft", "science");
+
+    /** Repair, bulkheads, and breach response. */
+    public static final StationRole DAMAGE_CONTROL = new StationRole("voidcraft", "damage_control");
+
+    private StationRoles() {
+    }
+
+    /**
+     * The built-in roles, in bridge order.
+     *
+     * @return the six roles this issue ships
+     */
+    public static List<StationRole> builtIn() {
+        return List.of(CAPTAIN, HELM, TACTICAL, ENGINEERING, SCIENCE, DAMAGE_CONTROL);
+    }
+}

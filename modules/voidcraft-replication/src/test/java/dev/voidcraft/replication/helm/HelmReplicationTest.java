@@ -63,7 +63,7 @@ class HelmReplicationTest {
         StubState state = new StubState(ship);
         helm.bindActiveShips(directory, state);
         ControlToken token = commands.grant(
-                HelmCommandOrigin.SERVER, ship, new ActorKey(3), new TickStamp(1)).orElseThrow();
+                HelmCommandOrigin.SERVER, ship, new ActorKey(3), 1L, new TickStamp(1)).orElseThrow();
         commands.submitIntent(
                 HelmCommandOrigin.CLIENT,
                 ship,

@@ -117,7 +117,7 @@ class HelmFlightIntegrationTest {
 
     private void fly(HelmIntent intent, long sequence) {
         ControlToken token = helm.tokenOf(key).orElseGet(() ->
-                commands.grant(HelmCommandOrigin.SERVER, ship, PILOT, tick).orElseThrow());
+                commands.grant(HelmCommandOrigin.SERVER, ship, PILOT, 1L, tick).orElseThrow());
         commands.submitIntent(
                 HelmCommandOrigin.CLIENT, ship, PILOT, token.id(), sequence, intent, tick)
                 .orElseThrow();
