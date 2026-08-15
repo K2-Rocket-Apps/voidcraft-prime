@@ -4,6 +4,7 @@ import dev.voidcraft.model.component.ComponentKey;
 import dev.voidcraft.model.component.ComponentOperatingState;
 import dev.voidcraft.model.space.ModelVector;
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.Comparator;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -35,8 +36,9 @@ public record ActuatorFeasibility(
                         "feasible actuators must be strictly ordered by component key");
             }
         }
-        Map<ComponentKey, ActuatorExclusionReason> copy = new LinkedHashMap<>(exclusions);
-        exclusions = Map.copyOf(copy);
+        // Not Map.copyOf: that returns a salted-iteration map, and the whole point of this field
+        // is that a capped diagnostic truncates the same exclusions in the same order every run.
+        exclusions = Collections.unmodifiableMap(new LinkedHashMap<>(exclusions));
     }
 
     /** An empty set: a ship with no actuators at all. */

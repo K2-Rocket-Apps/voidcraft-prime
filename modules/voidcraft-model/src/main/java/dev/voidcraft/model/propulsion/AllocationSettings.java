@@ -19,7 +19,10 @@ import java.util.Objects;
  * @param convergenceEpsilon a full sweep whose largest throttle change is at or below this stops
  *     early; non-negative, and zero disables early exit
  * @param residualTolerance the scaled residual norm at or below which the demand counts as
- *     achieved; positive
+ *     achieved; positive. Under {@link #scaledTo} this is <b>relative to total ship authority</b>:
+ *     a mega-ship with 1e8 N of thrust reports {@code ACHIEVED} while carrying up to ~100 N of
+ *     absolute residual, so a consumer that needs "residual ≈ 0 in newtons" must read the
+ *     residual wrench, not the outcome
  * @param forceScaleNewtons the characteristic force magnitude; positive and finite
  * @param torqueScaleNewtonMetres the characteristic torque magnitude; positive and finite
  */

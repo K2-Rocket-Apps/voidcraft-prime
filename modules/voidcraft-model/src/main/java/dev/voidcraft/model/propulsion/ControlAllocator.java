@@ -157,7 +157,9 @@ public final class ControlAllocator {
 
     private static boolean anySaturated(double[] throttle) {
         for (double value : throttle) {
-            if (value == 1.0) {
+            // The same near-limit definition ActuatorCommand.saturated uses, so the outcome and
+            // the per-command flags cannot disagree about who was pinned.
+            if (value >= 1.0 - ActuatorCommand.SATURATION_TOLERANCE) {
                 return true;
             }
         }

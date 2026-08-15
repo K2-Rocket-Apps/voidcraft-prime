@@ -23,6 +23,17 @@ import java.util.Objects;
 public record ActuatorCommand(
         ComponentKey key, double throttle, ModelVector forceNewtons, Wrench contribution) {
 
+    /**
+     * A throttle within this distance of the limit counts as pinned.
+     *
+     * <p>The clamp produces exactly {@code 1.0} whenever a coordinate's unclamped optimum reaches
+     * the limit, but a review showed that near-parallel columns can drive a throttle toward the
+     * limit asymptotically and still sit fractionally below it when the sweep cap fires — and a
+     * ship in that state is out of authority, not out of feasible directions. The tolerance is
+     * shared with the allocator's outcome classification so the two can never disagree.
+     */
+    public static final double SATURATION_TOLERANCE = 1e-9;
+
     public ActuatorCommand {
         Objects.requireNonNull(key, "key");
         Objects.requireNonNull(forceNewtons, "forceNewtons");
@@ -35,9 +46,9 @@ public record ActuatorCommand(
     /**
      * Whether this command pins the actuator at its limit.
      *
-     * @return true when the throttle is exactly one
+     * @return true when the throttle is within {@link #SATURATION_TOLERANCE} of one
      */
     public boolean saturated() {
-        return throttle == 1.0;
+        return throttle >= 1.0 - SATURATION_TOLERANCE;
     }
 }

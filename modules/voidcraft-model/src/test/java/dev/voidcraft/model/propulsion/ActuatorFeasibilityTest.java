@@ -129,6 +129,27 @@ class ActuatorFeasibilityTest {
     }
 
     @Test
+    @DisplayName("exclusions iterate in key order, so a capped diagnostic truncates reproducibly")
+    void exclusionsIterateInKeyOrder() {
+        // A review found Map.copyOf silently replacing the documented key order with a salted
+        // one; this pins the contract the inspector's truncation depends on.
+        List<ActuatorSample> samples = List.of(
+                sample(11, ComponentOperatingState.OPERATIONAL, 1.0, ActuatorControlState.DISABLED, 1.0,
+                        Optional.empty()),
+                sample(3, ComponentOperatingState.OPERATIONAL, 1.0, ActuatorControlState.DISABLED, 1.0,
+                        Optional.empty()),
+                sample(7, ComponentOperatingState.OPERATIONAL, 1.0, ActuatorControlState.DISABLED, 1.0,
+                        Optional.empty()),
+                sample(1, ComponentOperatingState.OPERATIONAL, 1.0, ActuatorControlState.DISABLED, 1.0,
+                        Optional.empty()));
+        ActuatorFeasibility reduced = ActuatorFeasibility.reduce(samples, PLUS_Z);
+        assertEquals(
+                List.of(new ComponentKey(1), new ComponentKey(3), new ComponentKey(7),
+                        new ComponentKey(11)),
+                List.copyOf(reduced.exclusions().keySet()));
+    }
+
+    @Test
     @DisplayName("the feasible list is ordered by component key whatever order samples arrive in")
     void feasibleListIsKeyOrdered() {
         List<ActuatorSample> samples = List.of(

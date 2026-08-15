@@ -45,6 +45,7 @@ import dev.voidcraft.model.thread.TickPhase;
 import dev.voidcraft.model.time.TickStamp;
 import dev.voidcraft.model.topology.InvalidationTopic;
 import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
@@ -166,7 +167,7 @@ public final class PropulsionSystem implements ShipLifecycleListener, ComponentL
         Objects.requireNonNull(directory, "directory");
         Objects.requireNonNull(state, "state");
         Objects.requireNonNull(tick, "tick");
-        for (ShipHandle ship : directory.activeShips()) {
+        for (ShipHandle ship : activeInKeyOrder(directory)) {
             liveHandles.put(ship.ship(), ship);
             solveOne(ship, state, tick);
         }
@@ -271,7 +272,7 @@ public final class PropulsionSystem implements ShipLifecycleListener, ComponentL
         Objects.requireNonNull(port, "port");
         Objects.requireNonNull(directory, "directory");
         Objects.requireNonNull(tick, "tick");
-        for (ShipHandle ship : directory.activeShips()) {
+        for (ShipHandle ship : activeInKeyOrder(directory)) {
             ShipKey key = ship.ship();
             PropulsionSolution solution = solutions.get(key);
             boolean fresh = solution != null
@@ -383,6 +384,19 @@ public final class PropulsionSystem implements ShipLifecycleListener, ComponentL
             journalSequences.remove(key);
             lastJournaled.remove(key);
         }
+    }
+
+    /**
+     * The active set in ascending key order.
+     *
+     * <p>{@code activeShips()} is a salted-iteration set, so per-ship work driven straight off it
+     * would solve, publish, and journal in an order that differs per JVM run. Per-ship results
+     * are independent either way; sorting makes the cross-ship interleaving reproducible too.
+     */
+    private static List<ShipHandle> activeInKeyOrder(ShipDirectory directory) {
+        List<ShipHandle> ships = new ArrayList<>(directory.activeShips());
+        ships.sort(Comparator.comparingLong(ship -> ship.ship().value()));
+        return ships;
     }
 
     private PropulsionResult<ShipHandle> requireLive(ShipHandle ship) {

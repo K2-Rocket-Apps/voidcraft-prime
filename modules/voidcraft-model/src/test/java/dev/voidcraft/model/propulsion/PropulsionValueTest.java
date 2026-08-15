@@ -5,6 +5,7 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import dev.voidcraft.model.component.ComponentKey;
+import dev.voidcraft.model.component.ComponentOperatingState;
 import dev.voidcraft.model.physics.Wrench;
 import dev.voidcraft.model.space.ModelPoint;
 import dev.voidcraft.model.space.ModelVector;
@@ -119,6 +120,21 @@ class PropulsionValueTest {
                 () -> new AllocationSettings(8, 0.0, 1e-6, 0.0, 1.0));
         assertTrue(new ActuatorCommand(new ComponentKey(1), 1.0, ModelVector.ZERO, Wrench.ZERO)
                 .saturated());
+    }
+
+    @Test
+    @DisplayName("a sample with zero health must be destroyed or inoperative, as the record rule says")
+    void zeroHealthNeedsATerminalState() {
+        ActuatorDescriptor descriptor = ActuatorDescriptor.of(
+                new ComponentKey(1), ActuatorClass.MANEUVERING_THRUSTER, ModelPoint.ORIGIN, PLUS_Z,
+                100.0, Optional.empty());
+        assertThrows(IllegalArgumentException.class, () -> new ActuatorSample(
+                descriptor, ComponentOperatingState.OPERATIONAL,
+                0.0, ActuatorControlState.ENABLED, 1.0));
+        // The terminal states accept it, so reduction can still name the exclusion.
+        new ActuatorSample(
+                descriptor, ComponentOperatingState.DESTROYED,
+                0.0, ActuatorControlState.ENABLED, 1.0);
     }
 
     @Test

@@ -30,6 +30,16 @@ public record ActuatorSample(
         Objects.requireNonNull(controlState, "controlState");
         requireFraction(healthFraction, "health fraction");
         requireFraction(powerFraction, "power fraction");
+        // ComponentRecord.requireConsistent already forbids a live state with no integrity; a
+        // review found that without restating the rule here, a model-level caller honouring the
+        // documented [0, 1] domain got an exception from the middle of feasibility reduction
+        // instead of a refusal at construction, where a caller defect belongs.
+        if (healthFraction == 0.0
+                && operatingState != ComponentOperatingState.DESTROYED
+                && operatingState != ComponentOperatingState.INOPERATIVE) {
+            throw new IllegalArgumentException(
+                    "zero health requires DESTROYED or INOPERATIVE, got " + operatingState);
+        }
     }
 
     private static void requireFraction(double value, String name) {
