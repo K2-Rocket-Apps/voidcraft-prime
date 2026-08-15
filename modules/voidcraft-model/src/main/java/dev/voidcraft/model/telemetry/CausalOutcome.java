@@ -5,6 +5,9 @@ import dev.voidcraft.model.component.ComponentCause;
 import dev.voidcraft.model.component.ComponentHealth;
 import dev.voidcraft.model.component.ComponentOperatingState;
 import dev.voidcraft.model.helm.HelmStatus;
+import dev.voidcraft.model.power.ReactorAlarmCause;
+import dev.voidcraft.model.power.ReactorMode;
+import dev.voidcraft.model.power.ThermalAlarmLevel;
 import dev.voidcraft.model.propulsion.AllocationOutcome;
 import dev.voidcraft.model.shield.ShieldOccupancy;
 import dev.voidcraft.model.shield.ShieldRegion;
@@ -182,6 +185,56 @@ public sealed interface CausalOutcome {
             if (sequence <= 0L) {
                 throw new IllegalArgumentException(
                         "power allocation sequence must be positive, got " + sequence);
+            }
+        }
+    }
+
+    /**
+     * A reactor's mode or alarm picture changed: scram, restart, threshold crossing, or
+     * thermal component damage.
+     *
+     * <p>Journaled on transitions rather than every tick — a reactor holding a steady mode and
+     * alarm appends nothing — so retention bounds hold on an idle fleet.
+     */
+    record ReactorThermal(
+            ReactorMode mode,
+            ThermalAlarmLevel alarmLevel,
+            ReactorAlarmCause alarmCause,
+            int heat,
+            long sequence)
+            implements CausalOutcome {
+        public ReactorThermal {
+            Objects.requireNonNull(mode, "mode");
+            Objects.requireNonNull(alarmLevel, "alarmLevel");
+            Objects.requireNonNull(alarmCause, "alarmCause");
+            if (heat < 0) {
+                throw new IllegalArgumentException("heat must not be negative, got " + heat);
+            }
+            if (sequence <= 0L) {
+                throw new IllegalArgumentException(
+                        "reactor thermal sequence must be positive, got " + sequence);
+            }
+        }
+    }
+
+    /**
+     * An overload consequence was committed: a protective breaker trip or unprotected conduit
+     * damage, with the load and rating that caused it preserved.
+     */
+    record PowerOverload(
+            boolean breakerTripped,
+            int loadWatts,
+            int ratingWatts,
+            int stress,
+            long sequence)
+            implements CausalOutcome {
+        public PowerOverload {
+            if (loadWatts < 0 || ratingWatts < 0 || stress < 0) {
+                throw new IllegalArgumentException("overload terms must not be negative");
+            }
+            if (sequence <= 0L) {
+                throw new IllegalArgumentException(
+                        "power overload sequence must be positive, got " + sequence);
             }
         }
     }

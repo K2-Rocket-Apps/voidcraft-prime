@@ -47,16 +47,39 @@ public final class PowerAllocator {
             Map<PowerNodeId, PowerPriority> priorities,
             Map<PowerNodeId, Integer> extraDemand,
             List<PowerAttachedLoad> attached) {
+        return allocate(view, storedEnergy, priorities, extraDemand, attached, Map.of());
+    }
+
+    /**
+     * Allocates one tick with per-generator output ceilings (ADR-0017 D2).
+     *
+     * @param view the P4-published view; never the live graph
+     * @param storedEnergy current stored watt-ticks, missing treated as zero, clamped to capacity
+     * @param priorities consumer bands, missing treated as {@link PowerPriority#NORMAL}
+     * @param extraDemand same-tick reservations added to graph consumers, missing treated as zero
+     * @param attached loads that join by adjacency (actuators)
+     * @param generationCeiling ramped output ceilings; a generator contributes
+     *     {@code min(declaredCapacity, ceiling)} and a missing entry means declared capacity
+     * @return a conserving allocation, possibly degraded
+     */
+    public static PowerAllocationView allocate(
+            PowerPublishedView view,
+            Map<PowerNodeId, Integer> storedEnergy,
+            Map<PowerNodeId, PowerPriority> priorities,
+            Map<PowerNodeId, Integer> extraDemand,
+            List<PowerAttachedLoad> attached,
+            Map<PowerNodeId, Integer> generationCeiling) {
         Objects.requireNonNull(view, "view");
         Objects.requireNonNull(storedEnergy, "storedEnergy");
         Objects.requireNonNull(priorities, "priorities");
         Objects.requireNonNull(extraDemand, "extraDemand");
         Objects.requireNonNull(attached, "attached");
+        Objects.requireNonNull(generationCeiling, "generationCeiling");
         Map<PowerNodeId, Integer> stored = freezeStorage(view, storedEnergy);
         if (!PowerAllocationContract.solvable(view)) {
             return degrade(view, stored, priorities, extraDemand, attached);
         }
-        return solve(view, stored, priorities, extraDemand, attached);
+        return solve(view, stored, priorities, extraDemand, attached, generationCeiling);
     }
 
     private static PowerAllocationView degrade(
@@ -114,7 +137,8 @@ public final class PowerAllocator {
             Map<PowerNodeId, Integer> stored,
             Map<PowerNodeId, PowerPriority> priorities,
             Map<PowerNodeId, Integer> extraDemand,
-            List<PowerAttachedLoad> attached) {
+            List<PowerAttachedLoad> attached,
+            Map<PowerNodeId, Integer> generationCeiling) {
         Map<BlockCell, PowerNetworkId> cellNetwork = cellIndex(view);
         Map<PowerNetworkId, List<Demand>> demands = new LinkedHashMap<>();
         List<PowerNetworkId> networks = new ArrayList<>(view.members().keySet());
@@ -162,7 +186,7 @@ public final class PowerAllocator {
         Map<PowerNodeId, Integer> nextStored = new LinkedHashMap<>(stored);
         for (PowerNetworkId network : networks) {
             NetworkSolve solved = solveNetwork(
-                    view, network, stored, demands.get(network));
+                    view, network, stored, demands.get(network), generationCeiling);
             flows.put(network, solved.flow);
             nextStored.putAll(solved.stored);
             for (Demand demand : demands.get(network)) {
@@ -190,7 +214,8 @@ public final class PowerAllocator {
             PowerPublishedView view,
             PowerNetworkId network,
             Map<PowerNodeId, Integer> stored,
-            List<Demand> demands) {
+            List<Demand> demands,
+            Map<PowerNodeId, Integer> generationCeiling) {
         List<PowerNodeId> members = new ArrayList<>(view.members().getOrDefault(network, List.of()));
         members.sort(Comparator.comparingLong(PowerNodeId::value));
         int generationCap = 0;
@@ -203,8 +228,9 @@ public final class PowerAllocator {
                 continue;
             }
             switch (contribution.role()) {
-                case GENERATOR -> generationCap =
-                        Math.addExact(generationCap, contribution.declaredCapacity());
+                case GENERATOR -> generationCap = Math.addExact(
+                        generationCap,
+                        effectiveGeneration(id, contribution, generationCeiling));
                 case STORAGE -> {
                     batteries.add(id);
                     int energy = stored.getOrDefault(id, 0);
@@ -292,6 +318,17 @@ public final class PowerAllocator {
             stored.put(entry.getKey(), energy);
         }
         return stored;
+    }
+
+    private static int effectiveGeneration(
+            PowerNodeId node,
+            PowerNodeContribution contribution,
+            Map<PowerNodeId, Integer> generationCeiling) {
+        Integer ceiling = generationCeiling.get(node);
+        if (ceiling == null) {
+            return contribution.declaredCapacity();
+        }
+        return Math.min(contribution.declaredCapacity(), Math.max(0, ceiling));
     }
 
     private static int demandOf(
