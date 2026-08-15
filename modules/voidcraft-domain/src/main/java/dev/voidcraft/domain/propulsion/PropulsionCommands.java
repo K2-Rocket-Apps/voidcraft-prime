@@ -90,8 +90,8 @@ public final class PropulsionCommands {
     /**
      * Changes one actuator's available power fraction if {@code origin} is allowed to.
      *
-     * <p>Until Issue #16 allocates real generation, this is the server-side input a power system,
-     * a test, or an admin command uses to starve or restore an actuator.
+     * <p>Issue #16's P5 allocator writes this fraction from served watts. This command remains
+     * the server-side override a test or admin uses to starve or restore an actuator.
      *
      * @param origin where the command came from
      * @param key the actuator

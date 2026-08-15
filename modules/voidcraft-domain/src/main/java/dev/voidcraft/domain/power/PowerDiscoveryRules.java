@@ -20,22 +20,22 @@ import java.util.Set;
  * names {@code POWER_TOPOLOGY} so a committed block edit reaches the power system as a typed
  * invalidation rather than a rescan.
  *
- * <p>The authored capacities are ADR-0012 abstract units and deliberately uniform: gameplay
- * balance, watts, and per-block ratings are Issue #16's. A freshly placed breaker is closed —
- * placing a switch does not silently cut a live network in half.
+ * <p>The authored capacities are watts (generation and demand) or watt-ticks (storage) and
+ * deliberately uniform: per-block ratings remain later content. A freshly placed breaker is
+ * closed — placing a switch does not silently cut a live network in half.
  */
 public final class PowerDiscoveryRules {
 
     /** Link rating every freshly placed power block starts with, in abstract units. */
     public static final int DEFAULT_LINK_CAPACITY = 16;
 
-    /** Declared generation a freshly placed generator starts with, in abstract units. */
+    /** Declared generation a freshly placed generator starts with, in watts. */
     public static final int DEFAULT_GENERATION_CAPACITY = 64;
 
-    /** Declared storage a freshly placed storage block starts with, in abstract units. */
+    /** Declared storage a freshly placed storage block starts with, in watt-ticks. */
     public static final int DEFAULT_STORAGE_CAPACITY = 32;
 
-    /** Declared demand a freshly placed consumer starts with, in abstract units. */
+    /** Declared demand a freshly placed consumer starts with, in watts. */
     public static final int DEFAULT_CONSUMER_DEMAND = 8;
 
     /** Structural hit points every freshly placed power block starts with. */

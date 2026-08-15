@@ -3,8 +3,11 @@ package dev.voidcraft.replication.power;
 import dev.voidcraft.contract.component.ObserverRelation;
 import dev.voidcraft.contract.power.PowerNetworkSummaryProjection;
 import dev.voidcraft.contract.power.PowerShipProjection;
+import dev.voidcraft.domain.power.PowerAllocationSystem;
 import dev.voidcraft.domain.power.PowerNetworkSystem;
+import dev.voidcraft.model.power.PowerAllocationView;
 import dev.voidcraft.model.power.PowerNetworkAggregates;
+import dev.voidcraft.model.power.PowerNetworkFlow;
 import dev.voidcraft.model.power.PowerNetworkId;
 import dev.voidcraft.model.power.PowerPublishedView;
 import dev.voidcraft.model.ship.ShipKey;
@@ -32,13 +35,17 @@ public final class PowerProjector {
     /**
      * Projects one ship's power summary for an observer.
      *
-     * @param system the authoritative power system
+     * @param system the authoritative power topology
+     * @param allocation the P5 solver whose last view supplies allocated watts, or {@code null}
      * @param ship the ship
      * @param relation the observer's relationship
      * @return the projection
      */
     public PowerShipProjection project(
-            PowerNetworkSystem system, ShipKey ship, ObserverRelation relation) {
+            PowerNetworkSystem system,
+            PowerAllocationSystem allocation,
+            ShipKey ship,
+            ObserverRelation relation) {
         Objects.requireNonNull(system, "system");
         Objects.requireNonNull(ship, "ship");
         Objects.requireNonNull(relation, "relation");
@@ -50,6 +57,8 @@ public final class PowerProjector {
             return PowerShipProjection.omitted();
         }
         PowerPublishedView view = published.get();
+        PowerAllocationView allocated =
+                allocation == null ? null : allocation.last(ship).orElse(null);
         List<Map.Entry<PowerNetworkId, PowerNetworkAggregates>> ordered =
                 new ArrayList<>(view.aggregates().entrySet());
         ordered.sort(Comparator
@@ -61,6 +70,9 @@ public final class PowerProjector {
         for (Map.Entry<PowerNetworkId, PowerNetworkAggregates> entry
                 : ordered.subList(0, included)) {
             PowerNetworkAggregates aggregates = entry.getValue();
+            PowerNetworkFlow flow = allocated == null
+                    ? null
+                    : allocated.flow(entry.getKey()).orElse(null);
             networks.add(new PowerNetworkSummaryProjection(
                     entry.getKey().value(),
                     aggregates.nodeCount(),
@@ -68,7 +80,12 @@ public final class PowerProjector {
                     aggregates.breakerCount(),
                     aggregates.generationCapacity(),
                     aggregates.storageCapacity(),
-                    aggregates.consumerDemand()));
+                    aggregates.consumerDemand(),
+                    flow == null ? 0 : flow.generation(),
+                    flow == null ? 0 : flow.consumption(),
+                    flow == null ? 0 : flow.storageCharge(),
+                    flow == null ? 0 : flow.storageDischarge(),
+                    flow == null ? 0 : flow.unused()));
         }
         return new PowerShipProjection(
                 true,
@@ -77,5 +94,18 @@ public final class PowerProjector {
                 networks,
                 view.isolated().size(),
                 ordered.size() - included);
+    }
+
+    /**
+     * Projects topology aggregates only, with allocated watts left at zero.
+     *
+     * @param system the authoritative power system
+     * @param ship the ship
+     * @param relation the observer's relationship
+     * @return the projection
+     */
+    public PowerShipProjection project(
+            PowerNetworkSystem system, ShipKey ship, ObserverRelation relation) {
+        return project(system, null, ship, relation);
     }
 }

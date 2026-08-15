@@ -161,6 +161,31 @@ public sealed interface CausalOutcome {
         }
     }
 
+    /**
+     * A P5 allocation's conservation picture changed: shed count, isolation, or degrade.
+     *
+     * <p>Journaled on transitions rather than every tick — a ship holding a steady served load
+     * appends nothing — so retention bounds hold on an idle fleet.
+     */
+    record PowerAllocation(
+            int generation,
+            int consumption,
+            int shedCount,
+            int isolatedDemand,
+            boolean degraded,
+            long sequence)
+            implements CausalOutcome {
+        public PowerAllocation {
+            if (generation < 0 || consumption < 0 || shedCount < 0 || isolatedDemand < 0) {
+                throw new IllegalArgumentException("allocation counts must not be negative");
+            }
+            if (sequence <= 0L) {
+                throw new IllegalArgumentException(
+                        "power allocation sequence must be positive, got " + sequence);
+            }
+        }
+    }
+
     /** Component event category, append-only because it is retained in diagnostics. */
     enum MutationKind {
         REGISTERED,

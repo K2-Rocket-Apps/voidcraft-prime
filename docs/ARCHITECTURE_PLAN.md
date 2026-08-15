@@ -173,7 +173,11 @@ state, damage, and per-ship ownership. Topology edits enqueue localized split/me
 visit budget. `SpanningForestEngine` is the production candidate: adds and non-tree deletes are
 constant-time, and anything that might split falls back to a bounded BFS that does not publish
 until it finishes. P5 reads a cached `PowerPublishedView`; it does not walk the live graph.
-Allocation, watts, and heat remain Issues #16 and #17. A full reconstruction oracle exists in
+Issue #16 proposed [ADR-0016](decisions/0016-power-generation-storage-allocation.md):
+allocation is a declared-capacity pool per published network. Generators produce
+declared watts; storage charges xor discharges watt-ticks; consumers and
+attached actuators shed by priority; a dirty or ownership-invalid view degrades.
+Heat, coolant, and overload remain Issue #17. A full reconstruction oracle exists in
 tests and is forbidden as production per-tick behaviour.
 
 ### Shields
@@ -208,8 +212,9 @@ publishes in P10, zero wrench included. Issue #13 proposed
 validated Helm intent and assists become one `AccelerationRequest` that the
 same allocator meets; a temporary server-owned control token is the explicit
 Issue #18 placeholder; P1 ingest consumes actuator generation (R6); kinematics
-replicate on `high-rate-presentation` and authority on `durable-delta`. Power
-allocation remains Issue #16.
+replicate on `high-rate-presentation` and authority on `durable-delta`. Issue #16
+proposed [ADR-0016](decisions/0016-power-generation-storage-allocation.md): P5
+writes actuator power fractions from served watts before the P6 solve.
 
 ### Atmosphere network
 

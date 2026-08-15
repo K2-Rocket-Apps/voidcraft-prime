@@ -5,9 +5,9 @@ import java.util.Objects;
 /**
  * Declared capacities of one published network, not an allocated flow.
  *
- * <p>Issue #16 must keep the conservation identity
- * {@code generation + storageDischarge == consumption + storageCharge + unused + isolated}.
- * Topology supplies the left-hand declared capacities and the set of reachable consumers; it does
+ * <p>Issue #16 keeps the conservation identity
+ * {@code generation + storageDischarge == consumption + storageCharge + unused + isolated}
+ * on allocated flows. Topology supplies declared capacities and reachable consumers; it does
  * not compute discharge, charge, unused, or isolated energy.
  *
  * @param network the published network

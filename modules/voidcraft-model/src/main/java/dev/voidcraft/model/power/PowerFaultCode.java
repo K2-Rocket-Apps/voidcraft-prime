@@ -41,7 +41,12 @@ public enum PowerFaultCode {
     COMPONENT_UNKNOWN(FaultClass.DEGRADED),
 
     /** The named component exists but is not a breaker, so it has no switch state. */
-    NOT_A_BREAKER(FaultClass.DEGRADED);
+    NOT_A_BREAKER(FaultClass.DEGRADED),
+
+    /**
+     * The named component exists but is not a consumer or actuator, so it has no load priority.
+     */
+    NOT_A_CONSUMER(FaultClass.DEGRADED);
 
     private final FaultClass faultClass;
 

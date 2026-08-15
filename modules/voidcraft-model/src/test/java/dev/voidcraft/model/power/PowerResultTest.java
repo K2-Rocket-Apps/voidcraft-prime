@@ -41,7 +41,8 @@ class PowerResultTest {
             Map.entry(PowerFaultCode.SHIP_UNKNOWN, FaultClass.DEGRADED),
             Map.entry(PowerFaultCode.EPOCH_SUPERSEDED, FaultClass.TRANSIENT),
             Map.entry(PowerFaultCode.COMPONENT_UNKNOWN, FaultClass.DEGRADED),
-            Map.entry(PowerFaultCode.NOT_A_BREAKER, FaultClass.DEGRADED));
+            Map.entry(PowerFaultCode.NOT_A_BREAKER, FaultClass.DEGRADED),
+            Map.entry(PowerFaultCode.NOT_A_CONSUMER, FaultClass.DEGRADED));
 
     @Test
     @DisplayName("the power fault taxonomy is pinned code by code, so no code is a placeholder")
@@ -135,5 +136,24 @@ class PowerResultTest {
         assertEquals(1L, committed.sequence());
         assertEquals(CausalKind.POWER_SWITCH, CausalKind.valueOf("POWER_SWITCH"),
                 "the journal kind the switch outcome is appended under exists");
+    }
+
+    @Test
+    @DisplayName("a power-allocation outcome refuses negative counts and a non-positive sequence")
+    void powerAllocationOutcomeValidation() {
+        assertThrows(IllegalArgumentException.class,
+                () -> new CausalOutcome.PowerAllocation(0, 0, -1, 0, false, 1L));
+        assertThrows(IllegalArgumentException.class,
+                () -> new CausalOutcome.PowerAllocation(0, 0, 0, 0, false, 0L));
+        CausalOutcome.PowerAllocation committed =
+                new CausalOutcome.PowerAllocation(16, 8, 1, 4, true, 1L);
+        assertEquals(16, committed.generation());
+        assertEquals(8, committed.consumption());
+        assertEquals(1, committed.shedCount());
+        assertEquals(4, committed.isolatedDemand());
+        assertTrue(committed.degraded());
+        assertEquals(1L, committed.sequence());
+        assertEquals(CausalKind.POWER_ALLOCATION, CausalKind.valueOf("POWER_ALLOCATION"),
+                "the journal kind the allocation outcome is appended under exists");
     }
 }

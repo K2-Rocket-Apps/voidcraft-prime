@@ -11,8 +11,8 @@ import java.util.Objects;
  * <p>Placement lives on {@code ComponentRecord.placement} and physical damage on
  * {@code ComponentRecord.health} — this extension carries only what the component system does not
  * already own: the declared node capacity, the link rating its edges are formed from, and the
- * breaker's commanded switch position. Capacities are ADR-0012's abstract units; Issue #16 owns
- * watts.
+ * breaker's commanded switch position. Declared node capacity is watts of generation or demand,
+ * or watt-ticks of storage; the link rating remains the topology edge bound.
  *
  * <p>{@code closed} is configuration, not a derived value: it survives restart with the
  * component, which is how a tripped breaker stays tripped across unload/reload. Only a breaker

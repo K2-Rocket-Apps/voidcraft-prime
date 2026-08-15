@@ -87,8 +87,8 @@ hiding it.
 
 `HEAT_LOCKED` exists now with a reachable exclusion and tests; the heat system
 that will set it (Issue #17's family) changes who writes the value, not the
-feasibility contract. Power fraction is a server-side input until Issue #16
-allocates real generation.
+feasibility contract. Power fraction is written by Issue #16's P5 allocator from
+served watts; `setPowerFraction` remains a server-side override.
 
 ## Decision D4 — Spinal alignment is a data-driven admission cone
 

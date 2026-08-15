@@ -77,6 +77,8 @@ def scannedPaths = [
     "verification/issue-12-propulsion-allocation/review",
     "verification/issue-13-helm-flight/README.md",
     "verification/issue-13-helm-flight/review",
+    "verification/issue-16-power-allocation/README.md",
+    "verification/issue-16-power-allocation/review",
     "verification/issue-5-vs-lifecycle/build.gradle",
     "verification/issue-5-vs-lifecycle/settings.gradle",
     "verification/issue-5-vs-lifecycle/gradle.properties",

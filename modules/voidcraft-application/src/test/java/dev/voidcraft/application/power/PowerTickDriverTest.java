@@ -5,6 +5,7 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import dev.voidcraft.domain.component.ComponentRegistry;
+import dev.voidcraft.domain.power.PowerAllocationSystem;
 import dev.voidcraft.domain.power.PowerLinkExtension;
 import dev.voidcraft.domain.power.PowerNetworkSystem;
 import dev.voidcraft.domain.power.PowerTickResult;
@@ -17,6 +18,7 @@ import dev.voidcraft.model.component.ComponentHealth;
 import dev.voidcraft.model.component.ComponentOperatingState;
 import dev.voidcraft.model.component.ComponentPlacement;
 import dev.voidcraft.model.component.ComponentTypeId;
+import dev.voidcraft.model.power.PowerAllocationView;
 import dev.voidcraft.model.power.PowerNetworkAggregates;
 import dev.voidcraft.model.power.PowerPublishedView;
 import dev.voidcraft.model.ship.LifecycleReason;
@@ -40,6 +42,7 @@ class PowerTickDriverTest {
 
     private ComponentRegistry registry;
     private PowerNetworkSystem system;
+    private PowerAllocationSystem allocation;
     private PowerTickDriver driver;
     private long tick = 1L;
 
@@ -49,8 +52,10 @@ class PowerTickDriverTest {
         PowerTopologyScheduler scheduler = new PowerTopologyScheduler(
                 PowerTopologyBudgets.tierS(), SpanningForestEngine::new);
         system = new PowerNetworkSystem(registry, scheduler);
+        allocation = new PowerAllocationSystem(registry, system);
         registry.addListener(system);
-        driver = new PowerTickDriver(system);
+        registry.addListener(allocation);
+        driver = new PowerTickDriver(system, allocation);
     }
 
     @Test
@@ -93,6 +98,23 @@ class PowerTickDriverTest {
         assertEquals(0, idle.returnedObligations());
     }
 
+    @Test
+    @DisplayName("P5 allocates against the published view and a topology-only driver solves nothing")
+    void solvePowerReadsPublishedView() {
+        ShipKey ship = admit(4);
+        register(ship, PowerTypes.GENERATOR, new BlockCell(0, 0, 0), 64);
+        register(ship, PowerTypes.CONSUMER, new BlockCell(1, 0, 0), 8);
+        drain(ship);
+
+        PowerAllocationView view = driver.solvePower(handle(ship), stamp()).orElseThrow();
+        assertTrue(view.conserves());
+        assertEquals(64, view.flows().values().iterator().next().generation());
+        assertEquals(8, view.flows().values().iterator().next().consumption());
+
+        PowerTickDriver topologyOnly = new PowerTickDriver(system);
+        assertTrue(topologyOnly.solvePower(handle(ship), stamp()).isEmpty());
+    }
+
     private ShipKey admit(long key) {
         ShipKey ship = new ShipKey(key);
         ShipHandle untracked = new ShipHandle(ship, ShipEpoch.INITIAL);
@@ -104,17 +126,27 @@ class PowerTickDriverTest {
         system.onLifecycleTransition(new ShipLifecycleTransition(
                 discovered, active, ShipLifecycleState.DISCOVERED, ShipLifecycleState.ACTIVE,
                 LifecycleReason.INDEX_BUILD_PUBLISHED, stamp()));
+        allocation.onLifecycleTransition(new ShipLifecycleTransition(
+                untracked, discovered, ShipLifecycleState.UNTRACKED, ShipLifecycleState.DISCOVERED,
+                LifecycleReason.APPEARED_IN_LOADED_SET, stamp()));
+        allocation.onLifecycleTransition(new ShipLifecycleTransition(
+                discovered, active, ShipLifecycleState.DISCOVERED, ShipLifecycleState.ACTIVE,
+                LifecycleReason.INDEX_BUILD_PUBLISHED, stamp()));
         return ship;
     }
 
     private void register(ShipKey ship, ComponentTypeId type, BlockCell cell) {
+        register(ship, type, cell, 0);
+    }
+
+    private void register(ShipKey ship, ComponentTypeId type, BlockCell cell, int declared) {
         registry.register(
                 ship,
                 type,
                 new ComponentPlacement(cell, UP),
                 new ComponentHealth(100, 100),
                 ComponentOperatingState.OPERATIONAL,
-                Optional.of(new PowerLinkExtension(type, 0, 16, true)),
+                Optional.of(new PowerLinkExtension(type, declared, 16, true)),
                 ComponentCause.FIXTURE,
                 stamp()).orElseThrow();
     }
@@ -132,5 +164,9 @@ class PowerTickDriverTest {
 
     private TickStamp stamp() {
         return new TickStamp(tick++);
+    }
+
+    private ShipHandle handle(ShipKey ship) {
+        return new ShipHandle(ship, system.scheduler().epoch(ship));
     }
 }

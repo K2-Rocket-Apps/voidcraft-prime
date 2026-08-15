@@ -38,5 +38,7 @@ Issue #15 registers the five power node types and their physical discovery
 rules — the first non-empty production discovery catalog — wires
 `PowerNetworkSystem` as a component and lifecycle listener, pumps P4 through
 `PowerTickDriver` before the P6 solve, persists dirty power graphs from
-`voidcraft/power` alongside shields, and closes the bounded topology worker
-pool at shutdown.
+`voidcraft/power`, persists dirty allocation state from `voidcraft/power-alloc`,
+and closes the bounded topology worker pool at shutdown. Issue #16 composes
+`PowerAllocationSystem` as the P5 consumer so actuator power fractions exist
+before the flight solve.

@@ -14,7 +14,7 @@ import java.util.Objects;
  * @param ship owning ship
  * @param cell ship-local placement
  * @param role generation, storage, consumer, conduit, or breaker
- * @param declaredCapacity non-negative abstract units; Issue #16 owns watts
+ * @param declaredCapacity watts of generation or demand, or watt-ticks of storage capacity
  * @param damaged whether the node is isolated from conduction
  */
 public record PowerNode(

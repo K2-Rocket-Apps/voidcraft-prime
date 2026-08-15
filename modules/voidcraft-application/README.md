@@ -27,5 +27,6 @@ view over a live adapter re-query. A lifecycle fence clears the ingest
 watermark.
 
 Issue #15 adds `PowerTickDriver`, the P4 pump over ADR-0012's topology
-scheduler. P5 consumers read the published view through it and must degrade on
-a dirty or ownership-invalid view rather than walk the live graph.
+scheduler. Issue #16 adds the optional P5 solve on the same driver: it reads
+the published view, degrades on a dirty or ownership-invalid view, and never
+walks the live graph.

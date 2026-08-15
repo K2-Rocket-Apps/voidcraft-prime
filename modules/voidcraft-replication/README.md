@@ -36,4 +36,6 @@ Issue #15 adds `PowerProjector`: owners and allies receive bounded per-network
 declared aggregates from the published view, largest networks first with an
 exact omitted count; unauthorized observers receive an omitted projection. No
 projection ever carries members, cells, edges, or route data, so an opposing
-client cannot learn where to cut.
+client cannot learn where to cut. Issue #16 adds allocated generation,
+consumption, charge, discharge, and unused on the same aggregate shape; zeros
+until a P5 solve has run.

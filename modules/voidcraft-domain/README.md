@@ -105,7 +105,15 @@ Issue #15 turns those prototypes into the authoritative conduit network:
 | `PowerNetworkSystem` | component events to graph mutations, face adjacency, breaker-to-edge mapping, admission, migration, dirty persistence surface |
 | `PowerCommands` / `PowerSwitchAuthority` | origin gate, actor entitlement, strictly increasing sequences, per-tick rate cap |
 
-Issue #16 implements allocation against `PowerAllocationContract`. Nothing here
+Issue #16 implements allocation against `PowerAllocationContract`:
+
+| Type | Answers |
+|---|---|
+| `PowerAllocator` | (in model) declared-capacity P5 solve, conservation, priority shed, storage, attached loads |
+| `PowerAllocationSystem` | reads the published view only, writes actuator power fractions, dirty-only persist surface, journals transitions |
+| `PowerAllocationCommands` / `PowerSwitchAuthority` | CLIENT priority needs engineering authority, sequence, and rate; transients are SERVER-only |
+
+Heat, coolant, and overload remain Issue #17. Nothing here
 scans Minecraft blocks or runs a flow solver; every graph mutation is caused by
 one committed component event.
 
@@ -140,4 +148,5 @@ Issue #13 adds server-authoritative Helm proposed by
 | `HelmSystem` | token, sequence, same-tick coalesce, heading lock, P6 demand into the Issue #12 allocator, dirty authority, lifecycle fence |
 | `PhysicsResultIngestor` | P1 R1–R7, including R6 against `PropulsionSystem.generationOf` (generation advances at the feasibility event) |
 
-Power allocation is Issue #16. The control token is an explicit placeholder for Issue #18.
+Power allocation is [ADR-0016](../../docs/decisions/0016-power-generation-storage-allocation.md).
+The control token is an explicit placeholder for Issue #18.
