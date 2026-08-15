@@ -104,7 +104,7 @@ Golden tests must cover translation, rotation, scale if applicable, inverse tran
 
 [ADR-0006](decisions/0006-ship-api-coordinate-lifecycle-and-error-model.md) settles the vocabulary and the numbers. It uses **point** and **vector** rather than point and direction, because the same rule governs headings, velocities, forces, and torques: a point transforms with translation, rotation, and scale; a free vector transforms by rotation alone. MODEL and BODY share axes and differ only in origin, so there is one ship-axes vector type rather than two. The body origin is the transform's model anchor and is **not** assumed to be the center of mass, which is reported separately and moves as the ship is damaged — taking a torque arm from a body offset would be silently wrong on any damaged ship. Published round-trip tolerances are 1e-9 m at ship scale and 1e-6 m at the world coordinate limit, and a ship whose scale is not exactly 1.0 is quarantined rather than approximated. Off-axis force and changing center of mass were measured by [ADR-0011](decisions/0011-force-torque-cadence-and-backend-policy.md); ADR-0006 declared the units and ADR-0011 confirmed them.
 
-Thruster allocation is Voidcraft gameplay. Each actuator contributes a feasible force vector and torque `r × F` about the current center of mass, limited by orientation, health, power, heat, and control. A bounded solver chooses commands for desired linear/angular acceleration. Damping and assists request forces through the same allocator, so destroyed hardware cannot be bypassed by a hidden generic handling modifier.
+Thruster allocation is Voidcraft gameplay. Each actuator contributes a feasible force vector and torque `r × F` about the current center of mass, limited by orientation, health, power, heat, and control. A bounded solver chooses commands for desired linear/angular acceleration. Damping and assists request forces through the same allocator, so destroyed hardware cannot be bypassed by a hidden generic handling modifier. [ADR-0014](decisions/0014-placement-aware-propulsion-and-control-allocation.md) implements exactly this shape and decides the inertia tensor's consumption — about the centre of mass on model axes, on the physics view.
 
 ## Thread and tick ownership
 
@@ -187,6 +187,24 @@ frequency placeholder, and emitter `ComponentKey`s. Clients cannot name a
 region. Debug faces are derived from the same geometry and frame. Recharge,
 heat, overcharge, frequency bypass, and weapon damage remain Issues #21, #22,
 and #25.
+
+### Propulsion and control allocation
+
+Issue #12 proposed [ADR-0014](decisions/0014-placement-aware-propulsion-and-control-allocation.md).
+Maneuvering thrusters and main engines are two component types with one
+`propulsion/actuator` capability: the occupied cell is the application point,
+the placement's forward axis is the thrust direction, and a required extension
+carries the rating, control state, power fraction, committed demand, and an
+optional data-driven alignment cone. Health, power, and alignment reduce the
+feasible set before solving, each removal named. The allocator is
+box-constrained least squares by cyclic projected coordinate descent —
+`O(sweeps × actuators)`, deterministic, nonnegative throttles — with an exact
+`requested = achieved + residual` account and a named
+`ACHIEVED`/`SATURATED`/`INFEASIBLE` outcome. The physics view now carries the
+inertia tensor about the centre of mass on model axes, so a demanded
+acceleration becomes `F = m·a`, `τ = I·α`. One actuator frame per active ship
+publishes in P10, zero wrench included. Helm sessions, assists, and
+replication remain Issue #13; power allocation remains Issue #16.
 
 ### Atmosphere network
 

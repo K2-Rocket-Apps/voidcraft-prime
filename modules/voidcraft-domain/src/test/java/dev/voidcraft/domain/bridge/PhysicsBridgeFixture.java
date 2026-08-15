@@ -4,6 +4,7 @@ import dev.voidcraft.model.physics.ActuatorFrame;
 import dev.voidcraft.model.physics.ActuatorGeneration;
 import dev.voidcraft.model.physics.PhysicsResultFrame;
 import dev.voidcraft.model.physics.Wrench;
+import dev.voidcraft.model.ship.InertiaTensor;
 import dev.voidcraft.model.ship.MassProperties;
 import dev.voidcraft.model.ship.ShipEpoch;
 import dev.voidcraft.model.ship.ShipHandle;
@@ -64,6 +65,7 @@ final class PhysicsBridgeFixture {
                 ship,
                 unitFrame(),
                 new MassProperties(1000.0, new ModelPoint(8, 6.5, 8)),
+                new InertiaTensor(1000.0, 0, 0, 0, 1000.0, 0, 0, 0, 1000.0),
                 WorldVector.ZERO,
                 WorldVector.ZERO,
                 new TickStamp(physTickIndex),

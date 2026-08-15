@@ -38,9 +38,18 @@ import java.util.Objects;
  * a ship with no thrust publishes a zero wrench — so {@code sourceTick} is always available and
  * always current to within one tick.
  *
+ * <p><b>The inertia tensor is Issue #12's consumption of ADR-0011's measurement.</b> It is on
+ * model axes and taken about the centre of mass in {@link MassProperties#centreOfMassInModel()},
+ * which is the only reference point consistent with ADR-0011 D2: the engine takes a force's torque
+ * about the centre of mass, and an integrator that does that divides those torques by an inertia
+ * about the same point. ADR-0014 records the decision and the live experiment that would falsify
+ * it. Control allocation demands {@code τ = I·α} through this field; no caller reads the tensor
+ * from {@link dev.voidcraft.model.physics.PhysicsForceSnapshot} for gameplay.
+ *
  * @param ship the incarnation this observation belongs to
  * @param frame the ship's placement, including the dimension it is in
  * @param mass the ship's mass and centre of mass
+ * @param momentOfInertia the inertia tensor on model axes about the centre of mass, in kg·m²
  * @param linearVelocityMetresPerSecond the body's linear velocity on world axes
  * @param angularVelocityRadiansPerSecond the body's angular velocity on world axes
  * @param sourceTick the server tick whose committed state produced the actuator frame this
@@ -51,6 +60,7 @@ public record ShipKinematics(
         ShipHandle ship,
         ShipFrame frame,
         MassProperties mass,
+        InertiaTensor momentOfInertia,
         WorldVector linearVelocityMetresPerSecond,
         WorldVector angularVelocityRadiansPerSecond,
         TickStamp sourceTick,
@@ -60,6 +70,7 @@ public record ShipKinematics(
         Objects.requireNonNull(ship, "ship");
         Objects.requireNonNull(frame, "frame");
         Objects.requireNonNull(mass, "mass");
+        Objects.requireNonNull(momentOfInertia, "momentOfInertia");
         Objects.requireNonNull(linearVelocityMetresPerSecond, "linearVelocityMetresPerSecond");
         Objects.requireNonNull(angularVelocityRadiansPerSecond, "angularVelocityRadiansPerSecond");
         Objects.requireNonNull(sourceTick, "sourceTick");

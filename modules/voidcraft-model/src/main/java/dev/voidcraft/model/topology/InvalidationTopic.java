@@ -28,5 +28,8 @@ public enum InvalidationTopic {
     SENSOR_TOPOLOGY,
 
     /** Six-region shield state or a classified hit changed. See ADR-0013. */
-    SHIELD_STATE
+    SHIELD_STATE,
+
+    /** The cached actuator set feeding control allocation changed. See ADR-0014. */
+    PROPULSION_STATE
 }

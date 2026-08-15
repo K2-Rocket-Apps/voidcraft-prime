@@ -3,6 +3,7 @@ package dev.voidcraft.adapter.fake;
 import dev.voidcraft.domain.bridge.ShipPhysicsBridge;
 import dev.voidcraft.model.actor.ActorKey;
 import dev.voidcraft.model.block.BlockTypeId;
+import dev.voidcraft.model.ship.InertiaTensor;
 import dev.voidcraft.model.ship.MassProperties;
 import dev.voidcraft.model.ship.ShipEpoch;
 import dev.voidcraft.model.ship.ShipHandle;
@@ -34,6 +35,7 @@ final class FakeShip {
     private ShipLifecycleState state;
     private ShipFrame frame;
     private MassProperties mass;
+    private Optional<InertiaTensor> momentOfInertia = Optional.empty();
     private BlockRegion claim;
     private WorldVector linearVelocity = WorldVector.ZERO;
     private WorldVector angularVelocity = WorldVector.ZERO;
@@ -69,6 +71,21 @@ final class FakeShip {
 
     MassProperties mass() {
         return mass;
+    }
+
+    /**
+     * The tensor the fake's physics view reports, on model axes about the centre of mass.
+     *
+     * <p>The default is the tensor of a uniform one-metre cube of the ship's whole mass —
+     * {@code m/6} on each diagonal — because a fake that reported zeros would make every
+     * {@code τ = I·α} demand vanish and let an allocator test pass while multiplying by nothing.
+     * A fixture that needs a specific tensor sets one.
+     */
+    InertiaTensor momentOfInertia() {
+        return momentOfInertia.orElseGet(() -> {
+            double cube = mass.massKg() / 6.0;
+            return new InertiaTensor(cube, 0, 0, 0, cube, 0, 0, 0, cube);
+        });
     }
 
     BlockRegion claim() {
@@ -122,6 +139,10 @@ final class FakeShip {
 
     void mass(MassProperties nextMass) {
         this.mass = Objects.requireNonNull(nextMass, "nextMass");
+    }
+
+    void momentOfInertia(InertiaTensor tensor) {
+        this.momentOfInertia = Optional.of(tensor);
     }
 
     void claim(BlockRegion nextClaim) {

@@ -40,3 +40,10 @@ Approved by [ADR-0009](../../docs/decisions/0009-component-registry.md).
 
 Issue #20 uses `frameOf` and `reposition` to classify impacts against a moving
 ship, a stale frame version, and an unloaded ship without touching VS types.
+
+Issue #12 adds a settable inertia tensor, `setMass`, and opt-in deterministic
+wrench integration (`integratePublishedWrenches`): one `1/60` s explicit-Euler
+step of the held actuator frame per simulated physics tick, so allocator
+output becomes observed velocity without an engine. Off by default; the echo
+path now reflects a held frame's version and generation, as the live adapter
+does.

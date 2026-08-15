@@ -3,6 +3,7 @@ package dev.voidcraft.adapter.vs;
 import dev.voidcraft.model.fault.FaultCode;
 import dev.voidcraft.model.fault.ShipFault;
 import dev.voidcraft.model.fault.ShipResult;
+import dev.voidcraft.model.ship.InertiaTensor;
 import dev.voidcraft.model.ship.MassProperties;
 import dev.voidcraft.model.ship.ShipHandle;
 import dev.voidcraft.model.space.DimensionKey;
@@ -11,6 +12,7 @@ import dev.voidcraft.model.space.Rotation;
 import dev.voidcraft.model.space.ShipFrame;
 import dev.voidcraft.model.space.WorldPoint;
 import dev.voidcraft.model.space.WorldVector;
+import org.joml.Matrix3dc;
 import org.joml.Quaterniondc;
 import org.joml.Vector3dc;
 import org.valkyrienskies.core.api.bodies.properties.BodyInertia;
@@ -95,8 +97,9 @@ final class VsConversions {
      *
      * <p>ADR-0006 D4 leaves the inertia tensor out of {@code MassProperties} deliberately: the
      * getter is stable but a wrong convention is invisible wrong angular control rather than a
-     * visible error. ADR-0011 recorded the tensor on {@code PhysicsForceSnapshot} instead. Reading
-     * it here "because it is right there" is how an unconsumed convention gets into a solver.
+     * visible error. Issue #12 consumed the tensor with a written-down convention on
+     * {@code ShipKinematics} — see {@link #inertiaOf} and ADR-0014 — and it still does not belong
+     * here, because {@code MassProperties} also names ships outside the physics view.
      */
     static ShipResult<MassProperties> massOf(ShipHandle handle, BodyInertia inertia) {
         double mass = inertia.getMass();
@@ -105,6 +108,29 @@ final class VsConversions {
             return broken(handle);
         }
         return ShipResult.of(new MassProperties(mass, new ModelPoint(centre.x(), centre.y(), centre.z())));
+    }
+
+    /**
+     * The engine's inertia tensor as the row-major model-axes value ADR-0014 consumes.
+     *
+     * <p>{@code BodyInertia.getInertiaTensor} is on the Issue #1 approved surface. A non-finite
+     * component is refused the way a non-finite mass is: the adapter declines to manufacture a
+     * physics view it cannot legally build, rather than throwing from a value constructor.
+     */
+    static ShipResult<InertiaTensor> inertiaOf(ShipHandle handle, Matrix3dc tensor) {
+        if (tensor == null || !finite(tensor)) {
+            return broken(handle);
+        }
+        return ShipResult.of(InertiaTensor.rowMajor(
+                tensor.m00(), tensor.m01(), tensor.m02(),
+                tensor.m10(), tensor.m11(), tensor.m12(),
+                tensor.m20(), tensor.m21(), tensor.m22()));
+    }
+
+    static boolean finite(Matrix3dc tensor) {
+        return Double.isFinite(tensor.m00()) && Double.isFinite(tensor.m01()) && Double.isFinite(tensor.m02())
+                && Double.isFinite(tensor.m10()) && Double.isFinite(tensor.m11()) && Double.isFinite(tensor.m12())
+                && Double.isFinite(tensor.m20()) && Double.isFinite(tensor.m21()) && Double.isFinite(tensor.m22());
     }
 
     /** A world-axis velocity, refused rather than thrown when the backend reports a non-finite one. */

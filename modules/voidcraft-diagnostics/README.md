@@ -27,3 +27,8 @@ is proposed in
 
 Issue #20 adds `ShieldInspector`: a read-only view of six debug faces derived
 from the same field geometry and versioned `ShipFrame` the classifier uses.
+
+Issue #12 adds `PropulsionInspector`: the latest retained solution as bounded
+phrases — requested versus achieved versus residual wrench, per-actuator
+contributions capped at a limit with whole counts, and the named reason for
+every excluded actuator.

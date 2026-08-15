@@ -11,12 +11,12 @@ import java.util.Objects;
  * ship turns. Torque arms are taken against this point, not against the rigid body origin — see
  * {@link dev.voidcraft.model.space.BodyOffset} for why those are not the same thing.
  *
- * <p><b>The inertia tensor is deliberately absent.</b> It lives on
- * {@link dev.voidcraft.model.physics.PhysicsForceSnapshot} until a gameplay consumer exists —
- * putting it here would force every fake, scenario, and persistence test to invent a tensor nobody
- * reads. Issue #11 recorded the live tensor on that snapshot; ADR-0011 is the record of the
- * measurement. Until a control-allocation issue consumes it, no Ship API caller may treat the
- * snapshot tensor as an input. Which point the tensor is taken about remains unconsumed.
+ * <p><b>The inertia tensor is deliberately absent here.</b> Issue #12 consumed it — ADR-0011 left
+ * both the consumer and the reference point to that issue — and it landed on
+ * {@link ShipKinematics#momentOfInertia()} rather than on this record, because this record also
+ * names ships in persistence and fixture paths that have no physics view, and a tensor invented
+ * for those would be exactly the placeholder ADR-0011 refused to create. The physics view is the
+ * one place every value is observed rather than authored. See ADR-0014.
  *
  * @param massKg the ship's total mass in kilograms; positive and finite
  * @param centreOfMassInModel where that mass acts, in the ship's own space

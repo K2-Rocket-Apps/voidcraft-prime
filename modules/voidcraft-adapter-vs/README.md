@@ -45,3 +45,9 @@ and its evidence is re-judged on every build by
 The first live run failed two checks, both real defects in this module. ADR-0007
 records them, and they are the reason the harness exists rather than a footnote
 to it.
+
+Issue #12 makes the physics view carry the inertia tensor: `kinematicsOf`
+reads `BodyInertia.getInertiaTensor` on the game thread and the physics-thread
+result frames read `PhysShip.getMomentOfInertia`, both on the Issue #1
+approved surface, converted by `VsConversions.inertiaOf` with the same
+refuse-rather-than-throw boundary as every other conversion.

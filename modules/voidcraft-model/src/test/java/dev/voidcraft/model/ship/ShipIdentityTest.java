@@ -21,6 +21,10 @@ class ShipIdentityTest {
 
     private static final DimensionKey OVERWORLD = new DimensionKey("minecraft", "overworld");
 
+    /** The tensor of a uniform one-metre cube of 6 kg: 1 kg·m² on each diagonal. */
+    private static final InertiaTensor UNIT_CUBE_TENSOR =
+            new InertiaTensor(1.0, 0, 0, 0, 1.0, 0, 0, 0, 1.0);
+
     private static ShipFrame frame() {
         return new ShipFrame(OVERWORLD, ModelPoint.ORIGIN, WorldPoint.ORIGIN, Rotation.IDENTITY, 1.0);
     }
@@ -81,6 +85,7 @@ class ShipIdentityTest {
                 handle,
                 frame(),
                 new MassProperties(122_500.0, new ModelPoint(3.5, 0.5, 3.5)),
+                UNIT_CUBE_TENSOR,
                 WorldVector.ZERO,
                 WorldVector.ZERO,
                 new TickStamp(700),
@@ -97,6 +102,7 @@ class ShipIdentityTest {
                 new ShipHandle(new ShipKey(3), ShipEpoch.INITIAL),
                 frame(),
                 new MassProperties(1.0, ModelPoint.ORIGIN),
+                UNIT_CUBE_TENSOR,
                 WorldVector.ZERO,
                 WorldVector.ZERO,
                 new TickStamp(700),
@@ -115,6 +121,7 @@ class ShipIdentityTest {
                 new ShipHandle(new ShipKey(3), ShipEpoch.INITIAL),
                 frame(),
                 new MassProperties(1.0, ModelPoint.ORIGIN),
+                UNIT_CUBE_TENSOR,
                 WorldVector.ZERO,
                 WorldVector.ZERO,
                 null,
@@ -128,6 +135,7 @@ class ShipIdentityTest {
                 new ShipHandle(new ShipKey(3), ShipEpoch.INITIAL),
                 frame(),
                 new MassProperties(1.0, ModelPoint.ORIGIN),
+                UNIT_CUBE_TENSOR,
                 WorldVector.ZERO,
                 WorldVector.ZERO,
                 new TickStamp(1),
