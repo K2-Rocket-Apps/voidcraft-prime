@@ -10,6 +10,7 @@ import dev.voidcraft.domain.component.ComponentTypeCatalog;
 import dev.voidcraft.domain.component.IncrementalComponentDiscovery;
 import dev.voidcraft.domain.helm.HelmSystem;
 import dev.voidcraft.domain.helm.PhysicsResultIngestor;
+import dev.voidcraft.domain.power.PowerAllocationSystem;
 import dev.voidcraft.domain.power.PowerDiscoveryRules;
 import dev.voidcraft.domain.power.PowerNetworkSystem;
 import dev.voidcraft.domain.power.PowerTopologyBudgets;
@@ -25,7 +26,10 @@ import dev.voidcraft.domain.shield.ShieldSystem;
 import dev.voidcraft.persistence.component.AsyncComponentPersistence;
 import dev.voidcraft.persistence.component.ComponentCodec;
 import dev.voidcraft.persistence.component.FileComponentStore;
+import dev.voidcraft.persistence.power.FilePowerAllocationStore;
 import dev.voidcraft.persistence.power.FilePowerStore;
+import dev.voidcraft.persistence.power.PowerAllocationFrameCodec;
+import dev.voidcraft.persistence.power.PowerAllocationPersister;
 import dev.voidcraft.persistence.power.PowerCodec;
 import dev.voidcraft.persistence.power.PowerPersister;
 import dev.voidcraft.persistence.shield.FileShieldStore;
@@ -62,7 +66,9 @@ import org.slf4j.LoggerFactory;
  * Issue #15 registers the five power node types and their discovery rules,
  * subscribes {@code PowerNetworkSystem} to the registry and lifecycle, pumps
  * P4 through {@code PowerTickDriver}, and persists dirty power graphs in P10;
- * the bounded worker pool is closed at shutdown.</p>
+ * Issue #16 composes {@code PowerAllocationSystem} as the P5 consumer of the published
+ * view, writes actuator power fractions before the propulsion solve, and persists stored
+ * energy plus priorities dirty-only under {@code voidcraft/power-alloc}.</p>
  *
  * <p>The class is deliberately not a registry, a feature flag holder, or a
  * service locator.</p>
@@ -121,9 +127,13 @@ public final class VoidcraftBootstrap implements ModInitializer {
                 ships.lifecycle());
         PowerNetworkSystem power = new PowerNetworkSystem(
                 registry, powerScheduler, Optional.of(discovery.journal()));
-        PowerTickDriver powerDriver = new PowerTickDriver(power);
+        PowerAllocationSystem allocation =
+                new PowerAllocationSystem(registry, power, Optional.of(discovery.journal()));
+        PowerTickDriver powerDriver = new PowerTickDriver(power, allocation);
         registry.addListener(power);
+        registry.addListener(allocation);
         ships.lifecycle().addLifecycleListener(power);
+        ships.lifecycle().addLifecycleListener(allocation);
         ships.setIndexPublicationGate(discovery::readyForActivation);
         ComponentTickDriver tickDriver = new ComponentTickDriver(
                 discovery, DISCOVERY_CELL_BUDGET, OWNERSHIP_COMPONENT_BUDGET);
@@ -168,9 +178,23 @@ public final class VoidcraftBootstrap implements ModInitializer {
                     powerDirectory,
                     corruptOrUnsupported);
         }
+        Path allocationDirectory = server.getWorldPath(LevelResource.ROOT)
+                .resolve("voidcraft")
+                .resolve("power-alloc");
+        PowerAllocationPersister allocationPersister = new PowerAllocationPersister(
+                new FilePowerAllocationStore(allocationDirectory, new PowerAllocationFrameCodec()));
+        try {
+            allocationPersister.loadAll(allocation);
+        } catch (RuntimeException corruptOrUnsupported) {
+            LOGGER.error(
+                    "Voidcraft allocation state in {} could not be loaded; the files were left in place",
+                    allocationDirectory,
+                    corruptOrUnsupported);
+        }
         runtime = new RuntimeState(
                 server, ships, registry, shields, propulsion, flight, discovery, tickDriver,
-                persistence, shieldPersister, power, powerDriver, powerPersister, powerExecutor);
+                persistence, shieldPersister, power, powerDriver, powerPersister, allocation,
+                allocationPersister, powerExecutor);
     }
 
     private void startTick(MinecraftServer server) {
@@ -195,12 +219,16 @@ public final class VoidcraftBootstrap implements ModInitializer {
             return;
         }
         active.powerDriver().publishTopology();
+        for (var ship : active.ships().directory().activeShips()) {
+            active.powerDriver().solvePower(ship, active.ships().tick());
+        }
         active.flight().solve(active.ships().directory(), active.ships().tick());
         active.tickDriver().commitOwnership(active.ships().tick());
         active.flight().commit(active.ships().directory(), active.ships().tick());
         active.persistence().capture(active.registry());
         active.shieldPersister().saveDirty(active.shields());
         active.powerPersister().saveDirty(active.power());
+        active.allocationPersister().saveDirty(active.allocation());
         active.flight().publish(
                 active.ships().physics(), active.ships().directory(), active.ships().tick());
     }
@@ -215,6 +243,7 @@ public final class VoidcraftBootstrap implements ModInitializer {
                 LOGGER.error("Voidcraft component persistence did not flush during shutdown", failure));
         active.shieldPersister().saveDirty(active.shields());
         active.powerPersister().saveDirty(active.power());
+        active.allocationPersister().saveDirty(active.allocation());
         active.powerExecutor().close();
         runtime = null;
     }
@@ -233,6 +262,8 @@ public final class VoidcraftBootstrap implements ModInitializer {
             PowerNetworkSystem power,
             PowerTickDriver powerDriver,
             PowerPersister powerPersister,
+            PowerAllocationSystem allocation,
+            PowerAllocationPersister allocationPersister,
             ThreadPoolJobExecutor powerExecutor) {
     }
 }

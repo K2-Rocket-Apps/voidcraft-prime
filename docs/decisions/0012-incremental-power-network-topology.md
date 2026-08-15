@@ -217,7 +217,8 @@ fixture is constructed first and pays JIT. Visit counts are.
 | Absolute ADR-0003 `voidcraft.tick.p4` / `p5` | blocked on `ref-server` |
 | Live VS identity split as a topology trigger | documented absence (ADR-0005 O5) |
 | Minecraft block conduction and discovery rules | Issue #15: rules registered, proved through the fake Ship API; in-game block/item content is a later content issue |
-| Allocated flow, priorities, and heat | Issues #16 and #17 |
+| Allocated flow and priorities | Issue #16, recorded as ADR-0016 |
+| Heat, coolant, overload | Issue #17 |
 
 ## Verification
 

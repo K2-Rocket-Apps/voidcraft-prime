@@ -1,0 +1,507 @@
+package dev.voidcraft.domain.power;
+
+import dev.voidcraft.domain.component.BoundedCausalJournal;
+import dev.voidcraft.domain.component.ComponentListener;
+import dev.voidcraft.domain.component.ComponentRegistry;
+import dev.voidcraft.domain.propulsion.ThrusterExtension;
+import dev.voidcraft.domain.propulsion.ThrusterTypes;
+import dev.voidcraft.domain.ship.ShipLifecycleListener;
+import dev.voidcraft.model.component.ComponentCause;
+import dev.voidcraft.model.component.ComponentEvent;
+import dev.voidcraft.model.component.ComponentKey;
+import dev.voidcraft.model.component.ComponentOperatingState;
+import dev.voidcraft.model.component.ComponentRecord;
+import dev.voidcraft.model.component.ComponentResult;
+import dev.voidcraft.model.power.PowerAllocationView;
+import dev.voidcraft.model.power.PowerAllocator;
+import dev.voidcraft.model.power.PowerAttachedLoad;
+import dev.voidcraft.model.power.PowerConsumerShare;
+import dev.voidcraft.model.power.PowerDegradeReason;
+import dev.voidcraft.model.power.PowerFault;
+import dev.voidcraft.model.power.PowerFaultCode;
+import dev.voidcraft.model.power.PowerNetworkFlow;
+import dev.voidcraft.model.power.PowerNodeId;
+import dev.voidcraft.model.power.PowerPriority;
+import dev.voidcraft.model.power.PowerPublishedView;
+import dev.voidcraft.model.power.PowerResult;
+import dev.voidcraft.model.power.PowerShedReason;
+import dev.voidcraft.model.ship.ShipHandle;
+import dev.voidcraft.model.ship.ShipKey;
+import dev.voidcraft.model.ship.ShipLifecycleState;
+import dev.voidcraft.model.ship.ShipLifecycleTransition;
+import dev.voidcraft.model.telemetry.CausalConsumer;
+import dev.voidcraft.model.telemetry.CausalKind;
+import dev.voidcraft.model.telemetry.CausalOutcome;
+import dev.voidcraft.model.telemetry.CausalSeverity;
+import dev.voidcraft.model.thread.CalledIn;
+import dev.voidcraft.model.thread.CalledOn;
+import dev.voidcraft.model.thread.ThreadRole;
+import dev.voidcraft.model.thread.TickPhase;
+import dev.voidcraft.model.time.TickStamp;
+import dev.voidcraft.model.topology.InvalidationTopic;
+import java.util.ArrayList;
+import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
+import java.util.List;
+import java.util.Map;
+import java.util.Objects;
+import java.util.Optional;
+import java.util.Set;
+
+/**
+ * Authoritative P5 allocation: generation, storage, consumers, priorities, and attached loads.
+ *
+ * <p>Reads {@link PowerNetworkSystem#published(ShipKey)} only — never the live graph. Writes
+ * actuator power fractions onto thruster extensions so P6 feasibility sees this tick's watts.
+ * Same-tick transient reservations expire at the end of the solve. Storage energy and non-default
+ * priorities persist dirty-only; derived flows do not.
+ */
+@CalledOn(ThreadRole.GAME)
+public final class PowerAllocationSystem implements ComponentListener, ShipLifecycleListener {
+
+    /** Rated draw of one operational actuator, in watts, matching a default consumer. */
+    public static final int DEFAULT_ACTUATOR_DEMAND_WATTS = 8;
+
+    private static final double FRACTION_EPSILON = 1.0e-6;
+
+    private final ComponentRegistry components;
+    private final PowerNetworkSystem topology;
+    private final Optional<BoundedCausalJournal> journal;
+    private final Map<ShipKey, ShipHandle> liveHandles = new LinkedHashMap<>();
+    private final Map<ShipKey, Map<PowerNodeId, Integer>> stored = new LinkedHashMap<>();
+    private final Map<ShipKey, Map<PowerNodeId, PowerPriority>> priorities = new LinkedHashMap<>();
+    private final Map<ShipKey, Map<PowerNodeId, Integer>> transients = new LinkedHashMap<>();
+    private final Map<ShipKey, PowerAllocationView> last = new LinkedHashMap<>();
+    private final Map<ShipKey, JournalKey> lastJournaled = new LinkedHashMap<>();
+    private final Map<ShipKey, Long> journalSequences = new LinkedHashMap<>();
+    private final Set<ShipKey> persistDirty = new LinkedHashSet<>();
+    private final Set<ShipKey> retiredShips = new LinkedHashSet<>();
+    private final Map<ShipKey, PowerAllocationPersistState> pendingInstall = new LinkedHashMap<>();
+
+    /**
+     * @param components the registry actuators and consumers live in
+     * @param topology the P4 publisher this solver reads
+     */
+    public PowerAllocationSystem(ComponentRegistry components, PowerNetworkSystem topology) {
+        this(components, topology, Optional.empty());
+    }
+
+    /**
+     * @param components the registry actuators and consumers live in
+     * @param topology the P4 publisher this solver reads
+     * @param journal causal journal for material allocation transitions
+     */
+    public PowerAllocationSystem(
+            ComponentRegistry components,
+            PowerNetworkSystem topology,
+            Optional<BoundedCausalJournal> journal) {
+        this.components = Objects.requireNonNull(components, "components");
+        this.topology = Objects.requireNonNull(topology, "topology");
+        this.journal = Objects.requireNonNull(journal, "journal");
+    }
+
+    /**
+     * Allocates one admitted ship against its published view.
+     *
+     * @param ship the incarnation
+     * @param tick the solving tick
+     * @return the allocation, empty when the ship has no published power view
+     */
+    @CalledIn(TickPhase.P5_SOLVE_POWER)
+    public Optional<PowerAllocationView> solve(ShipHandle ship, TickStamp tick) {
+        Objects.requireNonNull(ship, "ship");
+        Objects.requireNonNull(tick, "tick");
+        ShipHandle live = liveHandles.get(ship.ship());
+        if (live == null || !live.epoch().equals(ship.epoch())) {
+            return Optional.empty();
+        }
+        Optional<PowerPublishedView> published = topology.published(ship.ship());
+        if (published.isEmpty()) {
+            return Optional.empty();
+        }
+        Map<PowerNodeId, Integer> extra = transients.getOrDefault(ship.ship(), Map.of());
+        List<PowerAttachedLoad> attached = attachedLoads(ship.ship());
+        transients.remove(ship.ship());
+        Map<PowerNodeId, Integer> previousStored =
+                stored.getOrDefault(ship.ship(), Map.of());
+        PowerAllocationView view = PowerAllocator.allocate(
+                published.get(),
+                previousStored,
+                priorities.getOrDefault(ship.ship(), Map.of()),
+                extra,
+                attached);
+        stored.put(ship.ship(), new LinkedHashMap<>(view.storedEnergy()));
+        last.put(ship.ship(), view);
+        if (!view.storedEnergy().equals(previousStored)) {
+            persistDirty.add(ship.ship());
+        }
+        writeActuatorFractions(ship.ship(), view, tick);
+        journalTransition(ship.ship(), view, tick);
+        return Optional.of(view);
+    }
+
+    /**
+     * The most recent P5 result for a ship.
+     *
+     * @param ship the ship
+     * @return empty when the ship has never been solved this process
+     */
+    public Optional<PowerAllocationView> last(ShipKey ship) {
+        return Optional.ofNullable(last.get(Objects.requireNonNull(ship, "ship")));
+    }
+
+    /**
+     * Commands a consumer or actuator's shedding band.
+     *
+     * @param ship the incarnation
+     * @param consumer the load
+     * @param priority the commanded band
+     * @return the band, or a named fault
+     */
+    @CalledIn(TickPhase.P3_INGEST_COMMANDS)
+    public PowerResult<PowerPriority> setPriority(
+            ShipHandle ship, ComponentKey consumer, PowerPriority priority) {
+        Objects.requireNonNull(ship, "ship");
+        Objects.requireNonNull(consumer, "consumer");
+        Objects.requireNonNull(priority, "priority");
+        ShipHandle live = liveHandles.get(ship.ship());
+        if (live == null) {
+            return PowerResult.unavailable(PowerFault.of(PowerFaultCode.SHIP_UNKNOWN, ship));
+        }
+        if (!live.epoch().equals(ship.epoch())) {
+            return PowerResult.unavailable(PowerFault.of(PowerFaultCode.EPOCH_SUPERSEDED, ship));
+        }
+        ComponentResult<ComponentRecord> lookup = components.get(consumer, ship.ship());
+        if (!lookup.isAvailable()) {
+            return PowerResult.unavailable(
+                    PowerFault.of(PowerFaultCode.COMPONENT_UNKNOWN, ship, consumer));
+        }
+        if (!isLoad(lookup.orElseThrow())) {
+            return PowerResult.unavailable(
+                    PowerFault.of(PowerFaultCode.NOT_A_CONSUMER, ship, consumer));
+        }
+        PowerNodeId node = PowerNodeId.ofComponent(consumer);
+        if (priority == defaultPriority(lookup.orElseThrow())) {
+            Map<PowerNodeId, PowerPriority> ranks = priorities.get(ship.ship());
+            if (ranks != null) {
+                ranks.remove(node);
+                if (ranks.isEmpty()) {
+                    priorities.remove(ship.ship());
+                }
+            }
+        } else {
+            priorities.computeIfAbsent(ship.ship(), ignored -> new LinkedHashMap<>())
+                    .put(node, priority);
+        }
+        persistDirty.add(ship.ship());
+        return PowerResult.of(priority);
+    }
+
+    /**
+     * Adds same-tick extra demand to a consumer or actuator. Expires at the next {@link #solve}.
+     *
+     * @param ship the incarnation
+     * @param consumer the load
+     * @param extraWatts non-negative additional demand
+     * @return the extra watts, or a named fault
+     */
+    @CalledIn(TickPhase.P3_INGEST_COMMANDS)
+    public PowerResult<Integer> reserveTransient(
+            ShipHandle ship, ComponentKey consumer, int extraWatts) {
+        Objects.requireNonNull(ship, "ship");
+        Objects.requireNonNull(consumer, "consumer");
+        if (extraWatts < 0) {
+            throw new IllegalArgumentException(
+                    "transient demand must not be negative, got " + extraWatts);
+        }
+        ShipHandle live = liveHandles.get(ship.ship());
+        if (live == null) {
+            return PowerResult.unavailable(PowerFault.of(PowerFaultCode.SHIP_UNKNOWN, ship));
+        }
+        if (!live.epoch().equals(ship.epoch())) {
+            return PowerResult.unavailable(PowerFault.of(PowerFaultCode.EPOCH_SUPERSEDED, ship));
+        }
+        ComponentResult<ComponentRecord> lookup = components.get(consumer, ship.ship());
+        if (!lookup.isAvailable()) {
+            return PowerResult.unavailable(
+                    PowerFault.of(PowerFaultCode.COMPONENT_UNKNOWN, ship, consumer));
+        }
+        if (!isLoad(lookup.orElseThrow())) {
+            return PowerResult.unavailable(
+                    PowerFault.of(PowerFaultCode.NOT_A_CONSUMER, ship, consumer));
+        }
+        transients.computeIfAbsent(ship.ship(), ignored -> new LinkedHashMap<>())
+                .merge(PowerNodeId.ofComponent(consumer), extraWatts, Math::addExact);
+        return PowerResult.of(extraWatts);
+    }
+
+    /**
+     * Stages durable allocation state for adoption when the ship is admitted.
+     *
+     * @param state the persisted snapshot
+     */
+    public void install(PowerAllocationPersistState state) {
+        Objects.requireNonNull(state, "state");
+        pendingInstall.put(state.ship(), state);
+        retiredShips.remove(state.ship());
+        if (liveHandles.containsKey(state.ship())) {
+            adopt(state);
+        }
+    }
+
+    /**
+     * Drops staged and live allocation state for a ship.
+     *
+     * @param ship the ship
+     */
+    public void uninstall(ShipKey ship) {
+        Objects.requireNonNull(ship, "ship");
+        pendingInstall.remove(ship);
+        drop(ship);
+    }
+
+    /**
+     * Dirty allocation snapshots waiting to be written.
+     *
+     * @return per-ship durable state
+     */
+    public List<PowerAllocationPersistState> snapshotDirty() {
+        List<PowerAllocationPersistState> snapshots = new ArrayList<>();
+        for (ShipKey ship : persistDirty) {
+            snapshots.add(new PowerAllocationPersistState(
+                    ship,
+                    stored.getOrDefault(ship, Map.of()),
+                    priorities.getOrDefault(ship, Map.of())));
+        }
+        return List.copyOf(snapshots);
+    }
+
+    /**
+     * Clears dirty flags for snapshots that were written.
+     *
+     * @param written the captures that landed
+     */
+    public void acknowledge(List<PowerAllocationPersistState> written) {
+        Objects.requireNonNull(written, "written");
+        for (PowerAllocationPersistState state : written) {
+            persistDirty.remove(state.ship());
+        }
+    }
+
+    /** Ships whose allocation files should be deleted. */
+    public Set<ShipKey> retired() {
+        return Set.copyOf(retiredShips);
+    }
+
+    /**
+     * Forgets retirement markers after the files were deleted.
+     *
+     * @param ships the retired ships
+     */
+    public void acknowledgeRetirement(Set<ShipKey> ships) {
+        Objects.requireNonNull(ships, "ships");
+        retiredShips.removeAll(ships);
+    }
+
+    @Override
+    @CalledIn({TickPhase.P2_APPLY_STRUCTURE_EVENTS, TickPhase.P8_COMMIT})
+    public void onComponentEvent(ComponentEvent event) {
+        Objects.requireNonNull(event, "event");
+        if (event instanceof ComponentEvent.OwnershipTransferred transferred) {
+            migrate(
+                    transferred.before().ship(),
+                    transferred.after().ship(),
+                    PowerNodeId.ofComponent(transferred.after().key()));
+        } else if (event instanceof ComponentEvent.Removed removed) {
+            PowerNodeId node = PowerNodeId.ofComponent(removed.record().key());
+            ShipKey ship = removed.record().ship();
+            Map<PowerNodeId, Integer> energy = stored.get(ship);
+            if (energy != null) {
+                energy.remove(node);
+            }
+            Map<PowerNodeId, PowerPriority> ranks = priorities.get(ship);
+            if (ranks != null) {
+                ranks.remove(node);
+            }
+        }
+    }
+
+    @Override
+    public void onLifecycleTransition(ShipLifecycleTransition transition) {
+        Objects.requireNonNull(transition, "transition");
+        ShipKey key = transition.after().ship();
+        liveHandles.put(key, transition.after());
+        if (transition.to() == ShipLifecycleState.ACTIVE
+                || transition.to() == ShipLifecycleState.DISCOVERED) {
+            PowerAllocationPersistState pending = pendingInstall.remove(key);
+            if (pending != null) {
+                adopt(pending);
+            }
+        }
+        if (transition.runsLifecycleFence()) {
+            last.remove(key);
+            transients.remove(key);
+        }
+        if (transition.to() == ShipLifecycleState.RETIRED) {
+            drop(key);
+            liveHandles.remove(key);
+            retiredShips.add(key);
+        }
+    }
+
+    private List<PowerAttachedLoad> attachedLoads(ShipKey ship) {
+        List<PowerAttachedLoad> loads = new ArrayList<>();
+        Map<PowerNodeId, PowerPriority> ranks = priorities.getOrDefault(ship, Map.of());
+        Map<PowerNodeId, Integer> extra = transients.getOrDefault(ship, Map.of());
+        for (ComponentRecord record : components.byCapability(ship, ThrusterTypes.PROPULSION_ACTUATOR)) {
+            if (record.operatingState() == ComponentOperatingState.INOPERATIVE
+                    || record.operatingState() == ComponentOperatingState.DESTROYED) {
+                continue;
+            }
+            PowerNodeId node = PowerNodeId.ofComponent(record.key());
+            int demand = DEFAULT_ACTUATOR_DEMAND_WATTS + extra.getOrDefault(node, 0);
+            loads.add(new PowerAttachedLoad(
+                    record.key(),
+                    record.placement().cell(),
+                    demand,
+                    ranks.getOrDefault(node, PowerPriority.HIGH)));
+        }
+        return loads;
+    }
+
+    private void writeActuatorFractions(ShipKey ship, PowerAllocationView view, TickStamp tick) {
+        for (Map.Entry<ComponentKey, PowerConsumerShare> entry : view.attached().entrySet()) {
+            ComponentResult<ComponentRecord> found = components.get(entry.getKey(), ship);
+            if (!found.isAvailable()) {
+                continue;
+            }
+            ComponentRecord record = found.orElseThrow();
+            if (record.extension().isEmpty()
+                    || !(record.extension().get() instanceof ThrusterExtension extension)) {
+                continue;
+            }
+            double next = entry.getValue().fraction();
+            if (Math.abs(extension.powerFraction() - next) < FRACTION_EPSILON) {
+                continue;
+            }
+            components.update(
+                    record.key(),
+                    ship,
+                    record.revision(),
+                    record.health(),
+                    record.operatingState(),
+                    Optional.of(extension.withPowerFraction(next)),
+                    ComponentCause.EXPLICIT_MUTATION,
+                    tick);
+        }
+    }
+
+    private void journalTransition(ShipKey ship, PowerAllocationView view, TickStamp tick) {
+        if (journal.isEmpty()) {
+            return;
+        }
+        int generation = 0;
+        int consumption = 0;
+        for (PowerNetworkFlow flow : view.flows().values()) {
+            generation = Math.addExact(generation, flow.generation());
+            consumption = Math.addExact(consumption, flow.consumption());
+        }
+        int shed = 0;
+        for (PowerConsumerShare share : view.consumers().values()) {
+            if (share.reason() != PowerShedReason.NONE) {
+                shed++;
+            }
+        }
+        for (PowerConsumerShare share : view.attached().values()) {
+            if (share.reason() != PowerShedReason.NONE) {
+                shed++;
+            }
+        }
+        JournalKey now = new JournalKey(
+                view.degrade(), shed, view.isolatedDemand(), view.solvable());
+        if (now.equals(lastJournaled.get(ship))) {
+            return;
+        }
+        lastJournaled.put(ship, now);
+        long sequence = journalSequences.merge(ship, 1L, Long::sum);
+        CausalSeverity severity = view.degrade() != PowerDegradeReason.NONE
+                || view.isolatedDemand() > 0
+                || shed > 0
+                ? CausalSeverity.WARNING
+                : CausalSeverity.INFO;
+        journal.get().append(new BoundedCausalJournal.Draft(
+                ship,
+                tick,
+                CausalKind.POWER_ALLOCATION,
+                "power:allocate",
+                InvalidationTopic.POWER_ALLOCATION,
+                Optional.empty(),
+                Optional.empty(),
+                view.topologyVersion(),
+                view.topologyVersion(),
+                new CausalOutcome.PowerAllocation(
+                        generation,
+                        consumption,
+                        shed,
+                        view.isolatedDemand(),
+                        !view.solvable(),
+                        sequence),
+                Set.of(CausalConsumer.PRESENTATION, CausalConsumer.DIAGNOSTIC, CausalConsumer.TEST),
+                severity));
+    }
+
+    private void adopt(PowerAllocationPersistState state) {
+        stored.put(state.ship(), new LinkedHashMap<>(state.storedEnergy()));
+        priorities.put(state.ship(), new LinkedHashMap<>(state.priorities()));
+    }
+
+    private void drop(ShipKey ship) {
+        stored.remove(ship);
+        priorities.remove(ship);
+        transients.remove(ship);
+        last.remove(ship);
+        lastJournaled.remove(ship);
+        persistDirty.remove(ship);
+        pendingInstall.remove(ship);
+        journalSequences.remove(ship);
+    }
+
+    private void migrate(ShipKey source, ShipKey target, PowerNodeId node) {
+        move(stored, source, target, node);
+        move(priorities, source, target, node);
+        move(transients, source, target, node);
+        persistDirty.add(source);
+        persistDirty.add(target);
+    }
+
+    private static <V> void move(
+            Map<ShipKey, Map<PowerNodeId, V>> byShip, ShipKey source, ShipKey target, PowerNodeId node) {
+        Map<PowerNodeId, V> from = byShip.get(source);
+        if (from == null || !from.containsKey(node)) {
+            return;
+        }
+        V value = from.remove(node);
+        if (from.isEmpty()) {
+            byShip.remove(source);
+        }
+        byShip.computeIfAbsent(target, ignored -> new LinkedHashMap<>()).put(node, value);
+    }
+
+    private static boolean isLoad(ComponentRecord record) {
+        return record.typeId().equals(PowerTypes.CONSUMER)
+                || record.typeId().equals(ThrusterTypes.MANEUVERING_THRUSTER)
+                || record.typeId().equals(ThrusterTypes.MAIN_ENGINE);
+    }
+
+    private static PowerPriority defaultPriority(ComponentRecord record) {
+        if (record.typeId().equals(ThrusterTypes.MANEUVERING_THRUSTER)
+                || record.typeId().equals(ThrusterTypes.MAIN_ENGINE)) {
+            return PowerPriority.HIGH;
+        }
+        return PowerPriority.NORMAL;
+    }
+
+    private record JournalKey(
+            PowerDegradeReason degrade, int shed, int isolated, boolean solvable) {
+    }
+}

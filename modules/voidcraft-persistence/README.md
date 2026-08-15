@@ -40,3 +40,7 @@ written dirty-only and deleted on retirement. Derived network ids are never
 persisted; adoption replays the graph through the scheduler so an engine
 rebuilds them. Corrupt or newer bytes are refused and the file is left in
 place.
+
+Issue #16 adds allocation persistence beside that store: stored watt-ticks and
+non-default priorities in checksummed `VCPA` files under `voidcraft/power-alloc`.
+Derived flows are not persisted.

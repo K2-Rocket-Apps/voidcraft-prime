@@ -7,6 +7,7 @@ import dev.voidcraft.model.power.PowerIsolationCause;
 import dev.voidcraft.model.power.PowerNetworkAggregates;
 import dev.voidcraft.model.power.PowerNetworkId;
 import dev.voidcraft.model.power.PowerNode;
+import dev.voidcraft.model.power.PowerNodeContribution;
 import dev.voidcraft.model.power.PowerNodeId;
 import dev.voidcraft.model.power.PowerNodeRole;
 import dev.voidcraft.model.power.PowerPublishedView;
@@ -156,7 +157,11 @@ final class NetworkIndex {
             aggregates.put(entry.getKey(), aggregatesOf(graph, entry.getKey(), list));
         }
         Map<PowerNodeId, PowerIsolationCause> isolated = new LinkedHashMap<>();
+        Map<PowerNodeId, PowerNodeContribution> contributions = new LinkedHashMap<>();
         for (PowerNode node : graph.nodes()) {
+            contributions.put(
+                    node.id(),
+                    new PowerNodeContribution(node.role(), node.declaredCapacity(), node.cell()));
             if (networkOf.containsKey(node.id())) {
                 continue;
             }
@@ -170,7 +175,8 @@ final class NetworkIndex {
                 new LinkedHashMap<>(networkOf),
                 memberLists,
                 aggregates,
-                isolated);
+                isolated,
+                contributions);
     }
 
     PowerChecksum checksum() {

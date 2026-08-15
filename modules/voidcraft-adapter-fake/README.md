@@ -59,3 +59,7 @@ authors the components under a bounded cell budget, `PowerNetworkSystem` turns
 the events into networks, a breaker command gates exactly its physical links,
 and unload/reload rebuilds the same partition with stable component keys. The
 suite drives the P4 pump by hand for the same module-edge reason.
+
+Issue #16 drives P5 on that published view: a generator and conduit power a
+face-adjacent thruster and starve a gapped one, writing actuator power
+fractions without importing `PowerTickDriver` or `PowerProjector`.

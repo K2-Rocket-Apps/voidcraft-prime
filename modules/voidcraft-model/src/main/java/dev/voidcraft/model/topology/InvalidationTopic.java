@@ -34,5 +34,8 @@ public enum InvalidationTopic {
     PROPULSION_STATE,
 
     /** Helm session, token, or admitted intent changed. See ADR-0015. */
-    HELM_STATE
+    HELM_STATE,
+
+    /** Allocated generation, storage, or consumer shares changed. See ADR-0016. */
+    POWER_ALLOCATION
 }

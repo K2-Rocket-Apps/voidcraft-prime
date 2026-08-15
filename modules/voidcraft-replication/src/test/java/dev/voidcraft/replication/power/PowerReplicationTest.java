@@ -8,6 +8,7 @@ import dev.voidcraft.contract.component.ObserverRelation;
 import dev.voidcraft.contract.power.PowerNetworkSummaryProjection;
 import dev.voidcraft.contract.power.PowerShipProjection;
 import dev.voidcraft.domain.component.ComponentRegistry;
+import dev.voidcraft.domain.power.PowerAllocationSystem;
 import dev.voidcraft.domain.power.PowerLinkExtension;
 import dev.voidcraft.domain.power.PowerNetworkSystem;
 import dev.voidcraft.domain.power.PowerTopologyBudgets;
@@ -48,6 +49,7 @@ class PowerReplicationTest {
     private final PowerProjector projector = new PowerProjector();
     private ComponentRegistry registry;
     private PowerNetworkSystem system;
+    private PowerAllocationSystem allocation;
     private long tick = 1L;
 
     @BeforeEach
@@ -55,7 +57,9 @@ class PowerReplicationTest {
         registry = new ComponentRegistry(PowerTypes.catalog());
         system = new PowerNetworkSystem(registry, new PowerTopologyScheduler(
                 PowerTopologyBudgets.tierS(), SpanningForestEngine::new));
+        allocation = new PowerAllocationSystem(registry, system);
         registry.addListener(system);
+        registry.addListener(allocation);
     }
 
     @Test
@@ -104,6 +108,26 @@ class PowerReplicationTest {
     }
 
     @Test
+    @DisplayName("an allocated solve fills generation and consumption on the entitled projection")
+    void allocatedWattsAreProjected() {
+        ShipKey ship = admit(5);
+        register(ship, PowerTypes.GENERATOR, new BlockCell(0, 0, 0), 64, 16);
+        register(ship, PowerTypes.CONSUMER, new BlockCell(1, 0, 0), 8, 16);
+        drain(ship);
+        allocation.solve(handle(ship), stamp()).orElseThrow();
+
+        PowerNetworkSummaryProjection network =
+                projector.project(system, allocation, ship, ObserverRelation.OWNER).networks().get(0);
+        assertEquals(64, network.generation());
+        assertEquals(8, network.consumption());
+        assertEquals(0, network.storageCharge());
+        assertEquals(56, network.unused());
+        PowerShipProjection enemy =
+                projector.project(system, allocation, ship, ObserverRelation.UNAUTHORIZED);
+        assertEquals(PowerShipProjection.omitted(), enemy);
+    }
+
+    @Test
     @DisplayName("the projection shape carries aggregates only, never member node ids or cells")
     void projectionCarriesNoRouteData() {
         assertEquals(
@@ -113,7 +137,8 @@ class PowerReplicationTest {
                         .map(RecordComponent::getName).toList());
         assertEquals(
                 List.of("networkToken", "nodeCount", "conduitCount", "breakerCount",
-                        "generationCapacity", "storageCapacity", "consumerDemand"),
+                        "generationCapacity", "storageCapacity", "consumerDemand",
+                        "generation", "consumption", "storageCharge", "storageDischarge", "unused"),
                 Stream.of(PowerNetworkSummaryProjection.class.getRecordComponents())
                         .map(RecordComponent::getName).toList());
     }
@@ -158,6 +183,12 @@ class PowerReplicationTest {
         system.onLifecycleTransition(new ShipLifecycleTransition(
                 discovered, active, ShipLifecycleState.DISCOVERED, ShipLifecycleState.ACTIVE,
                 LifecycleReason.INDEX_BUILD_PUBLISHED, stamp()));
+        allocation.onLifecycleTransition(new ShipLifecycleTransition(
+                untracked, discovered, ShipLifecycleState.UNTRACKED, ShipLifecycleState.DISCOVERED,
+                LifecycleReason.APPEARED_IN_LOADED_SET, stamp()));
+        allocation.onLifecycleTransition(new ShipLifecycleTransition(
+                discovered, active, ShipLifecycleState.DISCOVERED, ShipLifecycleState.ACTIVE,
+                LifecycleReason.INDEX_BUILD_PUBLISHED, stamp()));
         return ship;
     }
 
@@ -187,5 +218,9 @@ class PowerReplicationTest {
 
     private TickStamp stamp() {
         return new TickStamp(tick++);
+    }
+
+    private ShipHandle handle(ShipKey ship) {
+        return new ShipHandle(ship, system.scheduler().epoch(ship));
     }
 }

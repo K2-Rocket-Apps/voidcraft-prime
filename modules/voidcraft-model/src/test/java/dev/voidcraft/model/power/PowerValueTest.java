@@ -91,6 +91,7 @@ class PowerValueTest {
                 java.util.Map.of(),
                 java.util.Map.of(),
                 java.util.Map.of(),
+                java.util.Map.of(),
                 java.util.Map.of());
         assertFalse(PowerAllocationContract.solvable(invalid));
         PowerPublishedView dirty = new PowerPublishedView(
@@ -98,6 +99,7 @@ class PowerValueTest {
                 1L,
                 true,
                 true,
+                java.util.Map.of(),
                 java.util.Map.of(),
                 java.util.Map.of(),
                 java.util.Map.of(),

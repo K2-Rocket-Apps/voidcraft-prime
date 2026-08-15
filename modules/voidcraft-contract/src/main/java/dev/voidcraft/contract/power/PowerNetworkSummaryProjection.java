@@ -12,9 +12,14 @@ package dev.voidcraft.contract.power;
  * @param nodeCount conducting members
  * @param conduitCount conducting conduits among the members
  * @param breakerCount conducting breakers among the members
- * @param generationCapacity declared generation, in ADR-0012 abstract units
- * @param storageCapacity declared storage, in abstract units
- * @param consumerDemand declared demand, in abstract units
+ * @param generationCapacity declared generation, in watts
+ * @param storageCapacity declared storage, in watt-ticks
+ * @param consumerDemand declared demand, in watts
+ * @param generation allocated generator output this tick
+ * @param consumption served demand this tick
+ * @param storageCharge energy stored this tick
+ * @param storageDischarge energy drawn from storage this tick
+ * @param unused generation neither consumed nor stored
  */
 public record PowerNetworkSummaryProjection(
         long networkToken,
@@ -23,7 +28,12 @@ public record PowerNetworkSummaryProjection(
         int breakerCount,
         int generationCapacity,
         int storageCapacity,
-        int consumerDemand) {
+        int consumerDemand,
+        int generation,
+        int consumption,
+        int storageCharge,
+        int storageDischarge,
+        int unused) {
 
     public PowerNetworkSummaryProjection {
         if (networkToken <= 0L) {
@@ -35,6 +45,10 @@ public record PowerNetworkSummaryProjection(
         }
         if (generationCapacity < 0 || storageCapacity < 0 || consumerDemand < 0) {
             throw new IllegalArgumentException("declared aggregates must not be negative");
+        }
+        if (generation < 0 || consumption < 0 || storageCharge < 0 || storageDischarge < 0
+                || unused < 0) {
+            throw new IllegalArgumentException("allocated flow must not be negative");
         }
     }
 }

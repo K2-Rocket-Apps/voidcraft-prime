@@ -4,6 +4,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import dev.voidcraft.domain.component.ComponentRegistry;
+import dev.voidcraft.domain.power.PowerAllocationSystem;
 import dev.voidcraft.domain.power.PowerLinkExtension;
 import dev.voidcraft.domain.power.PowerNetworkSystem;
 import dev.voidcraft.domain.power.PowerTopologyBudgets;
@@ -39,6 +40,7 @@ class PowerInspectorTest {
 
     private ComponentRegistry registry;
     private PowerNetworkSystem system;
+    private PowerAllocationSystem allocation;
     private PowerInspector inspector;
     private long tick = 1L;
 
@@ -47,8 +49,10 @@ class PowerInspectorTest {
         registry = new ComponentRegistry(PowerTypes.catalog());
         system = new PowerNetworkSystem(registry, new PowerTopologyScheduler(
                 PowerTopologyBudgets.tierS(), SpanningForestEngine::new));
+        allocation = new PowerAllocationSystem(registry, system);
         registry.addListener(system);
-        inspector = new PowerInspector(system);
+        registry.addListener(allocation);
+        inspector = new PowerInspector(system, allocation);
     }
 
     @Test
@@ -106,6 +110,23 @@ class PowerInspectorTest {
     }
 
     @Test
+    @DisplayName("an allocated network appends served watts without dropping topology fields")
+    void allocatedWattsAreAppended() {
+        ShipKey ship = admit(5);
+        register(ship, PowerTypes.GENERATOR, new BlockCell(0, 0, 0), 64, 16);
+        register(ship, PowerTypes.CONSUMER, new BlockCell(1, 0, 0), 8, 16);
+        drain(ship);
+        allocation.solve(handle(ship), stamp()).orElseThrow();
+
+        PowerInspector.ShipPowerInspection inspection = inspector.inspect(ship).orElseThrow();
+        String line = inspection.networkLines().get(0);
+        assertTrue(line.contains("nodes=2"), line);
+        assertTrue(line.contains("gen=64"), line);
+        assertTrue(line.contains("demand=8"), line);
+        assertTrue(line.contains("alloc=g64/c8/ch0/dch0/u56"), line);
+    }
+
+    @Test
     @DisplayName("the line cap bounds the payload while the counts report the whole ship")
     void lineLimitIsHonoured() {
         ShipKey ship = admitTwoClusters();
@@ -157,18 +178,29 @@ class PowerInspectorTest {
         system.onLifecycleTransition(new ShipLifecycleTransition(
                 discovered, active, ShipLifecycleState.DISCOVERED, ShipLifecycleState.ACTIVE,
                 LifecycleReason.INDEX_BUILD_PUBLISHED, stamp()));
+        allocation.onLifecycleTransition(new ShipLifecycleTransition(
+                untracked, discovered, ShipLifecycleState.UNTRACKED, ShipLifecycleState.DISCOVERED,
+                LifecycleReason.APPEARED_IN_LOADED_SET, stamp()));
+        allocation.onLifecycleTransition(new ShipLifecycleTransition(
+                discovered, active, ShipLifecycleState.DISCOVERED, ShipLifecycleState.ACTIVE,
+                LifecycleReason.INDEX_BUILD_PUBLISHED, stamp()));
         return ship;
     }
 
     private ComponentRecord register(
             ShipKey ship, ComponentTypeId type, BlockCell cell, int link) {
+        return register(ship, type, cell, 0, link);
+    }
+
+    private ComponentRecord register(
+            ShipKey ship, ComponentTypeId type, BlockCell cell, int declared, int link) {
         return registry.register(
                 ship,
                 type,
                 new ComponentPlacement(cell, UP),
                 new ComponentHealth(100, 100),
                 ComponentOperatingState.OPERATIONAL,
-                Optional.of(new PowerLinkExtension(type, 0, link, true)),
+                Optional.of(new PowerLinkExtension(type, declared, link, true)),
                 ComponentCause.FIXTURE,
                 stamp()).orElseThrow();
     }
@@ -186,5 +218,9 @@ class PowerInspectorTest {
 
     private TickStamp stamp() {
         return new TickStamp(tick++);
+    }
+
+    private ShipHandle handle(ShipKey ship) {
+        return new ShipHandle(ship, system.scheduler().epoch(ship));
     }
 }

@@ -22,6 +22,7 @@ import java.util.Optional;
  * @param members network to conducting members, insertion-stable
  * @param aggregates per-network declared capacities
  * @param isolated why a known node is absent from {@link #networkOf}
+ * @param contributions role, declared watts, and cell of every known node, including isolated
  */
 public record PowerPublishedView(
         ShipKey ship,
@@ -31,7 +32,8 @@ public record PowerPublishedView(
         Map<PowerNodeId, PowerNetworkId> networkOf,
         Map<PowerNetworkId, List<PowerNodeId>> members,
         Map<PowerNetworkId, PowerNetworkAggregates> aggregates,
-        Map<PowerNodeId, PowerIsolationCause> isolated) {
+        Map<PowerNodeId, PowerIsolationCause> isolated,
+        Map<PowerNodeId, PowerNodeContribution> contributions) {
 
     public PowerPublishedView {
         Objects.requireNonNull(ship, "ship");
@@ -39,6 +41,7 @@ public record PowerPublishedView(
         Objects.requireNonNull(members, "members");
         Objects.requireNonNull(aggregates, "aggregates");
         Objects.requireNonNull(isolated, "isolated");
+        Objects.requireNonNull(contributions, "contributions");
         if (topologyVersion < 0L) {
             throw new IllegalArgumentException(
                     "topology version must not be negative, got " + topologyVersion);
@@ -51,12 +54,31 @@ public record PowerPublishedView(
         members = Map.copyOf(copiedMembers);
         aggregates = Map.copyOf(aggregates);
         isolated = Map.copyOf(isolated);
+        contributions = Map.copyOf(contributions);
     }
 
     /** Empty current view for a ship that has no conducting nodes. */
     public static PowerPublishedView empty(ShipKey ship, long topologyVersion) {
         return new PowerPublishedView(
-                ship, topologyVersion, true, false, Map.of(), Map.of(), Map.of(), Map.of());
+                ship,
+                topologyVersion,
+                true,
+                false,
+                Map.of(),
+                Map.of(),
+                Map.of(),
+                Map.of(),
+                Map.of());
+    }
+
+    /**
+     * Topology-published facts for one node.
+     *
+     * @param node the node
+     * @return empty when the node is unknown to this view
+     */
+    public Optional<PowerNodeContribution> contributionOf(PowerNodeId node) {
+        return Optional.ofNullable(contributions.get(Objects.requireNonNull(node, "node")));
     }
 
     /**

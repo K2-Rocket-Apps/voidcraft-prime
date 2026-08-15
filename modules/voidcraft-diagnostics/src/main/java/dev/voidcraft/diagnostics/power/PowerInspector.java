@@ -1,11 +1,13 @@
 package dev.voidcraft.diagnostics.power;
 
+import dev.voidcraft.domain.power.PowerAllocationSystem;
 import dev.voidcraft.domain.power.PowerGraph;
 import dev.voidcraft.domain.power.PowerNetworkSystem;
 import dev.voidcraft.domain.power.PowerTickResult;
 import dev.voidcraft.model.power.PowerEdge;
 import dev.voidcraft.model.power.PowerIsolationCause;
 import dev.voidcraft.model.power.PowerNetworkAggregates;
+import dev.voidcraft.model.power.PowerNetworkFlow;
 import dev.voidcraft.model.power.PowerNetworkId;
 import dev.voidcraft.model.power.PowerNodeId;
 import dev.voidcraft.model.power.PowerPublishedView;
@@ -41,14 +43,23 @@ public final class PowerInspector {
     public static final int DEFAULT_EDGE_LIMIT = 4_096;
 
     private final PowerNetworkSystem system;
+    private final Optional<PowerAllocationSystem> allocation;
     private final int lineLimit;
     private final int edgeLimit;
 
     /**
-     * @param system the live power state
+     * @param system the live power topology
      */
     public PowerInspector(PowerNetworkSystem system) {
-        this(system, DEFAULT_LINE_LIMIT, DEFAULT_EDGE_LIMIT);
+        this(system, null, DEFAULT_LINE_LIMIT, DEFAULT_EDGE_LIMIT);
+    }
+
+    /**
+     * @param system the live power topology
+     * @param allocation the P5 solver whose last view explains served watts
+     */
+    public PowerInspector(PowerNetworkSystem system, PowerAllocationSystem allocation) {
+        this(system, allocation, DEFAULT_LINE_LIMIT, DEFAULT_EDGE_LIMIT);
     }
 
     /**
@@ -57,7 +68,22 @@ public final class PowerInspector {
      * @param edgeLimit the most edges one bottleneck sweep examines; positive
      */
     public PowerInspector(PowerNetworkSystem system, int lineLimit, int edgeLimit) {
+        this(system, null, lineLimit, edgeLimit);
+    }
+
+    /**
+     * @param system the live power topology
+     * @param allocation the P5 solver, or {@code null} when inspecting topology only
+     * @param lineLimit the most network and isolation lines one inspection returns; positive
+     * @param edgeLimit the most edges one bottleneck sweep examines; positive
+     */
+    public PowerInspector(
+            PowerNetworkSystem system,
+            PowerAllocationSystem allocation,
+            int lineLimit,
+            int edgeLimit) {
         this.system = Objects.requireNonNull(system, "system");
+        this.allocation = Optional.ofNullable(allocation);
         if (lineLimit < 1) {
             throw new IllegalArgumentException("line limit must be positive, got " + lineLimit);
         }
@@ -88,7 +114,7 @@ public final class PowerInspector {
                 break;
             }
             Integer bottleneck = bottlenecks.get(aggregates.network());
-            networkLines.add(String.format(Locale.ROOT,
+            String line = String.format(Locale.ROOT,
                     "%s:nodes=%d:conduits=%d:breakers=%d:gen=%d:store=%d:demand=%d:bottleneck=%s",
                     aggregates.network(),
                     aggregates.nodeCount(),
@@ -97,7 +123,22 @@ public final class PowerInspector {
                     aggregates.generationCapacity(),
                     aggregates.storageCapacity(),
                     aggregates.consumerDemand(),
-                    bottleneck == null ? "none" : bottleneck.toString()));
+                    bottleneck == null ? "none" : bottleneck.toString());
+            PowerNetworkFlow flow = allocation
+                    .flatMap(allocator -> allocator.last(ship))
+                    .flatMap(allocated -> allocated.flow(aggregates.network()))
+                    .orElse(null);
+            if (flow != null) {
+                line = String.format(Locale.ROOT,
+                        "%s:alloc=g%d/c%d/ch%d/dch%d/u%d",
+                        line,
+                        flow.generation(),
+                        flow.consumption(),
+                        flow.storageCharge(),
+                        flow.storageDischarge(),
+                        flow.unused());
+            }
+            networkLines.add(line);
         }
         List<String> isolationLines = new ArrayList<>();
         for (Map.Entry<PowerNodeId, PowerIsolationCause> isolated : view.isolated().entrySet()) {

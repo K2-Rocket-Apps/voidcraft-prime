@@ -17,8 +17,8 @@ import java.util.Set;
  * consumer — is found by the same {@link #POWER_CONNECTABLE} capability query and mapped onto the
  * ADR-0012 graph by the same adjacency rule. What separates the roles is data: the
  * {@link PowerLinkExtension} payload and the {@link PowerNodeRole} the type maps to, not a second
- * discovery path. Generator, storage, and consumer types exist here only as declared-capacity
- * aggregate inputs; Issue #16 owns watts, allocation, and heat.
+ * discovery path. Declared capacities are watts of generation or demand, or watt-ticks of
+ * storage; Issue #16 allocates those watts. Heat remains Issue #17.
  *
  * <p>All five types require their extension: a conduit without a link rating cannot form a
  * capacity-bearing edge, and {@code extensionRequired} makes the registry refuse the registration
