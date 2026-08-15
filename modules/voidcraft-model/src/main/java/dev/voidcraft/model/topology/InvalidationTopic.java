@@ -37,5 +37,8 @@ public enum InvalidationTopic {
     HELM_STATE,
 
     /** Allocated generation, storage, or consumer shares changed. See ADR-0016. */
-    POWER_ALLOCATION
+    POWER_ALLOCATION,
+
+    /** Reactor mode, thermal alarm, overload stress, or a protective trip changed. See ADR-0017. */
+    THERMAL_STATE
 }

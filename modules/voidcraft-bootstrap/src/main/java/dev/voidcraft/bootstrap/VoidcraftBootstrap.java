@@ -16,6 +16,7 @@ import dev.voidcraft.domain.power.PowerNetworkSystem;
 import dev.voidcraft.domain.power.PowerTopologyBudgets;
 import dev.voidcraft.domain.power.PowerTopologyScheduler;
 import dev.voidcraft.domain.power.PowerTypes;
+import dev.voidcraft.domain.power.ReactorThermalSystem;
 import dev.voidcraft.domain.power.SpanningForestEngine;
 import dev.voidcraft.domain.power.ThreadPoolJobExecutor;
 import dev.voidcraft.domain.propulsion.PropulsionCommands;
@@ -28,10 +29,14 @@ import dev.voidcraft.persistence.component.ComponentCodec;
 import dev.voidcraft.persistence.component.FileComponentStore;
 import dev.voidcraft.persistence.power.FilePowerAllocationStore;
 import dev.voidcraft.persistence.power.FilePowerStore;
+import dev.voidcraft.persistence.power.FileReactorStore;
 import dev.voidcraft.persistence.power.PowerAllocationFrameCodec;
 import dev.voidcraft.persistence.power.PowerAllocationPersister;
 import dev.voidcraft.persistence.power.PowerCodec;
 import dev.voidcraft.persistence.power.PowerPersister;
+import dev.voidcraft.persistence.power.ReactorFrameCodec;
+import dev.voidcraft.persistence.power.ReactorPersister;
+import dev.voidcraft.model.power.ReactorTuning;
 import dev.voidcraft.persistence.shield.FileShieldStore;
 import dev.voidcraft.persistence.shield.ShieldCodec;
 import dev.voidcraft.persistence.shield.ShieldPersister;
@@ -68,7 +73,11 @@ import org.slf4j.LoggerFactory;
  * P4 through {@code PowerTickDriver}, and persists dirty power graphs in P10;
  * Issue #16 composes {@code PowerAllocationSystem} as the P5 consumer of the published
  * view, writes actuator power fractions before the propulsion solve, and persists stored
- * energy plus priorities dirty-only under {@code voidcraft/power-alloc}.</p>
+ * energy plus priorities dirty-only under {@code voidcraft/power-alloc}.
+ * Issue #17 composes {@code ReactorThermalSystem} as the generation governor and the P5
+ * thermal step after each allocation solve, commits queued protective trips and damage in
+ * P8 under the cascade budget, and persists reactor stocks dirty-only under
+ * {@code voidcraft/reactor}.</p>
  *
  * <p>The class is deliberately not a registry, a feature flag holder, or a
  * service locator.</p>
@@ -129,11 +138,17 @@ public final class VoidcraftBootstrap implements ModInitializer {
                 registry, powerScheduler, Optional.of(discovery.journal()));
         PowerAllocationSystem allocation =
                 new PowerAllocationSystem(registry, power, Optional.of(discovery.journal()));
-        PowerTickDriver powerDriver = new PowerTickDriver(power, allocation);
+        ReactorThermalSystem reactors = new ReactorThermalSystem(
+                registry, power, allocation, ReactorTuning.defaults(),
+                Optional.of(discovery.journal()));
+        allocation.governGeneration(reactors);
+        PowerTickDriver powerDriver = new PowerTickDriver(power, allocation, reactors);
         registry.addListener(power);
         registry.addListener(allocation);
+        registry.addListener(reactors);
         ships.lifecycle().addLifecycleListener(power);
         ships.lifecycle().addLifecycleListener(allocation);
+        ships.lifecycle().addLifecycleListener(reactors);
         ships.setIndexPublicationGate(discovery::readyForActivation);
         ComponentTickDriver tickDriver = new ComponentTickDriver(
                 discovery, DISCOVERY_CELL_BUDGET, OWNERSHIP_COMPONENT_BUDGET);
@@ -191,10 +206,23 @@ public final class VoidcraftBootstrap implements ModInitializer {
                     allocationDirectory,
                     corruptOrUnsupported);
         }
+        Path reactorDirectory = server.getWorldPath(LevelResource.ROOT)
+                .resolve("voidcraft")
+                .resolve("reactor");
+        ReactorPersister reactorPersister = new ReactorPersister(
+                new FileReactorStore(reactorDirectory, new ReactorFrameCodec()));
+        try {
+            reactorPersister.loadAll(reactors);
+        } catch (RuntimeException corruptOrUnsupported) {
+            LOGGER.error(
+                    "Voidcraft reactor state in {} could not be loaded; the files were left in place",
+                    reactorDirectory,
+                    corruptOrUnsupported);
+        }
         runtime = new RuntimeState(
                 server, ships, registry, shields, propulsion, flight, discovery, tickDriver,
                 persistence, shieldPersister, power, powerDriver, powerPersister, allocation,
-                allocationPersister, powerExecutor);
+                allocationPersister, reactors, reactorPersister, powerExecutor);
     }
 
     private void startTick(MinecraftServer server) {
@@ -221,14 +249,19 @@ public final class VoidcraftBootstrap implements ModInitializer {
         active.powerDriver().publishTopology();
         for (var ship : active.ships().directory().activeShips()) {
             active.powerDriver().solvePower(ship, active.ships().tick());
+            active.powerDriver().solveThermal(ship, active.ships().tick());
         }
         active.flight().solve(active.ships().directory(), active.ships().tick());
         active.tickDriver().commitOwnership(active.ships().tick());
+        for (var ship : active.ships().directory().activeShips()) {
+            active.powerDriver().commitThermal(ship, active.ships().tick());
+        }
         active.flight().commit(active.ships().directory(), active.ships().tick());
         active.persistence().capture(active.registry());
         active.shieldPersister().saveDirty(active.shields());
         active.powerPersister().saveDirty(active.power());
         active.allocationPersister().saveDirty(active.allocation());
+        active.reactorPersister().saveDirty(active.reactors());
         active.flight().publish(
                 active.ships().physics(), active.ships().directory(), active.ships().tick());
     }
@@ -244,6 +277,7 @@ public final class VoidcraftBootstrap implements ModInitializer {
         active.shieldPersister().saveDirty(active.shields());
         active.powerPersister().saveDirty(active.power());
         active.allocationPersister().saveDirty(active.allocation());
+        active.reactorPersister().saveDirty(active.reactors());
         active.powerExecutor().close();
         runtime = null;
     }
@@ -264,6 +298,8 @@ public final class VoidcraftBootstrap implements ModInitializer {
             PowerPersister powerPersister,
             PowerAllocationSystem allocation,
             PowerAllocationPersister allocationPersister,
+            ReactorThermalSystem reactors,
+            ReactorPersister reactorPersister,
             ThreadPoolJobExecutor powerExecutor) {
     }
 }

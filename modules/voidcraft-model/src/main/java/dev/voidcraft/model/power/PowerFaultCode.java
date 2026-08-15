@@ -46,7 +46,19 @@ public enum PowerFaultCode {
     /**
      * The named component exists but is not a consumer or actuator, so it has no load priority.
      */
-    NOT_A_CONSUMER(FaultClass.DEGRADED);
+    NOT_A_CONSUMER(FaultClass.DEGRADED),
+
+    /** The named component exists but is not a generator, so it has no reactor state. */
+    NOT_A_REACTOR(FaultClass.DEGRADED),
+
+    /**
+     * A restart command arrived while the reactor is not parked or is still at or above warning
+     * heat. Retry after cooling; the refusal names no permanent condition.
+     */
+    RESTART_BLOCKED(FaultClass.TRANSIENT),
+
+    /** A coolant flush was commanded with less coolant than one flush consumes. */
+    FLUSH_UNAVAILABLE(FaultClass.TRANSIENT);
 
     private final FaultClass faultClass;
 

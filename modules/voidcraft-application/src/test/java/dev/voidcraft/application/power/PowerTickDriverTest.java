@@ -12,6 +12,7 @@ import dev.voidcraft.domain.power.PowerTickResult;
 import dev.voidcraft.domain.power.PowerTopologyBudgets;
 import dev.voidcraft.domain.power.PowerTopologyScheduler;
 import dev.voidcraft.domain.power.PowerTypes;
+import dev.voidcraft.domain.power.ReactorThermalSystem;
 import dev.voidcraft.domain.power.SpanningForestEngine;
 import dev.voidcraft.model.component.ComponentCause;
 import dev.voidcraft.model.component.ComponentHealth;
@@ -21,6 +22,8 @@ import dev.voidcraft.model.component.ComponentTypeId;
 import dev.voidcraft.model.power.PowerAllocationView;
 import dev.voidcraft.model.power.PowerNetworkAggregates;
 import dev.voidcraft.model.power.PowerPublishedView;
+import dev.voidcraft.model.power.ReactorThermalView;
+import dev.voidcraft.model.power.ReactorTuning;
 import dev.voidcraft.model.ship.LifecycleReason;
 import dev.voidcraft.model.ship.ShipEpoch;
 import dev.voidcraft.model.ship.ShipHandle;
@@ -43,6 +46,7 @@ class PowerTickDriverTest {
     private ComponentRegistry registry;
     private PowerNetworkSystem system;
     private PowerAllocationSystem allocation;
+    private ReactorThermalSystem thermal;
     private PowerTickDriver driver;
     private long tick = 1L;
 
@@ -53,9 +57,13 @@ class PowerTickDriverTest {
                 PowerTopologyBudgets.tierS(), SpanningForestEngine::new);
         system = new PowerNetworkSystem(registry, scheduler);
         allocation = new PowerAllocationSystem(registry, system);
+        thermal = new ReactorThermalSystem(
+                registry, system, allocation, ReactorTuning.defaults(), Optional.empty());
+        allocation.governGeneration(thermal);
         registry.addListener(system);
         registry.addListener(allocation);
-        driver = new PowerTickDriver(system, allocation);
+        registry.addListener(thermal);
+        driver = new PowerTickDriver(system, allocation, thermal);
     }
 
     @Test
@@ -115,6 +123,26 @@ class PowerTickDriverTest {
         assertTrue(topologyOnly.solvePower(handle(ship), stamp()).isEmpty());
     }
 
+    @Test
+    @DisplayName("P5 thermal steps after the solve and a reactor-less driver steps nothing")
+    void solveThermalStepsAfterTheSolve() {
+        ShipKey ship = admit(5);
+        register(ship, PowerTypes.GENERATOR, new BlockCell(0, 0, 0), 64);
+        register(ship, PowerTypes.CONSUMER, new BlockCell(1, 0, 0), 8);
+        drain(ship);
+
+        TickStamp stamp = stamp();
+        driver.solvePower(handle(ship), stamp).orElseThrow();
+        ReactorThermalView view = driver.solveThermal(handle(ship), stamp).orElseThrow();
+        assertEquals(1, view.reactors().size());
+        assertEquals(0, driver.commitThermal(handle(ship), stamp),
+                "a healthy ship commits no trips or damage");
+
+        PowerTickDriver withoutReactors = new PowerTickDriver(system, allocation);
+        assertTrue(withoutReactors.solveThermal(handle(ship), stamp).isEmpty());
+        assertEquals(0, withoutReactors.commitThermal(handle(ship), stamp));
+    }
+
     private ShipKey admit(long key) {
         ShipKey ship = new ShipKey(key);
         ShipHandle untracked = new ShipHandle(ship, ShipEpoch.INITIAL);
@@ -130,6 +158,12 @@ class PowerTickDriverTest {
                 untracked, discovered, ShipLifecycleState.UNTRACKED, ShipLifecycleState.DISCOVERED,
                 LifecycleReason.APPEARED_IN_LOADED_SET, stamp()));
         allocation.onLifecycleTransition(new ShipLifecycleTransition(
+                discovered, active, ShipLifecycleState.DISCOVERED, ShipLifecycleState.ACTIVE,
+                LifecycleReason.INDEX_BUILD_PUBLISHED, stamp()));
+        thermal.onLifecycleTransition(new ShipLifecycleTransition(
+                untracked, discovered, ShipLifecycleState.UNTRACKED, ShipLifecycleState.DISCOVERED,
+                LifecycleReason.APPEARED_IN_LOADED_SET, stamp()));
+        thermal.onLifecycleTransition(new ShipLifecycleTransition(
                 discovered, active, ShipLifecycleState.DISCOVERED, ShipLifecycleState.ACTIVE,
                 LifecycleReason.INDEX_BUILD_PUBLISHED, stamp()));
         return ship;

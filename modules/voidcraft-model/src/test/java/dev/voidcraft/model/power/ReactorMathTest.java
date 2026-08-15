@@ -1,0 +1,273 @@
+package dev.voidcraft.model.power;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
+import java.util.LinkedHashMap;
+import java.util.Map;
+import java.util.Random;
+import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Test;
+
+/**
+ * Issue #17: reactor output ramps toward a bounded target, heat follows utilized watts through an
+ * exact integer identity, coolant and cooling damage change removal, and the mode machine walks
+ * scram, orderly shutdown, and restart without inventing energy.
+ */
+class ReactorMathTest {
+
+    private static final ReactorProfile AUX = ReactorTuning.defaults().auxiliary();
+    private static final int DECLARED = 64;
+
+    @Test
+    @DisplayName("a cold-start reactor runs at its declared ceiling with full coolant")
+    void initialStateRunsAtDeclared() {
+        ReactorState state = ReactorState.initialRunning(DECLARED, AUX);
+        assertEquals(ReactorMode.RUNNING, state.mode());
+        assertEquals(DECLARED, state.ceilingWatts());
+        assertEquals(AUX.coolantMax(), state.coolant());
+        assertEquals(ReactorState.TARGET_AUTO, state.targetWatts());
+    }
+
+    @Test
+    @DisplayName("auto target follows utilized load plus headroom, ramping down bounded")
+    void autoTargetRampsDownTowardLoad() {
+        ReactorState state = ReactorState.initialRunning(DECLARED, AUX);
+        ReactorTick tick = ReactorMath.tick(state, AUX, DECLARED, 8, false);
+        assertEquals(8 + AUX.autoHeadroomWatts(), tick.requestedWatts());
+        assertEquals(DECLARED - AUX.rampDownWattsPerTick(), tick.next().ceilingWatts());
+    }
+
+    @Test
+    @DisplayName("a commanded target ramps up bounded per tick")
+    void commandedTargetRampsUpBounded() {
+        ReactorState state = ReactorState.initialRunning(DECLARED, AUX)
+                .withCeiling(8)
+                .withTarget(DECLARED);
+        ReactorTick tick = ReactorMath.tick(state, AUX, DECLARED, 8, false);
+        assertEquals(DECLARED, tick.requestedWatts());
+        assertEquals(8 + AUX.rampUpWattsPerTick(), tick.next().ceilingWatts());
+    }
+
+    @Test
+    @DisplayName("the requested target never exceeds declared capacity")
+    void requestedClampsToDeclared() {
+        ReactorState state = ReactorState.initialRunning(DECLARED, AUX).withTarget(500);
+        ReactorTick tick = ReactorMath.tick(state, AUX, DECLARED, 60, false);
+        assertEquals(DECLARED, tick.requestedWatts());
+        assertEquals(DECLARED, tick.next().ceilingWatts());
+    }
+
+    @Test
+    @DisplayName("scram zeroes the ceiling immediately and banks decay heat")
+    void scramZeroesOutputAndBanksDecayHeat() {
+        ReactorState state = ReactorState.initialRunning(DECLARED, AUX).withCeiling(48);
+        ReactorState scrammed = ReactorMath.scram(state, AUX);
+        assertEquals(ReactorMode.SCRAMMED, scrammed.mode());
+        assertEquals(0, scrammed.ceilingWatts());
+        assertEquals(48 * AUX.decayHeatPermille() / 1000, scrammed.decayHeatPerTick());
+    }
+
+    @Test
+    @DisplayName("decay heat keeps arriving after a scram and declines to zero")
+    void decayHeatDeclinesAfterScram() {
+        ReactorState state = ReactorMath.scram(
+                ReactorState.initialRunning(DECLARED, AUX).withCoolingDamage(1000), AUX);
+        int decay = state.decayHeatPerTick();
+        assertTrue(decay > 0);
+        ReactorTick tick = ReactorMath.tick(state, AUX, DECLARED, 0, false);
+        assertEquals(decay, tick.heatIn());
+        assertEquals(Math.max(0, decay - AUX.decayHeatDeclinePerTick()),
+                tick.next().decayHeatPerTick());
+    }
+
+    @Test
+    @DisplayName("orderly shutdown ramps to zero and then parks in SHUTDOWN")
+    void orderlyShutdownRampsThenParks() {
+        ReactorState state = ReactorMath.shutdown(
+                ReactorState.initialRunning(DECLARED, AUX).withCeiling(AUX.rampDownWattsPerTick()));
+        assertEquals(ReactorMode.SHUTTING_DOWN, state.mode());
+        ReactorTick tick = ReactorMath.tick(state, AUX, DECLARED, 0, false);
+        assertEquals(0, tick.next().ceilingWatts());
+        assertEquals(ReactorMode.SHUTDOWN, tick.next().mode());
+    }
+
+    @Test
+    @DisplayName("restart is blocked while heat is at or above the warning threshold")
+    void restartBlockedWhileHot() {
+        ReactorState hot = ReactorState.initialRunning(DECLARED, AUX)
+                .withMode(ReactorMode.SHUTDOWN)
+                .withCeiling(0)
+                .withHeat(AUX.warningHeat());
+        assertTrue(ReactorMath.restartBlocked(hot, AUX));
+        assertFalse(ReactorMath.restartBlocked(hot.withHeat(AUX.warningHeat() - 1), AUX));
+    }
+
+    @Test
+    @DisplayName("restart counts down and returns to RUNNING at zero ceiling")
+    void restartCountsDownThenRuns() {
+        ReactorState cold = ReactorState.initialRunning(DECLARED, AUX)
+                .withMode(ReactorMode.SHUTDOWN)
+                .withCeiling(0)
+                .withHeat(0);
+        ReactorState restarting = ReactorMath.restart(cold, AUX);
+        assertEquals(ReactorMode.RESTARTING, restarting.mode());
+        assertEquals(AUX.restartTicks(), restarting.restartTicksRemaining());
+        ReactorState state = restarting;
+        for (int i = 0; i < AUX.restartTicks(); i++) {
+            assertEquals(ReactorMode.RESTARTING, state.mode());
+            assertEquals(0, ReactorMath.tick(state, AUX, DECLARED, 0, false).requestedWatts());
+            state = ReactorMath.tick(state, AUX, DECLARED, 0, false).next();
+        }
+        assertEquals(ReactorMode.RUNNING, state.mode());
+        assertEquals(0, state.ceilingWatts());
+    }
+
+    @Test
+    @DisplayName("heat conserves exactly: before + in == after + removed + flushed")
+    void heatIdentityHoldsOnRandomFixtures() {
+        Random random = new Random(1712L);
+        for (int i = 0; i < 500; i++) {
+            ReactorState state = ReactorState.initialRunning(DECLARED, AUX)
+                    .withHeat(random.nextInt(1200))
+                    .withCoolant(random.nextInt(AUX.coolantMax() + 1))
+                    .withCoolingDamage(random.nextInt(1001));
+            int utilized = random.nextInt(DECLARED + 1);
+            boolean flush = random.nextBoolean();
+            ReactorTick tick = ReactorMath.tick(state, AUX, DECLARED, utilized, flush);
+            assertTrue(tick.conservesHeat(state),
+                    "identity failed at fixture " + i + ": " + state + " -> " + tick);
+        }
+    }
+
+    @Test
+    @DisplayName("cooling damage reduces removal proportionally; total damage leaves passive only")
+    void coolingDamageReducesRemoval() {
+        ReactorState damaged = ReactorState.initialRunning(DECLARED, AUX)
+                .withHeat(500)
+                .withCoolingDamage(500);
+        ReactorTick tick = ReactorMath.tick(damaged, AUX, DECLARED, 0, false);
+        assertEquals(AUX.coolingRemovalPerTick() * 500 / 1000, tick.heatRemoved());
+        ReactorTick dead = ReactorMath.tick(
+                damaged.withCoolingDamage(1000), AUX, DECLARED, 0, false);
+        assertEquals(AUX.passiveRemovalPerTick(), dead.heatRemoved());
+    }
+
+    @Test
+    @DisplayName("exhausted coolant removes only passive heat")
+    void exhaustedCoolantIsPassiveOnly() {
+        ReactorState dry = ReactorState.initialRunning(DECLARED, AUX)
+                .withHeat(500)
+                .withCoolant(0);
+        ReactorTick tick = ReactorMath.tick(dry, AUX, DECLARED, 0, false);
+        assertEquals(AUX.passiveRemovalPerTick(), tick.heatRemoved());
+    }
+
+    @Test
+    @DisplayName("coolant boils off above the warning threshold and regenerates below it")
+    void coolantBoilsAboveWarningAndRegenerates() {
+        ReactorState hot = ReactorState.initialRunning(DECLARED, AUX)
+                .withHeat(AUX.warningHeat() + 400)
+                .withCoolant(500)
+                .withCoolingDamage(1000);
+        ReactorTick tick = ReactorMath.tick(hot, AUX, DECLARED, 0, false);
+        assertEquals(
+                500 - AUX.coolantBoilPerTickAboveWarning() + AUX.coolantRegenPerTick(),
+                tick.next().coolant());
+        ReactorState cool = hot.withHeat(0).withCoolant(500);
+        assertEquals(
+                500 + AUX.coolantRegenPerTick(),
+                ReactorMath.tick(cool, AUX, DECLARED, 0, false).next().coolant());
+    }
+
+    @Test
+    @DisplayName("a flush removes a burst of heat and consumes coolant")
+    void flushRemovesHeatAndConsumesCoolant() {
+        ReactorState hot = ReactorState.initialRunning(DECLARED, AUX)
+                .withHeat(500)
+                .withCoolingDamage(1000);
+        ReactorTick tick = ReactorMath.tick(hot, AUX, DECLARED, 0, true);
+        assertTrue(tick.flushApplied());
+        assertEquals(Math.min(AUX.flushHeatRemoval(), 500 + tick.heatIn() - tick.heatRemoved()),
+                tick.heatFlushed());
+        assertTrue(tick.next().coolant()
+                <= AUX.coolantMax() - AUX.flushCoolantCost() + AUX.coolantRegenPerTick());
+        assertTrue(tick.conservesHeat(hot));
+    }
+
+    @Test
+    @DisplayName("a flush is refused when coolant is below its cost")
+    void flushRefusedWithoutCoolant() {
+        ReactorState dry = ReactorState.initialRunning(DECLARED, AUX)
+                .withHeat(500)
+                .withCoolant(AUX.flushCoolantCost() - 1);
+        ReactorTick tick = ReactorMath.tick(dry, AUX, DECLARED, 0, true);
+        assertFalse(tick.flushApplied());
+        assertEquals(0, tick.heatFlushed());
+    }
+
+    @Test
+    @DisplayName("reaching critical heat auto-scrams a protected running reactor")
+    void criticalHeatAutoScrams() {
+        ReactorState nearCritical = ReactorState.initialRunning(DECLARED, AUX)
+                .withHeat(AUX.criticalHeat() - 1)
+                .withCoolant(0);
+        ReactorTick tick = ReactorMath.tick(nearCritical, AUX, DECLARED, DECLARED, false);
+        assertTrue(tick.next().heat() >= AUX.criticalHeat());
+        assertTrue(tick.autoScrammed());
+        assertEquals(ReactorMode.SCRAMMED, tick.next().mode());
+        assertEquals(0, tick.next().ceilingWatts());
+    }
+
+    @Test
+    @DisplayName("alarm levels and causes name the dominant condition")
+    void alarmLevelsAndCauses() {
+        ReactorState state = ReactorState.initialRunning(DECLARED, AUX);
+        assertEquals(ThermalAlarmLevel.NOMINAL,
+                ReactorMath.alarmLevel(0, AUX));
+        assertEquals(ThermalAlarmLevel.WARNING,
+                ReactorMath.alarmLevel(AUX.warningHeat(), AUX));
+        assertEquals(ThermalAlarmLevel.CRITICAL,
+                ReactorMath.alarmLevel(AUX.criticalHeat(), AUX));
+        assertEquals(ThermalAlarmLevel.DAMAGING,
+                ReactorMath.alarmLevel(AUX.damageHeat(), AUX));
+        assertEquals(ReactorAlarmCause.NONE,
+                ReactorMath.alarmCause(state, ThermalAlarmLevel.NOMINAL, AUX));
+        assertEquals(ReactorAlarmCause.THERMAL_DAMAGE,
+                ReactorMath.alarmCause(state.withHeat(AUX.damageHeat()),
+                        ThermalAlarmLevel.DAMAGING, AUX));
+        assertEquals(ReactorAlarmCause.SCRAMMED,
+                ReactorMath.alarmCause(ReactorMath.scram(state, AUX),
+                        ThermalAlarmLevel.NOMINAL, AUX));
+        assertEquals(ReactorAlarmCause.COOLANT_EXHAUSTED,
+                ReactorMath.alarmCause(state.withCoolant(0), ThermalAlarmLevel.NOMINAL, AUX));
+        assertEquals(ReactorAlarmCause.COOLING_DEGRADED,
+                ReactorMath.alarmCause(state.withCoolingDamage(400),
+                        ThermalAlarmLevel.NOMINAL, AUX));
+    }
+
+    @Test
+    @DisplayName("merit order fills generators by node id up to each effective ceiling")
+    void meritOrderFillsInNodeIdOrder() {
+        Map<PowerNodeId, Integer> caps = new LinkedHashMap<>();
+        caps.put(new PowerNodeId(2L), 50);
+        caps.put(new PowerNodeId(1L), 30);
+        Map<PowerNodeId, Integer> fill = ReactorMath.meritOrderUtilized(caps, 60);
+        assertEquals(30, fill.get(new PowerNodeId(1L)));
+        assertEquals(30, fill.get(new PowerNodeId(2L)));
+        Map<PowerNodeId, Integer> overflow = ReactorMath.meritOrderUtilized(caps, 200);
+        assertEquals(30, overflow.get(new PowerNodeId(1L)));
+        assertEquals(50, overflow.get(new PowerNodeId(2L)));
+    }
+
+    @Test
+    @DisplayName("the warp-core profile is selected at the declared-capacity threshold")
+    void profileSelectionByDeclaredCapacity() {
+        ReactorTuning tuning = ReactorTuning.defaults();
+        assertEquals(tuning.auxiliary(),
+                tuning.profileFor(tuning.warpCoreThresholdWatts() - 1));
+        assertEquals(tuning.warpCore(),
+                tuning.profileFor(tuning.warpCoreThresholdWatts()));
+    }
+}

@@ -42,7 +42,10 @@ class PowerResultTest {
             Map.entry(PowerFaultCode.EPOCH_SUPERSEDED, FaultClass.TRANSIENT),
             Map.entry(PowerFaultCode.COMPONENT_UNKNOWN, FaultClass.DEGRADED),
             Map.entry(PowerFaultCode.NOT_A_BREAKER, FaultClass.DEGRADED),
-            Map.entry(PowerFaultCode.NOT_A_CONSUMER, FaultClass.DEGRADED));
+            Map.entry(PowerFaultCode.NOT_A_CONSUMER, FaultClass.DEGRADED),
+            Map.entry(PowerFaultCode.NOT_A_REACTOR, FaultClass.DEGRADED),
+            Map.entry(PowerFaultCode.RESTART_BLOCKED, FaultClass.TRANSIENT),
+            Map.entry(PowerFaultCode.FLUSH_UNAVAILABLE, FaultClass.TRANSIENT));
 
     @Test
     @DisplayName("the power fault taxonomy is pinned code by code, so no code is a placeholder")

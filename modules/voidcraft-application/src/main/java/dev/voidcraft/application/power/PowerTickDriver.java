@@ -3,8 +3,10 @@ package dev.voidcraft.application.power;
 import dev.voidcraft.domain.power.PowerAllocationSystem;
 import dev.voidcraft.domain.power.PowerNetworkSystem;
 import dev.voidcraft.domain.power.PowerTickResult;
+import dev.voidcraft.domain.power.ReactorThermalSystem;
 import dev.voidcraft.model.power.PowerAllocationView;
 import dev.voidcraft.model.power.PowerPublishedView;
+import dev.voidcraft.model.power.ReactorThermalView;
 import dev.voidcraft.model.ship.ShipHandle;
 import dev.voidcraft.model.ship.ShipKey;
 import dev.voidcraft.model.thread.CalledIn;
@@ -27,6 +29,7 @@ public final class PowerTickDriver {
 
     private final PowerNetworkSystem power;
     private final Optional<PowerAllocationSystem> allocation;
+    private final Optional<ReactorThermalSystem> thermal;
 
     /**
      * Topology-only driver, for tests that do not allocate.
@@ -34,7 +37,7 @@ public final class PowerTickDriver {
      * @param power the authoritative power topology
      */
     public PowerTickDriver(PowerNetworkSystem power) {
-        this(power, null);
+        this(power, null, null);
     }
 
     /**
@@ -42,8 +45,21 @@ public final class PowerTickDriver {
      * @param allocation the P5 solver, or {@code null} when this driver only pumps topology
      */
     public PowerTickDriver(PowerNetworkSystem power, PowerAllocationSystem allocation) {
+        this(power, allocation, null);
+    }
+
+    /**
+     * @param power the authoritative power topology
+     * @param allocation the P5 solver, or {@code null} when this driver only pumps topology
+     * @param thermal the Issue #17 reactor system, or {@code null} when this driver has none
+     */
+    public PowerTickDriver(
+            PowerNetworkSystem power,
+            PowerAllocationSystem allocation,
+            ReactorThermalSystem thermal) {
         this.power = Objects.requireNonNull(power, "power");
         this.allocation = Optional.ofNullable(allocation);
+        this.thermal = Optional.ofNullable(thermal);
     }
 
     /**
@@ -68,6 +84,34 @@ public final class PowerTickDriver {
         Objects.requireNonNull(ship, "ship");
         Objects.requireNonNull(tick, "tick");
         return allocation.flatMap(system -> system.solve(ship, tick));
+    }
+
+    /**
+     * P5, after {@link #solvePower}: advance reactors, heat, coolant, and overload stress.
+     *
+     * @param ship the incarnation
+     * @param tick the solving tick
+     * @return the thermal view, empty when the ship is not live or this driver has no reactors
+     */
+    @CalledIn(TickPhase.P5_SOLVE_POWER)
+    public Optional<ReactorThermalView> solveThermal(ShipHandle ship, TickStamp tick) {
+        Objects.requireNonNull(ship, "ship");
+        Objects.requireNonNull(tick, "tick");
+        return thermal.flatMap(system -> system.step(ship, tick));
+    }
+
+    /**
+     * P8: commit queued protective trips and damage under the cascade budget.
+     *
+     * @param ship the incarnation
+     * @param tick the committing tick
+     * @return how many consequences committed, zero without a reactor system
+     */
+    @CalledIn(TickPhase.P8_COMMIT)
+    public int commitThermal(ShipHandle ship, TickStamp tick) {
+        Objects.requireNonNull(ship, "ship");
+        Objects.requireNonNull(tick, "tick");
+        return thermal.map(system -> system.commitQueued(ship, tick)).orElse(0);
     }
 
     /**

@@ -78,6 +78,7 @@ public final class PowerAllocationSystem implements ComponentListener, ShipLifec
     private final Set<ShipKey> persistDirty = new LinkedHashSet<>();
     private final Set<ShipKey> retiredShips = new LinkedHashSet<>();
     private final Map<ShipKey, PowerAllocationPersistState> pendingInstall = new LinkedHashMap<>();
+    private Optional<GenerationGovernor> governor = Optional.empty();
 
     /**
      * @param components the registry actuators and consumers live in
@@ -99,6 +100,15 @@ public final class PowerAllocationSystem implements ComponentListener, ShipLifec
         this.components = Objects.requireNonNull(components, "components");
         this.topology = Objects.requireNonNull(topology, "topology");
         this.journal = Objects.requireNonNull(journal, "journal");
+    }
+
+    /**
+     * Installs the ADR-0017 generation governor whose ramped ceilings bound each solve.
+     *
+     * @param generationGovernor the reactor system, or {@code null} to run ungoverned
+     */
+    public void governGeneration(GenerationGovernor generationGovernor) {
+        this.governor = Optional.ofNullable(generationGovernor);
     }
 
     /**
@@ -128,7 +138,8 @@ public final class PowerAllocationSystem implements ComponentListener, ShipLifec
                 previousStored,
                 priorities.getOrDefault(ship.ship(), Map.of()),
                 extra,
-                attached);
+                attached,
+                governor.map(g -> g.generationCeilings(ship.ship())).orElse(Map.of()));
         stored.put(ship.ship(), new LinkedHashMap<>(view.storedEnergy()));
         last.put(ship.ship(), view);
         if (!view.storedEnergy().equals(previousStored)) {
