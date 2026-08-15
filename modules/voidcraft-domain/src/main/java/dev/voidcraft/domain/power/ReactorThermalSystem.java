@@ -158,7 +158,7 @@ public final class ReactorThermalSystem
                 reactors.computeIfAbsent(ship.ship(), ignored -> new LinkedHashMap<>());
         adoptDiscoveredReactors(published, states);
         Map<PowerNodeId, Integer> utilized = utilizedPerReactor(published, allocated, states);
-        Set<PowerNodeId> flushes = pendingFlush.remove(ship.ship());
+        Set<PowerNodeId> flushes = pendingFlush.get(ship.ship());
         queuedTrips.remove(ship.ship());
         queuedDamage.remove(ship.ship());
 
@@ -168,16 +168,19 @@ public final class ReactorThermalSystem
         for (PowerNodeId node : order) {
             PowerNodeContribution contribution = published.contributions().get(node);
             if (contribution == null) {
+                // The flush stays pending: a node momentarily absent from the view must not
+                // silently swallow an admitted engineering command.
                 continue;
             }
             ReactorState before = states.get(node);
             ReactorProfile profile = tuning.profileFor(contribution.declaredCapacity());
+            boolean flushRequested = flushes != null && flushes.remove(node);
             ReactorTick result = ReactorMath.tick(
                     before,
                     profile,
                     contribution.declaredCapacity(),
                     utilized.getOrDefault(node, 0),
-                    flushes != null && flushes.contains(node));
+                    flushRequested);
             states.put(node, result.next());
             if (!result.next().equals(before)) {
                 persistDirty.add(ship.ship());
@@ -201,6 +204,9 @@ public final class ReactorThermalSystem
                     result.alarmLevel(),
                     result.alarmCause()));
             journalReactorTransition(ship.ship(), node, result, published, tick);
+        }
+        if (flushes != null && flushes.isEmpty()) {
+            pendingFlush.remove(ship.ship());
         }
         Map<PowerNetworkId, NetworkLoadStatus> networks =
                 stepOverload(ship.ship(), published, allocated);
@@ -238,12 +244,17 @@ public final class ReactorThermalSystem
             trips.sort(Comparator
                     .comparingInt((QueuedTrip trip) -> -trip.stress())
                     .thenComparingLong(trip -> trip.breakerNode().value()));
-            int budget = Math.min(trips.size(), tuning.cascadeTripBudgetPerTick());
-            for (int i = 0; i < budget; i++) {
-                QueuedTrip trip = trips.get(i);
+            // The budget counts committed trips: a trip refused by the switch path (the
+            // breaker vanished or was already handled) does not waste a cascade slot.
+            int committedTrips = 0;
+            for (QueuedTrip trip : trips) {
+                if (committedTrips >= tuning.cascadeTripBudgetPerTick()) {
+                    break;
+                }
                 PowerResult<Integer> switched = topology.setBreaker(
                         live, trip.breaker(), false, tick);
                 if (switched.isAvailable()) {
+                    committedTrips++;
                     committed++;
                     journalOverload(ship.ship(), true, trip.loadWatts(), trip.ratingWatts(),
                             trip.stress(), Optional.of(trip.breaker()), tick);
@@ -336,9 +347,11 @@ public final class ReactorThermalSystem
     @CalledIn(TickPhase.P3_INGEST_COMMANDS)
     public PowerResult<ReactorMode> setTarget(
             ShipHandle ship, ComponentKey reactor, int targetWatts) {
+        // A malformed client payload must refuse with a named fault, never throw through the
+        // command gate onto the server thread.
         if (targetWatts < ReactorState.TARGET_AUTO) {
-            throw new IllegalArgumentException(
-                    "target must be AUTO or non-negative, got " + targetWatts);
+            return PowerResult.unavailable(
+                    PowerFault.of(PowerFaultCode.INVALID_TARGET, ship, reactor));
         }
         return mutateReactor(ship, reactor, (state, profile) ->
                 PowerResult.of(state.withTarget(targetWatts)));
@@ -459,8 +472,15 @@ public final class ReactorThermalSystem
         if (event instanceof ComponentEvent.Removed removed) {
             ShipKey ship = removed.record().ship();
             PowerNodeId node = PowerNodeId.ofComponent(removed.record().key());
-            removeNode(reactors.get(ship), node);
-            removeNode(breakerStress.get(ship), node);
+            // Removal dirties the ship: an un-persisted deletion would resurrect the dead
+            // reactor's heat and mode after a restart, and a rebuilt generator reusing the
+            // node id would inherit them.
+            boolean droppedReactor = removeNode(reactors.get(ship), node);
+            boolean droppedStress = removeNode(breakerStress.get(ship), node);
+            if (droppedReactor || droppedStress) {
+                persistDirty.add(ship);
+            }
+            removeNode(lastJournaled.get(ship), node);
         } else if (event instanceof ComponentEvent.OwnershipTransferred transferred) {
             PowerNodeId node = PowerNodeId.ofComponent(transferred.after().key());
             migrate(reactors, transferred.before().ship(), transferred.after().ship(), node);
@@ -573,13 +593,16 @@ public final class ReactorThermalSystem
                 if (contribution == null || contribution.role() != PowerNodeRole.BREAKER) {
                     continue;
                 }
+                Integer previous = stress.get(member);
                 int next = evaluated
                         ? OverloadMath.stepStress(
-                                stress.getOrDefault(member, 0), load, rating, tuning)
+                                previous == null ? 0 : previous, load, rating, tuning)
                         : 0;
                 if (next == 0) {
-                    stress.remove(member);
-                } else {
+                    if (stress.remove(member) != null) {
+                        persistDirty.add(ship);
+                    }
+                } else if (previous == null || previous != next) {
                     stress.put(member, next);
                     persistDirty.add(ship);
                 }
@@ -601,7 +624,9 @@ public final class ReactorThermalSystem
             statuses.put(network, new NetworkLoadStatus(
                     network, load, rating, evaluated, overloaded, maxStress));
         }
-        unprotected.keySet().retainAll(liveNetworks);
+        if (unprotected.keySet().retainAll(liveNetworks)) {
+            persistDirty.add(ship);
+        }
         return statuses;
     }
 
@@ -798,10 +823,8 @@ public final class ReactorThermalSystem
         pendingInstall.remove(ship);
     }
 
-    private static <V> void removeNode(Map<PowerNodeId, V> byNode, PowerNodeId node) {
-        if (byNode != null) {
-            byNode.remove(node);
-        }
+    private static <V> boolean removeNode(Map<PowerNodeId, V> byNode, PowerNodeId node) {
+        return byNode != null && byNode.remove(node) != null;
     }
 
     private static <V> void migrate(

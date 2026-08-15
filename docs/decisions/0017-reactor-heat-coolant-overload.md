@@ -14,10 +14,10 @@
 - **Prerequisites:** [ADR-0012](0012-incremental-power-network-topology.md),
   [ADR-0016](0016-power-generation-storage-allocation.md)
 - **Verification harness:** `ReactorMathTest`, `OverloadMathTest`,
-  `ReactorThermalSystemTest`, `ReactorCascadeTest`, `ReactorCodecTest`,
-  `ReactorPersistenceTest`, `FileReactorStoreTest`, `ReactorReplicationTest`,
-  `ReactorInspectorTest`, `PowerTickDriverTest`, and
-  `ReactorThermalIntegrationTest` on every `./gradlew build`
+  `PowerGenerationCeilingTest`, `ReactorThermalSystemTest`,
+  `ReactorPersistenceTest`, `ReactorReplicationTest`, `ReactorInspectorTest`,
+  `PowerTickDriverTest`, and `ReactorThermalIntegrationTest` on every
+  `./gradlew build`
 
 ## Context
 

@@ -379,9 +379,13 @@ class ReactorThermalSystemTest {
     @DisplayName("every tick of a long steady run conserves heat and keeps queues bounded")
     void longRunConservesAndStaysBounded() {
         ShipKey ship = admit(14);
+        // A breaker in the trunk makes the trip-queue bound structurally reachable, and the
+        // 46 W load sits exactly at the cooling balance point (heatIn 24 == removal 24), so
+        // any numeric drift in either direction fails an assertion.
         ComponentRecord reactor = register(ship, PowerTypes.GENERATOR, cell(0), 64, 16);
         register(ship, PowerTypes.CONDUIT, cell(1), 0, 16);
-        register(ship, PowerTypes.CONSUMER, cell(2), 20, 16);
+        register(ship, PowerTypes.BREAKER, cell(2), 0, 16);
+        register(ship, PowerTypes.CONSUMER, cell(3), 46, 16);
         drain(ship);
 
         int heatBefore = 0;
@@ -392,10 +396,33 @@ class ReactorThermalSystemTest {
             assertTrue(status.conservesHeat(heatBefore), "identity failed at tick " + i);
             heatBefore = status.state().heat();
             assertTrue(view.queuedTripCount() <= 4, "trip queue grew unbounded");
-            assertTrue(status.state().heat() <= 90, "heat drifted past the damage threshold");
+            assertEquals(0, status.state().heat(),
+                    "the balanced load must not drift heat at tick " + i);
+            NetworkLoadStatus network = view.networks().values().iterator().next();
+            assertFalse(network.overloaded(), "a 46W load under a 96W rating overloaded");
+            assertEquals(0, network.maxBreakerStress(), "stress drifted on a nominal trunk");
         }
         assertEquals(ReactorMode.RUNNING,
                 lastThermal(ship).reactors().values().iterator().next().state().mode());
+        assertEquals(testTuning().auxiliary().coolantMax(),
+                lastThermal(ship).reactors().values().iterator().next().state().coolant(),
+                "coolant drifted on a nominal run");
+    }
+
+    @Test
+    @DisplayName("a malformed target below AUTO is refused with a named fault, never a throw")
+    void malformedTargetIsRefusedNotThrown() {
+        ShipKey ship = admit(15);
+        ComponentRecord reactor = register(ship, PowerTypes.GENERATOR, cell(0), 64, 16);
+        drain(ship);
+        tickShip(ship);
+
+        assertEquals(PowerFaultCode.INVALID_TARGET, commands.setTarget(
+                PowerCommandOrigin.CLIENT, handle(ship), CHIEF, reactor.key(),
+                -2, 1L, stamp()).fault().orElseThrow().code());
+        assertEquals(PowerFaultCode.INVALID_TARGET,
+                thermal.setTarget(handle(ship), reactor.key(), -2)
+                        .fault().orElseThrow().code());
     }
 
     private void admitInto(ReactorThermalSystem system, ShipKey shipKey) {

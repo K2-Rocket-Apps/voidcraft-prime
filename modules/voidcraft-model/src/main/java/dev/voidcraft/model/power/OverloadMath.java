@@ -61,11 +61,23 @@ public final class OverloadMath {
         }
         if (loadWatts > ratingWatts) {
             if (ratingWatts == 0) {
-                return Math.addExact(stress, tuning.breakerTripStress());
+                return saturate((long) stress + tuning.breakerTripStress(), tuning);
             }
-            long overloadPermille = (long) loadWatts * 1000L / ratingWatts - 1000L;
-            return Math.toIntExact(stress + overloadPermille);
+            // At least one unit per overloaded tick: integer truncation must not open a dead
+            // zone just above the rating where a sustained overload never trips.
+            long overloadPermille = Math.max(
+                    1L, (long) loadWatts * 1000L / ratingWatts - 1000L);
+            return saturate(stress + overloadPermille, tuning);
         }
         return Math.max(0, stress - tuning.stressDecayPerTick());
+    }
+
+    /**
+     * Stress saturates at twice the trip threshold instead of overflowing: beyond the threshold
+     * a trip is already queued, and the cap bounds how long residual stress can re-trip a
+     * reclosed breaker after the overload itself is fixed.
+     */
+    private static int saturate(long stress, ReactorTuning tuning) {
+        return (int) Math.min(stress, 2L * tuning.breakerTripStress());
     }
 }

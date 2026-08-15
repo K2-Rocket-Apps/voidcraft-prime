@@ -58,7 +58,13 @@ public enum PowerFaultCode {
     RESTART_BLOCKED(FaultClass.TRANSIENT),
 
     /** A coolant flush was commanded with less coolant than one flush consumes. */
-    FLUSH_UNAVAILABLE(FaultClass.TRANSIENT);
+    FLUSH_UNAVAILABLE(FaultClass.TRANSIENT),
+
+    /**
+     * A reactor target command named watts below the AUTO sentinel. A malformed client payload
+     * is refused with this code rather than throwing through the command gate.
+     */
+    INVALID_TARGET(FaultClass.DEGRADED);
 
     private final FaultClass faultClass;
 

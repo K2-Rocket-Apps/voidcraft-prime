@@ -3,6 +3,8 @@ package dev.voidcraft.domain.power;
 import dev.voidcraft.model.power.PowerNodeId;
 import dev.voidcraft.model.power.ReactorState;
 import dev.voidcraft.model.ship.ShipKey;
+import java.util.Collections;
+import java.util.LinkedHashMap;
 import java.util.Map;
 import java.util.Objects;
 
@@ -27,8 +29,13 @@ public record ReactorPersistState(
 
     public ReactorPersistState {
         Objects.requireNonNull(ship, "ship");
-        reactors = Map.copyOf(Objects.requireNonNull(reactors, "reactors"));
-        breakerStress = Map.copyOf(Objects.requireNonNull(breakerStress, "breakerStress"));
-        unprotectedTicks = Map.copyOf(Objects.requireNonNull(unprotectedTicks, "unprotectedTicks"));
+        // Insertion-ordered copies, not Map.copyOf: the codec walks these maps, and identical
+        // durable state should produce identical bytes run to run.
+        reactors = Collections.unmodifiableMap(
+                new LinkedHashMap<>(Objects.requireNonNull(reactors, "reactors")));
+        breakerStress = Collections.unmodifiableMap(
+                new LinkedHashMap<>(Objects.requireNonNull(breakerStress, "breakerStress")));
+        unprotectedTicks = Collections.unmodifiableMap(
+                new LinkedHashMap<>(Objects.requireNonNull(unprotectedTicks, "unprotectedTicks")));
     }
 }

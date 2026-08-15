@@ -68,7 +68,10 @@ public final class ReactorMath {
             }
         }
 
-        int heatIn = utilizedWatts * profile.heatPerHundredWatts() / 100;
+        // Long products: a silent int wrap would corrupt the heat stock while the identity
+        // still "held" against the corrupted term. toIntExact keeps the addExact posture.
+        int heatIn = Math.toIntExact(
+                (long) utilizedWatts * profile.heatPerHundredWatts() / 100);
         if (state.mode() == ReactorMode.RUNNING || state.mode() == ReactorMode.SHUTTING_DOWN) {
             heatIn = Math.addExact(heatIn, profile.idleHeatPerTick());
         }
@@ -98,7 +101,7 @@ public final class ReactorMath {
                 && nextHeat >= profile.criticalHeat()
                 && (mode == ReactorMode.RUNNING || mode == ReactorMode.SHUTTING_DOWN)) {
             autoScrammed = true;
-            decay = Math.max(decay, ceiling * profile.decayHeatPermille() / 1000);
+            decay = Math.max(decay, bankedDecayHeat(ceiling, profile));
             mode = ReactorMode.SCRAMMED;
             ceiling = 0;
             restartRemaining = 0;
@@ -125,7 +128,7 @@ public final class ReactorMath {
         Objects.requireNonNull(profile, "profile");
         int decay = Math.max(
                 state.decayHeatPerTick(),
-                state.ceilingWatts() * profile.decayHeatPermille() / 1000);
+                bankedDecayHeat(state.ceilingWatts(), profile));
         return new ReactorState(
                 ReactorMode.SCRAMMED, 0, state.targetWatts(), state.heat(), state.coolant(),
                 state.coolingDamagePermille(), decay, 0);
@@ -284,8 +287,14 @@ public final class ReactorMath {
 
     private static int removalCapacity(ReactorState state, ReactorProfile profile) {
         int active = state.coolant() > 0
-                ? profile.coolingRemovalPerTick() * (1000 - state.coolingDamagePermille()) / 1000
+                ? Math.toIntExact((long) profile.coolingRemovalPerTick()
+                        * (1000 - state.coolingDamagePermille()) / 1000)
                 : 0;
         return Math.max(profile.passiveRemovalPerTick(), active);
+    }
+
+    /** Decay heat banked when a ceiling is lost to a scram; a per-mille of it, never negative. */
+    private static int bankedDecayHeat(int ceilingWatts, ReactorProfile profile) {
+        return Math.toIntExact((long) ceilingWatts * profile.decayHeatPermille() / 1000);
     }
 }

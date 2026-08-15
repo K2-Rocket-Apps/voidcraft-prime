@@ -203,12 +203,12 @@ public final class ReactorCommands {
         Objects.requireNonNull(origin, "origin");
         Objects.requireNonNull(actor, "actor");
         Objects.requireNonNull(tick, "tick");
-        if (origin != PowerCommandOrigin.CLIENT) {
-            return command.get();
-        }
         if (sequence <= 0L) {
             return PowerResult.unavailable(
                     PowerFault.of(PowerFaultCode.STALE_SEQUENCE, ship, reactor));
+        }
+        if (origin != PowerCommandOrigin.CLIENT) {
+            return command.get();
         }
         if (!authority.maySwitch(actor, ship.ship())) {
             return PowerResult.unavailable(

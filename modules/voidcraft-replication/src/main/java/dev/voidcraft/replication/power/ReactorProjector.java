@@ -51,12 +51,14 @@ public final class ReactorProjector {
             ReactorProfile profile = system.tuning()
                     .profileFor(status.declaredCapacityWatts());
             if (profile.damageHeat() > 0) {
-                hottest = Math.max(
-                        hottest, status.state().heat() * 1_000 / profile.damageHeat());
+                hottest = (int) Math.max(
+                        hottest, Math.min(1_000L,
+                                (long) status.state().heat() * 1_000 / profile.damageHeat()));
             }
             if (profile.coolantMax() > 0) {
-                lowestCoolant = Math.min(
-                        lowestCoolant, status.state().coolant() * 1_000 / profile.coolantMax());
+                lowestCoolant = (int) Math.min(
+                        lowestCoolant,
+                        (long) status.state().coolant() * 1_000 / profile.coolantMax());
             }
         }
         if (view.reactors().isEmpty()) {

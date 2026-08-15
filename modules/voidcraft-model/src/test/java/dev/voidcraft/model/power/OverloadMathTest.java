@@ -70,4 +70,23 @@ class OverloadMathTest {
         int stress = OverloadMath.stepStress(0, 50, 0, TUNING);
         assertTrue(stress >= TUNING.breakerTripStress());
     }
+
+    @Test
+    @DisplayName("a load just above a large rating still stresses: no truncation dead zone")
+    void noTruncationDeadZoneJustAboveRating() {
+        int stress = OverloadMath.stepStress(0, 2_001, 2_000, TUNING);
+        assertTrue(stress >= 1, "a sustained marginal overload must integrate stress, got "
+                + stress);
+    }
+
+    @Test
+    @DisplayName("stress saturates at twice the trip threshold instead of overflowing")
+    void stressSaturatesInsteadOfOverflowing() {
+        int cap = 2 * TUNING.breakerTripStress();
+        assertEquals(cap, OverloadMath.stepStress(cap, Integer.MAX_VALUE, 1, TUNING));
+        assertEquals(cap, OverloadMath.stepStress(cap - 1, Integer.MAX_VALUE, 0, TUNING));
+        int drained = OverloadMath.stepStress(cap, 0, 100, TUNING);
+        assertEquals(cap - TUNING.stressDecayPerTick(), drained,
+                "capped stress drains at the decay rate once the overload is fixed");
+    }
 }
