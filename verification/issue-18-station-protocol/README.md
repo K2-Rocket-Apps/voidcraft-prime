@@ -34,10 +34,10 @@ export JAVA_HOME=/usr/lib/jvm/java-17-openjdk-amd64
 |---|---|
 | Station/role registry and physical binding support extensible layouts without hard-coded ship rooms | `StationRegistry` indexes by id, ship, and `(ship, cell)` and models no room, deck, or bridge. `StationValueTest.extensible` mints `shipyard:cargo_master`; `StationProtocolTest.extensibleRole` seats it exactly like a built-in; `StationProtocolTest.indexed` asserts the three indexes |
 | Sessions and leases handle acquire, deny, share, transfer, timeout, death, unload, disconnect, and reconnect | `StationProtocolTest` — `exclusiveDenies`, `sharedAdmitsBoth`, `reacquireRenews`, `takeoverNeedsEntitlement`, `captainTakesOver`, `transferToSuccessor`, `failedTransferDoesNotStripTheIncumbent`, `transferNeedsALease`, `reconnectRevokesPredecessor`, `staleIncarnationRefused`, `closingOneSessionKeepsTheOther`, `disconnectClosesAll`, `deathSuspendsAndResumeRestores`, `leaseTimesOutBeforeSession`, `activityRenews`, `fenceReleasesAndSuspends`, `retirementClearsEverything`, `unbindEndsLease`, `staleSessionHoldsNothing` |
-| Command envelopes validate actor, ship, station/role, lease, sequence, rate, payload, target/context, and current state | `StationCommandBusTest` — `forgedSessionAllocatesNothing`, `wrongShipIsNotAnOracle`, `replayAndOutOfOrder`, `rateLimited`, `malformedPayload`, `permissionBeforeLease`, `leaseRequired`, `expiredLeaseStopsAdmitting`, `contextRechecked`, `targetStage`, `resourceStage`, `fenceInvalidatesQueuedWork`, `staleSessionIsInvalidated` |
-| Helm and Engineering commands use the shared path with actionable acknowledgments/rejections | `StationIntegrationTest` runs the production wiring: `leaseGrantsFlightControl`, `helmCommandAppliesIntent`, `withoutALeaseNothingMoves`, `releaseStopsFlight`, `takeoverMovesControl`, `engineeringPriorityApplies` (the allocator really sheds the low band), `breakerActionApplies` (the breaker really opens), `switchAuthorityFollowsTheLease`. Every refusal names an ADR-0002 taxonomy reason rather than a generic failure |
+| Command envelopes validate actor, ship, station/role, lease, sequence, rate, payload, target/context, and current state | `StationCommandBusTest` — `forgedSessionAllocatesNothing`, `wrongShipIsNotAnOracle`, `replayAndOutOfOrder`, `rateLimited`, `malformedPayload`, `supersededIncarnationIsRefusedAtStageFive`, `fencedShipIsRefusedAtStageFive`, `permissionBeforeLease`, `leaseRequired`, `expiredLeaseStopsAdmitting`, `contextRechecked`, `targetStage`, `resourceStage`, `fenceInvalidatesQueuedWork`, `staleSessionIsInvalidated` |
+| Helm and Engineering commands use the shared path with actionable acknowledgments/rejections | `HelmLeaseBridgeTest` covers all six reachable lease-end reasons, a second flight console, a shared flight station, and a late end event for a superseded lease. `StationIntegrationTest` runs the production wiring: `leaseGrantsFlightControl`, `helmCommandAppliesIntent`, `withoutALeaseNothingMoves`, `releaseStopsFlight`, `takeoverMovesControl`, `engineeringPriorityApplies` (the allocator really sheds the low band), `breakerActionApplies` (the breaker really opens), `switchAuthorityFollowsTheLease`. Every refusal names an ADR-0002 taxonomy reason rather than a generic failure |
 | Audit/causal metadata links accepted commands to outcomes without unbounded logs | `StationCommandBusTest.appliedCommandIsLinked` asserts the acknowledgement's audit sequence and the journal's `CausalOutcome.StationCommand`; `oneDecisionAppendsOneEntry` counts `currentTickEntries()` so a burst under one sequence cannot hide (the review's B1); `refusalIsAudited` drives 400 refusals and asserts the sequence advances once per decision with `droppedFacts() == 0`; `forgedSubmissionsAreNotAudited` asserts an unauthenticated submitter writes nothing into any ship's journal; `StationTickDriverTest.retirementReleasesAuditState` asserts the bus's per-ship counter is released on retirement rather than growing with every ship ever loaded |
-| Late join and role changes update subscriptions without exposing other-role or enemy internals | `StationReplicationTest` — `interestFollowsPermissions` (Tactical's set contains no `POWER`), `enemyEarnsNothing`, `lateJoinAndRoleChangeAreIncremental` (a role change is a delta; only late join resubscribes), `leavingRemovesEverything`, `unauthorizedIsOmitted`, `crewSeeSeatsWithoutServerIdentities` |
+| Late join and role changes update subscriptions without exposing other-role or enemy internals | `StationReplicationTest` — `interestFollowsPermissions` (Tactical's set contains no `POWER`), `enemyEarnsNothing`, `lateJoinAndRoleChangeAreIncremental` (a role change is a delta; only late join resubscribes), `leavingRemovesEverything`, `unseatedOwnerLosingEntitlementIsNotEmpty`, `unauthorizedIsOmitted`, `crewSeeSeatsWithoutServerIdentities` |
 | Two-client contention, abuse, and lifecycle tests pass within network budgets | `StationAuthorityIntegrationTest` runs two clients against a real fake-adapter ship and asserts observed velocity, not a mock: `onlyTheLeaseHolderFlies`, `takeoverMovesTheStick`, `disconnectAndReconnect`, `walkingAwayEndsControl`. Abuse is the `StationCommandBusTest` suite above. No new replication stream was added: seats and leases ride ADR-0003's existing `durable-delta` class, and both projections are fixed-size per station |
 
 ## Required tests to evidence
@@ -87,7 +87,18 @@ export JAVA_HOME=/usr/lib/jvm/java-17-openjdk-amd64
   issue's explicit non-goals and are absent.
 - Absolute per-phase budgets remain blocked on the unregistered `ref-server`,
   the same posture as Issues #12 to #17.
+- **Eight review findings are accepted and open**, not fixed: an exact lease
+  countdown visible to allied observers, incarnation monotonicity resetting on
+  session close, takeover entitlement reachable by proximity alone, a projector
+  API that lets a caller pair one ship's relation with another ship's seat,
+  two unasserted index-cleanup paths, `drain` not re-checking session state,
+  and a lifecycle-code mapping that disagrees with the lifecycle model. Each is
+  described in [`review/`](review/README.md) with why it was left.
 
 ## Review
 
-Independent review artifacts live in [`review/`](review/).
+Two rounds. The first was incomplete and says so. The second, run after the
+merge of PR #77 against exactly the areas the first left unexamined, found five
+MAJOR defects — including a lifecycle fence that did not revoke the Helm
+control token and a second flight console that silently stole it. All are
+fixed, with mutation evidence. Artifacts live in [`review/`](review/README.md).
