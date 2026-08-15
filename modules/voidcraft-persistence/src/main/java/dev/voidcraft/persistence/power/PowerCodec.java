@@ -54,10 +54,34 @@ public final class PowerCodec {
             throw new UnsupportedPowerSchemaException(
                     "unsupported power schema " + decoded.version());
         }
+        refuseNewerBody(decoded.body());
         try {
             return PowerGraphPersistState.of(PowerGraphCodec.decode(decoded.body()));
         } catch (IllegalArgumentException malformed) {
             throw new CorruptPowerDataException("power data is malformed", malformed);
+        }
+    }
+
+    /**
+     * A checksum-valid body whose inner graph schema is newer than this build reads is a version
+     * refusal, not corruption — the operator's recovery is an upgrade, not a restore. The inner
+     * magic is {@code VCPW}, per {@link PowerGraphCodec}.
+     */
+    private static void refuseNewerBody(byte[] body) {
+        byte[] magic = {'V', 'C', 'P', 'W'};
+        if (body.length < magic.length + Integer.BYTES) {
+            return;
+        }
+        for (int i = 0; i < magic.length; i++) {
+            if (body[i] != magic[i]) {
+                return;
+            }
+        }
+        int innerVersion = ((body[4] & 0xFF) << 24) | ((body[5] & 0xFF) << 16)
+                | ((body[6] & 0xFF) << 8) | (body[7] & 0xFF);
+        if (innerVersion != PowerGraphCodec.SCHEMA_VERSION) {
+            throw new UnsupportedPowerSchemaException(
+                    "unsupported power graph schema " + innerVersion);
         }
     }
 

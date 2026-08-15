@@ -24,6 +24,7 @@ public final class PowerTopologyJob {
     private final int maxInput;
     private final int maxOutput;
     private final long wallBoundNanos;
+    private final java.util.function.Supplier<ConnectivityEngine> engineFactory;
     private final AtomicBoolean cancelled = new AtomicBoolean();
     private final AtomicBoolean running = new AtomicBoolean();
     private volatile PowerPublishedView result;
@@ -37,6 +38,22 @@ public final class PowerTopologyJob {
             int maxInput,
             int maxOutput,
             long wallBoundNanos) {
+        this(staleness, snapshot, algorithm, maxInput, maxOutput, wallBoundNanos, null);
+    }
+
+    /**
+     * Test seam: a same-package caller may supply the engine directly, so a test can hold the
+     * worker inside {@code pump} and prove the cooperative mid-loop cancellation check without
+     * racing a real engine that finishes in microseconds. Production resolves by algorithm name.
+     */
+    PowerTopologyJob(
+            PowerJobStalenessKey staleness,
+            PowerGraphSnapshot snapshot,
+            String algorithm,
+            int maxInput,
+            int maxOutput,
+            long wallBoundNanos,
+            java.util.function.Supplier<ConnectivityEngine> engineFactory) {
         this.staleness = Objects.requireNonNull(staleness, "staleness");
         this.snapshot = Objects.requireNonNull(snapshot, "snapshot");
         this.algorithm = Objects.requireNonNull(algorithm, "algorithm");
@@ -46,6 +63,7 @@ public final class PowerTopologyJob {
         this.maxInput = maxInput;
         this.maxOutput = maxOutput;
         this.wallBoundNanos = wallBoundNanos;
+        this.engineFactory = engineFactory;
     }
 
     public PowerJobStalenessKey staleness() {
@@ -137,6 +155,9 @@ public final class PowerTopologyJob {
     }
 
     private ConnectivityEngine createEngine() {
+        if (engineFactory != null) {
+            return engineFactory.get();
+        }
         return switch (algorithm) {
             case "spanning-forest" -> new SpanningForestEngine();
             case "affected-network-rebuild" -> new AffectedNetworkEngine();

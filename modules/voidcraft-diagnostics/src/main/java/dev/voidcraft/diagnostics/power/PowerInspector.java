@@ -130,7 +130,9 @@ public final class PowerInspector {
 
     /**
      * The smallest conducting-edge capacity per network: the link a saturated network fails at
-     * first. Reads the retained edge list under the edge cap; it never walks connectivity.
+     * first. ADR-0012 D1 conduction requires the edge and both endpoints, so an edge into a
+     * damaged node contributes nothing. Reads a bounded copy of the retained edge list; it never
+     * walks connectivity.
      */
     private Map<PowerNetworkId, Integer> bottlenecksOf(ShipKey ship, PowerPublishedView view) {
         Optional<PowerGraph> graph = system.graph(ship);
@@ -138,19 +140,16 @@ public final class PowerInspector {
         if (graph.isEmpty() || view.dirty() || !view.ownershipValid()) {
             return bottlenecks;
         }
-        int examined = 0;
-        for (PowerEdge edge : graph.get().edges()) {
-            if (++examined > edgeLimit) {
-                break;
-            }
+        for (PowerEdge edge : graph.get().edges(edgeLimit)) {
             if (!edge.conducting()) {
                 continue;
             }
-            Optional<PowerNetworkId> network = view.networkOf(edge.a());
-            if (network.isEmpty()) {
+            Optional<PowerNetworkId> networkA = view.networkOf(edge.a());
+            Optional<PowerNetworkId> networkB = view.networkOf(edge.b());
+            if (networkA.isEmpty() || !networkA.equals(networkB)) {
                 continue;
             }
-            bottlenecks.merge(network.get(), edge.capacity(), Math::min);
+            bottlenecks.merge(networkA.get(), edge.capacity(), Math::min);
         }
         return bottlenecks;
     }

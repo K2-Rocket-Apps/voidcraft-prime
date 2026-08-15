@@ -10,6 +10,7 @@ import dev.voidcraft.model.component.ComponentKey;
 import dev.voidcraft.model.component.ComponentOperatingState;
 import dev.voidcraft.model.component.ComponentRecord;
 import dev.voidcraft.model.component.ComponentResult;
+import dev.voidcraft.model.component.ComponentTypeId;
 import dev.voidcraft.model.power.PowerEdge;
 import dev.voidcraft.model.power.PowerFault;
 import dev.voidcraft.model.power.PowerFaultCode;
@@ -226,6 +227,7 @@ public final class PowerNetworkSystem implements ComponentListener, ShipLifecycl
     @CalledIn({TickPhase.P2_APPLY_STRUCTURE_EVENTS, TickPhase.P8_COMMIT})
     public void onComponentEvent(ComponentEvent event) {
         Objects.requireNonNull(event, "event");
+        retryAdmission(event);
         if (event instanceof ComponentEvent.Registered registered) {
             if (PowerTypes.isPowerType(registered.record().typeId())) {
                 addComponent(registered.record());
@@ -261,6 +263,11 @@ public final class PowerNetworkSystem implements ComponentListener, ShipLifecycl
             persistDirty.remove(key);
             return;
         }
+        if (transition.to() == ShipLifecycleState.SUSPENDED
+                || transition.to() == ShipLifecycleState.MISSING) {
+            release(key);
+            return;
+        }
         ensureAdmitted(transition.after(), transition.tick());
         if (scheduler.graph(key).isEmpty()) {
             return;
@@ -278,8 +285,10 @@ public final class PowerNetworkSystem implements ComponentListener, ShipLifecycl
      * Stages one persisted graph for adoption when its ship is admitted.
      *
      * <p>Called by the persister before any lifecycle event. A ship with no staged state
-     * reconstructs its graph from the component registry instead, so a missing or corrupt power
-     * file degrades to a rebuild rather than a dark ship.
+     * reconstructs its graph from the component registry instead. Note the load itself is
+     * all-or-nothing: one corrupt file makes the persister unstage every ship, and all of them
+     * rebuild from the registry with freshly minted edge ids. Per-file salvage would silently
+     * accept a store that failed its checksum discipline.
      *
      * @param state the durable graph
      */
@@ -306,7 +315,12 @@ public final class PowerNetworkSystem implements ComponentListener, ShipLifecycl
     public List<PowerGraphPersistState> snapshotDirtyGraphs() {
         List<PowerGraphPersistState> dirty = new ArrayList<>();
         for (ShipKey ship : persistDirty) {
-            scheduler.graph(ship).ifPresent(graph -> dirty.add(PowerGraphPersistState.of(graph)));
+            Optional<PowerGraph> graph = scheduler.graph(ship);
+            if (graph.isPresent()) {
+                dirty.add(PowerGraphPersistState.of(graph.get()));
+            } else if (pendingInstall.containsKey(ship)) {
+                dirty.add(pendingInstall.get(ship));
+            }
         }
         return List.copyOf(dirty);
     }
@@ -321,9 +335,16 @@ public final class PowerNetworkSystem implements ComponentListener, ShipLifecycl
         Objects.requireNonNull(written, "written");
         for (PowerGraphPersistState state : written) {
             Optional<PowerGraph> graph = scheduler.graph(state.ship());
-            if (graph.isPresent()
-                    && graph.get().version() == state.snapshot().topologyVersion()) {
-                persistDirty.remove(state.ship());
+            if (graph.isPresent()) {
+                if (graph.get().version() == state.snapshot().topologyVersion()) {
+                    persistDirty.remove(state.ship());
+                }
+            } else {
+                PowerGraphPersistState staged = pendingInstall.get(state.ship());
+                if (staged != null && staged.snapshot().topologyVersion()
+                        == state.snapshot().topologyVersion()) {
+                    persistDirty.remove(state.ship());
+                }
             }
         }
     }
@@ -357,6 +378,71 @@ public final class PowerNetworkSystem implements ComponentListener, ShipLifecycl
             adoptStaged(handle, staged);
         }
         rebuildFromRegistry(handle);
+        pruneOrphanNodes(handle);
+    }
+
+    /**
+     * A refused admission is retried on the next component event for the ship, so a slot freed by
+     * another ship's suspension or retirement is claimed without waiting for a lifecycle
+     * transition of the refused ship itself.
+     */
+    private void retryAdmission(ComponentEvent event) {
+        if (!PowerTypes.isPowerType(typeOf(event))) {
+            return;
+        }
+        ShipHandle live = liveHandles.get(event.ship());
+        if (live != null && scheduler.graph(event.ship()).isEmpty()) {
+            ensureAdmitted(live, event.tick());
+        }
+    }
+
+    private static ComponentTypeId typeOf(ComponentEvent event) {
+        if (event instanceof ComponentEvent.Registered registered) {
+            return registered.record().typeId();
+        }
+        if (event instanceof ComponentEvent.Removed removed) {
+            return removed.record().typeId();
+        }
+        if (event instanceof ComponentEvent.Updated updated) {
+            return updated.after().typeId();
+        }
+        return ((ComponentEvent.OwnershipTransferred) event).after().typeId();
+    }
+
+    /**
+     * An unloaded or quarantined ship releases its scheduler slot and engine state; the final
+     * graph is staged so P10 still persists it and a later reload adopts it with its edge ids
+     * intact. Admission capacity therefore tracks loaded ships, not lifetime ships.
+     */
+    private void release(ShipKey ship) {
+        Optional<PowerGraph> graph = scheduler.graph(ship);
+        if (graph.isPresent()) {
+            pendingInstall.put(ship, PowerGraphPersistState.of(graph.get()));
+        }
+        scheduler.unregister(ship);
+        cellIndex.remove(ship);
+        links.remove(ship);
+        overloadJournaled.remove(ship);
+    }
+
+    /**
+     * Removes graph nodes whose component no longer exists, so a power file that is staler or
+     * fresher than the component file cannot leave phantom conduits bridging networks that no
+     * physical component backs. Runs only at admission; bounded by the graph's node count.
+     */
+    private void pruneOrphanNodes(ShipHandle handle) {
+        PowerGraph graph = scheduler.graph(handle.ship()).orElseThrow();
+        for (PowerNode node : graph.nodes()) {
+            ComponentResult<ComponentRecord> record =
+                    components.get(componentOf(node.id()), handle.ship());
+            boolean live = record.isAvailable()
+                    && PowerTypes.isPowerType(record.orElseThrow().typeId());
+            if (!live) {
+                requireApplied(handleOf(handle.ship()),
+                        new PowerGraphMutation.RemoveNode(node.id()));
+                persistDirty.add(handle.ship());
+            }
+        }
     }
 
     /**

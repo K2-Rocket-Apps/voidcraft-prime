@@ -249,6 +249,46 @@ class PowerNetworkSystemTest {
     }
 
     @Test
+    @DisplayName("a suspended ship releases its admission slot and its final graph still persists")
+    void suspensionReleasesAdmissionSlot() {
+        PowerTopologyBudgets tiny = new PowerTopologyBudgets(
+                "test-tiny", 1, 50_000_000L, 8_192, 4_096, 1, 8_192);
+        PowerTopologyScheduler smallScheduler =
+                new PowerTopologyScheduler(tiny, SpanningForestEngine::new);
+        ComponentRegistry smallRegistry = new ComponentRegistry(PowerTypes.catalog());
+        PowerNetworkSystem smallSystem = new PowerNetworkSystem(smallRegistry, smallScheduler);
+        smallRegistry.addListener(smallSystem);
+
+        ShipKey first = admit(smallSystem, 20);
+        ShipKey second = admit(smallSystem, 21);
+        ShipKey third = admit(smallSystem, 22);
+        register(smallRegistry, first, PowerTypes.CONDUIT, cell(0), 0, 16, true);
+        assertTrue(smallSystem.graph(first).isPresent());
+        assertTrue(smallSystem.graph(second).isPresent());
+        assertTrue(smallSystem.graph(third).isEmpty(), "capacity 2 refuses the third ship");
+
+        ShipHandle firstActive = new ShipHandle(first, smallScheduler.epoch(first));
+        ShipHandle quiescing = new ShipHandle(first, firstActive.epoch().next());
+        ShipHandle suspended = new ShipHandle(first, quiescing.epoch().next());
+        smallSystem.onLifecycleTransition(new ShipLifecycleTransition(
+                firstActive, quiescing, ShipLifecycleState.ACTIVE, ShipLifecycleState.QUIESCING,
+                LifecycleReason.ABSENT_FROM_LOADED_SET, stamp()));
+        smallSystem.onLifecycleTransition(new ShipLifecycleTransition(
+                quiescing, suspended, ShipLifecycleState.QUIESCING, ShipLifecycleState.SUSPENDED,
+                LifecycleReason.PERSISTENCE_ACKNOWLEDGED, stamp()));
+        assertTrue(smallSystem.graph(first).isEmpty(), "suspension released the slot");
+        boolean stillPersisted = smallSystem.snapshotDirtyGraphs().stream()
+                .anyMatch(state -> state.ship().equals(first)
+                        && state.snapshot().nodes().size() == 1);
+        assertTrue(stillPersisted, "the suspended ship's final graph is still written in P10");
+
+        register(smallRegistry, third, PowerTypes.CONDUIT, cell(0), 0, 16, true);
+        assertTrue(smallSystem.graph(third).isPresent(),
+                "a component event re-tries the refused admission once a slot is free");
+        assertEquals(1, smallSystem.graph(third).orElseThrow().nodeCount());
+    }
+
+    @Test
     @DisplayName("an idle converged system pumps nothing")
     void idlePumpsNothing() {
         ShipKey ship = admit(system, 10);

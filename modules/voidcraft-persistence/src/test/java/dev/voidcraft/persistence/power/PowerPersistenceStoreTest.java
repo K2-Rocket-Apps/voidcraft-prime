@@ -69,6 +69,11 @@ class PowerPersistenceStoreTest {
 
         Fixture restored = Fixture.create();
         assertEquals(1, persister.loadAll(restored.system()));
+        // Mirror the bootstrap order: component persistence restores the registry before the
+        // ship is admitted; adoption then reconciles the staged graph against those records.
+        conduit(restored.registry(), ship, 0, ComponentOperatingState.OPERATIONAL);
+        conduit(restored.registry(), ship, 1, ComponentOperatingState.OPERATIONAL);
+        conduit(restored.registry(), ship, 2, ComponentOperatingState.INOPERATIVE);
         admit(restored.system(), ship);
         PowerGraphSnapshot before = original.system().graph(ship).orElseThrow().snapshot();
         PowerGraphSnapshot after = restored.system().graph(ship).orElseThrow().snapshot();
@@ -143,6 +148,12 @@ class PowerPersistenceStoreTest {
         byte[] future = PowerCodec.frame(99, new byte[] {1, 2, 3, 4});
         assertThrows(UnsupportedPowerSchemaException.class,
                 () -> new PowerCodec().decode(future));
+        // A checksum-valid frame whose inner graph schema is newer is also a version refusal,
+        // not corruption: the operator's recovery is an upgrade, not a restore.
+        byte[] newerInner = PowerCodec.frame(1, new byte[] {
+            'V', 'C', 'P', 'W', 0, 0, 0, 2, 9, 9, 9, 9});
+        assertThrows(UnsupportedPowerSchemaException.class,
+                () -> new PowerCodec().decode(newerInner));
     }
 
     @Test
@@ -183,10 +194,53 @@ class PowerPersistenceStoreTest {
         Fixture restored = Fixture.create();
         assertEquals(1, persister.loadAll(restored.system()));
         assertTrue(restored.system().snapshotDirtyGraphs().isEmpty());
+        conduit(restored.registry(), ship, 0, ComponentOperatingState.OPERATIONAL);
         admit(restored.system(), ship);
         assertEquals(1, restored.system().snapshotDirtyGraphs().size());
         persister.saveDirty(restored.system());
         assertTrue(restored.system().snapshotDirtyGraphs().isEmpty());
+    }
+
+    @Test
+    void staleGraphNodeWithoutComponentIsPrunedOnAdoption(@TempDir Path directory) {
+        Fixture original = Fixture.create();
+        ShipKey ship = new ShipKey(77L);
+        admit(original.system(), ship);
+        conduit(original.registry(), ship, 0, ComponentOperatingState.OPERATIONAL);
+        conduit(original.registry(), ship, 1, ComponentOperatingState.OPERATIONAL);
+        conduit(original.registry(), ship, 2, ComponentOperatingState.OPERATIONAL);
+        PowerPersister persister =
+                new PowerPersister(new FilePowerStore(directory, new PowerCodec()));
+        persister.saveDirty(original.system());
+
+        // The component file is fresher than the power file: the middle conduit no longer
+        // exists. Its node must not survive adoption, or a phantom would bridge two networks
+        // that no physical conduit backs.
+        Fixture restored = Fixture.create();
+        assertEquals(1, persister.loadAll(restored.system()));
+        conduit(restored.registry(), ship, 0, ComponentOperatingState.OPERATIONAL);
+        skipComponentKey(restored.registry(), ship);
+        conduit(restored.registry(), ship, 2, ComponentOperatingState.OPERATIONAL);
+        admit(restored.system(), ship);
+        PowerGraph graph = restored.system().graph(ship).orElseThrow();
+        assertEquals(2, graph.nodeCount());
+        assertEquals(0, graph.edgeCount(),
+                "no edge may bridge the gap the removed conduit left");
+    }
+
+    /** Burns one component key so surviving components keep their original key values. */
+    private static void skipComponentKey(ComponentRegistry registry, ShipKey ship) {
+        var record = registry.register(
+                ship,
+                PowerTypes.CONDUIT,
+                new ComponentPlacement(new BlockCell(90, 90, 90), UP),
+                new ComponentHealth(100, 100),
+                ComponentOperatingState.OPERATIONAL,
+                Optional.of(new PowerLinkExtension(PowerTypes.CONDUIT, 0, 16, true)),
+                ComponentCause.FIXTURE,
+                TICK).orElseThrow();
+        registry.remove(record.key(), ship, record.revision(), ComponentCause.EXPLICIT_MUTATION,
+                TICK).orElseThrow();
     }
 
     private static ShipHandle admit(PowerNetworkSystem system, ShipKey ship) {

@@ -135,6 +135,24 @@ class PowerCommandsTest {
     }
 
     @Test
+    @DisplayName("failing commands consume the same per-tick budget as successful ones")
+    void failingCommandsConsumeBudget() {
+        breaker(cell(0));
+        TickStamp sameTick = stamp();
+        for (int i = 0; i < PowerCommands.MAX_COMMANDS_PER_TICK; i++) {
+            PowerResult<Integer> refused = commands.setBreaker(
+                    PowerCommandOrigin.CLIENT, handle(), ENGINEER, new ComponentKey(555L),
+                    false, i + 1L, sameTick);
+            assertEquals(PowerFaultCode.COMPONENT_UNKNOWN, refused.fault().orElseThrow().code());
+        }
+        PowerResult<Integer> ninth = commands.setBreaker(
+                PowerCommandOrigin.CLIENT, handle(), ENGINEER, new ComponentKey(555L), false, 9L,
+                sameTick);
+        assertEquals(PowerFaultCode.RATE_LIMITED, ninth.fault().orElseThrow().code(),
+                "an actor cannot spend unbounded validation work on doomed commands");
+    }
+
+    @Test
     @DisplayName("unknown components, non-breakers, wrong epochs, and unknown ships are refused")
     void validationRefusals() {
         ComponentRecord conduit = register(PowerTypes.CONDUIT, cell(0));

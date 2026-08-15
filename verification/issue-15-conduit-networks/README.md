@@ -53,6 +53,11 @@ scripts/client-smoke.sh
 - No in-game conduit block/item content exists yet; the five block ids and
   their discovery rules are registered and proved through the fake Ship API,
   which is the same posture Issues #12/#13/#20 took for their block content.
+- `PowerCommands` and `PowerSwitchAuthority` are proved by tests but not
+  composed in bootstrap: no engineering command ingress exists before Issues
+  #18 (crew/stations) and #49 (networking), and composing the gate against
+  nothing would be a placeholder. The journal is wired, so commands journal
+  in production the day an ingress calls them.
 - Live Valkyrien Skies split/merge still has no engine trigger (ADR-0005 O5);
   ownership migration is proved against registry transfer events.
 - Absolute P4/P5 budgets remain blocked on the unregistered `ref-server`.

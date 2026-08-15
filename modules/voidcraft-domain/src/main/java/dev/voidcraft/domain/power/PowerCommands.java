@@ -95,10 +95,14 @@ public final class PowerCommands {
                 return PowerResult.unavailable(
                         PowerFault.of(PowerFaultCode.RATE_LIMITED, ship, breaker));
             }
+            // The budget counts every command admitted past the authority gate, successful or
+            // not — otherwise an actor could spend unbounded validation work on commands that
+            // are guaranteed to fail. The sequence advances only on success so a refused
+            // command may be corrected and resubmitted under the same budget.
+            session.commandsThisTick++;
             PowerResult<Integer> result = system.setBreaker(ship, breaker, closed, tick);
             if (result.isAvailable()) {
                 session.lastSequence = sequence;
-                session.commandsThisTick++;
             }
             return result;
         }

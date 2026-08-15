@@ -32,6 +32,7 @@ import dev.voidcraft.persistence.shield.FileShieldStore;
 import dev.voidcraft.persistence.shield.ShieldCodec;
 import dev.voidcraft.persistence.shield.ShieldPersister;
 import java.nio.file.Path;
+import java.util.Optional;
 import net.fabricmc.api.ModInitializer;
 import net.fabricmc.fabric.api.event.lifecycle.v1.ServerLifecycleEvents;
 import net.fabricmc.fabric.api.event.lifecycle.v1.ServerTickEvents;
@@ -105,16 +106,12 @@ public final class VoidcraftBootstrap implements ModInitializer {
         ThreadPoolJobExecutor powerExecutor =
                 new ThreadPoolJobExecutor(PowerTopologyBudgets.tierS().workers());
         powerScheduler.setExecutor(powerExecutor);
-        PowerNetworkSystem power = new PowerNetworkSystem(registry, powerScheduler);
-        PowerTickDriver powerDriver = new PowerTickDriver(power);
         registry.addListener(propulsion);
-        registry.addListener(power);
         VsShipAdapter ships = VsShipAdapter.attachTo(server);
         ships.lifecycle().addLifecycleListener(shields);
         ships.lifecycle().addLifecycleListener(propulsion);
         ships.lifecycle().addLifecycleListener(helm);
         ships.lifecycle().addLifecycleListener(flight);
-        ships.lifecycle().addLifecycleListener(power);
         ComponentDiscoveryCatalog discoveryCatalog = new ComponentDiscoveryCatalog();
         PowerDiscoveryRules.registerInto(discoveryCatalog);
         IncrementalComponentDiscovery discovery = new IncrementalComponentDiscovery(
@@ -122,6 +119,11 @@ public final class VoidcraftBootstrap implements ModInitializer {
                 discoveryCatalog,
                 ships.blocks(),
                 ships.lifecycle());
+        PowerNetworkSystem power = new PowerNetworkSystem(
+                registry, powerScheduler, Optional.of(discovery.journal()));
+        PowerTickDriver powerDriver = new PowerTickDriver(power);
+        registry.addListener(power);
+        ships.lifecycle().addLifecycleListener(power);
         ships.setIndexPublicationGate(discovery::readyForActivation);
         ComponentTickDriver tickDriver = new ComponentTickDriver(
                 discovery, DISCOVERY_CELL_BUDGET, OWNERSHIP_COMPONENT_BUDGET);
