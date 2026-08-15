@@ -7,19 +7,26 @@ import dev.voidcraft.model.helm.HelmFaultCode;
 import dev.voidcraft.model.helm.HelmIntent;
 import dev.voidcraft.model.helm.HelmResult;
 import dev.voidcraft.model.ship.ShipHandle;
+import dev.voidcraft.model.ship.ShipKey;
 import dev.voidcraft.model.thread.CalledIn;
 import dev.voidcraft.model.thread.CalledOn;
 import dev.voidcraft.model.thread.ThreadRole;
 import dev.voidcraft.model.thread.TickPhase;
 import dev.voidcraft.model.time.TickStamp;
 import java.util.Objects;
+import java.util.Optional;
 
 /**
  * Origin gate in front of {@link HelmSystem}.
  *
  * <p>A CLIENT origin may submit validated intent that names a live token. It cannot grant, revoke,
- * or disconnect: those mint or destroy the Issue #18 placeholder, which is server-owned. The
+ * or disconnect: those bind or clear the Issue #18 station lease, which is server-owned. The
  * refusal happens here, before session state is reached.
+ *
+ * <p>Since Issue #18 the production caller of grant, revoke, and disconnect is
+ * {@code HelmLeaseBridge}, driven by control-lease events. This class stays the origin gate
+ * rather than being folded into it, because the gate is what makes "a client cannot mint control"
+ * true for any future caller, not only for the bridge.
  */
 @CalledOn(ThreadRole.GAME)
 public final class HelmCommands {
@@ -34,22 +41,40 @@ public final class HelmCommands {
     }
 
     /**
-     * Grants a control token if {@code origin} is allowed to mint one.
+     * Binds control to a station lease if {@code origin} is allowed to.
      *
      * @param origin where the command came from
      * @param ship the incarnation
      * @param holder the authenticated actor
+     * @param leaseId the station lease this control is bound to
      * @param tick the granting tick
      * @return the token, or {@code UNAUTHORIZED_ORIGIN}
      */
     @CalledIn(TickPhase.P3_INGEST_COMMANDS)
     public HelmResult<ControlToken> grant(
-            HelmCommandOrigin origin, ShipHandle ship, ActorKey holder, TickStamp tick) {
+            HelmCommandOrigin origin,
+            ShipHandle ship,
+            ActorKey holder,
+            long leaseId,
+            TickStamp tick) {
         Objects.requireNonNull(origin, "origin");
         if (origin == HelmCommandOrigin.CLIENT) {
             return HelmResult.unavailable(HelmFault.of(HelmFaultCode.UNAUTHORIZED_ORIGIN, ship));
         }
-        return system.grant(ship, holder, tick);
+        return system.grant(ship, holder, leaseId, tick);
+    }
+
+    /**
+     * The live control token, if one is bound.
+     *
+     * <p>Read-only. It is here so a lease listener can ask whether the lease that just ended is
+     * still the one control is bound to, without reaching past the origin gate into the session.
+     *
+     * @param ship the ship
+     * @return the token, empty when the ship is not under control
+     */
+    public Optional<ControlToken> tokenOf(ShipKey ship) {
+        return system.tokenOf(Objects.requireNonNull(ship, "ship"));
     }
 
     /**

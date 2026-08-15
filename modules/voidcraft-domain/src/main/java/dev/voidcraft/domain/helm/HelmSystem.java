@@ -54,8 +54,9 @@ import java.util.Set;
  *
  * <p>Helm sends intent, not force. Admitted stick and assists become one
  * {@link AccelerationRequest} that {@link PropulsionCommands} feeds to the same allocator
- * Issue #12 owns. A CLIENT origin never reaches that path. The control token is an explicit
- * temporary server-owned placeholder for Issue #18 — not a station lease and not a bypass.
+ * Issue #12 owns. A CLIENT origin never reaches that path. The control token is no longer minted
+ * here: Issue #18's station protocol grants a control lease and binds this session to it, so the
+ * token id <i>is</i> the lease id.
  *
  * <p>Sequence, rate, and token checks happen here in P3. Same-tick later sequences coalesce
  * (latest wins) up to eight distinct packets; the ninth is {@code RATE_LIMITED}. Grant and
@@ -74,7 +75,6 @@ public final class HelmSystem implements ShipLifecycleListener {
     private final Map<ShipKey, ShipLifecycleState> lifecycle = new LinkedHashMap<>();
     private final Map<ShipKey, BoundView> views = new LinkedHashMap<>();
     private final Map<ShipKey, Session> sessions = new LinkedHashMap<>();
-    private long nextTokenId = 1L;
 
     /**
      * @param propulsion the allocator this Helm feeds
@@ -120,18 +120,27 @@ public final class HelmSystem implements ShipLifecycleListener {
     }
 
     /**
-     * Grants a new control token, revoking any previous holder. Server-only.
+     * Binds the control token to a station lease, revoking any previous holder. Server-only.
+     *
+     * <p>The id is the {@code ControlLease} id Issue #18's station protocol minted, not a Helm
+     * counter. Helm no longer mints control: a session at a helm station acquires a lease and
+     * this method is what tells the flight surface who holds it, so the lease and the token
+     * cannot disagree about who is flying.
      *
      * @param ship the incarnation
      * @param holder the authenticated actor
+     * @param leaseId the station lease this control is bound to, positive
      * @param tick the granting tick
-     * @return the minted token
+     * @return the bound token
      */
     @CalledIn(TickPhase.P3_INGEST_COMMANDS)
-    HelmResult<ControlToken> grant(ShipHandle ship, ActorKey holder, TickStamp tick) {
+    HelmResult<ControlToken> grant(ShipHandle ship, ActorKey holder, long leaseId, TickStamp tick) {
         Objects.requireNonNull(ship, "ship");
         Objects.requireNonNull(holder, "holder");
         Objects.requireNonNull(tick, "tick");
+        if (leaseId <= 0L) {
+            return HelmResult.unavailable(HelmFault.of(HelmFaultCode.NO_CONTROL_TOKEN, ship));
+        }
         HelmResult<ShipHandle> live = requireLive(ship);
         if (!live.isAvailable()) {
             return HelmResult.unavailable(live.fault().orElseThrow());
@@ -142,7 +151,7 @@ public final class HelmSystem implements ShipLifecycleListener {
         }
         Session session = sessionOf(ship.ship());
         clearControl(session, HelmStatus.UNDER_CONTROL);
-        ControlToken token = new ControlToken(nextTokenId++, ship.ship(), holder, tick);
+        ControlToken token = new ControlToken(leaseId, ship.ship(), holder, tick);
         session.token = Optional.of(token);
         session.status = HelmStatus.UNDER_CONTROL;
         journalTransition(ship.ship(), tick, session, "helm:grant");
