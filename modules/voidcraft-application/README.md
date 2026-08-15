@@ -19,3 +19,8 @@ Minecraft or Valkyrien Skies type.
 
 Issue #20's P8 shield-hit commit lives on `ShieldSystem`. Frame bind after P1
 uses `ShipStatePort.frameOf` from the composition root.
+
+Issue #13 adds `FlightTickDriver`, the runtime-independent P1/P6/P8/P10 driver
+for physics-result ingest, Helm demand, and propulsion solve. It names no
+Minecraft or Valkyrien Skies type. A lifecycle fence clears the ingest
+watermark.

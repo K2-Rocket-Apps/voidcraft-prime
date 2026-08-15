@@ -27,3 +27,9 @@ component and lifecycle listener, solves propulsion after structure and
 ownership work each tick, commits materially changed demand throttles before
 persistence capture, and publishes one actuator frame per active ship. No
 separate propulsion store exists: actuator state persists with its component.
+
+Issue #13 wires `HelmSystem`, `PhysicsResultIngestor`, and `FlightTickDriver`.
+P1 drains physics results (and consumes actuator generation) before bind; P6
+asks Helm for an `AccelerationRequest` and lets the Issue #12 allocator meet
+it; shutdown quiesces ingest. The control token is server-minted here as the
+explicit Issue #18 placeholder.

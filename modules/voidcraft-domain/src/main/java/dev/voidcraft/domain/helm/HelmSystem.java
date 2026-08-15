@@ -1,0 +1,654 @@
+package dev.voidcraft.domain.helm;
+
+import dev.voidcraft.domain.component.BoundedCausalJournal;
+import dev.voidcraft.domain.propulsion.PropulsionCommandOrigin;
+import dev.voidcraft.domain.propulsion.PropulsionCommands;
+import dev.voidcraft.domain.propulsion.PropulsionSystem;
+import dev.voidcraft.domain.ship.ShipDirectory;
+import dev.voidcraft.domain.ship.ShipLifecycleListener;
+import dev.voidcraft.domain.ship.ShipStatePort;
+import dev.voidcraft.model.actor.ActorKey;
+import dev.voidcraft.model.helm.AssistGains;
+import dev.voidcraft.model.helm.ControlAuthoritySnapshot;
+import dev.voidcraft.model.helm.ControlToken;
+import dev.voidcraft.model.helm.FlightController;
+import dev.voidcraft.model.helm.HelmFault;
+import dev.voidcraft.model.helm.HelmFaultCode;
+import dev.voidcraft.model.helm.HelmIntent;
+import dev.voidcraft.model.helm.HelmResult;
+import dev.voidcraft.model.helm.HelmStatus;
+import dev.voidcraft.model.helm.KinematicsSample;
+import dev.voidcraft.model.physics.Wrench;
+import dev.voidcraft.model.propulsion.AccelerationRequest;
+import dev.voidcraft.model.propulsion.ActuatorExclusionReason;
+import dev.voidcraft.model.propulsion.AllocationOutcome;
+import dev.voidcraft.model.propulsion.PropulsionSolution;
+import dev.voidcraft.model.ship.ShipHandle;
+import dev.voidcraft.model.ship.ShipKey;
+import dev.voidcraft.model.ship.ShipKinematics;
+import dev.voidcraft.model.ship.ShipLifecycleState;
+import dev.voidcraft.model.ship.ShipLifecycleTransition;
+import dev.voidcraft.model.space.WorldVector;
+import dev.voidcraft.model.telemetry.CausalConsumer;
+import dev.voidcraft.model.telemetry.CausalKind;
+import dev.voidcraft.model.telemetry.CausalOutcome;
+import dev.voidcraft.model.telemetry.CausalSeverity;
+import dev.voidcraft.model.thread.CalledIn;
+import dev.voidcraft.model.thread.CalledOn;
+import dev.voidcraft.model.thread.ThreadRole;
+import dev.voidcraft.model.thread.TickPhase;
+import dev.voidcraft.model.time.TickStamp;
+import dev.voidcraft.model.topology.InvalidationTopic;
+import java.util.ArrayList;
+import java.util.Comparator;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.Objects;
+import java.util.Optional;
+import java.util.Set;
+
+/**
+ * Authoritative Helm session: validated intent, a temporary control token, and assists.
+ *
+ * <p>Helm sends intent, not force. Admitted stick and assists become one
+ * {@link AccelerationRequest} that {@link PropulsionCommands} feeds to the same allocator
+ * Issue #12 owns. A CLIENT origin never reaches that path. The control token is an explicit
+ * temporary server-owned placeholder for Issue #18 — not a station lease and not a bypass.
+ *
+ * <p>Sequence, rate, and token checks happen here in P3. P6 computes the demand against the
+ * bound kinematics view. Authority snapshots dirty only when status, outcome, residual class,
+ * or the token changes, so a held stick does not republish every tick.
+ */
+@CalledOn(ThreadRole.GAME)
+public final class HelmSystem implements ShipLifecycleListener {
+
+    private final PropulsionSystem propulsion;
+    private final PropulsionCommands propulsionCommands;
+    private final Optional<BoundedCausalJournal> journal;
+    private final Map<ShipKey, ShipHandle> liveHandles = new LinkedHashMap<>();
+    private final Map<ShipKey, BoundView> views = new LinkedHashMap<>();
+    private final Map<ShipKey, Session> sessions = new LinkedHashMap<>();
+    private long nextTokenId = 1L;
+
+    /**
+     * @param propulsion the allocator this Helm feeds
+     * @param propulsionCommands origin gate in front of the allocator
+     */
+    public HelmSystem(PropulsionSystem propulsion, PropulsionCommands propulsionCommands) {
+        this(propulsion, propulsionCommands, Optional.empty());
+    }
+
+    /**
+     * @param propulsion the allocator this Helm feeds
+     * @param propulsionCommands origin gate in front of the allocator
+     * @param journal optional causal journal
+     */
+    public HelmSystem(
+            PropulsionSystem propulsion,
+            PropulsionCommands propulsionCommands,
+            Optional<BoundedCausalJournal> journal) {
+        this.propulsion = Objects.requireNonNull(propulsion, "propulsion");
+        this.propulsionCommands = Objects.requireNonNull(propulsionCommands, "propulsionCommands");
+        this.journal = Objects.requireNonNull(journal, "journal");
+    }
+
+    /**
+     * Records active incarnations and binds the physics view this tick's controller must use.
+     *
+     * @param directory the active set
+     * @param state the tick's physics view
+     */
+    @CalledIn({TickPhase.P2_APPLY_STRUCTURE_EVENTS, TickPhase.P3_INGEST_COMMANDS})
+    public void bindActiveShips(ShipDirectory directory, ShipStatePort state) {
+        Objects.requireNonNull(directory, "directory");
+        Objects.requireNonNull(state, "state");
+        for (ShipHandle ship : activeInKeyOrder(directory)) {
+            observeHandle(ship);
+            var view = state.kinematicsOf(ship);
+            if (view.isAvailable()) {
+                views.put(ship.ship(), new BoundView(ship, view.orElseThrow()));
+            } else {
+                views.remove(ship.ship());
+            }
+        }
+    }
+
+    /**
+     * Grants a new control token, revoking any previous holder. Server-only.
+     *
+     * @param ship the incarnation
+     * @param holder the authenticated actor
+     * @param tick the granting tick
+     * @return the minted token
+     */
+    @CalledIn(TickPhase.P3_INGEST_COMMANDS)
+    HelmResult<ControlToken> grant(ShipHandle ship, ActorKey holder, TickStamp tick) {
+        Objects.requireNonNull(ship, "ship");
+        Objects.requireNonNull(holder, "holder");
+        Objects.requireNonNull(tick, "tick");
+        HelmResult<ShipHandle> live = requireLive(ship);
+        if (!live.isAvailable()) {
+            return HelmResult.unavailable(live.fault().orElseThrow());
+        }
+        Session session = sessionOf(ship.ship());
+        if (session.status == HelmStatus.UNLOADED) {
+            return HelmResult.unavailable(HelmFault.of(HelmFaultCode.SHIP_UNLOADED, ship));
+        }
+        ControlToken token = new ControlToken(nextTokenId++, ship.ship(), holder, tick);
+        session.token = Optional.of(token);
+        session.status = HelmStatus.UNDER_CONTROL;
+        journalTransition(ship.ship(), tick, session, "helm:grant");
+        return HelmResult.of(token);
+    }
+
+    /**
+     * Revokes the live token without requiring the holder. Server-only.
+     *
+     * @param ship the incarnation
+     * @param tick the revoking tick
+     * @return the revoked token, or {@code NO_CONTROL_TOKEN}
+     */
+    @CalledIn(TickPhase.P3_INGEST_COMMANDS)
+    HelmResult<ControlToken> revoke(ShipHandle ship, TickStamp tick) {
+        Objects.requireNonNull(ship, "ship");
+        Objects.requireNonNull(tick, "tick");
+        HelmResult<ShipHandle> live = requireLive(ship);
+        if (!live.isAvailable()) {
+            return HelmResult.unavailable(live.fault().orElseThrow());
+        }
+        Session session = sessionOf(ship.ship());
+        if (session.status == HelmStatus.UNLOADED) {
+            return HelmResult.unavailable(HelmFault.of(HelmFaultCode.SHIP_UNLOADED, ship));
+        }
+        if (session.token.isEmpty()) {
+            return HelmResult.unavailable(HelmFault.of(HelmFaultCode.NO_CONTROL_TOKEN, ship));
+        }
+        ControlToken revoked = session.token.get();
+        clearControl(session, HelmStatus.DISCONNECTED);
+        journalTransition(ship.ship(), tick, session, "helm:revoke");
+        return HelmResult.of(revoked);
+    }
+
+    /**
+     * Releases every token held by {@code holder}. Server-only; the disconnect path.
+     *
+     * @param holder the departing actor
+     * @param tick the disconnect tick
+     * @return how many tokens were released
+     */
+    @CalledIn(TickPhase.P3_INGEST_COMMANDS)
+    int disconnect(ActorKey holder, TickStamp tick) {
+        Objects.requireNonNull(holder, "holder");
+        Objects.requireNonNull(tick, "tick");
+        int released = 0;
+        for (Map.Entry<ShipKey, Session> entry : sessions.entrySet()) {
+            Session session = entry.getValue();
+            if (session.token.isPresent() && session.token.get().holder().equals(holder)) {
+                clearControl(session, HelmStatus.DISCONNECTED);
+                journalTransition(entry.getKey(), tick, session, "helm:disconnect");
+                released++;
+            }
+        }
+        return released;
+    }
+
+    /**
+     * Admits one validated intent if the token, sequence, and rate checks pass.
+     *
+     * @param ship the incarnation
+     * @param actor the authenticated actor claiming the token
+     * @param tokenId the claimed token
+     * @param sequence strictly increasing command sequence
+     * @param intent the validated intent
+     * @param tick the admitting tick
+     * @return the stored intent
+     */
+    @CalledIn(TickPhase.P3_INGEST_COMMANDS)
+    HelmResult<HelmIntent> submitIntent(
+            ShipHandle ship,
+            ActorKey actor,
+            long tokenId,
+            long sequence,
+            HelmIntent intent,
+            TickStamp tick) {
+        Objects.requireNonNull(ship, "ship");
+        Objects.requireNonNull(actor, "actor");
+        Objects.requireNonNull(intent, "intent");
+        Objects.requireNonNull(tick, "tick");
+        if (sequence <= 0L) {
+            return HelmResult.unavailable(HelmFault.of(HelmFaultCode.INVALID_INTENT, ship));
+        }
+        HelmResult<ShipHandle> live = requireLive(ship);
+        if (!live.isAvailable()) {
+            return HelmResult.unavailable(live.fault().orElseThrow());
+        }
+        Session session = sessionOf(ship.ship());
+        if (session.status == HelmStatus.UNLOADED) {
+            return HelmResult.unavailable(HelmFault.of(HelmFaultCode.SHIP_UNLOADED, ship));
+        }
+        if (session.token.isEmpty()) {
+            return HelmResult.unavailable(HelmFault.of(HelmFaultCode.NO_CONTROL_TOKEN, ship));
+        }
+        if (session.token.get().id() != tokenId) {
+            return HelmResult.unavailable(HelmFault.of(HelmFaultCode.TOKEN_MISMATCH, ship));
+        }
+        if (!session.token.get().holder().equals(actor)) {
+            return HelmResult.unavailable(HelmFault.of(HelmFaultCode.NOT_TOKEN_HOLDER, ship));
+        }
+        if (sequence < session.lastSequence) {
+            return HelmResult.unavailable(HelmFault.of(HelmFaultCode.STALE_SEQUENCE, ship));
+        }
+        if (sequence == session.lastSequence) {
+            return HelmResult.unavailable(HelmFault.of(HelmFaultCode.REPLAYED_SEQUENCE, ship));
+        }
+        if (session.lastAdmittedTick.isPresent() && session.lastAdmittedTick.get().equals(tick)) {
+            return HelmResult.unavailable(HelmFault.of(HelmFaultCode.RATE_LIMITED, ship));
+        }
+        session.intent = intent.emergencyStop() ? intent.emergencyStopped() : intent;
+        session.lastSequence = sequence;
+        session.lastAdmittedTick = Optional.of(tick);
+        if (intent.assists().headingHold()) {
+            if (intent.headingTarget().isPresent()) {
+                session.lockedHeading = intent.headingTarget();
+            } else if (session.lockedHeading.isEmpty()) {
+                BoundView bound = views.get(ship.ship());
+                if (bound != null) {
+                    session.lockedHeading = Optional.of(
+                            bound.kinematics().frame().toWorld(FlightController.FORWARD));
+                }
+            }
+        } else {
+            session.lockedHeading = Optional.empty();
+        }
+        session.status = intent.emergencyStop() ? HelmStatus.EMERGENCY_STOP : HelmStatus.UNDER_CONTROL;
+        journalTransition(ship.ship(), tick, session, "helm:intent");
+        return HelmResult.of(session.intent);
+    }
+
+    /**
+     * Replaces one ship's assist gains. Server-only configuration.
+     *
+     * @param ship the ship
+     * @param gains the new gains
+     */
+    public void setGains(ShipKey ship, AssistGains gains) {
+        Objects.requireNonNull(ship, "ship");
+        Objects.requireNonNull(gains, "gains");
+        sessionOf(ship).gains = gains;
+    }
+
+    /**
+     * Computes each active ship's demand and feeds the Issue #12 allocator.
+     *
+     * @param directory the active set
+     * @param tick the solving tick
+     */
+    @CalledIn(TickPhase.P6_SOLVE_SYSTEMS)
+    public void solve(ShipDirectory directory, TickStamp tick) {
+        Objects.requireNonNull(directory, "directory");
+        Objects.requireNonNull(tick, "tick");
+        for (ShipHandle ship : activeInKeyOrder(directory)) {
+            observeHandle(ship);
+            solveOne(ship, tick);
+        }
+    }
+
+    /**
+     * Solves one ship. Public for tests and per-ship budgeting callers.
+     *
+     * @param ship the incarnation
+     * @param tick the solving tick
+     * @return the demand that was submitted, or a named fault
+     */
+    @CalledIn(TickPhase.P6_SOLVE_SYSTEMS)
+    public HelmResult<AccelerationRequest> solveOne(ShipHandle ship, TickStamp tick) {
+        Objects.requireNonNull(ship, "ship");
+        Objects.requireNonNull(tick, "tick");
+        HelmResult<ShipHandle> live = requireLive(ship);
+        if (!live.isAvailable()) {
+            return HelmResult.unavailable(live.fault().orElseThrow());
+        }
+        Session session = sessionOf(ship.ship());
+        BoundView bound = views.get(ship.ship());
+        if (bound == null || !bound.handle().equals(ship)) {
+            session.status = HelmStatus.ALLOCATOR_FAILED;
+            journalTransition(ship.ship(), tick, session, "helm:allocator");
+            return HelmResult.unavailable(HelmFault.of(HelmFaultCode.ALLOCATOR_FAILED, ship));
+        }
+        AccelerationRequest demand = session.token.isEmpty()
+                ? AccelerationRequest.ZERO
+                : FlightController.demand(
+                        session.intent, bound.kinematics(), session.gains, session.lockedHeading);
+        var submitted = propulsionCommands.requestAcceleration(
+                PropulsionCommandOrigin.SERVER, ship, demand);
+        if (!submitted.isAvailable()) {
+            session.status = HelmStatus.ALLOCATOR_FAILED;
+            journalTransition(ship.ship(), tick, session, "helm:allocator");
+            return HelmResult.unavailable(HelmFault.of(HelmFaultCode.ALLOCATOR_FAILED, ship));
+        }
+        return HelmResult.of(demand);
+    }
+
+    /**
+     * Rebuilds dirty authority snapshots from the latest propulsion solutions.
+     *
+     * @param directory the active set
+     * @param tick the committing tick
+     */
+    @CalledIn(TickPhase.P8_COMMIT)
+    public void commitAuthority(ShipDirectory directory, TickStamp tick) {
+        Objects.requireNonNull(directory, "directory");
+        Objects.requireNonNull(tick, "tick");
+        for (ShipHandle ship : activeInKeyOrder(directory)) {
+            Session session = sessionOf(ship.ship());
+            ControlAuthoritySnapshot next = snapshotOf(ship.ship(), session, tick);
+            if (session.authority.isEmpty() || materiallyChanged(session.authority.get(), next)) {
+                session.authoritySequence++;
+                session.authority = Optional.of(new ControlAuthoritySnapshot(
+                        next.ship(),
+                        next.tick(),
+                        session.authoritySequence,
+                        next.status(),
+                        next.outcome(),
+                        next.residual(),
+                        next.saturated(),
+                        next.feasibleCount(),
+                        next.excludedCount(),
+                        next.assists(),
+                        next.tokenId()));
+                session.authorityDirty = true;
+            }
+        }
+    }
+
+    /**
+     * Records a high-rate kinematics sample from an accepted P1 frame.
+     *
+     * @param kinematics the accepted observation
+     * @return the sample
+     */
+    @CalledIn(TickPhase.P1_INGEST_PHYSICS_RESULTS)
+    public KinematicsSample recordKinematics(ShipKinematics kinematics) {
+        Objects.requireNonNull(kinematics, "kinematics");
+        Session session = sessionOf(kinematics.ship().ship());
+        session.kinematicsSequence++;
+        KinematicsSample sample = new KinematicsSample(
+                kinematics.ship().ship(),
+                kinematics.sourceTick(),
+                session.kinematicsSequence,
+                kinematics.frame().worldAnchor(),
+                kinematics.frame().rotation(),
+                kinematics.linearVelocityMetresPerSecond(),
+                kinematics.angularVelocityRadiansPerSecond());
+        session.lastSample = Optional.of(sample);
+        session.kinematicsDirty = true;
+        return sample;
+    }
+
+    /**
+     * The live token, if any.
+     *
+     * @param ship the ship
+     * @return the token
+     */
+    public Optional<ControlToken> tokenOf(ShipKey ship) {
+        return Optional.ofNullable(sessions.get(ship)).flatMap(session -> session.token);
+    }
+
+    /**
+     * The last admitted intent, idle when none.
+     *
+     * @param ship the ship
+     * @return the intent
+     */
+    public HelmIntent intentOf(ShipKey ship) {
+        Session session = sessions.get(ship);
+        return session == null ? HelmIntent.IDLE : session.intent;
+    }
+
+    /**
+     * The last committed authority snapshot.
+     *
+     * @param ship the ship
+     * @return the snapshot
+     */
+    public Optional<ControlAuthoritySnapshot> authorityOf(ShipKey ship) {
+        return Optional.ofNullable(sessions.get(ship)).flatMap(session -> session.authority);
+    }
+
+    /**
+     * The latest accepted kinematics sample.
+     *
+     * @param ship the ship
+     * @return the sample
+     */
+    public Optional<KinematicsSample> lastSample(ShipKey ship) {
+        return Optional.ofNullable(sessions.get(ship)).flatMap(session -> session.lastSample);
+    }
+
+    /**
+     * Whether the authority snapshot changed since the last projection consumed it.
+     *
+     * @param ship the ship
+     * @return true when a projector should emit a durable delta
+     */
+    public boolean authorityDirty(ShipKey ship) {
+        Session session = sessions.get(ship);
+        return session != null && session.authorityDirty;
+    }
+
+    /**
+     * Marks the authority snapshot clean after a projector consumed it.
+     *
+     * @param ship the ship
+     */
+    public void markAuthorityProjected(ShipKey ship) {
+        Session session = sessions.get(ship);
+        if (session != null) {
+            session.authorityDirty = false;
+        }
+    }
+
+    /**
+     * Whether a new kinematics sample arrived since the last projection consumed it.
+     *
+     * @param ship the ship
+     * @return true when a projector should emit a high-rate sample
+     */
+    public boolean kinematicsDirty(ShipKey ship) {
+        Session session = sessions.get(ship);
+        return session != null && session.kinematicsDirty;
+    }
+
+    /**
+     * Marks the kinematics sample clean after a projector consumed it.
+     *
+     * @param ship the ship
+     */
+    public void markKinematicsProjected(ShipKey ship) {
+        Session session = sessions.get(ship);
+        if (session != null) {
+            session.kinematicsDirty = false;
+        }
+    }
+
+    /**
+     * The current session status.
+     *
+     * @param ship the ship
+     * @return the status, {@code IDLE} when none
+     */
+    public HelmStatus statusOf(ShipKey ship) {
+        Session session = sessions.get(ship);
+        return session == null ? HelmStatus.IDLE : session.status;
+    }
+
+    @Override
+    public void onLifecycleTransition(ShipLifecycleTransition transition) {
+        Objects.requireNonNull(transition, "transition");
+        ShipKey key = transition.after().ship();
+        liveHandles.put(key, transition.after());
+        if (transition.runsLifecycleFence()) {
+            views.remove(key);
+            Session session = sessions.get(key);
+            if (session != null) {
+                clearControl(session, HelmStatus.UNLOADED);
+                session.lastSample = Optional.empty();
+                session.authority = Optional.empty();
+            }
+        }
+        if (transition.to() == ShipLifecycleState.RETIRED) {
+            liveHandles.remove(key);
+            views.remove(key);
+            sessions.remove(key);
+        }
+    }
+
+    private static List<ShipHandle> activeInKeyOrder(ShipDirectory directory) {
+        List<ShipHandle> ships = new ArrayList<>(directory.activeShips());
+        ships.sort(Comparator.comparingLong(ship -> ship.ship().value()));
+        return ships;
+    }
+
+    private void observeHandle(ShipHandle ship) {
+        ShipHandle known = liveHandles.get(ship.ship());
+        if (known == null || ship.epoch().isAfter(known.epoch())) {
+            liveHandles.put(ship.ship(), ship);
+        }
+    }
+
+    private HelmResult<ShipHandle> requireLive(ShipHandle ship) {
+        ShipHandle live = liveHandles.get(ship.ship());
+        if (live == null) {
+            return HelmResult.unavailable(HelmFault.of(HelmFaultCode.SHIP_UNKNOWN, ship));
+        }
+        if (!live.equals(ship)) {
+            return HelmResult.unavailable(HelmFault.of(HelmFaultCode.EPOCH_SUPERSEDED, ship));
+        }
+        return HelmResult.of(live);
+    }
+
+    private Session sessionOf(ShipKey ship) {
+        return sessions.computeIfAbsent(ship, key -> new Session());
+    }
+
+    private static void clearControl(Session session, HelmStatus status) {
+        session.token = Optional.empty();
+        session.intent = HelmIntent.IDLE;
+        session.lastSequence = 0L;
+        session.lockedHeading = Optional.empty();
+        session.status = status;
+    }
+
+    private ControlAuthoritySnapshot snapshotOf(ShipKey ship, Session session, TickStamp tick) {
+        Optional<PropulsionSolution> solution = propulsion.solutionOf(ship);
+        Optional<AllocationOutcome> outcome = solution.map(item -> item.allocation().outcome());
+        Wrench residual = solution.map(item -> item.allocation().residual()).orElse(Wrench.ZERO);
+        boolean saturated = solution.map(item -> !item.allocation().saturatedKeys().isEmpty()).orElse(false);
+        int feasible = solution.map(item -> item.feasibility().feasible().size()).orElse(0);
+        int excluded = solution.map(item -> item.feasibility().exclusions().size()).orElse(0);
+        HelmStatus status = session.status;
+        if (session.token.isPresent() && solution.isPresent()) {
+            status = statusFrom(solution.get(), session);
+            session.status = status;
+        }
+        return new ControlAuthoritySnapshot(
+                ship,
+                tick,
+                Math.max(1L, session.authoritySequence),
+                status,
+                outcome,
+                residual,
+                saturated,
+                feasible,
+                excluded,
+                session.intent.assists(),
+                session.token.map(ControlToken::id));
+    }
+
+    private static HelmStatus statusFrom(PropulsionSolution solution, Session session) {
+        if (session.intent.emergencyStop()) {
+            return HelmStatus.EMERGENCY_STOP;
+        }
+        boolean powerStarved = solution.feasibility().exclusions().containsValue(
+                ActuatorExclusionReason.POWER_STARVED);
+        if (powerStarved && solution.allocation().outcome() != AllocationOutcome.ACHIEVED) {
+            return HelmStatus.POWER_STARVED;
+        }
+        return switch (solution.allocation().outcome()) {
+            case ACHIEVED -> HelmStatus.ACHIEVED;
+            case SATURATED -> HelmStatus.SATURATED;
+            case INFEASIBLE -> HelmStatus.INFEASIBLE;
+        };
+    }
+
+    private static boolean materiallyChanged(ControlAuthoritySnapshot before, ControlAuthoritySnapshot after) {
+        return before.status() != after.status()
+                || !before.outcome().equals(after.outcome())
+                || before.saturated() != after.saturated()
+                || !before.residual().equals(after.residual())
+                || before.feasibleCount() != after.feasibleCount()
+                || before.excludedCount() != after.excludedCount()
+                || !before.assists().equals(after.assists())
+                || !before.tokenId().equals(after.tokenId());
+    }
+
+    private void journalTransition(ShipKey ship, TickStamp tick, Session session, String cause) {
+        if (journal.isEmpty()) {
+            return;
+        }
+        JournalKey now = new JournalKey(session.status, session.token.isPresent());
+        if (now.equals(session.lastJournaled)) {
+            return;
+        }
+        session.lastJournaled = now;
+        long sequence = session.journalSequence + 1L;
+        session.journalSequence = sequence;
+        journal.get().append(new BoundedCausalJournal.Draft(
+                ship,
+                tick,
+                CausalKind.HELM_CONTROL,
+                cause,
+                InvalidationTopic.HELM_STATE,
+                Optional.empty(),
+                Optional.empty(),
+                0L,
+                sequence,
+                new CausalOutcome.HelmControl(session.status, session.token.isPresent(), session.lastSequence),
+                Set.of(CausalConsumer.PRESENTATION, CausalConsumer.DIAGNOSTIC, CausalConsumer.TEST),
+                severityOf(session.status)));
+    }
+
+    private static CausalSeverity severityOf(HelmStatus status) {
+        return switch (status) {
+            case SATURATED, INFEASIBLE, POWER_STARVED, ALLOCATOR_FAILED, DISCONNECTED, UNLOADED
+                    -> CausalSeverity.WARNING;
+            default -> CausalSeverity.INFO;
+        };
+    }
+
+    private record BoundView(ShipHandle handle, ShipKinematics kinematics) {
+    }
+
+    private record JournalKey(HelmStatus status, boolean tokenHeld) {
+    }
+
+    private static final class Session {
+        private Optional<ControlToken> token = Optional.empty();
+        private HelmIntent intent = HelmIntent.IDLE;
+        private long lastSequence;
+        private Optional<TickStamp> lastAdmittedTick = Optional.empty();
+        private Optional<WorldVector> lockedHeading = Optional.empty();
+        private AssistGains gains = AssistGains.STANDARD;
+        private HelmStatus status = HelmStatus.IDLE;
+        private Optional<ControlAuthoritySnapshot> authority = Optional.empty();
+        private long authoritySequence;
+        private boolean authorityDirty;
+        private Optional<KinematicsSample> lastSample = Optional.empty();
+        private long kinematicsSequence;
+        private boolean kinematicsDirty;
+        private long journalSequence;
+        private JournalKey lastJournaled;
+    }
+}

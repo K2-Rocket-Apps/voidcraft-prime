@@ -76,9 +76,10 @@ import java.util.Set;
  * {@code ControlAllocatorBenchmarkTest} at microseconds against the P6 budget — never a scan
  * proportional to blocks or to all components. A rebuild that changes the feasibility inputs
  * advances the ship's {@link ActuatorGeneration}, the label ADR-0002 R6's stale rejection is
- * specified against; <b>nothing consumes that label yet</b> — the P1 ingestion driver that will
- * compare it is Issue #13's, and ADR-0014 D6 records the absence rather than implying the gate
- * exists. A demand-throttle write-back — this class's own P8 commit — deliberately never turns
+ * specified against. Issue #13's {@code PhysicsResultIngestor} consumes that label in P1:
+ * a result produced under an older actuator set is metered as
+ * {@code ACTUATOR_GENERATION_STALE} and never becomes presented kinematics. A demand-throttle
+ * write-back — this class's own P8 commit — deliberately never turns
  * the generation over: it changes no feasibility input, and a generation that advanced every
  * tick would mark every physics result stale the moment a consumer does land.
  *

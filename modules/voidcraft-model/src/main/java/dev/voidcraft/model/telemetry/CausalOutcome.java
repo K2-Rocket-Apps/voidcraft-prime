@@ -4,6 +4,7 @@ import dev.voidcraft.model.block.StructureChangeKind;
 import dev.voidcraft.model.component.ComponentCause;
 import dev.voidcraft.model.component.ComponentHealth;
 import dev.voidcraft.model.component.ComponentOperatingState;
+import dev.voidcraft.model.helm.HelmStatus;
 import dev.voidcraft.model.propulsion.AllocationOutcome;
 import dev.voidcraft.model.shield.ShieldOccupancy;
 import dev.voidcraft.model.shield.ShieldRegion;
@@ -121,6 +122,21 @@ public sealed interface CausalOutcome {
             }
             if (generation <= 0L) {
                 throw new IllegalArgumentException("generation must be positive, got " + generation);
+            }
+        }
+    }
+
+    /**
+     * A Helm session transition: grant, revoke, disconnect, e-stop, or a status class change.
+     *
+     * <p>Journaled on transitions rather than every admitted stick packet, so a held throttle
+     * does not fill the journal.
+     */
+    record HelmControl(HelmStatus status, boolean tokenHeld, long sequence) implements CausalOutcome {
+        public HelmControl {
+            Objects.requireNonNull(status, "status");
+            if (sequence < 0L) {
+                throw new IllegalArgumentException("helm sequence must not be negative, got " + sequence);
             }
         }
     }

@@ -203,8 +203,13 @@ box-constrained least squares by cyclic projected coordinate descent —
 `ACHIEVED`/`SATURATED`/`INFEASIBLE` outcome. The physics view now carries the
 inertia tensor about the centre of mass on model axes, so a demanded
 acceleration becomes `F = m·a`, `τ = I·α`. One actuator frame per active ship
-publishes in P10, zero wrench included. Helm sessions, assists, and
-replication remain Issue #13; power allocation remains Issue #16.
+publishes in P10, zero wrench included. Issue #13 proposed
+[ADR-0015](decisions/0015-server-authoritative-helm-assists-and-replication.md):
+validated Helm intent and assists become one `AccelerationRequest` that the
+same allocator meets; a temporary server-owned control token is the explicit
+Issue #18 placeholder; P1 ingest consumes actuator generation (R6); kinematics
+replicate on `high-rate-presentation` and authority on `durable-delta`. Power
+allocation remains Issue #16.
 
 ### Atmosphere network
 

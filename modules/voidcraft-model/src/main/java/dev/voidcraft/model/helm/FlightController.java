@@ -1,0 +1,105 @@
+package dev.voidcraft.model.helm;
+
+import dev.voidcraft.model.propulsion.AccelerationRequest;
+import dev.voidcraft.model.ship.ShipKinematics;
+import dev.voidcraft.model.space.ModelVector;
+import dev.voidcraft.model.space.ShipFrame;
+import dev.voidcraft.model.space.WorldVector;
+import java.util.Objects;
+import java.util.Optional;
+
+/**
+ * Turns admitted Helm intent and the tick's kinematics into one acceleration request.
+ *
+ * <p>The request is the ask. Issue #12's allocator is the only path that turns it into force;
+ * this class never publishes a wrench and never scales a demand up because actuators were lost.
+ * Assists add to the stick in the same units, so a heading hold that the remaining thrusters
+ * cannot meet saturates the same way a hard stick would.
+ *
+ * <p>Ship +Z is forward. Stick rotation is {@code (roll, yaw, pitch)} on {@code (x, y, z)}.
+ */
+public final class FlightController {
+
+    /** Ship-local forward: the bow direction heading hold aligns. */
+    public static final ModelVector FORWARD = new ModelVector(0, 0, 1);
+
+    private FlightController() {
+    }
+
+    /**
+     * Compute the acceleration request for one tick.
+     *
+     * @param intent the last admitted intent; idle when none
+     * @param kinematics the tick's bound physics view
+     * @param gains configurable scales
+     * @param lockedHeading world heading captured when heading-hold armed without a target
+     * @return the demand fed to {@code PropulsionCommands}
+     */
+    public static AccelerationRequest demand(
+            HelmIntent intent,
+            ShipKinematics kinematics,
+            AssistGains gains,
+            Optional<WorldVector> lockedHeading) {
+        Objects.requireNonNull(intent, "intent");
+        Objects.requireNonNull(kinematics, "kinematics");
+        Objects.requireNonNull(gains, "gains");
+        Objects.requireNonNull(lockedHeading, "lockedHeading");
+        ShipFrame frame = kinematics.frame();
+        ModelVector linearVelocity = frame.toModel(kinematics.linearVelocityMetresPerSecond());
+        ModelVector angularVelocity = frame.toModel(kinematics.angularVelocityRadiansPerSecond());
+
+        if (intent.emergencyStop()) {
+            return new AccelerationRequest(
+                    linearVelocity.scaled(-gains.dampingLinearPerSecond()),
+                    angularVelocity.scaled(-gains.dampingAngularPerSecond()));
+        }
+
+        ModelVector linear = intent.translation().scaled(
+                intent.throttle() * gains.stickLinearMetresPerSecondSquared());
+        ModelVector angular = new ModelVector(
+                intent.rotation().x() * gains.stickAngularRadiansPerSecondSquared(),
+                intent.rotation().y() * gains.stickAngularRadiansPerSecondSquared(),
+                intent.rotation().z() * gains.stickAngularRadiansPerSecondSquared());
+
+        AssistFlags assists = intent.assists();
+        if (assists.damping()) {
+            linear = linear.plus(linearVelocity.scaled(-gains.dampingLinearPerSecond()));
+            angular = angular.plus(angularVelocity.scaled(-gains.dampingAngularPerSecond()));
+        }
+        if (assists.headingHold()) {
+            Optional<WorldVector> heading = intent.headingTarget().or(() -> lockedHeading);
+            if (heading.isPresent()) {
+                angular = angular.plus(headingDemand(
+                        frame, heading.get(), angularVelocity, gains));
+            }
+        }
+        if (assists.velocityMatch() && intent.velocityTarget().isPresent()) {
+            ModelVector desired = frame.toModel(intent.velocityTarget().get());
+            linear = linear.plus(desired.minus(linearVelocity).scaled(
+                    gains.velocityProportionalPerSecond()));
+        }
+        return new AccelerationRequest(linear, angular);
+    }
+
+    private static ModelVector headingDemand(
+            ShipFrame frame,
+            WorldVector desiredWorld,
+            ModelVector angularVelocity,
+            AssistGains gains) {
+        ModelVector desired = frame.toModel(desiredWorld);
+        ModelVector errorAxis = FORWARD.cross(desired);
+        double sine = errorAxis.length();
+        double cosine = FORWARD.dot(desired);
+        double angle = Math.atan2(sine, cosine);
+        ModelVector proportional;
+        if (sine < 1.0e-12) {
+            // Aligned or anti-aligned. Anti-aligned needs an arbitrary axis; +Y is the ship's up.
+            proportional = cosine >= 0.0
+                    ? ModelVector.ZERO
+                    : new ModelVector(0, angle, 0).scaled(gains.headingProportionalPerSecondSquared());
+        } else {
+            proportional = errorAxis.scaled(gains.headingProportionalPerSecondSquared() * angle / sine);
+        }
+        return proportional.plus(angularVelocity.scaled(-gains.headingDerivativePerSecond()));
+    }
+}

@@ -19,3 +19,7 @@ may see, not a client-trusted copy of the registry. Approved by
 
 Issue #20 adds `dev.voidcraft.contract.shield` with per-region and last-hit
 projections. Clients cannot name a region on the wire.
+
+Issue #13 adds `dev.voidcraft.contract.helm`: a kinematics projection any
+spatial observer may see, and a control-authority projection that unauthorized
+observers receive as `omitted()` rather than redacted rows.
