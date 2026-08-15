@@ -31,5 +31,8 @@ public enum InvalidationTopic {
     SHIELD_STATE,
 
     /** The cached actuator set feeding control allocation changed. See ADR-0014. */
-    PROPULSION_STATE
+    PROPULSION_STATE,
+
+    /** Helm session, token, or admitted intent changed. See ADR-0015. */
+    HELM_STATE
 }

@@ -32,3 +32,7 @@ Issue #12 adds `PropulsionInspector`: the latest retained solution as bounded
 phrases — requested versus achieved versus residual wrench, per-actuator
 contributions capped at a limit with whole counts, and the named reason for
 every excluded actuator.
+
+Issue #13 adds `HelmInspector`: token, holder, e-stop, assist flags, and the
+last residual phrase, derived from retained session state. Nothing recomputes
+allocation to explain it.

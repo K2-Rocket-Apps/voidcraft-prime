@@ -2,10 +2,14 @@ package dev.voidcraft.bootstrap;
 
 import dev.voidcraft.adapter.vs.VsShipAdapter;
 import dev.voidcraft.application.component.ComponentTickDriver;
+import dev.voidcraft.application.helm.FlightTickDriver;
 import dev.voidcraft.domain.component.ComponentDiscoveryCatalog;
 import dev.voidcraft.domain.component.ComponentRegistry;
 import dev.voidcraft.domain.component.ComponentTypeCatalog;
 import dev.voidcraft.domain.component.IncrementalComponentDiscovery;
+import dev.voidcraft.domain.helm.HelmSystem;
+import dev.voidcraft.domain.helm.PhysicsResultIngestor;
+import dev.voidcraft.domain.propulsion.PropulsionCommands;
 import dev.voidcraft.domain.propulsion.PropulsionSystem;
 import dev.voidcraft.domain.propulsion.ThrusterTypes;
 import dev.voidcraft.domain.shield.ShieldEmitterTypes;
@@ -39,7 +43,10 @@ import org.slf4j.LoggerFactory;
  * Issue #12 registers both actuator types, solves propulsion against the
  * P1-fixed kinematics, commits materially changed demand throttles, and
  * publishes one actuator frame per active ship; actuator state persists
- * through the component store, so no separate propulsion store exists.</p>
+ * through the component store, so no separate propulsion store exists.
+ * Issue #13 wires Helm sessions and the P1 physics-result ingestor through
+ * {@code FlightTickDriver}: ingest consumes actuator generation (R6) before
+ * bind, Helm demand feeds the same allocator, and shutdown quiesces P1.</p>
  *
  * <p>The class is deliberately not a registry, a feature flag holder, or a
  * service locator.</p>
@@ -73,10 +80,16 @@ public final class VoidcraftBootstrap implements ModInitializer {
         ComponentRegistry registry = new ComponentRegistry(componentTypes);
         ShieldSystem shields = new ShieldSystem(registry);
         PropulsionSystem propulsion = new PropulsionSystem(registry);
+        PropulsionCommands propulsionCommands = new PropulsionCommands(propulsion, registry);
+        HelmSystem helm = new HelmSystem(propulsion, propulsionCommands);
+        PhysicsResultIngestor ingest = new PhysicsResultIngestor(propulsion);
+        FlightTickDriver flight = new FlightTickDriver(helm, propulsion, ingest);
         registry.addListener(propulsion);
         VsShipAdapter ships = VsShipAdapter.attachTo(server);
         ships.lifecycle().addLifecycleListener(shields);
         ships.lifecycle().addLifecycleListener(propulsion);
+        ships.lifecycle().addLifecycleListener(helm);
+        ships.lifecycle().addLifecycleListener(flight);
         IncrementalComponentDiscovery discovery = new IncrementalComponentDiscovery(
                 registry,
                 new ComponentDiscoveryCatalog(),
@@ -114,7 +127,7 @@ public final class VoidcraftBootstrap implements ModInitializer {
                     corruptOrUnsupported);
         }
         runtime = new RuntimeState(
-                server, ships, registry, shields, propulsion, discovery, tickDriver,
+                server, ships, registry, shields, propulsion, flight, discovery, tickDriver,
                 persistence, shieldPersister);
     }
 
@@ -127,10 +140,11 @@ public final class VoidcraftBootstrap implements ModInitializer {
                 LOGGER.error("asynchronous Voidcraft component persistence failed", failure));
         active.ships().beginTick(server.getTickCount());
         active.ships().reconcileLifecycle();
+        active.flight().ingestPhysics(active.ships().directory(), active.ships().physics());
         active.tickDriver().applyStructureEvents(active.ships().tick());
         active.shields().bindActiveFrames(
                 active.ships().directory(), active.ships().state(), active.ships().tick());
-        active.propulsion().bindActiveShips(active.ships().directory(), active.ships().state());
+        active.flight().bind(active.ships().directory(), active.ships().state());
     }
 
     private void endTick(MinecraftServer server) {
@@ -138,12 +152,12 @@ public final class VoidcraftBootstrap implements ModInitializer {
         if (active == null || active.server() != server) {
             return;
         }
-        active.propulsion().solve(active.ships().directory(), active.ships().tick());
+        active.flight().solve(active.ships().directory(), active.ships().tick());
         active.tickDriver().commitOwnership(active.ships().tick());
-        active.propulsion().commitDemands(active.ships().tick());
+        active.flight().commit(active.ships().directory(), active.ships().tick());
         active.persistence().capture(active.registry());
         active.shieldPersister().saveDirty(active.shields());
-        active.propulsion().publish(
+        active.flight().publish(
                 active.ships().physics(), active.ships().directory(), active.ships().tick());
     }
 
@@ -152,6 +166,7 @@ public final class VoidcraftBootstrap implements ModInitializer {
         if (active == null || active.server() != server) {
             return;
         }
+        active.flight().beginQuiesce();
         active.persistence().flush(active.registry(), failure ->
                 LOGGER.error("Voidcraft component persistence did not flush during shutdown", failure));
         active.shieldPersister().saveDirty(active.shields());
@@ -164,6 +179,7 @@ public final class VoidcraftBootstrap implements ModInitializer {
             ComponentRegistry registry,
             ShieldSystem shields,
             PropulsionSystem propulsion,
+            FlightTickDriver flight,
             IncrementalComponentDiscovery discovery,
             ComponentTickDriver tickDriver,
             AsyncComponentPersistence persistence,

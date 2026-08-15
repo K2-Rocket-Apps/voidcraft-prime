@@ -74,13 +74,14 @@ import java.util.Set;
  * actuator on that ship; an unchanged ship reuses its samples tick after tick. The solve itself
  * is {@code O(actuators)} per active ship per tick — measured in
  * {@code ControlAllocatorBenchmarkTest} at microseconds against the P6 budget — never a scan
- * proportional to blocks or to all components. A rebuild that changes the feasibility inputs
- * advances the ship's {@link ActuatorGeneration}, the label ADR-0002 R6's stale rejection is
- * specified against; <b>nothing consumes that label yet</b> — the P1 ingestion driver that will
- * compare it is Issue #13's, and ADR-0014 D6 records the absence rather than implying the gate
- * exists. A demand-throttle write-back — this class's own P8 commit — deliberately never turns
- * the generation over: it changes no feasibility input, and a generation that advanced every
- * tick would mark every physics result stale the moment a consumer does land.
+ * proportional to blocks or to all components. A feasibility-changing component event advances
+ * the ship's {@link ActuatorGeneration} immediately, coalesced once per dirty period, so P1 can
+ * reject {@code ACTUATOR_GENERATION_STALE} before the next P6 cache rebuild. The cache itself is
+ * still rebuilt lazily; the version publication is the event, not {@code samplesOf}. A
+ * demand-throttle write-back — this class's own P8 commit — deliberately never turns the
+ * generation over: it changes no feasibility input, and a generation that advanced every tick
+ * would mark every physics result stale the moment a consumer does land. Issue #13's
+ * {@code PhysicsResultIngestor} is the P1 consumer of that label.
  *
  * <p>Solutions are retained per ship for diagnostics: what was asked, what was achievable, every
  * actuator's contribution, and the named reason for every exclusion.
@@ -399,7 +400,7 @@ public final class PropulsionSystem implements ShipLifecycleListener, ComponentL
             views.remove(key);
             solutions.remove(key);
             requests.remove(key);
-            dirtySets.add(key);
+            markDirty(key);
         }
         if (transition.to() == ShipLifecycleState.RETIRED) {
             liveHandles.remove(key);
@@ -480,11 +481,6 @@ public final class PropulsionSystem implements ShipLifecycleListener, ComponentL
                     extension.controlState(),
                     extension.powerFraction()));
         }
-        boolean changed = cached == null || !cached.samples().equals(samples);
-        if (changed) {
-            // Absent means the first set this incarnation has: INITIAL. Present means turnover.
-            generations.merge(key, ActuatorGeneration.INITIAL, (old, initial) -> old.next());
-        }
         sampleCache.put(key, new CachedSamples(List.copyOf(samples)));
         dirtySets.remove(key);
         return samples;
@@ -502,7 +498,9 @@ public final class PropulsionSystem implements ShipLifecycleListener, ComponentL
     }
 
     private void markDirty(ShipKey ship) {
-        dirtySets.add(ship);
+        if (dirtySets.add(ship)) {
+            generations.merge(ship, ActuatorGeneration.INITIAL.next(), (old, ignored) -> old.next());
+        }
     }
 
     private static boolean feasibilityChanged(ComponentRecord before, ComponentRecord after) {

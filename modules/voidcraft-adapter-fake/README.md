@@ -47,3 +47,9 @@ step of the held actuator frame per simulated physics tick, so allocator
 output becomes observed velocity without an engine. Off by default; the echo
 path now reflects a held frame's version and generation, as the live adapter
 does.
+
+Issue #13 drives that integration from validated Helm intent: stick → assists
+→ the same allocator → published wrench → observed velocity, plus scripted
+asymmetric damage and power starvation. The fake-adapter suite does not import
+`FlightTickDriver` or `HelmProjector`; it drives bind/solve/commit/publish by
+hand so the module stays inside its approved edges.

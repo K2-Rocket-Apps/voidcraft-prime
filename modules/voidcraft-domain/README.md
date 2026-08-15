@@ -121,4 +121,13 @@ Issue #12 adds placement-aware propulsion proposed by
 | `PropulsionSystem` | dirty-driven actuator cache, P6 solve against the P1-fixed view, P8 demand write-back, P10 one-frame-per-ship publish, generation turnover, bounded journaling |
 | `PropulsionCommands` | CLIENT origin never demands acceleration or mutates an actuator |
 
-Helm sessions, assists, and replication are Issue #13; power allocation is Issue #16.
+Issue #13 adds server-authoritative Helm proposed by
+[ADR-0015](../../docs/decisions/0015-server-authoritative-helm-assists-and-replication.md):
+
+| Type | Answers |
+|---|---|
+| `HelmCommands` | CLIENT may submit validated intent; grant/revoke/disconnect are SERVER-only |
+| `HelmSystem` | token, sequence, same-tick coalesce, heading lock, P6 demand into the Issue #12 allocator, dirty authority, lifecycle fence |
+| `PhysicsResultIngestor` | P1 R1–R7, including R6 against `PropulsionSystem.generationOf` (generation advances at the feasibility event) |
+
+Power allocation is Issue #16. The control token is an explicit placeholder for Issue #18.
