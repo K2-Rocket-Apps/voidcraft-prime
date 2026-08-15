@@ -430,6 +430,8 @@ class CoordinateGoldenTest {
                                     dev.voidcraft.model.ship.ShipEpoch.INITIAL),
                             scaledFrame(),
                             new dev.voidcraft.model.ship.MassProperties(1000.0, new ModelPoint(8, 8, 8)),
+                            new dev.voidcraft.model.ship.InertiaTensor(
+                                    1000.0, 0, 0, 0, 1000.0, 0, 0, 0, 1000.0),
                             WorldVector.ZERO,
                             WorldVector.ZERO,
                             new dev.voidcraft.model.time.TickStamp(1),

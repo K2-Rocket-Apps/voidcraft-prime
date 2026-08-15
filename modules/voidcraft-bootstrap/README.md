@@ -21,3 +21,9 @@ Issue #20 registers the `voidcraft:shield/emitter` type, loads per-ship
 shield banks from `voidcraft/shields`, listens for lifecycle transitions, and
 binds `frameOf` for active ships each tick. The discovery catalog stays empty
 because this issue does not author emitter blocks.
+
+Issue #12 registers both actuator types, wires `PropulsionSystem` as a
+component and lifecycle listener, solves propulsion after structure and
+ownership work each tick, commits materially changed demand throttles before
+persistence capture, and publishes one actuator frame per active ship. No
+separate propulsion store exists: actuator state persists with its component.

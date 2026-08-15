@@ -29,6 +29,8 @@ import dev.voidcraft.model.fault.ShipResult;
 import dev.voidcraft.model.physics.ActuatorFrame;
 import dev.voidcraft.model.physics.ActuatorGeneration;
 import dev.voidcraft.model.physics.PhysicsResultFrame;
+import dev.voidcraft.model.physics.Wrench;
+import dev.voidcraft.model.ship.InertiaTensor;
 import dev.voidcraft.model.ship.LifecycleReason;
 import dev.voidcraft.model.ship.MassProperties;
 import dev.voidcraft.model.ship.ShipHandle;
@@ -40,6 +42,7 @@ import dev.voidcraft.model.space.BlockCell;
 import dev.voidcraft.model.space.BlockRegion;
 import dev.voidcraft.model.space.DimensionKey;
 import dev.voidcraft.model.space.ModelPoint;
+import dev.voidcraft.model.space.ModelVector;
 import dev.voidcraft.model.space.Rotation;
 import dev.voidcraft.model.space.ShipFrame;
 import dev.voidcraft.model.space.WorldAabb;
@@ -95,6 +98,9 @@ public final class FakeShipWorld {
     /** Deliberately small, so a test can overflow it without producing a thousand frames. */
     private static final int RESULT_RING_CAPACITY = 8;
 
+    /** ADR-0011 D1: the engine steps at {@code 1/60} s on every backend. */
+    private static final double PHYSICS_STEP_SECONDS = 1.0 / 60.0;
+
     /** The fake's counterpart of the live adapter's three-metre aboard margin. */
     private static final int ABOARD_MARGIN_CELLS = 3;
 
@@ -118,6 +124,7 @@ public final class FakeShipWorld {
     private TickStamp tick = new TickStamp(100L);
     private long nextShipKey = 1L;
     private long publishedFrameVersions;
+    private boolean integratePublishedWrenches;
 
     // -----------------------------------------------------------------
     // Construction
@@ -321,6 +328,41 @@ public final class FakeShipWorld {
     }
 
     /**
+     * Replaces a ship's mass and centre of mass, as damage or repair would.
+     *
+     * <p>Issue #12 uses this to prove that moving the centre of mass changes the allocator's
+     * lever arms without any actuator being touched.
+     */
+    public void setMass(ShipKey key, MassProperties mass) {
+        require(key).mass(Objects.requireNonNull(mass, "mass"));
+    }
+
+    /**
+     * Sets the tensor the physics view reports for one ship, on model axes about the centre of
+     * mass. Ships that never call this report a uniform one-metre-cube default; see
+     * {@link FakeShip#momentOfInertia()}.
+     */
+    public void setMomentOfInertia(ShipKey key, InertiaTensor tensor) {
+        require(key).momentOfInertia(Objects.requireNonNull(tensor, "tensor"));
+    }
+
+    /**
+     * Opts this world into deterministic integration of published wrenches.
+     *
+     * <p>Off by default so every pre-existing consumer keeps the echo-only fake it was written
+     * against. When on, each {@link #simulatePhysicsTick} applies the held actuator frame's wrench
+     * over one {@code 1/60} s step — ADR-0011's measured cadence — with explicit Euler: force
+     * through {@code F = m·a} on the frame's rotation, torque through the model-axes tensor about
+     * the centre of mass, and position through the updated linear velocity. Orientation is
+     * deliberately held constant: {@code Rotation} has no composition operation, and the angular
+     * velocity change is the observable that proves a torque was real. This is Issue #12's
+     * fake-adapter motion verification, not a physics engine.
+     */
+    public void integratePublishedWrenches(boolean enabled) {
+        this.integratePublishedWrenches = enabled;
+    }
+
+    /**
      * Applies one world-authored edit and emits the P2-shaped notification with no plan id.
      *
      * <p>This is the fake counterpart of a Minecraft placement/break callback. It exists so
@@ -435,11 +477,66 @@ public final class FakeShipWorld {
             // a scaled frame, which is ADR-0006 D3's structural containment.
             return;
         }
+        Optional<ActuatorFrame> held = incarnation.mailbox().read();
+        if (integratePublishedWrenches && held.isPresent()) {
+            integrate(ship, held.get().wrench());
+        }
+        // Echo the held frame's identity when there is one, as the live adapter does; otherwise
+        // keep the pre-Issue-12 echo so existing consumers see the fake they were written against.
+        long frameVersion = held.map(ActuatorFrame::frameVersion)
+                .orElse(Math.max(1L, publishedFrameVersions));
+        ActuatorGeneration generation =
+                held.map(ActuatorFrame::generation).orElse(ActuatorGeneration.INITIAL);
         bridge.acceptResult(incarnation, new PhysicsResultFrame(
                 incarnation.ship(),
-                Math.max(1L, publishedFrameVersions),
-                ActuatorGeneration.INITIAL,
+                frameVersion,
+                generation,
                 snapshotOf(ship, incarnation.ship())), System.nanoTime());
+    }
+
+    /** One explicit-Euler step of the held wrench; see {@link #integratePublishedWrenches}. */
+    private void integrate(FakeShip ship, Wrench wrench) {
+        double step = PHYSICS_STEP_SECONDS;
+        double mass = ship.mass().massKg();
+        Rotation rotation = ship.frame().rotation();
+        WorldVector forceInWorld = rotation.rotate(wrench.forceNewtons());
+        WorldVector linear = ship.linearVelocity().plus(forceInWorld.scaled(step / mass));
+        ModelVector angularDeltaInModel =
+                inverseTimes(ship.momentOfInertia(), wrench.torqueNewtonMetres()).scaled(step);
+        WorldVector angular = ship.angularVelocity().plus(rotation.rotate(angularDeltaInModel));
+        ship.velocities(linear, angular);
+        ShipFrame frame = ship.frame();
+        ship.frame(new ShipFrame(
+                frame.dimension(),
+                frame.modelAnchor(),
+                frame.worldAnchor().plus(linear.scaled(step)),
+                frame.rotation(),
+                frame.scale()));
+    }
+
+    /** {@code I⁻¹ · v} by the adjugate; a fixture tensor whose determinant vanishes is a defect. */
+    private static ModelVector inverseTimes(InertiaTensor tensor, ModelVector vector) {
+        double a = tensor.ixx();
+        double b = tensor.ixy();
+        double c = tensor.ixz();
+        double d = tensor.iyx();
+        double e = tensor.iyy();
+        double f = tensor.iyz();
+        double g = tensor.izx();
+        double h = tensor.izy();
+        double i = tensor.izz();
+        double determinant = a * (e * i - f * h) - b * (d * i - f * g) + c * (d * h - e * g);
+        if (!Double.isFinite(determinant) || Math.abs(determinant) < 1e-12) {
+            throw new IllegalArgumentException(
+                    "fixture inertia tensor is not invertible; determinant " + determinant);
+        }
+        double x = vector.x();
+        double y = vector.y();
+        double z = vector.z();
+        double outX = (e * i - f * h) * x + (c * h - b * i) * y + (b * f - c * e) * z;
+        double outY = (f * g - d * i) * x + (a * i - c * g) * y + (c * d - a * f) * z;
+        double outZ = (d * h - e * g) * x + (b * g - a * h) * y + (a * e - b * d) * z;
+        return new ModelVector(outX / determinant, outY / determinant, outZ / determinant);
     }
 
     /** The bridge behind one ship, for the concurrency and staleness tests that drive it directly. */
@@ -558,6 +655,7 @@ public final class FakeShipWorld {
                 handle,
                 ship.frame(),
                 ship.mass(),
+                ship.momentOfInertia(),
                 ship.linearVelocity(),
                 ship.angularVelocity(),
                 tick,

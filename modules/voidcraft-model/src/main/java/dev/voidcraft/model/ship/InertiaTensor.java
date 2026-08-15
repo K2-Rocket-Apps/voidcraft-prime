@@ -1,13 +1,19 @@
 package dev.voidcraft.model.ship;
 
+import dev.voidcraft.model.space.ModelVector;
+import java.util.Objects;
+
 /**
  * A 3×3 inertia tensor in kg·m².
  *
- * <p>Nine named components rather than a matrix type, because nothing in the Ship API multiplies
- * this yet and a matrix class would be a place for a silent row-versus-column convention error.
- * Issue #11 recorded the tensor Valkyrien Skies reports on
- * {@link dev.voidcraft.model.physics.PhysicsForceSnapshot}. Which point a solver should take
- * those numbers about is still unconsumed; no caller may treat them as a control-allocation input.
+ * <p>Nine named components rather than a matrix type, because until Issue #12 nothing in the Ship
+ * API multiplied this and a matrix class would be a place for a silent row-versus-column convention
+ * error. Issue #11 recorded the tensor Valkyrien Skies reports on
+ * {@link dev.voidcraft.model.physics.PhysicsForceSnapshot}; ADR-0014 is the record of Issue #12
+ * consuming it on {@link ShipKinematics} as taken about the game-thread centre of mass on model
+ * axes, which is the only reading consistent with ADR-0011 D2's measurement that the engine takes a
+ * force's torque about the centre of mass. {@link #times(ModelVector)} is the one multiplication
+ * that consumption needs, stated row-major so the convention is written down rather than assumed.
  *
  * @param ixx kg·m² about the local x axis
  * @param ixy the xy product of inertia, kg·m²
@@ -61,5 +67,24 @@ public record InertiaTensor(
      */
     public double trace() {
         return ixx + iyy + izz;
+    }
+
+    /**
+     * This tensor applied to a vector on the same axes: {@code I · v}, row-major.
+     *
+     * <p>For an angular acceleration α about the point this tensor is taken about, the demanded
+     * torque is {@code I · α}. That is the conversion ADR-0014's control allocator runs; gyroscopic
+     * terms ({@code ω × Iω}) are deliberately not added here, because the allocator demands a
+     * change relative to current motion and the physics backend integrates the full dynamics.
+     *
+     * @param vector the vector to transform, on the tensor's axes
+     * @return {@code I · v}, on the same axes
+     */
+    public ModelVector times(ModelVector vector) {
+        Objects.requireNonNull(vector, "vector");
+        return new ModelVector(
+                ixx * vector.x() + ixy * vector.y() + ixz * vector.z(),
+                iyx * vector.x() + iyy * vector.y() + iyz * vector.z(),
+                izx * vector.x() + izy * vector.y() + izz * vector.z());
     }
 }

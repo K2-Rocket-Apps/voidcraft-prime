@@ -14,6 +14,7 @@ import dev.voidcraft.model.fault.ShipFault;
 import dev.voidcraft.model.fault.ShipResult;
 import dev.voidcraft.model.physics.ActuatorFrame;
 import dev.voidcraft.model.physics.PhysicsResultFrame;
+import dev.voidcraft.model.ship.InertiaTensor;
 import dev.voidcraft.model.ship.LifecycleReason;
 import dev.voidcraft.model.ship.MassProperties;
 import dev.voidcraft.model.ship.ShipEpoch;
@@ -350,7 +351,9 @@ final class ScenarioShipApi {
                 return ShipResult.unavailable(ShipFault.of(FaultCode.UNSUPPORTED_SHIP_SCALE, ship));
             }
             return ShipResult.of(new ShipKinematics(
-                    handle, frame, mass, WorldVector.ZERO, WorldVector.ZERO, tick, tick.tick()));
+                    handle, frame, mass,
+                    new InertiaTensor(1000.0, 0, 0, 0, 1000.0, 0, 0, 0, 1000.0),
+                    WorldVector.ZERO, WorldVector.ZERO, tick, tick.tick()));
         }
     }
 

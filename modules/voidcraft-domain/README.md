@@ -110,3 +110,15 @@ Issue #20 adds six-region shields proposed by
 | `ShieldEmitterTypes` | `voidcraft:shield/emitter` capability for association through `ComponentKey` |
 
 Recharge, heat, overcharge, and frequency bypass are Issues #21 and #22.
+
+Issue #12 adds placement-aware propulsion proposed by
+[ADR-0014](../../docs/decisions/0014-placement-aware-propulsion-and-control-allocation.md):
+
+| Type | Answers |
+|---|---|
+| `ThrusterTypes` | two actuator types, one `voidcraft:propulsion/actuator` capability, required extensions |
+| `ThrusterExtension` / `ThrusterExtensionCodec` | rating, control state, power fraction, committed demand, optional alignment cone; schema 1, stable codes |
+| `PropulsionSystem` | dirty-driven actuator cache, P6 solve against the P1-fixed view, P8 demand write-back, P10 one-frame-per-ship publish, generation turnover, bounded journaling |
+| `PropulsionCommands` | CLIENT origin never demands acceleration or mutates an actuator |
+
+Helm sessions, assists, and replication are Issue #13; power allocation is Issue #16.

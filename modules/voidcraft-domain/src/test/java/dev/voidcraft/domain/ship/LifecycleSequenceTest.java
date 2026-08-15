@@ -9,6 +9,7 @@ import dev.voidcraft.model.actor.ActorKey;
 import dev.voidcraft.model.fault.FaultCode;
 import dev.voidcraft.model.physics.ActuatorGeneration;
 import dev.voidcraft.model.physics.PhysicsResultFrame;
+import dev.voidcraft.model.ship.InertiaTensor;
 import dev.voidcraft.model.ship.LifecycleReason;
 import dev.voidcraft.model.ship.MassProperties;
 import dev.voidcraft.model.ship.ShipEpoch;
@@ -256,6 +257,7 @@ class LifecycleSequenceTest {
                     ship,
                     api.currentFrame(),
                     new MassProperties(1000.0, ModelPoint.ORIGIN),
+                    new InertiaTensor(1000.0, 0, 0, 0, 1000.0, 0, 0, 0, 1000.0),
                     WorldVector.ZERO,
                     WorldVector.ZERO,
                     api.currentTick(),

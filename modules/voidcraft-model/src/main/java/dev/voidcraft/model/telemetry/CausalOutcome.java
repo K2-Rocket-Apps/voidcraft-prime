@@ -4,6 +4,7 @@ import dev.voidcraft.model.block.StructureChangeKind;
 import dev.voidcraft.model.component.ComponentCause;
 import dev.voidcraft.model.component.ComponentHealth;
 import dev.voidcraft.model.component.ComponentOperatingState;
+import dev.voidcraft.model.propulsion.AllocationOutcome;
 import dev.voidcraft.model.shield.ShieldOccupancy;
 import dev.voidcraft.model.shield.ShieldRegion;
 import dev.voidcraft.model.ship.ShipKey;
@@ -92,6 +93,34 @@ public sealed interface CausalOutcome {
             if (frameVersion <= 0L) {
                 throw new IllegalArgumentException(
                         "frame version must be positive, got " + frameVersion);
+            }
+        }
+    }
+
+    /**
+     * A propulsion allocation's outcome class changed, or its actuator set turned over.
+     *
+     * <p>Journaled on transitions rather than every tick — a ship cruising at a steady
+     * {@code ACHIEVED} appends nothing — so retention bounds hold on an idle fleet.
+     */
+    record PropulsionAllocation(
+            AllocationOutcome outcome,
+            int feasibleCount,
+            int excludedCount,
+            int saturatedCount,
+            long generation)
+            implements CausalOutcome {
+        public PropulsionAllocation {
+            Objects.requireNonNull(outcome, "outcome");
+            if (feasibleCount < 0 || excludedCount < 0 || saturatedCount < 0) {
+                throw new IllegalArgumentException("actuator counts must not be negative");
+            }
+            if (saturatedCount > feasibleCount) {
+                throw new IllegalArgumentException(
+                        "saturated count " + saturatedCount + " exceeds feasible count " + feasibleCount);
+            }
+            if (generation <= 0L) {
+                throw new IllegalArgumentException("generation must be positive, got " + generation);
             }
         }
     }

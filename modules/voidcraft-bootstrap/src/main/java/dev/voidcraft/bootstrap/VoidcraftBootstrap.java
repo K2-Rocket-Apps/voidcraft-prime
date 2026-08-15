@@ -6,6 +6,8 @@ import dev.voidcraft.domain.component.ComponentDiscoveryCatalog;
 import dev.voidcraft.domain.component.ComponentRegistry;
 import dev.voidcraft.domain.component.ComponentTypeCatalog;
 import dev.voidcraft.domain.component.IncrementalComponentDiscovery;
+import dev.voidcraft.domain.propulsion.PropulsionSystem;
+import dev.voidcraft.domain.propulsion.ThrusterTypes;
 import dev.voidcraft.domain.shield.ShieldEmitterTypes;
 import dev.voidcraft.domain.shield.ShieldSystem;
 import dev.voidcraft.persistence.component.AsyncComponentPersistence;
@@ -33,7 +35,11 @@ import org.slf4j.LoggerFactory;
  * asynchronous persistence. Issue #20 registers the shield-emitter component
  * type and loads per-ship shield banks; the discovery catalog stays empty
  * because this issue does not author emitter blocks. Each tick binds
- * {@code frameOf} for active ships so classification uses the P1-fixed view.</p>
+ * {@code frameOf} for active ships so classification uses the P1-fixed view.
+ * Issue #12 registers both actuator types, solves propulsion against the
+ * P1-fixed kinematics, commits materially changed demand throttles, and
+ * publishes one actuator frame per active ship; actuator state persists
+ * through the component store, so no separate propulsion store exists.</p>
  *
  * <p>The class is deliberately not a registry, a feature flag holder, or a
  * service locator.</p>
@@ -63,10 +69,14 @@ public final class VoidcraftBootstrap implements ModInitializer {
     private void startRuntime(MinecraftServer server) {
         ComponentTypeCatalog componentTypes = new ComponentTypeCatalog();
         componentTypes.register(ShieldEmitterTypes.emitterDescriptor());
+        ThrusterTypes.registerInto(componentTypes);
         ComponentRegistry registry = new ComponentRegistry(componentTypes);
         ShieldSystem shields = new ShieldSystem(registry);
+        PropulsionSystem propulsion = new PropulsionSystem(registry);
+        registry.addListener(propulsion);
         VsShipAdapter ships = VsShipAdapter.attachTo(server);
         ships.lifecycle().addLifecycleListener(shields);
+        ships.lifecycle().addLifecycleListener(propulsion);
         IncrementalComponentDiscovery discovery = new IncrementalComponentDiscovery(
                 registry,
                 new ComponentDiscoveryCatalog(),
@@ -104,7 +114,8 @@ public final class VoidcraftBootstrap implements ModInitializer {
                     corruptOrUnsupported);
         }
         runtime = new RuntimeState(
-                server, ships, registry, shields, discovery, tickDriver, persistence, shieldPersister);
+                server, ships, registry, shields, propulsion, discovery, tickDriver,
+                persistence, shieldPersister);
     }
 
     private void startTick(MinecraftServer server) {
@@ -119,6 +130,7 @@ public final class VoidcraftBootstrap implements ModInitializer {
         active.tickDriver().applyStructureEvents(active.ships().tick());
         active.shields().bindActiveFrames(
                 active.ships().directory(), active.ships().state(), active.ships().tick());
+        active.propulsion().observeActiveShips(active.ships().directory());
     }
 
     private void endTick(MinecraftServer server) {
@@ -126,9 +138,14 @@ public final class VoidcraftBootstrap implements ModInitializer {
         if (active == null || active.server() != server) {
             return;
         }
+        active.propulsion().solve(
+                active.ships().directory(), active.ships().state(), active.ships().tick());
         active.tickDriver().commitOwnership(active.ships().tick());
+        active.propulsion().commitDemands(active.ships().tick());
         active.persistence().capture(active.registry());
         active.shieldPersister().saveDirty(active.shields());
+        active.propulsion().publish(
+                active.ships().physics(), active.ships().directory(), active.ships().tick());
     }
 
     private void stopRuntime(MinecraftServer server) {
@@ -147,6 +164,7 @@ public final class VoidcraftBootstrap implements ModInitializer {
             VsShipAdapter ships,
             ComponentRegistry registry,
             ShieldSystem shields,
+            PropulsionSystem propulsion,
             IncrementalComponentDiscovery discovery,
             ComponentTickDriver tickDriver,
             AsyncComponentPersistence persistence,

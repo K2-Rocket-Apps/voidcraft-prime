@@ -881,6 +881,11 @@ public final class VsShipAdapter {
         if (!Double.isFinite(mass) || mass <= 0.0) {
             return;
         }
+        ShipResult<InertiaTensor> inertia =
+                VsConversions.inertiaOf(handle, physShip.getMomentOfInertia());
+        if (!inertia.isAvailable()) {
+            return;
+        }
 
         // Echo the pending frame when there is one; otherwise stamp the observation with what the
         // game thread last reconciled. ADR-0002's rules R3 to R6 are the application's to apply and
@@ -911,6 +916,7 @@ public final class VsShipAdapter {
                                 handle,
                                 shipFrame.orElseThrow(),
                                 new MassProperties(mass, view.centreOfMassInModel()),
+                                inertia.orElseThrow(),
                                 linear.orElseThrow(),
                                 angular.orElseThrow(),
                                 sourceTick,
@@ -1136,6 +1142,11 @@ public final class VsShipAdapter {
             if (!mass.isAvailable()) {
                 return ShipResult.unavailable(mass.fault().orElseThrow());
             }
+            ShipResult<InertiaTensor> inertia =
+                    VsConversions.inertiaOf(handle, ship.getInertiaData().getInertiaTensor());
+            if (!inertia.isAvailable()) {
+                return ShipResult.unavailable(inertia.fault().orElseThrow());
+            }
             ShipResult<WorldVector> linear = VsConversions.worldVector(handle, ship.getVelocity());
             if (!linear.isAvailable()) {
                 return ShipResult.unavailable(linear.fault().orElseThrow());
@@ -1158,6 +1169,7 @@ public final class VsShipAdapter {
                     handle,
                     frame.orElseThrow(),
                     mass.orElseThrow(),
+                    inertia.orElseThrow(),
                     linear.orElseThrow(),
                     angular.orElseThrow(),
                     tick,

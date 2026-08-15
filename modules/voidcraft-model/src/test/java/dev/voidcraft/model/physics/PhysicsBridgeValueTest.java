@@ -4,6 +4,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import dev.voidcraft.model.ship.InertiaTensor;
 import dev.voidcraft.model.ship.MassProperties;
 import dev.voidcraft.model.ship.ShipEpoch;
 import dev.voidcraft.model.ship.ShipHandle;
@@ -36,11 +37,16 @@ class PhysicsBridgeValueTest {
     private static final ShipHandle SHIP = new ShipHandle(new ShipKey(5), ShipEpoch.INITIAL);
     private static final DimensionKey OVERWORLD = new DimensionKey("minecraft", "overworld");
 
+    /** The tensor of a uniform one-metre cube of 6 kg: 1 kg·m² on each diagonal. */
+    private static final InertiaTensor UNIT_CUBE_TENSOR =
+            new InertiaTensor(1.0, 0, 0, 0, 1.0, 0, 0, 0, 1.0);
+
     private static ShipKinematics kinematics(long physTickIndex) {
         return new ShipKinematics(
                 SHIP,
                 new ShipFrame(OVERWORLD, ModelPoint.ORIGIN, WorldPoint.ORIGIN, Rotation.IDENTITY, 1.0),
                 new MassProperties(1000.0, ModelPoint.ORIGIN),
+                UNIT_CUBE_TENSOR,
                 WorldVector.ZERO,
                 WorldVector.ZERO,
                 new TickStamp(100),

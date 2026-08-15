@@ -56,6 +56,29 @@ public record ModelVector(double x, double y, double z) implements SpatialValue 
     }
 
     /**
+     * The difference of this vector and another on the same axes.
+     *
+     * @param other the vector to subtract
+     * @return this minus other
+     */
+    public ModelVector minus(ModelVector other) {
+        return new ModelVector(x - other.x, y - other.y, z - other.z);
+    }
+
+    /**
+     * The dot product of this vector with another on the same axes.
+     *
+     * <p>Issue #12's feasibility reduction compares a thrust axis with a requested direction; the
+     * cosine it needs is this product over the two lengths.
+     *
+     * @param other the other operand
+     * @return the dot product
+     */
+    public double dot(ModelVector other) {
+        return x * other.x + y * other.y + z * other.z;
+    }
+
+    /**
      * The cross product of this vector with another on the same axes.
      *
      * <p>An arm crossed with a force is the torque that force produces about the point the arm was
