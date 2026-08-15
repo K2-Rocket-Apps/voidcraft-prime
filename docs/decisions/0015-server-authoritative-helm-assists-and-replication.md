@@ -56,10 +56,19 @@ intent, heading lock, and sequence before installing the new token.
 Disconnect and a lifecycle fence drop the token and refuse later steer.
 Lifecycle is tracked independently of optional session state: grant after
 unload, including unload before any session, is `SHIP_UNLOADED`, not a
-remint. Returning to `ACTIVE` restores `IDLE`. This is the Issue #18
+remint. Returning to `ACTIVE` restores `IDLE`. This was the Issue #18
 placeholder: enough protocol to refuse spoofed or orphaned stick, not a
 permission graph. The token id is not on the authority projection; holder
 issuance is Issue #18.
+
+**Superseded in part by
+[ADR-0018](0018-station-sessions-leases-and-the-shared-command-surface.md)
+D7.** Helm no longer mints the id: a control lease at a helm station is what
+grants flight control, and the token id is the lease id. Every rule above —
+CLIENT cannot grant or revoke, wrong id and wrong holder fail closed,
+same-tick coalescing to an eight-packet cap, grant and transfer clearing the
+previous holder's state, disconnect and the fence dropping control — still
+holds and is still tested; only the source of the id changed.
 
 ## Decision D3 — Assists add to the same ask
 

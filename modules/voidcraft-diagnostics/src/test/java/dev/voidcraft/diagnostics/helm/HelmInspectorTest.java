@@ -54,7 +54,7 @@ class HelmInspectorTest {
         StubDirectory directory = new StubDirectory(ship);
         helm.bindActiveShips(directory, new StubState(ship));
         ControlToken token = commands.grant(
-                HelmCommandOrigin.SERVER, ship, new ActorKey(4), new TickStamp(2)).orElseThrow();
+                HelmCommandOrigin.SERVER, ship, new ActorKey(4), 1L, new TickStamp(2)).orElseThrow();
         commands.submitIntent(
                 HelmCommandOrigin.CLIENT,
                 ship,

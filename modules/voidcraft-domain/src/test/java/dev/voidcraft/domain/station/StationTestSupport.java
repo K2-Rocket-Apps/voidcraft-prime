@@ -1,13 +1,16 @@
 package dev.voidcraft.domain.station;
 
+import dev.voidcraft.domain.ship.ProximityQuery;
+import dev.voidcraft.domain.ship.ProximityVerdict;
+import dev.voidcraft.domain.ship.ShipProximityPort;
 import dev.voidcraft.model.actor.ActorKey;
+import dev.voidcraft.model.fault.ShipResult;
 import dev.voidcraft.model.ship.ShipEpoch;
 import dev.voidcraft.model.ship.ShipHandle;
 import dev.voidcraft.model.ship.ShipKey;
 import dev.voidcraft.model.space.BlockCell;
 import java.util.LinkedHashMap;
 import java.util.Map;
-import java.util.Optional;
 
 /**
  * Shared fixtures for the station protocol tests.
@@ -22,8 +25,14 @@ final class StationTestSupport {
     private StationTestSupport() {
     }
 
-    /** An operator locator whose answers a test can move between calls. */
-    static final class MovableLocator implements OperatorLocator {
+    /**
+     * A proximity port whose crew a test can move between calls.
+     *
+     * <p>It answers the same shape of question the real adapters do — a verdict, never a position
+     * — so a test cannot accidentally prove something about the protocol that only holds because
+     * the fixture handed back coordinates the live port never would.
+     */
+    static final class MovableCrew implements ShipProximityPort {
 
         private final Map<ActorKey, BlockCell> positions = new LinkedHashMap<>();
 
@@ -36,8 +45,17 @@ final class StationTestSupport {
         }
 
         @Override
-        public Optional<BlockCell> cellOf(ActorKey actor, ShipKey ship) {
-            return Optional.ofNullable(positions.get(actor));
+        public ShipResult<ProximityVerdict> evaluate(ProximityQuery query) {
+            BlockCell standingOn = positions.get(query.actor());
+            if (standingOn == null) {
+                return ShipResult.of(ProximityVerdict.NOT_PRESENT);
+            }
+            double distance = standingOn.centreInModel()
+                    .minus(query.station().centreInModel())
+                    .length();
+            return ShipResult.of(distance <= query.radiusMetres()
+                    ? ProximityVerdict.WITHIN
+                    : ProximityVerdict.OUT_OF_RANGE);
         }
     }
 }

@@ -22,7 +22,7 @@ import java.util.Set;
  * @param maxSubmissionsPerTick envelopes one session incarnation may submit in one tick
  * @param maxQueuedActions undrained action envelopes one session may hold, positive
  * @param maxSupersessionRecords bounded supersession acknowledgements retained per session
- * @param proximityCells Chebyshev radius in ship-local cells for {@code PHYSICAL} access
+ * @param proximityMetres radius in metres the Ship API proximity port is asked about
  * @param maxSessionsPerShip admission bound on live sessions for one ship, positive
  * @param remoteRoles roles a server operator has authorised to hold a station remotely
  */
@@ -32,7 +32,7 @@ public record StationPolicy(
         int maxSubmissionsPerTick,
         int maxQueuedActions,
         int maxSupersessionRecords,
-        int proximityCells,
+        int proximityMetres,
         int maxSessionsPerShip,
         Set<StationRole> remoteRoles) {
 
@@ -44,10 +44,9 @@ public record StationPolicy(
         requirePositive(maxQueuedActions, "maxQueuedActions");
         requirePositive(maxSupersessionRecords, "maxSupersessionRecords");
         requirePositive(maxSessionsPerShip, "maxSessionsPerShip");
-        if (proximityCells < 0) {
-            throw new IllegalArgumentException(
-                    "proximity radius must not be negative, got " + proximityCells);
-        }
+        // The Ship API's proximity query refuses a non-positive radius outright, so a policy that
+        // named one would fail at the first command rather than at configuration time.
+        requirePositive(proximityMetres, "proximityMetres");
         if (sessionTimeoutTicks < leaseTimeoutTicks) {
             throw new IllegalArgumentException(
                     "session timeout " + sessionTimeoutTicks
@@ -59,7 +58,7 @@ public record StationPolicy(
     /**
      * The default policy: a five-second lease grace, a fifteen-second session grace, an
      * eight-envelope submission budget matching the Helm and power surfaces Issue #18 migrates,
-     * and physical-only stations.
+     * a four-metre console reach, and physical-only stations.
      *
      * @return the standard policy
      */
@@ -80,7 +79,7 @@ public record StationPolicy(
                 maxSubmissionsPerTick,
                 maxQueuedActions,
                 maxSupersessionRecords,
-                proximityCells,
+                proximityMetres,
                 maxSessionsPerShip,
                 roles);
     }

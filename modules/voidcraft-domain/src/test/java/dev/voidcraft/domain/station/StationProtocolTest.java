@@ -50,7 +50,7 @@ class StationProtocolTest {
     private static final SessionKey CAPTAIN_SESSION = new SessionKey(300, 1);
 
     private final StationRegistry registry = new StationRegistry();
-    private final StationTestSupport.MovableLocator locator = new StationTestSupport.MovableLocator();
+    private final StationTestSupport.MovableCrew crew = new StationTestSupport.MovableCrew();
     private final StationPolicy policy = StationPolicy.standard();
     private StationProtocol protocol;
     private StationDescriptor helmStation;
@@ -60,7 +60,7 @@ class StationProtocolTest {
 
     @BeforeEach
     void setUp() {
-        protocol = new StationProtocol(registry, policy, StationPermissions.standard(), locator);
+        protocol = new StationProtocol(registry, policy, StationPermissions.standard(), crew);
         protocol.observe(SHIP);
         helmStation = registry.bind(
                 SHIP_KEY, StationRoles.HELM, BRIDGE, ControlSharing.EXCLUSIVE, tick);
@@ -68,9 +68,9 @@ class StationProtocolTest {
                 SHIP_KEY, StationRoles.CAPTAIN, new BlockCell(1, 0, 0), ControlSharing.EXCLUSIVE, tick);
         engineering = registry.bind(
                 SHIP_KEY, StationRoles.ENGINEERING, ENGINE_ROOM, ControlSharing.SHARED, tick);
-        locator.place(PILOT, BRIDGE);
-        locator.place(RIVAL, BRIDGE);
-        locator.place(CAPTAIN, BRIDGE);
+        crew.place(PILOT, BRIDGE);
+        crew.place(RIVAL, BRIDGE);
+        crew.place(CAPTAIN, BRIDGE);
     }
 
     @Nested
@@ -93,7 +93,7 @@ class StationProtocolTest {
             StationRole cargo = StationRole.parse("shipyard:cargo_master");
             StationDescriptor station = registry.bind(
                     SHIP_KEY, cargo, new BlockCell(5, 0, 0), ControlSharing.EXCLUSIVE, tick);
-            locator.place(PILOT, new BlockCell(5, 0, 0));
+            crew.place(PILOT, new BlockCell(5, 0, 0));
             StationSession session = open(PILOT_SESSION, PILOT, station).orElseThrow();
             assertEquals(cargo, session.role());
         }
@@ -129,8 +129,8 @@ class StationProtocolTest {
         @Test
         @DisplayName("a shared station admits both operators concurrently")
         void sharedAdmitsBoth() {
-            locator.place(PILOT, ENGINE_ROOM);
-            locator.place(RIVAL, ENGINE_ROOM);
+            crew.place(PILOT, ENGINE_ROOM);
+            crew.place(RIVAL, ENGINE_ROOM);
             open(PILOT_SESSION, PILOT, engineering);
             open(RIVAL_SESSION, RIVAL, engineering);
             assertTrue(protocol.acquire(PILOT_SESSION, tick).isAvailable());
@@ -227,10 +227,10 @@ class StationProtocolTest {
         @Test
         @DisplayName("closing one of an actor's two sessions leaves the other's lease alone")
         void closingOneSessionKeepsTheOther() {
-            locator.place(PILOT, BRIDGE);
+            crew.place(PILOT, BRIDGE);
             open(PILOT_SESSION, PILOT, helmStation);
             SessionKey second = new SessionKey(101, 1);
-            locator.place(PILOT, BRIDGE);
+            crew.place(PILOT, BRIDGE);
             open(second, PILOT, captainChair);
             protocol.acquire(PILOT_SESSION, tick);
             protocol.acquire(second, tick);
@@ -343,7 +343,7 @@ class StationProtocolTest {
         @Test
         @DisplayName("an operator outside the console's radius cannot seat or hold it")
         void proximityRequired() {
-            locator.place(PILOT, new BlockCell(40, 0, 0));
+            crew.place(PILOT, new BlockCell(40, 0, 0));
             assertEquals(
                     StationFaultCode.WRONG_CONTEXT,
                     open(PILOT_SESSION, PILOT, helmStation).fault().orElseThrow().code());
@@ -354,7 +354,7 @@ class StationProtocolTest {
         void walkingAwayLosesContext() {
             open(PILOT_SESSION, PILOT, helmStation);
             protocol.acquire(PILOT_SESSION, tick);
-            locator.remove(PILOT);
+            crew.remove(PILOT);
             assertEquals(
                     StationFaultCode.WRONG_CONTEXT,
                     protocol.requireContext(PILOT_SESSION).fault().orElseThrow().code());
@@ -363,7 +363,7 @@ class StationProtocolTest {
         @Test
         @DisplayName("remote access is refused unless server policy names the role")
         void remoteIsPolicyGated() {
-            locator.remove(PILOT);
+            crew.remove(PILOT);
             assertEquals(
                     StationFaultCode.WRONG_CONTEXT,
                     protocol.openSession(
@@ -375,7 +375,7 @@ class StationProtocolTest {
                     remoteRegistry,
                     policy.withRemoteRoles(Set.of(StationRoles.HELM)),
                     StationPermissions.standard(),
-                    locator);
+                    crew);
             permissive.observe(SHIP);
             StationDescriptor remoteHelm = remoteRegistry.bind(
                     SHIP_KEY, StationRoles.HELM, BRIDGE, ControlSharing.EXCLUSIVE, tick);
@@ -391,7 +391,7 @@ class StationProtocolTest {
             StationPolicy tiny = new StationPolicy(100, 300, 8, 8, 16, 4, 1, Set.of());
             StationRegistry small = new StationRegistry();
             StationProtocol bounded =
-                    new StationProtocol(small, tiny, StationPermissions.standard(), locator);
+                    new StationProtocol(small, tiny, StationPermissions.standard(), crew);
             bounded.observe(SHIP);
             StationDescriptor first = small.bind(
                     SHIP_KEY, StationRoles.HELM, BRIDGE, ControlSharing.EXCLUSIVE, tick);

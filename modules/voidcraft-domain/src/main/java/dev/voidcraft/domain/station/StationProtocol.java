@@ -1,12 +1,14 @@
 package dev.voidcraft.domain.station;
 
 import dev.voidcraft.domain.component.BoundedCausalJournal;
+import dev.voidcraft.domain.ship.ProximityQuery;
+import dev.voidcraft.domain.ship.ProximityVerdict;
+import dev.voidcraft.domain.ship.ShipProximityPort;
 import dev.voidcraft.model.actor.ActorKey;
 import dev.voidcraft.model.ship.ShipHandle;
 import dev.voidcraft.model.ship.ShipKey;
 import dev.voidcraft.model.ship.ShipLifecycleState;
 import dev.voidcraft.model.ship.ShipLifecycleTransition;
-import dev.voidcraft.model.space.BlockCell;
 import dev.voidcraft.model.station.CommandStatus;
 import dev.voidcraft.model.station.ControlLease;
 import dev.voidcraft.model.station.ControlSharing;
@@ -72,7 +74,7 @@ public final class StationProtocol implements StationBindingListener {
     private final StationRegistry stations;
     private final StationPolicy policy;
     private final StationPermissions permissions;
-    private final OperatorLocator locator;
+    private final ShipProximityPort proximity;
     private final Optional<BoundedCausalJournal> journal;
 
     private final Map<SessionKey, StationSession> sessions = new LinkedHashMap<>();
@@ -91,33 +93,33 @@ public final class StationProtocol implements StationBindingListener {
      * @param stations the physical station index
      * @param policy server policy for timeouts, bounds, and remote access
      * @param permissions the role table
-     * @param locator where operators are, for the physical-context check
+     * @param proximity the Ship API's stage-7 proximity port
      */
     public StationProtocol(
             StationRegistry stations,
             StationPolicy policy,
             StationPermissions permissions,
-            OperatorLocator locator) {
-        this(stations, policy, permissions, locator, Optional.empty());
+            ShipProximityPort proximity) {
+        this(stations, policy, permissions, proximity, Optional.empty());
     }
 
     /**
      * @param stations the physical station index
      * @param policy server policy for timeouts, bounds, and remote access
      * @param permissions the role table
-     * @param locator where operators are, for the physical-context check
+     * @param proximity the Ship API's stage-7 proximity port
      * @param journal optional bounded audit journal
      */
     public StationProtocol(
             StationRegistry stations,
             StationPolicy policy,
             StationPermissions permissions,
-            OperatorLocator locator,
+            ShipProximityPort proximity,
             Optional<BoundedCausalJournal> journal) {
         this.stations = Objects.requireNonNull(stations, "stations");
         this.policy = Objects.requireNonNull(policy, "policy");
         this.permissions = Objects.requireNonNull(permissions, "permissions");
-        this.locator = Objects.requireNonNull(locator, "locator");
+        this.proximity = Objects.requireNonNull(proximity, "proximity");
         this.journal = Objects.requireNonNull(journal, "journal");
         stations.addListener(this);
     }
@@ -205,8 +207,7 @@ public final class StationProtocol implements StationBindingListener {
             return StationResult.unavailable(
                     StationFault.of(StationFaultCode.WRONG_CONTEXT, ship.ship(), station));
         }
-        StationResult<StationDescriptor> context =
-                requireContext(descriptor.get(), actor, access, ship.ship());
+        StationResult<StationDescriptor> context = requireContext(descriptor.get(), actor, access, ship);
         if (!context.isAvailable()) {
             return StationResult.unavailable(context.fault().orElseThrow());
         }
@@ -557,7 +558,12 @@ public final class StationProtocol implements StationBindingListener {
             return StationResult.unavailable(
                     StationFault.of(StationFaultCode.WRONG_CONTEXT, session.ship(), session.station()));
         }
-        return requireContext(descriptor.get(), session.actor(), session.access(), session.ship());
+        ShipHandle ship = liveHandles.get(session.ship());
+        if (ship == null) {
+            return StationResult.unavailable(
+                    StationFault.of(StationFaultCode.SHIP_NOT_LOADED, session.ship()));
+        }
+        return requireContext(descriptor.get(), session.actor(), session.access(), ship);
     }
 
     /**
@@ -649,7 +655,7 @@ public final class StationProtocol implements StationBindingListener {
                     StationFault.of(StationFaultCode.WRONG_CONTEXT, session.ship(), session.station()));
         }
         StationResult<StationDescriptor> context =
-                requireContext(descriptor.get(), session.actor(), session.access(), session.ship());
+                requireContext(descriptor.get(), session.actor(), session.access(), ship);
         if (!context.isAvailable()) {
             return StationResult.unavailable(context.fault().orElseThrow());
         }
@@ -829,26 +835,30 @@ public final class StationProtocol implements StationBindingListener {
         };
     }
 
+    /**
+     * Stage 7, through the Ship API port ADR-0002 required Issue #6 to define for exactly this.
+     *
+     * <p>The port answers a question rather than returning a position, and that is the security
+     * property: a stage that received "the actor is at (x, y, z)" would let anyone who can run a
+     * proximity check locate every crew member aboard. Every non-{@code WITHIN} verdict — out of
+     * range, on another ship, not embodied at all — collapses to one {@code WRONG_CONTEXT}, so
+     * the refusal does not report where a crew member went either.
+     */
     private StationResult<StationDescriptor> requireContext(
-            StationDescriptor station, ActorKey actor, StationAccessMode access, ShipKey ship) {
+            StationDescriptor station, ActorKey actor, StationAccessMode access, ShipHandle ship) {
         if (access == StationAccessMode.REMOTE) {
             return policy.allowsRemote(station.role())
                     ? StationResult.of(station)
                     : StationResult.unavailable(
-                            StationFault.of(StationFaultCode.WRONG_CONTEXT, ship, station.id()));
+                            StationFault.of(StationFaultCode.WRONG_CONTEXT, ship.ship(), station.id()));
         }
-        Optional<BlockCell> where = locator.cellOf(actor, ship);
-        if (where.isEmpty() || !within(where.get(), station.cell(), policy.proximityCells())) {
+        var verdict = proximity.evaluate(
+                new ProximityQuery(actor, ship, station.cell(), policy.proximityMetres()));
+        if (!verdict.isAvailable() || verdict.orElseThrow() != ProximityVerdict.WITHIN) {
             return StationResult.unavailable(
-                    StationFault.of(StationFaultCode.WRONG_CONTEXT, ship, station.id()));
+                    StationFault.of(StationFaultCode.WRONG_CONTEXT, ship.ship(), station.id()));
         }
         return StationResult.of(station);
-    }
-
-    private static boolean within(BlockCell operator, BlockCell station, int radius) {
-        return Math.abs(operator.x() - station.x()) <= radius
-                && Math.abs(operator.y() - station.y()) <= radius
-                && Math.abs(operator.z() - station.z()) <= radius;
     }
 
     private void journalStation(

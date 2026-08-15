@@ -141,7 +141,7 @@ class FlightTickDriverTest {
         driver.bind(directory, live);
         HelmCommands commands = new HelmCommands(helm);
         ControlToken token = commands.grant(
-                HelmCommandOrigin.SERVER, ship, new ActorKey(1), new TickStamp(1)).orElseThrow();
+                HelmCommandOrigin.SERVER, ship, new ActorKey(1), 1L, new TickStamp(1)).orElseThrow();
         commands.submitIntent(
                 HelmCommandOrigin.CLIENT,
                 ship,

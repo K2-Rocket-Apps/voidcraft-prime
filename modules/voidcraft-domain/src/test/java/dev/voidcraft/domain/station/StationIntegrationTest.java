@@ -94,7 +94,7 @@ class StationIntegrationTest {
     private StationRegistry stations;
     private StationProtocol protocol;
     private StationCommandBus bus;
-    private StationTestSupport.MovableLocator locator;
+    private StationTestSupport.MovableCrew crew;
     private StationDescriptor helmStation;
     private StationDescriptor engineering;
     private StationDescriptor captainChair;
@@ -120,13 +120,13 @@ class StationIntegrationTest {
         helm = new HelmSystem(propulsion, propulsionCommands);
         HelmCommands helmCommands = new HelmCommands(helm);
 
-        locator = new StationTestSupport.MovableLocator();
+        crew = new StationTestSupport.MovableCrew();
         stations = new StationRegistry();
         protocol = new StationProtocol(
                 stations,
                 StationPolicy.standard().withRemoteRoles(Set.of(StationRoles.HELM)),
                 StationPermissions.standard(),
-                locator);
+                crew);
         protocol.addLeaseListener(new HelmLeaseBridge(helmCommands, StationRoles.HELM));
 
         PowerCommands powerCommands =
@@ -148,9 +148,9 @@ class StationIntegrationTest {
                 ship, StationRoles.ENGINEERING, ENGINE_ROOM, ControlSharing.SHARED, stamp());
         captainChair = stations.bind(
                 ship, StationRoles.CAPTAIN, new BlockCell(1, 0, 0), ControlSharing.EXCLUSIVE, stamp());
-        locator.place(PILOT, BRIDGE);
-        locator.place(CAPTAIN, BRIDGE);
-        locator.place(CHIEF, ENGINE_ROOM);
+        crew.place(PILOT, BRIDGE);
+        crew.place(CAPTAIN, BRIDGE);
+        crew.place(CHIEF, ENGINE_ROOM);
     }
 
     @Test

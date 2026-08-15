@@ -68,7 +68,7 @@ class StationCommandBusTest {
     private static final ComponentKey CONSUMER = new ComponentKey(42);
 
     private final StationRegistry registry = new StationRegistry();
-    private final StationTestSupport.MovableLocator locator = new StationTestSupport.MovableLocator();
+    private final StationTestSupport.MovableCrew crew = new StationTestSupport.MovableCrew();
     private final StationPolicy policy = StationPolicy.standard();
     private final BoundedCausalJournal journal = new BoundedCausalJournal(CausalJournalLimits.patrol());
     private StationProtocol protocol;
@@ -83,14 +83,14 @@ class StationCommandBusTest {
     @BeforeEach
     void setUp() {
         protocol = new StationProtocol(
-                registry, policy, StationPermissions.standard(), locator, Optional.of(journal));
+                registry, policy, StationPermissions.standard(), crew, Optional.of(journal));
         protocol.observe(SHIP);
         helmStation = registry.bind(
                 SHIP_KEY, StationRoles.HELM, BRIDGE, ControlSharing.EXCLUSIVE, tick);
         engineering = registry.bind(
                 SHIP_KEY, StationRoles.ENGINEERING, ENGINE_ROOM, ControlSharing.SHARED, tick);
-        locator.place(PILOT, BRIDGE);
-        locator.place(CHIEF, ENGINE_ROOM);
+        crew.place(PILOT, BRIDGE);
+        crew.place(CHIEF, ENGINE_ROOM);
         helm = new RecordingHandler(StationCommandKinds.HELM_SET_INTENT);
         priority = new RecordingHandler(StationCommandKinds.POWER_SET_PRIORITY);
         breaker = new RecordingHandler(StationCommandKinds.POWER_REQUEST_BREAKER);
@@ -267,7 +267,7 @@ class StationCommandBusTest {
             StationPolicy shallow = new StationPolicy(100, 300, 8, 2, 16, 4, 64, java.util.Set.of());
             StationRegistry owned = new StationRegistry();
             StationProtocol bounded =
-                    new StationProtocol(owned, shallow, StationPermissions.standard(), locator);
+                    new StationProtocol(owned, shallow, StationPermissions.standard(), crew);
             bounded.observe(SHIP);
             StationDescriptor station = owned.bind(
                     SHIP_KEY, StationRoles.ENGINEERING, ENGINE_ROOM, ControlSharing.SHARED, tick);
@@ -331,7 +331,7 @@ class StationCommandBusTest {
             lease(PILOT_SESSION);
             StationPolicy narrow = new StationPolicy(100, 300, 64, 8, 2, 4, 64, java.util.Set.of());
             StationProtocol other = new StationProtocol(
-                    registry, narrow, StationPermissions.standard(), locator);
+                    registry, narrow, StationPermissions.standard(), crew);
             other.observe(SHIP);
             other.openSession(
                     PILOT_SESSION, PILOT, SHIP, helmStation.id(), StationAccessMode.PHYSICAL, tick);
@@ -391,7 +391,7 @@ class StationCommandBusTest {
         void contextRechecked() {
             lease(PILOT_SESSION);
             bus.submit(helmEnvelope(PILOT_SESSION, 1L), tick);
-            locator.remove(PILOT);
+            crew.remove(PILOT);
             assertEquals(
                     StationFaultCode.WRONG_CONTEXT,
                     bus.drain(tick).get(0).reason().orElseThrow());
