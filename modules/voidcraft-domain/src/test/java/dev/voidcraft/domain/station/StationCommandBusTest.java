@@ -366,6 +366,38 @@ class StationCommandBusTest {
         }
 
         @Test
+        @DisplayName("stage 5 refuses a superseded incarnation before any later stage runs")
+        void supersededIncarnationIsRefusedAtStageFive() {
+            lease(PILOT_SESSION);
+            // submit compares only the ShipKey, so a client-supplied epoch reaches drain
+            // unexamined; stage 5 is the only thing that looks at it. Without stage 5 this
+            // envelope reaches a handler and applies against a dead incarnation.
+            assertEquals(
+                    CommandStatus.ACCEPTED,
+                    bus.submit(helmEnvelope(PILOT_SESSION, 1L), tick).status());
+            protocol.observe(new ShipHandle(SHIP_KEY, ShipEpoch.INITIAL.next()));
+            assertEquals(
+                    StationFaultCode.SHIP_NOT_LOADED,
+                    bus.drain(tick).get(0).reason().orElseThrow());
+            assertTrue(helm.applied.isEmpty(), "no handler may run against a superseded ship");
+        }
+
+        @Test
+        @DisplayName("stage 5 refuses a fenced ship before any later stage runs")
+        void fencedShipIsRefusedAtStageFive() {
+            lease(PILOT_SESSION);
+            bus.submit(helmEnvelope(PILOT_SESSION, 1L), tick);
+            ShipHandle successor = new ShipHandle(SHIP_KEY, ShipEpoch.INITIAL.next());
+            protocol.onLifecycleTransition(new ShipLifecycleTransition(
+                    SHIP, successor, ShipLifecycleState.ACTIVE, ShipLifecycleState.QUIESCING,
+                    LifecycleReason.ABSENT_FROM_LOADED_SET, tick));
+            assertEquals(
+                    StationFaultCode.SHIP_NOT_LOADED,
+                    bus.drain(tick).get(0).reason().orElseThrow());
+            assertTrue(helm.applied.isEmpty());
+        }
+
+        @Test
         @DisplayName("a permitted role with no lease is refused NO_CONTROL_LEASE")
         void leaseRequired() {
             bus.submit(helmEnvelope(PILOT_SESSION, 1L), tick);

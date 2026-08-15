@@ -3,32 +3,53 @@ package dev.voidcraft.domain.station;
 import dev.voidcraft.domain.helm.HelmCommandOrigin;
 import dev.voidcraft.domain.helm.HelmCommands;
 import dev.voidcraft.model.ship.ShipHandle;
+import dev.voidcraft.model.ship.ShipKey;
 import dev.voidcraft.model.station.ControlLease;
 import dev.voidcraft.model.station.LeaseEndReason;
 import dev.voidcraft.model.station.StationRole;
 import dev.voidcraft.model.thread.CalledOn;
 import dev.voidcraft.model.thread.ThreadRole;
 import dev.voidcraft.model.time.TickStamp;
+import java.util.LinkedHashMap;
+import java.util.Map;
 import java.util.Objects;
 
 /**
  * Binds Helm's control token to the station lease for one role.
  *
- * <p>This is the migration Issue #18's scope asks for. Before it, Helm minted its own token and
- * nothing connected that token to a seat; after it, acquiring the lease at a helm station is what
- * grants flight control and losing the lease — released, transferred, taken over, timed out,
- * disconnected, died, fenced, or the console mined — is what takes it away. There is no second
- * path: {@link HelmCommands} still refuses a CLIENT origin on grant and revoke, so nothing but a
- * lease event can put a ship under control.
+ * <p>This is the migration Issue #18's scope asks for. Acquiring the lease at a helm station is
+ * what grants flight control, and losing it — released, transferred, taken over, timed out,
+ * disconnected, died, fenced, or the console mined — is what takes it away. {@link HelmCommands}
+ * refuses a CLIENT origin on grant and revoke, so no client-originated path can put a ship under
+ * control.
+ *
+ * <p><b>A lease is scoped to {@code (ship, station)}; the Helm control token is scoped to
+ * {@code (ship)}.</b> Those are different scopes, and nothing stops a builder welding a second
+ * console with the flight role onto the same hull, or declaring one shared. Binding every granted
+ * flight lease straight onto the token made a second, uncontested acquire silently steal control
+ * from the incumbent — no takeover, no entitlement check — and made releasing that second lease
+ * strip the token from a ship whose first lease was still live, leaving a helm nobody could fly.
+ *
+ * <p>This class therefore tracks which lease currently owns flight control per ship. The first
+ * flight lease takes it; a later one is admitted as a lease but does not displace the incumbent,
+ * because displacing a holder is the protocol's decision — takeover and transfer — and not a side
+ * effect of sitting down at a spare console. When the controlling lease ends, control is released.
  *
  * <p>The role is a constructor argument rather than a hard-coded {@code HELM} so a server that
  * names its flight station something else still gets flight control wired to it.
+ *
+ * <p>{@code HelmSystem} additionally clears control on its own lifecycle fence. That is a
+ * deliberate safety net rather than a second way to <i>grant</i> control: no path but a lease
+ * event can put a ship under control, and a ship leaving {@code ACTIVE} must lose the stick even
+ * if this bridge was never registered.
  */
 @CalledOn(ThreadRole.GAME)
 public final class HelmLeaseBridge implements StationLeaseListener {
 
     private final HelmCommands helm;
     private final StationRole flightRole;
+    private final Map<ShipKey, Long> controlling = new LinkedHashMap<>();
+    private long refusedBindings;
 
     /**
      * @param helm the Helm origin gate
@@ -39,12 +60,49 @@ public final class HelmLeaseBridge implements StationLeaseListener {
         this.flightRole = Objects.requireNonNull(flightRole, "flightRole");
     }
 
+    /**
+     * How many grants or revokes the flight surface refused.
+     *
+     * <p>Both calls return a {@code HelmResult} that has nowhere to go — a lease event is not a
+     * command and has no acknowledgement — so a refusal would otherwise be silent, and a silent
+     * refusal is exactly a lease and a token disagreeing about who is flying. Counting them gives
+     * a diagnostic something to assert on and a test something to fail against.
+     *
+     * @return the count since startup
+     */
+    public long refusedBindings() {
+        return refusedBindings;
+    }
+
+    /**
+     * Which lease currently owns flight control on a ship.
+     *
+     * @param ship the ship
+     * @return the lease id, zero when the ship is not under control
+     */
+    public long controllingLease(ShipKey ship) {
+        return controlling.getOrDefault(Objects.requireNonNull(ship, "ship"), 0L);
+    }
+
     @Override
     public void onLeaseGranted(ControlLease lease, ShipHandle ship, TickStamp tick) {
         if (!lease.role().equals(flightRole)) {
             return;
         }
-        helm.grant(HelmCommandOrigin.SERVER, ship, lease.actor(), lease.id(), tick);
+        long incumbent = controlling.getOrDefault(lease.ship(), 0L);
+        if (incumbent != 0L
+                && incumbent != lease.id()
+                && helm.tokenOf(lease.ship()).filter(token -> token.id() == incumbent).isPresent()) {
+            // Another flight station already holds the stick. Taking it here would bypass the
+            // exclusivity and takeover rules the protocol enforces per station.
+            return;
+        }
+        if (helm.grant(HelmCommandOrigin.SERVER, ship, lease.actor(), lease.id(), tick)
+                .isAvailable()) {
+            controlling.put(lease.ship(), lease.id());
+        } else {
+            refusedBindings++;
+        }
     }
 
     @Override
@@ -56,8 +114,14 @@ public final class HelmLeaseBridge implements StationLeaseListener {
         // Revoke only when the ending lease is still the one control is bound to. An
         // unconditional revoke would let a late-arriving end event for a superseded lease strip
         // control from the successor that already holds it.
-        helm.tokenOf(lease.ship())
-                .filter(token -> token.id() == lease.id())
-                .ifPresent(token -> helm.revoke(HelmCommandOrigin.SERVER, ship, tick));
+        if (helm.tokenOf(lease.ship()).filter(token -> token.id() == lease.id()).isEmpty()) {
+            controlling.remove(lease.ship(), lease.id());
+            return;
+        }
+        if (helm.revoke(HelmCommandOrigin.SERVER, ship, tick).isAvailable()) {
+            controlling.remove(lease.ship());
+        } else {
+            refusedBindings++;
+        }
     }
 }

@@ -106,7 +106,15 @@ flight with an empty helm whenever the successor had walked away in between;
 the review record carries it as S1.
 
 The lease id **is** the Helm control-token id (D7), so the flight surface and
-the protocol cannot hold different opinions about who is flying. What a lease
+the protocol cannot hold different opinions about who is flying. **A lease is
+scoped to `(ship, station)` and that token is scoped to `(ship)`**, and those
+are different scopes: a ship may carry two flight-role consoles, or one shared
+one. `HelmLeaseBridge` therefore records which lease owns control per ship, and
+a later flight lease is admitted without displacing the incumbent. Binding
+every granted flight lease straight onto the token let a second, uncontested
+acquire steal control with no takeover and no entitlement check, and let
+releasing that second lease strip the token from a ship whose first lease was
+still live. The review record carries it as R2. What a lease
 still does not do is reserve power, promise a thruster answers, or make the
 allocator meet the demanded acceleration. Issue #18's invariant is exact: a
 lease grants permission to request actions, not authority over outcomes.
@@ -114,7 +122,11 @@ lease grants permission to request actions, not authority over outcomes.
 ## Decision D4 — The pipeline is ADR-0002 D5's stages, in order, with nothing allocated early
 
 `StationCommandBus.submit` runs stages 0 to 3 and reads no authoritative ship
-state. The per-session queue and its counters are created **after** the
+state. Stages 0 and 3 are one watermark check rather than two: the record calls
+stage 3 "defence in depth behind stage 0", and a second comparison against the
+same monotonic watermark in the same method would be a copy, not a defence.
+`drain` performs no replay check either, because envelopes leave the queues in
+sequence order and the watermark only moves forward. The per-session queue and its counters are created **after** the
 claimed session resolves to a live one — a reviewer of ADR-0002 revision 4
 produced a thousand rate-map entries from a thousand forged session ids
 against a declared maximum of sixty-four, and allocating after authentication
@@ -200,6 +212,16 @@ grant and revoke, so nothing but a lease event can put a ship under control.
 The bridge takes its role as a constructor argument, so a server that names
 its flight station something else still gets flight control wired to it.
 
+**`HelmSystem` also clears control on its own lifecycle fence, and that is a
+deliberate safety net rather than a second way to grant control.** An earlier
+revision of this record claimed "there is no second path" while that handler
+existed, and the claim hid a real defect: the protocol advanced the ship handle
+before releasing the crew's leases, so the bridge's revoke was refused
+`EPOCH_SUPERSEDED` and only Helm's own handler cleared the token. The fence now
+releases leases before the handle advances, both paths agree, and the bridge
+counts any refused grant or revoke rather than discarding it. The review record
+carries it as R1.
+
 `StationSwitchAuthority` replaces the `PowerSwitchAuthority` placeholder with
 real crew state: an actor may switch breakers when they hold an open session
 on that ship, in a role granted `POWER`, with a live lease at that station.
@@ -215,8 +237,8 @@ watermark that had already advanced.
 
 ## Decision D8 — Seats are crew information; subsystem topics are role information
 
-`StationProjector` splits the two. Every member of a ship's crew may see who
-is seated where and whether a station is held, because a bridge that cannot
+`StationProjector` splits the two. Every `OWNER` or `ALLIED` observer may see
+who is seated where and whether a station is held, because a bridge that cannot
 see who is flying is not a bridge — and knowing it teaches nothing about
 another station's internals. Subsystem interest is derived from the same
 permission table that decides what a role may request, so a science officer's

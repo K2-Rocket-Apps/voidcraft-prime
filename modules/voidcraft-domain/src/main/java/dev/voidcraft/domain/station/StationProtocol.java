@@ -464,8 +464,10 @@ public final class StationProtocol implements StationBindingListener {
     /**
      * Expires lapsed leases and then lapsed sessions.
      *
-     * <p>Leases first: a session that is about to close should have its lease reported as a
-     * timeout rather than as a disconnect when the lease was what lapsed.
+     * <p>Leases are swept first so a lease that lapsed on its own clock ends as its own event
+     * rather than as a side effect of the session closing after it. Both loops report
+     * {@code TIMED_OUT}, so the order is not observable in the end reason; what it does decide is
+     * that a listener sees the lease end while its session is still live.
      *
      * @param tick the sweeping tick
      * @return how many leases and sessions were ended
@@ -617,8 +619,11 @@ public final class StationProtocol implements StationBindingListener {
     public void onLifecycleTransition(ShipLifecycleTransition transition) {
         Objects.requireNonNull(transition, "transition");
         ShipKey ship = transition.after().ship();
-        liveHandles.put(ship, transition.after());
-        lifecycle.put(ship, transition.to());
+        // The fence runs BEFORE the handle advances. `end` hands listeners the live handle, and a
+        // listener is a subsystem being told about this same transition — at that moment it still
+        // holds the pre-transition incarnation, so a handle taken from the successor is refused
+        // `EPOCH_SUPERSEDED` and the listener's revoke silently does nothing. Advancing the handle
+        // first left a fenced ship holding a live Helm control token bound to a dead lease.
         if (transition.runsLifecycleFence()) {
             for (SessionKey key : Set.copyOf(sessionsByShip.getOrDefault(ship, Set.of()))) {
                 StationSession session = sessions.get(key);
@@ -631,6 +636,8 @@ public final class StationProtocol implements StationBindingListener {
                 }
             }
         }
+        liveHandles.put(ship, transition.after());
+        lifecycle.put(ship, transition.to());
         if (transition.to() == ShipLifecycleState.RETIRED) {
             for (SessionKey key : Set.copyOf(sessionsByShip.getOrDefault(ship, Set.of()))) {
                 closeSession(key, transition.tick(), LeaseEndReason.SHIP_FENCED);

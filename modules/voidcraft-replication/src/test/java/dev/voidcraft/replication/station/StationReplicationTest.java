@@ -167,7 +167,7 @@ class StationReplicationTest {
     }
 
     @Test
-    @DisplayName("leaving the crew removes every topic the observer held")
+    @DisplayName("leaving the crew removes every topic the observer held and stops the crew stream")
     void leavingRemovesEverything() {
         StationSubscription tactical = projector.subscriptionFor(
                 ObserverRelation.OWNER, Optional.of(StationRoles.TACTICAL), permissions);
@@ -176,6 +176,26 @@ class StationReplicationTest {
                 Set.of(CommandDomain.SHIELDS, CommandDomain.WEAPONS), left.removed());
         assertTrue(left.added().isEmpty());
         assertFalse(left.resubscribeAll());
+        assertTrue(left.unsubscribeAll(), "the crew stream must stop, not only the domains");
+    }
+
+    @Test
+    @DisplayName("an unseated owner losing entitlement is not an empty delta")
+    void unseatedOwnerLosingEntitlementIsNotEmpty() {
+        // An owner who is aboard but not seated holds crew visibility and no domains at all. When
+        // their relation drops, both domain sets are empty, and a delta carrying only domains
+        // reported empty() — so a dispatcher applying it kept streaming seats, holder names, and
+        // lease countdowns to an observer no longer entitled to the ship.
+        StationSubscription unseated = projector.subscriptionFor(
+                ObserverRelation.OWNER, Optional.empty(), permissions);
+        assertTrue(unseated.crewVisible());
+        assertTrue(unseated.domains().isEmpty());
+
+        SubscriptionDelta left = SubscriptionDelta.between(unseated, StationSubscription.NONE);
+        assertTrue(left.added().isEmpty());
+        assertTrue(left.removed().isEmpty());
+        assertTrue(left.unsubscribeAll());
+        assertFalse(left.empty(), "losing entitlement is a change the dispatcher must act on");
     }
 
     @Test

@@ -14,8 +14,12 @@ import java.util.Optional;
  * the server checks, and replicating an admission key to every crew member would make possession
  * of a wire value into authority, which ADR-0002 D5 forbids outright.
  *
- * <p>{@code remainingTicks} is deliberately coarse. A console needs to show that control is about
- * to lapse; it does not need a countdown precise enough to time a takeover against.
+ * <p>{@code remainingTicks} is an exact countdown to the lease's expiry, and an entitled observer
+ * sees it. An earlier revision of this record claimed it was "deliberately coarse" while the
+ * projector emitted the exact value; the claim was wrong rather than the code, and it is corrected
+ * here rather than quietly kept. Coarsening it for {@code ALLIED} observers — who are another
+ * ship's crew and can currently time a takeover against this number — is recorded as a follow-up
+ * in the Issue #18 review record, not as something this projection already does.
  *
  * @param present whether this observer is entitled
  * @param role the station's role, empty when omitted
