@@ -36,6 +36,10 @@ public record PowerNetworkFlow(
                 || isolated < 0) {
             throw new IllegalArgumentException("flow terms must not be negative");
         }
+        if (isolated != 0) {
+            throw new IllegalArgumentException(
+                    "a conducting network cannot carry isolated demand, got " + isolated);
+        }
     }
 
     /**

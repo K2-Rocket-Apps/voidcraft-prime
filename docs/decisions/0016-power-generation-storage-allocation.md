@@ -40,8 +40,10 @@ storage. Link ratings remain topology edge bounds, not allocated flow.
 
 ## Decision D2 — Allocation is a declared-capacity pool per published network
 
-Each conducting published network is one pool. Generators in the pool produce
-their full declared watts. Consumers and attached loads draw from that pool.
+Each conducting published network is one pool. A node belongs to at most one
+network; `PowerPublishedView` construction refuses duplicate membership.
+Generators in the pool produce their full declared watts. Consumers and
+attached loads draw from that pool.
 This is ADR-0012 D6's contract, not a per-edge current solver. Cost is
 `O(nodes + attached)` with no search and no per-tick graph walk. P5 reads
 `PowerPublishedView` only.
@@ -90,7 +92,9 @@ the change is at least `1e-6`, so generation does not churn on an idle tick.
 
 `PowerAllocationContract.solvable` is false when `ownershipValid == false` or
 `dirty == true`. The solver then returns generation 0, frozen storage, and
-every load `DEGRADED` / isolated. The same inputs produce the same outputs.
+every load `DEGRADED` / isolated. A missing published view is allocated as
+empty rather than skipped, so attached actuators cannot keep a stale fraction.
+The same inputs produce the same outputs.
 
 ## Decision D7 — Transients are server-owned and same-tick
 

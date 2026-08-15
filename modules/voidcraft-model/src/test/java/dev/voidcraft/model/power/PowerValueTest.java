@@ -107,4 +107,33 @@ class PowerValueTest {
         assertFalse(PowerAllocationContract.solvable(dirty));
         assertTrue(PowerAllocationContract.solvable(PowerPublishedView.empty(new ShipKey(1L), 1L)));
     }
+
+    @Test
+    @DisplayName("a published view refuses a node claimed by two networks")
+    void publishedViewRefusesDuplicateMembership() {
+        PowerNodeId generator = new PowerNodeId(1L);
+        PowerNetworkId left = new PowerNetworkId(1L);
+        PowerNetworkId right = new PowerNetworkId(2L);
+        PowerNodeContribution contribution =
+                new PowerNodeContribution(PowerNodeRole.GENERATOR, 10, new BlockCell(0, 0, 0));
+        assertThrows(IllegalArgumentException.class, () -> new PowerPublishedView(
+                new ShipKey(1L),
+                1L,
+                true,
+                false,
+                java.util.Map.of(generator, left),
+                java.util.Map.of(left, List.of(generator), right, List.of(generator)),
+                java.util.Map.of(
+                        left, new PowerNetworkAggregates(left, 10, 0, 0, 0, 0, 1),
+                        right, new PowerNetworkAggregates(right, 10, 0, 0, 0, 0, 1)),
+                java.util.Map.of(),
+                java.util.Map.of(generator, contribution)));
+    }
+
+    @Test
+    @DisplayName("a conducting network flow cannot carry isolated demand")
+    void conductingFlowRefusesIsolatedWatts() {
+        assertThrows(IllegalArgumentException.class, () -> new PowerNetworkFlow(
+                new PowerNetworkId(1L), 10, 0, 0, 0, 0, 10));
+    }
 }

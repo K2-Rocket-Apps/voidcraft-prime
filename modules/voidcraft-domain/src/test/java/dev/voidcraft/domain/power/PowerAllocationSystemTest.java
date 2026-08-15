@@ -300,6 +300,35 @@ class PowerAllocationSystemTest {
         assertEquals(PowerPriority.HIGH, view.consumers().get(node(consumer.key())).priority());
     }
 
+    @Test
+    @DisplayName("a refused priority command may be corrected at the same sequence")
+    void refusedPriorityMayRetrySameSequence() {
+        ShipKey ship = admit(13);
+        ComponentRecord consumer = register(ship, PowerTypes.CONSUMER, cell(0), 8, 16);
+        drain(ship);
+        TickStamp sameTick = stamp();
+        PowerResult<PowerPriority> missing = commands.setPriority(
+                PowerCommandOrigin.CLIENT, handle(ship), CHIEF, new ComponentKey(555L),
+                PowerPriority.HIGH, 1L, sameTick);
+        assertEquals(PowerFaultCode.COMPONENT_UNKNOWN, missing.fault().orElseThrow().code());
+        PowerResult<PowerPriority> retry = commands.setPriority(
+                PowerCommandOrigin.CLIENT, handle(ship), CHIEF, consumer.key(),
+                PowerPriority.HIGH, 1L, sameTick);
+        assertTrue(retry.isAvailable(), "Issue #15 sequence policy: a refusal may be corrected");
+    }
+
+    @Test
+    @DisplayName("a missing published view starves actuators rather than leaving a stale fraction")
+    void missingPublishedViewStarvesActuators() {
+        ShipKey ship = admit(14);
+        ComponentRecord thruster = addThruster(ship, cell(0), 1.0);
+        PowerAllocationView view = allocation.solve(handle(ship), stamp()).orElseThrow();
+        assertEquals(0.0, view.attachedFraction(thruster.key()).orElseThrow());
+        ThrusterExtension live = (ThrusterExtension)
+                registry.get(thruster.key(), ship).orElseThrow().extension().orElseThrow();
+        assertEquals(0.0, live.powerFraction());
+    }
+
     private ShipKey admit(long key) {
         ShipKey ship = new ShipKey(key);
         ShipHandle untracked = new ShipHandle(ship, ShipEpoch.INITIAL);

@@ -51,10 +51,11 @@ import java.util.Set;
 /**
  * Authoritative P5 allocation: generation, storage, consumers, priorities, and attached loads.
  *
- * <p>Reads {@link PowerNetworkSystem#published(ShipKey)} only — never the live graph. Writes
- * actuator power fractions onto thruster extensions so P6 feasibility sees this tick's watts.
- * Same-tick transient reservations expire at the end of the solve. Storage energy and non-default
- * priorities persist dirty-only; derived flows do not.
+ * <p>Reads {@link PowerNetworkSystem#published(ShipKey)} only — never the live graph. A missing
+ * published view is treated as empty rather than skipped, so attached actuators cannot keep a
+ * stale power fraction. Writes actuator power fractions onto thruster extensions so P6
+ * feasibility sees this tick's watts. Same-tick transient reservations expire at the end of the
+ * solve. Storage energy and non-default priorities persist dirty-only; derived flows do not.
  */
 @CalledOn(ThreadRole.GAME)
 public final class PowerAllocationSystem implements ComponentListener, ShipLifecycleListener {
@@ -115,17 +116,15 @@ public final class PowerAllocationSystem implements ComponentListener, ShipLifec
         if (live == null || !live.epoch().equals(ship.epoch())) {
             return Optional.empty();
         }
-        Optional<PowerPublishedView> published = topology.published(ship.ship());
-        if (published.isEmpty()) {
-            return Optional.empty();
-        }
+        PowerPublishedView published = topology.published(ship.ship())
+                .orElseGet(() -> PowerPublishedView.empty(ship.ship(), 0L));
         Map<PowerNodeId, Integer> extra = transients.getOrDefault(ship.ship(), Map.of());
         List<PowerAttachedLoad> attached = attachedLoads(ship.ship());
         transients.remove(ship.ship());
         Map<PowerNodeId, Integer> previousStored =
                 stored.getOrDefault(ship.ship(), Map.of());
         PowerAllocationView view = PowerAllocator.allocate(
-                published.get(),
+                published,
                 previousStored,
                 priorities.getOrDefault(ship.ship(), Map.of()),
                 extra,

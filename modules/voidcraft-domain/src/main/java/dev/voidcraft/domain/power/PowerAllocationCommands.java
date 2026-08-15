@@ -90,6 +90,10 @@ public final class PowerAllocationCommands {
                 return PowerResult.unavailable(
                         PowerFault.of(PowerFaultCode.RATE_LIMITED, ship, consumer));
             }
+            // The budget counts every command admitted past the authority gate, successful or
+            // not — otherwise an actor could spend unbounded validation work on commands that
+            // are guaranteed to fail. The sequence advances only on success so a refused
+            // command may be corrected and resubmitted under the same budget.
             session.commandsThisTick++;
             PowerResult<PowerPriority> result = system.setPriority(ship, consumer, priority);
             if (result.isAvailable()) {

@@ -35,11 +35,12 @@ scripts/client-smoke.sh
 | Generation, storage, and consumers allocate real watts | `PowerAllocatorTest.surplusChargesStorage`, `deficitDischargesStorage`, `exactMatchLeavesStorageIdle`; `PowerAllocationSystemTest.generatorFeedsConsumerAndChargesStorage` |
 | Priorities shed lower bands first | `PowerAllocatorTest.lowerPriorityShedsFirst`; `PowerAllocationSystemTest.priorityCommandShedsLowerBand` |
 | Isolated loads receive nothing and do not share supply | `PowerAllocatorTest.isolatedConsumersAreUnserved`, `networksDoNotShareSupply`, `disconnectedActuatorIsStarved` |
-| Dirty / ownership-invalid views degrade | `PowerAllocatorTest.dirtyViewDegrades`, `ownershipInvalidViewDegrades`; `PowerAllocationSystemTest.dirtyViewDegrades` |
+| Dirty / ownership-invalid views degrade | `PowerAllocatorTest.dirtyViewDegrades`, `ownershipInvalidViewDegrades`; `PowerAllocationSystemTest.dirtyViewDegrades`; a missing published view starves actuators (`missingPublishedViewStarvesActuators`) rather than leaving a stale fraction |
+| Published view cannot double-count a node | `PowerValueTest.publishedViewRefusesDuplicateMembership`; conducting flows refuse a non-zero isolated term |
 | Transient same-tick extra demand | `PowerAllocatorTest.transientDemandShedsLowerPriority`; `PowerAllocationSystemTest.transientShedsThenExpires`; CLIENT origin `clientTransientIsRefused` |
 | Attached actuators join by adjacency | `PowerAllocatorTest.attachedActuatorJoinsByAdjacency`; fake-adapter `PowerAllocationIntegrationTest.adjacentThrusterIsPoweredAndGappedThrusterIsStarved` |
 | Conservation and determinism | `PowerAllocatorTest.randomizedFixturesConserveAndRepeat` (250 fixtures); every solve asserts `conserves()` |
-| Commands validated, rate-limited, authoritative | `PowerAllocationSystemTest` — unauthorized actor, stale/replayed sequence, ninth-command rate limit, doomed-command budget, `NOT_A_CONSUMER` |
+| Commands validated, rate-limited, authoritative | `PowerAllocationSystemTest` — unauthorized actor, stale/replayed sequence, ninth-command rate limit, doomed-command budget, `NOT_A_CONSUMER`; a refused command may be corrected at the same sequence (Issue #15 policy) |
 | Persistence round-trip; corrupt or newer bytes refused | `PowerAllocationPersistenceTest` — stored energy skips first-charge on restore, priority shedding survives, checksum, newer schema, retirement delete |
 | Replication stays aggregate-only | `PowerReplicationTest.allocatedWattsAreProjected`, `projectionCarriesNoRouteData`, unauthorized omitted |
 | Diagnostics explain served watts | `PowerInspectorTest.allocatedWattsAreAppended` |

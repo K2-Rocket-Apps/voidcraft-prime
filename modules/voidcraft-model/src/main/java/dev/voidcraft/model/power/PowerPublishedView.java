@@ -1,11 +1,13 @@
 package dev.voidcraft.model.power;
 
 import dev.voidcraft.model.ship.ShipKey;
+import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.Set;
 
 /**
  * Immutable published connectivity for one ship.
@@ -55,6 +57,40 @@ public record PowerPublishedView(
         aggregates = Map.copyOf(aggregates);
         isolated = Map.copyOf(isolated);
         contributions = Map.copyOf(contributions);
+        Set<PowerNodeId> claimed = new HashSet<>();
+        if (!members.keySet().equals(aggregates.keySet())) {
+            throw new IllegalArgumentException("aggregates must name the same networks as members");
+        }
+        for (Map.Entry<PowerNetworkId, List<PowerNodeId>> entry : members.entrySet()) {
+            PowerNetworkId network = entry.getKey();
+            for (PowerNodeId node : entry.getValue()) {
+                if (!claimed.add(node)) {
+                    throw new IllegalArgumentException(
+                            "node " + node + " belongs to more than one network");
+                }
+                if (!network.equals(networkOf.get(node))) {
+                    throw new IllegalArgumentException(
+                            "node " + node + " membership does not match networkOf");
+                }
+                if (!contributions.containsKey(node)) {
+                    throw new IllegalArgumentException(
+                            "conducting node " + node + " has no contribution");
+                }
+                if (isolated.containsKey(node)) {
+                    throw new IllegalArgumentException(
+                            "conducting node " + node + " cannot also be isolated");
+                }
+            }
+        }
+        if (claimed.size() != networkOf.size()) {
+            throw new IllegalArgumentException("networkOf must name exactly the conducting members");
+        }
+        for (PowerNodeId node : isolated.keySet()) {
+            if (!contributions.containsKey(node)) {
+                throw new IllegalArgumentException(
+                        "isolated node " + node + " has no contribution");
+            }
+        }
     }
 
     /** Empty current view for a ship that has no conducting nodes. */
