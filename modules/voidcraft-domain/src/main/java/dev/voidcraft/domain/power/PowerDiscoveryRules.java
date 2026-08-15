@@ -1,0 +1,93 @@
+package dev.voidcraft.domain.power;
+
+import dev.voidcraft.domain.component.ComponentDiscoveryCatalog;
+import dev.voidcraft.domain.component.DiscoveredComponent;
+import dev.voidcraft.model.block.BlockTypeId;
+import dev.voidcraft.model.component.ComponentHealth;
+import dev.voidcraft.model.component.ComponentOperatingState;
+import dev.voidcraft.model.component.ComponentPlacement;
+import dev.voidcraft.model.component.ComponentTypeId;
+import dev.voidcraft.model.space.ModelVector;
+import dev.voidcraft.model.topology.InvalidationTopic;
+import java.util.Optional;
+import java.util.Set;
+
+/**
+ * The physical discovery rules that author power components from placed blocks.
+ *
+ * <p>ADR-0010 keeps the production discovery catalog empty until the gameplay issue that owns a
+ * block registers its rule; Issue #15 is that issue for the five power node types. Each rule
+ * names {@code POWER_TOPOLOGY} so a committed block edit reaches the power system as a typed
+ * invalidation rather than a rescan.
+ *
+ * <p>The authored capacities are ADR-0012 abstract units and deliberately uniform: gameplay
+ * balance, watts, and per-block ratings are Issue #16's. A freshly placed breaker is closed —
+ * placing a switch does not silently cut a live network in half.
+ */
+public final class PowerDiscoveryRules {
+
+    /** Link rating every freshly placed power block starts with, in abstract units. */
+    public static final int DEFAULT_LINK_CAPACITY = 16;
+
+    /** Declared generation a freshly placed generator starts with, in abstract units. */
+    public static final int DEFAULT_GENERATION_CAPACITY = 64;
+
+    /** Declared storage a freshly placed storage block starts with, in abstract units. */
+    public static final int DEFAULT_STORAGE_CAPACITY = 32;
+
+    /** Declared demand a freshly placed consumer starts with, in abstract units. */
+    public static final int DEFAULT_CONSUMER_DEMAND = 8;
+
+    /** Structural hit points every freshly placed power block starts with. */
+    public static final ComponentHealth DEFAULT_HEALTH = new ComponentHealth(100, 100);
+
+    private static final ModelVector DEFAULT_FORWARD = new ModelVector(0, 1, 0);
+    private static final Set<InvalidationTopic> TOPICS = Set.of(InvalidationTopic.POWER_TOPOLOGY);
+
+    private PowerDiscoveryRules() {
+    }
+
+    /**
+     * Registers the five power block rules into a discovery catalog.
+     *
+     * @param catalog the catalog to extend
+     */
+    public static void registerInto(ComponentDiscoveryCatalog catalog) {
+        register(catalog, PowerTypes.CONDUIT_BLOCK, PowerTypes.CONDUIT, 0);
+        register(catalog, PowerTypes.BREAKER_BLOCK, PowerTypes.BREAKER, 0);
+        register(catalog, PowerTypes.GENERATOR_BLOCK, PowerTypes.GENERATOR,
+                DEFAULT_GENERATION_CAPACITY);
+        register(catalog, PowerTypes.STORAGE_BLOCK, PowerTypes.STORAGE, DEFAULT_STORAGE_CAPACITY);
+        register(catalog, PowerTypes.CONSUMER_BLOCK, PowerTypes.CONSUMER, DEFAULT_CONSUMER_DEMAND);
+    }
+
+    /**
+     * The extension a freshly authored component of one power type starts with.
+     *
+     * @param typeId one of the five power node types
+     * @return the default payload
+     */
+    public static PowerLinkExtension defaultExtension(ComponentTypeId typeId) {
+        int declared = switch (typeId.path()) {
+            case "power/generator" -> DEFAULT_GENERATION_CAPACITY;
+            case "power/storage" -> DEFAULT_STORAGE_CAPACITY;
+            case "power/consumer" -> DEFAULT_CONSUMER_DEMAND;
+            default -> 0;
+        };
+        return new PowerLinkExtension(typeId, declared, DEFAULT_LINK_CAPACITY, true);
+    }
+
+    private static void register(
+            ComponentDiscoveryCatalog catalog,
+            BlockTypeId block,
+            ComponentTypeId type,
+            int declaredCapacity) {
+        catalog.register(block, type, TOPICS, sample -> new DiscoveredComponent(
+                type,
+                new ComponentPlacement(sample.cell(), DEFAULT_FORWARD),
+                DEFAULT_HEALTH,
+                ComponentOperatingState.OPERATIONAL,
+                Optional.of(new PowerLinkExtension(
+                        type, declaredCapacity, DEFAULT_LINK_CAPACITY, true))));
+    }
+}

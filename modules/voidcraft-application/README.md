@@ -25,3 +25,7 @@ for physics-result ingest, Helm demand, and propulsion solve. It names no
 Minecraft or Valkyrien Skies type. Bind prefers the P1-accepted kinematics
 view over a live adapter re-query. A lifecycle fence clears the ingest
 watermark.
+
+Issue #15 adds `PowerTickDriver`, the P4 pump over ADR-0012's topology
+scheduler. P5 consumers read the published view through it and must degrade on
+a dirty or ownership-invalid view rather than walk the live graph.

@@ -10,5 +10,6 @@ public enum CausalKind {
     QUEUE_OVERLOAD,
     SHIELD_HIT,
     PROPULSION_ALLOCATION,
-    HELM_CONTROL
+    HELM_CONTROL,
+    POWER_SWITCH
 }

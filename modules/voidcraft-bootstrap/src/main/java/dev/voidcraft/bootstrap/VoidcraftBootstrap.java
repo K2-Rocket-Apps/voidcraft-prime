@@ -3,12 +3,20 @@ package dev.voidcraft.bootstrap;
 import dev.voidcraft.adapter.vs.VsShipAdapter;
 import dev.voidcraft.application.component.ComponentTickDriver;
 import dev.voidcraft.application.helm.FlightTickDriver;
+import dev.voidcraft.application.power.PowerTickDriver;
 import dev.voidcraft.domain.component.ComponentDiscoveryCatalog;
 import dev.voidcraft.domain.component.ComponentRegistry;
 import dev.voidcraft.domain.component.ComponentTypeCatalog;
 import dev.voidcraft.domain.component.IncrementalComponentDiscovery;
 import dev.voidcraft.domain.helm.HelmSystem;
 import dev.voidcraft.domain.helm.PhysicsResultIngestor;
+import dev.voidcraft.domain.power.PowerDiscoveryRules;
+import dev.voidcraft.domain.power.PowerNetworkSystem;
+import dev.voidcraft.domain.power.PowerTopologyBudgets;
+import dev.voidcraft.domain.power.PowerTopologyScheduler;
+import dev.voidcraft.domain.power.PowerTypes;
+import dev.voidcraft.domain.power.SpanningForestEngine;
+import dev.voidcraft.domain.power.ThreadPoolJobExecutor;
 import dev.voidcraft.domain.propulsion.PropulsionCommands;
 import dev.voidcraft.domain.propulsion.PropulsionSystem;
 import dev.voidcraft.domain.propulsion.ThrusterTypes;
@@ -17,6 +25,9 @@ import dev.voidcraft.domain.shield.ShieldSystem;
 import dev.voidcraft.persistence.component.AsyncComponentPersistence;
 import dev.voidcraft.persistence.component.ComponentCodec;
 import dev.voidcraft.persistence.component.FileComponentStore;
+import dev.voidcraft.persistence.power.FilePowerStore;
+import dev.voidcraft.persistence.power.PowerCodec;
+import dev.voidcraft.persistence.power.PowerPersister;
 import dev.voidcraft.persistence.shield.FileShieldStore;
 import dev.voidcraft.persistence.shield.ShieldCodec;
 import dev.voidcraft.persistence.shield.ShieldPersister;
@@ -46,7 +57,11 @@ import org.slf4j.LoggerFactory;
  * through the component store, so no separate propulsion store exists.
  * Issue #13 wires Helm sessions and the P1 physics-result ingestor through
  * {@code FlightTickDriver}: ingest consumes actuator generation (R6) before
- * bind, Helm demand feeds the same allocator, and shutdown quiesces P1.</p>
+ * bind, Helm demand feeds the same allocator, and shutdown quiesces P1.
+ * Issue #15 registers the five power node types and their discovery rules,
+ * subscribes {@code PowerNetworkSystem} to the registry and lifecycle, pumps
+ * P4 through {@code PowerTickDriver}, and persists dirty power graphs in P10;
+ * the bounded worker pool is closed at shutdown.</p>
  *
  * <p>The class is deliberately not a registry, a feature flag holder, or a
  * service locator.</p>
@@ -77,6 +92,7 @@ public final class VoidcraftBootstrap implements ModInitializer {
         ComponentTypeCatalog componentTypes = new ComponentTypeCatalog();
         componentTypes.register(ShieldEmitterTypes.emitterDescriptor());
         ThrusterTypes.registerInto(componentTypes);
+        PowerTypes.registerInto(componentTypes);
         ComponentRegistry registry = new ComponentRegistry(componentTypes);
         ShieldSystem shields = new ShieldSystem(registry);
         PropulsionSystem propulsion = new PropulsionSystem(registry);
@@ -84,15 +100,26 @@ public final class VoidcraftBootstrap implements ModInitializer {
         HelmSystem helm = new HelmSystem(propulsion, propulsionCommands);
         PhysicsResultIngestor ingest = new PhysicsResultIngestor(propulsion);
         FlightTickDriver flight = new FlightTickDriver(helm, propulsion, ingest);
+        PowerTopologyScheduler powerScheduler = new PowerTopologyScheduler(
+                PowerTopologyBudgets.tierS(), SpanningForestEngine::new);
+        ThreadPoolJobExecutor powerExecutor =
+                new ThreadPoolJobExecutor(PowerTopologyBudgets.tierS().workers());
+        powerScheduler.setExecutor(powerExecutor);
+        PowerNetworkSystem power = new PowerNetworkSystem(registry, powerScheduler);
+        PowerTickDriver powerDriver = new PowerTickDriver(power);
         registry.addListener(propulsion);
+        registry.addListener(power);
         VsShipAdapter ships = VsShipAdapter.attachTo(server);
         ships.lifecycle().addLifecycleListener(shields);
         ships.lifecycle().addLifecycleListener(propulsion);
         ships.lifecycle().addLifecycleListener(helm);
         ships.lifecycle().addLifecycleListener(flight);
+        ships.lifecycle().addLifecycleListener(power);
+        ComponentDiscoveryCatalog discoveryCatalog = new ComponentDiscoveryCatalog();
+        PowerDiscoveryRules.registerInto(discoveryCatalog);
         IncrementalComponentDiscovery discovery = new IncrementalComponentDiscovery(
                 registry,
-                new ComponentDiscoveryCatalog(),
+                discoveryCatalog,
                 ships.blocks(),
                 ships.lifecycle());
         ships.setIndexPublicationGate(discovery::readyForActivation);
@@ -126,9 +153,22 @@ public final class VoidcraftBootstrap implements ModInitializer {
                     shieldDirectory,
                     corruptOrUnsupported);
         }
+        Path powerDirectory = server.getWorldPath(LevelResource.ROOT)
+                .resolve("voidcraft")
+                .resolve("power");
+        PowerPersister powerPersister = new PowerPersister(
+                new FilePowerStore(powerDirectory, new PowerCodec()));
+        try {
+            powerPersister.loadAll(power);
+        } catch (RuntimeException corruptOrUnsupported) {
+            LOGGER.error(
+                    "Voidcraft power state in {} could not be loaded; the files were left in place",
+                    powerDirectory,
+                    corruptOrUnsupported);
+        }
         runtime = new RuntimeState(
                 server, ships, registry, shields, propulsion, flight, discovery, tickDriver,
-                persistence, shieldPersister);
+                persistence, shieldPersister, power, powerDriver, powerPersister, powerExecutor);
     }
 
     private void startTick(MinecraftServer server) {
@@ -152,11 +192,13 @@ public final class VoidcraftBootstrap implements ModInitializer {
         if (active == null || active.server() != server) {
             return;
         }
+        active.powerDriver().publishTopology();
         active.flight().solve(active.ships().directory(), active.ships().tick());
         active.tickDriver().commitOwnership(active.ships().tick());
         active.flight().commit(active.ships().directory(), active.ships().tick());
         active.persistence().capture(active.registry());
         active.shieldPersister().saveDirty(active.shields());
+        active.powerPersister().saveDirty(active.power());
         active.flight().publish(
                 active.ships().physics(), active.ships().directory(), active.ships().tick());
     }
@@ -170,6 +212,8 @@ public final class VoidcraftBootstrap implements ModInitializer {
         active.persistence().flush(active.registry(), failure ->
                 LOGGER.error("Voidcraft component persistence did not flush during shutdown", failure));
         active.shieldPersister().saveDirty(active.shields());
+        active.powerPersister().saveDirty(active.power());
+        active.powerExecutor().close();
         runtime = null;
     }
 
@@ -183,6 +227,10 @@ public final class VoidcraftBootstrap implements ModInitializer {
             IncrementalComponentDiscovery discovery,
             ComponentTickDriver tickDriver,
             AsyncComponentPersistence persistence,
-            ShieldPersister shieldPersister) {
+            ShieldPersister shieldPersister,
+            PowerNetworkSystem power,
+            PowerTickDriver powerDriver,
+            PowerPersister powerPersister,
+            ThreadPoolJobExecutor powerExecutor) {
     }
 }

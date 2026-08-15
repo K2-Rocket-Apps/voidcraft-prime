@@ -31,3 +31,9 @@ sample; only owners and allies see saturation and residual. The projector
 does not clear dirty flags. Client correction cannot mutate the snapshots
 this class reads. The networking stack that will carry those projections
 is Issue #49's.
+
+Issue #15 adds `PowerProjector`: owners and allies receive bounded per-network
+declared aggregates from the published view, largest networks first with an
+exact omitted count; unauthorized observers receive an omitted projection. No
+projection ever carries members, cells, edges, or route data, so an opposing
+client cannot learn where to cut.

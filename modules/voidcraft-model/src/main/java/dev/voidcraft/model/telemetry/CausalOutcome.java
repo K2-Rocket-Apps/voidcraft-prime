@@ -141,6 +141,26 @@ public sealed interface CausalOutcome {
         }
     }
 
+    /**
+     * A validated breaker command was committed.
+     *
+     * <p>Journaled per admitted command, never per tick: an untouched breaker appends nothing.
+     * The edge count is how many physical conduit links the switch actually toggled, so a
+     * diagnostic can distinguish an isolating trip from a no-op on an unwired breaker.
+     */
+    record PowerSwitch(boolean closed, int edgesToggled, long sequence) implements CausalOutcome {
+        public PowerSwitch {
+            if (edgesToggled < 0) {
+                throw new IllegalArgumentException(
+                        "toggled edge count must not be negative, got " + edgesToggled);
+            }
+            if (sequence <= 0L) {
+                throw new IllegalArgumentException(
+                        "power switch sequence must be positive, got " + sequence);
+            }
+        }
+    }
+
     /** Component event category, append-only because it is retained in diagnostics. */
     enum MutationKind {
         REGISTERED,

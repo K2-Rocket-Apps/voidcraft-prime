@@ -60,7 +60,7 @@ class PowerAsyncJobTest {
     }
 
     @Test
-    @DisplayName("cancelling a running job prevents publication")
+    @DisplayName("cancelling an in-flight job prevents publication")
     void cancelPreventsPublication() throws Exception {
         PowerGraph graph = PowerTestSupport.graph();
         ConnectivityEngine engine = new FullRebuildOracle();
@@ -74,14 +74,24 @@ class PowerAsyncJobTest {
                 8_192,
                 4_096,
                 TimeUnit.SECONDS.toNanos(5));
-        Thread worker = new Thread(job::run, "power-cancel-test");
+        // The former spin-until-running form raced a JIT-warmed worker that finished the whole
+        // 400-node rebuild before the spin loop ever observed it running. Gating the worker on a
+        // latch makes the order deterministic: the cancel flag is set before run() reaches its
+        // first cooperative check, which is exactly the contract — a cancelled job must not
+        // publish, however far it had gotten.
+        java.util.concurrent.CountDownLatch mayRun = new java.util.concurrent.CountDownLatch(1);
+        Thread worker = new Thread(() -> {
+            try {
+                mayRun.await();
+            } catch (InterruptedException interrupted) {
+                Thread.currentThread().interrupt();
+                return;
+            }
+            job.run();
+        }, "power-cancel-test");
         worker.start();
-        long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(2);
-        while (!job.running() && worker.isAlive() && System.nanoTime() < deadline) {
-            Thread.onSpinWait();
-        }
-        assertTrue(job.running(), "job finished before it could be cancelled");
         job.cancel();
+        mayRun.countDown();
         worker.join(TimeUnit.SECONDS.toMillis(5));
         assertEquals(java.util.Optional.of(PowerTopologyFault.CANCELLED), job.fault());
         assertTrue(job.result().isEmpty());

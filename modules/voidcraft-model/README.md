@@ -28,7 +28,7 @@ the Ship API's value types, approved by
 | `dev.voidcraft.model.actor` | `ActorKey` |
 | `dev.voidcraft.model.component` | `ComponentKey`, `ComponentTypeId`, durable `ComponentOrigin`, health, placement, revision, events, causes, results, faults, and extension values |
 | `dev.voidcraft.model.topology` | `TopologyInvalidation`, downstream `InvalidationTopic`, and typed `InvalidationSource` |
-| `dev.voidcraft.model.power` | `PowerNodeId`, undirected `PowerEdge`, `PowerPublishedView`, allocation contract, job staleness key (ADR-0012) |
+| `dev.voidcraft.model.power` | `PowerNodeId`, undirected `PowerEdge`, `PowerPublishedView`, allocation contract, job staleness key, engineering `PowerResult`/`PowerFault` (ADR-0012) |
 | `dev.voidcraft.model.shield` | six `ShieldRegion`s, field geometry, classifier, independent region state, hit plans/results, faults (ADR-0013) |
 | `dev.voidcraft.model.telemetry` | `CausalEntry`, typed outcomes, consumers, kinds, and severity |
 | `dev.voidcraft.model.propulsion` | actuator descriptors, samples, named feasibility reduction, alignment cones, the bounded `ControlAllocator`, allocation results/outcomes, solutions, faults (ADR-0014) |
@@ -41,7 +41,9 @@ types approved by
 Issue #10 adds the topology and causal values proposed by
 [ADR-0010](../../docs/decisions/0010-incremental-component-discovery-causal-topology.md).
 Issue #14 adds the power-graph value types proposed by
-[ADR-0012](../../docs/decisions/0012-incremental-power-network-topology.md).
+[ADR-0012](../../docs/decisions/0012-incremental-power-network-topology.md);
+Issue #15 adds the engineering-command result/fault pair and the
+`POWER_SWITCH` causal outcome.
 Issue #12 adds the propulsion value types and the deterministic bounded
 allocator proposed by
 [ADR-0014](../../docs/decisions/0014-placement-aware-propulsion-and-control-allocation.md),
