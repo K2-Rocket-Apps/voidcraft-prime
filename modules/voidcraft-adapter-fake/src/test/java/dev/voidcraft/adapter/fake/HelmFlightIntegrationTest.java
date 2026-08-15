@@ -21,6 +21,7 @@ import dev.voidcraft.model.component.ComponentOperatingState;
 import dev.voidcraft.model.component.ComponentPlacement;
 import dev.voidcraft.model.component.ComponentRecord;
 import dev.voidcraft.model.helm.AssistFlags;
+import dev.voidcraft.model.helm.AssistGains;
 import dev.voidcraft.model.helm.ControlToken;
 import dev.voidcraft.model.helm.HelmIntent;
 import dev.voidcraft.model.helm.HelmStatus;
@@ -67,6 +68,8 @@ class HelmFlightIntegrationTest {
         propulsion = new PropulsionSystem(registry);
         propulsionCommands = new PropulsionCommands(propulsion, registry);
         helm = new HelmSystem(propulsion, propulsionCommands);
+        // Same 0.05 m/s² ask Issue #12's plate-ship fixture can meet: 6 125 N inside 20 kN.
+        helm.setGains(key, new AssistGains(0.05, 0.4, 0.0, 0.0, 0.0, 0.0, 0.0));
         commands = new HelmCommands(helm);
         ingest = new PhysicsResultIngestor(propulsion);
         registry.addListener(propulsion);
