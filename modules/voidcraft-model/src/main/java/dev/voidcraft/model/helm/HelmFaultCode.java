@@ -58,9 +58,9 @@ public enum HelmFaultCode {
     REPLAYED_SEQUENCE(FaultClass.DEGRADED),
 
     /**
-     * More than one distinct sequence was offered in the same tick after the first was accepted.
-     * Superseded input coalesces only when the later packet wins before admission; once admitted,
-     * extras in the same tick are refused rather than queued.
+     * More than eight distinct sequences were offered in the same tick after later packets had
+     * already coalesced over earlier ones. Latest-wins coalescing happens before this cap; the
+     * cap is the abuse limit, not the first extra packet.
      */
     RATE_LIMITED(FaultClass.TRANSIENT),
 

@@ -1,6 +1,7 @@
 package dev.voidcraft.domain.helm;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import dev.voidcraft.domain.component.BoundedCausalJournal;
@@ -170,6 +171,40 @@ class HelmSystemTest {
         }
 
         @Test
+        @DisplayName("a later same-tick sequence coalesces over the earlier admitted stick")
+        void sameTickLaterPacketWins() {
+            ControlToken token = grant();
+            commands.submitIntent(
+                    HelmCommandOrigin.CLIENT, ship, PILOT, token.id(), 1L, forwardStick(), tick)
+                    .orElseThrow();
+            HelmIntent yaw = new HelmIntent(
+                    ModelVector.ZERO, new ModelVector(0, 1, 0), Optional.empty(), Optional.empty(),
+                    0.0, AssistFlags.NONE, false);
+            commands.submitIntent(
+                    HelmCommandOrigin.CLIENT, ship, PILOT, token.id(), 2L, yaw, tick)
+                    .orElseThrow();
+            assertEquals(yaw, helm.intentOf(key));
+        }
+
+        @Test
+        @DisplayName("a new grant clears the previous holder's stick and sequence")
+        void transferClearsPriorIntent() {
+            ControlToken first = grant();
+            commands.submitIntent(
+                    HelmCommandOrigin.CLIENT, ship, PILOT, first.id(), 5L, forwardStick(), tick)
+                    .orElseThrow();
+            ControlToken second = commands.grant(
+                    HelmCommandOrigin.SERVER, ship, INTRUDER, tick).orElseThrow();
+            assertEquals(HelmIntent.IDLE, helm.intentOf(key));
+            assertTrue(commands.submitIntent(
+                    HelmCommandOrigin.CLIENT, ship, INTRUDER, second.id(), 1L, forwardStick(), nextTick())
+                    .isAvailable());
+            assertEquals(HelmFaultCode.TOKEN_MISMATCH, commands.submitIntent(
+                    HelmCommandOrigin.CLIENT, ship, PILOT, first.id(), 6L, forwardStick(), nextTick())
+                    .fault().orElseThrow().code());
+        }
+
+        @Test
         @DisplayName("disconnect drops the token so later intent cannot steer")
         void disconnectReleases() {
             ControlToken token = grant();
@@ -202,6 +237,34 @@ class HelmSystemTest {
             assertTrue(solution.demand().forceNewtons().z() > 0.0);
             helm.commitAuthority(directory, tick);
             assertEquals(HelmStatus.ACHIEVED, helm.authorityOf(key).orElseThrow().status());
+            assertTrue(helm.authorityDirty(key));
+            helm.markAuthorityProjected(key);
+            TickStamp held = nextTick();
+            helm.solveOne(ship, held).orElseThrow();
+            propulsion.solveOne(ship, held).orElseThrow();
+            helm.commitAuthority(directory, held);
+            assertFalse(helm.authorityDirty(key),
+                    "an unchanged residual class must not dirty the durable stream");
+        }
+
+        @Test
+        @DisplayName("heading hold with only +Z thrusters saturates or is infeasible")
+        void headingHoldSaturatesVisibly() {
+            ControlToken token = grant();
+            HelmIntent heading = new HelmIntent(
+                    ModelVector.ZERO, ModelVector.ZERO,
+                    Optional.of(new WorldVector(1, 0, 0)), Optional.empty(),
+                    0.0, new AssistFlags(false, true, false), false);
+            commands.submitIntent(
+                    HelmCommandOrigin.CLIENT, ship, PILOT, token.id(), 1L, heading, tick)
+                    .orElseThrow();
+            helm.bindActiveShips(directory, state);
+            propulsion.bindActiveShips(directory, state);
+            helm.solveOne(ship, tick).orElseThrow();
+            propulsion.solveOne(ship, tick).orElseThrow();
+            helm.commitAuthority(directory, tick);
+            HelmStatus status = helm.authorityOf(key).orElseThrow().status();
+            assertTrue(status == HelmStatus.SATURATED || status == HelmStatus.INFEASIBLE, status.name());
         }
 
         @Test
@@ -240,6 +303,8 @@ class HelmSystemTest {
             assertEquals(HelmFaultCode.EPOCH_SUPERSEDED, commands.submitIntent(
                     HelmCommandOrigin.CLIENT, ship, PILOT, 1L, 1L, forwardStick(), tick)
                     .fault().orElseThrow().code());
+            assertTrue(helm.authorityDirty(key));
+            assertEquals(HelmStatus.UNLOADED, helm.authorityOf(key).orElseThrow().status());
         }
 
         @Test
@@ -256,6 +321,33 @@ class HelmSystemTest {
         }
 
         @Test
+        @DisplayName("a later missing view does not republish a prior ACHIEVED solution")
+        void failedSolveDoesNotKeepStaleSuccess() {
+            ControlToken token = grant();
+            commands.submitIntent(
+                    HelmCommandOrigin.CLIENT, ship, PILOT, token.id(), 1L, forwardStick(), tick)
+                    .orElseThrow();
+            helm.bindActiveShips(directory, state);
+            propulsion.bindActiveShips(directory, state);
+            helm.solveOne(ship, tick).orElseThrow();
+            propulsion.solveOne(ship, tick).orElseThrow();
+            helm.commitAuthority(directory, tick);
+            assertEquals(HelmStatus.ACHIEVED, helm.authorityOf(key).orElseThrow().status());
+            helm.markAuthorityProjected(key);
+
+            state.hide();
+            TickStamp failed = nextTick();
+            helm.bindActiveShips(directory, state);
+            propulsion.bindActiveShips(directory, state);
+            assertEquals(HelmFaultCode.ALLOCATOR_FAILED,
+                    helm.solveOne(ship, failed).fault().orElseThrow().code());
+            propulsion.solveOne(ship, failed);
+            helm.commitAuthority(directory, failed);
+            assertEquals(HelmStatus.ALLOCATOR_FAILED, helm.authorityOf(key).orElseThrow().status());
+            assertTrue(helm.authorityOf(key).orElseThrow().outcome().isEmpty());
+        }
+
+        @Test
         @DisplayName("solving without a bound physics view is ALLOCATOR_FAILED")
         void missingViewIsAllocatorFailed() {
             grant();
@@ -265,6 +357,30 @@ class HelmSystemTest {
                     LifecycleReason.ABSENT_FROM_LOADED_SET, tick));
             assertEquals(HelmFaultCode.ALLOCATOR_FAILED,
                     helm.solveOne(successor, tick).fault().orElseThrow().code());
+        }
+
+        @Test
+        @DisplayName("unload before any session still refuses grant; reload restores IDLE")
+        void unloadBeforeUseAndReload() {
+            ShipHandle s1 = new ShipHandle(key, ShipEpoch.INITIAL.next());
+            helm.onLifecycleTransition(new ShipLifecycleTransition(
+                    ship, s1, ShipLifecycleState.ACTIVE, ShipLifecycleState.QUIESCING,
+                    LifecycleReason.ABSENT_FROM_LOADED_SET, tick));
+            assertEquals(HelmFaultCode.SHIP_UNLOADED, commands.grant(
+                    HelmCommandOrigin.SERVER, s1, PILOT, tick).fault().orElseThrow().code());
+            ShipHandle s2 = new ShipHandle(key, s1.epoch().next());
+            helm.onLifecycleTransition(new ShipLifecycleTransition(
+                    s1, s2, ShipLifecycleState.QUIESCING, ShipLifecycleState.SUSPENDED,
+                    LifecycleReason.PERSISTENCE_ACKNOWLEDGED, tick));
+            ShipHandle s3 = new ShipHandle(key, s2.epoch().next());
+            helm.onLifecycleTransition(new ShipLifecycleTransition(
+                    s2, s3, ShipLifecycleState.SUSPENDED, ShipLifecycleState.DISCOVERED,
+                    LifecycleReason.STRUCTURE_LOCATED, tick));
+            ShipHandle s4 = new ShipHandle(key, s3.epoch().next());
+            helm.onLifecycleTransition(new ShipLifecycleTransition(
+                    s3, s4, ShipLifecycleState.DISCOVERED, ShipLifecycleState.ACTIVE,
+                    LifecycleReason.INDEX_BUILD_PUBLISHED, tick));
+            assertTrue(commands.grant(HelmCommandOrigin.SERVER, s4, PILOT, tick).isAvailable());
         }
     }
 
@@ -306,9 +422,14 @@ class HelmSystemTest {
 
     private static final class StubState implements ShipStatePort {
         private final ShipHandle ship;
+        private boolean available = true;
 
         private StubState(ShipHandle ship) {
             this.ship = ship;
+        }
+
+        private void hide() {
+            available = false;
         }
 
         private ShipFrame frame() {
@@ -319,11 +440,16 @@ class HelmSystemTest {
 
         @Override
         public ShipResult<ShipFrame> frameOf(ShipHandle handle) {
-            return ShipResult.of(frame());
+            return available
+                    ? ShipResult.of(frame())
+                    : ShipResult.unavailable(ShipFault.of(FaultCode.PHYSICS_VIEW_UNAVAILABLE));
         }
 
         @Override
         public ShipResult<ShipKinematics> kinematicsOf(ShipHandle handle) {
+            if (!available) {
+                return ShipResult.unavailable(ShipFault.of(FaultCode.PHYSICS_VIEW_UNAVAILABLE));
+            }
             return ShipResult.of(new ShipKinematics(
                     handle.equals(ship) ? ship : handle,
                     frame(),

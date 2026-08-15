@@ -12,8 +12,8 @@ import java.util.Optional;
  *
  * <p>Unauthorized observers receive {@link #omitted()}: no residual, no token, no assist flags.
  * Owners and allies receive the allocator outcome and residual so saturation is visible. The
- * token id is included for the holder path only; an ally sees that a token is held, not who
- * holds it. Clients never receive per-actuator commands.
+ * projection tells entitled observers whether a token is held, not the server-minted id — that
+ * id is an Issue #18 placeholder carried on the grant acknowledgement, not this delta.
  *
  * @param present whether this observer is entitled
  * @param status session/allocator label
@@ -42,7 +42,14 @@ public record ControlAuthorityProjection(
         Objects.requireNonNull(residual, "residual");
         Objects.requireNonNull(assists, "assists");
         if (!present) {
-            if (tokenHeld || saturated || feasibleCount != 0 || excludedCount != 0) {
+            if (tokenHeld
+                    || saturated
+                    || feasibleCount != 0
+                    || excludedCount != 0
+                    || status != HelmStatus.IDLE
+                    || outcome.isPresent()
+                    || !residual.equals(Wrench.ZERO)
+                    || assists.any()) {
                 throw new IllegalArgumentException("an omitted projection cannot carry authority");
             }
         }

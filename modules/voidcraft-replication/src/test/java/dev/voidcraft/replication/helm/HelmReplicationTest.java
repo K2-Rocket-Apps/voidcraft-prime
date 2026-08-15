@@ -2,6 +2,7 @@ package dev.voidcraft.replication.helm;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import dev.voidcraft.contract.component.ObserverRelation;
@@ -23,7 +24,9 @@ import dev.voidcraft.model.fault.ShipResult;
 import dev.voidcraft.model.helm.AssistFlags;
 import dev.voidcraft.model.helm.ControlToken;
 import dev.voidcraft.model.helm.HelmIntent;
+import dev.voidcraft.model.helm.HelmStatus;
 import dev.voidcraft.model.helm.KinematicsSample;
+import dev.voidcraft.model.physics.Wrench;
 import dev.voidcraft.model.ship.InertiaTensor;
 import dev.voidcraft.model.ship.MassProperties;
 import dev.voidcraft.model.ship.ShipEpoch;
@@ -76,6 +79,8 @@ class HelmReplicationTest {
         propulsion.solveOne(ship, new TickStamp(1));
         helm.commitAuthority(directory, new TickStamp(1));
         helm.recordKinematics(state.kinematicsOf(ship).orElseThrow());
+        assertTrue(helm.authorityDirty(key));
+        assertTrue(helm.kinematicsDirty(key));
 
         HelmProjector projector = new HelmProjector();
         Optional<KinematicsProjection> ownerPose =
@@ -84,6 +89,7 @@ class HelmReplicationTest {
                 projector.projectKinematics(helm, key, ObserverRelation.ALLIED);
         assertEquals(ownerPose, allyPose);
         assertTrue(ownerPose.isPresent());
+        assertTrue(helm.kinematicsDirty(key), "projecting must not consume another observer's sample");
 
         ControlAuthorityProjection owner = projector.projectAuthority(helm, key, ObserverRelation.OWNER);
         ControlAuthorityProjection ally = projector.projectAuthority(helm, key, ObserverRelation.ALLIED);
@@ -93,9 +99,25 @@ class HelmReplicationTest {
         assertEquals(owner, ally);
         assertFalse(enemy.present());
         assertEquals(ControlAuthorityProjection.omitted(), enemy);
+        assertTrue(helm.authorityDirty(key), "projecting must not consume another observer's delta");
+        helm.markAuthorityProjected(key);
+        helm.markKinematicsProjected(key);
+        assertFalse(helm.authorityDirty(key));
+        assertFalse(helm.kinematicsDirty(key));
 
         KinematicsSample sample = helm.lastSample(key).orElseThrow();
         assertEquals(sample.position(), ownerPose.orElseThrow().position());
+
+        assertThrows(IllegalArgumentException.class, () -> new ControlAuthorityProjection(
+                false,
+                HelmStatus.SATURATED,
+                Optional.empty(),
+                Wrench.ZERO,
+                false,
+                0,
+                0,
+                AssistFlags.NONE,
+                false));
     }
 
     private static final class StubState implements ShipStatePort {

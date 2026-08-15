@@ -10,9 +10,10 @@ import java.util.Objects;
 /**
  * One high-rate kinematics sample for interpolation. Presentation only.
  *
- * <p>Replicated on ADR-0003's {@code high-rate-presentation} class (unreliable, DROP_OLDEST,
- * coalesces superseded). A client may interpolate between two samples; it must not write the
- * result back into authoritative kinematics, and it must not invent actuator availability.
+ * <p>Replicated on ADR-0003's {@code high-rate-presentation} class (unreliable, timestamped,
+ * DROP_OLDEST, spatial). DROP_OLDEST is not COALESCE: a full queue discards the oldest sample
+ * rather than merging payloads. A client may interpolate between two samples; it must not write
+ * the result back into authoritative kinematics, and it must not invent actuator availability.
  *
  * @param ship the ship
  * @param tick the server tick the sample was committed

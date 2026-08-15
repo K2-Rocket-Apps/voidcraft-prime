@@ -6,11 +6,13 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import dev.voidcraft.model.actor.ActorKey;
+import dev.voidcraft.model.physics.PhysicsResultRejection;
 import dev.voidcraft.model.ship.ShipKey;
 import dev.voidcraft.model.space.ModelVector;
 import dev.voidcraft.model.space.WorldVector;
 import dev.voidcraft.model.time.TickStamp;
 import java.util.EnumSet;
+import java.util.Map;
 import java.util.Optional;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -50,6 +52,27 @@ class HelmValueTest {
         assertTrue(HelmIntent.parse(
                 ModelVector.ZERO, ModelVector.ZERO, Optional.empty(), Optional.empty(),
                 0.5, AssistFlags.DAMPING, false).isAvailable());
+        assertEquals(HelmFaultCode.INVALID_INTENT, HelmIntent.parse(
+                ModelVector.ZERO, ModelVector.ZERO, Optional.empty(),
+                Optional.of(new WorldVector(HelmIntent.MAX_VELOCITY_METRES_PER_SECOND + 1.0, 0, 0)),
+                0.0, AssistFlags.NONE, false).fault().orElseThrow().code());
+    }
+
+    @Test
+    @DisplayName("ingest summaries add delivered, dropped, and per-reason counts")
+    void ingestSummaryPlus() {
+        PhysicsIngestSummary first = new PhysicsIngestSummary(
+                1, 2, Map.of(PhysicsResultRejection.OUT_OF_ORDER, 3));
+        PhysicsIngestSummary second = new PhysicsIngestSummary(
+                4, 5, Map.of(
+                        PhysicsResultRejection.OUT_OF_ORDER, 1,
+                        PhysicsResultRejection.SHIP_NOT_ACTIVE, 2));
+        PhysicsIngestSummary total = first.plus(second);
+        assertEquals(5, total.delivered());
+        assertEquals(7, total.droppedBySupersession());
+        assertEquals(4, total.rejected(PhysicsResultRejection.OUT_OF_ORDER));
+        assertEquals(2, total.rejected(PhysicsResultRejection.SHIP_NOT_ACTIVE));
+        assertEquals(0, total.rejected(PhysicsResultRejection.ACTUATOR_GENERATION_STALE));
     }
 
     @Test

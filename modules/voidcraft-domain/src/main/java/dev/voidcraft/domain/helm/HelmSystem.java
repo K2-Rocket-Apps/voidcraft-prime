@@ -8,6 +8,7 @@ import dev.voidcraft.domain.ship.ShipDirectory;
 import dev.voidcraft.domain.ship.ShipLifecycleListener;
 import dev.voidcraft.domain.ship.ShipStatePort;
 import dev.voidcraft.model.actor.ActorKey;
+import dev.voidcraft.model.helm.AssistFlags;
 import dev.voidcraft.model.helm.AssistGains;
 import dev.voidcraft.model.helm.ControlAuthoritySnapshot;
 import dev.voidcraft.model.helm.ControlToken;
@@ -56,9 +57,12 @@ import java.util.Set;
  * Issue #12 owns. A CLIENT origin never reaches that path. The control token is an explicit
  * temporary server-owned placeholder for Issue #18 — not a station lease and not a bypass.
  *
- * <p>Sequence, rate, and token checks happen here in P3. P6 computes the demand against the
- * bound kinematics view. Authority snapshots dirty only when status, outcome, residual class,
- * or the token changes, so a held stick does not republish every tick.
+ * <p>Sequence, rate, and token checks happen here in P3. Same-tick later sequences coalesce
+ * (latest wins) up to eight distinct packets; the ninth is {@code RATE_LIMITED}. Grant and
+ * transfer clear the previous holder's intent, heading lock, and sequence. P6 computes the
+ * demand against the bound kinematics view. Authority snapshots dirty only when status,
+ * outcome, residual class, or the token changes, so a held stick does not republish every tick.
+ * Projectors do not clear those dirty flags; a dispatcher marks them after every observer.
  */
 @CalledOn(ThreadRole.GAME)
 public final class HelmSystem implements ShipLifecycleListener {
@@ -67,6 +71,7 @@ public final class HelmSystem implements ShipLifecycleListener {
     private final PropulsionCommands propulsionCommands;
     private final Optional<BoundedCausalJournal> journal;
     private final Map<ShipKey, ShipHandle> liveHandles = new LinkedHashMap<>();
+    private final Map<ShipKey, ShipLifecycleState> lifecycle = new LinkedHashMap<>();
     private final Map<ShipKey, BoundView> views = new LinkedHashMap<>();
     private final Map<ShipKey, Session> sessions = new LinkedHashMap<>();
     private long nextTokenId = 1L;
@@ -131,10 +136,12 @@ public final class HelmSystem implements ShipLifecycleListener {
         if (!live.isAvailable()) {
             return HelmResult.unavailable(live.fault().orElseThrow());
         }
-        Session session = sessionOf(ship.ship());
-        if (session.status == HelmStatus.UNLOADED) {
-            return HelmResult.unavailable(HelmFault.of(HelmFaultCode.SHIP_UNLOADED, ship));
+        HelmResult<ShipHandle> active = requireActive(ship);
+        if (!active.isAvailable()) {
+            return HelmResult.unavailable(active.fault().orElseThrow());
         }
+        Session session = sessionOf(ship.ship());
+        clearControl(session, HelmStatus.UNDER_CONTROL);
         ControlToken token = new ControlToken(nextTokenId++, ship.ship(), holder, tick);
         session.token = Optional.of(token);
         session.status = HelmStatus.UNDER_CONTROL;
@@ -157,10 +164,11 @@ public final class HelmSystem implements ShipLifecycleListener {
         if (!live.isAvailable()) {
             return HelmResult.unavailable(live.fault().orElseThrow());
         }
-        Session session = sessionOf(ship.ship());
-        if (session.status == HelmStatus.UNLOADED) {
-            return HelmResult.unavailable(HelmFault.of(HelmFaultCode.SHIP_UNLOADED, ship));
+        HelmResult<ShipHandle> active = requireActive(ship);
+        if (!active.isAvailable()) {
+            return HelmResult.unavailable(active.fault().orElseThrow());
         }
+        Session session = sessionOf(ship.ship());
         if (session.token.isEmpty()) {
             return HelmResult.unavailable(HelmFault.of(HelmFaultCode.NO_CONTROL_TOKEN, ship));
         }
@@ -223,10 +231,11 @@ public final class HelmSystem implements ShipLifecycleListener {
         if (!live.isAvailable()) {
             return HelmResult.unavailable(live.fault().orElseThrow());
         }
-        Session session = sessionOf(ship.ship());
-        if (session.status == HelmStatus.UNLOADED) {
-            return HelmResult.unavailable(HelmFault.of(HelmFaultCode.SHIP_UNLOADED, ship));
+        HelmResult<ShipHandle> active = requireActive(ship);
+        if (!active.isAvailable()) {
+            return HelmResult.unavailable(active.fault().orElseThrow());
         }
+        Session session = sessionOf(ship.ship());
         if (session.token.isEmpty()) {
             return HelmResult.unavailable(HelmFault.of(HelmFaultCode.NO_CONTROL_TOKEN, ship));
         }
@@ -243,7 +252,12 @@ public final class HelmSystem implements ShipLifecycleListener {
             return HelmResult.unavailable(HelmFault.of(HelmFaultCode.REPLAYED_SEQUENCE, ship));
         }
         if (session.lastAdmittedTick.isPresent() && session.lastAdmittedTick.get().equals(tick)) {
-            return HelmResult.unavailable(HelmFault.of(HelmFaultCode.RATE_LIMITED, ship));
+            session.submitsThisTick++;
+            if (session.submitsThisTick > Session.MAX_SUBMITS_PER_TICK) {
+                return HelmResult.unavailable(HelmFault.of(HelmFaultCode.RATE_LIMITED, ship));
+            }
+        } else {
+            session.submitsThisTick = 1;
         }
         session.intent = intent.emergencyStop() ? intent.emergencyStopped() : intent;
         session.lastSequence = sequence;
@@ -342,7 +356,7 @@ public final class HelmSystem implements ShipLifecycleListener {
         Objects.requireNonNull(tick, "tick");
         for (ShipHandle ship : activeInKeyOrder(directory)) {
             Session session = sessionOf(ship.ship());
-            ControlAuthoritySnapshot next = snapshotOf(ship.ship(), session, tick);
+            ControlAuthoritySnapshot next = snapshotOf(ship, session, tick);
             if (session.authority.isEmpty() || materiallyChanged(session.authority.get(), next)) {
                 session.authoritySequence++;
                 session.authority = Optional.of(new ControlAuthoritySnapshot(
@@ -358,6 +372,7 @@ public final class HelmSystem implements ShipLifecycleListener {
                         next.assists(),
                         next.tokenId()));
                 session.authorityDirty = true;
+                journalTransition(ship.ship(), tick, session, "helm:authority");
             }
         }
     }
@@ -489,17 +504,38 @@ public final class HelmSystem implements ShipLifecycleListener {
         Objects.requireNonNull(transition, "transition");
         ShipKey key = transition.after().ship();
         liveHandles.put(key, transition.after());
+        lifecycle.put(key, transition.to());
         if (transition.runsLifecycleFence()) {
             views.remove(key);
+            Session session = sessionOf(key);
+            clearControl(session, HelmStatus.UNLOADED);
+            session.lastSample = Optional.empty();
+            session.authoritySequence++;
+            session.authority = Optional.of(new ControlAuthoritySnapshot(
+                    key,
+                    transition.tick(),
+                    Math.max(1L, session.authoritySequence),
+                    HelmStatus.UNLOADED,
+                    Optional.empty(),
+                    Wrench.ZERO,
+                    false,
+                    0,
+                    0,
+                    AssistFlags.NONE,
+                    Optional.empty()));
+            session.authorityDirty = true;
+            journalTransition(key, transition.tick(), session, "helm:unload");
+        }
+        if (transition.to() == ShipLifecycleState.ACTIVE) {
             Session session = sessions.get(key);
-            if (session != null) {
-                clearControl(session, HelmStatus.UNLOADED);
-                session.lastSample = Optional.empty();
-                session.authority = Optional.empty();
+            if (session != null && session.status == HelmStatus.UNLOADED) {
+                session.status = HelmStatus.IDLE;
+                journalTransition(key, transition.tick(), session, "helm:reload");
             }
         }
         if (transition.to() == ShipLifecycleState.RETIRED) {
             liveHandles.remove(key);
+            lifecycle.remove(key);
             views.remove(key);
             sessions.remove(key);
         }
@@ -529,6 +565,18 @@ public final class HelmSystem implements ShipLifecycleListener {
         return HelmResult.of(live);
     }
 
+    private HelmResult<ShipHandle> requireActive(ShipHandle ship) {
+        ShipLifecycleState state = lifecycle.get(ship.ship());
+        if (state != null && state != ShipLifecycleState.ACTIVE) {
+            return HelmResult.unavailable(HelmFault.of(HelmFaultCode.SHIP_UNLOADED, ship));
+        }
+        Session session = sessions.get(ship.ship());
+        if (session != null && session.status == HelmStatus.UNLOADED) {
+            return HelmResult.unavailable(HelmFault.of(HelmFaultCode.SHIP_UNLOADED, ship));
+        }
+        return HelmResult.of(ship);
+    }
+
     private Session sessionOf(ShipKey ship) {
         return sessions.computeIfAbsent(ship, key -> new Session());
     }
@@ -537,12 +585,30 @@ public final class HelmSystem implements ShipLifecycleListener {
         session.token = Optional.empty();
         session.intent = HelmIntent.IDLE;
         session.lastSequence = 0L;
+        session.lastAdmittedTick = Optional.empty();
+        session.submitsThisTick = 0;
         session.lockedHeading = Optional.empty();
         session.status = status;
     }
 
-    private ControlAuthoritySnapshot snapshotOf(ShipKey ship, Session session, TickStamp tick) {
-        Optional<PropulsionSolution> solution = propulsion.solutionOf(ship);
+    private ControlAuthoritySnapshot snapshotOf(ShipHandle ship, Session session, TickStamp tick) {
+        if (propulsion.lastSolveFault(ship.ship()).isPresent()) {
+            session.status = HelmStatus.ALLOCATOR_FAILED;
+            return new ControlAuthoritySnapshot(
+                    ship.ship(),
+                    tick,
+                    Math.max(1L, session.authoritySequence),
+                    HelmStatus.ALLOCATOR_FAILED,
+                    Optional.empty(),
+                    Wrench.ZERO,
+                    false,
+                    0,
+                    0,
+                    session.intent.assists(),
+                    session.token.map(ControlToken::id));
+        }
+        Optional<PropulsionSolution> solution = propulsion.solutionOf(ship.ship())
+                .filter(item -> item.tick().equals(tick) && item.ship().equals(ship));
         Optional<AllocationOutcome> outcome = solution.map(item -> item.allocation().outcome());
         Wrench residual = solution.map(item -> item.allocation().residual()).orElse(Wrench.ZERO);
         boolean saturated = solution.map(item -> !item.allocation().saturatedKeys().isEmpty()).orElse(false);
@@ -554,7 +620,7 @@ public final class HelmSystem implements ShipLifecycleListener {
             session.status = status;
         }
         return new ControlAuthoritySnapshot(
-                ship,
+                ship.ship(),
                 tick,
                 Math.max(1L, session.authoritySequence),
                 status,
@@ -587,18 +653,26 @@ public final class HelmSystem implements ShipLifecycleListener {
         return before.status() != after.status()
                 || !before.outcome().equals(after.outcome())
                 || before.saturated() != after.saturated()
-                || !before.residual().equals(after.residual())
+                || residualClassChanged(before.residual(), after.residual())
                 || before.feasibleCount() != after.feasibleCount()
                 || before.excludedCount() != after.excludedCount()
                 || !before.assists().equals(after.assists())
                 || !before.tokenId().equals(after.tokenId());
     }
 
+    private static boolean residualClassChanged(Wrench before, Wrench after) {
+        return Math.abs(before.forceNewtons().length() - after.forceNewtons().length()) > 1.0
+                || Math.abs(before.torqueNewtonMetres().length() - after.torqueNewtonMetres().length()) > 1.0;
+    }
+
     private void journalTransition(ShipKey ship, TickStamp tick, Session session, String cause) {
         if (journal.isEmpty()) {
             return;
         }
-        JournalKey now = new JournalKey(session.status, session.token.isPresent());
+        JournalKey now = new JournalKey(
+                session.status,
+                session.token.map(ControlToken::id).orElse(0L),
+                session.intent.assists());
         if (now.equals(session.lastJournaled)) {
             return;
         }
@@ -631,7 +705,7 @@ public final class HelmSystem implements ShipLifecycleListener {
     private record BoundView(ShipHandle handle, ShipKinematics kinematics) {
     }
 
-    private record JournalKey(HelmStatus status, boolean tokenHeld) {
+    private record JournalKey(HelmStatus status, long tokenId, AssistFlags assists) {
     }
 
     private static final class Session {
@@ -639,6 +713,8 @@ public final class HelmSystem implements ShipLifecycleListener {
         private HelmIntent intent = HelmIntent.IDLE;
         private long lastSequence;
         private Optional<TickStamp> lastAdmittedTick = Optional.empty();
+        private int submitsThisTick;
+        private static final int MAX_SUBMITS_PER_TICK = 8;
         private Optional<WorldVector> lockedHeading = Optional.empty();
         private AssistGains gains = AssistGains.STANDARD;
         private HelmStatus status = HelmStatus.IDLE;

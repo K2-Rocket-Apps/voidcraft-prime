@@ -142,16 +142,15 @@ ship in P10 — a ship with nothing to ask publishes a zero wrench, making the
 `ShipKinematics` sourcing promise true for the first time in production.
 
 The per-ship actuator sample cache is dirty-driven off `ComponentListener`
-events; an unchanged ship reuses its samples with no scan. A rebuild that
-changes feasibility inputs advances `ActuatorGeneration` — the label ADR-0002
-R6's stale rejection is specified against. **Nothing consumes that label
-yet**: `PhysicsResultRejection.ACTUATOR_GENERATION_STALE` has no production
-reference, because the application-layer P1 ingestion driver that compares an
-echoed generation to the current one has not been built — it belongs to Issue
-#13's tick driver, and this record names the absence rather than implying the
-gate exists. The P8 demand write-back deliberately never advances the
-generation, because a generation that advanced every tick would mark every
-physics result stale the moment that consumer lands.
+events; an unchanged ship reuses its samples with no scan. A feasibility-
+changing component event advances `ActuatorGeneration` immediately, coalesced
+once per dirty period — the label ADR-0002 R6's stale rejection is specified
+against. Issue #13's `PhysicsResultIngestor` is the P1 consumer: a result
+produced under an older actuator set is metered as
+`ACTUATOR_GENERATION_STALE` and never becomes presented kinematics. The P8
+demand write-back deliberately never advances the generation, because a
+generation that advanced every tick would mark every physics result stale the
+moment that consumer lands.
 Allocator columns are rebuilt per solve rather than cached across ticks: the
 benchmark shows a full 400-actuator worst-case solve is microseconds against
 a 5.2 ms P6 budget, and a version-keyed matrix cache is the recorded

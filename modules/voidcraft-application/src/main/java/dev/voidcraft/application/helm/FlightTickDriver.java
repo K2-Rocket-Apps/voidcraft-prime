@@ -7,9 +7,12 @@ import dev.voidcraft.domain.ship.ShipDirectory;
 import dev.voidcraft.domain.ship.ShipLifecycleListener;
 import dev.voidcraft.domain.ship.ShipPhysicsPort;
 import dev.voidcraft.domain.ship.ShipStatePort;
+import dev.voidcraft.model.fault.ShipResult;
 import dev.voidcraft.model.helm.PhysicsIngestSummary;
 import dev.voidcraft.model.ship.ShipHandle;
+import dev.voidcraft.model.ship.ShipKinematics;
 import dev.voidcraft.model.ship.ShipLifecycleTransition;
+import dev.voidcraft.model.space.ShipFrame;
 import dev.voidcraft.model.thread.CalledIn;
 import dev.voidcraft.model.thread.CalledOn;
 import dev.voidcraft.model.thread.ThreadRole;
@@ -26,7 +29,8 @@ import java.util.Objects;
  * <p>Fabric only supplies the tick at the composition boundary. This driver names no Minecraft
  * or Valkyrien Skies type. P1 drains physics results through {@link PhysicsResultIngestor} so
  * rule R6 finally consumes actuator generation; accepted kinematics become high-rate samples.
- * P6 asks Helm for an {@code AccelerationRequest} and lets {@link PropulsionSystem} allocate.
+ * Bind prefers that P1-accepted view over a live adapter re-query. P6 asks Helm for an
+ * {@code AccelerationRequest} and lets {@link PropulsionSystem} allocate.
  */
 @CalledOn(ThreadRole.GAME)
 public final class FlightTickDriver implements ShipLifecycleListener {
@@ -51,21 +55,22 @@ public final class FlightTickDriver implements ShipLifecycleListener {
      *
      * @param directory the active set
      * @param physics the port
-     * @return the last ship's summary; {@link PhysicsIngestSummary#EMPTY} when none
+     * @return combined delivered/rejected counts across every active ship
      */
     @CalledIn(TickPhase.P1_INGEST_PHYSICS_RESULTS)
     public PhysicsIngestSummary ingestPhysics(
             ShipDirectory directory, ShipPhysicsPort physics) {
         Objects.requireNonNull(directory, "directory");
         Objects.requireNonNull(physics, "physics");
-        PhysicsIngestSummary last = PhysicsIngestSummary.EMPTY;
+        PhysicsIngestSummary total = PhysicsIngestSummary.EMPTY;
         for (ShipHandle ship : activeInKeyOrder(directory)) {
-            last = ingest.ingest(ship, directory, physics);
-            if (last.delivered() > 0) {
+            PhysicsIngestSummary summary = ingest.ingest(ship, directory, physics);
+            if (summary.delivered() > 0) {
                 ingest.lastAccepted(ship.ship()).ifPresent(helm::recordKinematics);
             }
+            total = total.plus(summary);
         }
-        return last;
+        return total;
     }
 
     /**
@@ -76,8 +81,9 @@ public final class FlightTickDriver implements ShipLifecycleListener {
      */
     @CalledIn({TickPhase.P2_APPLY_STRUCTURE_EVENTS, TickPhase.P3_INGEST_COMMANDS})
     public void bind(ShipDirectory directory, ShipStatePort state) {
-        helm.bindActiveShips(directory, state);
-        propulsion.bindActiveShips(directory, state);
+        ShipStatePort pinned = new PinnedKinematics(state, ingest);
+        helm.bindActiveShips(directory, pinned);
+        propulsion.bindActiveShips(directory, pinned);
     }
 
     /**
@@ -135,5 +141,34 @@ public final class FlightTickDriver implements ShipLifecycleListener {
         List<ShipHandle> ships = new ArrayList<>(directory.activeShips());
         ships.sort(Comparator.comparingLong(ship -> ship.ship().value()));
         return ships;
+    }
+
+    /**
+     * Prefers a P1-accepted kinematics snapshot over a live adapter re-query.
+     */
+    private static final class PinnedKinematics implements ShipStatePort {
+        private final ShipStatePort fallback;
+        private final PhysicsResultIngestor ingest;
+
+        private PinnedKinematics(ShipStatePort fallback, PhysicsResultIngestor ingest) {
+            this.fallback = fallback;
+            this.ingest = ingest;
+        }
+
+        @Override
+        public ShipResult<ShipFrame> frameOf(ShipHandle ship) {
+            return ingest.lastAccepted(ship.ship())
+                    .filter(kinematics -> kinematics.ship().equals(ship))
+                    .map(kinematics -> ShipResult.of(kinematics.frame()))
+                    .orElseGet(() -> fallback.frameOf(ship));
+        }
+
+        @Override
+        public ShipResult<ShipKinematics> kinematicsOf(ShipHandle ship) {
+            return ingest.lastAccepted(ship.ship())
+                    .filter(kinematics -> kinematics.ship().equals(ship))
+                    .map(ShipResult::of)
+                    .orElseGet(() -> fallback.kinematicsOf(ship));
+        }
     }
 }

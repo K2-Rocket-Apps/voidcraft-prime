@@ -1,5 +1,6 @@
 package dev.voidcraft.model.helm;
 
+import dev.voidcraft.model.space.Rotation;
 import java.util.Objects;
 
 /**
@@ -14,6 +15,12 @@ public final class PresentationReconciler {
 
     /** Default position error, in metres, beyond which presentation snaps to the server sample. */
     public static final double DEFAULT_POSITION_METRES = 2.0;
+
+    /** Default orientation error, in radians, beyond which presentation snaps. */
+    public static final double DEFAULT_ORIENTATION_RADIANS = 0.5;
+
+    /** Default linear-velocity error, in m/s, beyond which presentation snaps. */
+    public static final double DEFAULT_LINEAR_VELOCITY_METRES_PER_SECOND = 8.0;
 
     private PresentationReconciler() {
     }
@@ -39,7 +46,13 @@ public final class PresentationReconciler {
                     "position limit must be finite and positive, got " + positionLimitMetres);
         }
         double error = presented.position().distanceTo(authoritative.position());
-        if (error <= positionLimitMetres) {
+        double orientationError = orientationErrorRadians(presented.orientation(), authoritative.orientation());
+        double velocityError = presented.linearVelocityMetresPerSecond()
+                .plus(authoritative.linearVelocityMetresPerSecond().scaled(-1.0))
+                .length();
+        if (error <= positionLimitMetres
+                && orientationError <= DEFAULT_ORIENTATION_RADIANS
+                && velocityError <= DEFAULT_LINEAR_VELOCITY_METRES_PER_SECOND) {
             return presented;
         }
         PresentedPose held = KinematicsInterpolator.hold(authoritative);
@@ -50,5 +63,14 @@ public final class PresentationReconciler {
                 held.linearVelocityMetresPerSecond(),
                 held.angularVelocityRadiansPerSecond(),
                 true);
+    }
+
+    private static double orientationErrorRadians(Rotation presented, Rotation authoritative) {
+        double dot = Math.abs(
+                presented.x() * authoritative.x()
+                        + presented.y() * authoritative.y()
+                        + presented.z() * authoritative.z()
+                        + presented.w() * authoritative.w());
+        return 2.0 * Math.acos(Math.min(1.0, dot));
     }
 }

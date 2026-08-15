@@ -27,6 +27,7 @@ import dev.voidcraft.model.helm.HelmIntent;
 import dev.voidcraft.model.helm.HelmStatus;
 import dev.voidcraft.model.helm.KinematicsInterpolator;
 import dev.voidcraft.model.helm.KinematicsSample;
+import dev.voidcraft.model.helm.PresentedPose;
 import dev.voidcraft.model.propulsion.ActuatorControlState;
 import dev.voidcraft.model.propulsion.AllocationOutcome;
 import dev.voidcraft.model.ship.ShipHandle;
@@ -153,6 +154,7 @@ class HelmFlightIntegrationTest {
         fly(new HelmIntent(
                 new ModelVector(0, 0, 1), ModelVector.ZERO, Optional.empty(), Optional.empty(),
                 1.0, AssistFlags.NONE, false), 1L);
+        KinematicsSample from = helm.lastSample(key).orElseThrow();
         double symmetricSpin = world.state().kinematicsOf(ship).orElseThrow()
                 .angularVelocityRadiansPerSecond().length();
         assertEquals(0.0, symmetricSpin, 1e-9);
@@ -170,13 +172,15 @@ class HelmFlightIntegrationTest {
         fly(new HelmIntent(
                 new ModelVector(0, 0, 1), ModelVector.ZERO, Optional.empty(), Optional.empty(),
                 1.0, AssistFlags.NONE, false), 2L);
-        assertNotEquals(0.0, world.state().kinematicsOf(ship).orElseThrow()
-                .angularVelocityRadiansPerSecond().length(), 1e-9);
+        assertTrue(world.state().kinematicsOf(ship).orElseThrow()
+                .angularVelocityRadiansPerSecond().y() > 0.0,
+                "destroying the starboard +Z thruster must yaw positive about +Y");
 
-        KinematicsSample sample = helm.lastSample(key).orElseThrow();
-        assertEquals(
-                KinematicsInterpolator.hold(sample),
-                KinematicsInterpolator.hold(sample));
+        KinematicsSample to = helm.lastSample(key).orElseThrow();
+        assertNotEquals(from.position(), to.position());
+        PresentedPose observerA = KinematicsInterpolator.interpolate(from, to, 0.5);
+        PresentedPose observerB = KinematicsInterpolator.interpolate(from, to, 0.5);
+        assertEquals(observerA, observerB);
         assertTrue(helm.authorityOf(key).isPresent());
     }
 

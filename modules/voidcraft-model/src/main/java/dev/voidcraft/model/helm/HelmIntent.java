@@ -14,7 +14,8 @@ import java.util.Optional;
  * allocator meets that request with real actuators or reports the residual.
  *
  * <p>Axes are ship-local: translation {@code (x, y, z)} is starboard/up/forward stick in
- * {@code [-1, 1]}; rotation {@code (x, y, z)} is roll/yaw/pitch stick in {@code [-1, 1]}. Throttle
+ * {@code [-1, 1]}; rotation {@code (x, y, z)} is angular stick about those same ship axes
+ * (pitch about +X, yaw about +Y, roll about +Z) in {@code [-1, 1]}. Throttle
  * scales translation only, in {@code [0, 1]}. A heading target is a unit world direction the bow
  * should point; a velocity target is a world linear velocity in m/s.
  *
@@ -47,6 +48,8 @@ public record HelmIntent(
 
     private static final double AXIS_LIMIT = 1.0;
     private static final double UNIT_TOLERANCE = 1.0e-9;
+    /** Maximum admitted world-velocity target length, in m/s. */
+    public static final double MAX_VELOCITY_METRES_PER_SECOND = 500.0;
 
     public HelmIntent {
         Objects.requireNonNull(translation, "translation");
@@ -60,6 +63,13 @@ public record HelmIntent(
             throw new IllegalArgumentException("throttle must be in [0, 1], got " + throttle);
         }
         headingTarget.ifPresent(target -> requireUnit(target, "headingTarget"));
+        velocityTarget.ifPresent(target -> {
+            if (target.length() > MAX_VELOCITY_METRES_PER_SECOND) {
+                throw new IllegalArgumentException(
+                        "velocityTarget length must be <= " + MAX_VELOCITY_METRES_PER_SECOND
+                                + ", got " + target.length());
+            }
+        });
     }
 
     /**

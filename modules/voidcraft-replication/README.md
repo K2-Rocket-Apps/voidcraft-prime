@@ -26,6 +26,8 @@ and the server-classified last hit; unauthorized observers receive an omitted
 projection. Frequency is not on the wire. A spoofed client region never appears
 because it never reaches the system.
 
-Issue #13 adds `HelmProjector`: two observers interpolate from the same
-kinematics sample; only owners and allies see saturation and residual.
-Client correction cannot mutate the snapshots this class reads.
+Issue #13 adds `HelmProjector`: two observers share the same kinematics
+sample; only owners and allies see saturation and residual. The projector
+does not clear dirty flags. Client correction cannot mutate the snapshots
+this class reads. The networking stack that will carry those projections
+is Issue #49's.

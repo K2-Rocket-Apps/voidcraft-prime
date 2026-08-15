@@ -127,7 +127,7 @@ Issue #13 adds server-authoritative Helm proposed by
 | Type | Answers |
 |---|---|
 | `HelmCommands` | CLIENT may submit validated intent; grant/revoke/disconnect are SERVER-only |
-| `HelmSystem` | token, sequence, rate, heading lock, P6 demand into the Issue #12 allocator, dirty authority, lifecycle fence |
-| `PhysicsResultIngestor` | P1 R1–R7, including R6 against `PropulsionSystem.generationOf` |
+| `HelmSystem` | token, sequence, same-tick coalesce, heading lock, P6 demand into the Issue #12 allocator, dirty authority, lifecycle fence |
+| `PhysicsResultIngestor` | P1 R1–R7, including R6 against `PropulsionSystem.generationOf` (generation advances at the feasibility event) |
 
 Power allocation is Issue #16. The control token is an explicit placeholder for Issue #18.

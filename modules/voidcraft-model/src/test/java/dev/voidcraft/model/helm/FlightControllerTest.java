@@ -113,4 +113,31 @@ class FlightControllerTest {
                 Optional.empty());
         assertEquals(2.0, demand.linearMetresPerSecondSquared().z(), 1e-12);
     }
+
+    @Test
+    @DisplayName("a +X rotation stick is pitch about starboard, not roll")
+    void pitchStickIsAboutX() {
+        HelmIntent intent = new HelmIntent(
+                ModelVector.ZERO, new ModelVector(1, 0, 0), Optional.empty(), Optional.empty(),
+                0.0, AssistFlags.NONE, false);
+        AccelerationRequest demand = FlightController.demand(
+                intent, kinematics(WorldVector.ZERO, WorldVector.ZERO), GAINS, Optional.empty());
+        assertEquals(0.4, demand.angularRadiansPerSecondSquared().x(), 1e-12);
+        assertEquals(0.0, demand.angularRadiansPerSecondSquared().z(), 1e-12);
+    }
+
+    @Test
+    @DisplayName("heading hold does not command anti-roll from a pure roll rate")
+    void headingHoldIgnoresRollRate() {
+        HelmIntent heading = new HelmIntent(
+                ModelVector.ZERO, ModelVector.ZERO,
+                Optional.of(new WorldVector(0, 0, 1)), Optional.empty(),
+                0.0, new AssistFlags(false, true, false), false);
+        AccelerationRequest held = FlightController.demand(
+                heading,
+                kinematics(WorldVector.ZERO, new WorldVector(0, 0, 2)),
+                GAINS,
+                Optional.empty());
+        assertEquals(0.0, held.angularRadiansPerSecondSquared().z(), 1e-12);
+    }
 }

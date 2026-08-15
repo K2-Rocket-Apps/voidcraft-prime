@@ -16,12 +16,16 @@ import java.util.Optional;
  * Assists add to the stick in the same units, so a heading hold that the remaining thrusters
  * cannot meet saturates the same way a hard stick would.
  *
- * <p>Ship +Z is forward. Stick rotation is {@code (roll, yaw, pitch)} on {@code (x, y, z)}.
+ * <p>Ship +Z is forward. Rotation stick {@code (x, y, z)} is angular demand about ship
+ * {@code (x, y, z)}: pitch, yaw, and roll.
  */
 public final class FlightController {
 
     /** Ship-local forward: the bow direction heading hold aligns. */
     public static final ModelVector FORWARD = new ModelVector(0, 0, 1);
+
+    private static final double MAX_LINEAR_METRES_PER_SECOND_SQUARED = 50.0;
+    private static final double MAX_ANGULAR_RADIANS_PER_SECOND_SQUARED = 8.0;
 
     private FlightController() {
     }
@@ -54,12 +58,14 @@ public final class FlightController {
                     angularVelocity.scaled(-gains.dampingAngularPerSecond()));
         }
 
-        ModelVector linear = intent.translation().scaled(
-                intent.throttle() * gains.stickLinearMetresPerSecondSquared());
-        ModelVector angular = new ModelVector(
+        ModelVector linear = clamp(
+                intent.translation().scaled(intent.throttle() * gains.stickLinearMetresPerSecondSquared()),
+                MAX_LINEAR_METRES_PER_SECOND_SQUARED);
+        ModelVector angular = clamp(new ModelVector(
                 intent.rotation().x() * gains.stickAngularRadiansPerSecondSquared(),
                 intent.rotation().y() * gains.stickAngularRadiansPerSecondSquared(),
-                intent.rotation().z() * gains.stickAngularRadiansPerSecondSquared());
+                intent.rotation().z() * gains.stickAngularRadiansPerSecondSquared()),
+                MAX_ANGULAR_RADIANS_PER_SECOND_SQUARED);
 
         AssistFlags assists = intent.assists();
         if (assists.damping()) {
@@ -78,7 +84,9 @@ public final class FlightController {
             linear = linear.plus(desired.minus(linearVelocity).scaled(
                     gains.velocityProportionalPerSecond()));
         }
-        return new AccelerationRequest(linear, angular);
+        return new AccelerationRequest(
+                clamp(linear, MAX_LINEAR_METRES_PER_SECOND_SQUARED),
+                clamp(angular, MAX_ANGULAR_RADIANS_PER_SECOND_SQUARED));
     }
 
     private static ModelVector headingDemand(
@@ -100,6 +108,15 @@ public final class FlightController {
         } else {
             proportional = errorAxis.scaled(gains.headingProportionalPerSecondSquared() * angle / sine);
         }
-        return proportional.plus(angularVelocity.scaled(-gains.headingDerivativePerSecond()));
+        ModelVector headingRate = angularVelocity.minus(FORWARD.scaled(FORWARD.dot(angularVelocity)));
+        return proportional.plus(headingRate.scaled(-gains.headingDerivativePerSecond()));
+    }
+
+    private static ModelVector clamp(ModelVector vector, double maxLength) {
+        double length = vector.length();
+        if (length <= maxLength) {
+            return vector;
+        }
+        return vector.scaled(maxLength / length);
     }
 }

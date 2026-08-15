@@ -71,5 +71,31 @@ class KinematicsInterpolatorTest {
                 2.0);
         assertFalse(close.reconciled());
         assertEquals(1.0, close.position().x(), 1e-12);
+
+        double halfAngle = 0.3;
+        Rotation yawed = Rotation.normalized(0, Math.sin(halfAngle), 0, Math.cos(halfAngle));
+        PresentedPose orientationDrift = PresentationReconciler.reconcile(
+                new PresentedPose(
+                        new ShipKey(1), WorldPoint.ORIGIN, yawed,
+                        WorldVector.ZERO, WorldVector.ZERO, false),
+                sample(4, WorldPoint.ORIGIN, Rotation.IDENTITY),
+                2.0);
+        assertTrue(orientationDrift.reconciled(), "orientation error ~0.6 rad must snap");
+
+        KinematicsSample rest = new KinematicsSample(
+                new ShipKey(1),
+                new TickStamp(5),
+                5L,
+                WorldPoint.ORIGIN,
+                Rotation.IDENTITY,
+                WorldVector.ZERO,
+                WorldVector.ZERO);
+        PresentedPose velocityDrift = PresentationReconciler.reconcile(
+                new PresentedPose(
+                        new ShipKey(1), WorldPoint.ORIGIN, Rotation.IDENTITY,
+                        new WorldVector(9, 0, 0), WorldVector.ZERO, false),
+                rest,
+                2.0);
+        assertTrue(velocityDrift.reconciled(), "linear-velocity error of 9 m/s must snap");
     }
 }

@@ -16,7 +16,9 @@ import java.util.Optional;
  * <p>Kinematics are spatial: any observer who can see the ship receives the same sample, so two
  * clients interpolate identically. Control authority is role-gated: owners and allies see
  * saturation and residual; unauthorized observers receive {@link ControlAuthorityProjection#omitted()}
- * rather than redacted rows. Client correction cannot mutate the snapshots this class reads.
+ * rather than redacted rows. This projector does not clear Helm dirty flags: the first observer
+ * must not consume every other observer's update. Client correction cannot mutate the snapshots
+ * this class reads.
  */
 public final class HelmProjector {
 
@@ -41,7 +43,7 @@ public final class HelmProjector {
             return ControlAuthorityProjection.omitted();
         }
         ControlAuthoritySnapshot authority = snapshot.get();
-        ControlAuthorityProjection projection = new ControlAuthorityProjection(
+        return new ControlAuthorityProjection(
                 true,
                 authority.status(),
                 authority.outcome(),
@@ -51,8 +53,6 @@ public final class HelmProjector {
                 authority.excludedCount(),
                 authority.assists(),
                 authority.tokenId().isPresent());
-        system.markAuthorityProjected(ship);
-        return projection;
     }
 
     /**
@@ -74,7 +74,6 @@ public final class HelmProjector {
             return Optional.empty();
         }
         KinematicsSample kinematics = sample.get();
-        system.markKinematicsProjected(ship);
         return Optional.of(new KinematicsProjection(
                 kinematics.tick(),
                 kinematics.sequence(),

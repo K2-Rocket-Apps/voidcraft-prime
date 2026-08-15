@@ -99,6 +99,8 @@ class PhysicsResultIngestorTest {
                         ActuatorControlState.ENABLED, 1.0, 0.0, Optional.empty())),
                 ComponentCause.EXPLICIT_MUTATION,
                 new TickStamp(1)).orElseThrow();
+        assertTrue(propulsion.generationOf(ship.ship()).isAfter(ActuatorGeneration.INITIAL),
+                "registering an actuator advances generation before any solve");
         propulsion.bindActiveShips(directory, state);
         propulsion.solveOne(ship, new TickStamp(2)).orElseThrow();
         ActuatorGeneration first = propulsion.generationOf(ship.ship());
@@ -112,9 +114,8 @@ class PhysicsResultIngestorTest {
                 thruster.extension(),
                 ComponentCause.EXPLICIT_MUTATION,
                 new TickStamp(3));
-        propulsion.bindActiveShips(directory, state);
-        propulsion.solveOne(ship, new TickStamp(4)).orElseThrow();
-        assertTrue(propulsion.generationOf(ship.ship()).isAfter(first));
+        assertTrue(propulsion.generationOf(ship.ship()).isAfter(first),
+                "generation must advance at the feasibility event, before P6");
 
         physics.enqueue(frame(20, first));
         var summary = ingest.ingest(ship, directory, physics);
@@ -139,6 +140,32 @@ class PhysicsResultIngestorTest {
         physics.enqueue(frame(12, ActuatorGeneration.INITIAL));
         assertEquals(1, ingest.ingest(ship, directory, physics)
                 .rejected(PhysicsResultRejection.SERVER_QUIESCING));
+    }
+
+    @Test
+    @DisplayName("R4/R5 pin the Issue #2 literal jump and ceiling constants")
+    void jumpAndCeilingAreLiterals() {
+        assertEquals(4096L, PhysicsResultIngestor.MAX_PHYS_TICK_JUMP);
+        assertEquals(1L << 40, PhysicsResultIngestor.MAX_PLAUSIBLE_PHYS_TICK_INDEX);
+        PhysicsResultIngestor justOverJump = new PhysicsResultIngestor(propulsion);
+        physics.enqueue(frame(10, ActuatorGeneration.INITIAL));
+        assertEquals(1, justOverJump.ingest(ship, directory, physics).delivered());
+        physics.enqueue(frame(10 + 4097L, ActuatorGeneration.INITIAL));
+        assertEquals(1, justOverJump.ingest(ship, directory, physics)
+                .rejected(PhysicsResultRejection.IMPLAUSIBLE_TICK_INDEX));
+        physics.enqueue(frame(10, ActuatorGeneration.INITIAL));
+        assertEquals(1, ingest.ingest(ship, directory, physics).delivered());
+        physics.enqueue(frame(10 + 4096L, ActuatorGeneration.INITIAL));
+        assertEquals(1, ingest.ingest(ship, directory, physics).delivered());
+        physics.enqueue(frame(10 + 4096L + 4097L, ActuatorGeneration.INITIAL));
+        assertEquals(1, ingest.ingest(ship, directory, physics)
+                .rejected(PhysicsResultRejection.IMPLAUSIBLE_TICK_INDEX));
+        PhysicsResultIngestor fresh = new PhysicsResultIngestor(propulsion);
+        physics.enqueue(frame((1L << 40) - 1L, ActuatorGeneration.INITIAL));
+        assertEquals(1, fresh.ingest(ship, directory, physics).delivered());
+        physics.enqueue(frame(1L << 40, ActuatorGeneration.INITIAL));
+        assertEquals(1, fresh.ingest(ship, directory, physics)
+                .rejected(PhysicsResultRejection.IMPLAUSIBLE_TICK_INDEX));
     }
 
     @Test

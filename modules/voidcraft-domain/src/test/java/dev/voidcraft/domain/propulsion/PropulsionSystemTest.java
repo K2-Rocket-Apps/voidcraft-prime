@@ -235,8 +235,10 @@ class PropulsionSystemTest {
         @Test
         @DisplayName("damage, removal, and relocation advance the generation; a solve reuses cache")
         void setChangesAdvanceGeneration() {
-            ComponentRecord thruster = addThruster(1, new ModelPoint(6, 8, 8), PLUS_Z, 100.0);
+            ComponentRecord thruster =             addThruster(1, new ModelPoint(6, 8, 8), PLUS_Z, 100.0);
             addThruster(2, new ModelPoint(10, 8, 8), PLUS_Z, 100.0);
+            assertTrue(system.generationOf(key).isAfter(ActuatorGeneration.INITIAL),
+                    "generation advances at the feasibility event, not at samplesOf");
 
             bindAndSolve(nextTick());
             ActuatorGeneration first = system.generationOf(key);

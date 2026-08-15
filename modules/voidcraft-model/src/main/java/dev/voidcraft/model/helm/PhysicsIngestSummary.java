@@ -9,7 +9,7 @@ import java.util.Objects;
 /**
  * What one P1 ingest produced for one ship: accepted frames, and rejections metered by reason.
  *
- * @param delivered how many frames reached presentation
+ * @param delivered how many frames this drain accepted (the newest accepted sample is kept)
  * @param droppedBySupersession how many the ring discarded before the drain
  * @param rejectedByReason counts for each ADR-0002 rejection rule that fired
  */
@@ -50,5 +50,22 @@ public record PhysicsIngestSummary(
      */
     public int rejected(PhysicsResultRejection reason) {
         return rejectedByReason.getOrDefault(reason, 0);
+    }
+
+    /**
+     * Combine two per-ship summaries into one fleet summary.
+     *
+     * @param other the other ship's counts
+     * @return summed delivered, dropped, and rejected counts
+     */
+    public PhysicsIngestSummary plus(PhysicsIngestSummary other) {
+        Objects.requireNonNull(other, "other");
+        EnumMap<PhysicsResultRejection, Integer> merged = new EnumMap<>(PhysicsResultRejection.class);
+        merged.putAll(rejectedByReason);
+        for (Map.Entry<PhysicsResultRejection, Integer> entry : other.rejectedByReason.entrySet()) {
+            merged.merge(entry.getKey(), entry.getValue(), Integer::sum);
+        }
+        return new PhysicsIngestSummary(
+                delivered + other.delivered, droppedBySupersession + other.droppedBySupersession, merged);
     }
 }
