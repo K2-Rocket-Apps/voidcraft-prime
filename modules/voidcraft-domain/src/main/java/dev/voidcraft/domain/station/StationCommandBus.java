@@ -159,6 +159,11 @@ public final class StationCommandBus {
         if (queue.submissionsThisTick >= protocol.policy().maxSubmissionsPerTick()) {
             return refuse(envelope, tick, StationFaultCode.RATE_LIMITED);
         }
+        // The budget is spent before the watermark is consulted, so a flood of replays costs the
+        // sender its own submissions for the tick rather than buying unlimited comparisons. This
+        // is the same choice PowerCommands documents: a refused command still cost validation
+        // work, and only a successful one advances the watermark, so a legitimately reordered
+        // packet can be resubmitted next tick.
         queue.submissionsThisTick++;
         if (envelope.sequence() <= queue.watermark) {
             return refuse(envelope, tick, StationFaultCode.REPLAY_OR_SEQUENCE);
@@ -252,6 +257,29 @@ public final class StationCommandBus {
             queue.actions.removeIf(envelope -> envelope.ship().ship().equals(ship));
         }
         return List.copyOf(acknowledgements);
+    }
+
+    /**
+     * Drops the audit-sequence counter for a retired ship.
+     *
+     * <p>Without this the counter map is the one structure here that grows with every ship the
+     * server has ever loaded rather than with live crew. {@link StationProtocol} already prunes
+     * its own counter on retirement; this is the same rule applied to the bus, and
+     * {@link StationTickDriver} is what calls it.
+     *
+     * @param ship the retired ship
+     */
+    public void releaseShip(ShipKey ship) {
+        journalSequence.remove(Objects.requireNonNull(ship, "ship"));
+    }
+
+    /**
+     * How many ships the bus is holding an audit-sequence counter for. A boundedness assertion.
+     *
+     * @return the count
+     */
+    public int auditedShipCount() {
+        return journalSequence.size();
     }
 
     /**

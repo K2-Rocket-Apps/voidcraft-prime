@@ -463,20 +463,58 @@ class StationCommandBusTest {
         }
 
         @Test
-        @DisplayName("a refused command is audited with its reason and stays bounded")
+        @DisplayName("a refused command is audited with its reason, one entry per decision")
         void refusalIsAudited() {
-            for (int round = 0; round < 400; round++) {
+            int rounds = 400;
+            long lastAudit = 0L;
+            for (int round = 0; round < rounds; round++) {
                 tick = tick.next();
                 bus.submit(helmEnvelope(PILOT_SESSION, round + 1L), tick);
-                bus.drain(tick);
+                lastAudit = bus.drain(tick).get(0).auditSequence();
             }
             assertTrue(stationOutcomes().stream()
                     .anyMatch(outcome -> outcome.reason()
                             .filter(StationFaultCode.NO_CONTROL_LEASE::equals).isPresent()));
+            assertEquals(
+                    rounds,
+                    lastAudit,
+                    "the audit sequence must advance once per terminal decision");
             assertTrue(
                     journal.detailCount() <= CausalJournalLimits.patrol().globalDetail(),
                     "the audit journal must stay inside its declared bound");
             assertEquals(0L, journal.droppedFacts());
+        }
+
+        @Test
+        @DisplayName("one decision appends exactly one audit entry, not a burst under one sequence")
+        void oneDecisionAppendsOneEntry() {
+            // The journal enforces its own retention, so "it stayed inside its bound" proves
+            // nothing about this bus — a bus appending twenty entries per command would pass it,
+            // and so would an audit-sequence check, because a burst can share one sequence. The
+            // per-tick append list is the only view that counts what was actually written.
+            tick = tick.next();
+            bus.submit(helmEnvelope(PILOT_SESSION, 1L), tick);
+            bus.drain(tick);
+            assertEquals(
+                    1,
+                    journal.currentTickEntries().stream()
+                            .filter(entry -> entry.kind() == CausalKind.STATION_COMMAND)
+                            .count(),
+                    "a refusal is one audit entry");
+
+            lease(PILOT_SESSION);
+            tick = tick.next();
+            bus.submit(helmEnvelope(PILOT_SESSION, 2L), tick);
+            bus.drain(tick);
+            assertEquals(
+                    1,
+                    journal.currentTickEntries().stream()
+                            .filter(entry -> entry.kind() == CausalKind.STATION_COMMAND
+                                    && entry.outcome() instanceof CausalOutcome.StationCommand outcome
+                                    && outcome.kindId().equals(
+                                            StationCommandKinds.HELM_SET_INTENT.id()))
+                            .count(),
+                    "an application is one audit entry");
         }
 
         @Test

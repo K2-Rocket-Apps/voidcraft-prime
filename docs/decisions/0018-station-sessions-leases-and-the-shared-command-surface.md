@@ -10,7 +10,12 @@
   interest; and a bounded audit that links accepted commands to outcomes.
   Proved by value, protocol, pipeline, integration, replication, inspector,
   driver, and fake-adapter tests on every `./gradlew build`. Live
-  dedicated-server two-client station contention is a documented absence.
+  dedicated-server two-client station contention is a documented absence, and
+  so is a complete independent review: one reviewer context returned a
+  verified finding and the other returned nothing, which is weaker than the
+  bar this repository's earlier issues met. See
+  [`verification/issue-18-station-protocol/review/`](../../verification/issue-18-station-protocol/review/README.md)
+  for exactly what was and was not examined.
 - **Decision date:** 2026-08-15
 - **Owner:** [Issue #18](https://github.com/CrazyMan28/voidcraft-prime/issues/18)
 - **Prerequisites:** [ADR-0002](0002-boundaries-authority-tick-thread-model.md),
@@ -92,6 +97,13 @@ Death suspends the seat and releases the stick. A corpse does not fly the
 ship, and a respawning operator does not have to walk back to a console they
 never left. A lifecycle fence does the same for the whole crew; retirement
 removes them.
+
+**A handover that cannot complete is a no-op.** Transfer validates everything
+that can refuse the successor — live incarnation, lifecycle state, station
+still bound, stage-7 context — before it ends the incumbent's lease. An
+earlier revision ended first and acquired afterwards, which left a ship in
+flight with an empty helm whenever the successor had walked away in between;
+the review record carries it as S1.
 
 The lease id **is** the Helm control-token id (D7), so the flight surface and
 the protocol cannot hold different opinions about who is flying. What a lease

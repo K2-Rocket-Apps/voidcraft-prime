@@ -3,6 +3,8 @@ package dev.voidcraft.application.station;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import dev.voidcraft.domain.component.BoundedCausalJournal;
+import dev.voidcraft.domain.component.CausalJournalLimits;
 import dev.voidcraft.domain.ship.ShipDirectory;
 import dev.voidcraft.domain.station.AdmittedCommand;
 import dev.voidcraft.domain.ship.ProximityVerdict;
@@ -65,6 +67,8 @@ class StationTickDriverTest {
     private final ShipProximityPort atTheConsole =
             query -> ShipResult.of(ProximityVerdict.WITHIN);
     private final StationPolicy policy = StationPolicy.standard();
+    private final BoundedCausalJournal journal =
+            new BoundedCausalJournal(CausalJournalLimits.patrol());
     private final RecordingHandler handler =
             new RecordingHandler(StationCommandKinds.HELM_SET_INTENT);
     private StationProtocol protocol;
@@ -77,7 +81,8 @@ class StationTickDriverTest {
     void setUp() {
         protocol = new StationProtocol(
                 stations, policy, StationPermissions.standard(), atTheConsole);
-        bus = new StationCommandBus(protocol, List.of(StationCommandKinds.HELM_SET_INTENT));
+        bus = new StationCommandBus(
+                protocol, List.of(StationCommandKinds.HELM_SET_INTENT), Optional.of(journal));
         bus.register(handler);
         bus.start();
         driver = new StationTickDriver(protocol, bus);
@@ -125,6 +130,28 @@ class StationTickDriverTest {
         assertTrue(handler.applied.isEmpty());
         assertTrue(driver.pendingFenceAcknowledgements().isEmpty());
         assertEquals(0, protocol.leaseCount());
+    }
+
+    @Test
+    @DisplayName("retirement releases the bus's audit counter for that ship")
+    void retirementReleasesAuditState() {
+        bus.submit(envelope(1L), tick);
+        driver.ingest(tick);
+        assertEquals(1, bus.auditedShipCount());
+        ShipHandle quiescing = new ShipHandle(SHIP_KEY, ShipEpoch.INITIAL.next());
+        driver.onLifecycleTransition(new ShipLifecycleTransition(
+                SHIP, quiescing, ShipLifecycleState.ACTIVE, ShipLifecycleState.QUIESCING,
+                LifecycleReason.ABSENT_FROM_LOADED_SET, tick));
+        ShipHandle suspended = new ShipHandle(SHIP_KEY, quiescing.epoch().next());
+        driver.onLifecycleTransition(new ShipLifecycleTransition(
+                quiescing, suspended, ShipLifecycleState.QUIESCING, ShipLifecycleState.SUSPENDED,
+                LifecycleReason.PERSISTENCE_ACKNOWLEDGED, tick));
+        ShipHandle retired = new ShipHandle(SHIP_KEY, suspended.epoch().next());
+        driver.onLifecycleTransition(new ShipLifecycleTransition(
+                suspended, retired, ShipLifecycleState.SUSPENDED, ShipLifecycleState.RETIRED,
+                LifecycleReason.RETENTION_WINDOW_EXPIRED, tick));
+        assertEquals(0, bus.auditedShipCount());
+        assertEquals(0, protocol.sessionCount());
     }
 
     @Test

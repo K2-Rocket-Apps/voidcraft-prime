@@ -415,6 +415,29 @@ public final class StationProtocol implements StationBindingListener {
                     StationFault.of(
                             StationFaultCode.WRONG_CONTEXT, successor.ship(), successor.station()));
         }
+        // Everything that can refuse the successor is checked BEFORE the incumbent's lease ends.
+        // Ending first and acquiring afterwards leaves a ship in flight with nobody at the helm
+        // whenever the successor has walked away, gone stale, or been fenced in between — a
+        // handover that fails must be a no-op, not a way to empty a station.
+        ShipHandle ship = liveHandles.get(successor.ship());
+        if (ship == null) {
+            return StationResult.unavailable(
+                    StationFault.of(StationFaultCode.SHIP_NOT_LOADED, successor.ship()));
+        }
+        StationResult<ShipHandle> loaded = requireLoaded(ship);
+        if (!loaded.isAvailable()) {
+            return StationResult.unavailable(loaded.fault().orElseThrow());
+        }
+        Optional<StationDescriptor> descriptor = stations.descriptor(successor.station());
+        if (descriptor.isEmpty()) {
+            return StationResult.unavailable(StationFault.of(
+                    StationFaultCode.WRONG_CONTEXT, successor.ship(), successor.station()));
+        }
+        StationResult<StationDescriptor> context =
+                requireContext(descriptor.get(), successor.actor(), successor.access(), ship);
+        if (!context.isAvailable()) {
+            return StationResult.unavailable(context.fault().orElseThrow());
+        }
         end(held.get(), LeaseEndReason.TRANSFERRED, tick);
         return acquire(to, tick, false);
     }

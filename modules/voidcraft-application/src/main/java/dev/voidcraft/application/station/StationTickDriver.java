@@ -5,6 +5,7 @@ import dev.voidcraft.domain.station.StationCommandBus;
 import dev.voidcraft.domain.station.StationProtocol;
 import dev.voidcraft.domain.ship.ShipLifecycleListener;
 import dev.voidcraft.model.ship.ShipHandle;
+import dev.voidcraft.model.ship.ShipLifecycleState;
 import dev.voidcraft.model.ship.ShipLifecycleTransition;
 import dev.voidcraft.model.station.CommandAcknowledgement;
 import dev.voidcraft.model.thread.CalledIn;
@@ -91,6 +92,9 @@ public final class StationTickDriver implements ShipLifecycleListener {
         if (transition.runsLifecycleFence()) {
             fenceAcknowledgements.addAll(
                     bus.invalidate(transition.after().ship(), transition.tick()));
+        }
+        if (transition.to() == ShipLifecycleState.RETIRED) {
+            bus.releaseShip(transition.after().ship());
         }
     }
 

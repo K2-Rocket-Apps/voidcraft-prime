@@ -187,6 +187,23 @@ class StationProtocolTest {
         }
 
         @Test
+        @DisplayName("a transfer the successor cannot complete leaves the incumbent holding")
+        void failedTransferDoesNotStripTheIncumbent() {
+            open(PILOT_SESSION, PILOT, helmStation);
+            open(RIVAL_SESSION, RIVAL, helmStation);
+            ControlLease held = protocol.acquire(PILOT_SESSION, tick).orElseThrow();
+            // The successor walks away between being named and the handover running. Ending the
+            // incumbent's lease first would leave a ship in flight with nobody at the helm.
+            crew.remove(RIVAL);
+            assertEquals(
+                    StationFaultCode.WRONG_CONTEXT,
+                    protocol.transfer(PILOT_SESSION, RIVAL_SESSION, tick)
+                            .fault().orElseThrow().code());
+            assertEquals(held, protocol.leaseOf(PILOT_SESSION).orElseThrow());
+            assertEquals(1, protocol.leaseCount());
+        }
+
+        @Test
         @DisplayName("a transfer from a session that holds nothing is refused")
         void transferNeedsALease() {
             open(PILOT_SESSION, PILOT, helmStation);
