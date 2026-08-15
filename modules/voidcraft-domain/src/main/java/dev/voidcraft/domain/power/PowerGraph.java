@@ -75,6 +75,27 @@ public final class PowerGraph {
     }
 
     /**
+     * At most {@code limit} edges in insertion order, so a bounded diagnostic sweep does not
+     * copy a mega-ship's whole edge list first.
+     *
+     * @param limit the most edges to return; positive
+     * @return a bounded copy
+     */
+    public List<PowerEdge> edges(int limit) {
+        if (limit < 1) {
+            throw new IllegalArgumentException("edge limit must be positive, got " + limit);
+        }
+        List<PowerEdge> result = new ArrayList<>(Math.min(limit, edges.size()));
+        for (PowerEdge edge : edges.values()) {
+            if (result.size() == limit) {
+                break;
+            }
+            result.add(edge);
+        }
+        return List.copyOf(result);
+    }
+
+    /**
      * Incident edges of a node in insertion order.
      *
      * @param id the node

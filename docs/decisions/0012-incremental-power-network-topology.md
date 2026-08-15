@@ -4,6 +4,12 @@
   and fixture tests, async stale/cancel/unload behaviour, and instrument-mode
   benchmarks run on every `./gradlew :voidcraft-domain:test`. Absolute ADR-0003
   tick budgets remain blocked on the unregistered `ref-server`.
+  **Issue #15 implemented the production consumer**: conduit/breaker/generator/
+  storage/consumer component types with physical discovery rules, component
+  events as the only graph mutation path, breaker-to-incident-edge mapping,
+  validated engineering switch commands, P4 wiring, dirty-only persistence in
+  `voidcraft-persistence`, aggregate-only replication, and a bounded power
+  inspector; the system-level suites below prove it against the same oracle.
 - **Decision date:** 2026-08-14
 - **Owner:** [Issue #14](https://github.com/CrazyMan28/voidcraft-prime/issues/14)
 - **Prerequisites:** [ADR-0002](0002-boundaries-authority-tick-thread-model.md),
@@ -11,7 +17,11 @@
   [ADR-0010](0010-incremental-component-discovery-causal-topology.md)
 - **Verification harness:** `PowerConnectivityOracleTest`, `PowerFixtureTest`,
   `PowerTopologySchedulerTest`, `PowerAsyncJobTest`, `PowerPersistenceTest`,
-  `PowerTopologyBenchmarkTest`, and `PowerValueTest` on every build
+  `PowerTopologyBenchmarkTest`, and `PowerValueTest` on every build; Issue #15
+  adds `PowerNetworkSystemTest`, `PowerNetworkBurstTest`, `PowerCommandsTest`,
+  `PowerLinkExtensionCodecTest`, `PowerTickDriverTest`,
+  `PowerPersistenceStoreTest`, `PowerReplicationTest`, `PowerInspectorTest`,
+  `PowerResultTest`, and the fake-adapter `PowerNetworkIntegrationTest`
 
 ## Context
 
@@ -206,7 +216,7 @@ fixture is constructed first and pays JIT. Visit counts are.
 |---|---|
 | Absolute ADR-0003 `voidcraft.tick.p4` / `p5` | blocked on `ref-server` |
 | Live VS identity split as a topology trigger | documented absence (ADR-0005 O5) |
-| Minecraft block conduction and real conduit blocks | Issue #15 |
+| Minecraft block conduction and discovery rules | Issue #15: rules registered, proved through the fake Ship API; in-game block/item content is a later content issue |
 | Allocated flow, priorities, and heat | Issues #16 and #17 |
 
 ## Verification

@@ -53,3 +53,9 @@ Issue #13 drives that integration from validated Helm intent: stick → assists
 asymmetric damage and power starvation. The fake-adapter suite does not import
 `FlightTickDriver` or `HelmProjector`; it drives bind/solve/commit/publish by
 hand so the module stays inside its approved edges.
+
+Issue #15 places power blocks through committed mutation plans: discovery
+authors the components under a bounded cell budget, `PowerNetworkSystem` turns
+the events into networks, a breaker command gates exactly its physical links,
+and unload/reload rebuilds the same partition with stable component keys. The
+suite drives the P4 pump by hand for the same module-edge reason.

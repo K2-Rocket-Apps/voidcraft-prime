@@ -36,3 +36,10 @@ every excluded actuator.
 Issue #13 adds `HelmInspector`: token, holder, e-stop, assist flags, and the
 last residual phrase, derived from retained session state. Nothing recomputes
 allocation to explain it.
+
+Issue #15 adds `PowerInspector`: bounded per-network aggregates with the
+smallest conducting-edge bottleneck, per-node isolation causes, and the update
+backlog from the last P4 pump. Lines are capped, counts are exact, and the
+edge sweep reads the retained edge list under a cap — it never walks
+connectivity. This is a server-side developer surface, not a client
+projection.

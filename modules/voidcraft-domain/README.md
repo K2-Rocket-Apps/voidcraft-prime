@@ -95,9 +95,19 @@ Issue #14 adds the power-graph prototypes proposed by
 | `PowerTopologyScheduler` | P4 publication, immutable async snapshots, split/unload cancellation |
 | `PowerGraphCodec` | versioned nodes-and-edges persistence; derived networks rebuild on load |
 
-Issue #15 registers real conduit blocks. Issue #16 implements allocation against
-`PowerAllocationContract`. The prototypes do not scan Minecraft blocks and do
-not run a flow solver.
+Issue #15 turns those prototypes into the authoritative conduit network:
+
+| Type | Answers |
+|---|---|
+| `PowerTypes` | five power node types, one `voidcraft:power/connectable` capability, required extensions |
+| `PowerLinkExtension` / `PowerLinkExtensionCodec` | declared node capacity, link rating, breaker switch position; schema 1 |
+| `PowerDiscoveryRules` | the five physical block rules, routed to `POWER_TOPOLOGY` |
+| `PowerNetworkSystem` | component events to graph mutations, face adjacency, breaker-to-edge mapping, admission, migration, dirty persistence surface |
+| `PowerCommands` / `PowerSwitchAuthority` | origin gate, actor entitlement, strictly increasing sequences, per-tick rate cap |
+
+Issue #16 implements allocation against `PowerAllocationContract`. Nothing here
+scans Minecraft blocks or runs a flow solver; every graph mutation is caused by
+one committed component event.
 
 Issue #20 adds six-region shields proposed by
 [ADR-0013](../../docs/decisions/0013-six-region-shield-classification.md):

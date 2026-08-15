@@ -33,3 +33,10 @@ delete their per-ship file. Shutdown waits for one final current snapshot.
 Issue #20 adds `dev.voidcraft.persistence.shield`: checksummed per-ship shield
 banks (geometry plus six independent region states and emitter keys) written
 dirty-only. Hit events are not persisted.
+
+Issue #15 adds `dev.voidcraft.persistence.power`: checksummed per-ship power
+graphs — nodes, edges, topology version, and mint counters, per ADR-0012 D7 —
+written dirty-only and deleted on retirement. Derived network ids are never
+persisted; adoption replays the graph through the scheduler so an engine
+rebuilds them. Corrupt or newer bytes are refused and the file is left in
+place.

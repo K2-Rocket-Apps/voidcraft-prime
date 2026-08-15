@@ -60,8 +60,8 @@ class PowerAsyncJobTest {
     }
 
     @Test
-    @DisplayName("cancelling a running job prevents publication")
-    void cancelPreventsPublication() throws Exception {
+    @DisplayName("cancelling before the worker starts prevents publication")
+    void cancelBeforeRunPreventsPublication() throws Exception {
         PowerGraph graph = PowerTestSupport.graph();
         ConnectivityEngine engine = new FullRebuildOracle();
         engine.attach(graph);
@@ -74,17 +74,133 @@ class PowerAsyncJobTest {
                 8_192,
                 4_096,
                 TimeUnit.SECONDS.toNanos(5));
-        Thread worker = new Thread(job::run, "power-cancel-test");
+        java.util.concurrent.CountDownLatch mayRun = new java.util.concurrent.CountDownLatch(1);
+        Thread worker = new Thread(() -> {
+            try {
+                mayRun.await();
+            } catch (InterruptedException interrupted) {
+                Thread.currentThread().interrupt();
+                return;
+            }
+            job.run();
+        }, "power-cancel-test");
         worker.start();
-        long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(2);
-        while (!job.running() && worker.isAlive() && System.nanoTime() < deadline) {
-            Thread.onSpinWait();
-        }
-        assertTrue(job.running(), "job finished before it could be cancelled");
         job.cancel();
+        mayRun.countDown();
         worker.join(TimeUnit.SECONDS.toMillis(5));
         assertEquals(java.util.Optional.of(PowerTopologyFault.CANCELLED), job.fault());
         assertTrue(job.result().isEmpty());
+    }
+
+    @Test
+    @DisplayName("cooperative cancellation of a running rebuild prevents publication")
+    void cancelDuringRebuildPreventsPublication() throws Exception {
+        // The former spin-until-running form raced a JIT-warmed worker that finished the whole
+        // rebuild before the spin loop observed it. The gate engine instead parks the worker
+        // inside pump(), the test cancels while the rebuild is genuinely mid-flight, and the
+        // job's next loop iteration must take the ADR-0012 D5 cooperative-cancel exit.
+        PowerGraph graph = PowerTestSupport.graph();
+        ConnectivityEngine builder = new FullRebuildOracle();
+        builder.attach(graph);
+        PowerTestSupport.ring(graph, builder, 16);
+        PowerGraphSnapshot snapshot = graph.snapshot();
+        GateEngine gate = new GateEngine();
+        PowerTopologyJob job = new PowerTopologyJob(
+                new PowerJobStalenessKey(PowerTestSupport.SHIP, ShipEpoch.INITIAL, snapshot.topologyVersion()),
+                snapshot,
+                "gate-engine",
+                8_192,
+                4_096,
+                TimeUnit.SECONDS.toNanos(5),
+                () -> gate);
+        Thread worker = new Thread(job::run, "power-cancel-mid-loop-test");
+        worker.start();
+        assertTrue(gate.inPump.await(5, TimeUnit.SECONDS), "worker never reached pump");
+        assertTrue(job.running());
+        job.cancel();
+        gate.mayFinishPump.countDown();
+        worker.join(TimeUnit.SECONDS.toMillis(5));
+        assertEquals(java.util.Optional.of(PowerTopologyFault.CANCELLED), job.fault());
+        assertTrue(job.result().isEmpty());
+        assertTrue(gate.pumpCalls.get() == 1, "the cancelled loop must not pump again");
+    }
+
+    /** Parks the first pump on a latch so cancellation can land mid-rebuild deterministically. */
+    private static final class GateEngine implements ConnectivityEngine {
+        private final java.util.concurrent.CountDownLatch inPump =
+                new java.util.concurrent.CountDownLatch(1);
+        private final java.util.concurrent.CountDownLatch mayFinishPump =
+                new java.util.concurrent.CountDownLatch(1);
+        private final java.util.concurrent.atomic.AtomicInteger pumpCalls =
+                new java.util.concurrent.atomic.AtomicInteger();
+        private PowerGraph bound;
+
+        @Override
+        public String name() {
+            return "gate-engine";
+        }
+
+        @Override
+        public void attach(PowerGraph graph) {
+            this.bound = graph;
+        }
+
+        @Override
+        public void onMutations(
+                java.util.List<PowerGraphMutation> mutations,
+                java.util.LinkedHashSet<PowerNodeId> previewedNodes) {
+        }
+
+        @Override
+        public int pump(int visitBudget) {
+            pumpCalls.incrementAndGet();
+            inPump.countDown();
+            try {
+                if (!mayFinishPump.await(5, TimeUnit.SECONDS)) {
+                    throw new IllegalStateException("gate engine was never released");
+                }
+            } catch (InterruptedException interrupted) {
+                Thread.currentThread().interrupt();
+            }
+            return 1;
+        }
+
+        @Override
+        public boolean hasPendingWork() {
+            return true;
+        }
+
+        @Override
+        public PowerPublishedView view() {
+            return PowerPublishedView.empty(bound.ship(), bound.version());
+        }
+
+        @Override
+        public dev.voidcraft.model.power.PowerChecksum checksum() {
+            return view().checksum();
+        }
+
+        @Override
+        public int visitCount() {
+            return pumpCalls.get();
+        }
+
+        @Override
+        public void resetVisitCount() {
+        }
+
+        @Override
+        public void markOwnershipInvalid() {
+        }
+
+        @Override
+        public void markOwnershipValid() {
+        }
+
+        @Override
+        public boolean ownershipValid() {
+            return true;
+        }
     }
 
     @Test

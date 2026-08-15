@@ -23,3 +23,8 @@ projections. Clients cannot name a region on the wire.
 Issue #13 adds `dev.voidcraft.contract.helm`: a kinematics projection any
 spatial observer may see, and a control-authority projection that unauthorized
 observers receive as `omitted()` rather than redacted rows.
+
+Issue #15 adds `dev.voidcraft.contract.power`: bounded per-network declared
+aggregate summaries for the `topology-summary` stream class. Members, cells,
+and routes have no wire shape at all, and unauthorized observers receive
+`omitted()`.
