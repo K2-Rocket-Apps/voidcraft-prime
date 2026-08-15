@@ -9,6 +9,7 @@ import dev.voidcraft.domain.ship.ShipPhysicsPort;
 import dev.voidcraft.domain.ship.ShipStatePort;
 import dev.voidcraft.model.component.ComponentCause;
 import dev.voidcraft.model.component.ComponentEvent;
+import dev.voidcraft.model.component.ComponentKey;
 import dev.voidcraft.model.component.ComponentRecord;
 import dev.voidcraft.model.component.ComponentResult;
 import dev.voidcraft.model.fault.ShipResult;
@@ -57,20 +58,29 @@ import java.util.Set;
 /**
  * Authoritative placement-aware propulsion: feasibility, allocation, and one wrench per tick.
  *
- * <p>The tick shape mirrors {@link dev.voidcraft.domain.shield.ShieldSystem}: intent arrives in
- * P3 through {@link PropulsionCommands}, {@link #solve} runs in P6 against the P1-fixed physics
- * view, materially changed demand throttles are committed back to component extensions in P8, and
- * {@link #publish} delivers exactly one {@link ActuatorFrame} per active ship in P10 — a ship
- * with nothing to ask still publishes a zero wrench, which is the contract
+ * <p>The tick shape mirrors {@link dev.voidcraft.domain.shield.ShieldSystem}, including how the
+ * physics view is pinned: {@link #bindActiveShips} captures {@code kinematicsOf} at the start of
+ * the tick — the same place shields bind {@code frameOf} — and {@link #solve} in P6 reads only
+ * that bound view, so a late caller cannot hand the solver a fresher answer than the tick's.
+ * A review found the first revision reading {@code kinematicsOf} at solve time and calling it
+ * P1-fixed; binding is what makes the claim true. Intent arrives in P3 through
+ * {@link PropulsionCommands}, materially changed demand throttles are committed back to component
+ * extensions in P8, and {@link #publish} delivers exactly one {@link ActuatorFrame} per active
+ * ship in P10 — a ship with nothing to ask still publishes a zero wrench, which is the contract
  * {@link ShipKinematics} documents.
  *
- * <p><b>Dirty-driven, never a scan.</b> The per-ship actuator sample cache is rebuilt from the
- * registry's capability index only when a component event touched an actuator on that ship; an
- * unchanged ship reuses its samples tick after tick. A rebuild that changes the feasibility
- * inputs advances the ship's {@link ActuatorGeneration}, which is what lets ADR-0002 R6 reject a
- * physics result computed against a set that no longer exists. A demand-throttle write-back —
- * this class's own P8 commit — deliberately does neither: it changes no feasibility input, and a
- * generation that advanced every tick would mark every physics result stale.
+ * <p><b>The cache is dirty-driven; the solve is per-ship work.</b> The per-ship actuator sample
+ * cache is rebuilt from the registry's capability index only when a component event touched an
+ * actuator on that ship; an unchanged ship reuses its samples tick after tick. The solve itself
+ * is {@code O(actuators)} per active ship per tick — measured in
+ * {@code ControlAllocatorBenchmarkTest} at microseconds against the P6 budget — never a scan
+ * proportional to blocks or to all components. A rebuild that changes the feasibility inputs
+ * advances the ship's {@link ActuatorGeneration}, the label ADR-0002 R6's stale rejection is
+ * specified against; <b>nothing consumes that label yet</b> — the P1 ingestion driver that will
+ * compare it is Issue #13's, and ADR-0014 D6 records the absence rather than implying the gate
+ * exists. A demand-throttle write-back — this class's own P8 commit — deliberately never turns
+ * the generation over: it changes no feasibility input, and a generation that advanced every
+ * tick would mark every physics result stale the moment a consumer does land.
  *
  * <p>Solutions are retained per ship for diagnostics: what was asked, what was achievable, every
  * actuator's contribution, and the named reason for every exclusion.
@@ -87,6 +97,7 @@ public final class PropulsionSystem implements ShipLifecycleListener, ComponentL
     private final ComponentRegistry components;
     private final Optional<BoundedCausalJournal> journal;
     private final Map<ShipKey, ShipHandle> liveHandles = new LinkedHashMap<>();
+    private final Map<ShipKey, BoundView> views = new LinkedHashMap<>();
     private final Map<ShipKey, AccelerationRequest> requests = new LinkedHashMap<>();
     private final Map<ShipKey, CachedSamples> sampleCache = new LinkedHashMap<>();
     private final Set<ShipKey> dirtySets = new LinkedHashSet<>();
@@ -114,21 +125,29 @@ public final class PropulsionSystem implements ShipLifecycleListener, ComponentL
     }
 
     /**
-     * Records the active incarnations so later commands against them can be validated.
+     * Records the active incarnations and binds the physics view this tick's solves must use.
      *
-     * <p>The lifecycle listener keeps handles current across transitions; this fills the gap for
-     * ships that were already active when the system was constructed — a fixture's initial ships,
-     * or a system wired after boot — without accepting a stale epoch, which is still refused.
+     * <p>Legal from P2 onward, after the P1 view is fixed — the same place
+     * {@code ShieldSystem.bindActiveFrames} binds {@code frameOf} — so every later phase reads
+     * one answer however late it runs. A ship whose view is withheld this tick binds nothing and
+     * its solve reports {@code PHYSICS_VIEW_UNAVAILABLE}. The lifecycle listener keeps handles
+     * current across transitions; the epoch-monotonic guard here refuses a stale handle from a
+     * directory that has not caught up.
      *
      * @param directory the active set
+     * @param state the tick's physics view
      */
     @CalledIn({TickPhase.P2_APPLY_STRUCTURE_EVENTS, TickPhase.P3_INGEST_COMMANDS})
-    public void observeActiveShips(ShipDirectory directory) {
+    public void bindActiveShips(ShipDirectory directory, ShipStatePort state) {
         Objects.requireNonNull(directory, "directory");
-        for (ShipHandle ship : directory.activeShips()) {
-            ShipHandle known = liveHandles.get(ship.ship());
-            if (known == null || ship.epoch().isAfter(known.epoch())) {
-                liveHandles.put(ship.ship(), ship);
+        Objects.requireNonNull(state, "state");
+        for (ShipHandle ship : activeInKeyOrder(directory)) {
+            observeHandle(ship);
+            ShipResult<ShipKinematics> view = state.kinematicsOf(ship);
+            if (view.isAvailable()) {
+                views.put(ship.ship(), new BoundView(ship, view.orElseThrow()));
+            } else {
+                views.remove(ship.ship());
             }
         }
     }
@@ -137,6 +156,10 @@ public final class PropulsionSystem implements ShipLifecycleListener, ComponentL
      * Stores one ship's demanded acceleration, replacing the previous demand.
      *
      * <p>Called through {@link PropulsionCommands}, which is where a client origin is refused.
+     * Validation here is identity, not lifecycle: a demand stored for a non-{@code ACTIVE}
+     * incarnation's current handle is cleared by the next lifecycle fence and is never solved
+     * while the ship is inactive, and refusal-by-lifecycle-state belongs to Issue #13's session
+     * surface, which owns command admission.
      *
      * @param ship the incarnation the caller resolved
      * @param request the demanded accelerations
@@ -156,50 +179,45 @@ public final class PropulsionSystem implements ShipLifecycleListener, ComponentL
     }
 
     /**
-     * Solves every active ship against the P1-fixed physics view.
+     * Solves every active ship against the view {@link #bindActiveShips} pinned.
      *
      * @param directory the active set
-     * @param state the tick's physics view
      * @param tick the current tick
      */
     @CalledIn(TickPhase.P6_SOLVE_SYSTEMS)
-    public void solve(ShipDirectory directory, ShipStatePort state, TickStamp tick) {
+    public void solve(ShipDirectory directory, TickStamp tick) {
         Objects.requireNonNull(directory, "directory");
-        Objects.requireNonNull(state, "state");
         Objects.requireNonNull(tick, "tick");
         for (ShipHandle ship : activeInKeyOrder(directory)) {
-            liveHandles.put(ship.ship(), ship);
-            solveOne(ship, state, tick);
+            observeHandle(ship);
+            solveOne(ship, tick);
         }
     }
 
     /**
-     * Solves one ship. Public for tests and for a caller that budgets per ship.
+     * Solves one ship against the bound view. Public for tests and per-ship budgeting callers.
      *
      * @param ship the incarnation
-     * @param state the tick's physics view
      * @param tick the current tick
      * @return the committed solution, or a named fault
      */
     @CalledIn(TickPhase.P6_SOLVE_SYSTEMS)
-    public PropulsionResult<PropulsionSolution> solveOne(
-            ShipHandle ship, ShipStatePort state, TickStamp tick) {
+    public PropulsionResult<PropulsionSolution> solveOne(ShipHandle ship, TickStamp tick) {
         Objects.requireNonNull(ship, "ship");
-        Objects.requireNonNull(state, "state");
         Objects.requireNonNull(tick, "tick");
         PropulsionResult<ShipHandle> live = requireLive(ship);
         if (!live.isAvailable()) {
             return PropulsionResult.unavailable(live.fault().orElseThrow());
         }
         ShipKey key = ship.ship();
-        ShipResult<ShipKinematics> view = state.kinematicsOf(ship);
-        if (!view.isAvailable()) {
+        BoundView bound = views.get(key);
+        if (bound == null || !bound.handle().equals(ship)) {
             PropulsionFault fault = PropulsionFault.of(PropulsionFaultCode.PHYSICS_VIEW_UNAVAILABLE, ship);
             lastSolveFaults.put(key, fault);
             return PropulsionResult.unavailable(fault);
         }
         lastSolveFaults.remove(key);
-        ShipKinematics kinematics = view.orElseThrow();
+        ShipKinematics kinematics = bound.kinematics();
         AccelerationRequest request = requests.getOrDefault(key, AccelerationRequest.ZERO);
         List<ActuatorSample> samples = samplesOf(key);
         ActuatorGeneration generation = generations.getOrDefault(key, ActuatorGeneration.INITIAL);
@@ -235,29 +253,39 @@ public final class PropulsionSystem implements ShipLifecycleListener, ComponentL
             }
             ShipKey key = solution.ship().ship();
             for (ActuatorCommand command : solution.allocation().commands()) {
-                ComponentResult<ComponentRecord> found = components.get(command.key(), key);
-                if (!found.isAvailable()) {
-                    continue;
-                }
-                ComponentRecord record = found.orElseThrow();
-                if (record.extension().isEmpty()
-                        || !(record.extension().get() instanceof ThrusterExtension extension)) {
-                    continue;
-                }
-                if (Math.abs(extension.demandThrottle() - command.throttle()) <= DEMAND_COMMIT_EPSILON) {
-                    continue;
-                }
-                components.update(
-                        record.key(),
-                        key,
-                        record.revision(),
-                        record.health(),
-                        record.operatingState(),
-                        Optional.of(extension.withDemand(command.throttle())),
-                        ComponentCause.EXPLICIT_MUTATION,
-                        tick);
+                commitDemand(key, command.key(), command.throttle(), tick);
+            }
+            // An excluded actuator was commanded nothing, and its persisted demand must say so:
+            // a review found a destroyed thruster carrying its last live throttle across a
+            // restart, which is a thrust picture the ship no longer has.
+            for (ComponentKey excluded : solution.feasibility().exclusions().keySet()) {
+                commitDemand(key, excluded, 0.0, tick);
             }
         }
+    }
+
+    private void commitDemand(ShipKey ship, ComponentKey actuator, double throttle, TickStamp tick) {
+        ComponentResult<ComponentRecord> found = components.get(actuator, ship);
+        if (!found.isAvailable()) {
+            return;
+        }
+        ComponentRecord record = found.orElseThrow();
+        if (record.extension().isEmpty()
+                || !(record.extension().get() instanceof ThrusterExtension extension)) {
+            return;
+        }
+        if (Math.abs(extension.demandThrottle() - throttle) <= DEMAND_COMMIT_EPSILON) {
+            return;
+        }
+        components.update(
+                record.key(),
+                ship,
+                record.revision(),
+                record.health(),
+                record.operatingState(),
+                Optional.of(extension.withDemand(throttle)),
+                ComponentCause.EXPLICIT_MUTATION,
+                tick);
     }
 
     /**
@@ -368,12 +396,14 @@ public final class PropulsionSystem implements ShipLifecycleListener, ComponentL
         ShipKey key = transition.after().ship();
         liveHandles.put(key, transition.after());
         if (transition.runsLifecycleFence()) {
+            views.remove(key);
             solutions.remove(key);
             requests.remove(key);
             dirtySets.add(key);
         }
         if (transition.to() == ShipLifecycleState.RETIRED) {
             liveHandles.remove(key);
+            views.remove(key);
             requests.remove(key);
             sampleCache.remove(key);
             dirtySets.remove(key);
@@ -397,6 +427,16 @@ public final class PropulsionSystem implements ShipLifecycleListener, ComponentL
         List<ShipHandle> ships = new ArrayList<>(directory.activeShips());
         ships.sort(Comparator.comparingLong(ship -> ship.ship().value()));
         return ships;
+    }
+
+    /**
+     * Adopts a handle only when it is new or strictly newer, so no caller can regress the epoch.
+     */
+    private void observeHandle(ShipHandle ship) {
+        ShipHandle known = liveHandles.get(ship.ship());
+        if (known == null || ship.epoch().isAfter(known.epoch())) {
+            liveHandles.put(ship.ship(), ship);
+        }
     }
 
     private PropulsionResult<ShipHandle> requireLive(ShipHandle ship) {
@@ -536,6 +576,9 @@ public final class PropulsionSystem implements ShipLifecycleListener, ComponentL
     }
 
     private record CachedSamples(List<ActuatorSample> samples) {
+    }
+
+    private record BoundView(ShipHandle handle, ShipKinematics kinematics) {
     }
 
     private record JournalKey(AllocationOutcome outcome, long generation) {

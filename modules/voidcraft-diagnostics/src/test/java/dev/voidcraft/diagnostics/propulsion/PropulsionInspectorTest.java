@@ -53,7 +53,6 @@ class PropulsionInspectorTest {
 
     PropulsionInspectorTest() {
         registry.addListener(system);
-        system.observeActiveShips(new StubDirectory(ship));
     }
 
     @Test
@@ -86,9 +85,10 @@ class PropulsionInspectorTest {
                 ComponentCause.EXPLICIT_MUTATION,
                 tick);
 
+        system.bindActiveShips(new StubDirectory(ship), new StubState());
         commands.requestAcceleration(PropulsionCommandOrigin.SERVER, ship, new AccelerationRequest(
-                new ModelVector(0, 0, 1.0), ModelVector.ZERO));
-        system.solveOne(ship, new StubState(), tick.next());
+                new ModelVector(0, 0, 1.0), ModelVector.ZERO)).orElseThrow();
+        system.solveOne(ship, tick.next());
 
         PropulsionInspector.ShipInspection inspection = inspector.inspect(key).orElseThrow();
         assertEquals(AllocationOutcome.SATURATED, inspection.outcome(),
@@ -122,9 +122,10 @@ class PropulsionInspectorTest {
                     ComponentCause.EXPLICIT_MUTATION,
                     tick);
         }
+        system.bindActiveShips(new StubDirectory(ship), new StubState());
         commands.requestAcceleration(PropulsionCommandOrigin.SERVER, ship, new AccelerationRequest(
-                new ModelVector(0, 0, 0.1), ModelVector.ZERO));
-        system.solveOne(ship, new StubState(), tick.next());
+                new ModelVector(0, 0, 0.1), ModelVector.ZERO)).orElseThrow();
+        system.solveOne(ship, tick.next());
 
         PropulsionInspector capped = new PropulsionInspector(system, 3);
         PropulsionInspector.ShipInspection inspection = capped.inspect(key).orElseThrow();

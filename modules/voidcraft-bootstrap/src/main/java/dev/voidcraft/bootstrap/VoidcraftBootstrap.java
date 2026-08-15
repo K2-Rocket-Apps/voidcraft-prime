@@ -130,7 +130,7 @@ public final class VoidcraftBootstrap implements ModInitializer {
         active.tickDriver().applyStructureEvents(active.ships().tick());
         active.shields().bindActiveFrames(
                 active.ships().directory(), active.ships().state(), active.ships().tick());
-        active.propulsion().observeActiveShips(active.ships().directory());
+        active.propulsion().bindActiveShips(active.ships().directory(), active.ships().state());
     }
 
     private void endTick(MinecraftServer server) {
@@ -138,8 +138,7 @@ public final class VoidcraftBootstrap implements ModInitializer {
         if (active == null || active.server() != server) {
             return;
         }
-        active.propulsion().solve(
-                active.ships().directory(), active.ships().state(), active.ships().tick());
+        active.propulsion().solve(active.ships().directory(), active.ships().tick());
         active.tickDriver().commitOwnership(active.ships().tick());
         active.propulsion().commitDemands(active.ships().tick());
         active.persistence().capture(active.registry());

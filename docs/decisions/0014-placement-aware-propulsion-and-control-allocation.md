@@ -50,8 +50,7 @@ Persistence is the existing per-ship component store with a versioned codec
 (`ThrusterExtensionCodec`, schema 1, stable state codes rather than ordinals).
 No separate propulsion store exists.
 
-## Decision D2 — The physics view carries the inertia tensor, taken about the
-centre of mass on model axes
+## Decision D2 — The physics view carries the inertia tensor about the centre of mass
 
 `ShipKinematics` gains `momentOfInertia`, filled by the live adapter from
 `BodyInertia.getInertiaTensor` on the game thread and `PhysShip.getMomentOfInertia`
@@ -75,8 +74,7 @@ feasibility and every per-actuator command remain exact `r × F` physics, so a
 mis-referenced tensor mis-sizes the ask, never the authority of what answers
 it.
 
-## Decision D3 — Health, power, and alignment reduce the feasible set before
-solving, each removal named
+## Decision D3 — Health, power, and alignment reduce the set first, each removal named
 
 `ActuatorFeasibility.reduce` runs in a documented order — destroyed,
 inoperative, disabled, heat-locked, power-starved, alignment-excluded — and
@@ -102,8 +100,7 @@ excludes the actuator before the solve. This is what stops an unconstrained
 optimiser from firing a spinal engine differentially to trim yaw. The cone
 boundary is tested from both sides at one degree of separation.
 
-## Decision D5 — The allocator is box-constrained least squares by cyclic
-projected coordinate descent, bounded and deterministic
+## Decision D5 — Bounded deterministic cyclic projected coordinate descent
 
 Each feasible actuator contributes `u × T × (d, r × d)` for a throttle
 `u ∈ [0, 1]`; the solver minimises the scaled squared residual against the
@@ -129,13 +126,16 @@ Asymmetry is not modelled anywhere: a lopsided layout's columns simply contain
 the torques its geometry produces, so losing one flank changes the achievable
 envelope — and the reported residual — with no debuff path to hide behind.
 
-## Decision D6 — The tick shape mirrors shields; one wrench per ship per tick;
-generation turns over only on feasibility-relevant change
+## Decision D6 — Shield-shaped tick; one wrench per ship; honest generation labels
 
 Intent (`AccelerationRequest`, acceleration rather than force so the caller
 does not know the ship's mass) arrives in P3 through `PropulsionCommands`,
-where a CLIENT origin is refused before any authoritative path. `solve` runs
-in P6 against the P1-fixed `kinematicsOf` view. Materially changed demand
+where a CLIENT origin is refused before any authoritative path.
+`bindActiveShips` captures `kinematicsOf` at the start of the tick — the same
+place shields bind `frameOf`, and for the same reason: the live adapter reads
+engine state at call time, so an unbound late read would not be the P1-fixed
+view it claimed to be (an independent review caught the first revision doing
+exactly that). `solve` runs in P6 against the bound view only. Materially changed demand
 throttles (≥ 1e-3) are committed back to extensions in P8, so a steady cruise
 re-dirties nothing. `publish` delivers exactly one `ActuatorFrame` per active
 ship in P10 — a ship with nothing to ask publishes a zero wrench, making the
@@ -143,9 +143,15 @@ ship in P10 — a ship with nothing to ask publishes a zero wrench, making the
 
 The per-ship actuator sample cache is dirty-driven off `ComponentListener`
 events; an unchanged ship reuses its samples with no scan. A rebuild that
-changes feasibility inputs advances `ActuatorGeneration` (ADR-0002 R6's stale
-rejection); the P8 demand write-back deliberately does not, because a
-generation that advanced every tick would mark every physics result stale.
+changes feasibility inputs advances `ActuatorGeneration` — the label ADR-0002
+R6's stale rejection is specified against. **Nothing consumes that label
+yet**: `PhysicsResultRejection.ACTUATOR_GENERATION_STALE` has no production
+reference, because the application-layer P1 ingestion driver that compares an
+echoed generation to the current one has not been built — it belongs to Issue
+#13's tick driver, and this record names the absence rather than implying the
+gate exists. The P8 demand write-back deliberately never advances the
+generation, because a generation that advanced every tick would mark every
+physics result stale the moment that consumer lands.
 Allocator columns are rebuilt per solve rather than cached across ticks: the
 benchmark shows a full 400-actuator worst-case solve is microseconds against
 a 5.2 ms P6 budget, and a version-keyed matrix cache is the recorded
@@ -154,6 +160,17 @@ escalation path if a measured regression ever demands one.
 Journaling is bounded by construction: an entry appends only when the outcome
 class or the generation changes, so an idle or steadily cruising fleet appends
 nothing.
+
+The write-back has a measured steady-state cost worth naming: a ship that is
+actively maneuvering moves its throttles more than the 1e-3 epsilon most
+ticks, which dirties the ship and makes the asynchronous component
+persistence re-serialize that ship's component set on its next capture —
+bounded per tick by the existing capture budget, but a per-ship-file rewrite
+rate, not a per-record one. Per-record dirty granularity in the component
+store is the escalation path if a measured fleet regression ever demands it.
+An actuator excluded from a solve has its persisted demand zeroed through the
+same thresholded path, so a destroyed thruster does not carry its last live
+throttle across a restart.
 
 ## Decision D7 — Diagnostics explain the answer; the fake integrates motion
 

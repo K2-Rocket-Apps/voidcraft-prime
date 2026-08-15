@@ -63,8 +63,12 @@ class PropulsionIntegrationTest {
         commands = new PropulsionCommands(system, registry);
         registry.addListener(system);
         world.lifecycle().addLifecycleListener(system);
-        system.observeActiveShips(world.directory());
         world.integratePublishedWrenches(true);
+        // Mirror the live bootstrap sequence a review asked to see exercised: the first tick
+        // publishes a zero wrench before any solve, and the physics view appears afterwards.
+        system.bindActiveShips(world.directory(), world.state());
+        system.publish(world.physics(), world.directory(), nextTick());
+        world.simulatePhysicsTick(key);
     }
 
     private TickStamp nextTick() {
@@ -104,7 +108,8 @@ class PropulsionIntegrationTest {
     private PropulsionSolution solveAndPublish(AccelerationRequest request) {
         TickStamp solveTick = nextTick();
         commands.requestAcceleration(PropulsionCommandOrigin.SERVER, ship, request).orElseThrow();
-        PropulsionSolution solution = system.solveOne(ship, world.state(), solveTick).orElseThrow();
+        system.bindActiveShips(world.directory(), world.state());
+        PropulsionSolution solution = system.solveOne(ship, solveTick).orElseThrow();
         system.publish(world.physics(), world.directory(), solveTick);
         return solution;
     }

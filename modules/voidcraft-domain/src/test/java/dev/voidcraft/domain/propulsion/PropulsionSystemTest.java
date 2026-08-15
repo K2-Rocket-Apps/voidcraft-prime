@@ -30,12 +30,14 @@ import dev.voidcraft.model.propulsion.PropulsionFaultCode;
 import dev.voidcraft.model.propulsion.PropulsionResult;
 import dev.voidcraft.model.propulsion.PropulsionSolution;
 import dev.voidcraft.model.ship.InertiaTensor;
+import dev.voidcraft.model.ship.LifecycleReason;
 import dev.voidcraft.model.ship.MassProperties;
 import dev.voidcraft.model.ship.ShipEpoch;
 import dev.voidcraft.model.ship.ShipHandle;
 import dev.voidcraft.model.ship.ShipKey;
 import dev.voidcraft.model.ship.ShipKinematics;
 import dev.voidcraft.model.ship.ShipLifecycleState;
+import dev.voidcraft.model.ship.ShipLifecycleTransition;
 import dev.voidcraft.model.space.BlockCell;
 import dev.voidcraft.model.space.DimensionKey;
 import dev.voidcraft.model.space.ModelPoint;
@@ -73,12 +75,18 @@ class PropulsionSystemTest {
 
     PropulsionSystemTest() {
         registry.addListener(system);
-        system.observeActiveShips(directory);
+        system.bindActiveShips(directory, state);
     }
 
     private TickStamp nextTick() {
         tick = tick.next();
         return tick;
+    }
+
+    /** Binds the tick's view, as bootstrap does at tick start, then solves. */
+    private PropulsionResult<PropulsionSolution> bindAndSolve(TickStamp solveTick) {
+        system.bindActiveShips(directory, state);
+        return system.solveOne(ship, solveTick);
     }
 
     private ComponentRecord addThruster(long unused, ModelPoint cellBase, ModelVector forward, double thrust) {
@@ -118,8 +126,7 @@ class PropulsionSystemTest {
 
             system.requestAcceleration(ship, new AccelerationRequest(
                     new ModelVector(0, 0, 0.1), ModelVector.ZERO));
-            PropulsionSolution solution =
-                    system.solveOne(ship, state, nextTick()).orElseThrow();
+            PropulsionSolution solution = bindAndSolve(nextTick()).orElseThrow();
 
             assertEquals(AllocationOutcome.ACHIEVED, solution.allocation().outcome());
             assertEquals(100.0, solution.demand().forceNewtons().z(), 1e-9);
@@ -149,8 +156,7 @@ class PropulsionSystemTest {
         @DisplayName("a withheld physics view is a named transient fault, not a guess")
         void withheldViewIsNamed() {
             state.available = false;
-            PropulsionResult<PropulsionSolution> result =
-                    system.solveOne(ship, state, nextTick());
+            PropulsionResult<PropulsionSolution> result = bindAndSolve(nextTick());
             assertEquals(PropulsionFaultCode.PHYSICS_VIEW_UNAVAILABLE,
                     result.fault().orElseThrow().code());
             assertEquals(PropulsionFaultCode.PHYSICS_VIEW_UNAVAILABLE,
@@ -172,7 +178,7 @@ class PropulsionSystemTest {
 
             ShipHandle stale = ship;
             ShipHandle successor = new ShipHandle(key, ShipEpoch.INITIAL.next());
-            system.observeActiveShips(new StubDirectory(successor));
+            system.bindActiveShips(new StubDirectory(successor), state);
             assertEquals(PropulsionFaultCode.EPOCH_SUPERSEDED,
                     system.requestAcceleration(stale, AccelerationRequest.ZERO)
                             .fault().orElseThrow().code());
@@ -188,10 +194,15 @@ class PropulsionSystemTest {
                     commands.requestAcceleration(
                             PropulsionCommandOrigin.CLIENT, ship, AccelerationRequest.ZERO)
                             .fault().orElseThrow().code());
-            assertTrue(commands.setControlState(
+            assertEquals(dev.voidcraft.model.component.ComponentFaultCode.UNAUTHORIZED_ORIGIN,
+                    commands.setControlState(
                             PropulsionCommandOrigin.CLIENT, thruster.key(), key,
                             ActuatorControlState.DISABLED, nextTick())
-                    .fault().isPresent());
+                    .fault().orElseThrow().code());
+            assertEquals(dev.voidcraft.model.component.ComponentFaultCode.UNAUTHORIZED_ORIGIN,
+                    commands.setPowerFraction(
+                            PropulsionCommandOrigin.CLIENT, thruster.key(), key, 0.5, nextTick())
+                    .fault().orElseThrow().code());
             // The refusal reached nothing: the stored request and the component are unchanged.
             assertEquals(AccelerationRequest.ZERO, system.requestOf(key));
             assertEquals(ActuatorControlState.ENABLED,
@@ -211,8 +222,7 @@ class PropulsionSystemTest {
 
             system.requestAcceleration(ship, new AccelerationRequest(
                     new ModelVector(0, 0, 0.1), ModelVector.ZERO));
-            PropulsionSolution solution =
-                    system.solveOne(ship, state, nextTick()).orElseThrow();
+            PropulsionSolution solution = bindAndSolve(nextTick()).orElseThrow();
             assertEquals(1, solution.feasibility().feasible().size());
             assertTrue(solution.feasibility().exclusions().containsKey(thruster.key()));
         }
@@ -228,9 +238,9 @@ class PropulsionSystemTest {
             ComponentRecord thruster = addThruster(1, new ModelPoint(6, 8, 8), PLUS_Z, 100.0);
             addThruster(2, new ModelPoint(10, 8, 8), PLUS_Z, 100.0);
 
-            system.solveOne(ship, state, nextTick());
+            bindAndSolve(nextTick());
             ActuatorGeneration first = system.generationOf(key);
-            system.solveOne(ship, state, nextTick());
+            bindAndSolve(nextTick());
             assertEquals(first, system.generationOf(key), "an unchanged set keeps its generation");
 
             ComponentRecord latest = registry.get(thruster.key(), key).orElseThrow();
@@ -241,14 +251,14 @@ class PropulsionSystemTest {
                     latest.extension(),
                     ComponentCause.DAMAGE,
                     nextTick());
-            system.solveOne(ship, state, nextTick());
+            bindAndSolve(nextTick());
             ActuatorGeneration afterDamage = system.generationOf(key);
             assertTrue(afterDamage.isAfter(first), "damage turns the set over");
 
             latest = registry.get(thruster.key(), key).orElseThrow();
             registry.remove(latest.key(), key, latest.revision(),
                     ComponentCause.DAMAGE, nextTick());
-            system.solveOne(ship, state, nextTick());
+            bindAndSolve(nextTick());
             assertTrue(system.generationOf(key).isAfter(afterDamage), "removal turns the set over");
         }
 
@@ -261,7 +271,7 @@ class PropulsionSystemTest {
             system.requestAcceleration(ship, new AccelerationRequest(
                     new ModelVector(0, 0, 0.1), ModelVector.ZERO));
 
-            PropulsionSolution intact = system.solveOne(ship, state, nextTick()).orElseThrow();
+            PropulsionSolution intact = bindAndSolve(nextTick()).orElseThrow();
             assertEquals(0.0, intact.allocation().achieved().torqueNewtonMetres().length(), 1e-6);
 
             ComponentRecord latest = registry.get(starboard.key(), key).orElseThrow();
@@ -272,12 +282,76 @@ class PropulsionSystemTest {
                     latest.extension(),
                     ComponentCause.DAMAGE,
                     nextTick());
-            PropulsionSolution wounded = system.solveOne(ship, state, nextTick()).orElseThrow();
+            PropulsionSolution wounded = bindAndSolve(nextTick()).orElseThrow();
 
             assertEquals(1, wounded.feasibility().feasible().size());
             assertNotEquals(AllocationOutcome.ACHIEVED, wounded.allocation().outcome());
             assertTrue(wounded.allocation().residual().forceNewtons().length() > 0.0,
                     "the shortfall is reported, not hidden");
+        }
+    }
+
+    @Nested
+    @DisplayName("lifecycle transitions")
+    class Lifecycle {
+
+        private ShipLifecycleTransition transition(
+                ShipHandle before, ShipHandle after, ShipLifecycleState from, ShipLifecycleState to) {
+            return new ShipLifecycleTransition(
+                    before, after, from, to, LifecycleReason.ABSENT_FROM_LOADED_SET, tick);
+        }
+
+        @Test
+        @DisplayName("the fence drops the solution, request, and bound view; versions stay monotonic")
+        void fenceDropsPerIncarnationState() {
+            addThruster(1, new ModelPoint(6, 8, 8), PLUS_Z, 100.0);
+            state.centreOfMass = new ModelPoint(6.5, 8.5, 8.5);
+            system.requestAcceleration(ship, new AccelerationRequest(
+                    new ModelVector(0, 0, 0.05), ModelVector.ZERO));
+            bindAndSolve(nextTick()).orElseThrow();
+            assertTrue(system.solutionOf(key).isPresent());
+
+            CapturingPhysics physics = new CapturingPhysics();
+            system.publish(physics, directory, tick);
+            long versionBeforeFence = physics.published.get(0).frameVersion();
+
+            ShipHandle successor = new ShipHandle(key, ship.epoch().next());
+            system.onLifecycleTransition(transition(
+                    ship, successor, ShipLifecycleState.ACTIVE, ShipLifecycleState.QUIESCING));
+
+            assertTrue(system.solutionOf(key).isEmpty(), "the fence drops the solution");
+            assertEquals(AccelerationRequest.ZERO, system.requestOf(key), "and the request");
+            assertEquals(PropulsionFaultCode.EPOCH_SUPERSEDED,
+                    system.requestAcceleration(ship, AccelerationRequest.ZERO)
+                            .fault().orElseThrow().code(),
+                    "the pre-fence handle is refused afterwards");
+
+            StubDirectory reactivated = new StubDirectory(successor);
+            system.publish(physics, reactivated, nextTick());
+            assertTrue(physics.published.get(1).frameVersion() > versionBeforeFence,
+                    "frame versions never regress across a fence");
+        }
+
+        @Test
+        @DisplayName("retirement forgets the ship entirely")
+        void retirementForgetsTheShip() {
+            addThruster(1, new ModelPoint(6, 8, 8), PLUS_Z, 100.0);
+            state.centreOfMass = new ModelPoint(6.5, 8.5, 8.5);
+            system.requestAcceleration(ship, new AccelerationRequest(
+                    new ModelVector(0, 0, 0.05), ModelVector.ZERO));
+            bindAndSolve(nextTick()).orElseThrow();
+            assertNotEquals(ActuatorGeneration.INITIAL.value() + 1, 0);
+
+            ShipHandle retired = new ShipHandle(key, ship.epoch().next());
+            system.onLifecycleTransition(transition(
+                    ship, retired, ShipLifecycleState.ACTIVE, ShipLifecycleState.RETIRED));
+
+            assertTrue(system.solutionOf(key).isEmpty());
+            assertEquals(ActuatorGeneration.INITIAL, system.generationOf(key),
+                    "a retired ship's generation bookkeeping is gone");
+            assertEquals(PropulsionFaultCode.SHIP_UNKNOWN,
+                    system.requestAcceleration(retired, AccelerationRequest.ZERO)
+                            .fault().orElseThrow().code());
         }
     }
 
@@ -294,7 +368,7 @@ class PropulsionSystemTest {
                     new ModelVector(0, 0, 0.05), ModelVector.ZERO));
 
             TickStamp solveTick = nextTick();
-            system.solveOne(ship, state, solveTick);
+            bindAndSolve(solveTick);
             system.commitDemands(solveTick);
             ComponentRecord committed = registry.get(thruster.key(), key).orElseThrow();
             double storedDemand =
@@ -303,13 +377,45 @@ class PropulsionSystemTest {
 
             ActuatorGeneration generation = system.generationOf(key);
             TickStamp secondTick = nextTick();
-            system.solveOne(ship, state, secondTick);
+            bindAndSolve(secondTick);
             system.commitDemands(secondTick);
             ComponentRecord unchanged = registry.get(thruster.key(), key).orElseThrow();
             assertEquals(committed.revision(), unchanged.revision(),
                     "an unchanged demand does not re-dirty the component");
             assertEquals(generation, system.generationOf(key),
                     "a demand write-back never turns the actuator set over");
+        }
+
+        @Test
+        @DisplayName("an excluded actuator's persisted demand is zeroed, not left as a live throttle")
+        void excludedActuatorDemandIsZeroed() {
+            ComponentRecord thruster = addThruster(1, new ModelPoint(6, 8, 8), PLUS_Z, 100.0);
+            state.centreOfMass = new ModelPoint(6.5, 8.5, 8.5);
+            system.requestAcceleration(ship, new AccelerationRequest(
+                    new ModelVector(0, 0, 0.05), ModelVector.ZERO));
+            TickStamp solveTick = nextTick();
+            bindAndSolve(solveTick);
+            system.commitDemands(solveTick);
+            assertEquals(0.5, storedDemand(thruster), 1e-6);
+
+            ComponentRecord latest = registry.get(thruster.key(), key).orElseThrow();
+            registry.update(
+                    latest.key(), key, latest.revision(),
+                    new ComponentHealth(0, 100),
+                    ComponentOperatingState.DESTROYED,
+                    latest.extension(),
+                    ComponentCause.DAMAGE,
+                    nextTick());
+            TickStamp afterTick = nextTick();
+            bindAndSolve(afterTick);
+            system.commitDemands(afterTick);
+            assertEquals(0.0, storedDemand(thruster), 0.0,
+                    "a destroyed thruster must not carry its last live throttle across a restart");
+        }
+
+        private double storedDemand(ComponentRecord thruster) {
+            return ((ThrusterExtension) registry.get(thruster.key(), key).orElseThrow()
+                    .extension().orElseThrow()).demandThrottle();
         }
     }
 
@@ -323,18 +429,21 @@ class PropulsionSystemTest {
             BoundedCausalJournal journal = new BoundedCausalJournal(CausalJournalLimits.patrol());
             PropulsionSystem journalled = new PropulsionSystem(registry, Optional.of(journal));
             registry.addListener(journalled);
-            journalled.observeActiveShips(directory);
+            journalled.bindActiveShips(directory, state);
             addThruster(1, new ModelPoint(6, 8, 8), PLUS_Z, 100.0);
             state.centreOfMass = new ModelPoint(6.5, 8.5, 8.5);
             journalled.requestAcceleration(ship, new AccelerationRequest(
                     new ModelVector(0, 0, 0.05), ModelVector.ZERO));
 
-            journalled.solveOne(ship, state, nextTick());
+            journalled.bindActiveShips(directory, state);
+            journalled.solveOne(ship, nextTick());
             long afterFirst = propulsionEntries(journal);
             assertTrue(afterFirst >= 1, "the first solve is a transition from nothing");
 
-            journalled.solveOne(ship, state, nextTick());
-            journalled.solveOne(ship, state, nextTick());
+            journalled.bindActiveShips(directory, state);
+            journalled.solveOne(ship, nextTick());
+            journalled.bindActiveShips(directory, state);
+            journalled.solveOne(ship, nextTick());
             assertEquals(afterFirst, propulsionEntries(journal),
                     "a steady outcome appends nothing more");
         }
