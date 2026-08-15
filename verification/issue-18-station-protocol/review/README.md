@@ -16,7 +16,7 @@ report.**
 | Context | Brief | Outcome |
 |---|---|---|
 | Reviewer A | Server authority, stage order, session/lease state machine, replay and rate defects, Helm-token/lease desynchronisation | Ran past its budget without reaching a report. Stopped, re-scoped, stopped again. **Returned no findings**; nothing below is attributed to it |
-| Reviewer B | Boundedness, resource discipline, test honesty by mutation, documentation accuracy | Reached a mutation pass and reported one verified finding before it too ran past budget | 
+| Reviewer B | Boundedness, resource discipline, test honesty by mutation, documentation accuracy | Reached a mutation pass and reported one verified finding before it too ran past budget |
 | Authoring self-review | A second read of the bus, protocol, and driver after the reviewers were stopped | Two findings |
 
 | # | Severity | Finding | Resolution |

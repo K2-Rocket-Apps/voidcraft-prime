@@ -79,6 +79,11 @@ def scannedPaths = [
     "verification/issue-13-helm-flight/review",
     "verification/issue-16-power-allocation/README.md",
     "verification/issue-16-power-allocation/review",
+    // Issue #18's evidence. It was omitted at first, and CI's `git diff --check` caught a
+    // trailing space that `checkFormat` had no reason to look at — the exact split this list
+    // exists to close for prose this repository authors.
+    "verification/issue-18-station-protocol/README.md",
+    "verification/issue-18-station-protocol/review",
     "verification/issue-5-vs-lifecycle/build.gradle",
     "verification/issue-5-vs-lifecycle/settings.gradle",
     "verification/issue-5-vs-lifecycle/gradle.properties",
