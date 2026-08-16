@@ -1,0 +1,185 @@
+package dev.voidcraft.bootstrap.devcommand;
+
+import dev.voidcraft.adapter.fake.FakeShipWorld;
+import dev.voidcraft.diagnostics.component.ComponentInspector;
+import dev.voidcraft.diagnostics.helm.HelmInspector;
+import dev.voidcraft.diagnostics.power.PowerInspector;
+import dev.voidcraft.diagnostics.power.ReactorInspector;
+import dev.voidcraft.diagnostics.propulsion.PropulsionInspector;
+import dev.voidcraft.diagnostics.shield.ShieldInspector;
+import dev.voidcraft.diagnostics.station.StationInspector;
+import dev.voidcraft.domain.component.ComponentCommands;
+import dev.voidcraft.domain.component.ComponentRegistry;
+import dev.voidcraft.domain.component.ComponentTypeCatalog;
+import dev.voidcraft.domain.helm.HelmSystem;
+import dev.voidcraft.domain.power.PowerAllocationCommands;
+import dev.voidcraft.domain.power.PowerAllocationSystem;
+import dev.voidcraft.domain.power.PowerCommands;
+import dev.voidcraft.domain.power.PowerNetworkSystem;
+import dev.voidcraft.domain.power.PowerTopologyBudgets;
+import dev.voidcraft.domain.power.PowerTopologyScheduler;
+import dev.voidcraft.domain.power.PowerTypes;
+import dev.voidcraft.domain.power.ReactorCommands;
+import dev.voidcraft.domain.power.ReactorThermalSystem;
+import dev.voidcraft.domain.power.SpanningForestEngine;
+import dev.voidcraft.domain.propulsion.PropulsionCommands;
+import dev.voidcraft.domain.propulsion.PropulsionSystem;
+import dev.voidcraft.domain.propulsion.ThrusterTypes;
+import dev.voidcraft.domain.shield.ShieldCommands;
+import dev.voidcraft.domain.shield.ShieldEmitterTypes;
+import dev.voidcraft.domain.shield.ShieldSystem;
+import dev.voidcraft.domain.station.StationProtocol;
+import dev.voidcraft.domain.station.StationRegistry;
+import dev.voidcraft.model.actor.ActorKey;
+import dev.voidcraft.model.power.ReactorTuning;
+import dev.voidcraft.model.ship.ShipHandle;
+import dev.voidcraft.model.ship.ShipKey;
+import dev.voidcraft.model.station.StationPermissions;
+import dev.voidcraft.model.station.StationPolicy;
+import dev.voidcraft.model.time.TickStamp;
+import java.util.Optional;
+
+/**
+ * Assembles a real (non-Fabric, non-VS) instance of every system {@link DevCommandContext} bundles
+ * — the same collaborators {@code VoidcraftBootstrap.startRuntime} composes, minus the platform
+ * glue — so the dev command logic classes can be tested against authoritative behaviour without a
+ * running Minecraft server. This mirrors the construction pattern already used by
+ * {@code PowerCommandsTest} and {@code ShieldPowerSystemTest}.
+ */
+final class DevCommandFixtureHarness {
+
+    private final FakeShipWorld ships = FakeShipWorld.withOnePlateShip();
+    private final ShipKey ship;
+    private final ComponentRegistry registry;
+    private final PowerTopologyScheduler powerScheduler;
+    private final PowerNetworkSystem power;
+    private final PowerAllocationSystem allocation;
+    private final ReactorThermalSystem reactors;
+    private final ShieldSystem shields;
+    private final PropulsionSystem propulsion;
+    private final DevCommandContext context;
+    private long tick = 100L;
+
+    DevCommandFixtureHarness() {
+        ship = ships.directory().activeShips().stream().findFirst().orElseThrow().ship();
+
+        ComponentTypeCatalog types = new ComponentTypeCatalog();
+        types.register(ShieldEmitterTypes.emitterDescriptor());
+        ThrusterTypes.registerInto(types);
+        PowerTypes.registerInto(types);
+        registry = new ComponentRegistry(types);
+
+        propulsion = new PropulsionSystem(registry);
+        registry.addListener(propulsion);
+        PropulsionCommands propulsionCommands = new PropulsionCommands(propulsion, registry);
+        HelmSystem helm = new HelmSystem(propulsion, propulsionCommands);
+
+        powerScheduler = new PowerTopologyScheduler(PowerTopologyBudgets.tierS(), SpanningForestEngine::new);
+        power = new PowerNetworkSystem(registry, powerScheduler, Optional.empty());
+        registry.addListener(power);
+        allocation = new PowerAllocationSystem(registry, power, Optional.empty());
+        registry.addListener(allocation);
+        reactors = new ReactorThermalSystem(registry, power, allocation, ReactorTuning.defaults(), Optional.empty());
+        registry.addListener(reactors);
+        allocation.governGeneration(reactors);
+
+        shields = new ShieldSystem(registry, Optional.empty());
+
+        // Every listener must observe the exact same epoch sequence `ships.directory()` will
+        // later report for this ship, or every subsequent command is refused EPOCH_SUPERSEDED.
+        // Driving the transition through FakeShipWorld itself — rather than hand-building a
+        // second, independent epoch sequence — is what keeps the two in agreement, exactly as
+        // one shared VsShipAdapter instance keeps them in agreement in production.
+        ships.lifecycle().addLifecycleListener(power);
+        ships.lifecycle().addLifecycleListener(allocation);
+        ships.lifecycle().addLifecycleListener(reactors);
+        ships.lifecycle().addLifecycleListener(shields);
+        ships.suspend(ship);
+        ships.reload(ship);
+
+        StationRegistry stations = new StationRegistry();
+        StationProtocol stationProtocol = new StationProtocol(
+                stations, StationPolicy.standard(), StationPermissions.standard(), ships.proximity());
+
+        PowerCommands powerCommands = new PowerCommands(power, (actor, target) -> false);
+        PowerAllocationCommands allocationCommands = new PowerAllocationCommands(allocation, (actor, target) -> false);
+        ReactorCommands reactorCommands = new ReactorCommands(reactors, (actor, target) -> false);
+        ShieldCommands shieldCommands = new ShieldCommands(shields);
+        ComponentCommands componentCommands = new ComponentCommands(registry);
+
+        context = new DevCommandContext(
+                registry,
+                componentCommands,
+                new ComponentInspector(registry),
+                ships.directory(),
+                ships.locator(),
+                ships.state(),
+                powerCommands,
+                new PowerInspector(power, allocation),
+                allocationCommands,
+                reactorCommands,
+                new ReactorInspector(reactors),
+                shields,
+                shieldCommands,
+                new ShieldInspector(shields),
+                propulsionCommands,
+                new PropulsionInspector(propulsion),
+                new HelmInspector(helm),
+                stations,
+                stationProtocol,
+                new StationInspector(stationProtocol, stations),
+                this::currentTick);
+    }
+
+    DevCommandContext context() {
+        return context;
+    }
+
+    ShipKey ship() {
+        return ship;
+    }
+
+    ShipHandle handle() {
+        return context.shipDirectory().resolve(ship).orElseThrow();
+    }
+
+    ActorKey actor() {
+        return new ActorKey(42L);
+    }
+
+    TickStamp currentTick() {
+        return new TickStamp(tick);
+    }
+
+    void advanceTick() {
+        tick++;
+    }
+
+    /** Pumps the power topology scheduler to convergence, exactly like {@code PowerCommandsTest.drain()}. */
+    void drainPowerTopology() {
+        for (int i = 0; i < 1_000
+                && (powerScheduler.dirty(ship) || power.published(ship).map(view -> view.dirty()).orElse(true));
+                i++) {
+            power.pumpTopology();
+        }
+    }
+
+    /**
+     * Binds the shield system's current-frame view, exactly what the real per-tick
+     * {@code ShieldTickDriver} keeps current in production. A dev shield-hit command needs this
+     * done at least once since the last structural change.
+     */
+    void bindShieldFrame() {
+        shields.bindActiveFrames(context.shipDirectory(), context.shipState(), currentTick());
+    }
+
+    /**
+     * Runs one P5 reactor solve, exactly what the real per-tick {@code PowerTickDriver} does every
+     * tick. {@code ReactorInspector} reports nothing for a ship that has never been stepped.
+     */
+    void stepReactor() {
+        drainPowerTopology();
+        reactors.step(handle(), currentTick());
+        reactors.commitQueued(handle(), currentTick());
+    }
+}

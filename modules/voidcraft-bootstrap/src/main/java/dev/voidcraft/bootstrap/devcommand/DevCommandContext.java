@@ -1,0 +1,203 @@
+package dev.voidcraft.bootstrap.devcommand;
+
+import dev.voidcraft.diagnostics.component.ComponentInspector;
+import dev.voidcraft.diagnostics.helm.HelmInspector;
+import dev.voidcraft.diagnostics.power.PowerInspector;
+import dev.voidcraft.diagnostics.power.ReactorInspector;
+import dev.voidcraft.diagnostics.propulsion.PropulsionInspector;
+import dev.voidcraft.diagnostics.shield.ShieldInspector;
+import dev.voidcraft.diagnostics.station.StationInspector;
+import dev.voidcraft.domain.component.ComponentCommands;
+import dev.voidcraft.domain.component.ComponentRegistry;
+import dev.voidcraft.domain.power.PowerAllocationCommands;
+import dev.voidcraft.domain.power.PowerCommands;
+import dev.voidcraft.domain.power.ReactorCommands;
+import dev.voidcraft.domain.propulsion.PropulsionCommands;
+import dev.voidcraft.domain.shield.ShieldCommands;
+import dev.voidcraft.domain.shield.ShieldSystem;
+import dev.voidcraft.domain.ship.ShipDirectory;
+import dev.voidcraft.domain.ship.ShipLocatorPort;
+import dev.voidcraft.domain.ship.ShipStatePort;
+import dev.voidcraft.domain.station.StationProtocol;
+import dev.voidcraft.domain.station.StationRegistry;
+import dev.voidcraft.model.time.TickStamp;
+import java.util.Objects;
+import java.util.function.Supplier;
+
+/**
+ * Everything the developer command suite needs to reach the live, authoritative systems one
+ * running server just composed.
+ *
+ * <p>This is a plain bundle, not a service locator: every field is a real collaborator the
+ * production tick loop already uses (see {@code VoidcraftBootstrap#startRuntime}), and this class
+ * adds no behaviour of its own beyond holding references and the one thing none of those systems
+ * owns — a small in-memory ledger of which components and stations a dev fixture installed, so
+ * {@code fixture remove} can undo exactly what {@code fixture install} did.
+ *
+ * <p>Built once per server start, alongside every other composed system, and discarded on
+ * shutdown. Nothing here is persisted: a dev fixture does not survive a restart, which is the
+ * correct behaviour for throwaway test state.
+ */
+public final class DevCommandContext {
+
+    private final ComponentRegistry registry;
+    private final ComponentCommands componentCommands;
+    private final ComponentInspector componentInspector;
+    private final ShipDirectory shipDirectory;
+    private final ShipLocatorPort shipLocator;
+    private final ShipStatePort shipState;
+    private final PowerCommands powerCommands;
+    private final PowerInspector powerInspector;
+    private final PowerAllocationCommands allocationCommands;
+    private final ReactorCommands reactorCommands;
+    private final ReactorInspector reactorInspector;
+    private final ShieldSystem shields;
+    private final ShieldCommands shieldCommands;
+    private final ShieldInspector shieldInspector;
+    private final PropulsionCommands propulsionCommands;
+    private final PropulsionInspector propulsionInspector;
+    private final HelmInspector helmInspector;
+    private final StationRegistry stations;
+    private final StationProtocol stationProtocol;
+    private final StationInspector stationInspector;
+    private final Supplier<TickStamp> tickSupplier;
+    private final DevFixtureRegistry fixtures = new DevFixtureRegistry();
+
+    public DevCommandContext(
+            ComponentRegistry registry,
+            ComponentCommands componentCommands,
+            ComponentInspector componentInspector,
+            ShipDirectory shipDirectory,
+            ShipLocatorPort shipLocator,
+            ShipStatePort shipState,
+            PowerCommands powerCommands,
+            PowerInspector powerInspector,
+            PowerAllocationCommands allocationCommands,
+            ReactorCommands reactorCommands,
+            ReactorInspector reactorInspector,
+            ShieldSystem shields,
+            ShieldCommands shieldCommands,
+            ShieldInspector shieldInspector,
+            PropulsionCommands propulsionCommands,
+            PropulsionInspector propulsionInspector,
+            HelmInspector helmInspector,
+            StationRegistry stations,
+            StationProtocol stationProtocol,
+            StationInspector stationInspector,
+            Supplier<TickStamp> tickSupplier) {
+        this.registry = Objects.requireNonNull(registry, "registry");
+        this.componentCommands = Objects.requireNonNull(componentCommands, "componentCommands");
+        this.componentInspector = Objects.requireNonNull(componentInspector, "componentInspector");
+        this.shipDirectory = Objects.requireNonNull(shipDirectory, "shipDirectory");
+        this.shipLocator = Objects.requireNonNull(shipLocator, "shipLocator");
+        this.shipState = Objects.requireNonNull(shipState, "shipState");
+        this.powerCommands = Objects.requireNonNull(powerCommands, "powerCommands");
+        this.powerInspector = Objects.requireNonNull(powerInspector, "powerInspector");
+        this.allocationCommands = Objects.requireNonNull(allocationCommands, "allocationCommands");
+        this.reactorCommands = Objects.requireNonNull(reactorCommands, "reactorCommands");
+        this.reactorInspector = Objects.requireNonNull(reactorInspector, "reactorInspector");
+        this.shields = Objects.requireNonNull(shields, "shields");
+        this.shieldCommands = Objects.requireNonNull(shieldCommands, "shieldCommands");
+        this.shieldInspector = Objects.requireNonNull(shieldInspector, "shieldInspector");
+        this.propulsionCommands = Objects.requireNonNull(propulsionCommands, "propulsionCommands");
+        this.propulsionInspector = Objects.requireNonNull(propulsionInspector, "propulsionInspector");
+        this.helmInspector = Objects.requireNonNull(helmInspector, "helmInspector");
+        this.stations = Objects.requireNonNull(stations, "stations");
+        this.stationProtocol = Objects.requireNonNull(stationProtocol, "stationProtocol");
+        this.stationInspector = Objects.requireNonNull(stationInspector, "stationInspector");
+        this.tickSupplier = Objects.requireNonNull(tickSupplier, "tickSupplier");
+    }
+
+    public ComponentRegistry registry() {
+        return registry;
+    }
+
+    public ComponentCommands componentCommands() {
+        return componentCommands;
+    }
+
+    public ComponentInspector componentInspector() {
+        return componentInspector;
+    }
+
+    public ShipDirectory shipDirectory() {
+        return shipDirectory;
+    }
+
+    public ShipLocatorPort shipLocator() {
+        return shipLocator;
+    }
+
+    public ShipStatePort shipState() {
+        return shipState;
+    }
+
+    public PowerCommands powerCommands() {
+        return powerCommands;
+    }
+
+    public PowerInspector powerInspector() {
+        return powerInspector;
+    }
+
+    public PowerAllocationCommands allocationCommands() {
+        return allocationCommands;
+    }
+
+    public ReactorCommands reactorCommands() {
+        return reactorCommands;
+    }
+
+    public ReactorInspector reactorInspector() {
+        return reactorInspector;
+    }
+
+    public ShieldSystem shields() {
+        return shields;
+    }
+
+    public ShieldCommands shieldCommands() {
+        return shieldCommands;
+    }
+
+    public ShieldInspector shieldInspector() {
+        return shieldInspector;
+    }
+
+    public PropulsionCommands propulsionCommands() {
+        return propulsionCommands;
+    }
+
+    public PropulsionInspector propulsionInspector() {
+        return propulsionInspector;
+    }
+
+    public HelmInspector helmInspector() {
+        return helmInspector;
+    }
+
+    public StationRegistry stations() {
+        return stations;
+    }
+
+    public StationProtocol stationProtocol() {
+        return stationProtocol;
+    }
+
+    public StationInspector stationInspector() {
+        return stationInspector;
+    }
+
+    public DevFixtureRegistry fixtures() {
+        return fixtures;
+    }
+
+    /**
+     * The current server tick, read fresh on every call.
+     *
+     * @return the tick the caller should stamp its command with
+     */
+    public TickStamp tick() {
+        return tickSupplier.get();
+    }
+}

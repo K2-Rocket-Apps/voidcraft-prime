@@ -1,0 +1,78 @@
+package dev.voidcraft.bootstrap.devcommand;
+
+import dev.voidcraft.model.fault.ShipResult;
+import dev.voidcraft.model.ship.ShipHandle;
+import dev.voidcraft.model.ship.ShipKey;
+import dev.voidcraft.model.space.DimensionKey;
+import dev.voidcraft.model.space.WorldPoint;
+import java.util.Objects;
+import java.util.Optional;
+
+/**
+ * Ship resolution shared by every dev command: turning a raw ship id or a world position into the
+ * live {@link ShipHandle} the real Ship API hands out, through the same {@code ShipDirectory} and
+ * {@code ShipLocatorPort} production code uses.
+ *
+ * <p>Nothing here mints or guesses an identity. A ship that is not currently {@code ACTIVE} is
+ * refused exactly the way any other authoritative caller is refused.
+ */
+final class DevShips {
+
+    private DevShips() {
+    }
+
+    /**
+     * Resolves a live handle for a ship id, refusing with the exact reason the Ship API gave.
+     *
+     * @param ctx the dev command context
+     * @param shipKeyValue the raw {@code ShipKey} value, positive
+     * @return the live handle
+     * @throws DevCommandException when the key is not positive or the ship refused resolution
+     */
+    static ShipHandle resolve(DevCommandContext ctx, long shipKeyValue) {
+        Objects.requireNonNull(ctx, "ctx");
+        ShipKey key;
+        try {
+            key = new ShipKey(shipKeyValue);
+        } catch (IllegalArgumentException invalid) {
+            throw new DevCommandException("invalid ship id " + shipKeyValue + ": " + invalid.getMessage());
+        }
+        ShipResult<ShipHandle> resolved = ctx.shipDirectory().resolve(key);
+        if (!resolved.isAvailable()) {
+            throw new DevCommandException(
+                    "ship#" + shipKeyValue + " is not usable: "
+                            + resolved.fault().orElseThrow().code());
+        }
+        return resolved.orElseThrow();
+    }
+
+    /**
+     * The ship managing the chunk at a world position, if any — "the ship I am standing on".
+     *
+     * @param ctx the dev command context
+     * @param dimension the dimension the point was measured in
+     * @param point the world position
+     * @return the owning ship's live handle
+     * @throws DevCommandException when the position is not on any ship, or the owning ship is not
+     *     currently usable
+     */
+    static ShipHandle resolveAt(DevCommandContext ctx, DimensionKey dimension, WorldPoint point) {
+        Objects.requireNonNull(ctx, "ctx");
+        Objects.requireNonNull(dimension, "dimension");
+        Objects.requireNonNull(point, "point");
+        Optional<ShipHandle> claim = ctx.shipLocator().shipManagingChunkAt(dimension, point);
+        if (claim.isEmpty()) {
+            throw new DevCommandException(
+                    "no ship claims the chunk at " + point + " in " + dimension
+                            + "; stand on an assembled ship or pass an explicit ship id");
+        }
+        ShipHandle handle = claim.get();
+        ShipResult<ShipHandle> resolved = ctx.shipDirectory().resolve(handle.ship());
+        if (!resolved.isAvailable()) {
+            throw new DevCommandException(
+                    "ship#" + handle.ship().value() + " is not usable: "
+                            + resolved.fault().orElseThrow().code());
+        }
+        return resolved.orElseThrow();
+    }
+}

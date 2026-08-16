@@ -1,0 +1,167 @@
+package dev.voidcraft.bootstrap.devcommand;
+
+import dev.voidcraft.application.devcommand.DevCommandGateway;
+import dev.voidcraft.application.devcommand.DevCommandGatewayException;
+import dev.voidcraft.application.devcommand.SmokeCheckLine;
+import dev.voidcraft.application.devcommand.SmokeReport;
+import dev.voidcraft.model.actor.ActorKey;
+import dev.voidcraft.model.component.ComponentKey;
+import dev.voidcraft.model.power.PowerPriority;
+import dev.voidcraft.model.ship.ShipHandle;
+import dev.voidcraft.model.ship.ShipKey;
+import dev.voidcraft.model.space.DimensionKey;
+import dev.voidcraft.model.space.WorldPoint;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Objects;
+
+/**
+ * Implements {@link DevCommandGateway} by delegating to the pure logic classes in this package,
+ * translating their {@link DevCommandException} into the {@link DevCommandGatewayException} that
+ * is allowed to cross into {@code voidcraft-adapter-fabric}.
+ *
+ * <p>Built once per server start with the live {@link DevCommandContext} and installed into
+ * {@code dev.voidcraft.adapter.fabric.devcommand.DevCommandBridge} — this class is the only bridge
+ * between the composition root's full system access and the transport module's narrow contract.
+ */
+public final class DevCommandGatewayImpl implements DevCommandGateway {
+
+    private final DevCommandContext ctx;
+
+    public DevCommandGatewayImpl(DevCommandContext ctx) {
+        this.ctx = Objects.requireNonNull(ctx, "ctx");
+    }
+
+    @Override
+    public ShipHandle resolveShip(String token, DimensionKey dimension, WorldPoint point) {
+        return translating(() -> {
+            if ("here".equals(token)) {
+                return DevShips.resolveAt(ctx, dimension, point);
+            }
+            long value;
+            try {
+                value = Long.parseLong(token);
+            } catch (NumberFormatException invalid) {
+                throw new DevCommandException("ship must be 'here' or a positive ship id, got '" + token + "'");
+            }
+            return DevShips.resolve(ctx, value);
+        });
+    }
+
+    @Override
+    public String shipList() {
+        List<ShipHandle> active = ctx.shipDirectory().activeShips().stream().toList();
+        if (active.isEmpty()) {
+            return "no active ships";
+        }
+        StringBuilder out = new StringBuilder("active ships:");
+        for (ShipHandle handle : active) {
+            out.append(' ').append(handle);
+        }
+        return out.toString();
+    }
+
+    @Override
+    public String fixtureInstall(ShipKey ship) {
+        return translating(() -> DevFixtureRig.install(ctx, ship));
+    }
+
+    @Override
+    public String fixtureRemove(ShipKey ship) {
+        return translating(() -> DevFixtureRig.remove(ctx, ship));
+    }
+
+    @Override
+    public String fixtureReset(ShipKey ship) {
+        return translating(() -> {
+            if (ctx.fixtures().isInstalled(ship)) {
+                DevFixtureRig.remove(ctx, ship);
+            }
+            return DevFixtureRig.install(ctx, ship);
+        });
+    }
+
+    @Override
+    public List<String> inspect(String kind, ShipHandle ship) {
+        return translating(() -> switch (kind) {
+            case "ship" -> DevInspections.ship(ctx, ship);
+            case "component" -> DevInspections.component(ctx, ship.ship());
+            case "power" -> DevInspections.power(ctx, ship.ship());
+            case "reactor" -> DevInspections.reactor(ctx, ship.ship());
+            case "shield" -> DevInspections.shield(ctx, ship.ship());
+            case "propulsion" -> DevInspections.propulsion(ctx, ship.ship());
+            case "helm" -> DevInspections.helm(ctx, ship.ship());
+            case "station" -> DevInspections.station(ctx, ship.ship());
+            default -> throw new DevCommandException("unknown inspection kind '" + kind + "'");
+        });
+    }
+
+    @Override
+    public String setBreaker(ShipHandle ship, ActorKey actor, ComponentKey breaker, boolean closed) {
+        return translating(() -> DevMutations.setBreaker(ctx, ship, actor, breaker, closed));
+    }
+
+    @Override
+    public String setPriority(ShipHandle ship, ActorKey actor, ComponentKey consumer, PowerPriority priority) {
+        return translating(() -> DevMutations.setPriority(ctx, ship, actor, consumer, priority));
+    }
+
+    @Override
+    public String reactorAction(String action, ShipHandle ship, ActorKey actor, ComponentKey reactor) {
+        return translating(() -> switch (action) {
+            case "scram" -> DevMutations.scram(ctx, ship, actor, reactor);
+            case "shutdown" -> DevMutations.shutdown(ctx, ship, actor, reactor);
+            case "restart" -> DevMutations.restart(ctx, ship, actor, reactor);
+            case "flushcoolant" -> DevMutations.flushCoolant(ctx, ship, actor, reactor);
+            default -> throw new DevCommandException("unknown reactor action '" + action + "'");
+        });
+    }
+
+    @Override
+    public String reactorSetTarget(ShipHandle ship, ActorKey actor, ComponentKey reactor, int watts) {
+        return translating(() -> DevMutations.setTarget(ctx, ship, actor, reactor, watts));
+    }
+
+    @Override
+    public String reactorInjectCoolingDamage(ShipHandle ship, ComponentKey reactor, int permille) {
+        return translating(() -> DevMutations.injectCoolingDamage(ctx, ship, reactor, permille));
+    }
+
+    @Override
+    public String propulsionSetPowerFraction(ShipKey ship, ComponentKey actuator, double fraction) {
+        return translating(() -> DevMutations.setActuatorPowerFraction(ctx, ship, actuator, fraction));
+    }
+
+    @Override
+    public String shieldHit(ShipHandle ship, WorldPoint impact) {
+        return translating(() -> DevMutations.shieldHit(ctx, ship, impact));
+    }
+
+    @Override
+    public SmokeReport smokeRun(ShipHandle ship, ActorKey actor) {
+        return translating(() -> {
+            List<DevSmokeTest.SmokeCheck> checks = DevSmokeTest.run(ctx, ship, actor);
+            List<SmokeCheckLine> lines = new ArrayList<>(checks.size());
+            int passed = 0;
+            for (DevSmokeTest.SmokeCheck check : checks) {
+                lines.add(new SmokeCheckLine(check.passed(), check.toString()));
+                if (check.passed()) {
+                    passed++;
+                }
+            }
+            return new SmokeReport(lines, passed);
+        });
+    }
+
+    private interface ThrowingSupplier<T> {
+        T get();
+    }
+
+    private static <T> T translating(ThrowingSupplier<T> action) {
+        try {
+            return action.get();
+        } catch (DevCommandException refused) {
+            throw new DevCommandGatewayException(refused.getMessage());
+        }
+    }
+}

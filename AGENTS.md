@@ -75,6 +75,17 @@ The GitHub issue is the unit of ownership. A valid implementation issue contains
 - Link material decisions to the implementing issue and pull request. Prefer a small architecture decision record when a choice is difficult to reverse.
 - Keep the GitHub issue's dependency relationships accurate; do not use a stale `blocked` label as a substitute for native dependencies.
 
+## Developer tooling
+
+- A developer-only, permission-gated in-game command suite (`/voidcraftdev`) exists for exercising
+  already-implemented systems — ships, components, power, reactors, shields, propulsion, stations —
+  against a normal Minecraft world. It is off by default behind `-Dvoidcraft.devCommands=true` and
+  additionally requires permission level 4. See [`docs/dev-commands.md`](docs/dev-commands.md) for
+  the exact command reference, the fixture rig it installs, and a manual test walkthrough.
+- When you add developer-only tooling like this (diagnostic commands, fixture harnesses, debug
+  flags), document it in `docs/` and add a short pointer here so the next contributor sees it
+  exists without having to rediscover it from source.
+
 ## Prohibited shortcuts
 
 - No placeholder classes, empty registries, fake tests, hard-coded demo success paths, or broad scaffolding whose only purpose is to make the repository look active.
