@@ -65,6 +65,21 @@ public final class StationCommandKinds {
             "voidcraft", "shield.set_overcharge", CommandDomain.SHIELDS,
             CommandDisposition.DESIRED_STATE);
 
+    /**
+     * One shield region's commanded Issue #22 frequency target. Tactical's frequency-warfare
+     * control, so it lives in the SHIELDS domain alongside overcharge.
+     */
+    public static final StationCommandKind SHIELD_SET_FREQUENCY = new StationCommandKind(
+            "voidcraft", "shield.set_frequency", CommandDomain.SHIELDS,
+            CommandDisposition.DESIRED_STATE);
+
+    /**
+     * One shield region's commanded Issue #22 reinforcement level. Also Tactical's decision.
+     */
+    public static final StationCommandKind SHIELD_SET_REINFORCEMENT = new StationCommandKind(
+            "voidcraft", "shield.set_reinforcement", CommandDomain.SHIELDS,
+            CommandDisposition.DESIRED_STATE);
+
     private StationCommandKinds() {
     }
 
@@ -84,6 +99,8 @@ public final class StationCommandKinds {
                 REACTOR_FLUSH_COOLANT,
                 REACTOR_SET_TARGET,
                 SHIELD_SET_ALLOCATION,
-                SHIELD_SET_OVERCHARGE);
+                SHIELD_SET_OVERCHARGE,
+                SHIELD_SET_FREQUENCY,
+                SHIELD_SET_REINFORCEMENT);
     }
 }

@@ -24,7 +24,7 @@ final class ShieldFaultTranslation {
                     StationFaultCode.TARGET_UNAVAILABLE;
             case UNAUTHORIZED_ORIGIN -> StationFaultCode.NO_PERMISSION;
             case STALE_REVISION, QUADRANT_UNAVAILABLE -> StationFaultCode.COMPONENT_UNAVAILABLE;
-            case OVERCHARGE_LIMIT -> StationFaultCode.INSUFFICIENT_RESOURCE;
+            case OVERCHARGE_LIMIT, FREQUENCY_LIMIT -> StationFaultCode.INSUFFICIENT_RESOURCE;
         };
     }
 }

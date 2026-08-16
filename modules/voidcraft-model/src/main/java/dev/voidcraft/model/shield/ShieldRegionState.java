@@ -9,18 +9,22 @@ import java.util.Objects;
 /**
  * Independent base state of one shield region.
  *
- * <p>Charge, enabled, collapsed, the frequency placeholder, and the Issue #21 power stocks are
+ * <p>Charge, enabled, collapsed, frequency, and the Issue #21/#22 power and frequency stocks are
  * stored here and nowhere else. There is no ship-wide shield-health number. Charge and capacity
  * stay doubles for Issue #20 compatibility, but Issue #21 only ever moves them by whole
  * watt-ticks, so every value they hold is an exact integer and conservation tests compare
- * exactly. Frequency bypass remains Issue #22.
+ * exactly. {@code frequency} is the region's current radiated frequency in GHz, recomputed each
+ * tick by {@link ShieldFrequencyMath#step} from {@code targetFrequencyDeciGhz} and
+ * {@code modulationPhaseTicks}; the Issue #20/#21 placeholder meaning is retired.
  *
  * @param region the face this state belongs to
  * @param capacity maximum charge, finite and positive
  * @param charge remaining charge, finite, in {@code 0..capacity}
  * @param enabled whether the region is intended to operate
  * @param collapsed whether the region has failed; independent of {@code enabled}
- * @param frequency placeholder scalar; Issue #22 owns its meaning. Finite.
+ * @param frequency the current radiated frequency in GHz, finite; meaningful inside
+ *     {@link ShieldFrequencyTuning#MIN_FREQUENCY_DECI_GHZ}..{@link
+ *     ShieldFrequencyTuning#MAX_FREQUENCY_DECI_GHZ} once modulation has run at least once
  * @param emitters associated emitter component keys, unique, ship-owned at association time
  * @param heat stored heat, non-negative exact integer units matching ADR-0017 reactor stocks
  * @param overcharge charge held above nominal capacity, non-negative watt-ticks
@@ -30,6 +34,11 @@ import java.util.Objects;
  *     whenever the region is not collapsed
  * @param overchargeTargetPermille commanded charge ceiling, of nominal capacity; 1000 commands no
  *     overcharge
+ * @param targetFrequencyDeciGhz Tactical's commanded frequency, tenths of a GHz, inside the fixed
+ *     design range
+ * @param modulationPhaseTicks the region's current position in its oscillation cycle,
+ *     non-negative
+ * @param reinforcementPermille Tactical's commanded reinforcement level, 0..the tuned maximum
  */
 public record ShieldRegionState(
         ShieldRegion region,
@@ -44,7 +53,10 @@ public record ShieldRegionState(
         int overchargeStress,
         int tripTicksRemaining,
         int recoveryTicksRemaining,
-        int overchargeTargetPermille) {
+        int overchargeTargetPermille,
+        int targetFrequencyDeciGhz,
+        int modulationPhaseTicks,
+        int reinforcementPermille) {
 
     /**
      * Largest capacity a region may hold, in watt-ticks. A range bound in the ADR-0020 D3
@@ -55,6 +67,9 @@ public record ShieldRegionState(
 
     /** Most emitters one region may associate, matching the persistence codec's bound. */
     public static final int MAX_EMITTERS = 4_096;
+
+    /** The absolute structural ceiling; a server's tuned maximum may sit below this. */
+    public static final int MAX_REINFORCEMENT_PERMILLE = 1000;
 
     public ShieldRegionState {
         Objects.requireNonNull(region, "region");
@@ -86,6 +101,22 @@ public record ShieldRegionState(
                     "overcharge target permille must be at least 1000, got "
                             + overchargeTargetPermille);
         }
+        if (targetFrequencyDeciGhz < ShieldFrequencyTuning.MIN_FREQUENCY_DECI_GHZ
+                || targetFrequencyDeciGhz > ShieldFrequencyTuning.MAX_FREQUENCY_DECI_GHZ) {
+            throw new IllegalArgumentException(
+                    "target frequency must be " + ShieldFrequencyTuning.MIN_FREQUENCY_DECI_GHZ
+                            + ".." + ShieldFrequencyTuning.MAX_FREQUENCY_DECI_GHZ
+                            + " deci-GHz, got " + targetFrequencyDeciGhz);
+        }
+        if (modulationPhaseTicks < 0) {
+            throw new IllegalArgumentException(
+                    "modulation phase must not be negative, got " + modulationPhaseTicks);
+        }
+        if (reinforcementPermille < 0 || reinforcementPermille > MAX_REINFORCEMENT_PERMILLE) {
+            throw new IllegalArgumentException(
+                    "reinforcement permille must be 0.." + MAX_REINFORCEMENT_PERMILLE
+                            + ", got " + reinforcementPermille);
+        }
         if (emitters.size() > MAX_EMITTERS) {
             throw new IllegalArgumentException(
                     "a region may associate at most " + MAX_EMITTERS + " emitters, got "
@@ -102,15 +133,16 @@ public record ShieldRegionState(
     }
 
     /**
-     * Issue #20 base state with cold Issue #21 power stocks: no heat, no overcharge, no stress,
-     * no countdowns, and no commanded overcharge.
+     * Issue #20 base state with cold Issue #21 power stocks and neutral Issue #22 frequency
+     * commands: no heat, no overcharge, no stress, no countdowns, no commanded overcharge, a
+     * frequency target locked to {@code frequency}, no oscillation phase, and no reinforcement.
      *
      * @param region the face this state belongs to
      * @param capacity maximum charge
      * @param charge remaining charge
      * @param enabled whether the region is intended to operate
      * @param collapsed whether the region has failed
-     * @param frequency placeholder scalar
+     * @param frequency the current radiated frequency in GHz
      * @param emitters associated emitter component keys
      */
     public ShieldRegionState(
@@ -126,14 +158,52 @@ public record ShieldRegionState(
     }
 
     /**
-     * A fully charged, enabled, intact region with no emitters and cold power stocks.
+     * Issue #20/#21 base and power state with neutral Issue #22 frequency commands: a frequency
+     * target locked to {@code frequency}, no oscillation phase, and no reinforcement.
+     *
+     * @param region the face this state belongs to
+     * @param capacity maximum charge
+     * @param charge remaining charge
+     * @param enabled whether the region is intended to operate
+     * @param collapsed whether the region has failed
+     * @param frequency the current radiated frequency in GHz
+     * @param emitters associated emitter component keys
+     * @param heat stored heat
+     * @param overcharge charge held above nominal capacity
+     * @param overchargeStress accumulated overcharge failure risk
+     * @param tripTicksRemaining ticks the region still refuses recharge and overcharge
+     * @param recoveryTicksRemaining ticks a collapsed region still needs before it may recover
+     * @param overchargeTargetPermille commanded charge ceiling, of nominal capacity
+     */
+    public ShieldRegionState(
+            ShieldRegion region,
+            double capacity,
+            double charge,
+            boolean enabled,
+            boolean collapsed,
+            double frequency,
+            List<ComponentKey> emitters,
+            int heat,
+            int overcharge,
+            int overchargeStress,
+            int tripTicksRemaining,
+            int recoveryTicksRemaining,
+            int overchargeTargetPermille) {
+        this(region, capacity, charge, enabled, collapsed, frequency, emitters, heat, overcharge,
+                overchargeStress, tripTicksRemaining, recoveryTicksRemaining,
+                overchargeTargetPermille, ShieldFrequencyMath.toDeciGhz(frequency), 0, 0);
+    }
+
+    /**
+     * A fully charged, enabled, intact region with no emitters, cold power stocks, and a
+     * mid-band frequency target with no oscillation phase and no reinforcement.
      *
      * @param region the face
      * @param capacity the capacity and initial charge
      * @return the state
      */
     public static ShieldRegionState charged(ShieldRegion region, double capacity) {
-        return new ShieldRegionState(region, capacity, capacity, true, false, 0.0, List.of());
+        return new ShieldRegionState(region, capacity, capacity, true, false, 50.0, List.of());
     }
 
     /**
@@ -145,7 +215,8 @@ public record ShieldRegionState(
     public ShieldRegionState withOverchargeTarget(int permille) {
         return new ShieldRegionState(region, capacity, charge, enabled, collapsed, frequency,
                 emitters, heat, overcharge, overchargeStress, tripTicksRemaining,
-                recoveryTicksRemaining, permille);
+                recoveryTicksRemaining, permille, targetFrequencyDeciGhz, modulationPhaseTicks,
+                reinforcementPermille);
     }
 
     /**
@@ -157,6 +228,33 @@ public record ShieldRegionState(
     public ShieldRegionState withHeat(int newHeat) {
         return new ShieldRegionState(region, capacity, charge, enabled, collapsed, frequency,
                 emitters, newHeat, overcharge, overchargeStress, tripTicksRemaining,
-                recoveryTicksRemaining, overchargeTargetPermille);
+                recoveryTicksRemaining, overchargeTargetPermille, targetFrequencyDeciGhz,
+                modulationPhaseTicks, reinforcementPermille);
+    }
+
+    /**
+     * This state with a different commanded frequency target.
+     *
+     * @param newTargetDeciGhz the commanded target, tenths of a GHz, inside the design range
+     * @return the updated state
+     */
+    public ShieldRegionState withFrequencyTarget(int newTargetDeciGhz) {
+        return new ShieldRegionState(region, capacity, charge, enabled, collapsed, frequency,
+                emitters, heat, overcharge, overchargeStress, tripTicksRemaining,
+                recoveryTicksRemaining, overchargeTargetPermille, newTargetDeciGhz,
+                modulationPhaseTicks, reinforcementPermille);
+    }
+
+    /**
+     * This state with a different commanded reinforcement level.
+     *
+     * @param newReinforcementPermille the commanded level, 0..{@link #MAX_REINFORCEMENT_PERMILLE}
+     * @return the updated state
+     */
+    public ShieldRegionState withReinforcement(int newReinforcementPermille) {
+        return new ShieldRegionState(region, capacity, charge, enabled, collapsed, frequency,
+                emitters, heat, overcharge, overchargeStress, tripTicksRemaining,
+                recoveryTicksRemaining, overchargeTargetPermille, targetFrequencyDeciGhz,
+                modulationPhaseTicks, newReinforcementPermille);
     }
 }

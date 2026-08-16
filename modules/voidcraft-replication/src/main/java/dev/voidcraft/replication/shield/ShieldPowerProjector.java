@@ -3,6 +3,7 @@ package dev.voidcraft.replication.shield;
 import dev.voidcraft.contract.shield.ShieldPowerProjection;
 import dev.voidcraft.contract.shield.ShieldQuadrantPowerProjection;
 import dev.voidcraft.domain.shield.ShieldPowerSystem;
+import dev.voidcraft.model.shield.ShieldFrequencyMath;
 import dev.voidcraft.model.shield.ShieldPowerView;
 import dev.voidcraft.model.shield.ShieldQuadrantStatus;
 import dev.voidcraft.model.shield.ShieldRegion;
@@ -101,6 +102,9 @@ public final class ShieldPowerProjector {
                 status.state().collapsed(),
                 status.state().tripTicksRemaining() > 0,
                 status.alarmLevel(),
-                status.alarmCause());
+                status.alarmCause(),
+                ShieldFrequencyMath.toDeciGhz(status.state().frequency()),
+                status.state().targetFrequencyDeciGhz(),
+                status.state().reinforcementPermille());
     }
 }

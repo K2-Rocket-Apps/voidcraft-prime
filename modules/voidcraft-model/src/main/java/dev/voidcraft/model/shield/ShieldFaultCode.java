@@ -81,7 +81,17 @@ public enum ShieldFaultCode {
      *
      * <p>Produced by {@code ShieldPowerSystem.setOverchargeTarget}.
      */
-    QUADRANT_UNAVAILABLE(FaultClass.TRANSIENT);
+    QUADRANT_UNAVAILABLE(FaultClass.TRANSIENT),
+
+    /**
+     * The commanded frequency target is outside the fixed design range, or the commanded
+     * reinforcement exceeds the server's configured maximum.
+     *
+     * <p>Produced by {@code ShieldPowerSystem.setFrequencyTarget} and
+     * {@code ShieldPowerSystem.setReinforcement}. The reinforcement maximum is
+     * {@code ShieldFrequencyTuning} data, not architecture.
+     */
+    FREQUENCY_LIMIT(FaultClass.DEGRADED);
 
     private final FaultClass faultClass;
 

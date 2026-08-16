@@ -22,6 +22,10 @@ import dev.voidcraft.model.shield.ShieldAlarmCause;
 import dev.voidcraft.model.shield.ShieldBankSnapshot;
 import dev.voidcraft.model.shield.ShieldFault;
 import dev.voidcraft.model.shield.ShieldFaultCode;
+import dev.voidcraft.model.shield.ShieldFrequencyMath;
+import dev.voidcraft.model.shield.ShieldFrequencyTuning;
+import dev.voidcraft.model.shield.ShieldImpactOutcome;
+import dev.voidcraft.model.shield.ShieldImpactSeverity;
 import dev.voidcraft.model.shield.ShieldPowerMath;
 import dev.voidcraft.model.shield.ShieldPowerView;
 import dev.voidcraft.model.shield.ShieldQuadrantStatus;
@@ -78,6 +82,7 @@ public final class ShieldPowerSystem implements ShipLifecycleListener {
     private final PowerAllocationSystem allocation;
     private final PowerNetworkSystem topology;
     private final ShieldTuning tuning;
+    private final ShieldFrequencyTuning frequencyTuning;
     private final Optional<BoundedCausalJournal> journal;
     private final Optional<ShieldFailureEffectHook> hook;
     private final Map<ShipKey, ShipHandle> liveHandles = new LinkedHashMap<>();
@@ -89,15 +94,17 @@ public final class ShieldPowerSystem implements ShipLifecycleListener {
     private final Map<ShipKey, Long> journalSequences = new LinkedHashMap<>();
     private final Map<ShipKey, Map<ShieldRegion, BlockCell>> overchargeCommanders =
             new LinkedHashMap<>();
+    private final Map<ShipKey, ShieldImpactEvent> lastImpact = new LinkedHashMap<>();
 
     /**
      * @param components the registry emitters and damage targets live in
      * @param shields the authoritative bank this system commits region state through
      * @param allocation the P5 solver demand is reserved against and shares are read from
      * @param topology the published-view source used to name an emitter's relay node
-     * @param tuning the balance configuration
-     * @param journal causal journal for material shield power transitions
-     * @param hook presentation hook for committed failure consequences
+     * @param tuning the Issue #21 power/collapse balance configuration
+     * @param frequencyTuning the Issue #22 frequency/bypass balance configuration
+     * @param journal causal journal for material shield power and impact transitions
+     * @param hook presentation hook for committed failure and impact consequences
      */
     public ShieldPowerSystem(
             ComponentRegistry components,
@@ -105,6 +112,7 @@ public final class ShieldPowerSystem implements ShipLifecycleListener {
             PowerAllocationSystem allocation,
             PowerNetworkSystem topology,
             ShieldTuning tuning,
+            ShieldFrequencyTuning frequencyTuning,
             Optional<BoundedCausalJournal> journal,
             Optional<ShieldFailureEffectHook> hook) {
         this.components = Objects.requireNonNull(components, "components");
@@ -112,13 +120,19 @@ public final class ShieldPowerSystem implements ShipLifecycleListener {
         this.allocation = Objects.requireNonNull(allocation, "allocation");
         this.topology = Objects.requireNonNull(topology, "topology");
         this.tuning = Objects.requireNonNull(tuning, "tuning");
+        this.frequencyTuning = Objects.requireNonNull(frequencyTuning, "frequencyTuning");
         this.journal = Objects.requireNonNull(journal, "journal");
         this.hook = Objects.requireNonNull(hook, "hook");
     }
 
-    /** The balance configuration this system runs. */
+    /** The Issue #21 power/collapse balance configuration this system runs. */
     public ShieldTuning tuning() {
         return tuning;
+    }
+
+    /** The Issue #22 frequency/bypass balance configuration this system runs. */
+    public ShieldFrequencyTuning frequencyTuning() {
+        return frequencyTuning;
     }
 
     /**
@@ -225,13 +239,18 @@ public final class ShieldPowerSystem implements ShipLifecycleListener {
             }
             ShieldQuadrantTick result = ShieldPowerMath.tick(
                     before, tuning, operational.size(), delivered, demandWatts);
-            if (!result.next().equals(before)) {
-                nextStates.put(region, result.next());
+            // Frequency modulation is an independent pure step composed onto the power step's
+            // result: it never touches the energy/heat stocks ShieldPowerMath.tick already
+            // proves conservation over, and it is folded into the same P5-staged/P8-committed
+            // mutation so the bank still advances once per ship per tick.
+            ShieldRegionState afterFrequency = ShieldFrequencyMath.step(result.next(), frequencyTuning);
+            if (!afterFrequency.equals(before)) {
+                nextStates.put(region, afterFrequency);
             }
             queueConsequences(ship.ship(), region, result, operational, intents, events, tick);
             statuses.put(region, new ShieldQuadrantStatus(
                     region,
-                    result.next(),
+                    afterFrequency,
                     result.nominalCapacityWattTicks(),
                     result.operationalEmitters(),
                     demandWatts,
@@ -319,6 +338,16 @@ public final class ShieldPowerSystem implements ShipLifecycleListener {
      */
     public Optional<ShieldPowerView> last(ShipKey ship) {
         return Optional.ofNullable(last.get(Objects.requireNonNull(ship, "ship")));
+    }
+
+    /**
+     * The most recent committed Issue #22 frequency-warfare impact for a ship.
+     *
+     * @param ship the ship
+     * @return empty when no impact has been resolved this process
+     */
+    public Optional<ShieldImpactEvent> lastImpact(ShipKey ship) {
+        return Optional.ofNullable(lastImpact.get(Objects.requireNonNull(ship, "ship")));
     }
 
     /**
@@ -463,6 +492,173 @@ public final class ShieldPowerSystem implements ShipLifecycleListener {
         return ShieldResult.of(heat);
     }
 
+    /**
+     * Commands one region's frequency target. Tactical's frequency-warfare control; the
+     * commanded value only changes what the field oscillates around, not the radiated frequency
+     * itself, which the next {@link #step} advances toward it.
+     *
+     * <p>A CLIENT origin is refused before any state is read. A target outside the fixed design
+     * range is {@link ShieldFaultCode#FREQUENCY_LIMIT}.
+     *
+     * @param origin who is asking
+     * @param ship the incarnation
+     * @param region the face
+     * @param targetDeciGhz the commanded target, tenths of a GHz
+     * @return the applied target, or a named fault
+     */
+    @CalledIn(TickPhase.P3_INGEST_COMMANDS)
+    public ShieldResult<Integer> setFrequencyTarget(
+            ShieldCommandOrigin origin, ShipHandle ship, ShieldRegion region, int targetDeciGhz) {
+        Objects.requireNonNull(origin, "origin");
+        Objects.requireNonNull(ship, "ship");
+        Objects.requireNonNull(region, "region");
+        if (origin == ShieldCommandOrigin.CLIENT) {
+            return ShieldResult.unavailable(
+                    ShieldFault.of(ShieldFaultCode.UNAUTHORIZED_ORIGIN, ship));
+        }
+        if (targetDeciGhz < ShieldFrequencyTuning.MIN_FREQUENCY_DECI_GHZ
+                || targetDeciGhz > ShieldFrequencyTuning.MAX_FREQUENCY_DECI_GHZ) {
+            return ShieldResult.unavailable(ShieldFault.of(ShieldFaultCode.FREQUENCY_LIMIT, ship));
+        }
+        ShieldResult<ShieldRegionState> state = liveRegion(ship, region);
+        if (!state.isAvailable()) {
+            return ShieldResult.unavailable(state.fault().orElseThrow());
+        }
+        ShieldRegionState current = state.orElseThrow();
+        ShieldResult<ShieldBankSnapshot> bank = shields.snapshot(ship.ship());
+        ShieldResult<ShieldBankSnapshot> replaced = shields.replaceRegions(
+                ship.ship(), bank.orElseThrow().revision(),
+                Map.of(region, current.withFrequencyTarget(targetDeciGhz)));
+        if (!replaced.isAvailable()) {
+            return ShieldResult.unavailable(replaced.fault().orElseThrow());
+        }
+        return ShieldResult.of(targetDeciGhz);
+    }
+
+    /**
+     * Commands one region's reinforcement level: a data-driven bypass reduction Tactical trades
+     * for no other resource in this issue.
+     *
+     * <p>A CLIENT origin is refused before any state is read. A level above the tuned maximum, or
+     * any positive level on a disabled, collapsed, or emitterless region, is
+     * {@link ShieldFaultCode#FREQUENCY_LIMIT} and {@link ShieldFaultCode#QUADRANT_UNAVAILABLE}
+     * respectively. Standing down to zero is always allowed.
+     *
+     * @param origin who is asking
+     * @param ship the incarnation
+     * @param region the face
+     * @param permille the commanded level, non-negative
+     * @return the applied level, or a named fault
+     */
+    @CalledIn(TickPhase.P3_INGEST_COMMANDS)
+    public ShieldResult<Integer> setReinforcement(
+            ShieldCommandOrigin origin, ShipHandle ship, ShieldRegion region, int permille) {
+        Objects.requireNonNull(origin, "origin");
+        Objects.requireNonNull(ship, "ship");
+        Objects.requireNonNull(region, "region");
+        if (origin == ShieldCommandOrigin.CLIENT) {
+            return ShieldResult.unavailable(
+                    ShieldFault.of(ShieldFaultCode.UNAUTHORIZED_ORIGIN, ship));
+        }
+        if (permille < 0) {
+            throw new IllegalArgumentException(
+                    "reinforcement permille must not be negative, got " + permille);
+        }
+        if (permille > frequencyTuning.maxReinforcementPermille()) {
+            return ShieldResult.unavailable(ShieldFault.of(ShieldFaultCode.FREQUENCY_LIMIT, ship));
+        }
+        ShieldResult<ShieldRegionState> state = liveRegion(ship, region);
+        if (!state.isAvailable()) {
+            return ShieldResult.unavailable(state.fault().orElseThrow());
+        }
+        ShieldRegionState current = state.orElseThrow();
+        if (permille > 0 && (!current.enabled() || current.collapsed()
+                || operationalEmitters(ship.ship(), current).isEmpty())) {
+            return ShieldResult.unavailable(
+                    ShieldFault.of(ShieldFaultCode.QUADRANT_UNAVAILABLE, ship));
+        }
+        ShieldResult<ShieldBankSnapshot> bank = shields.snapshot(ship.ship());
+        ShieldResult<ShieldBankSnapshot> replaced = shields.replaceRegions(
+                ship.ship(), bank.orElseThrow().revision(),
+                Map.of(region, current.withReinforcement(permille)));
+        if (!replaced.isAvailable()) {
+            return ShieldResult.unavailable(replaced.fault().orElseThrow());
+        }
+        return ShieldResult.of(permille);
+    }
+
+    /**
+     * SERVER-origin privileged impact stimulus: resolves one Issue #22 frequency-warfare hit
+     * against a region's actual committed state and commits the outcome at once, the same
+     * immediate-apply shape {@link #injectHeat} uses. Standing in for the weapon integration
+     * Issues #24/#25 own and the sensor-discovered attacker frequency Issue #35 owns — the
+     * attacker's exact frequency is a test/server-supplied stimulus, never a client-submitted
+     * value, and this method is not wired to any station command or client ingress.
+     *
+     * @param ship the incarnation
+     * @param region the face
+     * @param incomingEnergy the stimulus energy, non-negative
+     * @param attackerFrequencyDeciGhz the attacker's frequency, inside the fixed design range
+     * @param tick the committing tick
+     * @return the resolved outcome, or a named fault
+     */
+    @CalledIn(TickPhase.P3_INGEST_COMMANDS)
+    public ShieldResult<ShieldImpactOutcome> applyTestImpact(
+            ShipHandle ship,
+            ShieldRegion region,
+            int incomingEnergy,
+            int attackerFrequencyDeciGhz,
+            TickStamp tick) {
+        Objects.requireNonNull(ship, "ship");
+        Objects.requireNonNull(region, "region");
+        Objects.requireNonNull(tick, "tick");
+        ShieldResult<ShieldRegionState> state = liveRegion(ship, region);
+        if (!state.isAvailable()) {
+            return ShieldResult.unavailable(state.fault().orElseThrow());
+        }
+        ShieldImpactOutcome outcome = ShieldFrequencyMath.resolveImpact(
+                state.orElseThrow(), tuning, frequencyTuning, incomingEnergy,
+                attackerFrequencyDeciGhz);
+        ShieldResult<ShieldBankSnapshot> bank = shields.snapshot(ship.ship());
+        ShieldResult<ShieldBankSnapshot> replaced = shields.replaceRegions(
+                ship.ship(), bank.orElseThrow().revision(), Map.of(region, outcome.next()));
+        if (!replaced.isAvailable()) {
+            return ShieldResult.unavailable(replaced.fault().orElseThrow());
+        }
+        long sequence = journalSequences.merge(ship.ship(), 1L, Long::sum);
+        ShieldImpactEvent event = new ShieldImpactEvent(
+                ship.ship(), region, outcome.bypassPermille(), outcome.absorbedEnergy(),
+                outcome.severity(), outcome.collapsedThisImpact(), tick, sequence);
+        lastImpact.put(ship.ship(), event);
+        hook.ifPresent(active -> active.onShieldImpact(event));
+        journal.ifPresent(active -> {
+            active.append(new BoundedCausalJournal.Draft(
+                    ship.ship(),
+                    tick,
+                    CausalKind.SHIELD_IMPACT,
+                    "shield:impact",
+                    InvalidationTopic.SHIELD_STATE,
+                    Optional.empty(),
+                    Optional.empty(),
+                    0L,
+                    sequence,
+                    new CausalOutcome.ShieldImpact(
+                            region,
+                            outcome.bypassPermille(),
+                            outcome.absorbedEnergy(),
+                            outcome.overflowEnergy(),
+                            outcome.severity(),
+                            outcome.collapsedThisImpact(),
+                            attackerFrequencyDeciGhz,
+                            sequence),
+                    Set.of(CausalConsumer.PRESENTATION, CausalConsumer.DIAGNOSTIC,
+                            CausalConsumer.TEST),
+                    outcome.severity() == ShieldImpactSeverity.NONE
+                            ? CausalSeverity.INFO : CausalSeverity.WARNING));
+        });
+        return ShieldResult.of(outcome);
+    }
+
     @Override
     public void onLifecycleTransition(ShipLifecycleTransition transition) {
         Objects.requireNonNull(transition, "transition");
@@ -474,6 +670,7 @@ public final class ShieldPowerSystem implements ShipLifecycleListener {
             last.remove(key);
             lastStepped.remove(key);
             overchargeCommanders.remove(key);
+            lastImpact.remove(key);
         }
         if (transition.to() == ShipLifecycleState.RETIRED) {
             declared.remove(key);
@@ -483,6 +680,7 @@ public final class ShieldPowerSystem implements ShipLifecycleListener {
             lastJournaled.remove(key);
             journalSequences.remove(key);
             overchargeCommanders.remove(key);
+            lastImpact.remove(key);
             liveHandles.remove(key);
         }
     }

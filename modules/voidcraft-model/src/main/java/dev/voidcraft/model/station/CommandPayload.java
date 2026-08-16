@@ -113,4 +113,41 @@ public sealed interface CommandPayload {
             Objects.requireNonNull(priority, "priority");
         }
     }
+
+    /**
+     * One shield region's commanded Issue #22 frequency target. The region is named by the
+     * envelope's target. The shape bound here is the fixed design range; application never
+     * refuses this shape, only the CLIENT-origin gate.
+     *
+     * @param targetDeciGhz the commanded target, tenths of a GHz
+     */
+    record ShieldFrequencyPayload(int targetDeciGhz) implements CommandPayload {
+        public ShieldFrequencyPayload {
+            if (targetDeciGhz < dev.voidcraft.model.shield.ShieldFrequencyTuning.MIN_FREQUENCY_DECI_GHZ
+                    || targetDeciGhz > dev.voidcraft.model.shield.ShieldFrequencyTuning.MAX_FREQUENCY_DECI_GHZ) {
+                throw new IllegalArgumentException(
+                        "frequency target must be "
+                                + dev.voidcraft.model.shield.ShieldFrequencyTuning.MIN_FREQUENCY_DECI_GHZ
+                                + ".."
+                                + dev.voidcraft.model.shield.ShieldFrequencyTuning.MAX_FREQUENCY_DECI_GHZ
+                                + " deci-GHz, got " + targetDeciGhz);
+            }
+        }
+    }
+
+    /**
+     * One shield region's commanded Issue #22 reinforcement level. The region is named by the
+     * envelope's target. The shape bound here is sanity, not balance: the server's configured
+     * maximum is enforced at application with a named refusal.
+     *
+     * @param permille the commanded level, 0..1000
+     */
+    record ShieldReinforcementPayload(int permille) implements CommandPayload {
+        public ShieldReinforcementPayload {
+            if (permille < 0 || permille > 1000) {
+                throw new IllegalArgumentException(
+                        "reinforcement permille must be 0..1000, got " + permille);
+            }
+        }
+    }
 }

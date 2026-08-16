@@ -16,5 +16,12 @@ public enum AlertSource {
     THERMAL,
 
     /** A conduit network carrying more load than its rating. */
-    NETWORK_OVERLOAD
+    NETWORK_OVERLOAD,
+
+    /**
+     * A shield region's trip, collapse, or Issue #22 frequency-warfare impact, per
+     * {@link dev.voidcraft.model.shield.ShieldAlarmCause} and
+     * {@link dev.voidcraft.model.shield.ShieldImpactSeverity}.
+     */
+    SHIELDS
 }

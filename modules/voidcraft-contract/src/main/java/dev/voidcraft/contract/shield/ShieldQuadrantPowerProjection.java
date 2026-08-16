@@ -28,6 +28,9 @@ import java.util.Objects;
  * @param tripped whether protection is holding the region down
  * @param alarmLevel the severity of the state
  * @param alarmCause the dominant condition behind the alarm
+ * @param frequencyDeciGhz the region's current radiated frequency, tenths of a GHz
+ * @param targetFrequencyDeciGhz Tactical's commanded frequency target, tenths of a GHz
+ * @param reinforcementPermille Tactical's commanded reinforcement level
  */
 public record ShieldQuadrantPowerProjection(
         ShieldRegion region,
@@ -44,7 +47,10 @@ public record ShieldQuadrantPowerProjection(
         boolean collapsed,
         boolean tripped,
         ThermalAlarmLevel alarmLevel,
-        ShieldAlarmCause alarmCause) {
+        ShieldAlarmCause alarmCause,
+        int frequencyDeciGhz,
+        int targetFrequencyDeciGhz,
+        int reinforcementPermille) {
 
     public ShieldQuadrantPowerProjection {
         Objects.requireNonNull(region, "region");
@@ -55,6 +61,9 @@ public record ShieldQuadrantPowerProjection(
                 || stressPermille < 0 || overchargeTargetPermille < 0
                 || operationalEmitters < 0 || demandWatts < 0 || deliveredWatts < 0) {
             throw new IllegalArgumentException("projection values must not be negative");
+        }
+        if (frequencyDeciGhz < 0 || targetFrequencyDeciGhz < 0 || reinforcementPermille < 0) {
+            throw new IllegalArgumentException("frequency projection values must not be negative");
         }
     }
 }

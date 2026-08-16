@@ -4,8 +4,11 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import dev.voidcraft.contract.component.ObserverRelation;
+import dev.voidcraft.contract.shield.ShieldImpactProjection;
 import dev.voidcraft.contract.shield.ShieldPowerProjection;
 import dev.voidcraft.contract.shield.ShieldQuadrantPowerProjection;
+import dev.voidcraft.contract.shield.ShieldShipProjection;
 import dev.voidcraft.domain.component.ComponentRegistry;
 import dev.voidcraft.domain.component.ComponentTypeCatalog;
 import dev.voidcraft.domain.power.PowerAllocationSystem;
@@ -15,6 +18,7 @@ import dev.voidcraft.domain.power.PowerTopologyBudgets;
 import dev.voidcraft.domain.power.PowerTopologyScheduler;
 import dev.voidcraft.domain.power.PowerTypes;
 import dev.voidcraft.domain.power.SpanningForestEngine;
+import dev.voidcraft.domain.shield.ShieldCommandOrigin;
 import dev.voidcraft.domain.shield.ShieldEmitterTypes;
 import dev.voidcraft.domain.shield.ShieldPowerSystem;
 import dev.voidcraft.domain.shield.ShieldSystem;
@@ -23,6 +27,7 @@ import dev.voidcraft.model.component.ComponentHealth;
 import dev.voidcraft.model.component.ComponentOperatingState;
 import dev.voidcraft.model.component.ComponentPlacement;
 import dev.voidcraft.model.component.ComponentRecord;
+import dev.voidcraft.model.shield.ShieldFrequencyTuning;
 import dev.voidcraft.model.shield.ShieldRegion;
 import dev.voidcraft.model.shield.ShieldTuning;
 import dev.voidcraft.model.ship.LifecycleReason;
@@ -71,6 +76,7 @@ class ShieldPowerReplicationTest {
                 registry, shields, allocation, topology,
                 new ShieldTuning(32, 8, 1500, 25, 100, 2, 1, 20, 40, 60, true,
                         100, 5, 10, 60, 120, 5, 8, 4, 2, 10, 6, 8),
+                ShieldFrequencyTuning.defaults(),
                 Optional.empty(), Optional.empty());
         registry.addListener(topology);
         registry.addListener(allocation);
@@ -157,6 +163,58 @@ class ShieldPowerReplicationTest {
             assertFalse(type.contains("ComponentKey") || type.contains("space"),
                     "projection leaks an internal identifier type: " + type);
         }
+    }
+
+    @Test
+    @DisplayName("a permitted observer's rows carry this ship's own frequency commands")
+    void rowsCarryOwnFrequencyCommands() {
+        ShipHandle handle = new ShipHandle(ship, topology.scheduler().epoch(ship));
+        shieldPower.setFrequencyTarget(
+                ShieldCommandOrigin.SERVER, handle, ShieldRegion.FORWARD, 700).orElseThrow();
+        shieldPower.setReinforcement(
+                ShieldCommandOrigin.SERVER, handle, ShieldRegion.FORWARD, 250).orElseThrow();
+        tickShields();
+        ShieldPowerProjection projection = projector.project(shieldPower, ship, true);
+        ShieldQuadrantPowerProjection forward = projection.regions().stream()
+                .filter(row -> row.region() == ShieldRegion.FORWARD)
+                .findFirst().orElseThrow();
+        assertEquals(700, forward.targetFrequencyDeciGhz());
+        assertEquals(700, forward.frequencyDeciGhz(), "zero default amplitude locks to target");
+        assertEquals(250, forward.reinforcementPermille());
+    }
+
+    @Test
+    @DisplayName("no projection record can carry an attacker's frequency or exact impact energy")
+    void projectionsCannotLeakAttackerFrequency() {
+        for (var component : ShieldQuadrantPowerProjection.class.getRecordComponents()) {
+            assertFalse(component.getName().toLowerCase(java.util.Locale.ROOT).contains("attacker"),
+                    "quadrant projection must not name an attacker field: " + component.getName());
+        }
+        for (var component : ShieldImpactProjection.class.getRecordComponents()) {
+            String name = component.getName().toLowerCase(java.util.Locale.ROOT);
+            assertFalse(name.contains("attacker") || name.contains("energy")
+                    || name.contains("bypasspermille"),
+                    "impact projection must carry only region/severity/collapsed/sequence: "
+                            + component.getName());
+        }
+    }
+
+    @Test
+    @DisplayName("an owner sees the last committed impact's region and severity; an opponent sees none")
+    void impactProjectionIsEntitledAndBounded() {
+        ShipHandle handle = new ShipHandle(ship, topology.scheduler().epoch(ship));
+        shieldPower.applyTestImpact(handle, ShieldRegion.FORWARD, 40, 500, stamp()).orElseThrow();
+
+        ShieldProjector projector = new ShieldProjector();
+        ShieldShipProjection owner = projector.project(shields, shieldPower, ship, ObserverRelation.OWNER);
+        assertTrue(owner.lastImpact().isPresent());
+        assertEquals(ShieldRegion.FORWARD, owner.lastImpact().orElseThrow().region());
+        assertTrue(owner.lastImpact().orElseThrow().sequence() > 0);
+
+        ShieldShipProjection opponent = projector.project(
+                shields, shieldPower, ship, ObserverRelation.UNAUTHORIZED);
+        assertTrue(opponent.lastImpact().isEmpty());
+        assertTrue(opponent.regions().isEmpty());
     }
 
     private void tickShields() {

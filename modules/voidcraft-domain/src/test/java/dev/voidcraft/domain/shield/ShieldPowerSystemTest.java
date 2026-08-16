@@ -26,6 +26,7 @@ import dev.voidcraft.model.power.PowerPriority;
 import dev.voidcraft.model.power.PowerPublishedView;
 import dev.voidcraft.model.power.PowerShedReason;
 import dev.voidcraft.model.shield.ShieldFaultCode;
+import dev.voidcraft.model.shield.ShieldFrequencyTuning;
 import dev.voidcraft.model.shield.ShieldPowerView;
 import dev.voidcraft.model.shield.ShieldQuadrantStatus;
 import dev.voidcraft.model.shield.ShieldRegion;
@@ -81,6 +82,7 @@ class ShieldPowerSystemTest {
         failures = new ArrayList<>();
         shieldPower = new ShieldPowerSystem(
                 registry, shields, allocation, topology, testTuning(),
+                ShieldFrequencyTuning.defaults(),
                 Optional.of(journal), Optional.of(failures::add));
         registry.addListener(topology);
         registry.addListener(allocation);
@@ -256,6 +258,29 @@ class ShieldPowerSystemTest {
     }
 
     @Test
+    @DisplayName("frequency and reinforcement commands refuse a CLIENT origin before reading state")
+    void frequencyAndReinforcementRefuseClientOrigin() {
+        ShipKey ship = admit(20);
+        registerPower(ship, PowerTypes.GENERATOR, cell(0), 64);
+        ComponentRecord emitter = registerEmitter(ship, cell(1));
+        associate(ship, ShieldRegion.FORWARD, emitter.key());
+        drain(ship);
+        tickShip(ship);
+
+        assertEquals(ShieldFaultCode.UNAUTHORIZED_ORIGIN, shieldPower.setFrequencyTarget(
+                ShieldCommandOrigin.CLIENT, handle(ship), ShieldRegion.FORWARD, 800)
+                .fault().orElseThrow().code());
+        assertEquals(500, bankRegion(ship, ShieldRegion.FORWARD).targetFrequencyDeciGhz(),
+                "a refused CLIENT command must not change the commanded target");
+
+        assertEquals(ShieldFaultCode.UNAUTHORIZED_ORIGIN, shieldPower.setReinforcement(
+                ShieldCommandOrigin.CLIENT, handle(ship), ShieldRegion.FORWARD, 400)
+                .fault().orElseThrow().code());
+        assertEquals(0, bankRegion(ship, ShieldRegion.FORWARD).reinforcementPermille(),
+                "a refused CLIENT command must not change the commanded reinforcement");
+    }
+
+    @Test
     @DisplayName("heat past the collapse threshold collapses the quadrant and damages emitters")
     void heatCollapseDamagesEmittersAndRecovers() {
         ShipKey ship = admit(7);
@@ -297,6 +322,7 @@ class ShieldPowerSystemTest {
                 500, 5, 10, 60, 120, 5, 8, 4, 2, 10, 6, 8);
         ShieldPowerSystem system = new ShieldPowerSystem(
                 registry, shields, allocation, topology, unprotected,
+                ShieldFrequencyTuning.defaults(),
                 Optional.of(journal), Optional.of(failures::add));
         ShipKey ship = admit(8);
         system.onLifecycleTransition(activateTransition(ship));
