@@ -4,6 +4,8 @@ import dev.voidcraft.model.block.StructureChangeKind;
 import dev.voidcraft.model.component.ComponentCause;
 import dev.voidcraft.model.component.ComponentHealth;
 import dev.voidcraft.model.component.ComponentOperatingState;
+import dev.voidcraft.model.damage.DamageKind;
+import dev.voidcraft.model.damage.PartitionVerdict;
 import dev.voidcraft.model.helm.HelmStatus;
 import dev.voidcraft.model.power.ReactorAlarmCause;
 import dev.voidcraft.model.power.ReactorMode;
@@ -286,6 +288,57 @@ public sealed interface CausalOutcome {
                 throw new IllegalArgumentException(
                         "a " + status + " station outcome must" + (refused ? "" : " not")
                                 + " name a reason");
+            }
+        }
+    }
+
+    /**
+     * A server-authored weapon hit was resolved into a P7 plan.
+     *
+     * <p>Journaled only when that plan later commits (ADR-0002: only committed plans are
+     * journalled). The payload names no cells and no component outcomes.
+     */
+    record WeaponHit(
+            long hitId,
+            long sequence,
+            int incoming,
+            int residual,
+            DamageKind kind)
+            implements CausalOutcome {
+        public WeaponHit {
+            Objects.requireNonNull(kind, "kind");
+            if (hitId <= 0L || sequence <= 0L) {
+                throw new IllegalArgumentException("weapon hit id and sequence must be positive");
+            }
+            if (incoming < 0 || residual < 0) {
+                throw new IllegalArgumentException("weapon hit energy must not be negative");
+            }
+            if (residual > incoming) {
+                throw new IllegalArgumentException(
+                        "residual " + residual + " exceeds incoming " + incoming);
+            }
+        }
+    }
+
+    /**
+     * A damage plan committed in P8: mutation units, partition observation, and dirty-cell count.
+     *
+     * <p>Journaled once per committed plan, never per tick and never for a deferred interaction.
+     */
+    record DamageCommit(
+            long hitId,
+            long sequence,
+            int mutationUnits,
+            PartitionVerdict partition,
+            int dirtyCells)
+            implements CausalOutcome {
+        public DamageCommit {
+            Objects.requireNonNull(partition, "partition");
+            if (hitId <= 0L || sequence <= 0L) {
+                throw new IllegalArgumentException("damage commit id and sequence must be positive");
+            }
+            if (mutationUnits < 0 || dirtyCells < 0) {
+                throw new IllegalArgumentException("damage commit counts must not be negative");
             }
         }
     }

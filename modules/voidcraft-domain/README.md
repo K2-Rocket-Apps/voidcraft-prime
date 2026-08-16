@@ -150,3 +150,15 @@ Issue #13 adds server-authoritative Helm proposed by
 
 Power allocation is [ADR-0016](../../docs/decisions/0016-power-generation-storage-allocation.md).
 The control token is an explicit placeholder for Issue #18.
+
+Issue #23 adds the authoritative damage-pipeline prototype proposed by
+[ADR-0019](../../docs/decisions/0019-authoritative-damage-pipeline.md):
+
+| Type | Answers |
+|---|---|
+| `DamageHull` | named-cell occupancy, residency, and occupants for the offline prototype |
+| `DamagePipeline` | P7 resolve and P8 atomic commit, energy identities, bounded walk/ball |
+| `DamageAdmission` | first-plan exception, later `BUDGET_DEFERRED`, per-tick rate |
+| `StructuralPartition` | bounded 6-connected observation; never mints a `ShipKey` |
+| `DamageCommands` | CLIENT origin never resolves, commits, or names cells |
+| `DamageFanOut` | typed dirty topics after commit; atmosphere/fire/repair are not implemented |

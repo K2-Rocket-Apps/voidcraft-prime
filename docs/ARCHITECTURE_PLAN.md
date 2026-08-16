@@ -222,7 +222,17 @@ Blocks define seals; compartments are aggregate nodes with volume and atmosphere
 
 ### Damage and repair
 
-Damage produces authoritative block/component mutation intents subject to rate, chunk, protection, and consistency rules. Committed mutations invalidate component, power, atmosphere, navigation, and rendering state through typed events. Repair uses the inverse authoritative paths; it cannot patch aggregate state without changing the physical cause where the design calls for physical repair.
+Issue #23 accepted [ADR-0019](decisions/0019-authoritative-damage-pipeline.md):
+an authoritative P7/P8 pipeline from weapon hit through shield stand-in, data-driven
+material/armor/penetration, bounded ray or Euclidean-ball occupancy, block and
+component mutations, a non-recursive blast volume, atomic commit, typed topology
+fan-out, and causal journal entries. Mutation units reuse ADR-0003's per-tier
+budgets; the first plan of a tick may exceed the hard limit and later plans
+re-resolve. A non-resident cell defers the whole interaction. Protection is
+application-owned. Split observation is Voidcraft-owned 6-connected BFS with
+`INCONCLUSIVE` as the supported safe deferral — it does not mint a `ShipKey` and
+does not assume a Valkyrien Skies identity event. Clients never submit cells or
+outcomes. Repair remains the inverse path and is not implemented here.
 
 ## Causal journal and presentation
 

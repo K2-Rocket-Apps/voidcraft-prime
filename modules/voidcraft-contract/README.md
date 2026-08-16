@@ -28,3 +28,7 @@ Issue #15 adds `dev.voidcraft.contract.power`: bounded per-network declared
 aggregate summaries for the `topology-summary` stream class. Members, cells,
 and routes have no wire shape at all, and unauthorized observers receive
 `omitted()`.
+
+Issue #23 adds `dev.voidcraft.contract.damage`: aggregate-only last-hit
+energy, mutation units, and partition. There is no cell list on the wire.
+Unauthorized observers receive `omitted()`.

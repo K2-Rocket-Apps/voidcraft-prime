@@ -39,3 +39,7 @@ projection ever carries members, cells, edges, or route data, so an opposing
 client cannot learn where to cut. Issue #16 adds allocated generation,
 consumption, charge, discharge, and unused on the same aggregate shape; zeros
 until a P5 solve has run.
+
+Issue #23 adds `DamageProjector`: owners and allies receive aggregate energy,
+mutation units, and partition; unauthorized observers receive `omitted()`.
+There is no cell list on the wire.
