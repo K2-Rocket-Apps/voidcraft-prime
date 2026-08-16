@@ -2,6 +2,7 @@ package dev.voidcraft.adapter.fabric.bridge;
 
 import dev.voidcraft.model.station.ControlSharing;
 import dev.voidcraft.model.station.StationRole;
+import dev.voidcraft.model.station.StationRoles;
 import java.util.Objects;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
@@ -95,7 +96,10 @@ public final class BridgeStationBlock extends BaseEntityBlock {
     @Nullable
     @Override
     public BlockEntity newBlockEntity(BlockPos pos, BlockState state) {
-        return new BridgeStationBlockEntity(pos, state, role, sharing);
+        BlockEntityType<BridgeStationBlockEntity> type = role.equals(StationRoles.ENGINEERING)
+                ? BridgeRegistrations.engineeringStationBlockEntityType()
+                : BridgeRegistrations.helmStationBlockEntityType();
+        return new BridgeStationBlockEntity(type, pos, state, role, sharing);
     }
 
     @Nullable
@@ -105,9 +109,7 @@ public final class BridgeStationBlock extends BaseEntityBlock {
         if (level.isClientSide) {
             return null;
         }
-        return type == BridgeRegistrations.stationBlockEntityType()
-                ? (levelIn, pos, stateIn, entity) -> ((BridgeStationBlockEntity) entity).serverTick(levelIn, pos)
-                : null;
+        return (levelIn, pos, stateIn, entity) -> ((BridgeStationBlockEntity) entity).serverTick(levelIn, pos);
     }
 
     @Override

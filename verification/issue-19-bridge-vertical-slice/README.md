@@ -138,7 +138,9 @@ Both are fixed in `gradle/runtime-checks.gradle`, proved by
 
 ## Review
 
-Independent review has not yet run against this issue. This record and the
-"Honest gaps" section above are written to the same standard prior issues'
-independent reviewers checked against, so a reviewer has a concrete list to
-start from.
+One independent review round ran against the pre-fix commit and found one
+blocker (a shared `BlockEntityType` that silently reassigned a placed Helm
+console to Engineering's role on every reload) and three further defects,
+all fixed and re-verified by execution. See
+[`review/README.md`](review/README.md) for the full findings and
+resolutions.

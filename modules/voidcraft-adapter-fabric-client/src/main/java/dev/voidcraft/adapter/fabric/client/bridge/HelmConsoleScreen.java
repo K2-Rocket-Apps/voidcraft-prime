@@ -131,6 +131,11 @@ public final class HelmConsoleScreen extends AbstractContainerScreen<HelmConsole
         super.render(graphics, mouseX, mouseY, partialTick);
     }
 
-    private static final String[] HELM_STATUSES = {"IDLE", "FLYING", "ASSISTED", "SATURATED", "E-STOP"};
+    // Order matches dev.voidcraft.model.helm.HelmStatus exactly; HELM_IDX_STATUS is that enum's
+    // raw ordinal (see BridgeStatusSourceImpl), so this array must track it value-for-value.
+    private static final String[] HELM_STATUSES = {
+        "IDLE", "UNDER CONTROL", "E-STOP", "ACHIEVED", "SATURATED",
+        "INFEASIBLE", "POWER STARVED", "ALLOCATOR FAILED", "DISCONNECTED", "UNLOADED",
+    };
     private static final String[] ALERT_LEVELS = {"NOMINAL", "CAUTION", "WARNING", "CRITICAL"};
 }

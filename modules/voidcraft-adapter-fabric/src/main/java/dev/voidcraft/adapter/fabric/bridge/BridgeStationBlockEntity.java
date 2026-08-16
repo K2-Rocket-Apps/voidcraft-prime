@@ -38,6 +38,7 @@ import net.minecraft.world.inventory.AbstractContainerMenu;
 import net.minecraft.world.inventory.SimpleContainerData;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.entity.BlockEntity;
+import net.minecraft.world.level.block.entity.BlockEntityType;
 import net.minecraft.world.level.block.state.BlockState;
 
 /**
@@ -115,13 +116,17 @@ public final class BridgeStationBlockEntity extends BlockEntity implements MenuP
     private long lastAlertLevel = -1L;
 
     /**
+     * @param type this console's own block entity type (Helm and Engineering are registered
+     *     separately so a reload never reconstructs one console as the other's role)
      * @param pos the block position
      * @param state the block state
      * @param role what this console is for
      * @param sharing whether the station admits concurrent leases
      */
-    public BridgeStationBlockEntity(BlockPos pos, BlockState state, StationRole role, ControlSharing sharing) {
-        super(BridgeRegistrations.stationBlockEntityType(), pos, state);
+    public BridgeStationBlockEntity(
+            BlockEntityType<BridgeStationBlockEntity> type, BlockPos pos, BlockState state,
+            StationRole role, ControlSharing sharing) {
+        super(type, pos, state);
         this.role = Objects.requireNonNull(role, "role");
         this.sharing = Objects.requireNonNull(sharing, "sharing");
     }
@@ -245,12 +250,21 @@ public final class BridgeStationBlockEntity extends BlockEntity implements MenuP
         }
         ActorKey actor = ActorKeys.fromUuid(player.getUUID());
         SessionKey session = new SessionKey(actor.value(), 1);
+        // The fixed incarnation (ADR-0019 D9) means a still-live session from a previously used
+        // console refuses this one with REPLAY_OR_SEQUENCE until it is closed; the client's own
+        // menu-close for that console runs after this method returns, so close proactively here
+        // rather than relying on that ordering. A no-op when no such session exists.
+        gateway.closeSession(session, tick(serverLevel));
         var opened = gateway.openSession(
                 session, actor, handle.get(), station.get(), StationAccessMode.PHYSICAL, tick(serverLevel));
         if (!opened.isAvailable()) {
             return false;
         }
-        gateway.acquire(session, tick(serverLevel));
+        var acquired = gateway.acquire(session, tick(serverLevel));
+        if (!acquired.isAvailable()) {
+            gateway.closeSession(session, tick(serverLevel));
+            return false;
+        }
         sessions.put(player.getUUID(), session);
         serverPlayer.openMenu(this);
         return true;

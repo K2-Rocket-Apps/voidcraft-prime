@@ -37,7 +37,8 @@ public final class BridgeRegistrations {
     /** The physical external-view instrument block. */
     public static final Block VIEWPORT_BLOCK = new BridgeViewportBlock(consoleProperties());
 
-    private static BlockEntityType<BridgeStationBlockEntity> stationBlockEntityType;
+    private static BlockEntityType<BridgeStationBlockEntity> helmStationBlockEntityType;
+    private static BlockEntityType<BridgeStationBlockEntity> engineeringStationBlockEntityType;
     private static BlockEntityType<BridgeViewportBlockEntity> viewportBlockEntityType;
     private static MenuType<EngineeringConsoleMenu> engineeringMenuType;
     private static MenuType<HelmConsoleMenu> helmMenuType;
@@ -59,13 +60,27 @@ public final class BridgeRegistrations {
         Registry.register(BuiltInRegistries.ITEM, BridgeIds.VIEWPORT,
                 new BlockItem(VIEWPORT_BLOCK, new FabricItemSettings()));
 
-        stationBlockEntityType = Registry.register(
+        // Helm and Engineering each need their own BlockEntityType: a block entity is
+        // reconstructed from saved NBT on every chunk load, which calls this factory with no
+        // reference to which physical block is present, so one shared type with one hardcoded
+        // role would silently reassign every Helm console to Engineering on the next reload.
+        helmStationBlockEntityType = Registry.register(
                 BuiltInRegistries.BLOCK_ENTITY_TYPE,
                 BridgeIds.HELM_CONSOLE,
                 FabricBlockEntityTypeBuilder.create(
                                 (pos, state) -> new BridgeStationBlockEntity(
-                                        pos, state, StationRoles.ENGINEERING, ControlSharing.SHARED),
-                                HELM_CONSOLE_BLOCK, ENGINEERING_CONSOLE_BLOCK)
+                                        helmStationBlockEntityType, pos, state,
+                                        StationRoles.HELM, ControlSharing.EXCLUSIVE),
+                                HELM_CONSOLE_BLOCK)
+                        .build());
+        engineeringStationBlockEntityType = Registry.register(
+                BuiltInRegistries.BLOCK_ENTITY_TYPE,
+                BridgeIds.ENGINEERING_CONSOLE,
+                FabricBlockEntityTypeBuilder.create(
+                                (pos, state) -> new BridgeStationBlockEntity(
+                                        engineeringStationBlockEntityType, pos, state,
+                                        StationRoles.ENGINEERING, ControlSharing.SHARED),
+                                ENGINEERING_CONSOLE_BLOCK)
                         .build());
         viewportBlockEntityType = Registry.register(
                 BuiltInRegistries.BLOCK_ENTITY_TYPE,
@@ -87,12 +102,21 @@ public final class BridgeRegistrations {
     }
 
     /**
-     * The shared block entity type Helm and Engineering consoles both use.
+     * The Helm console's block entity type.
      *
      * @return the type
      */
-    public static BlockEntityType<BridgeStationBlockEntity> stationBlockEntityType() {
-        return stationBlockEntityType;
+    public static BlockEntityType<BridgeStationBlockEntity> helmStationBlockEntityType() {
+        return helmStationBlockEntityType;
+    }
+
+    /**
+     * The Engineering console's block entity type.
+     *
+     * @return the type
+     */
+    public static BlockEntityType<BridgeStationBlockEntity> engineeringStationBlockEntityType() {
+        return engineeringStationBlockEntityType;
     }
 
     /**
