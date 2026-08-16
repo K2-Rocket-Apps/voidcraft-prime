@@ -7,7 +7,6 @@ import dev.voidcraft.model.damage.DamageHit;
 import dev.voidcraft.model.damage.DamageOrigin;
 import dev.voidcraft.model.damage.DamagePlan;
 import dev.voidcraft.model.damage.DamageResult;
-import dev.voidcraft.model.damage.ProtectionVerdict;
 import dev.voidcraft.model.ship.ShipHandle;
 import dev.voidcraft.model.space.BlockCell;
 import dev.voidcraft.model.time.TickStamp;
@@ -19,7 +18,8 @@ import java.util.Objects;
  *
  * <p>A CLIENT origin cannot resolve a hit, commit a plan, or name affected cells. The hit record
  * itself has no cell list; {@link #claimCells} exists so a spoofed block list has nowhere to live
- * except a method that always refuses.
+ * except a method that always refuses. Nor can any caller supply a protection verdict: the
+ * pipeline holds the server's configured {@code ProtectionPolicy} and asks it itself.
  */
 public final class DamageCommands {
 
@@ -37,17 +37,15 @@ public final class DamageCommands {
      *
      * @param origin where the command came from
      * @param hit the hit
-     * @param protection the server-owned gate
      * @return a P7 plan, or {@code UNAUTHORIZED_ORIGIN}
      */
-    public DamageResult<DamagePlan> resolve(
-            DamageOrigin origin, DamageHit hit, ProtectionVerdict protection) {
+    public DamageResult<DamagePlan> resolve(DamageOrigin origin, DamageHit hit) {
         if (origin != DamageOrigin.SERVER) {
             Objects.requireNonNull(hit, "hit");
             return DamageResult.unavailable(
                     DamageFault.of(DamageFaultCode.UNAUTHORIZED_ORIGIN, hit.ship()));
         }
-        return pipeline.resolve(origin, hit, protection);
+        return pipeline.resolve(origin, hit);
     }
 
     /**

@@ -7,32 +7,51 @@ import dev.voidcraft.model.damage.DamagePlan;
 import dev.voidcraft.model.damage.DamageQueueMetrics;
 import dev.voidcraft.model.damage.DamageResult;
 import dev.voidcraft.model.ship.ShipHandle;
-import java.util.LinkedHashSet;
+import java.util.LinkedHashMap;
+import java.util.Map;
 import java.util.Objects;
-import java.util.Set;
 
 /**
- * Per-tick damage admission. The first plan of a tick is admitted even when it exceeds the hard
- * limit; later plans that would exceed it are deferred and must be re-resolved (ADR-0002 D7).
+ * Per-tick damage admission for one ship.
+ *
+ * <p>Three limits meet here, in this order:
+ *
+ * <ol>
+ *   <li>the per-ship command rate, spent before any hull is read;
+ *   <li>this ship's {@code commitUnitsPerTick}, where ADR-0002's forward-progress guarantee admits
+ *       the tick's first plan even when it alone exceeds the budget;
+ *   <li>the server-wide total, which the first plan of a tick also outranks, so that a ship cannot
+ *       be starved by ships that happened to resolve earlier in the same tick.
+ * </ol>
+ *
+ * <p>Admission order is the order plans were offered: {@code admittedPlans} is insertion-ordered
+ * and is the plan-to-plan ordering rule inside one tick. There is no priority and no reordering.
+ * The maximum-single-plan ceiling is not enforced here — a plan is bounded by construction at
+ * resolve time, and {@link #admit} refuses one that is not.
  */
 public final class DamageAdmission {
 
     private final DamageBudget budget;
     private final int maxResolvesPerTick;
+    private final DamageWorkBudget server;
     private int unitsUsed;
     private int admitted;
     private int deferred;
     private int rateLimited;
+    private int truncated;
+    private int serverDeferred;
     private int resolveAttempts;
     private boolean firstPlanAdmitted;
-    private final Set<Long> admittedHitIds = new LinkedHashSet<>();
+    private final Map<Long, DamagePlan> admittedPlans = new LinkedHashMap<>();
 
     /**
-     * @param budget the per-tick mutation budget
+     * @param budget the ADR-0003 mutation row for this ship's tier
      * @param maxResolvesPerTick command-rate ceiling, at least one
+     * @param server the server-wide total-work budget shared with every other ship
      */
-    public DamageAdmission(DamageBudget budget, int maxResolvesPerTick) {
+    public DamageAdmission(DamageBudget budget, int maxResolvesPerTick, DamageWorkBudget server) {
         this.budget = Objects.requireNonNull(budget, "budget");
+        this.server = Objects.requireNonNull(server, "server");
         if (maxResolvesPerTick < 1) {
             throw new IllegalArgumentException("maxResolvesPerTick must be >= 1");
         }
@@ -44,9 +63,11 @@ public final class DamageAdmission {
         admitted = 0;
         deferred = 0;
         rateLimited = 0;
+        truncated = 0;
+        serverDeferred = 0;
         resolveAttempts = 0;
         firstPlanAdmitted = false;
-        admittedHitIds.clear();
+        admittedPlans.clear();
     }
 
     /**
@@ -65,47 +86,87 @@ public final class DamageAdmission {
         return DamageResult.of(Boolean.TRUE);
     }
 
+    /** Counts one resolved plan that stopped early at the maximum-single-plan ceiling. */
+    public void countTruncated() {
+        truncated++;
+    }
+
     /**
      * Admit a resolved plan, or defer it.
      *
      * @param plan the P7 plan
-     * @return the plan, or {@code BUDGET_DEFERRED}
+     * @return the plan, {@code BUDGET_DEFERRED}, or {@code SERVER_BUDGET_DEFERRED}
      */
     public DamageResult<DamagePlan> admit(DamagePlan plan) {
         Objects.requireNonNull(plan, "plan");
+        if (plan.mutationUnits() > budget.maxSinglePlan()) {
+            // Resolution bounds the plan, so reaching here means the resolver and the budget
+            // disagree. Failing loudly beats committing a plan larger than the tier permits.
+            throw new IllegalStateException(
+                    "plan of " + plan.mutationUnits() + " units exceeds the tier maximum "
+                            + budget.maxSinglePlan());
+        }
         if (admitted == 0) {
             accept(plan);
             firstPlanAdmitted = true;
             return DamageResult.of(plan);
         }
         int next = Math.addExact(unitsUsed, plan.mutationUnits());
-        if (next > budget.hardLimit()) {
+        if (next > budget.commitUnitsPerTick()) {
             deferred++;
             return DamageResult.unavailable(DamageFault.of(DamageFaultCode.BUDGET_DEFERRED, plan.ship()));
+        }
+        if (!server.fits(plan.mutationUnits())) {
+            serverDeferred++;
+            server.countDeferred();
+            return DamageResult.unavailable(
+                    DamageFault.of(DamageFaultCode.SERVER_BUDGET_DEFERRED, plan.ship()));
         }
         accept(plan);
         return DamageResult.of(plan);
     }
 
-    public boolean wasAdmitted(long hitId) {
-        return admittedHitIds.contains(hitId);
+    /**
+     * Whether exactly this plan was admitted in the open tick.
+     *
+     * <p>Identity, not the hit id: the budget was charged against the plan that resolved, so a
+     * different plan wearing the same hit id must not be able to commit on its admission.
+     *
+     * @param plan the plan offered to P8
+     * @return true when this plan is the one that was admitted
+     */
+    public boolean isAdmitted(DamagePlan plan) {
+        Objects.requireNonNull(plan, "plan");
+        return plan.equals(admittedPlans.get(plan.hitId()));
     }
 
     public DamageQueueMetrics metrics() {
-        return new DamageQueueMetrics(admitted, unitsUsed, deferred, rateLimited, firstPlanAdmitted);
+        return new DamageQueueMetrics(
+                admitted, unitsUsed, deferred, rateLimited, truncated, serverDeferred, firstPlanAdmitted);
     }
 
     public DamageBudget budget() {
         return budget;
     }
 
-    public boolean overSoftLimit() {
-        return unitsUsed > budget.softLimit();
+    public DamageWorkBudget serverBudget() {
+        return server;
+    }
+
+    /**
+     * Whether this tick's admitted units are past the tier's per-tick commit budget. Being past it
+     * is a queue signal, not a refusal: only the forward-progress exception can get here.
+     *
+     * @return true when the tick is over its commit budget
+     */
+    public boolean overCommitBudget() {
+        return unitsUsed > budget.commitUnitsPerTick();
     }
 
     private void accept(DamagePlan plan) {
         admitted++;
         unitsUsed = Math.addExact(unitsUsed, plan.mutationUnits());
-        admittedHitIds.add(plan.hitId());
+        server.charge(plan.mutationUnits());
+        admittedPlans.put(plan.hitId(), plan);
     }
 }

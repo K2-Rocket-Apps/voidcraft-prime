@@ -15,19 +15,23 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Optional;
 import java.util.Set;
 
 /**
  * In-memory occupancy for the Issue #23 prototype. Production #24 reads {@code ShipBlockPort}.
  *
  * <p>Sampling a non-resident cell returns {@code REGION_NOT_RESIDENT} so the pipeline can defer
- * the whole interaction. The hull never scans every cell; callers name the cells they walk.
+ * the whole interaction. The hull never scans every cell; callers name the cells they walk, and
+ * a component's health is reached through a key index rather than a sweep over every occupant.
  */
 public final class DamageHull {
 
     private final ShipHandle handle;
     private final Map<BlockCell, BlockTypeId> blocks = new LinkedHashMap<>();
     private final Map<BlockCell, List<DamageOccupant>> occupants = new LinkedHashMap<>();
+    /** Cell of each placed component, so a health write is a lookup and not a sweep. */
+    private final Map<ComponentKey, BlockCell> occupantCells = new LinkedHashMap<>();
     private final Set<BlockCell> nonResident = new java.util.LinkedHashSet<>();
     private boolean loaded = true;
     private int sampleCount;
@@ -79,8 +83,19 @@ public final class DamageHull {
         nonResident.remove(Objects.requireNonNull(cell, "cell"));
     }
 
+    /**
+     * Place one component. A key may only be placed once: a second placement would leave the key
+     * index disagreeing with the per-cell lists.
+     *
+     * @param occupant the component and its ship-local cell
+     */
     public void placeOccupant(DamageOccupant occupant) {
         Objects.requireNonNull(occupant, "occupant");
+        BlockCell previous = occupantCells.putIfAbsent(occupant.key(), occupant.cell());
+        if (previous != null) {
+            throw new IllegalArgumentException(
+                    "component " + occupant.key().value() + " is already placed at " + previous);
+        }
         occupants.computeIfAbsent(occupant.cell(), ignored -> new ArrayList<>()).add(occupant);
     }
 
@@ -115,41 +130,38 @@ public final class DamageHull {
     }
 
     /**
-     * Whether a resident cell currently holds a solid block. Empty when the cell is not resident.
+     * The committed type at a cell, without counting a sample and without a residency check. Used
+     * by the commit path to record what it is about to overwrite.
      *
      * @param cell the cell
-     * @return occupied, empty, or unknown
+     * @return the type, air when empty
      */
-    public DamageResult<Boolean> occupied(BlockCell cell) {
-        DamageResult<BlockSample> sample = sample(cell);
-        return sample.map(BlockSample::solid);
+    public BlockTypeId typeAt(BlockCell cell) {
+        return blocks.getOrDefault(Objects.requireNonNull(cell, "cell"), BlockTypeId.AIR);
     }
 
     /**
-     * Replace occupancy with the snapshot. Used to keep P8 atomic when a later step fails.
+     * The committed health of a placed component.
      *
-     * @param snapshot the occupancy to restore
+     * @param key the component
+     * @return its health, empty when the component is not placed on this hull
      */
-    public void restore(Snapshot snapshot) {
-        Objects.requireNonNull(snapshot, "snapshot");
-        blocks.clear();
-        blocks.putAll(snapshot.blocks);
-        occupants.clear();
-        for (Map.Entry<BlockCell, List<DamageOccupant>> entry : snapshot.occupants.entrySet()) {
-            occupants.put(entry.getKey(), new ArrayList<>(entry.getValue()));
+    public Optional<ComponentHealth> healthOf(ComponentKey key) {
+        Objects.requireNonNull(key, "key");
+        BlockCell cell = occupantCells.get(key);
+        if (cell == null) {
+            return Optional.empty();
         }
-    }
-
-    public Snapshot snapshot() {
-        Map<BlockCell, List<DamageOccupant>> copied = new LinkedHashMap<>();
-        for (Map.Entry<BlockCell, List<DamageOccupant>> entry : occupants.entrySet()) {
-            copied.put(entry.getKey(), new ArrayList<>(entry.getValue()));
+        for (DamageOccupant occupant : occupants.getOrDefault(cell, List.of())) {
+            if (occupant.key().equals(key)) {
+                return Optional.of(occupant.health());
+            }
         }
-        return new Snapshot(new LinkedHashMap<>(blocks), copied);
+        return Optional.empty();
     }
 
     /**
-     * Apply a block type change. Callers must snapshot first if they need rollback.
+     * Apply a block type change. Callers that need rollback record {@link #typeAt} first.
      *
      * @param cell the cell
      * @param type the new type, or air to empty
@@ -167,31 +179,24 @@ public final class DamageHull {
     public void applyHealth(ComponentKey key, ComponentHealth health) {
         Objects.requireNonNull(key, "key");
         Objects.requireNonNull(health, "health");
-        for (Map.Entry<BlockCell, List<DamageOccupant>> entry : occupants.entrySet()) {
-            List<DamageOccupant> list = entry.getValue();
-            for (int i = 0; i < list.size(); i++) {
-                DamageOccupant occupant = list.get(i);
-                if (occupant.key().equals(key)) {
-                    list.set(i, new DamageOccupant(key, occupant.cell(), health));
-                    return;
-                }
+        BlockCell cell = occupantCells.get(key);
+        if (cell == null) {
+            return;
+        }
+        List<DamageOccupant> list = occupants.get(cell);
+        if (list == null) {
+            return;
+        }
+        for (int i = 0; i < list.size(); i++) {
+            DamageOccupant occupant = list.get(i);
+            if (occupant.key().equals(key)) {
+                list.set(i, new DamageOccupant(key, cell, health));
+                return;
             }
         }
     }
 
     public int occupiedCount() {
         return blocks.size();
-    }
-
-    /** Immutable occupancy copy for rollback. */
-    public static final class Snapshot {
-        private final Map<BlockCell, BlockTypeId> blocks;
-        private final Map<BlockCell, List<DamageOccupant>> occupants;
-
-        private Snapshot(
-                Map<BlockCell, BlockTypeId> blocks, Map<BlockCell, List<DamageOccupant>> occupants) {
-            this.blocks = blocks;
-            this.occupants = occupants;
-        }
     }
 }

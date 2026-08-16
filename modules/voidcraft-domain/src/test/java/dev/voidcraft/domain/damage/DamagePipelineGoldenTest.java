@@ -4,83 +4,32 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
-import dev.voidcraft.model.block.BlockTypeId;
+import dev.voidcraft.model.block.BlockMutation;
 import dev.voidcraft.model.component.ComponentHealth;
 import dev.voidcraft.model.component.ComponentKey;
-import dev.voidcraft.model.damage.DamageBudget;
-import dev.voidcraft.model.damage.DamageFaultCode;
-import dev.voidcraft.model.damage.DamageHit;
 import dev.voidcraft.model.damage.DamageKind;
 import dev.voidcraft.model.damage.DamageOccupant;
 import dev.voidcraft.model.damage.DamageOrigin;
 import dev.voidcraft.model.damage.DamagePlan;
-import dev.voidcraft.model.damage.DamageTier;
-import dev.voidcraft.model.damage.MaterialCatalog;
-import dev.voidcraft.model.damage.MaterialId;
-import dev.voidcraft.model.damage.MaterialProfile;
 import dev.voidcraft.model.damage.PartitionVerdict;
-import dev.voidcraft.model.damage.ProtectionVerdict;
-import dev.voidcraft.model.ship.ShipEpoch;
-import dev.voidcraft.model.ship.ShipHandle;
-import dev.voidcraft.model.ship.ShipKey;
 import dev.voidcraft.model.space.BlockCell;
-import dev.voidcraft.model.space.DimensionKey;
-import dev.voidcraft.model.space.ModelPoint;
-import dev.voidcraft.model.space.Rotation;
-import dev.voidcraft.model.space.ShipFrame;
 import dev.voidcraft.model.space.WorldPoint;
 import dev.voidcraft.model.space.WorldVector;
 import dev.voidcraft.model.time.TickStamp;
-import java.util.Optional;
+import java.util.List;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 
+/**
+ * Golden pipeline cases. Every number below is hand-computed from the fixture's material table;
+ * none of them is a bound, because a bound passes for answers that are wrong in the direction the
+ * bound leaves open.
+ */
 class DamagePipelineGoldenTest {
 
-    static final BlockTypeId THIN = new BlockTypeId("voidcraft", "thin_plate");
-    static final BlockTypeId THICK = new BlockTypeId("voidcraft", "thick_armor");
-    static final BlockTypeId INNER = new BlockTypeId("voidcraft", "inner_foam");
-
-    static MaterialCatalog catalog() {
-        MaterialCatalog catalog = new MaterialCatalog();
-        catalog.register(THIN, new MaterialProfile(new MaterialId("voidcraft", "thin"), 1, 1, 0, BlockTypeId.AIR));
-        catalog.register(THICK, new MaterialProfile(new MaterialId("voidcraft", "thick"), 8, 4, 10, BlockTypeId.AIR));
-        catalog.register(INNER, new MaterialProfile(new MaterialId("voidcraft", "inner"), 2, 1, 0, BlockTypeId.AIR));
-        return catalog;
-    }
-
-    static Fixture fixture() {
-        ShipHandle handle = new ShipHandle(new ShipKey(1L), ShipEpoch.INITIAL);
-        DamageHull hull = new DamageHull(handle);
-        DamagePipeline pipeline = new DamagePipeline(hull, catalog(), DamageBudget.forTier(DamageTier.S));
-        ShipFrame frame = new ShipFrame(
-                new DimensionKey("minecraft", "overworld"),
-                ModelPoint.ORIGIN,
-                WorldPoint.ORIGIN,
-                Rotation.IDENTITY,
-                1.0);
-        pipeline.bindFrame(handle, 1L, frame);
-        pipeline.beginTick(new TickStamp(1L));
-        return new Fixture(handle, hull, pipeline, new DamageCommands(pipeline));
-    }
-
-    static DamageHit hit(
-            ShipHandle ship,
-            long sequence,
-            WorldPoint impact,
-            Optional<WorldVector> incoming,
-            int energy,
-            int absorb,
-            int bypass,
-            DamageKind kind,
-            int radius) {
-        return new DamageHit(
-                ship, 1L, impact, incoming, energy, absorb, bypass, kind, radius, "golden-" + sequence, sequence);
-    }
-
-    record Fixture(ShipHandle handle, DamageHull hull, DamagePipeline pipeline, DamageCommands commands) {
-    }
+    private static final WorldPoint CENTRE = new WorldPoint(0.5, 0.5, 0.5);
+    private static final WorldVector PLUS_X = new WorldVector(1, 0, 0);
 
     @Nested
     @DisplayName("golden pipeline")
@@ -89,114 +38,185 @@ class DamagePipelineGoldenTest {
         @Test
         @DisplayName("a fully absorbed hit commits no mutations and does not sample the hull")
         void shieldAbsorbsAll() {
-            Fixture fx = fixture();
-            fx.hull.put(new BlockCell(0, 0, 0), THIN);
-            int samples = fx.hull.sampleCount();
-            DamagePlan plan = fx.commands.resolve(
+            DamageFixture.Fixture fx = DamageFixture.tierS();
+            fx.hull().put(new BlockCell(0, 0, 0), DamageFixture.THIN);
+            int samples = fx.hull().sampleCount();
+            DamagePlan plan = fx.commands().resolve(
                     DamageOrigin.SERVER,
-                    hit(fx.handle, 1L, new WorldPoint(0.5, 0.5, 0.5), Optional.empty(), 12, 12, 0, DamageKind.RAY, 0),
-                    ProtectionVerdict.ALLOW).orElseThrow();
-            assertEquals(0, plan.energy().residual());
+                    new dev.voidcraft.model.damage.DamageHit(
+                            fx.handle(), 1L, CENTRE, java.util.Optional.empty(),
+                            12, 12, 0, DamageKind.RAY, 0, "absorbed", 1L)).orElseThrow();
             assertEquals(12, plan.energy().shieldAbsorbed());
-            assertTrue(plan.mutations().isEmpty());
-            assertEquals(samples, fx.hull.sampleCount());
-            fx.commands.commit(DamageOrigin.SERVER, plan, new TickStamp(1L)).orElseThrow();
-            assertTrue(fx.hull.sample(new BlockCell(0, 0, 0)).orElseThrow().solid());
+            assertEquals(0, plan.energy().residual());
+            assertEquals(0, plan.energy().bypassed());
+            assertEquals(List.of(), plan.mutations());
+            assertEquals(0, plan.mutationUnits());
+            // The shield stage answered before the hull was ever consulted.
+            assertEquals(samples, fx.hull().sampleCount());
+            fx.commands().commit(DamageOrigin.SERVER, plan, new TickStamp(1L)).orElseThrow();
+            assertTrue(fx.hull().sample(new BlockCell(0, 0, 0)).orElseThrow().solid());
         }
 
         @Test
         @DisplayName("full bypass skips the shield and destroys a thin plate")
         void fullBypassDestroysThin() {
-            Fixture fx = fixture();
-            fx.hull.put(new BlockCell(0, 0, 0), THIN);
-            DamagePlan plan = fx.commands.resolve(
+            DamageFixture.Fixture fx = DamageFixture.tierS();
+            fx.hull().put(new BlockCell(0, 0, 0), DamageFixture.THIN);
+            DamagePlan plan = fx.commands().resolve(
                     DamageOrigin.SERVER,
-                    hit(fx.handle, 1L, new WorldPoint(0.5, 0.5, 0.5), Optional.empty(), 3, 100, 1000,
-                            DamageKind.RAY, 0),
-                    ProtectionVerdict.ALLOW).orElseThrow();
+                    new dev.voidcraft.model.damage.DamageHit(
+                            fx.handle(), 1L, CENTRE, java.util.Optional.empty(),
+                            3, 100, 1000, DamageKind.RAY, 0, "bypass", 1L)).orElseThrow();
             assertEquals(0, plan.energy().shieldAbsorbed());
             assertEquals(3, plan.energy().bypassed());
-            assertEquals(1, plan.mutations().size());
-            fx.commands.commit(DamageOrigin.SERVER, plan, new TickStamp(1L)).orElseThrow();
-            assertFalse(fx.hull.sample(new BlockCell(0, 0, 0)).orElseThrow().solid());
+            assertEquals(3, plan.energy().residual());
+            assertEquals(1, plan.energy().toughnessSpent());
+            assertEquals(2, plan.energy().leftoverExit());
+            assertEquals(
+                    List.of(new BlockMutation.RemoveBlock(new BlockCell(0, 0, 0))), plan.mutations());
+            fx.commands().commit(DamageOrigin.SERVER, plan, new TickStamp(1L)).orElseThrow();
+            assertFalse(fx.hull().sample(new BlockCell(0, 0, 0)).orElseThrow().solid());
         }
 
         @Test
-        @DisplayName("thick armor bounces a weak hit with no block mutation")
+        @DisplayName("thick armor bounces a weak hit with no block mutation and no dirty cell")
         void thickArmorBounce() {
-            Fixture fx = fixture();
-            fx.hull.put(new BlockCell(0, 0, 0), THICK);
-            DamagePlan plan = fx.commands.resolve(
+            DamageFixture.Fixture fx = DamageFixture.tierS();
+            fx.hull().put(new BlockCell(0, 0, 0), DamageFixture.THICK);
+            DamagePlan plan = fx.commands().resolve(
                     DamageOrigin.SERVER,
-                    hit(fx.handle, 1L, new WorldPoint(0.5, 0.5, 0.5), Optional.of(new WorldVector(1, 0, 0)),
-                            5, 0, 0, DamageKind.RAY, 0),
-                    ProtectionVerdict.ALLOW).orElseThrow();
-            assertTrue(plan.mutations().isEmpty());
+                    DamageFixture.ray(fx.handle(), 1L, CENTRE, PLUS_X, 5)).orElseThrow();
+            assertEquals(List.of(), plan.mutations());
             assertEquals(5, plan.energy().armorSpent());
+            assertEquals(0, plan.energy().toughnessSpent());
             assertEquals(0, plan.energy().leftoverExit());
+            // Nothing changed at the cell, so nothing downstream may be told to rebuild it.
+            assertEquals(List.of(), plan.dirtyCells());
+            assertTrue(plan.dirtyRegion().isEmpty());
+            assertEquals(0, plan.mutationUnits());
         }
 
         @Test
         @DisplayName("layered thick then inner foam: leftover after the plate continues")
         void layeredPenetration() {
-            Fixture fx = fixture();
-            fx.hull.put(new BlockCell(0, 0, 0), THICK);
-            fx.hull.put(new BlockCell(1, 0, 0), INNER);
-            DamagePlan plan = fx.commands.resolve(
+            DamageFixture.Fixture fx = DamageFixture.tierS();
+            fx.hull().put(new BlockCell(0, 0, 0), DamageFixture.THICK);
+            fx.hull().put(new BlockCell(1, 0, 0), DamageFixture.INNER);
+            DamagePlan plan = fx.commands().resolve(
                     DamageOrigin.SERVER,
-                    hit(fx.handle, 1L, new WorldPoint(0.5, 0.5, 0.5), Optional.of(new WorldVector(1, 0, 0)),
-                            50, 0, 0, DamageKind.RAY, 0),
-                    ProtectionVerdict.ALLOW).orElseThrow();
+                    DamageFixture.ray(fx.handle(), 1L, CENTRE, PLUS_X, 50)).orElseThrow();
+            // 10 armor on the plate, 8*4 to break it, 2*1 to break the foam, 6 exits the far side.
             assertEquals(2, plan.mutations().size());
             assertEquals(10, plan.energy().armorSpent());
-            fx.commands.commit(DamageOrigin.SERVER, plan, new TickStamp(1L)).orElseThrow();
-            assertFalse(fx.hull.sample(new BlockCell(0, 0, 0)).orElseThrow().solid());
-            assertFalse(fx.hull.sample(new BlockCell(1, 0, 0)).orElseThrow().solid());
+            assertEquals(34, plan.energy().toughnessSpent());
+            assertEquals(6, plan.energy().leftoverExit());
+            assertEquals(0, plan.energy().stopped());
+            assertEquals(List.of(new BlockCell(0, 0, 0), new BlockCell(1, 0, 0)), plan.dirtyCells());
+            fx.commands().commit(DamageOrigin.SERVER, plan, new TickStamp(1L)).orElseThrow();
+            assertFalse(fx.hull().sample(new BlockCell(0, 0, 0)).orElseThrow().solid());
+            assertFalse(fx.hull().sample(new BlockCell(1, 0, 0)).orElseThrow().solid());
         }
 
         @Test
         @DisplayName("a destroyed cell maps the occupying component to zero health")
         void componentFanOut() {
-            Fixture fx = fixture();
+            DamageFixture.Fixture fx = DamageFixture.tierS();
             BlockCell cell = new BlockCell(0, 0, 0);
-            fx.hull.put(cell, THIN);
-            fx.hull.placeOccupant(new DamageOccupant(new ComponentKey(7L), cell, new ComponentHealth(4, 4)));
-            DamagePlan plan = fx.commands.resolve(
+            fx.hull().put(cell, DamageFixture.THIN);
+            fx.hull().placeOccupant(
+                    new DamageOccupant(new ComponentKey(7L), cell, new ComponentHealth(4, 4)));
+            DamagePlan plan = fx.commands().resolve(
                     DamageOrigin.SERVER,
-                    hit(fx.handle, 1L, new WorldPoint(0.5, 0.5, 0.5), Optional.empty(), 2, 0, 0, DamageKind.RAY, 0),
-                    ProtectionVerdict.ALLOW).orElseThrow();
+                    DamageFixture.ray(fx.handle(), 1L, CENTRE, 2)).orElseThrow();
             assertEquals(1, plan.componentStrikes().size());
             assertEquals(0, plan.componentStrikes().get(0).healthAfter().current());
+            assertEquals(4, plan.componentStrikes().get(0).healthBefore().current());
             assertEquals(cell, plan.componentStrikes().get(0).cell());
             assertEquals(7L, plan.componentStrikes().get(0).key().value());
-            fx.commands.commit(DamageOrigin.SERVER, plan, new TickStamp(1L)).orElseThrow();
-            assertEquals(0, fx.hull.occupantsAt(cell).get(0).health().current());
+            assertEquals(2, plan.mutationUnits());
+            fx.commands().commit(DamageOrigin.SERVER, plan, new TickStamp(1L)).orElseThrow();
+            assertEquals(0, fx.hull().occupantsAt(cell).get(0).health().current());
         }
 
         @Test
-        @DisplayName("a blast occupies the Euclidean ball and preserves energy identities")
+        @DisplayName("a partial integrity hit reduces the occupant without destroying the block")
+        void partialComponentDamage() {
+            DamageFixture.Fixture fx = DamageFixture.tierS();
+            BlockCell cell = new BlockCell(0, 0, 0);
+            fx.hull().put(cell, DamageFixture.THICK);
+            fx.hull().placeOccupant(
+                    new DamageOccupant(new ComponentKey(3L), cell, new ComponentHealth(9, 9)));
+            // 26 energy: 10 armor, 16 work, 16/4 = 4 integrity of 8 removed, the block survives.
+            DamagePlan plan = fx.commands().resolve(
+                    DamageOrigin.SERVER,
+                    DamageFixture.ray(fx.handle(), 1L, CENTRE, PLUS_X, 26)).orElseThrow();
+            assertEquals(List.of(), plan.mutations());
+            assertEquals(1, plan.componentStrikes().size());
+            assertEquals(5, plan.componentStrikes().get(0).healthAfter().current());
+            assertEquals(List.of(cell), plan.dirtyCells());
+            assertEquals(10, plan.energy().armorSpent());
+            assertEquals(16, plan.energy().toughnessSpent());
+            assertEquals(0, plan.energy().leftoverExit());
+        }
+
+        @Test
+        @DisplayName("a blast occupies the Euclidean ball in distance order and conserves energy")
         void blastBall() {
-            Fixture fx = fixture();
+            DamageFixture.Fixture fx = DamageFixture.tierS();
             for (int x = -1; x <= 1; x++) {
                 for (int y = -1; y <= 1; y++) {
                     for (int z = -1; z <= 1; z++) {
-                        fx.hull.put(new BlockCell(x, y, z), THIN);
+                        fx.hull().put(new BlockCell(x, y, z), DamageFixture.THIN);
                     }
                 }
             }
-            DamagePlan plan = fx.commands.resolve(
+            DamagePlan plan = fx.commands().resolve(
                     DamageOrigin.SERVER,
-                    hit(fx.handle, 1L, new WorldPoint(0.5, 0.5, 0.5), Optional.empty(), 20, 0, 0,
-                            DamageKind.BLAST, 1),
-                    ProtectionVerdict.ALLOW).orElseThrow();
+                    DamageFixture.blast(fx.handle(), 1L, CENTRE, 20, 1)).orElseThrow();
             assertEquals(DamageKind.BLAST, plan.kind());
-            assertEquals(plan.energy().incoming(),
-                    plan.energy().shieldAbsorbed() + plan.energy().residual());
-            assertEquals(plan.energy().residual(),
-                    plan.energy().armorSpent() + plan.energy().toughnessSpent()
-                            + plan.energy().leftoverExit() + plan.energy().stopped());
-            assertFalse(plan.mutations().isEmpty());
-            assertTrue(plan.mutations().size() <= 7);
+            // The radius-1 ball is exactly the centre and its six face neighbours.
+            assertEquals(7, plan.mutations().size());
+            assertEquals(0, plan.energy().armorSpent());
+            assertEquals(7, plan.energy().toughnessSpent());
+            assertEquals(13, plan.energy().leftoverExit());
+            assertEquals(List.of(
+                    new BlockCell(0, 0, 0),
+                    new BlockCell(-1, 0, 0),
+                    new BlockCell(0, -1, 0),
+                    new BlockCell(0, 0, -1),
+                    new BlockCell(0, 0, 1),
+                    new BlockCell(0, 1, 0),
+                    new BlockCell(1, 0, 0)), plan.dirtyCells());
+            // The surrounding shell is untouched, so the hull is still one piece.
+            assertEquals(PartitionVerdict.CONNECTED, plan.partition());
+        }
+
+        @Test
+        @DisplayName("a destroyed volatile cell proposes one follow-up blast and never recurses")
+        void secondaryProposal() {
+            DamageFixture.Fixture fx = DamageFixture.tierS();
+            fx.hull().put(new BlockCell(0, 0, 0), DamageFixture.ORDNANCE);
+            DamagePlan plan = fx.commands().resolve(
+                    DamageOrigin.SERVER,
+                    DamageFixture.ray(fx.handle(), 1L, CENTRE, 4)).orElseThrow();
+            assertEquals(1, plan.secondaryProposals().size());
+            assertEquals(new BlockCell(0, 0, 0), plan.secondaryProposals().get(0).cell());
+            assertEquals(2, plan.secondaryProposals().get(0).blast().radiusCells());
+            assertEquals(12, plan.secondaryProposals().get(0).blast().energy());
+            assertEquals("golden-1", plan.secondaryProposals().get(0).causeRef());
+
+            // The follow-up the server turns that into proposes nothing further, even though it
+            // destroys more ordnance. One committed plan causes at most one further plan.
+            DamageFixture.Fixture second = DamageFixture.tierS();
+            second.hull().put(new BlockCell(0, 0, 0), DamageFixture.ORDNANCE);
+            second.hull().put(new BlockCell(1, 0, 0), DamageFixture.ORDNANCE);
+            DamagePlan derived = second.commands().resolve(
+                    DamageOrigin.SERVER,
+                    new dev.voidcraft.model.damage.DamageHit(
+                            second.handle(), 1L, CENTRE, java.util.Optional.empty(),
+                            12, 0, 0, DamageKind.SECONDARY_BLAST, 2, "secondary", 1L)).orElseThrow();
+            assertEquals(2, derived.mutations().size());
+            assertEquals(List.of(), derived.secondaryProposals());
         }
     }
 
@@ -205,62 +225,103 @@ class DamagePipelineGoldenTest {
     class Geometry {
 
         @Test
-        @DisplayName("a one-cell thin wall is destroyed by a unit of leftover energy")
+        @DisplayName("a one-cell thin wall is destroyed by a unit of energy")
         void thinWall() {
-            Fixture fx = fixture();
-            fx.hull.put(new BlockCell(0, 0, 0), THIN);
-            DamagePlan plan = fx.commands.resolve(
+            DamageFixture.Fixture fx = DamageFixture.tierS();
+            fx.hull().put(new BlockCell(0, 0, 0), DamageFixture.THIN);
+            DamagePlan plan = fx.commands().resolve(
                     DamageOrigin.SERVER,
-                    hit(fx.handle, 1L, new WorldPoint(0.5, 0.5, 0.5), Optional.of(new WorldVector(1, 0, 0)),
-                            1, 0, 0, DamageKind.RAY, 0),
-                    ProtectionVerdict.ALLOW).orElseThrow();
+                    DamageFixture.ray(fx.handle(), 1L, CENTRE, PLUS_X, 1)).orElseThrow();
             assertEquals(1, plan.mutations().size());
+            assertEquals(0, plan.energy().leftoverExit());
         }
 
         @Test
         @DisplayName("a four-cell thick slab stops a 40-energy ray inside the first plate")
         void thickSlab() {
-            Fixture fx = fixture();
+            DamageFixture.Fixture fx = DamageFixture.tierS();
             for (int x = 0; x < 4; x++) {
-                fx.hull.put(new BlockCell(x, 0, 0), THICK);
+                fx.hull().put(new BlockCell(x, 0, 0), DamageFixture.THICK);
             }
-            DamagePlan plan = fx.commands.resolve(
+            DamagePlan plan = fx.commands().resolve(
                     DamageOrigin.SERVER,
-                    hit(fx.handle, 1L, new WorldPoint(0.5, 0.5, 0.5), Optional.of(new WorldVector(1, 0, 0)),
-                            40, 0, 0, DamageKind.RAY, 0),
-                    ProtectionVerdict.ALLOW).orElseThrow();
-            assertTrue(plan.mutations().size() <= 1);
+                    DamageFixture.ray(fx.handle(), 1L, CENTRE, PLUS_X, 40)).orElseThrow();
+            // 10 armor, 30 work, 30/4 = 7 of 8 integrity: the plate holds and nothing continues.
+            assertEquals(List.of(), plan.mutations());
+            assertEquals(10, plan.energy().armorSpent());
+            assertEquals(30, plan.energy().toughnessSpent());
+            assertEquals(0, plan.energy().leftoverExit());
         }
 
         @Test
         @DisplayName("a sloped +X+Y walk hits the documented X-then-Y cells")
         void sloped() {
-            Fixture fx = fixture();
-            fx.hull.put(new BlockCell(0, 0, 0), THIN);
-            fx.hull.put(new BlockCell(1, 0, 0), THIN);
-            fx.hull.put(new BlockCell(1, 1, 0), THIN);
-            DamagePlan plan = fx.commands.resolve(
+            DamageFixture.Fixture fx = DamageFixture.tierS();
+            fx.hull().put(new BlockCell(0, 0, 0), DamageFixture.THIN);
+            fx.hull().put(new BlockCell(1, 0, 0), DamageFixture.THIN);
+            fx.hull().put(new BlockCell(1, 1, 0), DamageFixture.THIN);
+            DamagePlan plan = fx.commands().resolve(
                     DamageOrigin.SERVER,
-                    hit(fx.handle, 1L, new WorldPoint(0.5, 0.5, 0.5), Optional.of(new WorldVector(1, 1, 0)),
-                            3, 0, 0, DamageKind.RAY, 0),
-                    ProtectionVerdict.ALLOW).orElseThrow();
+                    DamageFixture.ray(fx.handle(), 1L, CENTRE, new WorldVector(1, 1, 0), 3))
+                    .orElseThrow();
+            assertEquals(List.of(
+                    new BlockCell(0, 0, 0),
+                    new BlockCell(1, 0, 0),
+                    new BlockCell(1, 1, 0)), plan.dirtyCells());
             assertEquals(3, plan.mutations().size());
+            assertEquals(0, plan.energy().leftoverExit());
         }
 
         @Test
         @DisplayName("a corner +X+Y+Z walk hits X then Y then Z")
         void corner() {
-            Fixture fx = fixture();
-            fx.hull.put(new BlockCell(0, 0, 0), THIN);
-            fx.hull.put(new BlockCell(1, 0, 0), THIN);
-            fx.hull.put(new BlockCell(1, 1, 0), THIN);
-            fx.hull.put(new BlockCell(1, 1, 1), THIN);
-            DamagePlan plan = fx.commands.resolve(
+            DamageFixture.Fixture fx = DamageFixture.tierS();
+            fx.hull().put(new BlockCell(0, 0, 0), DamageFixture.THIN);
+            fx.hull().put(new BlockCell(1, 0, 0), DamageFixture.THIN);
+            fx.hull().put(new BlockCell(1, 1, 0), DamageFixture.THIN);
+            fx.hull().put(new BlockCell(1, 1, 1), DamageFixture.THIN);
+            DamagePlan plan = fx.commands().resolve(
                     DamageOrigin.SERVER,
-                    hit(fx.handle, 1L, new WorldPoint(0.5, 0.5, 0.5), Optional.of(new WorldVector(1, 1, 1)),
-                            4, 0, 0, DamageKind.RAY, 0),
-                    ProtectionVerdict.ALLOW).orElseThrow();
+                    DamageFixture.ray(fx.handle(), 1L, CENTRE, new WorldVector(1, 1, 1), 4))
+                    .orElseThrow();
+            assertEquals(List.of(
+                    new BlockCell(0, 0, 0),
+                    new BlockCell(1, 0, 0),
+                    new BlockCell(1, 1, 0),
+                    new BlockCell(1, 1, 1)), plan.dirtyCells());
             assertEquals(4, plan.mutations().size());
+        }
+
+        @Test
+        @DisplayName("an edge hit that grazes a corner spends nothing on the cells it misses")
+        void edgeGraze() {
+            DamageFixture.Fixture fx = DamageFixture.tierS();
+            // Only the cell diagonally off the walk is solid; the +X+Y walk never enters it.
+            fx.hull().put(new BlockCell(0, 1, 0), DamageFixture.THIN);
+            fx.hull().put(new BlockCell(1, 0, 0), DamageFixture.THIN);
+            DamagePlan plan = fx.commands().resolve(
+                    DamageOrigin.SERVER,
+                    DamageFixture.ray(fx.handle(), 1L, CENTRE, new WorldVector(1, 1, 0), 1))
+                    .orElseThrow();
+            assertEquals(List.of(new BlockCell(1, 0, 0)), plan.dirtyCells());
+            assertTrue(fx.hull().sample(new BlockCell(0, 1, 0)).orElseThrow().solid());
+        }
+
+        @Test
+        @DisplayName("a negative-direction ray walks away from the impact, not towards the origin")
+        void negativeDirection() {
+            DamageFixture.Fixture fx = DamageFixture.tierS();
+            for (int x = -3; x <= 3; x++) {
+                fx.hull().put(new BlockCell(x, 0, 0), DamageFixture.THIN);
+            }
+            DamagePlan plan = fx.commands().resolve(
+                    DamageOrigin.SERVER,
+                    DamageFixture.ray(fx.handle(), 1L, CENTRE, new WorldVector(-1, 0, 0), 3))
+                    .orElseThrow();
+            assertEquals(List.of(
+                    new BlockCell(0, 0, 0),
+                    new BlockCell(-1, 0, 0),
+                    new BlockCell(-2, 0, 0)), plan.dirtyCells());
         }
     }
 
@@ -271,32 +332,101 @@ class DamagePipelineGoldenTest {
         @Test
         @DisplayName("cutting a three-block bar reports DISCONNECTED and mints no ship key")
         void barSplit() {
-            Fixture fx = fixture();
-            fx.hull.put(new BlockCell(0, 0, 0), THIN);
-            fx.hull.put(new BlockCell(1, 0, 0), THIN);
-            fx.hull.put(new BlockCell(2, 0, 0), THIN);
-            DamagePlan plan = fx.commands.resolve(
+            DamageFixture.Fixture fx = DamageFixture.tierS();
+            fx.hull().put(new BlockCell(0, 0, 0), DamageFixture.THIN);
+            fx.hull().put(new BlockCell(1, 0, 0), DamageFixture.THIN);
+            fx.hull().put(new BlockCell(2, 0, 0), DamageFixture.THIN);
+            DamagePlan plan = fx.commands().resolve(
                     DamageOrigin.SERVER,
-                    hit(fx.handle, 1L, new WorldPoint(1.5, 0.5, 0.5), Optional.empty(), 2, 0, 0, DamageKind.RAY, 0),
-                    ProtectionVerdict.ALLOW).orElseThrow();
+                    DamageFixture.ray(fx.handle(), 1L, new WorldPoint(1.5, 0.5, 0.5), 2))
+                    .orElseThrow();
             assertEquals(PartitionVerdict.DISCONNECTED, plan.partition());
             assertTrue(dev.voidcraft.model.damage.DamageOwnershipPolicy.successorToMigrate(
-                    fx.pipeline.lastSplit().orElseThrow(), Optional.empty()).isEmpty());
+                    plan.split(), java.util.Optional.empty()).isEmpty());
         }
 
         @Test
-        @DisplayName("a 300-block bar cut is INCONCLUSIVE inside the visit budget")
+        @DisplayName("a 600-block bar cut is INCONCLUSIVE inside the visit budget")
         void inconclusiveBar() {
-            Fixture fx = fixture();
+            DamageFixture.Fixture fx = DamageFixture.tierS();
             for (int x = 0; x < 600; x++) {
-                fx.hull.put(new BlockCell(x, 0, 0), THIN);
+                fx.hull().put(new BlockCell(x, 0, 0), DamageFixture.THIN);
             }
-            DamagePlan plan = fx.commands.resolve(
+            DamagePlan plan = fx.commands().resolve(
                     DamageOrigin.SERVER,
-                    hit(fx.handle, 1L, new WorldPoint(300.5, 0.5, 0.5), Optional.empty(), 2, 0, 0,
-                            DamageKind.RAY, 0),
-                    ProtectionVerdict.ALLOW).orElseThrow();
+                    DamageFixture.ray(fx.handle(), 1L, new WorldPoint(300.5, 0.5, 0.5), 2))
+                    .orElseThrow();
             assertEquals(PartitionVerdict.INCONCLUSIVE, plan.partition());
+            assertEquals(fx.pipeline().config().partitionVisitBudget(), plan.split().visitBudget());
+            assertTrue(plan.split().cellsVisited() <= plan.split().visitBudget());
+        }
+
+        @Test
+        @DisplayName("a destroyed cell that leaves a solid remnant does not sever the hull")
+        void solidRemnantIsNotACut() {
+            DamageFixture.Fixture fx = DamageFixture.tierS();
+            fx.hull().put(new BlockCell(0, 0, 0), DamageFixture.THIN);
+            fx.hull().put(new BlockCell(1, 0, 0), DamageFixture.SLAGGING);
+            fx.hull().put(new BlockCell(2, 0, 0), DamageFixture.THIN);
+            DamagePlan plan = fx.commands().resolve(
+                    DamageOrigin.SERVER,
+                    DamageFixture.ray(fx.handle(), 1L, new WorldPoint(1.5, 0.5, 0.5), 1))
+                    .orElseThrow();
+            assertEquals(
+                    List.of(new BlockMutation.SetBlock(new BlockCell(1, 0, 0), DamageFixture.SLAG)),
+                    plan.mutations());
+            // The cell is still solid after the mutation, so it still conducts.
+            assertEquals(PartitionVerdict.CONNECTED, plan.partition());
+            fx.commands().commit(DamageOrigin.SERVER, plan, new TickStamp(1L)).orElseThrow();
+            assertTrue(fx.hull().sample(new BlockCell(1, 0, 0)).orElseThrow().solid());
+        }
+
+        @Test
+        @DisplayName("two fragments rejoined by a later hit's remnant observe CONNECTED again")
+        void mergeObservation() {
+            DamageFixture.Fixture fx = DamageFixture.tierS();
+            // A bar with a gap: the two halves are separate pieces of the same ship.
+            for (int x = 0; x < 3; x++) {
+                fx.hull().put(new BlockCell(x, 0, 0), DamageFixture.THIN);
+            }
+            for (int x = 4; x < 7; x++) {
+                fx.hull().put(new BlockCell(x, 0, 0), DamageFixture.THIN);
+            }
+            fx.hull().put(new BlockCell(3, 0, 0), DamageFixture.SLAGGING);
+            // Destroying the bridging cell into slag keeps both halves joined; observing the cut
+            // around it must not report a split, and must not propose a migration.
+            DamagePlan plan = fx.commands().resolve(
+                    DamageOrigin.SERVER,
+                    DamageFixture.ray(fx.handle(), 1L, new WorldPoint(3.5, 0.5, 0.5), 1))
+                    .orElseThrow();
+            assertEquals(PartitionVerdict.CONNECTED, plan.partition());
+            assertTrue(dev.voidcraft.model.damage.DamageOwnershipPolicy.successorToMigrate(
+                    plan.split(), java.util.Optional.of(new dev.voidcraft.model.ship.ShipKey(2L)))
+                    .isEmpty());
+        }
+
+        @Test
+        @DisplayName("the verdict does not depend on JVM set-iteration order")
+        void deterministicAcrossRuns() {
+            // Two seeds, one huge fragment and one tiny one. If the walk started from a
+            // set whose iteration order the JVM randomises, this would be DISCONNECTED on some
+            // runs and INCONCLUSIVE on others. Resolving it repeatedly must give one answer.
+            PartitionVerdict first = null;
+            for (int run = 0; run < 8; run++) {
+                DamageFixture.Fixture fx = DamageFixture.tierS();
+                for (int x = 0; x < 500; x++) {
+                    fx.hull().put(new BlockCell(x, 0, 0), DamageFixture.THIN);
+                }
+                fx.hull().put(new BlockCell(-1, 0, 0), DamageFixture.THIN);
+                DamagePlan plan = fx.commands().resolve(
+                        DamageOrigin.SERVER,
+                        DamageFixture.blast(fx.handle(), 1L, CENTRE, 3, 1)).orElseThrow();
+                if (first == null) {
+                    first = plan.partition();
+                } else {
+                    assertEquals(first, plan.partition(), "verdict changed between runs");
+                }
+            }
         }
     }
 }

@@ -46,5 +46,6 @@ projection. Issue #16 appends allocated generation, consumption, charge,
 discharge, and unused on those same bounded network lines.
 
 Issue #23 adds `DamageInspector`: last committed energy, mutation units,
-partition, and admission metrics as at most eight phrases. It never lists
+partition, truncation, secondary proposals, per-ship and server-wide admission
+metrics, and the split observation, as at most eight phrases. It never lists
 affected cells.

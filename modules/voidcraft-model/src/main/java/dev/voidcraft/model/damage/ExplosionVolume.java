@@ -5,6 +5,7 @@ import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.List;
 import java.util.Objects;
+import java.util.PriorityQueue;
 
 /**
  * Bounded blast occupancy: integer Euclidean ball of cells about a centre.
@@ -53,32 +54,44 @@ public final class ExplosionVolume {
             throw new IllegalArgumentException("max cells must be at least 1, got " + maxCells);
         }
         long radiusSq = (long) radiusCells * (long) radiusCells;
-        List<BlockCell> found = new ArrayList<>();
+        // Only the nearest maxCells can survive the cap, so the ball is never materialised. A
+        // bounded max-heap keeps the best maxCells seen so far and evicts the rest as it goes:
+        // the retained set is O(maxCells) instead of O((2r+1)^3), and the comparisons are made
+        // against a distance key computed once per candidate rather than inside the comparator.
+        PriorityQueue<Ranked> worst = new PriorityQueue<>(
+                Math.min(maxCells, 64), RANK.reversed());
         for (int dz = -radiusCells; dz <= radiusCells; dz++) {
             for (int dy = -radiusCells; dy <= radiusCells; dy++) {
                 for (int dx = -radiusCells; dx <= radiusCells; dx++) {
                     long distSq = (long) dx * dx + (long) dy * dy + (long) dz * dz;
-                    if (distSq <= radiusSq) {
-                        found.add(centre.offset(dx, dy, dz));
+                    if (distSq > radiusSq) {
+                        continue;
+                    }
+                    Ranked candidate = new Ranked(distSq, centre.offset(dx, dy, dz));
+                    if (worst.size() < maxCells) {
+                        worst.add(candidate);
+                    } else if (RANK.compare(candidate, worst.peek()) < 0) {
+                        worst.poll();
+                        worst.add(candidate);
                     }
                 }
             }
         }
-        found.sort(Comparator
-                .comparingLong((BlockCell cell) -> distSq(centre, cell))
-                .thenComparingInt(BlockCell::x)
-                .thenComparingInt(BlockCell::y)
-                .thenComparingInt(BlockCell::z));
-        if (found.size() > maxCells) {
-            return List.copyOf(found.subList(0, maxCells));
+        List<Ranked> kept = new ArrayList<>(worst);
+        kept.sort(RANK);
+        List<BlockCell> cells = new ArrayList<>(kept.size());
+        for (Ranked ranked : kept) {
+            cells.add(ranked.cell());
         }
-        return List.copyOf(found);
+        return List.copyOf(cells);
     }
 
-    private static long distSq(BlockCell centre, BlockCell cell) {
-        long dx = (long) cell.x() - centre.x();
-        long dy = (long) cell.y() - centre.y();
-        long dz = (long) cell.z() - centre.z();
-        return dx * dx + dy * dy + dz * dz;
+    private static final Comparator<Ranked> RANK = Comparator
+            .comparingLong(Ranked::distSq)
+            .thenComparingInt(ranked -> ranked.cell().x())
+            .thenComparingInt(ranked -> ranked.cell().y())
+            .thenComparingInt(ranked -> ranked.cell().z());
+
+    private record Ranked(long distSq, BlockCell cell) {
     }
 }

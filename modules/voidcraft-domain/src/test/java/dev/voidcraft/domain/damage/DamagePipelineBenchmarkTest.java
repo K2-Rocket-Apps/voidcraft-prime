@@ -1,122 +1,223 @@
 package dev.voidcraft.domain.damage;
 
+import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import dev.voidcraft.model.damage.DamageBudget;
-import dev.voidcraft.model.damage.DamageKind;
+import dev.voidcraft.model.damage.DamageConfig;
 import dev.voidcraft.model.damage.DamageOrigin;
 import dev.voidcraft.model.damage.DamagePlan;
+import dev.voidcraft.model.damage.DamageResult;
 import dev.voidcraft.model.damage.DamageTier;
-import dev.voidcraft.model.damage.ProtectionVerdict;
+import dev.voidcraft.model.damage.ProtectionPolicy;
 import dev.voidcraft.model.ship.ShipEpoch;
 import dev.voidcraft.model.ship.ShipHandle;
 import dev.voidcraft.model.ship.ShipKey;
 import dev.voidcraft.model.space.BlockCell;
-import dev.voidcraft.model.space.DimensionKey;
-import dev.voidcraft.model.space.ModelPoint;
-import dev.voidcraft.model.space.Rotation;
-import dev.voidcraft.model.space.ShipFrame;
 import dev.voidcraft.model.space.WorldPoint;
 import dev.voidcraft.model.space.WorldVector;
 import dev.voidcraft.model.time.TickStamp;
+import java.util.List;
 import java.util.Optional;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
+/**
+ * Bounded-work measurement on canonical and pathological hulls.
+ *
+ * <p>ADR-0003 D1 reserves absolute phase budgets for the unregistered reference server, so the
+ * assertions here are the ones that hold on any host: visit counts, mutation units, and the
+ * relationship between the pathological case and the canonical one. The wall-clock percentiles
+ * are <em>reported</em> — with warm-up, iteration count, and host context — so the verification
+ * record carries a real measurement rather than a Big-O claim, but nothing fails on a timing.
+ */
 class DamagePipelineBenchmarkTest {
 
+    private static final int WARMUP = 200;
+    private static final int MEASURED = 2000;
+    private static final DamageBudget S = DamageBudget.forTier(DamageTier.S);
+
     @Test
-    @DisplayName("canonical and pathological hulls stay inside documented visit and mutation caps")
-    void visitCaps() {
-        int hard = DamageBudget.forTier(DamageTier.S).hardLimit();
-        Visit ray = runRay(8);
-        Visit blast = runBlast(3);
-        Visit bar = runBar(64);
-        assertTrue(ray.dirtyCells <= hard, "ray dirty " + ray.dirtyCells);
-        assertTrue(blast.dirtyCells <= hard, "blast dirty " + blast.dirtyCells);
-        assertTrue(bar.splitVisited <= DamagePipeline.PARTITION_VISIT_BUDGET, "bar visits " + bar.splitVisited);
-        assertTrue(ray.nanos > 0 && blast.nanos > 0 && bar.nanos > 0);
-        System.out.println("issue-23-benchmark rayDirty=" + ray.dirtyCells
-                + " rayNanos=" + ray.nanos
-                + " blastDirty=" + blast.dirtyCells
-                + " blastNanos=" + blast.nanos
-                + " barSplitVisited=" + bar.splitVisited
-                + " barNanos=" + bar.nanos
-                + " hardLimit=" + hard);
-    }
+    @DisplayName("canonical and pathological hulls stay inside the documented visit and unit caps")
+    void boundedOnEveryFixture() {
+        Measurement ray = measure("ray-8", rayThroughPlates(8));
+        Measurement blast = measure("blast-r3", blastIntoCube(3, 3));
+        Measurement pathological = measure("blast-r16-dense", blastIntoCube(16, 16));
+        Measurement bar = measure("bar-cut-600", cutLongBar(600));
 
-    private static Visit runRay(int length) {
-        ShipHandle handle = new ShipHandle(new ShipKey(1L), ShipEpoch.INITIAL);
-        DamageHull hull = new DamageHull(handle);
-        for (int x = 0; x < length; x++) {
-            hull.put(new BlockCell(x, 0, 0), DamagePipelineGoldenTest.THIN);
+        // Every plan is inside the tier's maximum single plan, pathological included.
+        for (Measurement measurement : List.of(ray, blast, pathological, bar)) {
+            assertTrue(measurement.units <= S.maxSinglePlan(),
+                    measurement.name + " produced " + measurement.units + " units");
+            assertTrue(measurement.dirtyCells <= S.maxSinglePlan(),
+                    measurement.name + " dirtied " + measurement.dirtyCells + " cells");
+            assertTrue(measurement.splitVisited <= DamageConfig.defaults(DamageTier.S)
+                            .partitionVisitBudget(),
+                    measurement.name + " visited " + measurement.splitVisited + " cells");
         }
-        DamagePipeline pipeline = pipeline(handle, hull);
-        long start = System.nanoTime();
-        DamagePlan plan = pipeline.resolve(
-                DamageOrigin.SERVER,
-                new dev.voidcraft.model.damage.DamageHit(
-                        handle, 1L, new WorldPoint(0.5, 0.5, 0.5),
-                        Optional.of(new WorldVector(1, 0, 0)),
-                        32, 0, 0, DamageKind.RAY, 0, "bench-ray", 1L),
-                ProtectionVerdict.ALLOW).orElseThrow();
-        return new Visit(plan.dirtyCells().size(), pipeline.lastSplit().orElseThrow().cellsVisited(),
-                System.nanoTime() - start);
+        // The radius-16 ball contains 17077 cells; the cap is what keeps the plan at 96.
+        assertEquals(S.maxSinglePlan(), pathological.units);
+        assertEquals(8, ray.units);
+
+        System.out.println("issue-23-benchmark host=" + System.getProperty("os.name")
+                + " arch=" + System.getProperty("os.arch")
+                + " cpus=" + Runtime.getRuntime().availableProcessors()
+                + " jvm=" + System.getProperty("java.version")
+                + " warmup=" + WARMUP + " measured=" + MEASURED);
+        for (Measurement measurement : List.of(ray, blast, pathological, bar)) {
+            System.out.println("issue-23-benchmark " + measurement);
+        }
     }
 
-    private static Visit runBlast(int radius) {
-        ShipHandle handle = new ShipHandle(new ShipKey(2L), ShipEpoch.INITIAL);
-        DamageHull hull = new DamageHull(handle);
-        for (int x = -radius; x <= radius; x++) {
-            for (int y = -radius; y <= radius; y++) {
-                for (int z = -radius; z <= radius; z++) {
-                    hull.put(new BlockCell(x, y, z), DamagePipelineGoldenTest.THIN);
+    /**
+     * Times the P7 resolve alone.
+     *
+     * <p>The hull is built once, outside the clock, because a fixture that rebuilds 35937 cells
+     * per iteration measures {@code LinkedHashMap.put} rather than the pipeline. Each iteration
+     * opens a fresh tick and uses a fresh sequence so neither the rate limit nor the replay
+     * watermark turns later iterations into refusals — which would time the wrong thing.
+     */
+    private static Measurement measure(String name, Scenario scenario) {
+        Fixture fixture = scenario.build();
+        for (int i = 0; i < WARMUP; i++) {
+            run(fixture, scenario, i + 1L);
+        }
+        long[] nanos = new long[MEASURED];
+        Sample last = null;
+        for (int i = 0; i < MEASURED; i++) {
+            long sequence = WARMUP + i + 1L;
+            fixture.pipeline.beginTick(new TickStamp(sequence));
+            dev.voidcraft.model.damage.DamageHit hit = scenario.hit(fixture, sequence);
+            long start = System.nanoTime();
+            DamageResult<DamagePlan> resolved = fixture.pipeline.resolve(DamageOrigin.SERVER, hit);
+            nanos[i] = System.nanoTime() - start;
+            DamagePlan plan = resolved.orElseThrow();
+            last = new Sample(
+                    plan.mutationUnits(), plan.dirtyCells().size(), plan.split().cellsVisited());
+        }
+        long[] sorted = nanos.clone();
+        java.util.Arrays.sort(sorted);
+        return new Measurement(
+                name,
+                last.units,
+                last.dirtyCells,
+                last.splitVisited,
+                sorted[0],
+                sorted[(int) (MEASURED * 0.5)],
+                sorted[(int) (MEASURED * 0.95)],
+                sorted[MEASURED - 1]);
+    }
+
+    private static void run(Fixture fixture, Scenario scenario, long sequence) {
+        fixture.pipeline.beginTick(new TickStamp(sequence));
+        fixture.pipeline.resolve(DamageOrigin.SERVER, scenario.hit(fixture, sequence)).orElseThrow();
+    }
+
+    private static Scenario rayThroughPlates(int plates) {
+        return new Scenario() {
+            @Override
+            public Fixture build() {
+                Fixture fixture = fixture(1L);
+                for (int x = 0; x < plates; x++) {
+                    fixture.hull.put(new BlockCell(x, 0, 0), DamageFixture.THIN);
                 }
+                return fixture;
             }
-        }
-        DamagePipeline pipeline = pipeline(handle, hull);
-        long start = System.nanoTime();
-        DamagePlan plan = pipeline.resolve(
-                DamageOrigin.SERVER,
-                new dev.voidcraft.model.damage.DamageHit(
-                        handle, 1L, new WorldPoint(0.5, 0.5, 0.5), Optional.empty(),
-                        80, 0, 0, DamageKind.BLAST, radius, "bench-blast", 1L),
-                ProtectionVerdict.ALLOW).orElseThrow();
-        return new Visit(plan.dirtyCells().size(), pipeline.lastSplit().orElseThrow().cellsVisited(),
-                System.nanoTime() - start);
+
+            @Override
+            public dev.voidcraft.model.damage.DamageHit hit(Fixture fixture, long sequence) {
+                return DamageFixture.ray(fixture.handle, sequence,
+                        new WorldPoint(0.5, 0.5, 0.5), new WorldVector(1, 0, 0), 32);
+            }
+        };
     }
 
-    private static Visit runBar(int length) {
-        ShipHandle handle = new ShipHandle(new ShipKey(3L), ShipEpoch.INITIAL);
+    /** A solid cube of side {@code 2*fill+1}, hit by a radius-{@code radius} blast. */
+    private static Scenario blastIntoCube(int radius, int fill) {
+        return new Scenario() {
+            @Override
+            public Fixture build() {
+                Fixture fixture = fixture(2L);
+                for (int x = -fill; x <= fill; x++) {
+                    for (int y = -fill; y <= fill; y++) {
+                        for (int z = -fill; z <= fill; z++) {
+                            fixture.hull.put(new BlockCell(x, y, z), DamageFixture.THIN);
+                        }
+                    }
+                }
+                return fixture;
+            }
+
+            @Override
+            public dev.voidcraft.model.damage.DamageHit hit(Fixture fixture, long sequence) {
+                return DamageFixture.blast(
+                        fixture.handle, sequence, new WorldPoint(0.5, 0.5, 0.5), 4000, radius);
+            }
+        };
+    }
+
+    private static Scenario cutLongBar(int length) {
+        return new Scenario() {
+            @Override
+            public Fixture build() {
+                Fixture fixture = fixture(3L);
+                for (int x = 0; x < length; x++) {
+                    fixture.hull.put(new BlockCell(x, 0, 0), DamageFixture.THIN);
+                }
+                return fixture;
+            }
+
+            @Override
+            public dev.voidcraft.model.damage.DamageHit hit(Fixture fixture, long sequence) {
+                return DamageFixture.ray(
+                        fixture.handle, sequence, new WorldPoint((length / 2) + 0.5, 0.5, 0.5), 2);
+            }
+        };
+    }
+
+    private interface Scenario {
+        Fixture build();
+
+        dev.voidcraft.model.damage.DamageHit hit(Fixture fixture, long sequence);
+    }
+
+    private static Fixture fixture(long ship) {
+        ShipHandle handle = new ShipHandle(new ShipKey(ship), ShipEpoch.INITIAL);
         DamageHull hull = new DamageHull(handle);
-        for (int x = 0; x < length; x++) {
-            hull.put(new BlockCell(x, 0, 0), DamagePipelineGoldenTest.THIN);
-        }
-        DamagePipeline pipeline = pipeline(handle, hull);
-        long start = System.nanoTime();
-        DamagePlan plan = pipeline.resolve(
-                DamageOrigin.SERVER,
-                new dev.voidcraft.model.damage.DamageHit(
-                        handle, 1L, new WorldPoint((length / 2) + 0.5, 0.5, 0.5), Optional.empty(),
-                        4, 0, 0, DamageKind.RAY, 0, "bench-bar", 1L),
-                ProtectionVerdict.ALLOW).orElseThrow();
-        return new Visit(plan.dirtyCells().size(), pipeline.lastSplit().orElseThrow().cellsVisited(),
-                System.nanoTime() - start);
-    }
-
-    private static DamagePipeline pipeline(ShipHandle handle, DamageHull hull) {
+        DamageConfig config = DamageConfig.defaults(DamageTier.S);
         DamagePipeline pipeline = new DamagePipeline(
-                hull, DamagePipelineGoldenTest.catalog(), DamageBudget.forTier(DamageTier.S));
-        pipeline.bindFrame(handle, 1L, new ShipFrame(
-                new DimensionKey("minecraft", "overworld"),
-                ModelPoint.ORIGIN,
-                WorldPoint.ORIGIN,
-                Rotation.IDENTITY,
-                1.0));
+                hull, DamageFixture.catalog(), config, ProtectionPolicy.ALLOW_ALL,
+                new DamageWorkBudget(config), Optional.empty());
+        pipeline.bindFrame(handle, 1L, DamageFixture.identityFrame());
         pipeline.beginTick(new TickStamp(1L));
-        return pipeline;
+        return new Fixture(handle, hull, pipeline);
     }
 
-    private record Visit(int dirtyCells, int splitVisited, long nanos) {
+    private record Fixture(ShipHandle handle, DamageHull hull, DamagePipeline pipeline) {
+    }
+
+    private record Sample(int units, int dirtyCells, int splitVisited) {
+    }
+
+    private record Measurement(
+            String name,
+            int units,
+            int dirtyCells,
+            int splitVisited,
+            long minNanos,
+            long p50Nanos,
+            long p95Nanos,
+            long maxNanos) {
+
+        @Override
+        public String toString() {
+            return name + " units=" + units
+                    + " dirty=" + dirtyCells
+                    + " splitVisited=" + splitVisited
+                    + " min=" + minNanos / 1000 + "us"
+                    + " p50=" + p50Nanos / 1000 + "us"
+                    + " p95=" + p95Nanos / 1000 + "us"
+                    + " max=" + maxNanos / 1000 + "us";
+        }
     }
 }

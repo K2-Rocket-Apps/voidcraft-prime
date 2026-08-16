@@ -51,7 +51,14 @@ public enum DamageFaultCode {
      * The plan does not fit the remaining commit budget and is not the tick's first admission.
      * Re-resolve against fresh state next tick; do not replay this plan.
      */
-    BUDGET_DEFERRED(FaultClass.TRANSIENT);
+    BUDGET_DEFERRED(FaultClass.TRANSIENT),
+
+    /**
+     * The server-wide per-tick mutation total is spent. Same handling as
+     * {@link #BUDGET_DEFERRED}, but the cause is the whole server rather than this ship, so the
+     * two are not reported as one code.
+     */
+    SERVER_BUDGET_DEFERRED(FaultClass.TRANSIENT);
 
     private final FaultClass faultClass;
 

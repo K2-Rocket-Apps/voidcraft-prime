@@ -51,7 +51,11 @@ public final class DamageInspector {
         phrases.add("admitted=" + metrics.admitted()
                 + ":units=" + metrics.unitsUsed()
                 + ":deferred=" + metrics.deferred()
+                + ":serverDeferred=" + metrics.serverDeferred()
+                + ":truncated=" + metrics.truncated()
                 + ":rateLimited=" + metrics.rateLimited());
+        phrases.add("serverUnits=" + pipeline.admission().serverBudget().unitsUsed()
+                + "/" + pipeline.admission().serverBudget().unitsPerTick());
         pipeline.lastCommit().ifPresent(commit -> phrases.add(summarize(commit)));
         pipeline.lastSplit().ifPresent(split -> phrases.add(summarize(split)));
         List<String> bounded = phrases.size() > MAX_PHRASES
@@ -71,6 +75,8 @@ public final class DamageInspector {
                 + ":incoming=" + plan.energy().incoming()
                 + ":residual=" + plan.energy().residual()
                 + ":partition=" + plan.partition()
+                + ":truncated=" + plan.truncated()
+                + ":secondaries=" + plan.secondaryProposals().size()
                 + ":topics=" + commit.topics().size();
     }
 

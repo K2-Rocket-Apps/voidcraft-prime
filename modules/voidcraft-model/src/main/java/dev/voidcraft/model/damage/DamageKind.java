@@ -1,16 +1,39 @@
 package dev.voidcraft.model.damage;
 
 /**
- * How a hit occupies space.
+ * How a hit occupies cells.
  *
- * <p>A ray walks cells along the incoming vector. A blast occupies an integer Euclidean ball
- * about the impact cell. Production weapons choose one; this issue does not author them.
+ * <p>{@link #SECONDARY_BLAST} is geometrically identical to {@link #BLAST}. It exists so the
+ * pipeline can tell, from the hit alone, that this volume already <em>is</em> a follow-up and must
+ * not propose another. That is what bounds the secondary-explosion stage to one level without a
+ * depth counter and without a recursion inside a single plan.
  */
 public enum DamageKind {
 
-    /** Grid walk along the incoming model-space vector. */
+    /** A ray walked from the impact point along the incoming direction. */
     RAY,
 
-    /** Bounded ball about the impact cell. */
-    BLAST
+    /** An integer Euclidean ball about the impact cell. */
+    BLAST,
+
+    /** A ball proposed by a destroyed volatile material. Proposes no further blast. */
+    SECONDARY_BLAST;
+
+    /**
+     * Whether this kind enumerates a ball rather than walking a ray.
+     *
+     * @return true for {@link #BLAST} and {@link #SECONDARY_BLAST}
+     */
+    public boolean enumeratesVolume() {
+        return this == BLAST || this == SECONDARY_BLAST;
+    }
+
+    /**
+     * Whether a destroyed volatile cell in this hit may propose a follow-up.
+     *
+     * @return false only for {@link #SECONDARY_BLAST}
+     */
+    public boolean mayProposeSecondary() {
+        return this != SECONDARY_BLAST;
+    }
 }

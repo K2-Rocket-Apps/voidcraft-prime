@@ -151,14 +151,22 @@ Issue #13 adds server-authoritative Helm proposed by
 Power allocation is [ADR-0016](../../docs/decisions/0016-power-generation-storage-allocation.md).
 The control token is an explicit placeholder for Issue #18.
 
-Issue #23 adds the authoritative damage-pipeline prototype proposed by
+Issue #23 adds the authoritative damage-pipeline prototype accepted as
 [ADR-0019](../../docs/decisions/0019-authoritative-damage-pipeline.md):
 
 | Type | Answers |
 |---|---|
-| `DamageHull` | named-cell occupancy, residency, and occupants for the offline prototype |
-| `DamagePipeline` | P7 resolve and P8 atomic commit, energy identities, bounded walk/ball |
-| `DamageAdmission` | first-plan exception, later `BUDGET_DEFERRED`, per-tick rate |
-| `StructuralPartition` | bounded 6-connected observation; never mints a `ShipKey` |
-| `DamageCommands` | CLIENT origin never resolves, commits, or names cells |
-| `DamageFanOut` | typed dirty topics after commit; atmosphere/fire/repair are not implemented |
+| `DamageHull` | named-cell occupancy, residency, and key-indexed occupants for the offline prototype |
+| `CellOccupancy` | the tick-local occupancy view a resolve and its split observation share |
+| `DamagePipeline` | P7 resolve and P8 atomic commit on a bounded undo log, energy identities, the tick-local staging buffer, bounded walk/ball |
+| `DamageAdmission` | the maximum-single-plan check, the tick commit budget with its first-plan exception, `BUDGET_DEFERRED`, and admission keyed on plan identity |
+| `DamageWorkBudget` | the server-wide total-work limit shared by every ship |
+| `StructuralPartition` | bounded, deterministic 6-connected observation; never mints a `ShipKey` |
+| `DamageCommands` | CLIENT origin never resolves, commits, or names cells, and no caller supplies a protection verdict |
+| `DamageFanOut` | typed dirty topics after commit, including `STATION_STATE` for crew tasks; atmosphere/fire/repair are not implemented |
+| `DamageOwnershipTransfer` | the one path from a committed observation to Issue #10's `enqueueOwnershipMigration`, via `OwnershipMigrationSink` |
+
+`DamagePipeline.invalidationFor` turns a commit into a versioned
+`TopologyInvalidation` carrying the plan's `BlockRegion`, for the same
+`BoundedInvalidationQueue` every other producer of derived-state obligations
+already uses.

@@ -224,15 +224,29 @@ Blocks define seals; compartments are aggregate nodes with volume and atmosphere
 
 Issue #23 accepted [ADR-0019](decisions/0019-authoritative-damage-pipeline.md):
 an authoritative P7/P8 pipeline from weapon hit through shield stand-in, data-driven
-material/armor/penetration, bounded ray or Euclidean-ball occupancy, block and
-component mutations, a non-recursive blast volume, atomic commit, typed topology
-fan-out, and causal journal entries. Mutation units reuse ADR-0003's per-tier
-budgets; the first plan of a tick may exceed the hard limit and later plans
-re-resolve. A non-resident cell defers the whole interaction. Protection is
-application-owned. Split observation is Voidcraft-owned 6-connected BFS with
-`INCONCLUSIVE` as the supported safe deferral — it does not mint a `ShipKey` and
-does not assume a Valkyrien Skies identity event. Clients never submit cells or
-outcomes. Repair remains the inverse path and is not implemented here.
+material/armor/penetration with declared balance boundaries, bounded ray or
+Euclidean-ball occupancy, block and component mutations, a non-recursive secondary
+blast proposed for a later tick, atomic commit on a bounded undo log, typed topology
+fan-out, and causal journal entries carrying the hit's own cause.
+
+P7 resolves against a tick-local view of the plans already admitted this tick, so a
+second hit sees what the first did. Mutation units reuse ADR-0003's per-tier
+row, and its two numbers are enforced separately: the maximum single plan bounds one
+plan in units and stops the walk rather than overrunning, the per-tick commit budget
+bounds the sum with ADR-0002's forward-progress exception for the tick's first plan,
+and a server-wide total bounds the fleet. Deferred plans re-resolve; they are never
+replayed. A non-resident cell in the mutation list defers the whole interaction.
+
+Every limit, and the grief/ownership/salvage policy, is server configuration the
+pipeline holds — no caller supplies a protection verdict. Committed changes oblige
+downstream systems with a versioned `TopologyInvalidation` carrying the plan's
+ship-local `BlockRegion`, offered to the same bounded, coalescing queue Issue #10
+built. Split observation is a deterministic, Voidcraft-owned 6-connected walk that
+counts only cells becoming air as a cut and never reports a budget-truncated walk as
+a split; `INCONCLUSIVE`, and `DISCONNECTED` without caller-held successor evidence,
+are the supported safe deferral — it does not mint a `ShipKey` and does not assume a
+Valkyrien Skies identity event. Clients never submit cells or outcomes. Repair
+remains the inverse path and is not implemented here.
 
 ## Causal journal and presentation
 

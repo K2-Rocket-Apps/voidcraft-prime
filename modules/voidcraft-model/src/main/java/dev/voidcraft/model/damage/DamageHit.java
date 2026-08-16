@@ -21,7 +21,7 @@ import java.util.Optional;
  * @param shieldAbsorbCap Issue #21 stand-in: maximum this region may absorb
  * @param bypassPermille Issue #22 stand-in: thousandths that skip the shield, 0..1000
  * @param kind ray or blast
- * @param blastRadiusCells integer Euclidean radius; ignored for a ray
+ * @param blastRadiusCells integer Euclidean radius; must be zero for a ray
  * @param causeRef compact provenance, 1..256 characters
  * @param sequence per-ship strictly increasing hit sequence
  */
@@ -47,8 +47,9 @@ public record DamageHit(
         if (frameVersion <= 0L) {
             throw new IllegalArgumentException("frame version must be positive, got " + frameVersion);
         }
-        if (energy < 0) {
-            throw new IllegalArgumentException("energy must not be negative, got " + energy);
+        if (energy < 0 || energy > MaterialProfile.MAX_ENERGY) {
+            throw new IllegalArgumentException(
+                    "energy must be 0.." + MaterialProfile.MAX_ENERGY + ", got " + energy);
         }
         if (shieldAbsorbCap < 0) {
             throw new IllegalArgumentException(
@@ -62,8 +63,11 @@ public record DamageHit(
             throw new IllegalArgumentException(
                     "blast radius must not be negative, got " + blastRadiusCells);
         }
-        if (kind == DamageKind.BLAST && blastRadiusCells < 0) {
-            throw new IllegalArgumentException("a blast needs a non-negative radius");
+        if (!kind.enumeratesVolume() && blastRadiusCells != 0) {
+            // A ray with a radius is a malformed projectile, not a field this stage may ignore:
+            // silently dropping it would let a caller believe a volume was enumerated.
+            throw new IllegalArgumentException(
+                    "a ray must carry radius 0, got " + blastRadiusCells);
         }
         if (causeRef.isBlank() || causeRef.length() > 256) {
             throw new IllegalArgumentException("cause reference must contain 1..256 characters");

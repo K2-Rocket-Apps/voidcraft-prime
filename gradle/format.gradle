@@ -84,6 +84,8 @@ def scannedPaths = [
     // exists to close for prose this repository authors.
     "verification/issue-18-station-protocol/README.md",
     "verification/issue-18-station-protocol/review",
+    "verification/issue-23-damage-pipeline/README.md",
+    "verification/issue-23-damage-pipeline/review",
     "verification/issue-5-vs-lifecycle/build.gradle",
     "verification/issue-5-vs-lifecycle/settings.gradle",
     "verification/issue-5-vs-lifecycle/gradle.properties",
