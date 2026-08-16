@@ -50,6 +50,7 @@ import dev.voidcraft.model.topology.InvalidationTopic;
 import java.util.ArrayList;
 import java.util.EnumMap;
 import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -82,6 +83,7 @@ public final class ShieldPowerSystem implements ShipLifecycleListener {
     private final Map<ShipKey, ShipHandle> liveHandles = new LinkedHashMap<>();
     private final Map<ShipKey, Map<ShieldRegion, Declared>> declared = new LinkedHashMap<>();
     private final Map<ShipKey, Staged> staged = new LinkedHashMap<>();
+    private final Map<ShipKey, TickStamp> lastStepped = new LinkedHashMap<>();
     private final Map<ShipKey, ShieldPowerView> last = new LinkedHashMap<>();
     private final Map<ShipKey, Map<ShieldRegion, JournalKey>> lastJournaled = new LinkedHashMap<>();
     private final Map<ShipKey, Long> journalSequences = new LinkedHashMap<>();
@@ -180,10 +182,17 @@ public final class ShieldPowerSystem implements ShipLifecycleListener {
         if (live == null || !live.epoch().equals(ship.epoch())) {
             return Optional.empty();
         }
+        // A second step in one tick would advance the bank twice from one delivery: the served
+        // watts were consumed by the first advance, so the repeat returns it unchanged.
+        if (tick.equals(lastStepped.get(ship.ship()))) {
+            Staged pending = staged.get(ship.ship());
+            return Optional.ofNullable(pending == null ? last.get(ship.ship()) : pending.view());
+        }
         ShieldResult<ShieldBankSnapshot> bankResult = shields.snapshot(ship.ship());
         if (!bankResult.isAvailable()) {
             return Optional.empty();
         }
+        lastStepped.put(ship.ship(), tick);
         ShieldBankSnapshot bank = bankResult.orElseThrow();
         Optional<PowerAllocationView> allocated = allocation.last(ship.ship());
         Map<ShieldRegion, Declared> demands =
@@ -232,8 +241,7 @@ public final class ShieldPowerSystem implements ShipLifecycleListener {
                     result.alarmCause()));
         }
         ShieldPowerView view = new ShieldPowerView(ship.ship(), bank.revision(), statuses);
-        staged.put(ship.ship(), new Staged(bank.revision(), nextStates, intents, events));
-        last.put(ship.ship(), view);
+        staged.put(ship.ship(), new Staged(bank.revision(), view, nextStates, intents, events));
         return Optional.of(view);
     }
 
@@ -266,14 +274,22 @@ public final class ShieldPowerSystem implements ShipLifecycleListener {
             ShieldResult<ShieldBankSnapshot> replaced = shields.replaceRegions(
                     ship.ship(), pending.expectedRevision(), pending.nextStates());
             if (!replaced.isAvailable()) {
+                // The bank moved between P5 and P8; nothing staged commits, the published view
+                // stays at the last committed picture, and the next tick recomputes.
                 return 0;
             }
             committed += pending.nextStates().size();
         }
         int budget = tuning.damageIntentBudgetPerTick();
+        // One component takes at most one intent per tick: without the dedup, a shared relay
+        // adjacent to every emitter of a collapsing region would stack its damage N times.
+        Set<ComponentKey> struck = new LinkedHashSet<>();
         for (DamageIntent intent : pending.intents()) {
             if (budget == 0) {
                 break;
+            }
+            if (!struck.add(intent.component())) {
+                continue;
             }
             if (applyDamage(ship.ship(), intent, tick)) {
                 budget--;
@@ -290,6 +306,7 @@ public final class ShieldPowerSystem implements ShipLifecycleListener {
         for (ShieldFailureEvent event : pending.events()) {
             hook.ifPresent(active -> active.onShieldFailure(event));
         }
+        last.put(ship.ship(), pending.view());
         journalTransitions(ship.ship(), tick);
         return committed;
     }
@@ -366,7 +383,9 @@ public final class ShieldPowerSystem implements ShipLifecycleListener {
                 .computeIfAbsent(ship.ship(), ignored -> new EnumMap<>(ShieldRegion.class));
         if (targetPermille > 1000 && commander.isPresent()) {
             commanders.put(region, commander.get());
-        } else if (targetPermille == 1000) {
+        } else {
+            // Standing down, or commanding without a named console, clears the recorded
+            // commander so a stale station is never blamed for a later collapse.
             commanders.remove(region);
         }
         return ShieldResult.of(targetPermille);
@@ -399,6 +418,12 @@ public final class ShieldPowerSystem implements ShipLifecycleListener {
         ShieldResult<ShieldRegionState> state = liveRegion(ship, region);
         if (!state.isAvailable()) {
             return ShieldResult.unavailable(state.fault().orElseThrow());
+        }
+        if (state.orElseThrow().emitters().isEmpty()) {
+            // An emitterless region has nothing to rank; acknowledging APPLIED here would be
+            // the fake-success path the handler contract forbids.
+            return ShieldResult.unavailable(
+                    ShieldFault.of(ShieldFaultCode.QUADRANT_UNAVAILABLE, ship));
         }
         for (ComponentKey emitter : state.orElseThrow().emitters()) {
             allocation.setPriority(ship, emitter, priority);
@@ -447,11 +472,14 @@ public final class ShieldPowerSystem implements ShipLifecycleListener {
             declared.remove(key);
             staged.remove(key);
             last.remove(key);
+            lastStepped.remove(key);
+            overchargeCommanders.remove(key);
         }
         if (transition.to() == ShipLifecycleState.RETIRED) {
             declared.remove(key);
             staged.remove(key);
             last.remove(key);
+            lastStepped.remove(key);
             lastJournaled.remove(key);
             journalSequences.remove(key);
             overchargeCommanders.remove(key);
@@ -534,11 +562,15 @@ public final class ShieldPowerSystem implements ShipLifecycleListener {
         if (tuning.relayDamageOnCollapse() > 0) {
             Optional<PowerPublishedView> published = topology.published(ship);
             if (published.isPresent()) {
+                Map<BlockCell, Relay> byCell = conductingByCell(published.get());
+                Set<ComponentKey> relays = new LinkedHashSet<>();
                 for (ComponentKey emitter : operational) {
-                    relayOf(ship, emitter, published.get()).ifPresent(relay ->
-                            intents.add(new DamageIntent(
-                                    region, ShieldFailureEvent.Kind.RELAY_DAMAGE, relay,
-                                    tuning.relayDamageOnCollapse(), Optional.empty())));
+                    relayOf(ship, emitter, byCell).ifPresent(relays::add);
+                }
+                for (ComponentKey relay : relays) {
+                    intents.add(new DamageIntent(
+                            region, ShieldFailureEvent.Kind.RELAY_DAMAGE, relay,
+                            tuning.relayDamageOnCollapse(), Optional.empty()));
                 }
             }
         }
@@ -555,41 +587,58 @@ public final class ShieldPowerSystem implements ShipLifecycleListener {
     }
 
     /**
+     * The conducting nodes of a published view indexed by cell, keeping the best claimant per
+     * cell by the ADR-0016 D5 tie rule: smaller network id, then smaller node id. Built once
+     * per collapse so the relay lookup is a handful of map reads per emitter rather than a
+     * sweep of every node.
+     */
+    private static Map<BlockCell, Relay> conductingByCell(PowerPublishedView published) {
+        Map<BlockCell, Relay> byCell = new LinkedHashMap<>();
+        for (Map.Entry<PowerNodeId, PowerNetworkId> entry : published.networkOf().entrySet()) {
+            PowerNodeContribution contribution = published.contributions().get(entry.getKey());
+            if (contribution == null) {
+                continue;
+            }
+            Relay candidate = new Relay(entry.getKey(), entry.getValue());
+            byCell.merge(contribution.cell(), candidate, ShieldPowerSystem::betterRelay);
+        }
+        return byCell;
+    }
+
+    private static Relay betterRelay(Relay left, Relay right) {
+        if (left.network().value() != right.network().value()) {
+            return left.network().value() < right.network().value() ? left : right;
+        }
+        return left.node().value() < right.node().value() ? left : right;
+    }
+
+    /**
      * The conducting node an emitter attaches through, by the ADR-0016 D5 adjacency rule: the
      * same cell or a face neighbour, ties to the smaller network id then the smaller node id.
      */
     private Optional<ComponentKey> relayOf(
-            ShipKey ship, ComponentKey emitter, PowerPublishedView published) {
+            ShipKey ship, ComponentKey emitter, Map<BlockCell, Relay> conductingByCell) {
         ComponentResult<ComponentRecord> found = components.get(emitter, ship);
         if (!found.isAvailable()) {
             return Optional.empty();
         }
         BlockCell cell = found.orElseThrow().placement().cell();
-        PowerNodeId bestNode = null;
-        PowerNetworkId bestNetwork = null;
-        for (Map.Entry<PowerNodeId, PowerNetworkId> entry : published.networkOf().entrySet()) {
-            PowerNodeContribution contribution = published.contributions().get(entry.getKey());
-            if (contribution == null || !isAttachable(cell, contribution.cell())) {
-                continue;
-            }
-            if (bestNode == null
-                    || entry.getValue().value() < bestNetwork.value()
-                    || (entry.getValue().value() == bestNetwork.value()
-                            && entry.getKey().value() < bestNode.value())) {
-                bestNode = entry.getKey();
-                bestNetwork = entry.getValue();
+        Relay best = conductingByCell.get(cell);
+        for (BlockCell neighbour : new BlockCell[] {
+                cell.offset(1, 0, 0), cell.offset(-1, 0, 0),
+                cell.offset(0, 1, 0), cell.offset(0, -1, 0),
+                cell.offset(0, 0, 1), cell.offset(0, 0, -1)}) {
+            Relay candidate = conductingByCell.get(neighbour);
+            if (candidate != null) {
+                best = best == null ? candidate : betterRelay(best, candidate);
             }
         }
-        return bestNode == null
+        return best == null
                 ? Optional.empty()
-                : Optional.of(new ComponentKey(bestNode.value()));
+                : Optional.of(new ComponentKey(best.node().value()));
     }
 
-    private static boolean isAttachable(BlockCell load, BlockCell node) {
-        int dx = Math.abs(load.x() - node.x());
-        int dy = Math.abs(load.y() - node.y());
-        int dz = Math.abs(load.z() - node.z());
-        return dx + dy + dz <= 1;
+    private record Relay(PowerNodeId node, PowerNetworkId network) {
     }
 
     private Optional<ComponentKey> componentAt(ShipKey ship, BlockCell cell) {
@@ -640,19 +689,21 @@ public final class ShieldPowerSystem implements ShipLifecycleListener {
                 lastJournaled.computeIfAbsent(ship, ignored -> new EnumMap<>(ShieldRegion.class));
         for (Map.Entry<ShieldRegion, ShieldQuadrantStatus> entry : view.regions().entrySet()) {
             ShieldQuadrantStatus status = entry.getValue();
+            // Starvation is not part of the transition key: oscillating delivery would other-
+            // wise append every flip and flood the shared bounded journal. The bit still rides
+            // on every entry another transition produces, and the projection reports it live.
             JournalKey now = new JournalKey(
                     status.alarmLevel(),
                     status.alarmCause(),
                     status.state().collapsed(),
-                    status.state().tripTicksRemaining() > 0,
-                    status.unmetDemandWatts() > 0);
+                    status.state().tripTicksRemaining() > 0);
             if (now.equals(byRegion.get(entry.getKey()))) {
                 continue;
             }
             byRegion.put(entry.getKey(), now);
             long sequence = journalSequences.merge(ship, 1L, Long::sum);
             CausalSeverity severity = now.level() == ThermalAlarmLevel.NOMINAL
-                    && !now.collapsed() && !now.tripped() && !now.starved()
+                    && !now.collapsed() && !now.tripped()
                     ? CausalSeverity.INFO
                     : CausalSeverity.WARNING;
             journal.get().append(new BoundedCausalJournal.Draft(
@@ -671,7 +722,7 @@ public final class ShieldPowerSystem implements ShipLifecycleListener {
                             now.cause(),
                             now.tripped(),
                             now.collapsed(),
-                            now.starved(),
+                            status.unmetDemandWatts() > 0,
                             status.state().heat(),
                             sequence),
                     Set.of(CausalConsumer.PRESENTATION, CausalConsumer.DIAGNOSTIC,
@@ -685,6 +736,7 @@ public final class ShieldPowerSystem implements ShipLifecycleListener {
 
     private record Staged(
             long expectedRevision,
+            ShieldPowerView view,
             Map<ShieldRegion, ShieldRegionState> nextStates,
             List<DamageIntent> intents,
             List<ShieldFailureEvent> events) {
@@ -702,7 +754,6 @@ public final class ShieldPowerSystem implements ShipLifecycleListener {
             ThermalAlarmLevel level,
             ShieldAlarmCause cause,
             boolean collapsed,
-            boolean tripped,
-            boolean starved) {
+            boolean tripped) {
     }
 }

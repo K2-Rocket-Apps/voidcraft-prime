@@ -302,9 +302,13 @@ class ShieldPowerSystemTest {
         system.onLifecycleTransition(activateTransition(ship));
         registerPower(ship, PowerTypes.GENERATOR, cell(0), 64);
         ComponentRecord conduit = registerPower(ship, PowerTypes.CONDUIT, cell(1), 0);
+        // Two emitters share the same relay conduit: collapse damage must not stack per emitter.
         ComponentRecord emitter = registerEmitter(ship, cell(2));
+        ComponentRecord sibling = registerEmitter(ship, new BlockCell(1, 1, 0));
         ComponentRecord console = registerPower(ship, PowerTypes.CONSUMER, new BlockCell(5, 0, 0), 0);
-        associate(ship, ShieldRegion.FORWARD, emitter.key());
+        long revision = shields.snapshot(ship).orElseThrow().revision();
+        shields.setEmitters(ship, revision, ShieldRegion.FORWARD,
+                List.of(emitter.key(), sibling.key())).orElseThrow();
         drain(ship);
         for (int i = 0; i < 6; i++) {
             tickShip(ship, system);
@@ -323,7 +327,7 @@ class ShieldPowerSystemTest {
         assertTrue(collapsed, "unprotected overcharge stress must collapse the quadrant");
         assertEquals(conduitBefore - unprotected.relayDamageOnCollapse(),
                 registry.get(conduit.key(), ship).orElseThrow().health().current(),
-                "the relay conduit takes collapse damage");
+                "the shared relay takes collapse damage exactly once, not once per emitter");
         assertEquals(consoleBefore - unprotected.consoleDamageOnCollapse(),
                 registry.get(console.key(), ship).orElseThrow().health().current(),
                 "the commanding console takes collapse damage");
@@ -376,8 +380,59 @@ class ShieldPowerSystemTest {
                 .region(ShieldRegion.FORWARD).orElseThrow();
         assertEquals(0, status.operationalEmitters());
         assertEquals(0, status.demandWatts(), "an inoperative emitter cannot demand");
-        assertTrue(bankRegion(ship, ShieldRegion.FORWARD).charge() < 32.0,
-                "an unsupported field decays");
+        assertEquals(28.0, bankRegion(ship, ShieldRegion.FORWARD).charge(),
+                "an unsupported field decays at exactly the tuned rate, not in one vent");
+        assertEquals(32.0, bankRegion(ship, ShieldRegion.FORWARD).capacity(),
+                "last-known capacity is retained while unsupported");
+    }
+
+    @Test
+    @DisplayName("an emitter cannot be associated with two regions")
+    void emitterCannotFeedTwoRegions() {
+        ShipKey ship = admit(13);
+        registerPower(ship, PowerTypes.GENERATOR, cell(0), 64);
+        ComponentRecord emitter = registerEmitter(ship, cell(1));
+        associate(ship, ShieldRegion.FORWARD, emitter.key());
+        long revision = shields.snapshot(ship).orElseThrow().revision();
+        assertEquals(dev.voidcraft.model.shield.ShieldFaultCode.EMITTER_INVALID,
+                shields.setEmitters(ship, revision, ShieldRegion.AFT, List.of(emitter.key()))
+                        .fault().orElseThrow().code(),
+                "one emitter feeding two regions would double-count delivered watts");
+    }
+
+    @Test
+    @DisplayName("re-associating emitters preserves the region's power stocks")
+    void reassociationPreservesStocks() {
+        ShipKey ship = admit(14);
+        registerPower(ship, PowerTypes.GENERATOR, cell(0), 64);
+        ComponentRecord first = registerEmitter(ship, cell(1));
+        associate(ship, ShieldRegion.FORWARD, first.key());
+        drain(ship);
+        tickShip(ship);
+        shieldPower.injectHeat(handle(ship), ShieldRegion.FORWARD, 15).orElseThrow();
+        shieldPower.setOverchargeTarget(
+                ShieldCommandOrigin.SERVER, handle(ship), ShieldRegion.FORWARD, 1500,
+                Optional.empty()).orElseThrow();
+
+        ComponentRecord second = registerEmitter(ship, new BlockCell(0, 1, 0));
+        long revision = shields.snapshot(ship).orElseThrow().revision();
+        shields.setEmitters(ship, revision, ShieldRegion.FORWARD,
+                List.of(first.key(), second.key())).orElseThrow();
+        ShieldRegionState state = bankRegion(ship, ShieldRegion.FORWARD);
+        assertEquals(15, state.heat(), "association must not zero the heat stock");
+        assertEquals(1500, state.overchargeTargetPermille(),
+                "association must not reset the commanded ceiling");
+    }
+
+    @Test
+    @DisplayName("an allocation command on an emitterless region is refused, not faked APPLIED")
+    void allocationOnEmitterlessRegionRefused() {
+        ShipKey ship = admit(15);
+        registerPower(ship, PowerTypes.GENERATOR, cell(0), 64);
+        assertEquals(dev.voidcraft.model.shield.ShieldFaultCode.QUADRANT_UNAVAILABLE,
+                shieldPower.setAllocationPriority(
+                        ShieldCommandOrigin.SERVER, handle(ship), ShieldRegion.FORWARD,
+                        PowerPriority.LOW).fault().orElseThrow().code());
     }
 
     @Test

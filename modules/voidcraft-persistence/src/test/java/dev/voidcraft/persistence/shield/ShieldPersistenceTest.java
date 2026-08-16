@@ -83,12 +83,24 @@ class ShieldPersistenceTest {
         ShieldSystem system = new ShieldSystem(registry);
         system.install(ShieldBankSnapshot.charged(ship, 50));
         system.setEmitters(ship, 0L, ShieldRegion.FORWARD, List.of(emitter.key())).orElseThrow();
+        system.replaceRegion(
+                ship,
+                1L,
+                new ShieldRegionState(ShieldRegion.FORWARD, 50, 20, true, false, 0.0,
+                        List.of(emitter.key()), 17, 6, 40, 2, 0, 1500))
+                .orElseThrow();
         ShieldPersister persister = new ShieldPersister(new FileShieldStore(directory, new ShieldCodec()));
         persister.saveDirty(system);
 
         ShieldSystem empty = new ShieldSystem(new ComponentRegistry(ShieldEmitterTypes.catalog()));
         persister.loadAll(empty);
-        assertTrue(empty.snapshot(ship).orElseThrow().region(ShieldRegion.FORWARD).emitters().isEmpty());
+        ShieldRegionState stripped = empty.snapshot(ship).orElseThrow().region(ShieldRegion.FORWARD);
+        assertTrue(stripped.emitters().isEmpty());
+        assertEquals(17, stripped.heat(), "sanitising emitters must not zero the power stocks");
+        assertEquals(6, stripped.overcharge());
+        assertEquals(40, stripped.overchargeStress());
+        assertEquals(2, stripped.tripTicksRemaining());
+        assertEquals(1500, stripped.overchargeTargetPermille());
         assertEquals(1, empty.snapshotDirty().size());
     }
 

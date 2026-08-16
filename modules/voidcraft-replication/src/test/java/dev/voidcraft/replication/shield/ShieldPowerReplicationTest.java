@@ -145,6 +145,18 @@ class ShieldPowerReplicationTest {
             assertTrue(row.chargePermille() >= 0 && row.chargePermille() <= 2_000);
             assertTrue(row.heatPermille() >= 0 && row.heatPermille() <= 2_000);
         }
+        // The wire shape itself must be unable to carry an internal identifier, not merely
+        // happen not to: no component of either record may be a key, cell, or spatial type.
+        for (var component : ShieldQuadrantPowerProjection.class.getRecordComponents()) {
+            String type = component.getType().getName();
+            assertFalse(type.contains("ComponentKey") || type.contains("space"),
+                    "projection row leaks an internal identifier type: " + type);
+        }
+        for (var component : ShieldPowerProjection.class.getRecordComponents()) {
+            String type = component.getType().getName();
+            assertFalse(type.contains("ComponentKey") || type.contains("space"),
+                    "projection leaks an internal identifier type: " + type);
+        }
     }
 
     private void tickShields() {

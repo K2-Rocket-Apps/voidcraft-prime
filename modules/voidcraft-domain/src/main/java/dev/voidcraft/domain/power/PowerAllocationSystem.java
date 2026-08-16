@@ -378,7 +378,11 @@ public final class PowerAllocationSystem implements ComponentListener, ShipLifec
                     ranks.getOrDefault(node, PowerPriority.HIGH)));
         }
         // Shield emitters draw only what Issue #21 reserved this tick (ADR-0016 D7); an idle
-        // emitter is not a load and does not churn generation.
+        // emitter is not a load and does not churn generation. With no transients at all this
+        // tick, no emitter can carry demand, so the index is not even copied.
+        if (extra.isEmpty()) {
+            return loads;
+        }
         for (ComponentRecord record : components.byCapability(ship, ShieldEmitterTypes.SHIELD_EMITTER)) {
             if (record.operatingState() == ComponentOperatingState.INOPERATIVE
                     || record.operatingState() == ComponentOperatingState.DESTROYED) {

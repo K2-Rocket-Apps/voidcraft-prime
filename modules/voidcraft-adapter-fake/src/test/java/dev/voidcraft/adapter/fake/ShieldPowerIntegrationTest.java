@@ -168,6 +168,9 @@ class ShieldPowerIntegrationTest {
     }
 
     private ShieldPowerView tickOnce() {
+        // The server tick always advances between simulated ticks, as production's does; the
+        // step's same-tick guard would otherwise correctly treat a repeat as the same tick.
+        world.advanceTick();
         shieldPower.declareDemand(world.handleOf(key), world.tick());
         power.pumpTopology();
         allocation.solve(world.handleOf(key), world.tick());

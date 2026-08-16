@@ -64,16 +64,40 @@ public record ShieldTuning(
         int consoleDamageOnCollapse,
         int damageIntentBudgetPerTick) {
 
+    /**
+     * Range bounds in the ADR-0020 D3 style: each keeps the integer tick arithmetic exact for
+     * any legal combination (4096 emitters at the capacity bound still fits an {@code int}
+     * with the maximum overcharge applied), and each sits far above any real balance value. A
+     * tuning outside them is refused at construction rather than truncating silently at run
+     * time.
+     */
+    public static final int MAX_PER_EMITTER_CAPACITY = 262_144;
+
+    /** Largest per-emitter recharge rate, watts per tick. */
+    public static final int MAX_PER_EMITTER_RECHARGE = 65_536;
+
+    /** Largest commanded overcharge ceiling the architecture can account exactly. */
+    public static final int MAX_OVERCHARGE_PERMILLE_BOUND = 2_000;
+
     public ShieldTuning {
-        if (perEmitterCapacityWattTicks <= 0 || perEmitterRechargeWatts <= 0) {
-            throw new IllegalArgumentException("per-emitter capacity and recharge must be positive");
-        }
-        if (maxOverchargePermille < 1000) {
+        if (perEmitterCapacityWattTicks <= 0
+                || perEmitterCapacityWattTicks > MAX_PER_EMITTER_CAPACITY
+                || perEmitterRechargeWatts <= 0
+                || perEmitterRechargeWatts > MAX_PER_EMITTER_RECHARGE) {
             throw new IllegalArgumentException(
-                    "max overcharge permille must be at least 1000, got " + maxOverchargePermille);
+                    "per-emitter capacity and recharge must be positive and inside the "
+                            + "exactness bounds");
         }
-        if (rechargeHeatPerHundredWattTicks < 0 || overchargeHoldHeatPermille < 0) {
-            throw new IllegalArgumentException("heat production rates must not be negative");
+        if (maxOverchargePermille < 1000
+                || maxOverchargePermille > MAX_OVERCHARGE_PERMILLE_BOUND) {
+            throw new IllegalArgumentException(
+                    "max overcharge permille must be in [1000, "
+                            + MAX_OVERCHARGE_PERMILLE_BOUND + "], got " + maxOverchargePermille);
+        }
+        if (rechargeHeatPerHundredWattTicks < 0 || rechargeHeatPerHundredWattTicks > 100
+                || overchargeHoldHeatPermille < 0 || overchargeHoldHeatPermille > 1000) {
+            throw new IllegalArgumentException(
+                    "heat production rates must not be negative or above their exactness bounds");
         }
         if (passiveHeatRemovalPerTick < 0 || emitterCoolingPerTick < 0) {
             throw new IllegalArgumentException("heat removal rates must not be negative");

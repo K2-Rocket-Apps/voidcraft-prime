@@ -154,6 +154,18 @@ class StationIntegrationTest {
         bus.register(new ReactorRestartHandler(components, reactorCommands));
         bus.register(new ReactorFlushCoolantHandler(components, reactorCommands));
         bus.register(new ReactorSetTargetHandler(components, reactorCommands));
+        // Issue #21 registers the two shield kinds; this suite never submits them, so the real
+        // handlers exist only to satisfy start()'s "every declared kind has a handler"
+        // invariant, exactly as the reactor kinds did for Issue #19.
+        dev.voidcraft.domain.shield.ShieldSystem shieldBanks =
+                new dev.voidcraft.domain.shield.ShieldSystem(components);
+        dev.voidcraft.domain.shield.ShieldPowerSystem shieldPower =
+                new dev.voidcraft.domain.shield.ShieldPowerSystem(
+                        components, shieldBanks, allocation, topology,
+                        dev.voidcraft.model.shield.ShieldTuning.defaults(),
+                        Optional.empty(), Optional.empty());
+        bus.register(new ShieldAllocationHandler(shieldPower));
+        bus.register(new ShieldOverchargeHandler(stations, shieldPower));
         bus.start();
 
         ship = admit();

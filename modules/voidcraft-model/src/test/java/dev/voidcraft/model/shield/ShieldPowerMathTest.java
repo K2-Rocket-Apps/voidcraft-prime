@@ -88,18 +88,26 @@ class ShieldPowerMathTest {
     }
 
     @Test
-    @DisplayName("losing every emitter vents overcharge, decays charge, and warns")
+    @DisplayName("losing every emitter vents overcharge and decays charge at the tuned rate")
     void emitterLossDecaysCharge() {
         ShieldRegionState state = new ShieldRegionState(
                 ShieldRegion.FORWARD, 64.0, 10.0, true, false, 0.0, List.of(),
                 0, 8, 0, 0, 0, 1500);
         ShieldQuadrantTick tick = ShieldPowerMath.tick(state, tuning(), 0, 0, 0);
-        assertEquals(0, tick.next().overcharge());
-        // Charge clamps to the 1-watt-tick floor capacity, then decays; both count as vented.
-        assertTrue(tick.next().charge() < state.charge());
+        assertEquals(0, tick.next().overcharge(), "an unsupported field cannot hold overcharge");
+        assertEquals(6.0, tick.next().charge(), "charge decays by exactly the tuned 4 per tick");
+        assertEquals(64.0, tick.next().capacity(),
+                "last-known capacity is retained so the decay is gradual, not a one-tick vent");
+        assertEquals(12, tick.vented(), "8 vented overcharge plus 4 decayed watt-ticks");
         assertTrue(tick.conservesEnergy(state));
         assertEquals(ThermalAlarmLevel.WARNING, tick.alarmLevel());
         assertEquals(ShieldAlarmCause.NO_EMITTERS, tick.alarmCause());
+
+        ShieldRegionState draining = tick.next();
+        for (int i = 0; i < 2; i++) {
+            draining = ShieldPowerMath.tick(draining, tuning(), 0, 0, 0).next();
+        }
+        assertEquals(0.0, draining.charge(), "the tuned rate drains the rest in two more ticks");
     }
 
     @Test

@@ -52,7 +52,7 @@ public final class ShieldPowerMath {
                     "target permille must be at least 1000, got " + targetPermille);
         }
         int effective = Math.min(targetPermille, tuning.maxOverchargePermille());
-        return (int) ((long) nominalCapacity * (effective - 1000) / 1000);
+        return Math.toIntExact((long) nominalCapacity * (effective - 1000) / 1000);
     }
 
     /**
@@ -114,21 +114,29 @@ public final class ShieldPowerMath {
         int recovery = state.collapsed() ? Math.max(0, state.recoveryTicksRemaining() - 1) : 0;
         boolean collapsed = state.collapsed();
 
-        // Capacity clamps: emitters lost since the last tick shed the charge they supported.
         int charge = (int) Math.floor(state.charge());
-        int clampedCharge = Math.min(charge, nominal);
-        vented += charge - clampedCharge;
-        charge = clampedCharge;
-        int over = Math.min(state.overcharge(), allowedOver);
-        vented += state.overcharge() - over;
-
-        // An unsupported field cannot hold overcharge and leaks its base charge.
+        int over = state.overcharge();
+        double nextCapacity;
         if (operationalEmitters == 0) {
+            // An unsupported field keeps its last-known capacity and leaks charge gradually; the
+            // overcharge it can no longer sustain vents at once. Capacity is not clamped to the
+            // zero nominal, or the whole charge would vent in one tick and the decay rate would
+            // be dead data.
+            nextCapacity = state.capacity();
             vented += over;
             over = 0;
             int decay = Math.min(charge, tuning.unsupportedDecayPerTick());
             charge -= decay;
             vented += decay;
+        } else {
+            // Capacity clamps: emitters lost since the last tick shed the charge they supported.
+            nextCapacity = Math.max(1, nominal);
+            int clampedCharge = Math.min(charge, nominal);
+            vented += charge - clampedCharge;
+            charge = clampedCharge;
+            int clampedOver = Math.min(over, allowedOver);
+            vented += over - clampedOver;
+            over = clampedOver;
         }
 
         // Store delivered energy: base charge first, then overcharge up to the commanded target.
@@ -147,8 +155,10 @@ public final class ShieldPowerMath {
         vented += undeliverable;
 
         // Heat: recharge work plus the cost of holding a field above its nominal capacity.
-        int heatIn = (int) ((long) rechargeStored * tuning.rechargeHeatPerHundredWattTicks() / 100)
-                + (int) ((long) over * tuning.overchargeHoldHeatPermille() / 1000);
+        int heatIn = Math.addExact(
+                Math.toIntExact((long) rechargeStored
+                        * tuning.rechargeHeatPerHundredWattTicks() / 100),
+                Math.toIntExact((long) over * tuning.overchargeHoldHeatPermille() / 1000));
         int removal = Math.addExact(
                 tuning.passiveHeatRemovalPerTick(),
                 Math.multiplyExact(tuning.emitterCoolingPerTick(), operationalEmitters));
@@ -230,7 +240,7 @@ public final class ShieldPowerMath {
 
         ShieldRegionState next = new ShieldRegionState(
                 state.region(),
-                Math.max(1, nominal),
+                nextCapacity,
                 charge,
                 state.enabled(),
                 collapsed,

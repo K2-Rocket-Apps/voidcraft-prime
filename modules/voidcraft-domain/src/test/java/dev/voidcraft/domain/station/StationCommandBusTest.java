@@ -107,6 +107,8 @@ class StationCommandBusTest {
         bus.register(new RecordingHandler(StationCommandKinds.REACTOR_RESTART));
         bus.register(new RecordingHandler(StationCommandKinds.REACTOR_FLUSH_COOLANT));
         bus.register(new RecordingHandler(StationCommandKinds.REACTOR_SET_TARGET));
+        bus.register(new RecordingHandler(StationCommandKinds.SHIELD_SET_ALLOCATION));
+        bus.register(new RecordingHandler(StationCommandKinds.SHIELD_SET_OVERCHARGE));
         bus.start();
         seat(PILOT_SESSION, PILOT, helmStation);
         seat(CHIEF_SESSION, CHIEF, engineering);
@@ -354,6 +356,8 @@ class StationCommandBusTest {
             narrowBus.register(new RecordingHandler(StationCommandKinds.REACTOR_RESTART));
             narrowBus.register(new RecordingHandler(StationCommandKinds.REACTOR_FLUSH_COOLANT));
             narrowBus.register(new RecordingHandler(StationCommandKinds.REACTOR_SET_TARGET));
+            narrowBus.register(new RecordingHandler(StationCommandKinds.SHIELD_SET_ALLOCATION));
+            narrowBus.register(new RecordingHandler(StationCommandKinds.SHIELD_SET_OVERCHARGE));
             narrowBus.start();
             for (long sequence = 1; sequence <= 6; sequence++) {
                 narrowBus.submit(helmEnvelope(PILOT_SESSION, sequence), tick);

@@ -9,9 +9,9 @@ import java.util.Objects;
 /**
  * One region's shield power detail for a SHIELDS-permitted station observer.
  *
- * <p>Stocks ride as permille of their thresholds rather than raw units, matching Engineering's
- * reactor rows: the crew reads a gauge, not the server's internal integers. Emitter keys and
- * cells never appear.
+ * <p>Stocks ride as permille of their thresholds, matching Engineering's reactor rows; demand
+ * and delivery ride as watts, because "how many watts is my shield short" is the number the
+ * crew acts on. Emitter keys and cells never appear.
  *
  * @param region the face
  * @param chargePermille charge, of nominal capacity; over 1000 means overcharge is held

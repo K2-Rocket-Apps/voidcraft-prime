@@ -43,6 +43,18 @@ public record ShieldBankSnapshot(
         if (regions.size() != ShieldRegion.values().length) {
             throw new IllegalArgumentException("shield bank has extra regions " + regions.keySet());
         }
+        // An emitter feeding two regions would let one delivered watt charge both quadrants, so
+        // association is disjoint across the bank, not merely unique within a region.
+        java.util.HashSet<dev.voidcraft.model.component.ComponentKey> claimed =
+                new java.util.HashSet<>();
+        for (ShieldRegionState state : copy.values()) {
+            for (dev.voidcraft.model.component.ComponentKey emitter : state.emitters()) {
+                if (!claimed.add(emitter)) {
+                    throw new IllegalArgumentException(
+                            "emitter " + emitter + " is associated with more than one region");
+                }
+            }
+        }
         regions = Map.copyOf(copy);
     }
 

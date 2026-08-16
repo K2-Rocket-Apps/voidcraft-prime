@@ -336,6 +336,15 @@ public final class ShieldSystem implements ShipLifecycleListener {
             if (!emitters.capabilitiesOf(record).contains(ShieldEmitterTypes.SHIELD_EMITTER)) {
                 return ShieldResult.unavailable(ShieldFault.of(ShieldFaultCode.EMITTER_INVALID));
             }
+            // An emitter feeding two regions would let one delivered watt charge both: the
+            // Issue #21 power step reads each emitter's served watts once per associated region.
+            for (ShieldRegion other : ShieldRegion.values()) {
+                if (other != region
+                        && current.orElseThrow().region(other).emitters().contains(key)) {
+                    return ShieldResult.unavailable(
+                            ShieldFault.of(ShieldFaultCode.EMITTER_INVALID));
+                }
+            }
         }
         ShieldRegionState previous = current.orElseThrow().region(region);
         ShieldRegionState next = new ShieldRegionState(
@@ -345,7 +354,13 @@ public final class ShieldSystem implements ShipLifecycleListener {
                 previous.enabled(),
                 previous.collapsed(),
                 previous.frequency(),
-                keys);
+                keys,
+                previous.heat(),
+                previous.overcharge(),
+                previous.overchargeStress(),
+                previous.tripTicksRemaining(),
+                previous.recoveryTicksRemaining(),
+                previous.overchargeTargetPermille());
         return replaceRegions(current.orElseThrow(), Map.of(region, next));
     }
 
@@ -639,7 +654,13 @@ public final class ShieldSystem implements ShipLifecycleListener {
                         state.enabled(),
                         state.collapsed(),
                         state.frequency(),
-                        kept));
+                        kept,
+                        state.heat(),
+                        state.overcharge(),
+                        state.overchargeStress(),
+                        state.tripTicksRemaining(),
+                        state.recoveryTicksRemaining(),
+                        state.overchargeTargetPermille()));
             }
         }
         if (!changed) {

@@ -54,10 +54,18 @@ the ADR-0016 D8 allocation state and the allocator itself stays shield-ignorant.
 
 A region's nominal capacity is `perEmitterCapacityWattTicks × operational emitters`. Losing an
 emitter sheds the charge it supported (vented, on the ledger); losing the last one makes the
-region inoperable — overcharge vents, charge decays by `unsupportedDecayPerTick`, and the bank
-capacity floors at ADR-0013's one-watt-tick default so the record invariant holds. Charge and
-capacity remain the ADR-0013 doubles for schema continuity, but Issue #21 only ever moves them
-by whole watt-ticks, so every value is an exact integer and the energy identity is exact:
+region inoperable — overcharge vents at once, the region keeps its last-known capacity, and its
+charge decays by `unsupportedDecayPerTick` until emitters return or it reaches zero. Retaining
+the capacity is what makes the decay gradual: clamping to the zero nominal would vent the whole
+charge in one tick and make the decay rate dead data. Association is disjoint across the bank —
+one emitter may feed one region — because the step reads each emitter's served watts once per
+associated region, and a shared emitter would let one delivered watt charge two quadrants.
+Charge and capacity remain the ADR-0013 doubles for schema continuity, but Issue #21 only ever
+moves them by whole watt-ticks, so every value is an exact integer and the energy identity is
+exact. Every balance field carries an ADR-0020 D3-style range bound (`ShieldTuning`,
+`ShieldRegionState.MAX_CAPACITY`, `MAX_EMITTERS`) so that no legal tuning can overflow the
+integer arithmetic; an out-of-range tuning is refused at construction, never truncated at run
+time:
 
 ```text
 floor(charge) + overcharge + delivered == floor(charge') + overcharge' + vented
@@ -91,18 +99,26 @@ collapse threshold, each tick queues emitter damage intents.
 
 ## Decision D5 — Consequences stage in P5 and commit in P8, bounded and causal
 
-The P5 step reads only the last allocation view and the bank; it mutates nothing. Staged region
-states commit in P8 through one batched `ShieldSystem.replaceRegions` call — one revision bump
-per ship per tick, only when something changed, so an idle full quadrant never churns revisions
-or dirty bits. Damage intents commit through the component registry's ordinary damage path,
-bounded by `damageIntentBudgetPerTick`, most-exposed first in deterministic order: emitters on
-damaging ticks; on an overcharge-driven collapse, the relay (the conducting node the emitter
-attaches through, found by the same D1 adjacency rule) and a component at the commanding
-console's cell, the station recorded when the overcharge was commanded. A stale bank revision
-skips the whole commit — the next tick recomputes rather than committing stale mutations.
-Journal entries append on transitions only (`CausalKind.SHIELD_POWER`, topic `SHIELD_STATE`),
-and `ShieldFailureEffectHook` receives committed trips, collapses, recoveries, and damage so
-the fires/sparks issues can subscribe to authoritative outcomes.
+The P5 step reads only the last allocation view and the bank; it mutates nothing and repeats in
+the same tick return the staged picture unchanged rather than advancing twice from one
+delivery. Staged region states commit in P8 through one batched `ShieldSystem.replaceRegions`
+call — one revision bump per ship per tick, only when something changed, so an idle full
+quadrant never churns revisions or dirty bits. Damage intents commit through the component
+registry's ordinary damage path, bounded by `damageIntentBudgetPerTick`, in deterministic
+region-then-association order, and **one component takes at most one intent per tick**: a
+relay conduit adjacent to every emitter of a collapsing region is damaged once, not once per
+emitter. Intents queue as: emitters on damaging ticks; on an overcharge-driven collapse, each
+distinct relay (the conducting node an emitter attaches through, found by the same D1
+adjacency rule against a per-collapse cell index) and a component at the commanding console's
+cell, the station recorded when the overcharge was commanded. A stale bank revision skips the
+whole commit — the next tick recomputes rather than committing stale mutations — and the
+published per-tick view advances only on commit, so observers are never shown a trip or
+collapse that did not become authoritative. Journal entries append on transitions of alarm,
+trip, and collapse state only (`CausalKind.SHIELD_POWER`, topic `SHIELD_STATE`); power
+starvation rides on those entries and on the projection but is deliberately not itself a
+transition key, so oscillating delivery cannot flood the shared bounded journal.
+`ShieldFailureEffectHook` receives committed trips, collapses, recoveries, and damage so the
+fires/sparks issues can subscribe to authoritative outcomes.
 
 ## Decision D6 — Commands ride the station pipeline; the origin gate stays
 
@@ -152,8 +168,14 @@ acknowledged revision returns no rows, which is the delta-coalescing surface.
   no-block-content posture.
 - Weapon absorption still does not reduce charge; ADR-0020's stand-in cap remains until Issue
   #24 consumes the real quadrant stocks.
-- Console damage attribution is runtime state: a restart between the overcharge command and a
-  collapse forgets which console asked, and the collapse then damages emitters and relay only.
+- Console damage attribution is runtime state: a restart or a lifecycle fence between the
+  overcharge command and a collapse forgets which console asked, and the collapse then damages
+  emitters and relay only. The recorded cell is resolved to a component at collapse time, so a
+  console broken and replaced by another component in between consequences whatever occupies
+  the cell.
+- `injectHeat` is the SERVER-origin fault-injection surface and has no production caller; its
+  server-only nature is enforced by the absence of any ingress, the same posture as
+  ADR-0017's cooling-damage injection.
 - The fires/sparks hook has no production subscriber yet; it exists for the issues that own
   those effects.
 - Live Valkyrien Skies two-client shield command contention on a dedicated server is a

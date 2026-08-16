@@ -46,12 +46,23 @@ public record ShieldRegionState(
         int recoveryTicksRemaining,
         int overchargeTargetPermille) {
 
+    /**
+     * Largest capacity a region may hold, in watt-ticks. A range bound in the ADR-0020 D3
+     * style: it exists so the integer tick arithmetic is exact, and it is far above any real
+     * balance value.
+     */
+    public static final double MAX_CAPACITY = 1_073_741_824.0;
+
+    /** Most emitters one region may associate, matching the persistence codec's bound. */
+    public static final int MAX_EMITTERS = 4_096;
+
     public ShieldRegionState {
         Objects.requireNonNull(region, "region");
         Objects.requireNonNull(emitters, "emitters");
-        if (!Double.isFinite(capacity) || !(capacity > 0.0)) {
+        if (!Double.isFinite(capacity) || !(capacity > 0.0) || capacity > MAX_CAPACITY) {
             throw new IllegalArgumentException(
-                    "shield capacity must be finite and positive, got " + capacity);
+                    "shield capacity must be finite, positive, and at most "
+                            + MAX_CAPACITY + ", got " + capacity);
         }
         if (!Double.isFinite(charge) || charge < 0.0 || charge > capacity) {
             throw new IllegalArgumentException(
@@ -74,6 +85,11 @@ public record ShieldRegionState(
             throw new IllegalArgumentException(
                     "overcharge target permille must be at least 1000, got "
                             + overchargeTargetPermille);
+        }
+        if (emitters.size() > MAX_EMITTERS) {
+            throw new IllegalArgumentException(
+                    "a region may associate at most " + MAX_EMITTERS + " emitters, got "
+                            + emitters.size());
         }
         LinkedHashSet<ComponentKey> unique = new LinkedHashSet<>();
         for (ComponentKey emitter : emitters) {
