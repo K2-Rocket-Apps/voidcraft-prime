@@ -276,6 +276,37 @@ public final class ShieldSystem implements ShipLifecycleListener {
     }
 
     /**
+     * Replaces several regions' independent state under one revision bump.
+     *
+     * <p>Issue #21's power commit rewrites up to six regions per active ship per tick; six
+     * separate {@link #replaceRegion} calls would burn six revisions and six dirty marks for one
+     * coherent commit. Commands ingest desired state in P3; the power step commits in P8.
+     *
+     * @param ship the ship
+     * @param expectedRevision the revision last observed
+     * @param replacements the new region states, keyed by their own region
+     * @return the updated snapshot
+     */
+    @CalledIn({TickPhase.P3_INGEST_COMMANDS, TickPhase.P8_COMMIT})
+    public ShieldResult<ShieldBankSnapshot> replaceRegions(
+            ShipKey ship, long expectedRevision, Map<ShieldRegion, ShieldRegionState> replacements) {
+        Objects.requireNonNull(ship, "ship");
+        Objects.requireNonNull(replacements, "replacements");
+        for (Map.Entry<ShieldRegion, ShieldRegionState> entry : replacements.entrySet()) {
+            if (entry.getValue().region() != entry.getKey()) {
+                throw new IllegalArgumentException(
+                        "region " + entry.getKey() + " carries state for "
+                                + entry.getValue().region());
+            }
+        }
+        ShieldResult<ShieldBankSnapshot> current = requireBank(ship, expectedRevision);
+        if (!current.isAvailable()) {
+            return current;
+        }
+        return replaceRegions(current.orElseThrow(), replacements);
+    }
+
+    /**
      * Associates emitters with a region. Each key must exist, belong to the ship, and declare
      * {@link ShieldEmitterTypes#SHIELD_EMITTER}.
      *
@@ -305,6 +336,15 @@ public final class ShieldSystem implements ShipLifecycleListener {
             if (!emitters.capabilitiesOf(record).contains(ShieldEmitterTypes.SHIELD_EMITTER)) {
                 return ShieldResult.unavailable(ShieldFault.of(ShieldFaultCode.EMITTER_INVALID));
             }
+            // An emitter feeding two regions would let one delivered watt charge both: the
+            // Issue #21 power step reads each emitter's served watts once per associated region.
+            for (ShieldRegion other : ShieldRegion.values()) {
+                if (other != region
+                        && current.orElseThrow().region(other).emitters().contains(key)) {
+                    return ShieldResult.unavailable(
+                            ShieldFault.of(ShieldFaultCode.EMITTER_INVALID));
+                }
+            }
         }
         ShieldRegionState previous = current.orElseThrow().region(region);
         ShieldRegionState next = new ShieldRegionState(
@@ -314,7 +354,13 @@ public final class ShieldSystem implements ShipLifecycleListener {
                 previous.enabled(),
                 previous.collapsed(),
                 previous.frequency(),
-                keys);
+                keys,
+                previous.heat(),
+                previous.overcharge(),
+                previous.overchargeStress(),
+                previous.tripTicksRemaining(),
+                previous.recoveryTicksRemaining(),
+                previous.overchargeTargetPermille());
         return replaceRegions(current.orElseThrow(), Map.of(region, next));
     }
 
@@ -608,7 +654,13 @@ public final class ShieldSystem implements ShipLifecycleListener {
                         state.enabled(),
                         state.collapsed(),
                         state.frequency(),
-                        kept));
+                        kept,
+                        state.heat(),
+                        state.overcharge(),
+                        state.overchargeStress(),
+                        state.tripTicksRemaining(),
+                        state.recoveryTicksRemaining(),
+                        state.overchargeTargetPermille()));
             }
         }
         if (!changed) {

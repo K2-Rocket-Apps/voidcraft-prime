@@ -32,8 +32,13 @@ import dev.voidcraft.domain.power.ThreadPoolJobExecutor;
 import dev.voidcraft.domain.propulsion.PropulsionCommands;
 import dev.voidcraft.domain.propulsion.PropulsionSystem;
 import dev.voidcraft.domain.propulsion.ThrusterTypes;
+import dev.voidcraft.application.shield.ShieldTickDriver;
 import dev.voidcraft.domain.shield.ShieldEmitterTypes;
+import dev.voidcraft.domain.shield.ShieldPowerSystem;
 import dev.voidcraft.domain.shield.ShieldSystem;
+import dev.voidcraft.domain.station.ShieldAllocationHandler;
+import dev.voidcraft.domain.station.ShieldOverchargeHandler;
+import dev.voidcraft.model.shield.ShieldTuning;
 import dev.voidcraft.domain.station.HelmIntentHandler;
 import dev.voidcraft.domain.station.HelmLeaseBridge;
 import dev.voidcraft.domain.station.PowerBreakerHandler;
@@ -149,7 +154,6 @@ public final class VoidcraftBootstrap implements ModInitializer {
         ThrusterTypes.registerInto(componentTypes);
         PowerTypes.registerInto(componentTypes);
         ComponentRegistry registry = new ComponentRegistry(componentTypes);
-        ShieldSystem shields = new ShieldSystem(registry);
         PropulsionSystem propulsion = new PropulsionSystem(registry);
         PropulsionCommands propulsionCommands = new PropulsionCommands(propulsion, registry);
         HelmSystem helm = new HelmSystem(propulsion, propulsionCommands);
@@ -162,7 +166,6 @@ public final class VoidcraftBootstrap implements ModInitializer {
         powerScheduler.setExecutor(powerExecutor);
         registry.addListener(propulsion);
         VsShipAdapter ships = VsShipAdapter.attachTo(server);
-        ships.lifecycle().addLifecycleListener(shields);
         ships.lifecycle().addLifecycleListener(propulsion);
         ships.lifecycle().addLifecycleListener(helm);
         ships.lifecycle().addLifecycleListener(flight);
@@ -173,6 +176,8 @@ public final class VoidcraftBootstrap implements ModInitializer {
                 discoveryCatalog,
                 ships.blocks(),
                 ships.lifecycle());
+        ShieldSystem shields = new ShieldSystem(registry, Optional.of(discovery.journal()));
+        ships.lifecycle().addLifecycleListener(shields);
         PowerNetworkSystem power = new PowerNetworkSystem(
                 registry, powerScheduler, Optional.of(discovery.journal()));
         PowerAllocationSystem allocation =
@@ -181,6 +186,11 @@ public final class VoidcraftBootstrap implements ModInitializer {
                 registry, power, allocation, ReactorTuning.defaults(),
                 Optional.of(discovery.journal()));
         allocation.governGeneration(reactors);
+        ShieldPowerSystem shieldPower = new ShieldPowerSystem(
+                registry, shields, allocation, power, ShieldTuning.defaults(),
+                Optional.of(discovery.journal()), Optional.empty());
+        ships.lifecycle().addLifecycleListener(shieldPower);
+        ShieldTickDriver shieldDriver = new ShieldTickDriver(shieldPower);
         PowerTickDriver powerDriver = new PowerTickDriver(power, allocation, reactors);
         registry.addListener(power);
         registry.addListener(allocation);
@@ -210,6 +220,8 @@ public final class VoidcraftBootstrap implements ModInitializer {
         stationBus.register(new ReactorRestartHandler(registry, reactorCommands));
         stationBus.register(new ReactorFlushCoolantHandler(registry, reactorCommands));
         stationBus.register(new ReactorSetTargetHandler(registry, reactorCommands));
+        stationBus.register(new ShieldAllocationHandler(shieldPower));
+        stationBus.register(new ShieldOverchargeHandler(stations, shieldPower));
         stationBus.start();
         StationTickDriver stationDriver = new StationTickDriver(stationProtocol, stationBus);
         ships.lifecycle().addLifecycleListener(stationDriver);
@@ -290,10 +302,10 @@ public final class VoidcraftBootstrap implements ModInitializer {
                     corruptOrUnsupported);
         }
         runtime = new RuntimeState(
-                server, ships, registry, shields, propulsion, flight, discovery, tickDriver,
-                persistence, shieldPersister, power, powerDriver, powerPersister, allocation,
-                allocationPersister, reactors, reactorPersister, powerExecutor, stationDriver,
-                stationGateway);
+                server, ships, registry, shields, shieldDriver, propulsion, flight, discovery,
+                tickDriver, persistence, shieldPersister, power, powerDriver, powerPersister,
+                allocation, allocationPersister, reactors, reactorPersister, powerExecutor,
+                stationDriver, stationGateway);
     }
 
     private void startTick(MinecraftServer server) {
@@ -311,6 +323,9 @@ public final class VoidcraftBootstrap implements ModInitializer {
         active.stationDriver().ingest(active.ships().tick());
         active.shields().bindActiveFrames(
                 active.ships().directory(), active.ships().state(), active.ships().tick());
+        for (var ship : active.ships().directory().activeShips()) {
+            active.shieldDriver().declareDemand(ship, active.ships().tick());
+        }
         active.flight().bind(active.ships().directory(), active.ships().state());
     }
 
@@ -323,11 +338,13 @@ public final class VoidcraftBootstrap implements ModInitializer {
         for (var ship : active.ships().directory().activeShips()) {
             active.powerDriver().solvePower(ship, active.ships().tick());
             active.powerDriver().solveThermal(ship, active.ships().tick());
+            active.shieldDriver().step(ship, active.ships().tick());
         }
         active.flight().solve(active.ships().directory(), active.ships().tick());
         active.tickDriver().commitOwnership(active.ships().tick());
         for (var ship : active.ships().directory().activeShips()) {
             active.powerDriver().commitThermal(ship, active.ships().tick());
+            active.shieldDriver().commit(ship, active.ships().tick());
         }
         active.flight().commit(active.ships().directory(), active.ships().tick());
         active.persistence().capture(active.registry());
@@ -361,6 +378,7 @@ public final class VoidcraftBootstrap implements ModInitializer {
             VsShipAdapter ships,
             ComponentRegistry registry,
             ShieldSystem shields,
+            ShieldTickDriver shieldDriver,
             PropulsionSystem propulsion,
             FlightTickDriver flight,
             IncrementalComponentDiscovery discovery,

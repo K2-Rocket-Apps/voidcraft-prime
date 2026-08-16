@@ -127,7 +127,15 @@ Issue #20 adds six-region shields proposed by
 | `ShieldCommands` | CLIENT origin never classifies or mutates; spoofed region is ignored |
 | `ShieldEmitterTypes` | `voidcraft:shield/emitter` capability for association through `ComponentKey` |
 
-Recharge, heat, overcharge, and frequency bypass are Issues #21 and #22.
+Issue #21 adds the per-quadrant power simulation proposed by
+[ADR-0021](../../docs/decisions/0021-shield-power-overcharge-collapse.md):
+
+| Type | Answers |
+|---|---|
+| `ShieldPowerSystem` | P3 demand reservation on emitters, P5 quadrant step, P8 batched bank commit and bounded damage intents |
+| `ShieldFailureEffectHook` | committed trips, collapses, recoveries, and damage for the fires/sparks issues |
+
+Frequency bypass remains Issue #22.
 
 Issue #12 adds placement-aware propulsion proposed by
 [ADR-0014](../../docs/decisions/0014-placement-aware-propulsion-and-control-allocation.md):

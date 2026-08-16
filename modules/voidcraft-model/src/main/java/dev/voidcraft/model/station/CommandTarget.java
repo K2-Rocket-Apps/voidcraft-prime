@@ -40,6 +40,18 @@ public sealed interface CommandTarget {
         }
     }
 
+    /**
+     * One shield region of the commanding ship. The region is part of the target, not the
+     * payload, so two regions' desired states coalesce independently on {@code (kind, target)}.
+     *
+     * @param region the face
+     */
+    record OnRegion(dev.voidcraft.model.shield.ShieldRegion region) implements CommandTarget {
+        public OnRegion {
+            Objects.requireNonNull(region, "region");
+        }
+    }
+
     /** The shared no-target value. */
     CommandTarget NONE = new None();
 }

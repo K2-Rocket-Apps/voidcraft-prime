@@ -5,6 +5,7 @@ import dev.voidcraft.domain.component.ComponentListener;
 import dev.voidcraft.domain.component.ComponentRegistry;
 import dev.voidcraft.domain.propulsion.ThrusterExtension;
 import dev.voidcraft.domain.propulsion.ThrusterTypes;
+import dev.voidcraft.domain.shield.ShieldEmitterTypes;
 import dev.voidcraft.domain.ship.ShipLifecycleListener;
 import dev.voidcraft.model.component.ComponentCause;
 import dev.voidcraft.model.component.ComponentEvent;
@@ -376,6 +377,28 @@ public final class PowerAllocationSystem implements ComponentListener, ShipLifec
                     demand,
                     ranks.getOrDefault(node, PowerPriority.HIGH)));
         }
+        // Shield emitters draw only what Issue #21 reserved this tick (ADR-0016 D7); an idle
+        // emitter is not a load and does not churn generation. With no transients at all this
+        // tick, no emitter can carry demand, so the index is not even copied.
+        if (extra.isEmpty()) {
+            return loads;
+        }
+        for (ComponentRecord record : components.byCapability(ship, ShieldEmitterTypes.SHIELD_EMITTER)) {
+            if (record.operatingState() == ComponentOperatingState.INOPERATIVE
+                    || record.operatingState() == ComponentOperatingState.DESTROYED) {
+                continue;
+            }
+            PowerNodeId node = PowerNodeId.ofComponent(record.key());
+            int demand = extra.getOrDefault(node, 0);
+            if (demand == 0) {
+                continue;
+            }
+            loads.add(new PowerAttachedLoad(
+                    record.key(),
+                    record.placement().cell(),
+                    demand,
+                    ranks.getOrDefault(node, PowerPriority.NORMAL)));
+        }
         return loads;
     }
 
@@ -500,7 +523,8 @@ public final class PowerAllocationSystem implements ComponentListener, ShipLifec
     private static boolean isLoad(ComponentRecord record) {
         return record.typeId().equals(PowerTypes.CONSUMER)
                 || record.typeId().equals(ThrusterTypes.MANEUVERING_THRUSTER)
-                || record.typeId().equals(ThrusterTypes.MAIN_ENGINE);
+                || record.typeId().equals(ThrusterTypes.MAIN_ENGINE)
+                || record.typeId().equals(ShieldEmitterTypes.EMITTER);
     }
 
     private static PowerPriority defaultPriority(ComponentRecord record) {

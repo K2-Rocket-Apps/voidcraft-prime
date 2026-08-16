@@ -83,12 +83,24 @@ class ShieldPersistenceTest {
         ShieldSystem system = new ShieldSystem(registry);
         system.install(ShieldBankSnapshot.charged(ship, 50));
         system.setEmitters(ship, 0L, ShieldRegion.FORWARD, List.of(emitter.key())).orElseThrow();
+        system.replaceRegion(
+                ship,
+                1L,
+                new ShieldRegionState(ShieldRegion.FORWARD, 50, 20, true, false, 0.0,
+                        List.of(emitter.key()), 17, 6, 40, 2, 0, 1500))
+                .orElseThrow();
         ShieldPersister persister = new ShieldPersister(new FileShieldStore(directory, new ShieldCodec()));
         persister.saveDirty(system);
 
         ShieldSystem empty = new ShieldSystem(new ComponentRegistry(ShieldEmitterTypes.catalog()));
         persister.loadAll(empty);
-        assertTrue(empty.snapshot(ship).orElseThrow().region(ShieldRegion.FORWARD).emitters().isEmpty());
+        ShieldRegionState stripped = empty.snapshot(ship).orElseThrow().region(ShieldRegion.FORWARD);
+        assertTrue(stripped.emitters().isEmpty());
+        assertEquals(17, stripped.heat(), "sanitising emitters must not zero the power stocks");
+        assertEquals(6, stripped.overcharge());
+        assertEquals(40, stripped.overchargeStress());
+        assertEquals(2, stripped.tripTicksRemaining());
+        assertEquals(1500, stripped.overchargeTargetPermille());
         assertEquals(1, empty.snapshotDirty().size());
     }
 
@@ -101,5 +113,75 @@ class ShieldPersistenceTest {
         assertThrows(CorruptShieldDataException.class, () -> codec.decode(bytes));
         byte[] future = ShieldCodec.frame(99, new byte[] {1, 2, 3, 4});
         assertThrows(UnsupportedShieldSchemaException.class, () -> codec.decode(future));
+    }
+
+    @Test
+    @DisplayName("Issue #21 power stocks round-trip without duplicating or losing energy")
+    void powerStocksRoundTrip() {
+        ShieldCodec codec = new ShieldCodec();
+        ShipKey ship = new ShipKey(9L);
+        ShieldBankSnapshot bank = ShieldBankSnapshot.charged(ship, 64);
+        java.util.EnumMap<ShieldRegion, ShieldRegionState> regions =
+                new java.util.EnumMap<>(bank.regions());
+        regions.put(ShieldRegion.FORWARD, new ShieldRegionState(
+                ShieldRegion.FORWARD, 64, 40, true, false, 0.0, List.of(),
+                17, 12, 55, 3, 0, 1500));
+        regions.put(ShieldRegion.VENTRAL, new ShieldRegionState(
+                ShieldRegion.VENTRAL, 64, 0, true, true, 0.0, List.of(),
+                80, 0, 0, 0, 44, 1000));
+        ShieldBankSnapshot hot = new ShieldBankSnapshot(ship, 5L, bank.geometry(), regions);
+
+        ShieldBankSnapshot decoded = codec.decode(codec.encode(hot));
+        assertEquals(hot, decoded, "every stock must survive the round trip exactly");
+        assertEquals(17, decoded.region(ShieldRegion.FORWARD).heat());
+        assertEquals(12, decoded.region(ShieldRegion.FORWARD).overcharge());
+        assertEquals(55, decoded.region(ShieldRegion.FORWARD).overchargeStress());
+        assertEquals(3, decoded.region(ShieldRegion.FORWARD).tripTicksRemaining());
+        assertEquals(1500, decoded.region(ShieldRegion.FORWARD).overchargeTargetPermille());
+        assertEquals(44, decoded.region(ShieldRegion.VENTRAL).recoveryTicksRemaining());
+    }
+
+    @Test
+    @DisplayName("an Issue #20 version-1 file loads with cold power stocks")
+    void versionOneFileMigratesWithColdStocks() throws java.io.IOException {
+        ShipKey ship = new ShipKey(10L);
+        ShieldBankSnapshot bank = ShieldBankSnapshot.charged(ship, 48);
+        java.io.ByteArrayOutputStream body = new java.io.ByteArrayOutputStream();
+        try (java.io.DataOutputStream out = new java.io.DataOutputStream(body)) {
+            out.writeLong(ship.value());
+            out.writeLong(bank.revision());
+            var geometry = bank.geometry();
+            out.writeDouble(geometry.origin().x());
+            out.writeDouble(geometry.origin().y());
+            out.writeDouble(geometry.origin().z());
+            out.writeDouble(geometry.halfExtents().x());
+            out.writeDouble(geometry.halfExtents().y());
+            out.writeDouble(geometry.halfExtents().z());
+            out.writeDouble(geometry.surfaceEpsilonMetres());
+            out.writeDouble(geometry.maxNormalizedDistance());
+            out.writeInt(geometry.interiorPolicy().ordinal());
+            out.writeInt(geometry.outsidePolicy().ordinal());
+            for (ShieldRegion region : geometry.tieOrder()) {
+                out.writeInt(region.ordinal());
+            }
+            for (ShieldRegion region : ShieldRegion.values()) {
+                ShieldRegionState state = bank.region(region);
+                out.writeDouble(state.capacity());
+                out.writeDouble(state.charge());
+                out.writeBoolean(state.enabled());
+                out.writeBoolean(state.collapsed());
+                out.writeDouble(state.frequency());
+                out.writeInt(0);
+            }
+        }
+        byte[] versionOne = ShieldCodec.frame(1, body.toByteArray());
+
+        ShieldBankSnapshot decoded = new ShieldCodec().decode(versionOne);
+        assertEquals(bank, decoded, "a version-1 file must load exactly, with cold stocks");
+        for (ShieldRegion region : ShieldRegion.values()) {
+            assertEquals(0, decoded.region(region).heat());
+            assertEquals(0, decoded.region(region).overcharge());
+            assertEquals(1000, decoded.region(region).overchargeTargetPermille());
+        }
     }
 }
