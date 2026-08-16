@@ -20,6 +20,17 @@ posture — two-client authority is proved at the station-protocol layer by
 `ShieldStationHandlersTest` and at the fake-adapter layer by
 `ShieldPowerIntegrationTest`.
 
+## Gate-failure observation
+
+`scripts/gate-failure-experiments.sh` reported 15/16 experiments behaving as
+required in this change. Experiment 11 (`client-only-packaging`) reported the
+seeded defect passing the gate. The identical seeded defect — deleting every
+client-module source file and running `verifyClientOnlyPackaging` — also
+exits 0 on an untouched `origin/main` worktree in the same environment, so
+the misbehaviour predates this change and is not introduced by it. It is
+reported here rather than silently absorbed; fixing that gate is not Issue
+#21 work.
+
 ## Commands
 
 ```bash
