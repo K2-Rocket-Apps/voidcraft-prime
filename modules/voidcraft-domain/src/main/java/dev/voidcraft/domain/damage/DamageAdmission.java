@@ -43,6 +43,7 @@ public final class DamageAdmission {
     private int resolveAttempts;
     private boolean firstPlanAdmitted;
     private final Map<Long, DamagePlan> admittedPlans = new LinkedHashMap<>();
+    private final java.util.Set<Long> committedHitIds = new java.util.LinkedHashSet<>();
 
     /**
      * @param budget the ADR-0003 mutation row for this ship's tier
@@ -68,6 +69,7 @@ public final class DamageAdmission {
         resolveAttempts = 0;
         firstPlanAdmitted = false;
         admittedPlans.clear();
+        committedHitIds.clear();
     }
 
     /**
@@ -138,6 +140,37 @@ public final class DamageAdmission {
     public boolean isAdmitted(DamagePlan plan) {
         Objects.requireNonNull(plan, "plan");
         return plan.equals(admittedPlans.get(plan.hitId()));
+    }
+
+    /**
+     * Whether this plan is the oldest admitted plan of the tick that has not committed yet.
+     *
+     * <p>Admission order is the commit order. Without this, committing a later plan first left the
+     * earlier one to fail its own sequence check — after its budget had been charged and its
+     * removals staged — so the work vanished with no fault anybody looked at.
+     *
+     * @param plan the plan offered to P8
+     * @return true when nothing admitted before it is still pending
+     */
+    public boolean isNextToCommit(DamagePlan plan) {
+        Objects.requireNonNull(plan, "plan");
+        for (Map.Entry<Long, DamagePlan> entry : admittedPlans.entrySet()) {
+            if (committedHitIds.contains(entry.getKey())) {
+                continue;
+            }
+            return entry.getKey() == plan.hitId();
+        }
+        return false;
+    }
+
+    /**
+     * Record that a plan committed, so the next admitted plan becomes committable.
+     *
+     * @param plan the committed plan
+     */
+    public void markCommitted(DamagePlan plan) {
+        Objects.requireNonNull(plan, "plan");
+        committedHitIds.add(plan.hitId());
     }
 
     public DamageQueueMetrics metrics() {

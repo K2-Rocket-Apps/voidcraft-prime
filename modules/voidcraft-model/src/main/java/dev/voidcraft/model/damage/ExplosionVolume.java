@@ -21,20 +21,32 @@ public final class ExplosionVolume {
     }
 
     /**
-     * How many integer cells the cube that contains the ball would visit while enumerating.
+     * How many cells the ball actually contains.
      *
-     * <p>The walk is {@code (2r+1)³} even though the ball is smaller. A radius whose cube exceeds
-     * the pipeline's enumeration bound is {@code INVALID_HIT} rather than an unbounded scan.
+     * <p>The candidate sweep is {@code (2r+1)³} integer tests, but the ball is smaller — 17077
+     * cells at radius 16 against 35937 candidates. The pipeline compares this against how many
+     * cells it was allowed to sample, so that a hit whose geometry was clipped by the scan cap can
+     * say so instead of reporting a complete resolve.
      *
      * @param radiusCells inclusive integer radius, at least zero
-     * @return {@code (2r+1)³}
+     * @return the number of cells satisfying {@code dx²+dy²+dz² <= r²}
      */
-    public static long enumerationCells(int radiusCells) {
+    public static long ballCellCount(int radiusCells) {
         if (radiusCells < 0) {
             throw new IllegalArgumentException("blast radius must not be negative, got " + radiusCells);
         }
-        long edge = (2L * radiusCells) + 1L;
-        return Math.multiplyExact(Math.multiplyExact(edge, edge), edge);
+        long radiusSq = (long) radiusCells * (long) radiusCells;
+        long count = 0L;
+        for (int dz = -radiusCells; dz <= radiusCells; dz++) {
+            for (int dy = -radiusCells; dy <= radiusCells; dy++) {
+                for (int dx = -radiusCells; dx <= radiusCells; dx++) {
+                    if ((long) dx * dx + (long) dy * dy + (long) dz * dz <= radiusSq) {
+                        count++;
+                    }
+                }
+            }
+        }
+        return count;
     }
 
     /**

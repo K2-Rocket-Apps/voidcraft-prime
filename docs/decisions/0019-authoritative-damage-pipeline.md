@@ -111,8 +111,13 @@ arithmetic exact:
 |---|---|
 | integrity | 1..1024 |
 | toughness | 1..4096 |
-| armor class | 0..16777216 |
+| armor class | 0..16777215 |
 | `destroyCost()` | at most 16777216, which is also the largest energy one hit may carry |
+
+The armour endpoint is one below the energy boundary so that it is *reachable*:
+the cheapest possible block still costs one point of toughness, so an armour
+class equal to the boundary could never satisfy the destroy cost and the range
+endpoint would be a number no profile could hold.
 
 The destroy-cost row is the binding one: one cell can always in principle be
 destroyed by one hit, and no plan-wide sum of per-cell spend can overflow an
@@ -132,6 +137,14 @@ The ball is **selected**, not materialised: a bounded max-heap of `maxCells`
 keeps the nearest candidates and evicts the rest during enumeration, so the
 retained set is O(maxCells) rather than O((2r+1)³). The candidate sweep is still
 `(2r+1)³` integer tests, which is why the radius is capped.
+
+How many cells a hit may **sample** is `maxScanCellsPerHit`, a separate server
+limit from the mutation budget. Using the budget as the cell cap made a
+projectile's geometric reach a function of the victim's tier, and made a hollow
+hull immune: the nearest 96 cells of a blast fired into an empty compartment are
+all air, so the plan spent nothing and destroyed nothing while reporting a clean
+resolve. Sampling a cell and committing a mutation are different costs and have
+different limits.
 
 A blast radius past the server's configured cap is `INVALID_HIT` **before any
 cell is named**. Energy walks occupied cells in order; leftover continues through
@@ -162,6 +175,13 @@ enforced at different stages:
   marked `truncated`. Counting cells instead of units would not achieve this: a
   cell may hold any number of occupants, and a 96-cell ray with one component per
   cell is 192 units.
+
+  `truncated` means exactly *"the resolve stopped with energy still in hand and
+  cells it was not allowed to look at"*, which covers both the unit ceiling and
+  the scan cap. A ray that overpenetrates and leaves the hull is reported the
+  same way, because this prototype cannot distinguish "left the ship" from "ran
+  out of scan budget" — a weapon range belongs to Issue #24's projectile, not to
+  the damage resolver.
 - **Commit units per tick** bounds the sum admitted in one tick. ADR-0002's
   forward-progress guarantee admits the tick's first plan even when it alone
   exceeds this; later plans that would exceed it are `BUDGET_DEFERRED` and must
@@ -171,17 +191,23 @@ enforced at different stages:
   budgets say nothing about a hundred ships being shot at once, which is the
   shape of `damage-burst`. A plan past the total is `SERVER_BUDGET_DEFERRED`; a
   ship's first plan of the tick outranks it, so no ship is starved by ships that
-  resolved earlier.
+  resolved earlier. It resets on the **tick stamp** every pipeline already
+  passes to `beginTick`, idempotently, rather than on a separate server-level
+  call: a total that silently never resets is not a per-tick budget, it is a
+  one-shot that starves every ship after a dozen ticks.
 
 Per-tick command rate is 8 resolves per ship. Overflow is `RATE_LIMITED`, and it
 is charged **after** the replay watermark so a flood of replayed packets is
 counted as replay rather than eating the rate legitimate hits need.
 
 **Ordering.** Inside one tick, plans commit in admission order — the order they
-were offered — and nothing reorders or prioritises them. Across ticks, ordering
-is the per-ship strictly increasing sequence. There is no ordering guarantee
-between ships, and none is needed: a plan may only touch the ship it resolved
-against.
+were offered — and it is enforced, not merely stated: a plan offered while an
+earlier admitted plan is still pending is `BUDGET_DEFERRED`. Without that, a
+caller who committed the later plan first left the earlier one to fail its own
+sequence check and vanish, after its budget had been charged and its removals
+staged. Across ticks, ordering is the per-ship strictly increasing sequence.
+There is no ordering guarantee between ships, and none is needed: a plan may only
+touch the ship it resolved against.
 
 **Coalescing** is not re-invented here. A commit produces one
 `TopologyInvalidation`, and `BoundedInvalidationQueue` already collapses a
@@ -209,10 +235,17 @@ token, not a second API.
 
 A resolved plan that is not committed leaves occupancy unchanged, and the next
 `beginTick` discards the staged view rather than leaking it forward (save
-interruption). P8 is whole or not at all: the commit records a **bounded undo
-log**, sized by the plan's own mutation units rather than by the ship, and on any
-escape restores occupancy, component health, the committed-sequence watermark,
-the published last commit, and the invalidation version before rethrowing.
+interruption). Inside the tick, P7's own decisions stay visible to P7 — that is
+the staging buffer — until the plan dies.
+
+P8 is whole or not at all. The commit records a **bounded undo log**, sized by
+the plan's own mutation units rather than by the ship, and on any escape restores
+occupancy, component health, the committed-sequence watermark, the published last
+commit, the invalidation version, **and the plan's contribution to the tick-local
+view**, before rethrowing. That last one is not a detail: a rolled-back commit
+whose staging survived would have the rest of the tick resolve through cells that
+still exist, which is the same failure the staging buffer was added to prevent,
+inverted. A plan refused at P8 for any other reason is unstaged the same way.
 
 Unload is `SHIP_NOT_LOADED`. A duplicate or reordered sequence is
 `STALE_SEQUENCE`. A cross-ship plan is `CROSS_OWNER`, in resolve and in commit. A
@@ -236,13 +269,23 @@ Three properties make the verdict trustworthy:
    through a `Set.copyOf` whose iteration order the JVM randomises per run —
    which made the verdict differ between runs on asymmetric hulls.
 3. **A truncated walk is never a split.** Not reaching a seed is evidence of a
-   severed hull only when the walk exhausted what it could see. The walk also
-   stops the moment every seed is reached, so proving "still connected" costs the
-   distance between the seeds rather than the size of the component.
+   severed hull only when the walk exhausted what it could see.
+4. **The walk is multi-source.** Every seed advances together, one cell each per
+   round, sharing the budget. A single-source walk made the answer depend on
+   which seed came first: start in a small severed fragment and it exhausts and
+   says `DISCONNECTED`; start in the enormous other half and the budget runs out
+   and it says `INCONCLUSIVE`, for identical geometry. Round-robin removes that,
+   and finds a small severed fragment however large the rest of the ship is.
+   `DISCONNECTED` is concluded only when a whole *merged component* is exhausted,
+   never when one source's own frontier happens to empty into another's.
+5. **The seed sweep spends the same budget.** A large cut has `6·|cut|` candidate
+   neighbours; leaving that sweep unbounded would let the observation cost far
+   more than the configured ceiling. `SplitObservation` refuses to exist if it
+   reports visiting more cells than its budget.
 
-On a ship larger than the visit budget, a genuine cut whose smaller fragment
-exceeds the budget reports `INCONCLUSIVE`. That is a deliberate, bounded answer,
-not a missed one.
+On a ship larger than the visit budget, a cut whose fragments both exceed the
+budget reports `INCONCLUSIVE`. That is a deliberate, bounded answer, not a missed
+one.
 
 `INCONCLUSIVE`, and `DISCONNECTED` without caller-supplied successor evidence,
 are the supported **safe deferral**: emit `DAMAGE_TOPOLOGY` and keep the existing
@@ -308,7 +351,7 @@ inspector is bounded and does not list cells.
 | Spoofed affected-block list | `claimCells` refused unread; hit record cannot carry cells |
 | Replay / reordered sequence | `STALE_SEQUENCE`, charged before the rate budget |
 | Forged plan on an admitted hit id | `BUDGET_DEFERRED`; admission is keyed on plan identity |
-| Invalid projectile (negative or over-boundary energy, bad bypass, non-unit scale, ray with a radius, radius past the configured cap) | construction refusal or `INVALID_HIT` |
+| Invalid projectile (negative or over-boundary energy, bad bypass, non-unit scale, ray with a radius, radius past the configured cap, an impact so far away its model point leaves the block index range) | construction refusal or `INVALID_HIT`, never an unchecked exception escaping P7 |
 | Command flood | `RATE_LIMITED` (8 / tick per ship) |
 | Unbounded blast | radius cap, bounded selection, plan unit cap, no recursive secondary |
 | Fleet-wide flood | `SERVER_BUDGET_DEFERRED` against the server total |
@@ -323,17 +366,20 @@ iterations per fixture, on a 4-vCPU Linux x86-64 container running OpenJDK
 17.0.19. These are one host, not the unregistered `ref-server` ADR-0003 D1
 reserves absolute budgets for, so nothing in the suite fails on a timing.
 
-| Fixture | Units | Dirty cells | Split visits | min | p50 | p95 | max |
-|---|---:|---:|---:|---:|---:|---:|---:|
-| `ray-8` — 8 plates, 32 energy | 8 | 8 | 0 | 17 µs | 23 µs | 51 µs | 247 µs |
-| `blast-r3` — radius 3 into a solid 7³ | 96 | 96 | 247 | 92 µs | 174 µs | 307 µs | 8454 µs |
-| `blast-r16-dense` — radius 16 into a solid 33³, the configured maximum | 96 | 96 | 256 | 523 µs | 700 µs | 834 µs | 9066 µs |
-| `bar-cut-600` — cut a 600-cell bar | 1 | 1 | 256 | 51 µs | 95 µs | 144 µs | 2015 µs |
+| Fixture | Units | Dirty cells | Split visits | Truncated | min | p50 | p95 | max |
+|---|---:|---:|---:|---|---:|---:|---:|---:|
+| `ray-8` — 8 plates, 32 energy | 8 | 8 | 0 | yes | 46 µs | 78 µs | 144 µs | 7071 µs |
+| `blast-r3` — radius 3 into a solid 7³ | 96 | 96 | 155 | yes | 77 µs | 137 µs | 196 µs | 6290 µs |
+| `blast-r16-dense` — radius 16 into a solid 33³, the configured maximum | 96 | 96 | 246 | yes | 1601 µs | 1796 µs | 1973 µs | 9550 µs |
+| `bar-cut-600` — cut a 600-cell bar | 1 | 1 | 256 | no | 83 µs | 94 µs | 190 µs | 3438 µs |
 
 The pathological case is the point: a radius-16 blast into solid matter sweeps
-35937 candidate cells and still produces exactly 96 mutation units and at most
-256 split visits. The maxima are JIT and GC noise on a shared container, which is
-why the assertions are on units and visits rather than on microseconds.
+35937 candidate cells, samples at most the configured 1024 of them, and still
+produces exactly 96 mutation units and at most 256 split visits — and reports
+`truncated`, so nobody mistakes a clipped blast for a complete one. `bar-cut-600`
+is the control: it spends all its energy, so it is not truncated. The maxima are
+JIT and GC noise on a shared container, which is why the assertions are on units,
+visits and truncation rather than on microseconds.
 
 ## Rejected options
 
@@ -349,6 +395,9 @@ why the assertions are on units and visits rather than on microseconds.
 | Seed the split walk from a `Set.copyOf` | JVM-randomised iteration order made the verdict non-deterministic |
 | Resolve against committed occupancy only | ADR-0002 requires a tick-local buffer; without it a second same-tick plan resurrects a destroyed component |
 | Replay a deferred plan | ADR-0002: re-resolve, do not commit stale mutations |
+| A single-source connectivity walk | Makes the verdict depend on which seed came first |
+| Use the mutation budget as the cell-scan cap | Makes a projectile's reach a function of the victim's tier, and a hollow hull immune |
+| Reset the server total on a separate server-level call | It silently never resets when nobody makes the call |
 | Let the caller pass the protection verdict | The caller would be the policy; Issue #23 requires it server configured |
 | Let the client name cells or outcomes | Authority leak |
 | Recurse secondary explosions in one plan | Unbounded mutation in a single P8 commit |
@@ -369,6 +418,14 @@ why the assertions are on units and visits rather than on microseconds.
    record fixes the shape and the no-recursion rule, not the scheduler.
 7. Whether the server total-work limit should be tier-weighted or flat once the
    `ref-server` fixture exists to measure it against.
+8. A weapon range on the projectile, so that a ray which leaves the hull is
+   distinguishable from one that exhausted the scan cap.
+9. Interest and sensor scoping of the damage projection. Issue #23's multiplayer
+   clause asks for "interest/sensor-appropriate" results; `DamageProjector`
+   gates on `ObserverRelation` alone, because the contact model is Issue #34's
+   (`ObserverRelation`'s own record defers it there). The authority half — that a
+   client never submits cells or outcomes, and an unauthorized observer receives
+   nothing — is satisfied here; the interest half is deferred.
 
 ## Verification
 

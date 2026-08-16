@@ -12,6 +12,7 @@ import dev.voidcraft.model.damage.DamageOccupant;
 import dev.voidcraft.model.damage.DamageOrigin;
 import dev.voidcraft.model.damage.DamagePlan;
 import dev.voidcraft.model.damage.PartitionVerdict;
+import dev.voidcraft.model.damage.SplitObservation;
 import dev.voidcraft.model.space.BlockCell;
 import dev.voidcraft.model.space.WorldPoint;
 import dev.voidcraft.model.space.WorldVector;
@@ -406,26 +407,59 @@ class DamagePipelineGoldenTest {
         }
 
         @Test
-        @DisplayName("the verdict does not depend on JVM set-iteration order")
-        void deterministicAcrossRuns() {
-            // Two seeds, one huge fragment and one tiny one. If the walk started from a
-            // set whose iteration order the JVM randomises, this would be DISCONNECTED on some
-            // runs and INCONCLUSIVE on others. Resolving it repeatedly must give one answer.
-            PartitionVerdict first = null;
-            for (int run = 0; run < 8; run++) {
-                DamageFixture.Fixture fx = DamageFixture.tierS();
-                for (int x = 0; x < 500; x++) {
-                    fx.hull().put(new BlockCell(x, 0, 0), DamageFixture.THIN);
+        @DisplayName("the verdict does not depend on the order the cut cells are supplied in")
+        void verdictIsIndependentOfCutOrder() {
+            // Asymmetric on purpose: one severed fragment of two cells, one of 400. A walk seeded
+            // from a single arbitrary seed answers DISCONNECTED when it happens to start in the
+            // small fragment and INCONCLUSIVE when it starts in the large one, for identical
+            // geometry — and which it picks came from a JVM-salted set iteration order that is
+            // fixed within a run, so no in-process loop could ever catch it. Permuting the cut is
+            // what makes the dependence observable, and the multi-source walk removes it.
+            DamageFixture.Fixture fx = DamageFixture.tierS();
+            fx.hull().put(new BlockCell(-2, 0, 0), DamageFixture.THIN);
+            fx.hull().put(new BlockCell(-1, 0, 0), DamageFixture.THIN);
+            fx.hull().put(new BlockCell(0, 0, 0), DamageFixture.THIN);
+            fx.hull().put(new BlockCell(0, 1, 0), DamageFixture.THIN);
+            for (int x = 1; x <= 400; x++) {
+                fx.hull().put(new BlockCell(x, 1, 0), DamageFixture.THIN);
+            }
+            List<BlockCell> cut = List.of(new BlockCell(0, 0, 0), new BlockCell(0, 1, 0));
+            CellOccupancy view = fx.pipeline().occupancyView();
+            PartitionVerdict forward = StructuralPartition
+                    .observe(view, cut, 256).orElseThrow().verdict();
+            PartitionVerdict reversed = StructuralPartition
+                    .observe(view, List.of(cut.get(1), cut.get(0)), 256).orElseThrow().verdict();
+            assertEquals(forward, reversed, "the verdict changed with the order of the cut");
+            // And it is the conclusive answer, not the safe deferral: the two-cell fragment is
+            // fully explorable inside the budget however large the other side is.
+            assertEquals(PartitionVerdict.DISCONNECTED, forward);
+        }
+
+        @Test
+        @DisplayName("a bounded observation never reports visiting more cells than its budget")
+        void visitsNeverExceedTheBudget() {
+            DamageFixture.Fixture fx = DamageFixture.tierS();
+            for (int x = -4; x <= 4; x++) {
+                for (int y = -4; y <= 4; y++) {
+                    for (int z = -4; z <= 4; z++) {
+                        fx.hull().put(new BlockCell(x, y, z), DamageFixture.THIN);
+                    }
                 }
-                fx.hull().put(new BlockCell(-1, 0, 0), DamageFixture.THIN);
-                DamagePlan plan = fx.commands().resolve(
-                        DamageOrigin.SERVER,
-                        DamageFixture.blast(fx.handle(), 1L, CENTRE, 3, 1)).orElseThrow();
-                if (first == null) {
-                    first = plan.partition();
-                } else {
-                    assertEquals(first, plan.partition(), "verdict changed between runs");
+            }
+            List<BlockCell> cut = new java.util.ArrayList<>();
+            for (int y = -4; y <= 4; y++) {
+                for (int z = -4; z <= 4; z++) {
+                    cut.add(new BlockCell(0, y, z));
                 }
+            }
+            CellOccupancy view = fx.pipeline().occupancyView();
+            // The seed sweep alone would sample 6 * 81 neighbours. A tight budget must bound that
+            // sweep too, not just the walk that follows it.
+            for (int budget : new int[] {1, 8, 64, 256}) {
+                SplitObservation observed =
+                        StructuralPartition.observe(view, cut, budget).orElseThrow();
+                assertTrue(observed.cellsVisited() <= budget,
+                        "budget " + budget + " visited " + observed.cellsVisited());
             }
         }
     }

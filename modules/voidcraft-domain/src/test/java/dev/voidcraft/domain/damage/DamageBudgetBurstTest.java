@@ -108,7 +108,6 @@ class DamageBudgetBurstTest {
         // ADR-0019 D5: the deferred plan is not replayed. The same region re-resolves next tick
         // under a fresh sequence and is admitted, and it really does remove those blocks.
         fx.pipeline().beginTick(new TickStamp(2L));
-        fx.server().beginTick();
         int before = fx.hull().occupiedCount();
         DamagePlan reresolved = fx.commands().resolve(
                 DamageOrigin.SERVER,
@@ -122,7 +121,7 @@ class DamageBudgetBurstTest {
     @Test
     @DisplayName("the server-wide total defers a ship that would push the tick past it")
     void serverTotalIsEnforcedAcrossShips() {
-        DamageConfig config = new DamageConfig(DamageTier.S, 16, 256, 8, 100);
+        DamageConfig config = new DamageConfig(DamageTier.S, 16, 256, 8, 100, 1024);
         DamageWorkBudget server = new DamageWorkBudget(config);
         DamageFixture.Fixture alpha = shipOn(1L, config, server);
         DamageFixture.Fixture beta = shipOn(2L, config, server);
@@ -176,7 +175,6 @@ class DamageBudgetBurstTest {
         while (fx.hull().occupiedCount() > 0 && ticks < 200) {
             ticks++;
             fx.pipeline().beginTick(new TickStamp(ticks));
-            server.beginTick();
             List<DamagePlan> admitted = new ArrayList<>();
             // Ten offers a tick against an eight-per-tick rate: the flood is part of the fixture.
             // Impacts sweep the whole plate deterministically so convergence is about the budget,

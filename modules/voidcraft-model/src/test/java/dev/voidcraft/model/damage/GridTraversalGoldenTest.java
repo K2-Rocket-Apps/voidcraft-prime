@@ -89,6 +89,23 @@ class GridTraversalGoldenTest {
     }
 
     @Test
+    @DisplayName("a shallow -X-2Y ray distinguishes the negative boundary from the positive one")
+    void negativeBoundaryIsNotThePositiveOne() {
+        // The discriminating case. Axis-aligned negative walks and symmetric ties from a cell
+        // centre both survive replacing boundaryT's step<0 branch with `cell + 1.0`: the other
+        // axes give +Infinity, or the constant shifts both tMax equally. An off-centre origin on
+        // a non-symmetric slope does not.
+        List<BlockCell> cells = GridTraversal.walk(
+                new ModelPoint(0.9, 0.5, 0.5), new ModelVector(-1, -2, 0), 5);
+        assertEquals(List.of(
+                new BlockCell(0, 0, 0),
+                new BlockCell(0, -1, 0),
+                new BlockCell(0, -2, 0),
+                new BlockCell(-1, -2, 0),
+                new BlockCell(-1, -3, 0)), cells);
+    }
+
+    @Test
     @DisplayName("a -X-Y tie advances X before Y, the same rule as the positive quadrant")
     void negativeEdgeTie() {
         List<BlockCell> cells = GridTraversal.walk(

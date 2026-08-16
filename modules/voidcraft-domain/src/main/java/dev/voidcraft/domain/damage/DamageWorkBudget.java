@@ -1,6 +1,7 @@
 package dev.voidcraft.domain.damage;
 
 import dev.voidcraft.model.damage.DamageConfig;
+import dev.voidcraft.model.time.TickStamp;
 import java.util.Objects;
 
 /**
@@ -13,11 +14,18 @@ import java.util.Objects;
  * even when the total is already spent so that no ship can be starved out of forward progress by
  * ships that resolved earlier in the same tick.
  *
+ * <p>The reset is driven by the tick stamp rather than by a separate call, and it is idempotent:
+ * every ship's {@code beginTick} passes the same stamp, the first one to arrive in a new tick
+ * clears the counters, and the rest are no-ops. Requiring a separate server-level call would have
+ * meant the budget silently never reset if nobody made it — and a total-work limit that never
+ * resets is not a per-tick budget, it is a one-shot that starves every ship after a few ticks.
+ *
  * <p>This is game-thread state. It is not synchronised, and it is not meant to be.
  */
 public final class DamageWorkBudget {
 
     private final int unitsPerTick;
+    private java.util.Optional<TickStamp> currentTick = java.util.Optional.empty();
     private int unitsUsed;
     private int deferred;
 
@@ -38,10 +46,28 @@ public final class DamageWorkBudget {
         this.unitsPerTick = unitsPerTick;
     }
 
-    /** Opens a new tick. */
-    public void beginTick() {
+    /**
+     * Opens a tick, or does nothing if this tick is already open.
+     *
+     * @param tick the tick every ship's pipeline is entering
+     */
+    public void beginTick(TickStamp tick) {
+        Objects.requireNonNull(tick, "tick");
+        if (currentTick.map(tick::equals).orElse(false)) {
+            return;
+        }
+        currentTick = java.util.Optional.of(tick);
         unitsUsed = 0;
         deferred = 0;
+    }
+
+    /**
+     * The tick this budget is currently counting, empty before the first {@code beginTick}.
+     *
+     * @return the open tick
+     */
+    public java.util.Optional<TickStamp> currentTick() {
+        return currentTick;
     }
 
     /**

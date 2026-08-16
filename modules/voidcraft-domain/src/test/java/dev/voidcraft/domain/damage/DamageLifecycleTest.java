@@ -1,6 +1,7 @@
 package dev.voidcraft.domain.damage;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -86,11 +87,15 @@ class DamageLifecycleTest {
     @DisplayName("a non-resident neighbour of a cut makes the observation inconclusive, not a fault")
     void inconclusiveAroundAnUnloadedNeighbour() {
         DamageFixture.Fixture fx = DamageFixture.tierS();
-        for (int x = 0; x <= 5; x++) {
+        // A ring: the two sides of the cut are joined only by a path that runs through a cell the
+        // server cannot see. Without that cell the walk cannot tell whether the hull is severed.
+        for (int x = 0; x <= 2; x++) {
             fx.hull().put(new BlockCell(x, 0, 0), DamageFixture.THIN);
+            fx.hull().put(new BlockCell(x, 2, 0), DamageFixture.THIN);
         }
-        fx.hull().put(new BlockCell(3, 1, 0), DamageFixture.THIN);
-        fx.hull().markNonResident(new BlockCell(3, 2, 0));
+        fx.hull().put(new BlockCell(0, 1, 0), DamageFixture.THIN);
+        fx.hull().put(new BlockCell(2, 1, 0), DamageFixture.THIN);
+        fx.hull().markNonResident(new BlockCell(1, 2, 0));
         DamagePlan plan = fx.commands().resolve(
                 DamageOrigin.SERVER,
                 DamageFixture.ray(fx.handle(), 1L, new WorldPoint(1.5, 0.5, 0.5), 1)).orElseThrow();
@@ -108,10 +113,146 @@ class DamageLifecycleTest {
                 DamageOrigin.SERVER, DamageFixture.ray(fx.handle(), 1L, CENTRE, 4)).orElseThrow();
         assertEquals(1, plan.mutations().size());
         assertEquals(1, fx.hull().occupiedCount());
+        // Within the tick, P7's own decisions are visible to P7 — that is the staging buffer.
+        assertFalse(fx.pipeline().occupancyView()
+                .occupied(new BlockCell(0, 0, 0)).orElseThrow());
         // A tick that ends without P8 discards the staged view rather than leaking it forward.
+        // Asserting the hull alone would not catch that: the staging never touched the hull.
         fx.pipeline().beginTick(new TickStamp(2L));
         assertEquals(1, fx.hull().occupiedCount());
         assertTrue(fx.hull().sample(new BlockCell(0, 0, 0)).orElseThrow().solid());
+        assertTrue(fx.pipeline().occupancyView()
+                .occupied(new BlockCell(0, 0, 0)).orElseThrow());
+    }
+
+    @Test
+    @DisplayName("a rolled-back commit leaves no residue in the tick-local view either")
+    void rollbackUnstagesTheTickLocalView() {
+        BoundedCausalJournal journal = new BoundedCausalJournal(CausalJournalLimits.patrol());
+        DamageFixture.Fixture fx = DamageFixture.withJournal(journal);
+        for (int x = 0; x < 10; x++) {
+            fx.hull().put(new BlockCell(x, 0, 0), DamageFixture.THIN);
+        }
+        DamagePlan doomed = fx.commands().resolve(
+                DamageOrigin.SERVER,
+                DamageFixture.ray(fx.handle(), 1L, CENTRE, new WorldVector(1, 0, 0), 3))
+                .orElseThrow();
+        journal.append(new BoundedCausalJournal.Draft(
+                fx.handle().ship(), new TickStamp(9L), CausalKind.STRUCTURE_OBSERVED, "someone-else",
+                InvalidationTopic.COMPONENT_INDEX, Optional.empty(), Optional.empty(), 0L, 1L,
+                new CausalOutcome.Structure(StructureChangeKind.BLOCKS_ADDED),
+                java.util.Set.of(CausalConsumer.DIAGNOSTIC), CausalSeverity.INFO));
+        assertThrows(IllegalArgumentException.class, () ->
+                fx.commands().commit(DamageOrigin.SERVER, doomed, new TickStamp(1L)));
+
+        // The hull is restored — and so is the view the rest of the tick resolves against. Without
+        // that, the next hit walks through three solid cells as if they were air.
+        assertEquals(10, fx.hull().occupiedCount());
+        for (int x = 0; x < 3; x++) {
+            assertTrue(fx.pipeline().occupancyView()
+                    .occupied(new BlockCell(x, 0, 0)).orElseThrow(), "cell " + x);
+        }
+        DamagePlan next = fx.commands().resolve(
+                DamageOrigin.SERVER,
+                DamageFixture.ray(fx.handle(), 2L, CENTRE, new WorldVector(1, 0, 0), 3))
+                .orElseThrow();
+        assertEquals(List.of(
+                new BlockCell(0, 0, 0), new BlockCell(1, 0, 0), new BlockCell(2, 0, 0)),
+                next.dirtyCells());
+    }
+
+    @Test
+    @DisplayName("a refused commit unstages its plan so a later hit sees the intact hull")
+    void refusedCommitUnstages() {
+        DamageFixture.Fixture fx = DamageFixture.tierS();
+        for (int x = 0; x < 6; x++) {
+            fx.hull().put(new BlockCell(x, 0, 0), DamageFixture.THIN);
+        }
+        DamagePlan first = fx.commands().resolve(
+                DamageOrigin.SERVER, DamageFixture.ray(fx.handle(), 5L, CENTRE, 1)).orElseThrow();
+        fx.commands().commit(DamageOrigin.SERVER, first, new TickStamp(1L)).orElseThrow();
+        // A second plan on a different cell, then a commit that its own sequence check refuses.
+        DamagePlan stale = new DamagePlan(
+                DamagePlan.SCHEMA_VERSION, first.ship(), first.hitId(), first.sequence(),
+                first.kind(), first.causeRef(), first.mutations(), first.componentStrikes(),
+                first.energy(), first.split(), first.dirtyCells(), first.secondaryProposals(),
+                first.truncated());
+        assertEquals(DamageFaultCode.STALE_SEQUENCE, fx.commands()
+                .commit(DamageOrigin.SERVER, stale, new TickStamp(1L)).fault().orElseThrow().code());
+        assertEquals(5, fx.hull().occupiedCount());
+    }
+
+    @Test
+    @DisplayName("plans commit in admission order; a later one first is refused, not silently lost")
+    void commitOrderIsAdmissionOrder() {
+        DamageFixture.Fixture fx = DamageFixture.tierS();
+        for (int x = 0; x < 8; x++) {
+            fx.hull().put(new BlockCell(x, 0, 0), DamageFixture.THIN);
+        }
+        DamagePlan first = fx.commands().resolve(
+                DamageOrigin.SERVER, DamageFixture.ray(fx.handle(), 1L, CENTRE, 1)).orElseThrow();
+        DamagePlan second = fx.commands().resolve(
+                DamageOrigin.SERVER,
+                DamageFixture.ray(fx.handle(), 2L, new WorldPoint(5.5, 0.5, 0.5), 1)).orElseThrow();
+        assertEquals(DamageFaultCode.BUDGET_DEFERRED, fx.commands()
+                .commit(DamageOrigin.SERVER, second, new TickStamp(1L)).fault().orElseThrow().code());
+        assertEquals(8, fx.hull().occupiedCount());
+        // In order, both commit, and neither plan is lost.
+        fx.commands().commit(DamageOrigin.SERVER, first, new TickStamp(1L)).orElseThrow();
+        fx.commands().commit(DamageOrigin.SERVER, second, new TickStamp(1L)).orElseThrow();
+        assertEquals(6, fx.hull().occupiedCount());
+    }
+
+    @Test
+    @DisplayName("after a rolled-back commit the same sequence can commit again")
+    void rollbackRestoresTheCommitWatermark() {
+        BoundedCausalJournal journal = new BoundedCausalJournal(CausalJournalLimits.patrol());
+        DamageFixture.Fixture fx = DamageFixture.withJournal(journal);
+        fx.hull().put(new BlockCell(0, 0, 0), DamageFixture.THIN);
+        DamagePlan plan = fx.commands().resolve(
+                DamageOrigin.SERVER, DamageFixture.ray(fx.handle(), 1L, CENTRE, 1)).orElseThrow();
+        journal.append(new BoundedCausalJournal.Draft(
+                fx.handle().ship(), new TickStamp(9L), CausalKind.STRUCTURE_OBSERVED, "someone-else",
+                InvalidationTopic.COMPONENT_INDEX, Optional.empty(), Optional.empty(), 0L, 1L,
+                new CausalOutcome.Structure(StructureChangeKind.BLOCKS_ADDED),
+                java.util.Set.of(CausalConsumer.DIAGNOSTIC), CausalSeverity.INFO));
+        assertThrows(IllegalArgumentException.class, () ->
+                fx.commands().commit(DamageOrigin.SERVER, plan, new TickStamp(1L)));
+        // A watermark left consumed would make the retry STALE_SEQUENCE and lose the plan for good.
+        DamageResult<dev.voidcraft.model.damage.DamageCommit> retry =
+                fx.commands().commit(DamageOrigin.SERVER, plan, new TickStamp(9L));
+        assertTrue(retry.isAvailable(), () -> String.valueOf(retry.fault().orElseThrow().code()));
+        assertEquals(0, fx.hull().occupiedCount());
+        // And the invalidation version was restored, so the successful commit is version 1.
+        assertEquals(1L, fx.pipeline().invalidationFor(retry.orElseThrow()).orElseThrow().version());
+    }
+
+    @Test
+    @DisplayName("the server-wide total resets on a new tick rather than latching")
+    void serverBudgetResetsPerTick() {
+        DamageFixture.Fixture fx = DamageFixture.tierS();
+        for (int x = 0; x < 400; x++) {
+            fx.hull().put(new BlockCell(x, 0, 0), DamageFixture.THIN);
+        }
+        long sequence = 1L;
+        // 60 units a tick against a 768-unit server total: a budget that never reset would run
+        // out around tick 13 and defer every non-first plan from then on, forever. The three
+        // impacts are far enough apart that they never overlap, so every tick spends the same 60.
+        for (int tick = 1; tick <= 40; tick++) {
+            fx.pipeline().beginTick(new TickStamp(tick));
+            for (int offer = 0; offer < 3; offer++) {
+                DamageResult<DamagePlan> resolved = fx.commands().resolve(
+                        DamageOrigin.SERVER,
+                        DamageFixture.ray(fx.handle(), sequence++,
+                                new WorldPoint((offer * 100) + 0.5, 0.5, 0.5),
+                                new WorldVector(1, 0, 0), 20));
+                assertTrue(resolved.isAvailable(),
+                        "tick " + tick + " offer " + offer + " -> "
+                                + resolved.fault().map(fault -> fault.code().name()).orElse("?"));
+                assertEquals(20, resolved.orElseThrow().mutationUnits());
+            }
+            assertEquals(60, fx.server().unitsUsed(), "tick " + tick);
+        }
     }
 
     @Test

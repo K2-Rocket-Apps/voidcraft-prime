@@ -10,6 +10,12 @@ import java.util.Objects;
  * is the thing doing the work. The ranges below are the balance boundaries of Issue #23: values
  * outside them are refused at construction rather than producing an unbounded resolve.
  *
+ * <p>{@code maxScanCellsPerHit} is deliberately separate from the mutation budget. Using the
+ * budget as the cell cap made a projectile's geometric reach a function of the victim's tier, and
+ * worse, made a hollow hull immune: the nearest {@code maxSinglePlan} cells of a blast fired into
+ * an empty compartment are all air, so the plan spent nothing and destroyed nothing. Sampling
+ * cells and committing mutations are different costs and now have different limits.
+ *
  * <p>Ownership and protection policy is server configuration too, and it is not on this record
  * because it is behaviour rather than a number: see {@link ProtectionPolicy}, which the pipeline
  * holds. A caller never hands the pipeline a per-hit verdict.
@@ -19,13 +25,15 @@ import java.util.Objects;
  * @param partitionVisitBudget cells the split observation may visit, 1..{@value #PARTITION_CEILING}
  * @param maxResolvesPerShipPerTick per-ship command rate, 1..{@value #RATE_CEILING}
  * @param serverUnitsPerTick total mutation units all ships may commit in one tick
+ * @param maxScanCellsPerHit cells one hit may sample, 1..{@value #SCAN_CEILING}
  */
 public record DamageConfig(
         DamageTier tier,
         int maxBlastRadiusCells,
         int partitionVisitBudget,
         int maxResolvesPerShipPerTick,
-        int serverUnitsPerTick) {
+        int serverUnitsPerTick,
+        int maxScanCellsPerHit) {
 
     /**
      * Hard ceiling on a configurable blast radius. A radius of 16 enumerates {@code (2*16+1)³ =
@@ -39,6 +47,13 @@ public record DamageConfig(
 
     /** Hard ceiling on per-ship resolves per tick. */
     public static final int RATE_CEILING = 64;
+
+    /**
+     * Hard ceiling on cells one hit may sample. Large enough to scan the whole ball at
+     * {@link #RADIUS_CEILING}, which is 17077 cells, so an operator who wants a full-radius blast
+     * to reach every cell inside it can configure that.
+     */
+    public static final int SCAN_CEILING = 20000;
 
     public DamageConfig {
         Objects.requireNonNull(tier, "tier");
@@ -55,6 +70,10 @@ public record DamageConfig(
             throw new IllegalArgumentException(
                     "resolves per tick must be 1.." + RATE_CEILING + ", got " + maxResolvesPerShipPerTick);
         }
+        if (maxScanCellsPerHit < 1 || maxScanCellsPerHit > SCAN_CEILING) {
+            throw new IllegalArgumentException(
+                    "scan cells per hit must be 1.." + SCAN_CEILING + ", got " + maxScanCellsPerHit);
+        }
         DamageBudget budget = DamageBudget.forTier(tier);
         if (serverUnitsPerTick < budget.maxSinglePlan()) {
             // A server total below one tier's largest single plan would make forward progress
@@ -69,11 +88,13 @@ public record DamageConfig(
      * The default configuration for a tier: the ADR-0019 D5 numbers.
      *
      * @param tier the scale tier
-     * @return radius 16, visit budget 256, 8 resolves per ship per tick, 8 tier plans of server work
+     * @return radius 16, visit budget 256, 8 resolves per ship per tick, 8 tier plans of server
+     *     work, and 1024 sampled cells per hit
      */
     public static DamageConfig defaults(DamageTier tier) {
         Objects.requireNonNull(tier, "tier");
-        return new DamageConfig(tier, 16, 256, 8, DamageBudget.forTier(tier).maxSinglePlan() * 8);
+        return new DamageConfig(
+                tier, 16, 256, 8, DamageBudget.forTier(tier).maxSinglePlan() * 8, 1024);
     }
 
     /**

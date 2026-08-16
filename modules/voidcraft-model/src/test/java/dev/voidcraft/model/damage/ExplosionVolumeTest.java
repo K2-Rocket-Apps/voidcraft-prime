@@ -29,7 +29,9 @@ class ExplosionVolumeTest {
         assertTrue(cells.contains(new BlockCell(0, -1, 0)));
         assertTrue(cells.contains(new BlockCell(0, 0, 1)));
         assertTrue(cells.contains(new BlockCell(0, 0, -1)));
-        assertEquals(27L, ExplosionVolume.enumerationCells(1));
+        assertEquals(7L, ExplosionVolume.ballCellCount(1));
+        assertEquals(1L, ExplosionVolume.ballCellCount(0));
+        assertEquals(17077L, ExplosionVolume.ballCellCount(16));
     }
 
     @Test

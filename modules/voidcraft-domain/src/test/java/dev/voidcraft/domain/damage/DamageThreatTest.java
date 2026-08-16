@@ -107,7 +107,7 @@ class DamageThreatTest {
                 new dev.voidcraft.model.ship.ShipHandle(
                         new dev.voidcraft.model.ship.ShipKey(1L),
                         dev.voidcraft.model.ship.ShipEpoch.INITIAL),
-                new DamageConfig(dev.voidcraft.model.damage.DamageTier.S, 2, 256, 8, 768),
+                new DamageConfig(dev.voidcraft.model.damage.DamageTier.S, 2, 256, 8, 768, 1024),
                 dev.voidcraft.model.damage.ProtectionPolicy.ALLOW_ALL,
                 Optional.empty());
         tight.hull().put(new BlockCell(0, 0, 0), DamageFixture.THIN);

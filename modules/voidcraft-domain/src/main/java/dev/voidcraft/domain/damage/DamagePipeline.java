@@ -26,6 +26,7 @@ import dev.voidcraft.model.damage.PartitionVerdict;
 import dev.voidcraft.model.damage.PenetrationMath;
 import dev.voidcraft.model.damage.ProtectionPolicy;
 import dev.voidcraft.model.damage.ProtectionVerdict;
+import dev.voidcraft.model.damage.SecondaryBlast;
 import dev.voidcraft.model.damage.SecondaryProposal;
 import dev.voidcraft.model.damage.SplitObservation;
 import dev.voidcraft.model.ship.ShipHandle;
@@ -80,6 +81,7 @@ public final class DamagePipeline {
     private final DamageConfig config;
     private final ProtectionPolicy protection;
     private final DamageAdmission admission;
+    private final DamageWorkBudget server;
     private final Optional<BoundedCausalJournal> journal;
     private final Map<Long, Long> lastSeenSequence = new LinkedHashMap<>();
     private final Map<Long, Long> lastCommittedSequence = new LinkedHashMap<>();
@@ -87,9 +89,10 @@ public final class DamagePipeline {
     private final Map<BlockCell, BlockTypeId> pendingBlocks = new LinkedHashMap<>();
     /** Tick-local component-health overlay from plans admitted but not yet committed. */
     private final Map<ComponentKey, ComponentHealth> pendingHealth = new LinkedHashMap<>();
+    /** What each staged plan overwrote in the overlay, so a plan that dies can be unstaged. */
+    private final Map<Long, List<Undo>> stagedUndo = new LinkedHashMap<>();
     private Optional<BoundView> bound = Optional.empty();
     private Optional<DamageCommit> lastCommit = Optional.empty();
-    private Optional<SplitObservation> lastSplit = Optional.empty();
     private long invalidationVersion;
 
     /**
@@ -111,10 +114,9 @@ public final class DamagePipeline {
         this.catalog = Objects.requireNonNull(catalog, "catalog");
         this.config = Objects.requireNonNull(config, "config");
         this.protection = Objects.requireNonNull(protection, "protection");
+        this.server = Objects.requireNonNull(server, "server");
         this.admission = new DamageAdmission(
-                config.budget(),
-                config.maxResolvesPerShipPerTick(),
-                Objects.requireNonNull(server, "server"));
+                config.budget(), config.maxResolvesPerShipPerTick(), this.server);
         this.journal = Objects.requireNonNull(journal, "journal");
     }
 
@@ -146,8 +148,17 @@ public final class DamagePipeline {
         return lastCommit;
     }
 
+    /**
+     * The connectivity observation of the last <em>committed</em> plan.
+     *
+     * <p>Deliberately not "the last observation made": a resolve that was deferred, refused, or
+     * never committed changed nothing, and publishing its verdict would make the diagnostic
+     * surface report a severed hull for a plan that touched no cell.
+     *
+     * @return the committed observation, empty before the first commit
+     */
     public Optional<SplitObservation> lastSplit() {
-        return lastSplit;
+        return lastCommit.map(DamageCommit::split);
     }
 
     /**
@@ -184,8 +195,10 @@ public final class DamagePipeline {
     public void beginTick(TickStamp tick) {
         Objects.requireNonNull(tick, "tick");
         admission.beginTick();
+        server.beginTick(tick);
         pendingBlocks.clear();
         pendingHealth.clear();
+        stagedUndo.clear();
     }
 
     /**
@@ -238,7 +251,7 @@ public final class DamagePipeline {
         if (!view.frame.isUnitScale()) {
             return DamageResult.unavailable(DamageFault.of(DamageFaultCode.INVALID_HIT, hit.ship()));
         }
-        if (hit.kind().enumeratesVolume() && !enumerationFits(hit.blastRadiusCells())) {
+        if (hit.kind().enumeratesVolume() && hit.blastRadiusCells() > config.maxBlastRadiusCells()) {
             return DamageResult.unavailable(DamageFault.of(DamageFaultCode.INVALID_HIT, hit.ship()));
         }
         DamageResult<DamagePlan> resolved = resolveOccupied(hit, view);
@@ -248,6 +261,11 @@ public final class DamagePipeline {
         lastSeenSequence.put(hit.ship().ship().value(), hit.sequence());
         DamageResult<DamagePlan> admitted = admission.admit(resolved.orElseThrow());
         if (admitted.isAvailable()) {
+            if (admitted.orElseThrow().truncated()) {
+                // Counted at admission, not at resolve: a truncation the tick never took on is
+                // not a queue signal about the tick's work.
+                admission.countTruncated();
+            }
             stage(admitted.orElseThrow());
         }
         return admitted;
@@ -287,7 +305,14 @@ public final class DamagePipeline {
         long shipId = plan.ship().ship().value();
         long lastCommitted = lastCommittedSequence.getOrDefault(shipId, 0L);
         if (plan.sequence() <= lastCommitted) {
+            unstage(plan.hitId());
             return DamageResult.unavailable(DamageFault.of(DamageFaultCode.STALE_SEQUENCE, plan.ship()));
+        }
+        // Admission order is the commit order (D5). Committing a later plan first would leave the
+        // earlier one to fail its own sequence check and be silently dropped after its budget was
+        // charged and its removals staged, so the out-of-order plan is refused instead.
+        if (!admission.isNextToCommit(plan)) {
+            return DamageResult.unavailable(DamageFault.of(DamageFaultCode.BUDGET_DEFERRED, plan.ship()));
         }
         Optional<DamageCommit> previousCommit = lastCommit;
         long previousVersion = invalidationVersion;
@@ -299,14 +324,18 @@ public final class DamagePipeline {
             DamageCommit committed =
                     new DamageCommit(plan, tick, DamageFanOut.topics(plan), plan.split());
             lastCommit = Optional.of(committed);
-            lastSplit = Optional.of(plan.split());
             journal(committed, tick);
+            // Only once nothing else can throw: the hull now carries the change, so the plan's
+            // overlay entries agree with it and its undo record is no longer needed.
+            admission.markCommitted(plan);
+            stagedUndo.remove(plan.hitId());
             return DamageResult.of(committed);
         } catch (RuntimeException thrown) {
             // Whole or not at all. The undo log is bounded by the plan's own mutation units, so
             // rollback never costs a copy of the ship, and every published field is restored too —
             // an escape that left lastCommit advanced would report a commit that did not happen.
             rollback(undo);
+            unstage(plan.hitId());
             lastCommittedSequence.put(shipId, lastCommitted);
             lastCommit = previousCommit;
             invalidationVersion = previousVersion;
@@ -347,25 +376,33 @@ public final class DamagePipeline {
                 1L));
     }
 
-    private boolean enumerationFits(int radiusCells) {
-        if (radiusCells > config.maxBlastRadiusCells()) {
-            return false;
-        }
-        long ceiling = ExplosionVolume.enumerationCells(config.maxBlastRadiusCells());
-        return ExplosionVolume.enumerationCells(radiusCells) <= ceiling;
-    }
-
     private DamageResult<DamagePlan> resolveOccupied(DamageHit hit, BoundView view) {
-        ModelPoint origin = view.frame.toModel(hit.impact());
+        ModelPoint origin;
+        try {
+            origin = view.frame.toModel(hit.impact());
+            origin.containingCell();
+        } catch (IllegalArgumentException outOfRange) {
+            // An impact so far from the ship that its model point leaves the block index range is
+            // a malformed projectile, and D10 promises those a named refusal rather than an
+            // unchecked exception escaping P7 into the tick loop.
+            return DamageResult.unavailable(DamageFault.of(DamageFaultCode.INVALID_HIT, hit.ship()));
+        }
         ModelVector direction = hit.incoming()
                 .map(incoming -> toModel(view.frame, incoming))
                 .orElse(ModelVector.ZERO);
         int maxUnits = admission.budget().maxSinglePlan();
+        int maxScan = config.maxScanCellsPerHit();
         List<BlockCell> cells;
+        boolean geometryClipped;
         if (hit.kind().enumeratesVolume()) {
-            cells = ExplosionVolume.cells(origin.containingCell(), hit.blastRadiusCells(), maxUnits);
+            cells = ExplosionVolume.cells(origin.containingCell(), hit.blastRadiusCells(), maxScan);
+            // The ball is bigger than what we were allowed to sample: cells inside the blast were
+            // never looked at, and the plan must say so rather than report a complete resolve.
+            geometryClipped = ExplosionVolume.ballCellCount(hit.blastRadiusCells()) > cells.size();
         } else {
-            cells = GridTraversal.walk(origin, direction, maxUnits);
+            cells = GridTraversal.walk(origin, direction, maxScan);
+            // A ray has no end, so a full-length walk is always a clipped one.
+            geometryClipped = cells.size() >= maxScan;
         }
         EnergyAccount shield = EnergyAccount.afterShield(
                 hit.energy(), hit.shieldAbsorbCap(), hit.bypassPermille());
@@ -382,8 +419,10 @@ public final class DamagePipeline {
         List<SecondaryProposal> proposals = new ArrayList<>();
         LinkedHashSet<BlockCell> dirty = new LinkedHashSet<>();
         LinkedHashSet<BlockCell> emptied = new LinkedHashSet<>();
+        boolean spentAllEnergy = false;
         for (BlockCell cell : cells) {
             if (remaining <= 0) {
+                spentAllEnergy = true;
                 break;
             }
             DamageResult<BlockSample> sample = sampleWithPending(cell);
@@ -417,7 +456,16 @@ public final class DamagePipeline {
                     emptied.add(cell);
                 }
                 if (hit.kind().mayProposeSecondary() && profile.secondary().detonates()) {
-                    proposals.add(new SecondaryProposal(cell, profile.secondary(), hit.causeRef()));
+                    // Clamped to the server's configured cap: a proposal whose radius this server
+                    // would refuse at INVALID_HIT is a proposal nobody could ever submit.
+                    SecondaryBlast declared = profile.secondary();
+                    SecondaryBlast offered =
+                            declared.radiusCells() <= config.maxBlastRadiusCells()
+                                    ? declared
+                                    : new SecondaryBlast(config.maxBlastRadiusCells(), declared.energy());
+                    if (offered.detonates()) {
+                        proposals.add(new SecondaryProposal(cell, offered, hit.causeRef()));
+                    }
                 }
             }
             if (!cellStrikes.isEmpty()) {
@@ -428,6 +476,14 @@ public final class DamagePipeline {
                 dirty.add(cell);
             }
         }
+        if (remaining <= 0) {
+            spentAllEnergy = true;
+        }
+        // Truncated means "energy was still available and the plan stopped anyway": at the unit
+        // ceiling, or because the cells it was allowed to sample ran out. Both drop work that a
+        // complete resolve would have done, and an operator cannot tell them from a clean stop
+        // unless the plan records it.
+        truncated = truncated || (!spentAllEnergy && geometryClipped);
         EnergyAccount energy = shield.withHull(armorSpent, toughnessSpent, remaining, 0);
         SplitObservation split;
         if (emptied.isEmpty()) {
@@ -437,10 +493,6 @@ public final class DamagePipeline {
                     .observe(occupancyView(), emptied, config.partitionVisitBudget())
                     .orElseThrow();
         }
-        if (truncated) {
-            admission.countTruncated();
-        }
-        lastSplit = Optional.of(split);
         return DamageResult.of(new DamagePlan(
                 DamagePlan.SCHEMA_VERSION,
                 hit.ship(),
@@ -459,7 +511,6 @@ public final class DamagePipeline {
 
     private DamagePlan emptyPlan(DamageHit hit, EnergyAccount shield) {
         SplitObservation intact = uncut();
-        lastSplit = Optional.of(intact);
         return new DamagePlan(
                 DamagePlan.SCHEMA_VERSION,
                 hit.ship(),
@@ -494,15 +545,52 @@ public final class DamagePipeline {
 
     /** Overlays a plan admitted this tick so a later resolve in the same tick sees it. */
     private void stage(DamagePlan plan) {
+        List<Undo> undo = new ArrayList<>(plan.mutationUnits());
         for (BlockMutation mutation : plan.mutations()) {
-            if (mutation instanceof BlockMutation.RemoveBlock remove) {
-                pendingBlocks.put(remove.cell(), BlockTypeId.AIR);
-            } else if (mutation instanceof BlockMutation.SetBlock set) {
-                pendingBlocks.put(set.cell(), set.type());
-            }
+            BlockCell cell = mutation instanceof BlockMutation.RemoveBlock remove
+                    ? remove.cell()
+                    : ((BlockMutation.SetBlock) mutation).cell();
+            BlockTypeId staged = mutation instanceof BlockMutation.SetBlock set
+                    ? set.type()
+                    : BlockTypeId.AIR;
+            undo.add(new Undo.Staged(cell, pendingBlocks.get(cell)));
+            pendingBlocks.put(cell, staged);
         }
         for (ComponentStrike strike : plan.componentStrikes()) {
+            undo.add(new Undo.StagedHealth(strike.key(), pendingHealth.get(strike.key())));
             pendingHealth.put(strike.key(), strike.healthAfter());
+        }
+        stagedUndo.put(plan.hitId(), undo);
+    }
+
+    /**
+     * Remove a plan's contribution to the tick-local view.
+     *
+     * <p>A plan that was admitted and staged and then died — refused at P8, committed out of
+     * order, or rolled back by an escaping commit — must not keep telling the rest of the tick
+     * that cells it never touched are gone. Restoring the exact previous overlay entry is what
+     * keeps a later plan by another hit intact.
+     */
+    private void unstage(long hitId) {
+        List<Undo> undo = stagedUndo.remove(hitId);
+        if (undo == null) {
+            return;
+        }
+        for (int i = undo.size() - 1; i >= 0; i--) {
+            Undo entry = undo.get(i);
+            if (entry instanceof Undo.Staged staged) {
+                if (staged.previous() == null) {
+                    pendingBlocks.remove(staged.cell());
+                } else {
+                    pendingBlocks.put(staged.cell(), staged.previous());
+                }
+            } else if (entry instanceof Undo.StagedHealth health) {
+                if (health.previous() == null) {
+                    pendingHealth.remove(health.key());
+                } else {
+                    pendingHealth.put(health.key(), health.previous());
+                }
+            }
         }
     }
 
@@ -617,12 +705,20 @@ public final class DamagePipeline {
     private record BoundView(ShipHandle ship, long frameVersion, ShipFrame frame) {
     }
 
-    /** One reversible step of a commit. The log is bounded by the plan's mutation units. */
+    /** One reversible step of a commit or a staging. Both logs are bounded by the plan's units. */
     private sealed interface Undo {
         record Block(BlockCell cell, BlockTypeId type) implements Undo {
         }
 
         record Health(ComponentKey key, ComponentHealth health) implements Undo {
+        }
+
+        /** {@code previous} is null when the overlay had no entry for the cell. */
+        record Staged(BlockCell cell, BlockTypeId previous) implements Undo {
+        }
+
+        /** {@code previous} is null when the overlay had no entry for the component. */
+        record StagedHealth(ComponentKey key, ComponentHealth previous) implements Undo {
         }
     }
 }

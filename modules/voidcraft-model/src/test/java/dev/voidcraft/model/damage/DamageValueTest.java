@@ -71,10 +71,12 @@ class DamageValueTest {
         // The binding constraint is the destroy cost, not any single field: a profile may sit
         // exactly on the energy boundary, and one unit past it is refused.
         MaterialProfile onTheBoundary = new MaterialProfile(
-                id, 1, 1, MaterialProfile.MAX_ENERGY - 1, BlockTypeId.AIR);
+                id, 1, 1, MaterialProfile.MAX_ARMOR_CLASS, BlockTypeId.AIR);
         assertEquals(MaterialProfile.MAX_ENERGY, onTheBoundary.destroyCost());
+        // The armour endpoint is reachable, so the range is a real range and not a number no
+        // profile could ever hold.
         assertThrows(IllegalArgumentException.class,
-                () -> new MaterialProfile(id, 1, 2, MaterialProfile.MAX_ENERGY - 1, BlockTypeId.AIR));
+                () -> new MaterialProfile(id, 1, 2, MaterialProfile.MAX_ARMOR_CLASS, BlockTypeId.AIR));
         assertThrows(IllegalArgumentException.class,
                 () -> new MaterialProfile(id, 0, 1, 0, BlockTypeId.AIR));
         assertThrows(IllegalArgumentException.class,
@@ -113,20 +115,25 @@ class DamageValueTest {
         assertEquals(256, defaults.partitionVisitBudget());
         assertEquals(8, defaults.maxResolvesPerShipPerTick());
         assertEquals(768, defaults.serverUnitsPerTick());
+        assertEquals(1024, defaults.maxScanCellsPerHit());
+        assertThrows(IllegalArgumentException.class,
+                () -> new DamageConfig(DamageTier.S, 16, 256, 8, 768, 0));
+        assertThrows(IllegalArgumentException.class,
+                () -> new DamageConfig(DamageTier.S, 16, 256, 8, 768, DamageConfig.SCAN_CEILING + 1));
         assertEquals(DamageBudget.forTier(DamageTier.S), defaults.budget());
         assertThrows(IllegalArgumentException.class,
-                () -> new DamageConfig(DamageTier.S, DamageConfig.RADIUS_CEILING + 1, 256, 8, 768));
+                () -> new DamageConfig(DamageTier.S, DamageConfig.RADIUS_CEILING + 1, 256, 8, 768, 1024));
         assertThrows(IllegalArgumentException.class,
-                () -> new DamageConfig(DamageTier.S, 16, 0, 8, 768));
+                () -> new DamageConfig(DamageTier.S, 16, 0, 8, 768, 1024));
         assertThrows(IllegalArgumentException.class,
-                () -> new DamageConfig(DamageTier.S, 16, DamageConfig.PARTITION_CEILING + 1, 8, 768));
+                () -> new DamageConfig(DamageTier.S, 16, DamageConfig.PARTITION_CEILING + 1, 8, 768, 1024));
         assertThrows(IllegalArgumentException.class,
-                () -> new DamageConfig(DamageTier.S, 16, 256, 0, 768));
+                () -> new DamageConfig(DamageTier.S, 16, 256, 0, 768, 1024));
         assertThrows(IllegalArgumentException.class,
-                () -> new DamageConfig(DamageTier.S, 16, 256, DamageConfig.RATE_CEILING + 1, 768));
+                () -> new DamageConfig(DamageTier.S, 16, 256, DamageConfig.RATE_CEILING + 1, 768, 1024));
         // A server total below one tier's largest single plan makes forward progress impossible.
         assertThrows(IllegalArgumentException.class,
-                () -> new DamageConfig(DamageTier.S, 16, 256, 8, 95));
+                () -> new DamageConfig(DamageTier.S, 16, 256, 8, 95, 1024));
     }
 
     @Test

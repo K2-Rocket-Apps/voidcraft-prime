@@ -58,11 +58,12 @@ public record MaterialProfile(
     public static final int MAX_TOUGHNESS = 4096;
 
     /**
-     * Largest armor class one block may declare. Armour may reach the energy boundary itself, but
-     * {@link #destroyCost()} must still fit inside it, so a block cannot be given both maximal
-     * armour and maximal integrity.
+     * Largest armor class one block may declare. It is one below {@link #MAX_ENERGY} so that the
+     * bound is reachable: the cheapest possible block still costs one point of toughness, so an
+     * armour class of {@code MAX_ENERGY} could never satisfy the destroy-cost boundary and the
+     * range endpoint would be a number no profile could hold.
      */
-    public static final int MAX_ARMOR_CLASS = MAX_ENERGY;
+    public static final int MAX_ARMOR_CLASS = MAX_ENERGY - 1;
 
     public MaterialProfile {
         Objects.requireNonNull(id, "id");

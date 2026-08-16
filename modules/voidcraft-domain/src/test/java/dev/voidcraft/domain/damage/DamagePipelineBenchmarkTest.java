@@ -1,6 +1,7 @@
 package dev.voidcraft.domain.damage;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import dev.voidcraft.model.damage.DamageBudget;
@@ -58,6 +59,11 @@ class DamagePipelineBenchmarkTest {
         // The radius-16 ball contains 17077 cells; the cap is what keeps the plan at 96.
         assertEquals(S.maxSinglePlan(), pathological.units);
         assertEquals(8, ray.units);
+        // A resolve that stopped with energy still in hand, and cells it was not allowed to look
+        // at, says so. Without this an operator cannot tell a clipped blast from a complete one.
+        assertTrue(pathological.truncated, "the pathological blast dropped in-range work silently");
+        assertTrue(blast.truncated, "the radius-3 blast into solid matter is unit-capped");
+        assertFalse(bar.truncated, "a one-cell cut that spends its energy is not truncated");
 
         System.out.println("issue-23-benchmark host=" + System.getProperty("os.name")
                 + " arch=" + System.getProperty("os.arch")
@@ -92,8 +98,8 @@ class DamagePipelineBenchmarkTest {
             DamageResult<DamagePlan> resolved = fixture.pipeline.resolve(DamageOrigin.SERVER, hit);
             nanos[i] = System.nanoTime() - start;
             DamagePlan plan = resolved.orElseThrow();
-            last = new Sample(
-                    plan.mutationUnits(), plan.dirtyCells().size(), plan.split().cellsVisited());
+            last = new Sample(plan.mutationUnits(), plan.dirtyCells().size(),
+                    plan.split().cellsVisited(), plan.truncated());
         }
         long[] sorted = nanos.clone();
         java.util.Arrays.sort(sorted);
@@ -102,6 +108,7 @@ class DamagePipelineBenchmarkTest {
                 last.units,
                 last.dirtyCells,
                 last.splitVisited,
+                last.truncated,
                 sorted[0],
                 sorted[(int) (MEASURED * 0.5)],
                 sorted[(int) (MEASURED * 0.95)],
@@ -196,7 +203,7 @@ class DamagePipelineBenchmarkTest {
     private record Fixture(ShipHandle handle, DamageHull hull, DamagePipeline pipeline) {
     }
 
-    private record Sample(int units, int dirtyCells, int splitVisited) {
+    private record Sample(int units, int dirtyCells, int splitVisited, boolean truncated) {
     }
 
     private record Measurement(
@@ -204,6 +211,7 @@ class DamagePipelineBenchmarkTest {
             int units,
             int dirtyCells,
             int splitVisited,
+            boolean truncated,
             long minNanos,
             long p50Nanos,
             long p95Nanos,
@@ -214,6 +222,7 @@ class DamagePipelineBenchmarkTest {
             return name + " units=" + units
                     + " dirty=" + dirtyCells
                     + " splitVisited=" + splitVisited
+                    + " truncated=" + truncated
                     + " min=" + minNanos / 1000 + "us"
                     + " p50=" + p50Nanos / 1000 + "us"
                     + " p95=" + p95Nanos / 1000 + "us"
