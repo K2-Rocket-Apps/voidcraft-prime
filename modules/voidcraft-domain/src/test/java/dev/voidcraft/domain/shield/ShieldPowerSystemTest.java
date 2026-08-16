@@ -258,6 +258,29 @@ class ShieldPowerSystemTest {
     }
 
     @Test
+    @DisplayName("frequency and reinforcement commands refuse a CLIENT origin before reading state")
+    void frequencyAndReinforcementRefuseClientOrigin() {
+        ShipKey ship = admit(20);
+        registerPower(ship, PowerTypes.GENERATOR, cell(0), 64);
+        ComponentRecord emitter = registerEmitter(ship, cell(1));
+        associate(ship, ShieldRegion.FORWARD, emitter.key());
+        drain(ship);
+        tickShip(ship);
+
+        assertEquals(ShieldFaultCode.UNAUTHORIZED_ORIGIN, shieldPower.setFrequencyTarget(
+                ShieldCommandOrigin.CLIENT, handle(ship), ShieldRegion.FORWARD, 800)
+                .fault().orElseThrow().code());
+        assertEquals(500, bankRegion(ship, ShieldRegion.FORWARD).targetFrequencyDeciGhz(),
+                "a refused CLIENT command must not change the commanded target");
+
+        assertEquals(ShieldFaultCode.UNAUTHORIZED_ORIGIN, shieldPower.setReinforcement(
+                ShieldCommandOrigin.CLIENT, handle(ship), ShieldRegion.FORWARD, 400)
+                .fault().orElseThrow().code());
+        assertEquals(0, bankRegion(ship, ShieldRegion.FORWARD).reinforcementPermille(),
+                "a refused CLIENT command must not change the commanded reinforcement");
+    }
+
+    @Test
     @DisplayName("heat past the collapse threshold collapses the quadrant and damages emitters")
     void heatCollapseDamagesEmittersAndRecovers() {
         ShipKey ship = admit(7);

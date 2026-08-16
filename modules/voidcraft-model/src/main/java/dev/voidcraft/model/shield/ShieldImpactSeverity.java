@@ -11,7 +11,11 @@ package dev.voidcraft.model.shield;
  */
 public enum ShieldImpactSeverity {
 
-    /** Nothing was absorbed: a full bypass, or the region had nothing left to give. */
+    /**
+     * No energy reached the shield: a full bypass, or a zero-energy stimulus. A region with
+     * nothing left to give that is still hit by non-bypassed energy reports {@link #OVERLOAD},
+     * not this — the energy still overflowed, it just had nothing to absorb it.
+     */
     NONE,
 
     /** A light hit: some energy absorbed, below the tuned heavy-impact threshold. */
