@@ -108,7 +108,7 @@ class DamageValueTest {
     }
 
     @Test
-    @DisplayName("server configuration is validated, and its defaults are ADR-0019's numbers")
+    @DisplayName("server configuration is validated, and its defaults are ADR-0020's numbers")
     void configuration() {
         DamageConfig defaults = DamageConfig.defaults(DamageTier.S);
         assertEquals(16, defaults.maxBlastRadiusCells());

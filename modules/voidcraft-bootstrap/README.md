@@ -42,3 +42,14 @@ rules — the first non-empty production discovery catalog — wires
 and closes the bounded topology worker pool at shutdown. Issue #16 composes
 `PowerAllocationSystem` as the P5 consumer so actuator power fractions exist
 before the flight solve.
+
+Issue #19 composes the station protocol into the live tick loop for the first
+time — `StationRegistry`, `StationProtocol`, all eight command handlers
+(Helm intent, two power, five reactor), and `StationTickDriver`'s P2 bind and
+P3 ingest — and builds `StationGateway` and `BridgeStatusSourceImpl`, installed
+into `voidcraft-adapter-fabric`'s `BridgeStationBridge` static seam at server
+start and cleared at stop. `BridgeRegistrations.registerAll()` runs from the
+common entrypoint, not from `startRuntime`, because block/item/menu registries
+are needed on a dedicated server too. A `ServerPlayConnectionEvents.DISCONNECT`
+listener closes a departing actor's station sessions. See
+[ADR-0019](../../docs/decisions/0019-bridge-stations-alerts-and-external-view.md).

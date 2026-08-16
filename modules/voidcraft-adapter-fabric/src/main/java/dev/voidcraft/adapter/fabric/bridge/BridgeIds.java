@@ -1,0 +1,29 @@
+package dev.voidcraft.adapter.fabric.bridge;
+
+import net.minecraft.resources.ResourceLocation;
+
+/**
+ * Registry ids shared by this module and {@code voidcraft-adapter-fabric-client}.
+ *
+ * <p>Kept as plain {@link ResourceLocation} constants rather than a cross-module class reference
+ * to the registered objects themselves in the few places a genuinely client-only artifact (a
+ * texture/model resource path) needs one without pulling in gameplay types.
+ */
+public final class BridgeIds {
+
+    /** Physical Helm console block, block entity, and menu. */
+    public static final ResourceLocation HELM_CONSOLE = id("helm_console");
+
+    /** Physical Engineering console block, block entity, and menu. */
+    public static final ResourceLocation ENGINEERING_CONSOLE = id("engineering_console");
+
+    /** Physical external-view instrument block, block entity, and menu. */
+    public static final ResourceLocation VIEWPORT = id("viewport");
+
+    private BridgeIds() {
+    }
+
+    private static ResourceLocation id(String path) {
+        return new ResourceLocation("voidcraft", path);
+    }
+}

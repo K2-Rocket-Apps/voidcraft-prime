@@ -33,7 +33,7 @@ the Ship API's value types, approved by
 | `dev.voidcraft.model.telemetry` | `CausalEntry`, typed outcomes, consumers, kinds, and severity |
 | `dev.voidcraft.model.propulsion` | actuator descriptors, samples, named feasibility reduction, alignment cones, the bounded `ControlAllocator`, allocation results/outcomes, solutions, faults (ADR-0014) |
 | `dev.voidcraft.model.helm` | validated intent, assist flags/gains, the temporary control token, flight-controller demand, kinematics samples, presentation interpolation/reconciliation, authority snapshots, ingest summaries (ADR-0015) |
-| `dev.voidcraft.model.damage` | material profiles with declared balance boundaries, integer penetration, grid/blast occupancy, hit/plan/commit contracts, the two-number tier budget, server `DamageConfig`, `ProtectionPolicy`, secondary-blast proposals, split observation (ADR-0019) |
+| `dev.voidcraft.model.damage` | material profiles with declared balance boundaries, integer penetration, grid/blast occupancy, hit/plan/commit contracts, the two-number tier budget, server `DamageConfig`, `ProtectionPolicy`, secondary-blast proposals, split observation (ADR-0020) |
 
 Everything here is an immutable record or an enum, validates its own invariants
 at construction, and names no other module. Issue #9 added the component value

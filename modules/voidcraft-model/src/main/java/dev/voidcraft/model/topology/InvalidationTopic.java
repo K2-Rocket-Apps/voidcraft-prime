@@ -21,7 +21,7 @@ public enum InvalidationTopic {
     /** A future atmosphere view may depend on the affected component or region. */
     ATMOSPHERE_TOPOLOGY,
 
-    /** A damage plan committed or a split observation was inconclusive. See ADR-0019. */
+    /** A damage plan committed or a split observation was inconclusive. See ADR-0020. */
     DAMAGE_TOPOLOGY,
 
     /** A future sensor index may depend on the affected component or region. */

@@ -151,8 +151,19 @@ Issue #13 adds server-authoritative Helm proposed by
 Power allocation is [ADR-0016](../../docs/decisions/0016-power-generation-storage-allocation.md).
 The control token is an explicit placeholder for Issue #18.
 
+Issue #19 adds five reactor station command handlers —
+`ReactorScramHandler`/`ReactorShutdownHandler`/`ReactorRestartHandler`/
+`ReactorFlushCoolantHandler`/`ReactorSetTargetHandler` — migrating
+`ReactorCommands`' Engineering surface onto Issue #18's station protocol
+alongside `PowerPriorityHandler`/`PowerBreakerHandler`, and
+`dev.voidcraft.domain.bridge.BridgeAlertSystem`: a pure read over the
+committed `ReactorThermalView` that derives ship-wide alert severity and
+bounded individual alerts from real thermal, reactor-mode, and network-overload
+state — never a fabricated condition. See
+[ADR-0019](../../docs/decisions/0019-bridge-stations-alerts-and-external-view.md).
+
 Issue #23 adds the authoritative damage-pipeline prototype accepted as
-[ADR-0019](../../docs/decisions/0019-authoritative-damage-pipeline.md):
+[ADR-0020](../../docs/decisions/0020-authoritative-damage-pipeline.md):
 
 | Type | Answers |
 |---|---|

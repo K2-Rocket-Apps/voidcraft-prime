@@ -40,6 +40,15 @@ client cannot learn where to cut. Issue #16 adds allocated generation,
 consumption, charge, discharge, and unused on the same aggregate shape; zeros
 until a P5 solve has run.
 
+Issue #19 adds `dev.voidcraft.replication.bridge`: `HelmStationProjector` and
+`EngineeringStationProjector` build the role-gated station detail
+`dev.voidcraft.contract.bridge` declares, taking the caller-resolved
+`flightPermitted`/`powerPermitted` flag rather than looking up a session
+themselves, matching how `ReactorProjector` takes a resolved `ObserverRelation`.
+`BridgeAlertProjector` reads `BridgeAlertSystem`'s already-derived view and
+applies the same crew/role split. None of the three step a system or clear a
+dirty flag.
+
 Issue #23 adds `DamageProjector`: owners and allies receive aggregate energy,
 mutation units, and partition; unauthorized observers receive `omitted()`.
 There is no cell list on the wire.

@@ -1,4 +1,4 @@
-# ADR-0019: Authoritative weapon-to-physical-consequence pipeline
+# ADR-0020: Authoritative weapon-to-physical-consequence pipeline
 
 - **Status:** **Accepted** — ten named stages across P7 resolve and P8 atomic commit,
   data-driven material/penetration math, bounded ray and blast occupancy, a plan

@@ -46,4 +46,42 @@ public sealed interface CommandPayload {
      */
     record BreakerPayload(boolean closed) implements CommandPayload {
     }
+
+    /**
+     * Emergency reactor shutdown: output drops to zero at once.
+     */
+    record ReactorScramPayload() implements CommandPayload {
+    }
+
+    /**
+     * Orderly reactor shutdown: output ramps to zero, then the reactor parks.
+     */
+    record ReactorShutdownPayload() implements CommandPayload {
+    }
+
+    /**
+     * Restart sequence for a parked reactor.
+     */
+    record ReactorRestartPayload() implements CommandPayload {
+    }
+
+    /**
+     * Coolant flush request for an overheating reactor.
+     */
+    record ReactorFlushCoolantPayload() implements CommandPayload {
+    }
+
+    /**
+     * A reactor's commanded output target.
+     *
+     * @param targetWatts the commanded watts, or {@link dev.voidcraft.model.power.ReactorState#TARGET_AUTO}
+     */
+    record ReactorSetTargetPayload(int targetWatts) implements CommandPayload {
+        public ReactorSetTargetPayload {
+            if (targetWatts < dev.voidcraft.model.power.ReactorState.TARGET_AUTO) {
+                throw new IllegalArgumentException(
+                        "target must be AUTO or non-negative, got " + targetWatts);
+            }
+        }
+    }
 }

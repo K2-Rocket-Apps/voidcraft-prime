@@ -222,7 +222,7 @@ Blocks define seals; compartments are aggregate nodes with volume and atmosphere
 
 ### Damage and repair
 
-Issue #23 accepted [ADR-0019](decisions/0019-authoritative-damage-pipeline.md):
+Issue #23 accepted [ADR-0020](decisions/0020-authoritative-damage-pipeline.md):
 an authoritative P7/P8 pipeline from weapon hit through shield stand-in, data-driven
 material/armor/penetration with declared balance boundaries, bounded ray or
 Euclidean-ball occupancy, block and component mutations, a non-recursive secondary

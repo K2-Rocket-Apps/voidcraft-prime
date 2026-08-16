@@ -29,6 +29,15 @@ aggregate summaries for the `topology-summary` stream class. Members, cells,
 and routes have no wire shape at all, and unauthorized observers receive
 `omitted()`.
 
+Issue #19 adds `dev.voidcraft.contract.bridge`: `HelmStationProjection` and
+`EngineeringStationProjection`, each gated by role (a station-permission flag
+the caller supplies) rather than merely by ship relation — the detail an
+Engineering-seated crew member's own console shows is not what a generic ally
+receives from `ReactorShipProjection`. `BridgeAlertProjection` splits
+disclosure the same way: ship-wide severity is crew information every station
+shares, individual alert entries are role information. See
+[ADR-0019](../../docs/decisions/0019-bridge-stations-alerts-and-external-view.md).
+
 Issue #23 adds `dev.voidcraft.contract.damage`: aggregate-only last-hit
 energy, mutation units, and partition. There is no cell list on the wire.
 Unauthorized observers receive `omitted()`.

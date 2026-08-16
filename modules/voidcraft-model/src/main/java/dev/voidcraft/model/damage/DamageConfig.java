@@ -85,7 +85,7 @@ public record DamageConfig(
     }
 
     /**
-     * The default configuration for a tier: the ADR-0019 D5 numbers.
+     * The default configuration for a tier: the ADR-0020 D5 numbers.
      *
      * @param tier the scale tier
      * @return radius 16, visit budget 256, 8 resolves per ship per tick, 8 tier plans of server

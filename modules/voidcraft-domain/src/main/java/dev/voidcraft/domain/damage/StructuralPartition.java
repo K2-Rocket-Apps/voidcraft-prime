@@ -37,7 +37,7 @@ import java.util.Set;
  * <p>A neighbour the server cannot see — an unloaded chunk — makes the observation
  * {@code INCONCLUSIVE} in the seed sweep and in the walk alike. It does not defer the interaction:
  * connectivity is an observation about a plan whose occupancy sampling already succeeded, and "I
- * could not tell" is exactly what that verdict means. The whole-interaction deferral in ADR-0019 D4
+ * could not tell" is exactly what that verdict means. The whole-interaction deferral in ADR-0020 D4
  * applies to the occupancy samples that build the mutation list, not to this read-only sweep.
  */
 public final class StructuralPartition {

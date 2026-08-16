@@ -17,6 +17,8 @@ import dev.voidcraft.domain.power.PowerNetworkSystem;
 import dev.voidcraft.domain.power.PowerTopologyBudgets;
 import dev.voidcraft.domain.power.PowerTopologyScheduler;
 import dev.voidcraft.domain.power.PowerTypes;
+import dev.voidcraft.domain.power.ReactorCommands;
+import dev.voidcraft.domain.power.ReactorThermalSystem;
 import dev.voidcraft.domain.power.SpanningForestEngine;
 import dev.voidcraft.domain.propulsion.PropulsionCommands;
 import dev.voidcraft.domain.propulsion.PropulsionSystem;
@@ -35,6 +37,8 @@ import dev.voidcraft.model.power.PowerAllocationView;
 import dev.voidcraft.model.power.PowerNodeId;
 import dev.voidcraft.model.power.PowerPriority;
 import dev.voidcraft.model.power.PowerShedReason;
+import dev.voidcraft.model.power.ReactorMode;
+import dev.voidcraft.model.power.ReactorTuning;
 import dev.voidcraft.model.ship.LifecycleReason;
 import dev.voidcraft.model.ship.ShipEpoch;
 import dev.voidcraft.model.ship.ShipHandle;
@@ -90,6 +94,7 @@ class StationIntegrationTest {
     private ComponentRegistry components;
     private PowerNetworkSystem topology;
     private PowerAllocationSystem allocation;
+    private ReactorThermalSystem reactors;
     private HelmSystem helm;
     private StationRegistry stations;
     private StationProtocol protocol;
@@ -111,8 +116,12 @@ class StationIntegrationTest {
                 components,
                 new PowerTopologyScheduler(PowerTopologyBudgets.tierS(), SpanningForestEngine::new));
         allocation = new PowerAllocationSystem(components, topology);
+        reactors = new ReactorThermalSystem(
+                components, topology, allocation, ReactorTuning.defaults(), Optional.empty());
+        allocation.governGeneration(reactors);
         components.addListener(topology);
         components.addListener(allocation);
+        components.addListener(reactors);
 
         PropulsionSystem propulsion = new PropulsionSystem(components);
         components.addListener(propulsion);
@@ -133,16 +142,24 @@ class StationIntegrationTest {
                 new PowerCommands(topology, new StationSwitchAuthority(protocol));
         PowerAllocationCommands allocationCommands =
                 new PowerAllocationCommands(allocation, new StationSwitchAuthority(protocol));
+        ReactorCommands reactorCommands =
+                new ReactorCommands(reactors, new StationSwitchAuthority(protocol));
 
         bus = new StationCommandBus(protocol, StationCommandKinds.registered());
         bus.register(new HelmIntentHandler(helmCommands));
         bus.register(new PowerPriorityHandler(components, allocationCommands));
         bus.register(new PowerBreakerHandler(components, powerCommands));
+        bus.register(new ReactorScramHandler(components, reactorCommands));
+        bus.register(new ReactorShutdownHandler(components, reactorCommands));
+        bus.register(new ReactorRestartHandler(components, reactorCommands));
+        bus.register(new ReactorFlushCoolantHandler(components, reactorCommands));
+        bus.register(new ReactorSetTargetHandler(components, reactorCommands));
         bus.start();
 
         ship = admit();
         protocol.observe(handle());
         helm.onLifecycleTransition(activation());
+        reactors.onLifecycleTransition(activation());
         helmStation = stations.bind(ship, StationRoles.HELM, BRIDGE, ControlSharing.EXCLUSIVE, stamp());
         engineering = stations.bind(
                 ship, StationRoles.ENGINEERING, ENGINE_ROOM, ControlSharing.SHARED, stamp());
@@ -317,6 +334,63 @@ class StationIntegrationTest {
     }
 
     @Test
+    @DisplayName("an engineering scram command really scrams the reactor through the station path")
+    void reactorScramApplies() {
+        ComponentRecord reactor = register(PowerTypes.GENERATOR, cell(0), 64, 16);
+        drainTopology();
+        seat(CHIEF_SESSION, CHIEF, engineering, StationAccessMode.PHYSICAL);
+        protocol.acquire(CHIEF_SESSION, stamp());
+
+        TickStamp now = stamp();
+        bus.submit(reactorScramEnvelope(CHIEF_SESSION, 1L, reactor.key()), now);
+        assertEquals(CommandStatus.APPLIED, bus.drain(now).get(0).status());
+
+        tickReactor();
+        assertEquals(
+                ReactorMode.SCRAMMED,
+                reactors.last(ship).orElseThrow().reactors()
+                        .get(PowerNodeId.ofComponent(reactor.key())).state().mode());
+    }
+
+    @Test
+    @DisplayName("an engineering set-target command really commands a new ramp target")
+    void reactorSetTargetApplies() {
+        ComponentRecord reactor = register(PowerTypes.GENERATOR, cell(0), 64, 16);
+        drainTopology();
+        seat(CHIEF_SESSION, CHIEF, engineering, StationAccessMode.PHYSICAL);
+        protocol.acquire(CHIEF_SESSION, stamp());
+
+        TickStamp now = stamp();
+        bus.submit(reactorSetTargetEnvelope(CHIEF_SESSION, 1L, reactor.key(), 32), now);
+        assertEquals(CommandStatus.APPLIED, bus.drain(now).get(0).status());
+
+        tickReactor();
+        assertEquals(
+                32,
+                reactors.last(ship).orElseThrow().reactors()
+                        .get(PowerNodeId.ofComponent(reactor.key())).state().targetWatts());
+    }
+
+    @Test
+    @DisplayName("a helm-seated actor is refused an engineering reactor command by domain, not by station")
+    void helmCannotInvokeEngineeringReactorCommands() {
+        ComponentRecord reactor = register(PowerTypes.GENERATOR, cell(0), 64, 16);
+        drainTopology();
+        seat(PILOT_SESSION, PILOT, helmStation, StationAccessMode.PHYSICAL);
+        protocol.acquire(PILOT_SESSION, stamp());
+
+        TickStamp now = stamp();
+        bus.submit(
+                new CommandEnvelope(
+                        PILOT_SESSION, 1L, StationCommandKinds.REACTOR_SCRAM, handle(),
+                        helmStation.id(), new CommandTarget.OnComponent(reactor.key()),
+                        new CommandPayload.ReactorScramPayload()),
+                now);
+        assertEquals(
+                StationFaultCode.NO_PERMISSION, bus.drain(now).get(0).reason().orElseThrow());
+    }
+
+    @Test
     @DisplayName("the migrated switch authority answers from crew state, not a placeholder")
     void switchAuthorityFollowsTheLease() {
         StationSwitchAuthority authority = new StationSwitchAuthority(protocol);
@@ -358,6 +432,31 @@ class StationIntegrationTest {
                 new CommandPayload.BreakerPayload(closed));
     }
 
+    private CommandEnvelope reactorScramEnvelope(
+            SessionKey session, long sequence, dev.voidcraft.model.component.ComponentKey reactor) {
+        return new CommandEnvelope(
+                session, sequence, StationCommandKinds.REACTOR_SCRAM, handle(),
+                engineering.id(), new CommandTarget.OnComponent(reactor),
+                new CommandPayload.ReactorScramPayload());
+    }
+
+    private CommandEnvelope reactorSetTargetEnvelope(
+            SessionKey session, long sequence, dev.voidcraft.model.component.ComponentKey reactor,
+            int targetWatts) {
+        return new CommandEnvelope(
+                session, sequence, StationCommandKinds.REACTOR_SET_TARGET, handle(),
+                engineering.id(), new CommandTarget.OnComponent(reactor),
+                new CommandPayload.ReactorSetTargetPayload(targetWatts));
+    }
+
+    private void tickReactor() {
+        topology.pumpTopology();
+        TickStamp now = stamp();
+        allocation.solve(handle(), now);
+        reactors.step(handle(), now);
+        reactors.commitQueued(handle(), now);
+    }
+
     private static HelmIntent stick() {
         return new HelmIntent(
                 new ModelVector(0, 0, 1), ModelVector.ZERO, Optional.empty(), Optional.empty(),
@@ -379,6 +478,7 @@ class StationIntegrationTest {
         topology.onLifecycleTransition(activate);
         allocation.onLifecycleTransition(appear);
         allocation.onLifecycleTransition(activate);
+        reactors.onLifecycleTransition(appear);
         return key;
     }
 

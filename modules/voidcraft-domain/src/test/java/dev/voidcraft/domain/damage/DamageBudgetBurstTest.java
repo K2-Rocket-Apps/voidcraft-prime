@@ -105,7 +105,7 @@ class DamageBudgetBurstTest {
         assertEquals(DamageFaultCode.BUDGET_DEFERRED, second.fault().orElseThrow().code());
         assertEquals(1, fx.pipeline().admission().metrics().deferred());
 
-        // ADR-0019 D5: the deferred plan is not replayed. The same region re-resolves next tick
+        // ADR-0020 D5: the deferred plan is not replayed. The same region re-resolves next tick
         // under a fresh sequence and is admitted, and it really does remove those blocks.
         fx.pipeline().beginTick(new TickStamp(2L));
         int before = fx.hull().occupiedCount();
