@@ -1,0 +1,174 @@
+package dev.voidcraft.application.devcommand;
+
+import dev.voidcraft.model.actor.ActorKey;
+import dev.voidcraft.model.component.ComponentKey;
+import dev.voidcraft.model.power.PowerPriority;
+import dev.voidcraft.model.ship.ShipHandle;
+import dev.voidcraft.model.ship.ShipKey;
+import dev.voidcraft.model.space.DimensionKey;
+import dev.voidcraft.model.space.WorldPoint;
+import java.util.List;
+
+/**
+ * The narrow surface {@code voidcraft-adapter-fabric}'s developer command tree is allowed to call.
+ *
+ * <p>ADR-0002 Decision D1 lets {@code voidcraft-adapter-fabric} depend on
+ * {@code voidcraft-application} and nothing that can name a domain mutator directly — the same
+ * boundary {@link dev.voidcraft.application.station.StationGateway} already draws for the station
+ * protocol. This interface is that boundary made concrete for the dev command suite: every
+ * parameter and return type is a plain model value or primitive, never a domain type, a diagnostics
+ * inspection record, or a Minecraft type. The composition root ({@code voidcraft-bootstrap})
+ * supplies the live implementation; {@code voidcraft-adapter-fabric} only ever sees this interface.
+ *
+ * <p>Every method here calls a real authoritative command or read API — {@code ComponentCommands},
+ * {@code PowerCommands}, {@code ReactorCommands}, {@code ShieldCommands}, {@code StationRegistry},
+ * and the {@code voidcraft-diagnostics} inspectors — with {@code SERVER} origin where an origin is
+ * required. Nothing here bypasses a system or edits state directly.
+ */
+public interface DevCommandGateway {
+
+    /**
+     * Resolves a ship token: either the literal {@code "here"} (the ship managing the chunk at
+     * {@code point}) or a decimal ship id.
+     *
+     * @param token {@code "here"} or a positive ship id as text
+     * @param dimension the dimension {@code point} was measured in, used only for {@code "here"}
+     * @param point the invoking player's position, used only for {@code "here"}
+     * @return the live handle
+     * @throws DevCommandGatewayException when the token is invalid or the ship is not usable
+     */
+    ShipHandle resolveShip(String token, DimensionKey dimension, WorldPoint point);
+
+    /**
+     * Every currently active ship, formatted as one line.
+     *
+     * @return the summary line
+     */
+    String shipList();
+
+    /**
+     * Installs the deterministic component and station test rig on a ship.
+     *
+     * @param ship the target ship
+     * @return a summary of what was installed
+     * @throws DevCommandGatewayException when a fixture is already installed
+     */
+    String fixtureInstall(ShipKey ship);
+
+    /**
+     * Removes the previously installed test rig from a ship.
+     *
+     * @param ship the target ship
+     * @return a summary of what was removed
+     * @throws DevCommandGatewayException when no fixture is installed
+     */
+    String fixtureRemove(ShipKey ship);
+
+    /**
+     * Removes any existing rig, then installs a fresh one.
+     *
+     * @param ship the target ship
+     * @return a summary of the fresh install
+     */
+    String fixtureReset(ShipKey ship);
+
+    /**
+     * One subsystem's bounded diagnostic view of a ship, as chat-sized lines.
+     *
+     * @param kind one of {@code ship}, {@code component}, {@code power}, {@code reactor},
+     *     {@code shield}, {@code propulsion}, {@code helm}, {@code station}
+     * @param ship the ship to inspect
+     * @return the formatted lines, never empty
+     * @throws DevCommandGatewayException when {@code kind} is not recognised
+     */
+    List<String> inspect(String kind, ShipHandle ship);
+
+    /**
+     * Opens or closes a breaker, {@code SERVER}-origin.
+     *
+     * @param ship the ship
+     * @param actor the invoking operator, for the causal record
+     * @param breaker the breaker component
+     * @param closed the commanded position
+     * @return the outcome, including the fault code on refusal
+     */
+    String setBreaker(ShipHandle ship, ActorKey actor, ComponentKey breaker, boolean closed);
+
+    /**
+     * Changes a consumer's load-shedding priority, {@code SERVER}-origin.
+     *
+     * @param ship the ship
+     * @param actor the invoking operator
+     * @param consumer the consumer component
+     * @param priority the new priority band
+     * @return the outcome
+     */
+    String setPriority(
+            ShipHandle ship, ActorKey actor, ComponentKey consumer, PowerPriority priority);
+
+    /**
+     * Commands a reactor mode transition, {@code SERVER}-origin.
+     *
+     * @param action one of {@code scram}, {@code shutdown}, {@code restart}, {@code flushcoolant}
+     * @param ship the ship
+     * @param actor the invoking operator
+     * @param reactor the reactor component
+     * @return the outcome
+     * @throws DevCommandGatewayException when {@code action} is not recognised
+     */
+    String reactorAction(String action, ShipHandle ship, ActorKey actor, ComponentKey reactor);
+
+    /**
+     * Commands a reactor output target, {@code SERVER}-origin.
+     *
+     * @param ship the ship
+     * @param actor the invoking operator
+     * @param reactor the reactor component
+     * @param watts the commanded output
+     * @return the outcome
+     */
+    String reactorSetTarget(
+            ShipHandle ship, ActorKey actor, ComponentKey reactor, int watts);
+
+    /**
+     * Injects cooling-path damage: the {@code SERVER}-only fault-injection surface
+     * {@code ReactorCommands} already documents for exactly this purpose.
+     *
+     * @param ship the ship
+     * @param reactor the reactor component
+     * @param permille 0 (intact) through 1000 (severed)
+     * @return the outcome
+     */
+    String reactorInjectCoolingDamage(ShipHandle ship, ComponentKey reactor, int permille);
+
+    /**
+     * Overrides an actuator's committed power availability, {@code SERVER}-origin — the surface
+     * {@code PropulsionCommands#setPowerFraction} documents as "the server-side override a test or
+     * admin uses to starve or restore an actuator".
+     *
+     * @param ship the ship
+     * @param actuator the actuator component
+     * @param fraction the commanded availability, in [0, 1]
+     * @return the outcome
+     */
+    String propulsionSetPowerFraction(ShipKey ship, ComponentKey actuator, double fraction);
+
+    /**
+     * Resolves and commits a synthetic shield impact at a world point, {@code SERVER}-origin.
+     *
+     * @param ship the ship
+     * @param impact the world-space impact point
+     * @return the outcome
+     */
+    String shieldHit(ShipHandle ship, WorldPoint impact);
+
+    /**
+     * Runs the scripted end-to-end smoke sequence against a ship, installing a fixture first if
+     * one is not already present.
+     *
+     * @param ship the ship
+     * @param actor the invoking operator
+     * @return every check performed and whether they all passed
+     */
+    SmokeReport smokeRun(ShipHandle ship, ActorKey actor);
+}

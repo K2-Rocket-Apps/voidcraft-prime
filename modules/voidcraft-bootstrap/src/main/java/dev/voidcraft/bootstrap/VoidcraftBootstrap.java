@@ -9,7 +9,19 @@ import dev.voidcraft.application.power.PowerTickDriver;
 import dev.voidcraft.application.station.StationGateway;
 import dev.voidcraft.application.station.StationTickDriver;
 import dev.voidcraft.bootstrap.bridge.BridgeStatusSourceImpl;
+import dev.voidcraft.adapter.fabric.devcommand.DevCommandBridge;
+import dev.voidcraft.adapter.fabric.devcommand.DevCommands;
+import dev.voidcraft.bootstrap.devcommand.DevCommandContext;
+import dev.voidcraft.bootstrap.devcommand.DevCommandGatewayImpl;
+import dev.voidcraft.diagnostics.component.ComponentInspector;
+import dev.voidcraft.diagnostics.helm.HelmInspector;
+import dev.voidcraft.diagnostics.power.PowerInspector;
+import dev.voidcraft.diagnostics.power.ReactorInspector;
+import dev.voidcraft.diagnostics.propulsion.PropulsionInspector;
+import dev.voidcraft.diagnostics.shield.ShieldInspector;
+import dev.voidcraft.diagnostics.station.StationInspector;
 import dev.voidcraft.domain.bridge.BridgeAlertSystem;
+import dev.voidcraft.domain.component.ComponentCommands;
 import dev.voidcraft.domain.component.ComponentDiscoveryCatalog;
 import dev.voidcraft.domain.component.ComponentRegistry;
 import dev.voidcraft.domain.component.ComponentTypeCatalog;
@@ -33,6 +45,7 @@ import dev.voidcraft.domain.propulsion.PropulsionCommands;
 import dev.voidcraft.domain.propulsion.PropulsionSystem;
 import dev.voidcraft.domain.propulsion.ThrusterTypes;
 import dev.voidcraft.application.shield.ShieldTickDriver;
+import dev.voidcraft.domain.shield.ShieldCommands;
 import dev.voidcraft.domain.shield.ShieldEmitterTypes;
 import dev.voidcraft.domain.shield.ShieldPowerSystem;
 import dev.voidcraft.domain.shield.ShieldSystem;
@@ -80,6 +93,7 @@ import dev.voidcraft.persistence.shield.ShieldPersister;
 import java.nio.file.Path;
 import java.util.Optional;
 import net.fabricmc.api.ModInitializer;
+import net.fabricmc.fabric.api.command.v2.CommandRegistrationCallback;
 import net.fabricmc.fabric.api.event.lifecycle.v1.ServerLifecycleEvents;
 import net.fabricmc.fabric.api.event.lifecycle.v1.ServerTickEvents;
 import net.fabricmc.fabric.api.networking.v1.ServerPlayConnectionEvents;
@@ -130,7 +144,16 @@ public final class VoidcraftBootstrap implements ModInitializer {
     private static final int OWNERSHIP_COMPONENT_BUDGET = 256;
     private static final int PERSISTENCE_CAPTURE_BUDGET = 256;
 
+    /**
+     * Enables the {@code /voidcraftdev} developer-only command suite. Off by default, exactly like
+     * {@code VsShipAdapter}'s {@code voidcraft.force.diagnostic} measurement gate: a server that
+     * never sets this never registers the command tree at all, so there is no way to reach it as an
+     * ordinary player, or even see it exists, without an operator deliberately opting in.
+     */
+    private static final String DEV_COMMANDS_PROPERTY = "voidcraft.devCommands";
+
     private RuntimeState runtime;
+    private volatile DevCommandContext devContext;
 
     @Override
     public void onInitialize() {
@@ -147,6 +170,13 @@ public final class VoidcraftBootstrap implements ModInitializer {
                         new TickStamp(Math.max(1L, server.getTickCount())));
             }
         });
+        if (Boolean.getBoolean(DEV_COMMANDS_PROPERTY)) {
+            CommandRegistrationCallback.EVENT.register((dispatcher, registryAccess, environment) ->
+                    DevCommands.register(dispatcher));
+            LOGGER.warn("Voidcraft developer commands are ENABLED (-D{}=true): /voidcraftdev is "
+                    + "registered for permission-level-4 operators. Never set this on a server "
+                    + "players other than developers can reach.", DEV_COMMANDS_PROPERTY);
+        }
         LOGGER.info("Voidcraft Prime baseline initialised on the common entry point. "
                 + "Shield emitter type and physical bridge stations are registered.");
     }
@@ -312,6 +342,32 @@ public final class VoidcraftBootstrap implements ModInitializer {
                 tickDriver, persistence, shieldPersister, power, powerDriver, powerPersister,
                 allocation, allocationPersister, reactors, reactorPersister, powerExecutor,
                 stationDriver, stationGateway);
+
+        if (Boolean.getBoolean(DEV_COMMANDS_PROPERTY)) {
+            devContext = new DevCommandContext(
+                    registry,
+                    new ComponentCommands(registry),
+                    new ComponentInspector(registry),
+                    ships.directory(),
+                    ships.locator(),
+                    ships.state(),
+                    powerCommands,
+                    new PowerInspector(power, allocation),
+                    allocationCommands,
+                    reactorCommands,
+                    new ReactorInspector(reactors),
+                    shields,
+                    new ShieldCommands(shields),
+                    new ShieldInspector(shields),
+                    propulsionCommands,
+                    new PropulsionInspector(propulsion),
+                    new HelmInspector(helm),
+                    stations,
+                    stationProtocol,
+                    new StationInspector(stationProtocol, stations),
+                    ships::tick);
+            DevCommandBridge.install(new DevCommandGatewayImpl(devContext));
+        }
     }
 
     private void startTick(MinecraftServer server) {
@@ -367,6 +423,8 @@ public final class VoidcraftBootstrap implements ModInitializer {
         if (active == null || active.server() != server) {
             return;
         }
+        devContext = null;
+        DevCommandBridge.uninstall();
         active.flight().beginQuiesce();
         active.persistence().flush(active.registry(), failure ->
                 LOGGER.error("Voidcraft component persistence did not flush during shutdown", failure));

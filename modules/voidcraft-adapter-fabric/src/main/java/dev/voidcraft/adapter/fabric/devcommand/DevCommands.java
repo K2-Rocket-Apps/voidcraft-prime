@@ -1,0 +1,433 @@
+package dev.voidcraft.adapter.fabric.devcommand;
+
+import com.mojang.brigadier.CommandDispatcher;
+import com.mojang.brigadier.arguments.BoolArgumentType;
+import com.mojang.brigadier.arguments.DoubleArgumentType;
+import com.mojang.brigadier.arguments.IntegerArgumentType;
+import com.mojang.brigadier.arguments.LongArgumentType;
+import com.mojang.brigadier.arguments.StringArgumentType;
+import com.mojang.brigadier.builder.LiteralArgumentBuilder;
+import com.mojang.brigadier.builder.RequiredArgumentBuilder;
+import com.mojang.brigadier.context.CommandContext;
+import com.mojang.brigadier.exceptions.CommandSyntaxException;
+import dev.voidcraft.application.devcommand.DevCommandGateway;
+import dev.voidcraft.application.devcommand.DevCommandGatewayException;
+import dev.voidcraft.application.devcommand.SmokeCheckLine;
+import dev.voidcraft.application.devcommand.SmokeReport;
+import dev.voidcraft.model.actor.ActorKey;
+import dev.voidcraft.model.actor.ActorKeys;
+import dev.voidcraft.model.component.ComponentKey;
+import dev.voidcraft.model.power.PowerPriority;
+import dev.voidcraft.model.ship.ShipHandle;
+import dev.voidcraft.model.space.DimensionKey;
+import dev.voidcraft.model.space.WorldPoint;
+import java.util.List;
+import java.util.Locale;
+import java.util.function.Supplier;
+import net.minecraft.commands.CommandSourceStack;
+import net.minecraft.commands.Commands;
+import net.minecraft.network.chat.Component;
+import net.minecraft.resources.ResourceLocation;
+import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.world.phys.Vec3;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+
+/**
+ * Registers the {@code /voidcraftdev} developer-only command tree.
+ *
+ * <p><b>This tree does not exist unless a developer opted in.</b> {@code VoidcraftBootstrap} only
+ * calls {@link #register} when {@code -Dvoidcraft.devCommands=true} is set on the server JVM — the
+ * same "measurement-only, off by default" gate {@code VsShipAdapter}'s diagnostic force probe
+ * already uses. The root node additionally requires permission level 4 — the highest vanilla
+ * operator tier — as defence in depth; Brigadier requires every ancestor's {@code requires}
+ * predicate to pass before a leaf is reachable, so this one check gates the whole subtree. There is
+ * no way to reach any node here as an ordinary player on a server that has not deliberately enabled
+ * developer tooling.
+ *
+ * <p>This class lives in {@code voidcraft-adapter-fabric} rather than the composition root because
+ * every reply here is a {@link Component}, and ADR-0002 Decision D1 forbids
+ * {@code voidcraft-bootstrap} from naming {@code net.minecraft.network} (chat text included) —
+ * exactly the rule that keeps "can reach the domain" separate from "talks to a client" meaningful.
+ * It reaches the live domain state only through {@link DevCommandGateway}, installed by the
+ * composition root in {@link DevCommandBridge} — the same static-seam pattern
+ * {@code BridgeStationBridge} already establishes for the station protocol.
+ */
+public final class DevCommands {
+
+    private static final int REQUIRED_PERMISSION_LEVEL = 4;
+
+    /** Stable actor identity used when a dev command runs from the server console. */
+    private static final ActorKey CONSOLE_ACTOR = new ActorKey(1L);
+
+    /** Filler values {@link DevCommandGateway#resolveShip} ignores for a non-{@code "here"} token. */
+    private static final DimensionKey UNUSED_DIMENSION = new DimensionKey("minecraft", "overworld");
+
+    private static final Logger LOGGER = LoggerFactory.getLogger("voidcraft-dev-commands");
+
+    private DevCommands() {
+    }
+
+    /**
+     * Builds and registers the {@code /voidcraftdev} tree against a dispatcher.
+     *
+     * @param dispatcher the server's command dispatcher
+     */
+    public static void register(CommandDispatcher<CommandSourceStack> dispatcher) {
+        dispatcher.register(root());
+    }
+
+    private static LiteralArgumentBuilder<CommandSourceStack> root() {
+        return Commands.literal("voidcraftdev")
+                .requires(source -> source.hasPermission(REQUIRED_PERMISSION_LEVEL))
+                .then(shipCommands())
+                .then(fixtureCommands())
+                .then(inspectCommands())
+                .then(powerCommands())
+                .then(reactorCommands())
+                .then(shieldCommands())
+                .then(propulsionCommands())
+                .then(smokeCommands());
+    }
+
+    // -----------------------------------------------------------------
+    // ship
+    // -----------------------------------------------------------------
+
+    private static LiteralArgumentBuilder<CommandSourceStack> shipCommands() {
+        return Commands.literal("ship")
+                .then(Commands.literal("list").executes(ctx -> runReporting(ctx, () -> requireGateway().shipList())))
+                .then(Commands.literal("here").executes(ctx -> runReporting(ctx, () ->
+                        "you are on " + resolveHere(ctx, requireGateway()))));
+    }
+
+    // -----------------------------------------------------------------
+    // fixture
+    // -----------------------------------------------------------------
+
+    private static LiteralArgumentBuilder<CommandSourceStack> fixtureCommands() {
+        return Commands.literal("fixture")
+                .then(Commands.literal("install").then(shipTerminal((ctx, gateway, handle) ->
+                        gateway.fixtureInstall(handle.ship()))))
+                .then(Commands.literal("remove").then(shipTerminal((ctx, gateway, handle) ->
+                        gateway.fixtureRemove(handle.ship()))))
+                .then(Commands.literal("reset").then(shipTerminal((ctx, gateway, handle) ->
+                        gateway.fixtureReset(handle.ship()))));
+    }
+
+    // -----------------------------------------------------------------
+    // inspect
+    // -----------------------------------------------------------------
+
+    private static LiteralArgumentBuilder<CommandSourceStack> inspectCommands() {
+        return Commands.literal("inspect")
+                .then(inspectNode("ship"))
+                .then(inspectNode("component"))
+                .then(inspectNode("power"))
+                .then(inspectNode("reactor"))
+                .then(inspectNode("shield"))
+                .then(inspectNode("propulsion"))
+                .then(inspectNode("helm"))
+                .then(inspectNode("station"));
+    }
+
+    private static LiteralArgumentBuilder<CommandSourceStack> inspectNode(String kind) {
+        return Commands.literal(kind).then(Commands.argument("ship", StringArgumentType.word())
+                .executes(ctx -> {
+                    CommandSourceStack source = ctx.getSource();
+                    try {
+                        DevCommandGateway gateway = requireGateway();
+                        ShipHandle handle = resolveShipArgument(ctx, gateway, "ship");
+                        List<String> lines = gateway.inspect(kind, handle);
+                        for (String line : lines) {
+                            source.sendSuccess(() -> Component.literal(line), false);
+                        }
+                        return lines.size();
+                    } catch (DevCommandGatewayException refused) {
+                        source.sendFailure(Component.literal(refused.getMessage()));
+                        return 0;
+                    } catch (RuntimeException unexpected) {
+                        LOGGER.error("unexpected failure in a devcommand inspect executor", unexpected);
+                        source.sendFailure(Component.literal("unexpected error: " + unexpected));
+                        return 0;
+                    }
+                }));
+    }
+
+    // -----------------------------------------------------------------
+    // power
+    // -----------------------------------------------------------------
+
+    private static LiteralArgumentBuilder<CommandSourceStack> powerCommands() {
+        RequiredArgumentBuilder<CommandSourceStack, Boolean> closedArg =
+                Commands.argument("closed", BoolArgumentType.bool())
+                        .executes(ctx -> runReporting(ctx, () -> {
+                            DevCommandGateway gateway = requireGateway();
+                            ShipHandle handle = resolveShipArgument(ctx, gateway, "ship");
+                            return gateway.setBreaker(
+                                    handle,
+                                    actorFor(ctx),
+                                    componentArg(ctx, "component"),
+                                    BoolArgumentType.getBool(ctx, "closed"));
+                        }));
+        RequiredArgumentBuilder<CommandSourceStack, Long> breakerComponentArg =
+                Commands.argument("component", LongArgumentType.longArg(1)).then(closedArg);
+        LiteralArgumentBuilder<CommandSourceStack> breaker =
+                Commands.literal("breaker").then(shipArgument("ship", breakerComponentArg));
+
+        RequiredArgumentBuilder<CommandSourceStack, String> priorityValueArg =
+                Commands.argument("priority", StringArgumentType.word())
+                        .executes(ctx -> runReporting(ctx, () -> {
+                            DevCommandGateway gateway = requireGateway();
+                            ShipHandle handle = resolveShipArgument(ctx, gateway, "ship");
+                            return gateway.setPriority(
+                                    handle,
+                                    actorFor(ctx),
+                                    componentArg(ctx, "component"),
+                                    priorityArg(ctx, "priority"));
+                        }));
+        RequiredArgumentBuilder<CommandSourceStack, Long> priorityComponentArg =
+                Commands.argument("component", LongArgumentType.longArg(1)).then(priorityValueArg);
+        LiteralArgumentBuilder<CommandSourceStack> priority =
+                Commands.literal("priority").then(shipArgument("ship", priorityComponentArg));
+
+        return Commands.literal("power").then(breaker).then(priority);
+    }
+
+    // -----------------------------------------------------------------
+    // reactor
+    // -----------------------------------------------------------------
+
+    private static LiteralArgumentBuilder<CommandSourceStack> reactorCommands() {
+        RequiredArgumentBuilder<CommandSourceStack, Integer> wattsArg =
+                Commands.argument("watts", IntegerArgumentType.integer(0))
+                        .executes(ctx -> runReporting(ctx, () -> {
+                            DevCommandGateway gateway = requireGateway();
+                            ShipHandle handle = resolveShipArgument(ctx, gateway, "ship");
+                            return gateway.reactorSetTarget(
+                                    handle, actorFor(ctx), componentArg(ctx, "reactor"),
+                                    IntegerArgumentType.getInteger(ctx, "watts"));
+                        }));
+        RequiredArgumentBuilder<CommandSourceStack, Long> settargetReactorArg =
+                Commands.argument("reactor", LongArgumentType.longArg(1)).then(wattsArg);
+        LiteralArgumentBuilder<CommandSourceStack> settarget =
+                Commands.literal("settarget").then(shipArgument("ship", settargetReactorArg));
+
+        RequiredArgumentBuilder<CommandSourceStack, Integer> permilleArg =
+                Commands.argument("permille", IntegerArgumentType.integer(0, 1000))
+                        .executes(ctx -> runReporting(ctx, () -> {
+                            DevCommandGateway gateway = requireGateway();
+                            ShipHandle handle = resolveShipArgument(ctx, gateway, "ship");
+                            return gateway.reactorInjectCoolingDamage(
+                                    handle, componentArg(ctx, "reactor"),
+                                    IntegerArgumentType.getInteger(ctx, "permille"));
+                        }));
+        RequiredArgumentBuilder<CommandSourceStack, Long> injectReactorArg =
+                Commands.argument("reactor", LongArgumentType.longArg(1)).then(permilleArg);
+        LiteralArgumentBuilder<CommandSourceStack> injectCoolingDamage = Commands
+                .literal("injectcoolingdamage")
+                .then(shipArgument("ship", injectReactorArg));
+
+        return Commands.literal("reactor")
+                .then(reactorAction("scram"))
+                .then(reactorAction("shutdown"))
+                .then(reactorAction("restart"))
+                .then(reactorAction("flushcoolant"))
+                .then(settarget)
+                .then(injectCoolingDamage);
+    }
+
+    private static LiteralArgumentBuilder<CommandSourceStack> reactorAction(String action) {
+        RequiredArgumentBuilder<CommandSourceStack, Long> reactorArg =
+                Commands.argument("reactor", LongArgumentType.longArg(1))
+                        .executes(ctx -> runReporting(ctx, () -> {
+                            DevCommandGateway gateway = requireGateway();
+                            ShipHandle handle = resolveShipArgument(ctx, gateway, "ship");
+                            return gateway.reactorAction(
+                                    action, handle, actorFor(ctx), componentArg(ctx, "reactor"));
+                        }));
+        return Commands.literal(action).then(shipArgument("ship", reactorArg));
+    }
+
+    // -----------------------------------------------------------------
+    // shield
+    // -----------------------------------------------------------------
+
+    private static LiteralArgumentBuilder<CommandSourceStack> shieldCommands() {
+        RequiredArgumentBuilder<CommandSourceStack, Double> zArg =
+                Commands.argument("z", DoubleArgumentType.doubleArg())
+                        .executes(ctx -> runReporting(ctx, () -> {
+                            DevCommandGateway gateway = requireGateway();
+                            ShipHandle handle = resolveShipArgument(ctx, gateway, "ship");
+                            WorldPoint impact = new WorldPoint(
+                                    DoubleArgumentType.getDouble(ctx, "x"),
+                                    DoubleArgumentType.getDouble(ctx, "y"),
+                                    DoubleArgumentType.getDouble(ctx, "z"));
+                            return gateway.shieldHit(handle, impact);
+                        }));
+        RequiredArgumentBuilder<CommandSourceStack, Double> yArg =
+                Commands.argument("y", DoubleArgumentType.doubleArg()).then(zArg);
+        RequiredArgumentBuilder<CommandSourceStack, Double> xArg =
+                Commands.argument("x", DoubleArgumentType.doubleArg()).then(yArg);
+        LiteralArgumentBuilder<CommandSourceStack> hit =
+                Commands.literal("hit").then(shipArgument("ship", xArg));
+
+        return Commands.literal("shield").then(hit);
+    }
+
+    // -----------------------------------------------------------------
+    // propulsion
+    // -----------------------------------------------------------------
+
+    private static LiteralArgumentBuilder<CommandSourceStack> propulsionCommands() {
+        RequiredArgumentBuilder<CommandSourceStack, Double> fractionArg =
+                Commands.argument("fraction", DoubleArgumentType.doubleArg(0.0, 1.0))
+                        .executes(ctx -> runReporting(ctx, () -> {
+                            DevCommandGateway gateway = requireGateway();
+                            ShipHandle handle = resolveShipArgument(ctx, gateway, "ship");
+                            return gateway.propulsionSetPowerFraction(
+                                    handle.ship(), componentArg(ctx, "actuator"),
+                                    DoubleArgumentType.getDouble(ctx, "fraction"));
+                        }));
+        RequiredArgumentBuilder<CommandSourceStack, Long> actuatorArg =
+                Commands.argument("actuator", LongArgumentType.longArg(1)).then(fractionArg);
+        LiteralArgumentBuilder<CommandSourceStack> setPowerFraction = Commands
+                .literal("setpowerfraction")
+                .then(shipArgument("ship", actuatorArg));
+
+        return Commands.literal("propulsion").then(setPowerFraction);
+    }
+
+    // -----------------------------------------------------------------
+    // smoke
+    // -----------------------------------------------------------------
+
+    private static LiteralArgumentBuilder<CommandSourceStack> smokeCommands() {
+        return Commands.literal("smoke")
+                .then(Commands.literal("run").then(shipTerminalRaw((ctx, gateway, handle) -> {
+                    SmokeReport report = gateway.smokeRun(handle, actorFor(ctx));
+                    CommandSourceStack source = ctx.getSource();
+                    for (SmokeCheckLine check : report.checks()) {
+                        source.sendSuccess(() -> Component.literal(check.text()), false);
+                    }
+                    Component summary = Component.literal("smoke run on " + handle + ": "
+                            + report.passedCount() + "/" + report.checks().size() + " passed");
+                    if (report.allPassed()) {
+                        source.sendSuccess(() -> summary, false);
+                    } else {
+                        source.sendFailure(summary);
+                    }
+                    return report.passedCount();
+                })));
+    }
+
+    // -----------------------------------------------------------------
+    // Shared argument plumbing
+    // -----------------------------------------------------------------
+
+    private interface ShipTerminalAction {
+        String run(CommandContext<CommandSourceStack> ctx, DevCommandGateway gateway, ShipHandle handle);
+    }
+
+    private interface ShipTerminalRawAction {
+        int run(CommandContext<CommandSourceStack> ctx, DevCommandGateway gateway, ShipHandle handle);
+    }
+
+    private static RequiredArgumentBuilder<CommandSourceStack, String> shipTerminal(ShipTerminalAction action) {
+        return Commands.argument("ship", StringArgumentType.word())
+                .executes(ctx -> runReporting(ctx, () -> {
+                    DevCommandGateway gateway = requireGateway();
+                    ShipHandle handle = resolveShipArgument(ctx, gateway, "ship");
+                    return action.run(ctx, gateway, handle);
+                }));
+    }
+
+    private static RequiredArgumentBuilder<CommandSourceStack, String> shipTerminalRaw(ShipTerminalRawAction action) {
+        return Commands.argument("ship", StringArgumentType.word())
+                .executes(ctx -> {
+                    CommandSourceStack source = ctx.getSource();
+                    try {
+                        DevCommandGateway gateway = requireGateway();
+                        ShipHandle handle = resolveShipArgument(ctx, gateway, "ship");
+                        return action.run(ctx, gateway, handle);
+                    } catch (DevCommandGatewayException refused) {
+                        source.sendFailure(Component.literal(refused.getMessage()));
+                        return 0;
+                    } catch (RuntimeException unexpected) {
+                        LOGGER.error("unexpected failure in a devcommand executor", unexpected);
+                        source.sendFailure(Component.literal("unexpected error: " + unexpected));
+                        return 0;
+                    }
+                });
+    }
+
+    private static RequiredArgumentBuilder<CommandSourceStack, String> shipArgument(
+            String argName, com.mojang.brigadier.builder.ArgumentBuilder<CommandSourceStack, ?> rest) {
+        return Commands.argument(argName, StringArgumentType.word()).then(rest);
+    }
+
+    private static ShipHandle resolveHere(CommandContext<CommandSourceStack> ctx, DevCommandGateway gateway) {
+        ServerPlayer player;
+        try {
+            player = ctx.getSource().getPlayerOrException();
+        } catch (CommandSyntaxException notAPlayer) {
+            throw new DevCommandGatewayException(
+                    "'here' requires a player source; pass an explicit ship id from console");
+        }
+        Vec3 position = player.position();
+        ResourceLocation dimensionId = player.level().dimension().location();
+        DimensionKey dimension = new DimensionKey(dimensionId.getNamespace(), dimensionId.getPath());
+        return gateway.resolveShip("here", dimension, new WorldPoint(position.x, position.y, position.z));
+    }
+
+    private static ShipHandle resolveShipArgument(
+            CommandContext<CommandSourceStack> ctx, DevCommandGateway gateway, String argName) {
+        String token = StringArgumentType.getString(ctx, argName);
+        if ("here".equals(token)) {
+            return resolveHere(ctx, gateway);
+        }
+        return gateway.resolveShip(token, UNUSED_DIMENSION, WorldPoint.ORIGIN);
+    }
+
+    private static ComponentKey componentArg(CommandContext<CommandSourceStack> ctx, String name) {
+        return new ComponentKey(LongArgumentType.getLong(ctx, name));
+    }
+
+    private static PowerPriority priorityArg(CommandContext<CommandSourceStack> ctx, String name) {
+        String word = StringArgumentType.getString(ctx, name);
+        try {
+            return PowerPriority.valueOf(word.toUpperCase(Locale.ROOT));
+        } catch (IllegalArgumentException invalid) {
+            throw new DevCommandGatewayException("unknown priority '" + word + "'; expected one of "
+                    + List.of(PowerPriority.values()));
+        }
+    }
+
+    private static ActorKey actorFor(CommandContext<CommandSourceStack> ctx) {
+        if (ctx.getSource().getEntity() instanceof ServerPlayer player) {
+            return ActorKeys.fromUuid(player.getUUID());
+        }
+        return CONSOLE_ACTOR;
+    }
+
+    private static DevCommandGateway requireGateway() {
+        return DevCommandBridge.gateway().orElseThrow(() -> new DevCommandGatewayException(
+                "Voidcraft runtime is not currently composed (server starting up or shutting down)"));
+    }
+
+    private static int runReporting(CommandContext<CommandSourceStack> ctx, Supplier<String> action) {
+        CommandSourceStack source = ctx.getSource();
+        try {
+            String message = action.get();
+            source.sendSuccess(() -> Component.literal(message), false);
+            return 1;
+        } catch (DevCommandGatewayException refused) {
+            source.sendFailure(Component.literal(refused.getMessage()));
+            return 0;
+        } catch (RuntimeException unexpected) {
+            LOGGER.error("unexpected failure in a devcommand executor", unexpected);
+            source.sendFailure(Component.literal("unexpected error: " + unexpected));
+            return 0;
+        }
+    }
+}
