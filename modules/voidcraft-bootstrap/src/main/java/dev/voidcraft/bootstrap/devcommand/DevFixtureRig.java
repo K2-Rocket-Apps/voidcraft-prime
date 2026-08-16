@@ -32,6 +32,8 @@ import dev.voidcraft.model.time.TickStamp;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 
 /**
  * Installs and removes a deterministic test rig on an already-assembled ship, entirely through
@@ -49,6 +51,8 @@ import java.util.Optional;
  * interaction has something real to show.
  */
 final class DevFixtureRig {
+
+    private static final Logger LOGGER = LoggerFactory.getLogger("voidcraft-dev-commands");
 
     /** Declared reactor output ceiling, watts. */
     static final int REACTOR_CAPACITY_WATTS = 5_000;
@@ -116,8 +120,18 @@ final class DevFixtureRig {
         } catch (RuntimeException failure) {
             // Best-effort cleanup: unwind whatever the partial installation actually created
             // through the same authoritative removal path 'fixture remove' uses, so a failed
-            // install never leaves an orphaned half-fixture the ledger does not know about.
-            removeRecord(ctx, ship, record.build());
+            // install never leaves an orphaned half-fixture the ledger does not know about. This
+            // is genuinely best-effort: cleanup itself must never mask the original failure, and
+            // anything cleanup could not remove is logged rather than silently dropped, since
+            // nothing else will ever know that component existed once this method returns.
+            try {
+                removeRecord(ctx, ship, record.build());
+            } catch (RuntimeException cleanupFailure) {
+                LOGGER.error(
+                        "fixture install on {} failed and cleanup itself failed; some components may be"
+                                + " orphaned outside the fixture ledger",
+                        ship, cleanupFailure);
+            }
             throw failure instanceof DevCommandException
                     ? failure
                     : new DevCommandException("fixture install failed on " + ship + ": " + failure.getMessage());
@@ -144,13 +158,23 @@ final class DevFixtureRig {
             if (!live.isAvailable()) {
                 continue;
             }
-            ctx.componentCommands().remove(
+            ComponentResult<ComponentRecord> removed = ctx.componentCommands().remove(
                     ComponentCommandOrigin.SERVER,
                     key,
                     ship,
                     live.orElseThrow().revision(),
                     ComponentCause.FIXTURE,
                     tick);
+            if (!removed.isAvailable()) {
+                // The ledger is about to forget this key regardless (the caller always clears or
+                // never wrote its entry), so a refusal here is the last chance to say so: the
+                // component stays live in the registry with nothing left tracking it as fixture
+                // state.
+                LOGGER.error(
+                        "could not remove fixture component {} on {} during cleanup: {}; it remains"
+                                + " live in the registry outside the fixture ledger",
+                        key, ship, removed.fault().orElseThrow().code());
+            }
         }
     }
 

@@ -38,9 +38,11 @@ class DevSmokeTestTest {
         List<DevSmokeTest.SmokeCheck> checks =
                 DevSmokeTest.run(harness.context(), harness.handle(), harness.actor());
 
-        boolean powerCheckRan = checks.stream()
-                .anyMatch(check -> check.name().equals("power topology formed a network"));
-        assertTrue(powerCheckRan);
+        DevSmokeTest.SmokeCheck powerCheck = checks.stream()
+                .filter(check -> check.name().equals("power topology formed a network"))
+                .findFirst()
+                .orElseThrow(() -> new AssertionError("power-topology check did not run: " + checks));
+        assertTrue(!powerCheck.passed(), "topology was never drained, so the network cannot have formed yet");
     }
 
     @Test

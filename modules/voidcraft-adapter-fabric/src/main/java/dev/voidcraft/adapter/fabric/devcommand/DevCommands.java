@@ -39,9 +39,11 @@ import org.slf4j.LoggerFactory;
  * <p><b>This tree does not exist unless a developer opted in.</b> {@code VoidcraftBootstrap} only
  * calls {@link #register} when {@code -Dvoidcraft.devCommands=true} is set on the server JVM — the
  * same "measurement-only, off by default" gate {@code VsShipAdapter}'s diagnostic force probe
- * already uses. Every node additionally requires permission level 4 — the highest vanilla operator
- * tier — as defence in depth. There is no way to reach any node here as an ordinary player on a
- * server that has not deliberately enabled developer tooling.
+ * already uses. The root node additionally requires permission level 4 — the highest vanilla
+ * operator tier — as defence in depth; Brigadier requires every ancestor's {@code requires}
+ * predicate to pass before a leaf is reachable, so this one check gates the whole subtree. There is
+ * no way to reach any node here as an ordinary player on a server that has not deliberately enabled
+ * developer tooling.
  *
  * <p>This class lives in {@code voidcraft-adapter-fabric} rather than the composition root because
  * every reply here is a {@link Component}, and ADR-0002 Decision D1 forbids

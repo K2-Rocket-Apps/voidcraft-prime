@@ -36,8 +36,10 @@ Two independent gates, both required:
    never registered — `/voidcraftdev` does not exist, tab-completes nothing, and does not appear in
    `/help`. This mirrors `VsShipAdapter`'s existing `-Dvoidcraft.force.diagnostic` measurement gate:
    off by default, and a server that never sets it is unaffected in any way.
-2. **Every node additionally requires permission level 4** (`source.hasPermission(4)`), the highest
-   vanilla operator tier, as defence in depth once the tree exists.
+2. **The root node additionally requires permission level 4** (`source.hasPermission(4)`), the
+   highest vanilla operator tier, as defence in depth once the tree exists. Brigadier requires every
+   ancestor's `requires` predicate to pass before a leaf is reachable, so this one check on the
+   root gates every command beneath it.
 
 Never set `-Dvoidcraft.devCommands=true` on a server reachable by anyone other than a developer.
 The server logs a `WARN` line naming the flag on startup when it is enabled, so an operator
@@ -87,7 +89,7 @@ each `component#N`.
 
 `fixture install` registers, at fixed ship-local cells so the layout is reproducible:
 
-- one `power/generator` (the "reactor", 5000 W), one `power/storage` (2000 Wh), one
+- one `power/generator` (the "reactor", 5000 W), one `power/storage` (2000 watt-ticks), one
   `power/consumer` (500 W), and one `power/breaker`, placed in an adjacent line so
   `PowerNetworkSystem`'s adjacency-based topology forms one real network;
 - two `thruster/maneuvering` actuators, opposing thrust vectors;

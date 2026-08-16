@@ -25,7 +25,7 @@ class DevMutationsTest {
     private final DevCommandFixtureHarness harness = new DevCommandFixtureHarness();
 
     @Test
-    @DisplayName("setBreaker closes a fixture breaker and the change is observable in the registry")
+    @DisplayName("setBreaker opens a fixture breaker and the change is observable in the registry")
     void setBreakerReachesTheRegistry() {
         DevFixtureRig.install(harness.context(), harness.ship());
         ComponentKey breaker = fixtureComponent(3);
