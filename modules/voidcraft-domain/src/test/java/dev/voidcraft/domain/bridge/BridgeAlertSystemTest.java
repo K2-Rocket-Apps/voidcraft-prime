@@ -128,6 +128,72 @@ class BridgeAlertSystemTest {
     }
 
     @Test
+    @DisplayName("a shield region past its trip heat surfaces as a shields alert naming the region")
+    void shieldTripCausesShieldsAlert() {
+        ComponentTypeCatalog catalog = new ComponentTypeCatalog();
+        PowerTypes.registerInto(catalog);
+        catalog.register(dev.voidcraft.domain.shield.ShieldEmitterTypes.emitterDescriptor());
+        ComponentRegistry shieldRegistry = new ComponentRegistry(catalog);
+        PowerNetworkSystem shieldTopology = new PowerNetworkSystem(
+                shieldRegistry, new PowerTopologyScheduler(
+                        PowerTopologyBudgets.tierS(), SpanningForestEngine::new));
+        PowerAllocationSystem shieldAllocation = new PowerAllocationSystem(shieldRegistry, shieldTopology);
+        ReactorThermalSystem shieldThermal = new ReactorThermalSystem(
+                shieldRegistry, shieldTopology, shieldAllocation, testTuning(), Optional.empty());
+        shieldAllocation.governGeneration(shieldThermal);
+        dev.voidcraft.domain.shield.ShieldSystem shields =
+                new dev.voidcraft.domain.shield.ShieldSystem(shieldRegistry);
+        dev.voidcraft.domain.shield.ShieldPowerSystem shieldPower =
+                new dev.voidcraft.domain.shield.ShieldPowerSystem(
+                        shieldRegistry, shields, shieldAllocation, shieldTopology,
+                        new dev.voidcraft.model.shield.ShieldTuning(
+                                32, 8, 1500, 25, 100, 2, 1, 20, 40, 60, true,
+                                100, 5, 10, 60, 120, 5, 8, 4, 2, 10, 6, 8),
+                        dev.voidcraft.model.shield.ShieldFrequencyTuning.defaults(),
+                        Optional.empty(), Optional.empty());
+        shieldRegistry.addListener(shieldTopology);
+        shieldRegistry.addListener(shieldAllocation);
+        shieldRegistry.addListener(shieldThermal);
+        BridgeAlertSystem shieldAlerts = new BridgeAlertSystem(shieldThermal, Optional.of(shieldPower));
+
+        ShipKey ship = new ShipKey(5);
+        ShipHandle untracked = new ShipHandle(ship, ShipEpoch.INITIAL);
+        ShipHandle discovered = new ShipHandle(ship, untracked.epoch().next());
+        ShipHandle active = new ShipHandle(ship, discovered.epoch().next());
+        ShipLifecycleTransition appear = new ShipLifecycleTransition(
+                untracked, discovered, ShipLifecycleState.UNTRACKED, ShipLifecycleState.DISCOVERED,
+                LifecycleReason.APPEARED_IN_LOADED_SET, stamp());
+        ShipLifecycleTransition activate = new ShipLifecycleTransition(
+                discovered, active, ShipLifecycleState.DISCOVERED, ShipLifecycleState.ACTIVE,
+                LifecycleReason.INDEX_BUILD_PUBLISHED, stamp());
+        shieldTopology.onLifecycleTransition(appear);
+        shieldTopology.onLifecycleTransition(activate);
+        shieldAllocation.onLifecycleTransition(appear);
+        shieldAllocation.onLifecycleTransition(activate);
+        shields.onLifecycleTransition(appear);
+        shields.onLifecycleTransition(activate);
+        shieldPower.onLifecycleTransition(appear);
+        shieldPower.onLifecycleTransition(activate);
+        ShipHandle handle = new ShipHandle(ship, shieldTopology.scheduler().epoch(ship));
+
+        shieldPower.injectHeat(handle, dev.voidcraft.model.shield.ShieldRegion.FORWARD, 45)
+                .orElseThrow();
+        TickStamp stamp = stamp();
+        shieldPower.declareDemand(handle, stamp);
+        shieldTopology.pumpTopology();
+        shieldAllocation.solve(handle, stamp);
+        shieldPower.step(handle, stamp);
+        shieldPower.commitQueued(handle, stamp);
+
+        BridgeAlertView view = shieldAlerts.view(ship);
+        assertTrue(view.alerts().stream().anyMatch(alert ->
+                alert.source() == AlertSource.SHIELDS
+                        && alert.region().map(r -> r == dev.voidcraft.model.shield.ShieldRegion.FORWARD)
+                                .orElse(false)
+                        && alert.reactor().isEmpty() && alert.network().isEmpty()));
+    }
+
+    @Test
     @DisplayName("damaging heat is the worst level and wins the ship-wide severity")
     void damagingHeatIsCritical() {
         // Damage is only reachable on an unprotected reactor: a protected one auto-scrams at the

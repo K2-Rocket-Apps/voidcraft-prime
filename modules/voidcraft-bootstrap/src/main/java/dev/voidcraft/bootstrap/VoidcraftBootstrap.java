@@ -37,7 +37,10 @@ import dev.voidcraft.domain.shield.ShieldEmitterTypes;
 import dev.voidcraft.domain.shield.ShieldPowerSystem;
 import dev.voidcraft.domain.shield.ShieldSystem;
 import dev.voidcraft.domain.station.ShieldAllocationHandler;
+import dev.voidcraft.domain.station.ShieldFrequencyHandler;
 import dev.voidcraft.domain.station.ShieldOverchargeHandler;
+import dev.voidcraft.domain.station.ShieldReinforcementHandler;
+import dev.voidcraft.model.shield.ShieldFrequencyTuning;
 import dev.voidcraft.model.shield.ShieldTuning;
 import dev.voidcraft.domain.station.HelmIntentHandler;
 import dev.voidcraft.domain.station.HelmLeaseBridge;
@@ -188,6 +191,7 @@ public final class VoidcraftBootstrap implements ModInitializer {
         allocation.governGeneration(reactors);
         ShieldPowerSystem shieldPower = new ShieldPowerSystem(
                 registry, shields, allocation, power, ShieldTuning.defaults(),
+                ShieldFrequencyTuning.defaults(),
                 Optional.of(discovery.journal()), Optional.empty());
         ships.lifecycle().addLifecycleListener(shieldPower);
         ShieldTickDriver shieldDriver = new ShieldTickDriver(shieldPower);
@@ -222,12 +226,14 @@ public final class VoidcraftBootstrap implements ModInitializer {
         stationBus.register(new ReactorSetTargetHandler(registry, reactorCommands));
         stationBus.register(new ShieldAllocationHandler(shieldPower));
         stationBus.register(new ShieldOverchargeHandler(stations, shieldPower));
+        stationBus.register(new ShieldFrequencyHandler(shieldPower));
+        stationBus.register(new ShieldReinforcementHandler(shieldPower));
         stationBus.start();
         StationTickDriver stationDriver = new StationTickDriver(stationProtocol, stationBus);
         ships.lifecycle().addLifecycleListener(stationDriver);
         StationGateway stationGateway = new StationGateway(
                 stations, stationProtocol, stationBus, ships.locator(), ships.state());
-        BridgeAlertSystem bridgeAlerts = new BridgeAlertSystem(reactors);
+        BridgeAlertSystem bridgeAlerts = new BridgeAlertSystem(reactors, Optional.of(shieldPower));
         BridgeStationBridge.install(
                 stationGateway, new BridgeStatusSourceImpl(reactors, helm, registry, bridgeAlerts));
 

@@ -238,10 +238,17 @@ sourceSets {
     test {
         java.setSrcDirs([
             file("modules/voidcraft-adapter-vs/src/test/java"),
-            file("modules/voidcraft-bootstrap/src/test/java")
+            file("modules/voidcraft-bootstrap/src/test/java"),
+            file("modules/voidcraft-client/src/test/java")
         ])
     }
 }
+
+// voidcraft-client is engine-agnostic (client sourceSet) and its presentation-decision logic is
+// tested from the plain `test` sourceSet above, so the pure-JVM tests run without a Minecraft
+// client. `client` is not built from `main`, so `test` needs its output added explicitly.
+sourceSets.test.compileClasspath += sourceSets.client.output
+sourceSets.test.runtimeClasspath += sourceSets.client.output
 
 configurations {
     // The inward modules ship inside the mod jar. They are ordinary libraries,

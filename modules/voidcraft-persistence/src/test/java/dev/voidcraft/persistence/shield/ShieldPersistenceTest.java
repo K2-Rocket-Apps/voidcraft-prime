@@ -184,4 +184,83 @@ class ShieldPersistenceTest {
             assertEquals(1000, decoded.region(region).overchargeTargetPermille());
         }
     }
+
+    @Test
+    @DisplayName("Issue #22 frequency commands round-trip without loss")
+    void frequencyCommandsRoundTrip() {
+        ShieldCodec codec = new ShieldCodec();
+        ShipKey ship = new ShipKey(11L);
+        ShieldBankSnapshot bank = ShieldBankSnapshot.charged(ship, 64);
+        java.util.EnumMap<ShieldRegion, ShieldRegionState> regions =
+                new java.util.EnumMap<>(bank.regions());
+        regions.put(ShieldRegion.FORWARD, new ShieldRegionState(
+                ShieldRegion.FORWARD, 64, 40, true, false, 47.5, List.of(),
+                17, 12, 55, 3, 0, 1500, 480, 37, 620));
+        ShieldBankSnapshot hot = new ShieldBankSnapshot(ship, 5L, bank.geometry(), regions);
+
+        ShieldBankSnapshot decoded = codec.decode(codec.encode(hot));
+        assertEquals(hot, decoded, "every frequency command must survive the round trip exactly");
+        assertEquals(480, decoded.region(ShieldRegion.FORWARD).targetFrequencyDeciGhz());
+        assertEquals(37, decoded.region(ShieldRegion.FORWARD).modulationPhaseTicks());
+        assertEquals(620, decoded.region(ShieldRegion.FORWARD).reinforcementPermille());
+        assertEquals(47.5, decoded.region(ShieldRegion.FORWARD).frequency());
+    }
+
+    @Test
+    @DisplayName("an Issue #21 version-2 file loads with cold Issue #22 frequency commands")
+    void versionTwoFileMigratesWithColdFrequencyCommands() throws java.io.IOException {
+        ShipKey ship = new ShipKey(12L);
+        ShieldBankSnapshot bank = ShieldBankSnapshot.charged(ship, 48);
+        java.util.EnumMap<ShieldRegion, ShieldRegionState> regions =
+                new java.util.EnumMap<>(bank.regions());
+        regions.put(ShieldRegion.PORT, new ShieldRegionState(
+                ShieldRegion.PORT, 48, 30, true, false, 62.0, List.of(),
+                9, 4, 11, 1, 0, 1200));
+        ShieldBankSnapshot expected = new ShieldBankSnapshot(ship, 3L, bank.geometry(), regions);
+
+        java.io.ByteArrayOutputStream body = new java.io.ByteArrayOutputStream();
+        try (java.io.DataOutputStream out = new java.io.DataOutputStream(body)) {
+            out.writeLong(expected.ship().value());
+            out.writeLong(expected.revision());
+            var geometry = expected.geometry();
+            out.writeDouble(geometry.origin().x());
+            out.writeDouble(geometry.origin().y());
+            out.writeDouble(geometry.origin().z());
+            out.writeDouble(geometry.halfExtents().x());
+            out.writeDouble(geometry.halfExtents().y());
+            out.writeDouble(geometry.halfExtents().z());
+            out.writeDouble(geometry.surfaceEpsilonMetres());
+            out.writeDouble(geometry.maxNormalizedDistance());
+            out.writeInt(geometry.interiorPolicy().ordinal());
+            out.writeInt(geometry.outsidePolicy().ordinal());
+            for (ShieldRegion region : geometry.tieOrder()) {
+                out.writeInt(region.ordinal());
+            }
+            for (ShieldRegion region : ShieldRegion.values()) {
+                ShieldRegionState state = expected.region(region);
+                out.writeDouble(state.capacity());
+                out.writeDouble(state.charge());
+                out.writeBoolean(state.enabled());
+                out.writeBoolean(state.collapsed());
+                out.writeDouble(state.frequency());
+                out.writeInt(0);
+                out.writeInt(state.heat());
+                out.writeInt(state.overcharge());
+                out.writeInt(state.overchargeStress());
+                out.writeInt(state.tripTicksRemaining());
+                out.writeInt(state.recoveryTicksRemaining());
+                out.writeInt(state.overchargeTargetPermille());
+            }
+        }
+        byte[] versionTwo = ShieldCodec.frame(2, body.toByteArray());
+
+        ShieldBankSnapshot decoded = new ShieldCodec().decode(versionTwo);
+        assertEquals(expected, decoded,
+                "a version-2 file must load exactly, with a frequency target locked to the "
+                        + "stored frequency, no phase, and no reinforcement");
+        ShieldRegionState port = decoded.region(ShieldRegion.PORT);
+        assertEquals(620, port.targetFrequencyDeciGhz());
+        assertEquals(0, port.modulationPhaseTicks());
+        assertEquals(0, port.reinforcementPermille());
+    }
 }

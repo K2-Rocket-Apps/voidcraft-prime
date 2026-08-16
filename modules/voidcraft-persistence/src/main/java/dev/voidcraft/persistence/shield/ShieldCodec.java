@@ -26,16 +26,21 @@ import java.util.zip.CRC32;
  *
  * <p>Outer frame matches identity and components: 8-byte CRC-32, 4-byte schema version, then the
  * body. A newer version is refused. Version 1 is Issue #20's base state; version 2 appends the
- * Issue #21 power stocks per region, and a version-1 file loads with cold stocks — the first
- * migration in this store's chain.
+ * Issue #21 power stocks per region; version 3 appends the Issue #22 frequency commands
+ * (commanded target, oscillation phase, reinforcement). A version-1 or version-2 file loads with
+ * those commands cold: target locked to the stored frequency, no phase, no reinforcement — the
+ * same migration shape version 2 used for the power stocks.
  */
 public final class ShieldCodec {
 
     /** The schema version this build writes, and the newest one it will read. */
-    static final int CURRENT_VERSION = 2;
+    static final int CURRENT_VERSION = 3;
 
-    /** Issue #20's base schema, readable with cold power stocks. */
+    /** Issue #20's base schema, readable with cold power stocks and cold frequency commands. */
     static final int VERSION_BASE = 1;
+
+    /** Issue #21's power-stocks schema, readable with cold Issue #22 frequency commands. */
+    static final int VERSION_POWER = 2;
 
     private static final int CHECKSUM_BYTES = Long.BYTES;
 
@@ -57,7 +62,8 @@ public final class ShieldCodec {
      */
     public ShieldBankSnapshot decode(byte[] data) {
         DecodedBody decoded = decodeFramed(data);
-        if (decoded.version() != CURRENT_VERSION && decoded.version() != VERSION_BASE) {
+        if (decoded.version() != CURRENT_VERSION && decoded.version() != VERSION_POWER
+                && decoded.version() != VERSION_BASE) {
             throw new UnsupportedShieldSchemaException(
                     "unsupported shield schema " + decoded.version());
         }
@@ -129,6 +135,9 @@ public final class ShieldCodec {
                 out.writeInt(state.tripTicksRemaining());
                 out.writeInt(state.recoveryTicksRemaining());
                 out.writeInt(state.overchargeTargetPermille());
+                out.writeInt(state.targetFrequencyDeciGhz());
+                out.writeInt(state.modulationPhaseTicks());
+                out.writeInt(state.reinforcementPermille());
             }
         } catch (IOException e) {
             throw new AssertionError("writing to a ByteArrayOutputStream cannot fail", e);
@@ -170,7 +179,7 @@ public final class ShieldCodec {
             if (version == VERSION_BASE) {
                 regions.put(region, new ShieldRegionState(
                         region, capacity, charge, enabled, collapsed, frequency, emitters));
-            } else {
+            } else if (version == VERSION_POWER) {
                 int heat = in.readInt();
                 int overcharge = in.readInt();
                 int stress = in.readInt();
@@ -180,6 +189,20 @@ public final class ShieldCodec {
                 regions.put(region, new ShieldRegionState(
                         region, capacity, charge, enabled, collapsed, frequency, emitters,
                         heat, overcharge, stress, trip, recovery, target));
+            } else {
+                int heat = in.readInt();
+                int overcharge = in.readInt();
+                int stress = in.readInt();
+                int trip = in.readInt();
+                int recovery = in.readInt();
+                int target = in.readInt();
+                int frequencyTargetDeciGhz = in.readInt();
+                int modulationPhaseTicks = in.readInt();
+                int reinforcementPermille = in.readInt();
+                regions.put(region, new ShieldRegionState(
+                        region, capacity, charge, enabled, collapsed, frequency, emitters,
+                        heat, overcharge, stress, trip, recovery, target,
+                        frequencyTargetDeciGhz, modulationPhaseTicks, reinforcementPermille));
             }
         }
         if (in.available() != 0) {

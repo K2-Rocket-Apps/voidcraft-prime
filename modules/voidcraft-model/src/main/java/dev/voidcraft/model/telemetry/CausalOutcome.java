@@ -12,6 +12,7 @@ import dev.voidcraft.model.power.ReactorMode;
 import dev.voidcraft.model.power.ThermalAlarmLevel;
 import dev.voidcraft.model.propulsion.AllocationOutcome;
 import dev.voidcraft.model.shield.ShieldAlarmCause;
+import dev.voidcraft.model.shield.ShieldImpactSeverity;
 import dev.voidcraft.model.shield.ShieldOccupancy;
 import dev.voidcraft.model.shield.ShieldRegion;
 import dev.voidcraft.model.ship.ShipKey;
@@ -133,6 +134,40 @@ public sealed interface CausalOutcome {
             if (sequence <= 0L) {
                 throw new IllegalArgumentException(
                         "shield power sequence must be positive, got " + sequence);
+            }
+        }
+    }
+
+    /**
+     * A privileged Issue #22 frequency-warfare impact stimulus resolved against one region.
+     *
+     * <p>{@code attackerFrequencyDeciGhz} rides here because the journal's consumer set
+     * ({@link CausalConsumer#TEST}) is exactly the privileged fixture surface this outcome exists
+     * for; {@link dev.voidcraft.replication} projections never forward this field to a client.
+     */
+    record ShieldImpact(
+            ShieldRegion region,
+            int bypassPermille,
+            int absorbedEnergy,
+            int overflowEnergy,
+            ShieldImpactSeverity severity,
+            boolean collapsed,
+            int attackerFrequencyDeciGhz,
+            long sequence)
+            implements CausalOutcome {
+        public ShieldImpact {
+            Objects.requireNonNull(region, "region");
+            Objects.requireNonNull(severity, "severity");
+            if (bypassPermille < 0 || bypassPermille > 1000) {
+                throw new IllegalArgumentException(
+                        "bypass permille must be 0..1000, got " + bypassPermille);
+            }
+            if (absorbedEnergy < 0 || overflowEnergy < 0) {
+                throw new IllegalArgumentException("energy terms must not be negative");
+            }
+            if (sequence <= 0L) {
+                throw new IllegalArgumentException(
+                        "shield impact sequence must be positive, got " + sequence);
             }
         }
     }

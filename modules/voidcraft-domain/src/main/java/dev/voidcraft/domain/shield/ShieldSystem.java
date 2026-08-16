@@ -360,7 +360,10 @@ public final class ShieldSystem implements ShipLifecycleListener {
                 previous.overchargeStress(),
                 previous.tripTicksRemaining(),
                 previous.recoveryTicksRemaining(),
-                previous.overchargeTargetPermille());
+                previous.overchargeTargetPermille(),
+                previous.targetFrequencyDeciGhz(),
+                previous.modulationPhaseTicks(),
+                previous.reinforcementPermille());
         return replaceRegions(current.orElseThrow(), Map.of(region, next));
     }
 
@@ -660,7 +663,10 @@ public final class ShieldSystem implements ShipLifecycleListener {
                         state.overchargeStress(),
                         state.tripTicksRemaining(),
                         state.recoveryTicksRemaining(),
-                        state.overchargeTargetPermille()));
+                        state.overchargeTargetPermille(),
+                        state.targetFrequencyDeciGhz(),
+                        state.modulationPhaseTicks(),
+                        state.reinforcementPermille()));
             }
         }
         if (!changed) {

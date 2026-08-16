@@ -251,7 +251,10 @@ public final class ShieldPowerMath {
                 stress,
                 trip,
                 collapsed ? recovery : 0,
-                state.overchargeTargetPermille());
+                state.overchargeTargetPermille(),
+                state.targetFrequencyDeciGhz(),
+                state.modulationPhaseTicks(),
+                state.reinforcementPermille());
         return new ShieldQuadrantTick(
                 next,
                 demandWatts,

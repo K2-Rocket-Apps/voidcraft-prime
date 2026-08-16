@@ -2,6 +2,7 @@ package dev.voidcraft.model.bridge;
 
 import dev.voidcraft.model.power.PowerNetworkId;
 import dev.voidcraft.model.power.PowerNodeId;
+import dev.voidcraft.model.shield.ShieldRegion;
 import java.util.Objects;
 import java.util.Optional;
 
@@ -10,15 +11,17 @@ import java.util.Optional;
  *
  * <p>Every field traces to committed authoritative state: {@code causeKey} is one of a fixed,
  * bounded set of namespaced identifiers ({@code voidcraft:thermal.critical},
- * {@code voidcraft:power.network_overload}, ...) rather than free text, so presentation can
- * localize or style it without parsing a sentence a server operator wrote. Exactly one of
- * {@code reactor} or {@code network} is present, matching which system this alert traces to.
+ * {@code voidcraft:power.network_overload}, {@code voidcraft:shields.collapse}, ...) rather than
+ * free text, so presentation can localize or style it without parsing a sentence a server
+ * operator wrote. Exactly one of {@code reactor}, {@code network}, or {@code region} is present,
+ * matching which system this alert traces to.
  *
  * @param level how severe this one alert is
  * @param source which subsystem it traces to
  * @param reactor the reactor node it names, present only for {@link AlertSource#POWER} or
  *     {@link AlertSource#THERMAL}
  * @param network the network it names, present only for {@link AlertSource#NETWORK_OVERLOAD}
+ * @param region the shield region it names, present only for {@link AlertSource#SHIELDS}
  * @param causeKey a namespaced, bounded cause identifier
  */
 public record BridgeAlert(
@@ -26,6 +29,7 @@ public record BridgeAlert(
         AlertSource source,
         Optional<PowerNodeId> reactor,
         Optional<PowerNetworkId> network,
+        Optional<ShieldRegion> region,
         String causeKey) {
 
     public BridgeAlert {
@@ -33,18 +37,31 @@ public record BridgeAlert(
         Objects.requireNonNull(source, "source");
         Objects.requireNonNull(reactor, "reactor");
         Objects.requireNonNull(network, "network");
+        Objects.requireNonNull(region, "region");
         Objects.requireNonNull(causeKey, "causeKey");
         if (causeKey.isEmpty()) {
             throw new IllegalArgumentException("causeKey must not be empty");
         }
         boolean reactorSourced = source == AlertSource.POWER || source == AlertSource.THERMAL;
-        if (reactorSourced && (reactor.isEmpty() || network.isPresent())) {
+        boolean networkSourced = source == AlertSource.NETWORK_OVERLOAD;
+        boolean shieldSourced = source == AlertSource.SHIELDS;
+        int named = (reactor.isPresent() ? 1 : 0) + (network.isPresent() ? 1 : 0)
+                + (region.isPresent() ? 1 : 0);
+        if (named != 1) {
             throw new IllegalArgumentException(
-                    "a " + source + " alert must name a reactor and no network");
+                    "a bridge alert must name exactly one of reactor, network, or region");
         }
-        if (!reactorSourced && (network.isEmpty() || reactor.isPresent())) {
+        if (reactorSourced != reactor.isPresent()) {
             throw new IllegalArgumentException(
-                    "a " + source + " alert must name a network and no reactor");
+                    "a " + source + " alert must name a reactor if and only if it is reactor-sourced");
+        }
+        if (networkSourced != network.isPresent()) {
+            throw new IllegalArgumentException(
+                    "a " + source + " alert must name a network if and only if it is network-sourced");
+        }
+        if (shieldSourced != region.isPresent()) {
+            throw new IllegalArgumentException(
+                    "a " + source + " alert must name a region if and only if it is shield-sourced");
         }
     }
 }

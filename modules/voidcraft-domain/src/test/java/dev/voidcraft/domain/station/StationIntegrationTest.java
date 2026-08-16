@@ -163,9 +163,12 @@ class StationIntegrationTest {
                 new dev.voidcraft.domain.shield.ShieldPowerSystem(
                         components, shieldBanks, allocation, topology,
                         dev.voidcraft.model.shield.ShieldTuning.defaults(),
+                        dev.voidcraft.model.shield.ShieldFrequencyTuning.defaults(),
                         Optional.empty(), Optional.empty());
         bus.register(new ShieldAllocationHandler(shieldPower));
         bus.register(new ShieldOverchargeHandler(stations, shieldPower));
+        bus.register(new ShieldFrequencyHandler(shieldPower));
+        bus.register(new ShieldReinforcementHandler(shieldPower));
         bus.start();
 
         ship = admit();

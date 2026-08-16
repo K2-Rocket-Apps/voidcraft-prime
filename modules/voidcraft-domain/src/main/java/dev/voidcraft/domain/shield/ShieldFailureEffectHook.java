@@ -15,4 +15,13 @@ public interface ShieldFailureEffectHook {
      * @param event what happened
      */
     void onShieldFailure(ShieldFailureEvent event);
+
+    /**
+     * One committed Issue #22 frequency-warfare impact. Default no-op so existing Issue #21
+     * implementations need not change.
+     *
+     * @param event what happened
+     */
+    default void onShieldImpact(ShieldImpactEvent event) {
+    }
 }

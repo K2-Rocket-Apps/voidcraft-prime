@@ -26,6 +26,7 @@ import dev.voidcraft.model.power.PowerPriority;
 import dev.voidcraft.model.power.PowerPublishedView;
 import dev.voidcraft.model.power.PowerShedReason;
 import dev.voidcraft.model.shield.ShieldFaultCode;
+import dev.voidcraft.model.shield.ShieldFrequencyTuning;
 import dev.voidcraft.model.shield.ShieldPowerView;
 import dev.voidcraft.model.shield.ShieldQuadrantStatus;
 import dev.voidcraft.model.shield.ShieldRegion;
@@ -81,6 +82,7 @@ class ShieldPowerSystemTest {
         failures = new ArrayList<>();
         shieldPower = new ShieldPowerSystem(
                 registry, shields, allocation, topology, testTuning(),
+                ShieldFrequencyTuning.defaults(),
                 Optional.of(journal), Optional.of(failures::add));
         registry.addListener(topology);
         registry.addListener(allocation);
@@ -297,6 +299,7 @@ class ShieldPowerSystemTest {
                 500, 5, 10, 60, 120, 5, 8, 4, 2, 10, 6, 8);
         ShieldPowerSystem system = new ShieldPowerSystem(
                 registry, shields, allocation, topology, unprotected,
+                ShieldFrequencyTuning.defaults(),
                 Optional.of(journal), Optional.of(failures::add));
         ShipKey ship = admit(8);
         system.onLifecycleTransition(activateTransition(ship));

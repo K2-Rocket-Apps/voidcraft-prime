@@ -29,6 +29,7 @@ import dev.voidcraft.model.component.ComponentRecord;
 import dev.voidcraft.model.power.PowerPublishedView;
 import dev.voidcraft.model.power.PowerShedReason;
 import dev.voidcraft.model.shield.ShieldFaultCode;
+import dev.voidcraft.model.shield.ShieldFrequencyTuning;
 import dev.voidcraft.model.shield.ShieldPowerView;
 import dev.voidcraft.model.shield.ShieldQuadrantStatus;
 import dev.voidcraft.model.shield.ShieldRegion;
@@ -79,6 +80,7 @@ class ShieldPowerIntegrationTest {
                 registry, shields, allocation, power,
                 new ShieldTuning(32, 8, 1500, 25, 100, 2, 1, 20, 40, 60, true,
                         100, 5, 10, 60, 120, 5, 8, 4, 2, 10, 6, 8),
+                ShieldFrequencyTuning.defaults(),
                 Optional.empty(), Optional.empty());
         registry.addListener(power);
         registry.addListener(allocation);

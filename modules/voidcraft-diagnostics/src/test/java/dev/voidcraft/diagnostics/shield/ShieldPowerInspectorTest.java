@@ -18,6 +18,7 @@ import dev.voidcraft.model.component.ComponentCause;
 import dev.voidcraft.model.component.ComponentHealth;
 import dev.voidcraft.model.component.ComponentOperatingState;
 import dev.voidcraft.model.component.ComponentPlacement;
+import dev.voidcraft.model.shield.ShieldFrequencyTuning;
 import dev.voidcraft.model.shield.ShieldRegion;
 import dev.voidcraft.model.shield.ShieldTuning;
 import dev.voidcraft.model.ship.LifecycleReason;
@@ -54,6 +55,7 @@ class ShieldPowerInspectorTest {
                 registry, shields, allocation, topology,
                 new ShieldTuning(32, 8, 1500, 25, 100, 2, 1, 20, 40, 60, true,
                         100, 5, 10, 60, 120, 5, 8, 4, 2, 10, 6, 8),
+                ShieldFrequencyTuning.defaults(),
                 Optional.empty(), Optional.empty());
         registry.addListener(topology);
         registry.addListener(allocation);

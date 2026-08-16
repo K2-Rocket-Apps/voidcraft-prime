@@ -23,6 +23,7 @@ import dev.voidcraft.model.component.ComponentPlacement;
 import dev.voidcraft.model.component.ComponentRecord;
 import dev.voidcraft.model.component.ComponentTypeId;
 import dev.voidcraft.model.power.PowerPriority;
+import dev.voidcraft.model.shield.ShieldFrequencyTuning;
 import dev.voidcraft.model.shield.ShieldRegion;
 import dev.voidcraft.model.shield.ShieldTuning;
 import dev.voidcraft.model.ship.LifecycleReason;
@@ -99,7 +100,8 @@ class ShieldStationHandlersTest {
         shields = new ShieldSystem(components);
         shieldPower = new ShieldPowerSystem(
                 components, shields, allocation, topology,
-                ShieldPowerSystemTuning.test(), Optional.empty(), Optional.empty());
+                ShieldPowerSystemTuning.test(), ShieldPowerSystemTuning.testFrequency(),
+                Optional.empty(), Optional.empty());
         components.addListener(topology);
         components.addListener(allocation);
 
@@ -134,6 +136,8 @@ class ShieldStationHandlersTest {
         bus.register(new ReactorSetTargetHandler(components, reactorCommands));
         bus.register(new ShieldAllocationHandler(shieldPower));
         bus.register(new ShieldOverchargeHandler(stations, shieldPower));
+        bus.register(new ShieldFrequencyHandler(shieldPower));
+        bus.register(new ShieldReinforcementHandler(shieldPower));
         bus.start();
 
         ship = admit();
@@ -250,6 +254,125 @@ class ShieldStationHandlersTest {
                 "the newer desired state wins");
     }
 
+    @Test
+    @DisplayName("a seated tactical lease holder's frequency command changes the bank")
+    void tacticalFrequencyApplies() {
+        seat(GUNNER_SESSION, GUNNER, tactical);
+        protocol.acquire(GUNNER_SESSION, stamp()).orElseThrow();
+        TickStamp now = stamp();
+        assertEquals(CommandStatus.ACCEPTED,
+                bus.submit(frequencyEnvelope(GUNNER_SESSION, 1L, tactical, 800), now).status());
+        assertEquals(CommandStatus.APPLIED, bus.drain(now).get(0).status());
+        assertEquals(800, shields.snapshot(ship).orElseThrow()
+                .region(ShieldRegion.FORWARD).targetFrequencyDeciGhz());
+    }
+
+    @Test
+    @DisplayName("a science-seated actor is refused a frequency command by domain")
+    void scienceCannotCommandFrequency() {
+        seat(SCIENCE_SESSION, SCIENTIST, science);
+        protocol.acquire(SCIENCE_SESSION, stamp()).orElseThrow();
+        TickStamp now = stamp();
+        bus.submit(frequencyEnvelope(SCIENCE_SESSION, 1L, science, 800), now);
+        assertEquals(StationFaultCode.NO_PERMISSION,
+                bus.drain(now).get(0).reason().orElseThrow());
+    }
+
+    @Test
+    @DisplayName("without a lease the same frequency command changes nothing")
+    void frequencyWithoutLeaseChangesNothing() {
+        seat(GUNNER_SESSION, GUNNER, tactical);
+        TickStamp now = stamp();
+        bus.submit(frequencyEnvelope(GUNNER_SESSION, 1L, tactical, 800), now);
+        assertEquals(StationFaultCode.NO_CONTROL_LEASE,
+                bus.drain(now).get(0).reason().orElseThrow());
+        assertEquals(500, shields.snapshot(ship).orElseThrow()
+                .region(ShieldRegion.FORWARD).targetFrequencyDeciGhz());
+    }
+
+    @Test
+    @DisplayName("two same-tick frequency desired states coalesce per region")
+    void frequencyCoalescesPerRegion() {
+        seat(GUNNER_SESSION, GUNNER, tactical);
+        protocol.acquire(GUNNER_SESSION, stamp()).orElseThrow();
+        TickStamp now = stamp();
+        bus.submit(frequencyEnvelope(GUNNER_SESSION, 1L, tactical, 200), now);
+        bus.submit(frequencyEnvelope(GUNNER_SESSION, 2L, tactical, 900), now);
+        List<CommandAcknowledgement> acknowledged = bus.drain(now);
+        assertTrue(acknowledged.stream()
+                .anyMatch(ack -> ack.status() == CommandStatus.SUPERSEDED));
+        assertEquals(900, shields.snapshot(ship).orElseThrow()
+                .region(ShieldRegion.FORWARD).targetFrequencyDeciGhz(),
+                "the newer desired state wins");
+    }
+
+    @Test
+    @DisplayName("a seated tactical lease holder's reinforcement command changes the bank")
+    void tacticalReinforcementApplies() {
+        seat(GUNNER_SESSION, GUNNER, tactical);
+        protocol.acquire(GUNNER_SESSION, stamp()).orElseThrow();
+        TickStamp now = stamp();
+        assertEquals(CommandStatus.ACCEPTED,
+                bus.submit(reinforcementEnvelope(GUNNER_SESSION, 1L, tactical, 400), now).status());
+        assertEquals(CommandStatus.APPLIED, bus.drain(now).get(0).status());
+        assertEquals(400, shields.snapshot(ship).orElseThrow()
+                .region(ShieldRegion.FORWARD).reinforcementPermille());
+    }
+
+    @Test
+    @DisplayName("reinforcement above the tuned maximum is refused as a resource limit")
+    void reinforcementPastLimitIsRefused() {
+        seat(GUNNER_SESSION, GUNNER, tactical);
+        protocol.acquire(GUNNER_SESSION, stamp()).orElseThrow();
+        TickStamp now = stamp();
+        // The test tuning's maximum is 800; 900 is still inside the payload's structural 0..1000
+        // shape but past the server's configured ceiling.
+        bus.submit(reinforcementEnvelope(GUNNER_SESSION, 1L, tactical, 900), now);
+        assertEquals(StationFaultCode.INSUFFICIENT_RESOURCE,
+                bus.drain(now).get(0).reason().orElseThrow());
+    }
+
+    @Test
+    @DisplayName("reinforcement on an emitterless quadrant is refused by current state")
+    void reinforcementOnDeadQuadrantIsRefused() {
+        seat(GUNNER_SESSION, GUNNER, tactical);
+        protocol.acquire(GUNNER_SESSION, stamp()).orElseThrow();
+        TickStamp now = stamp();
+        bus.submit(new CommandEnvelope(
+                GUNNER_SESSION, 1L, StationCommandKinds.SHIELD_SET_REINFORCEMENT, handle(),
+                tactical.id(), new CommandTarget.OnRegion(ShieldRegion.AFT),
+                new CommandPayload.ShieldReinforcementPayload(400)), now);
+        assertEquals(StationFaultCode.COMPONENT_UNAVAILABLE,
+                bus.drain(now).get(0).reason().orElseThrow());
+    }
+
+    @Test
+    @DisplayName("standing reinforcement down to zero is always allowed on any quadrant")
+    void reinforcementStandDownAlwaysAllowed() {
+        seat(GUNNER_SESSION, GUNNER, tactical);
+        protocol.acquire(GUNNER_SESSION, stamp()).orElseThrow();
+        TickStamp now = stamp();
+        bus.submit(new CommandEnvelope(
+                GUNNER_SESSION, 1L, StationCommandKinds.SHIELD_SET_REINFORCEMENT, handle(),
+                tactical.id(), new CommandTarget.OnRegion(ShieldRegion.AFT),
+                new CommandPayload.ShieldReinforcementPayload(0)), now);
+        assertEquals(CommandStatus.APPLIED, bus.drain(now).get(0).status());
+    }
+
+    @Test
+    @DisplayName("a privileged test impact absorbs energy and drains the region's charge")
+    void privilegedImpactDrainsCharge() {
+        double before = shields.snapshot(ship).orElseThrow()
+                .region(ShieldRegion.FORWARD).charge();
+        var outcome = shieldPower.applyTestImpact(
+                handle(), ShieldRegion.FORWARD, 8, 500, stamp());
+        assertTrue(outcome.isAvailable());
+        double after = shields.snapshot(ship).orElseThrow()
+                .region(ShieldRegion.FORWARD).charge();
+        assertTrue(after < before, "absorption must drain charge");
+        assertEquals(after, outcome.orElseThrow().next().charge());
+    }
+
     private void seat(SessionKey key, ActorKey actor, StationDescriptor station) {
         protocol.openSession(
                 key, actor, handle(), station.id(), StationAccessMode.PHYSICAL, stamp())
@@ -262,6 +385,22 @@ class ShieldStationHandlersTest {
                 session, sequence, StationCommandKinds.SHIELD_SET_OVERCHARGE, handle(),
                 station.id(), new CommandTarget.OnRegion(ShieldRegion.FORWARD),
                 new CommandPayload.ShieldOverchargePayload(permille));
+    }
+
+    private CommandEnvelope frequencyEnvelope(
+            SessionKey session, long sequence, StationDescriptor station, int targetDeciGhz) {
+        return new CommandEnvelope(
+                session, sequence, StationCommandKinds.SHIELD_SET_FREQUENCY, handle(),
+                station.id(), new CommandTarget.OnRegion(ShieldRegion.FORWARD),
+                new CommandPayload.ShieldFrequencyPayload(targetDeciGhz));
+    }
+
+    private CommandEnvelope reinforcementEnvelope(
+            SessionKey session, long sequence, StationDescriptor station, int permille) {
+        return new CommandEnvelope(
+                session, sequence, StationCommandKinds.SHIELD_SET_REINFORCEMENT, handle(),
+                station.id(), new CommandTarget.OnRegion(ShieldRegion.FORWARD),
+                new CommandPayload.ShieldReinforcementPayload(permille));
     }
 
     private void tickShields() {
@@ -347,6 +486,12 @@ class ShieldStationHandlersTest {
             return new ShieldTuning(
                     32, 8, 1500, 25, 100, 2, 1, 20, 40, 60, true,
                     100, 5, 10, 60, 120, 5, 8, 4, 2, 10, 6, 8);
+        }
+
+        /** Maximum reinforcement 800 permille, low enough that a test can exceed it. */
+        static ShieldFrequencyTuning testFrequency() {
+            return new ShieldFrequencyTuning(
+                    0, 200, 5, 20, 50, 500, 200, 50, 0, 800, 40, 250);
         }
     }
 }
