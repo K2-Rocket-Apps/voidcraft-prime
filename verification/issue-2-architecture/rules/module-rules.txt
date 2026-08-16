@@ -101,6 +101,11 @@ allow voidcraft-adapter-fabric-client voidcraft-model
 allow voidcraft-adapter-fabric-client voidcraft-contract
 allow voidcraft-adapter-fabric-client voidcraft-client
 allow voidcraft-adapter-fabric-client voidcraft-adapter-vs-client
+# Issue #19: Block/BlockEntityType/MenuType/AbstractContainerMenu content is common — it runs
+# correctly on a dedicated server and a physical client alike — but the two Fabric transport
+# modules previously shared no dependency that could name a Minecraft type, so the client could
+# not reach the exact MenuType/menu subtype the server registered. See ADR-0019.
+allow voidcraft-adapter-fabric-client voidcraft-adapter-fabric
 
 # The client presentation module may read shared value and wire types and the
 # client-side VS transform adapter. It must not reach a server simulation,

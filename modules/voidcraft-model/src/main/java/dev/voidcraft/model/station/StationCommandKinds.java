@@ -29,6 +29,26 @@ public final class StationCommandKinds {
     public static final StationCommandKind POWER_REQUEST_BREAKER = new StationCommandKind(
             "voidcraft", "power.request_breaker", CommandDomain.POWER, CommandDisposition.ACTION);
 
+    /** Emergency reactor shutdown. Issue #19's Engineering surface, migrated from Issue #17. */
+    public static final StationCommandKind REACTOR_SCRAM = new StationCommandKind(
+            "voidcraft", "reactor.scram", CommandDomain.POWER, CommandDisposition.ACTION);
+
+    /** Orderly reactor shutdown. */
+    public static final StationCommandKind REACTOR_SHUTDOWN = new StationCommandKind(
+            "voidcraft", "reactor.shutdown", CommandDomain.POWER, CommandDisposition.ACTION);
+
+    /** Reactor restart sequence. */
+    public static final StationCommandKind REACTOR_RESTART = new StationCommandKind(
+            "voidcraft", "reactor.restart", CommandDomain.POWER, CommandDisposition.ACTION);
+
+    /** Coolant flush. */
+    public static final StationCommandKind REACTOR_FLUSH_COOLANT = new StationCommandKind(
+            "voidcraft", "reactor.flush_coolant", CommandDomain.POWER, CommandDisposition.ACTION);
+
+    /** A reactor's commanded output target. Desired state: a newer target supersedes an older one. */
+    public static final StationCommandKind REACTOR_SET_TARGET = new StationCommandKind(
+            "voidcraft", "reactor.set_target", CommandDomain.POWER, CommandDisposition.DESIRED_STATE);
+
     private StationCommandKinds() {
     }
 
@@ -38,6 +58,14 @@ public final class StationCommandKinds {
      * @return the registered kinds
      */
     public static List<StationCommandKind> registered() {
-        return List.of(HELM_SET_INTENT, POWER_SET_PRIORITY, POWER_REQUEST_BREAKER);
+        return List.of(
+                HELM_SET_INTENT,
+                POWER_SET_PRIORITY,
+                POWER_REQUEST_BREAKER,
+                REACTOR_SCRAM,
+                REACTOR_SHUTDOWN,
+                REACTOR_RESTART,
+                REACTOR_FLUSH_COOLANT,
+                REACTOR_SET_TARGET);
     }
 }

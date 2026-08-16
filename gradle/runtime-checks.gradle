@@ -36,10 +36,12 @@ tasks.register("verifyClientOnlyPackaging") {
 
     def jarProvider = remapJar.flatMap { it.archiveFile }
     def clientClassDirs = sourceSets.client.output.classesDirs
+    def clientResourcesDir = sourceSets.client.output.resourcesDir
     def reportFile = layout.buildDirectory.file("reports/packaging/client-only-entries.txt")
 
     inputs.file(jarProvider)
     inputs.files(clientClassDirs).withPropertyName("clientClasses")
+    inputs.dir(clientResourcesDir).withPropertyName("clientResources").optional()
     outputs.file(reportFile)
 
     doLast {
@@ -53,6 +55,14 @@ tasks.register("verifyClientOnlyPackaging") {
                 }
             }
         }
+        // Loom marks client resources client-only too, not only client classes; a check that
+        // never looks at sourceSets.client.output.resourcesDir would report every real client
+        // resource as "declared but not produced" the moment one exists.
+        if (clientResourcesDir != null && clientResourcesDir.directory) {
+            clientResourcesDir.traverse(type: groovy.io.FileType.FILES) { file ->
+                expected << clientResourcesDir.toPath().relativize(file.toPath()).toString().replace('\\', '/')
+            }
+        }
 
         def jarFile = jarProvider.get().asFile
         def declared = new TreeSet<String>()
@@ -62,7 +72,12 @@ tasks.register("verifyClientOnlyPackaging") {
             splitEnvironment = attributes.getValue("Fabric-Loom-Split-Environment")
             def entries = attributes.getValue("Fabric-Loom-Client-Only-Entries")
             if (entries != null) {
-                entries.split("\\s+").findAll { !it.isEmpty() }.each { declared << it }
+                // Loom joins this attribute's entries with ';', not whitespace. Splitting on
+                // whitespace previously went unnoticed because the client source set produced
+                // exactly one entry (no delimiter to get wrong yet); Issue #19 is the first to add
+                // a second client-only class and the first client-only resource, and both exposed
+                // this split matching nothing, collapsing every real entry into one unmatched blob.
+                entries.split(";").findAll { !it.isEmpty() }.each { declared << it }
             }
         }
 

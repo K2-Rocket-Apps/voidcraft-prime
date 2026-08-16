@@ -99,6 +99,14 @@ class StationCommandBusTest {
         bus.register(helm);
         bus.register(priority);
         bus.register(breaker);
+        // The pipeline tests below never submit a reactor command; these five exist only to
+        // satisfy start()'s "every declared kind has a handler" invariant now that Issue #19
+        // registers the reactor kinds too.
+        bus.register(new RecordingHandler(StationCommandKinds.REACTOR_SCRAM));
+        bus.register(new RecordingHandler(StationCommandKinds.REACTOR_SHUTDOWN));
+        bus.register(new RecordingHandler(StationCommandKinds.REACTOR_RESTART));
+        bus.register(new RecordingHandler(StationCommandKinds.REACTOR_FLUSH_COOLANT));
+        bus.register(new RecordingHandler(StationCommandKinds.REACTOR_SET_TARGET));
         bus.start();
         seat(PILOT_SESSION, PILOT, helmStation);
         seat(CHIEF_SESSION, CHIEF, engineering);
@@ -341,6 +349,11 @@ class StationCommandBusTest {
             narrowBus.register(new RecordingHandler(StationCommandKinds.HELM_SET_INTENT));
             narrowBus.register(new RecordingHandler(StationCommandKinds.POWER_SET_PRIORITY));
             narrowBus.register(new RecordingHandler(StationCommandKinds.POWER_REQUEST_BREAKER));
+            narrowBus.register(new RecordingHandler(StationCommandKinds.REACTOR_SCRAM));
+            narrowBus.register(new RecordingHandler(StationCommandKinds.REACTOR_SHUTDOWN));
+            narrowBus.register(new RecordingHandler(StationCommandKinds.REACTOR_RESTART));
+            narrowBus.register(new RecordingHandler(StationCommandKinds.REACTOR_FLUSH_COOLANT));
+            narrowBus.register(new RecordingHandler(StationCommandKinds.REACTOR_SET_TARGET));
             narrowBus.start();
             for (long sequence = 1; sequence <= 6; sequence++) {
                 narrowBus.submit(helmEnvelope(PILOT_SESSION, sequence), tick);
