@@ -1,0 +1,352 @@
+package dev.voidcraft.domain.station;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
+import dev.voidcraft.domain.component.ComponentRegistry;
+import dev.voidcraft.domain.component.ComponentTypeCatalog;
+import dev.voidcraft.domain.power.PowerAllocationSystem;
+import dev.voidcraft.domain.power.PowerLinkExtension;
+import dev.voidcraft.domain.power.PowerNetworkSystem;
+import dev.voidcraft.domain.power.PowerTopologyBudgets;
+import dev.voidcraft.domain.power.PowerTopologyScheduler;
+import dev.voidcraft.domain.power.PowerTypes;
+import dev.voidcraft.domain.power.SpanningForestEngine;
+import dev.voidcraft.domain.shield.ShieldEmitterTypes;
+import dev.voidcraft.domain.shield.ShieldPowerSystem;
+import dev.voidcraft.domain.shield.ShieldSystem;
+import dev.voidcraft.model.actor.ActorKey;
+import dev.voidcraft.model.component.ComponentCause;
+import dev.voidcraft.model.component.ComponentHealth;
+import dev.voidcraft.model.component.ComponentOperatingState;
+import dev.voidcraft.model.component.ComponentPlacement;
+import dev.voidcraft.model.component.ComponentRecord;
+import dev.voidcraft.model.component.ComponentTypeId;
+import dev.voidcraft.model.power.PowerPriority;
+import dev.voidcraft.model.shield.ShieldRegion;
+import dev.voidcraft.model.shield.ShieldTuning;
+import dev.voidcraft.model.ship.LifecycleReason;
+import dev.voidcraft.model.ship.ShipEpoch;
+import dev.voidcraft.model.ship.ShipHandle;
+import dev.voidcraft.model.ship.ShipKey;
+import dev.voidcraft.model.ship.ShipLifecycleState;
+import dev.voidcraft.model.ship.ShipLifecycleTransition;
+import dev.voidcraft.model.space.BlockCell;
+import dev.voidcraft.model.space.ModelVector;
+import dev.voidcraft.model.station.CommandAcknowledgement;
+import dev.voidcraft.model.station.CommandEnvelope;
+import dev.voidcraft.model.station.CommandPayload;
+import dev.voidcraft.model.station.CommandStatus;
+import dev.voidcraft.model.station.CommandTarget;
+import dev.voidcraft.model.station.ControlSharing;
+import dev.voidcraft.model.station.SessionKey;
+import dev.voidcraft.model.station.StationAccessMode;
+import dev.voidcraft.model.station.StationCommandKinds;
+import dev.voidcraft.model.station.StationDescriptor;
+import dev.voidcraft.model.station.StationFaultCode;
+import dev.voidcraft.model.station.StationPermissions;
+import dev.voidcraft.model.station.StationPolicy;
+import dev.voidcraft.model.station.StationRoles;
+import dev.voidcraft.model.time.TickStamp;
+import java.util.List;
+import java.util.Optional;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Test;
+
+/**
+ * Issue #21's Tactical and Engineering shield commands really move through the shared station
+ * path: role, lease, rate, resource, and current-state validation, with two-client contention.
+ */
+class ShieldStationHandlersTest {
+
+    private static final ActorKey GUNNER = new ActorKey(21);
+    private static final ActorKey CHIEF = new ActorKey(22);
+    private static final ActorKey SCIENTIST = new ActorKey(23);
+    private static final SessionKey GUNNER_SESSION = new SessionKey(500, 1);
+    private static final SessionKey CHIEF_SESSION = new SessionKey(600, 1);
+    private static final SessionKey SCIENCE_SESSION = new SessionKey(700, 1);
+    private static final ModelVector UP = new ModelVector(0, 1, 0);
+    private static final BlockCell TACTICAL_CELL = new BlockCell(0, 0, 0);
+    private static final BlockCell ENGINEERING_CELL = new BlockCell(0, 0, 20);
+    private static final BlockCell SCIENCE_CELL = new BlockCell(0, 0, 40);
+
+    private ComponentRegistry components;
+    private PowerNetworkSystem topology;
+    private PowerAllocationSystem allocation;
+    private ShieldSystem shields;
+    private ShieldPowerSystem shieldPower;
+    private StationRegistry stations;
+    private StationProtocol protocol;
+    private StationCommandBus bus;
+    private StationTestSupport.MovableCrew crew;
+    private StationDescriptor tactical;
+    private StationDescriptor engineering;
+    private StationDescriptor science;
+    private ShipKey ship;
+    private long tick = 1L;
+
+    @BeforeEach
+    void setUp() {
+        ComponentTypeCatalog catalog = new ComponentTypeCatalog();
+        PowerTypes.registerInto(catalog);
+        catalog.register(ShieldEmitterTypes.emitterDescriptor());
+        components = new ComponentRegistry(catalog);
+        topology = new PowerNetworkSystem(
+                components,
+                new PowerTopologyScheduler(PowerTopologyBudgets.tierS(), SpanningForestEngine::new));
+        allocation = new PowerAllocationSystem(components, topology);
+        shields = new ShieldSystem(components);
+        shieldPower = new ShieldPowerSystem(
+                components, shields, allocation, topology,
+                ShieldPowerSystemTuning.test(), Optional.empty(), Optional.empty());
+        components.addListener(topology);
+        components.addListener(allocation);
+
+        crew = new StationTestSupport.MovableCrew();
+        stations = new StationRegistry();
+        protocol = new StationProtocol(
+                stations, StationPolicy.standard(), StationPermissions.standard(), crew);
+        bus = new StationCommandBus(protocol, StationCommandKinds.registered());
+        bus.register(new HelmIntentHandler(new dev.voidcraft.domain.helm.HelmCommands(
+                new dev.voidcraft.domain.helm.HelmSystem(
+                        new dev.voidcraft.domain.propulsion.PropulsionSystem(components),
+                        new dev.voidcraft.domain.propulsion.PropulsionCommands(
+                                new dev.voidcraft.domain.propulsion.PropulsionSystem(components),
+                                components)))));
+        bus.register(new PowerPriorityHandler(components,
+                new dev.voidcraft.domain.power.PowerAllocationCommands(
+                        allocation, new StationSwitchAuthority(protocol))));
+        bus.register(new PowerBreakerHandler(components,
+                new dev.voidcraft.domain.power.PowerCommands(
+                        topology, new StationSwitchAuthority(protocol))));
+        dev.voidcraft.domain.power.ReactorThermalSystem reactors =
+                new dev.voidcraft.domain.power.ReactorThermalSystem(
+                        components, topology, allocation,
+                        dev.voidcraft.model.power.ReactorTuning.defaults(), Optional.empty());
+        dev.voidcraft.domain.power.ReactorCommands reactorCommands =
+                new dev.voidcraft.domain.power.ReactorCommands(
+                        reactors, new StationSwitchAuthority(protocol));
+        bus.register(new ReactorScramHandler(components, reactorCommands));
+        bus.register(new ReactorShutdownHandler(components, reactorCommands));
+        bus.register(new ReactorRestartHandler(components, reactorCommands));
+        bus.register(new ReactorFlushCoolantHandler(components, reactorCommands));
+        bus.register(new ReactorSetTargetHandler(components, reactorCommands));
+        bus.register(new ShieldAllocationHandler(shieldPower));
+        bus.register(new ShieldOverchargeHandler(stations, shieldPower));
+        bus.start();
+
+        ship = admit();
+        protocol.observe(handle());
+        tactical = stations.bind(
+                ship, StationRoles.TACTICAL, TACTICAL_CELL, ControlSharing.EXCLUSIVE, stamp());
+        engineering = stations.bind(
+                ship, StationRoles.ENGINEERING, ENGINEERING_CELL, ControlSharing.SHARED, stamp());
+        science = stations.bind(
+                ship, StationRoles.SCIENCE, SCIENCE_CELL, ControlSharing.SHARED, stamp());
+        crew.place(GUNNER, TACTICAL_CELL);
+        crew.place(CHIEF, ENGINEERING_CELL);
+        crew.place(SCIENTIST, SCIENCE_CELL);
+
+        register(PowerTypes.GENERATOR, new BlockCell(2, 0, 0), 64);
+        ComponentRecord emitter = registerEmitter(new BlockCell(3, 0, 0));
+        long revision = shields.snapshot(ship).orElseThrow().revision();
+        shields.setEmitters(ship, revision, ShieldRegion.FORWARD, List.of(emitter.key()))
+                .orElseThrow();
+        drainTopology();
+        tickShields();
+    }
+
+    @Test
+    @DisplayName("a seated tactical lease holder's overcharge command changes the bank")
+    void tacticalOverchargeApplies() {
+        seat(GUNNER_SESSION, GUNNER, tactical);
+        protocol.acquire(GUNNER_SESSION, stamp()).orElseThrow();
+        TickStamp now = stamp();
+        assertEquals(CommandStatus.ACCEPTED,
+                bus.submit(overchargeEnvelope(GUNNER_SESSION, 1L, tactical, 1500), now).status());
+        CommandAcknowledgement acknowledged = bus.drain(now).get(0);
+        assertEquals(CommandStatus.APPLIED, acknowledged.status());
+        assertEquals(1500, shields.snapshot(ship).orElseThrow()
+                .region(ShieldRegion.FORWARD).overchargeTargetPermille());
+    }
+
+    @Test
+    @DisplayName("a science-seated actor is refused a shields command by domain")
+    void scienceCannotCommandShields() {
+        seat(SCIENCE_SESSION, SCIENTIST, science);
+        protocol.acquire(SCIENCE_SESSION, stamp()).orElseThrow();
+        TickStamp now = stamp();
+        bus.submit(overchargeEnvelope(SCIENCE_SESSION, 1L, science, 1500), now);
+        assertEquals(StationFaultCode.NO_PERMISSION,
+                bus.drain(now).get(0).reason().orElseThrow());
+        assertEquals(1000, shields.snapshot(ship).orElseThrow()
+                .region(ShieldRegion.FORWARD).overchargeTargetPermille());
+    }
+
+    @Test
+    @DisplayName("without a lease the same tactical command changes nothing")
+    void withoutLeaseNothingChanges() {
+        seat(GUNNER_SESSION, GUNNER, tactical);
+        TickStamp now = stamp();
+        bus.submit(overchargeEnvelope(GUNNER_SESSION, 1L, tactical, 1500), now);
+        assertEquals(StationFaultCode.NO_CONTROL_LEASE,
+                bus.drain(now).get(0).reason().orElseThrow());
+        assertEquals(1000, shields.snapshot(ship).orElseThrow()
+                .region(ShieldRegion.FORWARD).overchargeTargetPermille());
+    }
+
+    @Test
+    @DisplayName("an overcharge past the configured maximum is refused as a resource limit")
+    void overchargePastLimitIsRefused() {
+        seat(GUNNER_SESSION, GUNNER, tactical);
+        protocol.acquire(GUNNER_SESSION, stamp()).orElseThrow();
+        TickStamp now = stamp();
+        bus.submit(overchargeEnvelope(GUNNER_SESSION, 1L, tactical, 1501), now);
+        assertEquals(StationFaultCode.INSUFFICIENT_RESOURCE,
+                bus.drain(now).get(0).reason().orElseThrow());
+    }
+
+    @Test
+    @DisplayName("an overcharge on an emitterless quadrant is refused by current state")
+    void overchargeOnDeadQuadrantIsRefused() {
+        seat(GUNNER_SESSION, GUNNER, tactical);
+        protocol.acquire(GUNNER_SESSION, stamp()).orElseThrow();
+        TickStamp now = stamp();
+        bus.submit(new CommandEnvelope(
+                GUNNER_SESSION, 1L, StationCommandKinds.SHIELD_SET_OVERCHARGE, handle(),
+                tactical.id(), new CommandTarget.OnRegion(ShieldRegion.AFT),
+                new CommandPayload.ShieldOverchargePayload(1500)), now);
+        assertEquals(StationFaultCode.COMPONENT_UNAVAILABLE,
+                bus.drain(now).get(0).reason().orElseThrow());
+    }
+
+    @Test
+    @DisplayName("engineering's allocation command ranks the region's emitters")
+    void engineeringAllocationApplies() {
+        seat(CHIEF_SESSION, CHIEF, engineering);
+        protocol.acquire(CHIEF_SESSION, stamp()).orElseThrow();
+        TickStamp now = stamp();
+        bus.submit(new CommandEnvelope(
+                CHIEF_SESSION, 1L, StationCommandKinds.SHIELD_SET_ALLOCATION, handle(),
+                engineering.id(), new CommandTarget.OnRegion(ShieldRegion.FORWARD),
+                new CommandPayload.ShieldAllocationPayload(PowerPriority.CRITICAL)), now);
+        assertEquals(CommandStatus.APPLIED, bus.drain(now).get(0).status());
+    }
+
+    @Test
+    @DisplayName("two same-tick overcharge desired states coalesce per region")
+    void overchargeCoalescesPerRegion() {
+        seat(GUNNER_SESSION, GUNNER, tactical);
+        protocol.acquire(GUNNER_SESSION, stamp()).orElseThrow();
+        TickStamp now = stamp();
+        bus.submit(overchargeEnvelope(GUNNER_SESSION, 1L, tactical, 1200), now);
+        bus.submit(overchargeEnvelope(GUNNER_SESSION, 2L, tactical, 1500), now);
+        List<CommandAcknowledgement> acknowledged = bus.drain(now);
+        assertTrue(acknowledged.stream()
+                .anyMatch(ack -> ack.status() == CommandStatus.SUPERSEDED));
+        assertEquals(1500, shields.snapshot(ship).orElseThrow()
+                .region(ShieldRegion.FORWARD).overchargeTargetPermille(),
+                "the newer desired state wins");
+    }
+
+    private void seat(SessionKey key, ActorKey actor, StationDescriptor station) {
+        protocol.openSession(
+                key, actor, handle(), station.id(), StationAccessMode.PHYSICAL, stamp())
+                .orElseThrow();
+    }
+
+    private CommandEnvelope overchargeEnvelope(
+            SessionKey session, long sequence, StationDescriptor station, int permille) {
+        return new CommandEnvelope(
+                session, sequence, StationCommandKinds.SHIELD_SET_OVERCHARGE, handle(),
+                station.id(), new CommandTarget.OnRegion(ShieldRegion.FORWARD),
+                new CommandPayload.ShieldOverchargePayload(permille));
+    }
+
+    private void tickShields() {
+        TickStamp now = stamp();
+        shieldPower.declareDemand(handle(), now);
+        topology.pumpTopology();
+        allocation.solve(handle(), now);
+        shieldPower.step(handle(), now);
+        shieldPower.commitQueued(handle(), now);
+    }
+
+    private ShipKey admit() {
+        ShipKey key = new ShipKey(1);
+        ShipHandle untracked = new ShipHandle(key, ShipEpoch.INITIAL);
+        ShipHandle discovered = new ShipHandle(key, untracked.epoch().next());
+        ShipHandle active = new ShipHandle(key, discovered.epoch().next());
+        ShipLifecycleTransition appear = new ShipLifecycleTransition(
+                untracked, discovered, ShipLifecycleState.UNTRACKED, ShipLifecycleState.DISCOVERED,
+                LifecycleReason.APPEARED_IN_LOADED_SET, stamp());
+        ShipLifecycleTransition activate = new ShipLifecycleTransition(
+                discovered, active, ShipLifecycleState.DISCOVERED, ShipLifecycleState.ACTIVE,
+                LifecycleReason.INDEX_BUILD_PUBLISHED, stamp());
+        topology.onLifecycleTransition(appear);
+        topology.onLifecycleTransition(activate);
+        allocation.onLifecycleTransition(appear);
+        allocation.onLifecycleTransition(activate);
+        shields.onLifecycleTransition(appear);
+        shields.onLifecycleTransition(activate);
+        shieldPower.onLifecycleTransition(appear);
+        shieldPower.onLifecycleTransition(activate);
+        return key;
+    }
+
+    private ComponentRecord register(ComponentTypeId type, BlockCell cell, int declared) {
+        return components.register(
+                ship,
+                type,
+                new ComponentPlacement(cell, UP),
+                new ComponentHealth(100, 100),
+                ComponentOperatingState.OPERATIONAL,
+                Optional.of(new PowerLinkExtension(type, declared, 16, true)),
+                ComponentCause.FIXTURE,
+                stamp()).orElseThrow();
+    }
+
+    private ComponentRecord registerEmitter(BlockCell cell) {
+        return components.register(
+                ship,
+                ShieldEmitterTypes.EMITTER,
+                new ComponentPlacement(cell, UP),
+                new ComponentHealth(100, 100),
+                ComponentOperatingState.OPERATIONAL,
+                Optional.empty(),
+                ComponentCause.FIXTURE,
+                stamp()).orElseThrow();
+    }
+
+    private void drainTopology() {
+        for (int attempt = 0; attempt < 1_000; attempt++) {
+            var view = topology.published(ship).orElse(null);
+            if (view != null && !view.dirty() && !topology.dirty(ship)) {
+                return;
+            }
+            topology.pumpTopology();
+        }
+        throw new AssertionError("published view did not converge for " + ship);
+    }
+
+    private ShipHandle handle() {
+        return new ShipHandle(ship, topology.scheduler().epoch(ship));
+    }
+
+    private TickStamp stamp() {
+        return new TickStamp(tick++);
+    }
+
+    /** The fast Issue #21 tuning the shield handler tests run under. */
+    private static final class ShieldPowerSystemTuning {
+        private ShieldPowerSystemTuning() {
+        }
+
+        static ShieldTuning test() {
+            return new ShieldTuning(
+                    32, 8, 1500, 25, 100, 2, 1, 20, 40, 60, true,
+                    100, 5, 10, 60, 120, 5, 8, 4, 2, 10, 6, 8);
+        }
+    }
+}

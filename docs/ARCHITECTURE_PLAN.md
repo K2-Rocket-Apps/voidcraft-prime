@@ -188,9 +188,18 @@ Classification is bounded arithmetic against a configurable model-space box and 
 versioned `ShipFrame`: no block scan, no mesh. Resolve is P7; commit is P8.
 Each region persists independent capacity, charge, enabled, collapsed, a
 frequency placeholder, and emitter `ComponentKey`s. Clients cannot name a
-region. Debug faces are derived from the same geometry and frame. Recharge,
-heat, overcharge, frequency bypass, and weapon damage remain Issues #21, #22,
-and #25.
+region. Debug faces are derived from the same geometry and frame.
+
+Issue #21 proposed [ADR-0021](decisions/0021-shield-power-overcharge-collapse.md).
+Each region is an independent power-backed simulation: recharge demand rides the
+ADR-0016 allocator as same-tick transient reservations on the region's
+operational emitters (attached loads by adjacency), delivered watts split into
+base charge and commanded overcharge under exact integer identities, and heat
+plus a deterministic overcharge-stress stock drive trips, collapse, recovery,
+and bounded emitter/relay/console damage intents committed in P8. Engineering
+and Tactical command the allocation band and overcharge ceiling through the
+ADR-0018 station pipeline. Frequency bypass and weapon damage remain Issues
+#22 and #25.
 
 ### Propulsion and control allocation
 

@@ -65,7 +65,23 @@ public enum ShieldFaultCode {
      *
      * <p>Produced by state mutations. Re-read and retry.
      */
-    STALE_REVISION(FaultClass.TRANSIENT);
+    STALE_REVISION(FaultClass.TRANSIENT),
+
+    /**
+     * The commanded overcharge exceeds the server's configured maximum.
+     *
+     * <p>Produced by {@code ShieldPowerSystem.setOverchargeTarget}. The maximum is
+     * {@code ShieldTuning} data, not architecture.
+     */
+    OVERCHARGE_LIMIT(FaultClass.DEGRADED),
+
+    /**
+     * The region cannot take the command in its current state: collapsed, tripped, disabled, or
+     * without an operational emitter.
+     *
+     * <p>Produced by {@code ShieldPowerSystem.setOverchargeTarget}.
+     */
+    QUADRANT_UNAVAILABLE(FaultClass.TRANSIENT);
 
     private final FaultClass faultClass;
 

@@ -84,4 +84,33 @@ public sealed interface CommandPayload {
             }
         }
     }
+
+    /**
+     * One shield region's commanded overcharge ceiling, of nominal capacity. The region is named
+     * by the envelope's target. The shape bound here is sanity, not balance: the server's
+     * configured maximum is enforced at application with a named refusal.
+     *
+     * @param targetPermille the commanded ceiling; 1000 commands no overcharge
+     */
+    record ShieldOverchargePayload(int targetPermille) implements CommandPayload {
+        public ShieldOverchargePayload {
+            if (targetPermille < 1000 || targetPermille > 1_000_000) {
+                throw new IllegalArgumentException(
+                        "overcharge target permille must be in [1000, 1000000], got "
+                                + targetPermille);
+            }
+        }
+    }
+
+    /**
+     * One shield region's commanded allocation band. The region is named by the envelope's
+     * target.
+     *
+     * @param priority the commanded band
+     */
+    record ShieldAllocationPayload(PowerPriority priority) implements CommandPayload {
+        public ShieldAllocationPayload {
+            Objects.requireNonNull(priority, "priority");
+        }
+    }
 }

@@ -355,8 +355,10 @@ class ShieldValueTest {
     @Test
     @DisplayName("fault codes declare a class and the set is closed")
     void faultCodesAreClosed() {
-        assertEquals(8, ShieldFaultCode.values().length);
+        assertEquals(10, ShieldFaultCode.values().length);
         assertSame(FaultClass.TRANSIENT, ShieldFaultCode.FRAME_VERSION_MISMATCH.faultClass());
         assertSame(FaultClass.DEGRADED, ShieldFaultCode.UNAUTHORIZED_ORIGIN.faultClass());
+        assertSame(FaultClass.DEGRADED, ShieldFaultCode.OVERCHARGE_LIMIT.faultClass());
+        assertSame(FaultClass.TRANSIENT, ShieldFaultCode.QUADRANT_UNAVAILABLE.faultClass());
     }
 }

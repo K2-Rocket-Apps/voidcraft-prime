@@ -49,6 +49,22 @@ public final class StationCommandKinds {
     public static final StationCommandKind REACTOR_SET_TARGET = new StationCommandKind(
             "voidcraft", "reactor.set_target", CommandDomain.POWER, CommandDisposition.DESIRED_STATE);
 
+    /**
+     * One shield region's allocation band. Engineering's half of Issue #21: a power-allocation
+     * question, so it lives in the POWER domain.
+     */
+    public static final StationCommandKind SHIELD_SET_ALLOCATION = new StationCommandKind(
+            "voidcraft", "shield.set_allocation", CommandDomain.POWER,
+            CommandDisposition.DESIRED_STATE);
+
+    /**
+     * One shield region's overcharge ceiling. Tactical's half of Issue #21: a combat risk
+     * decision, so it lives in the SHIELDS domain.
+     */
+    public static final StationCommandKind SHIELD_SET_OVERCHARGE = new StationCommandKind(
+            "voidcraft", "shield.set_overcharge", CommandDomain.SHIELDS,
+            CommandDisposition.DESIRED_STATE);
+
     private StationCommandKinds() {
     }
 
@@ -66,6 +82,8 @@ public final class StationCommandKinds {
                 REACTOR_SHUTDOWN,
                 REACTOR_RESTART,
                 REACTOR_FLUSH_COOLANT,
-                REACTOR_SET_TARGET);
+                REACTOR_SET_TARGET,
+                SHIELD_SET_ALLOCATION,
+                SHIELD_SET_OVERCHARGE);
     }
 }

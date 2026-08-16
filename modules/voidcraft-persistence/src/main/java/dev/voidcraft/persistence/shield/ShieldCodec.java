@@ -25,13 +25,17 @@ import java.util.zip.CRC32;
  * Versioned Voidcraft bytes for one ship's shield bank.
  *
  * <p>Outer frame matches identity and components: 8-byte CRC-32, 4-byte schema version, then the
- * body. A newer version is refused. No production predecessor exists, so there is no migration
- * chain yet.
+ * body. A newer version is refused. Version 1 is Issue #20's base state; version 2 appends the
+ * Issue #21 power stocks per region, and a version-1 file loads with cold stocks — the first
+ * migration in this store's chain.
  */
 public final class ShieldCodec {
 
     /** The schema version this build writes, and the newest one it will read. */
-    static final int CURRENT_VERSION = 1;
+    static final int CURRENT_VERSION = 2;
+
+    /** Issue #20's base schema, readable with cold power stocks. */
+    static final int VERSION_BASE = 1;
 
     private static final int CHECKSUM_BYTES = Long.BYTES;
 
@@ -53,12 +57,12 @@ public final class ShieldCodec {
      */
     public ShieldBankSnapshot decode(byte[] data) {
         DecodedBody decoded = decodeFramed(data);
-        if (decoded.version() != CURRENT_VERSION) {
+        if (decoded.version() != CURRENT_VERSION && decoded.version() != VERSION_BASE) {
             throw new UnsupportedShieldSchemaException(
                     "unsupported shield schema " + decoded.version());
         }
         try {
-            return decodeBody(decoded.body());
+            return decodeBody(decoded.body(), decoded.version());
         } catch (EOFException truncated) {
             throw new CorruptShieldDataException("shield data is truncated", truncated);
         } catch (IOException failed) {
@@ -119,6 +123,12 @@ public final class ShieldCodec {
                 for (ComponentKey emitter : state.emitters()) {
                     out.writeLong(emitter.value());
                 }
+                out.writeInt(state.heat());
+                out.writeInt(state.overcharge());
+                out.writeInt(state.overchargeStress());
+                out.writeInt(state.tripTicksRemaining());
+                out.writeInt(state.recoveryTicksRemaining());
+                out.writeInt(state.overchargeTargetPermille());
             }
         } catch (IOException e) {
             throw new AssertionError("writing to a ByteArrayOutputStream cannot fail", e);
@@ -126,7 +136,7 @@ public final class ShieldCodec {
         return body.toByteArray();
     }
 
-    private static ShieldBankSnapshot decodeBody(byte[] body) throws IOException {
+    private static ShieldBankSnapshot decodeBody(byte[] body, int version) throws IOException {
         DataInputStream in = new DataInputStream(new ByteArrayInputStream(body));
         ShipKey ship = new ShipKey(in.readLong());
         long revision = in.readLong();
@@ -157,8 +167,20 @@ public final class ShieldCodec {
             for (int i = 0; i < emitterCount; i++) {
                 emitters.add(new ComponentKey(in.readLong()));
             }
-            regions.put(region, new ShieldRegionState(
-                    region, capacity, charge, enabled, collapsed, frequency, emitters));
+            if (version == VERSION_BASE) {
+                regions.put(region, new ShieldRegionState(
+                        region, capacity, charge, enabled, collapsed, frequency, emitters));
+            } else {
+                int heat = in.readInt();
+                int overcharge = in.readInt();
+                int stress = in.readInt();
+                int trip = in.readInt();
+                int recovery = in.readInt();
+                int target = in.readInt();
+                regions.put(region, new ShieldRegionState(
+                        region, capacity, charge, enabled, collapsed, frequency, emitters,
+                        heat, overcharge, stress, trip, recovery, target));
+            }
         }
         if (in.available() != 0) {
             throw new CorruptShieldDataException("shield body has trailing bytes");

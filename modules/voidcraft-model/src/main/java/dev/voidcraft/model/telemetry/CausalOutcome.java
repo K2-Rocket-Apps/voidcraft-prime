@@ -11,6 +11,7 @@ import dev.voidcraft.model.power.ReactorAlarmCause;
 import dev.voidcraft.model.power.ReactorMode;
 import dev.voidcraft.model.power.ThermalAlarmLevel;
 import dev.voidcraft.model.propulsion.AllocationOutcome;
+import dev.voidcraft.model.shield.ShieldAlarmCause;
 import dev.voidcraft.model.shield.ShieldOccupancy;
 import dev.voidcraft.model.shield.ShieldRegion;
 import dev.voidcraft.model.ship.ShipKey;
@@ -101,6 +102,37 @@ public sealed interface CausalOutcome {
             if (frameVersion <= 0L) {
                 throw new IllegalArgumentException(
                         "frame version must be positive, got " + frameVersion);
+            }
+        }
+    }
+
+    /**
+     * A shield region's power picture changed materially: a trip, collapse, recovery, alarm
+     * transition, or the start or end of power starvation.
+     *
+     * <p>Journaled on transitions rather than every tick — a region recharging steadily appends
+     * nothing after the first entry — so retention bounds hold on an idle fleet.
+     */
+    record ShieldPower(
+            ShieldRegion region,
+            ThermalAlarmLevel alarmLevel,
+            ShieldAlarmCause alarmCause,
+            boolean tripped,
+            boolean collapsed,
+            boolean starved,
+            int heat,
+            long sequence)
+            implements CausalOutcome {
+        public ShieldPower {
+            Objects.requireNonNull(region, "region");
+            Objects.requireNonNull(alarmLevel, "alarmLevel");
+            Objects.requireNonNull(alarmCause, "alarmCause");
+            if (heat < 0) {
+                throw new IllegalArgumentException("heat must not be negative, got " + heat);
+            }
+            if (sequence <= 0L) {
+                throw new IllegalArgumentException(
+                        "shield power sequence must be positive, got " + sequence);
             }
         }
     }
