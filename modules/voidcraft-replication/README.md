@@ -48,3 +48,7 @@ themselves, matching how `ReactorProjector` takes a resolved `ObserverRelation`.
 `BridgeAlertProjector` reads `BridgeAlertSystem`'s already-derived view and
 applies the same crew/role split. None of the three step a system or clear a
 dirty flag.
+
+Issue #23 adds `DamageProjector`: owners and allies receive aggregate energy,
+mutation units, and partition; unauthorized observers receive `omitted()`.
+There is no cell list on the wire.

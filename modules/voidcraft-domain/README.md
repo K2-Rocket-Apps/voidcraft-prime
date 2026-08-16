@@ -161,3 +161,23 @@ committed `ReactorThermalView` that derives ship-wide alert severity and
 bounded individual alerts from real thermal, reactor-mode, and network-overload
 state — never a fabricated condition. See
 [ADR-0019](../../docs/decisions/0019-bridge-stations-alerts-and-external-view.md).
+
+Issue #23 adds the authoritative damage-pipeline prototype accepted as
+[ADR-0020](../../docs/decisions/0020-authoritative-damage-pipeline.md):
+
+| Type | Answers |
+|---|---|
+| `DamageHull` | named-cell occupancy, residency, and key-indexed occupants for the offline prototype |
+| `CellOccupancy` | the tick-local occupancy view a resolve and its split observation share |
+| `DamagePipeline` | P7 resolve and P8 atomic commit on a bounded undo log, energy identities, the tick-local staging buffer, bounded walk/ball |
+| `DamageAdmission` | the maximum-single-plan check, the tick commit budget with its first-plan exception, `BUDGET_DEFERRED`, and admission keyed on plan identity |
+| `DamageWorkBudget` | the server-wide total-work limit shared by every ship |
+| `StructuralPartition` | bounded, deterministic 6-connected observation; never mints a `ShipKey` |
+| `DamageCommands` | CLIENT origin never resolves, commits, or names cells, and no caller supplies a protection verdict |
+| `DamageFanOut` | typed dirty topics after commit, including `STATION_STATE` for crew tasks; atmosphere/fire/repair are not implemented |
+| `DamageOwnershipTransfer` | the one path from a committed observation to Issue #10's `enqueueOwnershipMigration`, via `OwnershipMigrationSink` |
+
+`DamagePipeline.invalidationFor` turns a commit into a versioned
+`TopologyInvalidation` carrying the plan's `BlockRegion`, for the same
+`BoundedInvalidationQueue` every other producer of derived-state obligations
+already uses.

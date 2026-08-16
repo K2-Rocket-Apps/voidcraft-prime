@@ -222,7 +222,31 @@ Blocks define seals; compartments are aggregate nodes with volume and atmosphere
 
 ### Damage and repair
 
-Damage produces authoritative block/component mutation intents subject to rate, chunk, protection, and consistency rules. Committed mutations invalidate component, power, atmosphere, navigation, and rendering state through typed events. Repair uses the inverse authoritative paths; it cannot patch aggregate state without changing the physical cause where the design calls for physical repair.
+Issue #23 accepted [ADR-0020](decisions/0020-authoritative-damage-pipeline.md):
+an authoritative P7/P8 pipeline from weapon hit through shield stand-in, data-driven
+material/armor/penetration with declared balance boundaries, bounded ray or
+Euclidean-ball occupancy, block and component mutations, a non-recursive secondary
+blast proposed for a later tick, atomic commit on a bounded undo log, typed topology
+fan-out, and causal journal entries carrying the hit's own cause.
+
+P7 resolves against a tick-local view of the plans already admitted this tick, so a
+second hit sees what the first did. Mutation units reuse ADR-0003's per-tier
+row, and its two numbers are enforced separately: the maximum single plan bounds one
+plan in units and stops the walk rather than overrunning, the per-tick commit budget
+bounds the sum with ADR-0002's forward-progress exception for the tick's first plan,
+and a server-wide total bounds the fleet. Deferred plans re-resolve; they are never
+replayed. A non-resident cell in the mutation list defers the whole interaction.
+
+Every limit, and the grief/ownership/salvage policy, is server configuration the
+pipeline holds — no caller supplies a protection verdict. Committed changes oblige
+downstream systems with a versioned `TopologyInvalidation` carrying the plan's
+ship-local `BlockRegion`, offered to the same bounded, coalescing queue Issue #10
+built. Split observation is a deterministic, Voidcraft-owned 6-connected walk that
+counts only cells becoming air as a cut and never reports a budget-truncated walk as
+a split; `INCONCLUSIVE`, and `DISCONNECTED` without caller-held successor evidence,
+are the supported safe deferral — it does not mint a `ShipKey` and does not assume a
+Valkyrien Skies identity event. Clients never submit cells or outcomes. Repair
+remains the inverse path and is not implemented here.
 
 ## Causal journal and presentation
 

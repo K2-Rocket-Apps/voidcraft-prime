@@ -37,3 +37,7 @@ receives from `ReactorShipProjection`. `BridgeAlertProjection` splits
 disclosure the same way: ship-wide severity is crew information every station
 shares, individual alert entries are role information. See
 [ADR-0019](../../docs/decisions/0019-bridge-stations-alerts-and-external-view.md).
+
+Issue #23 adds `dev.voidcraft.contract.damage`: aggregate-only last-hit
+energy, mutation units, and partition. There is no cell list on the wire.
+Unauthorized observers receive `omitted()`.
