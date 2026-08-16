@@ -15,3 +15,12 @@ both architecture gates read that file, not this table.
 This module is declared, not populated. Issue #4 creates the approved structure
 and its enforcement; it deliberately adds no gameplay type. Code arrives with
 the issue that needs it.
+
+Issue #19 adds `dev.voidcraft.client.bridge.AccessibilityConfig`: engine-agnostic
+motion/flash/shake/volume/color-safe-palette/text-alternative settings, loaded
+and persisted as JSON by `voidcraft-adapter-fabric-client`'s
+`AccessibilityHolder` (the module that owns where the file lives). The console
+screens in `voidcraft-adapter-fabric-client` read it before running the one
+presentation effect this issue adds that it gates — a pulsing critical-alert
+border, replaced by a steady color when flash is reduced. See
+[ADR-0019](../../docs/decisions/0019-bridge-stations-alerts-and-external-view.md).

@@ -1,5 +1,7 @@
 package dev.voidcraft.adapter.fabric.client;
 
+import dev.voidcraft.adapter.fabric.client.bridge.AccessibilityHolder;
+import dev.voidcraft.adapter.fabric.client.bridge.BridgeClientRegistrations;
 import net.fabricmc.api.ClientModInitializer;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -23,7 +25,9 @@ public final class VoidcraftClientBootstrap implements ClientModInitializer {
 
     @Override
     public void onInitializeClient() {
+        AccessibilityHolder.load();
+        BridgeClientRegistrations.registerAll();
         LOGGER.info("Voidcraft Prime baseline initialised on the client entry point. "
-                + "No renderer, HUD, or console is registered at this milestone.");
+                + "Bridge console screens are registered.");
     }
 }

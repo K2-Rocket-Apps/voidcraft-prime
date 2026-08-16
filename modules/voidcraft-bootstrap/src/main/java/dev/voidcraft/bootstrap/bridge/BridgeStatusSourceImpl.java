@@ -1,0 +1,150 @@
+package dev.voidcraft.bootstrap.bridge;
+
+import dev.voidcraft.adapter.fabric.bridge.BridgeStationBlockEntity;
+import dev.voidcraft.adapter.fabric.bridge.BridgeStatusSource;
+import dev.voidcraft.adapter.fabric.bridge.BridgeViewportBlockEntity;
+import dev.voidcraft.domain.bridge.BridgeAlertSystem;
+import dev.voidcraft.domain.component.ComponentRegistry;
+import dev.voidcraft.domain.helm.HelmSystem;
+import dev.voidcraft.domain.power.ReactorThermalSystem;
+import dev.voidcraft.domain.propulsion.ThrusterTypes;
+import dev.voidcraft.model.component.ComponentOperatingState;
+import dev.voidcraft.model.helm.ControlAuthoritySnapshot;
+import dev.voidcraft.model.helm.KinematicsSample;
+import dev.voidcraft.model.power.NetworkLoadStatus;
+import dev.voidcraft.model.power.ReactorProfile;
+import dev.voidcraft.model.power.ReactorStatus;
+import dev.voidcraft.model.power.ReactorThermalView;
+import dev.voidcraft.model.ship.ShipKey;
+import java.util.Objects;
+import java.util.Optional;
+
+/**
+ * The composition root's {@link BridgeStatusSource}: encodes already-committed domain state into
+ * the bounded int arrays {@code voidcraft-adapter-fabric}'s consoles sync through vanilla
+ * {@link net.minecraft.world.inventory.ContainerData}.
+ *
+ * <p>This class exists only here because only {@code voidcraft-bootstrap} is allowed to see both
+ * the domain systems that hold the state and the transport module that needs it encoded (ADR-0002
+ * Decision D1). It reads committed views exactly like
+ * {@link dev.voidcraft.replication.power.ReactorProjector} and
+ * {@link dev.voidcraft.replication.bridge.HelmStationProjector} do; it does not step a system.
+ *
+ * <p><b>Honest simplification:</b> Engineering shows and controls the ship's first reactor rather
+ * than offering a multi-reactor selection UI. See the Issue #19 verification README.
+ */
+public final class BridgeStatusSourceImpl implements BridgeStatusSource {
+
+    private final ReactorThermalSystem reactors;
+    private final HelmSystem helm;
+    private final ComponentRegistry components;
+    private final BridgeAlertSystem alerts;
+
+    /**
+     * @param reactors the authoritative reactor/thermal system
+     * @param helm the authoritative Helm session
+     * @param components the component registry
+     * @param alerts the alert derivation system
+     */
+    public BridgeStatusSourceImpl(
+            ReactorThermalSystem reactors, HelmSystem helm, ComponentRegistry components, BridgeAlertSystem alerts) {
+        this.reactors = Objects.requireNonNull(reactors, "reactors");
+        this.helm = Objects.requireNonNull(helm, "helm");
+        this.components = Objects.requireNonNull(components, "components");
+        this.alerts = Objects.requireNonNull(alerts, "alerts");
+    }
+
+    @Override
+    public Optional<int[]> engineeringStatus(ShipKey ship) {
+        Optional<ReactorThermalView> last = reactors.last(ship);
+        if (last.isEmpty() || last.get().reactors().isEmpty()) {
+            return Optional.empty();
+        }
+        ReactorThermalView view = last.get();
+        ReactorStatus status = view.reactors().values().iterator().next();
+        ReactorProfile profile = reactors.tuning().profileFor(status.declaredCapacityWatts());
+        int heatPermille = profile.damageHeat() > 0
+                ? (int) Math.min(2_000L, (long) status.state().heat() * 1_000 / profile.damageHeat())
+                : 0;
+        int coolantPermille = profile.coolantMax() > 0
+                ? (int) Math.min(1_000L, (long) status.state().coolant() * 1_000 / profile.coolantMax())
+                : 0;
+        boolean anyOverloaded = view.networks().values().stream().anyMatch(NetworkLoadStatus::overloaded);
+        int[] out = new int[BridgeStationBlockEntity.ENGINEERING_STATUS_SIZE];
+        out[BridgeStationBlockEntity.IDX_PRESENT] = 1;
+        out[BridgeStationBlockEntity.ENG_IDX_MODE] = status.state().mode().ordinal();
+        out[BridgeStationBlockEntity.ENG_IDX_CEILING] = status.state().ceilingWatts();
+        out[BridgeStationBlockEntity.ENG_IDX_TARGET] = status.state().targetWatts();
+        out[BridgeStationBlockEntity.ENG_IDX_HEAT_PERMILLE] = heatPermille;
+        out[BridgeStationBlockEntity.ENG_IDX_COOLANT_PERMILLE] = coolantPermille;
+        out[BridgeStationBlockEntity.ENG_IDX_ALARM] = status.alarmLevel().ordinal();
+        out[BridgeStationBlockEntity.ENG_IDX_SHIP_ALERT] = alerts.view(ship).shipLevel().ordinal();
+        out[BridgeStationBlockEntity.ENG_IDX_NETWORK_OVERLOADED] = anyOverloaded ? 1 : 0;
+        out[BridgeStationBlockEntity.ENG_IDX_QUEUED_TRIPS] = view.queuedTripCount();
+        return Optional.of(out);
+    }
+
+    @Override
+    public Optional<Long> primaryReactorComponentKey(ShipKey ship) {
+        return reactors.last(ship)
+                .flatMap(view -> view.reactors().keySet().stream().findFirst())
+                .map(node -> node.value());
+    }
+
+    @Override
+    public Optional<int[]> helmStatus(ShipKey ship) {
+        Optional<KinematicsSample> kinematics = helm.lastSample(ship);
+        Optional<ControlAuthoritySnapshot> authority = helm.authorityOf(ship);
+        if (kinematics.isEmpty() && authority.isEmpty()) {
+            return Optional.empty();
+        }
+        int[] out = new int[BridgeStationBlockEntity.HELM_STATUS_SIZE];
+        out[BridgeStationBlockEntity.IDX_PRESENT] = 1;
+        authority.ifPresent(snapshot -> {
+            out[BridgeStationBlockEntity.HELM_IDX_TOKEN_HELD] = snapshot.tokenId().isPresent() ? 1 : 0;
+            out[BridgeStationBlockEntity.HELM_IDX_STATUS] = snapshot.status().ordinal();
+            out[BridgeStationBlockEntity.HELM_IDX_SATURATED] = snapshot.saturated() ? 1 : 0;
+            out[BridgeStationBlockEntity.HELM_IDX_FEASIBLE] = snapshot.feasibleCount();
+            out[BridgeStationBlockEntity.HELM_IDX_EXCLUDED] = snapshot.excludedCount();
+        });
+        kinematics.ifPresent(sample -> {
+            out[BridgeStationBlockEntity.HELM_IDX_VEL_X] =
+                    (int) Math.round(sample.linearVelocityMetresPerSecond().x() * 100.0);
+            out[BridgeStationBlockEntity.HELM_IDX_VEL_Y] =
+                    (int) Math.round(sample.linearVelocityMetresPerSecond().y() * 100.0);
+            out[BridgeStationBlockEntity.HELM_IDX_VEL_Z] =
+                    (int) Math.round(sample.linearVelocityMetresPerSecond().z() * 100.0);
+        });
+        out[BridgeStationBlockEntity.HELM_IDX_DEGRADED_COUNT] = degradedActuatorCount(ship);
+        out[BridgeStationBlockEntity.HELM_IDX_SHIP_ALERT] = alerts.view(ship).shipLevel().ordinal();
+        return Optional.of(out);
+    }
+
+    @Override
+    public Optional<int[]> viewportStatus(ShipKey ship) {
+        Optional<KinematicsSample> kinematics = helm.lastSample(ship);
+        if (kinematics.isEmpty()) {
+            return Optional.empty();
+        }
+        KinematicsSample sample = kinematics.get();
+        int[] out = new int[BridgeViewportBlockEntity.STATUS_SIZE];
+        out[BridgeViewportBlockEntity.IDX_PRESENT] = 1;
+        out[BridgeViewportBlockEntity.IDX_VEL_X] =
+                (int) Math.round(sample.linearVelocityMetresPerSecond().x() * 100.0);
+        out[BridgeViewportBlockEntity.IDX_VEL_Y] =
+                (int) Math.round(sample.linearVelocityMetresPerSecond().y() * 100.0);
+        out[BridgeViewportBlockEntity.IDX_VEL_Z] =
+                (int) Math.round(sample.linearVelocityMetresPerSecond().z() * 100.0);
+        out[BridgeViewportBlockEntity.IDX_ANGULAR_SPEED] =
+                (int) Math.round(sample.angularVelocityRadiansPerSecond().length() * 100.0);
+        out[BridgeViewportBlockEntity.IDX_SHIP_ALERT] = alerts.view(ship).shipLevel().ordinal();
+        return Optional.of(out);
+    }
+
+    private int degradedActuatorCount(ShipKey ship) {
+        return (int) components.byCapability(ship, ThrusterTypes.PROPULSION_ACTUATOR).stream()
+                .filter(record -> record.operatingState() != ComponentOperatingState.OPERATIONAL
+                        || !record.health().isIntact())
+                .count();
+    }
+}

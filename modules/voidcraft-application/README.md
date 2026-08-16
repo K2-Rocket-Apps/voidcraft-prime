@@ -30,3 +30,12 @@ Issue #15 adds `PowerTickDriver`, the P4 pump over ADR-0012's topology
 scheduler. Issue #16 adds the optional P5 solve on the same driver: it reads
 the published view, degrades on a dirty or ownership-invalid view, and never
 walks the live graph.
+
+Issue #19 composes `StationTickDriver` (Issue #18) into the live tick loop for
+the first time and adds `dev.voidcraft.application.station.StationGateway`:
+the narrow model/contract-typed facade `voidcraft-adapter-fabric` calls for
+ship/cell resolution, station binding, sessions, leases, and command
+submission. It exists because ADR-0002 Decision D1 lets a Fabric transport
+module depend on this module and nothing that can name a domain mutator
+directly; the gateway is that boundary made concrete for physical stations.
+See [ADR-0019](../../docs/decisions/0019-bridge-stations-alerts-and-external-view.md).

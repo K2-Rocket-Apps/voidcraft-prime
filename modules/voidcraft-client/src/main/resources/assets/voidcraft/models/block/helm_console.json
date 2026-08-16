@@ -1,0 +1,8 @@
+{
+  "parent": "block/orientable",
+  "textures": {
+    "top": "voidcraft:block/helm_console_top",
+    "front": "voidcraft:block/helm_console_front",
+    "side": "voidcraft:block/helm_console_side"
+  }
+}

@@ -1,21 +1,31 @@
 package dev.voidcraft.bootstrap;
 
+import dev.voidcraft.adapter.fabric.bridge.BridgeRegistrations;
+import dev.voidcraft.adapter.fabric.bridge.BridgeStationBridge;
 import dev.voidcraft.adapter.vs.VsShipAdapter;
 import dev.voidcraft.application.component.ComponentTickDriver;
 import dev.voidcraft.application.helm.FlightTickDriver;
 import dev.voidcraft.application.power.PowerTickDriver;
+import dev.voidcraft.application.station.StationGateway;
+import dev.voidcraft.application.station.StationTickDriver;
+import dev.voidcraft.bootstrap.bridge.BridgeStatusSourceImpl;
+import dev.voidcraft.domain.bridge.BridgeAlertSystem;
 import dev.voidcraft.domain.component.ComponentDiscoveryCatalog;
 import dev.voidcraft.domain.component.ComponentRegistry;
 import dev.voidcraft.domain.component.ComponentTypeCatalog;
 import dev.voidcraft.domain.component.IncrementalComponentDiscovery;
+import dev.voidcraft.domain.helm.HelmCommands;
 import dev.voidcraft.domain.helm.HelmSystem;
 import dev.voidcraft.domain.helm.PhysicsResultIngestor;
+import dev.voidcraft.domain.power.PowerAllocationCommands;
 import dev.voidcraft.domain.power.PowerAllocationSystem;
+import dev.voidcraft.domain.power.PowerCommands;
 import dev.voidcraft.domain.power.PowerDiscoveryRules;
 import dev.voidcraft.domain.power.PowerNetworkSystem;
 import dev.voidcraft.domain.power.PowerTopologyBudgets;
 import dev.voidcraft.domain.power.PowerTopologyScheduler;
 import dev.voidcraft.domain.power.PowerTypes;
+import dev.voidcraft.domain.power.ReactorCommands;
 import dev.voidcraft.domain.power.ReactorThermalSystem;
 import dev.voidcraft.domain.power.SpanningForestEngine;
 import dev.voidcraft.domain.power.ThreadPoolJobExecutor;
@@ -24,6 +34,25 @@ import dev.voidcraft.domain.propulsion.PropulsionSystem;
 import dev.voidcraft.domain.propulsion.ThrusterTypes;
 import dev.voidcraft.domain.shield.ShieldEmitterTypes;
 import dev.voidcraft.domain.shield.ShieldSystem;
+import dev.voidcraft.domain.station.HelmIntentHandler;
+import dev.voidcraft.domain.station.HelmLeaseBridge;
+import dev.voidcraft.domain.station.PowerBreakerHandler;
+import dev.voidcraft.domain.station.PowerPriorityHandler;
+import dev.voidcraft.domain.station.ReactorFlushCoolantHandler;
+import dev.voidcraft.domain.station.ReactorRestartHandler;
+import dev.voidcraft.domain.station.ReactorScramHandler;
+import dev.voidcraft.domain.station.ReactorSetTargetHandler;
+import dev.voidcraft.domain.station.ReactorShutdownHandler;
+import dev.voidcraft.domain.station.StationCommandBus;
+import dev.voidcraft.domain.station.StationProtocol;
+import dev.voidcraft.domain.station.StationRegistry;
+import dev.voidcraft.domain.station.StationSwitchAuthority;
+import dev.voidcraft.model.actor.ActorKeys;
+import dev.voidcraft.model.station.StationCommandKinds;
+import dev.voidcraft.model.station.StationPermissions;
+import dev.voidcraft.model.station.StationPolicy;
+import dev.voidcraft.model.station.StationRoles;
+import dev.voidcraft.model.time.TickStamp;
 import dev.voidcraft.persistence.component.AsyncComponentPersistence;
 import dev.voidcraft.persistence.component.ComponentCodec;
 import dev.voidcraft.persistence.component.FileComponentStore;
@@ -45,6 +74,7 @@ import java.util.Optional;
 import net.fabricmc.api.ModInitializer;
 import net.fabricmc.fabric.api.event.lifecycle.v1.ServerLifecycleEvents;
 import net.fabricmc.fabric.api.event.lifecycle.v1.ServerTickEvents;
+import net.fabricmc.fabric.api.networking.v1.ServerPlayConnectionEvents;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.world.level.storage.LevelResource;
 import org.slf4j.Logger;
@@ -96,12 +126,21 @@ public final class VoidcraftBootstrap implements ModInitializer {
 
     @Override
     public void onInitialize() {
+        BridgeRegistrations.registerAll();
         ServerLifecycleEvents.SERVER_STARTED.register(this::startRuntime);
         ServerLifecycleEvents.SERVER_STOPPING.register(this::stopRuntime);
         ServerTickEvents.START_SERVER_TICK.register(this::startTick);
         ServerTickEvents.END_SERVER_TICK.register(this::endTick);
+        ServerPlayConnectionEvents.DISCONNECT.register((handler, server) -> {
+            RuntimeState active = runtime;
+            if (active != null && active.server() == server) {
+                active.stationGateway().disconnect(
+                        ActorKeys.fromUuid(handler.getPlayer().getUUID()),
+                        new TickStamp(Math.max(1L, server.getTickCount())));
+            }
+        });
         LOGGER.info("Voidcraft Prime baseline initialised on the common entry point. "
-                + "Shield emitter type is registered; discovery rules remain empty.");
+                + "Shield emitter type and physical bridge stations are registered.");
     }
 
     private void startRuntime(MinecraftServer server) {
@@ -149,6 +188,37 @@ public final class VoidcraftBootstrap implements ModInitializer {
         ships.lifecycle().addLifecycleListener(power);
         ships.lifecycle().addLifecycleListener(allocation);
         ships.lifecycle().addLifecycleListener(reactors);
+
+        StationRegistry stations = new StationRegistry();
+        StationProtocol stationProtocol = new StationProtocol(
+                stations, StationPolicy.standard(), StationPermissions.standard(), ships.proximity());
+        HelmCommands helmCommands = new HelmCommands(helm);
+        stationProtocol.addLeaseListener(new HelmLeaseBridge(helmCommands, StationRoles.HELM));
+        PowerCommands powerCommands =
+                new PowerCommands(power, new StationSwitchAuthority(stationProtocol));
+        PowerAllocationCommands allocationCommands =
+                new PowerAllocationCommands(allocation, new StationSwitchAuthority(stationProtocol));
+        ReactorCommands reactorCommands =
+                new ReactorCommands(reactors, new StationSwitchAuthority(stationProtocol));
+        StationCommandBus stationBus =
+                new StationCommandBus(stationProtocol, StationCommandKinds.registered());
+        stationBus.register(new HelmIntentHandler(helmCommands));
+        stationBus.register(new PowerPriorityHandler(registry, allocationCommands));
+        stationBus.register(new PowerBreakerHandler(registry, powerCommands));
+        stationBus.register(new ReactorScramHandler(registry, reactorCommands));
+        stationBus.register(new ReactorShutdownHandler(registry, reactorCommands));
+        stationBus.register(new ReactorRestartHandler(registry, reactorCommands));
+        stationBus.register(new ReactorFlushCoolantHandler(registry, reactorCommands));
+        stationBus.register(new ReactorSetTargetHandler(registry, reactorCommands));
+        stationBus.start();
+        StationTickDriver stationDriver = new StationTickDriver(stationProtocol, stationBus);
+        ships.lifecycle().addLifecycleListener(stationDriver);
+        StationGateway stationGateway = new StationGateway(
+                stations, stationProtocol, stationBus, ships.locator(), ships.state());
+        BridgeAlertSystem bridgeAlerts = new BridgeAlertSystem(reactors);
+        BridgeStationBridge.install(
+                stationGateway, new BridgeStatusSourceImpl(reactors, helm, registry, bridgeAlerts));
+
         ships.setIndexPublicationGate(discovery::readyForActivation);
         ComponentTickDriver tickDriver = new ComponentTickDriver(
                 discovery, DISCOVERY_CELL_BUDGET, OWNERSHIP_COMPONENT_BUDGET);
@@ -222,7 +292,8 @@ public final class VoidcraftBootstrap implements ModInitializer {
         runtime = new RuntimeState(
                 server, ships, registry, shields, propulsion, flight, discovery, tickDriver,
                 persistence, shieldPersister, power, powerDriver, powerPersister, allocation,
-                allocationPersister, reactors, reactorPersister, powerExecutor);
+                allocationPersister, reactors, reactorPersister, powerExecutor, stationDriver,
+                stationGateway);
     }
 
     private void startTick(MinecraftServer server) {
@@ -236,6 +307,8 @@ public final class VoidcraftBootstrap implements ModInitializer {
         active.ships().reconcileLifecycle();
         active.flight().ingestPhysics(active.ships().directory(), active.ships().physics());
         active.tickDriver().applyStructureEvents(active.ships().tick());
+        active.stationDriver().bind(active.ships().directory());
+        active.stationDriver().ingest(active.ships().tick());
         active.shields().bindActiveFrames(
                 active.ships().directory(), active.ships().state(), active.ships().tick());
         active.flight().bind(active.ships().directory(), active.ships().state());
@@ -279,6 +352,7 @@ public final class VoidcraftBootstrap implements ModInitializer {
         active.allocationPersister().saveDirty(active.allocation());
         active.reactorPersister().saveDirty(active.reactors());
         active.powerExecutor().close();
+        BridgeStationBridge.uninstall();
         runtime = null;
     }
 
@@ -300,6 +374,8 @@ public final class VoidcraftBootstrap implements ModInitializer {
             PowerAllocationPersister allocationPersister,
             ReactorThermalSystem reactors,
             ReactorPersister reactorPersister,
-            ThreadPoolJobExecutor powerExecutor) {
+            ThreadPoolJobExecutor powerExecutor,
+            StationTickDriver stationDriver,
+            StationGateway stationGateway) {
     }
 }
