@@ -66,6 +66,7 @@ class ShieldStationHandlersTest {
     private static final ActorKey SCIENTIST = new ActorKey(23);
     private static final SessionKey GUNNER_SESSION = new SessionKey(500, 1);
     private static final SessionKey CHIEF_SESSION = new SessionKey(600, 1);
+    private static final SessionKey CHIEF_TACTICAL_SESSION = new SessionKey(650, 1);
     private static final SessionKey SCIENCE_SESSION = new SessionKey(700, 1);
     private static final ModelVector UP = new ModelVector(0, 1, 0);
     private static final BlockCell TACTICAL_CELL = new BlockCell(0, 0, 0);
@@ -360,6 +361,95 @@ class ShieldStationHandlersTest {
     }
 
     @Test
+    @DisplayName("frequency, reinforcement, and overcharge submitted in one tick all land")
+    void differentShieldKindsDoNotSupersedeEachOther() {
+        seat(GUNNER_SESSION, GUNNER, tactical);
+        protocol.acquire(GUNNER_SESSION, stamp()).orElseThrow();
+        TickStamp now = stamp();
+        bus.submit(frequencyEnvelope(GUNNER_SESSION, 1L, tactical, 640), now);
+        bus.submit(reinforcementEnvelope(GUNNER_SESSION, 2L, tactical, 300), now);
+        bus.submit(overchargeEnvelope(GUNNER_SESSION, 3L, tactical, 1300), now);
+        List<CommandAcknowledgement> acknowledged = bus.drain(now);
+        assertTrue(acknowledged.stream().noneMatch(ack -> ack.status() == CommandStatus.SUPERSEDED),
+                "coalescing is per kind and region, so three different kinds must all survive");
+        var region = shields.snapshot(ship).orElseThrow().region(ShieldRegion.FORWARD);
+        assertEquals(640, region.targetFrequencyDeciGhz());
+        assertEquals(300, region.reinforcementPermille());
+        assertEquals(1300, region.overchargeTargetPermille());
+    }
+
+    @Test
+    @DisplayName("same-tick commands on different regions do not coalesce into one another")
+    void sameKindDifferentRegionsBothLand() {
+        seat(GUNNER_SESSION, GUNNER, tactical);
+        protocol.acquire(GUNNER_SESSION, stamp()).orElseThrow();
+        TickStamp now = stamp();
+        bus.submit(frequencyEnvelope(GUNNER_SESSION, 1L, tactical, 300), now);
+        bus.submit(regionFrequencyEnvelope(
+                GUNNER_SESSION, 2L, tactical, ShieldRegion.AFT, 900), now);
+        List<CommandAcknowledgement> acknowledged = bus.drain(now);
+        assertTrue(acknowledged.stream().noneMatch(ack -> ack.status() == CommandStatus.SUPERSEDED));
+        var bank = shields.snapshot(ship).orElseThrow();
+        assertEquals(300, bank.region(ShieldRegion.FORWARD).targetFrequencyDeciGhz());
+        assertEquals(900, bank.region(ShieldRegion.AFT).targetFrequencyDeciGhz());
+    }
+
+    @Test
+    @DisplayName("a lease transfer mid-tick refuses the old holder's shield command in the same tick")
+    void transferredLeaseRefusesTheStaleHolderSameTick() {
+        crew.place(CHIEF, TACTICAL_CELL);
+        seat(GUNNER_SESSION, GUNNER, tactical);
+        seat(CHIEF_TACTICAL_SESSION, CHIEF, tactical);
+        protocol.acquire(GUNNER_SESSION, stamp()).orElseThrow();
+        TickStamp now = stamp();
+        bus.submit(frequencyEnvelope(GUNNER_SESSION, 1L, tactical, 700), now);
+        protocol.transfer(GUNNER_SESSION, CHIEF_TACTICAL_SESSION, stamp()).orElseThrow();
+        bus.submit(frequencyEnvelope(CHIEF_TACTICAL_SESSION, 1L, tactical, 250), now);
+        List<CommandAcknowledgement> acknowledged = bus.drain(now);
+        assertTrue(acknowledged.stream().anyMatch(ack ->
+                        ack.reason().filter(StationFaultCode.NO_CONTROL_LEASE::equals).isPresent()),
+                "validation runs at drain against the lease that actually holds: " + acknowledged);
+        assertEquals(250, shields.snapshot(ship).orElseThrow()
+                        .region(ShieldRegion.FORWARD).targetFrequencyDeciGhz(),
+                "only the holder at validation time may command the region");
+    }
+
+    @Test
+    @DisplayName("a disconnect keeps commanded shield state and the reconnect must re-acquire")
+    void reconnectKeepsCommandedStateAndNeedsAFreshLease() {
+        seat(GUNNER_SESSION, GUNNER, tactical);
+        protocol.acquire(GUNNER_SESSION, stamp()).orElseThrow();
+        TickStamp commanded = stamp();
+        bus.submit(frequencyEnvelope(GUNNER_SESSION, 1L, tactical, 880), commanded);
+        bus.submit(reinforcementEnvelope(GUNNER_SESSION, 2L, tactical, 400), commanded);
+        bus.drain(commanded);
+
+        protocol.disconnect(GUNNER, stamp());
+        var afterDisconnect = shields.snapshot(ship).orElseThrow().region(ShieldRegion.FORWARD);
+        assertEquals(880, afterDisconnect.targetFrequencyDeciGhz(),
+                "commanded shield state is server-owned and outlives the session that set it");
+        assertEquals(400, afterDisconnect.reinforcementPermille());
+
+        // A reconnect is a new incarnation of the same actor's session. It inherits no lease.
+        SessionKey reconnected = GUNNER_SESSION.reconnected();
+        seat(reconnected, GUNNER, tactical);
+        TickStamp afterReconnect = stamp();
+        bus.submit(frequencyEnvelope(reconnected, 1L, tactical, 120), afterReconnect);
+        assertEquals(StationFaultCode.NO_CONTROL_LEASE,
+                bus.drain(afterReconnect).get(0).reason().orElseThrow());
+        assertEquals(880, shields.snapshot(ship).orElseThrow()
+                        .region(ShieldRegion.FORWARD).targetFrequencyDeciGhz(),
+                "an unleased reconnect changes nothing");
+
+        protocol.acquire(reconnected, stamp()).orElseThrow();
+        TickStamp leased = stamp();
+        bus.submit(frequencyEnvelope(reconnected, 2L, tactical, 120), leased);
+        assertEquals(CommandStatus.APPLIED, bus.drain(leased).get(0).status());
+        assertEquals(120, shields.snapshot(ship).orElseThrow()
+                .region(ShieldRegion.FORWARD).targetFrequencyDeciGhz());
+    }
+
+    @Test
     @DisplayName("a privileged test impact absorbs energy and drains the region's charge")
     void privilegedImpactDrainsCharge() {
         double before = shields.snapshot(ship).orElseThrow()
@@ -392,6 +482,18 @@ class ShieldStationHandlersTest {
         return new CommandEnvelope(
                 session, sequence, StationCommandKinds.SHIELD_SET_FREQUENCY, handle(),
                 station.id(), new CommandTarget.OnRegion(ShieldRegion.FORWARD),
+                new CommandPayload.ShieldFrequencyPayload(targetDeciGhz));
+    }
+
+    private CommandEnvelope regionFrequencyEnvelope(
+            SessionKey session,
+            long sequence,
+            StationDescriptor station,
+            ShieldRegion region,
+            int targetDeciGhz) {
+        return new CommandEnvelope(
+                session, sequence, StationCommandKinds.SHIELD_SET_FREQUENCY, handle(),
+                station.id(), new CommandTarget.OnRegion(region),
                 new CommandPayload.ShieldFrequencyPayload(targetDeciGhz));
     }
 

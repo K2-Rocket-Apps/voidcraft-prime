@@ -1,0 +1,132 @@
+package dev.voidcraft.bootstrap.shield;
+
+import dev.voidcraft.adapter.fabric.shield.ShieldImpactBroadcast;
+import dev.voidcraft.adapter.fabric.shield.ShieldImpactPacket;
+import dev.voidcraft.adapter.vs.VsShipAdapter;
+import dev.voidcraft.domain.shield.ShieldFailureEffectHook;
+import dev.voidcraft.domain.shield.ShieldFailureEvent;
+import dev.voidcraft.domain.shield.ShieldImpactEvent;
+import dev.voidcraft.model.fault.ShipResult;
+import dev.voidcraft.model.shield.ShieldBankSnapshot;
+import dev.voidcraft.model.shield.ShieldFeedbackTuning;
+import dev.voidcraft.model.shield.ShieldImpactSeverity;
+import dev.voidcraft.model.shield.ShieldImpactSurface;
+import dev.voidcraft.model.shield.ShieldRegion;
+import dev.voidcraft.model.shield.ShieldResult;
+import dev.voidcraft.model.shield.ShieldSurfaceAnchor;
+import dev.voidcraft.domain.shield.ShieldSystem;
+import dev.voidcraft.model.ship.ShipHandle;
+import dev.voidcraft.model.ship.ShipKey;
+import dev.voidcraft.model.space.ShipFrame;
+import dev.voidcraft.model.space.WorldPoint;
+import java.util.Objects;
+import java.util.Optional;
+import net.minecraft.server.MinecraftServer;
+
+/**
+ * Turns committed shield consequences into the client-visible effect packet, and is the one place
+ * the server decides that a client may be told about one.
+ *
+ * <p>Composition-root code by construction: it reads already-committed domain state, converts one
+ * ship-local anchor into the world point the interest test needs, and hands plain values to the
+ * Fabric transport module. It names no {@code FriendlyByteBuf} and encodes nothing —
+ * ADR-0002 Decision D1 forbids this module {@code net.minecraft.network} precisely so the module
+ * that can reach the domain cannot also speak the wire.
+ *
+ * <p>Both entry points are one-way. Nothing a client receives here can come back as an input:
+ * there is no client ingress for shield impacts at all, and {@code applyTestImpact} remains
+ * SERVER-origin only.
+ */
+public final class ShieldImpactBroadcastHook implements ShieldFailureEffectHook {
+
+    private final MinecraftServer server;
+    private final VsShipAdapter ships;
+    private final ShieldSystem shields;
+    private final ShieldFeedbackTuning tuning;
+
+    /**
+     * @param server the running server, used to find the players near an impact
+     * @param ships the adapter that owns the {@code ShipKey}-to-engine-id mapping and transforms
+     * @param shields the bank the field geometry of a collapsing region is read from
+     * @param tuning the presentation bounds a face-centre anchor is capped by
+     */
+    public ShieldImpactBroadcastHook(
+            MinecraftServer server,
+            VsShipAdapter ships,
+            ShieldSystem shields,
+            ShieldFeedbackTuning tuning) {
+        this.server = Objects.requireNonNull(server, "server");
+        this.ships = Objects.requireNonNull(ships, "ships");
+        this.shields = Objects.requireNonNull(shields, "shields");
+        this.tuning = Objects.requireNonNull(tuning, "tuning");
+    }
+
+    @Override
+    public void onShieldImpact(ShieldImpactEvent event) {
+        Objects.requireNonNull(event, "event");
+        send(event.ship(), event.anchor(), event.severity(), event.collapsed());
+    }
+
+    @Override
+    public void onShieldFailure(ShieldFailureEvent event) {
+        Objects.requireNonNull(event, "event");
+        // A collapse that no impact caused — Issue #21's overcharge stress path — is still a
+        // collapse the crew and anyone watching should see. It is anchored at the region's face
+        // centre because there is no impact point to anchor it at, which is the honest answer
+        // rather than a fabricated one. Trips, recoveries, and component damage are deliberately
+        // not rendered here: they are ongoing conditions the bridge alert model already carries,
+        // not momentary events, and Issue #21's fires and sparks remain a later issue.
+        if (event.kind() != ShieldFailureEvent.Kind.COLLAPSE) {
+            return;
+        }
+        anchorAtFaceCentre(event.ship(), event.region()).ifPresent(anchor ->
+                send(event.ship(), anchor, ShieldImpactSeverity.COLLAPSE, true));
+    }
+
+    private Optional<ShieldSurfaceAnchor> anchorAtFaceCentre(ShipKey ship, ShieldRegion region) {
+        ShieldResult<ShieldBankSnapshot> bank = shields.snapshot(ship);
+        if (!bank.isAvailable()) {
+            return Optional.empty();
+        }
+        return Optional.of(
+                ShieldImpactSurface.faceCentre(bank.orElseThrow().geometry(), region, tuning));
+    }
+
+    private void send(
+            ShipKey ship,
+            ShieldSurfaceAnchor anchor,
+            ShieldImpactSeverity severity,
+            boolean collapsed) {
+        Optional<Long> engineId = ships.engineIdFor(ship);
+        if (engineId.isEmpty()) {
+            return;
+        }
+        Optional<ShipHandle> handle = ships.handleForEngineId(engineId.get());
+        if (handle.isEmpty()) {
+            return;
+        }
+        ShipResult<ShipFrame> frame = ships.state().frameOf(handle.get());
+        if (!frame.isAvailable()) {
+            return;
+        }
+        ShipFrame live = frame.orElseThrow();
+        WorldPoint world = live.toWorld(anchor.point());
+        ShieldImpactBroadcast.broadcast(
+                server,
+                live.dimension().toString(),
+                world.x(),
+                world.y(),
+                world.z(),
+                new ShieldImpactPacket.Payload(
+                        engineId.get(),
+                        anchor.region().ordinal(),
+                        severity.ordinal(),
+                        collapsed,
+                        anchor.point().x(),
+                        anchor.point().y(),
+                        anchor.point().z(),
+                        anchor.rippleRadiusCapMetres(),
+                        anchor.halfExtentU(),
+                        anchor.halfExtentV()));
+    }
+}

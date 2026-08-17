@@ -81,7 +81,7 @@ each `component#N`.
 | `/voidcraftdev reactor flushcoolant <ship> <reactor>` | Coolant flush. |
 | `/voidcraftdev reactor settarget <ship> <reactor> <watts>` | Commands an output target. |
 | `/voidcraftdev reactor injectcoolingdamage <ship> <reactor> <permille 0-1000>` | The documented SERVER-only cooling-damage fault-injection surface. |
-| `/voidcraftdev shield hit <ship> <x> <y> <z>` | Resolves and commits a synthetic world-space impact against the ship's shields (`ShieldHitCause.FIXTURE`). |
+| `/voidcraftdev shield hit <ship> <x> <y> <z> [energy] [frequency]` | Classifies a synthetic world-space impact (`ShieldHitCause.FIXTURE`), then resolves the Issue #22 energy outcome against that region's real charge — draining it, possibly collapsing it, and emitting the committed impact the client renderer draws. |
 | `/voidcraftdev propulsion setpowerfraction <ship> <actuator> <fraction 0-1>` | Overrides committed actuator power availability — documented as "the server-side override a test or admin uses to starve or restore an actuator". |
 | `/voidcraftdev smoke run <ship>` | Installs a fixture if one is not already present, then runs ~9 checks across every subsystem and reports `[PASS]`/`[FAIL]` per check plus a summary. |
 
@@ -94,6 +94,11 @@ each `component#N`.
   `PowerNetworkSystem`'s adjacency-based topology forms one real network;
 - two `thruster/maneuvering` actuators, opposing thrust vectors;
 - six `shield/emitter` components, one associated with each of the six `ShieldRegion`s;
+- a shield field box refitted to the ship's real block extent (through `ShieldCommands.setGeometry`
+  with `SERVER` origin, plus a 1.5 m standoff), because the default
+  `ShieldFieldGeometry.standard()` box sits about model coordinate `(0, 0, 0)` and Valkyrien Skies
+  places shipyard coordinates far from that origin — without the refit, hits classify against a box
+  the hull is nowhere near;
 - one `engineering` and one `helm` station, bound via `StationRegistry.bind`.
 
 Every component is registered through `ComponentCommands.register` with `SERVER` origin and
@@ -125,9 +130,30 @@ so a dev fixture is a logical rig on top of a real hull, not a substitute for on
    `/voidcraftdev inspect reactor here` should show the reactor in `SCRAMMED` mode.
 9. Run `/voidcraftdev reactor restart here <reactor-id>`, then `/voidcraftdev reactor settarget here
    <reactor-id> 3000`. Re-inspect to see the commanded target take effect over the next few ticks.
-10. Run `/voidcraftdev shield hit here 0 0 0` (or coordinates near the ship). Expect a committed
-    hit outcome, then `/voidcraftdev inspect shield here` should show a reduced charge on the region
-    that was struck.
+10. Run `/voidcraftdev shield hit here <x> <y> <z>`, using coordinates on or just outside the hull
+    (for example, stand beside the ship and use your own position). Expect a one-line reply naming
+    the region, the bypass permille, the absorbed and overflow energy, and the severity, and then:
+    - a localized ripple on that region's face of the ship, in the colour that severity reads as —
+      it hugs the field surface, expands, and fades over about a second and a half;
+    - an impact sound at the hit;
+    - if you are standing on the struck ship, a screen-edge flash, a bounded HUD shake, and a text
+      status line naming the severity and the region (an External View Instrument shows the same
+      line);
+    - `/voidcraftdev inspect shield here` showing a reduced charge on the region that was struck.
+
+    With no `energy`/`frequency` arguments the command uses an energy above one default emitter's
+    whole capacity and the end of the design range furthest from the ship's own commanded targets,
+    so the match is deliberately poor and most of the stimulus lands on the shield rather than
+    bypassing it. Pass them explicitly to watch a good match bypass instead — for example
+    `/voidcraftdev shield hit here <x> <y> <z> 40 500` against a region whose commanded target is
+    500. Repeat hits on one region inside four ticks coalesce into one ripple at the higher
+    severity rather than stacking, so sustained fire does not strobe.
+
+    Accessibility settings apply to all of it, from `config/voidcraft-accessibility.json`:
+    `motionReduced`/`shakeReduced` zero the shake, `flashReduced` replaces the pulse with a steady
+    value, `volumeScale` scales the impact sound, `colorSafePalette` switches the severity ramp to
+    an Okabe–Ito set that separates by luminance as well as hue, and the text status is always
+    shown.
 11. Run `/voidcraftdev smoke run here`. Expect 9 `[PASS]` lines and a `9/9 passed` summary once
     topology has had a moment to converge; a run immediately after `fixture install` in the very
     same tick may show the power-topology check as `[FAIL]` honestly (topology takes at least one

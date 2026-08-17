@@ -14,6 +14,7 @@ import dev.voidcraft.model.space.WorldPoint;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Objects;
+import java.util.OptionalInt;
 
 /**
  * Implements {@link DevCommandGateway} by delegating to the pure logic classes in this package,
@@ -133,8 +134,18 @@ public final class DevCommandGatewayImpl implements DevCommandGateway {
     }
 
     @Override
-    public String shieldHit(ShipHandle ship, WorldPoint impact) {
-        return translating(() -> DevMutations.shieldHit(ctx, ship, impact));
+    public String shieldHit(
+            ShipHandle ship,
+            WorldPoint impact,
+            OptionalInt incomingEnergy,
+            OptionalInt attackerFrequencyDeciGhz) {
+        return translating(() -> DevMutations.shieldHit(
+                ctx,
+                ship,
+                impact,
+                incomingEnergy.orElse(DevMutations.DEFAULT_IMPACT_ENERGY),
+                attackerFrequencyDeciGhz.orElseGet(
+                        () -> DevMutations.defaultAttackerFrequency(ctx, ship))));
     }
 
     @Override

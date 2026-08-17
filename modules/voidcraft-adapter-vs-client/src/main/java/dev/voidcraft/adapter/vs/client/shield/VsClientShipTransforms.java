@@ -1,0 +1,92 @@
+package dev.voidcraft.adapter.vs.client.shield;
+
+import java.util.Optional;
+import net.minecraft.world.entity.Entity;
+import net.minecraft.world.level.Level;
+import org.joml.Matrix4dc;
+import org.valkyrienskies.core.api.ships.ClientShip;
+import org.valkyrienskies.core.api.ships.Ship;
+import org.valkyrienskies.mod.api.ValkyrienSkies;
+
+/**
+ * The client-side Valkyrien Skies transform lookups shield presentation needs, and the only place
+ * in the feature that names a Valkyrien Skies type.
+ *
+ * <p>This is exactly the responsibility {@code voidcraft-adapter-vs-client}'s module row already
+ * declares — "client-side Valkyrien Skies adapter: render transforms, client load/unload events" —
+ * so populating it here rather than reaching for {@code ValkyrienSkies} from a Fabric render hook
+ * is what keeps ADR-0002 Decision D1's containment real. Every method returns a JOML value or a
+ * primitive: no Valkyrien Skies type appears in a public signature, which the
+ * {@code VS_IN_PUBLIC_SIGNATURE} rule requires and which is what stops engine operations leaking
+ * to callers that may not perform them.
+ *
+ * <p><b>Render transform, not tick transform.</b> {@link ClientShip#getRenderTransform()} is the
+ * frame-interpolated placement Valkyrien Skies itself renders the ship's blocks with. Using the
+ * simulation transform instead would leave every effect lagging the hull it is drawn on by up to
+ * a tick, which on a manoeuvring ship reads as the ripple sliding across the hull — the exact
+ * failure this feature exists to avoid.
+ */
+public final class VsClientShipTransforms {
+
+    private VsClientShipTransforms() {
+    }
+
+    /**
+     * The frame-interpolated model-to-world transform of one client ship.
+     *
+     * @param level the client level
+     * @param shipId the Valkyrien Skies ship id
+     * @return the render transform, empty when the id names no loaded client ship
+     */
+    public static Optional<Matrix4dc> renderShipToWorld(Level level, long shipId) {
+        if (level == null) {
+            return Optional.empty();
+        }
+        Ship ship = ValkyrienSkies.getShipById(level, shipId);
+        if (!(ship instanceof ClientShip clientShip)) {
+            return Optional.empty();
+        }
+        return Optional.of(clientShip.getRenderTransform().getShipToWorld());
+    }
+
+    /**
+     * Whether a ship with this id is currently loaded on the client.
+     *
+     * @param level the client level
+     * @param shipId the Valkyrien Skies ship id
+     * @return true when the id names a loaded ship
+     */
+    public static boolean isLoaded(Level level, long shipId) {
+        return level != null && ValkyrienSkies.getShipById(level, shipId) != null;
+    }
+
+    /**
+     * The ship an entity is currently riding or standing on.
+     *
+     * <p>Used only to decide whether <i>interior</i> feedback — shake, flash, status text — applies
+     * to this viewer. It is a presentation question about the viewer's own position, not an
+     * entitlement question: what a viewer may know is decided by the server before anything is
+     * sent, and nothing here can widen it.
+     *
+     * @param entity the viewer
+     * @return the ship's id, empty when the entity is not aboard a ship
+     */
+    public static Optional<Long> shipCarrying(Entity entity) {
+        if (entity == null || entity.level() == null) {
+            return Optional.empty();
+        }
+        Ship mounted = ValkyrienSkies.api().getShipMountedTo(entity);
+        if (mounted != null) {
+            return Optional.of(mounted.getId());
+        }
+        Ship standing = ValkyrienSkies.getShipManagingEntity(entity);
+        if (standing != null) {
+            return Optional.of(standing.getId());
+        }
+        for (Ship intersecting : ValkyrienSkies.getShipsIntersecting(
+                entity.level(), entity.getX(), entity.getY(), entity.getZ())) {
+            return Optional.of(intersecting.getId());
+        }
+        return Optional.empty();
+    }
+}

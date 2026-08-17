@@ -13,9 +13,13 @@ import dev.voidcraft.model.power.PowerResult;
 import dev.voidcraft.model.power.ReactorMode;
 import dev.voidcraft.model.ship.ShipHandle;
 import dev.voidcraft.model.ship.ShipKey;
+import dev.voidcraft.model.shield.ShieldBankSnapshot;
+import dev.voidcraft.model.shield.ShieldFrequencyTuning;
 import dev.voidcraft.model.shield.ShieldHitCause;
 import dev.voidcraft.model.shield.ShieldHitPlan;
 import dev.voidcraft.model.shield.ShieldHitResult;
+import dev.voidcraft.model.shield.ShieldImpactOutcome;
+import dev.voidcraft.model.shield.ShieldRegionState;
 import dev.voidcraft.model.shield.ShieldResult;
 import dev.voidcraft.model.space.WorldPoint;
 import dev.voidcraft.model.time.TickStamp;
@@ -98,7 +102,19 @@ final class DevMutations {
                 + (result.isAvailable() ? "ok, state=" + result.orElseThrow() : result.fault().orElseThrow().code());
     }
 
-    static String shieldHit(DevCommandContext ctx, ShipHandle ship, WorldPoint impact) {
+    /**
+     * The energy a bare {@code shield hit} carries when the operator names none: comfortably above
+     * one default-tuned emitter's whole capacity, so a fixture rig visibly overloads rather than
+     * producing a hit a reviewer has to squint at an inspector to find.
+     */
+    static final int DEFAULT_IMPACT_ENERGY = 120;
+
+    static String shieldHit(
+            DevCommandContext ctx,
+            ShipHandle ship,
+            WorldPoint impact,
+            int incomingEnergy,
+            int attackerFrequencyDeciGhz) {
         Optional<Long> frameVersion = ctx.shields().boundFrameVersion(ship);
         if (frameVersion.isEmpty()) {
             throw new DevCommandException("no shield frame is bound yet for " + ship + "; wait a tick and retry");
@@ -120,7 +136,56 @@ final class DevMutations {
         if (!committed.isAvailable()) {
             return "shield hit at " + impact + ": commit refused, " + committed.fault().orElseThrow().code();
         }
-        return "shield hit at " + impact + ": " + committed.orElseThrow();
+        ShieldHitResult hit = committed.orElseThrow();
+        // The classification above answers "which face, and where on it". This second step is the
+        // Issue #22 energy resolution, and it is what makes the hit visible: it drains the region's
+        // real charge, may collapse it through the Issue #21 path, and emits the committed impact
+        // event the client renderer draws from. Both calls are SERVER origin; neither is reachable
+        // from a client.
+        ShieldResult<ShieldImpactOutcome> resolvedImpact = ctx.shieldPower().applyTestImpact(
+                ship,
+                hit.region(),
+                Optional.of(hit.localImpact()),
+                incomingEnergy,
+                attackerFrequencyDeciGhz,
+                ctx.tick());
+        if (!resolvedImpact.isAvailable()) {
+            return "shield hit at " + impact + ": classified " + hit.region()
+                    + " but energy resolution refused, "
+                    + resolvedImpact.fault().orElseThrow().code();
+        }
+        ShieldImpactOutcome outcome = resolvedImpact.orElseThrow();
+        return "shield hit at " + impact + ": " + hit + "; energy=" + incomingEnergy
+                + " attacker=" + attackerFrequencyDeciGhz + "dGHz bypass="
+                + outcome.bypassPermille() + "\u2030 absorbed=" + outcome.absorbedEnergy()
+                + " overflow=" + outcome.overflowEnergy() + " severity=" + outcome.severity()
+                + (outcome.collapsedThisImpact() ? " COLLAPSED" : "");
+    }
+
+    /**
+     * The attacker frequency a bare {@code shield hit} uses: the end of the fixed design range
+     * furthest from the region's own commanded target, so the match is deliberately poor and most
+     * of the stimulus lands on the shield instead of bypassing it. A developer who wants to watch
+     * a good match bypass instead passes an explicit value.
+     *
+     * @param ctx the live context
+     * @param ship the ship
+     * @return a frequency inside the design range
+     */
+    static int defaultAttackerFrequency(DevCommandContext ctx, ShipHandle ship) {
+        ShieldResult<ShieldBankSnapshot> bank = ctx.shields().snapshot(ship.ship());
+        int midpoint = (ShieldFrequencyTuning.MIN_FREQUENCY_DECI_GHZ
+                + ShieldFrequencyTuning.MAX_FREQUENCY_DECI_GHZ) / 2;
+        if (!bank.isAvailable()) {
+            return ShieldFrequencyTuning.MAX_FREQUENCY_DECI_GHZ;
+        }
+        int highestTarget = bank.orElseThrow().regions().values().stream()
+                .mapToInt(ShieldRegionState::targetFrequencyDeciGhz)
+                .max()
+                .orElse(ShieldFrequencyTuning.MIN_FREQUENCY_DECI_GHZ);
+        return highestTarget <= midpoint
+                ? ShieldFrequencyTuning.MAX_FREQUENCY_DECI_GHZ
+                : ShieldFrequencyTuning.MIN_FREQUENCY_DECI_GHZ;
     }
 
     private static String describe(PowerResult<?> result) {

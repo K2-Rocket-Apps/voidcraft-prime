@@ -185,13 +185,17 @@ absence below, not a claimed capability — see Honest gaps.
   at zero amplitude specifically so this cost is opt-in; a future issue profiling live traffic
   may want a separate low-rate "current frequency band" projection or presentation-side
   rounding if a server enables visible drift at scale.
-- No rendered exterior Valkyrien Skies ripple/collapse mesh exists — `voidcraft-adapter-vs-client`
-  remains unpopulated, the same posture ADR-0019 D7 held for the external view's rendered
-  camera. `ShieldImpactPresentation` ships the bounded parameters a real renderer would consume;
-  wiring an actual mesh/particle effect is deferred, not claimed.
-- No Fabric console screen currently reads `ShieldImpactPresentation`'s output; the pure
-  functions are tested in isolation, matching how several `AccessibilityConfig` fields shipped
-  ahead of their consuming effect in Issue #19.
+- ~~No rendered exterior Valkyrien Skies ripple/collapse mesh exists;
+  `voidcraft-adapter-vs-client` remains unpopulated.~~ **Closed by
+  [ADR-0023](0023-client-shield-impact-presentation.md)**, which populates that module with the
+  client-side render transform and the ripple geometry, and adds the localized exterior effect
+  this ADR's D8 described but did not draw. The remaining absence is narrower and recorded in
+  ADR-0023: nobody has visually verified a ripple, because this repository environment is
+  headless.
+- ~~No Fabric console screen currently reads `ShieldImpactPresentation`'s output.~~ **Closed by
+  [ADR-0023](0023-client-shield-impact-presentation.md)**: the HUD overlay and
+  `BridgeViewportScreen` both consume it, and ADR-0023 D7 adds the colour channel this ADR's D8
+  left unimplemented.
 - Live Valkyrien Skies two-client frequency/reinforcement command contention on a dedicated
   server is a documented absence, the same posture Issues #15–#21 recorded; two-client
   authority is proved at the station-protocol and unit-test layers here.

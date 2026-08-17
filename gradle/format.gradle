@@ -88,6 +88,8 @@ def scannedPaths = [
     "verification/issue-23-damage-pipeline/review",
     "verification/issue-22-shield-frequency/README.md",
     "verification/issue-22-shield-frequency/review",
+    "verification/issue-22-shield-feedback-renderer/README.md",
+    "verification/issue-22-shield-feedback-renderer/review",
     "verification/issue-5-vs-lifecycle/build.gradle",
     "verification/issue-5-vs-lifecycle/settings.gradle",
     "verification/issue-5-vs-lifecycle/gradle.properties",

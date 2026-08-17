@@ -14,7 +14,9 @@ import dev.voidcraft.domain.power.PowerCommands;
 import dev.voidcraft.domain.power.ReactorCommands;
 import dev.voidcraft.domain.propulsion.PropulsionCommands;
 import dev.voidcraft.domain.shield.ShieldCommands;
+import dev.voidcraft.domain.shield.ShieldPowerSystem;
 import dev.voidcraft.domain.shield.ShieldSystem;
+import dev.voidcraft.domain.ship.ShipBlockPort;
 import dev.voidcraft.domain.ship.ShipDirectory;
 import dev.voidcraft.domain.ship.ShipLocatorPort;
 import dev.voidcraft.domain.ship.ShipStatePort;
@@ -46,6 +48,7 @@ public final class DevCommandContext {
     private final ShipDirectory shipDirectory;
     private final ShipLocatorPort shipLocator;
     private final ShipStatePort shipState;
+    private final ShipBlockPort shipBlocks;
     private final PowerCommands powerCommands;
     private final PowerInspector powerInspector;
     private final PowerAllocationCommands allocationCommands;
@@ -54,6 +57,7 @@ public final class DevCommandContext {
     private final ShieldSystem shields;
     private final ShieldCommands shieldCommands;
     private final ShieldInspector shieldInspector;
+    private final ShieldPowerSystem shieldPower;
     private final PropulsionCommands propulsionCommands;
     private final PropulsionInspector propulsionInspector;
     private final HelmInspector helmInspector;
@@ -70,6 +74,7 @@ public final class DevCommandContext {
             ShipDirectory shipDirectory,
             ShipLocatorPort shipLocator,
             ShipStatePort shipState,
+            ShipBlockPort shipBlocks,
             PowerCommands powerCommands,
             PowerInspector powerInspector,
             PowerAllocationCommands allocationCommands,
@@ -78,6 +83,7 @@ public final class DevCommandContext {
             ShieldSystem shields,
             ShieldCommands shieldCommands,
             ShieldInspector shieldInspector,
+            ShieldPowerSystem shieldPower,
             PropulsionCommands propulsionCommands,
             PropulsionInspector propulsionInspector,
             HelmInspector helmInspector,
@@ -91,6 +97,7 @@ public final class DevCommandContext {
         this.shipDirectory = Objects.requireNonNull(shipDirectory, "shipDirectory");
         this.shipLocator = Objects.requireNonNull(shipLocator, "shipLocator");
         this.shipState = Objects.requireNonNull(shipState, "shipState");
+        this.shipBlocks = Objects.requireNonNull(shipBlocks, "shipBlocks");
         this.powerCommands = Objects.requireNonNull(powerCommands, "powerCommands");
         this.powerInspector = Objects.requireNonNull(powerInspector, "powerInspector");
         this.allocationCommands = Objects.requireNonNull(allocationCommands, "allocationCommands");
@@ -99,6 +106,7 @@ public final class DevCommandContext {
         this.shields = Objects.requireNonNull(shields, "shields");
         this.shieldCommands = Objects.requireNonNull(shieldCommands, "shieldCommands");
         this.shieldInspector = Objects.requireNonNull(shieldInspector, "shieldInspector");
+        this.shieldPower = Objects.requireNonNull(shieldPower, "shieldPower");
         this.propulsionCommands = Objects.requireNonNull(propulsionCommands, "propulsionCommands");
         this.propulsionInspector = Objects.requireNonNull(propulsionInspector, "propulsionInspector");
         this.helmInspector = Objects.requireNonNull(helmInspector, "helmInspector");
@@ -110,6 +118,16 @@ public final class DevCommandContext {
 
     public ComponentRegistry registry() {
         return registry;
+    }
+
+    /** The ship-local block extent port, used to fit a dev fixture's shield field to a real hull. */
+    public ShipBlockPort shipBlocks() {
+        return shipBlocks;
+    }
+
+    /** The authoritative Issue #21/#22 shield power system, for the privileged impact stimulus. */
+    public ShieldPowerSystem shieldPower() {
+        return shieldPower;
     }
 
     public ComponentCommands componentCommands() {

@@ -28,7 +28,9 @@ import dev.voidcraft.model.component.ComponentOperatingState;
 import dev.voidcraft.model.component.ComponentPlacement;
 import dev.voidcraft.model.component.ComponentRecord;
 import dev.voidcraft.model.shield.ShieldFrequencyTuning;
+import dev.voidcraft.model.shield.ShieldImpactSurface;
 import dev.voidcraft.model.shield.ShieldRegion;
+import dev.voidcraft.model.shield.ShieldSurfaceAnchor;
 import dev.voidcraft.model.shield.ShieldTuning;
 import dev.voidcraft.model.ship.LifecycleReason;
 import dev.voidcraft.model.ship.ShipEpoch;
@@ -37,6 +39,7 @@ import dev.voidcraft.model.ship.ShipKey;
 import dev.voidcraft.model.ship.ShipLifecycleState;
 import dev.voidcraft.model.ship.ShipLifecycleTransition;
 import dev.voidcraft.model.space.BlockCell;
+import dev.voidcraft.model.space.ModelPoint;
 import dev.voidcraft.model.space.ModelVector;
 import dev.voidcraft.model.time.TickStamp;
 import java.util.List;
@@ -193,9 +196,55 @@ class ShieldPowerReplicationTest {
         for (var component : ShieldImpactProjection.class.getRecordComponents()) {
             String name = component.getName().toLowerCase(java.util.Locale.ROOT);
             assertFalse(name.contains("attacker") || name.contains("energy")
-                    || name.contains("bypasspermille"),
-                    "impact projection must carry only region/severity/collapsed/sequence: "
-                            + component.getName());
+                    || name.contains("bypasspermille") || name.contains("charge"),
+                    "impact projection must carry only the region, where on it the hit landed, "
+                            + "how it reads, and a sequence: " + component.getName());
+        }
+    }
+
+    @Test
+    @DisplayName("the impact projection names where on the region the hit landed, in ship space")
+    void impactProjectionCarriesTheShipLocalAnchor() {
+        ShipHandle handle = new ShipHandle(ship, topology.scheduler().epoch(ship));
+        var outcome = shieldPower.applyTestImpact(
+                handle,
+                ShieldRegion.FORWARD,
+                Optional.of(new ModelPoint(3.0, 1.5, 40.0)),
+                40,
+                500,
+                stamp());
+        assertTrue(outcome.isAvailable());
+
+        ShieldImpactProjection projected = new ShieldProjector()
+                .project(shields, shieldPower, ship, ObserverRelation.OWNER)
+                .lastImpact()
+                .orElseThrow();
+        ShieldSurfaceAnchor expected = ShieldImpactSurface.anchor(
+                shields.snapshot(ship).orElseThrow().geometry(),
+                ShieldRegion.FORWARD,
+                new ModelPoint(3.0, 1.5, 40.0),
+                shieldPower.feedbackTuning());
+        assertEquals(expected.point(), projected.localImpact(),
+                "presentation must receive the server's own clamped anchor, not a raw hit point");
+        assertEquals(expected.rippleRadiusCapMetres(), projected.rippleRadiusCapMetres());
+        assertTrue(projected.rippleRadiusCapMetres()
+                        < Math.min(expected.halfExtentU(), expected.halfExtentV()),
+                "the replicated cap can never describe a ship-enclosing field");
+    }
+
+    @Test
+    @DisplayName("an impact projection stays a bounded, fixed-size row whatever the ship's size")
+    void impactProjectionIsFixedSize() {
+        // Six primitive-or-enum components and one ModelPoint: no list, no map, no per-block or
+        // per-emitter term, so one impact costs the same on a shuttle and on a mega-ship.
+        var components = ShieldImpactProjection.class.getRecordComponents();
+        assertEquals(6, components.length,
+                "an added component is a replication cost change and must be a reviewed one");
+        for (var component : components) {
+            Class<?> type = component.getType();
+            assertTrue(type.isPrimitive() || type.isEnum() || type == ModelPoint.class,
+                    component.getName() + " is " + type.getName()
+                            + "; an impact row must not carry an unbounded structure");
         }
     }
 

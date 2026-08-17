@@ -2,7 +2,12 @@ package dev.voidcraft.adapter.fabric.client;
 
 import dev.voidcraft.adapter.fabric.client.bridge.AccessibilityHolder;
 import dev.voidcraft.adapter.fabric.client.bridge.BridgeClientRegistrations;
+import dev.voidcraft.adapter.fabric.client.shield.ShieldFieldRenderer;
+import dev.voidcraft.adapter.fabric.client.shield.ShieldImpactClientNetworking;
+import dev.voidcraft.adapter.fabric.client.shield.ShieldImpactClientState;
+import dev.voidcraft.adapter.fabric.client.shield.ShieldImpactHud;
 import net.fabricmc.api.ClientModInitializer;
+import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -27,7 +32,11 @@ public final class VoidcraftClientBootstrap implements ClientModInitializer {
     public void onInitializeClient() {
         AccessibilityHolder.load();
         BridgeClientRegistrations.registerAll();
+        ShieldImpactClientNetworking.registerAll();
+        ShieldFieldRenderer.registerAll();
+        ShieldImpactHud.registerAll();
+        ClientTickEvents.END_CLIENT_TICK.register(client -> ShieldImpactClientState.advanceTick());
         LOGGER.info("Voidcraft Prime baseline initialised on the client entry point. "
-                + "Bridge console screens are registered.");
+                + "Bridge console screens and the shield impact renderer are registered.");
     }
 }

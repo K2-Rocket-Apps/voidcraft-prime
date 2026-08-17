@@ -9,6 +9,7 @@ import dev.voidcraft.application.power.PowerTickDriver;
 import dev.voidcraft.application.station.StationGateway;
 import dev.voidcraft.application.station.StationTickDriver;
 import dev.voidcraft.bootstrap.bridge.BridgeStatusSourceImpl;
+import dev.voidcraft.bootstrap.shield.ShieldImpactBroadcastHook;
 import dev.voidcraft.adapter.fabric.devcommand.DevCommandBridge;
 import dev.voidcraft.adapter.fabric.devcommand.DevCommands;
 import dev.voidcraft.bootstrap.devcommand.DevCommandContext;
@@ -53,6 +54,7 @@ import dev.voidcraft.domain.station.ShieldAllocationHandler;
 import dev.voidcraft.domain.station.ShieldFrequencyHandler;
 import dev.voidcraft.domain.station.ShieldOverchargeHandler;
 import dev.voidcraft.domain.station.ShieldReinforcementHandler;
+import dev.voidcraft.model.shield.ShieldFeedbackTuning;
 import dev.voidcraft.model.shield.ShieldFrequencyTuning;
 import dev.voidcraft.model.shield.ShieldTuning;
 import dev.voidcraft.domain.station.HelmIntentHandler;
@@ -219,10 +221,16 @@ public final class VoidcraftBootstrap implements ModInitializer {
                 registry, power, allocation, ReactorTuning.defaults(),
                 Optional.of(discovery.journal()));
         allocation.governGeneration(reactors);
+        // Issue #22's presentation half: committed impacts and collapses become the one bounded
+        // client effect packet here, at the composition root, so no domain system learns what a
+        // client is or how to reach one.
+        ShieldFeedbackTuning shieldFeedback = ShieldFeedbackTuning.defaults();
         ShieldPowerSystem shieldPower = new ShieldPowerSystem(
                 registry, shields, allocation, power, ShieldTuning.defaults(),
-                ShieldFrequencyTuning.defaults(),
-                Optional.of(discovery.journal()), Optional.empty());
+                ShieldFrequencyTuning.defaults(), shieldFeedback,
+                Optional.of(discovery.journal()),
+                Optional.of(new ShieldImpactBroadcastHook(
+                        server, ships, shields, shieldFeedback)));
         ships.lifecycle().addLifecycleListener(shieldPower);
         ShieldTickDriver shieldDriver = new ShieldTickDriver(shieldPower);
         PowerTickDriver powerDriver = new PowerTickDriver(power, allocation, reactors);
@@ -351,6 +359,7 @@ public final class VoidcraftBootstrap implements ModInitializer {
                     ships.directory(),
                     ships.locator(),
                     ships.state(),
+                    ships.blocks(),
                     powerCommands,
                     new PowerInspector(power, allocation),
                     allocationCommands,
@@ -359,6 +368,7 @@ public final class VoidcraftBootstrap implements ModInitializer {
                     shields,
                     new ShieldCommands(shields),
                     new ShieldInspector(shields),
+                    shieldPower,
                     propulsionCommands,
                     new PropulsionInspector(propulsion),
                     new HelmInspector(helm),

@@ -52,5 +52,20 @@
 
   "voidcraft.viewport.velocity": "Velocity",
   "voidcraft.viewport.angular": "Angular rate",
-  "voidcraft.viewport.no_signal": "NO SIGNAL"
+  "voidcraft.viewport.no_signal": "NO SIGNAL",
+  "voidcraft.viewport.shields": "Shields",
+  "voidcraft.viewport.shields.quiet": "no impacts",
+
+  "voidcraft.shields.region.forward": "Forward",
+  "voidcraft.shields.region.aft": "Aft",
+  "voidcraft.shields.region.port": "Port",
+  "voidcraft.shields.region.starboard": "Starboard",
+  "voidcraft.shields.region.dorsal": "Dorsal",
+  "voidcraft.shields.region.ventral": "Ventral",
+
+  "voidcraft:shields.impact.none": "SHIELD IMPACT: no effect",
+  "voidcraft:shields.impact.weak": "SHIELD IMPACT: light",
+  "voidcraft:shields.impact.heavy": "SHIELD IMPACT: heavy",
+  "voidcraft:shields.impact.overload": "SHIELD OVERLOAD",
+  "voidcraft:shields.impact.collapse": "SHIELD COLLAPSE"
 }
