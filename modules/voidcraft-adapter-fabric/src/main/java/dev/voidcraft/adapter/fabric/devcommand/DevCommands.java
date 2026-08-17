@@ -18,11 +18,13 @@ import dev.voidcraft.model.actor.ActorKey;
 import dev.voidcraft.model.actor.ActorKeys;
 import dev.voidcraft.model.component.ComponentKey;
 import dev.voidcraft.model.power.PowerPriority;
+import dev.voidcraft.model.shield.ShieldFrequencyTuning;
 import dev.voidcraft.model.ship.ShipHandle;
 import dev.voidcraft.model.space.DimensionKey;
 import dev.voidcraft.model.space.WorldPoint;
 import java.util.List;
 import java.util.Locale;
+import java.util.OptionalInt;
 import java.util.function.Supplier;
 import net.minecraft.commands.CommandSourceStack;
 import net.minecraft.commands.Commands;
@@ -254,17 +256,29 @@ public final class DevCommands {
     // -----------------------------------------------------------------
 
     private static LiteralArgumentBuilder<CommandSourceStack> shieldCommands() {
+        // The two trailing arguments are optional by being deeper nodes on the same branch, so
+        // `shield hit <ship> <x> <y> <z>` still works and `... <energy> <frequency>` refines it.
+        RequiredArgumentBuilder<CommandSourceStack, Integer> frequencyArg =
+                Commands.argument("frequency", IntegerArgumentType.integer(
+                                ShieldFrequencyTuning.MIN_FREQUENCY_DECI_GHZ,
+                                ShieldFrequencyTuning.MAX_FREQUENCY_DECI_GHZ))
+                        .executes(ctx -> runReporting(ctx, () -> shieldHit(
+                                ctx,
+                                OptionalInt.of(IntegerArgumentType.getInteger(ctx, "energy")),
+                                OptionalInt.of(
+                                        IntegerArgumentType.getInteger(ctx, "frequency")))));
+        RequiredArgumentBuilder<CommandSourceStack, Integer> energyArg =
+                Commands.argument("energy", IntegerArgumentType.integer(0))
+                        .executes(ctx -> runReporting(ctx, () -> shieldHit(
+                                ctx,
+                                OptionalInt.of(IntegerArgumentType.getInteger(ctx, "energy")),
+                                OptionalInt.empty())))
+                        .then(frequencyArg);
         RequiredArgumentBuilder<CommandSourceStack, Double> zArg =
                 Commands.argument("z", DoubleArgumentType.doubleArg())
-                        .executes(ctx -> runReporting(ctx, () -> {
-                            DevCommandGateway gateway = requireGateway();
-                            ShipHandle handle = resolveShipArgument(ctx, gateway, "ship");
-                            WorldPoint impact = new WorldPoint(
-                                    DoubleArgumentType.getDouble(ctx, "x"),
-                                    DoubleArgumentType.getDouble(ctx, "y"),
-                                    DoubleArgumentType.getDouble(ctx, "z"));
-                            return gateway.shieldHit(handle, impact);
-                        }));
+                        .executes(ctx -> runReporting(ctx, () ->
+                                shieldHit(ctx, OptionalInt.empty(), OptionalInt.empty())))
+                        .then(energyArg);
         RequiredArgumentBuilder<CommandSourceStack, Double> yArg =
                 Commands.argument("y", DoubleArgumentType.doubleArg()).then(zArg);
         RequiredArgumentBuilder<CommandSourceStack, Double> xArg =
@@ -273,6 +287,19 @@ public final class DevCommands {
                 Commands.literal("hit").then(shipArgument("ship", xArg));
 
         return Commands.literal("shield").then(hit);
+    }
+
+    private static String shieldHit(
+            CommandContext<CommandSourceStack> ctx,
+            OptionalInt energy,
+            OptionalInt frequency) {
+        DevCommandGateway gateway = requireGateway();
+        ShipHandle handle = resolveShipArgument(ctx, gateway, "ship");
+        WorldPoint impact = new WorldPoint(
+                DoubleArgumentType.getDouble(ctx, "x"),
+                DoubleArgumentType.getDouble(ctx, "y"),
+                DoubleArgumentType.getDouble(ctx, "z"));
+        return gateway.shieldHit(handle, impact, energy, frequency);
     }
 
     // -----------------------------------------------------------------

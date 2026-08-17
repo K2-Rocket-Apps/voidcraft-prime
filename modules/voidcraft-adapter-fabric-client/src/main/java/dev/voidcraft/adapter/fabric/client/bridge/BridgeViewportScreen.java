@@ -2,6 +2,11 @@ package dev.voidcraft.adapter.fabric.client.bridge;
 
 import dev.voidcraft.adapter.fabric.bridge.BridgeViewportBlockEntity;
 import dev.voidcraft.adapter.fabric.bridge.BridgeViewportMenu;
+import dev.voidcraft.adapter.fabric.client.shield.ShieldImpactClientState;
+import dev.voidcraft.client.shield.ShieldImpactEffects;
+import dev.voidcraft.model.shield.ShieldRegion;
+import java.util.Locale;
+import java.util.Optional;
 import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.client.gui.screens.inventory.AbstractContainerScreen;
 import net.minecraft.network.chat.Component;
@@ -67,6 +72,43 @@ public final class BridgeViewportScreen extends AbstractContainerScreen<BridgeVi
                 String.format("%.1f m/s", speed), centerX, centerY + radius + 8, 0xFFC0F0E0);
         graphics.drawCenteredString(font, ALERT_LEVELS[Math.min(shipAlert, ALERT_LEVELS.length - 1)],
                 centerX, topPos + imageHeight - 16, alertColor(shipAlert));
+        drawShieldImpact(graphics, centerX);
+    }
+
+    /**
+     * The viewscreen half of Issue #22's interior feedback: the same committed impact the exterior
+     * ripple is drawn from, named in text and in the viewer's own accessible colour.
+     *
+     * <p>Read from the client's live effect store rather than from a second synced status word:
+     * the store is already the one place a committed impact lives on this client, and an impact is
+     * an event with a lifetime rather than a value a {@code ContainerData} slot could hold.
+     */
+    private void drawShieldImpact(GuiGraphics graphics, int centerX) {
+        if (minecraft == null || minecraft.player == null) {
+            return;
+        }
+        Optional<ShieldImpactEffects.BridgeFeedback> feedback =
+                ShieldImpactClientState.aboard(minecraft.player)
+                        .flatMap(shipId -> ShieldImpactClientState.effects()
+                                .bridgeFeedback(shipId, ShieldImpactClientState.tick()));
+        if (feedback.isEmpty()) {
+            graphics.drawCenteredString(font,
+                    Component.translatable("voidcraft.viewport.shields")
+                            .append(": ")
+                            .append(Component.translatable("voidcraft.viewport.shields.quiet")),
+                    centerX, topPos + imageHeight - 28, 0xFF6E8FA6);
+            return;
+        }
+        ShieldImpactEffects.BridgeFeedback live = feedback.get();
+        graphics.drawCenteredString(font,
+                Component.translatable(live.statusKey())
+                        .append(" ")
+                        .append(Component.translatable(regionKey(live.region()))),
+                centerX, topPos + imageHeight - 28, live.colorArgb() | 0xFF000000);
+    }
+
+    private static String regionKey(ShieldRegion region) {
+        return "voidcraft.shields.region." + region.name().toLowerCase(Locale.ROOT);
     }
 
     private void drawRing(GuiGraphics graphics, int centerX, int centerY, int radius) {

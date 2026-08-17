@@ -27,11 +27,14 @@ import dev.voidcraft.domain.propulsion.PropulsionSystem;
 import dev.voidcraft.domain.propulsion.ThrusterTypes;
 import dev.voidcraft.domain.shield.ShieldCommands;
 import dev.voidcraft.domain.shield.ShieldEmitterTypes;
+import dev.voidcraft.domain.shield.ShieldPowerSystem;
 import dev.voidcraft.domain.shield.ShieldSystem;
 import dev.voidcraft.domain.station.StationProtocol;
 import dev.voidcraft.domain.station.StationRegistry;
 import dev.voidcraft.model.actor.ActorKey;
 import dev.voidcraft.model.power.ReactorTuning;
+import dev.voidcraft.model.shield.ShieldFrequencyTuning;
+import dev.voidcraft.model.shield.ShieldTuning;
 import dev.voidcraft.model.ship.ShipHandle;
 import dev.voidcraft.model.ship.ShipKey;
 import dev.voidcraft.model.station.StationPermissions;
@@ -56,6 +59,7 @@ final class DevCommandFixtureHarness {
     private final PowerAllocationSystem allocation;
     private final ReactorThermalSystem reactors;
     private final ShieldSystem shields;
+    private final ShieldPowerSystem shieldPower;
     private final PropulsionSystem propulsion;
     private final DevCommandContext context;
     private long tick = 100L;
@@ -84,6 +88,9 @@ final class DevCommandFixtureHarness {
         allocation.governGeneration(reactors);
 
         shields = new ShieldSystem(registry, Optional.empty());
+        shieldPower = new ShieldPowerSystem(
+                registry, shields, allocation, power, ShieldTuning.defaults(),
+                ShieldFrequencyTuning.defaults(), Optional.empty(), Optional.empty());
 
         // Every listener must observe the exact same epoch sequence `ships.directory()` will
         // later report for this ship, or every subsequent command is refused EPOCH_SUPERSEDED.
@@ -94,6 +101,7 @@ final class DevCommandFixtureHarness {
         ships.lifecycle().addLifecycleListener(allocation);
         ships.lifecycle().addLifecycleListener(reactors);
         ships.lifecycle().addLifecycleListener(shields);
+        ships.lifecycle().addLifecycleListener(shieldPower);
         ships.suspend(ship);
         ships.reload(ship);
 
@@ -114,6 +122,7 @@ final class DevCommandFixtureHarness {
                 ships.directory(),
                 ships.locator(),
                 ships.state(),
+                ships.blocks(),
                 powerCommands,
                 new PowerInspector(power, allocation),
                 allocationCommands,
@@ -122,6 +131,7 @@ final class DevCommandFixtureHarness {
                 shields,
                 shieldCommands,
                 new ShieldInspector(shields),
+                shieldPower,
                 propulsionCommands,
                 new PropulsionInspector(propulsion),
                 new HelmInspector(helm),

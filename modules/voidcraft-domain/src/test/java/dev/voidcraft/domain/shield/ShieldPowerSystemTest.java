@@ -26,11 +26,14 @@ import dev.voidcraft.model.power.PowerPriority;
 import dev.voidcraft.model.power.PowerPublishedView;
 import dev.voidcraft.model.power.PowerShedReason;
 import dev.voidcraft.model.shield.ShieldFaultCode;
+import dev.voidcraft.model.shield.ShieldFieldGeometry;
 import dev.voidcraft.model.shield.ShieldFrequencyTuning;
+import dev.voidcraft.model.shield.ShieldImpactSurface;
 import dev.voidcraft.model.shield.ShieldPowerView;
 import dev.voidcraft.model.shield.ShieldQuadrantStatus;
 import dev.voidcraft.model.shield.ShieldRegion;
 import dev.voidcraft.model.shield.ShieldRegionState;
+import dev.voidcraft.model.shield.ShieldSurfaceAnchor;
 import dev.voidcraft.model.shield.ShieldTuning;
 import dev.voidcraft.model.ship.LifecycleReason;
 import dev.voidcraft.model.ship.ShipEpoch;
@@ -39,6 +42,7 @@ import dev.voidcraft.model.ship.ShipKey;
 import dev.voidcraft.model.ship.ShipLifecycleState;
 import dev.voidcraft.model.ship.ShipLifecycleTransition;
 import dev.voidcraft.model.space.BlockCell;
+import dev.voidcraft.model.space.ModelPoint;
 import dev.voidcraft.model.space.ModelVector;
 import dev.voidcraft.model.telemetry.CausalKind;
 import dev.voidcraft.model.time.TickStamp;
@@ -65,6 +69,7 @@ class ShieldPowerSystemTest {
     private ShieldPowerSystem shieldPower;
     private BoundedCausalJournal journal;
     private List<ShieldFailureEvent> failures;
+    private List<ShieldImpactEvent> impacts;
     private long tick = 1L;
 
     @BeforeEach
@@ -80,10 +85,11 @@ class ShieldPowerSystemTest {
         allocation = new PowerAllocationSystem(registry, topology, Optional.of(journal));
         shields = new ShieldSystem(registry, Optional.of(journal));
         failures = new ArrayList<>();
+        impacts = new ArrayList<>();
         shieldPower = new ShieldPowerSystem(
                 registry, shields, allocation, topology, testTuning(),
                 ShieldFrequencyTuning.defaults(),
-                Optional.of(journal), Optional.of(failures::add));
+                Optional.of(journal), Optional.of(recordingHook()));
         registry.addListener(topology);
         registry.addListener(allocation);
     }
@@ -605,6 +611,91 @@ class ShieldPowerSystemTest {
             topology.pumpTopology();
         }
         throw new AssertionError("published view did not converge for " + ship);
+    }
+
+    @Test
+    @DisplayName("a committed impact anchors presentation on the struck face at the hit point")
+    void impactAnchorsOnTheStruckFace() {
+        ShipKey ship = readyShipWithForwardEmitter();
+        ShieldFieldGeometry geometry = shields.snapshot(ship).orElseThrow().geometry();
+        ModelPoint hit = new ModelPoint(4.0, 2.0, 40.0);
+
+        shieldPower.applyTestImpact(
+                handle(ship), ShieldRegion.FORWARD, Optional.of(hit), 12, 900, stamp())
+                .orElseThrow();
+
+        assertEquals(1, impacts.size());
+        ShieldImpactEvent event = impacts.get(0);
+        assertEquals(ShieldRegion.FORWARD, event.region());
+        ShieldSurfaceAnchor expected = ShieldImpactSurface.anchor(
+                geometry, ShieldRegion.FORWARD, hit, shieldPower.feedbackTuning());
+        assertEquals(expected, event.anchor(),
+                "the event must carry the anchor the server computed against its own geometry");
+        assertEquals(ShieldRegion.FORWARD, event.anchor().region());
+    }
+
+    @Test
+    @DisplayName("an impact with no known point anchors at the face centre rather than inventing one")
+    void impactWithoutAPointAnchorsAtTheFaceCentre() {
+        ShipKey ship = readyShipWithForwardEmitter();
+        ShieldFieldGeometry geometry = shields.snapshot(ship).orElseThrow().geometry();
+
+        shieldPower.applyTestImpact(handle(ship), ShieldRegion.AFT, 12, 900, stamp()).orElseThrow();
+
+        assertEquals(1, impacts.size());
+        assertEquals(
+                ShieldImpactSurface.faceCentre(
+                        geometry, ShieldRegion.AFT, shieldPower.feedbackTuning()),
+                impacts.get(0).anchor());
+    }
+
+    @Test
+    @DisplayName("an impact point far outside the field is clamped onto the region the server chose")
+    void wildImpactPointIsClampedNotTrusted() {
+        ShipKey ship = readyShipWithForwardEmitter();
+        ShieldFieldGeometry geometry = shields.snapshot(ship).orElseThrow().geometry();
+
+        shieldPower.applyTestImpact(
+                handle(ship),
+                ShieldRegion.FORWARD,
+                Optional.of(new ModelPoint(9_000.0, -9_000.0, 9_000.0)),
+                12,
+                900,
+                stamp()).orElseThrow();
+
+        ShieldSurfaceAnchor anchor = impacts.get(0).anchor();
+        ModelVector offset = anchor.point().minus(geometry.origin());
+        assertEquals(geometry.halfExtents().z(), offset.z(), 1.0e-9,
+                "the anchor stays on the FORWARD face plane");
+        assertTrue(Math.abs(offset.dot(anchor.tangentU())) <= anchor.halfExtentU() + 1.0e-9);
+        assertTrue(Math.abs(offset.dot(anchor.tangentV())) <= anchor.halfExtentV() + 1.0e-9);
+    }
+
+    private ShipKey readyShipWithForwardEmitter() {
+        ShipKey ship = admit(41);
+        shieldPower.onLifecycleTransition(activateTransition(ship));
+        registerPower(ship, PowerTypes.GENERATOR, cell(0), 64);
+        ComponentRecord emitter = registerEmitter(ship, cell(1));
+        long revision = shields.snapshot(ship).orElseThrow().revision();
+        shields.setEmitters(ship, revision, ShieldRegion.FORWARD, List.of(emitter.key()))
+                .orElseThrow();
+        drain(ship);
+        tickShip(ship);
+        return ship;
+    }
+
+    private ShieldFailureEffectHook recordingHook() {
+        return new ShieldFailureEffectHook() {
+            @Override
+            public void onShieldFailure(ShieldFailureEvent event) {
+                failures.add(event);
+            }
+
+            @Override
+            public void onShieldImpact(ShieldImpactEvent event) {
+                impacts.add(event);
+            }
+        };
     }
 
     private ShipHandle handle(ShipKey ship) {

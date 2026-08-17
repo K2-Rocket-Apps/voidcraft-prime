@@ -22,10 +22,13 @@ import dev.voidcraft.model.shield.ShieldAlarmCause;
 import dev.voidcraft.model.shield.ShieldBankSnapshot;
 import dev.voidcraft.model.shield.ShieldFault;
 import dev.voidcraft.model.shield.ShieldFaultCode;
+import dev.voidcraft.model.shield.ShieldFeedbackTuning;
+import dev.voidcraft.model.shield.ShieldFieldGeometry;
 import dev.voidcraft.model.shield.ShieldFrequencyMath;
 import dev.voidcraft.model.shield.ShieldFrequencyTuning;
 import dev.voidcraft.model.shield.ShieldImpactOutcome;
 import dev.voidcraft.model.shield.ShieldImpactSeverity;
+import dev.voidcraft.model.shield.ShieldImpactSurface;
 import dev.voidcraft.model.shield.ShieldPowerMath;
 import dev.voidcraft.model.shield.ShieldPowerView;
 import dev.voidcraft.model.shield.ShieldQuadrantStatus;
@@ -33,6 +36,7 @@ import dev.voidcraft.model.shield.ShieldQuadrantTick;
 import dev.voidcraft.model.shield.ShieldRegion;
 import dev.voidcraft.model.shield.ShieldRegionState;
 import dev.voidcraft.model.shield.ShieldResult;
+import dev.voidcraft.model.shield.ShieldSurfaceAnchor;
 import dev.voidcraft.model.shield.ShieldTuning;
 import dev.voidcraft.model.power.PowerAllocationView;
 import dev.voidcraft.model.power.PowerPriority;
@@ -41,6 +45,7 @@ import dev.voidcraft.model.ship.ShipKey;
 import dev.voidcraft.model.ship.ShipLifecycleState;
 import dev.voidcraft.model.ship.ShipLifecycleTransition;
 import dev.voidcraft.model.space.BlockCell;
+import dev.voidcraft.model.space.ModelPoint;
 import dev.voidcraft.model.telemetry.CausalConsumer;
 import dev.voidcraft.model.telemetry.CausalKind;
 import dev.voidcraft.model.telemetry.CausalOutcome;
@@ -83,6 +88,7 @@ public final class ShieldPowerSystem implements ShipLifecycleListener {
     private final PowerNetworkSystem topology;
     private final ShieldTuning tuning;
     private final ShieldFrequencyTuning frequencyTuning;
+    private final ShieldFeedbackTuning feedbackTuning;
     private final Optional<BoundedCausalJournal> journal;
     private final Optional<ShieldFailureEffectHook> hook;
     private final Map<ShipKey, ShipHandle> liveHandles = new LinkedHashMap<>();
@@ -115,12 +121,44 @@ public final class ShieldPowerSystem implements ShipLifecycleListener {
             ShieldFrequencyTuning frequencyTuning,
             Optional<BoundedCausalJournal> journal,
             Optional<ShieldFailureEffectHook> hook) {
+        this(components, shields, allocation, topology, tuning, frequencyTuning,
+                ShieldFeedbackTuning.defaults(), journal, hook);
+    }
+
+    /**
+     * The same system with explicit presentation bounds.
+     *
+     * <p>Additive rather than a replacement: the feedback bounds decide only how large and how
+     * long-lived a rendered ripple may be, never an absorption or a collapse, so a caller that
+     * does not care about presentation keeps the constructor it already had.
+     *
+     * @param components the registry emitters and damage targets live in
+     * @param shields the authoritative bank this system commits region state through
+     * @param allocation the P5 solver demand is reserved against and shares are read from
+     * @param topology the published-view source used to name an emitter's relay node
+     * @param tuning the Issue #21 power/collapse balance configuration
+     * @param frequencyTuning the Issue #22 frequency/bypass balance configuration
+     * @param feedbackTuning the presentation bounds impact anchors are capped by
+     * @param journal causal journal for material shield power and impact transitions
+     * @param hook presentation hook for committed failure and impact consequences
+     */
+    public ShieldPowerSystem(
+            ComponentRegistry components,
+            ShieldSystem shields,
+            PowerAllocationSystem allocation,
+            PowerNetworkSystem topology,
+            ShieldTuning tuning,
+            ShieldFrequencyTuning frequencyTuning,
+            ShieldFeedbackTuning feedbackTuning,
+            Optional<BoundedCausalJournal> journal,
+            Optional<ShieldFailureEffectHook> hook) {
         this.components = Objects.requireNonNull(components, "components");
         this.shields = Objects.requireNonNull(shields, "shields");
         this.allocation = Objects.requireNonNull(allocation, "allocation");
         this.topology = Objects.requireNonNull(topology, "topology");
         this.tuning = Objects.requireNonNull(tuning, "tuning");
         this.frequencyTuning = Objects.requireNonNull(frequencyTuning, "frequencyTuning");
+        this.feedbackTuning = Objects.requireNonNull(feedbackTuning, "feedbackTuning");
         this.journal = Objects.requireNonNull(journal, "journal");
         this.hook = Objects.requireNonNull(hook, "hook");
     }
@@ -133,6 +171,11 @@ public final class ShieldPowerSystem implements ShipLifecycleListener {
     /** The Issue #22 frequency/bypass balance configuration this system runs. */
     public ShieldFrequencyTuning frequencyTuning() {
         return frequencyTuning;
+    }
+
+    /** The presentation bounds impact anchors and rendered ripples are capped by. */
+    public ShieldFeedbackTuning feedbackTuning() {
+        return feedbackTuning;
     }
 
     /**
@@ -595,6 +638,11 @@ public final class ShieldPowerSystem implements ShipLifecycleListener {
      * attacker's exact frequency is a test/server-supplied stimulus, never a client-submitted
      * value, and this method is not wired to any station command or client ingress.
      *
+     * <p>The overload that takes no impact point resolves the same outcome and anchors its
+     * presentation event at the struck face's centre: a caller that never classified a position
+     * cannot be given one, and saying "this face, centre" is honest where inventing a location
+     * would not be.
+     *
      * @param ship the incarnation
      * @param region the face
      * @param incomingEnergy the stimulus energy, non-negative
@@ -609,8 +657,37 @@ public final class ShieldPowerSystem implements ShipLifecycleListener {
             int incomingEnergy,
             int attackerFrequencyDeciGhz,
             TickStamp tick) {
+        return applyTestImpact(
+                ship, region, Optional.empty(), incomingEnergy, attackerFrequencyDeciGhz, tick);
+    }
+
+    /**
+     * The same privileged stimulus, told where on the region's face the hit landed.
+     *
+     * <p>The point is the one a {@link ShieldSystem} classification already produced in the ship's
+     * own model space, so this method never converts a coordinate — it clamps the point onto the
+     * face of the same {@link dev.voidcraft.model.shield.ShieldFieldGeometry} the classification
+     * used, and hands the resulting anchor to presentation unchanged.
+     *
+     * @param ship the incarnation
+     * @param region the face
+     * @param localImpact the model-space impact point, empty when the caller has none
+     * @param incomingEnergy the stimulus energy, non-negative
+     * @param attackerFrequencyDeciGhz the attacker's frequency, inside the fixed design range
+     * @param tick the committing tick
+     * @return the resolved outcome, or a named fault
+     */
+    @CalledIn(TickPhase.P3_INGEST_COMMANDS)
+    public ShieldResult<ShieldImpactOutcome> applyTestImpact(
+            ShipHandle ship,
+            ShieldRegion region,
+            Optional<ModelPoint> localImpact,
+            int incomingEnergy,
+            int attackerFrequencyDeciGhz,
+            TickStamp tick) {
         Objects.requireNonNull(ship, "ship");
         Objects.requireNonNull(region, "region");
+        Objects.requireNonNull(localImpact, "localImpact");
         Objects.requireNonNull(tick, "tick");
         ShieldResult<ShieldRegionState> state = liveRegion(ship, region);
         if (!state.isAvailable()) {
@@ -620,14 +697,18 @@ public final class ShieldPowerSystem implements ShipLifecycleListener {
                 state.orElseThrow(), tuning, frequencyTuning, incomingEnergy,
                 attackerFrequencyDeciGhz);
         ShieldResult<ShieldBankSnapshot> bank = shields.snapshot(ship.ship());
+        ShieldFieldGeometry geometry = bank.orElseThrow().geometry();
         ShieldResult<ShieldBankSnapshot> replaced = shields.replaceRegions(
                 ship.ship(), bank.orElseThrow().revision(), Map.of(region, outcome.next()));
         if (!replaced.isAvailable()) {
             return ShieldResult.unavailable(replaced.fault().orElseThrow());
         }
+        ShieldSurfaceAnchor anchor = localImpact
+                .map(point -> ShieldImpactSurface.anchor(geometry, region, point, feedbackTuning))
+                .orElseGet(() -> ShieldImpactSurface.faceCentre(geometry, region, feedbackTuning));
         long sequence = journalSequences.merge(ship.ship(), 1L, Long::sum);
         ShieldImpactEvent event = new ShieldImpactEvent(
-                ship.ship(), region, outcome.bypassPermille(), outcome.absorbedEnergy(),
+                ship.ship(), region, anchor, outcome.bypassPermille(), outcome.absorbedEnergy(),
                 outcome.severity(), outcome.collapsedThisImpact(), tick, sequence);
         lastImpact.put(ship.ship(), event);
         hook.ifPresent(active -> active.onShieldImpact(event));

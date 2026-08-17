@@ -380,6 +380,25 @@ public final class VsShipAdapter {
     }
 
     /**
+     * The engine ship id behind a Voidcraft key, if the adapter is tracking one.
+     *
+     * <p>The inverse of {@link #handleForEngineId}, and the only supported way out of the mapping
+     * ADR-0006 D1 keeps behind this adapter. It exists because a <i>client</i> identifies a ship by
+     * the engine's id and must not be told a {@code ShipKey}: {@code ShipKey}'s own contract says
+     * it is not a client-facing identifier. A composition root that needs to address a client's
+     * copy of a ship therefore asks here rather than inventing a second mapping — and gets a bare
+     * {@code long}, so no Valkyrien Skies type crosses the boundary.
+     *
+     * @param ship the Voidcraft key
+     * @return the engine id, empty when this adapter is not tracking that ship
+     */
+    public Optional<Long> engineIdFor(ShipKey ship) {
+        Objects.requireNonNull(ship, "ship");
+        VsShipRecord record = byKey.get(ship);
+        return record == null ? Optional.empty() : Optional.of(record.engineId());
+    }
+
+    /**
      * Issue #8's diagnostic surface: why the given key's tracked record last moved.
      *
      * <p>Combined with {@link ShipDirectory#resolve} (the current runtime binding and epoch, i.e.

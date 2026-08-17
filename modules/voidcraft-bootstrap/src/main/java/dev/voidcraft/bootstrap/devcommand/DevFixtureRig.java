@@ -17,13 +17,18 @@ import dev.voidcraft.model.component.ComponentPlacement;
 import dev.voidcraft.model.component.ComponentRecord;
 import dev.voidcraft.model.component.ComponentResult;
 import dev.voidcraft.model.component.ComponentTypeId;
+import dev.voidcraft.model.fault.ShipResult;
 import dev.voidcraft.model.propulsion.ActuatorControlState;
 import dev.voidcraft.model.shield.ShieldBankSnapshot;
+import dev.voidcraft.model.shield.ShieldFieldGeometry;
 import dev.voidcraft.model.shield.ShieldRegion;
 import dev.voidcraft.model.shield.ShieldResult;
-import dev.voidcraft.model.space.BlockCell;
-import dev.voidcraft.model.space.ModelVector;
+import dev.voidcraft.model.ship.ShipHandle;
 import dev.voidcraft.model.ship.ShipKey;
+import dev.voidcraft.model.space.BlockCell;
+import dev.voidcraft.model.space.BlockRegion;
+import dev.voidcraft.model.space.ModelPoint;
+import dev.voidcraft.model.space.ModelVector;
 import dev.voidcraft.model.station.ControlSharing;
 import dev.voidcraft.model.station.StationDescriptor;
 import dev.voidcraft.model.station.StationId;
@@ -66,6 +71,12 @@ final class DevFixtureRig {
     /** Rated maximum thrust per fixture thruster, newtons. */
     static final double THRUSTER_MAX_THRUST_NEWTONS = 1_000.0;
 
+    /** How far outside the hull the fitted shield field sits, metres. */
+    static final double FIELD_STANDOFF_METRES = 1.5;
+
+    /** Smallest half-extent a fitted field may have, so a one-block hull still has a real face. */
+    static final double MIN_FIELD_HALF_EXTENT_METRES = 2.0;
+
     private DevFixtureRig() {
     }
 
@@ -102,6 +113,7 @@ final class DevFixtureRig {
             for (int i = 0; i < regions.length; i++) {
                 assignEmitter(ctx, ship, regions[i], emitters.get(i));
             }
+            String fittedField = fitShieldField(ctx, ship);
 
             StationDescriptor engineering = ctx.stations().bind(
                     ship, StationRoles.ENGINEERING, new BlockCell(0, 2, 0), ControlSharing.EXCLUSIVE, tick);
@@ -115,6 +127,7 @@ final class DevFixtureRig {
                     + " consumer=" + consumer + " breaker=" + breaker
                     + " thrusters=[" + thrusterA + "," + thrusterB + "]"
                     + " emitters=" + emitters.size()
+                    + " field=" + fittedField
                     + " stations=[engineering#" + engineering.id().value()
                     + ",helm#" + helm.id().value() + "]";
         } catch (RuntimeException failure) {
@@ -146,6 +159,68 @@ final class DevFixtureRig {
         removeRecord(ctx, ship, installed);
         ctx.fixtures().remove(ship);
         return "removed fixture on " + ship + ": " + components + " components, " + stations + " stations";
+    }
+
+    /**
+     * Fits the ship's shield field box to the hull the fixture was installed on.
+     *
+     * <p>Without this a fixture inherits {@code ShieldFieldGeometry.standard()}, whose box is a
+     * 32x16x32 m volume about model coordinate {@code (0, 0, 0)} — and Valkyrien Skies places a
+     * ship's model (shipyard) coordinates far from that origin, so a hit on a real hull classifies
+     * against a box the ship is nowhere near. Refitting through the existing
+     * {@code ShieldCommands.setGeometry} entry point with {@code SERVER} origin is configuration,
+     * not a new mechanism: the classifier, the tie order, and every policy stay exactly as ADR-0013
+     * defined them, and a hit now lands on the hull a developer can see.
+     *
+     * <p>Best effort by design. A ship whose extent the block port cannot answer for yet keeps the
+     * default box and says so in the install summary, rather than failing an install over a
+     * presentation nicety.
+     */
+    private static String fitShieldField(DevCommandContext ctx, ShipKey ship) {
+        ShipResult<ShipHandle> handle = ctx.shipDirectory().resolve(ship);
+        if (!handle.isAvailable()) {
+            return "default(ship-unresolved)";
+        }
+        ShipResult<BlockRegion> extent = ctx.shipBlocks().extentOf(handle.orElseThrow());
+        if (!extent.isAvailable()) {
+            return "default(extent-unavailable)";
+        }
+        BlockRegion region = extent.orElseThrow();
+        // Block cells are unit cubes indexed by their minimum corner, so the hull spans
+        // [min, max + 1) on each axis and its centre is half a block past the midpoint of the
+        // indices. Getting that wrong would offset every ripple by half a metre on every axis.
+        ModelPoint centre = new ModelPoint(
+                (region.min().x() + region.max().x() + 1) / 2.0,
+                (region.min().y() + region.max().y() + 1) / 2.0,
+                (region.min().z() + region.max().z() + 1) / 2.0);
+        ModelVector halfExtents = new ModelVector(
+                Math.max(MIN_FIELD_HALF_EXTENT_METRES,
+                        (region.max().x() - region.min().x() + 1) / 2.0 + FIELD_STANDOFF_METRES),
+                Math.max(MIN_FIELD_HALF_EXTENT_METRES,
+                        (region.max().y() - region.min().y() + 1) / 2.0 + FIELD_STANDOFF_METRES),
+                Math.max(MIN_FIELD_HALF_EXTENT_METRES,
+                        (region.max().z() - region.min().z() + 1) / 2.0 + FIELD_STANDOFF_METRES));
+        ShieldFieldGeometry standard = ShieldFieldGeometry.standard();
+        ShieldResult<ShieldBankSnapshot> bank = ctx.shields().snapshot(ship);
+        if (!bank.isAvailable()) {
+            return "default(no-bank)";
+        }
+        ShieldResult<ShieldBankSnapshot> updated = ctx.shieldCommands().setGeometry(
+                ShieldCommandOrigin.SERVER,
+                ship,
+                bank.orElseThrow().revision(),
+                new ShieldFieldGeometry(
+                        centre,
+                        halfExtents,
+                        standard.surfaceEpsilonMetres(),
+                        standard.maxNormalizedDistance(),
+                        standard.interiorPolicy(),
+                        standard.outsidePolicy(),
+                        standard.tieOrder()));
+        if (!updated.isAvailable()) {
+            return "default(" + updated.fault().orElseThrow().code() + ")";
+        }
+        return "fitted@" + centre + "+-" + halfExtents;
     }
 
     private static void removeRecord(DevCommandContext ctx, ShipKey ship, DevFixtureRecord installed) {

@@ -97,6 +97,11 @@ public final class ShieldProjector {
 
     private static ShieldImpactProjection impactProjection(ShieldImpactEvent event) {
         return new ShieldImpactProjection(
-                event.region(), event.severity(), event.collapsed(), event.sequence());
+                event.region(),
+                event.anchor().point(),
+                event.anchor().rippleRadiusCapMetres(),
+                event.severity(),
+                event.collapsed(),
+                event.sequence());
     }
 }

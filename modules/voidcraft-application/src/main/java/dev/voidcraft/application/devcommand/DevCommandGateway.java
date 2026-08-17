@@ -8,6 +8,7 @@ import dev.voidcraft.model.ship.ShipKey;
 import dev.voidcraft.model.space.DimensionKey;
 import dev.voidcraft.model.space.WorldPoint;
 import java.util.List;
+import java.util.OptionalInt;
 
 /**
  * The narrow surface {@code voidcraft-adapter-fabric}'s developer command tree is allowed to call.
@@ -154,13 +155,22 @@ public interface DevCommandGateway {
     String propulsionSetPowerFraction(ShipKey ship, ComponentKey actuator, double fraction);
 
     /**
-     * Resolves and commits a synthetic shield impact at a world point, {@code SERVER}-origin.
+     * Resolves and commits a synthetic shield impact at a world point, {@code SERVER}-origin:
+     * classifies the region and ship-local point, then resolves the Issue #22 energy outcome
+     * against that region's real charge so the committed impact drives the client renderer.
      *
      * @param ship the ship
      * @param impact the world-space impact point
+     * @param incomingEnergy the stimulus energy, empty for the suite's default
+     * @param attackerFrequencyDeciGhz the attacker frequency in tenths of a GHz, empty for a
+     *     deliberately poor match against the ship's own commanded targets
      * @return the outcome
      */
-    String shieldHit(ShipHandle ship, WorldPoint impact);
+    String shieldHit(
+            ShipHandle ship,
+            WorldPoint impact,
+            OptionalInt incomingEnergy,
+            OptionalInt attackerFrequencyDeciGhz);
 
     /**
      * Runs the scripted end-to-end smoke sequence against a ship, installing a fixture first if

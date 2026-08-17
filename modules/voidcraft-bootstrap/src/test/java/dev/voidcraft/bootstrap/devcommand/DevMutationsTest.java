@@ -96,8 +96,11 @@ class DevMutationsTest {
         WorldPoint impact = harness.context().shipState().frameOf(handle).orElseThrow()
                 .toWorld(new ModelPoint(0, 1, 0));
 
-        String result = DevMutations.shieldHit(harness.context(), handle, impact);
+        String result = DevMutations.shieldHit(
+                harness.context(), handle, impact, DevMutations.DEFAULT_IMPACT_ENERGY,
+                DevMutations.defaultAttackerFrequency(harness.context(), handle));
         assertTrue(!result.contains("refused"), result);
+        assertTrue(result.contains("severity="), result);
     }
 
     @Test
@@ -108,7 +111,8 @@ class DevMutationsTest {
 
         DevCommandException refusal = assertThrows(
                 DevCommandException.class,
-                () -> DevMutations.shieldHit(harness.context(), handle, new WorldPoint(0, 0, 0)));
+                () -> DevMutations.shieldHit(
+                        harness.context(), handle, new WorldPoint(0, 0, 0), 100, 500));
         assertTrue(refusal.getMessage().contains("frame"), refusal.getMessage());
     }
 

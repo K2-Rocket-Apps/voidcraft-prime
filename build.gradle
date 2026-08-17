@@ -238,6 +238,8 @@ sourceSets {
     test {
         java.setSrcDirs([
             file("modules/voidcraft-adapter-vs/src/test/java"),
+            file("modules/voidcraft-adapter-vs-client/src/test/java"),
+            file("modules/voidcraft-adapter-fabric-client/src/test/java"),
             file("modules/voidcraft-bootstrap/src/test/java"),
             file("modules/voidcraft-client/src/test/java")
         ])
