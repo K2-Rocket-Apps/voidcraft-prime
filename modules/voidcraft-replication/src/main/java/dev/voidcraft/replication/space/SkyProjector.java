@@ -6,6 +6,7 @@ import dev.voidcraft.domain.space.InterestSet;
 import dev.voidcraft.domain.space.SectorActivity;
 import dev.voidcraft.domain.space.SpaceInterestManager;
 import dev.voidcraft.model.actor.ActorKey;
+import dev.voidcraft.model.space.SectorIndex;
 import dev.voidcraft.model.space.SpaceResult;
 import dev.voidcraft.model.space.WorldPoint;
 import java.util.HashMap;
@@ -17,12 +18,17 @@ import java.util.Optional;
  * Builds one observer's sky projection, and sends nothing when nothing changed (ADR-0025 D8).
  *
  * <p>Two things bound what this costs. The interest manager already caps how many objects an
- * observer is told about; this class additionally coalesces on a
- * {@code (registry revision, refresh bucket)} pair, so an observer sitting still in an unchanged
- * system is sent one projection and then nothing until either the registry changes or their
- * refresh interval elapses. Orbits keep moving, so a projection is never permanently suppressed —
- * but a sky whose fastest object crosses a pixel in several seconds does not need one update a
- * tick either.
+ * observer is told about; this class additionally coalesces on
+ * {@code (registry revision, observer sector, interest radius, refresh bucket)}, so an observer
+ * sitting still in an unchanged system is sent one projection and then nothing until either the
+ * registry changes or their refresh interval elapses. Orbits keep moving, so a projection is never
+ * permanently suppressed — but a sky whose fastest object crosses a pixel in several seconds does
+ * not need one update a tick either.
+ *
+ * <p><b>The observer's sector and radius are part of the key, and a review is why.</b> An earlier
+ * revision keyed on revision and bucket alone, so a ship that crossed five sectors mid-bucket kept
+ * the sky of where it had been for up to a full refresh interval, and a caller that legitimately
+ * narrowed its radius got silence instead of the smaller set.
  *
  * <p><b>An observer the server has not placed gets {@link SkyProjection#omitted()}.</b> Not a
  * default position and not the origin's sky: a client cannot supply coordinates, so an observer
@@ -36,7 +42,7 @@ public final class SkyProjector {
     private final long refreshIntervalTicks;
     private final Map<ActorKey, Sent> lastSent = new HashMap<>();
 
-    private record Sent(long revision, long bucket) {
+    private record Sent(long revision, SectorIndex sector, int radiusSectors, long bucket) {
     }
 
     /**
@@ -75,15 +81,14 @@ public final class SkyProjector {
             ActorKey observer, WorldPoint at, int radiusSectors, long tick) {
         Objects.requireNonNull(observer, "observer");
         Objects.requireNonNull(at, "at");
-        if (activity.sectorOfObserver(observer).isEmpty()) {
+        Optional<SectorIndex> sector = activity.sectorOfObserver(observer);
+        if (sector.isEmpty()) {
             lastSent.remove(observer);
             return Optional.of(SkyProjection.omitted());
         }
         long bucket = Math.floorDiv(tick, refreshIntervalTicks);
-        Sent previous = lastSent.get(observer);
-        if (previous != null
-                && previous.revision() == registry.revision()
-                && previous.bucket() == bucket) {
+        Sent current = new Sent(registry.revision(), sector.get(), radiusSectors, bucket);
+        if (current.equals(lastSent.get(observer))) {
             return Optional.empty();
         }
         SpaceResult<InterestSet> projected = interest.project(at, radiusSectors, tick);
@@ -92,7 +97,7 @@ public final class SkyProjector {
             return Optional.of(SkyProjection.omitted());
         }
         InterestSet set = projected.orElseThrow();
-        lastSent.put(observer, new Sent(registry.revision(), bucket));
+        lastSent.put(observer, current);
         return Optional.of(
                 new SkyProjection(true, registry.revision(), set.bodies(), set.truncated()));
     }

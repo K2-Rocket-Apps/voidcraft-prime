@@ -14,8 +14,8 @@ import dev.voidcraft.model.space.SpatialValue;
  * and compare without a tolerance.
  *
  * <p><b>Bound.</b> Each component is limited to {@link #MAX_METRES}, about 423 light-years. The
- * bound is not cosmetic: it is exactly half of {@code Long.MAX_VALUE} rounded down to a round
- * number, so the difference of any two registry points fits in a {@code long} and
+ * bound is not cosmetic: it is under half of {@code Long.MAX_VALUE} (4.611e18) and a round number,
+ * so the difference of any two registry points fits in a {@code long} and
  * {@link #minus(CelestialPoint)} can never overflow. ADR-0025 D3 records that the registry
  * describes a local volume rather than a galaxy, and this is where that decision is enforced.
  *
@@ -84,9 +84,9 @@ public record CelestialPoint(long x, long y, long z) implements SpatialValue {
      *
      * <p>The difference is taken exactly in {@code long} and only then widened, so the result is
      * as accurate as a {@code double} can be for that separation — about 1&nbsp;m of resolution at
-     * a light-year, and better closer in. Callers that need an exact comparison compare
-     * {@link CelestialOffset#lengthSquaredMetres()} instead, which is exact to the bound this type
-     * enforces.
+     * a light-year, and better closer in. There is deliberately no exact squared-length
+     * comparison: squaring a registry separation overflows a {@code long} for anything past about
+     * 1.7e9&nbsp;m, so the method would be exact only over a range nothing needs it for.
      *
      * @param other the other point
      * @return the distance in metres

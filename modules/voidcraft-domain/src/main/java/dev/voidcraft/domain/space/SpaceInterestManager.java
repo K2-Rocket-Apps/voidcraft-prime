@@ -93,18 +93,6 @@ public final class SpaceInterestManager {
         return SpaceResult.of(new InterestSet(projections, visible));
     }
 
-    /**
-     * How many bodies an observer would be told about, without building the list.
-     *
-     * @param observer the observer's world position
-     * @param radiusSectors how many sectors out to consider
-     * @param tick the server tick
-     * @return the count, or the reason there is not one
-     */
-    public SpaceResult<Integer> interestSize(WorldPoint observer, int radiusSectors, long tick) {
-        return project(observer, radiusSectors, tick).map(InterestSet::size);
-    }
-
     private Optional<CelestialProjection> projectBody(
             CelestialKey bodyKey, WorldPoint observer, long tick) {
         SpaceResult<WorldPoint> located = registry.worldPositionOf(bodyKey, tick, layout);
@@ -135,7 +123,7 @@ public final class SpaceInterestManager {
         }
         WorldVector direction = separation.scaled(1.0 / distance);
         return Optional.of(new CelestialProjection(
-                bodyKey, body.kind(), unit(direction), angularRadius, distance, level.get()));
+                bodyKey, body.kind(), unit(direction), angularRadius, level.get()));
     }
 
     /**
@@ -153,8 +141,4 @@ public final class SpaceInterestManager {
         return vector.scaled(1.0 / length);
     }
 
-    /** @return the detail policy this manager applies */
-    public LodPolicy lodPolicy() {
-        return lod;
-    }
 }

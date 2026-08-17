@@ -341,6 +341,66 @@ class SpaceTransitionPipelineTest {
         }
 
         @Test
+        @DisplayName("restoring the same transition twice takes one reservation, not two")
+        void restoreTwice() {
+            // A review found the unconditional reserve: two restores took two reservations,
+            // recovery gave one back, and the destination stayed non-empty — and therefore
+            // active, and therefore ticketed — for the life of the process.
+            SpaceActivityFixture fixture = new SpaceActivityFixture();
+            SpaceTransition persisted = new SpaceTransition(
+                    new TransitionId(41), SHIP, ORIGIN, NEXT, ARRIVAL,
+                    TransitionStage.PREPARED, new TickStamp(90));
+            fixture.pipeline.restore(List.of(persisted), new TickStamp(200));
+            fixture.pipeline.restore(List.of(persisted), new TickStamp(200));
+            assertEquals(1, fixture.activity.reservationCount(NEXT));
+            assertEquals(1, fixture.pipeline.unsettled().size());
+            fixture.pipeline.recover(new TickStamp(201));
+            assertEquals(0, fixture.activity.reservationCount(NEXT));
+            assertEquals(List.of(NEXT),
+                    fixture.activity.tick(new TickStamp(1_000)).deactivated(),
+                    "a leaked reservation would keep the sector active for ever");
+        }
+
+        @Test
+        @DisplayName("two unsettled transitions for one hull both survive restore and recovery")
+        void restoreTwoForOneShip() {
+            // A ship-keyed index silently dropped the first of these: it became unreachable from
+            // recover() and unsettled(), so its reservation leaked and the next save omitted it
+            // while it was still live in memory. A persisted file can carry this shape.
+            SpaceActivityFixture fixture = new SpaceActivityFixture();
+            SpaceTransition first = new SpaceTransition(
+                    new TransitionId(1), SHIP, ORIGIN, NEXT, ARRIVAL,
+                    TransitionStage.PREPARED, new TickStamp(90));
+            SpaceTransition second = new SpaceTransition(
+                    new TransitionId(2), SHIP, ORIGIN, new SectorIndex(0, 1, 0),
+                    new WorldPoint(0, 1_000_000, 0), TransitionStage.PREPARED, new TickStamp(91));
+            fixture.pipeline.restore(List.of(first, second), new TickStamp(200));
+            assertEquals(2, fixture.pipeline.unsettled().size());
+            assertEquals(2, fixture.pipeline.recover(new TickStamp(201)).resolved());
+            assertEquals(0, fixture.activity.reservationCount(NEXT));
+            assertEquals(0, fixture.activity.reservationCount(new SectorIndex(0, 1, 0)));
+            assertTrue(fixture.pipeline.unsettled().isEmpty());
+        }
+
+        @Test
+        @DisplayName("a hull unloaded between prepare and commit is not resurrected by the commit")
+        void commitAfterUnload() {
+            // Without a re-check, commit relocated a hull the activity record had already let go
+            // and put it back — pinning the destination active with nothing left to remove it.
+            SpaceTransition transition = prepared();
+            activity.removeShip(SHIP, new TickStamp(101));
+            assertEquals(SpaceFaultCode.SHIP_NOT_LOADED,
+                    pipeline.commit(transition.id(), new TickStamp(101))
+                            .fault().orElseThrow().code());
+            assertEquals(Optional.empty(), activity.sectorOf(SHIP));
+            assertEquals(0, port.calls);
+            assertEquals(TransitionStage.PREPARED,
+                    pipeline.transition(transition.id()).orElseThrow().stage());
+            assertEquals(1, pipeline.recover(new TickStamp(102)).rolledBack().size());
+            assertEquals(0, activity.reservationCount(NEXT));
+        }
+
+        @Test
         @DisplayName("a terminal restored transition is not treated as in flight")
         void restoreTerminal() {
             SpaceActivityFixture fixture = new SpaceActivityFixture();

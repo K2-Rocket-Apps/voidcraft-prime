@@ -1,7 +1,6 @@
 package dev.voidcraft.model.celestial;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
-import static org.junit.jupiter.api.Assertions.assertNotEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -10,6 +9,7 @@ import dev.voidcraft.model.space.SectorIndex;
 import dev.voidcraft.model.space.SectorLayout;
 import dev.voidcraft.model.space.SpaceFaultCode;
 import dev.voidcraft.model.space.WorldPoint;
+import java.util.List;
 import java.util.Optional;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
@@ -36,7 +36,7 @@ class CelestialGeometryTest {
         @DisplayName("a point reports the celestial space, which is not client-only")
         void space() {
             assertEquals(CoordinateSpace.CELESTIAL, CelestialPoint.ORIGIN.space());
-            assertEquals(CoordinateSpace.CELESTIAL, CelestialOffset.ZERO.space());
+            assertEquals(CoordinateSpace.CELESTIAL, new CelestialOffset(0, 0, 0).space());
             assertTrue(!CoordinateSpace.CELESTIAL.isClientOnly());
         }
 
@@ -93,13 +93,6 @@ class CelestialGeometryTest {
                             .distanceMetresTo(CelestialPoint.ORIGIN));
         }
 
-        @Test
-        @DisplayName("squared length is exact when it fits and saturates rather than wrapping")
-        void squaredLengthSaturates() {
-            assertEquals(25L, new CelestialOffset(3, 4, 0).lengthSquaredMetres());
-            assertEquals(Long.MAX_VALUE,
-                    new CelestialOffset(CelestialPoint.MAX_METRES, 0, 0).lengthSquaredMetres());
-        }
     }
 
     @Nested
@@ -191,16 +184,6 @@ class CelestialGeometryTest {
             assertEquals(-99_999_968L, node.z());
         }
 
-        @Test
-        @DisplayName("the angular quantum is a milliradian, and the record says what that costs")
-        void angularQuantum() {
-            // One milliradian at the largest permitted orbit is 1e13 m. Anybody adding eccentric
-            // orbits later needs this number in front of them.
-            double atMaxRadius = OrbitElements.MAX_RADIUS_METRES / 1000.0;
-            assertEquals(1.0e13, atMaxRadius);
-            // At a planetary orbit it is 1.5e8 m, which is under a thousandth of the orbit.
-            assertEquals(1.496e8, 149_600_000_000L / 1000.0, 1.0e3);
-        }
 
         @Test
         @DisplayName("an orbit is offset by its parent's position, exactly")
@@ -219,6 +202,25 @@ class CelestialGeometryTest {
             assertEquals(-2L, CelestialEphemeris.roundHalfAwayFromZero(-1.5));
             assertEquals(0L, CelestialEphemeris.roundHalfAwayFromZero(0.4));
             assertEquals(0L, CelestialEphemeris.roundHalfAwayFromZero(-0.4));
+        }
+
+        @Test
+        @DisplayName("the largest double below a half rounds down, not up")
+        void roundingDoesNotAddAHalf() {
+            // (long) (0.49999999999999994 + 0.5) is 1: the sum rounds up to exactly 1.0. This is
+            // the defect Math.round itself was fixed for in Java 7, and a review found it here.
+            assertEquals(0L, CelestialEphemeris.roundHalfAwayFromZero(0.49999999999999994));
+            assertEquals(0L, CelestialEphemeris.roundHalfAwayFromZero(-0.49999999999999994));
+            assertEquals(1L, CelestialEphemeris.roundHalfAwayFromZero(1.4999999999999998));
+        }
+
+        @Test
+        @DisplayName("a non-finite value is refused rather than saturating to a long")
+        void roundingRefusesNonFinite() {
+            assertThrows(IllegalArgumentException.class,
+                    () -> CelestialEphemeris.roundHalfAwayFromZero(Double.NaN));
+            assertThrows(IllegalArgumentException.class,
+                    () -> CelestialEphemeris.roundHalfAwayFromZero(Double.POSITIVE_INFINITY));
         }
 
         @Test
@@ -333,6 +335,16 @@ class CelestialGeometryTest {
         }
 
         @Test
+        @DisplayName("a world coordinate a hair under half a quantum does not round up")
+        void inverseDoesNotAddAHalf() {
+            SystemDescriptor unscaled = new SystemDescriptor(
+                    SOL, CelestialPoint.ORIGIN, SectorIndex.ORIGIN, 1L);
+            assertEquals(0L, unscaled
+                    .celestialPointOf(new WorldPoint(0.49999999999999994, 0, 0), layout)
+                    .orElseThrow().x());
+        }
+
+        @Test
         @DisplayName("the inverse rounds symmetrically about the anchor")
         void inverseIsSymmetric() {
             long plus = system
@@ -408,11 +420,12 @@ class CelestialGeometryTest {
         }
 
         @Test
-        @DisplayName("no angular size reaches SIMULATED — only loaded blocks do")
-        void simulatedIsNeverChosenByAngle() {
-            for (double radians = 1.0e-9; radians < 3.0; radians *= 1.7) {
-                assertNotEquals(Optional.of(SpaceLod.SIMULATED), policy.lodFor(radians));
-            }
+        @DisplayName("the ladder has exactly three levels and none of them means loaded blocks")
+        void noLevelMeansLoaded() {
+            // A review deleted a fourth constant, SIMULATED, that nothing could produce. Pinning
+            // the set by name is what would catch its return without a producer.
+            assertEquals(List.of("IMPOSTOR", "SHELL", "NEAR_FIELD"),
+                    java.util.Arrays.stream(SpaceLod.values()).map(Enum::name).toList());
         }
 
         @Test

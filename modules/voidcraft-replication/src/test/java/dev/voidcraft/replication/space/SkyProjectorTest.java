@@ -88,6 +88,30 @@ class SkyProjectorTest {
     }
 
     @Test
+    @DisplayName("an observer that changes sector is refreshed inside the same bucket")
+    void movingObserverIsNotStale() {
+        // A review found the earlier key: revision and bucket only, so a ship that crossed five
+        // sectors mid-bucket kept the sky of where it had been for a whole refresh interval.
+        activity.placeObserver(WATCHER, STANDPOINT, new TickStamp(0));
+        assertTrue(projector.project(WATCHER, STANDPOINT, 1, 0L).isPresent());
+        assertEquals(Optional.empty(), projector.project(WATCHER, STANDPOINT, 1, 1L));
+
+        WorldPoint elsewhere = new WorldPoint(5_200_000, 0, 0);
+        activity.placeObserver(WATCHER, elsewhere, new TickStamp(1));
+        assertTrue(projector.project(WATCHER, elsewhere, 1, 1L).isPresent(),
+                "a five-sector move must not be answered with the old sky");
+    }
+
+    @Test
+    @DisplayName("a narrowed interest radius is answered, not coalesced away")
+    void radiusChangeIsNotStale() {
+        activity.placeObserver(WATCHER, STANDPOINT, new TickStamp(0));
+        assertTrue(projector.project(WATCHER, STANDPOINT, 2, 0L).isPresent());
+        assertEquals(Optional.empty(), projector.project(WATCHER, STANDPOINT, 2, 1L));
+        assertTrue(projector.project(WATCHER, STANDPOINT, 1, 1L).isPresent());
+    }
+
+    @Test
     @DisplayName("a registry change forces a projection inside the same bucket")
     void revisionForcesRefresh() {
         activity.placeObserver(WATCHER, STANDPOINT, new TickStamp(0));

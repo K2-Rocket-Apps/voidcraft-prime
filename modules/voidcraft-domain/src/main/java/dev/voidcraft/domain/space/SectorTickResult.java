@@ -13,16 +13,23 @@ import java.util.Objects;
  * be invisible: the sector is named here every tick it stays over, so an operator and the
  * inspector both see it instead of the server quietly carrying an unbudgeted load.
  *
+ * <p>{@code overSectorBudget} is the same idea one level up. The server-wide active-sector cap is
+ * enforced at {@link SectorActivity#reserve}, the only call that is a request; drift can still
+ * push the count past it, and that count is the one that maps to chunk tickets. It is reported
+ * here every tick it is exceeded.
+ *
  * @param activated sectors that became active this tick
  * @param deactivated sectors that went dormant this tick
  * @param activeSectors how many sectors are active after this pass
  * @param overCapacity active sectors holding more hulls than the policy budgets for
+ * @param overSectorBudget whether more sectors are active than the policy budgets for
  */
 public record SectorTickResult(
         List<SectorIndex> activated,
         List<SectorIndex> deactivated,
         int activeSectors,
-        List<SectorIndex> overCapacity) {
+        List<SectorIndex> overCapacity,
+        boolean overSectorBudget) {
 
     public SectorTickResult {
         activated = List.copyOf(Objects.requireNonNull(activated, "activated"));
@@ -35,6 +42,7 @@ public record SectorTickResult(
 
     /** @return true when nothing changed and nothing is over budget */
     public boolean isQuiet() {
-        return activated.isEmpty() && deactivated.isEmpty() && overCapacity.isEmpty();
+        return activated.isEmpty() && deactivated.isEmpty() && overCapacity.isEmpty()
+                && !overSectorBudget;
     }
 }

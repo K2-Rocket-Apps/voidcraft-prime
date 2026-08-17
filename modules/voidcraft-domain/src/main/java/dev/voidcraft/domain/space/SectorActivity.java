@@ -231,7 +231,12 @@ public final class SectorActivity {
         }
         List<SectorIndex> activated = List.copyOf(activatedSinceTick);
         activatedSinceTick.clear();
-        return new SectorTickResult(activated, deactivated, active.size(), over);
+        // The server-wide budget is enforced at reserve, which is the only call that is a request.
+        // Drift can still push the count past it, and a review pointed out that the count which
+        // actually maps to chunk tickets was the one nothing reported. It is reported here for the
+        // same reason per-sector overflow is: over budget and visible beats over budget and quiet.
+        boolean overBudget = active.size() > policy.maxActiveSectors();
+        return new SectorTickResult(activated, deactivated, active.size(), over, overBudget);
     }
 
     /**
@@ -300,11 +305,6 @@ public final class SectorActivity {
     public int shipCount(SectorIndex sector) {
         Set<ShipKey> ships = shipsBySector.get(Objects.requireNonNull(sector, "sector"));
         return ships == null ? 0 : ships.size();
-    }
-
-    /** @return the policy this record enforces */
-    public SectorPolicy policy() {
-        return policy;
     }
 
     private void detachShip(ShipKey ship, SectorIndex sector, TickStamp tick) {

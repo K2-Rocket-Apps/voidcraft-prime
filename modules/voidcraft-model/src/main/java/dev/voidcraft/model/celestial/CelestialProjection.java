@@ -15,14 +15,19 @@ import java.util.Objects;
  * <p><b>It is also how large coordinates stop being a rendering problem.</b> A body 1e13&nbsp;m
  * away has no representable float position; a unit direction and an angle do, at every distance.
  * The client draws it on a shell of its own choosing, so no vertex is ever emitted at a magnitude
- * a {@code float} cannot hold. {@link #distanceWorldMetres} is carried for instruments and for
- * sorting, not as a vertex coordinate.
+ * a {@code float} cannot hold.
+ *
+ * <p><b>There is deliberately no distance field</b>, and an earlier revision had one. A review
+ * pointed out that a client knows its own position, so {@code observer + direction * distance} is
+ * the body's exact world coordinate — the projection would have been a complete position list in
+ * polar form, and the paragraph above would have been false. A later navigation issue that wants
+ * to show a range reading should disclose it deliberately and under its own authority check, not
+ * as a side effect of drawing the sky.
  *
  * @param key which object this is
  * @param kind what it is, so the client can pick an appearance without a second lookup
  * @param direction a unit vector in world axes from the observer towards the object
  * @param angularRadiusRadians the object's apparent radius; positive
- * @param distanceWorldMetres the projected distance in world metres; positive
  * @param lod how much of it to draw
  */
 public record CelestialProjection(
@@ -30,7 +35,6 @@ public record CelestialProjection(
         CelestialKind kind,
         WorldVector direction,
         double angularRadiusRadians,
-        double distanceWorldMetres,
         SpaceLod lod) {
 
     /** How far a unit direction may drift from unit length before it is refused. */
@@ -50,10 +54,6 @@ public record CelestialProjection(
             throw new IllegalArgumentException(
                     "angularRadiusRadians must be positive and finite, got "
                             + angularRadiusRadians);
-        }
-        if (!Double.isFinite(distanceWorldMetres) || distanceWorldMetres <= 0) {
-            throw new IllegalArgumentException(
-                    "distanceWorldMetres must be positive and finite, got " + distanceWorldMetres);
         }
     }
 }

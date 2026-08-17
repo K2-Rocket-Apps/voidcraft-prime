@@ -16,33 +16,9 @@ import dev.voidcraft.model.space.SpatialValue;
  */
 public record CelestialOffset(long x, long y, long z) implements SpatialValue {
 
-    /** No displacement. */
-    public static final CelestialOffset ZERO = new CelestialOffset(0, 0, 0);
-
     @Override
     public CoordinateSpace space() {
         return CoordinateSpace.CELESTIAL;
-    }
-
-    /**
-     * The squared length, exact when it fits and saturated when it does not.
-     *
-     * <p>Squaring 8e18 overflows a {@code long} by a wide margin, so this is exact only for
-     * separations up to about 1.7e9&nbsp;m — which covers a planetary system's inner region and
-     * nothing further. Beyond that it returns {@link Long#MAX_VALUE}, and the saturation is
-     * reported rather than wrapped so a comparison against it can never silently invert.
-     * {@link #lengthMetres()} is the method for astronomical separations.
-     *
-     * @return the exact squared length in square metres, or {@link Long#MAX_VALUE} on overflow
-     */
-    public long lengthSquaredMetres() {
-        try {
-            return Math.addExact(
-                    Math.addExact(Math.multiplyExact(x, x), Math.multiplyExact(y, y)),
-                    Math.multiplyExact(z, z));
-        } catch (ArithmeticException saturated) {
-            return Long.MAX_VALUE;
-        }
     }
 
     /**

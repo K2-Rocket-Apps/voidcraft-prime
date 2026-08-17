@@ -3,10 +3,14 @@ package dev.voidcraft.model.space;
 import java.util.NoSuchElementException;
 import java.util.Objects;
 import java.util.Optional;
-import java.util.function.Function;
 
 /**
  * The outcome of a space-topology call: a value, or the named reason there is not one.
+ *
+ * <p>Shaped like {@code ShieldResult} and {@code PowerResult} but without their {@code map}: a
+ * review noted that nothing in this subsystem maps a result, and a convenience method with no
+ * caller is surface to maintain rather than symmetry worth having. It comes back with its first
+ * consumer.
  *
  * @param <T> the value type
  */
@@ -43,12 +47,6 @@ public sealed interface SpaceResult<T> {
         public T orElseThrow() {
             return payload;
         }
-
-        @Override
-        public <R> SpaceResult<R> map(Function<? super T, ? extends R> mapper) {
-            Objects.requireNonNull(mapper, "mapper");
-            return new Available<>(mapper.apply(payload));
-        }
     }
 
     /**
@@ -81,12 +79,6 @@ public sealed interface SpaceResult<T> {
         @Override
         public T orElseThrow() {
             throw new NoSuchElementException("space call unavailable: " + cause.code());
-        }
-
-        @Override
-        public <R> SpaceResult<R> map(Function<? super T, ? extends R> mapper) {
-            Objects.requireNonNull(mapper, "mapper");
-            return new Unavailable<>(cause);
         }
     }
 
@@ -162,13 +154,4 @@ public sealed interface SpaceResult<T> {
      * @return the value
      */
     T orElseThrow();
-
-    /**
-     * Map an available value, carrying a fault through untouched.
-     *
-     * @param mapper the mapping
-     * @param <R> the mapped type
-     * @return the mapped result
-     */
-    <R> SpaceResult<R> map(Function<? super T, ? extends R> mapper);
 }

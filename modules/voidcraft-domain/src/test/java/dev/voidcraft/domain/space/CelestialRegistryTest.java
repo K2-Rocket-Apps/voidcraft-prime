@@ -153,6 +153,18 @@ class CelestialRegistryTest {
         }
 
         @Test
+        @DisplayName("a broken reference is reported ahead of a full registry")
+        void referenceBeatsCapacity() {
+            // A review found the opposite order: a dangling parent offered to a full registry was
+            // quarantined as REGISTRY_FULL, so raising the cap would not have fixed it.
+            CelestialRegistry tiny = new CelestialRegistry(new RegistryLimits(1, 1, 4));
+            tiny.defineSystem(solSystem());
+            tiny.addBody(star());
+            assertEquals(SpaceFaultCode.ORBIT_PARENT_MISSING,
+                    tiny.addBody(luna()).fault().orElseThrow().code());
+        }
+
+        @Test
         @DisplayName("the body capacity is enforced")
         void capacity() {
             CelestialRegistry tiny = new CelestialRegistry(new RegistryLimits(1, 1, 4));
@@ -160,7 +172,7 @@ class CelestialRegistryTest {
             assertTrue(tiny.addBody(star()).isAvailable());
             assertEquals(SpaceFaultCode.REGISTRY_FULL,
                     tiny.addBody(CelestialBody.anchored(DEEP, CelestialKind.WAYPOINT, SOL,
-                            CelestialPoint.ORIGIN, 0L)).fault().orElseThrow().code());
+                            CelestialPoint.ORIGIN, 1L)).fault().orElseThrow().code());
             assertEquals(SpaceFaultCode.REGISTRY_FULL,
                     tiny.defineSystem(new SystemDescriptor(
                             OTHER, CelestialPoint.ORIGIN, new SectorIndex(1, 0, 0), 1L))
@@ -292,6 +304,33 @@ class CelestialRegistryTest {
                     registry.load(List.of(solSystem()), List.of(star(), leftBody, rightBody));
             assertEquals(1, report.bodiesAccepted());
             assertEquals(List.of(left, right), report.quarantinedKeys());
+        }
+
+        @Test
+        @DisplayName("a quarantined body is held, so a save can write back what it could not admit")
+        void quarantineHoldsTheBody() {
+            registry.load(List.of(solSystem()), List.of(star(), luna()));
+            assertEquals(List.of(luna()), registry.quarantinedBodies(),
+                    "keeping only the key would delete the body on the next save");
+        }
+
+        @Test
+        @DisplayName("a refused system is reported, not silently dropped with its bodies")
+        void refusedSystemIsReported() {
+            CelestialRegistry tiny = new CelestialRegistry(new RegistryLimits(1, 16, 4));
+            SystemDescriptor second = new SystemDescriptor(
+                    OTHER, new CelestialPoint(1_000_000_000_000_000L, 0, 0),
+                    new SectorIndex(2, 0, 0), 100_000L);
+            CelestialBody otherStar = CelestialBody.anchored(
+                    OTHER, CelestialKind.STAR, OTHER,
+                    new CelestialPoint(1_000_000_000_000_000L, 0, 0), 696_000_000L);
+            RegistryLoadReport report =
+                    tiny.load(List.of(solSystem(), second), List.of(star(), otherStar));
+            assertEquals(1, report.systemsAccepted());
+            assertEquals(SpaceFaultCode.REGISTRY_FULL,
+                    report.refusedSystems().get(OTHER).code());
+            assertEquals(List.of(OTHER), report.quarantinedKeys());
+            assertTrue(!report.isClean());
         }
 
         @Test

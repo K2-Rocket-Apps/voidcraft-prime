@@ -51,6 +51,17 @@ public final class SpaceCodec {
     private static final int CHECKSUM_BYTES = Long.BYTES;
 
     /**
+     * The largest collection length a file may declare.
+     *
+     * <p>A corrupt four bytes read as a length is how a file turns into an
+     * {@code OutOfMemoryError} instead of an exception naming the file. The bound is generous
+     * against {@code RegistryLimits.standard()}'s 8192 bodies but small enough that the
+     * pre-allocation a malformed header can force is kilobytes rather than megabytes; a review
+     * pointed out that the earlier 1,000,000 allowed an 8 MB allocation from a 28-byte file.
+     */
+    private static final int MAX_COLLECTION_LENGTH = 65_536;
+
+    /**
      * Encodes a snapshot at {@link #CURRENT_VERSION}.
      *
      * @param snapshot the registry and in-flight transitions
@@ -106,7 +117,7 @@ public final class SpaceCodec {
         return framed.toByteArray();
     }
 
-    private static byte[] encodeBody(SpaceSnapshot snapshot) {
+    static byte[] encodeBody(SpaceSnapshot snapshot) {
         ByteArrayOutputStream body = new ByteArrayOutputStream();
         try (DataOutputStream out = new DataOutputStream(body)) {
             out.writeLong(snapshot.layoutSpanMetres());
@@ -248,7 +259,7 @@ public final class SpaceCodec {
      */
     private static int readCount(DataInputStream in, String what) throws IOException {
         int count = in.readInt();
-        if (count < 0 || count > 1_000_000) {
+        if (count < 0 || count > MAX_COLLECTION_LENGTH) {
             throw new CorruptSpaceDataException(
                     "space data declares " + count + " " + what);
         }
@@ -291,26 +302,4 @@ public final class SpaceCodec {
     private record DecodedBody(int version, byte[] body) {
     }
 
-    /**
-     * Encodes a snapshot at the version-1 schema, for the migration test.
-     *
-     * <p>Package-private on purpose: production never writes an old version, and a test that
-     * hand-rolled the old bytes would be asserting against its own copy of the format rather than
-     * against the format.
-     *
-     * @param snapshot the snapshot; its transitions are not written
-     * @return framed version-1 bytes
-     */
-    static byte[] encodeVersionOne(SpaceSnapshot snapshot) {
-        // The version-1 body is the version-2 body without its trailing transition section, and an
-        // empty section is exactly the four bytes that encode a zero count. Building it by
-        // truncation rather than by a second writer means the two versions cannot drift apart.
-        SpaceSnapshot registryOnly = new SpaceSnapshot(
-                snapshot.layoutSpanMetres(), snapshot.layoutMaxIndexMagnitude(),
-                snapshot.systems(), snapshot.bodies(), List.of());
-        byte[] withEmptyTail = encodeBody(registryOnly);
-        byte[] trimmed = new byte[withEmptyTail.length - Integer.BYTES];
-        System.arraycopy(withEmptyTail, 0, trimmed, 0, trimmed.length);
-        return frame(VERSION_REGISTRY_ONLY, trimmed);
-    }
 }

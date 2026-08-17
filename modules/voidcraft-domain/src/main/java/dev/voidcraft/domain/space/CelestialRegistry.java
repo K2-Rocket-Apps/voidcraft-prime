@@ -15,12 +15,10 @@ import dev.voidcraft.model.space.WorldPoint;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.LinkedHashMap;
-import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
-import java.util.Set;
 
 /**
  * The server-authoritative record of what exists in space and where (ADR-0025 D5).
@@ -44,7 +42,25 @@ public final class CelestialRegistry {
     private final Map<CelestialKey, SystemDescriptor> systems = new LinkedHashMap<>();
     private final Map<CelestialKey, CelestialBody> bodies = new LinkedHashMap<>();
     private final Map<CelestialKey, List<CelestialKey>> bodiesBySystem = new LinkedHashMap<>();
-    private final Map<CelestialKey, SpaceFault> quarantine = new LinkedHashMap<>();
+    /**
+     * Bodies that failed validation at load, with the reason and — the part that matters — the
+     * body itself.
+     *
+     * <p>An earlier revision kept only the key and the fault. A review pointed out that the body
+     * was then absent from every structure a snapshot is built from, so the first save after a
+     * quarantining load wrote it out of existence: the "kept, so an operator can repair it"
+     * promise held exactly until the world next saved. The record is held here so a snapshot can
+     * carry it back out.
+     */
+    private final Map<CelestialKey, QuarantinedBody> quarantine = new LinkedHashMap<>();
+
+    /** A body that could not be admitted, and why. */
+    public record QuarantinedBody(CelestialBody body, SpaceFault fault) {
+        public QuarantinedBody {
+            Objects.requireNonNull(body, "body");
+            Objects.requireNonNull(fault, "fault");
+        }
+    }
 
     /**
      * Systems indexed by the sector they are anchored in.
@@ -143,9 +159,13 @@ public final class CelestialRegistry {
         Objects.requireNonNull(loadedSystems, "loadedSystems");
         Objects.requireNonNull(loadedBodies, "loadedBodies");
         int systemsAccepted = 0;
+        Map<CelestialKey, SpaceFault> refusedSystems = new LinkedHashMap<>();
         for (SystemDescriptor descriptor : loadedSystems) {
-            if (defineSystem(descriptor).isAvailable()) {
+            SpaceResult<SystemDescriptor> outcome = defineSystem(descriptor);
+            if (outcome.isAvailable()) {
                 systemsAccepted++;
+            } else {
+                refusedSystems.put(descriptor.key(), outcome.fault().orElseThrow());
             }
         }
         List<CelestialBody> pending = new ArrayList<>();
@@ -169,14 +189,14 @@ public final class CelestialRegistry {
         }
         Map<CelestialKey, SpaceFault> refused = new LinkedHashMap<>();
         for (CelestialBody body : pending) {
-            SpaceResult<CelestialBody> outcome = validate(body);
-            SpaceFault fault = outcome == null
-                    ? SpaceFault.of(SpaceFaultCode.ORBIT_PARENT_MISSING, body.key().toString())
-                    : outcome.fault().orElseThrow();
+            // The loop above only exits after a pass that admitted nothing, and validate is a pure
+            // function of unchanged state, so every remaining body has a fault.
+            SpaceFault fault = validate(body).fault().orElseThrow();
             refused.put(body.key(), fault);
-            quarantine.put(body.key(), fault);
+            quarantine.put(body.key(), new QuarantinedBody(body, fault));
         }
-        return new RegistryLoadReport(systemsAccepted, bodiesAccepted, refused);
+        return new RegistryLoadReport(
+                systemsAccepted, bodiesAccepted, refused, refusedSystems);
     }
 
     /**
@@ -250,11 +270,6 @@ public final class CelestialRegistry {
         return Optional.ofNullable(systems.get(Objects.requireNonNull(key, "key")));
     }
 
-    /** @return every registered system, in registration order */
-    public Set<CelestialKey> systemKeys() {
-        return new LinkedHashSet<>(systems.keySet());
-    }
-
     /**
      * The systems anchored in one sector, in registration order.
      *
@@ -272,7 +287,18 @@ public final class CelestialRegistry {
 
     /** @return the bodies that failed validation at load, with the reason each was refused */
     public Map<CelestialKey, SpaceFault> quarantined() {
-        return Map.copyOf(quarantine);
+        Map<CelestialKey, SpaceFault> faults = new LinkedHashMap<>();
+        quarantine.forEach((key, held) -> faults.put(key, held.fault()));
+        return Map.copyOf(faults);
+    }
+
+    /**
+     * The quarantined bodies themselves, so a snapshot can write back what it could not admit.
+     *
+     * @return the held bodies, in quarantine order
+     */
+    public List<CelestialBody> quarantinedBodies() {
+        return quarantine.values().stream().map(QuarantinedBody::body).toList();
     }
 
     /** @return how many bodies are admitted */
@@ -304,12 +330,8 @@ public final class CelestialRegistry {
         if (bodies.containsKey(body.key())) {
             return SpaceResult.unavailable(SpaceFaultCode.DUPLICATE_KEY, body.key().toString());
         }
-        if (bodies.size() >= limits.maxBodies()) {
-            return SpaceResult.unavailable(
-                    SpaceFaultCode.REGISTRY_FULL, "bodies=" + bodies.size());
-        }
         if (body.isAnchored()) {
-            return null;
+            return capacityRefusal();
         }
         OrbitElements orbit = body.orbit().orElseThrow();
         CelestialBody parent = bodies.get(orbit.parent());
@@ -340,7 +362,24 @@ public final class CelestialRegistry {
             }
             walk = bodies.get(walk.orbit().orElseThrow().parent());
         }
-        return boundsRefusal(body, orbit);
+        SpaceResult<CelestialBody> outOfBounds = boundsRefusal(body, orbit);
+        return outOfBounds != null ? outOfBounds : capacityRefusal();
+    }
+
+    /**
+     * Capacity is checked <b>after</b> the reference checks, deliberately.
+     *
+     * <p>A review found the opposite order: a body with a dangling parent, offered to a full
+     * registry, was quarantined as {@code REGISTRY_FULL}. An operator raising the cap to fix the
+     * report would find it still refused, now for the real reason. The reference error is the
+     * actionable fact, so it wins.
+     */
+    private SpaceResult<CelestialBody> capacityRefusal() {
+        if (bodies.size() >= limits.maxBodies()) {
+            return SpaceResult.unavailable(
+                    SpaceFaultCode.REGISTRY_FULL, "bodies=" + bodies.size());
+        }
+        return null;
     }
 
     /**

@@ -36,7 +36,6 @@ class SectorLayoutTest {
             assertEquals(2, layout.maxNeighbourhoodRadius());
             assertEquals(6_500_000L, layout.envelopeMetres());
             assertEquals(500_000L, layout.halfSpanMetres());
-            assertEquals(2197L, layout.sectorCount());
         }
 
         @Test
@@ -71,6 +70,17 @@ class SectorLayoutTest {
         @DisplayName("a non-positive span is refused")
         void nonPositiveSpanRefused() {
             assertThrows(IllegalArgumentException.class, () -> new SectorLayout(0L, 1, 1));
+        }
+
+        @Test
+        @DisplayName("a span whose envelope overflows a long is refused, not wrapped past the cap")
+        void overflowingEnvelopeRefused() {
+            // Without Math.multiplyExact this wraps to a negative envelope, passes the <= cap
+            // check, and hands out sector centres near -9.2e18. A review found it.
+            assertThrows(IllegalArgumentException.class,
+                    () -> new SectorLayout(4_611_686_018_427_387_904L, 2, 0));
+            assertThrows(IllegalArgumentException.class,
+                    () -> new SectorLayout(Long.MAX_VALUE - 1, 1_000_000, 0));
         }
     }
 
@@ -242,6 +252,22 @@ class SectorLayoutTest {
                 assertTrue(code.faultClass() != null, code + " has no class");
             }
             assertEquals(seen.size(), SpaceFaultCode.values().length);
+        }
+
+        @Test
+        @DisplayName("the code set is pinned by name, because a code nothing produces is a stub")
+        void codeSetIsPinned() {
+            // A review found UNKNOWN_OBSERVER in this enum with no producer anywhere. Asserting
+            // only that each code has a fault class could never have caught that; this can, because
+            // adding a code without a producer means editing this line and having to justify it.
+            assertEquals(
+                    List.of("OUTSIDE_ENVELOPE", "RADIUS_TOO_LARGE", "SYSTEM_EXTENT_EXCEEDED",
+                            "UNKNOWN_SYSTEM", "UNKNOWN_BODY", "DUPLICATE_KEY",
+                            "ORBIT_PARENT_MISSING", "ORBIT_TOO_DEEP", "REGISTRY_FULL",
+                            "SECTOR_AT_CAPACITY", "SAME_SECTOR", "TRANSITION_IN_PROGRESS",
+                            "TRANSITION_UNKNOWN", "TRANSITION_STAGE_INVALID",
+                            "RELOCATION_UNSUPPORTED", "SHIP_NOT_LOADED"),
+                    java.util.Arrays.stream(SpaceFaultCode.values()).map(Enum::name).toList());
         }
 
         @Test

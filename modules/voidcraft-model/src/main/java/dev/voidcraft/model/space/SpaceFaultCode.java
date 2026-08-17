@@ -3,17 +3,23 @@ package dev.voidcraft.model.space;
 import dev.voidcraft.model.fault.FaultClass;
 
 /**
- * Recoverable space-topology failures. A code no operation can return is a placeholder, so the
- * set is pinned by a test.
+ * Recoverable space-topology failures.
+ *
+ * <p>A code no operation can return is a placeholder, so {@code SectorLayoutTest.Faults} pins the
+ * exact set by name as well as asserting that each declares a handling class. An earlier revision
+ * carried {@code UNKNOWN_OBSERVER} with nothing able to produce it; a review found it and it was
+ * removed, which is what the by-name pin exists to catch next time.
  */
 public enum SpaceFaultCode {
 
     /**
      * A world point or sector index lies outside the configured sector envelope.
      *
-     * <p>Produced by {@code SectorLayout.sectorOf}, {@code originOf}, and the system placement
-     * conversions. ADR-0025 D2 makes the envelope a hard bound rather than a suggestion: a
-     * coordinate beyond it is one Minecraft cannot store a chunk for.
+     * <p>Produced by {@code SectorLayout.sectorOf} and {@code centreOf}, by
+     * {@code SectorActivity.placeShip}, {@code placeObserver}, and {@code reserve}, and by
+     * the {@code SystemDescriptor} placement conversions. ADR-0025 D2 makes the envelope a hard
+     * bound rather than a suggestion: a coordinate beyond it is one Minecraft cannot store a
+     * chunk for.
      */
     OUTSIDE_ENVELOPE(FaultClass.DEGRADED),
 
@@ -125,18 +131,12 @@ public enum SpaceFaultCode {
      *
      * <p>Produced by the commit stage when the bound {@code ShipRelocationPort} declines.
      * ADR-0001 recorded that Valkyrien Skies 2.4.11 publishes no approved teleport contract, so
-     * the live adapter's port declines and this code is what a caller sees. It is a real code
-     * with a real live producer, not a placeholder.
+     * {@code ShipRelocationPort.unsupported()} — the implementation a Valkyrien Skies adapter will
+     * bind when this pipeline is wired into the tick loop — declines, and this code is what a
+     * caller sees. Nothing binds it yet; the transaction around it is exercised against both a
+     * port that can move a hull and that one.
      */
     RELOCATION_UNSUPPORTED(FaultClass.DEGRADED),
-
-    /**
-     * The observer is not one the server has admitted.
-     *
-     * <p>Produced by interest queries. A client cannot name coordinates; it is projected from the
-     * position the server holds for it, and an unknown observer has none.
-     */
-    UNKNOWN_OBSERVER(FaultClass.DEGRADED),
 
     /**
      * The ship is not loaded, or the handle names a superseded incarnation.

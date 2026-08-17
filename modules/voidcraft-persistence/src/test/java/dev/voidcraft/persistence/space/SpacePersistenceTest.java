@@ -4,6 +4,15 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import dev.voidcraft.domain.component.BoundedCausalJournal;
+import dev.voidcraft.domain.component.CausalJournalLimits;
+import dev.voidcraft.domain.space.CelestialRegistry;
+import dev.voidcraft.domain.space.RegistryLimits;
+import dev.voidcraft.domain.space.SectorActivity;
+import dev.voidcraft.domain.space.SectorPolicy;
+import dev.voidcraft.domain.space.ShipRelocationPort;
+import dev.voidcraft.domain.space.SpaceTransitionPipeline;
+import dev.voidcraft.domain.space.TransitionRecoveryReport;
 import dev.voidcraft.model.celestial.CelestialBody;
 import dev.voidcraft.model.celestial.CelestialKey;
 import dev.voidcraft.model.celestial.CelestialKind;
@@ -12,6 +21,7 @@ import dev.voidcraft.model.celestial.OrbitElements;
 import dev.voidcraft.model.celestial.SystemDescriptor;
 import dev.voidcraft.model.ship.ShipKey;
 import dev.voidcraft.model.space.SectorIndex;
+import dev.voidcraft.model.space.SectorLayout;
 import dev.voidcraft.model.space.SpaceTransition;
 import dev.voidcraft.model.space.TransitionId;
 import dev.voidcraft.model.space.TransitionStage;
@@ -116,15 +126,49 @@ class SpacePersistenceTest {
     @DisplayName("migration")
     class Migration {
 
+        /**
+         * Version-1 bytes, built by truncating the version-2 body's trailing transition section.
+         *
+         * <p>An empty section is exactly the four bytes that encode a zero count, so truncating is
+         * both correct and drift-proof. This lives in the test rather than in {@code SpaceCodec}
+         * because production never writes an old version, and a review was right that a
+         * test-only encoder sitting in {@code src/main} is production code with no production
+         * caller.
+         */
+        private byte[] encodeVersionOne(SpaceSnapshot original) {
+            SpaceSnapshot registryOnly = new SpaceSnapshot(
+                    original.layoutSpanMetres(), original.layoutMaxIndexMagnitude(),
+                    original.systems(), original.bodies(), List.of());
+            byte[] withEmptyTail = SpaceCodec.encodeBody(registryOnly);
+            byte[] trimmed = new byte[withEmptyTail.length - Integer.BYTES];
+            System.arraycopy(withEmptyTail, 0, trimmed, 0, trimmed.length);
+            return SpaceCodec.frame(SpaceCodec.VERSION_REGISTRY_ONLY, trimmed);
+        }
+
         @Test
         @DisplayName("a version-1 file loads with no in-flight transitions")
         void versionOneLoadsCold() {
             SpaceSnapshot original = snapshot(List.of(transition()));
-            SpaceSnapshot migrated = codec.decode(SpaceCodec.encodeVersionOne(original));
+            SpaceSnapshot migrated = codec.decode(encodeVersionOne(original));
             assertEquals(original.systems(), migrated.systems());
             assertEquals(original.bodies(), migrated.bodies());
             assertEquals(List.of(), migrated.transitions(),
                     "a build that could not write transitions cannot have left one in flight");
+        }
+
+        @Test
+        @DisplayName("a snapshot written under another lattice is refused, not reinterpreted")
+        void layoutMismatchRefused() {
+            // Both layout fields were written, read back, and compared to nothing until a review
+            // asked what read them. A world whose span changed would have loaded every anchor
+            // sector and transition endpoint under a lattice where they mean somewhere else.
+            SpaceSnapshot original = snapshot(List.of());
+            SpaceSnapshot back = codec.decode(codec.encode(original));
+            back.requireLayout(new SectorLayout(1_000_000L, 6, 2));
+            assertThrows(UnsupportedSpaceSchemaException.class,
+                    () -> back.requireLayout(new SectorLayout(2_000_000L, 3, 2)));
+            assertThrows(UnsupportedSpaceSchemaException.class,
+                    () -> back.requireLayout(new SectorLayout(1_000_000L, 5, 2)));
         }
 
         @Test
@@ -176,6 +220,23 @@ class SpacePersistenceTest {
         }
 
         @Test
+        @DisplayName("a length past the collection cap is refused before it is allocated for")
+        void lengthCapIsTight() {
+            // 65,536 is generous against RegistryLimits.standard()'s 8,192 and small enough that a
+            // malformed header forces kilobytes, not the 8 MB the earlier 1,000,000 allowed.
+            byte[] body = new byte[] {
+                0, 0, 0, 0, 0, 15, 66, 64,
+                0, 0, 0, 6,
+                0, 1, 0, 1,
+            };
+            byte[] framed = SpaceCodec.frame(SpaceCodec.CURRENT_VERSION, body);
+            CorruptSpaceDataException refused = assertThrows(
+                    CorruptSpaceDataException.class, () -> codec.decode(framed));
+            assertTrue(refused.getMessage().contains("65537"),
+                    "the refusal must name the declared length, got: " + refused.getMessage());
+        }
+
+        @Test
         @DisplayName("an unknown enum ordinal is refused rather than defaulted")
         void unknownOrdinal() {
             // A hand-built body: span, lattice magnitude, no systems, one body whose key is a:b
@@ -194,6 +255,81 @@ class SpacePersistenceTest {
                     CorruptSpaceDataException.class, () -> codec.decode(framed));
             assertTrue(refused.getMessage().contains("kind ordinal 127"),
                     "the refusal must name the ordinal, got: " + refused.getMessage());
+        }
+    }
+
+    @Nested
+    @DisplayName("restart")
+    class Restart {
+
+        @Test
+        @DisplayName("an interrupted transfer survives the file and recovers on the next boot")
+        void interruptedTransferRecovers(@TempDir Path directory) {
+            // A review pointed out that the codec tests and the pipeline tests never met: one
+            // encoded a snapshot nothing consumed, the other restored a hand-built record. This is
+            // the seam a restart bug would live in, so it is exercised end to end.
+            SectorLayout layout = SectorLayout.standard();
+            SectorActivity before = new SectorActivity(layout, SectorPolicy.standard());
+            SpaceTransitionPipeline running = new SpaceTransitionPipeline(
+                    layout, before, ShipRelocationPort.unsupported(),
+                    new BoundedCausalJournal(CausalJournalLimits.patrol()));
+            ShipKey hull = new ShipKey(4);
+            before.placeShip(hull, new WorldPoint(1_000, 64, 1_000), new TickStamp(100));
+            SpaceTransition prepared = running
+                    .prepare(hull, new WorldPoint(2_000_000, 64, 0), new TickStamp(100))
+                    .orElseThrow();
+
+            FileSpaceStore store = new FileSpaceStore(directory, codec);
+            store.save(SpaceSnapshot.of(layout, List.of(), List.of(), running.unsettled()));
+
+            // A fresh boot: nothing carried over in memory.
+            SpaceSnapshot loaded = store.load().orElseThrow();
+            loaded.requireLayout(layout);
+            assertEquals(List.of(prepared), loaded.transitions());
+
+            SectorActivity after = new SectorActivity(layout, SectorPolicy.standard());
+            SpaceTransitionPipeline rebooted = new SpaceTransitionPipeline(
+                    layout, after, ShipRelocationPort.unsupported(),
+                    new BoundedCausalJournal(CausalJournalLimits.patrol()));
+            after.placeShip(hull, new WorldPoint(1_000, 64, 1_000), new TickStamp(500));
+            rebooted.restore(loaded.transitions(), new TickStamp(500));
+            assertEquals(1, after.reservationCount(new SectorIndex(2, 0, 0)));
+
+            TransitionRecoveryReport report = rebooted.recover(new TickStamp(501));
+            assertEquals(List.of(prepared.id()), report.rolledBack(),
+                    "nothing moved before the restart, so the transfer rolls back");
+            assertEquals(0, after.reservationCount(new SectorIndex(2, 0, 0)));
+            assertEquals(SectorIndex.ORIGIN, after.sectorOf(hull).orElseThrow());
+            assertTrue(rebooted.unsettled().isEmpty());
+        }
+
+        @Test
+        @DisplayName("a quarantined body is written back out, not deleted by the first save")
+        void quarantinedBodiesRoundTrip() {
+            // Holding only the key and the fault meant the body was absent from every structure a
+            // snapshot is built from, so the save after a quarantining load wrote it out of
+            // existence — exactly what the quarantine design says it prevents.
+            SectorLayout layout = SectorLayout.standard();
+            CelestialRegistry registry = new CelestialRegistry(RegistryLimits.standard());
+            SystemDescriptor system =
+                    new SystemDescriptor(SOL, CelestialPoint.ORIGIN, SectorIndex.ORIGIN, 100_000L);
+            CelestialBody star = CelestialBody.anchored(
+                    SOL, CelestialKind.STAR, SOL, CelestialPoint.ORIGIN, 696_000_000L);
+            CelestialBody orphan = CelestialBody.orbiting(
+                    new CelestialKey("voidcraft", "sol/luna"), CelestialKind.MOON, SOL,
+                    OrbitElements.flat(EARTH, 384_400_000L, 2_000L, 0L), 1_737_000L);
+            registry.load(List.of(system), List.of(star, orphan));
+            assertEquals(List.of(orphan), registry.quarantinedBodies());
+
+            List<CelestialBody> toSave = new java.util.ArrayList<>();
+            registry.bodiesOf(SOL).orElseThrow()
+                    .forEach(key -> toSave.add(registry.body(key).orElseThrow()));
+            toSave.addAll(registry.quarantinedBodies());
+            SpaceSnapshot saved =
+                    SpaceSnapshot.of(layout, List.of(system), toSave, List.of());
+            assertEquals(saved, codec.decode(codec.encode(saved)));
+            assertTrue(codec.decode(codec.encode(saved)).bodies().contains(orphan),
+                    "the body an operator has to repair must still be in the file");
         }
     }
 

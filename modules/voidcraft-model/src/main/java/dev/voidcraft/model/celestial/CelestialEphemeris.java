@@ -76,10 +76,21 @@ public final class CelestialEphemeris {
      * every revolution, so that asymmetry would be visible as a half-metre jitter at the
      * crossings.
      *
-     * @param value the value to round
+     * <p><b>Not {@code (long) (value + 0.5)}.</b> That is the defect {@link Math#round} itself was
+     * fixed for in Java 7: {@code 0.49999999999999994 + 0.5} rounds up to exactly {@code 1.0}
+     * under round-to-nearest-even, so the largest double below a half rounds to one. This applies
+     * {@code Math.round} to the magnitude and restores the sign, which has neither problem. A
+     * review found the earlier form; {@code CelestialGeometryTest.roundingIsSymmetric} pins it.
+     *
+     * @param value the value to round; must be finite
      * @return the nearest long, ties away from zero
+     * @throws IllegalArgumentException when the value is not finite
      */
     static long roundHalfAwayFromZero(double value) {
-        return (long) (value + Math.copySign(0.5, value));
+        if (!Double.isFinite(value)) {
+            throw new IllegalArgumentException("cannot round a non-finite value: " + value);
+        }
+        long magnitude = Math.round(Math.abs(value));
+        return value < 0 ? -magnitude : magnitude;
     }
 }

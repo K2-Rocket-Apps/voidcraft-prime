@@ -20,6 +20,7 @@ import dev.voidcraft.model.time.TickStamp;
 import dev.voidcraft.model.topology.InvalidationTopic;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -56,7 +57,18 @@ public final class SpaceTransitionPipeline {
     private final BoundedCausalJournal journal;
 
     private final Map<TransitionId, SpaceTransition> transitions = new LinkedHashMap<>();
-    private final Map<ShipKey, TransitionId> unsettledByShip = new LinkedHashMap<>();
+
+    /**
+     * The transitions that have not reached a terminal stage, in creation order.
+     *
+     * <p>Keyed by {@link TransitionId} rather than by {@link ShipKey}, and a review is why. A
+     * ship-keyed index silently drops a second unsettled transition for the same hull: the
+     * overwritten record becomes unreachable from {@link #recover} and {@link #unsettled}, so its
+     * reservation is never released and the next save omits a transition that is still live in
+     * memory. A persisted file can carry that shape — {@code SpaceCodec} has no way to know it is
+     * wrong — so the index has to survive it rather than assume it away.
+     */
+    private final Set<TransitionId> unsettled = new LinkedHashSet<>();
     private long nextId = 1L;
 
     /**
@@ -94,31 +106,33 @@ public final class SpaceTransitionPipeline {
 
         Optional<SectorIndex> from = activity.sectorOf(ship);
         if (from.isEmpty()) {
-            return refuse(ship, tick, SpaceFault.of(SpaceFaultCode.SHIP_NOT_LOADED,
-                    ship.toString()));
+            return refuse(ship, null, null, tick,
+                    SpaceFault.of(SpaceFaultCode.SHIP_NOT_LOADED, ship.toString()));
         }
         SpaceResult<SectorIndex> destination = layout.sectorOf(arrival);
         if (!destination.isAvailable()) {
-            return refuse(ship, tick, destination.fault().orElseThrow());
+            return refuse(ship, from.get(), null, tick, destination.fault().orElseThrow());
         }
         SectorIndex to = destination.orElseThrow();
         if (to.equals(from.get())) {
-            return refuse(ship, tick, SpaceFault.of(SpaceFaultCode.SAME_SECTOR, to.toString()));
+            return refuse(ship, from.get(), to, tick,
+                    SpaceFault.of(SpaceFaultCode.SAME_SECTOR, to.toString()));
         }
-        if (unsettledByShip.containsKey(ship)) {
-            return refuse(ship, tick, SpaceFault.of(SpaceFaultCode.TRANSITION_IN_PROGRESS,
-                    unsettledByShip.get(ship).toString()));
+        Optional<SpaceTransition> inFlight = unsettledFor(ship);
+        if (inFlight.isPresent()) {
+            return refuse(ship, from.get(), to, tick, SpaceFault.of(
+                    SpaceFaultCode.TRANSITION_IN_PROGRESS, inFlight.get().id().toString()));
         }
         SpaceResult<Integer> reserved = activity.reserve(to);
         if (!reserved.isAvailable()) {
-            return refuse(ship, tick, reserved.fault().orElseThrow());
+            return refuse(ship, from.get(), to, tick, reserved.fault().orElseThrow());
         }
 
         TransitionId id = new TransitionId(nextId++);
         SpaceTransition transition = new SpaceTransition(
                 id, ship, from.get(), to, arrival, TransitionStage.PREPARED, tick);
         transitions.put(id, transition);
-        unsettledByShip.put(ship, id);
+        unsettled.add(id);
         record(transition, CausalSeverity.INFO, tick);
         return SpaceResult.of(transition);
     }
@@ -147,6 +161,17 @@ public final class SpaceTransitionPipeline {
             return SpaceResult.unavailable(
                     SpaceFaultCode.TRANSITION_STAGE_INVALID, id + " is " + transition.stage());
         }
+        // The hull can be destroyed, unloaded, or superseded between prepare and commit. Without
+        // this, commit would relocate it and put it back into the activity record — resurrecting a
+        // hull the record had already let go, and pinning its destination sector active forever.
+        // A review found that; the transition stays PREPARED so rollback or recovery frees the
+        // reservation.
+        if (activity.sectorOf(transition.ship()).isEmpty()) {
+            SpaceFault gone = SpaceFault.of(
+                    SpaceFaultCode.SHIP_NOT_LOADED, transition.ship().toString());
+            refuseExisting(transition, gone, tick);
+            return SpaceResult.unavailable(gone);
+        }
 
         SpaceResult<WorldPoint> moved =
                 relocation.relocate(transition.ship(), transition.to(), transition.arrival());
@@ -169,14 +194,9 @@ public final class SpaceTransitionPipeline {
                             + landed + ", which is not in " + transition.to());
         }
 
-        SpaceResult<SectorIndex> placed =
-                activity.placeShip(transition.ship(), landed, tick);
-        if (!placed.isAvailable()) {
-            throw new ShipApiContractViolation(
-                    "relocation landed " + transition.ship() + " at " + landed
-                            + ", which the activity record refused: "
-                            + placed.fault().orElseThrow().code());
-        }
+        // placeShip cannot refuse here: the landing point was just proved to be inside the
+        // destination sector, and that is the only thing placeShip checks.
+        activity.placeShip(transition.ship(), landed, tick);
         SpaceTransition committed = transition.advancedTo(TransitionStage.COMMITTED, tick);
         transitions.put(id, committed);
         record(committed, CausalSeverity.INFO, tick);
@@ -215,7 +235,7 @@ public final class SpaceTransitionPipeline {
         activity.releaseReservation(transition.to(), tick);
         SpaceTransition settled = transition.advancedTo(TransitionStage.SETTLED, tick);
         transitions.put(id, settled);
-        unsettledByShip.remove(transition.ship(), id);
+        unsettled.remove(id);
         record(settled, CausalSeverity.INFO, tick);
         return SpaceResult.of(settled);
     }
@@ -247,7 +267,7 @@ public final class SpaceTransitionPipeline {
         activity.releaseReservation(transition.to(), tick);
         SpaceTransition rolledBack = transition.advancedTo(TransitionStage.ROLLED_BACK, tick);
         transitions.put(id, rolledBack);
-        unsettledByShip.remove(transition.ship(), id);
+        unsettled.remove(id);
         record(rolledBack, CausalSeverity.WARNING, tick);
         return SpaceResult.of(rolledBack);
     }
@@ -262,9 +282,10 @@ public final class SpaceTransitionPipeline {
         Objects.requireNonNull(tick, "tick");
         List<TransitionId> rolledBack = new ArrayList<>();
         List<TransitionId> settled = new ArrayList<>();
-        for (TransitionId id : List.copyOf(unsettledByShip.values())) {
+        for (TransitionId id : List.copyOf(unsettled)) {
             SpaceTransition transition = transitions.get(id);
             if (transition == null) {
+                unsettled.remove(id);
                 continue;
             }
             switch (transition.stage()) {
@@ -278,7 +299,7 @@ public final class SpaceTransitionPipeline {
                         settled.add(id);
                     }
                 }
-                default -> unsettledByShip.remove(transition.ship(), id);
+                default -> unsettled.remove(id);
             }
         }
         return new TransitionRecoveryReport(rolledBack, settled);
@@ -292,6 +313,12 @@ public final class SpaceTransitionPipeline {
      * filled up while the server was down — leaves the transition prepared, and the recovery pass
      * that follows rolls it back, which is the outcome the ship would have got anyway.
      *
+     * <p><b>Idempotent.</b> Restoring an id this pipeline already holds does nothing at all. An
+     * earlier revision reserved unconditionally, so a retried load or a boot path that restored
+     * twice took two reservations and gave one back — leaving the destination permanently
+     * non-empty, and therefore permanently active, for the life of the process. A review found
+     * that; {@code SpaceTransitionPipelineTest.Recovery.restoreTwice} pins it.
+     *
      * @param restored the persisted transitions
      * @param tick the current tick
      */
@@ -299,12 +326,14 @@ public final class SpaceTransitionPipeline {
         Objects.requireNonNull(restored, "restored");
         Objects.requireNonNull(tick, "tick");
         for (SpaceTransition transition : restored) {
-            transitions.put(transition.id(), transition);
+            if (transitions.putIfAbsent(transition.id(), transition) != null) {
+                continue;
+            }
             nextId = Math.max(nextId, transition.id().value() + 1L);
             if (transition.stage().isTerminal()) {
                 continue;
             }
-            unsettledByShip.put(transition.ship(), transition.id());
+            unsettled.add(transition.id());
             if (transition.stage() == TransitionStage.PREPARED) {
                 activity.reserve(transition.to());
             }
@@ -324,13 +353,30 @@ public final class SpaceTransitionPipeline {
     /** @return the transitions that have not reached a terminal stage, in creation order */
     public List<SpaceTransition> unsettled() {
         List<SpaceTransition> open = new ArrayList<>();
-        for (TransitionId id : unsettledByShip.values()) {
+        for (TransitionId id : unsettled) {
             SpaceTransition transition = transitions.get(id);
             if (transition != null && !transition.stage().isTerminal()) {
                 open.add(transition);
             }
         }
         return List.copyOf(open);
+    }
+
+    /**
+     * The unsettled transition for one hull, if it has one.
+     *
+     * @param ship the hull
+     * @return the transition, or empty
+     */
+    private Optional<SpaceTransition> unsettledFor(ShipKey ship) {
+        for (TransitionId id : unsettled) {
+            SpaceTransition transition = transitions.get(id);
+            if (transition != null && transition.ship().equals(ship)
+                    && !transition.stage().isTerminal()) {
+                return Optional.of(transition);
+            }
+        }
+        return Optional.empty();
     }
 
     /** @return every transition this run knows about, terminal ones included */
@@ -349,8 +395,10 @@ public final class SpaceTransitionPipeline {
         return before - transitions.size();
     }
 
-    private SpaceResult<SpaceTransition> refuse(ShipKey ship, TickStamp tick, SpaceFault fault) {
-        appendRefusal(ship, 0L, Optional.empty(), Optional.empty(), fault, tick);
+    private SpaceResult<SpaceTransition> refuse(
+            ShipKey ship, SectorIndex from, SectorIndex to, TickStamp tick, SpaceFault fault) {
+        appendRefusal(
+                ship, 0L, Optional.ofNullable(from), Optional.ofNullable(to), fault, tick);
         return SpaceResult.unavailable(fault);
     }
 

@@ -207,5 +207,23 @@ class SectorActivityTest {
                     "still over budget, still reported");
             assertFalse(tight.tick(new TickStamp(3)).isQuiet());
         }
+
+        @Test
+        @DisplayName("drift past the server-wide sector budget is reported every tick too")
+        void serverBudgetOverrunIsVisible() {
+            // A review pointed out that the count which actually maps to chunk tickets was the one
+            // nothing reported: reserve enforced it, and reserve is only reachable from a
+            // transition, which on the qualified engine can never commit.
+            SectorActivity tight = new SectorActivity(LAYOUT, new SectorPolicy(8, 2, 10L));
+            tight.placeShip(SHIP, IN_ORIGIN, new TickStamp(1));
+            tight.placeShip(OTHER, IN_NEXT, new TickStamp(1));
+            assertFalse(tight.tick(new TickStamp(1)).overSectorBudget());
+            tight.placeShip(new ShipKey(3), new WorldPoint(2_000_000, 64, 0), new TickStamp(2));
+            SectorTickResult over = tight.tick(new TickStamp(2));
+            assertTrue(over.overSectorBudget());
+            assertEquals(3, over.activeSectors());
+            assertTrue(tight.tick(new TickStamp(3)).overSectorBudget(), "still over, still said");
+            assertFalse(tight.tick(new TickStamp(4)).isQuiet());
+        }
     }
 }

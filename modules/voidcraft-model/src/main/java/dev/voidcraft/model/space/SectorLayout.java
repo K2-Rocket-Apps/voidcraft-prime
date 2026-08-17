@@ -55,7 +55,18 @@ public record SectorLayout(long spanMetres, int maxIndexMagnitude, int maxNeighb
                     "maxNeighbourhoodRadius must be in [0, " + MAX_RADIUS + "], got "
                             + maxNeighbourhoodRadius);
         }
-        long envelope = spanMetres * maxIndexMagnitude + spanMetres / 2;
+        // multiplyExact, not *: a span near Long.MAX_VALUE/2 wraps to a negative envelope and
+        // sails past the bound this check exists to enforce, handing out garbage sector centres.
+        // A review found that; the guard below is what stops it.
+        long envelope;
+        try {
+            envelope = Math.addExact(
+                    Math.multiplyExact(spanMetres, (long) maxIndexMagnitude), spanMetres / 2);
+        } catch (ArithmeticException overflow) {
+            throw new IllegalArgumentException(
+                    "span " + spanMetres + " over " + maxIndexMagnitude
+                            + " sectors overflows a long envelope", overflow);
+        }
         if (envelope > MAX_ENVELOPE_METRES) {
             throw new IllegalArgumentException(
                     "envelope " + envelope + " m exceeds the " + MAX_ENVELOPE_METRES
@@ -87,12 +98,6 @@ public record SectorLayout(long spanMetres, int maxIndexMagnitude, int maxNeighb
     /** @return half a sector's edge length, in world metres */
     public long halfSpanMetres() {
         return spanMetres / 2;
-    }
-
-    /** @return how many sectors the lattice holds */
-    public long sectorCount() {
-        long side = 2L * maxIndexMagnitude + 1L;
-        return side * side * side;
     }
 
     /**

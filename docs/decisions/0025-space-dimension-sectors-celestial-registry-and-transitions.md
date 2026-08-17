@@ -2,6 +2,10 @@
 
 - **Status:** **Proposed** — sector, coordinate, orbit, registry, interest, transition,
   persistence, replication, and fake-adapter prototype suites run on every `./gradlew build`.
+  Two independent same-family reviews with different briefs found blockers that were fixed and
+  re-verified by execution; see [`review/`](../../verification/issue-37-space-architecture/review/README.md).
+  **Not accepted**: acceptance criterion 6 is only partly met, and the honest gaps below say
+  which parts.
 - **Decision date:** 2026-08-17
 - **Owner:** [Issue #37](https://github.com/CrazyMan28/voidcraft-prime/issues/37)
 - **Prerequisites:** [ADR-0001](0001-toolchain-vs-physics-baseline.md),
@@ -125,8 +129,8 @@ none of that, and the measurement above says it does not need to.
 
 `CoordinateSpace` gains a sixth member, `CELESTIAL`, extending ADR-0006 D2's
 five. `CelestialPoint(long x, long y, long z)` is whole metres, bounded to
-±4e18 m — about 423 light-years, and exactly half of `Long.MAX_VALUE` rounded
-down, so the difference of any two registry points fits in a `long` and can never
+±4e18 m — about 423 light-years, and under half of `Long.MAX_VALUE` (4.611e18),
+so the difference of any two registry points fits in a `long` and can never
 overflow.
 
 **`long`, not `double`, and the reason is multiplayer rather than tidiness.** A
@@ -177,7 +181,10 @@ figures exactly, so changing the quantum has to change that line.
 
 Rounding is half-away-from-zero rather than `Math.round`'s tie-to-positive-
 infinity: an orbit crosses zero on two axes every revolution, and the asymmetry
-would show as half-metre jitter at the crossings.
+would show as half-metre jitter at the crossings. It is implemented by rounding
+the magnitude and restoring the sign, not as `(long) (value + 0.5)` — a reviewer
+found the latter, which is the defect `Math.round` itself was fixed for in Java
+7, and which rounded the largest double below a half up to one.
 
 ## Decision D5 — The registry is server-owned data, validated in, quarantined on load, and bounded everywhere
 
@@ -217,9 +224,13 @@ over budget is named in every `SectorTickResult` until it clears, so it is visib
 rather than absorbed.
 
 **Nothing about celestial data implies a loaded block world.** A planet is
-registry data and a rendered projection until a later issue gives it a surface;
-only `SpaceLod.SIMULATED` corresponds to loaded chunks, and no angular size can
-reach it — the server's activity record is the only thing that assigns it.
+registry data and a rendered projection until a later issue gives it a surface.
+`SpaceLod` has three levels and none of them means loaded chunks; an earlier
+revision carried a fourth, `SIMULATED`, that nothing could produce, and a
+reviewer correctly called it the placeholder this record spends a paragraph
+forbidding. It comes back with the code that assigns it. Hulls and emplaced
+stations occupy blocks and are tracked by `SectorActivity`, which does not deal
+in levels of detail.
 
 ## Decision D6 — Interest is a sector neighbourhood; detail is angular size; a client gets directions, not coordinates
 
@@ -231,17 +242,25 @@ the registry's per-tick memo; and the result is truncated to the policy cap afte
 sorting by apparent size, with the number dropped reported so a client can say
 "and more" rather than presenting a bounded list as complete.
 
-Measured with 201 systems registered, of which two are visible to the observer:
+Measured with 201 systems registered across many far sectors, of which two are
+visible to the observer, after 500 warm-up calls, over 2000 timed calls:
 
 ```
-issue-37-interest registryBodies=202 registrySystems=201 radius=2 projected=2 meanMicros=43
+issue-37-interest registryBodies=202 registrySystems=201 radius=2 projected=2 minUs=14 p50Us=18 p95Us=40 maxUs=471
 ```
 
-The sector index is the reason that number is 43 µs and not 140 µs. **The
-benchmark, not a reviewer, is what found that per-observer interest was scanning
-every system in the registry**; the index was added in response and the figure
-above is after it. 43 µs is a per-observer refresh, not a per-tick cost — the
-projector coalesces below.
+The assertion that matters is not the timing — it is `projected=2`: 199 systems
+the observer cannot see cost nothing, because `CelestialRegistry` indexes
+systems by anchor sector. **Writing the benchmark is what revealed that
+per-observer interest had been scanning every registered system**; the index was
+added in response.
+
+**No before/after figure is published, and an earlier revision of this record
+published one.** A reviewer ran that single-mean harness four times and got
+89–210 µs, which is not a distribution a 43-vs-140 comparison can be drawn from.
+The harness now warms up and reports percentiles, there is no timing assertion,
+and there is no reference server registered — ADR-0003's standing blocker — so
+the figures above are a shape on one container, not a gate.
 
 Detail is chosen by **angular radius, not distance**: a star a light-year away and
 a station a kilometre away are the same amount of screen and the same amount of
@@ -249,20 +268,41 @@ work, and distance thresholds would need retuning for every new body size.
 `LodPolicy.standard()` is 2e-5 rad (about four arcseconds) to be drawn at all,
 1e-3 rad for a shell disc, 2e-2 rad for real geometry, and 64 objects maximum.
 
-**A `CelestialProjection` carries a unit direction, an angular radius, a projected
-distance, and a level of detail — and no registry coordinate.** That is also how
-large coordinates stop being a rendering problem: a body 1e13 m away has no
-representable `float` position, but a unit direction and an angle do at every
-distance, so the client draws it on a shell of its own choosing and no vertex is
-ever emitted at a magnitude a `float` cannot hold.
+**A `CelestialProjection` carries a unit direction, an angular radius, and a
+level of detail. Nothing else.** That is also how large coordinates stop being a
+rendering problem: a body 1e13 m away has no representable `float` position, but
+a unit direction and an angle do at every distance, so the client draws it on a
+shell of its own choosing and no vertex is ever emitted at a magnitude a `float`
+cannot hold.
+
+An earlier revision also carried a projected distance, "for instruments and for
+sorting". A reviewer pointed out that this made the claim above false: a client
+knows its own position, so `observer + direction × distance` is the body's exact
+world coordinate, and the projection was a complete position list in polar form.
+The field is gone. A later navigation issue that wants a range reading should
+disclose it under its own authority check, not as a side effect of drawing the
+sky.
 
 ## Decision D7 — A sector transition is a three-stage transaction, and after commit there is no way back
 
-`prepare` reserves the destination. `commit` performs the relocation through
-`ShipRelocationPort` and records the hull's new sector. `settle` releases the
-reservation. Each stage is idempotent on its own outcome, so a caller that
-retries after an interruption cannot double-move a hull or double-release a
-reservation.
+`prepare` reserves the destination. `commit` re-checks that the hull is still
+loaded, performs the relocation through `ShipRelocationPort`, and records the
+hull's new sector. `settle` releases the reservation. Each stage is idempotent on
+its own outcome, and `restore` is idempotent too, so a caller that retries after
+an interruption cannot double-move a hull, double-release a reservation, or —
+the case a reviewer found — take two reservations on a retried load and give one
+back, leaving the destination permanently non-dormant.
+
+The unsettled set is keyed by `TransitionId`, not by `ShipKey`. A ship-keyed
+index silently drops a second in-flight transition for one hull, and a persisted
+file can carry that shape; the dropped record then leaks its reservation while
+`unsettled()` reports nothing in flight. That was a review finding too.
+
+**`prepare` takes a caller-supplied arrival point and checks it only against the
+envelope and capacity.** Destination authorisation — who may send a hull where —
+is not in this pipeline and has no live caller yet. The seam is named here rather
+than left implicit: whatever wires this into the tick loop owns that check, the
+way `StationProtocol` owns ADR-0018's ten validation stages.
 
 **Recovery is decided by stage alone**: a prepared transition rolls back because
 nothing moved; a committed one settles because something did. Every unsettled
@@ -281,14 +321,17 @@ alternative is a window in which a second transition reserves the place this one
 is in the middle of using.
 
 **`ShipRelocationPort` is a port because on the qualified engine it cannot be
-implemented.** `ShipRelocationPort.unsupported()` is the live implementation —
-it declines with `RELOCATION_UNSUPPORTED`, because ADR-0001 found no approved
-teleport contract in Valkyrien Skies 2.4.11. That is a real production
-implementation with a real producer, not a stub: the transaction around it is
-fully exercised against both a port that can move a hull and the one that cannot,
-and `SpaceTransitionPipelineTest.RelocationRefused` proves a declined commit
-leaves the hull where it was, keeps the transition prepared, and can still be
-rolled back. A port that reports success and lands the hull somewhere else is a
+implemented.** `ShipRelocationPort.unsupported()` declines with
+`RELOCATION_UNSUPPORTED`, because ADR-0001 found no approved teleport contract in
+Valkyrien Skies 2.4.11. It is the implementation a Valkyrien Skies adapter will
+bind when this pipeline is wired into the tick loop; **nothing binds it today**,
+and an earlier revision of this record called it "a real production
+implementation with a real producer", which a reviewer correctly flagged as
+untrue of code no production path reaches. What is true is that the transaction
+around it is exercised against both a port that can move a hull and that one, and
+`SpaceTransitionPipelineTest.RelocationRefused` proves a declined commit leaves
+the hull where it was, keeps the transition prepared, and can still be rolled
+back. A port that reports success and lands the hull somewhere else is a
 `ShipApiContractViolation` and is thrown, per ADR-0006 D9 — no fault code
 describes a record and a world that disagree.
 
@@ -298,8 +341,14 @@ that never crosses a boundary appends nothing at all.
 
 ## Decision D8 — What is persisted, what is replicated, and what neither of them carries
 
-**Persisted** (`space.dat`, one per world): the registry and the transitions that
-were in flight. The outer frame matches identity, components, power, and
+**Persisted** (`space.dat`, one per world): the registry — quarantined bodies
+included, so a repairable reference is not deleted by the first save after the
+load that quarantined it — and the transitions that were in flight. The file
+records the sector layout it was written under, and `SpaceSnapshot.requireLayout`
+refuses a mismatch rather than reinterpreting every anchor and endpoint under a
+different lattice. Both of those were review findings: the quarantine held only
+a key and a fault, and the layout fields were written, read back, and compared to
+nothing. The outer frame matches identity, components, power, and
 shields — 8-byte CRC-32, 4-byte schema version, body — and a newer version is
 refused rather than guessed at, per ADR-0008 D7. Version 1 is the registry alone;
 version 2 appends in-flight transitions, and a version-1 file loads with none,
@@ -371,17 +420,24 @@ migrate. What it adds, and what a later issue inherits:
   Valkyrien Skies publishes a teleport contract. This is the same shape as
   ADR-0008 D5's split/merge fail-safe: a real policy with no live trigger, said
   out loud.
-- **No live two-client run.** This environment is headless, so the prototype is a
-  fake-adapter one, exactly as Issues #12, #13, #18, and #19 documented for their
-  own subsystems. What ran is below; what did not run is a real client seeing a
-  real sky.
+- **Acceptance criterion 6 is partly met, and this is the reason the record is
+  Proposed rather than Accepted.** The issue asks for "a moving ship plus two
+  clients at representative large coordinates with measured precision/render/
+  network behaviour". Precision is measured against real code. The rest is not:
+  this environment is headless, so the hull is *repositioned* to each waypoint
+  rather than flown under thrust with physics stepping, and the "two clients" are
+  two server-side observer positions with no client and no connection. A reviewer
+  was right that calling five teleports a flight overstated it, and the wording
+  here and in the prototype test has been corrected. Issues #12, #13, #18, and
+  #19 recorded the same class of absence.
 - **No chunk ticket is actually taken.** `SectorActivity` decides which sectors
   *would* hold one. Wiring that to a Minecraft `TicketType` is platform work for
   a later issue, and until it happens the chunk budget is a decision rather than
   an enforcement.
-- **The interest figure is a container measurement, not reference hardware.** No
-  reference server is registered — the blocker VISION.md has carried since
-  ADR-0003 — so 43 µs is a shape, not a gate.
+- **The interest figures are a container measurement, not reference hardware.**
+  No reference server is registered — the blocker VISION.md has carried since
+  ADR-0003 — so the percentiles above are a shape, not a gate, and nothing
+  asserts them.
 - **No rendering exists.** D6 specifies what a client is sent and why it is
   drawable at any distance. Nothing draws it.
 - **Bandwidth is not measured.** The projection is bounded by construction (64
@@ -389,6 +445,23 @@ migrate. What it adds, and what a later issue inherits:
   network budget is not yet checked against it.
 - **`FIELD` and `STATION` kinds have no behaviour.** They are registry vocabulary
   a later content issue fills in.
+- **One pre-existing gate experiment fails on this branch and on `main`.**
+  `scripts/gate-failure-experiments.sh`'s `client-only-packaging` case does not
+  fail on its seeded defect. It concerns `voidcraft-adapter-fabric-client` and
+  `voidcraft-client`, which this issue does not touch; reproduced on the base
+  commit and written up in the verification README rather than left for CI.
+- **Nothing is wired.** No module outside these packages constructs a
+  `CelestialRegistry`, a `SectorActivity`, a `SpaceTransitionPipeline`, a
+  `SkyProjector`, or a `FileSpaceStore`; there is no binding in
+  `voidcraft-bootstrap`, `voidcraft-application`, or `voidcraft-adapter-vs`. That
+  is expected for an architecture issue — Issue #38 is the consumer — but it
+  means none of this has run inside a tick loop.
+- **Destination authorisation is a named seam, not code.** D7 says who owns it;
+  nothing enforces it yet, because nothing calls `prepare` in production.
+- **The codec re-implements the CRC-32 and version framing** that identity,
+  components, power, and shields each carry their own copy of. A reviewer noted
+  it is the fifth. Sharing it is a refactor across five subsystems' file formats
+  and does not belong in this issue.
 
 ## Verification
 
@@ -396,9 +469,9 @@ Every suite runs on every `./gradlew build`.
 
 | Area | Suite |
 |---|---|
-| Sector lattice, faults | `SectorLayoutTest` (22 cases) |
+| Sector lattice, faults | `SectorLayoutTest` (24 cases) |
 | Coordinate precision at distance | `LargeCoordinatePrecisionTest` |
-| Registry coordinates, orbits, projection, LOD | `CelestialGeometryTest` (35 cases) |
+| Registry coordinates, orbits, projection, LOD | `CelestialGeometryTest` (36 cases) |
 | Transition value types and stage machine | `SpaceTransitionTest` |
 | Registry validation, positions, load recovery | `CelestialRegistryTest` |
 | Residency, dormancy, capacity | `SectorActivityTest` |
@@ -406,7 +479,8 @@ Every suite runs on every `./gradlew build`.
 | Transaction, idempotency, recovery, causal record | `SpaceTransitionPipelineTest` |
 | Codec round trip, migration, refusals, file store | `SpacePersistenceTest` |
 | Coalescing, omission, truncation disclosure | `SkyProjectorTest` |
-| Moving hull, two observers, transition, unload, reconnect | `SpaceLargeCoordinateIntegrationTest` |
+| Repositioned hull, two server-side observers, transition, dormant destination, unload, reconnect | `SpaceLargeCoordinateIntegrationTest` |
+| Save, restart, restore, recover, quarantine round trip | `SpacePersistenceTest.Restart` |
 
 Full evidence, including the measured output quoted above and the acceptance
 criteria mapping, is in

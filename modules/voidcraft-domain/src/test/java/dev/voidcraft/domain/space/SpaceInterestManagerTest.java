@@ -70,7 +70,6 @@ class SpaceInterestManagerTest {
                     .findFirst().orElseThrow();
             assertEquals(SpaceLod.NEAR_FIELD, star.lod());
             assertEquals(CelestialKind.STAR, star.kind());
-            assertEquals(100_000.0, star.distanceWorldMetres(), 1.0e-6);
             assertEquals(0.0695, star.angularRadiusRadians(), 1.0e-4);
             assertEquals(-1.0, star.direction().x(), 1.0e-12);
             assertEquals(0.0, star.direction().y(), 1.0e-12);
@@ -89,8 +88,17 @@ class SpaceInterestManagerTest {
         }
 
         @Test
-        @DisplayName("a projection carries no registry coordinate, structurally")
+        @DisplayName("a projection carries neither a registry coordinate nor a distance")
         void noRegistryCoordinates() {
+            // A review pointed out that a direction plus a distance is a position in polar form,
+            // because the client knows where it is. Both are pinned here: no CelestialPoint, and
+            // no double field that could hold a range.
+            List<String> components =
+                    java.util.Arrays.stream(CelestialProjection.class.getRecordComponents())
+                            .map(RecordComponent::getName)
+                            .toList();
+            assertEquals(List.of("key", "kind", "direction", "angularRadiusRadians", "lod"),
+                    components);
             for (RecordComponent component : CelestialProjection.class.getRecordComponents()) {
                 assertFalse(CelestialPoint.class.isAssignableFrom(component.getType()),
                         "a client must never receive a registry position: " + component.getName());
@@ -191,11 +199,14 @@ class SpaceInterestManagerTest {
         @Test
         @DisplayName("interest cost is measured and published for the record")
         void measuredInterestCost() {
+            // Spread across many far sectors rather than piling into one, so what the index
+            // removes is a realistic scan rather than 200 misses on a single key.
             for (int index = 0; index < 200; index++) {
                 registry.defineSystem(new SystemDescriptor(
                         new CelestialKey("voidcraft", "bulk" + index),
                         new CelestialPoint(1_000_000_000_000L * (index + 1), 0, 0),
-                        new SectorIndex(5, 5, 5), 100_000L));
+                        new SectorIndex(4 + index % 3, -6 + index % 13, -6 + (index / 3) % 13),
+                        100_000L));
                 registry.addBody(CelestialBody.anchored(
                         new CelestialKey("voidcraft", "bulk" + index), CelestialKind.STAR,
                         new CelestialKey("voidcraft", "bulk" + index),
@@ -203,19 +214,33 @@ class SpaceInterestManagerTest {
                         696_000_000L));
             }
             WorldPoint observer = new WorldPoint(100_000, 0, 0);
-            int visible = interest.interestSize(observer, 2, 0L).orElseThrow();
-            long start = System.nanoTime();
-            int iterations = 2_000;
-            for (int index = 0; index < iterations; index++) {
+            int visible = interest.project(observer, 2, 0L).orElseThrow().size();
+
+            // Warm up, then take percentiles over individual calls rather than one mean. A review
+            // ran the earlier single-mean version four times and got 89-210 us, which is why there
+            // is no timing assertion here and why the record quotes a distribution: this container
+            // is not reference hardware, and ADR-0003's absolute gates are blocked on there being
+            // some.
+            for (int index = 0; index < 500; index++) {
                 interest.project(observer, 2, index);
             }
-            long elapsedMicros = (System.nanoTime() - start) / 1_000L / iterations;
+            int iterations = 2_000;
+            long[] samples = new long[iterations];
+            for (int index = 0; index < iterations; index++) {
+                long start = System.nanoTime();
+                interest.project(observer, 2, index);
+                samples[index] = System.nanoTime() - start;
+            }
+            java.util.Arrays.sort(samples);
             System.out.printf(Locale.ROOT,
                     "issue-37-interest registryBodies=%d registrySystems=%d radius=2 "
-                            + "projected=%d meanMicros=%d%n",
-                    registry.bodyCount(), registry.systemCount(), visible, elapsedMicros);
+                            + "projected=%d minUs=%d p50Us=%d p95Us=%d maxUs=%d%n",
+                    registry.bodyCount(), registry.systemCount(), visible,
+                    samples[0] / 1_000L, samples[iterations / 2] / 1_000L,
+                    samples[(int) (iterations * 0.95)] / 1_000L,
+                    samples[iterations - 1] / 1_000L);
             assertEquals(2, visible,
-                    "200 systems anchored four sectors away must add nothing to the interest set");
+                    "200 systems anchored elsewhere must add nothing to the interest set");
         }
     }
 }

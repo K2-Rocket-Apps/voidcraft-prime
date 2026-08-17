@@ -46,16 +46,21 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
 /**
- * Issue #37's prototype: a real fake-adapter hull moving at representative large coordinates,
- * with two observers, across a sector boundary, through a save and a reconnect, and out again on
+ * Issue #37's prototype: a real fake-adapter hull at representative large coordinates, with two
+ * server-side observers, across a sector boundary, through a save and a restart, and out again on
  * unload.
  *
- * <p>This is the closest this repository can get to the issue's "moving ship plus two clients at
- * representative large coordinates" without a display and a dedicated server, and it is the same
- * honesty Issues #12, #13, #18, and #19 used: the whole chain runs — {@code ShipFrame} transforms,
- * sector residency, per-observer interest, the transition transaction, and the persisted
- * registry — against a fake that moves hulls, and the live two-client run is a documented absence
- * rather than a claim.
+ * <p><b>What this is not.</b> It is not a flight — the hull is repositioned to each waypoint, not
+ * flown there under thrust, and no physics steps. The "observers" are two {@code ActorKey}s and
+ * two world positions the server holds; there is no client and no connection. The issue asks for
+ * "a moving ship plus two clients … with measured precision/render/network behaviour", and this
+ * covers the precision half against real code and the rest not at all. That gap is recorded in
+ * ADR-0025's honest gaps and in the verification README rather than papered over, the same way
+ * Issues #12, #13, #18, and #19 recorded theirs.
+ *
+ * <p>What does run is the real chain: {@code ShipFrame} transforms, sector residency, per-observer
+ * interest, the transition transaction against a port that can move a hull, and a genuine
+ * encode-decode-restore-recover cycle through {@code SpaceCodec}.
  *
  * <p>It prints one {@code issue-37-prototype} line per waypoint for the verification record: the
  * hull's world position, its sector, the ship-local round-trip error measured through the real
@@ -120,8 +125,8 @@ class SpaceLargeCoordinateIntegrationTest {
     }
 
     @Test
-    @DisplayName("a hull flies across the envelope with two observers and stays exact throughout")
-    void flightAcrossTheEnvelope() {
+    @DisplayName("a hull at five waypoints across the envelope stays exact, with two observers")
+    void waypointsAcrossTheEnvelope() {
         List<WorldPoint> waypoints = List.of(
                 new WorldPoint(100_000, 64, 100_000),
                 new WorldPoint(499_999, 64, 100_000),
@@ -214,11 +219,35 @@ class SpaceLargeCoordinateIntegrationTest {
                 "the hull itself must have moved, not just the record");
         assertEquals(new SectorIndex(2, 0, 0), activity.sectorOf(hull).orElseThrow());
 
-        // The server dies here, before settle. Recovery rolls forward.
+        // Nothing has died yet — this is the same live pipeline. The genuine save-restart-recover
+        // chain is SpacePersistenceTest.Restart, which lives there because voidcraft-adapter-fake
+        // may not see voidcraft-persistence: ADR-0002 approves neither the module edge nor the
+        // classpath, so the codec is not on this one.
         TransitionRecoveryReport report = transitions.recover(world.tick());
         assertEquals(List.of(committed.id()), report.settled());
         assertEquals(0, activity.reservationCount(new SectorIndex(2, 0, 0)));
         assertTrue(transitions.unsettled().isEmpty());
+    }
+
+    @Test
+    @DisplayName("a transition into a dormant destination wakes it and holds it through the move")
+    void transitionIntoADormantDestination() {
+        TickStamp tick = world.tick();
+        activity.placeShip(hull, world.frameOf(hull).worldAnchor(), tick);
+        SectorIndex destination = new SectorIndex(2, 0, 0);
+        assertFalse(activity.isActive(destination), "the destination starts dormant");
+
+        WorldPoint arrival = new WorldPoint(2_000_000, 64, 0);
+        SpaceTransition prepared = transitions.prepare(hull, arrival, tick).orElseThrow();
+        assertTrue(activity.isActive(destination),
+                "the reservation must wake the destination before the hull arrives");
+        assertTrue(activity.tick(new TickStamp(tick.tick() + 1_000)).deactivated().isEmpty(),
+                "a reserved destination cannot go dormant mid-transfer");
+
+        transitions.commit(prepared.id(), tick);
+        transitions.settle(prepared.id(), tick);
+        assertEquals(destination, activity.sectorOf(hull).orElseThrow());
+        assertTrue(activity.isActive(destination));
     }
 
     @Test
