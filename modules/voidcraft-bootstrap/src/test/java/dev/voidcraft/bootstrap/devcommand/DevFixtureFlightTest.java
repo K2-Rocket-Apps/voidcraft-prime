@@ -26,6 +26,8 @@ import dev.voidcraft.model.power.ThermalAlarmLevel;
 import dev.voidcraft.model.propulsion.AllocationOutcome;
 import dev.voidcraft.model.propulsion.PropulsionSolution;
 import dev.voidcraft.model.shield.ShieldRegion;
+import dev.voidcraft.model.ship.MassProperties;
+import dev.voidcraft.model.space.ModelPoint;
 import dev.voidcraft.model.space.ModelVector;
 import java.util.List;
 import java.util.Optional;
@@ -125,26 +127,59 @@ class DevFixtureFlightTest {
         // Long enough to outlast both failure modes a review measured: an overload trips within a
         // tick or two, and an under-cooled reactor climbs to its auto-scram threshold in a few
         // hundred. A rig capped by its own cooling rate has nowhere to climb to.
+        // Sampled every tick, not once at the end: the defect this guards against was a heat
+        // transient that alarmed for twenty-nine ticks while the battery and the shield banks
+        // charged and then drained away, which an end-state assertion cannot see at all.
         for (int i = 0; i < 800; i++) {
             harness.runTick(forward());
+            for (ReactorStatus status : harness.reactors().last(harness.ship()).orElseThrow()
+                    .reactors().values()) {
+                assertEquals(ReactorMode.RUNNING, status.state().mode(),
+                        "the rig must not cook its own reactor, tick " + i + ": " + status);
+                assertEquals(ThermalAlarmLevel.NOMINAL, status.alarmLevel(),
+                        "the rig must not alarm on its own load, tick " + i + ": " + status);
+            }
         }
         assertEquals(1, harness.power().published(harness.ship()).orElseThrow().members().size(),
                 "a tripped breaker would have split the trunk into separate networks");
         for (ComponentRecord actuator : actuators()) {
             assertEquals(1.0, powerFractionOf(actuator.key()));
         }
-        for (ReactorStatus status : harness.reactors().last(harness.ship()).orElseThrow()
-                .reactors().values()) {
-            assertEquals(ReactorMode.RUNNING, status.state().mode(),
-                    "the rig must not cook its own reactor: " + status);
-            assertEquals(ThermalAlarmLevel.NOMINAL, status.alarmLevel(),
-                    "the rig must not alarm on its own load: " + status);
-        }
         assertTrue(harness.propulsion().solutionOf(harness.ship()).orElseThrow()
                 .allocation().achieved().forceNewtons().z() > 0.0);
         assertEquals(0.0, harness.ships().state().kinematicsOf(harness.handle()).orElseThrow()
                         .angularVelocityRadiansPerSecond().length(), 1e-9,
                 "eight hundred ticks of forward thrust must not have accumulated a spin");
+    }
+
+    @Test
+    @DisplayName("a hull whose mass sits on a cell boundary is pushed, not pitched")
+    void anEvenThicknessHullDoesNotPitch() {
+        // The case a verifier caught the first centre-of-mass revision still failing. A uniform hull
+        // with an even number of block layers has its mass exactly on a cell boundary, half a metre
+        // from any single row of thrusters — 10 kN·m of pitch and 3.27 rad/s of accumulated spin,
+        // measured. The pair straddles the boundary in y for the same reason it straddles in x.
+        DevCommandFixtureHarness boundary = new DevCommandFixtureHarness();
+        boundary.ships().setMass(boundary.ship(),
+                new MassProperties(122_500.0, new ModelPoint(8.0, 9.0, 8.0)));
+        DevFixtureRig.install(boundary.context(), boundary.ship());
+        boundary.drainPowerTopology();
+        boundary.runTick(HelmIntent.IDLE);
+        boundary.runTick(forward());
+
+        PropulsionSolution solution =
+                boundary.propulsion().solutionOf(boundary.ship()).orElseThrow();
+        assertTrue(solution.allocation().achieved().forceNewtons().z() > 0.0,
+                "the rig must still push: " + solution.allocation().achieved());
+        assertEquals(0.0, solution.allocation().achieved().torqueNewtonMetres().length(), 1e-6,
+                "a mass on a cell boundary must not pitch the hull: "
+                        + solution.allocation().achieved());
+        for (int i = 0; i < 200; i++) {
+            boundary.runTick(forward());
+        }
+        assertEquals(0.0, boundary.ships().state().kinematicsOf(boundary.handle()).orElseThrow()
+                        .angularVelocityRadiansPerSecond().length(), 1e-9,
+                "two hundred ticks of forward thrust must not have accumulated a spin");
     }
 
     @Test

@@ -87,11 +87,16 @@ import org.slf4j.LoggerFactory;
  * revision cost by anchoring on the block extent instead: on a hull whose mass sits two metres
  * below its block centre, a 20 kN forward push came with 40 kN·m of pitch, and two hundred ticks of
  * "forward" left the plate spinning at 6.5 rad/s while every power assertion still passed. Laid out
- * about the centre of mass, each pair's members sit at equal and opposite arms and their torques
- * cancel — exactly, for any hull whose centre of mass falls on the half-cell grid, and to within a
- * quarter-cell arm otherwise. Anchoring also keeps the rig on the hull at all: Valkyrien Skies puts
- * a ship's model coordinates tens of millions of blocks from the origin, so a thruster registered at
- * ship-local {@code (0, 0, 4)} would have an arm no allocator could do anything sensible with.
+ * about the centre of mass, each pair's members sit at equal and opposite arms in both x and y, so
+ * their torques cancel — exactly, for any hull whose centre of mass falls on the half-cell grid on
+ * those two axes, which covers every uniform hull of either thickness parity, and to within a
+ * quarter of a cell per axis otherwise. A first revision straddled the mass in x only, which is
+ * exact for an odd number of block layers and half a cell out for an even number; a verifier
+ * measured that as 10 kN·m of pitch on an ordinary two-layer hull.
+ *
+ * <p>Anchoring also keeps the rig on the hull at all: Valkyrien Skies puts a ship's model
+ * coordinates tens of millions of blocks from the origin, so a thruster registered at ship-local
+ * {@code (0, 0, 4)} would have an arm no allocator could do anything sensible with.
  */
 final class DevFixtureRig {
 
@@ -124,6 +129,13 @@ final class DevFixtureRig {
 
     /** Declared storage capacity, in watt-ticks, as a multiple of declared generation. */
     static final int STORAGE_TICKS_OF_GENERATION = 2;
+
+    /**
+     * How many times the sizing may re-pick a reactor class before giving up. Capping declared
+     * output can move the reactor into a smaller class with a different cooling rate, so the answer
+     * is a fixed point rather than one division.
+     */
+    private static final int SIZING_ATTEMPTS = 8;
 
     /** Rated maximum thrust per fixture thruster, newtons. */
     static final double THRUSTER_MAX_THRUST_NEWTONS = 10_000.0;
@@ -173,25 +185,24 @@ final class DevFixtureRig {
                     anchor.offset(2, 0, 0), 0, tick);
             registerPower(ctx, record, ship, PowerTypes.CONDUIT, anchor.offset(3, 0, 0), 0, tick);
 
-            // Two mirrored pairs, one row either side of the trunk: one pair pushes the hull
-            // forward, the other pushes it aft. A pair's members occupy the two columns whose cell
-            // centres straddle the pivot, and the whole rig sits in the pivot's own plane, so both
-            // torque terms an axial thrust can produce — the yaw from the arm across the hull and
-            // the pitch from the arm above or below the centre of mass — cancel or vanish. A
-            // forward intent is answered with forward force rather than a spin. Each of the four
-            // is face-adjacent to the trunk node in its own column, which is what makes it an
-            // attached load rather than isolated demand.
+            // Two mirrored pairs: one pushes the hull forward, the other aft. A pair's members
+            // occupy the two columns whose cell centres straddle the pivot in x and the two rows
+            // that straddle it in y, so both torque terms an axial thrust can produce — the yaw
+            // from the arm across the hull and the pitch from the arm above or below the centre of
+            // mass — are equal and opposite across the pair and cancel. A forward intent is
+            // answered with forward force rather than a spin. Each of the four is face-adjacent to
+            // a trunk node, which is what makes it an attached load rather than isolated demand.
             List<ComponentKey> thrusters = List.of(
-                    registerThruster(ctx, record, ship, anchor.port(0, -1), FORWARD, tick),
-                    registerThruster(ctx, record, ship, anchor.starboard(0, -1), FORWARD, tick),
-                    registerThruster(ctx, record, ship, anchor.port(0, 1), AFT, tick),
-                    registerThruster(ctx, record, ship, anchor.starboard(0, 1), AFT, tick));
+                    registerThruster(ctx, record, ship, anchor.thruster(false, false), FORWARD, tick),
+                    registerThruster(ctx, record, ship, anchor.thruster(true, false), FORWARD, tick),
+                    registerThruster(ctx, record, ship, anchor.thruster(false, true), AFT, tick),
+                    registerThruster(ctx, record, ship, anchor.thruster(true, true), AFT, tick));
 
             // One emitter per region, each directly above a trunk node so it too is attached.
             ShieldRegion[] regions = ShieldRegion.values();
             List<ComponentKey> emitters = new ArrayList<>(regions.length);
             for (int i = 0; i < regions.length; i++) {
-                emitters.add(registerEmitter(ctx, record, ship, anchor.offset(i - 3, 1, 0), tick));
+                emitters.add(registerEmitter(ctx, record, ship, anchor.emitter(i - 3), tick));
             }
             for (int i = 0; i < regions.length; i++) {
                 assignEmitter(ctx, ship, regions[i], emitters.get(i));
@@ -467,12 +478,15 @@ final class DevFixtureRig {
      * The cell the rig is laid out around, the two columns its mirrored thruster pairs occupy,
      * and how all three were chosen.
      *
-     * @param cell the trunk's centre cell
+     * @param cell the trunk's centre cell; the trunk and the port thrusters occupy its row
      * @param portX the x column left of the pivot
      * @param starboardX the x column right of it, at the mirrored distance
+     * @param starboardRowOffset how far the starboard thrusters sit from the trunk row so that a
+     *     pair's y arms cancel; {@code -1}, {@code 0}, or {@code +1}
      * @param description what the install summary reports
      */
-    private record Anchor(BlockCell cell, int portX, int starboardX, String description) {
+    private record Anchor(
+            BlockCell cell, int portX, int starboardX, int starboardRowOffset, String description) {
 
         /**
          * Lays the rig out about one point — the ship's centre of mass when it has one.
@@ -496,9 +510,16 @@ final class DevFixtureRig {
                     (int) Math.floor(pivot.x()),
                     nearestCentre(pivot.y()),
                     nearestCentre(pivot.z()));
-            int port = (int) Math.floor(pivot.x() - 1.0);
-            int starboard = (int) Math.round(2.0 * pivot.x() - 1.0 - port);
-            return new Anchor(cell, port, starboard, description);
+            int port = straddleBelow(pivot.x());
+            int starboard = straddleAbove(pivot.x(), port);
+            // The same straddle in y, and it is not optional. A pair sharing one row cancels its
+            // yaw but keeps whatever pitch arm that row has, and a uniform hull with an even number
+            // of block layers puts its centre of mass exactly on a cell boundary — half a metre from
+            // any row's centre. A verifier measured that residual as 10 kN·m and 3.27 rad/s of
+            // accumulated spin. When the two rows differ the starboard members move to the row that
+            // makes the pair's arms equal and opposite.
+            int starboardRow = straddleAbove(pivot.y(), cell.y());
+            return new Anchor(cell, port, starboard, starboardRow - cell.y(), description);
         }
 
         /** The cell whose centre is nearest {@code coordinate}. */
@@ -506,16 +527,57 @@ final class DevFixtureRig {
             return (int) Math.round(coordinate - 0.5);
         }
 
+        /** The lower of the two cells whose centres straddle {@code coordinate}. */
+        private static int straddleBelow(double coordinate) {
+            return (int) Math.floor(coordinate - 1.0);
+        }
+
+        /**
+         * The cell that puts {@code lower} and itself symmetrically about {@code coordinate}:
+         * {@code lower + upper + 1 == 2 * coordinate}, rounded to the nearest cell. Exact whenever
+         * {@code 2 * coordinate} is an integer, which is every uniform hull of either parity.
+         */
+        private static int straddleAbove(double coordinate, int lower) {
+            return (int) Math.round(2.0 * coordinate - 1.0 - lower);
+        }
+
         BlockCell offset(int dx, int dy, int dz) {
             return cell.offset(dx, dy, dz);
         }
 
-        BlockCell port(int dy, int dz) {
-            return new BlockCell(portX, cell.y() + dy, cell.z() + dz);
+        /**
+         * Where one thruster goes.
+         *
+         * <p>Two shapes, and which one is used depends only on whether the pair needs two rows.
+         * Sharing the trunk's row, a member sits one cell along z from its own trunk node. On two
+         * rows, the starboard members sit directly above or below theirs instead, and the aft pair
+         * shifts one column outward on <i>both</i> sides — which leaves {@code port + starboard}
+         * unchanged, so the aft pair straddles the pivot exactly as the forward pair does. Every
+         * one of the four is face-adjacent to a trunk node either way.
+         *
+         * @param starboardSide true for the starboard member of the pair
+         * @param aft true for the pair that pushes the hull backwards
+         * @return the cell
+         */
+        BlockCell thruster(boolean starboardSide, boolean aft) {
+            int outward = aft && starboardRowOffset != 0 ? 1 : 0;
+            if (starboardSide) {
+                return starboardRowOffset == 0
+                        ? new BlockCell(starboardX, cell.y(), cell.z() + (aft ? 1 : -1))
+                        : new BlockCell(
+                                starboardX + outward, cell.y() + starboardRowOffset, cell.z());
+            }
+            return new BlockCell(portX - outward, cell.y(), cell.z() + (aft ? 1 : -1));
         }
 
-        BlockCell starboard(int dy, int dz) {
-            return new BlockCell(starboardX, cell.y() + dy, cell.z() + dz);
+        /**
+         * The row the shield emitters occupy: above the trunk, unless the starboard thrusters are
+         * already there, in which case below it. Emitters must sit directly above or below a trunk
+         * node to be fed by it, and no two rig components may share a cell.
+         */
+        BlockCell emitter(int column) {
+            int row = cell.y() + (starboardRowOffset > 0 ? -1 : 1);
+            return new BlockCell(cell.x() + column, row, cell.z());
         }
 
         String describe() {
@@ -527,17 +589,17 @@ final class DevFixtureRig {
      * The rig's declared watts, derived from the live balance constants rather than guessed.
      *
      * <p>Declared generation is {@code min(fraction of the trunk rating, what the reactor class can
-     * cool)}, and two inequalities over it are checked at install. The rig is only a working
-     * fixture while both hold.
+     * cool)} — solved as a fixed point, since capping the declaration can select a smaller reactor
+     * class. Two inequalities over it hold, and the rig is only a working fixture while both do.
      *
      * <ol>
      *   <li>{@code generation <= trunkRating}: the trunk carries everything the reactor can put
      *       through it — including the first tick, when an empty battery takes every spare watt at
      *       once — without integrating ADR-0017 overload stress, so the breaker stays armed and
-     *       closed instead of tripping and splitting the network. It holds by construction while
-     *       {@link #GENERATION_OF_RATING_PERMILLE} stays at or below 1000, which a test pins; the
-     *       check is what turns a future edit of that constant into a refusal rather than a rig
-     *       that trips two ticks after install.
+     *       closed instead of tripping and splitting the network. This one holds by construction,
+     *       because declared generation is derived as {@link #GENERATION_OF_RATING_PERMILLE} of the
+     *       rating; {@code DevFixtureFlightTest} pins that constant at or below 1000, which is what
+     *       makes a runtime check unnecessary rather than merely unreachable.
      *   <li>{@code steadyLoad <= generation}: the rig's propulsion and hotel load is never shed, so
      *       a thruster's served fraction is 1.0 and stays there. Shield recharge is deliberately
      *       <i>not</i> in this one: emitters are NORMAL and actuators are HIGH, so recharge is the
@@ -551,8 +613,8 @@ final class DevFixtureRig {
      * twenty-nine ticks after every install, and a sibling rig one watt over the line reaching its
      * auto-scram at tick 471.
      *
-     * <p>A rebalance that breaks either inequality is a named refusal on the command rather than a
-     * rig that quietly stops flying.
+     * <p>A rebalance that breaks the second is a named refusal on the command rather than a rig
+     * that quietly stops flying.
      *
      * @param trunkRatingWatts ADR-0017 carrying rating of this rig's conduits and breaker
      * @param generationWatts the reactor's declared output
@@ -570,17 +632,13 @@ final class DevFixtureRig {
         static RigBudget of(ReactorTuning reactorTuning, ShieldTuning shieldTuning) {
             int rating = OverloadMath.networkRating(
                     TRUNK_CONDUIT_COUNT, TRUNK_BREAKER_COUNT, reactorTuning);
+            // Never above the trunk's rating, because GENERATION_OF_RATING_PERMILLE is at or below
+            // 1000 and a test pins it there. That is inequality (1), held by construction rather
+            // than by a runtime check nothing could ever trip.
             int wiringBudget = Math.toIntExact(
                     (long) rating * GENERATION_OF_RATING_PERMILLE / 1000L);
-            // The reactor declares the smaller of what its wiring can carry and what its own
-            // cooling can keep up with. Capping by cooling is what makes "runs indefinitely" true:
-            // utilized watts never exceed declared generation, so if generation is inside the
-            // profile's removal rate the heat stock has nowhere to climb to. A review measured the
-            // uncapped version driving a WARNING alarm for twenty-nine ticks after every install
-            // while the battery and the shield banks charged, and a sibling rig one watt over the
-            // line auto-scramming at tick 471 — under a test whose name said "however long it runs".
-            int coolable = coolableWatts(reactorTuning.profileFor(wiringBudget));
-            int generation = Math.min(wiringBudget, coolable);
+            int generation = coolableGeneration(reactorTuning, wiringBudget);
+            int coolable = coolableWatts(reactorTuning.profileFor(generation));
             int steady = CONSUMER_DEMAND_WATTS
                     + THRUSTER_COUNT * PowerAllocationSystem.DEFAULT_ACTUATOR_DEMAND_WATTS;
             // What Issue #21 can reserve on this rig's emitters in one tick. Shield recharge is
@@ -588,15 +646,6 @@ final class DevFixtureRig {
             // shed when the two do not both fit — it charges off whatever the thrusters leave.
             int peak = steady
                     + ShieldRegion.values().length * shieldTuning.perEmitterRechargeWatts();
-            if (generation > rating) {
-                throw new DevCommandException(
-                        "the fixture rig cannot be installed against this balance configuration: it"
-                                + " would declare " + generation + " W of generation on a trunk of "
-                                + TRUNK_CONDUIT_COUNT + " conduits and " + TRUNK_BREAKER_COUNT
-                                + " breakers rated for only " + rating + " W, which is the overload"
-                                + " that trips a breaker. Widen the trunk or lower"
-                                + " GENERATION_OF_RATING_PERMILLE.");
-            }
             if (steady > generation) {
                 // One refusal, naming which of the two limits bound the reactor, because the fix
                 // differs: too little wiring is a wider trunk, too little cooling is a reactor
@@ -614,6 +663,38 @@ final class DevFixtureRig {
             }
             return new RigBudget(
                     rating, generation, generation * STORAGE_TICKS_OF_GENERATION, steady, peak);
+        }
+
+        /**
+         * The most a reactor may declare and still cool itself.
+         *
+         * <p>Solved rather than computed once, because {@code ReactorTuning.profileFor} selects the
+         * reactor class from the <i>declared</i> capacity, and capping the declaration can drop it
+         * into a smaller class with a smaller cooling rate. A verifier built a tuning where taking
+         * the first answer installed a rig whose reactor then auto-scrammed before tick 50 — the
+         * cap had been computed against the warp-core profile the rig no longer qualified for. The
+         * iteration is monotonically decreasing and bounded by the class count, so it settles; a
+         * tuning whose classes disagree without settling is refused rather than installed.
+         *
+         * @param tuning the balance constants
+         * @param wiringBudget the most the trunk may carry
+         * @return the declared generation to install with
+         */
+        private static int coolableGeneration(ReactorTuning tuning, int wiringBudget) {
+            int generation = wiringBudget;
+            for (int attempt = 0; attempt < SIZING_ATTEMPTS; attempt++) {
+                int coolable = coolableWatts(tuning.profileFor(generation));
+                int next = Math.min(wiringBudget, coolable);
+                if (next == generation) {
+                    return generation;
+                }
+                generation = next;
+            }
+            throw new DevCommandException(
+                    "the fixture rig cannot be installed against this balance configuration: its"
+                            + " reactor classes disagree about how much output each other can cool,"
+                            + " so no declared capacity settles inside its own class's cooling rate."
+                            + " Give the classes consistent cooling, or size the rig by hand.");
         }
 
         /**

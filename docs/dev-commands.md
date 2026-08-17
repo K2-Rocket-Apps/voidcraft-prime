@@ -259,11 +259,12 @@ reset` once the ship has settled puts the rig back on the mass:
   `power/conduit` — so `PowerNetworkSystem`'s adjacency-based topology forms one real network;
 - four `thruster/maneuvering` actuators as two mirrored pairs, one row either side of the trunk:
   one pair pushes the hull forward, the other aft. Each pair's members occupy the two columns whose
-  cell centres straddle the centre of mass, and the whole rig sits in the centre of mass's own
-  plane, so both torque terms an axial thrust can produce — the yaw from the arm across the hull and
-  the pitch from the arm above or below it — cancel or vanish, exactly for any hull whose centre of
-  mass falls on the half-cell grid. A Helm forward intent produces forward thrust rather than a
-  spin;
+  cell centres straddle the centre of mass in x, and the two rows that straddle it in y, so both
+  torque terms an axial thrust can produce — the yaw from the arm across the hull and the pitch from
+  the arm above or below it — are equal and opposite across a pair and cancel. Exactly, for any hull
+  whose centre of mass falls on the half-cell grid, which is every uniform hull whatever its
+  thickness; to within a quarter of a cell per axis otherwise. A Helm forward intent produces
+  forward thrust rather than a spin;
 - six `shield/emitter` components, one associated with each of the six `ShieldRegion`s, each
   directly above a trunk node so it too is fed by the network;
 - a shield field box refitted to the ship's real block extent (through `ShieldCommands.setGeometry`
@@ -346,18 +347,26 @@ so a dev fixture is a logical rig on top of a real hull, not a substitute for on
    `/voidcraftdev inspect propulsion here` and `/voidcraftdev inspect ship here`. The propulsion
    line should show a nonzero `achieved:F=` and the ship's `kinematics:` line a growing linear
    velocity — that is real generation reaching a real actuator and moving a real Valkyrien Skies
-   hull. `/voidcraftdev power breaker here <breaker-id> false` cuts the trunk and, one tick later,
-   turns the same two inspections back into `power=0.00` and `POWER_STARVED`; `true` restores
-   both.
+   hull. To watch the same two inspections go the other way, `/voidcraftdev reactor scram here
+   <reactor-id>`: generation drops to zero, and one tick later every thruster reads `power=0.00`
+   and `excluded=POWER_STARVED`. `reactor restart` brings it back over the restart countdown.
+   (`power breaker ... false` splits the trunk — `inspect power` will show `networks=3` — but it
+   does **not** starve propulsion on this rig: the reactor and the battery are on the thrusters'
+   own side of the breaker. Cutting a thruster off by opening a breaker needs the generation on
+   the far side of it, which is the layout `PoweredFlightIntegrationTest` builds.)
 11. Run `/voidcraftdev reactor scram here <reactor-id>` (the id `fixture install` printed). Then
    `/voidcraftdev inspect reactor here` should show the reactor in `SCRAMMED` mode.
 12. Run `/voidcraftdev reactor restart here <reactor-id>`, then `/voidcraftdev reactor settarget here
-   <reactor-id> 24`. Re-inspect to see the commanded target take effect over the next few ticks —
-   and the four thrusters drop to a partial `power=` fraction, because 24 W no longer covers the
-   rig's 40 W propulsion and hotel load. `settarget <reactor-id> -1` returns it to following the
-   load. (The rig's reactor is sized in tens of watts, not thousands: a target far above its
-   declared output is simply pinned to that output and changes nothing visible.)
-13. Run `/voidcraftdev shield hit here <x> <y> <z>`, using coordinates on or just outside the hull
+   <reactor-id> 24`. Re-inspect over the next few ticks to see the commanded target take effect —
+   and then `inspect propulsion` to see the consequence: 24 W no longer covers the rig's 40 W
+   propulsion and hotel load, so the allocator serves the actuators in key order until the watts
+   run out and starves the last one, `feasible=3 excluded=1` with one
+   `excluded=POWER_STARVED`. That is priority shedding doing its job, not a fault. (The rig's
+   reactor is sized in tens of watts, not thousands: a target far above its declared output is
+   simply pinned to that output and changes nothing visible.)
+13. Run `/voidcraftdev reactor settarget here <reactor-id> -1` to put the reactor back on automatic
+   before continuing — the checks in the smoke run below expect a rig that can feed itself.
+14. Run `/voidcraftdev shield hit here <x> <y> <z>`, using coordinates on or just outside the hull
     (for example, stand beside the ship and use your own position). Expect a one-line reply naming
     the region, the bypass permille, the absorbed and overflow energy, and the severity, and then:
     - a localized ripple on that region's face of the ship, in the colour that severity reads as —
@@ -381,17 +390,23 @@ so a dev fixture is a logical rig on top of a real hull, not a substitute for on
     value, `volumeScale` scales the impact sound, `colorSafePalette` switches the severity ramp to
     an Okabe–Ito set that separates by luminance as well as hue, and the text status is always
     shown.
-14. Run `/voidcraftdev smoke run here`. Expect every line `[PASS]` and an `n/n passed` summary once
+15. Run `/voidcraftdev smoke run here`. Expect every line `[PASS]` and an `n/n passed` summary once
     topology has had a moment to converge; a run immediately after `fixture install` in the very
     same tick may show the power-topology check, and the three powered-flight checks that depend on
     it, as `[FAIL]` honestly (topology takes at least one further tick to publish and P5 writes the
     served fraction at the end of that tick — a real system property, not a bug in the checks).
     Simply run `smoke run` again.
-15. Run `/voidcraftdev fixture remove here`, then `/voidcraftdev inspect component here` again.
+
+    The run itself scrams the reactor and restarts it, and the restart takes the profile's countdown
+    (about two seconds) to produce watts again. So a second `smoke run` inside that window reports
+    two `[FAIL]`s — "every thruster is served" and "propulsion has a feasible actuator set" — and
+    re-arms the countdown as it goes. Leave a few seconds between runs, or re-run once more after
+    waiting; it is the reactor recovering, not the rig being broken.
+16. Run `/voidcraftdev fixture remove here`, then `/voidcraftdev inspect component here` again.
     Expect `live=0`.
-16. As a non-op player (or after removing permission level 4), attempt `/voidcraftdev ship list`.
+17. As a non-op player (or after removing permission level 4), attempt `/voidcraftdev ship list`.
     Expect the command to be unavailable (does not tab-complete, refused if typed directly).
-17. Restart the server **without** `-Dvoidcraft.devCommands=true` and confirm `/voidcraftdev` does
+18. Restart the server **without** `-Dvoidcraft.devCommands=true` and confirm `/voidcraftdev` does
     not exist at all.
 
 ## Where this lives, and why

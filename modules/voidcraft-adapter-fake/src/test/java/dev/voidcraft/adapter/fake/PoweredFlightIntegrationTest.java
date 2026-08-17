@@ -297,19 +297,21 @@ class PoweredFlightIntegrationTest {
         // Eight hundred ticks outlasts both ways this rig can stop flying: an overload trips within
         // a tick or two, and an under-cooled reactor reaches its auto-scram threshold in a few
         // hundred. The first revision of this test stopped at 200 and missed a scram at 471.
+        // Sampled every tick, because a heat transient that alarms and then drains is invisible
+        // to an end-state assertion — and was, until a verifier looked.
         for (int i = 0; i < 800; i++) {
             runTick(forward(), 1L + i);
+            for (ReactorStatus status : reactors.last(key).orElseThrow().reactors().values()) {
+                assertEquals(ReactorMode.RUNNING, status.state().mode(),
+                        "the rig must still be generating, tick " + i + ": " + status);
+                assertEquals(ThermalAlarmLevel.NOMINAL, status.alarmLevel(),
+                        "the rig must not alarm on its own steady load, tick " + i + ": " + status);
+            }
         }
         assertEquals(1, power.published(key).orElseThrow().members().size(),
                 "a trip would have split the trunk into separate networks");
         assertEquals(1.0, powerFractionOf(portThruster));
         assertEquals(1.0, powerFractionOf(starboardThruster));
-        for (ReactorStatus status : reactors.last(key).orElseThrow().reactors().values()) {
-            assertEquals(ReactorMode.RUNNING, status.state().mode(),
-                    "the rig must still be generating: " + status);
-            assertEquals(ThermalAlarmLevel.NOMINAL, status.alarmLevel(),
-                    "the rig must not alarm on its own steady load: " + status);
-        }
         assertEquals(AllocationOutcome.ACHIEVED,
                 propulsion.solutionOf(key).orElseThrow().allocation().outcome());
         assertTrue(world.state().kinematicsOf(ship).orElseThrow()
