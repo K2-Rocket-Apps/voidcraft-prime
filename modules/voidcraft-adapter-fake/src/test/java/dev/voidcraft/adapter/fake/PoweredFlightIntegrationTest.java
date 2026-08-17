@@ -41,7 +41,11 @@ import dev.voidcraft.model.power.OverloadMath;
 import dev.voidcraft.model.power.PowerAllocationView;
 import dev.voidcraft.model.power.PowerPublishedView;
 import dev.voidcraft.model.power.PowerShedReason;
+import dev.voidcraft.model.power.ReactorMode;
+import dev.voidcraft.model.power.ReactorProfile;
+import dev.voidcraft.model.power.ReactorStatus;
 import dev.voidcraft.model.power.ReactorTuning;
+import dev.voidcraft.model.power.ThermalAlarmLevel;
 import dev.voidcraft.model.propulsion.ActuatorControlState;
 import dev.voidcraft.model.propulsion.ActuatorExclusionReason;
 import dev.voidcraft.model.propulsion.AllocationOutcome;
@@ -89,11 +93,17 @@ class PoweredFlightIntegrationTest {
 
     private static final int TRUNK_BREAKERS = 1;
 
-    private static final int GENERATION_WATTS = 128;
+    /**
+     * Declared generation, watts. Inside the 160 W trunk rating <i>and</i> inside what the
+     * auxiliary profile can cool, because utilized watts never exceed declared generation: a
+     * review found the first revision of this rig one watt over the cooling line, climbing to an
+     * auto-scram at tick 471 under a test whose name claimed it ran indefinitely.
+     */
+    private static final int GENERATION_WATTS = 46;
 
     private static final int STORAGE_CAPACITY = 256;
 
-    private static final int CONSUMER_DEMAND_WATTS = 32;
+    private static final int CONSUMER_DEMAND_WATTS = 8;
 
     private static final int LINK_CAPACITY = 16;
 
@@ -186,17 +196,27 @@ class PoweredFlightIntegrationTest {
     }
 
     @Test
-    @DisplayName("the rig's declared demand fits inside its reactor, which fits inside its trunk")
+    @DisplayName("the rig's demand fits its reactor, which fits both its trunk and its own cooling")
     void theRigIsSizedForItsOwnProtectiveRules() {
-        int rating = OverloadMath.networkRating(
-                TRUNK_CONDUITS, TRUNK_BREAKERS, ReactorTuning.defaults());
+        ReactorTuning tuning = ReactorTuning.defaults();
+        int rating = OverloadMath.networkRating(TRUNK_CONDUITS, TRUNK_BREAKERS, tuning);
         int declaredLoad = CONSUMER_DEMAND_WATTS
                 + 2 * PowerAllocationSystem.DEFAULT_ACTUATOR_DEMAND_WATTS;
+        ReactorProfile profile = tuning.profileFor(GENERATION_WATTS);
+        int coolable = (profile.coolingRemovalPerTick() - profile.idleHeatPerTick())
+                * 100 / profile.heatPerHundredWatts();
         assertTrue(declaredLoad <= GENERATION_WATTS,
                 "declared load " + declaredLoad + " W must fit inside " + GENERATION_WATTS + " W");
         assertTrue(GENERATION_WATTS <= rating,
                 "declared generation " + GENERATION_WATTS + " W must fit inside the trunk's "
                         + rating + " W rating");
+        // The third inequality, and the one this rig originally broke: utilized watts never exceed
+        // declared generation, so a reactor whose class can cool its own declared output can run
+        // for ever. Without this the rig auto-scrams a few hundred ticks in, long after the
+        // assertions below have stopped looking.
+        assertTrue(GENERATION_WATTS <= coolable,
+                "declared generation " + GENERATION_WATTS + " W must fit inside what the reactor's"
+                        + " profile can cool (" + coolable + " W)");
     }
 
     @Test
@@ -238,8 +258,9 @@ class PoweredFlightIntegrationTest {
 
         // The published frame is what physics consumes; the fake integrates exactly what it is
         // handed, so a velocity that rose is a wrench that arrived.
-        ActuatorFrame published = world.bridgeOf(key).incarnation().mailbox().read().orElse(null);
-        assertTrue(published == null || published.wrench().forceNewtons().z() > 0.0);
+        ActuatorFrame published = world.bridgeOf(key).incarnation().mailbox().read().orElseThrow();
+        assertTrue(published.wrench().forceNewtons().z() > 0.0,
+                "the frame physics consumes must carry this tick's forward force, got " + published);
         double after = world.state().kinematicsOf(ship).orElseThrow()
                 .linearVelocityMetresPerSecond().length();
         assertTrue(after > before,
@@ -271,15 +292,24 @@ class PoweredFlightIntegrationTest {
     }
 
     @Test
-    @DisplayName("a rig inside its rating never trips its own breaker, however long it runs")
+    @DisplayName("a rig inside its rating and its cooling runs indefinitely: no trip, no scram")
     void theProtectivePathStaysArmedAndIdle() {
-        for (int i = 0; i < 200; i++) {
+        // Eight hundred ticks outlasts both ways this rig can stop flying: an overload trips within
+        // a tick or two, and an under-cooled reactor reaches its auto-scram threshold in a few
+        // hundred. The first revision of this test stopped at 200 and missed a scram at 471.
+        for (int i = 0; i < 800; i++) {
             runTick(forward(), 1L + i);
         }
         assertEquals(1, power.published(key).orElseThrow().members().size(),
                 "a trip would have split the trunk into separate networks");
         assertEquals(1.0, powerFractionOf(portThruster));
         assertEquals(1.0, powerFractionOf(starboardThruster));
+        for (ReactorStatus status : reactors.last(key).orElseThrow().reactors().values()) {
+            assertEquals(ReactorMode.RUNNING, status.state().mode(),
+                    "the rig must still be generating: " + status);
+            assertEquals(ThermalAlarmLevel.NOMINAL, status.alarmLevel(),
+                    "the rig must not alarm on its own steady load: " + status);
+        }
         assertEquals(AllocationOutcome.ACHIEVED,
                 propulsion.solutionOf(key).orElseThrow().allocation().outcome());
         assertTrue(world.state().kinematicsOf(ship).orElseThrow()

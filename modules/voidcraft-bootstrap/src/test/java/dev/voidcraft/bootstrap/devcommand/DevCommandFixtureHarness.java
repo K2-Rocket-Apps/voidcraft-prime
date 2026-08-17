@@ -75,6 +75,16 @@ final class DevCommandFixtureHarness {
     private long intentSequence = 1L;
 
     DevCommandFixtureHarness() {
+        this(ReactorTuning.defaults());
+    }
+
+    /**
+     * A harness running a named balance configuration, so a test can drive the rig's sizing
+     * refusals against a tuning that breaks them instead of only against the shipped one.
+     *
+     * @param reactorTuning the ADR-0017 constants every reactor and every trunk rating comes from
+     */
+    DevCommandFixtureHarness(ReactorTuning reactorTuning) {
         ship = ships.directory().activeShips().stream().findFirst().orElseThrow().ship();
 
         ComponentTypeCatalog types = new ComponentTypeCatalog();
@@ -95,7 +105,7 @@ final class DevCommandFixtureHarness {
         registry.addListener(power);
         allocation = new PowerAllocationSystem(registry, power, Optional.empty());
         registry.addListener(allocation);
-        reactors = new ReactorThermalSystem(registry, power, allocation, ReactorTuning.defaults(), Optional.empty());
+        reactors = new ReactorThermalSystem(registry, power, allocation, reactorTuning, Optional.empty());
         registry.addListener(reactors);
         allocation.governGeneration(reactors);
 
@@ -226,6 +236,7 @@ final class DevCommandFixtureHarness {
      */
     void runTick(HelmIntent intent) {
         advanceTick();
+        ships.advanceTick();
         ShipHandle handle = handle();
 
         ingest.ingest(handle, ships.directory(), ships.physics());
@@ -287,5 +298,10 @@ final class DevCommandFixtureHarness {
     /** The fake world, for reading the kinematics a published wrench moved. */
     FakeShipWorld ships() {
         return ships;
+    }
+
+    /** The live reactor system, for asserting the rig never cooks itself. */
+    ReactorThermalSystem reactors() {
+        return reactors;
     }
 }

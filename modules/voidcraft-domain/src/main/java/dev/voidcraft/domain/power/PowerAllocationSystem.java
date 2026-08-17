@@ -424,13 +424,16 @@ public final class PowerAllocationSystem implements ComponentListener, ShipLifec
     /**
      * Writes this tick's served fraction onto every actuator extension on the ship.
      *
-     * <p>Every actuator, not only the ones that drew: an actuator that was not a load this tick
-     * drew no watts, and leaving its last served fraction in place would let P6 keep scaling a
-     * dead actuator's authority by a number the allocator stopped standing behind. A review found
-     * a destroyed thruster carrying its last live fraction back into feasibility the tick it was
-     * repaired — repair lands in P8, after this P5 write — so the ship briefly thrust on power no
-     * network had delivered. It is the same argument
-     * {@code PropulsionSystem.commitDemands} already makes for an excluded actuator's throttle.
+     * <p>Every actuator, not only the ones that drew. An actuator that was not a load this tick
+     * drew no watts, and an earlier revision simply left its last served fraction in place, so a
+     * destroyed thruster went on reporting {@code power=1.00} to every inspector and persisted that
+     * number through {@code ThrusterExtensionCodec} across a restart. Two reviewers checked whether
+     * the stale value could also reach a wrench and found it could not: {@code ActuatorFeasibility}
+     * excludes a destroyed or inoperative actuator before it looks at power, and a repaired one is
+     * a load again at the next P5, which runs before P6. So this is the field's invariant rather
+     * than a thrust bug — P5 owns {@code powerFraction} for every actuator on a solved ship, every
+     * tick — and it is the same argument {@code PropulsionSystem.commitDemands} already makes for
+     * an excluded actuator's committed throttle, which it writes for exactly the same reason.
      *
      * @param ship the ship
      * @param view this tick's allocation

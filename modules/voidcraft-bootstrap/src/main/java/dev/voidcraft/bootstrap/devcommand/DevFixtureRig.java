@@ -31,6 +31,7 @@ import dev.voidcraft.model.shield.ShieldResult;
 import dev.voidcraft.model.shield.ShieldTuning;
 import dev.voidcraft.model.ship.ShipHandle;
 import dev.voidcraft.model.ship.ShipKey;
+import dev.voidcraft.model.ship.ShipKinematics;
 import dev.voidcraft.model.space.BlockCell;
 import dev.voidcraft.model.space.BlockRegion;
 import dev.voidcraft.model.space.ModelPoint;
@@ -72,19 +73,25 @@ import org.slf4j.LoggerFactory;
  * <p>So the layout below is sized, not guessed, and the three properties it holds are the
  * fixture's contract: <b>(1)</b> every rig node is face-adjacent to the next, so
  * {@code PowerNetworkSystem}'s adjacency topology forms exactly one network; <b>(2)</b> the rig's
- * whole declared demand fits inside the reactor's declared output, which in turn fits inside the
- * trunk's ADR-0017 rating computed from the live {@link ReactorTuning} — so the protective path is
- * armed and idle rather than tripping on install; and <b>(3)</b> every thruster and every emitter
- * is face-adjacent to a conducting node, so the authoritative allocator actually serves them.
- * {@link #install} refuses rather than installing a rig that violates (2), and
- * {@code DevFixtureRigTest} proves all three against the shipped tuning.
+ * propulsion load fits inside the reactor's declared output, which fits inside both the trunk's
+ * ADR-0017 rating and the reactor's own cooling rate, all computed from the live
+ * {@link ReactorTuning} — so the protective path is armed and idle rather than tripping on install
+ * and the reactor never climbs to an alarm on its own load;
+ * and <b>(3)</b> every thruster and every emitter is face-adjacent to a conducting node, so the
+ * authoritative allocator actually serves them. {@link RigBudget} refuses the install rather than
+ * register a rig that breaks any part of (2), and {@code DevFixtureFlightTest} proves all three
+ * against the shipped tuning, including that the refusals fire against a tuning that breaks them.
  *
- * <p>The rig is anchored on the hull's real block extent for the same reason the shield field is
- * (see {@link #fitShieldField}): Valkyrien Skies puts a ship's model coordinates far from the
- * origin, so a thruster registered at ship-local {@code (0, 0, 4)} would sit thousands of metres
- * from the centre of mass and its thrust would be almost entirely parasitic torque. Anchored, the
- * two mirrored thruster pairs sit either side of the hull centre line, where their torques cancel
- * and a Helm forward intent becomes forward thrust.
+ * <p><b>The rig is laid out about the ship's centre of mass</b>, because that is the point
+ * {@code ControlAllocator} takes every thruster's arm about. Two reviewers measured what the first
+ * revision cost by anchoring on the block extent instead: on a hull whose mass sits two metres
+ * below its block centre, a 20 kN forward push came with 40 kN·m of pitch, and two hundred ticks of
+ * "forward" left the plate spinning at 6.5 rad/s while every power assertion still passed. Laid out
+ * about the centre of mass, each pair's members sit at equal and opposite arms and their torques
+ * cancel — exactly, for any hull whose centre of mass falls on the half-cell grid, and to within a
+ * quarter-cell arm otherwise. Anchoring also keeps the rig on the hull at all: Valkyrien Skies puts
+ * a ship's model coordinates tens of millions of blocks from the origin, so a thruster registered at
+ * ship-local {@code (0, 0, 4)} would have an arm no allocator could do anything sensible with.
  */
 final class DevFixtureRig {
 
@@ -127,8 +134,8 @@ final class DevFixtureRig {
     /** Smallest half-extent a fitted field may have, so a one-block hull still has a real face. */
     static final double MIN_FIELD_HALF_EXTENT_METRES = 2.0;
 
-    /** Ship-local cell the whole rig is laid out around when the hull extent is unreadable. */
-    static final BlockCell FALLBACK_ANCHOR = new BlockCell(0, 0, 0);
+    /** Ship-local point the whole rig is laid out around when nothing about the hull is readable. */
+    static final ModelPoint ORIGIN_PIVOT = new ModelPoint(0.5, 0.5, 0.5);
 
     /**
      * The force a thruster puts on the ship, not where its nozzle points — see
@@ -167,12 +174,13 @@ final class DevFixtureRig {
             registerPower(ctx, record, ship, PowerTypes.CONDUIT, anchor.offset(3, 0, 0), 0, tick);
 
             // Two mirrored pairs, one row either side of the trunk: one pair pushes the hull
-            // forward, the other pushes it aft. A pair's members occupy the two columns whose
-            // centres straddle the hull's centre plane, so the yaw torques their common thrust
-            // direction produces are equal and opposite and cancel — a forward intent is answered
-            // with forward force rather than a spin. Each of the four is face-adjacent to the
-            // trunk node in its own column, which is what makes it an attached load rather than
-            // isolated demand.
+            // forward, the other pushes it aft. A pair's members occupy the two columns whose cell
+            // centres straddle the pivot, and the whole rig sits in the pivot's own plane, so both
+            // torque terms an axial thrust can produce — the yaw from the arm across the hull and
+            // the pitch from the arm above or below the centre of mass — cancel or vanish. A
+            // forward intent is answered with forward force rather than a spin. Each of the four
+            // is face-adjacent to the trunk node in its own column, which is what makes it an
+            // attached load rather than isolated demand.
             List<ComponentKey> thrusters = List.of(
                     registerThruster(ctx, record, ship, anchor.port(0, -1), FORWARD, tick),
                     registerThruster(ctx, record, ship, anchor.starboard(0, -1), FORWARD, tick),
@@ -342,27 +350,37 @@ final class DevFixtureRig {
     private static Anchor anchorFor(DevCommandContext ctx, ShipKey ship) {
         ShipResult<ShipHandle> handle = ctx.shipDirectory().resolve(ship);
         if (!handle.isAvailable()) {
-            return Anchor.about(FALLBACK_ANCHOR, "origin(ship-unresolved)");
+            return Anchor.about(ORIGIN_PIVOT, "origin(ship-unresolved)");
         }
-        ShipResult<BlockRegion> extent = ctx.shipBlocks().extentOf(handle.orElseThrow());
+        ShipHandle live = handle.orElseThrow();
+        // The centre of mass, because that is the point ControlAllocator takes every arm about:
+        // `arm = applicationInModel - centreOfMass`. A rig laid out about anything else has a
+        // parasitic arm baked into it, and a review measured what that costs — a 2 m arm on the
+        // plate fixture turned a 20 kN forward push into 40 kN·m of pitch and spun the hull at
+        // 6.5 rad/s while every power assertion still passed.
+        ShipResult<ShipKinematics> kinematics = ctx.shipState().kinematicsOf(live);
+        if (kinematics.isAvailable()) {
+            ModelPoint centreOfMass =
+                    kinematics.orElseThrow().mass().centreOfMassInModel();
+            return Anchor.about(centreOfMass, "com@" + centreOfMass);
+        }
+        // No physics view yet. The hull's own centre is the best remaining guess at where its mass
+        // is, and it is right for a uniform hull — but it is a guess, so the summary says so rather
+        // than letting a developer wonder later why a forward intent pitches.
+        ShipResult<BlockRegion> extent = ctx.shipBlocks().extentOf(live);
         if (!extent.isAvailable()) {
-            return Anchor.about(FALLBACK_ANCHOR, "origin(extent-unavailable)");
+            return Anchor.about(ORIGIN_PIVOT, "origin(extent-unavailable)");
         }
         BlockRegion region = extent.orElseThrow();
-        BlockCell centre = new BlockCell(
-                Math.floorDiv(region.min().x() + region.max().x(), 2),
-                Math.floorDiv(region.min().y() + region.max().y(), 2),
-                Math.floorDiv(region.min().z() + region.max().z(), 2));
-        // Cells are unit cubes indexed by their minimum corner, so the hull spans [min, max + 1)
-        // and its centre plane is half a block past the midpoint of the indices. The mirrored
-        // thruster columns are the two whose cell centres straddle that plane — which is the pair
-        // either side of the anchor on an odd-width hull, and the anchor plus its neighbour on an
-        // even-width one. Getting that wrong leaves every "mirrored" pair half a metre lopsided
-        // and every forward intent carrying a yaw nobody asked for.
-        double centrePlaneX = (region.min().x() + region.max().x() + 1) / 2.0;
-        int port = (int) Math.floor(centrePlaneX - 1.0);
-        int starboard = (int) Math.ceil(centrePlaneX);
-        return new Anchor(centre, port, starboard, "hull@" + centre);
+        // Block cells are unit cubes indexed by their minimum corner, so the hull spans
+        // [min, max + 1) on each axis and its centre is half a block past the midpoint of the
+        // indices — the same correction fitShieldField makes.
+        ModelPoint centre = new ModelPoint(
+                (region.min().x() + region.max().x() + 1) / 2.0,
+                (region.min().y() + region.max().y() + 1) / 2.0,
+                (region.min().z() + region.max().z() + 1) / 2.0);
+        return Anchor.about(centre, "hull@" + centre + "(no-physics-view: arms are about the block"
+                + " centre, not the centre of mass; 'fixture reset' once the ship is settled)");
     }
 
     private static ComponentKey registerPower(
@@ -449,16 +467,43 @@ final class DevFixtureRig {
      * The cell the rig is laid out around, the two columns its mirrored thruster pairs occupy,
      * and how all three were chosen.
      *
-     * @param cell the anchor
-     * @param portX the x column left of the hull's centre plane
+     * @param cell the trunk's centre cell
+     * @param portX the x column left of the pivot
      * @param starboardX the x column right of it, at the mirrored distance
      * @param description what the install summary reports
      */
     private record Anchor(BlockCell cell, int portX, int starboardX, String description) {
 
-        /** An anchor with no hull to measure: the pairs simply straddle the anchor itself. */
-        static Anchor about(BlockCell cell, String description) {
-            return new Anchor(cell, cell.x() - 1, cell.x() + 1, description);
+        /**
+         * Lays the rig out about one point — the ship's centre of mass when it has one.
+         *
+         * <p>A component's force acts at its cell's <i>centre</i>, {@code cell + 0.5}, so the cell
+         * whose centre is nearest a coordinate is {@code round(v - 0.5)}: that is what puts the
+         * thruster row in the pivot's own plane and takes the pitch arm to zero. The two columns
+         * are chosen so their centres straddle the pivot — {@code port + starboard + 1 == 2 * x} —
+         * which cancels the pair's yaw torque exactly whenever {@code 2 * x} is an integer, as it
+         * is for any uniform hull, and leaves at most a quarter-cell arm when it is not.
+         *
+         * <p>{@code port} is always one column left of the trunk's centre and {@code starboard} at
+         * most two right of it, so both always land on a trunk node and stay face-adjacent to it.
+         *
+         * @param pivot the point arms are taken about
+         * @param description what the install summary reports
+         * @return the anchor
+         */
+        static Anchor about(ModelPoint pivot, String description) {
+            BlockCell cell = new BlockCell(
+                    (int) Math.floor(pivot.x()),
+                    nearestCentre(pivot.y()),
+                    nearestCentre(pivot.z()));
+            int port = (int) Math.floor(pivot.x() - 1.0);
+            int starboard = (int) Math.round(2.0 * pivot.x() - 1.0 - port);
+            return new Anchor(cell, port, starboard, description);
+        }
+
+        /** The cell whose centre is nearest {@code coordinate}. */
+        private static int nearestCentre(double coordinate) {
+            return (int) Math.round(coordinate - 0.5);
         }
 
         BlockCell offset(int dx, int dy, int dz) {
@@ -481,24 +526,33 @@ final class DevFixtureRig {
     /**
      * The rig's declared watts, derived from the live balance constants rather than guessed.
      *
-     * <p>Three inequalities, and the rig is only a working fixture while all three hold.
+     * <p>Declared generation is {@code min(fraction of the trunk rating, what the reactor class can
+     * cool)}, and two inequalities over it are checked at install. The rig is only a working
+     * fixture while both hold.
      *
      * <ol>
-     *   <li>{@code peakLoad <= generation}: nothing the rig owns is ever shed, so a thruster's
-     *       served fraction is 1.0 and stays there.
-     *   <li>{@code generation <= trunkRating}: the trunk carries the result — including the first
-     *       tick, when an empty battery takes every spare watt at once — without integrating
-     *       ADR-0017 overload stress, so the breaker stays armed and closed instead of tripping and
-     *       splitting the network.
-     *   <li>{@code steadyLoad <= coolableLoad}: the reactor's cooling removes at least the heat its
-     *       own steady output makes, so it settles instead of climbing to an auto-scram twenty
-     *       ticks after install. Shield recharge is excluded from this one deliberately: it is a
-     *       bounded burst that ends when the banks are full, and the burst's heat is what the
-     *       reactor's warning headroom is for.
+     *   <li>{@code generation <= trunkRating}: the trunk carries everything the reactor can put
+     *       through it — including the first tick, when an empty battery takes every spare watt at
+     *       once — without integrating ADR-0017 overload stress, so the breaker stays armed and
+     *       closed instead of tripping and splitting the network. It holds by construction while
+     *       {@link #GENERATION_OF_RATING_PERMILLE} stays at or below 1000, which a test pins; the
+     *       check is what turns a future edit of that constant into a refusal rather than a rig
+     *       that trips two ticks after install.
+     *   <li>{@code steadyLoad <= generation}: the rig's propulsion and hotel load is never shed, so
+     *       a thruster's served fraction is 1.0 and stays there. Shield recharge is deliberately
+     *       <i>not</i> in this one: emitters are NORMAL and actuators are HIGH, so recharge is the
+     *       band that is supposed to wait, and it charges off whatever the thrusters leave.
      * </ol>
      *
-     * <p>All three are checked at install, so a future rebalance that breaks the arithmetic is a
-     * named refusal on the command rather than a rig that quietly stops flying.
+     * <p>Capping generation by the cooling rate is what the second inequality buys beyond "nothing
+     * is shed": utilized watts can never exceed declared generation, so if generation is inside the
+     * profile's removal rate, no burst — battery charge, shield recharge, or both at once — can push
+     * the heat stock up at all. A review measured the uncapped version holding a WARNING alarm for
+     * twenty-nine ticks after every install, and a sibling rig one watt over the line reaching its
+     * auto-scram at tick 471.
+     *
+     * <p>A rebalance that breaks either inequality is a named refusal on the command rather than a
+     * rig that quietly stops flying.
      *
      * @param trunkRatingWatts ADR-0017 carrying rating of this rig's conduits and breaker
      * @param generationWatts the reactor's declared output
@@ -516,31 +570,47 @@ final class DevFixtureRig {
         static RigBudget of(ReactorTuning reactorTuning, ShieldTuning shieldTuning) {
             int rating = OverloadMath.networkRating(
                     TRUNK_CONDUIT_COUNT, TRUNK_BREAKER_COUNT, reactorTuning);
-            int generation = Math.toIntExact(
+            int wiringBudget = Math.toIntExact(
                     (long) rating * GENERATION_OF_RATING_PERMILLE / 1000L);
+            // The reactor declares the smaller of what its wiring can carry and what its own
+            // cooling can keep up with. Capping by cooling is what makes "runs indefinitely" true:
+            // utilized watts never exceed declared generation, so if generation is inside the
+            // profile's removal rate the heat stock has nowhere to climb to. A review measured the
+            // uncapped version driving a WARNING alarm for twenty-nine ticks after every install
+            // while the battery and the shield banks charged, and a sibling rig one watt over the
+            // line auto-scramming at tick 471 — under a test whose name said "however long it runs".
+            int coolable = coolableWatts(reactorTuning.profileFor(wiringBudget));
+            int generation = Math.min(wiringBudget, coolable);
             int steady = CONSUMER_DEMAND_WATTS
                     + THRUSTER_COUNT * PowerAllocationSystem.DEFAULT_ACTUATOR_DEMAND_WATTS;
-            // What Issue #21 can reserve on this rig's emitters in one tick, which is real
-            // attached demand on the same trunk while the shields are charging.
+            // What Issue #21 can reserve on this rig's emitters in one tick. Shield recharge is
+            // NORMAL and propulsion is HIGH, so this is the part of the rig that is *meant* to be
+            // shed when the two do not both fit — it charges off whatever the thrusters leave.
             int peak = steady
                     + ShieldRegion.values().length * shieldTuning.perEmitterRechargeWatts();
-            if (peak > generation) {
+            if (generation > rating) {
                 throw new DevCommandException(
-                        "the fixture rig cannot be installed against this balance configuration: its"
-                                + " own components can draw " + peak + " W but a trunk of "
+                        "the fixture rig cannot be installed against this balance configuration: it"
+                                + " would declare " + generation + " W of generation on a trunk of "
                                 + TRUNK_CONDUIT_COUNT + " conduits and " + TRUNK_BREAKER_COUNT
-                                + " breakers rates only " + rating + " W, so the reactor may declare"
-                                + " no more than " + generation + " W. Widen the trunk or lower the"
-                                + " rig's demand.");
+                                + " breakers rated for only " + rating + " W, which is the overload"
+                                + " that trips a breaker. Widen the trunk or lower"
+                                + " GENERATION_OF_RATING_PERMILLE.");
             }
-            int coolable = coolableWatts(reactorTuning.profileFor(generation));
-            if (steady > coolable) {
+            if (steady > generation) {
+                // One refusal, naming which of the two limits bound the reactor, because the fix
+                // differs: too little wiring is a wider trunk, too little cooling is a reactor
+                // class that can carry the load without climbing to an auto-scram.
+                String bound = coolable < wiringBudget
+                        ? "its reactor class removes only " + coolable + " W of its own heat, so it"
+                                + " would auto-scram itself at anything more"
+                        : "a trunk of " + TRUNK_CONDUIT_COUNT + " conduits and "
+                                + TRUNK_BREAKER_COUNT + " breakers rates only " + rating + " W";
                 throw new DevCommandException(
                         "the fixture rig cannot be installed against this balance configuration: its"
-                                + " steady draw of " + steady + " W would make more heat than a "
-                                + generation + " W reactor's profile removes (" + coolable
-                                + " W worth), so the rig would auto-scram itself. Lower the rig's"
-                                + " demand or give it a reactor class that can cool it.");
+                                + " propulsion and hotel load of " + steady + " W does not fit inside"
+                                + " the " + generation + " W its reactor may declare, because "
+                                + bound + ".");
             }
             return new RigBudget(
                     rating, generation, generation * STORAGE_TICKS_OF_GENERATION, steady, peak);

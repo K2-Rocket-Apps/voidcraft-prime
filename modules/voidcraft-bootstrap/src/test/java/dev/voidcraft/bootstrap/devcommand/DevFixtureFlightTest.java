@@ -2,19 +2,30 @@ package dev.voidcraft.bootstrap.devcommand;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotEquals;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import dev.voidcraft.domain.propulsion.PropulsionCommandOrigin;
 import dev.voidcraft.domain.propulsion.ThrusterExtension;
 import dev.voidcraft.domain.propulsion.ThrusterTypes;
+import dev.voidcraft.domain.shield.ShieldEmitterTypes;
 import dev.voidcraft.model.component.ComponentKey;
 import dev.voidcraft.model.component.ComponentRecord;
 import dev.voidcraft.model.helm.AssistFlags;
 import dev.voidcraft.model.helm.HelmIntent;
 import dev.voidcraft.model.helm.HelmStatus;
+import dev.voidcraft.model.power.OverloadMath;
+import dev.voidcraft.model.power.PowerNetworkAggregates;
 import dev.voidcraft.model.power.PowerPublishedView;
+import dev.voidcraft.model.power.PowerShedReason;
+import dev.voidcraft.model.power.ReactorMode;
+import dev.voidcraft.model.power.ReactorProfile;
+import dev.voidcraft.model.power.ReactorStatus;
+import dev.voidcraft.model.power.ReactorTuning;
+import dev.voidcraft.model.power.ThermalAlarmLevel;
 import dev.voidcraft.model.propulsion.AllocationOutcome;
 import dev.voidcraft.model.propulsion.PropulsionSolution;
+import dev.voidcraft.model.shield.ShieldRegion;
 import dev.voidcraft.model.space.ModelVector;
 import java.util.List;
 import java.util.Optional;
@@ -26,13 +37,15 @@ import org.junit.jupiter.api.Test;
  * Issue: the dev fixture must produce a legitimately powered flight path through the same
  * authoritative power system a normal ship uses.
  *
- * <p>The rig this replaced could not. It declared a 5 kW reactor and a 2 kW battery on a trunk of
- * one breaker and no conduits — 64 W of ADR-0017 rating — so the first P5 solve overloaded it, P8
- * tripped the breaker, and the resulting split left both thrusters isolated and
- * {@code POWER_STARVED}; one of the two had never been adjacent to a power node at all. Each
- * assertion below names one of those failures, and {@link #aForwardIntentMovesTheShip} is the
- * whole chain the issue asks for: real generation, a served thruster, a Helm intent, a feasible
- * actuator, a nonzero achieved wrench, a published frame, and observed motion.
+ * <p>The rig this replaced could not. It declared a 5 kW reactor and a 2 000 watt-tick battery on a
+ * trunk of one breaker and no conduits — 64 W of ADR-0017 rating — so the first P5 solve overloaded
+ * it, P8 tripped the breaker, and the resulting split left both thrusters isolated and
+ * {@code POWER_STARVED}; one of the two had never been adjacent to a power node at all. Its
+ * successor still spun the hull, because it took its thrust arms about the block extent rather than
+ * about the centre of mass the allocator uses. Each assertion below names one of those failures,
+ * and {@link #aForwardIntentMovesTheShip} is the whole chain the issue asks for: real generation, a
+ * served thruster, a Helm intent, a feasible actuator, a nonzero achieved wrench with no parasitic
+ * torque, a published frame, and observed motion.
  */
 class DevFixtureFlightTest {
 
@@ -92,6 +105,11 @@ class DevFixtureFlightTest {
         assertTrue(solution.allocation().achieved().forceNewtons().z() > 0.0,
                 "a forward intent must achieve forward force, got "
                         + solution.allocation().achieved());
+        // The half that a review caught this test missing. The rig is laid out about the centre of
+        // mass precisely so a forward push carries no torque; asserting only the force let a
+        // revision through that pushed 20 kN forward and 40 kN·m of pitch, and spun the hull.
+        assertEquals(0.0, solution.allocation().achieved().torqueNewtonMetres().length(), 1e-6,
+                "a forward intent must not spin the ship: " + solution.allocation().achieved());
         assertNotEquals(HelmStatus.POWER_STARVED,
                 harness.helm().authorityOf(harness.ship()).orElseThrow().status());
 
@@ -102,9 +120,12 @@ class DevFixtureFlightTest {
     }
 
     @Test
-    @DisplayName("the rig runs indefinitely without overloading its own trunk")
-    void theRigNeverTripsItsBreaker() {
-        for (int i = 0; i < 200; i++) {
+    @DisplayName("the rig runs indefinitely: no trip, no scram, no alarm, and no accumulated spin")
+    void theRigNeverTripsOrCooksItself() {
+        // Long enough to outlast both failure modes a review measured: an overload trips within a
+        // tick or two, and an under-cooled reactor climbs to its auto-scram threshold in a few
+        // hundred. A rig capped by its own cooling rate has nowhere to climb to.
+        for (int i = 0; i < 800; i++) {
             harness.runTick(forward());
         }
         assertEquals(1, harness.power().published(harness.ship()).orElseThrow().members().size(),
@@ -112,8 +133,124 @@ class DevFixtureFlightTest {
         for (ComponentRecord actuator : actuators()) {
             assertEquals(1.0, powerFractionOf(actuator.key()));
         }
+        for (ReactorStatus status : harness.reactors().last(harness.ship()).orElseThrow()
+                .reactors().values()) {
+            assertEquals(ReactorMode.RUNNING, status.state().mode(),
+                    "the rig must not cook its own reactor: " + status);
+            assertEquals(ThermalAlarmLevel.NOMINAL, status.alarmLevel(),
+                    "the rig must not alarm on its own load: " + status);
+        }
         assertTrue(harness.propulsion().solutionOf(harness.ship()).orElseThrow()
                 .allocation().achieved().forceNewtons().z() > 0.0);
+        assertEquals(0.0, harness.ships().state().kinematicsOf(harness.handle()).orElseThrow()
+                        .angularVelocityRadiansPerSecond().length(), 1e-9,
+                "eight hundred ticks of forward thrust must not have accumulated a spin");
+    }
+
+    @Test
+    @DisplayName("every shield emitter is attached to the same trunk, not just the thrusters")
+    void everyEmitterIsFedByTheTrunk() {
+        harness.runTick(HelmIntent.IDLE);
+        // Emitters draw only what Issue #21 reserved this tick, so make them ask for something:
+        // a freshly installed bank is empty, and declareDemand runs inside runTick.
+        List<ComponentRecord> emitters = harness.context().registry()
+                .byCapability(harness.ship(), ShieldEmitterTypes.SHIELD_EMITTER);
+        assertEquals(ShieldRegion.values().length, emitters.size());
+        var allocated = harness.allocation().last(harness.ship()).orElseThrow();
+        for (ComponentRecord emitter : emitters) {
+            assertNotEquals(PowerShedReason.ISOLATED,
+                    allocated.attached().get(emitter.key()).reason(),
+                    "emitter " + emitter.key() + " at " + emitter.placement().cell()
+                            + " is not face-adjacent to the trunk");
+        }
+    }
+
+    @Test
+    @DisplayName("the reactor never declares more than the trunk is rated to carry")
+    void declaredGenerationFitsInsideTheTrunkRating() {
+        harness.drainPowerTopology();
+        PowerPublishedView published = harness.power().published(harness.ship()).orElseThrow();
+        PowerNetworkAggregates aggregates = published.aggregates().values().iterator().next();
+        int rating = OverloadMath.networkRating(
+                aggregates.conduitCount(), aggregates.breakerCount(), ReactorTuning.defaults());
+        assertEquals(DevFixtureRig.TRUNK_CONDUIT_COUNT, aggregates.conduitCount(),
+                "the rating the rig sized itself against must be the trunk it actually built");
+        assertEquals(DevFixtureRig.TRUNK_BREAKER_COUNT, aggregates.breakerCount());
+        assertTrue(aggregates.generationCapacity() <= rating,
+                "declared generation " + aggregates.generationCapacity()
+                        + " W must fit inside the trunk's " + rating + " W rating");
+    }
+
+    @Test
+    @DisplayName("a balance configuration the rig cannot fit inside is refused, naming the numbers")
+    void anUnfittableTuningIsRefused() {
+        // A trunk rated for almost nothing: the rig's own propulsion load cannot fit inside any
+        // generation such a trunk could carry, and installing anyway is what tripped a breaker two
+        // ticks later in the revision this test exists to keep dead.
+        DevCommandFixtureHarness starved = new DevCommandFixtureHarness(narrowTrunk());
+        DevCommandException refusal = assertThrows(
+                DevCommandException.class,
+                () -> DevFixtureRig.install(starved.context(), starved.ship()));
+        assertTrue(refusal.getMessage().contains("balance configuration"), refusal.getMessage());
+        assertEquals(0, starved.context().componentInspector()
+                        .inspectShip(starved.ship()).liveCount(),
+                "a refused install must register nothing at all");
+        assertTrue(starved.context().fixtures().get(starved.ship()).isEmpty());
+    }
+
+    @Test
+    @DisplayName("a reactor class that cannot cool the rig is refused rather than left to scram")
+    void anUncoolableTuningIsRefused() {
+        DevCommandFixtureHarness hot = new DevCommandFixtureHarness(uncoolableReactors());
+        DevCommandException refusal = assertThrows(
+                DevCommandException.class,
+                () -> DevFixtureRig.install(hot.context(), hot.ship()));
+        assertTrue(refusal.getMessage().contains("auto-scram"), refusal.getMessage());
+        assertEquals(0, hot.context().componentInspector().inspectShip(hot.ship()).liveCount(),
+                "a refused install must register nothing at all");
+    }
+
+    @Test
+    @DisplayName("the rig never declares more generation than its trunk carries, by construction")
+    void generationIsAFractionOfTheRating() {
+        assertTrue(DevFixtureRig.GENERATION_OF_RATING_PERMILLE <= 1000,
+                "declared generation is derived as this fraction of the trunk rating, so a value"
+                        + " above 1000 would build the over-declared trunk this rig was fixed to"
+                        + " stop building");
+    }
+
+    /** The shipped tuning with a trunk rating too small for the rig's own propulsion load. */
+    private static ReactorTuning narrowTrunk() {
+        ReactorTuning shipped = ReactorTuning.defaults();
+        return new ReactorTuning(
+                shipped.auxiliary(), shipped.warpCore(), shipped.warpCoreThresholdWatts(),
+                1, 1, shipped.stressDecayPerTick(), shipped.breakerTripStress(),
+                shipped.cascadeTripBudgetPerTick(), shipped.unprotectedOverloadTicksToDamage(),
+                shipped.overloadHealthDamage());
+    }
+
+    /** The shipped tuning with reactors that make far more heat than they can remove. */
+    private static ReactorTuning uncoolableReactors() {
+        ReactorTuning shipped = ReactorTuning.defaults();
+        return new ReactorTuning(
+                uncoolable(shipped.auxiliary()), uncoolable(shipped.warpCore()),
+                shipped.warpCoreThresholdWatts(), shipped.conduitRatingWatts(),
+                shipped.breakerRatingWatts(), shipped.stressDecayPerTick(),
+                shipped.breakerTripStress(), shipped.cascadeTripBudgetPerTick(),
+                shipped.unprotectedOverloadTicksToDamage(), shipped.overloadHealthDamage());
+    }
+
+    private static ReactorProfile uncoolable(ReactorProfile profile) {
+        return new ReactorProfile(
+                profile.rampUpWattsPerTick(), profile.rampDownWattsPerTick(),
+                profile.heatPerHundredWatts(), profile.idleHeatPerTick(),
+                profile.decayHeatPermille(), profile.decayHeatDeclinePerTick(),
+                0, profile.passiveRemovalPerTick(), profile.coolantMax(),
+                profile.coolantRegenPerTick(), profile.coolantBoilPerTickAboveWarning(),
+                profile.flushHeatRemoval(), profile.flushCoolantCost(), profile.warningHeat(),
+                profile.criticalHeat(), profile.damageHeat(), profile.autoScramEnabled(),
+                profile.restartTicks(), profile.autoHeadroomWatts(),
+                profile.healthDamagePerDamagingTick());
     }
 
     @Test
