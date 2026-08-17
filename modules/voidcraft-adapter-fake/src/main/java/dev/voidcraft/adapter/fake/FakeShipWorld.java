@@ -44,6 +44,7 @@ import dev.voidcraft.model.space.DimensionKey;
 import dev.voidcraft.model.space.ModelPoint;
 import dev.voidcraft.model.space.ModelVector;
 import dev.voidcraft.model.space.Rotation;
+import dev.voidcraft.model.space.ShipBlockSite;
 import dev.voidcraft.model.space.ShipFrame;
 import dev.voidcraft.model.space.WorldAabb;
 import dev.voidcraft.model.space.WorldPoint;
@@ -751,6 +752,30 @@ public final class FakeShipWorld {
                 }
                 if (claimContains(ship, point)) {
                     return Optional.of(ship.handle());
+                }
+            }
+            return Optional.empty();
+        }
+
+        @Override
+        public Optional<ShipBlockSite> shipOwningPlacedBlock(DimensionKey dimension, BlockCell placement) {
+            Objects.requireNonNull(dimension, "dimension");
+            Objects.requireNonNull(placement, "placement");
+            for (FakeShip ship : ships.values()) {
+                if (ship.state() != ShipLifecycleState.ACTIVE
+                        || !ship.frame().dimension().equals(dimension)) {
+                    continue;
+                }
+                // Claim membership alone, deliberately, and unlike claimContains below. The live
+                // lookup this mirrors is Valkyrien Skies' getShipManagingBlock, which answers
+                // "which ship owns this shipyard position" straight out of the chunk-claim index —
+                // it does not narrow by the ship's world volume first, because a stored block
+                // position never was a world position. Adding an occupancy test here would make
+                // this fake *stricter* than the live contract, which is the mirror image of the
+                // permissiveness Issue #7's non-goal forbids and just as wrong: a console standing
+                // in a claimed cell that holds no ship block would bind live and refuse here.
+                if (ship.claim().contains(placement)) {
+                    return Optional.of(new ShipBlockSite(ship.handle(), placement));
                 }
             }
             return Optional.empty();

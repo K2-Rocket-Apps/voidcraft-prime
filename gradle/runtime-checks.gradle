@@ -22,6 +22,13 @@ tasks.matching { it.name == "runServer" || it.name == "runClient" }.configureEac
         if (Boolean.getBoolean("voidcraft.devCommands")) {
             it.jvmArgs("-Dvoidcraft.devCommands=true")
         }
+        // The bridge console binding diagnostic, forwarded by name for the same reason and on the
+        // same terms. It raises BridgeStationDiagnostics from DEBUG to INFO so a developer chasing
+        // a console that opens nothing can see why without reconfiguring log levels on a running
+        // server; it is off unless asked for, so an ordinary run is unchanged.
+        if (Boolean.getBoolean("voidcraft.bridgeDiagnostics")) {
+            it.jvmArgs("-Dvoidcraft.bridgeDiagnostics=true")
+        }
     }
 }
 

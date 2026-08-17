@@ -23,6 +23,7 @@ import dev.voidcraft.model.space.BlockCell;
 import dev.voidcraft.model.space.DimensionKey;
 import dev.voidcraft.model.space.ModelPoint;
 import dev.voidcraft.model.space.Rotation;
+import dev.voidcraft.model.space.ShipBlockSite;
 import dev.voidcraft.model.space.ShipFrame;
 import dev.voidcraft.model.space.WorldAabb;
 import dev.voidcraft.model.space.WorldPoint;
@@ -100,6 +101,14 @@ class StationGatewayTest {
             public Optional<ShipHandle> shipManagingChunkAt(DimensionKey dimension, WorldPoint point) {
                 return dimension.equals(OVERWORLD) && point.x() >= 0 && point.x() < 10
                         ? Optional.of(handle)
+                        : Optional.empty();
+            }
+
+            @Override
+            public Optional<ShipBlockSite> shipOwningPlacedBlock(
+                    DimensionKey dimension, BlockCell placement) {
+                return dimension.equals(OVERWORLD) && placement.x() >= 0 && placement.x() < 10
+                        ? Optional.of(new ShipBlockSite(handle, placement))
                         : Optional.empty();
             }
 

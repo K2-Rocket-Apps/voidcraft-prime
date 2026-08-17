@@ -44,6 +44,7 @@ import dev.voidcraft.model.space.BlockRegion;
 import dev.voidcraft.model.space.DimensionKey;
 import dev.voidcraft.model.space.ModelPoint;
 import dev.voidcraft.model.space.ModelVector;
+import dev.voidcraft.model.space.ShipBlockSite;
 import dev.voidcraft.model.space.ShipFrame;
 import dev.voidcraft.model.space.WorldAabb;
 import dev.voidcraft.model.space.WorldPoint;
@@ -1240,6 +1241,38 @@ public final class VsShipAdapter {
                 }
             }
             return Optional.empty();
+        }
+
+        @Override
+        public Optional<ShipBlockSite> shipOwningPlacedBlock(DimensionKey dimension, BlockCell placement) {
+            Objects.requireNonNull(dimension, "dimension");
+            Objects.requireNonNull(placement, "placement");
+            ServerLevel level = levelOf(dimension);
+            if (level == null) {
+                return Optional.empty();
+            }
+            // This is the lookup Valkyrien Skies actually publishes for a stored block position,
+            // and the one shipManagingChunkAt above cannot use: getShipManagingBlock answers "which
+            // ship owns this SHIPYARD position", which is precisely the coordinate a level hands
+            // out for a block that belongs to a ship. Nothing is converted on the way in, and
+            // nothing needs to be — a shipyard block coordinate IS the ship's BLOCK-space cell,
+            // which is why extentOf can return ship.getShipAABB() as a BlockRegion and sample can
+            // read a BlockCell straight out of the level. CoordinateSpace.MODEL records the same
+            // identity in the model module: "Valkyrien Skies calls it the shipyard".
+            //
+            // A block of the ordinary world answers null here, which is the empty this returns.
+            Ship managed = ValkyrienSkies.api().getShipManagingBlock(
+                    level, new BlockPos(placement.x(), placement.y(), placement.z()));
+            if (managed == null) {
+                return Optional.empty();
+            }
+            VsShipRecord record = byEngineId.get(managed.getId());
+            if (record == null || record.state() != ShipLifecycleState.ACTIVE) {
+                // The port promises ACTIVE ships only, exactly as shipManagingChunkAt does. A ship
+                // the adapter has discovered but not yet promoted is not one a caller may bind to.
+                return Optional.empty();
+            }
+            return Optional.of(new ShipBlockSite(record.handle(), placement));
         }
 
         private boolean claimContains(Ship ship, ShipFrame frame, WorldPoint point) {

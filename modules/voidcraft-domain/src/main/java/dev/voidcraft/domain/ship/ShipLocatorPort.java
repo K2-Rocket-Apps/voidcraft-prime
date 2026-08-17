@@ -2,7 +2,9 @@ package dev.voidcraft.domain.ship;
 
 import dev.voidcraft.model.fault.ShipResult;
 import dev.voidcraft.model.ship.ShipHandle;
+import dev.voidcraft.model.space.BlockCell;
 import dev.voidcraft.model.space.DimensionKey;
+import dev.voidcraft.model.space.ShipBlockSite;
 import dev.voidcraft.model.space.WorldAabb;
 import dev.voidcraft.model.space.WorldPoint;
 import dev.voidcraft.model.thread.CalledOn;
@@ -44,6 +46,35 @@ public interface ShipLocatorPort {
      * @return the owning ship, or empty
      */
     Optional<ShipHandle> shipManagingChunkAt(DimensionKey dimension, WorldPoint point);
+
+    /**
+     * The ship that owns a block the level itself stores at a given cell, and that block's
+     * ship-local cell.
+     *
+     * <p><b>This is not {@link #shipManagingChunkAt} with an integer argument, and confusing the
+     * two is the defect this method exists to make unrepresentable.</b> That method starts from a
+     * world-space metre reading — a projectile, an explosion, a player's reach — and has to work
+     * out which ship's volume currently contains it. This one starts from a coordinate a level
+     * already holds a block at, which for a block belonging to a ship is a
+     * {@link dev.voidcraft.model.space.CoordinateSpace#BLOCK} coordinate in that ship's own
+     * authoring region, not a world one. A block entity, a chunk scan, or anything else that reads
+     * a position out of the level holds the second kind, and on a real Valkyrien Skies ship the two
+     * are tens of millions of blocks apart: the qualified fixture's shipyard sits at
+     * {@code x = -28,669,955} while the ship floats at {@code x = 1997}. Handing a stored block
+     * position to the world-space lookup therefore finds nothing, for every ship, always.
+     *
+     * <p>An implementation answers with the ship-local cell rather than making the caller assume
+     * one, because which space a level stores a ship's blocks in is an engine fact and belongs on
+     * the engine's side of this port.
+     *
+     * <p>As with {@link #shipManagingChunkAt}, <b>only {@code ACTIVE} ships are returned</b>, and
+     * returning empty is the ordinary answer for a block of the ordinary world rather than a fault.
+     *
+     * @param dimension the dimension the level belongs to
+     * @param placement the position the level stores the block at
+     * @return the owning ship and the block's ship-local cell, or empty
+     */
+    Optional<ShipBlockSite> shipOwningPlacedBlock(DimensionKey dimension, BlockCell placement);
 
     /**
      * Every ship intersecting a world-space box.

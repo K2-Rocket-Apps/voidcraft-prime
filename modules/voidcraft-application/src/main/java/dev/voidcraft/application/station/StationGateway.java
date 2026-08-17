@@ -11,6 +11,7 @@ import dev.voidcraft.model.ship.ShipHandle;
 import dev.voidcraft.model.ship.ShipKey;
 import dev.voidcraft.model.space.BlockCell;
 import dev.voidcraft.model.space.DimensionKey;
+import dev.voidcraft.model.space.ShipBlockSite;
 import dev.voidcraft.model.space.ShipFrame;
 import dev.voidcraft.model.space.WorldPoint;
 import dev.voidcraft.model.station.CommandAcknowledgement;
@@ -19,6 +20,8 @@ import dev.voidcraft.model.station.ControlLease;
 import dev.voidcraft.model.station.ControlSharing;
 import dev.voidcraft.model.station.SessionKey;
 import dev.voidcraft.model.station.StationAccessMode;
+import dev.voidcraft.model.station.StationBinding;
+import dev.voidcraft.model.station.StationBindingDiagnosis;
 import dev.voidcraft.model.station.StationDescriptor;
 import dev.voidcraft.model.station.StationId;
 import dev.voidcraft.model.station.StationResult;
@@ -105,6 +108,81 @@ public final class StationGateway {
         var model = frame.orElseThrow().toModel(point);
         return Optional.of(new BlockCell(
                 (int) Math.floor(model.x()), (int) Math.floor(model.y()), (int) Math.floor(model.z())));
+    }
+
+    /**
+     * The ship that owns a block the level stores at a cell, and that block's ship-local cell.
+     *
+     * <p>This is what a physical block asks, and it is deliberately <b>not</b>
+     * {@link #shipAt(DimensionKey, WorldPoint)}. A block that belongs to a ship is stored in the
+     * ship's own authoring region rather than at the world position the ship is rendered at, so a
+     * block entity's own position is a ship-local coordinate whenever it is aboard one. Converting
+     * it to a world point and asking the world-space lookup is how a console ends up querying a
+     * point tens of millions of blocks from its own ship, matching nothing, and binding nothing.
+     * See {@link ShipLocatorPort#shipOwningPlacedBlock}.
+     *
+     * @param dimension the dimension the level belongs to
+     * @param placement the position the level stores the block at
+     * @return the owning ship and ship-local cell, empty when the block is ordinary world
+     */
+    public Optional<ShipBlockSite> siteOfPlacedBlock(DimensionKey dimension, BlockCell placement) {
+        return locator.shipOwningPlacedBlock(
+                Objects.requireNonNull(dimension, "dimension"),
+                Objects.requireNonNull(placement, "placement"));
+    }
+
+    /**
+     * Resolves a placed console block's ship and cell and binds it to a station, reporting what
+     * happened either way.
+     *
+     * <p>Idempotent by design: a console calls this on every tick it is not yet bound, and a
+     * console whose station already exists is told {@link StationBindingDiagnosis#ALREADY_BOUND}
+     * rather than being refused. That is what makes a ship that moves, unloads, or is rediscovered
+     * recover on its own without the console needing a lifecycle listener of its own — the cell is
+     * ship-local, so it does not change when the ship does.
+     *
+     * @param dimension the dimension the level belongs to
+     * @param placement the position the level stores the console block at
+     * @param role what the console is for
+     * @param sharing whether the station admits concurrent leases
+     * @param tick the binding tick
+     * @return the bound station, or the named reason there is not one
+     */
+    public StationBinding bindPlacedStation(
+            DimensionKey dimension,
+            BlockCell placement,
+            StationRole role,
+            ControlSharing sharing,
+            TickStamp tick) {
+        Objects.requireNonNull(role, "role");
+        Objects.requireNonNull(sharing, "sharing");
+        Objects.requireNonNull(tick, "tick");
+        Optional<ShipBlockSite> site = siteOfPlacedBlock(dimension, placement);
+        if (site.isEmpty()) {
+            return StationBinding.refused(StationBindingDiagnosis.NO_OWNING_SHIP);
+        }
+        ShipHandle ship = site.get().ship();
+        BlockCell cell = site.get().cell();
+        // The frame is not used to compute the cell — a placed block's cell is already ship-local.
+        // It is read because a ship whose placement cannot be read this tick is a ship nothing
+        // should be bound to yet, and because "the locator answered but the frame did not" is a
+        // distinct, transient condition a developer needs told apart from "there is no ship here".
+        if (!shipState.frameOf(ship).isAvailable()) {
+            return StationBinding.refused(
+                    StationBindingDiagnosis.SHIP_FRAME_UNAVAILABLE, ship, cell);
+        }
+        Optional<StationDescriptor> existing = stations.at(ship.ship(), cell);
+        if (existing.isPresent()) {
+            return existing.get().role().equals(role)
+                    ? StationBinding.bound(
+                            StationBindingDiagnosis.ALREADY_BOUND, ship, existing.get())
+                    : StationBinding.refused(
+                            StationBindingDiagnosis.STATION_CELL_CONFLICT, ship, cell);
+        }
+        return StationBinding.bound(
+                StationBindingDiagnosis.BOUND,
+                ship,
+                stations.bind(ship.ship(), role, cell, sharing, tick));
     }
 
     /**
