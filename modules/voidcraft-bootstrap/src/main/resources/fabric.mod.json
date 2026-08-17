@@ -3,7 +3,7 @@
   "id": "voidcraft",
   "version": "${version}",
   "name": "Voidcraft Prime",
-  "description": "Mega-scale multiplayer starship simulation on Valkyrien Skies. This build is the reproducible development baseline: it loads and registers no gameplay content.",
+  "description": "Mega-scale multiplayer starship simulation on Valkyrien Skies. A development build: ship identity, components, power and reactors, propulsion, six-quadrant shields, and physical Helm/Engineering bridge stations are implemented, with each system's limits recorded in VISION.md.",
   "authors": [
     "Voidcraft Prime contributors"
   ],
