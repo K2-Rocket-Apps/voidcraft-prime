@@ -188,6 +188,38 @@ class ShieldRippleGeometryTest {
     }
 
     @Test
+    @DisplayName("a viewpoint subtracts in double, so far-from-origin bands survive the float cast")
+    void viewpointSubtractionHappensBeforeTheFloatCast() {
+        // A ship a million blocks out: float ULP there is about 0.125 m, so a renderer that casts
+        // absolute world coordinates to float before subtracting the camera loses the ripple's
+        // shape entirely. Building relative to the camera keeps every coordinate small.
+        Matrix4d farOut = new Matrix4d()
+                .translation(1_048_576.0, 96.0, -1_048_576.0)
+                .rotate(new Quaterniond().rotateY(0.9).rotateZ(0.4));
+        ShieldRippleSpec spec = spec(ShieldRegion.STARBOARD);
+        ShieldRippleGeometry.Band absolute =
+                ShieldRippleGeometry.build(farOut, spec, 0.08, SEGMENTS);
+        Vector3d viewpoint = new Vector3d(absolute.centre()).add(3.0, 1.0, -2.0);
+        ShieldRippleGeometry.Band relative =
+                ShieldRippleGeometry.build(farOut, spec, 0.08, SEGMENTS, viewpoint);
+
+        assertEquals(-3.0, relative.centre().x, 1.0e-9);
+        assertEquals(-1.0, relative.centre().y, 1.0e-9);
+        assertEquals(2.0, relative.centre().z, 1.0e-9);
+        assertEquals(absolute.outward().x, relative.outward().x, EPSILON,
+                "the normal is a direction and must not move with the viewpoint");
+
+        for (int i = 0; i <= relative.segments(); i++) {
+            assertEquals(absolute.outerX(i) - viewpoint.x, relative.outerX(i), 1.0e-6);
+            // The whole point: the relative coordinate is small enough that a float round-trip is
+            // exact to well under a millimetre, where the absolute one is not.
+            double roundTripped = (float) relative.outerX(i);
+            assertEquals(relative.outerX(i), roundTripped, 1.0e-4,
+                    "camera-relative coordinates must survive the float cast the renderer applies");
+        }
+    }
+
+    @Test
     @DisplayName("segment counts outside the bounded range are refused")
     void segmentCountIsBounded() {
         Matrix4d shipToWorld = movingAndRotated();

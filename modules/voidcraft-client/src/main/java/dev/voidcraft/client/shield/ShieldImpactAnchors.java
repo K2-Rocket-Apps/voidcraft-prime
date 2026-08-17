@@ -1,5 +1,6 @@
 package dev.voidcraft.client.shield;
 
+import dev.voidcraft.model.shield.ShieldFeedbackTuning;
 import dev.voidcraft.model.shield.ShieldImpactSeverity;
 import dev.voidcraft.model.shield.ShieldImpactSurface;
 import dev.voidcraft.model.shield.ShieldRegion;
@@ -22,6 +23,21 @@ import java.util.Optional;
  * would be bytes spent on a value that can be derived — and a second copy that could disagree.
  */
 public final class ShieldImpactAnchors {
+
+    /**
+     * The largest ripple radius this client will accept from any server: the shipped tuning's own
+     * absolute ceiling. A server may tune a <i>smaller</i> cap and this client honours it; it may
+     * not tune a larger one and have this client draw it.
+     */
+    private static final double MAX_TRUSTED_CAP_METRES =
+            ShieldFeedbackTuning.defaults().maxRippleRadiusMetres();
+
+    /**
+     * The largest shield-field face half-extent this client will accept. Far above any plausible
+     * ship — a 4 km face — and finite, which is the point: it turns "trust the wire" into "trust
+     * the wire inside a bound".
+     */
+    private static final double MAX_TRUSTED_FACE_HALF_EXTENT_METRES = 2_048.0;
 
     private ShieldImpactAnchors() {
     }
@@ -51,6 +67,20 @@ public final class ShieldImpactAnchors {
             return Optional.empty();
         }
         ShieldRegion face = region.get();
+        if (!Double.isFinite(localX) || !Double.isFinite(localY) || !Double.isFinite(localZ)
+                || !Double.isFinite(rippleRadiusCapMetres) || !Double.isFinite(halfExtentU)
+                || !Double.isFinite(halfExtentV)) {
+            return Optional.empty();
+        }
+        // ShieldSurfaceAnchor's own invariant is relative — cap < min(halfU, halfV) — which an
+        // infinite or absurd half-extent satisfies trivially. A receiver must not let a value it
+        // did not compute decide how large a "localized" effect may be, so the absolute ceiling
+        // the sender was bound by is re-applied here rather than assumed.
+        if (rippleRadiusCapMetres > MAX_TRUSTED_CAP_METRES
+                || halfExtentU > MAX_TRUSTED_FACE_HALF_EXTENT_METRES
+                || halfExtentV > MAX_TRUSTED_FACE_HALF_EXTENT_METRES) {
+            return Optional.empty();
+        }
         try {
             return Optional.of(new ShieldSurfaceAnchor(
                     face,

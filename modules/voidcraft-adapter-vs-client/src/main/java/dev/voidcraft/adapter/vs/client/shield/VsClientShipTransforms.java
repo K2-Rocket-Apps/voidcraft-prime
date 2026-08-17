@@ -66,7 +66,16 @@ public final class VsClientShipTransforms {
      * <p>Used only to decide whether <i>interior</i> feedback — shake, flash, status text — applies
      * to this viewer. It is a presentation question about the viewer's own position, not an
      * entitlement question: what a viewer may know is decided by the server before anything is
-     * sent, and nothing here can widen it.
+     * sent, and nothing here can widen it. That is what makes the third branch below acceptable.
+     *
+     * <p>Three answers, in decreasing confidence. A mounted entity and an entity inside a ship's
+     * shipyard chunks are both authoritative. The last is a <b>heuristic</b>: the first ship whose
+     * world volume contains the entity's position. That is how "standing on the deck" is detected,
+     * because Valkyrien Skies moves a standing player in world space rather than mounting them —
+     * but it also matches a player who is merely inside a ship's bounding box without touching it,
+     * who will then see that ship's interior feedback. The cost of being wrong is a flash on the
+     * wrong screen, which is why a heuristic is tolerable here and would not be for anything the
+     * server decides.
      *
      * @param entity the viewer
      * @return the ship's id, empty when the entity is not aboard a ship

@@ -43,7 +43,11 @@ class ShieldImpactEffectsTest {
     }
 
     private static ShieldSurfaceAnchor anchor(ShieldRegion region) {
-        return ShieldImpactSurface.faceCentre(box(), region, TUNING);
+        return faceCentre(region, TUNING);
+    }
+
+    private static ShieldSurfaceAnchor faceCentre(ShieldRegion region, ShieldFeedbackTuning tuning) {
+        return ShieldImpactSurface.faceCentre(box(), region, tuning);
     }
 
     private static List<ShieldRippleSpec> ripplesOf(
@@ -111,6 +115,61 @@ class ShieldImpactEffectsTest {
     }
 
     @Test
+    @DisplayName("coalescing takes the newer impact's position, so a ripple does not stick")
+    void coalescingMovesToTheNewerImpactPoint() {
+        ShieldImpactEffects effects = new ShieldImpactEffects(TUNING);
+        ShieldSurfaceAnchor first = ShieldImpactSurface.anchor(
+                box(), ShieldRegion.FORWARD, new ModelPoint(492.0, 66.0, -480.0), TUNING);
+        ShieldSurfaceAnchor second = ShieldImpactSurface.anchor(
+                box(), ShieldRegion.FORWARD, new ModelPoint(508.0, 74.0, -480.0), TUNING);
+        effects.accept(7L, first, ShieldImpactSeverity.HEAVY, false, 0L, DEFAULTS);
+        effects.accept(7L, second, ShieldImpactSeverity.HEAVY, false, 1L, DEFAULTS);
+        assertEquals(second.point(), ripplesOf(effects, 7L, 1L).get(0).anchor().point(),
+                "two hits on opposite corners of one face must not both draw at the first corner");
+    }
+
+    @Test
+    @DisplayName("a collapse flag survives a later equal-severity impact that does not carry it")
+    void collapseFlagIsNeverWalkedBack() {
+        ShieldImpactEffects effects = new ShieldImpactEffects(TUNING);
+        effects.accept(7L, anchor(ShieldRegion.FORWARD), ShieldImpactSeverity.COLLAPSE, false, 0L,
+                DEFAULTS);
+        effects.accept(7L, anchor(ShieldRegion.FORWARD), ShieldImpactSeverity.COLLAPSE, true, 1L,
+                DEFAULTS);
+        assertTrue(ripplesOf(effects, 7L, 1L).get(0).collapse(),
+                "the impact path and the failure path can both report one collapse; whichever "
+                        + "arrives second must not drop the flag");
+    }
+
+    @Test
+    @DisplayName("a viewer who turns reduced motion on mid-effect is not held to the old setting")
+    void accessibilityChangesTakeEffectOnTheNextImpact() {
+        ShieldImpactEffects effects = new ShieldImpactEffects(TUNING);
+        AccessibilityConfig reduced = new AccessibilityConfig(true, false, true, 1.0, false, true);
+        effects.accept(7L, anchor(ShieldRegion.FORWARD), ShieldImpactSeverity.HEAVY, false, 0L,
+                DEFAULTS);
+        assertTrue(effects.bridgeFeedback(7L, 0L).orElseThrow().shakeMagnitude() > 0.0);
+        effects.accept(7L, anchor(ShieldRegion.FORWARD), ShieldImpactSeverity.HEAVY, false, 1L,
+                reduced);
+        assertEquals(0.0, effects.bridgeFeedback(7L, 1L).orElseThrow().shakeMagnitude());
+    }
+
+    @Test
+    @DisplayName("reduced motion holds the ripple at its final radius instead of expanding it")
+    void reducedMotionStopsTheRippleExpanding() {
+        AccessibilityConfig reduced = new AccessibilityConfig(true, false, false, 1.0, false, true);
+        ShieldImpactEffects effects = new ShieldImpactEffects(TUNING);
+        effects.accept(7L, anchor(ShieldRegion.FORWARD), ShieldImpactSeverity.HEAVY, false, 0L,
+                reduced);
+        double atStart = ripplesOf(effects, 7L, 0L).get(0).radiusMetres();
+        double atEnd = ripplesOf(effects, 7L, TUNING.lifetimeTicks() - 1L).get(0).radiusMetres();
+        assertEquals(atStart, atEnd, 1.0e-9, "no growth animation for a reduced-motion viewer");
+        assertTrue(ripplesOf(effects, 7L, TUNING.lifetimeTicks() - 1L).get(0).intensity()
+                        < ripplesOf(effects, 7L, 0L).get(0).intensity(),
+                "it still fades, so the effect is dampened rather than dropped");
+    }
+
+    @Test
     @DisplayName("a hit outside the coalesce window restarts the ripple from the beginning")
     void hitsOutsideTheWindowRestart() {
         ShieldImpactEffects effects = new ShieldImpactEffects(TUNING);
@@ -138,14 +197,37 @@ class ShieldImpactEffectsTest {
     @DisplayName("many ships at once stay inside the total cap, oldest evicted first")
     void totalCapIsEnforced() {
         ShieldImpactEffects effects = new ShieldImpactEffects(TUNING);
-        for (int ship = 0; ship < 40; ship++) {
-            effects.accept(ship + 1L, anchor(ShieldRegion.FORWARD), ShieldImpactSeverity.HEAVY,
-                    false, ship, DEFAULTS);
+        // All on the same tick, so nothing can expire by lifetime and the only mechanism that can
+        // remove an effect is the cap. Spreading these over ticks would let expiry pass the test
+        // even if the total cap were deleted outright.
+        int ships = TUNING.maxActiveTotal() + 16;
+        for (int ship = 1; ship <= ships; ship++) {
+            effects.accept(ship, anchor(ShieldRegion.FORWARD), ShieldImpactSeverity.HEAVY,
+                    false, 0L, DEFAULTS);
         }
-        assertTrue(effects.activeCount(39L) <= TUNING.maxActiveTotal(),
-                "active " + effects.activeCount(39L));
-        assertTrue(ripplesOf(effects, 1L, 39L).isEmpty(), "the oldest ship's effect was evicted");
-        assertFalse(ripplesOf(effects, 40L, 39L).isEmpty(), "the newest survives");
+        assertEquals(TUNING.maxActiveTotal(), effects.activeCount(0L));
+        assertTrue(ripplesOf(effects, 1L, 0L).isEmpty(),
+                "the first ship accepted is evicted, and it has not expired");
+        assertFalse(ripplesOf(effects, ships, 0L).isEmpty(), "the newest survives");
+    }
+
+    @Test
+    @DisplayName("the per-ship cap evicts oldest-first when a server tunes it below six")
+    void perShipCapIsEnforcedWhenTunedBelowTheRegionCount() {
+        ShieldFeedbackTuning tight = new ShieldFeedbackTuning(350, 6.0, 30, 4, 2, 24);
+        ShieldImpactEffects effects = new ShieldImpactEffects(tight);
+        ShieldRegion[] order = {ShieldRegion.FORWARD, ShieldRegion.AFT, ShieldRegion.PORT};
+        for (int i = 0; i < order.length; i++) {
+            effects.accept(7L, faceCentre(order[i], tight), ShieldImpactSeverity.HEAVY, false, i,
+                    DEFAULTS);
+        }
+        assertEquals(2, effects.activeCount(2L));
+        List<ShieldRegion> live = ripplesOf(effects, 7L, 2L).stream()
+                .map(ShieldRippleSpec::region)
+                .toList();
+        assertFalse(live.contains(ShieldRegion.FORWARD), "the oldest region was evicted");
+        assertTrue(live.contains(ShieldRegion.AFT));
+        assertTrue(live.contains(ShieldRegion.PORT));
     }
 
     @Test
@@ -179,24 +261,33 @@ class ShieldImpactEffectsTest {
     }
 
     @Test
-    @DisplayName("a NONE outcome updates nothing visible and raises no cue")
-    void noneOutcomeIsSilent() {
+    @DisplayName("a NONE outcome stores nothing, draws nothing, and drives no bridge feedback")
+    void noneOutcomeIsCompletelySilent() {
         ShieldImpactEffects effects = new ShieldImpactEffects(TUNING);
         Optional<ShieldImpactEffects.ImpactCue> cue = effects.accept(
                 7L, anchor(ShieldRegion.STARBOARD), ShieldImpactSeverity.NONE, false, 0L, DEFAULTS);
         assertTrue(cue.isEmpty());
         assertTrue(ripplesOf(effects, 7L, 0L).isEmpty(), "nothing reached the shield, nothing draws");
+        assertEquals(0, effects.activeCount(0L),
+                "a fully bypassed hit must not keep a live effect a per-frame hook would wake for");
+        assertTrue(effects.bridgeFeedback(7L, 0L).isEmpty(),
+                "a 'no effect' status line for a hit that did nothing is fabricated feedback");
     }
 
     @Test
-    @DisplayName("a later real hit inside the window still raises a silent NONE effect")
-    void noneIsRaisedByALaterRealHit() {
+    @DisplayName("a NONE outcome cannot mask a real hit that follows it inside the window")
+    void noneDoesNotSuppressALaterRealHit() {
         ShieldImpactEffects effects = new ShieldImpactEffects(TUNING);
         effects.accept(7L, anchor(ShieldRegion.STARBOARD), ShieldImpactSeverity.NONE, false, 0L,
                 DEFAULTS);
         effects.accept(7L, anchor(ShieldRegion.STARBOARD), ShieldImpactSeverity.HEAVY, false, 1L,
                 DEFAULTS);
-        assertEquals(1, ripplesOf(effects, 7L, 1L).size());
+        List<ShieldRippleSpec> ripples = ripplesOf(effects, 7L, 1L);
+        assertEquals(1, ripples.size());
+        assertEquals(0, ripples.get(0).agePermille(),
+                "the real hit starts its own effect rather than inheriting a NONE's age");
+        assertEquals(ShieldImpactSeverity.HEAVY,
+                effects.bridgeFeedback(7L, 1L).orElseThrow().severity());
     }
 
     @Test

@@ -25,6 +25,7 @@ public final class ShieldImpactClientState {
     private static long aboardShipId;
     private static boolean aboardKnown;
     private static long aboardResolvedAtTick = Long.MIN_VALUE;
+    private static int aboardResolvedFor = Integer.MIN_VALUE;
 
     private ShieldImpactClientState() {
     }
@@ -36,6 +37,9 @@ public final class ShieldImpactClientState {
      * viewscreen ask this question, and both run per frame rather than per tick, so caching it on
      * the tick clock keeps the query rate at the simulation rate instead of the frame rate.
      *
+     * <p>The cache is keyed on both the tick and the entity, so a second caller in the same tick
+     * asking about a different entity gets that entity's answer rather than the first one's.
+     *
      * @param entity the viewer, may be null
      * @return the ship's id, empty when the entity is not aboard a ship
      */
@@ -43,11 +47,12 @@ public final class ShieldImpactClientState {
         if (entity == null) {
             return Optional.empty();
         }
-        if (aboardResolvedAtTick != clientTick) {
+        if (aboardResolvedAtTick != clientTick || aboardResolvedFor != entity.getId()) {
             Optional<Long> resolved = VsClientShipTransforms.shipCarrying(entity);
             aboardKnown = resolved.isPresent();
             aboardShipId = resolved.orElse(0L);
             aboardResolvedAtTick = clientTick;
+            aboardResolvedFor = entity.getId();
         }
         return aboardKnown ? Optional.of(aboardShipId) : Optional.empty();
     }
@@ -91,5 +96,6 @@ public final class ShieldImpactClientState {
         EFFECTS.clear();
         aboardKnown = false;
         aboardResolvedAtTick = Long.MIN_VALUE;
+        aboardResolvedFor = Integer.MIN_VALUE;
     }
 }

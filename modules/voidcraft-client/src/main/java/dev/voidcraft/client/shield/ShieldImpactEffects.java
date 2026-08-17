@@ -9,7 +9,6 @@ import dev.voidcraft.model.shield.ShieldRegion;
 import dev.voidcraft.model.shield.ShieldRippleSpec;
 import dev.voidcraft.model.shield.ShieldSurfaceAnchor;
 import java.util.ArrayList;
-import java.util.Comparator;
 import java.util.EnumMap;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -86,25 +85,27 @@ public final class ShieldImpactEffects {
         Objects.requireNonNull(severity, "severity");
         Objects.requireNonNull(config, "config");
         prune(nowTick);
+        // A NONE outcome is a hit that reached the shield with nothing to show for it: a full
+        // bypass, or a zero-energy stimulus. It produces no effect at all — not a stored one, not
+        // a silent one — because every consumer of this store is a feedback surface, and an alarm,
+        // a status line, or a live-effect count for "nothing happened" is the fabricated feedback
+        // ADR-0002's causal rule and this project's seventh design pillar both forbid. The server
+        // does not send one either; this is the second of the two guards.
+        if (severity == ShieldImpactSeverity.NONE) {
+            return Optional.empty();
+        }
         Map<ShieldRegion, Effect> ship =
                 byShip.computeIfAbsent(shipId, key -> new EnumMap<>(ShieldRegion.class));
         Effect existing = ship.get(anchor.region());
         if (existing != null && nowTick - existing.startTick <= tuning.coalesceWindowTicks()) {
             // Inside the window the running ripple absorbs the new hit: it may only get worse,
             // and it does not restart. Restarting here is what would strobe under sustained fire.
-            ship.put(anchor.region(), existing.raisedTo(anchor, severity, collapsed, config));
+            ship.put(anchor.region(), existing.absorbing(anchor, severity, collapsed, config));
         } else {
             ship.put(anchor.region(),
                     new Effect(anchor, severity, collapsed, nowTick, config));
         }
         enforceCaps(shipId);
-        // A NONE outcome is a hit that changed nothing. It still updates the store — a later hit
-        // inside the coalesce window must be able to raise it — but it produces no cue, because
-        // an alarm for "nothing happened" is the fabricated feedback ADR-0002's causal rule and
-        // this project's seventh design pillar both forbid.
-        if (severity == ShieldImpactSeverity.NONE) {
-            return Optional.empty();
-        }
         return Optional.of(new ImpactCue(
                 anchor.region(),
                 severity,
@@ -158,9 +159,13 @@ public final class ShieldImpactEffects {
         if (ship == null || ship.isEmpty()) {
             return Optional.empty();
         }
-        return ship.values().stream()
-                .max(Comparator.comparingInt(effect -> effect.severity.ordinal()))
-                .map(effect -> effect.feedback(nowTick, tuning));
+        Effect worst = null;
+        for (Effect candidate : ship.values()) {
+            if (worst == null || candidate.severity.ordinal() > worst.severity.ordinal()) {
+                worst = candidate;
+            }
+        }
+        return worst == null ? Optional.empty() : Optional.of(worst.feedback(nowTick, tuning));
     }
 
     /**
@@ -190,7 +195,15 @@ public final class ShieldImpactEffects {
      */
     public int activeCount(long nowTick) {
         prune(nowTick);
-        return byShip.values().stream().mapToInt(Map::size).sum();
+        return liveCount();
+    }
+
+    private int liveCount() {
+        int total = 0;
+        for (Map<ShieldRegion, Effect> ship : byShip.values()) {
+            total += ship.size();
+        }
+        return total;
     }
 
     private void prune(long nowTick) {
@@ -207,7 +220,7 @@ public final class ShieldImpactEffects {
                 evictOldest(ship);
             }
         }
-        int total = byShip.values().stream().mapToInt(Map::size).sum();
+        int total = liveCount();
         while (total > tuning.maxActiveTotal()) {
             Map<ShieldRegion, Effect> oldestShip = null;
             long oldestStart = Long.MAX_VALUE;
@@ -229,10 +242,17 @@ public final class ShieldImpactEffects {
     }
 
     private static void evictOldest(Map<ShieldRegion, Effect> ship) {
-        ship.entrySet().stream()
-                .min(Comparator.comparingLong(entry -> entry.getValue().startTick))
-                .map(Map.Entry::getKey)
-                .ifPresent(ship::remove);
+        ShieldRegion oldest = null;
+        long oldestStart = Long.MAX_VALUE;
+        for (Map.Entry<ShieldRegion, Effect> entry : ship.entrySet()) {
+            if (entry.getValue().startTick < oldestStart) {
+                oldestStart = entry.getValue().startTick;
+                oldest = entry.getKey();
+            }
+        }
+        if (oldest != null) {
+            ship.remove(oldest);
+        }
     }
 
     /** One ship's visible ripples this frame. */
@@ -319,16 +339,24 @@ public final class ShieldImpactEffects {
             this.config = config;
         }
 
-        private Effect raisedTo(
+        /**
+         * Folds a new hit into this running effect without restarting its animation.
+         *
+         * <p>Severity is the maximum of the two and {@code collapsed} is the disjunction, because
+         * neither may be walked back by a lighter follow-up hit. Everything else takes the newer
+         * value: the anchor, so two hits on opposite corners of a face do not both draw at the
+         * first corner, and the accessibility settings, so a viewer who changes them mid-combat is
+         * not held to the old ones for the rest of the effect's life. Only {@code startTick} is
+         * kept, and keeping it is the whole point — it is what stops sustained fire strobing.
+         */
+        private Effect absorbing(
                 ShieldSurfaceAnchor newAnchor,
                 ShieldImpactSeverity newSeverity,
                 boolean newCollapsed,
                 AccessibilityConfig newConfig) {
-            if (newSeverity.ordinal() <= severity.ordinal()) {
-                return this;
-            }
-            return new Effect(newAnchor, newSeverity, collapsed || newCollapsed, startTick,
-                    newConfig);
+            ShieldImpactSeverity worst =
+                    newSeverity.ordinal() > severity.ordinal() ? newSeverity : severity;
+            return new Effect(newAnchor, worst, collapsed || newCollapsed, startTick, newConfig);
         }
 
         private boolean expired(long nowTick, ShieldFeedbackTuning tuning) {
@@ -348,7 +376,12 @@ public final class ShieldImpactEffects {
                 return Optional.empty();
             }
             double age = age(nowTick, partialTick, tuning);
-            double growth = INITIAL_RADIUS_FRACTION + (1.0 - INITIAL_RADIUS_FRACTION) * age;
+            // A reduced-motion viewer gets the effect at its final size, fading, rather than an
+            // expanding animation: the ripple is the most motion-heavy thing this feature draws,
+            // and dampening it is the same "reduce, do not drop" rule every other channel follows.
+            double growth = config.motionReduced()
+                    ? 1.0
+                    : INITIAL_RADIUS_FRACTION + (1.0 - INITIAL_RADIUS_FRACTION) * age;
             double radius = anchor.rippleRadiusCapMetres() * strength * growth;
             double opacity = clampUnit(opacityCeiling * (1.0 - age));
             if (radius <= 0.0 || opacity <= 0.0) {

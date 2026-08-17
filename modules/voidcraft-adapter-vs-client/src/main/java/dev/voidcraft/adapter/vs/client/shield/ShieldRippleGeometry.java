@@ -6,6 +6,7 @@ import dev.voidcraft.model.space.ModelVector;
 import java.util.Objects;
 import org.joml.Matrix4dc;
 import org.joml.Vector3d;
+import org.joml.Vector3dc;
 
 /**
  * Turns one ship-local {@link ShieldRippleSpec} into the world-space band a renderer draws, using
@@ -46,6 +47,9 @@ public final class ShieldRippleGeometry {
      */
     private static final double BAND_FRACTION = 0.35;
 
+    /** The world origin: pass this as the viewpoint to get absolute world coordinates. */
+    public static final Vector3dc ORIGIN = new Vector3d(0.0, 0.0, 0.0);
+
     private ShieldRippleGeometry() {
     }
 
@@ -66,8 +70,36 @@ public final class ShieldRippleGeometry {
             ShieldRippleSpec spec,
             double surfaceOffsetMetres,
             int segments) {
+        return build(shipToWorld, spec, surfaceOffsetMetres, segments, ORIGIN);
+    }
+
+    /**
+     * Builds the annulus relative to a viewpoint, which is how a renderer should call it.
+     *
+     * <p>The subtraction happens here, in {@code double}, because the caller's next act is to cast
+     * to {@code float} for a vertex buffer. A ship at a few hundred thousand blocks out has world
+     * coordinates whose float ULP is measured in centimetres and, further out, in metres; taking
+     * the difference first is what keeps the ripple welded to the hull instead of jittering beside
+     * it as the camera moves. Vanilla's own renderers subtract the camera in {@code double} for the
+     * same reason.
+     *
+     * @param shipToWorld the ship's model-to-world transform for this frame
+     * @param spec the ripple to draw
+     * @param surfaceOffsetMetres how far outside the face plane to lift the band, non-negative
+     * @param segments how many segments to build the ring from
+     * @param viewpoint the world point every returned coordinate is measured from; pass
+     *     {@link #ORIGIN} for absolute world coordinates
+     * @return the band, relative to {@code viewpoint}
+     */
+    public static Band build(
+            Matrix4dc shipToWorld,
+            ShieldRippleSpec spec,
+            double surfaceOffsetMetres,
+            int segments,
+            Vector3dc viewpoint) {
         Objects.requireNonNull(shipToWorld, "shipToWorld");
         Objects.requireNonNull(spec, "spec");
+        Objects.requireNonNull(viewpoint, "viewpoint");
         if (!Double.isFinite(surfaceOffsetMetres) || surfaceOffsetMetres < 0.0) {
             throw new IllegalArgumentException(
                     "surface offset must be finite and non-negative, got " + surfaceOffsetMetres);
@@ -80,7 +112,8 @@ public final class ShieldRippleGeometry {
         Vector3d centre = position(shipToWorld,
                 anchor.point().x() + anchor.outward().x() * surfaceOffsetMetres,
                 anchor.point().y() + anchor.outward().y() * surfaceOffsetMetres,
-                anchor.point().z() + anchor.outward().z() * surfaceOffsetMetres);
+                anchor.point().z() + anchor.outward().z() * surfaceOffsetMetres)
+                .sub(viewpoint);
         Vector3d outward = direction(shipToWorld, anchor.outward()).normalize();
         Vector3d tangentU = direction(shipToWorld, anchor.tangentU());
         Vector3d tangentV = direction(shipToWorld, anchor.tangentV());

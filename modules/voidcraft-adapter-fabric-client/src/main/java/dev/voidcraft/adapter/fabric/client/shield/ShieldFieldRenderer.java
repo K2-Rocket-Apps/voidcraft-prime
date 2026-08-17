@@ -19,6 +19,7 @@ import net.minecraft.client.renderer.GameRenderer;
 import net.minecraft.world.phys.Vec3;
 import org.joml.Matrix4dc;
 import org.joml.Matrix4f;
+import org.joml.Vector3d;
 
 /**
  * Draws the localized exterior shield ripples for every ship a client can currently see them on.
@@ -62,24 +63,30 @@ public final class ShieldFieldRenderer {
             return;
         }
 
-        // Geometry first, drawing second. A ship can unload between an impact arriving and this
-        // frame, so the set of bands that will actually be emitted is not known until every
-        // transform has been resolved — and beginning a buffer that then receives no vertices is
-        // an IllegalStateException out of the render loop, not a harmless no-op.
+        // Geometry first, drawing second. A ship can be absent from the client for a frame — mid
+        // load, or the impact packet beat its spawn — so the set of bands that will actually be
+        // emitted is not known until every transform has been resolved, and beginning a buffer
+        // that then receives no vertices is an IllegalStateException out of the render loop.
+        //
+        // Every coordinate is built relative to the camera, in double, before anything is cast to
+        // float for the vertex buffer: see ShieldRippleGeometry#build's viewpoint parameter.
+        Vec3 camera = context.camera().getPosition();
+        Vector3d viewpoint = new Vector3d(camera.x, camera.y, camera.z);
         List<Prepared> bands = new ArrayList<>();
         for (ShieldImpactEffects.ShipRipples ship : byShip) {
             Optional<Matrix4dc> shipToWorld = VsClientShipTransforms.renderShipToWorld(
                     context.world(), ship.shipId());
             if (shipToWorld.isEmpty()) {
-                // Forgetting it here is what stops a stale id costing a transform lookup every
-                // frame until its effects age out on their own.
-                ShieldImpactClientState.effects().forget(ship.shipId());
+                // Skipped for this frame only. Dropping the ship's effects outright would lose a
+                // real ripple during a client-side ship load, and the cost of keeping them is one
+                // hash lookup per frame until they expire on their own inside the tuned lifetime.
                 continue;
             }
             for (ShieldRippleSpec spec : ship.ripples()) {
                 bands.add(new Prepared(
                         ShieldRippleGeometry.build(
-                                shipToWorld.get(), spec, SURFACE_OFFSET_METRES, SEGMENTS),
+                                shipToWorld.get(), spec, SURFACE_OFFSET_METRES, SEGMENTS,
+                                viewpoint),
                         spec.colorArgb()));
             }
         }
@@ -87,28 +94,31 @@ public final class ShieldFieldRenderer {
             return;
         }
 
-        Vec3 camera = context.camera().getPosition();
         PoseStack poses = context.matrixStack();
         poses.pushPose();
-        poses.translate(-camera.x, -camera.y, -camera.z);
-        Matrix4f pose = poses.last().pose();
-
-        RenderSystem.enableBlend();
-        RenderSystem.defaultBlendFunc();
-        RenderSystem.disableCull();
-        RenderSystem.depthMask(false);
-        RenderSystem.setShader(GameRenderer::getPositionColorShader);
-        Tesselator tesselator = Tesselator.getInstance();
-        BufferBuilder buffer = tesselator.getBuilder();
-        // One buffer for every band this frame: quads rather than a strip per band, so a client
-        // watching several ships trade fire still issues a single draw call.
-        buffer.begin(VertexFormat.Mode.QUADS, DefaultVertexFormat.POSITION_COLOR);
         try {
-            for (Prepared band : bands) {
-                appendBand(buffer, pose, band.band(), band.colorArgb());
+            RenderSystem.enableBlend();
+            RenderSystem.defaultBlendFunc();
+            RenderSystem.disableCull();
+            RenderSystem.depthMask(false);
+            RenderSystem.setShader(GameRenderer::getPositionColorShader);
+            Matrix4f pose = poses.last().pose();
+            Tesselator tesselator = Tesselator.getInstance();
+            BufferBuilder buffer = tesselator.getBuilder();
+            // One buffer for every band this frame: quads rather than a strip per band, so a
+            // client watching several ships trade fire still issues a single draw call.
+            buffer.begin(VertexFormat.Mode.QUADS, DefaultVertexFormat.POSITION_COLOR);
+            try {
+                for (Prepared band : bands) {
+                    appendBand(buffer, pose, band.band(), band.colorArgb());
+                }
+            } finally {
+                tesselator.end();
             }
         } finally {
-            tesselator.end();
+            // Split from the buffer's own finally: a throwing end() must not be able to leave the
+            // depth mask off, culling disabled, or the pose stack unbalanced for the rest of the
+            // frame — an unbalanced pose stack surfaces later as a crash with no trace of this.
             RenderSystem.depthMask(true);
             RenderSystem.enableCull();
             RenderSystem.disableBlend();
@@ -116,7 +126,7 @@ public final class ShieldFieldRenderer {
         }
     }
 
-    /** One band's world geometry and the colour presentation already resolved for it. */
+    /** One band's camera-relative geometry and the colour presentation already resolved for it. */
     private record Prepared(ShieldRippleGeometry.Band band, int colorArgb) {
     }
 

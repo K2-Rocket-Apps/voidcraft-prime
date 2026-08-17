@@ -89,9 +89,10 @@ export JAVA_HOME=/usr/lib/jvm/java-17-openjdk-amd64
 | Suite | Proves |
 |---|---|
 | `ShieldImpactSurfaceTest` | face planes, right-handed bases, clamping, and a radius cap strictly inside every face on every box shape |
-| `ShieldRippleGeometryTest` | positions transform as positions and directions as directions; the band stays flat, closed, correctly sized, and local to its face on a ship translated tens of thousands of metres and rotated on three axes |
+| `ShieldRippleGeometryTest` | positions transform as positions and directions as directions; the band stays flat, closed, correctly sized, and local to its face on a ship translated tens of thousands of metres and rotated on three axes; and camera-relative coordinates survive the renderer's `float` cast a million blocks from the origin, where absolute ones do not |
 | `ShieldImpactRenderBenchmarkTest` | per-frame vertex work is a constant of the caps and reaches that ceiling under 64 ships at ten impacts each per tick |
-| `ShieldImpactEffectsTest` | lifetime, coalescing without restart, monotonic severity, per-ship and total caps with oldest-first eviction, reconnect clear, accessibility damping |
+| `ShieldImpactEffectsTest` | lifetime, coalescing without restart, monotonic severity and a collapse flag that is never walked back, the newer impact's position winning, per-ship and total caps with oldest-first eviction proved where nothing can expire instead, reconnect clear, accessibility damping including reduced motion holding the ripple at final radius, and a `NONE` outcome storing nothing at all |
+| `ShieldImpactBroadcastPolicyTest` | a fully bypassed impact is never put on the wire, and every drawable severity is |
 | `ShieldImpactPaletteTest` | distinct colours, a genuinely different colour-safe ramp, luminance separation of the urgent steps, alpha floor, alert ramp |
 | `ShieldImpactPacketTest` | exact 47-byte cost, burst throughput, exact round-trip including far-from-origin shipyard coordinates, quiet refusal of unknown ordinals, and structural inability to name a frequency/energy/bypass/ship key |
 | `ShieldPowerSystemTest` (extended) | the committed event carries the server's own anchor; a wild impact point is clamped, not trusted; a point-less impact anchors at the face centre |

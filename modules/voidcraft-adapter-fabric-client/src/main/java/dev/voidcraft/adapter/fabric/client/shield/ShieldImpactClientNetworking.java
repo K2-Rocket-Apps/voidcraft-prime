@@ -6,14 +6,11 @@ import dev.voidcraft.adapter.vs.client.shield.VsClientShipTransforms;
 import dev.voidcraft.client.shield.ShieldImpactAnchors;
 import dev.voidcraft.client.shield.ShieldImpactEffects;
 import dev.voidcraft.model.shield.ShieldImpactSeverity;
-import dev.voidcraft.model.shield.ShieldRegion;
 import dev.voidcraft.model.shield.ShieldSurfaceAnchor;
-import java.util.Locale;
 import java.util.Optional;
 import net.fabricmc.fabric.api.client.networking.v1.ClientPlayConnectionEvents;
 import net.fabricmc.fabric.api.client.networking.v1.ClientPlayNetworking;
 import net.minecraft.client.Minecraft;
-import net.minecraft.network.chat.Component;
 import net.minecraft.sounds.SoundEvents;
 import net.minecraft.sounds.SoundSource;
 import org.joml.Matrix4dc;
@@ -47,10 +44,12 @@ public final class ShieldImpactClientNetworking {
                     ShieldImpactPacket.Payload payload = ShieldImpactPacket.read(buf);
                     client.execute(() -> apply(client, payload));
                 });
+        // Both resets are handed to the client thread rather than run inline: DISCONNECT can fire
+        // from the network thread, and the effect store is documented as client-thread confined.
         ClientPlayConnectionEvents.JOIN.register(
-                (handler, sender, client) -> ShieldImpactClientState.reset());
+                (handler, sender, client) -> client.execute(ShieldImpactClientState::reset));
         ClientPlayConnectionEvents.DISCONNECT.register(
-                (handler, client) -> ShieldImpactClientState.reset());
+                (handler, client) -> client.execute(ShieldImpactClientState::reset));
     }
 
     private static void apply(Minecraft client, ShieldImpactPacket.Payload payload) {
@@ -81,6 +80,14 @@ public final class ShieldImpactClientNetworking {
         cue.ifPresent(present -> announce(client, payload, anchor.get(), present));
     }
 
+    /**
+     * Plays the one-shot audio cue at the impact.
+     *
+     * <p>The text status is deliberately <b>not</b> raised here: {@code ShieldImpactHud} draws it
+     * for the struck ship's crew, with the colour, the shake, and the same lifetime as the ripple.
+     * Raising a vanilla overlay message as well would put the identical string on two surfaces at
+     * once.
+     */
     private static void announce(
             Minecraft client,
             ShieldImpactPacket.Payload payload,
@@ -101,24 +108,6 @@ public final class ShieldImpactClientNetworking {
                     cue.collapse() ? 0.7f : 1.2f,
                     false);
         }
-        if (client.player == null || client.gui == null) {
-            return;
-        }
-        // The text status is the "never colour alone" channel, so it is shown to the crew of the
-        // struck ship regardless of every other accessibility setting.
-        boolean aboard = ShieldImpactClientState.aboard(client.player)
-                .map(id -> id == payload.shipId())
-                .orElse(false);
-        if (aboard) {
-            client.gui.setOverlayMessage(
-                    Component.translatable(cue.statusKey())
-                            .append(Component.literal(" — "))
-                            .append(Component.translatable(regionKey(cue.region()))),
-                    false);
-        }
     }
 
-    private static String regionKey(ShieldRegion region) {
-        return "voidcraft.shields.region." + region.name().toLowerCase(Locale.ROOT);
-    }
 }

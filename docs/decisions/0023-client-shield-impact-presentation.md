@@ -109,6 +109,15 @@ position to a unit vector — a bug that looks almost right on a ship parked nea
 absurd on one in a Valkyrien Skies shipyard placement, which is why the geometry test uses a
 transform translated tens of thousands of metres and rotated on all three axes.
 
+A third rule belongs with them: **the camera is subtracted in `double`, before anything becomes a
+`float`.** `ShieldRippleGeometry.build` takes a viewpoint and returns coordinates relative to it,
+because the caller's next act is a `float` vertex buffer and `PoseStack.translate` casts to
+`float` too — so translating the pose instead would round both operands before the subtraction. At
+a million blocks out a `float` ULP is 0.125 m, which is a ripple that visibly detaches from the
+hull as the camera moves. Vanilla's own renderers subtract in `double` for the same reason, and a
+test asserts the relative coordinates survive the `float` round-trip where the absolute ones do
+not.
+
 ## Decision D5 — One event packet per visible impact, gated by visibility, carrying nothing hidden
 
 `voidcraft:shield_impact` is a fixed 47-byte server-to-client event: the Valkyrien Skies ship id,
@@ -117,14 +126,27 @@ cap plus two face half-extents as floats. It is sent once, to players within 192
 ship's dimension, and never re-sent or folded into a per-tick snapshot — so replication cost is a
 function of visible impacts, exactly as Issue #22's performance section requires.
 
-Interest is visibility, matching the issue's own rule that "opponents receive only visible
-effects". That is safe precisely because the payload contains nothing an opponent could not see:
-no attacker frequency, no defender frequency, no energy, no bypass permille — and no `ShipKey`,
-whose own contract says it is not a client-facing identifier, which is why `VsShipAdapter` gained
-`engineIdFor` as the supported way out of the mapping ADR-0006 D1 keeps behind the adapter. The
-crew-only channel remains the role-scoped `ShieldQuadrantPowerProjection` and does not travel
-here. A reflection test asserts the payload record cannot name a frequency, an energy, a bypass, a
-charge, or a ship key.
+**Interest is a distance sphere, and the code says so.** There is no occlusion test and no
+per-player tracking test: a player 190 m away behind cover is told, and an unmodified client draws
+nothing for a ship it has not loaded. Claiming line of sight while implementing a sphere would be
+exactly the prose-versus-code gap this project's review bar exists to catch, so the javadoc states
+the real rule and the narrower gate is recorded as an honest gap below.
+
+The payload is what makes a distance sphere acceptable. It carries no attacker frequency, no
+defender frequency, no energy, no bypass permille — and no `ShipKey`, whose own contract says it is
+not a client-facing identifier, which is why `VsShipAdapter` gained `engineIdFor` as the supported
+way out of the mapping ADR-0006 D1 keeps behind the adapter. The crew-only channel remains the
+role-scoped `ShieldQuadrantPowerProjection` and does not travel here. A reflection test asserts the
+payload record cannot name a frequency, an energy, a bypass, a charge, or a ship key.
+
+**A `NONE` outcome is never broadcast at all**, and that is a disclosure rule rather than a
+bandwidth one. A fully bypassed hit is one whose frequency matched the defender closely enough to
+skip the field, and an honest client renders nothing for it — so the packet would be consumable
+only by a modified client, to which the mere arrival of an event carrying `severity == NONE` says
+"that frequency matched". Sweeping frequencies and watching for that event is the sensor oracle
+Issue #35 owns. The domain event still fires into the journal and `lastImpact`; only the wire
+refuses it, and `ShieldImpactBroadcastHook.broadcasts` is a tested predicate rather than an
+inline condition.
 
 Ordinals are decoded defensively: an unknown region or severity from a newer server draws nothing
 rather than throwing out of a network callback. That rule lives in `ShieldImpactAnchors` in
@@ -133,8 +155,18 @@ rather than throwing out of a network callback. That rule lives in `ShieldImpact
 ## Decision D6 — Client work is bounded by visible impacts, by keying effects on `(ship, region)`
 
 `ShieldImpactEffects` keys one effect per ship per region. Inside the tuned coalesce window a new
-impact raises the running effect's severity **without restarting** it, which is what stops a
-strobe under sustained fire; outside it, the effect restarts. A ship therefore has at most six live
+impact folds into the running effect **without restarting** it, which is what stops a strobe under
+sustained fire; outside it, the effect restarts. Folding takes the maximum severity and the
+disjunction of the collapse flags — neither may be walked back by a lighter follow-up — and the
+*newer* anchor and accessibility settings, so two hits on opposite corners of one face do not both
+draw at the first corner and a viewer who changes a setting mid-combat is not held to the old one.
+Only the start tick is kept, which is the entire point of folding.
+
+A `NONE` outcome stores nothing. Not a silent effect, not a live-effect count, nothing: every
+consumer of this store is a feedback surface, and a status line reading "no effect" for a hit that
+did nothing is the fabricated feedback ADR-0002's causal rule and this project's seventh design
+pillar both forbid. Together with the wire refusal in D5 that is two independent guards for the
+same rule. A ship therefore has at most six live
 effects — one per region — before the per-ship cap is consulted at all, and a tuned total cap
 bounds a client watching a fleet, evicting the oldest. Effects age on a client-owned tick counter,
 not on world time, so a frozen or paused world still expires them.
@@ -160,8 +192,16 @@ the three most urgent steps. `AlertPalette` applies the same treatment to Issue 
 ramp, so `BridgeAccessibleEffects`'s critical console border now pulses in the viewer's own colour
 instead of a hard-coded red — the bridge answers the colour question once.
 
-Colour is never the only channel: `statusKey` returns a text status for every severity, the HUD and
-the viewscreen both draw it, and `textAlternatives` defaults on.
+`motionReduced` applies to the ripple as well as the shake: a reduced-motion viewer gets the effect
+at its final radius, fading, rather than an expanding animation. The ripple is the most
+motion-heavy thing this change draws, and dampening it follows the same "reduce, do not drop" rule
+every other channel does.
+
+Colour is never the only channel **for the struck ship's crew**: `statusKey` returns a text status
+for every severity, the HUD and the viewscreen both draw it, and `textAlternatives` defaults on.
+For an observer on another ship the channels are colour, ripple radius, and audio — radius does
+vary with severity, so colour is still not alone, but the text channel genuinely does not reach
+them. That limit is recorded as an honest gap rather than glossed.
 
 ## Decision D8 — Shake is applied to bridge/HUD/viewscreen surfaces, not to the world camera
 
@@ -206,6 +246,9 @@ new mechanism: the classifier, the tie order, and every policy are untouched.
 | A per-tick shield-effect state stream instead of one event per impact | An impact is a moment; a stream would cost bytes every tick for a thing that happens rarely, and would make cost a function of region count |
 | Camera shake through a `Camera` mixin | No display in this environment to verify it against; an unverifiable mixin that crashes a client on load is worse than a documented absence |
 | A wall-clock render benchmark gate | No reference server is registered (`VISION.md` blocking dependencies); every prior Voidcraft benchmark asserts bounded work instead, and so does this one |
+| Broadcasting a `NONE` impact so the client could decide | The decision cannot be delegated to a client that may be modified; the arrival of the event is itself the signal, so the only place to refuse it is the sender |
+| Storing a silent `NONE` effect so a later hit could raise it | It kept a live effect that every per-frame hook woke for and every status surface read, to buy a coalescing case that is better served by simply starting the real hit's own effect |
+| Transforming absolute world coordinates and letting the pose stack subtract the camera | `PoseStack.translate` casts to float, so the subtraction would happen after the precision was already lost; at a million blocks out the float ULP is 0.125 m and the ripple visibly detaches from the hull |
 
 ## Honest gaps
 
@@ -225,6 +268,16 @@ new mechanism: the classifier, the tie order, and every policy are untouched.
   `/voidcraftdev shield hit` remain the privileged stimulus, exactly as ADR-0022 recorded; Issues
   #24/#25 are expected to replace them with a real caller, at which point this renderer needs no
   change at all.
+- **The broadcast interest rule is a distance sphere with no occlusion or tracking test** (D5).
+  A hidden receiver within 192 m learns which face was struck, where on it, and that face's
+  field-box size — strictly more than a player who can actually see the exchange, though nothing
+  a modified client could turn into frequency knowledge now that `NONE` is refused. Tightening it
+  to "the player is tracking this ship" is a small, worthwhile follow-up that was not done here
+  because it could not be verified live in this environment.
+- **The text status reaches only the struck ship's crew** (D7). An observer on another ship
+  distinguishes severities by colour, ripple radius, and audio. Radius keeps colour from being the
+  only channel, but a viewer with both a colour-vision deficiency and `volumeScale = 0` is reading
+  radius alone.
 - **The impact packet has no delivery guarantee or resend.** A player who arrives after an impact
   sees nothing, which is correct for a momentary event and would be wrong for a condition; if a
   future issue wants persistent damage state visible on approach, that is a different channel.

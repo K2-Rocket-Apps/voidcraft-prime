@@ -64,7 +64,28 @@ public final class ShieldImpactBroadcastHook implements ShieldFailureEffectHook 
     @Override
     public void onShieldImpact(ShieldImpactEvent event) {
         Objects.requireNonNull(event, "event");
+        if (!broadcasts(event.severity())) {
+            return;
+        }
         send(event.ship(), event.anchor(), event.severity(), event.collapsed());
+    }
+
+    /**
+     * Whether a committed severity is allowed onto the wire at all.
+     *
+     * <p>{@code NONE} is not, and the reason is disclosure rather than bandwidth. A fully bypassed
+     * hit is a hit whose frequency matched the defender's closely enough to skip the field
+     * entirely, and an honest client renders nothing for it — so the packet would be consumable
+     * only by a modified one, to which the mere arrival of an event carrying
+     * {@code severity == NONE} says "that frequency matched". Sweeping frequencies and watching for
+     * that event is exactly the sensor oracle Issue #22's non-goals forbid and Issue #35 owns. The
+     * event still fires into the journal and {@code lastImpact}; only the wire refuses it.
+     *
+     * @param severity the committed severity
+     * @return true when clients may be told
+     */
+    static boolean broadcasts(ShieldImpactSeverity severity) {
+        return severity != ShieldImpactSeverity.NONE;
     }
 
     @Override
@@ -113,7 +134,8 @@ public final class ShieldImpactBroadcastHook implements ShieldFailureEffectHook 
         WorldPoint world = live.toWorld(anchor.point());
         ShieldImpactBroadcast.broadcast(
                 server,
-                live.dimension().toString(),
+                live.dimension().namespace(),
+                live.dimension().path(),
                 world.x(),
                 world.y(),
                 world.z(),
