@@ -4,6 +4,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import dev.voidcraft.adapter.vs.VsTestShipPlan;
 import dev.voidcraft.adapter.vs.VsTestShipSpawn;
 import dev.voidcraft.model.ship.ShipHandle;
 import dev.voidcraft.model.space.DimensionKey;
@@ -42,9 +43,10 @@ class DevShipsTest {
     }
 
     @Test
-    @DisplayName("spawnfixture passes the caller's dimension, position, and yaw through unchanged")
+    @DisplayName("spawnfixture turns the caller's position and yaw into the exact planned block site")
     void spawnFixturePassesTheSiteThrough() {
         DimensionKey overworld = new DimensionKey("minecraft", "overworld");
+        // Yaw 90 is west, which is -x, so the plate's centre is six blocks west of block (100, 100).
         WorldPoint standing = new WorldPoint(100.5, 64.0, 100.5);
 
         DevShips.spawnFixtureShip(harness.context(), overworld, standing, 90.0f);
@@ -52,8 +54,33 @@ class DevShipsTest {
         assertEquals(1, harness.shipSpawner().requests().size());
         RecordingShipSpawner.Request request = harness.shipSpawner().requests().get(0);
         assertEquals(overworld, request.dimension());
-        assertEquals(standing, request.origin());
-        assertEquals(90.0f, request.yawDegrees());
+        assertEquals(new VsTestShipPlan(94, 64, 100), request.plan());
+    }
+
+    @Test
+    @DisplayName("spawnfixture with explicit coordinates uses them as the plate centre, untouched")
+    void spawnFixtureAtUsesExplicitCoordinates() {
+        DimensionKey overworld = new DimensionKey("minecraft", "overworld");
+
+        DevShips.spawnFixtureShipAt(harness.context(), overworld, 8, -60, 8);
+
+        RecordingShipSpawner.Request request = harness.shipSpawner().requests().get(0);
+        // No standoff and no facing: the console form means exactly where it says.
+        assertEquals(new VsTestShipPlan(8, -60, 8), request.plan());
+    }
+
+    @Test
+    @DisplayName("a non-finite yaw is refused before the engine is reached at all")
+    void spawnFixtureRefusesNonFiniteYaw() {
+        DevCommandException refusal = assertThrows(DevCommandException.class, () ->
+                DevShips.spawnFixtureShip(
+                        harness.context(),
+                        new DimensionKey("minecraft", "overworld"),
+                        new WorldPoint(0.0, 64.0, 0.0),
+                        Float.NaN));
+
+        assertTrue(refusal.getMessage().contains("yaw"), refusal.getMessage());
+        assertTrue(harness.shipSpawner().requests().isEmpty(), "the engine was reached anyway");
     }
 
     @Test

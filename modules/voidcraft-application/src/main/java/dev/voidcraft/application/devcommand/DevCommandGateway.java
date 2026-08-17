@@ -68,6 +68,22 @@ public interface DevCommandGateway {
     String spawnShipFixture(DimensionKey dimension, WorldPoint origin, float yawDegrees);
 
     /**
+     * The same spawn, sited by explicit block coordinates instead of by a player's position.
+     *
+     * <p>Exists so a headless server can create a test ship: the player-relative form has no site to
+     * work from on the console, and a dedicated server smoke has no client to stand somewhere.
+     *
+     * @param dimension the dimension to build in
+     * @param centreX the plate's centre block x
+     * @param centreY the plate's layer; the plate rests on whatever is at {@code centreY - 1}
+     * @param centreZ the plate's centre block z
+     * @return a summary naming the engine ship id and where the plate was built
+     * @throws DevCommandGatewayException when the site is unusable, the assembler item is absent, or
+     *     the engine created no ship
+     */
+    String spawnShipFixtureAt(DimensionKey dimension, int centreX, int centreY, int centreZ);
+
+    /**
      * Installs the deterministic component and station test rig on a ship.
      *
      * @param ship the target ship

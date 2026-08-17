@@ -1,8 +1,8 @@
 package dev.voidcraft.bootstrap.devcommand;
 
+import dev.voidcraft.adapter.vs.VsTestShipPlan;
 import dev.voidcraft.adapter.vs.VsTestShipSpawn;
 import dev.voidcraft.model.space.DimensionKey;
-import dev.voidcraft.model.space.WorldPoint;
 
 /**
  * How the developer command suite creates a real Valkyrien Skies ship.
@@ -20,13 +20,16 @@ import dev.voidcraft.model.space.WorldPoint;
 public interface DevShipSpawner {
 
     /**
-     * Builds and assembles a deterministic test plate near a position.
+     * Builds and assembles a deterministic test plate at a planned site.
      *
-     * @param dimension the dimension {@code origin} was measured in
-     * @param origin the invoking player's position
-     * @param yawDegrees the invoking player's yaw, in Minecraft's convention
+     * <p>The site arrives already computed. Keeping {@link VsTestShipPlan#inFrontOf} on the caller's
+     * side of this seam is what lets a unit test assert the exact block coordinates a given player
+     * position and yaw produce, rather than only that <i>something</i> was spawned.
+     *
+     * @param dimension the dimension to build in
+     * @param plan where the plate goes
      * @return what was created
      * @throws dev.voidcraft.adapter.vs.VsTestShipSpawnException when no ship could be created
      */
-    VsTestShipSpawn spawn(DimensionKey dimension, WorldPoint origin, float yawDegrees);
+    VsTestShipSpawn spawn(DimensionKey dimension, VsTestShipPlan plan);
 }

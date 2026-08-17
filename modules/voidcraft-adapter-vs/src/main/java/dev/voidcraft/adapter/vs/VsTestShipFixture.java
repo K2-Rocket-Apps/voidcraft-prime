@@ -1,7 +1,6 @@
 package dev.voidcraft.adapter.vs;
 
 import dev.voidcraft.model.space.DimensionKey;
-import dev.voidcraft.model.space.WorldPoint;
 import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.List;
@@ -129,20 +128,19 @@ public final class VsTestShipFixture {
     }
 
     /**
-     * Builds a deterministic plate in front of a position and assembles it into a real ship.
+     * Builds a deterministic plate at a planned site and assembles it into a real ship.
      *
      * <p>Must be called on the server thread: it mutates world block state and then drives an item
      * use, neither of which is safe from anywhere else.
      *
-     * @param dimension the dimension the position was measured in
-     * @param origin the invoking player's position
-     * @param yawDegrees the invoking player's yaw, in Minecraft's convention
+     * @param dimension the dimension to build in
+     * @param plan where the plate goes, from {@link VsTestShipPlan#inFrontOf} or explicit coordinates
      * @return what was created
      * @throws VsTestShipSpawnException when the site is unusable or the engine created no ship
      */
-    public VsTestShipSpawn spawn(DimensionKey dimension, WorldPoint origin, float yawDegrees) {
+    public VsTestShipSpawn spawn(DimensionKey dimension, VsTestShipPlan plan) {
         Objects.requireNonNull(dimension, "dimension");
-        Objects.requireNonNull(origin, "origin");
+        Objects.requireNonNull(plan, "plan");
         if (!server.isSameThread()) {
             throw new VsTestShipSpawnException(
                     "a test ship may only be spawned from the server thread; this ran on "
@@ -152,7 +150,6 @@ public final class VsTestShipFixture {
         if (level == null) {
             throw new VsTestShipSpawnException("no loaded level for dimension " + dimension);
         }
-        VsTestShipPlan plan = VsTestShipPlan.inFrontOf(origin, yawDegrees);
         requireInsideBuildHeight(level, plan);
         requireOutsideShipyard(level, plan);
         List<BlockState> replaced = requireClearAndCapture(level, plan);

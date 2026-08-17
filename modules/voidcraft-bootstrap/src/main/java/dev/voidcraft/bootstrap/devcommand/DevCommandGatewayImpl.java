@@ -68,6 +68,11 @@ public final class DevCommandGatewayImpl implements DevCommandGateway {
     }
 
     @Override
+    public String spawnShipFixtureAt(DimensionKey dimension, int centreX, int centreY, int centreZ) {
+        return translating(() -> DevShips.spawnFixtureShipAt(ctx, dimension, centreX, centreY, centreZ));
+    }
+
+    @Override
     public String fixtureInstall(ShipKey ship) {
         return translating(() -> DevFixtureRig.install(ctx, ship));
     }

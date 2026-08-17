@@ -48,10 +48,17 @@ The server logs a `WARN` line naming the flag on startup when it is enabled, so 
 reviewing logs can see it was turned on.
 
 ```bash
-./gradlew runServer -Dvoidcraft.devCommands=true      # development client target, if invoked this way
+./gradlew runServer -Dvoidcraft.devCommands=true      # development dedicated server
 # or, for a packaged server jar:
 java -Dvoidcraft.devCommands=true -jar voidcraft-prime-server.jar nogui
 ```
+
+Loom's `runServer` is a **forked** JVM, so a `-D` on the Gradle command line lands on the Gradle JVM
+and would never reach the game. `gradle/runtime-checks.gradle` forwards this one property by name so
+the command above is true; it deliberately does not copy the whole system-property set, because the
+point of the gate is that a server has developer commands only when somebody asked for them by name.
+Confirm it took effect from the log line in step 2 below rather than from the absence of an error —
+a flag that did not arrive looks exactly like a flag that was never set.
 
 ## Command reference
 
@@ -65,6 +72,7 @@ each `component#N`.
 | `/voidcraftdev ship list` | Lists every currently active ship id. |
 | `/voidcraftdev ship here` | Reports the ship under the invoking player, or refuses if not standing on one. |
 | `/voidcraftdev ship spawnfixture` | Builds a deterministic 7×7 stone plate six blocks in front of the invoking player and assembles it into a real Valkyrien Skies ship. Player-only. See below. |
+| `/voidcraftdev ship spawnfixture <x> <y> <z>` | The same, with the plate's centre block given explicitly, so it works from the server console. |
 | `/voidcraftdev fixture install <ship>` | Registers a deterministic 12-component, 2-station rig on the ship (see below). Refuses if one is already installed. |
 | `/voidcraftdev fixture remove <ship>` | Removes exactly the components and stations `fixture install` created. Refuses if none is installed. |
 | `/voidcraftdev fixture reset <ship>` | `remove` then `install`, minting fresh identities. |
@@ -149,6 +157,36 @@ Safety and honesty properties worth knowing, because they are what the command r
 If you would rather create the ship by hand — to test a shape this command does not build, or on a
 server where the item is unavailable — the manual route is unchanged: get a
 `valkyrienskies:ship_assembler`, place a platform, and right-click it.
+
+#### Verifying it for yourself
+
+The riskiest claim above is a statement about a third-party mod's runtime behaviour, not about
+Voidcraft code, so it is checked by running it:
+
+```bash
+scripts/dev-ship-spawn-smoke.sh
+```
+
+That boots a headless dedicated server on a fresh superflat world with the suite enabled, asserts the
+world starts with `no active ships`, runs `voidcraftdev ship spawnfixture 8 -60 8` from the console,
+and then asserts that `voidcraftdev ship list` reports an **ACTIVE** ship. That last assertion is the
+one worth having: nothing in the spawn path registers anything with Voidcraft, so a ship can only
+reach that list by having been found by `VsShipAdapter.reconcileLifecycle()` through
+`getLoadedShips()` and promoted past the `DISCOVERED → ACTIVE` gate. It writes its log and a
+pass/fail summary to `build/reports/runtime/`.
+
+One upstream warning is expected in that run and is **not** a failure:
+
+```
+[Server thread/WARN] ((Valkyrien Skies) Sandwich Factory) Timed out waiting for chunks to start
+ticking after assembly! Forcibly resuming...
+```
+
+Valkyrien Skies waits for the new shipyard chunks to start ticking before it finishes assembly, and
+on a headless server with nobody connected there is no player to make them tick, so it gives up
+waiting and proceeds. The ship is still created and still discovered — the assertions after that
+line are what prove it. With a player standing nearby, as in the manual walkthrough, the warning does
+not appear.
 
 ### The fixture rig
 

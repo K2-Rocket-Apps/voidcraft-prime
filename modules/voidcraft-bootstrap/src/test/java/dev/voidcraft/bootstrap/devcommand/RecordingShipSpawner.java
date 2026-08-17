@@ -1,9 +1,9 @@
 package dev.voidcraft.bootstrap.devcommand;
 
+import dev.voidcraft.adapter.vs.VsTestShipPlan;
 import dev.voidcraft.adapter.vs.VsTestShipSpawn;
 import dev.voidcraft.adapter.vs.VsTestShipSpawnException;
 import dev.voidcraft.model.space.DimensionKey;
-import dev.voidcraft.model.space.WorldPoint;
 import java.util.ArrayList;
 import java.util.List;
 
@@ -19,7 +19,7 @@ import java.util.List;
  */
 final class RecordingShipSpawner implements DevShipSpawner {
 
-    record Request(DimensionKey dimension, WorldPoint origin, float yawDegrees) {
+    record Request(DimensionKey dimension, VsTestShipPlan plan) {
     }
 
     private final List<Request> requests = new ArrayList<>();
@@ -27,8 +27,8 @@ final class RecordingShipSpawner implements DevShipSpawner {
     private String nextRefusal;
 
     @Override
-    public VsTestShipSpawn spawn(DimensionKey dimension, WorldPoint origin, float yawDegrees) {
-        requests.add(new Request(dimension, origin, yawDegrees));
+    public VsTestShipSpawn spawn(DimensionKey dimension, VsTestShipPlan plan) {
+        requests.add(new Request(dimension, plan));
         if (nextRefusal != null) {
             throw new VsTestShipSpawnException(nextRefusal);
         }

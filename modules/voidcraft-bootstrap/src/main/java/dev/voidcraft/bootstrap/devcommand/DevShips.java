@@ -96,12 +96,42 @@ final class DevShips {
      */
     static String spawnFixtureShip(
             DevCommandContext ctx, DimensionKey dimension, WorldPoint origin, float yawDegrees) {
+        Objects.requireNonNull(origin, "origin");
+        try {
+            return spawnFixtureShip(ctx, dimension, VsTestShipPlan.inFrontOf(origin, yawDegrees));
+        } catch (VsTestShipSpawnException refused) {
+            // inFrontOf refuses a non-finite yaw before any spawner is reached.
+            throw new DevCommandException(refused.getMessage());
+        }
+    }
+
+    /**
+     * Creates a real Valkyrien Skies ship centred on explicit block coordinates.
+     *
+     * <p>The form a headless server can use. {@code spawnfixture} with no arguments needs a player to
+     * measure a site from; this one takes the site directly, which is what lets the console — and
+     * {@code scripts/dev-ship-spawn-smoke.sh} — exercise the same path with no client attached.
+     *
+     * @param ctx the dev command context
+     * @param dimension the dimension to build in
+     * @param centreX the plate's centre block x
+     * @param centreY the plate's layer
+     * @param centreZ the plate's centre block z
+     * @return the summary line
+     * @throws DevCommandException when the engine could not create a ship there
+     */
+    static String spawnFixtureShipAt(
+            DevCommandContext ctx, DimensionKey dimension, int centreX, int centreY, int centreZ) {
+        return spawnFixtureShip(ctx, dimension, new VsTestShipPlan(centreX, centreY, centreZ));
+    }
+
+    private static String spawnFixtureShip(
+            DevCommandContext ctx, DimensionKey dimension, VsTestShipPlan plan) {
         Objects.requireNonNull(ctx, "ctx");
         Objects.requireNonNull(dimension, "dimension");
-        Objects.requireNonNull(origin, "origin");
         VsTestShipSpawn spawned;
         try {
-            spawned = ctx.shipSpawner().spawn(dimension, origin, yawDegrees);
+            spawned = ctx.shipSpawner().spawn(dimension, plan);
         } catch (VsTestShipSpawnException refused) {
             throw new DevCommandException(refused.getMessage());
         }

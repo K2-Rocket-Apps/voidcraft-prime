@@ -101,8 +101,37 @@ public final class DevCommands {
                 .then(Commands.literal("list").executes(ctx -> runReporting(ctx, () -> requireGateway().shipList())))
                 .then(Commands.literal("here").executes(ctx -> runReporting(ctx, () ->
                         "you are on " + resolveHere(ctx, requireGateway()))))
-                .then(Commands.literal("spawnfixture").executes(ctx -> runReporting(ctx, () ->
-                        spawnFixtureShip(ctx))));
+                .then(spawnFixtureCommand());
+    }
+
+    /**
+     * {@code ship spawnfixture [<x> <y> <z>]}.
+     *
+     * <p>The bare form sites the plate from the invoking player, so it needs one. The explicit form
+     * takes the plate's centre block directly and therefore works from the console — which is what
+     * lets a headless dedicated server exercise the whole spawn path with no client attached.
+     */
+    private static LiteralArgumentBuilder<CommandSourceStack> spawnFixtureCommand() {
+        RequiredArgumentBuilder<CommandSourceStack, Integer> zArg =
+                Commands.argument("z", IntegerArgumentType.integer())
+                        .executes(ctx -> runReporting(ctx, () -> requireGateway().spawnShipFixtureAt(
+                                dimensionOf(ctx),
+                                IntegerArgumentType.getInteger(ctx, "x"),
+                                IntegerArgumentType.getInteger(ctx, "y"),
+                                IntegerArgumentType.getInteger(ctx, "z"))));
+        RequiredArgumentBuilder<CommandSourceStack, Integer> yArg =
+                Commands.argument("y", IntegerArgumentType.integer()).then(zArg);
+        RequiredArgumentBuilder<CommandSourceStack, Integer> xArg =
+                Commands.argument("x", IntegerArgumentType.integer()).then(yArg);
+        return Commands.literal("spawnfixture")
+                .executes(ctx -> runReporting(ctx, () -> spawnFixtureShip(ctx)))
+                .then(xArg);
+    }
+
+    /** The dimension the command source is in; the console's is the overworld. */
+    private static DimensionKey dimensionOf(CommandContext<CommandSourceStack> ctx) {
+        ResourceLocation dimensionId = ctx.getSource().getLevel().dimension().location();
+        return new DimensionKey(dimensionId.getNamespace(), dimensionId.getPath());
     }
 
     /**
@@ -110,7 +139,7 @@ public final class DevCommands {
      *
      * <p>Player-only, and not because of an authority rule: the plate's site is derived from where
      * the caller is standing and which way they are looking, and the console has neither. A console
-     * operator who wants a test ship joins the world first.
+     * operator passes explicit coordinates instead.
      */
     private static String spawnFixtureShip(CommandContext<CommandSourceStack> ctx) {
         ServerPlayer player;
@@ -121,9 +150,8 @@ public final class DevCommands {
                     "'ship spawnfixture' places the plate relative to a player; run it in-game");
         }
         Vec3 position = player.position();
-        ResourceLocation dimensionId = player.level().dimension().location();
         return requireGateway().spawnShipFixture(
-                new DimensionKey(dimensionId.getNamespace(), dimensionId.getPath()),
+                dimensionOf(ctx),
                 new WorldPoint(position.x, position.y, position.z),
                 player.getYRot());
     }
