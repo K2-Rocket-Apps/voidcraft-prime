@@ -771,9 +771,22 @@ public final class FakeShipWorld {
                 // "which ship owns this shipyard position" straight out of the chunk-claim index —
                 // it does not narrow by the ship's world volume first, because a stored block
                 // position never was a world position. Adding an occupancy test here would make
-                // this fake *stricter* than the live contract, which is the mirror image of the
-                // permissiveness Issue #7's non-goal forbids and just as wrong: a console standing
-                // in a claimed cell that holds no ship block would bind live and refuse here.
+                // this fake *stricter* than the live contract: a console standing in a claimed cell
+                // that holds no ship block binds live and would refuse here.
+                //
+                // **Where this fake is nonetheless more permissive than live, stated rather than
+                // glossed.** Valkyrien Skies partitions the level's coordinate space: its shipyard
+                // region begins millions of blocks out, and getShipManagingBlock answers null for
+                // everything before it, so no ordinary-world coordinate can fall inside any claim.
+                // This fake's ships are authored at origin-adjacent claims — the plate ship's is
+                // (0,-64,0)..(15,320,15) — so a cell of what a test means as "the ordinary world"
+                // can fall inside one, and this method will answer for it where the live one would
+                // not. Reproducing the partition would mean moving every fake ship's cells into a
+                // far band, which is a change to fixtures a dozen suites index by hand.
+                //
+                // The consequence for a consumer is one thing: a test that needs the "no owning
+                // ship" case must pick a cell outside every ship's claim rather than assume a
+                // small coordinate is off-ship. PhysicalStationBindingTest does exactly that.
                 if (ship.claim().contains(placement)) {
                     return Optional.of(new ShipBlockSite(ship.handle(), placement));
                 }

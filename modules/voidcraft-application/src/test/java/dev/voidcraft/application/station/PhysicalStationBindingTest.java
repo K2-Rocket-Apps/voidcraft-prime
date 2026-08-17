@@ -15,6 +15,7 @@ import dev.voidcraft.domain.station.StationCommandHandler;
 import dev.voidcraft.domain.station.StationProtocol;
 import dev.voidcraft.domain.station.StationRegistry;
 import dev.voidcraft.model.actor.ActorKey;
+import dev.voidcraft.model.actor.ActorKeys;
 import dev.voidcraft.model.fault.FaultCode;
 import dev.voidcraft.model.fault.ShipFault;
 import dev.voidcraft.model.fault.ShipResult;
@@ -42,6 +43,7 @@ import dev.voidcraft.model.station.StationCommandKind;
 import dev.voidcraft.model.station.StationCommandKinds;
 import dev.voidcraft.model.station.StationDescriptor;
 import dev.voidcraft.model.station.StationFault;
+import dev.voidcraft.model.station.StationFaultCode;
 import dev.voidcraft.model.station.StationPermissions;
 import dev.voidcraft.model.station.StationPolicy;
 import dev.voidcraft.model.station.StationRoles;
@@ -50,6 +52,7 @@ import dev.voidcraft.model.station.StationSeatDisposition;
 import dev.voidcraft.model.time.TickStamp;
 import java.util.List;
 import java.util.Optional;
+import java.util.UUID;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -103,6 +106,9 @@ class PhysicalStationBindingTest {
     private StationGateway gateway;
     private ShipHandle ship;
     private MovingShip world;
+    private ProximityVerdict proximityVerdict = ProximityVerdict.WITHIN;
+    private boolean proximityRefuses;
+    private int worldSpaceLookups;
     private long tick = 1L;
 
     /**
@@ -129,6 +135,10 @@ class PhysicalStationBindingTest {
         void withholdFrame() {
             frameReadable = false;
         }
+
+        void restoreFrame() {
+            frameReadable = true;
+        }
     }
 
     @BeforeEach
@@ -144,7 +154,13 @@ class PhysicalStationBindingTest {
                 1.0));
 
         stations = new StationRegistry();
-        ShipProximityPort proximity = query -> ShipResult.of(ProximityVerdict.WITHIN);
+        // Able to refuse, and to refuse the two ways the live adapter can. A stub that always
+        // answers WITHIN is why the shipped VS adapter could refuse every physical session on a
+        // real server — because its ActorKey was read as a Minecraft entity id — without a single
+        // test noticing. See actorTheProximityPortCannotResolveIsReportedNotGuessed.
+        ShipProximityPort proximity = query -> proximityRefuses
+                ? ShipResult.unavailable(ShipFault.of(FaultCode.ADAPTER_CONTRACT_BROKEN, query.ship()))
+                : ShipResult.of(proximityVerdict);
         protocol = new StationProtocol(
                 stations, StationPolicy.standard(), StationPermissions.standard(), proximity);
         protocol.observe(ship);
@@ -177,6 +193,11 @@ class PhysicalStationBindingTest {
 
         @Override
         public Optional<ShipHandle> shipManagingChunkAt(DimensionKey dimension, WorldPoint point) {
+            // Counted, and the count is the real regression guard. Asserting that a world point
+            // built out of a shipyard cell finds nothing only proves this fixture was written to
+            // have the defect's shape; asserting that the binding path never calls this method at
+            // all fails the moment anyone routes a placed block through world space again.
+            worldSpaceLookups++;
             if (!dimension.equals(OVERWORLD)) {
                 return Optional.empty();
             }
@@ -219,27 +240,33 @@ class PhysicalStationBindingTest {
     }
 
     @Test
-    @DisplayName("the old world-point reading of a stored console position finds no ship at all")
-    void worldSpaceLookupOfAStoredPositionFindsNothing() {
-        // Exactly what the shipped block entity did: treat the block's own stored position as a
-        // world coordinate, offset to the block centre, and ask the world-space locator.
-        WorldPoint asIfItWereWorldSpace = new WorldPoint(
-                CONSOLE_CELL.x() + 0.5, CONSOLE_CELL.y() + 0.5, CONSOLE_CELL.z() + 0.5);
-        assertTrue(gateway.shipAt(OVERWORLD, asIfItWereWorldSpace).isEmpty(),
-                "a stored shipyard position read as a world point matches no ship — this is the"
-                        + " defect, and every assertion below would fail with it in place");
-
-        // And the world position the ship is actually rendered at is nowhere near the stored one,
-        // so the two readings cannot be accidentally interchangeable.
+    @DisplayName("binding and seating never consult the world-space lookup")
+    void bindingNeverUsesTheWorldSpaceLookup() {
+        // The fixture is faithful: this ship's stored cells really are tens of millions of blocks
+        // from where it is rendered, so a world-space reading of a stored position cannot work by
+        // accident here.
         WorldPoint renderedAt = world.frame.toWorld(CONSOLE_CELL.centreInModel());
         assertTrue(Math.abs(renderedAt.x() - CONSOLE_CELL.x()) > 1.0e6,
                 "the console renders 28 million blocks from where the level stores it");
-        assertEquals(Optional.of(ship), gateway.shipAt(OVERWORLD, renderedAt),
-                "the world-space lookup still works for a genuine world point");
+
+        PhysicalStationHost helm =
+                new PhysicalStationHost(StationRoles.HELM, ControlSharing.EXCLUSIVE);
+        worldSpaceLookups = 0;
+        helm.bind(gateway, OVERWORLD, CONSOLE_CELL, stamp());
+        helm.seat(gateway, PILOT, OVERWORLD, CONSOLE_CELL, stamp());
+        helm.leave(gateway, PILOT, stamp());
+        helm.unbind(gateway, OVERWORLD, CONSOLE_CELL, stamp());
+
+        // This is the assertion that bites. The shipped implementation reached the world-space
+        // locator for every one of those calls; a re-introduction of that path fails here even if
+        // it somehow produced a correct answer.
+        assertEquals(0, worldSpaceLookups,
+                "a block the level already stores is resolved from its own cell, never from a"
+                        + " world point built out of it");
     }
 
     @Test
-    @DisplayName("a Helm console on a translated, rotated ship binds and opens its menu")
+    @DisplayName("a Helm console on a translated, rotated ship binds, seats, and takes the lease")
     void helmConsoleBindsSeatsAndLeases() {
         PhysicalStationHost helm =
                 new PhysicalStationHost(StationRoles.HELM, ControlSharing.EXCLUSIVE);
@@ -255,7 +282,10 @@ class PhysicalStationBindingTest {
         // means it returns false and opens nothing.
         StationSeat seat = helm.seat(gateway, PILOT, OVERWORLD, CONSOLE_CELL, stamp());
         assertEquals(StationSeatDisposition.SEATED, seat.disposition());
-        assertTrue(seat.isSeated(), "right-clicking Helm opens its menu");
+        assertTrue(seat.isSeated(),
+                "SEATED is the exact disposition BridgeStationBlockEntity.onUse opens the menu on;"
+                        + " the openMenu call itself needs a Minecraft runtime and is not covered"
+                        + " here");
 
         // And the lease is the real one the station protocol issued, held by this operator.
         SessionKey session = seat.session().orElseThrow();
@@ -267,6 +297,7 @@ class PhysicalStationBindingTest {
 
         assertTrue(helm.leave(gateway, PILOT, stamp()));
         assertTrue(protocol.leasesAt(station.id()).isEmpty(), "leaving releases the real lease");
+        assertTrue(helm.sessionOf(PILOT).isEmpty(), "and the console forgets the seat");
     }
 
     @Test
@@ -300,13 +331,20 @@ class PhysicalStationBindingTest {
         StationDescriptor first = helm.bind(gateway, OVERWORLD, CONSOLE_CELL, stamp())
                 .station().orElseThrow();
 
+        WorldPoint before = world.frame.toWorld(CONSOLE_CELL.centreInModel());
         world.moveTo(new WorldPoint(-4210.25, 190.75, 8800.5), Rotation.ofAxisAngle(0.0, 1.0, 0.0, 2.1));
+        WorldPoint moved = world.frame.toWorld(CONSOLE_CELL.centreInModel());
+        assertTrue(before.minus(moved).length() > 1000.0,
+                "the console really is somewhere else in the world now");
 
+        worldSpaceLookups = 0;
         StationBinding after = helm.bind(gateway, OVERWORLD, CONSOLE_CELL, stamp());
         assertEquals(StationBindingDiagnosis.ALREADY_BOUND, after.diagnosis());
         assertEquals(first.id(), after.station().orElseThrow().id(),
                 "a ship-local cell does not move when the ship does, so the station is the same one");
         assertTrue(helm.seat(gateway, PILOT, OVERWORLD, CONSOLE_CELL, stamp()).isSeated());
+        assertEquals(0, worldSpaceLookups,
+                "and it got there without asking where in the world the ship is");
     }
 
     @Test
@@ -398,10 +436,163 @@ class PhysicalStationBindingTest {
                 .station().orElseThrow();
         helm.seat(gateway, PILOT, OVERWORLD, CONSOLE_CELL, stamp());
 
-        assertEquals(Optional.of(station), helm.unbind(gateway, stamp()));
+        assertEquals(Optional.of(station), helm.unbind(gateway, OVERWORLD, CONSOLE_CELL, stamp()));
         assertTrue(gateway.stationAt(SHIP_KEY, CONSOLE_CELL).isEmpty());
         assertTrue(protocol.leasesAt(station.id()).isEmpty(), "and the seated lease ended with it");
         assertTrue(helm.station().isEmpty());
+    }
+
+    @Test
+    @DisplayName("breaking a console on a tick that refused still unbinds its station")
+    void breakingWhileUnboundStillUnbinds() {
+        PhysicalStationHost helm =
+                new PhysicalStationHost(StationRoles.HELM, ControlSharing.EXCLUSIVE);
+        StationDescriptor station = helm.bind(gateway, OVERWORLD, CONSOLE_CELL, stamp())
+                .station().orElseThrow();
+        assertTrue(helm.seat(gateway, PILOT, OVERWORLD, CONSOLE_CELL, stamp()).isSeated());
+
+        // The ship's frame goes unreadable for one tick — an unload, a quiesce — and the console
+        // dutifully reports it and forgets its binding. A player whose console has stopped working
+        // does the obvious thing and breaks it.
+        world.withholdFrame();
+        assertEquals(StationBindingDiagnosis.SHIP_FRAME_UNAVAILABLE,
+                helm.bind(gateway, OVERWORLD, CONSOLE_CELL, stamp()).diagnosis());
+        assertTrue(helm.station().isEmpty(), "the console is not bound as far as it knows");
+
+        assertEquals(Optional.of(station), helm.unbind(gateway, OVERWORLD, CONSOLE_CELL, stamp()),
+                "unbind re-resolves rather than trusting the last tick, so the station still goes");
+        assertTrue(gateway.stationAt(SHIP_KEY, CONSOLE_CELL).isEmpty(),
+                "otherwise the registry keeps a station at a cell whose block no longer exists,"
+                        + " and nothing in the game can ever clear it");
+        assertTrue(protocol.leasesAt(station.id()).isEmpty(), "and the seated lease ended with it");
+
+        // The cell is free again, which is the consequence that matters: a replacement console of
+        // any role binds instead of reporting STATION_CELL_CONFLICT for the rest of the run.
+        world.restoreFrame();
+        PhysicalStationHost engineering =
+                new PhysicalStationHost(StationRoles.ENGINEERING, ControlSharing.SHARED);
+        assertEquals(StationBindingDiagnosis.BOUND,
+                engineering.bind(gateway, OVERWORLD, CONSOLE_CELL, stamp()).diagnosis());
+    }
+
+    @Test
+    @DisplayName("a chunk reload adopts the existing binding instead of minting a second station")
+    void aFreshHostAdoptsTheExistingBinding() {
+        PhysicalStationHost original =
+                new PhysicalStationHost(StationRoles.HELM, ControlSharing.EXCLUSIVE);
+        StationDescriptor first = original.bind(gateway, OVERWORLD, CONSOLE_CELL, stamp())
+                .station().orElseThrow();
+
+        // A chunk reload constructs a brand new block entity, and with it a brand new host, against
+        // a registry that still holds the binding. This is the steady state of the whole design.
+        PhysicalStationHost reloaded =
+                new PhysicalStationHost(StationRoles.HELM, ControlSharing.EXCLUSIVE);
+        StationBinding adopted = reloaded.bind(gateway, OVERWORLD, CONSOLE_CELL, stamp());
+
+        assertEquals(StationBindingDiagnosis.ALREADY_BOUND, adopted.diagnosis());
+        assertEquals(first.id(), adopted.station().orElseThrow().id(),
+                "the same station, not a second one bound beside it");
+        assertEquals(1, stations.stationsOf(SHIP_KEY).size(), "no station accumulated");
+        assertTrue(reloaded.seat(gateway, PILOT, OVERWORLD, CONSOLE_CELL, stamp()).isSeated());
+    }
+
+    @Test
+    @DisplayName("ticking a bound console for a hundred ticks binds exactly one station")
+    void repeatedTicksDoNotAccumulateStations() {
+        PhysicalStationHost helm =
+                new PhysicalStationHost(StationRoles.HELM, ControlSharing.EXCLUSIVE);
+        for (int tickIndex = 0; tickIndex < 100; tickIndex++) {
+            // Half the ticks with the ship's frame withheld, so the console alternates between
+            // bound and refused the way a ship crossing lifecycle states makes it.
+            if (tickIndex % 2 == 0) {
+                world.restoreFrame();
+            } else {
+                world.withholdFrame();
+            }
+            helm.bind(gateway, OVERWORLD, CONSOLE_CELL, stamp());
+        }
+        world.restoreFrame();
+        helm.bind(gateway, OVERWORLD, CONSOLE_CELL, stamp());
+        assertEquals(1, stations.stationsOf(SHIP_KEY).size());
+    }
+
+    @Test
+    @DisplayName("leaving one console does not release the session the operator moved to")
+    void leavingOneConsoleDoesNotReleaseAnother() {
+        PhysicalStationHost helm =
+                new PhysicalStationHost(StationRoles.HELM, ControlSharing.EXCLUSIVE);
+        PhysicalStationHost engineering =
+                new PhysicalStationHost(StationRoles.ENGINEERING, ControlSharing.SHARED);
+        StationDescriptor helmStation = helm.bind(gateway, OVERWORLD, CONSOLE_CELL, stamp())
+                .station().orElseThrow();
+        StationDescriptor engineeringStation =
+                engineering.bind(gateway, OVERWORLD, ENGINEERING_CELL, stamp())
+                        .station().orElseThrow();
+
+        assertTrue(helm.seat(gateway, PILOT, OVERWORLD, CONSOLE_CELL, stamp()).isSeated());
+        // One session key per actor (ADR-0019 D9), so sitting at Engineering supersedes the Helm
+        // session — and then Helm's menu closes, after the fact.
+        assertTrue(engineering.seat(gateway, PILOT, OVERWORLD, ENGINEERING_CELL, stamp()).isSeated());
+        helm.leave(gateway, PILOT, stamp());
+
+        assertEquals(1, protocol.leasesAt(engineeringStation.id()).size(),
+                "Helm's menu-close must not release the lease the operator is now holding at"
+                        + " Engineering; the console would open over a dead session and every"
+                        + " button would submit NOT_AUTHENTICATED");
+        assertTrue(protocol.leasesAt(helmStation.id()).isEmpty());
+        assertTrue(helm.sessionOf(PILOT).isEmpty(), "Helm still forgets its own seat");
+    }
+
+    @Test
+    @DisplayName("an actor the proximity port cannot resolve is reported, not guessed")
+    void actorTheProximityPortCannotResolveIsReportedNotGuessed() {
+        PhysicalStationHost helm =
+                new PhysicalStationHost(StationRoles.HELM, ControlSharing.EXCLUSIVE);
+        helm.bind(gateway, OVERWORLD, CONSOLE_CELL, stamp());
+
+        // What the shipped Valkyrien Skies adapter did for every real player: read the ActorKey as
+        // a Minecraft entity id, find it beyond int range, and refuse with ADAPTER_CONTRACT_BROKEN.
+        // StationProtocol collapses that to WRONG_CONTEXT, so the console bound correctly and still
+        // opened nothing.
+        proximityRefuses = true;
+        StationSeat refused = helm.seat(gateway, PILOT, OVERWORLD, CONSOLE_CELL, stamp());
+        assertEquals(StationSeatDisposition.SESSION_REFUSED, refused.disposition());
+        assertEquals(Optional.of(StationFaultCode.WRONG_CONTEXT), refused.refusal());
+        assertFalse(refused.isSeated());
+
+        proximityRefuses = false;
+        assertTrue(helm.seat(gateway, PILOT, OVERWORLD, CONSOLE_CELL, stamp()).isSeated());
+    }
+
+    @Test
+    @DisplayName("a real UUID-derived operator key seats, and is nowhere near an entity id")
+    void aUuidDerivedActorSeats() {
+        PhysicalStationHost helm =
+                new PhysicalStationHost(StationRoles.HELM, ControlSharing.EXCLUSIVE);
+        helm.bind(gateway, OVERWORLD, CONSOLE_CELL, stamp());
+
+        // ActorKeys.fromUuid is the only way production mints a player's key. Its values are ~2^62,
+        // so anything that treats an ActorKey as a Minecraft entity id — an int — cannot resolve
+        // one. Pinned here because that assumption cost a working console once already.
+        ActorKey player = ActorKeys.fromUuid(
+                UUID.fromString("da18fbb7-8515-4922-bbdd-e48e6c925c2b"));
+        assertTrue(player.value() > Integer.MAX_VALUE,
+                "a UUID-derived actor key does not fit in an entity id, and must be resolved by"
+                        + " lookup rather than by cast");
+        assertTrue(helm.seat(gateway, player, OVERWORLD, CONSOLE_CELL, stamp()).isSeated());
+    }
+
+    @Test
+    @DisplayName("an operator standing too far away is refused, and told which refusal it was")
+    void outOfRangeOperatorIsRefused() {
+        PhysicalStationHost helm =
+                new PhysicalStationHost(StationRoles.HELM, ControlSharing.EXCLUSIVE);
+        helm.bind(gateway, OVERWORLD, CONSOLE_CELL, stamp());
+
+        proximityVerdict = ProximityVerdict.OUT_OF_RANGE;
+        StationSeat refused = helm.seat(gateway, PILOT, OVERWORLD, CONSOLE_CELL, stamp());
+        assertEquals(StationSeatDisposition.SESSION_REFUSED, refused.disposition());
+        assertEquals(Optional.of(StationFaultCode.WRONG_CONTEXT), refused.refusal());
     }
 
     private TickStamp stamp() {

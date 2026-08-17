@@ -19,6 +19,7 @@ import dev.voidcraft.model.thread.CalledOn;
 import dev.voidcraft.model.thread.ThreadRole;
 import dev.voidcraft.model.time.TickStamp;
 import java.util.LinkedHashMap;
+import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
@@ -36,13 +37,14 @@ import java.util.Optional;
  * is the whole reason this class takes a {@link BlockCell} rather than a world point. See
  * {@link StationGateway#siteOfPlacedBlock}.
  *
- * <p><b>Binding is re-derived every tick rather than cached.</b> It costs three map reads on a
- * console that is already bound, and it is what makes a console recover by itself from every
- * lifecycle event that can invalidate a binding: a ship that unloads and returns, a ship retired
- * out of the station registry, a server restart that empties the registry entirely. A cached
- * {@link StationId} would survive all three as a value that no longer resolves, and a console
- * holding one is dead until its block is broken and replaced. Nothing here caches ship state; the
- * only state it owns is which operators are currently seated.
+ * <p><b>Binding is re-derived every tick rather than cached.</b> That is what makes a console
+ * recover by itself from every lifecycle event that can invalidate a binding: a ship that unloads
+ * and returns, a ship retired out of the station registry, a server restart that empties the
+ * registry entirely. A cached {@link StationId} would survive all three as a value that no longer
+ * resolves, and a console holding one is dead until its block is broken and replaced. Nothing here
+ * caches ship state; the only state it owns is which operators are currently seated. What one
+ * re-derivation actually costs is written down on {@link StationGateway#bindPlacedStation} rather
+ * than asserted here.
  */
 @CalledOn(ThreadRole.GAME)
 public final class PhysicalStationHost {
@@ -60,15 +62,6 @@ public final class PhysicalStationHost {
     public PhysicalStationHost(StationRole role, ControlSharing sharing) {
         this.role = Objects.requireNonNull(role, "role");
         this.sharing = Objects.requireNonNull(sharing, "sharing");
-    }
-
-    /**
-     * What this console is for.
-     *
-     * @return the role
-     */
-    public StationRole role() {
-        return role;
     }
 
     /**
@@ -188,18 +181,52 @@ public final class PhysicalStationHost {
     }
 
     /**
-     * Releases an operator's lease and session when they leave the console.
+     * Forgets an operator's seat at this console, releasing what that seat still holds.
+     *
+     * <p><b>It releases nothing that has moved on.</b> A physical console's session key is fixed per
+     * actor (ADR-0019 D9), so every console an operator sits at uses the same key and
+     * {@link #seat} proactively closes the previous one. That leaves a hazard on the way out:
+     * opening console B closes console A's menu, and A's menu-close would otherwise release the
+     * lease and close the session that now belong to B — leaving B's menu open over a dead session
+     * whose every button submits {@code NOT_AUTHENTICATED}. So the release is conditional on the
+     * live session still being seated at <i>this</i> console's station.
+     *
+     * <p>Forgetting the local entry is not conditional, and neither is it conditional on a gateway
+     * being installed: a seat this console no longer owns must not keep answering
+     * {@link #sessionOf}.
      *
      * @param gateway the station gateway
      * @param actor the departing operator
      * @param tick the current tick
-     * @return true when the operator was seated here
+     * @return true when this console released the operator's session
      */
     public boolean leave(StationGateway gateway, ActorKey actor, TickStamp tick) {
         Objects.requireNonNull(gateway, "gateway");
         Objects.requireNonNull(tick, "tick");
         SessionKey session = sessions.remove(Objects.requireNonNull(actor, "actor"));
         if (session == null) {
+            return false;
+        }
+        return release(gateway, session, tick);
+    }
+
+    /**
+     * Forgets an operator's seat without touching the station protocol.
+     *
+     * <p>For the one case where there is no protocol left to touch: a menu closing while the
+     * runtime is being torn down. The entry must still go, because a console that keeps answering
+     * {@link #sessionOf} for a session nothing holds would submit commands under it.
+     *
+     * @param actor the departing operator
+     * @return true when the operator was seated here
+     */
+    public boolean forget(ActorKey actor) {
+        return sessions.remove(Objects.requireNonNull(actor, "actor")) != null;
+    }
+
+    private boolean release(StationGateway gateway, SessionKey session, TickStamp tick) {
+        Optional<StationId> seatedAt = gateway.stationOfSession(session);
+        if (seatedAt.isEmpty() || station.map(StationDescriptor::id).filter(seatedAt.get()::equals).isEmpty()) {
             return false;
         }
         gateway.release(session, tick);
@@ -210,16 +237,52 @@ public final class PhysicalStationHost {
     /**
      * Removes this console's station binding when its block is broken.
      *
+     * <p><b>The station is re-resolved rather than read off the last tick's binding, and that is
+     * the whole point of the method.</b> {@link #bind} overwrites the remembered station every
+     * tick, with nothing when it refused — so a console broken on a tick that reported
+     * {@code NO_OWNING_SHIP} or {@code SHIP_FRAME_UNAVAILABLE} would unbind nothing, and the
+     * registry would keep a station at a cell whose block no longer exists. Nothing in the game can
+     * then clear it: every replacement console of a different role reports
+     * {@code STATION_CELL_CONFLICT} for the rest of the server run, and any lease held there is
+     * left for the protocol's timeout to reap. That is a permanent orphan produced by the ordinary
+     * player response to a console that is not working — breaking it.
+     *
      * @param gateway the station gateway
+     * @param dimension the dimension the console's level belongs to
+     * @param placement the position the level stored the console block at
      * @param tick the current tick
-     * @return what was unbound, empty when this console was not bound
+     * @return what was unbound, empty when this console's cell carried no station of its own
      */
-    public Optional<StationDescriptor> unbind(StationGateway gateway, TickStamp tick) {
+    public Optional<StationDescriptor> unbind(
+            StationGateway gateway, DimensionKey dimension, BlockCell placement, TickStamp tick) {
         Objects.requireNonNull(gateway, "gateway");
         Objects.requireNonNull(tick, "tick");
-        Optional<StationDescriptor> bound = station;
-        station = Optional.empty();
+        Optional<StationDescriptor> target = resolveOwnStation(gateway, dimension, placement);
+        // Release before unbinding so a seated operator's lease ends through the ordinary path
+        // rather than only through StationProtocol.onStationUnbound's sweep, and so this console
+        // stops answering sessionOf for a seat that no longer exists.
+        for (SessionKey session : List.copyOf(sessions.values())) {
+            release(gateway, session, tick);
+        }
         sessions.clear();
-        return bound.flatMap(descriptor -> gateway.unbindStation(descriptor.id(), tick));
+        station = Optional.empty();
+        return target.flatMap(descriptor -> gateway.unbindStation(descriptor.id(), tick));
+    }
+
+    /**
+     * The station currently bound at this console's own cell, when it is one this console owns.
+     *
+     * <p>Falls back to the remembered binding when the ship can no longer be resolved at all —
+     * breaking a console on a ship that has just unloaded must still unbind what that console
+     * bound, and the registry outlives the ship's loaded state.
+     */
+    private Optional<StationDescriptor> resolveOwnStation(
+            StationGateway gateway, DimensionKey dimension, BlockCell placement) {
+        Optional<StationDescriptor> atCell = gateway.siteOfPlacedBlock(dimension, placement)
+                .flatMap(site -> gateway.stationAt(site.ship().ship(), site.cell()));
+        Optional<StationDescriptor> candidate = atCell.isPresent() ? atCell : station;
+        return candidate.filter(descriptor -> descriptor.role().equals(role)
+                && descriptor.sharing() == sharing
+                && descriptor.cell().equals(placement));
     }
 }

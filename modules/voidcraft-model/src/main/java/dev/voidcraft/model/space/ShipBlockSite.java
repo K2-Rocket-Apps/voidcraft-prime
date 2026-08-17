@@ -14,6 +14,11 @@ import java.util.Objects;
  * {@link CoordinateSpace#BLOCK} coordinate, and converting it as though it were a world metre
  * reading lands tens of millions of blocks away from the ship it belongs to.
  *
+ * <p><b>This is ownership, not occupancy.</b> The ship is the one whose authoring region contains
+ * the cell — a claim, in engine terms — so a site can name a cell that holds nothing at all. A
+ * caller that already holds the block, such as a block entity asking about itself, has its answer;
+ * a caller that does not must sample the cell before treating this as a hit.
+ *
  * <p>Answering with the cell as well as the ship is deliberate. Which coordinate space a level
  * stores a ship's blocks in is an engine fact, so the adapter that knows the engine states the
  * ship-local cell rather than leaving every caller to assume it. A caller that receives one of

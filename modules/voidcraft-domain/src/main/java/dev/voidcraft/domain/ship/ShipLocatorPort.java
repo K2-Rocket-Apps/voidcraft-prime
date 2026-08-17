@@ -67,6 +67,15 @@ public interface ShipLocatorPort {
      * one, because which space a level stores a ship's blocks in is an engine fact and belongs on
      * the engine's side of this port.
      *
+     * <p><b>A claim is not occupancy here either, exactly as it is not for
+     * {@link #shipManagingChunkAt}.</b> The name says "the ship that owns a block", and a caller
+     * could read that as a promise that a block of the ship is there. It is not one: Valkyrien
+     * Skies answers this from the chunk claim, which spans 256x256 chunks at full height, so a cell
+     * two thousand blocks from any hull block still answers with the ship. The correct follow-up for
+     * a caller that needs occupancy is {@link ShipBlockPort#sample}. A caller that already holds a
+     * block — a block entity asking about itself — needs no follow-up, because the block it is
+     * asking about is its own.
+     *
      * <p>As with {@link #shipManagingChunkAt}, <b>only {@code ACTIVE} ships are returned</b>, and
      * returning empty is the ordinary answer for a block of the ordinary world rather than a fault.
      *

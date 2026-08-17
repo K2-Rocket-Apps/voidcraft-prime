@@ -63,9 +63,19 @@ right-click reaches `SEATED` and holds a real `ControlLease`.
 **Binding is re-derived every tick instead of latched.** A cached `StationId`
 does not survive a ship being retired out of the registry, or a restart that
 starts from an empty one — and a console holding a stale id is dead until its
-block is broken and replaced. Re-deriving costs three map reads on an
-already-bound console. A ship-local cell does not move when the ship does, so
-translation and rotation need no work at all.
+block is broken and replaced. A ship-local cell does not move when the ship does,
+so translation and rotation need no work at all. One re-derivation costs a
+`getShipManagingBlock` chunk-claim lookup, a `frameOf` (which builds a
+`ShipFrame` only to test its availability), and two registry map reads, per
+console per tick — read off the live adapter, and corrected here because an
+earlier revision claimed "three map reads" and both reviewers showed it was not.
+
+**Unbinding re-resolves rather than trusting the last tick.** Since `bind`
+forgets the station on any refused tick, a console broken on such a tick would
+have unbound nothing and left a station at a cell whose block no longer exists —
+permanently, since nothing else clears one, so every replacement console of
+another role would report `STATION_CELL_CONFLICT` for the rest of the server run.
+The trigger is the ordinary player response to a console that is not working.
 
 **Every failure is named.** `StationBindingDiagnosis` distinguishes
 `NO_OWNING_SHIP`, `SHIP_FRAME_UNAVAILABLE`, and `STATION_CELL_CONFLICT`;
@@ -74,8 +84,20 @@ carrying the station protocol's own `StationFaultCode`.
 `BridgeStationDiagnostics` reports each cause once per console per change, at
 `DEBUG`, or at `INFO` under `-Dvoidcraft.bridgeDiagnostics=true`.
 
-`BridgeViewportBlockEntity` had the same defect for the same reason and is fixed
-the same way.
+**An `ActorKey` is resolved by lookup, not read as an engine id.**
+`VsShipAdapter`'s proximity port treated an `ActorKey`'s `long` as a Minecraft
+entity id and refused anything beyond `int` range. `ActorKeys.fromUuid` — the
+only way production mints a player's key — returns values around 2^62, so every
+physical station session on a live server was refused with `WRONG_CONTEXT` and a
+correctly bound console still opened nothing. The adapter now matches the full
+key against `ActorKeys.fromUuid(player.getUUID())` over the level's players.
+
+**A refused operator is told why.** A developer flag is not enough on its own:
+`AGENTS.md` requires provenance for players as well, and a console that refuses
+in silence is indistinguishable from one that is broken.
+
+`BridgeViewportBlockEntity` had the same coordinate defect for the same reason
+and is fixed the same way.
 
 ## What runs, and when
 
@@ -101,40 +123,59 @@ scripts/station-binding-smoke.sh
 | Claim | Evidence |
 |---|---|
 | A console on a translated/rotated ship whose shipyard coordinates are far from its world coordinates binds its station | `PhysicalStationBindingTest.helmConsoleBindsSeatsAndLeases` and `.engineeringConsoleBindsSeatsAndLeases`, against the measured fixture anchor `(-28669955, 128, 12290044)` and a ship floating at world `x = 1997` rotated a quarter turn about +Y |
-| Right-clicking Helm opens its menu and acquires the real lease | `helmConsoleBindsSeatsAndLeases` asserts `StationSeatDisposition.SEATED` — the exact condition `BridgeStationBlockEntity.onUse` opens the menu on — and then asserts the lease `StationProtocol.leasesAt` really issued, its holder session, and its actor. Engineering is asserted the same way |
-| The old implementation fails this suite | `worldSpaceLookupOfAStoredPositionFindsNothing` asserts the old reading directly, and the seeded-defect run below shows 8 of 10 tests failing when `bindPlacedStation` is reverted to it |
-| Movement does not disturb a binding | `bindingSurvivesMovement` moves the ship 6 km and re-rotates it, then asserts the same station id and a successful seat |
-| Reload/restart recovers | `bindingRecoversAfterTheRegistryIsCleared` empties the registry the way a retirement or a restart does, then asserts a fresh binding and a working seat with no block replacement |
-| Each failure cause is distinguishable | `offShipIsDiagnosed`, `unreadableFrameIsDiagnosedSeparately`, `conflictingCellIsDiagnosed`, `leaseRefusalIsDiagnosed` |
-| Breaking the block unbinds and ends leases | `breakingTheBlockUnbinds` |
+| Helm seating reaches the disposition the menu opens on, and holds the real lease | `helmConsoleBindsSeatsAndLeases` asserts `StationSeatDisposition.SEATED` — the exact condition `BridgeStationBlockEntity.onUse` gates `serverPlayer.openMenu` on — and then asserts the lease `StationProtocol.leasesAt` really issued, its holder session, and its actor. Engineering is asserted the same way. The `openMenu` call itself needs a Minecraft runtime and is **not** covered; see Honest gaps |
+| The binding path never touches the world-space lookup | `bindingNeverUsesTheWorldSpaceLookup` counts calls into the fixture's `shipManagingChunkAt` across bind, seat, leave, and unbind and asserts zero. This is the structural guard: it fails the moment anyone routes a placed block through world space again, even if the answer happened to be right |
+| No world-point lookup remains for a block-entity author to reach for | `StationGatewayTest.noWorldPointLookupIsReachable` reflects over `StationGateway`'s public methods and asserts none takes a `WorldPoint` |
+| The old implementation fails this suite | The seeded-defect run below shows **16 of 17** tests failing when `bindPlacedStation` is reverted to the world-point reading |
+| Movement does not disturb a binding | `bindingSurvivesMovement` asserts the console's rendered world position really moved by more than a kilometre, then asserts the same station id, a successful seat, and zero world-space lookups |
+| Reload recovers | `aFreshHostAdoptsTheExistingBinding` builds a brand-new host against a registry that still holds the binding — what a chunk reload does — and asserts `ALREADY_BOUND`, the same station id, and exactly one station on the ship |
+| Restart recovers | `bindingRecoversAfterTheRegistryIsCleared` empties the registry the way a retirement or a restart does, then asserts a fresh binding and a working seat with no block replacement |
+| Nothing accumulates | `repeatedTicksDoNotAccumulateStations` ticks a console a hundred times with the ship's frame alternating between readable and withheld, and asserts one station |
+| Each failure cause is distinguishable | `offShipIsDiagnosed`, `unreadableFrameIsDiagnosedSeparately`, `conflictingCellIsDiagnosed`, `leaseRefusalIsDiagnosed`, `outOfRangeOperatorIsRefused` |
+| An actor the proximity port cannot resolve is reported, not guessed | `actorTheProximityPortCannotResolveIsReportedNotGuessed` drives the exact refusal the shipped VS adapter produced for every real player; `aUuidDerivedActorSeats` and `VsActorKeyResolutionTest` pin the arithmetic that made it inevitable |
+| Breaking the block unbinds and ends leases | `breakingTheBlockUnbinds`, and `breakingWhileUnboundStillUnbinds` for the case that used to orphan the cell permanently |
+| One operator moving between consoles keeps the lease they moved to | `leavingOneConsoleDoesNotReleaseAnother` |
 | The engine really stores ship blocks at shipyard coordinates millions of blocks from the world ones, and a real console block placed there binds | `scripts/station-binding-smoke.sh` — see the live run below |
 
 ### Seeded-defect run
 
 `bindPlacedStation` was temporarily reverted to the shipped world-point reading
-and the suite re-run, in the same style as `scripts/gate-failure-experiments.sh`:
+and the suite re-run, in the same style as `scripts/gate-failure-experiments.sh`.
+Sixteen of seventeen fail; the full transcript is in
+[`evidence/seeded-defect-run.txt`](evidence/seeded-defect-run.txt).
 
 ```
-PhysicalStationBindingTest > a Helm console on a translated, rotated ship binds and opens its menu FAILED
+PhysicalStationBindingTest > a console re-derives its binding after the registry loses it, as a restart does FAILED
+PhysicalStationBindingTest > a real UUID-derived operator key seats, and is nowhere near an entity id FAILED
+    org.opentest4j.AssertionFailedError: expected: <true> but was: <false>
+PhysicalStationBindingTest > a Helm console on a translated, rotated ship binds, seats, and takes the lease FAILED
     org.opentest4j.AssertionFailedError: expected: <BOUND> but was: <NO_OWNING_SHIP>
-PhysicalStationBindingTest > an Engineering console on the same ship binds and leases independently FAILED
-    org.opentest4j.AssertionFailedError: expected: <BOUND> but was: <NO_OWNING_SHIP>
+PhysicalStationBindingTest > breaking a console on a tick that refused still unbinds its station FAILED
 PhysicalStationBindingTest > a ship whose frame cannot be read reports SHIP_FRAME_UNAVAILABLE, not absence FAILED
     org.opentest4j.AssertionFailedError: expected: <SHIP_FRAME_UNAVAILABLE> but was: <NO_OWNING_SHIP>
+PhysicalStationBindingTest > an operator standing too far away is refused, and told which refusal it was FAILED
+    org.opentest4j.AssertionFailedError: expected: <SESSION_REFUSED> but was: <NOT_BOUND>
+PhysicalStationBindingTest > leaving one console does not release the session the operator moved to FAILED
 PhysicalStationBindingTest > a cell already carrying another role's station reports STATION_CELL_CONFLICT FAILED
     org.opentest4j.AssertionFailedError: expected: <STATION_CELL_CONFLICT> but was: <NO_OWNING_SHIP>
 PhysicalStationBindingTest > a lease another operator holds is reported as LEASE_REFUSED, with the code FAILED
     org.opentest4j.AssertionFailedError: expected: <true> but was: <false>
-PhysicalStationBindingTest > a ship that translates and rotates does not disturb its consoles FAILED
+PhysicalStationBindingTest > an Engineering console on the same ship binds and leases independently FAILED
+    org.opentest4j.AssertionFailedError: expected: <BOUND> but was: <NO_OWNING_SHIP>
+PhysicalStationBindingTest > ticking a bound console for a hundred ticks binds exactly one station FAILED
+    org.opentest4j.AssertionFailedError: expected: <1> but was: <0>
 PhysicalStationBindingTest > breaking a console unbinds its station and frees the cell FAILED
-PhysicalStationBindingTest > a console re-derives its binding after the registry loses it, as a restart does FAILED
-10 tests completed, 8 failed
+PhysicalStationBindingTest > a chunk reload adopts the existing binding instead of minting a second station FAILED
+PhysicalStationBindingTest > a ship that translates and rotates does not disturb its consoles FAILED
+PhysicalStationBindingTest > an actor the proximity port cannot resolve is reported, not guessed FAILED
+    org.opentest4j.AssertionFailedError: expected: <SESSION_REFUSED> but was: <NOT_BOUND>
+PhysicalStationBindingTest > binding and seating never consult the world-space lookup FAILED
+    org.opentest4j.AssertionFailedError: a block the level already stores is resolved from its own cell, never from a world point built out of it ==> expected: <0> but was: <1>
+17 tests completed, 16 failed
 ```
 
-The two that still pass are the two that should:
-`worldSpaceLookupOfAStoredPositionFindsNothing`, which asserts the old path's
-failure, and `offShipIsDiagnosed`, whose expected answer is `NO_OWNING_SHIP`
-either way.
+The one that still passes is the one that should:
+`offShipIsDiagnosed`, whose expected answer is `NO_OWNING_SHIP` either way.
 
 ### Live run
 
@@ -189,6 +230,28 @@ attempt:
   console.** The first run's progress note became `Unknown or incomplete
   command`. Progress notes now go to stderr.
 
+## Independent review
+
+Two same-family reviewers, deliberately different briefs, run concurrently
+against the first commit. They found **disjoint** blockers, which is the whole
+argument for giving them different briefs:
+
+| Brief | Blocker found |
+|---|---|
+| Coordinate spaces and the Ship API boundary | `VsShipAdapter`'s proximity port read an `ActorKey` as a Minecraft entity id, so every physical session on a live server was refused with `WRONG_CONTEXT` — the same "right-click does nothing" symptom, one layer below the coordinate fix. Demonstrated by executing the real `StationProtocol` against a proximity port replicating the adapter's guard |
+| Lifecycle, state, and test honesty | Breaking a console on a tick whose bind had refused unbound nothing, orphaning the station in the registry permanently. Demonstrated by executing the real registry and protocol: the replacement console reported `STATION_CELL_CONFLICT` on every subsequent tick |
+
+Both also found, independently of each other, that the "three map reads per tick"
+cost claim was wrong — the one thing their briefs overlapped on. Between them
+they further found: the diagnostics suppression key omitted the dimension; change
+detection alone did not bound log volume for an alternating cause; one operator
+moving between consoles had their new lease released by the old console's
+menu-close; `BridgeStationBridge.uninstall()` was not reached if a save threw;
+`onMenuClosed` stopped forgetting a seat when no gateway was installed;
+`ALREADY_BOUND` ignored the sharing mode; two tests asserted the fixture rather
+than the code; and the removed `shipAt`/`cellOf` pair was left on the gateway
+with no caller. Every one is fixed above and re-verified by execution.
+
 ## Honest gaps
 
 - **No conformance check was added for the new port method.** The shared suite's
@@ -211,3 +274,17 @@ attempt:
   is that re-binding now works, and that a console recovers from a mid-session
   registry loss for the same reason.
 - **No two-client test.** Unchanged from Issue #19's own documented absence.
+- **`BridgeStationBlockEntity` itself has no tests.** Every decision it makes is
+  in `PhysicalStationHost`, which is covered; what remains uncovered is the
+  Minecraft-facing wiring — `serverPlayer.openMenu`, `displayClientMessage`, the
+  `BlockPos`-to-`BlockCell` read, and `BridgeStationDiagnostics`' log volume.
+  Testing those needs a registry-bootstrapped Minecraft runtime that the
+  platform test source set does not currently provide for
+  `voidcraft-adapter-fabric`.
+- **The fake is not a complete mirror of the live placed-block lookup.**
+  Valkyrien Skies partitions the level's coordinate space so no ordinary-world
+  coordinate falls inside any claim; `FakeShipWorld`'s ships are authored at
+  origin-adjacent claims, so one can. Stated at the call site and in ADR-0026 D2
+  rather than fixed, because reproducing the partition would move every fake
+  ship's cells and rewrite a dozen suites' hand-indexed fixtures. A test that
+  needs the "no owning ship" case must pick a cell outside every claim.

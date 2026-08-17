@@ -80,46 +80,20 @@ public final class StationGateway {
     }
 
     /**
-     * The active ship claiming a world position, if any.
-     *
-     * @param dimension the dimension the point was measured in
-     * @param point the world position
-     * @return the ship, empty when the position is not aboard any active ship
-     */
-    public Optional<ShipHandle> shipAt(DimensionKey dimension, WorldPoint point) {
-        return locator.shipManagingChunkAt(
-                Objects.requireNonNull(dimension, "dimension"), Objects.requireNonNull(point, "point"));
-    }
-
-    /**
-     * The ship-local block cell a world position falls in, on a ship whose frame is available.
-     *
-     * @param ship the ship
-     * @param point the world position
-     * @return the cell, empty when the ship's frame cannot be read this tick
-     */
-    public Optional<BlockCell> cellOf(ShipHandle ship, WorldPoint point) {
-        Objects.requireNonNull(ship, "ship");
-        Objects.requireNonNull(point, "point");
-        ShipResult<ShipFrame> frame = shipState.frameOf(ship);
-        if (!frame.isAvailable()) {
-            return Optional.empty();
-        }
-        var model = frame.orElseThrow().toModel(point);
-        return Optional.of(new BlockCell(
-                (int) Math.floor(model.x()), (int) Math.floor(model.y()), (int) Math.floor(model.z())));
-    }
-
-    /**
      * The ship that owns a block the level stores at a cell, and that block's ship-local cell.
      *
      * <p>This is what a physical block asks, and it is deliberately <b>not</b>
-     * {@link #shipAt(DimensionKey, WorldPoint)}. A block that belongs to a ship is stored in the
+     * {@link ShipLocatorPort#shipManagingChunkAt}. A block that belongs to a ship is stored in the
      * ship's own authoring region rather than at the world position the ship is rendered at, so a
      * block entity's own position is a ship-local coordinate whenever it is aboard one. Converting
      * it to a world point and asking the world-space lookup is how a console ends up querying a
      * point tens of millions of blocks from its own ship, matching nothing, and binding nothing.
      * See {@link ShipLocatorPort#shipOwningPlacedBlock}.
+     *
+     * <p><b>This gateway deliberately exposes no world-point lookup at all.</b> It had one, and a
+     * physical console reaching for it is the whole of the defect ADR-0026 records. A caller that
+     * genuinely starts in world space — a projectile, a blast — belongs on
+     * {@link ShipLocatorPort} through a system that owns that question, not here.
      *
      * @param dimension the dimension the level belongs to
      * @param placement the position the level stores the block at
@@ -135,11 +109,24 @@ public final class StationGateway {
      * Resolves a placed console block's ship and cell and binds it to a station, reporting what
      * happened either way.
      *
-     * <p>Idempotent by design: a console calls this on every tick it is not yet bound, and a
-     * console whose station already exists is told {@link StationBindingDiagnosis#ALREADY_BOUND}
-     * rather than being refused. That is what makes a ship that moves, unloads, or is rediscovered
-     * recover on its own without the console needing a lifecycle listener of its own — the cell is
-     * ship-local, so it does not change when the ship does.
+     * <p>Idempotent by design: a console calls this on every tick, and a console whose station
+     * already exists is told {@link StationBindingDiagnosis#ALREADY_BOUND} rather than being
+     * refused. That is what makes a ship that moves, unloads, or is rediscovered recover on its own
+     * without the console needing a lifecycle listener of its own — the cell is ship-local, so it
+     * does not change when the ship does.
+     *
+     * <p><b>What one call costs, measured by reading the live adapter rather than asserted.</b>
+     * One {@code getShipManagingBlock} chunk-claim lookup, one {@code frameOf} — which reaches the
+     * engine's loaded-ship set and builds a {@link ShipFrame} that is then only tested for
+     * availability — and two registry map reads, allocating roughly a dozen small immutable values.
+     * That is bounded per console and touches no ship-wide structure, which is the property
+     * {@code AGENTS.md} asks for; it is not free, and an earlier revision of this javadoc claimed
+     * "three map reads", which was wrong.
+     *
+     * <p>An existing station is adopted only when its role <i>and</i> its sharing mode match this
+     * console's. A cell carrying a station the console does not agree with is a
+     * {@link StationBindingDiagnosis#STATION_CELL_CONFLICT}, because silently adopting one would
+     * make the block's own declared sharing mode not authoritative.
      *
      * @param dimension the dimension the level belongs to
      * @param placement the position the level stores the console block at
@@ -173,7 +160,9 @@ public final class StationGateway {
         }
         Optional<StationDescriptor> existing = stations.at(ship.ship(), cell);
         if (existing.isPresent()) {
-            return existing.get().role().equals(role)
+            boolean mine = existing.get().role().equals(role)
+                    && existing.get().sharing() == sharing;
+            return mine
                     ? StationBinding.bound(
                             StationBindingDiagnosis.ALREADY_BOUND, ship, existing.get())
                     : StationBinding.refused(
@@ -207,29 +196,6 @@ public final class StationGateway {
     }
 
     /**
-     * Binds a new physical station to a placed block's cell.
-     *
-     * @param ship the ship
-     * @param role what the station is for
-     * @param cell the ship-local cell the block occupies
-     * @param sharing whether the station admits concurrent leases
-     * @param tick the binding tick
-     * @return the bound station, empty when the cell already carries one
-     */
-    public Optional<StationDescriptor> bindStation(
-            ShipKey ship, StationRole role, BlockCell cell, ControlSharing sharing, TickStamp tick) {
-        Objects.requireNonNull(ship, "ship");
-        Objects.requireNonNull(role, "role");
-        Objects.requireNonNull(cell, "cell");
-        Objects.requireNonNull(sharing, "sharing");
-        Objects.requireNonNull(tick, "tick");
-        if (stations.at(ship, cell).isPresent()) {
-            return Optional.empty();
-        }
-        return Optional.of(stations.bind(ship, role, cell, sharing, tick));
-    }
-
-    /**
      * Removes a broken physical station's binding.
      *
      * @param station the station
@@ -259,6 +225,22 @@ public final class StationGateway {
             StationAccessMode access,
             TickStamp tick) {
         return protocol.openSession(key, actor, ship, station, access, tick);
+    }
+
+    /**
+     * The station a live session is seated at.
+     *
+     * <p>Exists for one specific hazard. A physical console's session key is fixed per actor
+     * (ADR-0019 D9), so opening a second console supersedes the first console's session while the
+     * first console still holds the same key in its own map. Its menu-close would then release a
+     * lease and close a session that now belong to the console the operator just sat down at. A
+     * console checks here before releasing anything.
+     *
+     * @param key the session
+     * @return the station it is seated at, empty when no live session holds that key
+     */
+    public Optional<StationId> stationOfSession(SessionKey key) {
+        return protocol.session(Objects.requireNonNull(key, "key")).map(StationSession::station);
     }
 
     /**

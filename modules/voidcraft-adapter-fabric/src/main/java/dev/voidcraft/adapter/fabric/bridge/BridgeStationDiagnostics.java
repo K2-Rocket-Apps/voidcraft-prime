@@ -7,8 +7,10 @@ import dev.voidcraft.model.station.StationSeat;
 import dev.voidcraft.model.thread.CalledOn;
 import dev.voidcraft.model.thread.ThreadRole;
 import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Set;
 import net.minecraft.core.BlockPos;
 import net.minecraft.server.level.ServerLevel;
 import org.slf4j.Logger;
@@ -51,13 +53,35 @@ final class BridgeStationDiagnostics {
      */
     private static final int REMEMBERED_CONSOLES = 1024;
 
-    private static final Map<String, String> LAST_REPORTED =
+    /**
+     * How long one console must wait before a changed cause is logged again.
+     *
+     * <p>One second. Long enough that a console whose cause alternates every tick cannot flood the
+     * log, short enough that a developer watching a console does not wait for an explanation.
+     */
+    private static final long COOLDOWN_TICKS = 20L;
+
+    /** One console's last seen cause, its last logged cause, and when that line was written. */
+    private record Reported(String seen, String logged, long loggedAtTick) {
+    }
+
+    private static final Map<String, Reported> LAST_REPORTED =
             new LinkedHashMap<>(64, 0.75f, true) {
                 @Override
-                protected boolean removeEldestEntry(Map.Entry<String, String> eldest) {
+                protected boolean removeEldestEntry(Map.Entry<String, Reported> eldest) {
                     return size() > REMEMBERED_CONSOLES;
                 }
             };
+
+    /**
+     * Consoles that have already reported an absent gateway.
+     *
+     * <p>A separate set because that report has no {@link ServerLevel} to take a tick from: it is
+     * the one path that runs when there is no runtime to ask. Once per console per server run is
+     * the right volume for a condition that does not change until the runtime comes back, and
+     * {@link #reset} clears it when it does.
+     */
+    private static final Set<String> NO_GATEWAY_REPORTED = new LinkedHashSet<>();
 
     private BridgeStationDiagnostics() {
     }
@@ -74,7 +98,7 @@ final class BridgeStationDiagnostics {
             StationRole role, ServerLevel level, BlockPos pos, StationBinding binding) {
         Objects.requireNonNull(binding, "binding");
         StationBindingDiagnosis diagnosis = binding.diagnosis();
-        if (!changed(pos, "bind", diagnosis.name())) {
+        if (!worthLogging(level, pos, "bind", diagnosis.name())) {
             return;
         }
         switch (diagnosis) {
@@ -97,8 +121,9 @@ final class BridgeStationDiagnostics {
                     binding.ship().orElseThrow().ship().value());
             case STATION_CELL_CONFLICT -> log(
                     "{} console at {} in {} bound nothing: cell {} on ship#{} already carries a"
-                            + " station of a different role. Break and replace the console, or"
-                            + " remove the conflicting binding.",
+                            + " station this console does not own — a different role, or a"
+                            + " different sharing mode. Break the console that bound it, or move"
+                            + " this one.",
                     describe(role), pos, dimensionOf(level), binding.cell().orElseThrow(),
                     binding.ship().orElseThrow().ship().value());
             default -> log(
@@ -118,7 +143,7 @@ final class BridgeStationDiagnostics {
     static void reportSeat(StationRole role, ServerLevel level, BlockPos pos, StationSeat seat) {
         Objects.requireNonNull(seat, "seat");
         String detail = seat.disposition().name() + seat.refusal().map(code -> "/" + code).orElse("");
-        if (!changed(pos, "seat", detail)) {
+        if (!worthLogging(level, pos, "seat", detail)) {
             return;
         }
         switch (seat.disposition()) {
@@ -154,7 +179,7 @@ final class BridgeStationDiagnostics {
      * @param pos the console's stored position
      */
     static void reportNoGateway(StationRole role, BlockPos pos) {
-        if (!changed(pos, "gateway", "absent")) {
+        if (!NO_GATEWAY_REPORTED.add(keyOf(null, pos, "gateway"))) {
             return;
         }
         log("{} console at {} refused an interaction: no station gateway is installed on this"
@@ -167,11 +192,47 @@ final class BridgeStationDiagnostics {
      */
     static void reset() {
         LAST_REPORTED.clear();
+        NO_GATEWAY_REPORTED.clear();
     }
 
-    private static boolean changed(BlockPos pos, String channel, String detail) {
-        String key = channel + '@' + pos.getX() + ',' + pos.getY() + ',' + pos.getZ();
-        return !detail.equals(LAST_REPORTED.put(key, detail));
+    /**
+     * Whether this console's cause is both new and outside its own cooldown.
+     *
+     * <p>Two conditions, because change detection alone is not rate limiting. A console whose cause
+     * genuinely alternates — a ship flickering in and out of {@code ACTIVE} across reconciliations,
+     * an intermittently unreadable frame — changes on every tick, and "log every change" is twenty
+     * lines a second for as long as the flapping lasts. The cooldown bounds that to one line per
+     * console per second while still letting a settled new cause through as soon as the window
+     * passes: the last <i>seen</i> cause is recorded every time, the last <i>logged</i> one only
+     * when a line is actually written, so a flap that settles still reports the value it settled on.
+     */
+    private static boolean worthLogging(ServerLevel level, BlockPos pos, String channel, String detail) {
+        String key = keyOf(level, pos, channel);
+        Reported previous = LAST_REPORTED.get(key);
+        long now = level.getServer().getTickCount();
+        if (previous != null && detail.equals(previous.logged())) {
+            LAST_REPORTED.put(key, new Reported(detail, previous.logged(), previous.loggedAtTick()));
+            return false;
+        }
+        if (previous != null && now - previous.loggedAtTick() < COOLDOWN_TICKS) {
+            LAST_REPORTED.put(key, new Reported(detail, previous.logged(), previous.loggedAtTick()));
+            return false;
+        }
+        LAST_REPORTED.put(key, new Reported(detail, detail, now));
+        return true;
+    }
+
+    /**
+     * The suppression key: channel, dimension, and position.
+     *
+     * <p>The dimension is not decoration. Valkyrien Skies allocates a shipyard chunk claim per
+     * level, so an overworld ship and a nether ship can genuinely hold consoles at the same stored
+     * coordinate — and a key without the dimension would let one console's success suppress the
+     * other's failure, in exactly the situation this class exists to explain.
+     */
+    private static String keyOf(ServerLevel level, BlockPos pos, String channel) {
+        String dimension = level == null ? "?" : dimensionOf(level);
+        return channel + '@' + dimension + '@' + pos.getX() + ',' + pos.getY() + ',' + pos.getZ();
     }
 
     private static void log(String message, Object... arguments) {

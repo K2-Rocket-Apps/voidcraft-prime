@@ -437,20 +437,31 @@ public final class VoidcraftBootstrap implements ModInitializer {
     private void stopRuntime(MinecraftServer server) {
         RuntimeState active = runtime;
         if (active == null || active.server() != server) {
+            // A start that failed before `runtime` was assigned still installed the static bridges,
+            // and an integrated client starts a second world in the same JVM. Clearing them here as
+            // well as below is what stops world two's consoles binding into world one's registry.
+            DevCommandBridge.uninstall();
+            BridgeStationBridge.uninstall();
             return;
         }
-        devContext = null;
-        DevCommandBridge.uninstall();
-        active.flight().beginQuiesce();
-        active.persistence().flush(active.registry(), failure ->
-                LOGGER.error("Voidcraft component persistence did not flush during shutdown", failure));
-        active.shieldPersister().saveDirty(active.shields());
-        active.powerPersister().saveDirty(active.power());
-        active.allocationPersister().saveDirty(active.allocation());
-        active.reactorPersister().saveDirty(active.reactors());
-        active.powerExecutor().close();
-        BridgeStationBridge.uninstall();
-        runtime = null;
+        try {
+            devContext = null;
+            DevCommandBridge.uninstall();
+            active.flight().beginQuiesce();
+            active.persistence().flush(active.registry(), failure ->
+                    LOGGER.error("Voidcraft component persistence did not flush during shutdown", failure));
+            active.shieldPersister().saveDirty(active.shields());
+            active.powerPersister().saveDirty(active.power());
+            active.allocationPersister().saveDirty(active.allocation());
+            active.reactorPersister().saveDirty(active.reactors());
+            active.powerExecutor().close();
+        } finally {
+            // In a finally, because every save above writes to disk and a disk that is full or
+            // read-only would otherwise throw past this line and leave a dead StationGateway
+            // installed as a static for the rest of the JVM's life.
+            BridgeStationBridge.uninstall();
+            runtime = null;
+        }
     }
 
     private record RuntimeState(

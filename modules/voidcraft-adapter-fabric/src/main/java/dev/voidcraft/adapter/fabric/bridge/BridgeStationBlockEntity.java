@@ -13,6 +13,7 @@ import dev.voidcraft.model.station.CommandTarget;
 import dev.voidcraft.model.station.ControlSharing;
 import dev.voidcraft.model.station.SessionKey;
 import dev.voidcraft.model.station.StationBinding;
+import dev.voidcraft.model.station.StationBindingDiagnosis;
 import dev.voidcraft.model.station.StationCommandKind;
 import dev.voidcraft.model.station.StationCommandKinds;
 import dev.voidcraft.model.station.StationRole;
@@ -139,8 +140,8 @@ public final class BridgeStationBlockEntity extends BlockEntity implements MenuP
      *
      * <p>The binding is re-derived rather than latched on first success: a ship that unloads and
      * returns, a ship the registry retires, and a restart that empties the registry all invalidate
-     * a station id, and a console that latched one would be dead until its block was replaced. The
-     * work is three map reads on an already-bound console.
+     * a station id, and a console that latched one would be dead until its block was replaced.
+     * {@link StationGateway#bindPlacedStation} states what one re-derivation costs.
      *
      * @param level the server level
      * @param pos this block's position
@@ -230,17 +231,55 @@ public final class BridgeStationBlockEntity extends BlockEntity implements MenuP
         StationGateway gateway = BridgeStationBridge.gateway().orElse(null);
         if (gateway == null) {
             BridgeStationDiagnostics.reportNoGateway(role, worldPosition);
+            serverPlayer.displayClientMessage(
+                    Component.translatable("message.voidcraft.console.no_runtime"), true);
             return false;
         }
+        DimensionKey dimension = dimensionOf(serverLevel);
+        BlockCell placement = cellOf(worldPosition);
+        TickStamp now = tick(serverLevel);
+        // Bind before seating rather than trusting the last tick's outcome. A console that has been
+        // working for an hour reports NO_OWNING_SHIP for the one tick its ship spends unloaded or
+        // between lifecycle states, and judging an interaction by that stale answer would make a
+        // working console a silent no-op — the exact symptom this whole path exists to remove. The
+        // seat path already re-resolves the ship for its own reasons, so this adds one binding
+        // attempt to an interaction that happens when a player presses a button.
+        StationBinding binding = host.bind(gateway, dimension, placement, now);
+        BridgeStationDiagnostics.reportBinding(role, serverLevel, worldPosition, binding);
+
         ActorKey actor = ActorKeys.fromUuid(player.getUUID());
-        StationSeat seat = host.seat(
-                gateway, actor, dimensionOf(serverLevel), cellOf(worldPosition), tick(serverLevel));
+        StationSeat seat = host.seat(gateway, actor, dimension, placement, now);
         BridgeStationDiagnostics.reportSeat(role, serverLevel, worldPosition, seat);
         if (!seat.isSeated()) {
+            // A developer gets BridgeStationDiagnostics; a player gets an above-hotbar line. Both
+            // are required: a console that refuses in silence is indistinguishable from a console
+            // that is broken, and that ambiguity is what made the original defect survive.
+            serverPlayer.displayClientMessage(refusalMessage(seat, binding), true);
             return false;
         }
         serverPlayer.openMenu(this);
         return true;
+    }
+
+    /**
+     * The one line a refused operator sees, naming the cause rather than nothing at all.
+     *
+     * @param seat what the seating attempt produced
+     * @param binding what this tick's binding attempt produced, for the not-bound case
+     * @return the message
+     */
+    private static Component refusalMessage(StationSeat seat, StationBinding binding) {
+        return switch (seat.disposition()) {
+            case NOT_BOUND -> Component.translatable(
+                    binding.diagnosis() == StationBindingDiagnosis.STATION_CELL_CONFLICT
+                            ? "message.voidcraft.console.cell_conflict"
+                            : "message.voidcraft.console.no_ship");
+            case NO_OWNING_SHIP -> Component.translatable("message.voidcraft.console.no_ship");
+            case SESSION_REFUSED, LEASE_REFUSED -> Component.translatable(
+                    "message.voidcraft.console.refused",
+                    seat.refusal().map(Enum::name).orElse(""));
+            default -> Component.translatable("message.voidcraft.console.no_ship");
+        };
     }
 
     /**
@@ -259,11 +298,15 @@ public final class BridgeStationBlockEntity extends BlockEntity implements MenuP
      * @param player the departing player
      */
     public void onMenuClosed(Player player) {
-        if (!(level instanceof ServerLevel serverLevel)) {
+        ActorKey actor = ActorKeys.fromUuid(player.getUUID());
+        StationGateway gateway = BridgeStationBridge.gateway().orElse(null);
+        if (gateway == null || !(level instanceof ServerLevel serverLevel)) {
+            // No gateway means the runtime is already down, but the seat must still be forgotten:
+            // an entry left behind would keep answering sessionOf for a session nothing holds.
+            host.forget(actor);
             return;
         }
-        ActorKey actor = ActorKeys.fromUuid(player.getUUID());
-        BridgeStationBridge.gateway().ifPresent(gateway -> host.leave(gateway, actor, tick(serverLevel)));
+        host.leave(gateway, actor, tick(serverLevel));
     }
 
     /**
@@ -385,7 +428,8 @@ public final class BridgeStationBlockEntity extends BlockEntity implements MenuP
         if (!(level instanceof ServerLevel serverLevel)) {
             return;
         }
-        BridgeStationBridge.gateway().ifPresent(gateway -> host.unbind(gateway, tick(serverLevel)));
+        BridgeStationBridge.gateway().ifPresent(gateway -> host.unbind(
+                gateway, dimensionOf(serverLevel), cellOf(worldPosition), tick(serverLevel)));
     }
 
     private TickStamp tick(ServerLevel level) {
