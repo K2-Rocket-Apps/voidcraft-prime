@@ -5,6 +5,7 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import dev.voidcraft.diagnostics.component.ComponentInspector;
+import dev.voidcraft.model.shield.ShieldRegion;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
@@ -17,17 +18,27 @@ class DevFixtureRigTest {
 
     private final DevCommandFixtureHarness harness = new DevCommandFixtureHarness();
 
+    /**
+     * Generator, storage, consumer, breaker and the trunk's conduits, plus the thruster pairs and
+     * one emitter per shield region. Spelled out as a sum rather than as a literal so a layout
+     * change has to say which part of the rig grew.
+     */
+    private static final int RIG_COMPONENTS = 4
+            + DevFixtureRig.TRUNK_CONDUIT_COUNT
+            + DevFixtureRig.THRUSTER_COUNT
+            + ShieldRegion.values().length;
+
     @Test
-    @DisplayName("install registers the full rig: 12 components and 2 stations")
+    @DisplayName("install registers the full rig: every trunk node, thruster, emitter, and station")
     void installRegistersTheFullRig() {
         DevFixtureRig.install(harness.context(), harness.ship());
 
         ComponentInspector.ShipInspection inspection =
                 harness.context().componentInspector().inspectShip(harness.ship());
-        assertEquals(12, inspection.liveCount());
+        assertEquals(RIG_COMPONENTS, inspection.liveCount());
 
         var installed = harness.context().fixtures().get(harness.ship()).orElseThrow();
-        assertEquals(12, installed.components().size());
+        assertEquals(RIG_COMPONENTS, installed.components().size());
         assertEquals(2, installed.stations().size());
         assertEquals(2, harness.context().stations().stationsOf(harness.ship()).size());
     }
@@ -70,7 +81,7 @@ class DevFixtureRigTest {
         DevFixtureRig.install(harness.context(), harness.ship());
 
         var secondRecord = harness.context().fixtures().get(harness.ship()).orElseThrow();
-        assertEquals(12, secondRecord.components().size());
+        assertEquals(RIG_COMPONENTS, secondRecord.components().size());
         assertTrue(firstRecord.components().stream().noneMatch(secondRecord.components()::contains),
                 "reset mints fresh component identities rather than reusing removed ones");
     }

@@ -329,6 +329,42 @@ class PowerAllocationSystemTest {
         assertEquals(0.0, live.powerFraction());
     }
 
+    @Test
+    @DisplayName("an actuator that stopped drawing loses its fraction instead of keeping a stale one")
+    void anActuatorThatCannotDrawIsDrivenToZero() {
+        ShipKey ship = admit(15);
+        register(ship, PowerTypes.GENERATOR, cell(0), 64, 16);
+        ComponentRecord thruster = addThruster(ship, cell(1), 0.0);
+        drain(ship);
+        allocation.solve(handle(ship), stamp()).orElseThrow();
+        assertEquals(1.0, fractionOf(ship, thruster.key()), "the served fraction is written first");
+
+        // Destroyed actuators are not loads: nothing about them appears in the allocation view, so
+        // an earlier revision left them holding the last fraction they were served. Feasibility
+        // scales an actuator's authority by that number the moment its operating state recovers —
+        // repair commits in P8, after this P5 write — so a stale 1.0 is thrust on power no network
+        // delivered.
+        ComponentRecord live = registry.get(thruster.key(), ship).orElseThrow();
+        registry.update(
+                live.key(),
+                ship,
+                live.revision(),
+                new ComponentHealth(0, 100),
+                ComponentOperatingState.DESTROYED,
+                live.extension(),
+                ComponentCause.EXPLICIT_MUTATION,
+                stamp());
+        PowerAllocationView view = allocation.solve(handle(ship), stamp()).orElseThrow();
+        assertFalse(view.attached().containsKey(thruster.key()));
+        assertEquals(0.0, fractionOf(ship, thruster.key()));
+    }
+
+    private double fractionOf(ShipKey ship, ComponentKey actuator) {
+        ThrusterExtension extension = (ThrusterExtension)
+                registry.get(actuator, ship).orElseThrow().extension().orElseThrow();
+        return extension.powerFraction();
+    }
+
     private ShipKey admit(long key) {
         ShipKey ship = new ShipKey(key);
         ShipHandle untracked = new ShipHandle(ship, ShipEpoch.INITIAL);

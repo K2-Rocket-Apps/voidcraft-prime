@@ -29,7 +29,10 @@ class DevInspectionsTest {
         assertEquals(1, DevInspections.component(harness.context(), harness.ship()).size());
         DevFixtureRig.install(harness.context(), harness.ship());
         List<String> lines = DevInspections.component(harness.context(), harness.ship());
-        assertTrue(lines.stream().anyMatch(line -> line.contains("live=12")), lines.toString());
+        int installed = harness.context().fixtures().get(harness.ship()).orElseThrow()
+                .components().size();
+        assertTrue(lines.stream().anyMatch(line -> line.contains("live=" + installed)),
+                lines.toString());
     }
 
     @Test

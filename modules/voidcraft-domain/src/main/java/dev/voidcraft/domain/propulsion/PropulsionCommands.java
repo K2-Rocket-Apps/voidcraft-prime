@@ -91,7 +91,11 @@ public final class PropulsionCommands {
      * Changes one actuator's available power fraction if {@code origin} is allowed to.
      *
      * <p>Issue #16's P5 allocator writes this fraction from served watts. This command remains
-     * the server-side override a test or admin uses to starve or restore an actuator.
+     * the server-side override a test or admin uses to starve or restore an actuator, and it is
+     * deliberately <b>not</b> a lock: on any ship whose allocator is running, the next P5 solve
+     * overwrites whatever is written here with what the actuator's network actually served, one
+     * tick later. Starving an actuator for longer than a tick means cutting its supply — opening a
+     * breaker, damaging the node, disabling the actuator — not holding this field down.
      *
      * @param origin where the command came from
      * @param key the actuator

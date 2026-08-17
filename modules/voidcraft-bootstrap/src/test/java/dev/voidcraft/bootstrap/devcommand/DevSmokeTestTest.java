@@ -3,6 +3,7 @@ package dev.voidcraft.bootstrap.devcommand;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import dev.voidcraft.model.helm.HelmIntent;
 import java.util.List;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -21,7 +22,12 @@ class DevSmokeTestTest {
     @DisplayName("every check passes on a freshly wired fixture once topology and the shield frame have settled")
     void allChecksPassOnAHealthyFixture() {
         DevFixtureRig.install(harness.context(), harness.ship());
-        harness.stepReactor();
+        harness.drainPowerTopology();
+        // One whole tick, because the checks that matter here read what the live loop produced:
+        // the served power fraction P5 writes and the feasible set P6 reduces. A smoke run in the
+        // same tick as the install is reading state no phase has computed yet, which is exactly
+        // what the walkthrough tells a developer to wait for.
+        harness.runTick(HelmIntent.IDLE);
         harness.bindShieldFrame();
 
         List<DevSmokeTest.SmokeCheck> checks =

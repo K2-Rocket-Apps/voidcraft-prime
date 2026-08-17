@@ -11,7 +11,10 @@ import dev.voidcraft.diagnostics.station.StationInspector;
 import dev.voidcraft.domain.component.ComponentCommands;
 import dev.voidcraft.domain.component.ComponentRegistry;
 import dev.voidcraft.domain.component.ComponentTypeCatalog;
+import dev.voidcraft.domain.helm.HelmCommandOrigin;
+import dev.voidcraft.domain.helm.HelmCommands;
 import dev.voidcraft.domain.helm.HelmSystem;
+import dev.voidcraft.domain.helm.PhysicsResultIngestor;
 import dev.voidcraft.domain.power.PowerAllocationCommands;
 import dev.voidcraft.domain.power.PowerAllocationSystem;
 import dev.voidcraft.domain.power.PowerCommands;
@@ -32,6 +35,8 @@ import dev.voidcraft.domain.shield.ShieldSystem;
 import dev.voidcraft.domain.station.StationProtocol;
 import dev.voidcraft.domain.station.StationRegistry;
 import dev.voidcraft.model.actor.ActorKey;
+import dev.voidcraft.model.helm.ControlToken;
+import dev.voidcraft.model.helm.HelmIntent;
 import dev.voidcraft.model.power.ReactorTuning;
 import dev.voidcraft.model.shield.ShieldFrequencyTuning;
 import dev.voidcraft.model.shield.ShieldTuning;
@@ -61,9 +66,13 @@ final class DevCommandFixtureHarness {
     private final ShieldSystem shields;
     private final ShieldPowerSystem shieldPower;
     private final PropulsionSystem propulsion;
+    private final HelmSystem helm;
+    private final HelmCommands helmCommands;
+    private final PhysicsResultIngestor ingest;
     private final DevCommandContext context;
     private final RecordingShipSpawner shipSpawner = new RecordingShipSpawner();
     private long tick = 100L;
+    private long intentSequence = 1L;
 
     DevCommandFixtureHarness() {
         ship = ships.directory().activeShips().stream().findFirst().orElseThrow().ship();
@@ -77,7 +86,9 @@ final class DevCommandFixtureHarness {
         propulsion = new PropulsionSystem(registry);
         registry.addListener(propulsion);
         PropulsionCommands propulsionCommands = new PropulsionCommands(propulsion, registry);
-        HelmSystem helm = new HelmSystem(propulsion, propulsionCommands);
+        helm = new HelmSystem(propulsion, propulsionCommands);
+        helmCommands = new HelmCommands(helm);
+        ingest = new PhysicsResultIngestor(propulsion);
 
         powerScheduler = new PowerTopologyScheduler(PowerTopologyBudgets.tierS(), SpanningForestEngine::new);
         power = new PowerNetworkSystem(registry, powerScheduler, Optional.empty());
@@ -103,6 +114,9 @@ final class DevCommandFixtureHarness {
         ships.lifecycle().addLifecycleListener(reactors);
         ships.lifecycle().addLifecycleListener(shields);
         ships.lifecycle().addLifecycleListener(shieldPower);
+        ships.lifecycle().addLifecycleListener(propulsion);
+        ships.lifecycle().addLifecycleListener(helm);
+        ships.integratePublishedWrenches(true);
         ships.suspend(ship);
         ships.reload(ship);
 
@@ -133,6 +147,7 @@ final class DevCommandFixtureHarness {
                 shieldCommands,
                 new ShieldInspector(shields),
                 shieldPower,
+                reactors.tuning(),
                 propulsionCommands,
                 new PropulsionInspector(propulsion),
                 new HelmInspector(helm),
@@ -197,5 +212,80 @@ final class DevCommandFixtureHarness {
         drainPowerTopology();
         reactors.step(handle(), currentTick());
         reactors.commitQueued(handle(), currentTick());
+    }
+
+    /**
+     * One whole server tick against the installed fixture, in {@code VoidcraftBootstrap}'s order.
+     *
+     * <p>Transcribed from the composition root rather than invented here: P1 ingest, the P3 shield
+     * demand declaration, P4 topology publication, the P5 power and reactor solves, the P6 Helm and
+     * propulsion solves, the P8 commits, and the P10 publish. A fixture that only works when its
+     * phases are run in some other order is not a fixture that works.
+     *
+     * @param intent what the pilot is holding this tick
+     */
+    void runTick(HelmIntent intent) {
+        advanceTick();
+        ShipHandle handle = handle();
+
+        ingest.ingest(handle, ships.directory(), ships.physics());
+        ingest.lastAccepted(ship).ifPresent(helm::recordKinematics);
+
+        helm.bindActiveShips(ships.directory(), ships.state());
+        propulsion.bindActiveShips(ships.directory(), ships.state());
+        shields.bindActiveFrames(ships.directory(), ships.state(), currentTick());
+        shieldPower.declareDemand(handle, currentTick());
+        submitIntent(handle, intent);
+
+        power.pumpTopology();
+        allocation.solve(handle, currentTick());
+        reactors.step(handle, currentTick());
+        shieldPower.step(handle, currentTick());
+
+        helm.solve(ships.directory(), currentTick());
+        propulsion.solve(ships.directory(), currentTick());
+
+        reactors.commitQueued(handle, currentTick());
+        shieldPower.commitQueued(handle, currentTick());
+        propulsion.commitDemands(currentTick());
+        helm.commitAuthority(ships.directory(), currentTick());
+
+        propulsion.publish(ships.physics(), ships.directory(), currentTick());
+        ships.simulatePhysicsTick(ship);
+    }
+
+    private void submitIntent(ShipHandle handle, HelmIntent intent) {
+        ControlToken token = helm.tokenOf(ship).orElseGet(() -> helmCommands
+                .grant(HelmCommandOrigin.SERVER, handle, actor(), 1L, currentTick())
+                .orElseThrow());
+        helmCommands.submitIntent(
+                HelmCommandOrigin.CLIENT, handle, actor(), token.id(), intentSequence++, intent,
+                currentTick())
+                .orElseThrow();
+    }
+
+    /** The live propulsion system, for asserting what a Helm intent actually achieved. */
+    PropulsionSystem propulsion() {
+        return propulsion;
+    }
+
+    /** The live Helm session, for asserting the authority status a starved rig reports. */
+    HelmSystem helm() {
+        return helm;
+    }
+
+    /** The live P5 allocator, for asserting which actuators were served. */
+    PowerAllocationSystem allocation() {
+        return allocation;
+    }
+
+    /** The live topology, for asserting the rig formed and kept one network. */
+    PowerNetworkSystem power() {
+        return power;
+    }
+
+    /** The fake world, for reading the kinematics a published wrench moved. */
+    FakeShipWorld ships() {
+        return ships;
     }
 }

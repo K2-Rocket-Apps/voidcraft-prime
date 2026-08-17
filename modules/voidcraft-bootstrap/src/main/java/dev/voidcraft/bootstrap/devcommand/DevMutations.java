@@ -94,12 +94,27 @@ final class DevMutations {
         return "injectCoolingDamage " + reactor + " -> " + permille + "‰: " + describe(result);
     }
 
+    /**
+     * Writes one actuator's power availability, and says out loud that the write is temporary.
+     *
+     * <p>{@code PowerAllocationSystem} owns this field: it rewrites every actuator's fraction from
+     * the watts that actuator's network served, every tick, in P5. So this override survives
+     * exactly until the next solve — which is what a developer needs to know before concluding
+     * that setting it to 1.0 and still seeing {@code POWER_STARVED} means propulsion is broken.
+     * The reply says so rather than leaving the reader to discover it from a second inspection.
+     */
     static String setActuatorPowerFraction(
             DevCommandContext ctx, ShipKey ship, ComponentKey actuator, double fraction) {
         ComponentResult<ComponentRecord> result = ctx.propulsionCommands().setPowerFraction(
                 PropulsionCommandOrigin.SERVER, actuator, ship, fraction, ctx.tick());
-        return "setPowerFraction " + actuator + " -> " + fraction + ": "
-                + (result.isAvailable() ? "ok, state=" + result.orElseThrow() : result.fault().orElseThrow().code());
+        if (!result.isAvailable()) {
+            return "setPowerFraction " + actuator + " -> " + fraction + ": "
+                    + result.fault().orElseThrow().code();
+        }
+        return "setPowerFraction " + actuator + " -> " + fraction + ": ok, state="
+                + result.orElseThrow()
+                + " (transient: the next P5 allocation overwrites this from served watts; to starve"
+                + " an actuator for longer, cut its supply with 'power breaker')";
     }
 
     /**

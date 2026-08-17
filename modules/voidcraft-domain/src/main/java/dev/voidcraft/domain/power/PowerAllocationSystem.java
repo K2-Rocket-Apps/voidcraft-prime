@@ -130,7 +130,8 @@ public final class PowerAllocationSystem implements ComponentListener, ShipLifec
         PowerPublishedView published = topology.published(ship.ship())
                 .orElseGet(() -> PowerPublishedView.empty(ship.ship(), 0L));
         Map<PowerNodeId, Integer> extra = transients.getOrDefault(ship.ship(), Map.of());
-        List<PowerAttachedLoad> attached = attachedLoads(ship.ship());
+        ActuatorLoads actuators = actuatorLoads(ship.ship());
+        List<PowerAttachedLoad> attached = attachedLoads(ship.ship(), actuators);
         transients.remove(ship.ship());
         Map<PowerNodeId, Integer> previousStored =
                 stored.getOrDefault(ship.ship(), Map.of());
@@ -146,7 +147,7 @@ public final class PowerAllocationSystem implements ComponentListener, ShipLifec
         if (!view.storedEnergy().equals(previousStored)) {
             persistDirty.add(ship.ship());
         }
-        writeActuatorFractions(ship.ship(), view, tick);
+        writeActuatorFractions(ship.ship(), view, actuators.unpowerable(), tick);
         journalTransition(ship.ship(), view, tick);
         return Optional.of(view);
     }
@@ -360,15 +361,33 @@ public final class PowerAllocationSystem implements ComponentListener, ShipLifec
         }
     }
 
-    private List<PowerAttachedLoad> attachedLoads(ShipKey ship) {
-        List<PowerAttachedLoad> loads = new ArrayList<>();
-        Map<PowerNodeId, PowerPriority> ranks = priorities.getOrDefault(ship, Map.of());
-        Map<PowerNodeId, Integer> extra = transients.getOrDefault(ship, Map.of());
+    /**
+     * Splits this ship's actuators into the ones that can draw watts this tick and the ones that
+     * cannot, in one pass over the capability index.
+     *
+     * <p>Both halves matter to P6. The drawing half becomes attached demand; the other half must
+     * still have its power fraction driven to zero, because a fraction nobody rewrites is a
+     * fraction the feasibility reducer keeps believing — see {@link #writeActuatorFractions}.
+     */
+    private ActuatorLoads actuatorLoads(ShipKey ship) {
+        List<ComponentRecord> drawing = new ArrayList<>();
+        List<ComponentRecord> unpowerable = new ArrayList<>();
         for (ComponentRecord record : components.byCapability(ship, ThrusterTypes.PROPULSION_ACTUATOR)) {
             if (record.operatingState() == ComponentOperatingState.INOPERATIVE
                     || record.operatingState() == ComponentOperatingState.DESTROYED) {
-                continue;
+                unpowerable.add(record);
+            } else {
+                drawing.add(record);
             }
+        }
+        return new ActuatorLoads(drawing, unpowerable);
+    }
+
+    private List<PowerAttachedLoad> attachedLoads(ShipKey ship, ActuatorLoads actuators) {
+        List<PowerAttachedLoad> loads = new ArrayList<>();
+        Map<PowerNodeId, PowerPriority> ranks = priorities.getOrDefault(ship, Map.of());
+        Map<PowerNodeId, Integer> extra = transients.getOrDefault(ship, Map.of());
+        for (ComponentRecord record : actuators.drawing()) {
             PowerNodeId node = PowerNodeId.ofComponent(record.key());
             int demand = DEFAULT_ACTUATOR_DEMAND_WATTS + extra.getOrDefault(node, 0);
             loads.add(new PowerAttachedLoad(
@@ -402,31 +421,58 @@ public final class PowerAllocationSystem implements ComponentListener, ShipLifec
         return loads;
     }
 
-    private void writeActuatorFractions(ShipKey ship, PowerAllocationView view, TickStamp tick) {
+    /**
+     * Writes this tick's served fraction onto every actuator extension on the ship.
+     *
+     * <p>Every actuator, not only the ones that drew: an actuator that was not a load this tick
+     * drew no watts, and leaving its last served fraction in place would let P6 keep scaling a
+     * dead actuator's authority by a number the allocator stopped standing behind. A review found
+     * a destroyed thruster carrying its last live fraction back into feasibility the tick it was
+     * repaired — repair lands in P8, after this P5 write — so the ship briefly thrust on power no
+     * network had delivered. It is the same argument
+     * {@code PropulsionSystem.commitDemands} already makes for an excluded actuator's throttle.
+     *
+     * @param ship the ship
+     * @param view this tick's allocation
+     * @param unpowerable actuators that could not draw at all this tick
+     * @param tick the writing tick
+     */
+    private void writeActuatorFractions(
+            ShipKey ship,
+            PowerAllocationView view,
+            List<ComponentRecord> unpowerable,
+            TickStamp tick) {
         for (Map.Entry<ComponentKey, PowerConsumerShare> entry : view.attached().entrySet()) {
-            ComponentResult<ComponentRecord> found = components.get(entry.getKey(), ship);
-            if (!found.isAvailable()) {
-                continue;
-            }
-            ComponentRecord record = found.orElseThrow();
-            if (record.extension().isEmpty()
-                    || !(record.extension().get() instanceof ThrusterExtension extension)) {
-                continue;
-            }
-            double next = entry.getValue().fraction();
-            if (Math.abs(extension.powerFraction() - next) < FRACTION_EPSILON) {
-                continue;
-            }
-            components.update(
-                    record.key(),
-                    ship,
-                    record.revision(),
-                    record.health(),
-                    record.operatingState(),
-                    Optional.of(extension.withPowerFraction(next)),
-                    ComponentCause.EXPLICIT_MUTATION,
-                    tick);
+            writeActuatorFraction(ship, entry.getKey(), entry.getValue().fraction(), tick);
         }
+        for (ComponentRecord record : unpowerable) {
+            writeActuatorFraction(ship, record.key(), 0.0, tick);
+        }
+    }
+
+    private void writeActuatorFraction(
+            ShipKey ship, ComponentKey actuator, double next, TickStamp tick) {
+        ComponentResult<ComponentRecord> found = components.get(actuator, ship);
+        if (!found.isAvailable()) {
+            return;
+        }
+        ComponentRecord record = found.orElseThrow();
+        if (record.extension().isEmpty()
+                || !(record.extension().get() instanceof ThrusterExtension extension)) {
+            return;
+        }
+        if (Math.abs(extension.powerFraction() - next) < FRACTION_EPSILON) {
+            return;
+        }
+        components.update(
+                record.key(),
+                ship,
+                record.revision(),
+                record.health(),
+                record.operatingState(),
+                Optional.of(extension.withPowerFraction(next)),
+                ComponentCause.EXPLICIT_MUTATION,
+                tick);
     }
 
     private void journalTransition(ShipKey ship, PowerAllocationView view, TickStamp tick) {
@@ -537,5 +583,14 @@ public final class PowerAllocationSystem implements ComponentListener, ShipLifec
 
     private record JournalKey(
             PowerDegradeReason degrade, int shed, int isolated, boolean solvable) {
+    }
+
+    /**
+     * One ship's actuators split by whether they can draw watts this tick.
+     *
+     * @param drawing operational actuators, which become attached demand
+     * @param unpowerable inoperative or destroyed actuators, whose fraction is driven to zero
+     */
+    private record ActuatorLoads(List<ComponentRecord> drawing, List<ComponentRecord> unpowerable) {
     }
 }

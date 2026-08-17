@@ -127,8 +127,8 @@ each `component#N`.
 | `/voidcraftdev reactor settarget <ship> <reactor> <watts>` | Commands an output target. |
 | `/voidcraftdev reactor injectcoolingdamage <ship> <reactor> <permille 0-1000>` | The documented SERVER-only cooling-damage fault-injection surface. |
 | `/voidcraftdev shield hit <ship> <x> <y> <z> [energy] [frequency]` | Classifies a synthetic world-space impact (`ShieldHitCause.FIXTURE`), then resolves the Issue #22 energy outcome against that region's real charge — draining it, possibly collapsing it, and emitting the committed impact the client renderer draws. |
-| `/voidcraftdev propulsion setpowerfraction <ship> <actuator> <fraction 0-1>` | Overrides committed actuator power availability — documented as "the server-side override a test or admin uses to starve or restore an actuator". |
-| `/voidcraftdev smoke run <ship>` | Installs a fixture if one is not already present, then runs ~9 checks across every subsystem and reports `[PASS]`/`[FAIL]` per check plus a summary. |
+| `/voidcraftdev propulsion setpowerfraction <ship> <actuator> <fraction 0-1>` | Overrides committed actuator power availability — "the server-side override a test or admin uses to starve or restore an actuator". **The override lasts until the next P5 solve**, which is one tick: `PowerAllocationSystem` owns this field and rewrites it from the watts the actuator's network served. To starve a thruster for longer than a tick, cut its supply — `power breaker ... false` — rather than writing the field. |
+| `/voidcraftdev smoke run <ship>` | Installs a fixture if one is not already present, then runs ~12 checks across every subsystem and reports `[PASS]`/`[FAIL]` per check plus a summary. Three of them read state the live tick loop produces — the served power fraction, the intact trunk, and the feasible actuator set — so run it a tick or two after the fixture exists, exactly as the `networks=1` check has always needed. |
 
 ### How the test ship is actually created
 
@@ -248,19 +248,49 @@ not appear.
 
 ### The fixture rig
 
-`fixture install` registers, at fixed ship-local cells so the layout is reproducible:
+`fixture install` registers, at cells derived from the hull's own block extent so the layout is
+reproducible on any ship it is installed on:
 
-- one `power/generator` (the "reactor", 5000 W), one `power/storage` (2000 watt-ticks), one
-  `power/consumer` (500 W), and one `power/breaker`, placed in an adjacent line so
-  `PowerNetworkSystem`'s adjacency-based topology forms one real network;
-- two `thruster/maneuvering` actuators, opposing thrust vectors;
-- six `shield/emitter` components, one associated with each of the six `ShieldRegion`s;
+- a power trunk in one face-adjacent line through the hull centre — `power/generator` (the
+  "reactor"), `power/conduit`, `power/storage`, `power/conduit`, `power/consumer`, `power/breaker`,
+  `power/conduit` — so `PowerNetworkSystem`'s adjacency-based topology forms one real network;
+- four `thruster/maneuvering` actuators as two mirrored pairs, one row either side of the trunk:
+  one pair pushes the hull forward, the other aft, and each pair's members occupy the two columns
+  whose cell centres straddle the hull's centre plane, so their yaw torques cancel and a Helm
+  forward intent produces forward thrust rather than a spin;
+- six `shield/emitter` components, one associated with each of the six `ShieldRegion`s, each
+  directly above a trunk node so it too is fed by the network;
 - a shield field box refitted to the ship's real block extent (through `ShieldCommands.setGeometry`
   with `SERVER` origin, plus a 1.5 m standoff), because the default
   `ShieldFieldGeometry.standard()` box sits about model coordinate `(0, 0, 0)` and Valkyrien Skies
   places shipyard coordinates far from that origin — without the refit, hits classify against a box
   the hull is nowhere near;
-- one `engineering` and one `helm` station, bound via `StationRegistry.bind`.
+- one `engineering` and one `helm` station, bound via `StationRegistry.bind`, on the hull rather
+  than at the ship-local origin, so a developer standing on the plate is actually in proximity of
+  the seats.
+
+**The rig is sized against the live balance constants, not guessed.** Its declared watts are derived
+at install time from the `ReactorTuning` the running `ReactorThermalSystem` holds and the
+`ShieldTuning` the running `ShieldPowerSystem` holds, and `install` refuses — with a message naming
+the numbers — rather than register a rig that breaks any of three inequalities:
+
+| Inequality | What it buys |
+|---|---|
+| peak draw ≤ declared generation | nothing the rig owns is ever shed, so a thruster's served power fraction is 1.0 and stays there |
+| declared generation ≤ trunk rating | the trunk carries the load, including the first tick's battery charge, without integrating ADR-0017 overload stress — the breaker stays armed and closed |
+| steady draw ≤ what the reactor's profile can cool | the reactor settles instead of climbing to an auto-scram twenty ticks after install |
+
+That arithmetic is the fix for a rig that could not fly. The previous one declared a 5000 W reactor,
+a 2000 watt-tick battery and a 500 W consumer on a trunk of one breaker and no conduits — an
+ADR-0017 carrying rating of 64 W. The first P5 solve pushed 2508 W through it, the breaker's
+overload stress saturated in a single tick, and P8 tripped it open. The open breaker split the line
+into separate networks (`inspect power` showed exactly that), both thrusters lost their supply, and
+because `PowerAllocationSystem` faithfully writes served watts back onto every thruster extension
+each tick, `propulsion setpowerfraction ... 1` was erased before the next feasibility reduction —
+so Helm reported `POWER_STARVED` with `0 feasible, 2 excluded` no matter what an operator typed. One
+of the two thrusters had never been face-adjacent to a power node at all, and the whole rig sat at
+ship-local `(0, 0, z)` while Valkyrien Skies places a hull's model coordinates millions of blocks
+from that origin, so even a powered thruster would have been almost pure parasitic torque.
 
 Every component is registered through `ComponentCommands.register` with `SERVER` origin and
 `ComponentCause.FIXTURE` — the identical entry point incremental block discovery uses, and the
@@ -286,11 +316,26 @@ so a dev fixture is a logical rig on top of a real hull, not a substitute for on
    not by the spawn command.
 5. Run `/voidcraftdev fixture install here`. Expect a one-line summary naming the reactor, storage,
    consumer, breaker, thruster, emitter, and station identities it created.
-6. Run `/voidcraftdev inspect component here`. Expect 12 lines: `live=12 shown=12 truncated=false`
-   followed by one line per component.
+6. Run `/voidcraftdev inspect component here`. Expect `live=17 shown=17 truncated=false` followed
+   by one line per component: seven trunk nodes, four thrusters, and six emitters.
 7. Wait a couple of server ticks (power topology convergence is not instantaneous — ADR-0002's
    derived-state latency table applies), then run `/voidcraftdev inspect power here`. Expect
-   `networks=1` once the line has formed.
+   `networks=1` once the line has formed, and `isolated=0`.
+7a. Run `/voidcraftdev inspect component here` again and look at the four `thruster/maneuvering`
+   lines. Each should now read `power=1.00`: that number is written by the authoritative P5
+   allocator from the watts its network actually served, and it is the whole point of the rig's
+   sizing. `power=0.00` on a thruster means the trunk is not reaching it — check `inspect power`
+   for more than one network, which is what a tripped breaker looks like.
+7b. Run `/voidcraftdev inspect propulsion here`. Expect `feasible=4 excluded=0`. An
+   `excluded=POWER_STARVED` line here is the same fault as `power=0.00` above, seen from the
+   propulsion side.
+7c. Sit at the Helm console on the hull and push the stick forward, then run
+   `/voidcraftdev inspect propulsion here` and `/voidcraftdev inspect ship here`. The propulsion
+   line should show a nonzero `achieved:F=` and the ship's `kinematics:` line a growing linear
+   velocity — that is real generation reaching a real actuator and moving a real Valkyrien Skies
+   hull. `/voidcraftdev power breaker here <breaker-id> false` cuts the trunk and, one tick later,
+   turns the same two inspections back into `power=0.00` and `POWER_STARVED`; `true` restores
+   both.
 8. Run `/voidcraftdev reactor scram here <reactor-id>` (the id `fixture install` printed). Then
    `/voidcraftdev inspect reactor here` should show the reactor in `SCRAMMED` mode.
 9. Run `/voidcraftdev reactor restart here <reactor-id>`, then `/voidcraftdev reactor settarget here
@@ -319,10 +364,12 @@ so a dev fixture is a logical rig on top of a real hull, not a substitute for on
     value, `volumeScale` scales the impact sound, `colorSafePalette` switches the severity ramp to
     an Okabe–Ito set that separates by luminance as well as hue, and the text status is always
     shown.
-11. Run `/voidcraftdev smoke run here`. Expect 9 `[PASS]` lines and a `9/9 passed` summary once
+11. Run `/voidcraftdev smoke run here`. Expect every line `[PASS]` and an `n/n passed` summary once
     topology has had a moment to converge; a run immediately after `fixture install` in the very
-    same tick may show the power-topology check as `[FAIL]` honestly (topology takes at least one
-    further tick to publish — this is a real system property, not a bug in the check).
+    same tick may show the power-topology check, and the three powered-flight checks that depend on
+    it, as `[FAIL]` honestly (topology takes at least one further tick to publish and P5 writes the
+    served fraction at the end of that tick — a real system property, not a bug in the checks).
+    Simply run `smoke run` again.
 12. Run `/voidcraftdev fixture remove here`, then `/voidcraftdev inspect component here` again.
     Expect `live=0`.
 13. As a non-op player (or after removing permission level 4), attempt `/voidcraftdev ship list`.

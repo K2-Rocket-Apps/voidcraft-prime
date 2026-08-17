@@ -22,6 +22,7 @@ import dev.voidcraft.domain.ship.ShipLocatorPort;
 import dev.voidcraft.domain.ship.ShipStatePort;
 import dev.voidcraft.domain.station.StationProtocol;
 import dev.voidcraft.domain.station.StationRegistry;
+import dev.voidcraft.model.power.ReactorTuning;
 import dev.voidcraft.model.time.TickStamp;
 import java.util.Objects;
 import java.util.function.Supplier;
@@ -58,6 +59,7 @@ public final class DevCommandContext {
     private final ShieldCommands shieldCommands;
     private final ShieldInspector shieldInspector;
     private final ShieldPowerSystem shieldPower;
+    private final ReactorTuning reactorTuning;
     private final PropulsionCommands propulsionCommands;
     private final PropulsionInspector propulsionInspector;
     private final HelmInspector helmInspector;
@@ -85,6 +87,7 @@ public final class DevCommandContext {
             ShieldCommands shieldCommands,
             ShieldInspector shieldInspector,
             ShieldPowerSystem shieldPower,
+            ReactorTuning reactorTuning,
             PropulsionCommands propulsionCommands,
             PropulsionInspector propulsionInspector,
             HelmInspector helmInspector,
@@ -109,6 +112,7 @@ public final class DevCommandContext {
         this.shieldCommands = Objects.requireNonNull(shieldCommands, "shieldCommands");
         this.shieldInspector = Objects.requireNonNull(shieldInspector, "shieldInspector");
         this.shieldPower = Objects.requireNonNull(shieldPower, "shieldPower");
+        this.reactorTuning = Objects.requireNonNull(reactorTuning, "reactorTuning");
         this.propulsionCommands = Objects.requireNonNull(propulsionCommands, "propulsionCommands");
         this.propulsionInspector = Objects.requireNonNull(propulsionInspector, "propulsionInspector");
         this.helmInspector = Objects.requireNonNull(helmInspector, "helmInspector");
@@ -131,6 +135,19 @@ public final class DevCommandContext {
     /** The authoritative Issue #21/#22 shield power system, for the privileged impact stimulus. */
     public ShieldPowerSystem shieldPower() {
         return shieldPower;
+    }
+
+    /**
+     * The ADR-0017 balance constants the live {@code ReactorThermalSystem} is running.
+     *
+     * <p>The fixture rig sizes its reactor and its trunk from these rather than from copies, so a
+     * rebalanced server gets a rig that still fits inside its own protective rules instead of one
+     * that trips its breaker on the first solve.
+     *
+     * @return the tuning
+     */
+    public ReactorTuning reactorTuning() {
+        return reactorTuning;
     }
 
     public ComponentCommands componentCommands() {
