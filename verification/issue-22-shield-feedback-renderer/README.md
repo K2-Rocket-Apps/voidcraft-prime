@@ -39,15 +39,30 @@ already-committed outcome.
   exercises the whole path; `fixture install` refits the shield field box to the ship's real block
   extent through the existing `ShieldCommands.setGeometry`.
 
+## Live runs performed
+
+Both of this repository's runtime smokes were run against this change and passed; their captured
+summaries are in [`evidence/`](evidence/). They are machine-written run output, so they are
+excluded from the formatter gate for the same reason every prior issue's evidence is.
+
+| Run | What it proves here |
+|---|---|
+| `scripts/dedicated-server-smoke.sh` | the headless dedicated server loads the common entry point with the new impact hook and transport composed, saves, and shuts down cleanly, with no client-only class on its classpath — the split this feature's client/server division depends on |
+| `scripts/client-smoke.sh` (Xvfb, software rendering) | the client entry point runs with the new networking receiver, world-render hook, and HUD overlay all registered; the OpenGL context and startup resource reload complete; no render-thread exception and no Voidcraft class fails to load |
+
 ## Honest absences
 
 Recorded in full in ADR-0023's "Honest gaps". The two that matter most:
 
-1. **No live dedicated-server two-client verification, and no visual verification at all.** This
-   repository environment is headless — no display, no GPU, no way to launch a Minecraft client —
-   so the coordinate maths, the bounds, the wire format, and the accessibility decisions are proved
-   by tests and nobody has looked at a ripple. Same posture Issues #12–#22 recorded for their own
-   live runs.
+1. **No live two-client verification, and no visual verification of a ripple.** The two smokes
+   above are the ceiling of what this environment can drive: they boot a server and a client and
+   assert clean startup and shutdown, but nothing here can join a world, assemble a Valkyrien
+   Skies ship, run `/voidcraftdev shield hit`, and look at the result — that needs a driven GUI
+   and a real display, and this host has neither (the client runs under Xvfb with llvmpipe and no
+   audio device). So the coordinate maths, the bounds, the wire format, the caps, and the
+   accessibility decisions are proved by tests, and nobody has *seen* a ripple. This is the same
+   posture Issues #12–#22 recorded for their own live runs, and it is the largest gap in this
+   change.
 2. **World-camera shake does not exist.** HUD, console, and viewscreen surfaces shake; the player's
    view does not, because moving it in 1.20.1 needs a `Camera` mixin and there is no display here to
    verify one against.
