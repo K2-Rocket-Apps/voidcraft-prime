@@ -4,7 +4,10 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import dev.voidcraft.domain.power.PowerLinkExtension;
+import dev.voidcraft.domain.power.PowerTypes;
+import dev.voidcraft.domain.propulsion.ThrusterTypes;
 import dev.voidcraft.model.component.ComponentKey;
+import dev.voidcraft.model.component.ComponentTypeId;
 import dev.voidcraft.model.power.PowerPriority;
 import dev.voidcraft.model.power.ReactorMode;
 import dev.voidcraft.model.ship.ShipHandle;
@@ -28,7 +31,7 @@ class DevMutationsTest {
     @DisplayName("setBreaker opens a fixture breaker and the change is observable in the registry")
     void setBreakerReachesTheRegistry() {
         DevFixtureRig.install(harness.context(), harness.ship());
-        ComponentKey breaker = fixtureComponent(3);
+        ComponentKey breaker = fixtureComponent(PowerTypes.BREAKER);
         ShipHandle handle = harness.handle();
 
         String result = DevMutations.setBreaker(harness.context(), handle, harness.actor(), breaker, false);
@@ -43,7 +46,7 @@ class DevMutationsTest {
     @DisplayName("setPriority changes the fixture consumer's power priority")
     void setPriorityReachesAllocation() {
         DevFixtureRig.install(harness.context(), harness.ship());
-        ComponentKey consumer = fixtureComponent(2);
+        ComponentKey consumer = fixtureComponent(PowerTypes.CONSUMER);
         ShipHandle handle = harness.handle();
 
         String result = DevMutations.setPriority(
@@ -55,7 +58,7 @@ class DevMutationsTest {
     @DisplayName("scram drives the fixture reactor to SCRAMMED")
     void scramReachesTheReactor() {
         DevFixtureRig.install(harness.context(), harness.ship());
-        ComponentKey reactor = fixtureComponent(0);
+        ComponentKey reactor = fixtureComponent(PowerTypes.GENERATOR);
         ShipHandle handle = harness.handle();
 
         String result = DevMutations.scram(harness.context(), handle, harness.actor(), reactor);
@@ -70,7 +73,7 @@ class DevMutationsTest {
     @DisplayName("injectCoolingDamage is admitted as a SERVER-only fault-injection call")
     void injectCoolingDamageIsAdmitted() {
         DevFixtureRig.install(harness.context(), harness.ship());
-        ComponentKey reactor = fixtureComponent(0);
+        ComponentKey reactor = fixtureComponent(PowerTypes.GENERATOR);
         ShipHandle handle = harness.handle();
 
         String result = DevMutations.injectCoolingDamage(harness.context(), handle, reactor, 500);
@@ -81,7 +84,7 @@ class DevMutationsTest {
     @DisplayName("setActuatorPowerFraction changes the fixture thruster's committed power availability")
     void setActuatorPowerFractionReachesPropulsion() {
         DevFixtureRig.install(harness.context(), harness.ship());
-        ComponentKey thruster = fixtureComponent(4);
+        ComponentKey thruster = fixtureComponent(ThrusterTypes.MANEUVERING_THRUSTER);
 
         String result = DevMutations.setActuatorPowerFraction(harness.context(), harness.ship(), thruster, 0.25);
         assertTrue(result.contains("ok"), result);
@@ -116,7 +119,17 @@ class DevMutationsTest {
         assertTrue(refusal.getMessage().contains("frame"), refusal.getMessage());
     }
 
-    private ComponentKey fixtureComponent(int index) {
-        return harness.context().fixtures().get(harness.ship()).orElseThrow().components().get(index);
+    /**
+     * The first installed component of one type. Resolved by type rather than by position in the
+     * ledger so these tests keep testing the command rather than the rig's layout order.
+     */
+    private ComponentKey fixtureComponent(ComponentTypeId typeId) {
+        return harness.context().fixtures().get(harness.ship()).orElseThrow().components().stream()
+                .filter(key -> harness.context().registry().get(key, harness.ship())
+                        .value()
+                        .filter(record -> record.typeId().equals(typeId))
+                        .isPresent())
+                .findFirst()
+                .orElseThrow(() -> new AssertionError("the fixture installed no " + typeId));
     }
 }

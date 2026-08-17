@@ -4,6 +4,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import dev.voidcraft.model.shield.ShieldRegion;
 import java.util.List;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -29,7 +30,15 @@ class DevInspectionsTest {
         assertEquals(1, DevInspections.component(harness.context(), harness.ship()).size());
         DevFixtureRig.install(harness.context(), harness.ship());
         List<String> lines = DevInspections.component(harness.context(), harness.ship());
-        assertTrue(lines.stream().anyMatch(line -> line.contains("live=12")), lines.toString());
+        // Pinned to the rig's own composition rather than to whatever the ledger happens to hold,
+        // so a rig that silently loses a conduit or a thruster fails here as well as in
+        // DevFixtureRigTest.
+        int expected = 4
+                + DevFixtureRig.TRUNK_CONDUIT_COUNT
+                + DevFixtureRig.THRUSTER_COUNT
+                + ShieldRegion.values().length;
+        assertTrue(lines.stream().anyMatch(line -> line.contains("live=" + expected)),
+                lines.toString());
     }
 
     @Test

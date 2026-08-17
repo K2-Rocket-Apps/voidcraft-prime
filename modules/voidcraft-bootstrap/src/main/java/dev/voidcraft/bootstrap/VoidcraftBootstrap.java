@@ -370,6 +370,7 @@ public final class VoidcraftBootstrap implements ModInitializer {
                     new ShieldCommands(shields),
                     new ShieldInspector(shields),
                     shieldPower,
+                    reactors.tuning(),
                     propulsionCommands,
                     new PropulsionInspector(propulsion),
                     new HelmInspector(helm),
