@@ -115,6 +115,43 @@ consolidated the Phase 0 `Planning smoke` workflow and the new build gates into 
 single `CI` workflow. Splitting them across files would have made them queue
 behind one another for no benefit and made `gh pr checks` racy.
 
+## Release publishing
+
+`.github/workflows/release.yml` publishes a playable mod jar as a GitHub Release on
+every push to `main`, which is what every pull-request merge produces. It is the
+one Voidcraft workflow that departs from two rules above, and both departures are
+required by the rules themselves rather than exceptions to them:
+
+- **It runs on `ubuntu-latest`, not the self-hosted pool.** The supply-chain policy
+  above states that a job needing a build, publish, signing, or deployment
+  credential must run on isolated infrastructure. A release job holds a
+  write-scoped job token, so it is exactly that job, and it must not run on a VM
+  shared with seven other repositories' listeners.
+- **It declares `permissions: contents: write`, not `contents: read`.** Creating a
+  release and uploading an asset needs it. Nothing else is granted — no
+  `packages`, no `actions`, no `id-token` — and the job consumes no repository or
+  organization secret; the job token is the whole credential.
+
+Because it does not occupy the shared VM, it declares its own concurrency group
+(`voidcraft-prime-release`) rather than `voidcraft-prime-shared-runner`. That is
+not a way around the one-active-workflow limit: the limit exists to protect the
+6-vCPU host, and this workflow never touches it.
+
+Two properties are worth keeping when this workflow changes:
+
+- **Green by construction.** The job runs the full `./gradlew build` — formatting,
+  both architecture gates, the dependency pin check, and every module's tests —
+  before it publishes anything, so a jar can only be released from a tree that
+  passed them.
+- **Cold cache every time.** A hosted runner has no Gradle cache, so each release
+  re-resolves every dependency against `gradle/verification-metadata.xml`. That
+  makes each release the continuous version of the check
+  `scripts/fresh-clone-build.sh` performs on demand, and a checksum missing from
+  the metadata fails the release rather than hiding behind a warm cache.
+
+A fork guard (`if: github.repository == 'CrazyMan28/voidcraft-prime'`) stops a
+copy of this repository attempting to publish from itself.
+
 ## Workspace, cache, and cleanup policy
 
 A persistent runner workspace is not an isolation boundary, so the workflow does
@@ -163,7 +200,9 @@ not treat it as one:
   | `actions/setup-java` | v5.7.0 | `b6effb05e454b25005698d916606bdc6ffcbf961` |
   | `actions/upload-artifact` | v7.0.1 | `043fb46d1a93c77aae656e7c1c64a875d1fc6a0a` |
 
-- Checkout uses `persist-credentials: false` unless a reviewed job must push.
+- Checkout uses `persist-credentials: false` unless a reviewed job must push. The
+  release workflow keeps it too: it publishes through the API with the job token
+  and pushes no commit or tag of its own.
 - Do not store deployment keys, Proxmox credentials, or long-lived secrets in the
   runner workspace. Host access details remain outside the repository.
 - The build itself resolves only checksum-verified, strictly locked dependencies

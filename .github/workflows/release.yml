@@ -1,0 +1,249 @@
+name: Release
+
+# Publishes a playable mod jar as a GitHub Release every time a pull request is
+# merged into main.
+#
+# `push` to main rather than `pull_request: closed`, deliberately: every merge
+# method — merge commit, squash, rebase — lands as a push to main, and so does a
+# direct push, so this trigger is the superset that cannot miss a release. A
+# `pull_request` event would also run against a stale merge ref rather than the
+# branch state that actually shipped.
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+# The one workflow in this repository that is not read-only, and the reason is
+# the whole job: creating a release and uploading an asset needs write access to
+# repository contents. Nothing else is granted — no packages, no actions, no
+# id-token — which is docs/RUNNERS.md's "opt into the smallest additional
+# permission needed" applied literally.
+permissions:
+  contents: write
+
+# NOT the shared `voidcraft-prime-shared-runner` group, and that is not an
+# attempt to bypass the limit docs/RUNNERS.md sets. This workflow runs on
+# GitHub-hosted infrastructure (see the `runs-on` note below), so it never
+# occupies the 6-vCPU VM that group exists to protect. Its own group still
+# serialises releases against each other.
+concurrency:
+  group: voidcraft-prime-release
+  cancel-in-progress: false
+
+jobs:
+  release:
+    name: Build and publish the mod jar
+    # A fork that copies this repository must not try to publish from it.
+    if: github.repository == 'CrazyMan28/voidcraft-prime'
+
+    # GitHub-hosted, NOT the self-hosted pool. docs/RUNNERS.md is explicit that
+    # the shared runners hold no secret and that "any future job that needs a
+    # build, publish, signing, or deployment credential must run on isolated
+    # infrastructure". A release job holds a write-scoped token, so it is exactly
+    # that job. Running it here also buys a genuine cold-cache build of every
+    # release: the hosted runner has no Gradle cache, so a dependency checksum
+    # missing from gradle/verification-metadata.xml fails the release rather than
+    # hiding behind a warm cache, which is the failure scripts/fresh-clone-build.sh
+    # exists to catch.
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+
+    steps:
+      - name: Check out the repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          # The job publishes through the REST API with the job token; it pushes
+          # no commit and no tag of its own, so the checkout keeps no credential.
+          persist-credentials: false
+
+      - name: Install the pinned JDK
+        # v5.7.0, the same reviewed pin CI uses (docs/RUNNERS.md supply chain).
+        uses: actions/setup-java@b6effb05e454b25005698d916606bdc6ffcbf961 # v5.7.0
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - name: Report the toolchain
+        shell: bash
+        run: |
+          set -euo pipefail
+          java -version
+          echo "JAVA_HOME=${JAVA_HOME}"
+          ./gradlew --version
+
+      - name: Build the mod jar and run every gate
+        shell: bash
+        run: |
+          set -euo pipefail
+          # The release is green by construction: `build` runs the format gate,
+          # both architecture gates, the dependency pin check, and every module's
+          # tests. A jar is only ever published from a tree that passed them.
+          #
+          # No --write-locks and no --refresh-dependencies, for the same reason CI
+          # passes neither: a lock or checksum that no longer matches must fail
+          # this job rather than be rewritten by it.
+          ./gradlew build --no-daemon --console=plain --stacktrace
+
+      - name: Identify the release
+        id: identify
+        shell: bash
+        run: |
+          set -euo pipefail
+
+          read_property() {
+            awk -F= -v key="$1" '$1 == key { print $2; exit }' gradle.properties
+          }
+
+          mod_version="$(read_property mod_version)"
+          archives_base_name="$(read_property archives_base_name)"
+          test -n "${mod_version}" && test -n "${archives_base_name}" || {
+            echo "gradle.properties is missing mod_version or archives_base_name" >&2
+            exit 1
+          }
+
+          jar="build/libs/${archives_base_name}-${mod_version}.jar"
+          sources_jar="build/libs/${archives_base_name}-${mod_version}-sources.jar"
+          test -s "${jar}" || {
+            echo "Expected the remapped mod jar at ${jar}; build/libs holds:" >&2
+            ls -la build/libs >&2
+            exit 1
+          }
+
+          # A remapped Fabric mod jar carries the mod metadata and this project's
+          # bundled inward modules. Asserting both is what stops a future build
+          # change silently publishing a dev jar or an empty shell.
+          unzip -l "${jar}" | grep -q 'fabric.mod.json' || {
+            echo "${jar} has no fabric.mod.json; it is not a loadable mod jar" >&2
+            exit 1
+          }
+          unzip -l "${jar}" | grep -q 'dev/voidcraft/model/' || {
+            echo "${jar} does not bundle the inward modules" >&2
+            exit 1
+          }
+
+          # One release per merge, so the tag carries the run number. The build
+          # metadata makes it a SemVer prerelease of mod_version, which is what a
+          # 0.x development build honestly is.
+          tag="v${mod_version}-build.${GITHUB_RUN_NUMBER}"
+
+          {
+            echo "tag=${tag}"
+            echo "mod_version=${mod_version}"
+            echo "jar=${jar}"
+            echo "jar_name=$(basename "${jar}")"
+            echo "sources_jar=${sources_jar}"
+            echo "minecraft_version=$(read_property minecraft_version)"
+            echo "loader_version=$(read_property loader_version)"
+            echo "fabric_api_version=$(read_property fabric_api_version)"
+            echo "vs_version=$(read_property vs_version)"
+          } >> "${GITHUB_OUTPUT}"
+
+      - name: Write the release notes
+        id: notes
+        shell: bash
+        env:
+          TAG: ${{ steps.identify.outputs.tag }}
+          MINECRAFT_VERSION: ${{ steps.identify.outputs.minecraft_version }}
+          LOADER_VERSION: ${{ steps.identify.outputs.loader_version }}
+          FABRIC_API_VERSION: ${{ steps.identify.outputs.fabric_api_version }}
+          VS_VERSION: ${{ steps.identify.outputs.vs_version }}
+        run: |
+          set -euo pipefail
+          notes_file="${RUNNER_TEMP}/release-notes.md"
+
+          commit_subject="$(git log -1 --pretty=%s)"
+
+          cat > "${notes_file}" <<NOTES
+          Automated build of \`main\` at [\`${GITHUB_SHA:0:7}\`](https://github.com/${GITHUB_REPOSITORY}/commit/${GITHUB_SHA}).
+
+          > ${commit_subject}
+
+          ## Install
+
+          Drop \`${{ steps.identify.outputs.jar_name }}\` — the jar attached below — into your \`mods/\` folder alongside these, all of which are required:
+
+          | Requirement | Version |
+          |---|---|
+          | Minecraft | ${MINECRAFT_VERSION} |
+          | Fabric Loader | ${LOADER_VERSION} or newer |
+          | Fabric API | ${FABRIC_API_VERSION} |
+          | Valkyrien Skies 2 | ${VS_VERSION} or newer |
+
+          The same jar runs on a client and on a dedicated server.
+
+          ## What this build is
+
+          A development build, not a finished game. It is published from every merge into \`main\` so the current state is always installable and testable — see [\`VISION.md\`](https://github.com/${GITHUB_REPOSITORY}/blob/${GITHUB_SHA}/VISION.md) for exactly which systems are implemented, which are partial, and what each one's documented limits are. Worlds created with a development build are not guaranteed to survive a later one.
+
+          To exercise the implemented systems in game, start the server with \`-Dvoidcraft.devCommands=true\` and use \`/voidcraftdev\` as a permission-level-4 operator; the command tree does not exist without that flag. See [\`docs/dev-commands.md\`](https://github.com/${GITHUB_REPOSITORY}/blob/${GITHUB_SHA}/docs/dev-commands.md).
+
+          ## Provenance
+
+          Built by [this workflow run](https://github.com/${GITHUB_REPOSITORY}/actions/runs/${GITHUB_RUN_ID}) from the commit above, with the full \`./gradlew build\` gate set — formatting, both ADR-0002 architecture gates, the dependency pin check, and every module's tests — passing, on a runner with no Gradle cache, so every dependency was re-resolved against \`gradle/verification-metadata.xml\`.
+          NOTES
+
+          echo "file=${notes_file}" >> "${GITHUB_OUTPUT}"
+          echo "----- release notes -----"
+          cat "${notes_file}"
+
+      - name: Replace a previous attempt's release
+        # Only on a re-run of the same workflow run, where the tag this run owns
+        # already exists. Scoped this narrowly on purpose: a release job must not
+        # be able to delete a release some other run published.
+        if: github.run_attempt != '1'
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ steps.identify.outputs.tag }}
+        run: |
+          set -euo pipefail
+          if gh release view "${TAG}" >/dev/null 2>&1; then
+            echo "Re-run of run ${GITHUB_RUN_NUMBER}; replacing its release ${TAG}."
+            gh release delete "${TAG}" --yes --cleanup-tag
+          fi
+
+      - name: Publish the release
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ steps.identify.outputs.tag }}
+          MOD_VERSION: ${{ steps.identify.outputs.mod_version }}
+          JAR: ${{ steps.identify.outputs.jar }}
+          SOURCES_JAR: ${{ steps.identify.outputs.sources_jar }}
+          NOTES_FILE: ${{ steps.notes.outputs.file }}
+        run: |
+          set -euo pipefail
+          assets=("${JAR}")
+          if [ -s "${SOURCES_JAR}" ]; then
+            assets+=("${SOURCES_JAR}")
+          fi
+
+          # --prerelease unconditionally while the project is 0.x: nothing here
+          # has been through a release-readiness gate, and saying otherwise on the
+          # download page would be the first dishonest thing in this repository.
+          gh release create "${TAG}" \
+            --target "${GITHUB_SHA}" \
+            --title "Voidcraft Prime ${MOD_VERSION} (build ${GITHUB_RUN_NUMBER})" \
+            --notes-file "${NOTES_FILE}" \
+            --prerelease \
+            "${assets[@]}"
+
+          echo "Published ${TAG}: https://github.com/${GITHUB_REPOSITORY}/releases/tag/${TAG}"
+
+      - name: Summarise the release
+        if: always()
+        shell: bash
+        env:
+          TAG: ${{ steps.identify.outputs.tag }}
+        run: |
+          set -euo pipefail
+          {
+            echo "### Release"
+            echo
+            if [ -n "${TAG:-}" ]; then
+              echo "- Tag: \`${TAG}\`"
+              echo "- <https://github.com/${GITHUB_REPOSITORY}/releases/tag/${TAG}>"
+            else
+              echo "- No release was produced; the build did not reach the publish step."
+            fi
+          } >> "${GITHUB_STEP_SUMMARY}"
