@@ -19,5 +19,8 @@ public enum CausalKind {
     POWER_OVERLOAD,
     STATION_COMMAND,
     WEAPON_HIT,
-    DAMAGE_COMMIT
+    DAMAGE_COMMIT,
+
+    /** A sector transition stage was entered, refused, or recovered. See ADR-0025. */
+    SPACE_TRANSITION
 }
