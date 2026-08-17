@@ -28,6 +28,7 @@ import dev.voidcraft.model.space.BlockRegion;
 import dev.voidcraft.model.space.DimensionKey;
 import dev.voidcraft.model.space.ModelPoint;
 import dev.voidcraft.model.space.Rotation;
+import dev.voidcraft.model.space.ShipBlockSite;
 import dev.voidcraft.model.space.ShipFrame;
 import dev.voidcraft.model.space.WorldAabb;
 import dev.voidcraft.model.space.WorldPoint;
@@ -369,6 +370,20 @@ final class ScenarioShipApi {
                     && local.z() >= 0 && local.z() <= PLATE_EDGE
                     && local.y() >= 0 && local.y() <= 64;
             return insideClaim ? Optional.of(handle) : Optional.empty();
+        }
+
+        @Override
+        public Optional<ShipBlockSite> shipOwningPlacedBlock(DimensionKey queried, BlockCell placement) {
+            if (!frame.dimension().equals(queried) || state != ShipLifecycleState.ACTIVE) {
+                return Optional.empty();
+            }
+            // A placed block's stored position is already this ship's BLOCK-space cell, so the
+            // claim test is on the cell itself and nothing is converted. The plate's claim spans
+            // the same range the world-point lookup above narrows to after converting.
+            boolean insideClaim = placement.x() >= 0 && placement.x() <= PLATE_EDGE
+                    && placement.z() >= 0 && placement.z() <= PLATE_EDGE
+                    && placement.y() >= 0 && placement.y() <= 64;
+            return insideClaim ? Optional.of(new ShipBlockSite(handle, placement)) : Optional.empty();
         }
 
         @Override

@@ -76,6 +76,22 @@ The dedicated-server smoke accepts the Minecraft EULA in its own `run/` director
 and picks a free loopback port, so it does not collide with anything else on the
 machine. It runs in CI; the client smoke does not, because CI has no display.
 
+Two further runtime smokes exist for claims about Valkyrien Skies' own behaviour,
+which no unit test can settle. Both boot a real dedicated server for a few
+minutes and are run explicitly rather than on every build:
+
+```bash
+scripts/dev-ship-spawn-smoke.sh         # /voidcraftdev ship spawnfixture really assembles a VS ship
+scripts/station-binding-smoke.sh        # a console block placed on that ship really binds its station
+```
+
+`station-binding-smoke.sh` is the runtime half of
+[ADR-0026](docs/decisions/0026-placed-block-ship-ownership.md): it places a
+`voidcraft:helm_console` and a `voidcraft:engineering_console` at the ship's own
+shipyard coordinates — tens of millions of blocks from where the ship is
+rendered — and asserts that `/voidcraftdev inspect station` reports both bound at
+their own ship-local cells.
+
 ## Prove the gates still bite
 
 ```bash

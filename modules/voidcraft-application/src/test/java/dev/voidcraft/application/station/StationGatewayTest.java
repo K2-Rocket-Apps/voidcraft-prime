@@ -23,6 +23,7 @@ import dev.voidcraft.model.space.BlockCell;
 import dev.voidcraft.model.space.DimensionKey;
 import dev.voidcraft.model.space.ModelPoint;
 import dev.voidcraft.model.space.Rotation;
+import dev.voidcraft.model.space.ShipBlockSite;
 import dev.voidcraft.model.space.ShipFrame;
 import dev.voidcraft.model.space.WorldAabb;
 import dev.voidcraft.model.space.WorldPoint;
@@ -35,6 +36,7 @@ import dev.voidcraft.model.station.ControlSharing;
 import dev.voidcraft.model.station.SessionKey;
 import dev.voidcraft.model.station.StationAccessMode;
 import dev.voidcraft.model.station.StationCommandKinds;
+import dev.voidcraft.model.station.StationBindingDiagnosis;
 import dev.voidcraft.model.station.StationDescriptor;
 import dev.voidcraft.model.station.StationPermissions;
 import dev.voidcraft.model.station.StationPolicy;
@@ -104,6 +106,14 @@ class StationGatewayTest {
             }
 
             @Override
+            public Optional<ShipBlockSite> shipOwningPlacedBlock(
+                    DimensionKey dimension, BlockCell placement) {
+                return dimension.equals(OVERWORLD) && placement.x() >= 0 && placement.x() < 10
+                        ? Optional.of(new ShipBlockSite(handle, placement))
+                        : Optional.empty();
+            }
+
+            @Override
             public ShipResult<List<ShipHandle>> shipsIntersecting(WorldAabb box) {
                 return ShipResult.of(List.of(handle));
             }
@@ -130,18 +140,35 @@ class StationGatewayTest {
     }
 
     @Test
-    @DisplayName("a world position aboard the ship resolves to a ship-local cell")
+    @DisplayName("a placed block aboard the ship resolves to its ship-local cell")
     void resolvesShipAndCell() {
-        Optional<ShipHandle> located = gateway.shipAt(OVERWORLD, new WorldPoint(3, 1, 2));
-        assertTrue(located.isPresent());
-        Optional<BlockCell> cell = gateway.cellOf(located.orElseThrow(), new WorldPoint(3, 1, 2));
-        assertEquals(new BlockCell(3, 1, 2), cell.orElseThrow());
+        Optional<ShipBlockSite> site = gateway.siteOfPlacedBlock(OVERWORLD, new BlockCell(3, 1, 2));
+        assertTrue(site.isPresent());
+        assertEquals(ship, site.orElseThrow().ship());
+        assertEquals(new BlockCell(3, 1, 2), site.orElseThrow().cell());
     }
 
     @Test
-    @DisplayName("a world position off the ship resolves to nothing")
+    @DisplayName("a placed block off any ship resolves to nothing")
     void offShipResolvesToNothing() {
-        assertTrue(gateway.shipAt(OVERWORLD, new WorldPoint(50, 1, 2)).isEmpty());
+        assertTrue(gateway.siteOfPlacedBlock(OVERWORLD, new BlockCell(50, 1, 2)).isEmpty());
+    }
+
+    @Test
+    @DisplayName("the gateway exposes no world-point lookup for a physical block to reach for")
+    void noWorldPointLookupIsReachable() {
+        // A structural assertion rather than a behavioural one, and deliberately so. The shipped
+        // defect was a block entity picking `shipAt(dimension, worldPoint)` off this class because
+        // it was there; the fix is that it is not there any more. This fails to compile — which is
+        // the point — if either method comes back.
+        List<String> worldPointLookups = java.util.Arrays.stream(StationGateway.class.getMethods())
+                .filter(method -> java.util.Arrays.stream(method.getParameterTypes())
+                        .anyMatch(parameter -> parameter.equals(WorldPoint.class)))
+                .map(java.lang.reflect.Method::getName)
+                .toList();
+        assertEquals(List.of(), worldPointLookups,
+                "a physical block's position is ship-local; a gateway method taking a world point"
+                        + " is one an author will reach for and get wrong");
     }
 
     @Test
@@ -149,12 +176,19 @@ class StationGatewayTest {
     void bindSeatLeaseAndSubmit() {
         BlockCell cell = new BlockCell(0, 0, 0);
         StationDescriptor bound = gateway
-                .bindStation(SHIP_KEY, StationRoles.ENGINEERING, cell, ControlSharing.SHARED, stamp())
+                .bindPlacedStation(
+                        OVERWORLD, cell, StationRoles.ENGINEERING, ControlSharing.SHARED, stamp())
+                .station()
                 .orElseThrow();
         assertEquals(Optional.of(bound), gateway.stationAt(SHIP_KEY, cell));
-        assertTrue(gateway
-                .bindStation(SHIP_KEY, StationRoles.ENGINEERING, cell, ControlSharing.SHARED, stamp())
-                .isEmpty(), "a second bind on the same cell is refused");
+        assertEquals(StationBindingDiagnosis.ALREADY_BOUND, gateway
+                .bindPlacedStation(
+                        OVERWORLD, cell, StationRoles.ENGINEERING, ControlSharing.SHARED, stamp())
+                .diagnosis(), "a second bind on the same cell adopts rather than duplicating");
+        assertEquals(StationBindingDiagnosis.STATION_CELL_CONFLICT, gateway
+                .bindPlacedStation(
+                        OVERWORLD, cell, StationRoles.HELM, ControlSharing.EXCLUSIVE, stamp())
+                .diagnosis(), "and a different role on the same cell is refused, not adopted");
 
         SessionKey session = new SessionKey(100, 1);
         gateway.openSession(session, CHIEF, ship, bound.id(), StationAccessMode.PHYSICAL, stamp())

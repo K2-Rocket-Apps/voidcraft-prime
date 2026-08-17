@@ -92,6 +92,13 @@ def scannedPaths = [
     "verification/issue-22-shield-feedback-renderer/review",
     "verification/issue-37-space-architecture/README.md",
     "verification/issue-37-space-architecture/review",
+    // The physical-console binding follow-up to Issue #19, on the same split the
+    // entries above use: the README and review prose are this repository's and are
+    // scanned; `evidence/` is machine-written server log and assertion output and is
+    // not, because a formatter rule over a transcript either reformats the record or
+    // rejects the machine that produced it.
+    "verification/issue-19-bridge-vertical-slice/physical-binding/README.md",
+    "verification/issue-19-bridge-vertical-slice/physical-binding/review",
     "verification/issue-5-vs-lifecycle/build.gradle",
     "verification/issue-5-vs-lifecycle/settings.gradle",
     "verification/issue-5-vs-lifecycle/gradle.properties",

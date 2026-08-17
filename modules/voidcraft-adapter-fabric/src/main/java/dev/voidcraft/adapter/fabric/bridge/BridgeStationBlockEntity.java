@@ -1,32 +1,29 @@
 package dev.voidcraft.adapter.fabric.bridge;
 
+import dev.voidcraft.application.station.PhysicalStationHost;
 import dev.voidcraft.application.station.StationGateway;
 import dev.voidcraft.model.actor.ActorKey;
 import dev.voidcraft.model.actor.ActorKeys;
 import dev.voidcraft.model.component.ComponentKey;
 import dev.voidcraft.model.space.BlockCell;
 import dev.voidcraft.model.space.DimensionKey;
-import dev.voidcraft.model.space.WorldPoint;
 import dev.voidcraft.model.station.CommandEnvelope;
 import dev.voidcraft.model.station.CommandPayload;
 import dev.voidcraft.model.station.CommandTarget;
 import dev.voidcraft.model.station.ControlSharing;
 import dev.voidcraft.model.station.SessionKey;
-import dev.voidcraft.model.station.StationAccessMode;
+import dev.voidcraft.model.station.StationBinding;
+import dev.voidcraft.model.station.StationBindingDiagnosis;
 import dev.voidcraft.model.station.StationCommandKind;
 import dev.voidcraft.model.station.StationCommandKinds;
-import dev.voidcraft.model.station.StationDescriptor;
-import dev.voidcraft.model.station.StationId;
 import dev.voidcraft.model.station.StationRole;
 import dev.voidcraft.model.station.StationRoles;
+import dev.voidcraft.model.station.StationSeat;
 import dev.voidcraft.model.ship.ShipHandle;
 import dev.voidcraft.model.ship.ShipKey;
 import dev.voidcraft.model.time.TickStamp;
-import java.util.HashMap;
-import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
-import java.util.UUID;
 import net.minecraft.core.BlockPos;
 import net.minecraft.network.chat.Component;
 import net.minecraft.server.level.ServerLevel;
@@ -45,9 +42,19 @@ import net.minecraft.world.level.block.state.BlockState;
  * The server-side authority of one physical bridge console.
  *
  * <p>Binding, session/lease acquisition, command submission, and alert-light presentation all
- * happen here, but every one of them is a call onto {@link StationGateway} or
- * {@link BridgeStatusSource} — the block entity itself carries no game rule. See
- * {@link BridgeIds} for how the equivalent client-side screen finds this same data.
+ * happen through {@link PhysicalStationHost} and {@link BridgeStatusSource} — this class carries
+ * no game rule of its own. See {@link BridgeIds} for how the equivalent client-side screen finds
+ * this same data.
+ *
+ * <p><b>The block's own position is ship-local, not world-space, whenever it is aboard a ship.</b>
+ * A level stores a ship's blocks in the ship's own authoring region, so this block entity's
+ * {@code worldPosition} is a {@link BlockCell} on the ship — which is exactly what the station
+ * registry indexes by. That is why nothing here builds a
+ * {@link dev.voidcraft.model.space.WorldPoint} from it; an earlier revision did, and every
+ * console placed on a real Valkyrien Skies ship queried a point tens of millions of blocks away,
+ * matched no ship, bound no station, and opened nothing when right-clicked, without logging a
+ * word. Which coordinate space a level stores a ship's blocks in is an engine fact and is stated
+ * on the far side of {@code ShipLocatorPort.shipOwningPlacedBlock}, never assumed here.
  *
  * <p><b>Honest simplification:</b> each connected player is treated as one station-protocol
  * session at a fixed incarnation, closed on menu-close and swept by
@@ -106,12 +113,9 @@ public final class BridgeStationBlockEntity extends BlockEntity implements MenuP
     private static final int TARGET_STEP_WATTS = 8;
 
     private final StationRole role;
-    private final ControlSharing sharing;
+    private final PhysicalStationHost host;
     private final SimpleContainerData data = new SimpleContainerData(HELM_STATUS_SIZE);
-    private final Map<UUID, SessionKey> sessions = new HashMap<>();
 
-    private Optional<StationId> station = Optional.empty();
-    private Optional<ShipKey> ship = Optional.empty();
     private Optional<Long> reactorTargetWatts = Optional.empty();
     private long lastAlertLevel = -1L;
 
@@ -128,11 +132,16 @@ public final class BridgeStationBlockEntity extends BlockEntity implements MenuP
             StationRole role, ControlSharing sharing) {
         super(type, pos, state);
         this.role = Objects.requireNonNull(role, "role");
-        this.sharing = Objects.requireNonNull(sharing, "sharing");
+        this.host = new PhysicalStationHost(role, Objects.requireNonNull(sharing, "sharing"));
     }
 
     /**
-     * Binds the station on first tick and refreshes the synced status data every tick.
+     * Re-derives this console's station binding and refreshes the synced status data every tick.
+     *
+     * <p>The binding is re-derived rather than latched on first success: a ship that unloads and
+     * returns, a ship the registry retires, and a restart that empties the registry all invalidate
+     * a station id, and a console that latched one would be dead until its block was replaced.
+     * {@link StationGateway#bindPlacedStation} states what one re-derivation costs.
      *
      * @param level the server level
      * @param pos this block's position
@@ -142,42 +151,23 @@ public final class BridgeStationBlockEntity extends BlockEntity implements MenuP
             return;
         }
         BridgeStationBridge.gateway().ifPresent(gateway -> {
-            if (station.isEmpty()) {
-                bind(gateway, serverLevel, pos);
-            }
+            StationBinding binding = host.bind(
+                    gateway, dimensionOf(serverLevel), cellOf(pos), tick(serverLevel));
+            BridgeStationDiagnostics.reportBinding(role, serverLevel, pos, binding);
             refreshData(gateway);
         });
     }
 
-    private void bind(StationGateway gateway, ServerLevel level, BlockPos pos) {
-        WorldPoint point = worldPointOf(level, pos);
-        Optional<ShipHandle> handle = gateway.shipAt(dimensionOf(level), point);
-        if (handle.isEmpty()) {
-            return;
-        }
-        Optional<BlockCell> cell = gateway.cellOf(handle.get(), point);
-        if (cell.isEmpty()) {
-            return;
-        }
-        Optional<StationDescriptor> existing = gateway.stationAt(handle.get().ship(), cell.get());
-        Optional<StationDescriptor> bound = existing.isPresent()
-                ? existing
-                : gateway.bindStation(
-                        handle.get().ship(), role, cell.get(), sharing, tick(level));
-        bound.ifPresent(descriptor -> {
-            station = Optional.of(descriptor.id());
-            ship = Optional.of(handle.get().ship());
-        });
-    }
-
     private void refreshData(StationGateway gateway) {
-        ship.ifPresentOrElse(shipKey -> BridgeStationBridge.statusSource().ifPresent(source -> {
-            if (role.equals(StationRoles.ENGINEERING)) {
-                writeEngineering(source, shipKey);
-            } else if (role.equals(StationRoles.HELM)) {
-                writeHelm(source, shipKey);
-            }
-        }), this::clearData);
+        host.ship().ifPresentOrElse(
+                shipKey -> BridgeStationBridge.statusSource().ifPresent(source -> {
+                    if (role.equals(StationRoles.ENGINEERING)) {
+                        writeEngineering(source, shipKey);
+                    } else if (role.equals(StationRoles.HELM)) {
+                        writeHelm(source, shipKey);
+                    }
+                }),
+                this::clearData);
     }
 
     private void writeEngineering(BridgeStatusSource source, ShipKey shipKey) {
@@ -235,39 +225,61 @@ public final class BridgeStationBlockEntity extends BlockEntity implements MenuP
      * @return true when the interaction was handled (menu opening is a side effect)
      */
     public boolean onUse(Player player) {
-        if (!(player instanceof ServerPlayer serverPlayer) || station.isEmpty() || ship.isEmpty()
-                || !(level instanceof ServerLevel serverLevel)) {
+        if (!(player instanceof ServerPlayer serverPlayer) || !(level instanceof ServerLevel serverLevel)) {
             return false;
         }
         StationGateway gateway = BridgeStationBridge.gateway().orElse(null);
         if (gateway == null) {
+            BridgeStationDiagnostics.reportNoGateway(role, worldPosition);
+            serverPlayer.displayClientMessage(
+                    Component.translatable("message.voidcraft.console.no_runtime"), true);
             return false;
         }
-        WorldPoint point = worldPointOf(serverLevel, worldPosition);
-        Optional<ShipHandle> handle = gateway.shipAt(dimensionOf(serverLevel), point);
-        if (handle.isEmpty()) {
-            return false;
-        }
+        DimensionKey dimension = dimensionOf(serverLevel);
+        BlockCell placement = cellOf(worldPosition);
+        TickStamp now = tick(serverLevel);
+        // Bind before seating rather than trusting the last tick's outcome. A console that has been
+        // working for an hour reports NO_OWNING_SHIP for the one tick its ship spends unloaded or
+        // between lifecycle states, and judging an interaction by that stale answer would make a
+        // working console a silent no-op — the exact symptom this whole path exists to remove. The
+        // seat path already re-resolves the ship for its own reasons, so this adds one binding
+        // attempt to an interaction that happens when a player presses a button.
+        StationBinding binding = host.bind(gateway, dimension, placement, now);
+        BridgeStationDiagnostics.reportBinding(role, serverLevel, worldPosition, binding);
+
         ActorKey actor = ActorKeys.fromUuid(player.getUUID());
-        SessionKey session = new SessionKey(actor.value(), 1);
-        // The fixed incarnation (ADR-0019 D9) means a still-live session from a previously used
-        // console refuses this one with REPLAY_OR_SEQUENCE until it is closed; the client's own
-        // menu-close for that console runs after this method returns, so close proactively here
-        // rather than relying on that ordering. A no-op when no such session exists.
-        gateway.closeSession(session, tick(serverLevel));
-        var opened = gateway.openSession(
-                session, actor, handle.get(), station.get(), StationAccessMode.PHYSICAL, tick(serverLevel));
-        if (!opened.isAvailable()) {
+        StationSeat seat = host.seat(gateway, actor, dimension, placement, now);
+        BridgeStationDiagnostics.reportSeat(role, serverLevel, worldPosition, seat);
+        if (!seat.isSeated()) {
+            // A developer gets BridgeStationDiagnostics; a player gets an above-hotbar line. Both
+            // are required: a console that refuses in silence is indistinguishable from a console
+            // that is broken, and that ambiguity is what made the original defect survive.
+            serverPlayer.displayClientMessage(refusalMessage(seat, binding), true);
             return false;
         }
-        var acquired = gateway.acquire(session, tick(serverLevel));
-        if (!acquired.isAvailable()) {
-            gateway.closeSession(session, tick(serverLevel));
-            return false;
-        }
-        sessions.put(player.getUUID(), session);
         serverPlayer.openMenu(this);
         return true;
+    }
+
+    /**
+     * The one line a refused operator sees, naming the cause rather than nothing at all.
+     *
+     * @param seat what the seating attempt produced
+     * @param binding what this tick's binding attempt produced, for the not-bound case
+     * @return the message
+     */
+    private static Component refusalMessage(StationSeat seat, StationBinding binding) {
+        return switch (seat.disposition()) {
+            case NOT_BOUND -> Component.translatable(
+                    binding.diagnosis() == StationBindingDiagnosis.STATION_CELL_CONFLICT
+                            ? "message.voidcraft.console.cell_conflict"
+                            : "message.voidcraft.console.no_ship");
+            case NO_OWNING_SHIP -> Component.translatable("message.voidcraft.console.no_ship");
+            case SESSION_REFUSED, LEASE_REFUSED -> Component.translatable(
+                    "message.voidcraft.console.refused",
+                    seat.refusal().map(Enum::name).orElse(""));
+            default -> Component.translatable("message.voidcraft.console.no_ship");
+        };
     }
 
     /**
@@ -277,7 +289,7 @@ public final class BridgeStationBlockEntity extends BlockEntity implements MenuP
      * @return the session, empty when not seated
      */
     Optional<SessionKey> sessionOf(Player player) {
-        return Optional.ofNullable(sessions.get(player.getUUID()));
+        return host.sessionOf(ActorKeys.fromUuid(player.getUUID()));
     }
 
     /**
@@ -286,14 +298,15 @@ public final class BridgeStationBlockEntity extends BlockEntity implements MenuP
      * @param player the departing player
      */
     public void onMenuClosed(Player player) {
-        SessionKey session = sessions.remove(player.getUUID());
-        if (session == null || !(level instanceof ServerLevel serverLevel)) {
+        ActorKey actor = ActorKeys.fromUuid(player.getUUID());
+        StationGateway gateway = BridgeStationBridge.gateway().orElse(null);
+        if (gateway == null || !(level instanceof ServerLevel serverLevel)) {
+            // No gateway means the runtime is already down, but the seat must still be forgotten:
+            // an entry left behind would keep answering sessionOf for a session nothing holds.
+            host.forget(actor);
             return;
         }
-        BridgeStationBridge.gateway().ifPresent(gateway -> {
-            gateway.release(session, tick(serverLevel));
-            gateway.closeSession(session, tick(serverLevel));
-        });
+        host.leave(gateway, actor, tick(serverLevel));
     }
 
     /**
@@ -303,7 +316,7 @@ public final class BridgeStationBlockEntity extends BlockEntity implements MenuP
      * @param buttonId the button id
      */
     public void handleButton(Player player, int buttonId) {
-        if (!(level instanceof ServerLevel serverLevel) || station.isEmpty() || ship.isEmpty()) {
+        if (!(level instanceof ServerLevel serverLevel) || host.station().isEmpty()) {
             return;
         }
         StationGateway gateway = BridgeStationBridge.gateway().orElse(null);
@@ -311,8 +324,8 @@ public final class BridgeStationBlockEntity extends BlockEntity implements MenuP
         if (gateway == null || session.isEmpty()) {
             return;
         }
-        Optional<ShipHandle> handle = gateway.shipAt(
-                dimensionOf(serverLevel), worldPointOf(serverLevel, worldPosition));
+        Optional<ShipHandle> handle = host.shipHandle(
+                gateway, dimensionOf(serverLevel), cellOf(worldPosition));
         if (handle.isEmpty()) {
             return;
         }
@@ -327,7 +340,7 @@ public final class BridgeStationBlockEntity extends BlockEntity implements MenuP
     private void handleReactorButton(
             StationGateway gateway, SessionKey session, ShipHandle handle, int buttonId, TickStamp now) {
         Optional<Long> reactor = BridgeStationBridge.statusSource()
-                .flatMap(source -> ship.flatMap(source::primaryReactorComponentKey));
+                .flatMap(source -> host.ship().flatMap(source::primaryReactorComponentKey));
         if (reactor.isEmpty()) {
             return;
         }
@@ -373,7 +386,9 @@ public final class BridgeStationBlockEntity extends BlockEntity implements MenuP
         }
         long sequence = now.tick();
         gateway.submit(
-                new CommandEnvelope(session, sequence, kind, handle, station.get(), target, payload), now);
+                new CommandEnvelope(
+                        session, sequence, kind, handle, host.station().orElseThrow(), target, payload),
+                now);
     }
 
     private void handleHelmButton(
@@ -385,8 +400,9 @@ public final class BridgeStationBlockEntity extends BlockEntity implements MenuP
         long sequence = now.tick();
         gateway.submit(
                 new CommandEnvelope(
-                        session, sequence, StationCommandKinds.HELM_SET_INTENT, handle, station.get(),
-                        CommandTarget.NONE, new CommandPayload.HelmIntentPayload(intent.get())),
+                        session, sequence, StationCommandKinds.HELM_SET_INTENT, handle,
+                        host.station().orElseThrow(), CommandTarget.NONE,
+                        new CommandPayload.HelmIntentPayload(intent.get())),
                 now);
     }
 
@@ -409,18 +425,27 @@ public final class BridgeStationBlockEntity extends BlockEntity implements MenuP
      * Unbinds this console's station when the block is broken.
      */
     public void onBlockBroken() {
-        if (station.isEmpty() || !(level instanceof ServerLevel serverLevel)) {
+        if (!(level instanceof ServerLevel serverLevel)) {
             return;
         }
-        BridgeStationBridge.gateway().ifPresent(gateway -> gateway.unbindStation(station.get(), tick(serverLevel)));
+        BridgeStationBridge.gateway().ifPresent(gateway -> host.unbind(
+                gateway, dimensionOf(serverLevel), cellOf(worldPosition), tick(serverLevel)));
     }
 
     private TickStamp tick(ServerLevel level) {
         return new TickStamp(Math.max(1L, level.getServer().getTickCount()));
     }
 
-    private static WorldPoint worldPointOf(Level level, BlockPos pos) {
-        return new WorldPoint(pos.getX() + 0.5, pos.getY() + 0.5, pos.getZ() + 0.5);
+    /**
+     * This block's position as the ship-local cell the station registry indexes by.
+     *
+     * <p>No conversion, and that is the point rather than an omission: a level stores a ship's
+     * blocks in the ship's own authoring space, so a block entity aboard a ship already holds a
+     * ship-local coordinate. Whether that identity holds is the adapter's statement to make, and
+     * it makes it by answering {@code shipOwningPlacedBlock} with the cell as well as the ship.
+     */
+    private static BlockCell cellOf(BlockPos pos) {
+        return new BlockCell(pos.getX(), pos.getY(), pos.getZ());
     }
 
     private static DimensionKey dimensionOf(Level level) {

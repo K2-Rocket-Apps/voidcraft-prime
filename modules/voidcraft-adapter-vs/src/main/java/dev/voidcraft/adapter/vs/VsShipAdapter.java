@@ -14,6 +14,7 @@ import dev.voidcraft.domain.ship.ShipPhysicsPort;
 import dev.voidcraft.domain.ship.ShipProximityPort;
 import dev.voidcraft.domain.ship.ShipStatePort;
 import dev.voidcraft.domain.ship.ShipStructureListener;
+import dev.voidcraft.model.actor.ActorKeys;
 import dev.voidcraft.model.block.BlockMutation;
 import dev.voidcraft.model.block.BlockMutationPlan;
 import dev.voidcraft.model.block.BlockSample;
@@ -44,6 +45,7 @@ import dev.voidcraft.model.space.BlockRegion;
 import dev.voidcraft.model.space.DimensionKey;
 import dev.voidcraft.model.space.ModelPoint;
 import dev.voidcraft.model.space.ModelVector;
+import dev.voidcraft.model.space.ShipBlockSite;
 import dev.voidcraft.model.space.ShipFrame;
 import dev.voidcraft.model.space.WorldAabb;
 import dev.voidcraft.model.space.WorldPoint;
@@ -82,7 +84,6 @@ import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
-import net.minecraft.world.entity.Entity;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.state.BlockState;
@@ -1242,6 +1243,38 @@ public final class VsShipAdapter {
             return Optional.empty();
         }
 
+        @Override
+        public Optional<ShipBlockSite> shipOwningPlacedBlock(DimensionKey dimension, BlockCell placement) {
+            Objects.requireNonNull(dimension, "dimension");
+            Objects.requireNonNull(placement, "placement");
+            ServerLevel level = levelOf(dimension);
+            if (level == null) {
+                return Optional.empty();
+            }
+            // This is the lookup Valkyrien Skies actually publishes for a stored block position,
+            // and the one shipManagingChunkAt above cannot use: getShipManagingBlock answers "which
+            // ship owns this SHIPYARD position", which is precisely the coordinate a level hands
+            // out for a block that belongs to a ship. Nothing is converted on the way in, and
+            // nothing needs to be — a shipyard block coordinate IS the ship's BLOCK-space cell,
+            // which is why extentOf can return ship.getShipAABB() as a BlockRegion and sample can
+            // read a BlockCell straight out of the level. CoordinateSpace.MODEL records the same
+            // identity in the model module: "Valkyrien Skies calls it the shipyard".
+            //
+            // A block of the ordinary world answers null here, which is the empty this returns.
+            Ship managed = ValkyrienSkies.api().getShipManagingBlock(
+                    level, new BlockPos(placement.x(), placement.y(), placement.z()));
+            if (managed == null) {
+                return Optional.empty();
+            }
+            VsShipRecord record = byEngineId.get(managed.getId());
+            if (record == null || record.state() != ShipLifecycleState.ACTIVE) {
+                // The port promises ACTIVE ships only, exactly as shipManagingChunkAt does. A ship
+                // the adapter has discovered but not yet promoted is not one a caller may bind to.
+                return Optional.empty();
+            }
+            return Optional.of(new ShipBlockSite(record.handle(), placement));
+        }
+
         private boolean claimContains(Ship ship, ShipFrame frame, WorldPoint point) {
             try {
                 BlockCell cell = frame.toModel(point).containingCell();
@@ -1528,21 +1561,35 @@ public final class VsShipAdapter {
             if (level == null) {
                 return ShipResult.of(ProximityVerdict.NOT_PRESENT);
             }
-            // Refused rather than truncated. This adapter's ActorKey *is* a Minecraft entity id, and
-            // an entity id is an int — so a key beyond int range names no entity this adapter can
-            // resolve. Casting it would alias: ActorKey(2^32 + 5) would become entity 5, and
-            // evaluate() would answer WITHIN or OUT_OF_RANGE about a different actor, with no fault,
-            // on the verdict that gates stations and control leases.
-            long actorId = query.actor().value();
-            if (actorId > Integer.MAX_VALUE) {
-                return ShipResult.unavailable(
-                        ShipFault.of(FaultCode.ADAPTER_CONTRACT_BROKEN, query.ship()));
+            // An ActorKey is a resolved Voidcraft identity, not a Minecraft entity id, and this
+            // adapter is what maps one onto the other.
+            //
+            // An earlier revision read the key's long *as* an entity id and refused anything beyond
+            // int range. That made every physical station session on a live server impossible:
+            // ActorKeys.fromUuid — the only way production mints a player's key, used by this
+            // module's own console, dev commands, and disconnect handler alike — returns
+            // `uuid.getLeastSignificantBits() & Long.MAX_VALUE`, which is beyond int range for
+            // essentially every real UUID. Every openSession with PHYSICAL access therefore reached
+            // this method, got ADAPTER_CONTRACT_BROKEN, and was collapsed to WRONG_CONTEXT by
+            // StationProtocol.requireContext — so a console bound correctly and still opened
+            // nothing. The fake never showed it, because FakeShipWorld keeps an explicit
+            // ActorKey-to-cell map and never interprets the number.
+            //
+            // The mapping is a lookup rather than a cast, so there is no aliasing to refuse: the
+            // full key is compared, and an actor no online player in this level mints is simply not
+            // present. Bounded by the player count in one dimension.
+            //
+            // ADR-0006 D8's ActorKey carries no kind, and this adapter admits the one kind it can
+            // resolve honestly: a connected player. An NPC or automation actor is NOT_PRESENT here
+            // until something publishes a position for it.
+            ServerPlayer actor = null;
+            for (ServerPlayer candidate : level.players()) {
+                if (ActorKeys.fromUuid(candidate.getUUID()).equals(query.actor())) {
+                    actor = candidate;
+                    break;
+                }
             }
-            Entity actor = level.getEntity((int) actorId);
-            if (!(actor instanceof ServerPlayer)) {
-                // ADR-0006 D8's ActorKey carries no kind, and getEntity answers about any entity —
-                // an arrow with the right id is not a crew member. Issue #18 owns the real actor
-                // registry; until then this adapter admits the one kind it can resolve honestly.
+            if (actor == null) {
                 return ShipResult.of(ProximityVerdict.NOT_PRESENT);
             }
             LoadedServerShip ship = engineShipOf(record);

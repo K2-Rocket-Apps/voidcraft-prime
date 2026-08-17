@@ -39,6 +39,12 @@ public final class BridgeStationBridge {
     public static void uninstall() {
         gateway = null;
         statusSource = null;
+        // The diagnostics suppressor remembers each console's last reported cause so a re-derived
+        // binding does not log twenty identical lines a second. Those memories belong to one server
+        // run: an integrated client starts a second world in the same JVM, and a console whose
+        // first outcome there matched its last outcome in the previous world would be silent
+        // exactly when a developer most wants to see it.
+        BridgeStationDiagnostics.reset();
     }
 
     /**

@@ -86,6 +86,13 @@ The GitHub issue is the unit of ownership. A valid implementation issue contains
   ship-creation API. See [`docs/dev-commands.md`](docs/dev-commands.md) for the exact command
   reference, the fixture rig it installs, what was verified against the pinned Valkyrien Skies jar,
   and a manual test walkthrough.
+- `-Dvoidcraft.bridgeDiagnostics=true` raises the physical bridge console's binding diagnostics
+  from `DEBUG` to `INFO`. It is the flag to reach for when a Helm or Engineering console opens
+  nothing when right-clicked: it names which of no owning ship, unreadable ship frame, conflicting
+  station cell, refused session, or refused lease actually happened, once per console per change.
+  `scripts/station-binding-smoke.sh` drives the whole flow against a real dedicated server. See
+  [`docs/dev-commands.md`](docs/dev-commands.md) and
+  [ADR-0026](docs/decisions/0026-placed-block-ship-ownership.md).
 - When you add developer-only tooling like this (diagnostic commands, fixture harnesses, debug
   flags), document it in `docs/` and add a short pointer here so the next contributor sees it
   exists without having to rediscover it from source.

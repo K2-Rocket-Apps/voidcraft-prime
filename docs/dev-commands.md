@@ -60,6 +60,40 @@ point of the gate is that a server has developer commands only when somebody ask
 Confirm it took effect from the log line in step 2 below rather than from the absence of an error —
 a flag that did not arrive looks exactly like a flag that was never set.
 
+## Bridge console binding diagnostics (`-Dvoidcraft.bridgeDiagnostics=true`)
+
+A separate, independently forwarded flag, for one specific problem: **a physical Helm or
+Engineering console that opens nothing when right-clicked.** A console that fails to bind is
+otherwise invisible — the block renders, it ticks, and the interaction is a no-op — which is
+exactly how the shipped consoles behaved on real Valkyrien Skies ships until
+[ADR-0026](decisions/0026-placed-block-ship-ownership.md).
+
+`BridgeStationDiagnostics` names every cause and reports each console's cause when it *changes*,
+so a console re-deriving its binding twenty times a second does not fill the log:
+
+| Reported cause | What it means |
+|---|---|
+| `BOUND` / `ALREADY_BOUND` | working; the line names the ship and the ship-local cell |
+| `NO_OWNING_SHIP` | no `ACTIVE` ship owns the block stored at that position — the console is in the ordinary world, or its ship is not assembled or not yet promoted |
+| `SHIP_FRAME_UNAVAILABLE` | the ship owns the block but its placement could not be read this tick (unloaded, quiescing, or a refused scale) |
+| `STATION_CELL_CONFLICT` | the cell already carries a station of a different role |
+| `SESSION_REFUSED` / `LEASE_REFUSED` | a right-click reached the station protocol and it refused; the line carries the protocol's own `StationFaultCode` |
+
+Everything is logged at `DEBUG`. The flag raises the same messages to `INFO` so a developer
+chasing a dead console does not have to reconfigure log levels on a running server:
+
+```bash
+./gradlew runServer -Dvoidcraft.devCommands=true -Dvoidcraft.bridgeDiagnostics=true
+```
+
+Nothing here logs at `WARN` or above, on purpose: a console block placed in the ordinary world
+legitimately owns no ship, and a decorative console is not a fault.
+
+[`scripts/station-binding-smoke.sh`](../scripts/station-binding-smoke.sh) drives the whole flow
+against a real dedicated server — spawn a fixture ship, place a `voidcraft:helm_console` and a
+`voidcraft:engineering_console` at shipyard coordinates, and assert that
+`/voidcraftdev inspect station` reports both bound at their own ship-local cells.
+
 ## Command reference
 
 Every `<ship>` argument accepts either the literal `here` (the ship managing the chunk under the

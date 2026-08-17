@@ -11,6 +11,14 @@ content into `voidcraft-adapter-fabric`, `voidcraft-adapter-fabric-client`,
 and `voidcraft-client` — all three were declared-but-empty structure since
 Issue #4.
 
+> **Follow-up.** The physical consoles in this slice did not bind on real
+> Valkyrien Skies ships: the block entity read its own stored position as a world
+> coordinate, which on a ship is a shipyard coordinate tens of millions of blocks
+> away. That defect, its fix, its regression suite, and a live dedicated-server
+> run are recorded in
+> [`physical-binding/`](physical-binding/README.md) and
+> [ADR-0026](../../docs/decisions/0026-placed-block-ship-ownership.md).
+
 ## What runs, and when
 
 Every suite below runs on **every** `./gradlew build`.

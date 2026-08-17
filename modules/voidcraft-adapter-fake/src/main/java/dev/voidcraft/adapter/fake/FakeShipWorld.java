@@ -44,6 +44,7 @@ import dev.voidcraft.model.space.DimensionKey;
 import dev.voidcraft.model.space.ModelPoint;
 import dev.voidcraft.model.space.ModelVector;
 import dev.voidcraft.model.space.Rotation;
+import dev.voidcraft.model.space.ShipBlockSite;
 import dev.voidcraft.model.space.ShipFrame;
 import dev.voidcraft.model.space.WorldAabb;
 import dev.voidcraft.model.space.WorldPoint;
@@ -751,6 +752,43 @@ public final class FakeShipWorld {
                 }
                 if (claimContains(ship, point)) {
                     return Optional.of(ship.handle());
+                }
+            }
+            return Optional.empty();
+        }
+
+        @Override
+        public Optional<ShipBlockSite> shipOwningPlacedBlock(DimensionKey dimension, BlockCell placement) {
+            Objects.requireNonNull(dimension, "dimension");
+            Objects.requireNonNull(placement, "placement");
+            for (FakeShip ship : ships.values()) {
+                if (ship.state() != ShipLifecycleState.ACTIVE
+                        || !ship.frame().dimension().equals(dimension)) {
+                    continue;
+                }
+                // Claim membership alone, deliberately, and unlike claimContains below. The live
+                // lookup this mirrors is Valkyrien Skies' getShipManagingBlock, which answers
+                // "which ship owns this shipyard position" straight out of the chunk-claim index —
+                // it does not narrow by the ship's world volume first, because a stored block
+                // position never was a world position. Adding an occupancy test here would make
+                // this fake *stricter* than the live contract: a console standing in a claimed cell
+                // that holds no ship block binds live and would refuse here.
+                //
+                // **Where this fake is nonetheless more permissive than live, stated rather than
+                // glossed.** Valkyrien Skies partitions the level's coordinate space: its shipyard
+                // region begins millions of blocks out, and getShipManagingBlock answers null for
+                // everything before it, so no ordinary-world coordinate can fall inside any claim.
+                // This fake's ships are authored at origin-adjacent claims — the plate ship's is
+                // (0,-64,0)..(15,320,15) — so a cell of what a test means as "the ordinary world"
+                // can fall inside one, and this method will answer for it where the live one would
+                // not. Reproducing the partition would mean moving every fake ship's cells into a
+                // far band, which is a change to fixtures a dozen suites index by hand.
+                //
+                // The consequence for a consumer is one thing: a test that needs the "no owning
+                // ship" case must pick a cell outside every ship's claim rather than assume a
+                // small coordinate is off-ship. PhysicalStationBindingTest does exactly that.
+                if (ship.claim().contains(placement)) {
+                    return Optional.of(new ShipBlockSite(ship.handle(), placement));
                 }
             }
             return Optional.empty();

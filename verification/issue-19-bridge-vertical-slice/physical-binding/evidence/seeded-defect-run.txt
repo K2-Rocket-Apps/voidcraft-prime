@@ -1,0 +1,28 @@
+> Task :voidcraft-application:test FAILED
+PhysicalStationBindingTest > a console re-derives its binding after the registry loses it, as a restart does FAILED
+PhysicalStationBindingTest > a real UUID-derived operator key seats, and is nowhere near an entity id FAILED
+    org.opentest4j.AssertionFailedError: expected: <true> but was: <false>
+PhysicalStationBindingTest > a Helm console on a translated, rotated ship binds, seats, and takes the lease FAILED
+    org.opentest4j.AssertionFailedError: expected: <BOUND> but was: <NO_OWNING_SHIP>
+PhysicalStationBindingTest > breaking a console on a tick that refused still unbinds its station FAILED
+PhysicalStationBindingTest > a ship whose frame cannot be read reports SHIP_FRAME_UNAVAILABLE, not absence FAILED
+    org.opentest4j.AssertionFailedError: expected: <SHIP_FRAME_UNAVAILABLE> but was: <NO_OWNING_SHIP>
+PhysicalStationBindingTest > an operator standing too far away is refused, and told which refusal it was FAILED
+    org.opentest4j.AssertionFailedError: expected: <SESSION_REFUSED> but was: <NOT_BOUND>
+PhysicalStationBindingTest > leaving one console does not release the session the operator moved to FAILED
+PhysicalStationBindingTest > a cell already carrying another role's station reports STATION_CELL_CONFLICT FAILED
+    org.opentest4j.AssertionFailedError: expected: <STATION_CELL_CONFLICT> but was: <NO_OWNING_SHIP>
+PhysicalStationBindingTest > a lease another operator holds is reported as LEASE_REFUSED, with the code FAILED
+    org.opentest4j.AssertionFailedError: expected: <true> but was: <false>
+PhysicalStationBindingTest > an Engineering console on the same ship binds and leases independently FAILED
+    org.opentest4j.AssertionFailedError: expected: <BOUND> but was: <NO_OWNING_SHIP>
+PhysicalStationBindingTest > ticking a bound console for a hundred ticks binds exactly one station FAILED
+    org.opentest4j.AssertionFailedError: expected: <1> but was: <0>
+PhysicalStationBindingTest > breaking a console unbinds its station and frees the cell FAILED
+PhysicalStationBindingTest > a chunk reload adopts the existing binding instead of minting a second station FAILED
+PhysicalStationBindingTest > a ship that translates and rotates does not disturb its consoles FAILED
+PhysicalStationBindingTest > an actor the proximity port cannot resolve is reported, not guessed FAILED
+    org.opentest4j.AssertionFailedError: expected: <SESSION_REFUSED> but was: <NOT_BOUND>
+PhysicalStationBindingTest > binding and seating never consult the world-space lookup FAILED
+    org.opentest4j.AssertionFailedError: a block the level already stores is resolved from its own cell, never from a world point built out of it ==> expected: <0> but was: <1>
+17 tests completed, 16 failed

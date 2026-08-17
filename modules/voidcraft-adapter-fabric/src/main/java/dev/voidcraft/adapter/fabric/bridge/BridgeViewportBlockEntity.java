@@ -1,8 +1,8 @@
 package dev.voidcraft.adapter.fabric.bridge;
 
+import dev.voidcraft.model.space.BlockCell;
 import dev.voidcraft.model.space.DimensionKey;
-import dev.voidcraft.model.space.WorldPoint;
-import dev.voidcraft.model.ship.ShipHandle;
+import dev.voidcraft.model.space.ShipBlockSite;
 import dev.voidcraft.model.ship.ShipKey;
 import java.util.Optional;
 import net.minecraft.core.BlockPos;
@@ -47,6 +47,11 @@ public final class BridgeViewportBlockEntity extends BlockEntity implements Menu
     /**
      * Resolves the ship this viewport is aboard and refreshes its synced status.
      *
+     * <p>Resolved from the block's stored position as a ship-local cell, not from a world point
+     * built out of it: a level keeps a ship's blocks in the ship's own authoring region, so this
+     * instrument's own position is already ship-local whenever it is aboard one. See
+     * {@link dev.voidcraft.application.station.StationGateway#siteOfPlacedBlock}.
+     *
      * @param level the server level
      * @param pos this block's position
      */
@@ -55,11 +60,11 @@ public final class BridgeViewportBlockEntity extends BlockEntity implements Menu
             return;
         }
         BridgeStationBridge.gateway().ifPresent(gateway -> {
-            WorldPoint point = new WorldPoint(pos.getX() + 0.5, pos.getY() + 0.5, pos.getZ() + 0.5);
             var dimensionKey = serverLevel.dimension().location();
-            Optional<ShipHandle> handle = gateway.shipAt(
-                    new DimensionKey(dimensionKey.getNamespace(), dimensionKey.getPath()), point);
-            ship = handle.map(ShipHandle::ship);
+            Optional<ShipBlockSite> site = gateway.siteOfPlacedBlock(
+                    new DimensionKey(dimensionKey.getNamespace(), dimensionKey.getPath()),
+                    new BlockCell(pos.getX(), pos.getY(), pos.getZ()));
+            ship = site.map(found -> found.ship().ship());
         });
         ship.ifPresentOrElse(
                 shipKey -> BridgeStationBridge.statusSource().ifPresent(source -> {
