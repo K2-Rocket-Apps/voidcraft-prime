@@ -88,9 +88,29 @@ public record VsTestShipPlan(int centreX, int centreY, int centreZ) {
             default -> 0;
         };
         return new VsTestShipPlan(
-                Math.toIntExact((long) Math.floor(origin.x())) + stepX * STANDOFF_BLOCKS,
-                Math.toIntExact((long) Math.floor(origin.y())),
-                Math.toIntExact((long) Math.floor(origin.z())) + stepZ * STANDOFF_BLOCKS);
+                blockOf(origin.x(), "x") + stepX * STANDOFF_BLOCKS,
+                blockOf(origin.y(), "y"),
+                blockOf(origin.z(), "z") + stepZ * STANDOFF_BLOCKS);
+    }
+
+    /**
+     * The block a coordinate is inside.
+     *
+     * <p>Floor, not truncation: a player at x = -0.5 is standing in block -1, and {@code (int) -0.5}
+     * would say block 0 — a whole block east of where they are, and the sign of the error flips at
+     * the origin, which is exactly the kind of mistake that only shows up in one quadrant of a world.
+     *
+     * <p>{@link WorldPoint} guarantees finite but not bounded, so a coordinate too large for a block
+     * index is refused here rather than being allowed to surface later as an
+     * {@code ArithmeticException} the command would report as an unexpected internal error.
+     */
+    private static int blockOf(double coordinate, String axis) {
+        double floored = Math.floor(coordinate);
+        if (floored < Integer.MIN_VALUE || floored > Integer.MAX_VALUE) {
+            throw new VsTestShipSpawnException(
+                    "the " + axis + " coordinate " + coordinate + " is outside any Minecraft world");
+        }
+        return (int) floored;
     }
 
     /**

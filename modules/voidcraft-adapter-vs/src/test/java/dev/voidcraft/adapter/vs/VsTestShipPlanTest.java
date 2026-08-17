@@ -139,6 +139,22 @@ class VsTestShipPlanTest {
     }
 
     @Test
+    @DisplayName("a coordinate too large for a block index is refused, not left to overflow")
+    void outOfRangeCoordinateIsRefused() {
+        // WorldPoint guarantees finite, not bounded. Without the explicit check this became an
+        // ArithmeticException from Math.toIntExact, which the command tree reports as an
+        // "unexpected error" — a real refusal dressed up as a bug.
+        VsTestShipSpawnException refusal = assertThrows(VsTestShipSpawnException.class, () ->
+                VsTestShipPlan.inFrontOf(new WorldPoint(1e18, 64.0, 0.0), 0.0f));
+        assertTrue(refusal.getMessage().contains("outside any Minecraft world"), refusal.getMessage());
+
+        assertThrows(VsTestShipSpawnException.class, () ->
+                VsTestShipPlan.inFrontOf(new WorldPoint(0.0, -1e18, 0.0), 0.0f));
+        assertThrows(VsTestShipSpawnException.class, () ->
+                VsTestShipPlan.inFrontOf(new WorldPoint(0.0, 64.0, 1e18), 0.0f));
+    }
+
+    @Test
     @DisplayName("a non-finite yaw is refused rather than producing a nonsense site")
     void nonFiniteYawIsRefused() {
         assertThrows(VsTestShipSpawnException.class, () ->

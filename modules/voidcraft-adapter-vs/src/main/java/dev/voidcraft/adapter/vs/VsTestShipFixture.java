@@ -5,7 +5,6 @@ import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Objects;
-import java.util.Optional;
 import java.util.Set;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
@@ -167,8 +166,9 @@ public final class VsTestShipFixture {
                     failed);
         }
 
-        Optional<Long> created = soleNewEngineShipId(before);
+        List<Long> created = newEngineShipIds(before);
         if (created.isEmpty()) {
+            // Nothing was assembled, so the plate is still sitting in the world and is ours to undo.
             restore(level, plan, replaced);
             throw new VsTestShipSpawnException(
                     "Valkyrien Skies did not create a ship from the test plate at "
@@ -176,7 +176,19 @@ public final class VsTestShipFixture {
                             + "; the blocks have been put back. Check the server log for a Valkyrien "
                             + "Skies assembly message.");
         }
-        long engineShipId = created.get();
+        if (created.size() > 1) {
+            // Deliberately no rollback here. More than one new ship means assembly did happen and
+            // has already moved the plate's blocks into shipyard space, so writing the captured
+            // states back would not undo anything — it would only stamp air over a site the engine
+            // has already emptied while leaving the ships behind. Naming them is the useful act.
+            throw new VsTestShipSpawnException(
+                    "Valkyrien Skies created " + created.size() + " ships from one test plate at "
+                            + plan.centreX() + " " + plan.centreY() + " " + plan.centreZ()
+                            + " (ids " + created + "). That is not a result this command can claim, and"
+                            + " the plate was not rolled back because assembly already consumed it."
+                            + " Remove them with Valkyrien Skies' own /vs delete.");
+        }
+        long engineShipId = created.get(0);
         LOGGER.info(
                 "Voidcraft developer test ship assembled: Valkyrien Skies ship {} from a {}x{} {} plate at"
                         + " {} {} {} in {}",
@@ -332,22 +344,26 @@ public final class VsTestShipFixture {
     }
 
     /**
-     * The one engine ship id that exists now and did not before, if there is exactly one.
+     * Every engine ship id that exists now and did not before.
      *
      * <p>Diffing the id set is how this class learns what the item created, because {@link Item#useOn}
-     * returns an {@code InteractionResult} and not the ship. Requiring the difference to be exactly
-     * one is deliberate: zero means the assembler declined (the plate is rolled back and the
-     * developer is told), and more than one would mean something other than this command also created
-     * a ship inside the call, which is not a result this command should claim as its own.
+     * returns an {@code InteractionResult} and not the ship. The diff is sound because both halves are
+     * taken on the server thread with the item use between them, and ship creation is a server-thread
+     * operation — so nothing else can add a ship inside the window.
+     *
+     * <p>The set read is {@code getAllShips()} rather than {@code getLoadedShips()} on purpose: a
+     * freshly assembled ship is registered immediately but its shipyard chunks load over the following
+     * seconds, so the loaded set is the wrong place to look for it and would report a false "no ship
+     * was created" — after which this class would roll back a plate the engine had already consumed.
      */
-    private Optional<Long> soleNewEngineShipId(Set<Long> before) {
+    private List<Long> newEngineShipIds(Set<Long> before) {
         List<Long> added = new ArrayList<>();
         for (Long id : engineShipIds()) {
             if (!before.contains(id)) {
                 added.add(id);
             }
         }
-        return added.size() == 1 ? Optional.of(added.get(0)) : Optional.empty();
+        return added;
     }
 
     private ServerLevel levelOf(DimensionKey dimension) {
