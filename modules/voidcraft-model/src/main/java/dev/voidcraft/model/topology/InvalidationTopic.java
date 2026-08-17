@@ -43,5 +43,8 @@ public enum InvalidationTopic {
     THERMAL_STATE,
 
     /** A station session, control lease, or admitted command changed. See ADR-0018. */
-    STATION_STATE
+    STATION_STATE,
+
+    /** Sector residency, activity, or a ship's sector transition changed. See ADR-0025. */
+    SPACE_TOPOLOGY
 }

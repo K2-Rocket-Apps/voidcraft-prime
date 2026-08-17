@@ -1,0 +1,162 @@
+package dev.voidcraft.model.space;
+
+import dev.voidcraft.model.fault.FaultClass;
+
+/**
+ * Recoverable space-topology failures. A code no operation can return is a placeholder, so the
+ * set is pinned by a test.
+ */
+public enum SpaceFaultCode {
+
+    /**
+     * A world point or sector index lies outside the configured sector envelope.
+     *
+     * <p>Produced by {@code SectorLayout.sectorOf}, {@code originOf}, and the system placement
+     * conversions. ADR-0025 D2 makes the envelope a hard bound rather than a suggestion: a
+     * coordinate beyond it is one Minecraft cannot store a chunk for.
+     */
+    OUTSIDE_ENVELOPE(FaultClass.DEGRADED),
+
+    /**
+     * A neighbourhood radius above the configured maximum.
+     *
+     * <p>Produced by {@code SectorLayout.neighbourhood}. The cap is what keeps interest work
+     * bounded; an unbounded radius is an all-sector scan wearing a parameter.
+     */
+    RADIUS_TOO_LARGE(FaultClass.DEGRADED),
+
+    /**
+     * A system's placement would put one of its bodies outside the sector envelope.
+     *
+     * <p>Produced by {@code SystemDescriptor.worldPointOf}. Either the system's scale is too
+     * coarse or its anchor sector is too close to the envelope edge.
+     */
+    SYSTEM_EXTENT_EXCEEDED(FaultClass.DEGRADED),
+
+    /**
+     * The registry holds no system under that key.
+     *
+     * <p>Produced by every registry read and by body registration.
+     */
+    UNKNOWN_SYSTEM(FaultClass.DEGRADED),
+
+    /**
+     * The registry holds no body under that key.
+     *
+     * <p>Produced by registry reads and by ephemeris evaluation.
+     */
+    UNKNOWN_BODY(FaultClass.DEGRADED),
+
+    /**
+     * A key that is already registered.
+     *
+     * <p>Produced by system and body registration. Silently replacing a body would change every
+     * orbit hanging off it without a revision anybody could see.
+     */
+    DUPLICATE_KEY(FaultClass.DEGRADED),
+
+    /**
+     * An orbit names a parent the registry does not hold, or a parent in another system.
+     *
+     * <p>Produced by body registration and by load. At load this is the invalid-reference case:
+     * the body is quarantined rather than dropped, so the reference can be repaired.
+     *
+     * <p>This is also what a persisted <i>cycle</i> presents as. There is deliberately no
+     * {@code ORBIT_CYCLE} code: a parent must already be admitted before its child is, so the
+     * orbit graph is acyclic by construction and a cycle in a file is a set of bodies whose
+     * parents never resolve. A code no operation can return would be a placeholder.
+     */
+    ORBIT_PARENT_MISSING(FaultClass.DEGRADED),
+
+    /**
+     * An orbit chain deeper than the configured maximum.
+     *
+     * <p>Produced by body registration. Depth is what bounds one ephemeris evaluation.
+     */
+    ORBIT_TOO_DEEP(FaultClass.DEGRADED),
+
+    /**
+     * The registry is at its configured body capacity.
+     *
+     * <p>Produced by body registration. ADR-0003's memory budget is a bound on this registry too.
+     */
+    REGISTRY_FULL(FaultClass.DEGRADED),
+
+    /**
+     * The sector already holds its configured maximum of active ships.
+     *
+     * <p>Produced by sector activation and by a transition's prepare stage.
+     */
+    SECTOR_AT_CAPACITY(FaultClass.DEGRADED),
+
+    /**
+     * The destination sector is the one the hull is already in.
+     *
+     * <p>Produced by {@code SpaceTransitionPipeline.prepare}. Moving within a sector is ordinary
+     * flight and needs no transaction; asking for one is a caller error worth naming rather than
+     * a no-op worth hiding.
+     */
+    SAME_SECTOR(FaultClass.DEGRADED),
+
+    /**
+     * The ship already has an unsettled transition.
+     *
+     * <p>Produced by {@code SpaceTransitionPipeline.prepare}. Two in-flight transfers of one hull
+     * is how a ship ends up in both sectors, or neither.
+     */
+    TRANSITION_IN_PROGRESS(FaultClass.TRANSIENT),
+
+    /**
+     * No transition is recorded under that id.
+     *
+     * <p>Produced by commit, settle, and rollback.
+     */
+    TRANSITION_UNKNOWN(FaultClass.DEGRADED),
+
+    /**
+     * The transition is not in the stage this call requires.
+     *
+     * <p>Produced by commit, settle, and rollback. Stage order is the transaction.
+     */
+    TRANSITION_STAGE_INVALID(FaultClass.DEGRADED),
+
+    /**
+     * The engine cannot move a ship between sectors.
+     *
+     * <p>Produced by the commit stage when the bound {@code ShipRelocationPort} declines.
+     * ADR-0001 recorded that Valkyrien Skies 2.4.11 publishes no approved teleport contract, so
+     * the live adapter's port declines and this code is what a caller sees. It is a real code
+     * with a real live producer, not a placeholder.
+     */
+    RELOCATION_UNSUPPORTED(FaultClass.DEGRADED),
+
+    /**
+     * The observer is not one the server has admitted.
+     *
+     * <p>Produced by interest queries. A client cannot name coordinates; it is projected from the
+     * position the server holds for it, and an unknown observer has none.
+     */
+    UNKNOWN_OBSERVER(FaultClass.DEGRADED),
+
+    /**
+     * The ship is not loaded, or the handle names a superseded incarnation.
+     *
+     * <p>Produced by sector activation and by the transition stages.
+     */
+    SHIP_NOT_LOADED(FaultClass.TRANSIENT);
+
+    private final FaultClass faultClass;
+
+    SpaceFaultCode(FaultClass faultClass) {
+        this.faultClass = faultClass;
+    }
+
+    /**
+     * How a fault carrying this code must be handled.
+     *
+     * @return the declared class
+     */
+    public FaultClass faultClass() {
+        return faultClass;
+    }
+}

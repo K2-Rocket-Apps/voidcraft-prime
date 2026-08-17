@@ -40,7 +40,21 @@ public enum CoordinateSpace {
      * deliberately given no server-side value type: render transforms belong to the client
      * Valkyrien Skies adapter and never cross the authoritative Ship API.
      */
-    RENDER(true);
+    RENDER(true),
+
+    /**
+     * Celestial registry space, exact whole metres, {@code long}. Right-handed with +Y up on the
+     * same axis convention as {@link #WORLD}, and an origin fixed at the registry's reference
+     * point for the local volume.
+     *
+     * <p>Added by ADR-0025, which extends ADR-0006 D2's five spaces to six. It exists because
+     * astronomical distances do not fit in a Minecraft dimension and must not be approximated in
+     * a {@code double} that loses metre resolution above 2<sup>53</sup>: the registry is data
+     * about where things are, not a place anything is simulated. No Ship API port accepts or
+     * returns a value in this space; {@code SystemDescriptor} is the only conversion into
+     * {@link #WORLD}, and it is a lossy, scaled, explicitly named one.
+     */
+    CELESTIAL(false);
 
     private final boolean clientOnly;
 

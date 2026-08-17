@@ -17,6 +17,9 @@ import dev.voidcraft.model.shield.ShieldOccupancy;
 import dev.voidcraft.model.shield.ShieldRegion;
 import dev.voidcraft.model.ship.ShipKey;
 import dev.voidcraft.model.ship.LifecycleReason;
+import dev.voidcraft.model.space.SectorIndex;
+import dev.voidcraft.model.space.SpaceFaultCode;
+import dev.voidcraft.model.space.TransitionStage;
 import dev.voidcraft.model.station.CommandStatus;
 import dev.voidcraft.model.station.StationFaultCode;
 import dev.voidcraft.model.ship.ShipLifecycleState;
@@ -406,6 +409,43 @@ public sealed interface CausalOutcome {
             }
             if (mutationUnits < 0 || dirtyCells < 0) {
                 throw new IllegalArgumentException("damage commit counts must not be negative");
+            }
+        }
+    }
+
+    /**
+     * A sector transition entered a stage, or was refused before entering one.
+     *
+     * <p>Journaled once per stage, never per tick: a hull that never crosses a sector boundary
+     * appends nothing at all. The payload names the sectors and the stage and carries no
+     * position, so an operator can read the transaction's history without the journal becoming a
+     * flight recorder.
+     *
+     * @param transitionId the transition, or zero for a refusal that never minted one
+     * @param stage the stage entered, empty for a refusal
+     * @param from the sector departed, empty for a refusal with no known origin
+     * @param to the sector arrived at, empty for a refusal with no known destination
+     * @param reason why it was refused, empty when it was not
+     */
+    record SectorTransition(
+            long transitionId,
+            Optional<TransitionStage> stage,
+            Optional<SectorIndex> from,
+            Optional<SectorIndex> to,
+            Optional<SpaceFaultCode> reason)
+            implements CausalOutcome {
+        public SectorTransition {
+            Objects.requireNonNull(stage, "stage");
+            Objects.requireNonNull(from, "from");
+            Objects.requireNonNull(to, "to");
+            Objects.requireNonNull(reason, "reason");
+            if (transitionId < 0L) {
+                throw new IllegalArgumentException(
+                        "transition id must not be negative, got " + transitionId);
+            }
+            if (stage.isPresent() == reason.isPresent()) {
+                throw new IllegalArgumentException(
+                        "a transition outcome names a stage or a refusal reason, never both");
             }
         }
     }
