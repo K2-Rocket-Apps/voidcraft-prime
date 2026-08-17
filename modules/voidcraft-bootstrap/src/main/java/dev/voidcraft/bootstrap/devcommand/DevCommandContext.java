@@ -65,6 +65,7 @@ public final class DevCommandContext {
     private final StationProtocol stationProtocol;
     private final StationInspector stationInspector;
     private final Supplier<TickStamp> tickSupplier;
+    private final DevShipSpawner shipSpawner;
     private final DevFixtureRegistry fixtures = new DevFixtureRegistry();
 
     public DevCommandContext(
@@ -90,7 +91,8 @@ public final class DevCommandContext {
             StationRegistry stations,
             StationProtocol stationProtocol,
             StationInspector stationInspector,
-            Supplier<TickStamp> tickSupplier) {
+            Supplier<TickStamp> tickSupplier,
+            DevShipSpawner shipSpawner) {
         this.registry = Objects.requireNonNull(registry, "registry");
         this.componentCommands = Objects.requireNonNull(componentCommands, "componentCommands");
         this.componentInspector = Objects.requireNonNull(componentInspector, "componentInspector");
@@ -114,6 +116,7 @@ public final class DevCommandContext {
         this.stationProtocol = Objects.requireNonNull(stationProtocol, "stationProtocol");
         this.stationInspector = Objects.requireNonNull(stationInspector, "stationInspector");
         this.tickSupplier = Objects.requireNonNull(tickSupplier, "tickSupplier");
+        this.shipSpawner = Objects.requireNonNull(shipSpawner, "shipSpawner");
     }
 
     public ComponentRegistry registry() {
@@ -208,6 +211,19 @@ public final class DevCommandContext {
 
     public DevFixtureRegistry fixtures() {
         return fixtures;
+    }
+
+    /**
+     * How this suite creates a real Valkyrien Skies test ship.
+     *
+     * <p>The only collaborator here that is not a Voidcraft system: it reaches the engine, through
+     * the supported assembler-item workflow, so a fresh world has a hull for every other command to
+     * operate on.
+     *
+     * @return the spawner
+     */
+    public DevShipSpawner shipSpawner() {
+        return shipSpawner;
     }
 
     /**

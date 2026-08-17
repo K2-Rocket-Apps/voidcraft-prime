@@ -62,6 +62,7 @@ final class DevCommandFixtureHarness {
     private final ShieldPowerSystem shieldPower;
     private final PropulsionSystem propulsion;
     private final DevCommandContext context;
+    private final RecordingShipSpawner shipSpawner = new RecordingShipSpawner();
     private long tick = 100L;
 
     DevCommandFixtureHarness() {
@@ -138,11 +139,16 @@ final class DevCommandFixtureHarness {
                 stations,
                 stationProtocol,
                 new StationInspector(stationProtocol, stations),
-                this::currentTick);
+                this::currentTick,
+                shipSpawner);
     }
 
     DevCommandContext context() {
         return context;
+    }
+
+    RecordingShipSpawner shipSpawner() {
+        return shipSpawner;
     }
 
     ShipKey ship() {

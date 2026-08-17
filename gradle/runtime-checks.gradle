@@ -6,6 +6,22 @@
 tasks.matching { it.name == "runServer" || it.name == "runClient" }.configureEach {
     if (it instanceof JavaExec) {
         it.standardInput = System.in
+
+        // Loom's run tasks are forked JVMs, so a `-D` on the Gradle command line
+        // lands on the Gradle JVM and never reaches the game. `docs/dev-commands.md`
+        // told developers to run `./gradlew runServer -Dvoidcraft.devCommands=true`
+        // and that silently did nothing: the server booted with the command tree
+        // unregistered and no diagnostic, because "not registered" is exactly what
+        // the flag being absent is supposed to look like. Forwarding it here is what
+        // makes the documented command true.
+        //
+        // Deliberately one property and not a blanket copy of every `-D`. The point
+        // of the gate is that a server only has developer commands when somebody
+        // asked for them by name; forwarding the whole system-property set would
+        // make that depend on whatever else happened to be on the Gradle JVM.
+        if (Boolean.getBoolean("voidcraft.devCommands")) {
+            it.jvmArgs("-Dvoidcraft.devCommands=true")
+        }
     }
 }
 
