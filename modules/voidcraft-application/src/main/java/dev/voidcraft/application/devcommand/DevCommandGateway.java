@@ -48,6 +48,26 @@ public interface DevCommandGateway {
     String shipList();
 
     /**
+     * Creates a real Valkyrien Skies ship near a position, so a fresh world has something to test on.
+     *
+     * <p>This is the one dev command that reaches the engine rather than a Voidcraft system, and it
+     * does so through the only workflow Valkyrien Skies 2.4.11 supports: it builds a deterministic
+     * stone plate and drives {@code valkyrienskies:ship_assembler} over it. The resulting ship is
+     * <b>not</b> registered with anything here — it is picked up by the adapter's ordinary
+     * loaded-ship reconciliation on a later tick, so {@link #shipList()} will not show it in the same
+     * tick this call returns.
+     *
+     * @param dimension the dimension {@code origin} was measured in
+     * @param origin the invoking player's position; the plate is built a fixed standoff away
+     * @param yawDegrees the invoking player's yaw in Minecraft's convention (0 south, increasing
+     *     clockwise), which selects which cardinal direction the plate is built in
+     * @return a summary naming the engine ship id and where the plate was built
+     * @throws DevCommandGatewayException when the site is unusable, the assembler item is absent, or
+     *     the engine created no ship
+     */
+    String spawnShipFixture(DimensionKey dimension, WorldPoint origin, float yawDegrees);
+
+    /**
      * Installs the deterministic component and station test rig on a ship.
      *
      * @param ship the target ship

@@ -100,7 +100,32 @@ public final class DevCommands {
         return Commands.literal("ship")
                 .then(Commands.literal("list").executes(ctx -> runReporting(ctx, () -> requireGateway().shipList())))
                 .then(Commands.literal("here").executes(ctx -> runReporting(ctx, () ->
-                        "you are on " + resolveHere(ctx, requireGateway()))));
+                        "you are on " + resolveHere(ctx, requireGateway()))))
+                .then(Commands.literal("spawnfixture").executes(ctx -> runReporting(ctx, () ->
+                        spawnFixtureShip(ctx))));
+    }
+
+    /**
+     * Creates a real Valkyrien Skies ship in front of the invoking player.
+     *
+     * <p>Player-only, and not because of an authority rule: the plate's site is derived from where
+     * the caller is standing and which way they are looking, and the console has neither. A console
+     * operator who wants a test ship joins the world first.
+     */
+    private static String spawnFixtureShip(CommandContext<CommandSourceStack> ctx) {
+        ServerPlayer player;
+        try {
+            player = ctx.getSource().getPlayerOrException();
+        } catch (CommandSyntaxException notAPlayer) {
+            throw new DevCommandGatewayException(
+                    "'ship spawnfixture' places the plate relative to a player; run it in-game");
+        }
+        Vec3 position = player.position();
+        ResourceLocation dimensionId = player.level().dimension().location();
+        return requireGateway().spawnShipFixture(
+                new DimensionKey(dimensionId.getNamespace(), dimensionId.getPath()),
+                new WorldPoint(position.x, position.y, position.z),
+                player.getYRot());
     }
 
     // -----------------------------------------------------------------

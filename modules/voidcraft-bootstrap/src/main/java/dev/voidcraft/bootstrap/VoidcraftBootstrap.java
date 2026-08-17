@@ -3,6 +3,7 @@ package dev.voidcraft.bootstrap;
 import dev.voidcraft.adapter.fabric.bridge.BridgeRegistrations;
 import dev.voidcraft.adapter.fabric.bridge.BridgeStationBridge;
 import dev.voidcraft.adapter.vs.VsShipAdapter;
+import dev.voidcraft.adapter.vs.VsTestShipFixture;
 import dev.voidcraft.application.component.ComponentTickDriver;
 import dev.voidcraft.application.helm.FlightTickDriver;
 import dev.voidcraft.application.power.PowerTickDriver;
@@ -375,7 +376,12 @@ public final class VoidcraftBootstrap implements ModInitializer {
                     stations,
                     stationProtocol,
                     new StationInspector(stationProtocol, stations),
-                    ships::tick);
+                    ships::tick,
+                    // The only dev-suite collaborator that reaches the engine rather than a Voidcraft
+                    // system. It creates a ship the supported way and then stops: the ship reaches
+                    // Voidcraft through `ships.reconcileLifecycle()` in startTick, on a later tick,
+                    // exactly like one a player assembled by hand.
+                    VsTestShipFixture.attachedTo(server)::spawn);
             DevCommandBridge.install(new DevCommandGatewayImpl(devContext));
         }
     }

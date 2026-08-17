@@ -1,5 +1,8 @@
 package dev.voidcraft.bootstrap.devcommand;
 
+import dev.voidcraft.adapter.vs.VsTestShipPlan;
+import dev.voidcraft.adapter.vs.VsTestShipSpawn;
+import dev.voidcraft.adapter.vs.VsTestShipSpawnException;
 import dev.voidcraft.model.fault.ShipResult;
 import dev.voidcraft.model.ship.ShipHandle;
 import dev.voidcraft.model.ship.ShipKey;
@@ -74,5 +77,39 @@ final class DevShips {
                             + resolved.fault().orElseThrow().code());
         }
         return resolved.orElseThrow();
+    }
+
+    /**
+     * Creates a real Valkyrien Skies ship near a position and reports what the engine made.
+     *
+     * <p>The reply deliberately names an engine ship id rather than a Voidcraft one, and says so.
+     * Nothing here registers the new ship with any Voidcraft system: the adapter's ordinary
+     * loaded-ship reconciliation discovers it on a later tick, which is why the reply tells the
+     * developer to run {@code ship list} rather than printing an identity this command does not have.
+     *
+     * @param ctx the dev command context
+     * @param dimension the dimension the position was measured in
+     * @param origin the invoking player's position
+     * @param yawDegrees the invoking player's yaw, in Minecraft's convention
+     * @return the summary line
+     * @throws DevCommandException when the engine could not create a ship there
+     */
+    static String spawnFixtureShip(
+            DevCommandContext ctx, DimensionKey dimension, WorldPoint origin, float yawDegrees) {
+        Objects.requireNonNull(ctx, "ctx");
+        Objects.requireNonNull(dimension, "dimension");
+        Objects.requireNonNull(origin, "origin");
+        VsTestShipSpawn spawned;
+        try {
+            spawned = ctx.shipSpawner().spawn(dimension, origin, yawDegrees);
+        } catch (VsTestShipSpawnException refused) {
+            throw new DevCommandException(refused.getMessage());
+        }
+        return "assembled Valkyrien Skies ship " + spawned.engineShipId() + " from a "
+                + VsTestShipPlan.PLATE_EDGE + "x" + VsTestShipPlan.PLATE_EDGE + " stone plate ("
+                + spawned.blockCount() + " blocks) at " + spawned.centreX() + " " + spawned.centreY()
+                + " " + spawned.centreZ() + " in " + dimension
+                + "; it is discovered on a following tick, so run 'ship list' or stand on it and run"
+                + " 'ship here' in a moment to get its Voidcraft id";
     }
 }

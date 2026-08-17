@@ -19,9 +19,11 @@ disconnect, or test fixture", and `ReactorCommands#injectCoolingDamage`, which i
 SERVER-only fault-injection surface it is used for here). Nothing is written directly to a
 registry's private state, and nothing bypasses a fault code or an authority check.
 
-It does **not** add gameplay. There is no supported Valkyrien Skies API to create, assemble, or
-delete a ship (ADR-0002), so this suite cannot spawn a test ship — it operates on a hull a player
-has already assembled in the normal way. It does not wire the Issue #23 damage pipeline into the
+It does **not** add gameplay. One command, `ship spawnfixture`, reaches Valkyrien Skies rather than a
+Voidcraft system, so that a brand-new world has a hull for everything else to operate on; it does so
+through the only workflow this Valkyrien Skies release supports, and
+["How the test ship is actually created"](#how-the-test-ship-is-actually-created) below records
+exactly what that means and what was checked. It does not wire the Issue #23 damage pipeline into the
 live server either: `DamagePipeline`/`DamageCommands` are not composed in
 `VoidcraftBootstrap.startRuntime` today (production weapons are Issue #24's job), and adding that
 wiring here would be inventing part of a future issue rather than exposing an already-implemented
@@ -62,6 +64,7 @@ each `component#N`.
 |---|---|
 | `/voidcraftdev ship list` | Lists every currently active ship id. |
 | `/voidcraftdev ship here` | Reports the ship under the invoking player, or refuses if not standing on one. |
+| `/voidcraftdev ship spawnfixture` | Builds a deterministic 7×7 stone plate six blocks in front of the invoking player and assembles it into a real Valkyrien Skies ship. Player-only. See below. |
 | `/voidcraftdev fixture install <ship>` | Registers a deterministic 12-component, 2-station rig on the ship (see below). Refuses if one is already installed. |
 | `/voidcraftdev fixture remove <ship>` | Removes exactly the components and stations `fixture install` created. Refuses if none is installed. |
 | `/voidcraftdev fixture reset <ship>` | `remove` then `install`, minting fresh identities. |
@@ -84,6 +87,68 @@ each `component#N`.
 | `/voidcraftdev shield hit <ship> <x> <y> <z> [energy] [frequency]` | Classifies a synthetic world-space impact (`ShieldHitCause.FIXTURE`), then resolves the Issue #22 energy outcome against that region's real charge — draining it, possibly collapsing it, and emitting the committed impact the client renderer draws. |
 | `/voidcraftdev propulsion setpowerfraction <ship> <actuator> <fraction 0-1>` | Overrides committed actuator power availability — documented as "the server-side override a test or admin uses to starve or restore an actuator". |
 | `/voidcraftdev smoke run <ship>` | Installs a fixture if one is not already present, then runs ~9 checks across every subsystem and reports `[PASS]`/`[FAIL]` per check plus a summary. |
+
+### How the test ship is actually created
+
+`ship spawnfixture` exists because every other command in this suite needs an assembled ship, and a
+fresh world has none — `ship list` correctly reports `no active ships` and nothing else can begin.
+
+**Valkyrien Skies 2.4.11 still publishes no ship-creation API.** ADR-0005 observation O1 said so, and
+that claim was re-checked against the resolved
+`org.valkyrienskies:valkyrienskies-120-fabric:2.4.11` and `org.valkyrienskies.core:api:1.1.0+cf208d8b56`
+artifacts rather than taken on trust:
+
+- `org.valkyrienskies.mod.api.VsApi` — the whole mod-side public surface — has ship *lookup*
+  (`getShipManagingBlock`, `getShipManagingChunk`, `getShipsIntersecting`, `getServerShipWorld`,
+  `isChunkInShipyard`) and three render/registration events. No create, assemble, or delete method.
+- `org.valkyrienskies.core.api.VsCoreApi` has events, attachment registration, and
+  transform/kinematics factories. No ship constructor.
+- `org.valkyrienskies.core.api.world.ServerShipWorld` has queries, aerodynamics, and the connectivity
+  augmentation surface. Nothing on it creates a ship.
+- The code that does create one is `org.valkyrienskies.mod.common.assembly.ShipAssembler`. That
+  package is forbidden to **every** module, including the VS adapter, by ADR-0002's
+  `forbid * org.valkyrienskies.mod.common VS_IMPLEMENTATION_PACKAGE` rule, and both boundary gates
+  enforce it. Naming it would fail the build; naming it by reflected string would defeat the gate
+  rather than satisfy it, so neither was done.
+
+So the command performs **the supported player workflow, server-side**. ADR-0005 called that workflow
+"the only supported way": a player right-clicks a block with `valkyrienskies:ship_assembler`.
+`VsTestShipFixture` (in `voidcraft-adapter-vs`) does the same three things a right-click does:
+
+1. builds a 7×7×1 stone plate — the exact footprint the assembler item consumes, and the same shape
+   as ADR-0005's own Issue #5 fixture — centred six blocks along the player's facing (snapped to a
+   cardinal with Minecraft's own `Direction.fromYRot` rule) at the player's feet layer, so the
+   finished ship rests on the same ground the player is standing on;
+2. looks the assembler up in `BuiltInRegistries.ITEM` by its registry id;
+3. calls Minecraft's own `Item#useOn` with a `UseOnContext` aimed at the plate's centre block.
+
+The engine's own item implementation then performs the assembly, on the server thread, with the same
+footprint and unit scale a player's right-click produces. **No Valkyrien Skies implementation type is
+named anywhere.** The single Valkyrien Skies detail the command depends on is the item's registry id,
+which is content rather than code — it survives internal refactors, and a server without it gets a
+clear refusal instead of a class-loading failure.
+
+Safety and honesty properties worth knowing, because they are what the command refuses on:
+
+- **It never overwrites your build.** Every cell of the footprint, plus two layers of headroom, must
+  already be air or replaceable; anything else is refused by name and position with nothing placed.
+- **It never writes into someone else's ship.** Every chunk the footprint touches is checked against
+  `isChunkInShipyard` *before* any block is placed — the item's own guard only checks the clicked
+  block, and only after this command would already have written 49 stone blocks into a shipyard chunk.
+- **It rolls back.** If the engine declines to assemble, the captured block states are put back and
+  the refusal says so, rather than leaving a stone slab in the world.
+- **It does not fake a ship.** Nothing mints a `ShipHandle`, writes into `VsShipAdapter`'s maps, or
+  forces a lifecycle state. The plate becomes an engine ship and is then discovered by
+  `VsShipAdapter.reconcileLifecycle()` on a **later tick**, through `getLoadedShips()`, with the same
+  `DISCOVERED → ACTIVE` promotion gate as a hand-assembled ship. That is why the reply names a
+  Valkyrien Skies ship id and tells you to run `ship list` in a moment: at the instant the command
+  returns, Voidcraft genuinely does not have an identity for it yet. Valkyrien Skies also has to load
+  the new shipyard chunks first, which ADR-0005 measured at roughly two seconds of connectivity
+  events for a 49-block plate, so allow a moment rather than expecting it in the same tick.
+
+If you would rather create the ship by hand — to test a shape this command does not build, or on a
+server where the item is unavailable — the manual route is unchanged: get a
+`valkyrienskies:ship_assembler`, place a platform, and right-click it.
 
 ### The fixture rig
 
@@ -114,11 +179,15 @@ so a dev fixture is a logical rig on top of a real hull, not a substitute for on
    operator with permission level 4.
 2. Confirm the flag took effect: the server log should show
    `Voidcraft developer commands are ENABLED (-Dvoidcraft.devCommands=true)...`.
-3. In-game, place a small block platform and assemble it into a Valkyrien Skies ship using VS's
-   normal assembly mechanic (this suite cannot do this step for you — see "What it does and does
-   not do" above).
-4. Stand on the assembled ship and run `/voidcraftdev ship here`. It should report the ship's id
-   (for example `you are on ship#1@epoch 3`).
+3. Stand somewhere open — a superflat world or any clear ground — and run
+   `/voidcraftdev ship spawnfixture`. Expect a one-line reply naming a Valkyrien Skies ship id and
+   the plate's world coordinates, and a 7×7 stone plate to appear six blocks in front of you.
+   `/voidcraftdev ship list` immediately afterwards may still report `no active ships`: discovery
+   runs on a following tick and Valkyrien Skies has to load the new shipyard chunks first. Give it a
+   couple of seconds and run it again.
+4. Walk onto the plate and run `/voidcraftdev ship here`. It should report the ship's id
+   (for example `you are on ship#1@epoch 3`). This is the Voidcraft id minted by ordinary discovery,
+   not by the spawn command.
 5. Run `/voidcraftdev fixture install here`. Expect a one-line summary naming the reactor, storage,
    consumer, breaker, thruster, emitter, and station identities it created.
 6. Run `/voidcraftdev inspect component here`. Expect 12 lines: `live=12 shown=12 truncated=false`
@@ -184,3 +253,13 @@ split across three modules along the existing `StationGateway`/`BridgeStationBri
   tree and every `Component`-based chat reply, reaching the live gateway through
   `DevCommandBridge` — a static seam installed by `VoidcraftBootstrap.startRuntime` and cleared by
   `stopRuntime`, exactly like `BridgeStationBridge` already does for the station protocol.
+- **`voidcraft-adapter-vs`** (`VsTestShipFixture`, `VsTestShipPlan`, `VsTestShipSpawn`,
+  `VsTestShipSpawnException`): `ship spawnfixture`'s world and engine half. It lives here rather than
+  in the transport module because knowing how a Valkyrien Skies ship comes into existence is
+  Valkyrien Skies knowledge, and AGENTS.md keeps that behind the adapter boundary even when — as
+  here — it is expressed entirely in Minecraft types. `VsTestShipPlan` is the placement arithmetic
+  split out as a pure value with no Minecraft or Valkyrien Skies reference, so the part most likely
+  to contain a coordinate mistake is unit tested in a plain JVM (`VsTestShipPlanTest`) rather than
+  only inside a running game. The composition root reaches it through `DevShipSpawner`, a one-method
+  bootstrap-side interface whose only reason to exist is that the live implementation needs a running
+  server and the rest of this package is tested without one.

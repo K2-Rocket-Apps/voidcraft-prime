@@ -80,8 +80,12 @@ The GitHub issue is the unit of ownership. A valid implementation issue contains
 - A developer-only, permission-gated in-game command suite (`/voidcraftdev`) exists for exercising
   already-implemented systems — ships, components, power, reactors, shields, propulsion, stations —
   against a normal Minecraft world. It is off by default behind `-Dvoidcraft.devCommands=true` and
-  additionally requires permission level 4. See [`docs/dev-commands.md`](docs/dev-commands.md) for
-  the exact command reference, the fixture rig it installs, and a manual test walkthrough.
+  additionally requires permission level 4. `/voidcraftdev ship spawnfixture` creates the real
+  Valkyrien Skies ship the rest of the suite needs, so the whole flow works from a fresh world; it
+  does so through the supported assembler-item workflow, because 2.4.11 still publishes no
+  ship-creation API. See [`docs/dev-commands.md`](docs/dev-commands.md) for the exact command
+  reference, the fixture rig it installs, what was verified against the pinned Valkyrien Skies jar,
+  and a manual test walkthrough.
 - When you add developer-only tooling like this (diagnostic commands, fixture harnesses, debug
   flags), document it in `docs/` and add a short pointer here so the next contributor sees it
   exists without having to rediscover it from source.
