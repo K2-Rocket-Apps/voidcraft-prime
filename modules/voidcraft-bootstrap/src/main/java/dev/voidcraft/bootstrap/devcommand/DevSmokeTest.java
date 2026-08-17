@@ -127,6 +127,20 @@ final class DevSmokeTest {
             return result.isAvailable() && result.orElseThrow() == ReactorMode.SCRAMMED;
         }));
 
+        // Put the reactor back. The scram above is a real command with a real consequence — zero
+        // generation, and one tick later every actuator starved — so a smoke run that walked away
+        // from it would leave the rig unflyable and make its own powered-flight checks fail on the
+        // next run. Recovery is not instant (the profile's restart countdown still has to run), and
+        // the walkthrough says so.
+        checks.add(check("reactor restart is admitted, so the rig recovers", () -> {
+            if (reactor.isEmpty()) {
+                return false;
+            }
+            PowerResult<ReactorMode> result = ctx.reactorCommands().restart(
+                    PowerCommandOrigin.SERVER, handle, actor, reactor.get(), 2L, ctx.tick());
+            return result.isAvailable() && result.orElseThrow() == ReactorMode.RESTARTING;
+        }));
+
         checks.add(check("shield resolves and commits a synthetic impact", () -> {
             Optional<Long> frameVersion = ctx.shields().boundFrameVersion(handle);
             if (frameVersion.isEmpty()) {
