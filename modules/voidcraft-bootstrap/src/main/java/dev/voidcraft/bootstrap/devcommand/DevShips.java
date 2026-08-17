@@ -135,11 +135,22 @@ final class DevShips {
         } catch (VsTestShipSpawnException refused) {
             throw new DevCommandException(refused.getMessage());
         }
-        return "assembled Valkyrien Skies ship " + spawned.engineShipId() + " from a "
+        String summary = "assembled Valkyrien Skies ship " + spawned.engineShipId() + " from a "
                 + VsTestShipPlan.PLATE_EDGE + "x" + VsTestShipPlan.PLATE_EDGE + " stone plate ("
                 + spawned.blockCount() + " blocks) at " + spawned.centreX() + " " + spawned.centreY()
                 + " " + spawned.centreZ() + " in " + dimension
                 + "; it is discovered on a following tick, so run 'ship list' or stand on it and run"
                 + " 'ship here' in a moment to get its Voidcraft id";
+        if (spawned.matchedThePlan()) {
+            return summary;
+        }
+        // The block count above is what the engine actually took, so it already tells the truth; this
+        // says why it disagrees with the plan, because a developer reading "43 blocks" should not have
+        // to work out for themselves that seven of their own went into the ship.
+        return summary + " -- WARNING: Valkyrien Skies did not consume the footprint this command"
+                + " planned (" + spawned.blockCount() + " of " + VsTestShipPlan.PLATE_BLOCK_COUNT
+                + " plate cells, plus " + spawned.blocksAbsorbedOutsideFootprint()
+                + " block(s) from outside it). Surrounding terrain may have been absorbed into the"
+                + " ship. See the server log.";
     }
 }

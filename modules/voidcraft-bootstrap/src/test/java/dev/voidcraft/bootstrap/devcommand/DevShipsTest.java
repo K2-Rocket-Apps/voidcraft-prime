@@ -86,7 +86,7 @@ class DevShipsTest {
     @Test
     @DisplayName("spawnfixture reports the engine ship id and says the Voidcraft id is not minted yet")
     void spawnFixtureReportsTheEngineShipId() {
-        harness.shipSpawner().willReturn(new VsTestShipSpawn(41L, -6, 63, 12, 49));
+        harness.shipSpawner().willReturn(new VsTestShipSpawn(41L, -6, 63, 12, 49, 0));
 
         String reply = DevShips.spawnFixtureShip(
                 harness.context(),
@@ -100,6 +100,32 @@ class DevShipsTest {
         // The honest part: this command cannot report a Voidcraft ship id, because discovery has
         // not run yet. A reply that printed one would mean something had bypassed discovery.
         assertTrue(reply.contains("ship list"), reply);
+    }
+
+    @Test
+    @DisplayName("a footprint the engine did not match is reported as a warning, not smoothed over")
+    void spawnFixtureWarnsWhenTheEngineTookADifferentFootprint() {
+        // 43 of 49 plate cells consumed and 7 blocks taken from outside the plan: what a widened
+        // upstream assembler footprint would look like from here.
+        harness.shipSpawner().willReturn(new VsTestShipSpawn(41L, 0, 64, 0, 43, 7));
+
+        String reply = DevShips.spawnFixtureShipAt(
+                harness.context(), new DimensionKey("minecraft", "overworld"), 0, 64, 0);
+
+        assertTrue(reply.contains("WARNING"), reply);
+        assertTrue(reply.contains("43"), reply);
+        assertTrue(reply.contains("absorbed"), reply);
+    }
+
+    @Test
+    @DisplayName("a matching footprint carries no warning")
+    void spawnFixtureIsQuietWhenTheEngineMatchedThePlan() {
+        harness.shipSpawner().willReturn(new VsTestShipSpawn(41L, 0, 64, 0, 49, 0));
+
+        String reply = DevShips.spawnFixtureShipAt(
+                harness.context(), new DimensionKey("minecraft", "overworld"), 0, 64, 0);
+
+        assertTrue(!reply.contains("WARNING"), reply);
     }
 
     @Test

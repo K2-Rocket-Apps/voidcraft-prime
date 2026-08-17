@@ -101,6 +101,9 @@ each `component#N`.
 `ship spawnfixture` exists because every other command in this suite needs an assembled ship, and a
 fresh world has none — `ship list` correctly reports `no active ships` and nothing else can begin.
 
+The decision behind it, including what it costs and what it deliberately does not claim, is
+[ADR-0024](decisions/0024-developer-test-ship-creation.md). The short version follows.
+
 **Valkyrien Skies 2.4.11 still publishes no ship-creation API.** ADR-0005 observation O1 said so, and
 that claim was re-checked against the resolved
 `org.valkyrienskies:valkyrienskies-120-fabric:2.4.11` and `org.valkyrienskies.core:api:1.1.0+cf208d8b56`
@@ -138,13 +141,34 @@ clear refusal instead of a class-loading failure.
 
 Safety and honesty properties worth knowing, because they are what the command refuses on:
 
-- **It never overwrites your build.** Every cell of the footprint, plus two layers of headroom, must
-  already be air or replaceable; anything else is refused by name and position with nothing placed.
-- **It never writes into someone else's ship.** Every chunk the footprint touches is checked against
-  `isChunkInShipyard` *before* any block is placed — the item's own guard only checks the clicked
-  block, and only after this command would already have written 49 stone blocks into a shipyard chunk.
-- **It rolls back.** If the engine declines to assemble, the captured block states are put back and
-  the refusal says so, rather than leaving a stone slab in the world.
+- **It will not build through a structure.** Every cell of the footprint, plus two layers of
+  headroom, must already be air or *replaceable*; anything else is refused by name and position with
+  nothing placed. Note what "replaceable" means in Minecraft, because it is broader than it sounds:
+  water, lava, fire, snow layers, grass, ferns and other plants all count, and all are destroyed
+  without drops — exactly as they would be if you placed a block on them by hand. Chests, block
+  entities, and ordinary building blocks are not replaceable and do stop the command.
+- **It will not bury anything that is standing there.** The site is checked for entities before any
+  block is placed. The standoff only guarantees the plate misses *you*; a second developer, a mob, an
+  armour stand, or a dropped item in the footprint would otherwise be entombed at its own feet layer
+  and then left in a hole when the assembler moved those blocks into shipyard space.
+- **It will not write into shipyard space.** Every chunk the footprint touches is checked against
+  `isChunkInShipyard` before any block is placed. Shipyard space is a fixed far region of the
+  coordinate range, not "wherever a ship is" — a ship you are standing on is at ordinary world
+  coordinates — so this cannot trigger for the player-relative form at all. It exists for the
+  explicit-coordinate form, where a site out in that region can actually be named.
+- **It rolls back what it can.** If the engine declines to assemble, the captured block states are
+  put back and the refusal says so, rather than leaving a stone slab in the world. Every scanned
+  layer is captured, not just the plate's, and they are restored bottom-up so a two-block plant gets
+  its lower half back first. It is best effort, not a transaction: a `BlockState` carries neither a
+  fluid's flow state nor a block entity's contents. If assembly had already created a ship before it
+  failed, the plate is deliberately **not** rolled back — the engine has already consumed those
+  cells — and the refusal names the ship ids so you can remove them with Valkyrien Skies' own
+  `/vs delete`.
+- **It reports what happened, not what it planned.** The block count in the reply is counted from the
+  world afterwards, and the ring of cells just outside the footprint is compared before and after. If
+  the engine ever consumes a different footprint than this command assumed — the assembler's `-3..3`
+  loop bounds are hard-coded upstream and no registry id or API signature protects them — the reply
+  carries a `WARNING` naming the discrepancy instead of restating the plan as if it were the outcome.
 - **It does not fake a ship.** Nothing mints a `ShipHandle`, writes into `VsShipAdapter`'s maps, or
   forces a lifecycle state. The plate becomes an engine ship and is then discovered by
   `VsShipAdapter.reconcileLifecycle()` on a **later tick**, through `getLoadedShips()`, with the same

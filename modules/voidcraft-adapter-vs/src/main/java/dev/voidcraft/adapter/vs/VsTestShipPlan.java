@@ -32,6 +32,19 @@ import dev.voidcraft.model.space.WorldPoint;
  * used rather than a look vector because a player looking straight down has a look vector with no
  * horizontal component at all, and a fixture that silently defaults to an arbitrary axis when the
  * camera tips past vertical is not deterministic.
+ *
+ * <p>That the reimplementation agrees with Minecraft is checked against the real
+ * {@code Direction.fromYRot} by {@code VsTestShipPlanDirectionParityTest}, not against a table of the
+ * same belief written twice. This class stays free of Minecraft types; that test does not have to.
+ *
+ * <h2>One iteration order, used by everything</h2>
+ *
+ * <p>Placement, the site scan, the rollback capture, and the rollback itself all walk their cells
+ * through the visitors below rather than each writing their own nested loops. That is not tidiness:
+ * a capture that walked x-then-z while the restore walked z-then-x would put a developer's terrain
+ * back rotated ninety degrees, and a placement loop that drifted from the capture loop would write
+ * blocks nobody recorded. Sharing the walk makes those disagreements unrepresentable instead of
+ * merely untested.
  */
 public record VsTestShipPlan(int centreX, int centreY, int centreZ) {
 
@@ -75,18 +88,10 @@ public record VsTestShipPlan(int centreX, int centreY, int centreZ) {
         }
         // Minecraft's own Direction.fromYRot: round the yaw to the nearest quarter turn, then index
         // {south, west, north, east}. Reimplemented rather than called so this class stays free of
-        // Minecraft types; the four-cardinal table below is asserted against that convention by test.
-        int quadrant = Math.floorMod((int) Math.floor(yawDegrees / 90.0 + 0.5), 4);
-        int stepX = switch (quadrant) {
-            case 1 -> -1;
-            case 3 -> 1;
-            default -> 0;
-        };
-        int stepZ = switch (quadrant) {
-            case 0 -> 1;
-            case 2 -> -1;
-            default -> 0;
-        };
+        // Minecraft types, and checked against the real Direction.fromYRot by
+        // VsTestShipPlanDirectionParityTest — which can name Minecraft where this class cannot.
+        int stepX = facingStepX(yawDegrees);
+        int stepZ = facingStepZ(yawDegrees);
         return new VsTestShipPlan(
                 blockOf(origin.x(), "x") + stepX * STANDOFF_BLOCKS,
                 blockOf(origin.y(), "y"),
@@ -111,6 +116,118 @@ public record VsTestShipPlan(int centreX, int centreY, int centreZ) {
                     "the " + axis + " coordinate " + coordinate + " is outside any Minecraft world");
         }
         return (int) floored;
+    }
+
+    /** Somewhere to send a block position without naming a Minecraft type. */
+    @FunctionalInterface
+    public interface CellVisitor {
+
+        /**
+         * Receives one world block position.
+         *
+         * @param x world x
+         * @param y world y
+         * @param z world z
+         */
+        void visit(int x, int y, int z);
+    }
+
+    /** Minecraft's quarter-turn rounding, as a pure function of yaw: 0 south, 1 west, 2 north, 3 east. */
+    private static int quadrantOf(float yawDegrees) {
+        return Math.floorMod((int) Math.floor(yawDegrees / 90.0 + 0.5), 4);
+    }
+
+    /**
+     * The east step this yaw selects: -1, 0, or +1. Exposed so a test can compare it against
+     * Minecraft's own {@code Direction.fromYRot(yaw).getStepX()}.
+     *
+     * @param yawDegrees the yaw
+     * @return the x component of the snapped facing
+     */
+    public static int facingStepX(float yawDegrees) {
+        return switch (quadrantOf(yawDegrees)) {
+            case 1 -> -1;
+            case 3 -> 1;
+            default -> 0;
+        };
+    }
+
+    /**
+     * The south step this yaw selects: -1, 0, or +1.
+     *
+     * @param yawDegrees the yaw
+     * @return the z component of the snapped facing
+     */
+    public static int facingStepZ(float yawDegrees) {
+        return switch (quadrantOf(yawDegrees)) {
+            case 0 -> 1;
+            case 2 -> -1;
+            default -> 0;
+        };
+    }
+
+    /**
+     * Every cell of the plate itself, in a fixed order.
+     *
+     * @param visitor receives each cell
+     */
+    public void forEachPlateCell(CellVisitor visitor) {
+        for (int x = minX(); x <= maxX(); x++) {
+            for (int z = minZ(); z <= maxZ(); z++) {
+                visitor.visit(x, centreY(), z);
+            }
+        }
+    }
+
+    /**
+     * Every cell of the plate and of the headroom above it, in a fixed order, ascending in y.
+     *
+     * <p>Ascending y matters for the rollback specifically: a two-block plant has to have its lower
+     * half back before its upper half will stay.
+     *
+     * @param topY the highest layer to include, inclusive; below {@code centreY} visits nothing
+     * @param visitor receives each cell
+     */
+    public void forEachSiteCell(int topY, CellVisitor visitor) {
+        for (int x = minX(); x <= maxX(); x++) {
+            for (int z = minZ(); z <= maxZ(); z++) {
+                for (int y = centreY(); y <= topY; y++) {
+                    visitor.visit(x, y, z);
+                }
+            }
+        }
+    }
+
+    /**
+     * The ring of cells one block outside the plate, on the plate's own layer.
+     *
+     * <p>The evidence that the engine's hard-coded footprint still matches this one: nothing in
+     * this ring should change when the assembler runs.
+     *
+     * @param visitor receives each cell
+     */
+    public void forEachRingCell(CellVisitor visitor) {
+        for (int x = minX() - 1; x <= maxX() + 1; x++) {
+            for (int z = minZ() - 1; z <= maxZ() + 1; z++) {
+                if (!contains(x, centreY(), z)) {
+                    visitor.visit(x, centreY(), z);
+                }
+            }
+        }
+    }
+
+    /**
+     * Whether the plate's own layer is inside a world's buildable range.
+     *
+     * <p>Only the plate's layer, deliberately: the assembler needs no space above the blocks it
+     * consumes, so headroom is a convenience and must not become a build-height refusal.
+     *
+     * @param minBuildHeight the world's lowest buildable y, inclusive
+     * @param maxBuildHeight the world's build height limit, exclusive, as Minecraft reports it
+     * @return true when a plate can exist at this layer
+     */
+    public boolean isInsideBuildHeight(int minBuildHeight, int maxBuildHeight) {
+        return centreY >= minBuildHeight && centreY < maxBuildHeight;
     }
 
     /**

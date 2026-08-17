@@ -23,7 +23,7 @@ final class RecordingShipSpawner implements DevShipSpawner {
     }
 
     private final List<Request> requests = new ArrayList<>();
-    private VsTestShipSpawn nextResult = new VsTestShipSpawn(7L, 106, 64, 100, 49);
+    private VsTestShipSpawn nextResult = new VsTestShipSpawn(7L, 106, 64, 100, 49, 0);
     private String nextRefusal;
 
     @Override
