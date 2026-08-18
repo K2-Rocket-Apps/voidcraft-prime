@@ -496,15 +496,18 @@ final class DevFixtureRig {
         int verticalNearPerMember = Anchor.verticalNearLateralSteps();
         int vertical = 2 * verticalFarPerMember + 2 * verticalNearPerMember;
 
-        // Mirrors registerLateralBank exactly: same anchors, same shared low/high layer pair.
+        // Mirrors registerLateralBank exactly: same anchors, same shared low/high layer pair. Each
+        // member's z-riser stops one cell short of its target and the thruster takes the final
+        // step itself (see registerLateralMember), so each of the four terms below is one fewer
+        // conduit than the raw row/layer distance it is named for.
         int layer = anchor.cell().z();
         int lowSideLayer = layer - 2;
         int highSideLayer = anchor.pairedLayer(lowSideLayer);
         int starboardFarLayer = anchor.pairedLayer(highSideLayer);
-        int lateral = Math.abs(lowSideLayer - layer) // port-near
-                + Math.abs(anchor.starboardRowOffset()) + Math.abs(highSideLayer - layer) // port-far
-                + Math.abs(highSideLayer - layer) // starboard-near
-                + Math.abs(anchor.starboardRowOffset()) + Math.abs(starboardFarLayer - layer); // -far
+        int lateral = (Math.abs(lowSideLayer - layer) - 1) // port-near
+                + Math.abs(anchor.starboardRowOffset()) + (Math.abs(highSideLayer - layer) - 1) // port-far
+                + (Math.abs(highSideLayer - layer) - 1) // starboard-near
+                + Math.abs(anchor.starboardRowOffset()) + (Math.abs(starboardFarLayer - layer) - 1); // -far
 
         return hub + vertical + lateral;
     }
@@ -842,35 +845,63 @@ final class DevFixtureRig {
             TickStamp tick) {
         BlockCell rowed =
                 signedRiser(ctx, record, ship, anchorCell, 0, 1, 0, targetRow - anchorCell.y(), tick);
+        // The riser's own last step registers a conduit on the cell it lands on, so walking all
+        // the way to targetLayer and then registering the thruster there would put a conduit and
+        // a thruster on the same cell — silently, since neither ComponentRegistry nor the power or
+        // propulsion systems reject a shared cell, which is exactly why an earlier revision of this
+        // method did that on every single lateral member without any test failing. One step short,
+        // then the explicit final step onto targetLayer for the thruster alone, is the same pattern
+        // registerVerticalFarMember and registerVerticalNearMember already use.
+        int zStep = Integer.signum(targetLayer - rowed.z());
         BlockCell layered =
-                signedRiser(ctx, record, ship, rowed, 0, 0, 1, targetLayer - rowed.z(), tick);
-        return registerThruster(ctx, record, ship, layered, push, thrust, tick);
+                signedRiser(ctx, record, ship, rowed, 0, 0, 1, (targetLayer - zStep) - rowed.z(), tick);
+        return registerThruster(ctx, record, ship, layered.offset(0, 0, zStep), push, thrust, tick);
     }
 
     /**
      * The lateral (X) bank: a starboard-push pair and a port-push pair, each a near member at the
      * trunk's own row ({@code cell.y()}) and a far member at {@link Anchor#starboardRowOffset}
      * away from it — the same row split the axial and vertical banks use to cancel roll. Each pair
-     * shares one anchor one column out — storage ({@code offset(-1, 0, 0)}) for starboard, the
-     * consumer ({@code offset(1, 0, 0)}) for port — with its two members walking to opposite z
-     * sides of it, so the pairs are true mirror images of each other: same distance from the
-     * pivot, same structure, same arm length.
+     * shares one anchor three columns out — the reactor ({@code offset(-3, 0, 0)}) for starboard,
+     * the trunk's far conduit ({@code offset(3, 0, 0)}) for port — with its two members walking to
+     * opposite z sides of it, so the pairs are true mirror images of each other: same distance
+     * from the pivot, same structure, same arm length.
      *
-     * <p><b>One column out, not two or three.</b> {@code x} is this bank's own thrust axis, so a
-     * member's {@code x} arm does not enter its own torque — but it is still full-length in
-     * {@code AllocationSettings.scaledTo}'s shared scale (see {@link #registerLateralMember}), and
-     * every column further out inflates that shared scale by exactly one thruster's worth of
-     * {@code thrust × 1 m} for no cancellation benefit. Measured on the boundary hull's own
-     * partial-stick and post-install-mass-change scenarios — the two the rest of this Javadoc
-     * discusses — anchoring three out left the axial bank's off-clamp residual at 877 N·m; two
-     * out, 429 N·m; one out, 205 N·m, an almost exactly linear relationship with anchor distance.
-     * One out is as close as a lateral member can sit: at the trunk's own centre column
-     * ({@code offset(0, 0, 0)}) the starboard and port near members would target the same row and
-     * the same one of {@code lowSideLayer}/{@code highSideLayer} whenever
-     * {@link Anchor#starboardRowOffset} is zero, landing both on the identical cell —
-     * {@code DevFixtureRigTest} installs on exactly such a hull. This residual is real and not
-     * fully eliminated by anchor distance alone; see {@code DevFixtureFlightTest}'s two off-clamp
-     * tests for what remains and why.
+     * <p><b>Three columns out, not one or two, and this is a correctness constraint rather than a
+     * conditioning preference.</b> {@code x} is this bank's own thrust axis, so a member's own
+     * {@code x} arm does not enter its own torque — but it is still full-length in
+     * {@code AllocationSettings.scaledTo}'s shared scale (see {@link #registerLateralMember}), so a
+     * closer anchor was tried for exactly the reason a shorter arm elsewhere in this file always
+     * is: it measurably shrinks the boundary hull's off-clamp residual (877 N·m at three columns
+     * out, 429 N·m at two, 205 N·m at one, almost exactly linear in distance). Both closer anchors
+     * are wrong, the same way: {@link Anchor#portX} is {@code cell.x() - 1} unconditionally and
+     * {@link Anchor#starboardX} is {@code cell.x()}, {@code + 1}, or {@code + 2} depending only on
+     * the hull — see {@link Anchor#about} — and a lateral member's own walk never moves in
+     * {@code x}, so anchoring on any column those two ranges cover puts every riser and the thruster
+     * of the pair anchored there on top of an axial-bank member that already lives on that column,
+     * on whichever hulls make the two ranges meet. One column out is storage
+     * ({@code offset(-1, 0, 0)}) and the consumer ({@code offset(1, 0, 0)}) — storage's column
+     * {@code cell.x() - 1} is {@code portX} on every hull, not just some, so starboard's pair
+     * collided with the axial bank's port members unconditionally. Two out is the next conduit
+     * either way ({@code offset(±2, 0, 0)}) — {@code cell.x() + 2} is one of {@code starboardX}'s
+     * three possible values, so port's pair collided with the axial bank's starboard members
+     * whenever a hull picked that one. Neither reached a test as a failure at either distance:
+     * {@code ComponentRegistry} does not reject two components sharing a cell, each thruster's own
+     * torque is still computed correctly from its own cell regardless of what else is on it, and a
+     * co-located conduit still counts as attached. What actually caught both — after
+     * {@link #registerLateralMember}'s own defect below was fixed first, since it was already
+     * putting a conduit and a thruster on the same cell at every distance and would have masked
+     * this one — was an exhaustive collision check across a sixteen-cubed fractional grid plus over
+     * twenty thousand random pivots and masses spanning a much wider range than any hull this rig's
+     * own tests use: the kind of sweep this file's geometry claims have always been validated
+     * against, but checking every lateral member's own cells against every axial thruster's
+     * specifically had not been. Anchoring on the reactor and the trunk's far conduit
+     * ({@code offset(±3, 0, 0)}) clears both {@code portX} and every value {@code starboardX} can
+     * take, by the same three-columns-out reasoning {@link Anchor#hub} already relies on for the
+     * vertical bank — see that method's Javadoc — and is the closest column verified collision-free
+     * by that same check, zero failures across the full sweep. The boundary hull's off-clamp
+     * residual is real at three columns out and not eliminated by shortening this arm further; see
+     * {@code DevFixtureFlightTest}'s two off-clamp tests for what remains and why.
      *
      * <p><b>Both pairs draw their z layers from one shared straddle, not two independent ones.</b>
      * {@code lowSideLayer} and {@code highSideLayer} are computed once, as a single
@@ -915,15 +946,15 @@ final class DevFixtureRig {
         int highSideLayer = anchor.pairedLayer(lowSideLayer);
 
         ComponentKey portNear = registerLateralMember(ctx, record, ship,
-                anchor.offset(1, 0, 0), row, lowSideLayer, PORT, thrust, tick);
+                anchor.offset(3, 0, 0), row, lowSideLayer, PORT, thrust, tick);
         ComponentKey portFar = registerLateralMember(ctx, record, ship,
-                anchor.offset(1, 0, 0), row + anchor.starboardRowOffset(), highSideLayer,
+                anchor.offset(3, 0, 0), row + anchor.starboardRowOffset(), highSideLayer,
                 PORT, thrust, tick);
 
         ComponentKey starboardNear = registerLateralMember(ctx, record, ship,
-                anchor.offset(-1, 0, 0), row, highSideLayer, STARBOARD, thrust, tick);
+                anchor.offset(-3, 0, 0), row, highSideLayer, STARBOARD, thrust, tick);
         ComponentKey starboardFar = registerLateralMember(ctx, record, ship,
-                anchor.offset(-1, 0, 0), row + anchor.starboardRowOffset(),
+                anchor.offset(-3, 0, 0), row + anchor.starboardRowOffset(),
                 anchor.pairedLayer(highSideLayer), STARBOARD, thrust, tick);
 
         return List.of(starboardNear, starboardFar, portNear, portFar);

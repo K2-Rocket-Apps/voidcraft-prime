@@ -428,10 +428,10 @@ so a dev fixture is a logical rig on top of a real hull, not a substitute for on
    `/voidcraftdev fixture reset here` after placing the block puts both back on the real mass. Expect a one-line summary naming the reactor, storage,
    consumer, breaker, thruster, emitter, and station identities it created, the anchor it used and
    the hull mass it read, and the thrust it rated each thruster for.
-6. Run `/voidcraftdev inspect component here`. Expect `live=51 shown=51 truncated=false` on the
+6. Run `/voidcraftdev inspect component here`. Expect `live=47 shown=47 truncated=false` on the
    documented 122 500 kg plate, followed by one line per component: four trunk components (reactor,
    storage, consumer, breaker), the trunk and riser conduits the vertical and lateral banks need to
-   reach a hub four columns out (29 on this hull; hull-dependent — `DevFixtureRig.totalConduitCountFor`
+   reach a hub four columns out (25 on this hull; hull-dependent — `DevFixtureRig.totalConduitCountFor`
    is the authoritative count for whatever hull is in front of you, not this number), twelve
    thrusters, and six emitters.
 7. Wait a couple of server ticks (power topology convergence is not instantaneous — ADR-0002's
@@ -473,7 +473,7 @@ so a dev fixture is a logical rig on top of a real hull, not a substitute for on
    | `1 helm: … token=Optional.empty` | nobody holds the control lease. Right-click the console again; check `inspect station` for a live seat. |
    | `1 helm: … stick:t=(0,0,0)` with a token | the press never reached the flight surface. The server log names the refusal — see `-Dvoidcraft.bridgeDiagnostics=true` below. |
    | `2 demand: …F=(0,0,0)` with a nonzero stick | `FlightController` produced nothing; the gains are zeroed. |
-   | `3 allocation: outcome=INFEASIBLE` | every one of the six translation axes and both yaw directions has an actuator that can push it, so this is no longer a rig-geometry limitation by default. Check `feasible=` first — `0` or a low count is `POWER_STARVED`, the row below. A demand this rig should answer showing `INFEASIBLE` with `feasible=12` is the ill-conditioned-off-clamp case the fixture-rig section above documents: it is real on the specific hull whose centre of mass sits on a cell boundary, bounded (residual well under a hundredth of the demanded force), and does not happen at full deflection. |
+   | `3 allocation: outcome=INFEASIBLE` | every one of the six translation axes and both yaw directions has an actuator that can push it, so this is no longer a rig-geometry limitation by default. Check `feasible=` first — `0` or a low count is `POWER_STARVED`, the row below. A demand this rig should answer showing `INFEASIBLE` with `feasible=12` is the ill-conditioned case the fixture-rig section above documents: real on the specific hull whose centre of mass sits on a cell boundary, and bounded — well under a hundredth of the demanded force or torque. At full deflection every translation direction still converges exactly; yaw on that same hull does not, because a lateral thruster's own torque shares yaw's axis (see `DevFixtureRig#registerLateralMember`) and the solve can spend part of the sweep cap chasing that overlap without fully resolving it — see `DevFixtureSixAxisTest#yawOnTheBoundaryHullIsBoundedNotExact` for the measured numbers. |
    | `3 allocation: … excluded=` with `POWER_STARVED` | the trunk is not reaching the thrusters; `inspect power`. |
    | `4 achieved:F=(0,0,0)` with a nonzero demand | the allocator found nothing to command. |
    | `5 published:…F=(0,0,0)` with a nonzero achieved | P10 substituted a zero — a tick-stamp or incarnation mismatch. |

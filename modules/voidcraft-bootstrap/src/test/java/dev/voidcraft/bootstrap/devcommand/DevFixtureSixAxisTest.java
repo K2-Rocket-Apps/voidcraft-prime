@@ -32,11 +32,14 @@ import org.junit.jupiter.params.provider.MethodSource;
  * request but because no installed actuator could produce a newton of y force to give it.
  *
  * <p>This class is the regression suite for the fix: every one of the six translation directions,
- * and both rotations the yaw axis can ask for, achieved with the residual torque a correctly
- * placed mirrored pair produces — nothing, to the allocator's own floating-point precision — on
- * two hulls whose centres of mass are not related by any symmetry the layout could special-case.
- * {@link #aHelmUpRequestIsNoLongerInfeasible} names the exact defect the issue reported; the rest
- * is the coverage a fix that only handled Up would still be missing.
+ * achieved with the residual torque a correctly placed mirrored pair produces — nothing, to the
+ * allocator's own floating-point precision — on two hulls whose centres of mass are not related by
+ * any symmetry the layout could special-case. Yaw gets the same exact result on the hull whose
+ * centre of mass sits off the half-cell grid, and a documented bounded one on the hull where it
+ * sits on a cell boundary — see {@link #yawOnTheBoundaryHullIsBoundedNotExact} for why translation
+ * does not share that caveat but yaw does. {@link #aHelmUpRequestIsNoLongerInfeasible} names the
+ * exact defect the issue reported; the rest is the coverage a fix that only handled Up would still
+ * be missing.
  */
 class DevFixtureSixAxisTest {
 
@@ -97,11 +100,50 @@ class DevFixtureSixAxisTest {
                             + solution.allocation().achieved());
             assertEquals(0.0, solution.allocation().achieved().forceNewtons().length(), EXACT,
                     "a pure yaw stick must not translate the hull: " + solution.allocation().achieved());
-            double yawTorque = solution.allocation().achieved().torqueNewtonMetres().y();
-            assertTrue(Math.signum(yawTorque) == Math.signum(sign),
+            ModelVector torque = solution.allocation().achieved().torqueNewtonMetres();
+            assertTrue(Math.signum(torque.y()) == Math.signum(sign),
                     "yaw " + sign + " must produce torque in the requested sense: "
                             + solution.allocation().achieved());
-            assertTrue(Math.abs(yawTorque) > 0.0, "yaw " + sign + " must produce nonzero torque");
+            assertEquals(torque.length(), Math.abs(torque.y()), EXACT,
+                    "yaw " + sign + " must not pitch or roll the hull: " + solution.allocation().achieved());
+        }
+    }
+
+    @Test
+    @DisplayName("full-deflection yaw on the boundary hull stays close to on-axis, within a documented bound")
+    void yawOnTheBoundaryHullIsBoundedNotExact() {
+        // Yaw is answered by throttling the axial bank's two columns against each other, but a
+        // lateral-bank thruster's own torque about y (az * Fx, see registerLateralMember's
+        // Javadoc) is not zero — X-thrust and yaw share an axis the way Y-thrust and roll do not.
+        // On the default hull the coordinate-descent solve never finds it worth recruiting one:
+        // yawLeftAndRightAchieveTorqueAlone above measures exactly zero pitch and roll. On the
+        // boundary hull it does, chasing a fraction more scaled-residual reduction than the axial
+        // bank alone can supply within the sweep cap, and that recruitment does not fully converge:
+        // measured, a full-deflection yaw here achieves 99.8% of the on-axis torque the default
+        // hull gets exactly, plus an off-axis (pitch and roll) leak of about 50 N·m and a force
+        // leak under 2 N — both tiny next to the roughly 8 200 N·m of yaw torque and the
+        // multi-hundred-thousand-newton forces the six-axis translation cases above measure, but
+        // real, and the same twelve-actuator shared-torque-scale conditioning
+        // aBoundaryHullDoesNotPitchAtAPartialStick documents for translation. The bounds below are
+        // an order of magnitude looser than the measured numbers, so a regression that made this
+        // meaningfully worse — not just numerically different — still fails here.
+        DevCommandFixtureHarness harness = boundaryHull();
+        harness.runTick(HelmIntent.IDLE);
+
+        for (double sign : new double[]{-1.0, 1.0}) {
+            harness.runTick(yaw(sign));
+            PropulsionSolution solution = harness.propulsion().solutionOf(harness.ship()).orElseThrow();
+            ModelVector force = solution.allocation().achieved().forceNewtons();
+            ModelVector torque = solution.allocation().achieved().torqueNewtonMetres();
+            assertTrue(Math.signum(torque.y()) == Math.signum(sign),
+                    "yaw " + sign + " must still produce torque in the requested sense: " + torque);
+            assertTrue(Math.abs(torque.y()) > 8_000.0,
+                    "yaw " + sign + " must still deliver nearly all of its on-axis torque: " + torque);
+            double offAxisTorque = Math.sqrt(torque.x() * torque.x() + torque.z() * torque.z());
+            assertTrue(offAxisTorque < 500.0,
+                    "yaw " + sign + " leaked more pitch/roll than the documented bound: " + torque);
+            assertTrue(force.length() < 50.0,
+                    "yaw " + sign + " leaked more translation than the documented bound: " + force);
         }
     }
 
@@ -160,12 +202,18 @@ class DevFixtureSixAxisTest {
                 .byCapability(harness.ship(), ThrusterTypes.PROPULSION_ACTUATOR);
         assertEquals(DevFixtureRig.THRUSTER_COUNT, actuators.size());
 
+        long zCapable = actuators.stream()
+                .filter(a -> Math.abs(a.placement().forward().z()) > 0.0)
+                .count();
         long yCapable = actuators.stream()
                 .filter(a -> Math.abs(a.placement().forward().y()) > 0.0)
                 .count();
         long xCapable = actuators.stream()
                 .filter(a -> Math.abs(a.placement().forward().x()) > 0.0)
                 .count();
+        assertEquals(DevFixtureRig.Z_AXIS_THRUSTER_COUNT, zCapable,
+                "the pre-existing axial bank must still be exactly four; this is the bank the old"
+                        + " fixture had entirely");
         assertEquals(DevFixtureRig.Y_AXIS_THRUSTER_COUNT, yCapable,
                 "the old four-thruster fixture had none of these; Up and Down were structurally"
                         + " unreachable, not merely unsolved");
