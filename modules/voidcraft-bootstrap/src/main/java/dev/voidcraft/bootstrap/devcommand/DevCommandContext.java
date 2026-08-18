@@ -68,6 +68,7 @@ public final class DevCommandContext {
     private final StationInspector stationInspector;
     private final Supplier<TickStamp> tickSupplier;
     private final DevShipSpawner shipSpawner;
+    private final DevFlightProbeSource flightProbes;
     private final DevFixtureRegistry fixtures = new DevFixtureRegistry();
 
     public DevCommandContext(
@@ -95,7 +96,8 @@ public final class DevCommandContext {
             StationProtocol stationProtocol,
             StationInspector stationInspector,
             Supplier<TickStamp> tickSupplier,
-            DevShipSpawner shipSpawner) {
+            DevShipSpawner shipSpawner,
+            DevFlightProbeSource flightProbes) {
         this.registry = Objects.requireNonNull(registry, "registry");
         this.componentCommands = Objects.requireNonNull(componentCommands, "componentCommands");
         this.componentInspector = Objects.requireNonNull(componentInspector, "componentInspector");
@@ -121,6 +123,7 @@ public final class DevCommandContext {
         this.stationInspector = Objects.requireNonNull(stationInspector, "stationInspector");
         this.tickSupplier = Objects.requireNonNull(tickSupplier, "tickSupplier");
         this.shipSpawner = Objects.requireNonNull(shipSpawner, "shipSpawner");
+        this.flightProbes = Objects.requireNonNull(flightProbes, "flightProbes");
     }
 
     public ComponentRegistry registry() {
@@ -241,6 +244,15 @@ public final class DevCommandContext {
      */
     public DevShipSpawner shipSpawner() {
         return shipSpawner;
+    }
+
+    /**
+     * The physics thread's own account of what it did with each ship's actuator frame.
+     *
+     * @return the probe source; {@link DevFlightProbeSource#NONE} on a runtime with no physics
+     */
+    public DevFlightProbeSource flightProbes() {
+        return flightProbes;
     }
 
     /**

@@ -15,6 +15,7 @@ import dev.voidcraft.model.ship.ShipLifecycleState;
 import dev.voidcraft.model.space.ShipFrame;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Locale;
 
 /**
  * Formats every read-only diagnostics inspector already built in {@code voidcraft-diagnostics}
@@ -44,6 +45,76 @@ final class DevInspections {
                 ? kinematics.orElseThrow()
                 : kinematics.fault().orElseThrow().code()));
         return lines;
+    }
+
+    /**
+     * The whole live flight chain for one ship, in the order a Forward press travels it.
+     *
+     * <p>One command, because that is what the failure needed. Every link of this chain already
+     * had a diagnostic and none of them shared a screen, so answering "where does the command stop
+     * being a command" meant reading four inspectors and correlating ticks by hand. The lines
+     * below are ordered so the first one that looks wrong is the one to fix, and the last two —
+     * what P10 published and what the physics thread did with it — are the ones that had no
+     * observation at all before this existed.
+     *
+     * <p>Nothing here recomputes anything. Every value is retained authoritative state.
+     *
+     * @param ctx the dev context
+     * @param handle the ship
+     * @return the chain, one line per link
+     */
+    static List<String> flight(DevCommandContext ctx, ShipHandle handle) {
+        ShipKey ship = handle.ship();
+        List<String> lines = new ArrayList<>();
+        HelmInspector.ShipInspection helm = ctx.helmInspector().inspect(ship);
+        lines.add("1 helm: status=" + helm.status() + " token=" + helm.tokenId()
+                + " holder=" + helm.holderId() + " " + helm.stick()
+                + " eStop=" + helm.emergencyStop());
+        ctx.propulsionInspector().inspect(ship).ifPresentOrElse(propulsion -> {
+            lines.add("2 demand: " + propulsion.requested() + " (tick " + propulsion.tick() + ")");
+            lines.add("3 allocation: outcome=" + propulsion.outcome()
+                    + " feasible=" + propulsion.feasibleCount()
+                    + " excluded=" + propulsion.excludedCount()
+                    + " saturated=" + propulsion.saturatedCount());
+            lines.add("4 " + propulsion.achieved());
+            lines.add("5 " + propulsion.published());
+        }, () -> lines.add("2-5 propulsion: no solve has committed for this ship"));
+        ctx.flightProbes().lastFlightProbe(handle).ifPresentOrElse(
+                probe -> {
+                    lines.add("6 physics consumed: frame=v" + probe.frameVersion()
+                            + " applied=" + probe.applied()
+                            + " F=" + vector(probe.wrench().forceNewtons().x(),
+                                    probe.wrench().forceNewtons().y(),
+                                    probe.wrench().forceNewtons().z())
+                            + " T=" + vector(probe.wrench().torqueNewtonMetres().x(),
+                                    probe.wrench().torqueNewtonMetres().y(),
+                                    probe.wrench().torqueNewtonMetres().z())
+                            + " physTick=" + probe.physTickIndex()
+                            + " delta=" + String.format(Locale.ROOT, "%.5f", probe.physTickDeltaSeconds()) + "s");
+                    lines.add("7 body: static=" + probe.bodyStatic() + " sleeping=" + probe.bodySleeping()
+                            + " speed " + String.format(Locale.ROOT, "%.4f",
+                                    probe.linearVelocityBefore().length())
+                            + " -> " + String.format(Locale.ROOT, "%.4f",
+                                    probe.linearVelocityAfter().length())
+                            + " m/s (" + String.format(Locale.ROOT, "%+.4f",
+                                    probe.speedChangeMetresPerSecond()) + " across the step)");
+                    if (probe.bodyStatic()) {
+                        lines.add("   ! the backend has this body pinned static; it discards every"
+                                + " applied force silently. Nothing Voidcraft publishes can move it.");
+                    }
+                },
+                () -> lines.add("6-7 physics: this ship has no flight probe — either the physics"
+                        + " thread has not served it yet, or this runtime has no probe source"));
+        ShipResult<ShipKinematics> kinematics = ctx.shipState().kinematicsOf(handle);
+        lines.add("8 kinematicsOf: " + (kinematics.isAvailable()
+                ? String.format(Locale.ROOT, "%.4f m/s", kinematics.orElseThrow()
+                        .linearVelocityMetresPerSecond().length())
+                : kinematics.fault().orElseThrow().code()));
+        return lines;
+    }
+
+    private static String vector(double x, double y, double z) {
+        return String.format(Locale.ROOT, "(%.1f,%.1f,%.1f)", x, y, z);
     }
 
     static List<String> component(DevCommandContext ctx, ShipKey ship) {
@@ -93,7 +164,8 @@ final class DevInspections {
             lines.add("propulsion: outcome=" + inspection.outcome() + " requested=" + inspection.requested()
                     + " achieved=" + inspection.achieved() + " residual=" + inspection.residual()
                     + " feasible=" + inspection.feasibleCount() + " excluded=" + inspection.excludedCount()
-                    + " saturated=" + inspection.saturatedCount());
+                    + " saturated=" + inspection.saturatedCount()
+                    + " " + inspection.published());
             lines.addAll(inspection.actuatorLines());
             lines.addAll(inspection.exclusionLines());
         }, () -> lines.add("propulsion: no actuators registered for " + ship));

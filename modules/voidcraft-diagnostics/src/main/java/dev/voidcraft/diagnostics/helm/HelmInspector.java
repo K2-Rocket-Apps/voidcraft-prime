@@ -55,6 +55,7 @@ public final class HelmInspector {
                 status,
                 token.map(ControlToken::id),
                 token.map(item -> item.holder().value()),
+                stickLine(intent),
                 intent.emergencyStop(),
                 intent.assists().damping(),
                 intent.assists().headingHold(),
@@ -64,6 +65,24 @@ public final class HelmInspector {
                 authority.map(ControlAuthoritySnapshot::saturated).orElse(false),
                 authority.map(ControlAuthoritySnapshot::feasibleCount).orElse(0),
                 authority.map(ControlAuthoritySnapshot::excludedCount).orElse(0));
+    }
+
+    /**
+     * The stick the flight surface is actually holding, as a phrase.
+     *
+     * <p>The one thing a Helm inspection could not answer. Every other field describes what
+     * happened <i>downstream</i> of the intent — the outcome, the residual, the feasible count —
+     * so a ship that was refusing to move looked identical whether the pilot's stick had been
+     * admitted and held, or admitted and then cleared by a lease that lapsed underneath it. The
+     * throttle is included because {@code FlightController} multiplies the translation by it: a
+     * full-deflection translation at zero throttle is a zero demand.
+     */
+    private static String stickLine(HelmIntent intent) {
+        return String.format(Locale.ROOT,
+                "stick:t=(%.3f,%.3f,%.3f):r=(%.3f,%.3f,%.3f):throttle=%.3f",
+                intent.translation().x(), intent.translation().y(), intent.translation().z(),
+                intent.rotation().x(), intent.rotation().y(), intent.rotation().z(),
+                intent.throttle());
     }
 
     private static String wrenchLine(Wrench wrench) {
@@ -83,6 +102,7 @@ public final class HelmInspector {
      * @param status session status
      * @param tokenId live token id
      * @param holderId live holder actor id
+     * @param stick the live admitted intent: translation, rotation, and throttle
      * @param emergencyStop whether e-stop is latched
      * @param damping whether damping is armed
      * @param headingHold whether heading hold is armed
@@ -98,6 +118,7 @@ public final class HelmInspector {
             HelmStatus status,
             Optional<Long> tokenId,
             Optional<Long> holderId,
+            String stick,
             boolean emergencyStop,
             boolean damping,
             boolean headingHold,
@@ -113,6 +134,7 @@ public final class HelmInspector {
             Objects.requireNonNull(status, "status");
             Objects.requireNonNull(tokenId, "tokenId");
             Objects.requireNonNull(holderId, "holderId");
+            Objects.requireNonNull(stick, "stick");
             Objects.requireNonNull(outcome, "outcome");
             Objects.requireNonNull(residual, "residual");
         }

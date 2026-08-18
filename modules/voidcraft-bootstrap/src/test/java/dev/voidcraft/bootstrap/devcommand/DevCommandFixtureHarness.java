@@ -165,7 +165,8 @@ final class DevCommandFixtureHarness {
                 stationProtocol,
                 new StationInspector(stationProtocol, stations),
                 this::currentTick,
-                shipSpawner);
+                shipSpawner,
+                DevFlightProbeSource.NONE);
     }
 
     DevCommandContext context() {

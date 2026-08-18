@@ -595,6 +595,62 @@ class PhysicalStationBindingTest {
         assertEquals(Optional.of(StationFaultCode.WRONG_CONTEXT), refused.refusal());
     }
 
+    @Test
+    @DisplayName("a console keeps its operator's lease alive for as long as it is sat at")
+    void anOpenConsoleHoldsItsLease() {
+        PhysicalStationHost helm = new PhysicalStationHost(StationRoles.HELM, ControlSharing.EXCLUSIVE);
+        helm.bind(gateway, OVERWORLD, CONSOLE_CELL, stamp());
+        StationSeat seated = helm.seat(gateway, PILOT, OVERWORLD, CONSOLE_CELL, stamp());
+        assertTrue(seated.isSeated());
+        SessionKey session = seated.session().orElseThrow();
+        long leaseId = gateway.acquire(session, stamp()).orElseThrow().id();
+
+        // Well past StationPolicy.standard().leaseTimeoutTicks(), which is five seconds. The
+        // pipeline runs expiry at the top of every P3, so this is exactly the sequence a pilot
+        // who presses Forward once and then watches the ship produces.
+        long timeout = StationPolicy.standard().leaseTimeoutTicks();
+        for (long elapsed = 0; elapsed < timeout * 3; elapsed++) {
+            TickStamp now = stamp();
+            protocol.expire(now);
+            helm.bind(gateway, OVERWORLD, CONSOLE_CELL, now);
+            helm.holdSeats(gateway, now);
+        }
+
+        assertEquals(Optional.of(session), helm.sessionOf(PILOT),
+                "the console must still be seating the operator it seated");
+        assertEquals(
+                leaseId,
+                protocol.leaseOf(session).orElseThrow(
+                        () -> new AssertionError("the lease lapsed underneath an open console"))
+                        .id(),
+                "renewing must keep the same lease rather than mint a new one, so the flight token"
+                        + " it is bound to survives too");
+    }
+
+    @Test
+    @DisplayName("a console that is not sat at renews nothing, and the lease still lapses")
+    void anUnattendedConsoleDoesNotHoldALease() {
+        PhysicalStationHost helm = new PhysicalStationHost(StationRoles.HELM, ControlSharing.EXCLUSIVE);
+        helm.bind(gateway, OVERWORLD, CONSOLE_CELL, stamp());
+        StationSeat seated = helm.seat(gateway, PILOT, OVERWORLD, CONSOLE_CELL, stamp());
+        SessionKey session = seated.session().orElseThrow();
+        gateway.acquire(session, stamp()).orElseThrow();
+        // The operator closes the screen. Renewal must stop with them, or "sitting at a console"
+        // would mean "a console block exists" and a lease would never end at all.
+        helm.leave(gateway, PILOT, stamp());
+
+        long timeout = StationPolicy.standard().leaseTimeoutTicks();
+        for (long elapsed = 0; elapsed < timeout * 2; elapsed++) {
+            TickStamp now = stamp();
+            protocol.expire(now);
+            helm.holdSeats(gateway, now);
+        }
+
+        assertTrue(protocol.leaseOf(session).isEmpty(),
+                "a console nobody is sat at must not keep a lease alive");
+        assertTrue(helm.sessionOf(PILOT).isEmpty());
+    }
+
     private TickStamp stamp() {
         return new TickStamp(tick++);
     }

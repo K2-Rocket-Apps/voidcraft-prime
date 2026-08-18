@@ -382,7 +382,11 @@ public final class VoidcraftBootstrap implements ModInitializer {
                     // system. It creates a ship the supported way and then stops: the ship reaches
                     // Voidcraft through `ships.reconcileLifecycle()` in startTick, on a later tick,
                     // exactly like one a player assembled by hand.
-                    VsTestShipFixture.attachedTo(server)::spawn);
+                    VsTestShipFixture.attachedTo(server)::spawn,
+                    // The one link of the flight chain observed on the physics thread. A method
+                    // reference rather than the adapter itself, so the dev suite keeps naming no
+                    // Valkyrien Skies type.
+                    ships::lastFlightProbe);
             DevCommandBridge.install(new DevCommandGatewayImpl(devContext));
         }
     }

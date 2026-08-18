@@ -7,8 +7,10 @@ import dev.voidcraft.model.actor.ActorKeys;
 import dev.voidcraft.model.component.ComponentKey;
 import dev.voidcraft.model.space.BlockCell;
 import dev.voidcraft.model.space.DimensionKey;
+import dev.voidcraft.model.station.CommandAcknowledgement;
 import dev.voidcraft.model.station.CommandEnvelope;
 import dev.voidcraft.model.station.CommandPayload;
+import dev.voidcraft.model.station.CommandStatus;
 import dev.voidcraft.model.station.CommandTarget;
 import dev.voidcraft.model.station.ControlSharing;
 import dev.voidcraft.model.station.SessionKey;
@@ -151,9 +153,13 @@ public final class BridgeStationBlockEntity extends BlockEntity implements MenuP
             return;
         }
         BridgeStationBridge.gateway().ifPresent(gateway -> {
-            StationBinding binding = host.bind(
-                    gateway, dimensionOf(serverLevel), cellOf(pos), tick(serverLevel));
+            TickStamp now = tick(serverLevel);
+            StationBinding binding = host.bind(gateway, dimensionOf(serverLevel), cellOf(pos), now);
             BridgeStationDiagnostics.reportBinding(role, serverLevel, pos, binding);
+            // An operator sitting at this console is the activity the lease timeout measures, so
+            // this is what reports it. Without it the lease lapses five seconds after the last
+            // applied command and the flight token goes with it. See PhysicalStationHost.holdSeats.
+            host.holdSeats(gateway, now);
             refreshData(gateway);
         });
     }
@@ -330,19 +336,31 @@ public final class BridgeStationBlockEntity extends BlockEntity implements MenuP
             return;
         }
         TickStamp now = tick(serverLevel);
-        if (role.equals(StationRoles.ENGINEERING)) {
-            handleReactorButton(gateway, session.get(), handle.get(), buttonId, now);
-        } else if (role.equals(StationRoles.HELM)) {
-            handleHelmButton(gateway, session.get(), handle.get(), buttonId, now);
-        }
+        Optional<CommandAcknowledgement> acknowledgement = role.equals(StationRoles.ENGINEERING)
+                ? handleReactorButton(gateway, session.get(), handle.get(), buttonId, now)
+                : role.equals(StationRoles.HELM)
+                        ? handleHelmButton(gateway, session.get(), handle.get(), buttonId, now)
+                        : Optional.empty();
+        // The pipeline's own answer, said out loud. Discarding it is what made a Forward press
+        // that the pipeline refused indistinguishable from one it applied to no effect.
+        acknowledgement.ifPresent(ack -> {
+            BridgeStationDiagnostics.reportCommand(role, serverLevel, worldPosition, ack);
+            if (ack.status() == CommandStatus.REJECTED && player instanceof ServerPlayer seated) {
+                seated.displayClientMessage(
+                        Component.translatable(
+                                "message.voidcraft.console.command_refused",
+                                ack.reason().map(Enum::name).orElse("")),
+                        true);
+            }
+        });
     }
 
-    private void handleReactorButton(
+    private Optional<CommandAcknowledgement> handleReactorButton(
             StationGateway gateway, SessionKey session, ShipHandle handle, int buttonId, TickStamp now) {
         Optional<Long> reactor = BridgeStationBridge.statusSource()
                 .flatMap(source -> host.ship().flatMap(source::primaryReactorComponentKey));
         if (reactor.isEmpty()) {
-            return;
+            return Optional.empty();
         }
         ComponentKey component = new ComponentKey(reactor.get());
         CommandTarget target = new CommandTarget.OnComponent(component);
@@ -381,29 +399,29 @@ public final class BridgeStationBlockEntity extends BlockEntity implements MenuP
                 payload = new CommandPayload.ReactorSetTargetPayload((int) stepped);
             }
             default -> {
-                return;
+                return Optional.empty();
             }
         }
         long sequence = now.tick();
-        gateway.submit(
+        return Optional.of(gateway.submit(
                 new CommandEnvelope(
                         session, sequence, kind, handle, host.station().orElseThrow(), target, payload),
-                now);
+                now));
     }
 
-    private void handleHelmButton(
+    private Optional<CommandAcknowledgement> handleHelmButton(
             StationGateway gateway, SessionKey session, ShipHandle handle, int buttonId, TickStamp now) {
         Optional<dev.voidcraft.model.helm.HelmIntent> intent = HelmManeuvers.forButton(buttonId);
         if (intent.isEmpty()) {
-            return;
+            return Optional.empty();
         }
         long sequence = now.tick();
-        gateway.submit(
+        return Optional.of(gateway.submit(
                 new CommandEnvelope(
                         session, sequence, StationCommandKinds.HELM_SET_INTENT, handle,
                         host.station().orElseThrow(), CommandTarget.NONE,
                         new CommandPayload.HelmIntentPayload(intent.get())),
-                now);
+                now));
     }
 
     @Override

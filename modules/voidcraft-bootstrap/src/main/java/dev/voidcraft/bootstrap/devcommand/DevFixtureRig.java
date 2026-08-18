@@ -20,6 +20,7 @@ import dev.voidcraft.model.component.ComponentRecord;
 import dev.voidcraft.model.component.ComponentResult;
 import dev.voidcraft.model.component.ComponentTypeId;
 import dev.voidcraft.model.fault.ShipResult;
+import dev.voidcraft.model.helm.AssistGains;
 import dev.voidcraft.model.power.OverloadMath;
 import dev.voidcraft.model.power.ReactorProfile;
 import dev.voidcraft.model.power.ReactorTuning;
@@ -29,6 +30,7 @@ import dev.voidcraft.model.shield.ShieldFieldGeometry;
 import dev.voidcraft.model.shield.ShieldRegion;
 import dev.voidcraft.model.shield.ShieldResult;
 import dev.voidcraft.model.shield.ShieldTuning;
+import dev.voidcraft.model.ship.MassProperties;
 import dev.voidcraft.model.ship.ShipHandle;
 import dev.voidcraft.model.ship.ShipKey;
 import dev.voidcraft.model.ship.ShipKinematics;
@@ -137,8 +139,32 @@ final class DevFixtureRig {
      */
     private static final int SIZING_ATTEMPTS = 8;
 
-    /** Rated maximum thrust per fixture thruster, newtons. */
-    static final double THRUSTER_MAX_THRUST_NEWTONS = 10_000.0;
+    /**
+     * Rated thrust per fixture thruster on a hull whose mass could not be read, newtons.
+     *
+     * <p>A floor, not the rig's rating. {@link #thrustPerThrusterFor} sizes the real one against
+     * the hull the rig is being installed on, exactly as {@link RigBudget} sizes the reactor
+     * against the live balance constants. This value only applies when the ship has no physics
+     * view yet — the same condition under which the anchor falls back to the block extent — and
+     * the install summary says so, because {@code fixture reset} once the ship has settled is
+     * what replaces both guesses with the measured answer.
+     */
+    static final double UNSIZED_THRUSTER_MAX_THRUST_NEWTONS = 10_000.0;
+
+    /**
+     * How much thrust the rig carries relative to the full-deflection ask.
+     *
+     * <p>Exactly one, and that is a decision rather than a default. Sizing the bank to precisely
+     * the ask puts every full-deflection translation on the allocator's clamp: both members of
+     * the answering pair pin at throttle 1.0, their mirrored arms cancel <i>exactly</i>, and the
+     * sweep loop reaches that fixed point in two sweeps. Any other rating leaves the optimum in
+     * the interior, where {@code AllocationSettings.STANDARD_MAX_SWEEPS} — sixteen — is not
+     * enough to converge a bank whose two pairs have unequal arms: measured on the hull whose
+     * centre of mass falls on a cell boundary, a quarter of headroom left 24.9 kN·m of parasitic
+     * pitch, an {@code INFEASIBLE} outcome the force did not deserve, and a real accumulating
+     * spin. Every console button is a full-deflection preset, so this is the case that matters.
+     */
+    static final double THRUST_HEADROOM = 1.0;
 
     /** How far outside the hull the fitted shield field sits, metres. */
     static final double FIELD_STANDOFF_METRES = 1.5;
@@ -166,7 +192,8 @@ final class DevFixtureRig {
                     "a fixture is already installed on " + ship + "; run 'fixture reset' first");
         }
         TickStamp tick = ctx.tick();
-        Anchor anchor = anchorFor(ctx, ship);
+        HullFit fit = fitTo(ctx, ship);
+        Anchor anchor = fit.anchor();
         RigBudget budget = RigBudget.of(ctx.reactorTuning(), ctx.shieldPower().tuning());
         DevFixtureRecord.Builder record = DevFixtureRecord.builder();
         try {
@@ -192,11 +219,16 @@ final class DevFixtureRig {
             // mass — are equal and opposite across the pair and cancel. A forward intent is
             // answered with forward force rather than a spin. Each of the four is face-adjacent to
             // a trunk node, which is what makes it an attached load rather than isolated demand.
+            double thrust = fit.thrustPerThrusterNewtons();
             List<ComponentKey> thrusters = List.of(
-                    registerThruster(ctx, record, ship, anchor.thruster(false, false), FORWARD, tick),
-                    registerThruster(ctx, record, ship, anchor.thruster(true, false), FORWARD, tick),
-                    registerThruster(ctx, record, ship, anchor.thruster(false, true), AFT, tick),
-                    registerThruster(ctx, record, ship, anchor.thruster(true, true), AFT, tick));
+                    registerThruster(
+                            ctx, record, ship, anchor.thruster(false, false), FORWARD, thrust, tick),
+                    registerThruster(
+                            ctx, record, ship, anchor.thruster(true, false), FORWARD, thrust, tick),
+                    registerThruster(
+                            ctx, record, ship, anchor.thruster(false, true), AFT, thrust, tick),
+                    registerThruster(
+                            ctx, record, ship, anchor.thruster(true, true), AFT, thrust, tick));
 
             // One emitter per region, each directly above a trunk node so it too is attached.
             ShieldRegion[] regions = ShieldRegion.values();
@@ -221,6 +253,7 @@ final class DevFixtureRig {
                     + " reactor=" + reactor + " storage=" + storage
                     + " consumer=" + consumer + " breaker=" + breaker
                     + " thrusters=" + thrusters
+                    + " thrust=" + fit.describeThrust()
                     + " emitters=" + emitters.size()
                     + " field=" + fittedField
                     + " power=" + budget.describe()
@@ -350,7 +383,64 @@ final class DevFixtureRig {
     }
 
     /**
-     * The cell the whole rig is laid out around: the centre of the hull's block extent.
+     * Rated thrust for one of the rig's thrusters on a hull of this mass, newtons.
+     *
+     * <p><b>Why this is derived rather than a constant.</b> It was a constant — 10 kN a thruster,
+     * 20 kN in either axial direction, on any hull the rig was installed on. The plate fixture
+     * masses about 10⁵ kg, so a full-deflection Forward asked for
+     * {@code mass × 20 m/s² ≈ 2.4 MN} and the allocator answered with 20 kN of it: a real,
+     * correctly-directed, permanently {@code SATURATED} 0.16 m/s². Issue #11's live run already
+     * recorded what that does to a landed hull — "horizontal force into a landed hull produced no
+     * measurable Δv (collision friction)" at ten times this acceleration — so the ship sat
+     * still, the Helm read 0.0 m/s, and nothing anywhere in the chain reported a fault, because
+     * nothing had faulted. Every link was working; the rig was simply too small to fly the ship
+     * it was bolted to.
+     *
+     * <p>So the rig sizes its thrust the way {@link RigBudget} sizes its reactor: from the hull in
+     * front of it and the live balance constants, not from a guess. A thruster is rated to carry
+     * its share of the most the flight surface can ever ask of this hull — a full-deflection
+     * translation stick, {@link AssistGains#STANDARD} — with {@link #THRUST_HEADROOM} to spare.
+     * The two axial banks are {@code THRUSTER_COUNT / 2} strong, and only one bank answers any
+     * one direction, so that is the divisor.
+     *
+     * @param hullMassKg the hull's mass
+     * @return the rating to register each thruster with
+     */
+    static double thrustPerThrusterFor(double hullMassKg) {
+        double perDirection = THRUSTER_COUNT / 2.0;
+        double sized = hullMassKg
+                * AssistGains.STANDARD.stickLinearMetresPerSecondSquared()
+                * THRUST_HEADROOM
+                / perDirection;
+        return Math.max(UNSIZED_THRUSTER_MAX_THRUST_NEWTONS, sized);
+    }
+
+    /**
+     * How the rig fits the hull: the point its arms are taken about, and what its thrusters are
+     * rated to push it with.
+     *
+     * @param anchor the layout pivot
+     * @param thrustPerThrusterNewtons the rating each of the four thrusters is registered with
+     * @param sizedToMass whether that rating was derived from the hull's measured mass
+     */
+    private record HullFit(Anchor anchor, double thrustPerThrusterNewtons, boolean sizedToMass) {
+
+        static HullFit unsized(Anchor anchor) {
+            return new HullFit(anchor, UNSIZED_THRUSTER_MAX_THRUST_NEWTONS, false);
+        }
+
+        String describeThrust() {
+            return Math.round(thrustPerThrusterNewtons) + "N/thruster"
+                    + (sizedToMass
+                            ? ""
+                            : "(unsized: no physics view, so this is a floor rather than a rating"
+                                    + " for this hull; 'fixture reset' once the ship has settled)");
+        }
+    }
+
+    /**
+     * The cell the whole rig is laid out around and the thrust it is rated for: both read from the
+     * hull's own physics view when it has one.
      *
      * <p>Best effort by design, exactly like {@link #fitShieldField}. A ship whose extent the
      * block port cannot answer for yet still gets a complete, internally consistent rig at the
@@ -358,10 +448,10 @@ final class DevFixtureRig {
      * summary says which anchor it used, because off-hull thrust geometry is worth knowing about
      * before wondering why a forward intent mostly yaws.
      */
-    private static Anchor anchorFor(DevCommandContext ctx, ShipKey ship) {
+    private static HullFit fitTo(DevCommandContext ctx, ShipKey ship) {
         ShipResult<ShipHandle> handle = ctx.shipDirectory().resolve(ship);
         if (!handle.isAvailable()) {
-            return Anchor.about(ORIGIN_PIVOT, "origin(ship-unresolved)");
+            return HullFit.unsized(Anchor.about(ORIGIN_PIVOT, "origin(ship-unresolved)"));
         }
         ShipHandle live = handle.orElseThrow();
         // The centre of mass, because that is the point ControlAllocator takes every arm about:
@@ -369,18 +459,28 @@ final class DevFixtureRig {
         // parasitic arm baked into it, and a review measured what that costs — a 2 m arm on the
         // plate fixture turned a 20 kN forward push into 40 kN·m of pitch and spun the hull at
         // 6.5 rad/s while every power assertion still passed.
+        //
+        // The same view carries the mass, and it is read here for the same reason: a rig whose
+        // arms are right but whose thrust is a hundredth of the hull's weight answers a Helm
+        // command correctly and still cannot move the ship. See `thrustPerThrusterFor`.
         ShipResult<ShipKinematics> kinematics = ctx.shipState().kinematicsOf(live);
         if (kinematics.isAvailable()) {
-            ModelPoint centreOfMass =
-                    kinematics.orElseThrow().mass().centreOfMassInModel();
-            return Anchor.about(centreOfMass, "com@" + centreOfMass);
+            MassProperties mass = kinematics.orElseThrow().mass();
+            ModelPoint centreOfMass = mass.centreOfMassInModel();
+            return new HullFit(
+                    Anchor.about(centreOfMass, "com@" + centreOfMass
+                            + "(mass=" + Math.round(mass.massKg()) + "kg)"),
+                    thrustPerThrusterFor(mass.massKg()),
+                    true);
         }
         // No physics view yet. The hull's own centre is the best remaining guess at where its mass
         // is, and it is right for a uniform hull — but it is a guess, so the summary says so rather
-        // than letting a developer wonder later why a forward intent pitches.
+        // than letting a developer wonder later why a forward intent pitches. How much the hull
+        // masses is not guessable the same way, so the thrust rating falls back to its floor and
+        // the summary says that too.
         ShipResult<BlockRegion> extent = ctx.shipBlocks().extentOf(live);
         if (!extent.isAvailable()) {
-            return Anchor.about(ORIGIN_PIVOT, "origin(extent-unavailable)");
+            return HullFit.unsized(Anchor.about(ORIGIN_PIVOT, "origin(extent-unavailable)"));
         }
         BlockRegion region = extent.orElseThrow();
         // Block cells are unit cubes indexed by their minimum corner, so the hull spans
@@ -390,8 +490,9 @@ final class DevFixtureRig {
                 (region.min().x() + region.max().x() + 1) / 2.0,
                 (region.min().y() + region.max().y() + 1) / 2.0,
                 (region.min().z() + region.max().z() + 1) / 2.0);
-        return Anchor.about(centre, "hull@" + centre + "(no-physics-view: arms are about the block"
-                + " centre, not the centre of mass; 'fixture reset' once the ship is settled)");
+        return HullFit.unsized(Anchor.about(centre, "hull@" + centre
+                + "(no-physics-view: arms are about the block"
+                + " centre, not the centre of mass; 'fixture reset' once the ship is settled)"));
     }
 
     private static ComponentKey registerPower(
@@ -417,6 +518,7 @@ final class DevFixtureRig {
             ShipKey ship,
             BlockCell cell,
             ModelVector forward,
+            double maxThrustNewtons,
             TickStamp tick) {
         // Registered starved, not powered. The authoritative P5 allocator is the only thing that
         // may claim an actuator has watts, and it writes this field on the first solve after
@@ -425,7 +527,7 @@ final class DevFixtureRig {
         // was reworked to stop producing.
         ThrusterExtension extension = new ThrusterExtension(
                 ThrusterTypes.MANEUVERING_THRUSTER,
-                THRUSTER_MAX_THRUST_NEWTONS,
+                maxThrustNewtons,
                 ActuatorControlState.ENABLED,
                 0.0,
                 0.0,

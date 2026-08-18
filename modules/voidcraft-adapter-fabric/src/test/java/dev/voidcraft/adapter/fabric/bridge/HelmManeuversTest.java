@@ -1,0 +1,115 @@
+package dev.voidcraft.adapter.fabric.bridge;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
+import dev.voidcraft.model.helm.AssistFlags;
+import dev.voidcraft.model.helm.HelmIntent;
+import dev.voidcraft.model.space.ModelVector;
+import java.util.HashSet;
+import java.util.Optional;
+import java.util.Set;
+import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Test;
+
+/**
+ * What the physical Helm console's keys actually ask for.
+ *
+ * <p>The first link of the live flight path, and until this existed it had no test of any kind:
+ * {@code voidcraft-adapter-fabric} had no test source root, so nothing in the repository ever
+ * called {@link HelmManeuvers}, {@code BridgeStationBlockEntity.handleButton}, or
+ * {@code HelmConsoleMenu.clickMenuButton}. Every flight test built its own stick by hand, which
+ * means a Forward key wired to the wrong preset — or to a zero one — would have passed the entire
+ * suite while a live console did nothing.
+ *
+ * <p>These assertions are deliberately literal. {@code HelmManeuversTest} is what lets
+ * {@code HelmForwardPublishedWrenchTest}'s hand-built forward stick stand in for the console's,
+ * so the two have to be pinned to the same values rather than to each other.
+ */
+class HelmManeuversTest {
+
+    private static final double FULL = 1.0;
+
+    @Test
+    @DisplayName("Forward is the console's own key, and it asks for full +Z at full throttle")
+    void forwardIsFullPositiveZ() {
+        HelmIntent forward = intent(BridgeStationBlockEntity.BUTTON_HELM_MANEUVER_BASE);
+        assertEquals(new ModelVector(0, 0, FULL), forward.translation(),
+                "ship +Z is forward; a console Forward key must ask for it");
+        assertEquals(ModelVector.ZERO, forward.rotation(), "Forward must not also ask for spin");
+        assertEquals(FULL, forward.throttle(),
+                "FlightController multiplies translation by throttle, so a zero throttle is a zero"
+                        + " demand however far the stick is pushed");
+        assertFalse(forward.emergencyStop());
+        assertEquals(AssistFlags.NONE, forward.assists());
+    }
+
+    @Test
+    @DisplayName("every translation key asks for its own axis and nothing else")
+    void translationKeysCoverSixAxes() {
+        int base = BridgeStationBlockEntity.BUTTON_HELM_MANEUVER_BASE;
+        assertEquals(new ModelVector(0, 0, FULL), intent(base).translation());
+        assertEquals(new ModelVector(0, 0, -FULL), intent(base + 1).translation());
+        assertEquals(new ModelVector(0, FULL, 0), intent(base + 2).translation());
+        assertEquals(new ModelVector(0, -FULL, 0), intent(base + 3).translation());
+        assertEquals(new ModelVector(-FULL, 0, 0), intent(base + 4).translation());
+        assertEquals(new ModelVector(FULL, 0, 0), intent(base + 5).translation());
+        for (int offset = 0; offset <= 5; offset++) {
+            assertEquals(ModelVector.ZERO, intent(base + offset).rotation(),
+                    "translation key " + offset + " must not ask for rotation");
+            assertEquals(FULL, intent(base + offset).throttle());
+        }
+    }
+
+    @Test
+    @DisplayName("the yaw keys ask for opposite yaw and no translation")
+    void yawKeysAreOpposite() {
+        int base = BridgeStationBlockEntity.BUTTON_HELM_MANEUVER_BASE;
+        HelmIntent left = intent(base + 6);
+        HelmIntent right = intent(base + 7);
+        assertEquals(new ModelVector(0, -FULL, 0), left.rotation());
+        assertEquals(new ModelVector(0, FULL, 0), right.rotation());
+        assertEquals(ModelVector.ZERO, left.translation());
+        assertEquals(ModelVector.ZERO, right.translation());
+    }
+
+    @Test
+    @DisplayName("Stop is idle and Emergency Stop latches, and neither is a maneuver")
+    void stopKeysAreNotManeuvers() {
+        HelmIntent stop = intent(BridgeStationBlockEntity.BUTTON_HELM_MANEUVER_BASE + 8);
+        assertEquals(HelmIntent.IDLE, stop);
+        assertFalse(stop.emergencyStop());
+
+        HelmIntent emergency = intent(BridgeStationBlockEntity.BUTTON_HELM_EMERGENCY_STOP);
+        assertTrue(emergency.emergencyStop());
+        assertEquals(ModelVector.ZERO, emergency.translation());
+        assertEquals(0.0, emergency.throttle());
+    }
+
+    @Test
+    @DisplayName("no two maneuver keys ask for the same thing, and nothing else is a key")
+    void keysAreDistinctAndBounded() {
+        Set<HelmIntent> distinct = new HashSet<>();
+        int base = BridgeStationBlockEntity.BUTTON_HELM_MANEUVER_BASE;
+        for (int offset = 0; offset <= 8; offset++) {
+            assertTrue(distinct.add(intent(base + offset)),
+                    "maneuver key " + offset + " duplicates another key's intent");
+        }
+        assertTrue(distinct.add(intent(BridgeStationBlockEntity.BUTTON_HELM_EMERGENCY_STOP)));
+
+        // Reactor ids and anything past the maneuver block are not Helm keys, and the block entity
+        // relies on that: an unmapped id must submit nothing rather than an idle stick, which
+        // would silently cancel whatever the pilot was holding.
+        for (int id : new int[]{-1, 0, 1, 7, 9, 20, 1000}) {
+            assertTrue(HelmManeuvers.forButton(id).isEmpty(),
+                    "button id " + id + " must not map to a Helm maneuver");
+        }
+    }
+
+    private static HelmIntent intent(int buttonId) {
+        Optional<HelmIntent> found = HelmManeuvers.forButton(buttonId);
+        assertTrue(found.isPresent(), "button id " + buttonId + " maps to no intent");
+        return found.orElseThrow();
+    }
+}

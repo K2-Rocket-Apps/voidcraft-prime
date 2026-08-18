@@ -12,6 +12,7 @@ import dev.voidcraft.domain.shield.ShieldEmitterTypes;
 import dev.voidcraft.model.component.ComponentKey;
 import dev.voidcraft.model.component.ComponentRecord;
 import dev.voidcraft.model.helm.AssistFlags;
+import dev.voidcraft.model.helm.AssistGains;
 import dev.voidcraft.model.helm.HelmIntent;
 import dev.voidcraft.model.helm.HelmStatus;
 import dev.voidcraft.model.power.OverloadMath;
@@ -302,6 +303,75 @@ class DevFixtureFlightTest {
         harness.runTick(HelmIntent.IDLE);
         assertEquals(1.0, powerFractionOf(actuator),
                 "P5 is authoritative over powerFraction; the override lasts until the next solve");
+    }
+
+    @Test
+    @DisplayName("the rig is rated for the hull it is installed on, not for a fixed 10 kN")
+    void thrustIsSizedToTheHull() {
+        harness.runTick(HelmIntent.IDLE);
+        harness.runTick(forward());
+
+        double mass = harness.ships().state().kinematicsOf(harness.handle()).orElseThrow()
+                .mass().massKg();
+        PropulsionSolution solution =
+                harness.propulsion().solutionOf(harness.ship()).orElseThrow();
+
+        // The defect this replaces: every thruster was rated 10 kN whatever it was bolted to, so
+        // the plate's two forward thrusters answered a 2.45 MN full-stick ask with 20 kN — a real,
+        // correctly-directed, permanently SATURATED 0.16 m/s². Issue #11's live run measured a
+        // landed hull taking ten times that acceleration and producing "no measurable Δv
+        // (collision friction)", so the ship sat still while every link of the chain reported
+        // success. Nothing was refused; the rig was simply too small to fly its own hull.
+        assertEquals(AllocationOutcome.ACHIEVED, solution.allocation().outcome(),
+                "a rig sized to its hull must meet a full-deflection stick rather than saturate on"
+                        + " it: " + solution.allocation().achieved());
+        double achieved = solution.allocation().achieved().forceNewtons().length();
+        double acceleration = achieved / mass;
+        assertTrue(acceleration > AssistGains.GRAVITY_METRES_PER_SECOND_SQUARED,
+                "the rig must out-push its own hull's weight or it can never leave the ground: "
+                        + acceleration + " m/s² against " + AssistGains.GRAVITY_METRES_PER_SECOND_SQUARED
+                        + " m/s² of gravity");
+        assertEquals(
+                AssistGains.STANDARD.stickLinearMetresPerSecondSquared(), acceleration, 1e-6,
+                "and it must deliver exactly what a full stick asked for, no more");
+    }
+
+    @Test
+    @DisplayName("rating the bank to exactly the ask is what keeps a full stick torque-free")
+    void exactRatingSaturatesTheBankAndCancelsTorque() {
+        harness.runTick(HelmIntent.IDLE);
+        harness.runTick(forward());
+        PropulsionSolution solution =
+                harness.propulsion().solutionOf(harness.ship()).orElseThrow();
+
+        // Both members of the answering pair pin at 1.0, which is the allocator's clamp and a
+        // fixed point it reaches in two sweeps. Their mirrored arms then cancel exactly. Any other
+        // rating leaves the optimum in the interior, where sixteen sweeps does not converge a bank
+        // whose two pairs have unequal arms — measured at 24.9 kN·m of parasitic pitch on the hull
+        // whose centre of mass sits on a cell boundary. This assertion is what pins the choice.
+        long pinned = solution.allocation().commands().stream()
+                .filter(command -> command.throttle() >= 1.0 - 1e-9)
+                .count();
+        assertEquals(2L, pinned,
+                "the answering pair must be at the clamp: " + solution.allocation().commands());
+        assertEquals(0.0, solution.allocation().achieved().torqueNewtonMetres().length(), 1e-9);
+        assertTrue(solution.allocation().sweepsUsed() <= 4,
+                "a clamped answer must converge immediately, got "
+                        + solution.allocation().sweepsUsed() + " sweeps");
+    }
+
+    @Test
+    @DisplayName("a heavier hull gets a bigger rig, and a rig with no physics view says so")
+    void ratingScalesWithMass() {
+        double plate = DevFixtureRig.thrustPerThrusterFor(122_500.0);
+        double heavier = DevFixtureRig.thrustPerThrusterFor(1_225_000.0);
+        assertEquals(10.0, heavier / plate, 1e-9,
+                "ten times the hull must be ten times the thruster");
+        assertTrue(plate > DevFixtureRig.UNSIZED_THRUSTER_MAX_THRUST_NEWTONS,
+                "the plate's rating must be the sized one, not the floor");
+        assertEquals(DevFixtureRig.UNSIZED_THRUSTER_MAX_THRUST_NEWTONS,
+                DevFixtureRig.thrustPerThrusterFor(0.0),
+                "a hull with no readable mass falls back to the floor rather than to zero thrust");
     }
 
     private static HelmIntent forward() {

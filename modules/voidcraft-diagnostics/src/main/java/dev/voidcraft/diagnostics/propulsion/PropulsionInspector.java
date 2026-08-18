@@ -95,6 +95,7 @@ public final class PropulsionInspector {
                 ship,
                 solution.tick().tick(),
                 solution.allocation().outcome(),
+                publishedLine(ship),
                 wrenchLine("requested", solution.allocation().requested()),
                 wrenchLine("achieved", solution.allocation().achieved()),
                 wrenchLine("residual", solution.allocation().residual()),
@@ -103,6 +104,24 @@ public final class PropulsionInspector {
                 solution.allocation().saturatedKeys().size(),
                 actuatorLines,
                 exclusionLines));
+    }
+
+    /**
+     * What P10 last handed the physics port, as a phrase.
+     *
+     * <p>Separate from {@code achieved} on purpose. They are the same wrench on a healthy tick,
+     * and the two diverging is precisely the failure {@code PropulsionSystem.publish} can produce
+     * on its own: a solution stamped with another tick or another incarnation is published as
+     * {@code Wrench.ZERO} rather than as the force it computed. Reading only the achieved wrench
+     * cannot tell that apart from a wrench that reached the backend intact.
+     */
+    private String publishedLine(ShipKey ship) {
+        return system.lastPublishedFrame(ship)
+                .map(frame -> "published:v" + frame.frameVersion()
+                        + ":tick=" + frame.sourceTick().tick()
+                        + ":generation=" + frame.generation().value()
+                        + ":" + wrenchLine("wrench", frame.wrench()))
+                .orElse("published:none");
     }
 
     private static String wrenchLine(String label, Wrench wrench) {
@@ -125,6 +144,7 @@ public final class PropulsionInspector {
      * @param ship the ship
      * @param tick the solved tick
      * @param outcome how the allocation ended
+     * @param published the actuator frame P10 last published, as a diagnostic phrase
      * @param requested the demanded wrench, as a diagnostic phrase
      * @param achieved what the commands sum to, as a diagnostic phrase
      * @param residual what no actuator supplied, as a diagnostic phrase
@@ -138,6 +158,7 @@ public final class PropulsionInspector {
             ShipKey ship,
             long tick,
             AllocationOutcome outcome,
+            String published,
             String requested,
             String achieved,
             String residual,
@@ -150,6 +171,7 @@ public final class PropulsionInspector {
         public ShipInspection {
             Objects.requireNonNull(ship, "ship");
             Objects.requireNonNull(outcome, "outcome");
+            Objects.requireNonNull(published, "published");
             Objects.requireNonNull(requested, "requested");
             Objects.requireNonNull(achieved, "achieved");
             Objects.requireNonNull(residual, "residual");

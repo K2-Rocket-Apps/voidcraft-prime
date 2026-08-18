@@ -183,6 +183,7 @@ public final class DevCommands {
                 .then(inspectNode("shield"))
                 .then(inspectNode("propulsion"))
                 .then(inspectNode("helm"))
+                .then(inspectNode("flight"))
                 .then(inspectNode("station"));
     }
 

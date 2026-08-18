@@ -26,12 +26,39 @@ public record AssistGains(
         double velocityProportionalPerSecond) {
 
     /**
-     * Playable defaults for a patrol-sized hull: 2 m/s² stick, 0.4 rad/s² stick, modest damping.
+     * The weight a ship has to out-push before it can leave the ground, in m/s².
+     *
+     * <p>Minecraft's own gravity, which Valkyrien Skies integrates a ship under. It is stated here
+     * because it is the floor {@link #STANDARD}'s linear stick has to clear to mean anything: a
+     * full-deflection translation demand below it cannot lift a hull, cannot hold a hover, and —
+     * as ADR-0011 measured — cannot break a landed hull's contact with the ground either.
+     */
+    public static final double GRAVITY_METRES_PER_SECOND_SQUARED = 10.0;
+
+    /**
+     * Playable defaults for a patrol-sized hull: 20 m/s² stick, 0.4 rad/s² stick, modest damping.
      *
      * <p>Not a handling stat. A damaged ship with these gains saturates sooner; an intact one
      * does not get extra authority from them.
+     *
+     * <p><b>Why the linear stick is two gravities and not two metres per second squared.</b> It
+     * was 2.0 m/s², and at that value no ship could ever fly. A full-deflection stick is the most
+     * a pilot can ask for, so it is the ceiling on what any hull can be given: below
+     * {@link #GRAVITY_METRES_PER_SECOND_SQUARED} a ship cannot climb, cannot hover, and cannot
+     * accelerate out of a landing, whatever thrusters it carries. Worse, that exact figure is one
+     * the project has already measured. Issue #11 applied 105 000 N to a landed 52 500 kg hull —
+     * 2.0 m/s², the old full-deflection ask exactly — and recorded "no measurable Δv (collision
+     * friction)"; the suite had to hold the body airborne with twelve times mass before a
+     * horizontal force showed up at all. A Helm whose maximum demand is the number already on
+     * record as producing no motion is a Helm that cannot be flown, and pressing Forward on a
+     * grounded ship looked exactly like a broken command chain.
+     *
+     * <p>Two gravities clears the landed case with margin for a plausible friction coefficient,
+     * and still leaves {@code FlightController}'s 50 m/s² clamp two and a half times of headroom
+     * for damping, heading hold, and velocity match to add on top without the sum being clipped.
      */
-    public static final AssistGains STANDARD = new AssistGains(2.0, 0.4, 0.8, 1.2, 1.5, 0.6, 0.5);
+    public static final AssistGains STANDARD = new AssistGains(
+            2.0 * GRAVITY_METRES_PER_SECOND_SQUARED, 0.4, 0.8, 1.2, 1.5, 0.6, 0.5);
 
     public AssistGains {
         requireNonNegativeFinite("stickLinearMetresPerSecondSquared", stickLinearMetresPerSecondSquared);
