@@ -654,6 +654,16 @@ public final class VsShipAdapter {
                         ShipLifecycleState.RETIRED, LifecycleReason.RETENTION_WINDOW_EXPIRED, tick));
                 byEngineId.remove(record.engineId());
                 byKey.remove(record.key());
+                // The two physics-thread maps are keyed by engine id and nothing else prunes them,
+                // so a retired ship's last snapshot and last flight probe would outlive every
+                // other trace of it — one entry per ship the server has ever loaded and let go,
+                // for the life of the process. Retirement is the one place that knows the id is
+                // finished with. The physics thread cannot be mid-write for this ship: a retired
+                // record left the ACTIVE set, so republishPhysicsViews has already dropped it from
+                // the view list the callback iterates, and a concurrent map tolerates the race
+                // either way by losing at most one diagnostic entry nobody will read.
+                physicsSnapshots.remove(record.engineId());
+                flightProbes.remove(record.engineId());
             }
         }
     }
