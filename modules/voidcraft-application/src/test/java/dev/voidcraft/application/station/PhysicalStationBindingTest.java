@@ -628,27 +628,64 @@ class PhysicalStationBindingTest {
     }
 
     @Test
-    @DisplayName("a console that is not sat at renews nothing, and the lease still lapses")
+    @DisplayName("a console whose seat died behind its back renews nothing and forgets it")
     void anUnattendedConsoleDoesNotHoldALease() {
         PhysicalStationHost helm = new PhysicalStationHost(StationRoles.HELM, ControlSharing.EXCLUSIVE);
         helm.bind(gateway, OVERWORLD, CONSOLE_CELL, stamp());
         StationSeat seated = helm.seat(gateway, PILOT, OVERWORLD, CONSOLE_CELL, stamp());
         SessionKey session = seated.session().orElseThrow();
         gateway.acquire(session, stamp()).orElseThrow();
-        // The operator closes the screen. Renewal must stop with them, or "sitting at a console"
-        // would mean "a console block exists" and a lease would never end at all.
-        helm.leave(gateway, PILOT, stamp());
+        // The session goes away behind the console's back — a disconnect, a sweep, another console
+        // superseding it. The console's own map still has the entry, so this really does reach
+        // holdSeats' unknown-session branch; calling `leave` first would not, because `leave`
+        // releases synchronously and empties the map before the loop ever runs.
+        assertTrue(gateway.closeSession(session, stamp()));
 
         long timeout = StationPolicy.standard().leaseTimeoutTicks();
         for (long elapsed = 0; elapsed < timeout * 2; elapsed++) {
             TickStamp now = stamp();
             protocol.expire(now);
+            helm.bind(gateway, OVERWORLD, CONSOLE_CELL, now);
             helm.holdSeats(gateway, now);
         }
 
         assertTrue(protocol.leaseOf(session).isEmpty(),
                 "a console nobody is sat at must not keep a lease alive");
-        assertTrue(helm.sessionOf(PILOT).isEmpty());
+        assertTrue(helm.sessionOf(PILOT).isEmpty(),
+                "and it must stop answering sessionOf for a seat that cannot answer");
+    }
+
+    @Test
+    @DisplayName("a console does not renew a seat its operator has moved to another console")
+    void aConsoleRenewsOnlyItsOwnSeats() {
+        PhysicalStationHost helm = new PhysicalStationHost(StationRoles.HELM, ControlSharing.EXCLUSIVE);
+        PhysicalStationHost engineering =
+                new PhysicalStationHost(StationRoles.ENGINEERING, ControlSharing.EXCLUSIVE);
+        helm.bind(gateway, OVERWORLD, CONSOLE_CELL, stamp());
+        engineering.bind(gateway, OVERWORLD, ENGINEERING_CELL, stamp());
+
+        helm.seat(gateway, PILOT, OVERWORLD, CONSOLE_CELL, stamp());
+        // A physical console's session key is fixed per actor (ADR-0019 D9), so sitting down at
+        // the second console supersedes the first console's session while the first console still
+        // holds the same key in its own map. Renewing it there would be one console holding a
+        // lease open for a seat somebody is sitting in somewhere else.
+        SessionKey moved =
+                engineering.seat(gateway, PILOT, OVERWORLD, ENGINEERING_CELL, stamp())
+                        .session().orElseThrow();
+        gateway.acquire(moved, stamp()).orElseThrow();
+
+        long timeout = StationPolicy.standard().leaseTimeoutTicks();
+        for (long elapsed = 0; elapsed < timeout * 2; elapsed++) {
+            TickStamp now = stamp();
+            protocol.expire(now);
+            helm.bind(gateway, OVERWORLD, CONSOLE_CELL, now);
+            // Only the Helm console renews. The Engineering console the operator actually moved to
+            // is deliberately not ticked, so the lease can only survive if Helm wrongly renewed it.
+            helm.holdSeats(gateway, now);
+        }
+
+        assertTrue(protocol.leaseOf(moved).isEmpty(),
+                "the Helm console must not renew a seat that now belongs to Engineering");
     }
 
     @Test

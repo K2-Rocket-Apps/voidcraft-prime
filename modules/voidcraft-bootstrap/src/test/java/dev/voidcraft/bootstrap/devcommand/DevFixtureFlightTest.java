@@ -337,27 +337,63 @@ class DevFixtureFlightTest {
     }
 
     @Test
-    @DisplayName("rating the bank to exactly the ask is what keeps a full stick torque-free")
-    void exactRatingSaturatesTheBankAndCancelsTorque() {
-        harness.runTick(HelmIntent.IDLE);
-        harness.runTick(forward());
-        PropulsionSolution solution =
-                harness.propulsion().solutionOf(harness.ship()).orElseThrow();
+    @DisplayName("a boundary hull does not pitch at a partial stick either, not just at the clamp")
+    void aBoundaryHullDoesNotPitchAtAPartialStick() {
+        // The case the exact rating hid rather than fixed, and the reason the layout changed. A
+        // full-deflection stick pins both answering thrusters at the allocator's clamp, where any
+        // mirrored pair cancels; every other demand is an interior solve, and with the two pairs
+        // carrying different arms — the aft pair used to shift a column outward on a two-row
+        // layout — sixteen sweeps does not converge one. Measured on this hull at half a stick
+        // before the fix: 29.4 kN·m of pitch and an INFEASIBLE outcome the force did not deserve.
+        DevCommandFixtureHarness boundary = boundaryHull();
+        boundary.runTick(HelmIntent.IDLE);
+        for (double throttle : new double[]{1.0, 0.75, 0.5, 0.25, 0.1}) {
+            boundary.runTick(forwardAt(throttle));
+            PropulsionSolution solution =
+                    boundary.propulsion().solutionOf(boundary.ship()).orElseThrow();
+            assertEquals(AllocationOutcome.ACHIEVED, solution.allocation().outcome(),
+                    "throttle " + throttle + " must be met, not reported infeasible: "
+                            + solution.allocation().achieved());
+            assertEquals(0.0, solution.allocation().achieved().torqueNewtonMetres().length(), 1e-3,
+                    "throttle " + throttle + " must not pitch the hull: "
+                            + solution.allocation().achieved());
+        }
+        for (int i = 0; i < 200; i++) {
+            boundary.runTick(forwardAt(0.5));
+        }
+        assertEquals(0.0, boundary.ships().state().kinematicsOf(boundary.handle()).orElseThrow()
+                        .angularVelocityRadiansPerSecond().length(), 1e-6,
+                "two hundred ticks of half thrust must not have accumulated a spin");
+    }
 
-        // Both members of the answering pair pin at 1.0, which is the allocator's clamp and a
-        // fixed point it reaches in two sweeps. Their mirrored arms then cancel exactly. Any other
-        // rating leaves the optimum in the interior, where sixteen sweeps does not converge a bank
-        // whose two pairs have unequal arms — measured at 24.9 kN·m of parasitic pitch on the hull
-        // whose centre of mass sits on a cell boundary. This assertion is what pins the choice.
-        long pinned = solution.allocation().commands().stream()
-                .filter(command -> command.throttle() >= 1.0 - 1e-9)
-                .count();
-        assertEquals(2L, pinned,
-                "the answering pair must be at the clamp: " + solution.allocation().commands());
-        assertEquals(0.0, solution.allocation().achieved().torqueNewtonMetres().length(), 1e-9);
-        assertTrue(solution.allocation().sweepsUsed() <= 4,
-                "a clamped answer must converge immediately, got "
-                        + solution.allocation().sweepsUsed() + " sweeps");
+    @Test
+    @DisplayName("a hull that loses mass after install is still pushed, not pitched")
+    void aHullThatLosesMassAfterInstallDoesNotPitch() {
+        // Thrust is rated once, at install, from the mass the hull had then. Breaking a single
+        // block off afterwards is the ordinary case, and it moves the demand off the clamp — which
+        // before the layout fix was enough to reintroduce 2.0 kN·m of pitch at full deflection on
+        // a boundary hull, with nothing in the chain reporting a fault.
+        DevCommandFixtureHarness boundary = boundaryHull();
+        boundary.runTick(HelmIntent.IDLE);
+        boundary.ships().setMass(boundary.ship(),
+                new MassProperties(120_000.0, new ModelPoint(8.0, 9.0, 8.0)));
+        boundary.runTick(forward());
+
+        PropulsionSolution solution =
+                boundary.propulsion().solutionOf(boundary.ship()).orElseThrow();
+        assertTrue(solution.allocation().achieved().forceNewtons().z() > 0.0);
+        assertEquals(0.0, solution.allocation().achieved().torqueNewtonMetres().length(), 1e-3,
+                "a lighter hull must still be pushed straight: " + solution.allocation().achieved());
+    }
+
+    /** The harness on a hull whose centre of mass falls on a cell boundary, needing two rows. */
+    private static DevCommandFixtureHarness boundaryHull() {
+        DevCommandFixtureHarness boundary = new DevCommandFixtureHarness();
+        boundary.ships().setMass(boundary.ship(),
+                new MassProperties(122_500.0, new ModelPoint(8.0, 9.0, 8.0)));
+        DevFixtureRig.install(boundary.context(), boundary.ship());
+        boundary.drainPowerTopology();
+        return boundary;
     }
 
     @Test
@@ -369,15 +405,19 @@ class DevFixtureFlightTest {
                 "ten times the hull must be ten times the thruster");
         assertTrue(plate > DevFixtureRig.UNSIZED_THRUSTER_MAX_THRUST_NEWTONS,
                 "the plate's rating must be the sized one, not the floor");
-        assertEquals(DevFixtureRig.UNSIZED_THRUSTER_MAX_THRUST_NEWTONS,
-                DevFixtureRig.thrustPerThrusterFor(0.0),
-                "a hull with no readable mass falls back to the floor rather than to zero thrust");
+        // The derivation itself carries no floor: a rig that lands on the minimum has to be able
+        // to say so, and a Math.max buried in here would report it as a mass-derived rating.
+        assertEquals(0.0, DevFixtureRig.thrustPerThrusterFor(0.0));
     }
 
     private static HelmIntent forward() {
+        return forwardAt(1.0);
+    }
+
+    private static HelmIntent forwardAt(double throttle) {
         return new HelmIntent(
                 FORWARD, ModelVector.ZERO, Optional.empty(), Optional.empty(),
-                1.0, AssistFlags.NONE, false);
+                throttle, AssistFlags.NONE, false);
     }
 
     private List<ComponentRecord> actuators() {

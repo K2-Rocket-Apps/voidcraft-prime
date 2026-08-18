@@ -256,8 +256,8 @@ require_line "the rig installed on the real hull" "installed fixture on "
 # this script exists to catch.
 require_line "the rig read the hull's real mass from the engine" \
     "anchor=com@ModelPoint\[.*\]\(mass=[0-9]+kg\)"
-reject_line "the rig did NOT fall back to the unsized thrust floor" \
-    "thrust=[0-9]+N/thruster\(unsized:"
+reject_line "the rig did NOT fall back to the minimum thrust rating" \
+    "thrust=[0-9]+N/thruster\((unsized|floored):"
 
 # (4) The rating has to beat the hull's own weight or a landed ship cannot move
 # whatever the command chain does. Both numbers come out of the install summary
@@ -312,9 +312,9 @@ require_line "the flight inspection reported the demand" "2 demand: requested:F=
 require_line "the flight inspection reported the allocation" "3 allocation: outcome="
 require_line "the flight inspection reported the published frame" "5 published:v[0-9]+"
 require_line "the physics thread consumed a frame and reported its own account" \
-    "6 physics consumed: frame=v[0-9]+ applied=(true|false)"
+    "6 physics consumed: engineShip=[0-9]+ at=ModelPoint\[.*\] frame=v[0-9]+ applied=(true|false)"
 require_line "the physics thread reported the body's own speed either side of the step" \
-    "7 body: static=false sleeping=(true|false) speed "
+    "7 body: static=false sleeping=(true|false) speed .* across the step that held F="
 reject_line "Valkyrien Skies has NOT pinned the hull static" "7 body: static=true"
 reject_line "the flight chain reported no missing physics probe" \
     "6-7 physics: this ship has no flight probe"
@@ -345,9 +345,13 @@ def fail(message):
 achieved = re.findall(r"4 achieved:F=\((-?[0-9.eE+]+),(-?[0-9.eE+]+),(-?[0-9.eE+]+)\)", log)
 published = re.findall(r"5 published:v(\d+):tick=\d+:generation=\d+:wrench:F="
                        r"\((-?[0-9.eE+]+),(-?[0-9.eE+]+),(-?[0-9.eE+]+)\)", log)
-consumed = re.findall(r"6 physics consumed: frame=v(\d+) applied=(\w+) "
+# `at=` is a ModelPoint literal and carries spaces, so it is matched as a bracketed span rather
+# than as a run of non-whitespace.
+consumed = re.findall(r"6 physics consumed: engineShip=(\d+) at=ModelPoint\[[^\]]*\] "
+                      r"frame=v(\d+) applied=(\w+) "
                       r"F=\((-?[0-9.eE+]+),(-?[0-9.eE+]+),(-?[0-9.eE+]+)\)", log)
 speeds = re.findall(r"7 body: static=\w+ sleeping=\w+ speed (-?[0-9.]+) -> (-?[0-9.]+) m/s", log)
+held = re.findall(r"across the step that held F=\((-?[0-9.]+),(-?[0-9.]+),(-?[0-9.]+)\)", log)
 kinematics = re.findall(r"8 kinematicsOf: ([0-9.]+) m/s", log)
 
 if not achieved or not published or not consumed or not speeds or not kinematics:
@@ -355,24 +359,35 @@ if not achieved or not published or not consumed or not speeds or not kinematics
 
 az = float(achieved[-1][2])
 pz = float(published[-1][3])
-applied = consumed[-1][1]
-cz = float(consumed[-1][4])
+applied = consumed[-1][2]
+cz = float(consumed[-1][5])
 before, after = (float(value) for value in speeds[-1])
 observed = float(kinematics[-1])
 
 summary.write("achievedForwardNewtons: %s\n" % az)
 summary.write("publishedForwardNewtons: %s\n" % pz)
-summary.write("consumedForwardNewtons: %s applied=%s\n" % (cz, applied))
+summary.write("consumedForwardNewtons: %s applied=%s onEngineShip=%s\n"
+              % (cz, applied, consumed[-1][0]))
+if held:
+    summary.write("wrenchHeldDuringMeasuredStep: %s N\n" % held[-1][2])
 summary.write("bodySpeedAcrossStep: %s -> %s m/s\n" % (before, after))
 summary.write("kinematicsOfSpeed: %s m/s\n" % observed)
 
 if az <= 0.0:
     fail("a forward maneuver achieved no forward force: %s N" % az)
-if pz != az:
+# Lines 4 and 5 come from the same server tick, but line 6 is the physics thread's own last
+# probe, taken at a different rate. A held stick on a constant mass makes them agree exactly
+# today; comparing them to the last bit anyway is latent flakiness the moment the demand varies
+# inside the sampling window, so this is a relative tolerance rather than an equality.
+def agree(a, b):
+    return abs(a - b) <= 1e-6 * max(abs(a), abs(b), 1.0)
+
+
+if not agree(pz, az):
     fail("P10 published %s N where P6 achieved %s N" % (pz, az))
 if applied != "true":
     fail("the physics thread did not apply the frame it read")
-if cz != pz:
+if not agree(cz, pz):
     fail("the physics thread consumed %s N where P10 published %s N" % (cz, pz))
 # Deliberately NOT asserted: that `observed` or `after` is above zero. See limit
 # (b) in this script's header — a headless Valkyrien Skies does not integrate a

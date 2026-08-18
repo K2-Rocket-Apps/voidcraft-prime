@@ -4,8 +4,16 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import dev.voidcraft.model.helm.AssistFlags;
+import dev.voidcraft.model.helm.HelmIntent;
+import dev.voidcraft.model.physics.FlightProbeSample;
+import dev.voidcraft.model.physics.Wrench;
 import dev.voidcraft.model.shield.ShieldRegion;
+import dev.voidcraft.model.space.ModelPoint;
+import dev.voidcraft.model.space.ModelVector;
+import dev.voidcraft.model.space.WorldVector;
 import java.util.List;
+import java.util.Optional;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
@@ -39,6 +47,55 @@ class DevInspectionsTest {
                 + ShieldRegion.values().length;
         assertTrue(lines.stream().anyMatch(line -> line.contains("live=" + expected)),
                 lines.toString());
+    }
+
+    @Test
+    @DisplayName("flight inspection walks the whole chain and names the link that has no answer")
+    void flightInspectionWalksTheChain() {
+        DevFixtureRig.install(harness.context(), harness.ship());
+        harness.drainPowerTopology();
+        harness.runTick(HelmIntent.IDLE);
+        harness.runTick(new HelmIntent(
+                new ModelVector(0, 0, 1), ModelVector.ZERO, Optional.empty(), Optional.empty(),
+                1.0, AssistFlags.NONE, false));
+
+        List<String> lines = DevInspections.flight(harness.context(), harness.handle());
+        // The order is the order a Forward press travels, and each line's prefix is what a
+        // developer reads down. A missing or renamed link is the whole value of the command.
+        assertTrue(lines.get(0).startsWith("1 helm:"), lines.toString());
+        assertTrue(lines.get(0).contains("stick:t=(0.000,0.000,1.000)"), lines.toString());
+        assertTrue(lines.stream().anyMatch(line -> line.startsWith("2 demand:")), lines.toString());
+        assertTrue(lines.stream().anyMatch(line -> line.startsWith("3 allocation:")), lines.toString());
+        assertTrue(lines.stream().anyMatch(line -> line.startsWith("4 achieved:")), lines.toString());
+        assertTrue(lines.stream().anyMatch(line -> line.startsWith("5 published:v")), lines.toString());
+        // The harness has no physics probe source, and the command has to say so rather than
+        // simply omitting the two lines — an absent link that reads as a missing line is exactly
+        // the ambiguity this command exists to remove.
+        assertTrue(lines.stream().anyMatch(line -> line.startsWith("6-7 physics:")), lines.toString());
+        assertTrue(lines.stream().anyMatch(line -> line.startsWith("8 kinematicsOf:")), lines.toString());
+    }
+
+    @Test
+    @DisplayName("flight inspection reports the physics thread's own account when there is one")
+    void flightInspectionReportsThePhysicsProbe() {
+        DevCommandFixtureHarness probed = new DevCommandFixtureHarness(
+                ship -> Optional.of(new FlightProbeSample(
+                        ship, 77L, new ModelPoint(8, 6.5, 8), 12L,
+                        new Wrench(new ModelVector(0, 0, 5000), ModelVector.ZERO),
+                        true, true, false,
+                        new Wrench(new ModelVector(0, 0, 4000), ModelVector.ZERO),
+                        new WorldVector(0, 0, 1), new WorldVector(0, 0, 3), 1.0 / 60.0, 900L)));
+        List<String> lines = DevInspections.flight(probed.context(), probed.handle());
+
+        assertTrue(lines.stream().anyMatch(line -> line.startsWith("6 physics consumed: engineShip=77")),
+                lines.toString());
+        assertTrue(lines.stream().anyMatch(line -> line.contains("frame=v12 applied=true")),
+                lines.toString());
+        // A body the backend has pinned discards every applied force in silence, so the command
+        // must not leave that as one flag among many.
+        assertTrue(lines.stream().anyMatch(line -> line.contains("static=true")), lines.toString());
+        assertTrue(lines.stream().anyMatch(line -> line.contains("pinned static")), lines.toString());
+        assertTrue(lines.stream().anyMatch(line -> line.contains("1.0000 -> 3.0000")), lines.toString());
     }
 
     @Test

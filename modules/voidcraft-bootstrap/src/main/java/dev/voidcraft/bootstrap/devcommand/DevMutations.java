@@ -277,8 +277,18 @@ final class DevMutations {
                 + " station lease a console would hold — see 'inspect flight' for what it does.";
     }
 
-    /** The same nine presets the console's keys carry, plus the emergency stop. */
-    private static HelmIntent intentFor(String maneuver) {
+    /**
+     * The same presets the console's keys carry.
+     *
+     * <p>Written out here rather than read from {@code HelmManeuvers}, which lives in
+     * {@code voidcraft-adapter-fabric} and is not on this module's classpath. That makes the two
+     * lists able to drift, and a smoke run flying a preset no console produces would still be
+     * green — so {@code DevHelmManeuverParityTest} pins them equal instead.
+     *
+     * @param maneuver the named preset
+     * @return the intent to hold
+     */
+    static HelmIntent intentFor(String maneuver) {
         return switch (maneuver) {
             case "forward" -> translate(0, 0, 1);
             case "back" -> translate(0, 0, -1);

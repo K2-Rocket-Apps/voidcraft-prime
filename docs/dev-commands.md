@@ -86,6 +86,23 @@ chasing a dead console does not have to reconfigure log levels on a running serv
 ./gradlew runServer -Dvoidcraft.devCommands=true -Dvoidcraft.bridgeDiagnostics=true
 ```
 
+The same flag now covers three classes of message, not just binding:
+
+- **binding and seating** (`BridgeStationDiagnostics`) — why a console block bound no station, or
+  refused to seat an operator who right-clicked it;
+- **command submission** (`BridgeStationDiagnostics.reportCommand`) — what stages 0 to 3 answered
+  when a key was pressed, and a rejection also reaches the operator's action bar;
+- **command application** (`StationCommandDiagnostics`) — what stages 5 to 10 decided a tick later,
+  which is where no control lease, a superseded ship handle, a proximity recheck, a token held by
+  another seat, a stale sequence, and a rate limit all land. A console never sees these: it has
+  already been told its submission was accepted. Without this they were invisible on a production
+  server, because the bus and the protocol are both composed without a journal there — which is
+  exactly how a Forward that was refused and a Forward that was applied to no effect came to look
+  identical.
+
+Each is reported once per cause per console or session, so a change is always a new line and a
+steady failure is not twenty a second.
+
 Nothing here logs at `WARN` or above, on purpose: a console block placed in the ordinary world
 legitimately owns no ship, and a decorative console is not a fault.
 
@@ -297,13 +314,21 @@ reset` once the ship has settled puts the rig back on the mass:
   the two thrusters that answer any one axial direction. On the plate that is 1.225 MN a thruster
   and 2.45 MN of forward bank against 1.225 MN of hull weight — a thrust-to-weight of 2.0, and
   more than three times the friction threshold. The install summary names both the mass it read and
-  the rating it derived. Rating the bank to *exactly* the ask is deliberate rather than incidental:
-  it puts every full-deflection command on the allocator's clamp, where both members of the
-  answering pair pin at throttle 1.0 and their mirrored arms cancel exactly in two sweeps. Any
-  headroom leaves the optimum in the interior, where `AllocationSettings.STANDARD_MAX_SWEEPS` —
-  sixteen — does not converge a bank whose two pairs have unequal arms, and a measured 24.9 kN·m of
-  parasitic pitch comes back. Every console key is a full-deflection preset, so that is the case
-  that matters;
+  the rating it derived. It is rated to exactly the ask and no more, because a rig carrying
+  headroom would be claiming a capability the pilot has no way to command;
+
+  **The two pairs sit in the same columns**, differing only along z, and that is load-bearing
+  rather than tidy. A z arm produces no torque against a z force, so both pairs have identical x
+  and y arms, their columns are mirror images, and the least-squares optimum is the symmetric one
+  for *any* demand. An earlier layout shifted the aft pair a column outward when a hull needed two
+  thruster rows, which kept each pair self-cancelling but gave the aft pair a ±1.5 m yaw lever
+  against the forward pair's ±0.5 m. Those columns are ill-conditioned enough that
+  `AllocationSettings.STANDARD_MAX_SWEEPS` does not converge them, and only a demand large enough
+  to pin both thrusters at the allocator's clamp hid it: a half-deflection stick left 29.4 kN·m of
+  parasitic pitch and an `INFEASIBLE` outcome the force did not deserve, and breaking one block off
+  the hull after install was enough to do it at full deflection too. Same-column members leave
+  0.0006 N·m. A review caught this, which makes it the fourth revision of this rig's geometry that
+  a reviewer has corrected;
 - **the rig has thrust on ±Z only.** Forward and Back work; the Helm's Up, Down, Port, and
   Starboard keys ask for an axis no actuator can push, so the allocator answers `INFEASIBLE` and
   the console says so. That is a rig limitation, not a fault, and widening it is not free: the
@@ -376,11 +401,11 @@ so a dev fixture is a logical rig on top of a real hull, not a substitute for on
 5. **Place your `voidcraft:helm_console` on the hull first, then** run
    `/voidcraftdev fixture install here`. Order matters, and it is not fussiness: a console is a
    real block, so placing one joins it to the ship, adds its mass, and moves the centre of mass
-   away from the point the rig laid its thrust arms about. The rig is rated to put both members of
-   an answering pair exactly on the allocator's clamp, which is what makes their arms cancel
-   exactly — and leaves no headroom to trim a parasitic torque a shifted centre of mass
-   introduces. If you have already installed, `/voidcraftdev fixture reset here` after placing the
-   block puts the arms back on the mass. Expect a one-line summary naming the reactor, storage,
+   away from the point the rig laid its thrust arms about, and away from the mass its thrust was
+   rated against. Neither is fatal any more — the same-column layout above keeps the parasitic
+   torque under a millinewton-metre even when the mass drifts — but the rig will be sized for a
+   hull it is no longer bolted to. If you have already installed,
+   `/voidcraftdev fixture reset here` after placing the block puts both back on the real mass. Expect a one-line summary naming the reactor, storage,
    consumer, breaker, thruster, emitter, and station identities it created, the anchor it used and
    the hull mass it read, and the thrust it rated each thruster for.
 6. Run `/voidcraftdev inspect component here`. Expect `live=17 shown=17 truncated=false` followed
@@ -421,9 +446,10 @@ so a dev fixture is a logical rig on top of a real hull, not a substitute for on
    | `3 allocation: … excluded=` with `POWER_STARVED` | the trunk is not reaching the thrusters; `inspect power`. |
    | `4 achieved:F=(0,0,0)` with a nonzero demand | the allocator found nothing to command. |
    | `5 published:…F=(0,0,0)` with a nonzero achieved | P10 substituted a zero — a tick-stamp or incarnation mismatch. |
-   | `6 physics consumed: … applied=false` | the mailbox was empty; the frame never crossed the bridge. |
+   | `6 physics consumed: … applied=false` | the mailbox was empty; the frame never crossed the bridge. `engineShip=` and `at=` on the same line name the body it went to and the point it was applied at, which should be the centre of mass the arms were taken about. |
    | `7 body: static=true` | Valkyrien Skies has the hull pinned. It discards every applied force silently, and nothing Voidcraft publishes can move it. |
-   | `7 body: … speed 0.0000 -> 0.0000` with a large applied force | the force reached the backend and the body did not respond — collision, or a wrench too small for the hull. |
+   | `7 body: … speed 0.0000 -> 0.0000) across the step that held F=(0,0,0)` | nothing was being pushed during the step that pair of readings brackets. Not a fault — read it again a second later. |
+   | `7 body: … speed 0.0000 -> 0.0000) across the step that held F=(0,0,large)` | the force reached the backend and the body did not respond — collision, or a wrench too small for the hull. Note the Δv on this line belongs to the wrench named **on this line**, which lags line 6 by one physics step. |
 
    **If every line reads right and the hull still does not move**, the remaining suspect is the
    engine's own ground contact rather than anything in this chain. Valkyrien Skies rates stone at

@@ -53,9 +53,12 @@ public record AssistGains(
      * record as producing no motion is a Helm that cannot be flown, and pressing Forward on a
      * grounded ship looked exactly like a broken command chain.
      *
-     * <p>Two gravities clears the landed case with margin for a plausible friction coefficient,
-     * and still leaves {@code FlightController}'s 50 m/s² clamp two and a half times of headroom
-     * for damping, heading hold, and velocity match to add on top without the sum being clipped.
+     * <p>Two gravities clears the landed case with margin for a plausible friction coefficient and
+     * leaves room under {@code FlightController}'s 50 m/s² linear clamp for damping and velocity
+     * match to add on top — up to about 37 m/s of speed for damping at 0.8/s, and about a 60 m/s
+     * error for velocity match at 0.5/s, past which the clamp scales the whole vector and the
+     * direction survives but the magnitude does not. Heading hold cannot consume any of that: it
+     * contributes only to the angular channel, which has its own separate 8 rad/s² clamp.
      */
     public static final AssistGains STANDARD = new AssistGains(
             2.0 * GRAVITY_METRES_PER_SECOND_SQUARED, 0.4, 0.8, 1.2, 1.5, 0.6, 0.5);

@@ -75,7 +75,20 @@ final class DevCommandFixtureHarness {
     private long intentSequence = 1L;
 
     DevCommandFixtureHarness() {
-        this(ReactorTuning.defaults());
+        this(ReactorTuning.defaults(), DevFlightProbeSource.NONE);
+    }
+
+    /**
+     * A harness whose flight inspection can see a physics-thread probe.
+     *
+     * @param flightProbes what the physics thread would have recorded
+     */
+    DevCommandFixtureHarness(DevFlightProbeSource flightProbes) {
+        this(ReactorTuning.defaults(), flightProbes);
+    }
+
+    DevCommandFixtureHarness(ReactorTuning reactorTuning) {
+        this(reactorTuning, DevFlightProbeSource.NONE);
     }
 
     /**
@@ -84,7 +97,7 @@ final class DevCommandFixtureHarness {
      *
      * @param reactorTuning the ADR-0017 constants every reactor and every trunk rating comes from
      */
-    DevCommandFixtureHarness(ReactorTuning reactorTuning) {
+    DevCommandFixtureHarness(ReactorTuning reactorTuning, DevFlightProbeSource flightProbes) {
         ship = ships.directory().activeShips().stream().findFirst().orElseThrow().ship();
 
         ComponentTypeCatalog types = new ComponentTypeCatalog();
@@ -167,7 +180,7 @@ final class DevCommandFixtureHarness {
                 new StationInspector(stationProtocol, stations),
                 this::currentTick,
                 shipSpawner,
-                DevFlightProbeSource.NONE);
+                flightProbes);
     }
 
     DevCommandContext context() {

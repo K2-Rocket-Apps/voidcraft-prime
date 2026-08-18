@@ -105,8 +105,11 @@ class HelmForwardPublishedWrenchTest {
         helm = new HelmSystem(propulsion, propulsionCommands);
         HelmCommands helmCommands = new HelmCommands(helm);
         ingest = new PhysicsResultIngestor(propulsion);
-        // Deliberately NOT setGains: this test runs on the gains a live server runs on, so a
-        // regression in the shipped flight authority is a regression here too.
+        // Deliberately NOT setGains, so nothing here depends on a tuned demand. It is worth being
+        // clear about what that does and does not buy: these thrusters are rated well above the
+        // ask, so this suite would still pass on a much smaller stick gain. Whether the shipped
+        // authority is large enough to fly a hull is DevFixtureFlightTest's assertion, not this
+        // one. What this proves is the chain.
         registry.addListener(propulsion);
         world.lifecycle().addLifecycleListener(propulsion);
         world.lifecycle().addLifecycleListener(helm);

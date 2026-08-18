@@ -88,6 +88,42 @@ class HelmManeuversTest {
     }
 
     @Test
+    @DisplayName("every key sends what its own label promises")
+    void everyKeySendsWhatItsLabelPromises() {
+        // The screen renders HelmManeuvers.Key.translationKey() and sends
+        // HelmManeuvers.Key.buttonId(), so this table is the whole label-to-intent contract. Before
+        // the two shared these constants, the screen kept its own list of offsets and a key could
+        // have said "Up" while sending "Down" with nothing to catch it.
+        assertEquals(new ModelVector(0, 0, FULL), intent(HelmManeuvers.FORWARD.buttonId()).translation());
+        assertEquals(new ModelVector(0, 0, -FULL), intent(HelmManeuvers.BACK.buttonId()).translation());
+        assertEquals(new ModelVector(0, FULL, 0), intent(HelmManeuvers.UP.buttonId()).translation());
+        assertEquals(new ModelVector(0, -FULL, 0), intent(HelmManeuvers.DOWN.buttonId()).translation());
+        assertEquals(new ModelVector(-FULL, 0, 0), intent(HelmManeuvers.PORT.buttonId()).translation());
+        assertEquals(
+                new ModelVector(FULL, 0, 0), intent(HelmManeuvers.STARBOARD.buttonId()).translation());
+        assertEquals(new ModelVector(0, -FULL, 0), intent(HelmManeuvers.YAW_LEFT.buttonId()).rotation());
+        assertEquals(new ModelVector(0, FULL, 0), intent(HelmManeuvers.YAW_RIGHT.buttonId()).rotation());
+        assertEquals(HelmIntent.IDLE, intent(HelmManeuvers.ALL_STOP.buttonId()));
+        assertTrue(intent(HelmManeuvers.EMERGENCY_STOP.buttonId()).emergencyStop());
+    }
+
+    @Test
+    @DisplayName("no two keys share a label or a button id")
+    void keysAreUnique() {
+        HelmManeuvers.Key[] keys = {
+            HelmManeuvers.FORWARD, HelmManeuvers.BACK, HelmManeuvers.UP, HelmManeuvers.DOWN,
+            HelmManeuvers.PORT, HelmManeuvers.STARBOARD, HelmManeuvers.YAW_LEFT,
+            HelmManeuvers.YAW_RIGHT, HelmManeuvers.ALL_STOP, HelmManeuvers.EMERGENCY_STOP,
+        };
+        Set<String> labels = new HashSet<>();
+        Set<Integer> ids = new HashSet<>();
+        for (HelmManeuvers.Key key : keys) {
+            assertTrue(labels.add(key.translationKey()), key.translationKey() + " is used twice");
+            assertTrue(ids.add(key.buttonId()), "button id " + key.buttonId() + " is used twice");
+        }
+    }
+
+    @Test
     @DisplayName("no two maneuver keys ask for the same thing, and nothing else is a key")
     void keysAreDistinctAndBounded() {
         Set<HelmIntent> distinct = new HashSet<>();

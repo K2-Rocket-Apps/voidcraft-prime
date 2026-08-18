@@ -240,8 +240,9 @@ sourceSets {
             file("modules/voidcraft-adapter-vs/src/test/java"),
             file("modules/voidcraft-adapter-vs-client/src/test/java"),
             // voidcraft-adapter-fabric had no test root at all, which is why the physical
-            // console's own button mapping and command submission were the one part of the
-            // flight path nothing covered.
+            // console's own button mapping was the one part of the flight path nothing covered.
+            // HelmManeuversTest closes the mapping; handleButton and clickMenuButton still need a
+            // ServerLevel and remain covered only by scripts/station-binding-smoke.sh.
             file("modules/voidcraft-adapter-fabric/src/test/java"),
             file("modules/voidcraft-adapter-fabric-client/src/test/java"),
             file("modules/voidcraft-bootstrap/src/test/java"),

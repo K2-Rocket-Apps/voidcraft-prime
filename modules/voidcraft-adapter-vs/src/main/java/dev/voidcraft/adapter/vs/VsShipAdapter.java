@@ -252,6 +252,16 @@ public final class VsShipAdapter {
             });
     private final ConcurrentLinkedQueue<Runnable> pendingPersistenceCompletions = new ConcurrentLinkedQueue<>();
 
+    /**
+     * Whether the physics thread records a {@link FlightProbeSample} for every ship, every step.
+     *
+     * <p>Read once, because the only thing that can read the probe back is
+     * {@code /voidcraftdev inspect flight}, which the composition root wires only under this same
+     * flag. Left ungated it was a velocity conversion and an immutable record per loaded ship per
+     * physics step on every production server, for a diagnostic none of them could ever show.
+     */
+    private static final boolean FLIGHT_PROBE_ENABLED = Boolean.getBoolean("voidcraft.devCommands");
+
     private RegisteredListener physTickRegistration;
     private long publishedFrameVersions;
     private TickStamp tick = new TickStamp(0L);
@@ -858,16 +868,23 @@ public final class VsShipAdapter {
                         new Vector3d(diagnostic.at().x(), diagnostic.at().y(), diagnostic.at().z()));
             }
             // Read before applying, so the probe below can compare this step's starting velocity
-            // with the previous step's — which is where the previously held wrench shows up.
-            ShipResult<WorldVector> beforeApply =
-                    VsConversions.worldVector(incarnation.ship(), physShip.getVelocity());
+            // with the previous step's — which is where the previously held wrench shows up. Only
+            // when something can read it: the probe's one consumer is the developer command suite,
+            // so on an ordinary server this is a boolean test rather than a conversion and an
+            // allocation per ship per physics step.
+            ShipResult<WorldVector> beforeApply = FLIGHT_PROBE_ENABLED
+                    ? VsConversions.worldVector(incarnation.ship(), physShip.getVelocity())
+                    : null;
             // A wrench is applied only when there is one. An observation is published either way.
             // An earlier revision skipped the whole ship when the mailbox was empty, which made
             // kinematicsOf refuse with PHYSICS_VIEW_UNAVAILABLE permanently for any ship Voidcraft
             // was not thrusting.
             pending.ifPresent(frame -> applyWrench(physShip, frame.wrench(), view.centreOfMassInModel()));
             capturePhysicsSnapshot(physShip, view, incarnation, delta);
-            captureFlightProbe(physShip, view, incarnation, pending.orElse(null), beforeApply, delta);
+            if (FLIGHT_PROBE_ENABLED) {
+                captureFlightProbe(
+                        physShip, view, incarnation, pending.orElse(null), beforeApply, delta);
+            }
             publishResult(physShip, view, incarnation, pending.orElse(null));
         }
     }
@@ -920,17 +937,20 @@ public final class VsShipAdapter {
             return;
         }
         FlightProbeSample previous = flightProbes.get(view.engineId());
+        boolean continues = previous != null && previous.ship().equals(incarnation.ship());
         WorldVector now = beforeApply.orElseThrow();
-        WorldVector earlier = previous == null || !previous.ship().equals(incarnation.ship())
-                ? now
-                : previous.linearVelocityAfter();
+        WorldVector earlier = continues ? previous.velocityAtThisCallback() : now;
+        Wrench held = continues ? previous.wrench() : Wrench.ZERO;
         flightProbes.put(view.engineId(), new FlightProbeSample(
                 incarnation.ship(),
+                view.engineId(),
+                view.centreOfMassInModel(),
                 frame == null ? 0L : frame.frameVersion(),
                 frame == null ? Wrench.ZERO : frame.wrench(),
                 frame != null,
                 physShip.isStatic(),
                 physShip.isSleeping(),
+                held,
                 earlier,
                 now,
                 delta,

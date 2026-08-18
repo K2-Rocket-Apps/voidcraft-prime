@@ -14,7 +14,7 @@ import java.util.Optional;
  * remains the authoritative contract other Helm clients (a future keybind-driven cockpit view, an
  * NPC, automation) may still use; this is one operator surface reaching it.
  */
-final class HelmManeuvers {
+public final class HelmManeuvers {
 
     private static final double FULL = 1.0;
 
@@ -22,12 +22,53 @@ final class HelmManeuvers {
     }
 
     /**
+     * One console key: the label it wears and the button id it sends.
+     *
+     * <p>Named constants rather than an offset written out at each call site, because the console
+     * screen and this class are in different modules and the only thing tying a label to an intent
+     * was that two lists happened to agree. They are the two halves of the first link of the flight
+     * path, and until {@code HelmManeuversTest} existed neither half had a test at all.
+     *
+     * @param translationKey the label the screen renders
+     * @param buttonId what {@code clickMenuButton} carries, and what {@link #forButton} reads
+     */
+    public record Key(String translationKey, int buttonId) {
+
+        private static Key maneuver(String translationKey, int offset) {
+            return new Key(translationKey,
+                    BridgeStationBlockEntity.BUTTON_HELM_MANEUVER_BASE + offset);
+        }
+    }
+
+    /** Push the hull along ship +Z. */
+    public static final Key FORWARD = Key.maneuver("voidcraft.helm.forward", 0);
+    /** Push the hull along ship -Z. */
+    public static final Key BACK = Key.maneuver("voidcraft.helm.back", 1);
+    /** Push the hull along ship +Y. */
+    public static final Key UP = Key.maneuver("voidcraft.helm.up", 2);
+    /** Push the hull along ship -Y. */
+    public static final Key DOWN = Key.maneuver("voidcraft.helm.down", 3);
+    /** Push the hull along ship -X. */
+    public static final Key PORT = Key.maneuver("voidcraft.helm.port", 4);
+    /** Push the hull along ship +X. */
+    public static final Key STARBOARD = Key.maneuver("voidcraft.helm.starboard", 5);
+    /** Yaw the hull about ship -Y. */
+    public static final Key YAW_LEFT = Key.maneuver("voidcraft.helm.yaw_left", 6);
+    /** Yaw the hull about ship +Y. */
+    public static final Key YAW_RIGHT = Key.maneuver("voidcraft.helm.yaw_right", 7);
+    /** Stop asking for anything. The hull coasts; it does not brake. */
+    public static final Key ALL_STOP = Key.maneuver("voidcraft.helm.all_stop", 8);
+    /** Latch the emergency stop, which is the only preset that damps velocity. */
+    public static final Key EMERGENCY_STOP = new Key(
+            "voidcraft.helm.emergency_stop", BridgeStationBlockEntity.BUTTON_HELM_EMERGENCY_STOP);
+
+    /**
      * The intent one console button requests.
      *
      * @param buttonId the button
      * @return the intent, empty when the id is not a maneuver button
      */
-    static Optional<HelmIntent> forButton(int buttonId) {
+    public static Optional<HelmIntent> forButton(int buttonId) {
         return switch (buttonId) {
             case BridgeStationBlockEntity.BUTTON_HELM_MANEUVER_BASE ->
                     Optional.of(translate(0, 0, FULL));

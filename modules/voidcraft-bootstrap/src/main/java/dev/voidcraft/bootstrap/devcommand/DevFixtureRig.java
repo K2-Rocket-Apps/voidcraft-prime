@@ -104,8 +104,17 @@ final class DevFixtureRig {
 
     private static final Logger LOGGER = LoggerFactory.getLogger("voidcraft-dev-commands");
 
-    /** Conducting conduits in the rig's trunk; with the breaker they set its ADR-0017 rating. */
-    static final int TRUNK_CONDUIT_COUNT = 3;
+    /**
+     * Conducting conduits in the rig's trunk; with the breaker they set its ADR-0017 rating.
+     *
+     * <p>Four, and the fourth earns its place rather than padding the rating. On a hull whose
+     * centre of mass sits on a cell boundary the thruster pairs need two rows, and the starboard
+     * members then sit off the trunk's own row — so they need a node under them to be an attached
+     * load rather than isolated demand. On a hull that needs only one row that node would land on
+     * the trunk itself, so it becomes a plain trunk extension instead and the count stays the same
+     * whatever hull the rig meets. See {@link Anchor#starboardStub}.
+     */
+    static final int TRUNK_CONDUIT_COUNT = 4;
 
     /** Breakers in the rig's trunk. One, so {@code power breaker} has something real to open. */
     static final int TRUNK_BREAKER_COUNT = 1;
@@ -154,15 +163,17 @@ final class DevFixtureRig {
     /**
      * How much thrust the rig carries relative to the full-deflection ask.
      *
-     * <p>Exactly one, and that is a decision rather than a default. Sizing the bank to precisely
-     * the ask puts every full-deflection translation on the allocator's clamp: both members of
-     * the answering pair pin at throttle 1.0, their mirrored arms cancel <i>exactly</i>, and the
-     * sweep loop reaches that fixed point in two sweeps. Any other rating leaves the optimum in
-     * the interior, where {@code AllocationSettings.STANDARD_MAX_SWEEPS} — sixteen — is not
-     * enough to converge a bank whose two pairs have unequal arms: measured on the hull whose
-     * centre of mass falls on a cell boundary, a quarter of headroom left 24.9 kN·m of parasitic
-     * pitch, an {@code INFEASIBLE} outcome the force did not deserve, and a real accumulating
-     * spin. Every console button is a full-deflection preset, so this is the case that matters.
+     * <p>Exactly one: the bank is rated to meet the most the flight surface can ask of this hull,
+     * and not a newton more. A rig that carried headroom would be claiming a capability the
+     * pilot has no way to command, and one that carried less could not answer its own stick.
+     *
+     * <p>It is <b>not</b> load-bearing for torque, and an earlier revision of this comment said it
+     * was. Rating to exactly the ask does put a full-deflection command on the allocator's clamp,
+     * where any mirrored pair cancels — but that made the rig torque-free at exactly one operating
+     * point and hid a real defect everywhere else: a partial stick, a damping assist, or simply
+     * breaking a block off the hull after install moves the demand into the interior. The fix for
+     * that is the layout, not this number; see {@link Anchor#thruster}, and the interior cases
+     * {@code DevFixtureFlightTest} now measures.
      */
     static final double THRUST_HEADROOM = 1.0;
 
@@ -211,6 +222,7 @@ final class DevFixtureRig {
             ComponentKey breaker = registerPower(ctx, record, ship, PowerTypes.BREAKER,
                     anchor.offset(2, 0, 0), 0, tick);
             registerPower(ctx, record, ship, PowerTypes.CONDUIT, anchor.offset(3, 0, 0), 0, tick);
+            registerPower(ctx, record, ship, PowerTypes.CONDUIT, anchor.starboardStub(), 0, tick);
 
             // Two mirrored pairs: one pushes the hull forward, the other aft. A pair's members
             // occupy the two columns whose cell centres straddle the pivot in x and the two rows
@@ -408,11 +420,10 @@ final class DevFixtureRig {
      */
     static double thrustPerThrusterFor(double hullMassKg) {
         double perDirection = THRUSTER_COUNT / 2.0;
-        double sized = hullMassKg
+        return hullMassKg
                 * AssistGains.STANDARD.stickLinearMetresPerSecondSquared()
                 * THRUST_HEADROOM
                 / perDirection;
-        return Math.max(UNSIZED_THRUSTER_MAX_THRUST_NEWTONS, sized);
     }
 
     /**
@@ -423,18 +434,41 @@ final class DevFixtureRig {
      * @param thrustPerThrusterNewtons the rating each of the four thrusters is registered with
      * @param sizedToMass whether that rating was derived from the hull's measured mass
      */
-    private record HullFit(Anchor anchor, double thrustPerThrusterNewtons, boolean sizedToMass) {
+    private record HullFit(Anchor anchor, double thrustPerThrusterNewtons, Sizing sizing) {
+
+        /** Where the rating came from, because two of the three are not a rating for this hull. */
+        private enum Sizing {
+            /** Derived from the hull's measured mass. */
+            MASS,
+            /** Derived, but so small the floor won — the bank will over-answer its own stick. */
+            FLOORED,
+            /** No physics view, so no mass to derive from. */
+            UNSIZED,
+        }
 
         static HullFit unsized(Anchor anchor) {
-            return new HullFit(anchor, UNSIZED_THRUSTER_MAX_THRUST_NEWTONS, false);
+            return new HullFit(anchor, UNSIZED_THRUSTER_MAX_THRUST_NEWTONS, Sizing.UNSIZED);
+        }
+
+        static HullFit sizedTo(Anchor anchor, double hullMassKg) {
+            double sized = thrustPerThrusterFor(hullMassKg);
+            // The floor is not a rating, so a rig that lands on it must not be reported as one.
+            // It wins for any hull under a tonne, and for any tuning that locks the linear stick
+            // at zero — both of which leave the bank over-answering its own full deflection,
+            // which is the interior case the layout, not this number, has to survive.
+            return sized >= UNSIZED_THRUSTER_MAX_THRUST_NEWTONS
+                    ? new HullFit(anchor, sized, Sizing.MASS)
+                    : new HullFit(anchor, UNSIZED_THRUSTER_MAX_THRUST_NEWTONS, Sizing.FLOORED);
         }
 
         String describeThrust() {
-            return Math.round(thrustPerThrusterNewtons) + "N/thruster"
-                    + (sizedToMass
-                            ? ""
-                            : "(unsized: no physics view, so this is a floor rather than a rating"
-                                    + " for this hull; 'fixture reset' once the ship has settled)");
+            return Math.round(thrustPerThrusterNewtons) + "N/thruster" + switch (sizing) {
+                case MASS -> "";
+                case FLOORED -> "(floored: this hull's full-deflection ask is below the minimum"
+                        + " rating, so the bank carries more thrust than its own stick can command)";
+                case UNSIZED -> "(unsized: no physics view, so this is a floor rather than a rating"
+                        + " for this hull; 'fixture reset' once the ship has settled)";
+            };
         }
     }
 
@@ -467,11 +501,10 @@ final class DevFixtureRig {
         if (kinematics.isAvailable()) {
             MassProperties mass = kinematics.orElseThrow().mass();
             ModelPoint centreOfMass = mass.centreOfMassInModel();
-            return new HullFit(
+            return HullFit.sizedTo(
                     Anchor.about(centreOfMass, "com@" + centreOfMass
                             + "(mass=" + Math.round(mass.massKg()) + "kg)"),
-                    thrustPerThrusterFor(mass.massKg()),
-                    true);
+                    mass.massKg());
         }
         // No physics view yet. The hull's own centre is the best remaining guess at where its mass
         // is, and it is right for a uniform hull — but it is a guess, so the summary says so rather
@@ -650,26 +683,49 @@ final class DevFixtureRig {
         /**
          * Where one thruster goes.
          *
-         * <p>Two shapes, and which one is used depends only on whether the pair needs two rows.
-         * Sharing the trunk's row, a member sits one cell along z from its own trunk node. On two
-         * rows, the starboard members sit directly above or below theirs instead, and the aft pair
-         * shifts one column outward on <i>both</i> sides — which leaves {@code port + starboard}
-         * unchanged, so the aft pair straddles the pivot exactly as the forward pair does. Every
-         * one of the four is face-adjacent to a trunk node either way.
+         * <p>One shape for every hull: a member sits in its own column, one cell along z from the
+         * trunk node it hangs off, and forward and aft differ <i>only</i> in z. That is the whole
+         * point. A z arm produces no torque against a z force, so the two pairs have <b>identical</b>
+         * x and y arms — which makes their columns mirror images and the least-squares optimum the
+         * symmetric one for any demand, not just a demand that happens to pin both thrusters at the
+         * allocator's clamp.
+         *
+         * <p>An earlier revision shifted the aft pair one column outward on both sides when the
+         * layout needed two rows. That kept {@code port + starboard} unchanged, so each pair still
+         * cancelled its own torque at equal throttles — but it gave the aft pair a ±1.5 m yaw lever
+         * against the forward pair's ±0.5 m, and those columns are ill-conditioned enough that
+         * {@code AllocationSettings.STANDARD_MAX_SWEEPS} does not converge them. Measured on the
+         * boundary hull: a half-deflection stick left 29.4 kN·m of parasitic pitch and an
+         * {@code INFEASIBLE} outcome the force did not deserve, and breaking a single block off the
+         * hull after install was enough to do it at full deflection too. Same-column members leave
+         * 0.0006 N·m.
          *
          * @param starboardSide true for the starboard member of the pair
          * @param aft true for the pair that pushes the hull backwards
          * @return the cell
          */
         BlockCell thruster(boolean starboardSide, boolean aft) {
-            int outward = aft && starboardRowOffset != 0 ? 1 : 0;
-            if (starboardSide) {
-                return starboardRowOffset == 0
-                        ? new BlockCell(starboardX, cell.y(), cell.z() + (aft ? 1 : -1))
-                        : new BlockCell(
-                                starboardX + outward, cell.y() + starboardRowOffset, cell.z());
-            }
-            return new BlockCell(portX - outward, cell.y(), cell.z() + (aft ? 1 : -1));
+            return starboardSide
+                    ? new BlockCell(
+                            starboardX, cell.y() + starboardRowOffset, cell.z() + (aft ? 1 : -1))
+                    : new BlockCell(portX, cell.y(), cell.z() + (aft ? 1 : -1));
+        }
+
+        /**
+         * The trunk node the starboard members hang off, or a plain extension when they do not
+         * need one.
+         *
+         * <p>On a two-row layout the starboard pair sits one row off the trunk, so nothing on the
+         * trunk is face-adjacent to it and both members would be isolated demand. This is the node
+         * that attaches them. On a one-row layout the same cell is already a trunk node, so the
+         * conduit goes on the end of the trunk instead — which keeps
+         * {@link #TRUNK_CONDUIT_COUNT} true for every hull, and therefore keeps the ADR-0017
+         * rating the rig sizes itself against the trunk it actually built.
+         */
+        BlockCell starboardStub() {
+            return starboardRowOffset == 0
+                    ? cell.offset(4, 0, 0)
+                    : new BlockCell(starboardX, cell.y() + starboardRowOffset, cell.z());
         }
 
         /**

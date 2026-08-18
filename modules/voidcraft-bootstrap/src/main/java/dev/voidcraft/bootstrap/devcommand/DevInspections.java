@@ -81,7 +81,9 @@ final class DevInspections {
         }, () -> lines.add("2-5 propulsion: no solve has committed for this ship"));
         ctx.flightProbes().lastFlightProbe(handle).ifPresentOrElse(
                 probe -> {
-                    lines.add("6 physics consumed: frame=v" + probe.frameVersion()
+                    lines.add("6 physics consumed: engineShip=" + probe.engineId()
+                            + " at=" + probe.appliedAtInModel()
+                            + " frame=v" + probe.frameVersion()
                             + " applied=" + probe.applied()
                             + " F=" + vector(probe.wrench().forceNewtons().x(),
                                     probe.wrench().forceNewtons().y(),
@@ -91,13 +93,21 @@ final class DevInspections {
                                     probe.wrench().torqueNewtonMetres().z())
                             + " physTick=" + probe.physTickIndex()
                             + " delta=" + String.format(Locale.ROOT, "%.5f", probe.physTickDeltaSeconds()) + "s");
+                    // The velocity pair brackets the step BEFORE the frame on line 6: a wrench is
+                    // handed to the backend and integrated afterwards, so the Δv here belongs to
+                    // the wrench named on this line, not to the one above it. Saying so is the
+                    // difference between a useful line and a false "the force did nothing".
                     lines.add("7 body: static=" + probe.bodyStatic() + " sleeping=" + probe.bodySleeping()
                             + " speed " + String.format(Locale.ROOT, "%.4f",
-                                    probe.linearVelocityBefore().length())
+                                    probe.velocityAtPreviousCallback().length())
                             + " -> " + String.format(Locale.ROOT, "%.4f",
-                                    probe.linearVelocityAfter().length())
+                                    probe.velocityAtThisCallback().length())
                             + " m/s (" + String.format(Locale.ROOT, "%+.4f",
-                                    probe.speedChangeMetresPerSecond()) + " across the step)");
+                                    probe.speedChangeAcrossMeasuredStep())
+                            + ") across the step that held F="
+                            + vector(probe.wrenchDuringMeasuredStep().forceNewtons().x(),
+                                    probe.wrenchDuringMeasuredStep().forceNewtons().y(),
+                                    probe.wrenchDuringMeasuredStep().forceNewtons().z()));
                     if (probe.bodyStatic()) {
                         lines.add("   ! the backend has this body pinned static; it discards every"
                                 + " applied force silently. Nothing Voidcraft publishes can move it.");
