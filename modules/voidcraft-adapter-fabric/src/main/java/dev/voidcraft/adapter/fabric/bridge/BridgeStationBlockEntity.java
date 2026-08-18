@@ -26,6 +26,7 @@ import dev.voidcraft.model.ship.ShipKey;
 import dev.voidcraft.model.time.TickStamp;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.concurrent.atomic.AtomicLong;
 import net.minecraft.core.BlockPos;
 import net.minecraft.network.chat.Component;
 import net.minecraft.server.level.ServerLevel;
@@ -113,6 +114,25 @@ public final class BridgeStationBlockEntity extends BlockEntity implements MenuP
     public static final int BUTTON_HELM_EMERGENCY_STOP = 19;
 
     private static final int TARGET_STEP_WATTS = 8;
+
+    /**
+     * The next command sequence any console will submit.
+     *
+     * <p>Was {@code now.tick()}, and that lost presses. {@code StationCommandBus} keeps one replay
+     * watermark per session and refuses {@code sequence <= watermark}, and a physical console's
+     * session key is fixed per actor — so <b>any two presses an operator makes inside the same
+     * fifty-millisecond tick collided</b>, not just a double-click of one key: Forward then Yaw,
+     * or a Helm key and an Engineering key at two consoles, and the second was answered
+     * {@code REPLAY_OR_SEQUENCE} and dropped.
+     *
+     * <p>One counter for every console rather than one each, because the watermark those presses
+     * share is per session and an operator's session follows them from console to console. A
+     * counter that only ever increases satisfies "strictly increasing" for every session at once,
+     * which per-console counters would not. It is static for the same reason and needs no reset: a
+     * new runtime builds a new bus with a zero watermark, and a monotonic counter is still
+     * monotonic across that.
+     */
+    private static final AtomicLong NEXT_SEQUENCE = new AtomicLong();
 
     private final StationRole role;
     private final PhysicalStationHost host;
@@ -402,10 +422,10 @@ public final class BridgeStationBlockEntity extends BlockEntity implements MenuP
                 return Optional.empty();
             }
         }
-        long sequence = now.tick();
         return Optional.of(gateway.submit(
                 new CommandEnvelope(
-                        session, sequence, kind, handle, host.station().orElseThrow(), target, payload),
+                        session, NEXT_SEQUENCE.incrementAndGet(), kind, handle,
+                        host.station().orElseThrow(), target, payload),
                 now));
     }
 
@@ -415,11 +435,10 @@ public final class BridgeStationBlockEntity extends BlockEntity implements MenuP
         if (intent.isEmpty()) {
             return Optional.empty();
         }
-        long sequence = now.tick();
         return Optional.of(gateway.submit(
                 new CommandEnvelope(
-                        session, sequence, StationCommandKinds.HELM_SET_INTENT, handle,
-                        host.station().orElseThrow(), CommandTarget.NONE,
+                        session, NEXT_SEQUENCE.incrementAndGet(), StationCommandKinds.HELM_SET_INTENT,
+                        handle, host.station().orElseThrow(), CommandTarget.NONE,
                         new CommandPayload.HelmIntentPayload(intent.get())),
                 now));
     }

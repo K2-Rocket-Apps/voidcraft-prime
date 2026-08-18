@@ -83,6 +83,8 @@ minutes and are run explicitly rather than on every build:
 ```bash
 scripts/dev-ship-spawn-smoke.sh         # /voidcraftdev ship spawnfixture really assembles a VS ship
 scripts/station-binding-smoke.sh        # a console block placed on that ship really binds its station
+scripts/helm-flight-smoke.sh            # the rig is rated to fly the hull it is installed on, and a
+                                        # maneuver reaches the engine intact on an unpinned body
 ```
 
 `station-binding-smoke.sh` is the runtime half of

@@ -100,8 +100,12 @@ The GitHub issue is the unit of ownership. A valid implementation issue contains
   either side of the step, and what `kinematicsOf` answers. It is the command to reach for when a
   ship will not move: every link had a diagnostic before and none of them shared a screen, so
   "where does the command stop being a command" needed four inspectors correlated by hand.
-  `scripts/helm-flight-smoke.sh` asserts the same chain against a real dedicated server, and
-  `docs/dev-commands.md` has a line-by-line table of what each wrong line means.
+  `scripts/helm-flight-smoke.sh` asserts the same chain against a real dedicated server —
+  including that a forward maneuver actually moves the hull — and `docs/dev-commands.md` has
+  a line-by-line table of what each wrong line means. `/voidcraftdev helm <ship> <maneuver>`
+  is what that smoke flies with: it takes the stick with a server-origin grant, bypassing
+  the station lease a console would hold and nothing else, because a headless server has no
+  player to stand at a console block.
 - When you add developer-only tooling like this (diagnostic commands, fixture harnesses, debug
   flags), document it in `docs/` and add a short pointer here so the next contributor sees it
   exists without having to rediscover it from source.

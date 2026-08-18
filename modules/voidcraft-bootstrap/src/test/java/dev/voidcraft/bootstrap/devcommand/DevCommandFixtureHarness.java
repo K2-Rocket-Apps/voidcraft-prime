@@ -160,6 +160,7 @@ final class DevCommandFixtureHarness {
                 reactors.tuning(),
                 propulsionCommands,
                 new PropulsionInspector(propulsion),
+                helmCommands,
                 new HelmInspector(helm),
                 stations,
                 stationProtocol,

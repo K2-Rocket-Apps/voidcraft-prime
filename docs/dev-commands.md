@@ -131,6 +131,7 @@ each `component#N`.
 | `/voidcraftdev inspect helm <ship>` | Control token, the live stick, assists, and allocation outcome. |
 | `/voidcraftdev inspect flight <ship>` | **The whole flight chain on one screen**, in the order a Forward press travels it: the live Helm stick, the demanded acceleration, the allocation outcome, the achieved wrench, the actuator frame P10 published, what the physics thread consumed and applied, whether Valkyrien Skies has the body pinned static or asleep, the body's own speed either side of the step, and what `kinematicsOf` answers. Reach for this first when a ship will not move. |
 | `/voidcraftdev inspect station <ship>` | Bound stations, seats, sessions, and leases. |
+| `/voidcraftdev helm <ship> <maneuver>` | Takes the Helm stick with a server-origin grant and holds one full-deflection maneuver: `forward`, `back`, `up`, `down`, `port`, `starboard`, `yawleft`, `yawright`, `stop`, `estop`. The stick is held until another maneuver replaces it, exactly as a console key's is. **This bypasses the station lease a console would hold, and nothing else** — the token, sequence, and rate checks, `FlightController`, `ControlAllocator`, and P10 are all the production ones, and nothing here writes a velocity, a throttle, or a wrench. It exists because a dedicated server driven from its own terminal has no player to stand at a console, so without it there is no way to fly a ship headlessly; `scripts/helm-flight-smoke.sh` is its consumer. A grant takes the stick from whoever held it, which the reply says out loud. |
 | `/voidcraftdev power breaker <ship> <component> <true\|false>` | Opens/closes a breaker (`PowerCommands#setBreaker`, `SERVER` origin). |
 | `/voidcraftdev power priority <ship> <component> <CRITICAL\|HIGH\|NORMAL\|LOW\|SHED>` | Changes a consumer's load-shedding priority. |
 | `/voidcraftdev reactor scram <ship> <reactor>` | Emergency shutdown. |
@@ -372,8 +373,16 @@ so a dev fixture is a logical rig on top of a real hull, not a substitute for on
 4. Walk onto the plate and run `/voidcraftdev ship here`. It should report the ship's id
    (for example `you are on ship#1@epoch 3`). This is the Voidcraft id minted by ordinary discovery,
    not by the spawn command.
-5. Run `/voidcraftdev fixture install here`. Expect a one-line summary naming the reactor, storage,
-   consumer, breaker, thruster, emitter, and station identities it created.
+5. **Place your `voidcraft:helm_console` on the hull first, then** run
+   `/voidcraftdev fixture install here`. Order matters, and it is not fussiness: a console is a
+   real block, so placing one joins it to the ship, adds its mass, and moves the centre of mass
+   away from the point the rig laid its thrust arms about. The rig is rated to put both members of
+   an answering pair exactly on the allocator's clamp, which is what makes their arms cancel
+   exactly — and leaves no headroom to trim a parasitic torque a shifted centre of mass
+   introduces. If you have already installed, `/voidcraftdev fixture reset here` after placing the
+   block puts the arms back on the mass. Expect a one-line summary naming the reactor, storage,
+   consumer, breaker, thruster, emitter, and station identities it created, the anchor it used and
+   the hull mass it read, and the thrust it rated each thruster for.
 6. Run `/voidcraftdev inspect component here`. Expect `live=17 shown=17 truncated=false` followed
    by one line per component: seven trunk nodes, four thrusters, and six emitters.
 7. Wait a couple of server ticks (power topology convergence is not instantaneous — ADR-0002's
@@ -391,7 +400,14 @@ so a dev fixture is a logical rig on top of a real hull, not a substitute for on
    The ship should visibly accelerate and the screen's `Velocity` line should climb off `0.0 m/s`
    within a second. Keep the screen open while you watch — a vanilla container screen renders the
    world behind it, and closing it stands you up from the seat, which releases the control lease
-   and stops the ship. Press `Stop` to coast, `Back` to decelerate.
+   and stops the ship.
+
+   **Use short bursts.** A full-deflection stick is two gravities and there is no speed cap and no
+   automatic brake anywhere in the chain, so the hull is doing 70 km/h after one second and 700
+   after ten. `Stop` sends an idle stick, which stops *pushing* — the ship then coasts at whatever
+   speed it had. `Emergency Stop` is the only preset that actually damps velocity, and it is what
+   to reach for. A ship that outruns you takes your proximity with it: once you are no longer
+   aboard, every command is refused, the lease lapses, and it coasts away.
 
    If it does not move, run `/voidcraftdev inspect flight here` — that one command walks the whole
    chain in order and the first line that looks wrong is the one to chase:
@@ -408,6 +424,24 @@ so a dev fixture is a logical rig on top of a real hull, not a substitute for on
    | `6 physics consumed: … applied=false` | the mailbox was empty; the frame never crossed the bridge. |
    | `7 body: static=true` | Valkyrien Skies has the hull pinned. It discards every applied force silently, and nothing Voidcraft publishes can move it. |
    | `7 body: … speed 0.0000 -> 0.0000` with a large applied force | the force reached the backend and the body did not respond — collision, or a wrench too small for the hull. |
+
+   **If every line reads right and the hull still does not move**, the remaining suspect is the
+   engine's own ground contact rather than anything in this chain. Valkyrien Skies rates stone at
+   2 500 kg a block with a friction coefficient of 0.6, so a landed hull needs more than
+   `0.6 × 10 = 6 m/s²` before it unsticks; a full stick is 20 m/s², which clears that by more than
+   three times, and ADR-0011's "horizontal force into a landed hull produced no measurable Δv" was
+   measured at 2 m/s² — below the threshold, not above it. If you find otherwise, say so: the rig
+   has thrust on ±Z only and cannot lift off, and a hull that will not slide would need a
+   six-axis rig, which needs the wider trunk and warp-core reactor the sizing note above prices.
+
+   **A headless server cannot check any of this for you.** Measured, not assumed: a hull assembled
+   in open air at y=200, with its shipyard column force-loaded, reports `static=false`,
+   `sleeping=false`, an advancing physics-tick index, and a velocity of exactly `0.0000 m/s` — it
+   does not respond to thrust and it does not fall under gravity either. Valkyrien Skies does not
+   integrate a ship's rigid body with no player connected, which is why every run that has ever
+   measured motion in this repository was run with clients attached.
+   `scripts/helm-flight-smoke.sh` therefore asserts the chain up to the point the engine takes the
+   wrench and stops there on purpose.
 
    To watch the chain go the other way, `/voidcraftdev reactor scram here
    <reactor-id>`: generation drops to zero, and one tick later every thruster reads `power=0.00`

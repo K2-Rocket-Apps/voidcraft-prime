@@ -2,6 +2,7 @@ package dev.voidcraft.bootstrap.devcommand;
 
 import dev.voidcraft.diagnostics.component.ComponentInspector;
 import dev.voidcraft.diagnostics.helm.HelmInspector;
+import dev.voidcraft.domain.helm.HelmCommands;
 import dev.voidcraft.diagnostics.power.PowerInspector;
 import dev.voidcraft.diagnostics.power.ReactorInspector;
 import dev.voidcraft.diagnostics.propulsion.PropulsionInspector;
@@ -62,6 +63,7 @@ public final class DevCommandContext {
     private final ReactorTuning reactorTuning;
     private final PropulsionCommands propulsionCommands;
     private final PropulsionInspector propulsionInspector;
+    private final HelmCommands helmCommands;
     private final HelmInspector helmInspector;
     private final StationRegistry stations;
     private final StationProtocol stationProtocol;
@@ -91,6 +93,7 @@ public final class DevCommandContext {
             ReactorTuning reactorTuning,
             PropulsionCommands propulsionCommands,
             PropulsionInspector propulsionInspector,
+            HelmCommands helmCommands,
             HelmInspector helmInspector,
             StationRegistry stations,
             StationProtocol stationProtocol,
@@ -117,6 +120,7 @@ public final class DevCommandContext {
         this.reactorTuning = Objects.requireNonNull(reactorTuning, "reactorTuning");
         this.propulsionCommands = Objects.requireNonNull(propulsionCommands, "propulsionCommands");
         this.propulsionInspector = Objects.requireNonNull(propulsionInspector, "propulsionInspector");
+        this.helmCommands = Objects.requireNonNull(helmCommands, "helmCommands");
         this.helmInspector = Objects.requireNonNull(helmInspector, "helmInspector");
         this.stations = Objects.requireNonNull(stations, "stations");
         this.stationProtocol = Objects.requireNonNull(stationProtocol, "stationProtocol");
@@ -211,6 +215,15 @@ public final class DevCommandContext {
 
     public PropulsionInspector propulsionInspector() {
         return propulsionInspector;
+    }
+
+    /**
+     * The Helm origin gate, for the developer maneuver command.
+     *
+     * @return the gate
+     */
+    public HelmCommands helmCommands() {
+        return helmCommands;
     }
 
     public HelmInspector helmInspector() {

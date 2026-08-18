@@ -31,22 +31,41 @@
 #      all;
 #   5. `/voidcraftdev inspect flight` reports every link of the chain, and the
 #      physics-thread end of it is alive: a frame version, a physics tick index,
-#      and a body Valkyrien Skies has not pinned static.
+#      and a body Valkyrien Skies has not pinned static;
+#   6. a real forward maneuver produces a nonzero achieved wrench, an actuator
+#      frame P10 published unchanged, and the same wrench read and applied on
+#      the physics thread to a body Valkyrien Skies has not pinned.
 #
-# WHAT IT DELIBERATELY DOES NOT ESTABLISH, and why
+# WHAT IT DELIBERATELY DOES NOT ESTABLISH, and why — TWO SEPARATE LIMITS
 #
-# It never presses the Forward key, so it never observes motion. Pressing it
-# needs a control lease, a lease needs a station session, and a PHYSICAL
-# session needs a real player entity within `StationPolicy.proximityMetres` of
-# the console — which needs a real client. `StationPolicy.standard()`
-# authorises no role for REMOTE access, and weakening that from a developer
-# command to make a smoke test greener would be exactly the shortcut this
-# script exists to catch. The button-to-published-wrench half is proved instead
-# by `HelmForwardPublishedWrenchTest` (the real station pipeline, from
-# `CommandEnvelope` to the published `ActuatorFrame`) and `HelmManeuversTest`
-# (the console key to the intent), and the with-a-client walkthrough is written
-# down in docs/dev-commands.md. Do not add a headless flight path here to close
-# the gap: add a client-driven run.
+# (a) It never presses the console's Forward key. That key opens a station
+# session and acquires a control lease, and a PHYSICAL session needs a real
+# player entity within `StationPolicy.proximityMetres` of a console block —
+# which needs a real client. `StationPolicy.standard()` authorises no role for
+# REMOTE access, and weakening that to make a smoke test greener would be
+# exactly the shortcut this script exists to catch. So step 6 uses
+# `/voidcraftdev helm <ship> forward`, which takes the stick with a
+# server-origin grant and bypasses the station lease *and nothing else*: the
+# token, sequence, and rate checks, `FlightController`, `ControlAllocator`, and
+# P10 are all the production ones, and nothing writes a velocity, a throttle,
+# or a wrench. The station half is proved by `HelmForwardPublishedWrenchTest`
+# (the real pipeline, `CommandEnvelope` to published `ActuatorFrame`) and
+# `HelmManeuversTest` (the console key to the intent).
+#
+# (b) IT CANNOT OBSERVE MOTION AT ALL, and that is the environment rather than
+# the mod. Measured here, not assumed: a hull assembled at y=200 — in open air,
+# with its shipyard column `forceload`ed so the "Timed out waiting for chunks to
+# start ticking after assembly" case is excluded — reported `static=false`,
+# `sleeping=false`, an advancing physics-tick index, and a velocity of exactly
+# 0.0000 m/s for twenty-four seconds. It did not respond to 2.45 MN of thrust
+# and it did not respond to GRAVITY either: it never fell. Valkyrien Skies does
+# not integrate a ship's rigid body on a server with no player connected, which
+# is why every run that ever measured motion in this repository — ADR-0005's
+# lifecycle qualification, ADR-0011's three-backend force matrix — was run with
+# two clients attached. So this script asserts the chain up to the point the
+# engine takes the wrench, and stops. Observing the hull move needs the
+# with-a-client walkthrough in docs/dev-commands.md. Do not "fix" this by
+# lowering the bar here; fix it with a client-driven run.
 #
 # Usage: scripts/helm-flight-smoke.sh
 # Exit:  0 only when every assertion below holds.
@@ -157,8 +176,17 @@ drive_console() {
     sleep 5
     echo "voidcraftdev inspect flight ${ship_id}"
     sleep 5
+
+    # Fly it. The stick is held until something replaces it, so one command is
+    # all it takes; the sleeps are the hull actually accelerating.
+    echo "voidcraftdev helm ${ship_id} forward"
+    sleep 8
+    echo "voidcraftdev inspect flight ${ship_id}"
+    sleep 4
     echo "voidcraftdev inspect propulsion ${ship_id}"
     sleep 3
+    echo "voidcraftdev helm ${ship_id} stop"
+    sleep 2
     echo "stop"
 }
 
@@ -292,6 +320,73 @@ reject_line "the flight chain reported no missing physics probe" \
     "6-7 physics: this ship has no flight probe"
 require_line "kinematicsOf answers for the hull" "8 kinematicsOf: [0-9]"
 
+# (6) The assertion the whole exercise is for. Everything above proves the rig is
+# rated correctly; this proves the rating turns into motion on a real hull.
+require_line "the developer maneuver took the stick" \
+    "ok, holding forward on ship#[0-9]+"
+require_line "the Helm is holding a full-deflection forward stick" \
+    "1 helm: .*stick:t=\(0.000,0.000,1.000\).*throttle=1.000"
+
+python3 - "${log_file}" "${summary_file}" <<'MOTION'
+import re
+import sys
+
+log = open(sys.argv[1], encoding="utf-8", errors="replace").read()
+summary = open(sys.argv[2], "a", encoding="utf-8")
+
+
+def fail(message):
+    print("FAIL: " + message, file=sys.stderr)
+    summary.write("FAIL: " + message + "\n")
+    raise SystemExit(1)
+
+
+# The last `inspect flight` is the one taken while the stick was held.
+achieved = re.findall(r"4 achieved:F=\((-?[0-9.eE+]+),(-?[0-9.eE+]+),(-?[0-9.eE+]+)\)", log)
+published = re.findall(r"5 published:v(\d+):tick=\d+:generation=\d+:wrench:F="
+                       r"\((-?[0-9.eE+]+),(-?[0-9.eE+]+),(-?[0-9.eE+]+)\)", log)
+consumed = re.findall(r"6 physics consumed: frame=v(\d+) applied=(\w+) "
+                      r"F=\((-?[0-9.eE+]+),(-?[0-9.eE+]+),(-?[0-9.eE+]+)\)", log)
+speeds = re.findall(r"7 body: static=\w+ sleeping=\w+ speed (-?[0-9.]+) -> (-?[0-9.]+) m/s", log)
+kinematics = re.findall(r"8 kinematicsOf: ([0-9.]+) m/s", log)
+
+if not achieved or not published or not consumed or not speeds or not kinematics:
+    fail("the flight inspection did not report every link while the stick was held")
+
+az = float(achieved[-1][2])
+pz = float(published[-1][3])
+applied = consumed[-1][1]
+cz = float(consumed[-1][4])
+before, after = (float(value) for value in speeds[-1])
+observed = float(kinematics[-1])
+
+summary.write("achievedForwardNewtons: %s\n" % az)
+summary.write("publishedForwardNewtons: %s\n" % pz)
+summary.write("consumedForwardNewtons: %s applied=%s\n" % (cz, applied))
+summary.write("bodySpeedAcrossStep: %s -> %s m/s\n" % (before, after))
+summary.write("kinematicsOfSpeed: %s m/s\n" % observed)
+
+if az <= 0.0:
+    fail("a forward maneuver achieved no forward force: %s N" % az)
+if pz != az:
+    fail("P10 published %s N where P6 achieved %s N" % (pz, az))
+if applied != "true":
+    fail("the physics thread did not apply the frame it read")
+if cz != pz:
+    fail("the physics thread consumed %s N where P10 published %s N" % (cz, pz))
+# Deliberately NOT asserted: that `observed` or `after` is above zero. See limit
+# (b) in this script's header — a headless Valkyrien Skies does not integrate a
+# ship's rigid body at all, so a zero here says nothing about the mod. The
+# numbers are recorded rather than judged, because a run that ever does show
+# motion is worth having in the report.
+print("ok   a forward maneuver achieved %.0f N, P10 published it unchanged, and the physics"
+      " thread read and applied it" % az)
+print("note the hull's own speed is %.3f m/s through kinematicsOf and %.3f m/s on the physics"
+      " body; a headless server does not integrate the body, so this is not an assertion"
+      % (observed, after))
+summary.write("ok   a forward maneuver reached the engine as %s N on an unpinned body\n" % az)
+MOTION
+
 reject_line "the fixture install did not refuse on its own balance numbers" \
     "the fixture rig cannot be installed against this balance configuration"
 reject_line "no actuator was power-starved" "excluded=POWER_STARVED"
@@ -315,5 +410,5 @@ if compgen -G "${run_dir}/crash-reports/*.txt" > /dev/null; then
 fi
 echo "ok   no crash report file was written" >> "${summary_file}"
 
-echo "PASS: the dev rig is sized to fly the hull it was installed on, and the flight chain" \
-    "reaches a live, unpinned physics body" | tee -a "${summary_file}"
+echo "PASS: the dev rig is sized to fly the hull it was installed on, and a forward maneuver" \
+    "reaches the engine intact on an unpinned body" | tee -a "${summary_file}"

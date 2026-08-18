@@ -109,6 +109,11 @@ public final class DevCommandGatewayImpl implements DevCommandGateway {
     }
 
     @Override
+    public String helmManeuver(ShipHandle ship, ActorKey actor, String maneuver) {
+        return translating(() -> DevMutations.helmManeuver(ctx, ship, actor, maneuver));
+    }
+
+    @Override
     public String setBreaker(ShipHandle ship, ActorKey actor, ComponentKey breaker, boolean closed) {
         return translating(() -> DevMutations.setBreaker(ctx, ship, actor, breaker, closed));
     }
