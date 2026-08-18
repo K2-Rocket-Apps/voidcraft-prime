@@ -7,6 +7,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import dev.voidcraft.domain.component.ComponentRegistry;
 import dev.voidcraft.domain.helm.HelmCommands;
 import dev.voidcraft.domain.helm.HelmSystem;
+import dev.voidcraft.domain.helm.PhysicsResultIngestor;
 import dev.voidcraft.domain.propulsion.PropulsionCommands;
 import dev.voidcraft.domain.propulsion.PropulsionSystem;
 import dev.voidcraft.domain.propulsion.ThrusterExtension;
@@ -86,6 +87,7 @@ class HelmForwardPublishedWrenchTest {
     private HelmSystem helm;
     private StationProtocol protocol;
     private StationCommandBus bus;
+    private PhysicsResultIngestor ingest;
     private StationDescriptor helmStation;
     private RecordingPhysicsPort physics;
     private TickStamp tick = new TickStamp(300);
@@ -102,6 +104,7 @@ class HelmForwardPublishedWrenchTest {
         PropulsionCommands propulsionCommands = new PropulsionCommands(propulsion, registry);
         helm = new HelmSystem(propulsion, propulsionCommands);
         HelmCommands helmCommands = new HelmCommands(helm);
+        ingest = new PhysicsResultIngestor(propulsion);
         // Deliberately NOT setGains: this test runs on the gains a live server runs on, so a
         // regression in the shipped flight authority is a regression here too.
         registry.addListener(propulsion);
@@ -187,6 +190,36 @@ class HelmForwardPublishedWrenchTest {
     }
 
     @Test
+    @DisplayName("the Helm's own velocity line rises, not just the world's")
+    void theVelocityLineRises() {
+        seatAndTakeControl();
+        pressForward();
+        drain();
+
+        // The console does NOT read the ship state port. `BridgeStatusSourceImpl.helmStatus` fills
+        // HELM_IDX_VEL_* from `HelmSystem.lastSample`, which is only ever written by
+        // `recordKinematics` from a frame `PhysicsResultIngestor` accepted at P1 — behind seven
+        // rejection rules including R6's actuator-generation check. A ship can therefore be
+        // genuinely accelerating while the pilot's velocity line reads 0.0 for ever, which is
+        // indistinguishable from the defect this whole branch is about. Assert the line the pilot
+        // actually looks at.
+        assertEquals(0.0, helmVelocityLine(), 1e-9, "the line starts at rest");
+        for (int held = 0; held < 10; held++) {
+            solveAndPublish();
+            ingestPhysics();
+        }
+        assertTrue(helmVelocityLine() > 0.0,
+                "the Helm's velocity line must leave 0.0 m/s once the ship is under thrust");
+
+        double climbed = helmVelocityLine();
+        solveAndPublish();
+        ingestPhysics();
+        assertTrue(helmVelocityLine() > climbed,
+                "and must keep climbing while the thrust is held: "
+                        + climbed + " -> " + helmVelocityLine());
+    }
+
+    @Test
     @DisplayName("a Forward with no control lease publishes nothing at all")
     void withoutALeaseNothingIsPublished() {
         protocol.openSession(
@@ -239,6 +272,19 @@ class HelmForwardPublishedWrenchTest {
         helm.commitAuthority(world.directory(), solveTick);
         propulsion.publish(physics, world.directory(), solveTick);
         world.simulatePhysicsTick(key);
+    }
+
+    /** P1, exactly as FlightTickDriver.ingestPhysics runs it. */
+    private void ingestPhysics() {
+        ingest.ingest(ship, world.directory(), physics);
+        ingest.lastAccepted(key).ifPresent(helm::recordKinematics);
+    }
+
+    /** What the console's HELM_IDX_VEL_* fields are filled from. */
+    private double helmVelocityLine() {
+        return helm.lastSample(key)
+                .map(sample -> sample.linearVelocityMetresPerSecond().length())
+                .orElse(0.0);
     }
 
     private static HelmIntent forwardStick() {
