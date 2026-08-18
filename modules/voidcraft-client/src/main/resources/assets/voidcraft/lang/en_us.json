@@ -8,6 +8,7 @@
   "message.voidcraft.console.no_ship": "This console is not aboard an active ship.",
   "message.voidcraft.console.cell_conflict": "Another station is already bound to this console's spot.",
   "message.voidcraft.console.refused": "Station refused: %s",
+  "message.voidcraft.console.command_refused": "Command refused: %s",
   "message.voidcraft.console.no_runtime": "Voidcraft is not running on this server.",
 
   "screen.voidcraft.helm_console.title": "Helm",

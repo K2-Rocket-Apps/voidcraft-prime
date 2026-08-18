@@ -1,6 +1,7 @@
 package dev.voidcraft.adapter.fabric.client.bridge;
 
 import dev.voidcraft.adapter.fabric.bridge.BridgeStationBlockEntity;
+import dev.voidcraft.adapter.fabric.bridge.HelmManeuvers;
 import dev.voidcraft.adapter.fabric.bridge.HelmConsoleMenu;
 import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.client.gui.components.Button;
@@ -38,28 +39,31 @@ public final class HelmConsoleScreen extends AbstractContainerScreen<HelmConsole
         super.init();
         int left = leftPos;
         int top = topPos + 118;
-        maneuver(left + 78, top, "voidcraft.helm.forward", 0);
-        maneuver(left + 78, top + 22, "voidcraft.helm.back", 1);
-        maneuver(left + 10, top, "voidcraft.helm.port", 4);
-        maneuver(left + 146, top, "voidcraft.helm.starboard", 5);
-        maneuver(left + 10, top + 22, "voidcraft.helm.yaw_left", 6);
-        maneuver(left + 146, top + 22, "voidcraft.helm.yaw_right", 7);
-        maneuver(left + 10, top + 44, "voidcraft.helm.up", 2);
-        maneuver(left + 78, top + 44, "voidcraft.helm.all_stop", 8);
-        maneuver(left + 146, top + 44, "voidcraft.helm.down", 3);
-        addRenderableWidget(Button.builder(Component.translatable("voidcraft.helm.emergency_stop"), b -> {
-            if (minecraft != null && minecraft.gameMode != null) {
-                minecraft.gameMode.handleInventoryButtonClick(
-                        menu.containerId, BridgeStationBlockEntity.BUTTON_HELM_EMERGENCY_STOP);
-            }
-        }).bounds(left + 10, top + 66, 196, 20).build());
+        // The label and the button id come from HelmManeuvers, so a key cannot say one
+        // thing and send another: the same constants are what forButton reads, and
+        // HelmManeuversTest pins each to the intent it promises. Only the layout is here.
+        maneuver(left + 78, top, HelmManeuvers.FORWARD);
+        maneuver(left + 78, top + 22, HelmManeuvers.BACK);
+        maneuver(left + 10, top, HelmManeuvers.PORT);
+        maneuver(left + 146, top, HelmManeuvers.STARBOARD);
+        maneuver(left + 10, top + 22, HelmManeuvers.YAW_LEFT);
+        maneuver(left + 146, top + 22, HelmManeuvers.YAW_RIGHT);
+        maneuver(left + 10, top + 44, HelmManeuvers.UP);
+        maneuver(left + 78, top + 44, HelmManeuvers.ALL_STOP);
+        maneuver(left + 146, top + 44, HelmManeuvers.DOWN);
+        addRenderableWidget(Button.builder(
+                Component.translatable(HelmManeuvers.EMERGENCY_STOP.translationKey()), b -> {
+                    if (minecraft != null && minecraft.gameMode != null) {
+                        minecraft.gameMode.handleInventoryButtonClick(
+                                menu.containerId, HelmManeuvers.EMERGENCY_STOP.buttonId());
+                    }
+                }).bounds(left + 10, top + 66, 196, 20).build());
     }
 
-    private void maneuver(int x, int y, String translationKey, int offset) {
-        int buttonId = BridgeStationBlockEntity.BUTTON_HELM_MANEUVER_BASE + offset;
-        addRenderableWidget(Button.builder(Component.translatable(translationKey), b -> {
+    private void maneuver(int x, int y, HelmManeuvers.Key key) {
+        addRenderableWidget(Button.builder(Component.translatable(key.translationKey()), b -> {
             if (minecraft != null && minecraft.gameMode != null) {
-                minecraft.gameMode.handleInventoryButtonClick(menu.containerId, buttonId);
+                minecraft.gameMode.handleInventoryButtonClick(menu.containerId, key.buttonId());
             }
         }).bounds(x, y, 60, 20).build());
     }

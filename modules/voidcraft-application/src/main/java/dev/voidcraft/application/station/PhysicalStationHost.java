@@ -12,6 +12,7 @@ import dev.voidcraft.model.station.StationAccessMode;
 import dev.voidcraft.model.station.StationBinding;
 import dev.voidcraft.model.station.StationDescriptor;
 import dev.voidcraft.model.station.StationId;
+import dev.voidcraft.model.station.StationPolicy;
 import dev.voidcraft.model.station.StationRole;
 import dev.voidcraft.model.station.StationSeat;
 import dev.voidcraft.model.station.StationSeatDisposition;
@@ -164,6 +165,67 @@ public final class PhysicalStationHost {
      */
     public Optional<SessionKey> sessionOf(ActorKey actor) {
         return Optional.ofNullable(sessions.get(Objects.requireNonNull(actor, "actor")));
+    }
+
+    /**
+     * Renews the session and control lease of every operator still seated here.
+     *
+     * <p><b>Why a console has to do this every tick.</b> {@link StationPolicy#leaseTimeoutTicks} is
+     * five seconds, and the only two things that renewed a lease were re-acquiring it — which a
+     * console does on right-click and never again — and
+     * {@code StationProtocol.touch}, which the command pipeline runs only <i>after a command has
+     * successfully applied</i>. A pilot who opened the Helm, pressed Forward once, and then watched
+     * the ship therefore lost the lease five seconds later: the protocol ended it
+     * {@code TIMED_OUT}, the lease listener revoked the flight token, Helm cleared the stick, and
+     * thrust stopped. Nothing was logged and nothing was shown, because a lapsed lease is a
+     * timeout rather than a refusal. Sitting at a console is exactly the activity the timeout is
+     * meant to measure, so the console is what reports it.
+     *
+     * <p>This renews only what is <i>seated at this console's own station</i>. A physical console's
+     * session key is fixed per actor (ADR-0019 D9), so an operator who has moved to another console
+     * still has an entry in this map until their menu-close arrives; renewing it here would be this
+     * console holding open a lease that belongs to a seat somebody else is sitting in. A session
+     * the protocol no longer knows is dropped from the map for the same reason {@link #forget}
+     * exists: a seat that cannot answer must not keep answering {@link #sessionOf}.
+     *
+     * <p><b>Renewal is conditional on the operator still holding the seat's context</b>, and that
+     * is not a belt-and-braces check. The five-second timeout was doing two jobs: it was too
+     * aggressive for a pilot who had pressed one key, and it was also the only thing that freed an
+     * {@code EXCLUSIVE} station from an operator who was no longer at it. Renewing unconditionally
+     * would have fixed the first and broken the second — a screen left open by somebody who has
+     * been carried, pushed, or teleported out of reach would hold the helm against every other
+     * pilot for as long as their client stayed connected. Asking stage 7 the same question the
+     * pipeline asks on every command is what keeps both true, and it costs one proximity query per
+     * seated operator per tick.
+     *
+     * @param gateway the station gateway
+     * @param tick the current tick
+     * @return how many seats were renewed
+     */
+    public int holdSeats(StationGateway gateway, TickStamp tick) {
+        Objects.requireNonNull(gateway, "gateway");
+        Objects.requireNonNull(tick, "tick");
+        Optional<StationId> here = station.map(StationDescriptor::id);
+        int renewed = 0;
+        for (Map.Entry<ActorKey, SessionKey> seat : List.copyOf(sessions.entrySet())) {
+            Optional<StationId> seatedAt = gateway.stationOfSession(seat.getValue());
+            if (seatedAt.isEmpty()) {
+                sessions.remove(seat.getKey());
+                continue;
+            }
+            if (here.filter(seatedAt.get()::equals).isEmpty()) {
+                continue;
+            }
+            if (!gateway.sessionInContext(seat.getValue())) {
+                // Still seated as far as this console's own map is concerned, but no longer in the
+                // context the station requires. Let the protocol's own timeout have them.
+                continue;
+            }
+            if (gateway.touch(seat.getValue(), tick).isAvailable()) {
+                renewed++;
+            }
+        }
+        return renewed;
     }
 
     /**

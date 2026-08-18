@@ -29,6 +29,7 @@ import dev.voidcraft.model.fault.ShipFault;
 import dev.voidcraft.model.fault.ShipResult;
 import dev.voidcraft.model.physics.ActuatorFrame;
 import dev.voidcraft.model.physics.ActuatorGeneration;
+import dev.voidcraft.model.physics.FlightProbeSample;
 import dev.voidcraft.model.physics.PhysicsForceSnapshot;
 import dev.voidcraft.model.physics.PhysicsResultFrame;
 import dev.voidcraft.model.physics.Wrench;
@@ -95,6 +96,7 @@ import org.joml.primitives.AABBd;
 import org.joml.primitives.AABBic;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.valkyrienskies.core.api.event.RegisteredListener;
 import org.valkyrienskies.core.api.ships.LoadedServerShip;
 import org.valkyrienskies.core.api.ships.PhysShip;
 import org.valkyrienskies.core.api.ships.Ship;
@@ -222,6 +224,11 @@ public final class VsShipAdapter {
             new AtomicReference<>(List.of());
     private final ConcurrentHashMap<Long, PhysicsForceSnapshot> physicsSnapshots =
             new ConcurrentHashMap<>();
+    // Diagnostic only, written on the physics thread and read on the game thread. Bounded by the
+    // loaded-ship count exactly as physicsSnapshots is, and one immutable record per ship per
+    // callback — the same cost that structure already pays, for the one link of the flight chain
+    // that had no observation at all. See FlightProbeSample.
+    private final ConcurrentHashMap<Long, FlightProbeSample> flightProbes = new ConcurrentHashMap<>();
     private final AtomicReference<DiagnosticForceAt> diagnosticForceAt = new AtomicReference<>();
     private final AtomicReference<Double> lastPhysTickDeltaSeconds =
             new AtomicReference<>(Double.NaN);
@@ -245,6 +252,17 @@ public final class VsShipAdapter {
             });
     private final ConcurrentLinkedQueue<Runnable> pendingPersistenceCompletions = new ConcurrentLinkedQueue<>();
 
+    /**
+     * Whether the physics thread records a {@link FlightProbeSample} for every ship, every step.
+     *
+     * <p>Read once, because the only thing that can read the probe back is
+     * {@code /voidcraftdev inspect flight}, which the composition root wires only under this same
+     * flag. Left ungated it was a velocity conversion and an immutable record per loaded ship per
+     * physics step on every production server, for a diagnostic none of them could ever show.
+     */
+    private static final boolean FLIGHT_PROBE_ENABLED = Boolean.getBoolean("voidcraft.devCommands");
+
+    private RegisteredListener physTickRegistration;
     private long publishedFrameVersions;
     private TickStamp tick = new TickStamp(0L);
     private Predicate<ShipHandle> indexPublicationGate = ignored -> true;
@@ -269,11 +287,18 @@ public final class VsShipAdapter {
 
         VsShipAdapter adapter = new VsShipAdapter(server, identityStore, loaded);
         ACTIVE_BY_SERVER.put(server, adapter);
-        ValkyrienSkies.api().getPhysTickEvent().on((event, handler) ->
+        // The registration is kept, because the engine's emitter holds a strong reference to every
+        // listener until it is unregistered. An integrated client starts a second world in the same
+        // JVM, so an adapter that never detaches leaves its callback running on the physics thread
+        // for the rest of the process — reading the physics views and mailboxes of a world that is
+        // gone, against ship ids the new world may reuse. Detaching is the same reasoning
+        // stopRuntime already applies to BridgeStationBridge and DevCommandBridge.
+        adapter.physTickRegistration = ValkyrienSkies.api().getPhysTickEvent().on((event, handler) ->
                 adapter.onPhysicsTick(event.getWorld(), event.getDelta()));
         ServerLifecycleEvents.SERVER_STOPPING.register(stoppingServer -> {
             if (stoppingServer == server) {
                 ACTIVE_BY_SERVER.remove(server);
+                adapter.detachPhysicsListener();
                 adapter.flushForShutdown();
             }
         });
@@ -435,6 +460,25 @@ public final class VsShipAdapter {
             return Optional.empty();
         }
         return Optional.ofNullable(physicsSnapshots.get(record.engineId()));
+    }
+
+    /**
+     * What the physics thread last did with this ship's actuator frame, and what the body did.
+     *
+     * <p>The far end of the flight chain, for {@code /voidcraftdev inspect flight} and for the
+     * per-tick flight diagnostic. See {@link FlightProbeSample} for why the two velocity readings
+     * are a step apart.
+     *
+     * @param handle the incarnation
+     * @return the last sample, or empty if the physics thread has not yet served this ship
+     */
+    public Optional<FlightProbeSample> lastFlightProbe(ShipHandle handle) {
+        Objects.requireNonNull(handle, "handle");
+        VsShipRecord record = byKey.get(handle.ship());
+        if (record == null || !handle.equals(record.handle())) {
+            return Optional.empty();
+        }
+        return Optional.ofNullable(flightProbes.get(record.engineId()));
     }
 
     /**
@@ -620,6 +664,16 @@ public final class VsShipAdapter {
                         ShipLifecycleState.RETIRED, LifecycleReason.RETENTION_WINDOW_EXPIRED, tick));
                 byEngineId.remove(record.engineId());
                 byKey.remove(record.key());
+                // The two physics-thread maps are keyed by engine id and nothing else prunes them,
+                // so a retired ship's last snapshot and last flight probe would outlive every
+                // other trace of it — one entry per ship the server has ever loaded and let go,
+                // for the life of the process. Retirement is the one place that knows the id is
+                // finished with. The physics thread cannot be mid-write for this ship: a retired
+                // record left the ACTIVE set, so republishPhysicsViews has already dropped it from
+                // the view list the callback iterates, and a concurrent map tolerates the race
+                // either way by losing at most one diagnostic entry nobody will read.
+                physicsSnapshots.remove(record.engineId());
+                flightProbes.remove(record.engineId());
             }
         }
     }
@@ -642,6 +696,23 @@ public final class VsShipAdapter {
      * to the same single-threaded executor orders this write strictly after any write already queued,
      * which is what keeps the file's writer single at all times without an explicit lock.
      */
+    /**
+     * Stops this adapter's physics callback, so a retired world's adapter cannot drive the engine.
+     *
+     * <p>Idempotent, and safe to call from the game thread while the physics thread is inside the
+     * callback: the engine's emitter holds its listeners in a concurrent set, and a callback
+     * already in flight finishes against the incarnation it captured, which is the same guarantee
+     * the lifecycle fence already relies on.
+     */
+    private void detachPhysicsListener() {
+        RegisteredListener registration = physTickRegistration;
+        if (registration == null) {
+            return;
+        }
+        physTickRegistration = null;
+        registration.unregister();
+    }
+
     private void flushForShutdown() {
         ShipIdentitySnapshot snapshot = buildIdentitySnapshot();
         Future<?> shutdownWrite = persistenceWriter.submit(() -> identityStore.save(snapshot));
@@ -796,12 +867,24 @@ public final class VsShipAdapter {
                         new Vector3d(diagnostic.force().x(), diagnostic.force().y(), diagnostic.force().z()),
                         new Vector3d(diagnostic.at().x(), diagnostic.at().y(), diagnostic.at().z()));
             }
+            // Read before applying, so the probe below can compare this step's starting velocity
+            // with the previous step's — which is where the previously held wrench shows up. Only
+            // when something can read it: the probe's one consumer is the developer command suite,
+            // so on an ordinary server this is a boolean test rather than a conversion and an
+            // allocation per ship per physics step.
+            ShipResult<WorldVector> beforeApply = FLIGHT_PROBE_ENABLED
+                    ? VsConversions.worldVector(incarnation.ship(), physShip.getVelocity())
+                    : null;
             // A wrench is applied only when there is one. An observation is published either way.
             // An earlier revision skipped the whole ship when the mailbox was empty, which made
             // kinematicsOf refuse with PHYSICS_VIEW_UNAVAILABLE permanently for any ship Voidcraft
             // was not thrusting.
             pending.ifPresent(frame -> applyWrench(physShip, frame.wrench(), view.centreOfMassInModel()));
             capturePhysicsSnapshot(physShip, view, incarnation, delta);
+            if (FLIGHT_PROBE_ENABLED) {
+                captureFlightProbe(
+                        physShip, view, incarnation, pending.orElse(null), beforeApply, delta);
+            }
             publishResult(physShip, view, incarnation, pending.orElse(null));
         }
     }
@@ -827,6 +910,51 @@ public final class VsShipAdapter {
                 wrench.torqueNewtonMetres().x(),
                 wrench.torqueNewtonMetres().y(),
                 wrench.torqueNewtonMetres().z()));
+    }
+
+    /**
+     * Records what this callback did with the mailbox and what the body did about the last one.
+     *
+     * <p>Runs on the physics thread and obeys its rules: it reads the ship it was already handed,
+     * allocates one immutable record, and writes it into a map bounded by the loaded-ship count.
+     * It touches no Minecraft object, no graph, and no journal.
+     *
+     * <p>{@code isStatic} is captured because a static body <b>silently discards every applied
+     * force</b> on the engine's side of the boundary — {@code applyModelForce},
+     * {@code applyModelTorque}, and the queued-force drain all return early on it, with no
+     * exception and no log. Without this flag a ship pinned static is indistinguishable from a
+     * ship whose thrusters are too small, and the two have nothing in common as fixes.
+     */
+    @SuppressWarnings("UnstableApiUsage")
+    private void captureFlightProbe(
+            PhysShip physShip,
+            PhysicsShipView view,
+            ShipPhysicsBridge.Incarnation incarnation,
+            ActuatorFrame frame,
+            ShipResult<WorldVector> beforeApply,
+            double delta) {
+        if (!beforeApply.isAvailable()) {
+            return;
+        }
+        FlightProbeSample previous = flightProbes.get(view.engineId());
+        boolean continues = previous != null && previous.ship().equals(incarnation.ship());
+        WorldVector now = beforeApply.orElseThrow();
+        WorldVector earlier = continues ? previous.velocityAtThisCallback() : now;
+        Wrench held = continues ? previous.wrench() : Wrench.ZERO;
+        flightProbes.put(view.engineId(), new FlightProbeSample(
+                incarnation.ship(),
+                view.engineId(),
+                view.centreOfMassInModel(),
+                frame == null ? 0L : frame.frameVersion(),
+                frame == null ? Wrench.ZERO : frame.wrench(),
+                frame != null,
+                physShip.isStatic(),
+                physShip.isSleeping(),
+                held,
+                earlier,
+                now,
+                delta,
+                incarnation.physTickIndex().get()));
     }
 
     /**

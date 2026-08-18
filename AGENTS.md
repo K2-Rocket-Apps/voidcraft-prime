@@ -86,13 +86,28 @@ The GitHub issue is the unit of ownership. A valid implementation issue contains
   ship-creation API. See [`docs/dev-commands.md`](docs/dev-commands.md) for the exact command
   reference, the fixture rig it installs, what was verified against the pinned Valkyrien Skies jar,
   and a manual test walkthrough.
-- `-Dvoidcraft.bridgeDiagnostics=true` raises the physical bridge console's binding diagnostics
-  from `DEBUG` to `INFO`. It is the flag to reach for when a Helm or Engineering console opens
+- `-Dvoidcraft.bridgeDiagnostics=true` raises the physical bridge console's diagnostics from
+  `DEBUG` to `INFO` — binding and seating, what stages 0 to 3 answered when a key was pressed, and
+  what stages 5 to 10 decided a tick later (`StationCommandDiagnostics`), which is where a refused
+  command actually lands and which nothing reported before. It is the flag to reach for when a Helm or Engineering console opens
   nothing when right-clicked: it names which of no owning ship, unreadable ship frame, conflicting
   station cell, refused session, or refused lease actually happened, once per console per change.
   `scripts/station-binding-smoke.sh` drives the whole flow against a real dedicated server. See
   [`docs/dev-commands.md`](docs/dev-commands.md) and
   [ADR-0026](docs/decisions/0026-placed-block-ship-ownership.md).
+- `/voidcraftdev inspect flight <ship>` prints the whole flight chain on one screen, in the order a
+  Forward press travels it: the live Helm stick, the demanded acceleration, the allocation outcome,
+  the achieved wrench, the actuator frame P10 published, what the physics thread consumed and
+  applied, whether Valkyrien Skies has the body pinned static or asleep, the body's own speed
+  either side of the step, and what `kinematicsOf` answers. It is the command to reach for when a
+  ship will not move: every link had a diagnostic before and none of them shared a screen, so
+  "where does the command stop being a command" needed four inspectors correlated by hand.
+  `scripts/helm-flight-smoke.sh` asserts the same chain against a real dedicated server —
+  including that a forward maneuver actually moves the hull — and `docs/dev-commands.md` has
+  a line-by-line table of what each wrong line means. `/voidcraftdev helm <ship> <maneuver>`
+  is what that smoke flies with: it takes the stick with a server-origin grant, bypassing
+  the station lease a console would hold and nothing else, because a headless server has no
+  player to stand at a console block.
 - When you add developer-only tooling like this (diagnostic commands, fixture harnesses, debug
   flags), document it in `docs/` and add a short pointer here so the next contributor sees it
   exists without having to rediscover it from source.

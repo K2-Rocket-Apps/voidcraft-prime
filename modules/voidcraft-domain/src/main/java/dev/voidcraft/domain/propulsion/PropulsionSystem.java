@@ -106,6 +106,7 @@ public final class PropulsionSystem implements ShipLifecycleListener, ComponentL
     private final Map<ShipKey, PropulsionSolution> solutions = new LinkedHashMap<>();
     private final Map<ShipKey, PropulsionFault> lastSolveFaults = new LinkedHashMap<>();
     private final Map<ShipKey, Long> frameVersions = new LinkedHashMap<>();
+    private final Map<ShipKey, ActuatorFrame> publishedFrames = new LinkedHashMap<>();
     private final Map<ShipKey, Long> journalSequences = new LinkedHashMap<>();
     private final Map<ShipKey, JournalKey> lastJournaled = new LinkedHashMap<>();
 
@@ -312,8 +313,26 @@ public final class PropulsionSystem implements ShipLifecycleListener, ComponentL
                     ? solution.generation()
                     : generations.getOrDefault(key, ActuatorGeneration.INITIAL);
             long version = frameVersions.merge(key, 1L, Long::sum);
-            port.publish(new ActuatorFrame(ship, version, tick, generation, wrench));
+            ActuatorFrame frame = new ActuatorFrame(ship, version, tick, generation, wrench);
+            // Retained so the published half of the flight chain is observable. One immutable
+            // frame per active ship, replaced each tick and dropped on retirement, which is the
+            // same boundedness frameVersions already has. Without it a developer could see the
+            // achieved wrench and the physics thread's consumed wrench but had no way to tell
+            // whether P10 published what P6 solved.
+            publishedFrames.put(key, frame);
+            port.publish(frame);
         }
+    }
+
+    /**
+     * The last actuator frame P10 published for a ship.
+     *
+     * @param ship the ship
+     * @return the frame, empty when nothing has been published for it this process
+     */
+    public Optional<ActuatorFrame> lastPublishedFrame(ShipKey ship) {
+        Objects.requireNonNull(ship, "ship");
+        return Optional.ofNullable(publishedFrames.get(ship));
     }
 
     /**
@@ -412,6 +431,7 @@ public final class PropulsionSystem implements ShipLifecycleListener, ComponentL
             solutions.remove(key);
             lastSolveFaults.remove(key);
             frameVersions.remove(key);
+            publishedFrames.remove(key);
             journalSequences.remove(key);
             lastJournaled.remove(key);
         }

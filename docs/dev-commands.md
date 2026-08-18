@@ -86,6 +86,23 @@ chasing a dead console does not have to reconfigure log levels on a running serv
 ./gradlew runServer -Dvoidcraft.devCommands=true -Dvoidcraft.bridgeDiagnostics=true
 ```
 
+The same flag now covers three classes of message, not just binding:
+
+- **binding and seating** (`BridgeStationDiagnostics`) — why a console block bound no station, or
+  refused to seat an operator who right-clicked it;
+- **command submission** (`BridgeStationDiagnostics.reportCommand`) — what stages 0 to 3 answered
+  when a key was pressed, and a rejection also reaches the operator's action bar;
+- **command application** (`StationCommandDiagnostics`) — what stages 5 to 10 decided a tick later,
+  which is where no control lease, a superseded ship handle, a proximity recheck, a token held by
+  another seat, a stale sequence, and a rate limit all land. A console never sees these: it has
+  already been told its submission was accepted. Without this they were invisible on a production
+  server, because the bus and the protocol are both composed without a journal there — which is
+  exactly how a Forward that was refused and a Forward that was applied to no effect came to look
+  identical.
+
+Each is reported once per cause per console or session, so a change is always a new line and a
+steady failure is not twenty a second.
+
 Nothing here logs at `WARN` or above, on purpose: a console block placed in the ordinary world
 legitimately owns no ship, and a decorative console is not a fault.
 
@@ -93,6 +110,18 @@ legitimately owns no ship, and a decorative console is not a fault.
 against a real dedicated server — spawn a fixture ship, place a `voidcraft:helm_console` and a
 `voidcraft:engineering_console` at shipyard coordinates, and assert that
 `/voidcraftdev inspect station` reports both bound at their own ship-local cells.
+
+[`scripts/helm-flight-smoke.sh`](../scripts/helm-flight-smoke.sh) is its flight counterpart. It
+spawns a real ship, installs the rig on it, and asserts what a headless server can honestly
+establish: that the rig read the hull's real mass from the engine and rated its thrust from it
+rather than falling back to the unsized floor, that the resulting forward bank out-pushes the
+hull's own weight, and that `/voidcraftdev inspect flight` reaches a live physics body Valkyrien
+Skies has not pinned static. It stops there on purpose. Pressing Forward needs a control lease, a
+lease needs a station session, and a physical session needs a real player entity within
+`StationPolicy.proximityMetres` of the console — so the button half is proved by
+`HelmForwardPublishedWrenchTest` (the real station pipeline, `CommandEnvelope` to published
+`ActuatorFrame`) and `HelmManeuversTest` (console key to intent) instead, and observing actual
+motion needs the client walkthrough below.
 
 ## Command reference
 
@@ -116,8 +145,10 @@ each `component#N`.
 | `/voidcraftdev inspect reactor <ship>` | Reactor mode, heat, coolant, and network load. |
 | `/voidcraftdev inspect shield <ship>` | All six shield regions: charge, capacity, frequency, emitters, last hit. |
 | `/voidcraftdev inspect propulsion <ship>` | Requested/achieved wrench and per-actuator state. |
-| `/voidcraftdev inspect helm <ship>` | Control token, assists, and allocation outcome. |
+| `/voidcraftdev inspect helm <ship>` | Control token, the live stick, assists, and allocation outcome. |
+| `/voidcraftdev inspect flight <ship>` | **The whole flight chain on one screen**, in the order a Forward press travels it: the live Helm stick, the demanded acceleration, the allocation outcome, the achieved wrench, the actuator frame P10 published, what the physics thread consumed and applied, whether Valkyrien Skies has the body pinned static or asleep, the body's own speed either side of the step, and what `kinematicsOf` answers. Reach for this first when a ship will not move. |
 | `/voidcraftdev inspect station <ship>` | Bound stations, seats, sessions, and leases. |
+| `/voidcraftdev helm <ship> <maneuver>` | Takes the Helm stick with a server-origin grant and holds one full-deflection maneuver: `forward`, `back`, `up`, `down`, `port`, `starboard`, `yawleft`, `yawright`, `stop`, `estop`. The stick is held until another maneuver replaces it, exactly as a console key's is. **This bypasses the station lease a console would hold, and nothing else** — the token, sequence, and rate checks, `FlightController`, `ControlAllocator`, and P10 are all the production ones, and nothing here writes a velocity, a throttle, or a wrench. It exists because a dedicated server driven from its own terminal has no player to stand at a console, so without it there is no way to fly a ship headlessly; `scripts/helm-flight-smoke.sh` is its consumer. A grant takes the stick from whoever held it, which the reply says out loud. |
 | `/voidcraftdev power breaker <ship> <component> <true\|false>` | Opens/closes a breaker (`PowerCommands#setBreaker`, `SERVER` origin). |
 | `/voidcraftdev power priority <ship> <component> <CRITICAL\|HIGH\|NORMAL\|LOW\|SHED>` | Changes a consumer's load-shedding priority. |
 | `/voidcraftdev reactor scram <ship> <reactor>` | Emergency shutdown. |
@@ -264,7 +295,46 @@ reset` once the ship has settled puts the rig back on the mass:
   the arm above or below it — are equal and opposite across a pair and cancel. Exactly, for any hull
   whose centre of mass falls on the half-cell grid, which is every uniform hull whatever its
   thickness; to within a quarter of a cell per axis otherwise. A Helm forward intent produces
-  forward thrust rather than a spin;
+  forward thrust rather than a spin.
+
+  **Each thruster is rated from the hull's own mass, not from a constant**, and this is the second
+  thing about the rig that had to be measured rather than guessed. It was a flat 10 kN a thruster
+  whatever it was bolted to, so the 7×7 plate's forward pair answered a full-deflection Forward
+  with 20 kN — a real, correctly-directed, permanently `SATURATED` 0.16 m/s² on 122 500 kg. That is
+  not enough to move anything: the same hull's static friction against the ground is about 735 kN
+  (Valkyrien Skies rates stone at 2 500 kg a block with μ = 0.6, under gravity of 10 m/s²), and
+  [ADR-0011](decisions/0011-force-torque-cadence-and-backend-policy.md)'s live run had already
+  recorded "horizontal force into a landed hull produced no measurable Δv (collision friction)" at
+  ten times that acceleration. So the Helm reported control held, four feasible actuators, no
+  `POWER_STARVED`, and a velocity of exactly `0.0 m/s`, for ever, with nothing anywhere reporting a
+  fault — because nothing had faulted.
+
+  A thruster is now rated to carry its share of the most the flight surface can ever ask of *this*
+  hull: `mass × AssistGains.STANDARD.stickLinearMetresPerSecondSquared() / 2`, the divisor being
+  the two thrusters that answer any one axial direction. On the plate that is 1.225 MN a thruster
+  and 2.45 MN of forward bank against 1.225 MN of hull weight — a thrust-to-weight of 2.0, and
+  more than three times the friction threshold. The install summary names both the mass it read and
+  the rating it derived. It is rated to exactly the ask and no more, because a rig carrying
+  headroom would be claiming a capability the pilot has no way to command;
+
+  **The two pairs sit in the same columns**, differing only along z, and that is load-bearing
+  rather than tidy. A z arm produces no torque against a z force, so both pairs have identical x
+  and y arms, their columns are mirror images, and the least-squares optimum is the symmetric one
+  for *any* demand. An earlier layout shifted the aft pair a column outward when a hull needed two
+  thruster rows, which kept each pair self-cancelling but gave the aft pair a ±1.5 m yaw lever
+  against the forward pair's ±0.5 m. Those columns are ill-conditioned enough that
+  `AllocationSettings.STANDARD_MAX_SWEEPS` does not converge them, and only a demand large enough
+  to pin both thrusters at the allocator's clamp hid it: a half-deflection stick left 29.4 kN·m of
+  parasitic pitch and an `INFEASIBLE` outcome the force did not deserve, and breaking one block off
+  the hull after install was enough to do it at full deflection too. Same-column members leave
+  0.0006 N·m. A review caught this, which makes it the fourth revision of this rig's geometry that
+  a reviewer has corrected;
+- **the rig has thrust on ±Z only.** Forward and Back work; the Helm's Up, Down, Port, and
+  Starboard keys ask for an axis no actuator can push, so the allocator answers `INFEASIBLE` and
+  the console says so. That is a rig limitation, not a fault, and widening it is not free: the
+  trunk's ADR-0017 rating and the auxiliary reactor class's cooling cap the rig at 46 W of declared
+  generation against a 40 W steady load, which is four actuators' worth. Six axes needs a wider
+  trunk and a warp-core-class reactor, which is a rig redesign rather than a constant;
 - six `shield/emitter` components, one associated with each of the six `ShieldRegion`s, each
   directly above a trunk node so it too is fed by the network;
 - a shield field box refitted to the ship's real block extent (through `ShieldCommands.setGeometry`
@@ -328,8 +398,16 @@ so a dev fixture is a logical rig on top of a real hull, not a substitute for on
 4. Walk onto the plate and run `/voidcraftdev ship here`. It should report the ship's id
    (for example `you are on ship#1@epoch 3`). This is the Voidcraft id minted by ordinary discovery,
    not by the spawn command.
-5. Run `/voidcraftdev fixture install here`. Expect a one-line summary naming the reactor, storage,
-   consumer, breaker, thruster, emitter, and station identities it created.
+5. **Place your `voidcraft:helm_console` on the hull first, then** run
+   `/voidcraftdev fixture install here`. Order matters, and it is not fussiness: a console is a
+   real block, so placing one joins it to the ship, adds its mass, and moves the centre of mass
+   away from the point the rig laid its thrust arms about, and away from the mass its thrust was
+   rated against. Neither is fatal any more — the same-column layout above keeps the parasitic
+   torque under a millinewton-metre even when the mass drifts — but the rig will be sized for a
+   hull it is no longer bolted to. If you have already installed,
+   `/voidcraftdev fixture reset here` after placing the block puts both back on the real mass. Expect a one-line summary naming the reactor, storage,
+   consumer, breaker, thruster, emitter, and station identities it created, the anchor it used and
+   the hull mass it read, and the thrust it rated each thruster for.
 6. Run `/voidcraftdev inspect component here`. Expect `live=17 shown=17 truncated=false` followed
    by one line per component: seven trunk nodes, four thrusters, and six emitters.
 7. Wait a couple of server ticks (power topology convergence is not instantaneous — ADR-0002's
@@ -343,11 +421,55 @@ so a dev fixture is a logical rig on top of a real hull, not a substitute for on
 9. Run `/voidcraftdev inspect propulsion here`. Expect `feasible=4 excluded=0`. An
    `excluded=POWER_STARVED` line here is the same fault as `power=0.00` above, seen from the
    propulsion side.
-10. Sit at the Helm console on the hull and push the stick forward, then run
-   `/voidcraftdev inspect propulsion here` and `/voidcraftdev inspect ship here`. The propulsion
-   line should show a nonzero `achieved:F=` and the ship's `kinematics:` line a growing linear
-   velocity — that is real generation reaching a real actuator and moving a real Valkyrien Skies
-   hull. To watch the same two inspections go the other way, `/voidcraftdev reactor scram here
+10. **Fly it.** Place a `voidcraft:helm_console` on the hull, right-click it, and press Forward.
+   The ship should visibly accelerate and the screen's `Velocity` line should climb off `0.0 m/s`
+   within a second. Keep the screen open while you watch — a vanilla container screen renders the
+   world behind it, and closing it stands you up from the seat, which releases the control lease
+   and stops the ship.
+
+   **Use short bursts.** A full-deflection stick is two gravities and there is no speed cap and no
+   automatic brake anywhere in the chain, so the hull is doing 70 km/h after one second and 700
+   after ten. `Stop` sends an idle stick, which stops *pushing* — the ship then coasts at whatever
+   speed it had. `Emergency Stop` is the only preset that actually damps velocity, and it is what
+   to reach for. A ship that outruns you takes your proximity with it: once you are no longer
+   aboard, every command is refused, the lease lapses, and it coasts away.
+
+   If it does not move, run `/voidcraftdev inspect flight here` — that one command walks the whole
+   chain in order and the first line that looks wrong is the one to chase:
+
+   | Line | What it means when it is wrong |
+   |---|---|
+   | `1 helm: … token=Optional.empty` | nobody holds the control lease. Right-click the console again; check `inspect station` for a live seat. |
+   | `1 helm: … stick:t=(0,0,0)` with a token | the press never reached the flight surface. The server log names the refusal — see `-Dvoidcraft.bridgeDiagnostics=true` below. |
+   | `2 demand: …F=(0,0,0)` with a nonzero stick | `FlightController` produced nothing; the gains are zeroed. |
+   | `3 allocation: outcome=INFEASIBLE` | no actuator can push that axis. The rig has thrust on ±Z only, so Up/Down/Port/Starboard read this. |
+   | `3 allocation: … excluded=` with `POWER_STARVED` | the trunk is not reaching the thrusters; `inspect power`. |
+   | `4 achieved:F=(0,0,0)` with a nonzero demand | the allocator found nothing to command. |
+   | `5 published:…F=(0,0,0)` with a nonzero achieved | P10 substituted a zero — a tick-stamp or incarnation mismatch. |
+   | `6 physics consumed: … applied=false` | the mailbox was empty; the frame never crossed the bridge. `engineShip=` and `at=` on the same line name the body it went to and the point it was applied at, which should be the centre of mass the arms were taken about. |
+   | `7 body: static=true` | Valkyrien Skies has the hull pinned. It discards every applied force silently, and nothing Voidcraft publishes can move it. |
+   | `7 body: … speed 0.0000 -> 0.0000) across the step that held F=(0,0,0)` | nothing was being pushed during the step that pair of readings brackets. Not a fault — read it again a second later. |
+   | `7 body: … speed 0.0000 -> 0.0000) across the step that held F=(0,0,large)` | the force reached the backend and the body did not respond — collision, or a wrench too small for the hull. Note the Δv on this line belongs to the wrench named **on this line**, which lags line 6 by one physics step. |
+
+   **If every line reads right and the hull still does not move**, the remaining suspect is the
+   engine's own ground contact rather than anything in this chain. Valkyrien Skies rates stone at
+   2 500 kg a block with a friction coefficient of 0.6, so a landed hull needs more than
+   `0.6 × 10 = 6 m/s²` before it unsticks; a full stick is 20 m/s², which clears that by more than
+   three times, and ADR-0011's "horizontal force into a landed hull produced no measurable Δv" was
+   measured at 2 m/s² — below the threshold, not above it. If you find otherwise, say so: the rig
+   has thrust on ±Z only and cannot lift off, and a hull that will not slide would need a
+   six-axis rig, which needs the wider trunk and warp-core reactor the sizing note above prices.
+
+   **A headless server cannot check any of this for you.** Measured, not assumed: a hull assembled
+   in open air at y=200, with its shipyard column force-loaded, reports `static=false`,
+   `sleeping=false`, an advancing physics-tick index, and a velocity of exactly `0.0000 m/s` — it
+   does not respond to thrust and it does not fall under gravity either. Valkyrien Skies does not
+   integrate a ship's rigid body with no player connected, which is why every run that has ever
+   measured motion in this repository was run with clients attached.
+   `scripts/helm-flight-smoke.sh` therefore asserts the chain up to the point the engine takes the
+   wrench and stops there on purpose.
+
+   To watch the chain go the other way, `/voidcraftdev reactor scram here
    <reactor-id>`: generation drops to zero, and one tick later every thruster reads `power=0.00`
    and `excluded=POWER_STARVED`. `reactor restart` brings it back over the restart countdown.
    (`power breaker ... false` splits the trunk — `inspect power` will show `networks=3` — but it

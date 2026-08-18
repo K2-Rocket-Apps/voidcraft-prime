@@ -191,6 +191,20 @@ public interface DevCommandGateway {
     String propulsionSetPowerFraction(ShipKey ship, ComponentKey actuator, double fraction);
 
     /**
+     * Takes the Helm stick with a server-origin grant and holds one full-deflection maneuver.
+     *
+     * <p>The developer counterpart of a console key, for a server with no client attached. It
+     * bypasses the station lease a console would hold and nothing else: token, sequence, and rate
+     * checks, the flight controller, the allocator, and P10 are all the production ones.
+     *
+     * @param ship the incarnation
+     * @param actor the invoking operator
+     * @param maneuver forward, back, up, down, port, starboard, yawleft, yawright, stop, or estop
+     * @return what happened
+     */
+    String helmManeuver(ShipHandle ship, ActorKey actor, String maneuver);
+
+    /**
      * Resolves and commits a synthetic shield impact at a world point, {@code SERVER}-origin:
      * classifies the region and ship-local point, then resolves the Issue #22 energy outcome
      * against that region's real charge so the committed impact drives the client renderer.

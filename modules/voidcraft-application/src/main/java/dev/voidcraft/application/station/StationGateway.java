@@ -244,6 +244,23 @@ public final class StationGateway {
     }
 
     /**
+     * Whether a session's operator is still in the context its station requires.
+     *
+     * <p>Stage 7 of ADR-0002 Decision D5's order, asked outside a command. The pipeline already
+     * re-evaluates it on every submitted command — walking away from the console is exactly what
+     * that stage exists to catch — and this exposes the same question to a console that wants to
+     * decide whether a seat is still occupied rather than merely still open. It reaches
+     * {@link StationProtocol#requireContext}, which for a physical seat is one Ship API proximity
+     * query, so a caller that asks per tick should be asking about crew-sized numbers.
+     *
+     * @param key the session
+     * @return true when the operator still holds the seat's context
+     */
+    public boolean sessionInContext(SessionKey key) {
+        return protocol.requireContext(Objects.requireNonNull(key, "key")).isAvailable();
+    }
+
+    /**
      * Closes one session incarnation and revokes what it held.
      *
      * @param key the session

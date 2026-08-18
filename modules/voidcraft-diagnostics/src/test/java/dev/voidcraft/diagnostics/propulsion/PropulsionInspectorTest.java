@@ -7,6 +7,9 @@ import dev.voidcraft.domain.component.ComponentRegistry;
 import dev.voidcraft.domain.propulsion.PropulsionCommandOrigin;
 import dev.voidcraft.domain.propulsion.PropulsionCommands;
 import dev.voidcraft.domain.propulsion.PropulsionSystem;
+import dev.voidcraft.domain.ship.PhysicsDrainSummary;
+import dev.voidcraft.domain.ship.PhysicsResultConsumer;
+import dev.voidcraft.domain.ship.ShipPhysicsPort;
 import dev.voidcraft.domain.propulsion.ThrusterExtension;
 import dev.voidcraft.domain.propulsion.ThrusterTypes;
 import dev.voidcraft.domain.ship.ShipDirectory;
@@ -18,6 +21,7 @@ import dev.voidcraft.model.component.ComponentPlacement;
 import dev.voidcraft.model.fault.ShipResult;
 import dev.voidcraft.model.propulsion.AccelerationRequest;
 import dev.voidcraft.model.propulsion.ActuatorControlState;
+import dev.voidcraft.model.physics.ActuatorFrame;
 import dev.voidcraft.model.propulsion.AllocationOutcome;
 import dev.voidcraft.model.ship.InertiaTensor;
 import dev.voidcraft.model.ship.MassProperties;
@@ -103,6 +107,24 @@ class PropulsionInspectorTest {
         assertEquals(1, inspection.exclusionLines().size());
         assertTrue(inspection.exclusionLines().get(0).endsWith("excluded=DISABLED"),
                 inspection.exclusionLines().toString());
+
+        // What P10 handed the port, which is a different claim from what P6 achieved. Nothing has
+        // published yet, and the inspection has to say that rather than imply a zero wrench.
+        assertEquals("published:none", inspection.published());
+        system.publish(new ShipPhysicsPort() {
+            @Override
+            public void publish(ActuatorFrame frame) {
+            }
+
+            @Override
+            public PhysicsDrainSummary drainResults(ShipHandle handle, PhysicsResultConsumer consumer) {
+                return PhysicsDrainSummary.EMPTY;
+            }
+        }, new StubDirectory(ship), tick.next());
+        PropulsionInspector.ShipInspection afterPublish = inspector.inspect(key).orElseThrow();
+        assertTrue(afterPublish.published().startsWith("published:v1:"), afterPublish.published());
+        assertTrue(afterPublish.published().contains("wrench:F=(0.0,0.0,100.0)"),
+                "P10 must publish the wrench P6 achieved: " + afterPublish.published());
     }
 
     @Test

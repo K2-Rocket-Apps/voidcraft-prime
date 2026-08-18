@@ -89,6 +89,7 @@ public final class DevCommands {
                 .then(reactorCommands())
                 .then(shieldCommands())
                 .then(propulsionCommands())
+                .then(helmCommands())
                 .then(smokeCommands());
     }
 
@@ -183,6 +184,7 @@ public final class DevCommands {
                 .then(inspectNode("shield"))
                 .then(inspectNode("propulsion"))
                 .then(inspectNode("helm"))
+                .then(inspectNode("flight"))
                 .then(inspectNode("station"));
     }
 
@@ -207,6 +209,33 @@ public final class DevCommands {
                         return 0;
                     }
                 }));
+    }
+
+    // -----------------------------------------------------------------
+    // helm
+    // -----------------------------------------------------------------
+
+    /**
+     * The developer counterpart of a console key, for a server with no client attached.
+     *
+     * <p>A Helm console is the operator surface and needs a player standing at a console block; a
+     * dedicated server driven from its own terminal has neither, so without this there is no way
+     * to fly a ship headlessly and no way for {@code scripts/helm-flight-smoke.sh} to watch a real
+     * hull move. It bypasses the station lease and nothing else — see
+     * {@code DevMutations.helmManeuver}.
+     */
+    private static LiteralArgumentBuilder<CommandSourceStack> helmCommands() {
+        RequiredArgumentBuilder<CommandSourceStack, String> maneuverArg =
+                Commands.argument("maneuver", StringArgumentType.word())
+                        .executes(ctx -> runReporting(ctx, () -> {
+                            DevCommandGateway gateway = requireGateway();
+                            ShipHandle handle = resolveShipArgument(ctx, gateway, "ship");
+                            return gateway.helmManeuver(
+                                    handle,
+                                    actorFor(ctx),
+                                    StringArgumentType.getString(ctx, "maneuver"));
+                        }));
+        return Commands.literal("helm").then(shipArgument("ship", maneuverArg));
     }
 
     // -----------------------------------------------------------------

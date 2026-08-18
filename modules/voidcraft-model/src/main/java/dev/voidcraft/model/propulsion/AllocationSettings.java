@@ -15,6 +15,18 @@ import java.util.Objects;
  * {@code O(maxSweeps × actuators)} whatever the demand, and a cap of {@value #STANDARD_MAX_SWEEPS}
  * was chosen because every fixture in the test suite converges well inside it.
  *
+ * <p><b>That is a statement about the fixtures, not a guarantee about every layout.</b> Coordinate
+ * descent converges at a rate set by how correlated the columns are, and a bank whose two opposing
+ * pairs carry very different arms is correlated enough to miss by a lot: an interior optimum on
+ * such a layout was measured leaving 29.4 kN·m of residual torque at sixteen sweeps, 4.3 kN·m at
+ * thirty-two and 93 N·m at sixty-four, reported {@code INFEASIBLE} throughout because the residual
+ * never fell under the tolerance. A demand that saturates the bank hides it completely, because
+ * the clamp is a fixed point the sweep loop reaches immediately. The lesson is for whoever places
+ * actuators — mirrored pairs want matching arms — and it is why {@code DevFixtureRig} lays its two
+ * pairs out in the same columns. A layout that needs more sweeps than this cap is not refused, it
+ * is answered approximately, and {@link dev.voidcraft.model.propulsion.AllocationResult#sweepsUsed}
+ * hitting the cap is the signal.
+ *
  * @param maxSweeps the hard bound on coordinate-descent sweeps; in [1, 64]
  * @param convergenceEpsilon a full sweep whose largest throttle change is at or below this stops
  *     early; non-negative, and zero disables early exit

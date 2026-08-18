@@ -102,9 +102,15 @@ public final class DevCommandGatewayImpl implements DevCommandGateway {
             case "shield" -> DevInspections.shield(ctx, ship.ship());
             case "propulsion" -> DevInspections.propulsion(ctx, ship.ship());
             case "helm" -> DevInspections.helm(ctx, ship.ship());
+            case "flight" -> DevInspections.flight(ctx, ship);
             case "station" -> DevInspections.station(ctx, ship.ship());
             default -> throw new DevCommandException("unknown inspection kind '" + kind + "'");
         });
+    }
+
+    @Override
+    public String helmManeuver(ShipHandle ship, ActorKey actor, String maneuver) {
+        return translating(() -> DevMutations.helmManeuver(ctx, ship, actor, maneuver));
     }
 
     @Override

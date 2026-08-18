@@ -10,6 +10,7 @@ import dev.voidcraft.application.power.PowerTickDriver;
 import dev.voidcraft.application.station.StationGateway;
 import dev.voidcraft.application.station.StationTickDriver;
 import dev.voidcraft.bootstrap.bridge.BridgeStatusSourceImpl;
+import dev.voidcraft.bootstrap.bridge.StationCommandDiagnostics;
 import dev.voidcraft.bootstrap.shield.ShieldImpactBroadcastHook;
 import dev.voidcraft.adapter.fabric.devcommand.DevCommandBridge;
 import dev.voidcraft.adapter.fabric.devcommand.DevCommands;
@@ -350,7 +351,7 @@ public final class VoidcraftBootstrap implements ModInitializer {
                 server, ships, registry, shields, shieldDriver, propulsion, flight, discovery,
                 tickDriver, persistence, shieldPersister, power, powerDriver, powerPersister,
                 allocation, allocationPersister, reactors, reactorPersister, powerExecutor,
-                stationDriver, stationGateway);
+                stationDriver, stationGateway, new StationCommandDiagnostics());
 
         if (Boolean.getBoolean(DEV_COMMANDS_PROPERTY)) {
             devContext = new DevCommandContext(
@@ -373,6 +374,7 @@ public final class VoidcraftBootstrap implements ModInitializer {
                     reactors.tuning(),
                     propulsionCommands,
                     new PropulsionInspector(propulsion),
+                    helmCommands,
                     new HelmInspector(helm),
                     stations,
                     stationProtocol,
@@ -382,7 +384,11 @@ public final class VoidcraftBootstrap implements ModInitializer {
                     // system. It creates a ship the supported way and then stops: the ship reaches
                     // Voidcraft through `ships.reconcileLifecycle()` in startTick, on a later tick,
                     // exactly like one a player assembled by hand.
-                    VsTestShipFixture.attachedTo(server)::spawn);
+                    VsTestShipFixture.attachedTo(server)::spawn,
+                    // The one link of the flight chain observed on the physics thread. A method
+                    // reference rather than the adapter itself, so the dev suite keeps naming no
+                    // Valkyrien Skies type.
+                    ships::lastFlightProbe);
             DevCommandBridge.install(new DevCommandGatewayImpl(devContext));
         }
     }
@@ -399,7 +405,11 @@ public final class VoidcraftBootstrap implements ModInitializer {
         active.flight().ingestPhysics(active.ships().directory(), active.ships().physics());
         active.tickDriver().applyStructureEvents(active.ships().tick());
         active.stationDriver().bind(active.ships().directory());
-        active.stationDriver().ingest(active.ships().tick());
+        // The drain stage's own answers. Stages 5 to 10 — identity, lease, context, and the
+        // subsystem's own refusal — decide here, a tick after a console reported its submit
+        // acknowledgement, so this list is the only place those refusals exist at all.
+        active.stationCommandDiagnostics().report(
+                active.stationDriver().ingest(active.ships().tick()));
         active.shields().bindActiveFrames(
                 active.ships().directory(), active.ships().state(), active.ships().tick());
         for (var ship : active.ships().directory().activeShips()) {
@@ -486,6 +496,7 @@ public final class VoidcraftBootstrap implements ModInitializer {
             ReactorPersister reactorPersister,
             ThreadPoolJobExecutor powerExecutor,
             StationTickDriver stationDriver,
-            StationGateway stationGateway) {
+            StationGateway stationGateway,
+            StationCommandDiagnostics stationCommandDiagnostics) {
     }
 }

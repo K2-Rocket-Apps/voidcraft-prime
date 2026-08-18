@@ -1,5 +1,7 @@
 package dev.voidcraft.bootstrap.devcommand;
 
+import dev.voidcraft.domain.helm.HelmCommandOrigin;
+import dev.voidcraft.domain.helm.HelmCommands;
 import dev.voidcraft.domain.power.PowerCommandOrigin;
 import dev.voidcraft.domain.propulsion.PropulsionCommandOrigin;
 import dev.voidcraft.domain.shield.ShieldCommandOrigin;
@@ -7,6 +9,10 @@ import dev.voidcraft.model.actor.ActorKey;
 import dev.voidcraft.model.component.ComponentKey;
 import dev.voidcraft.model.component.ComponentRecord;
 import dev.voidcraft.model.component.ComponentResult;
+import dev.voidcraft.model.helm.AssistFlags;
+import dev.voidcraft.model.helm.ControlToken;
+import dev.voidcraft.model.helm.HelmIntent;
+import dev.voidcraft.model.helm.HelmResult;
 import dev.voidcraft.model.power.PowerFault;
 import dev.voidcraft.model.power.PowerPriority;
 import dev.voidcraft.model.power.PowerResult;
@@ -21,6 +27,7 @@ import dev.voidcraft.model.shield.ShieldHitResult;
 import dev.voidcraft.model.shield.ShieldImpactOutcome;
 import dev.voidcraft.model.shield.ShieldRegionState;
 import dev.voidcraft.model.shield.ShieldResult;
+import dev.voidcraft.model.space.ModelVector;
 import dev.voidcraft.model.space.WorldPoint;
 import dev.voidcraft.model.time.TickStamp;
 import java.util.Optional;
@@ -39,6 +46,15 @@ final class DevMutations {
 
     /** SERVER-origin calls never need a real per-actor sequence; every call is independent. */
     private static final long SERVER_SEQUENCE = 1L;
+
+    /**
+     * The lease id a developer grant binds control to.
+     *
+     * <p>Positive, because {@code HelmSystem.grant} refuses a non-positive one, and
+     * deliberately not any id {@code StationProtocol} mints: this grant is not a station
+     * lease and must not be mistaken for one by anything reading the token.
+     */
+    private static final long DEV_LEASE_ID = -1L >>> 1;
 
     private DevMutations() {
     }
@@ -201,6 +217,107 @@ final class DevMutations {
         return highestTarget <= midpoint
                 ? ShieldFrequencyTuning.MAX_FREQUENCY_DECI_GHZ
                 : ShieldFrequencyTuning.MIN_FREQUENCY_DECI_GHZ;
+    }
+
+    /**
+     * Takes the stick with a server-origin grant and holds one full-deflection maneuver.
+     *
+     * <p><b>What this is for, and what it deliberately is not.</b> The Helm console is the
+     * operator surface: it opens a station session, acquires a control lease, and submits its
+     * intent through {@code StationCommandBus}. That whole path needs a real player standing
+     * within reach of a console block, which a dedicated server driven from its own terminal does
+     * not have — so without this there is no way to fly a ship without a client, and no way for
+     * {@code scripts/helm-flight-smoke.sh} to observe a real hull actually move.
+     *
+     * <p>So this reaches {@link HelmCommands} with {@code SERVER} origin, exactly as
+     * {@code DevCommandFixtureHarness} does and exactly what {@code HelmCommandOrigin.SERVER} is
+     * documented for ("an authoritative server-side grant, revoke, disconnect, or test fixture").
+     * It <b>bypasses the station lease and nothing else</b>: the intent still goes through
+     * {@code HelmSystem}'s token, sequence, and rate checks, {@code FlightController} still turns
+     * it into an acceleration request, {@code ControlAllocator} is still the only thing that turns
+     * that into force, and P10 still publishes it. Nothing here writes a velocity, a throttle, or
+     * a wrench. The station half is proved by {@code HelmForwardPublishedWrenchTest} instead, and
+     * a console operator is unaffected — a stick taken here is taken visibly, and the reply says
+     * so.
+     *
+     * @param ctx the dev context
+     * @param ship the incarnation
+     * @param actor the invoking operator
+     * @param maneuver one of the named presets
+     * @return what happened
+     */
+    static String helmManeuver(
+            DevCommandContext ctx, ShipHandle ship, ActorKey actor, String maneuver) {
+        HelmIntent intent = intentFor(maneuver);
+        TickStamp now = ctx.tick();
+        Optional<ControlToken> held = ctx.helmCommands().tokenOf(ship.ship());
+        boolean granted = false;
+        if (held.isEmpty() || !held.get().holder().equals(actor)) {
+            // A grant clears whatever stick the previous holder was flying, which is the same
+            // thing a station takeover does, so it is said out loud rather than done quietly.
+            HelmResult<ControlToken> grant = ctx.helmCommands().grant(
+                    HelmCommandOrigin.SERVER, ship, actor, DEV_LEASE_ID, now);
+            if (!grant.isAvailable()) {
+                return "refused, " + grant.fault().orElseThrow().code();
+            }
+            granted = true;
+            held = Optional.of(grant.orElseThrow());
+        }
+        // The tick, for the same reason the console uses it: strictly increasing within a run, and
+        // a grant resets the session's watermark to zero.
+        HelmResult<HelmIntent> submitted = ctx.helmCommands().submitIntent(
+                HelmCommandOrigin.SERVER, ship, actor, held.orElseThrow().id(),
+                now.tick(), intent, now);
+        if (!submitted.isAvailable()) {
+            return "refused, " + submitted.fault().orElseThrow().code();
+        }
+        return "ok, holding " + maneuver + " on " + ship.ship()
+                + (granted ? " (took the stick with a server grant)" : "")
+                + "; the stick is held until another maneuver replaces it. This bypasses the"
+                + " station lease a console would hold — see 'inspect flight' for what it does.";
+    }
+
+    /**
+     * The same presets the console's keys carry.
+     *
+     * <p>Written out here rather than read from {@code HelmManeuvers}, which lives in
+     * {@code voidcraft-adapter-fabric} and is not on this module's classpath. That makes the two
+     * lists able to drift, and a smoke run flying a preset no console produces would still be
+     * green — so {@code DevHelmManeuverParityTest} pins them equal instead.
+     *
+     * @param maneuver the named preset
+     * @return the intent to hold
+     */
+    static HelmIntent intentFor(String maneuver) {
+        return switch (maneuver) {
+            case "forward" -> translate(0, 0, 1);
+            case "back" -> translate(0, 0, -1);
+            case "up" -> translate(0, 1, 0);
+            case "down" -> translate(0, -1, 0);
+            case "port" -> translate(-1, 0, 0);
+            case "starboard" -> translate(1, 0, 0);
+            case "yawleft" -> yaw(-1);
+            case "yawright" -> yaw(1);
+            case "stop" -> HelmIntent.IDLE;
+            case "estop" -> new HelmIntent(
+                    ModelVector.ZERO, ModelVector.ZERO, Optional.empty(), Optional.empty(),
+                    0.0, AssistFlags.NONE, true);
+            default -> throw new DevCommandException("unknown maneuver '" + maneuver
+                    + "'; expected forward, back, up, down, port, starboard, yawleft, yawright,"
+                    + " stop, or estop");
+        };
+    }
+
+    private static HelmIntent translate(double x, double y, double z) {
+        return new HelmIntent(
+                new ModelVector(x, y, z), ModelVector.ZERO, Optional.empty(), Optional.empty(),
+                1.0, AssistFlags.NONE, false);
+    }
+
+    private static HelmIntent yaw(double amount) {
+        return new HelmIntent(
+                ModelVector.ZERO, new ModelVector(0, amount, 0), Optional.empty(), Optional.empty(),
+                1.0, AssistFlags.NONE, false);
     }
 
     private static String describe(PowerResult<?> result) {

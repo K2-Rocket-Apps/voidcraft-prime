@@ -19,6 +19,7 @@ import dev.voidcraft.model.fault.ShipResult;
 import dev.voidcraft.model.helm.AssistFlags;
 import dev.voidcraft.model.helm.ControlToken;
 import dev.voidcraft.model.helm.HelmIntent;
+import dev.voidcraft.model.space.ModelVector;
 import dev.voidcraft.model.helm.HelmStatus;
 import dev.voidcraft.model.ship.InertiaTensor;
 import dev.voidcraft.model.ship.MassProperties;
@@ -69,6 +70,26 @@ class HelmInspectorTest {
         assertEquals(Optional.of(4L), inspection.holderId());
         assertTrue(inspection.emergencyStop());
         assertTrue(inspection.residual().startsWith("residual:"));
+        // The stick the flight surface is holding, which every other field on this inspection is
+        // downstream of. Without it an admitted intent and one cleared out from under the pilot
+        // read identically, which is the ambiguity that made a dead Forward key undiagnosable.
+        assertEquals(
+                "stick:t=(0.000,0.000,0.000):r=(0.000,0.000,0.000):throttle=0.000",
+                inspection.stick());
+
+        commands.submitIntent(
+                HelmCommandOrigin.CLIENT,
+                ship,
+                new ActorKey(4),
+                token.id(),
+                2L,
+                new HelmIntent(
+                        new ModelVector(0, 0, 1), ModelVector.ZERO, Optional.empty(),
+                        Optional.empty(), 1.0, AssistFlags.NONE, false),
+                new TickStamp(3));
+        assertEquals(
+                "stick:t=(0.000,0.000,1.000):r=(0.000,0.000,0.000):throttle=1.000",
+                new HelmInspector(helm).inspect(key).stick());
     }
 
     private static final class StubState implements ShipStatePort {

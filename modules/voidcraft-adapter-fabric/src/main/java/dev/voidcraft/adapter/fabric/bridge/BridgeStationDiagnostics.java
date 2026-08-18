@@ -1,5 +1,6 @@
 package dev.voidcraft.adapter.fabric.bridge;
 
+import dev.voidcraft.model.station.CommandAcknowledgement;
 import dev.voidcraft.model.station.StationBinding;
 import dev.voidcraft.model.station.StationBindingDiagnosis;
 import dev.voidcraft.model.station.StationRole;
@@ -169,6 +170,58 @@ final class BridgeStationDiagnostics {
             default -> log(
                     "{} console at {} in {} reported an unhandled seat disposition {}",
                     describe(role), pos, dimensionOf(level), seat.disposition());
+        }
+    }
+
+    /**
+     * Reports what the command pipeline did with one button press, if it differs from the last.
+     *
+     * <p>The gap this closes is the reason a dead Forward button was unfalsifiable from in-game.
+     * A console submitted its envelope and threw the {@link CommandAcknowledgement} away, the bus
+     * and the protocol are both composed without a journal on a production server, and every stage
+     * of the pipeline refuses by returning rather than by throwing. So a command refused for any
+     * of a dozen reasons — no lease, a lapsed session, a superseded ship handle, a proximity
+     * recheck, a token held by a different seat — produced no acknowledgement, no chat line, no
+     * log entry, and no audit row. It looked exactly like a command that had been applied and had
+     * simply not moved anything.
+     *
+     * <p>{@code ACCEPTED} is reported too, and deliberately: "the button did submit something" is
+     * the first thing worth knowing, and the change-only filter means a console being flown
+     * normally logs it once rather than twenty times a second. Note that {@code ACCEPTED} is
+     * stages 0 to 3 only — a command accepted here can still be rejected by
+     * {@code StationCommandBus.drain} on the next tick, which is why the rejection path names the
+     * stage it came from rather than claiming the submission failed.
+     *
+     * @param role what the console is for
+     * @param level the console's level
+     * @param pos the console's stored position
+     * @param acknowledgement what the pipeline answered
+     */
+    static void reportCommand(
+            StationRole role, ServerLevel level, BlockPos pos, CommandAcknowledgement acknowledgement) {
+        Objects.requireNonNull(acknowledgement, "acknowledgement");
+        String detail = acknowledgement.kind().id() + "/" + acknowledgement.status().name()
+                + acknowledgement.reason().map(code -> "/" + code.name()).orElse("");
+        if (!worthLogging(level, pos, "command", detail)) {
+            return;
+        }
+        switch (acknowledgement.status()) {
+            case ACCEPTED -> log(
+                    "{} console at {} in {} submitted {} (sequence {}); it is queued and will be"
+                            + " validated and applied at the next tick's P3 drain",
+                    describe(role), pos, dimensionOf(level),
+                    acknowledgement.kind().id(), acknowledgement.sequence());
+            case REJECTED -> log(
+                    "{} console at {} in {} had {} (sequence {}) refused by the command pipeline:"
+                            + " {}. Nothing was applied.",
+                    describe(role), pos, dimensionOf(level),
+                    acknowledgement.kind().id(), acknowledgement.sequence(),
+                    acknowledgement.reason().map(Enum::name).orElse("no reason given"));
+            default -> log(
+                    "{} console at {} in {} had {} (sequence {}) answered with {}",
+                    describe(role), pos, dimensionOf(level),
+                    acknowledgement.kind().id(), acknowledgement.sequence(),
+                    acknowledgement.status());
         }
     }
 
