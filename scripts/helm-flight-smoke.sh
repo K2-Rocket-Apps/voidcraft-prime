@@ -34,7 +34,17 @@
 #      and a body Valkyrien Skies has not pinned static;
 #   6. a real forward maneuver produces a nonzero achieved wrench, an actuator
 #      frame P10 published unchanged, and the same wrench read and applied on
-#      the physics thread to a body Valkyrien Skies has not pinned.
+#      the physics thread to a body Valkyrien Skies has not pinned;
+#   7. the same, for Up. A Helm console on a real ship reported `Control: HELD`,
+#      `Status: INFEASIBLE`, `4 feasible, 0 excluded`, and vertical velocity
+#      that stayed at exactly `0.0` forever no matter how long the stick was
+#      held — not because the allocator refused the request, but because the
+#      rig installed thrust on the z axis only and no combination of throttles
+#      on four z-only actuators can ever produce a y newton. Issue #12's
+#      `ControlAllocator` has supported an arbitrary actuator at an arbitrary
+#      orientation since it shipped; what was missing was a rig that installed
+#      one. This step is the same proof as step 6 — achieved wrench, published
+#      frame, physics-thread consumption — read off the y axis instead of z.
 #
 # WHAT IT DELIBERATELY DOES NOT ESTABLISH, and why — TWO SEPARATE LIMITS
 #
@@ -185,6 +195,17 @@ drive_console() {
     sleep 4
     echo "voidcraftdev inspect propulsion ${ship_id}"
     sleep 3
+
+    # The axis the original defect could never answer. Same shape as forward
+    # above — hold, inspect flight, inspect propulsion — so the log carries one
+    # `ok, holding <maneuver> on ship#` line per axis to split on below.
+    echo "voidcraftdev helm ${ship_id} up"
+    sleep 8
+    echo "voidcraftdev inspect flight ${ship_id}"
+    sleep 4
+    echo "voidcraftdev inspect propulsion ${ship_id}"
+    sleep 3
+
     echo "voidcraftdev helm ${ship_id} stop"
     sleep 2
     echo "stop"
@@ -321,17 +342,24 @@ reject_line "the flight chain reported no missing physics probe" \
 require_line "kinematicsOf answers for the hull" "8 kinematicsOf: [0-9]"
 
 # (6) The assertion the whole exercise is for. Everything above proves the rig is
-# rated correctly; this proves the rating turns into motion on a real hull.
+# rated correctly; this proves the rating turns into motion on a real hull, on
+# an axis the original defect could answer and on one it could not.
 require_line "the developer maneuver took the stick" \
     "ok, holding forward on ship#[0-9]+"
 require_line "the Helm is holding a full-deflection forward stick" \
     "1 helm: .*stick:t=\(0.000,0.000,1.000\).*throttle=1.000"
+require_line "the up maneuver took the stick" \
+    "ok, holding up on ship#[0-9]+"
+require_line "the Helm is holding a full-deflection up stick" \
+    "1 helm: .*stick:t=\(0.000,1.000,0.000\).*throttle=1.000"
+reject_line "no maneuver on either axis was reported infeasible" \
+    "3 allocation: outcome=INFEASIBLE"
 
 python3 - "${log_file}" "${summary_file}" <<'MOTION'
 import re
 import sys
 
-log = open(sys.argv[1], encoding="utf-8", errors="replace").read()
+full_log = open(sys.argv[1], encoding="utf-8", errors="replace").read()
 summary = open(sys.argv[2], "a", encoding="utf-8")
 
 
@@ -341,65 +369,86 @@ def fail(message):
     raise SystemExit(1)
 
 
-# The last `inspect flight` is the one taken while the stick was held.
-achieved = re.findall(r"4 achieved:F=\((-?[0-9.eE+]+),(-?[0-9.eE+]+),(-?[0-9.eE+]+)\)", log)
-published = re.findall(r"5 published:v(\d+):tick=\d+:generation=\d+:wrench:F="
-                       r"\((-?[0-9.eE+]+),(-?[0-9.eE+]+),(-?[0-9.eE+]+)\)", log)
-# `at=` is a ModelPoint literal and carries spaces, so it is matched as a bracketed span rather
-# than as a run of non-whitespace.
-consumed = re.findall(r"6 physics consumed: engineShip=(\d+) at=ModelPoint\[[^\]]*\] "
-                      r"frame=v(\d+) applied=(\w+) "
-                      r"F=\((-?[0-9.eE+]+),(-?[0-9.eE+]+),(-?[0-9.eE+]+)\)", log)
-speeds = re.findall(r"7 body: static=\w+ sleeping=\w+ speed (-?[0-9.]+) -> (-?[0-9.]+) m/s", log)
-held = re.findall(r"across the step that held F=\((-?[0-9.]+),(-?[0-9.]+),(-?[0-9.]+)\)", log)
-kinematics = re.findall(r"8 kinematicsOf: ([0-9.]+) m/s", log)
+# Forward's own inspection pair runs, then the up maneuver replaces the stick
+# and its inspection pair runs. Splitting on the console's own reply to the
+# second `helm ... up` is what lets the same regexes below read "the last
+# inspection taken while forward was held" and "... while up was held" as two
+# different, unambiguous slices of one log rather than trusting index
+# arithmetic to stay in sync with how many inspections each maneuver runs.
+up_marker = re.search(r"ok, holding up on ship#\d+", full_log)
+if up_marker is None:
+    fail("the up maneuver's own console reply never appeared in the log")
+forward_log = full_log[:up_marker.start()]
+up_log = full_log[up_marker.start():]
 
-if not achieved or not published or not consumed or not speeds or not kinematics:
-    fail("the flight inspection did not report every link while the stick was held")
 
-az = float(achieved[-1][2])
-pz = float(published[-1][3])
-applied = consumed[-1][2]
-cz = float(consumed[-1][5])
-before, after = (float(value) for value in speeds[-1])
-observed = float(kinematics[-1])
+def read_axis(log, label, axis_index):
+    # The last `inspect flight` in this slice is the one taken while that
+    # maneuver's stick was held.
+    achieved = re.findall(r"4 achieved:F=\((-?[0-9.eE+]+),(-?[0-9.eE+]+),(-?[0-9.eE+]+)\)", log)
+    published = re.findall(r"5 published:v(\d+):tick=\d+:generation=\d+:wrench:F="
+                           r"\((-?[0-9.eE+]+),(-?[0-9.eE+]+),(-?[0-9.eE+]+)\)", log)
+    consumed = re.findall(r"6 physics consumed: engineShip=(\d+) at=ModelPoint\[[^\]]*\] "
+                          r"frame=v(\d+) applied=(\w+) "
+                          r"F=\((-?[0-9.eE+]+),(-?[0-9.eE+]+),(-?[0-9.eE+]+)\)", log)
+    speeds = re.findall(r"7 body: static=\w+ sleeping=\w+ speed (-?[0-9.]+) -> (-?[0-9.]+) m/s", log)
+    kinematics = re.findall(r"8 kinematicsOf: ([0-9.]+) m/s", log)
+    if not achieved or not published or not consumed or not speeds or not kinematics:
+        fail("the flight inspection did not report every link while %s was held" % label)
+    a = float(achieved[-1][axis_index])
+    p = float(published[-1][axis_index + 1])
+    applied = consumed[-1][2]
+    c = float(consumed[-1][axis_index + 3])
+    before, after = (float(value) for value in speeds[-1])
+    observed = float(kinematics[-1])
+    summary.write("achieved%sNewtons: %s\n" % (label.capitalize(), a))
+    summary.write("published%sNewtons: %s\n" % (label.capitalize(), p))
+    summary.write("consumed%sNewtons: %s applied=%s onEngineShip=%s\n"
+                  % (label.capitalize(), c, applied, consumed[-1][0]))
+    summary.write("%sBodySpeedAcrossStep: %s -> %s m/s\n" % (label, before, after))
+    summary.write("%sKinematicsOfSpeed: %s m/s\n" % (label, observed))
+    if a <= 0.0:
+        fail("a %s maneuver achieved no %s force: %s N" % (label, label, a))
+    if applied != "true":
+        fail("the physics thread did not apply the frame it read while %s was held" % label)
+    return a, p, c
 
-summary.write("achievedForwardNewtons: %s\n" % az)
-summary.write("publishedForwardNewtons: %s\n" % pz)
-summary.write("consumedForwardNewtons: %s applied=%s onEngineShip=%s\n"
-              % (cz, applied, consumed[-1][0]))
-if held:
-    summary.write("wrenchHeldDuringMeasuredStep: %s N\n" % held[-1][2])
-summary.write("bodySpeedAcrossStep: %s -> %s m/s\n" % (before, after))
-summary.write("kinematicsOfSpeed: %s m/s\n" % observed)
 
-if az <= 0.0:
-    fail("a forward maneuver achieved no forward force: %s N" % az)
-# Lines 4 and 5 come from the same server tick, but line 6 is the physics thread's own last
-# probe, taken at a different rate. A held stick on a constant mass makes them agree exactly
-# today; comparing them to the last bit anyway is latent flakiness the moment the demand varies
-# inside the sampling window, so this is a relative tolerance rather than an equality.
 def agree(a, b):
+    # Lines 4 and 5 come from the same server tick, but line 6 is the physics
+    # thread's own last probe, taken at a different rate. A held stick on a
+    # constant mass makes them agree exactly today; comparing them to the last
+    # bit anyway is latent flakiness the moment the demand varies inside the
+    # sampling window, so this is a relative tolerance rather than an equality.
     return abs(a - b) <= 1e-6 * max(abs(a), abs(b), 1.0)
 
 
-if not agree(pz, az):
-    fail("P10 published %s N where P6 achieved %s N" % (pz, az))
-if applied != "true":
-    fail("the physics thread did not apply the frame it read")
+# axis_index 2 selects z out of F=(x,y,z) for forward; 1 selects y for up.
+fz, pz, cz = read_axis(forward_log, "forward", 2)
+if not agree(pz, fz):
+    fail("P10 published %s N where P6 achieved %s N while forward was held" % (pz, fz))
 if not agree(cz, pz):
-    fail("the physics thread consumed %s N where P10 published %s N" % (cz, pz))
-# Deliberately NOT asserted: that `observed` or `after` is above zero. See limit
-# (b) in this script's header — a headless Valkyrien Skies does not integrate a
-# ship's rigid body at all, so a zero here says nothing about the mod. The
-# numbers are recorded rather than judged, because a run that ever does show
-# motion is worth having in the report.
+    fail("the physics thread consumed %s N where P10 published %s N while forward was held"
+         % (cz, pz))
 print("ok   a forward maneuver achieved %.0f N, P10 published it unchanged, and the physics"
-      " thread read and applied it" % az)
-print("note the hull's own speed is %.3f m/s through kinematicsOf and %.3f m/s on the physics"
-      " body; a headless server does not integrate the body, so this is not an assertion"
-      % (observed, after))
-summary.write("ok   a forward maneuver reached the engine as %s N on an unpinned body\n" % az)
+      " thread read and applied it" % fz)
+summary.write("ok   a forward maneuver reached the engine as %s N on an unpinned body\n" % fz)
+
+uy, py, cy = read_axis(up_log, "up", 1)
+if not agree(py, uy):
+    fail("P10 published %s N where P6 achieved %s N while up was held" % (py, uy))
+if not agree(cy, py):
+    fail("the physics thread consumed %s N where P10 published %s N while up was held"
+         % (cy, py))
+# Deliberately NOT asserted, on either axis: that the body's own speed moved.
+# See limit (b) in this script's header — a headless Valkyrien Skies does not
+# integrate a ship's rigid body at all, so a zero here says nothing about the
+# mod. read_axis records both speed readings in the summary rather than
+# judging them, because a run that ever does show motion is worth having in
+# the report.
+print("ok   an up maneuver achieved %.0f N, P10 published it unchanged, and the physics"
+      " thread read and applied it — the exact link the original defect never reached" % uy)
+summary.write("ok   an up maneuver reached the engine as %s N on an unpinned body\n" % uy)
 MOTION
 
 reject_line "the fixture install did not refuse on its own balance numbers" \
@@ -425,5 +474,5 @@ if compgen -G "${run_dir}/crash-reports/*.txt" > /dev/null; then
 fi
 echo "ok   no crash report file was written" >> "${summary_file}"
 
-echo "PASS: the dev rig is sized to fly the hull it was installed on, and a forward maneuver" \
-    "reaches the engine intact on an unpinned body" | tee -a "${summary_file}"
+echo "PASS: the dev rig is sized to fly the hull it was installed on, and both a forward and an" \
+    "up maneuver reach the engine intact on an unpinned body" | tee -a "${summary_file}"
