@@ -188,9 +188,15 @@ public final class PhysicalStationHost {
      * the protocol no longer knows is dropped from the map for the same reason {@link #forget}
      * exists: a seat that cannot answer must not keep answering {@link #sessionOf}.
      *
-     * <p>It is not a substitute for entitlement. Proximity, permission, and ship liveness are
-     * re-checked on every submitted command by the pipeline itself, so renewing here cannot let an
-     * operator who has been carried out of range fly anything.
+     * <p><b>Renewal is conditional on the operator still holding the seat's context</b>, and that
+     * is not a belt-and-braces check. The five-second timeout was doing two jobs: it was too
+     * aggressive for a pilot who had pressed one key, and it was also the only thing that freed an
+     * {@code EXCLUSIVE} station from an operator who was no longer at it. Renewing unconditionally
+     * would have fixed the first and broken the second — a screen left open by somebody who has
+     * been carried, pushed, or teleported out of reach would hold the helm against every other
+     * pilot for as long as their client stayed connected. Asking stage 7 the same question the
+     * pipeline asks on every command is what keeps both true, and it costs one proximity query per
+     * seated operator per tick.
      *
      * @param gateway the station gateway
      * @param tick the current tick
@@ -208,6 +214,11 @@ public final class PhysicalStationHost {
                 continue;
             }
             if (here.filter(seatedAt.get()::equals).isEmpty()) {
+                continue;
+            }
+            if (!gateway.sessionInContext(seat.getValue())) {
+                // Still seated as far as this console's own map is concerned, but no longer in the
+                // context the station requires. Let the protocol's own timeout have them.
                 continue;
             }
             if (gateway.touch(seat.getValue(), tick).isAvailable()) {

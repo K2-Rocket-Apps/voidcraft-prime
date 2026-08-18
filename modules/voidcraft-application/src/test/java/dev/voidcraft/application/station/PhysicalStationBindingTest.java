@@ -651,6 +651,32 @@ class PhysicalStationBindingTest {
         assertTrue(helm.sessionOf(PILOT).isEmpty());
     }
 
+    @Test
+    @DisplayName("an operator carried out of reach stops being renewed and loses the station")
+    void anOperatorOutOfReachLosesTheLease() {
+        PhysicalStationHost helm = new PhysicalStationHost(StationRoles.HELM, ControlSharing.EXCLUSIVE);
+        helm.bind(gateway, OVERWORLD, CONSOLE_CELL, stamp());
+        SessionKey session =
+                helm.seat(gateway, PILOT, OVERWORLD, CONSOLE_CELL, stamp()).session().orElseThrow();
+        gateway.acquire(session, stamp()).orElseThrow();
+
+        // The five-second timeout was doing two jobs, and renewing unconditionally would have
+        // fixed one and broken the other: a screen left open by somebody no longer at the console
+        // would hold an EXCLUSIVE station against every other pilot for as long as their client
+        // stayed connected. Renewal asks stage 7 the same question a command does.
+        proximityVerdict = ProximityVerdict.OUT_OF_RANGE;
+        long timeout = StationPolicy.standard().leaseTimeoutTicks();
+        for (long elapsed = 0; elapsed < timeout * 2; elapsed++) {
+            TickStamp now = stamp();
+            protocol.expire(now);
+            helm.bind(gateway, OVERWORLD, CONSOLE_CELL, now);
+            helm.holdSeats(gateway, now);
+        }
+
+        assertTrue(protocol.leaseOf(session).isEmpty(),
+                "a console must not renew a lease for an operator who is no longer at it");
+    }
+
     private TickStamp stamp() {
         return new TickStamp(tick++);
     }
