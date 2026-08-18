@@ -36,15 +36,16 @@ class DevInspectionsTest {
     @DisplayName("component inspection is empty before a fixture is installed and non-empty after")
     void componentInspectionReflectsFixtureLifecycle() {
         assertEquals(1, DevInspections.component(harness.context(), harness.ship()).size());
-        DevFixtureRig.install(harness.context(), harness.ship());
-        List<String> lines = DevInspections.component(harness.context(), harness.ship());
         // Pinned to the rig's own composition rather than to whatever the ledger happens to hold,
         // so a rig that silently loses a conduit or a thruster fails here as well as in
-        // DevFixtureRigTest.
+        // DevFixtureRigTest. Read before install: totalConduitCountFor only needs the ship's live
+        // kinematics, which the harness already provides.
         int expected = 4
-                + DevFixtureRig.TRUNK_CONDUIT_COUNT
+                + DevFixtureRig.totalConduitCountFor(harness.context(), harness.ship())
                 + DevFixtureRig.THRUSTER_COUNT
                 + ShieldRegion.values().length;
+        DevFixtureRig.install(harness.context(), harness.ship());
+        List<String> lines = DevInspections.component(harness.context(), harness.ship());
         assertTrue(lines.stream().anyMatch(line -> line.contains("live=" + expected)),
                 lines.toString());
     }

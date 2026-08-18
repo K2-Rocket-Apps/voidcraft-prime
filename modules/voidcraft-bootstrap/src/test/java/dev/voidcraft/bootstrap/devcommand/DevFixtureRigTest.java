@@ -19,26 +19,32 @@ class DevFixtureRigTest {
     private final DevCommandFixtureHarness harness = new DevCommandFixtureHarness();
 
     /**
-     * Generator, storage, consumer, breaker and the trunk's conduits, plus the thruster pairs and
-     * one emitter per shield region. Spelled out as a sum rather than as a literal so a layout
-     * change has to say which part of the rig grew.
+     * Generator, storage, consumer, breaker and every trunk and riser conduit, plus every
+     * thruster and one emitter per shield region. Spelled out as a sum rather than as a literal
+     * so a layout change has to say which part of the rig grew — the conduit term reads
+     * {@link DevFixtureRig#totalConduitCountFor} rather than {@code TRUNK_CONDUIT_COUNT} alone
+     * because the vertical and lateral banks' risers are hull-dependent, not a fixed constant;
+     * see that method's Javadoc.
      */
-    private static final int RIG_COMPONENTS = 4
-            + DevFixtureRig.TRUNK_CONDUIT_COUNT
-            + DevFixtureRig.THRUSTER_COUNT
-            + ShieldRegion.values().length;
+    private int rigComponents() {
+        return 4
+                + DevFixtureRig.totalConduitCountFor(harness.context(), harness.ship())
+                + DevFixtureRig.THRUSTER_COUNT
+                + ShieldRegion.values().length;
+    }
 
     @Test
     @DisplayName("install registers the full rig: every trunk node, thruster, emitter, and station")
     void installRegistersTheFullRig() {
+        int expected = rigComponents();
         DevFixtureRig.install(harness.context(), harness.ship());
 
         ComponentInspector.ShipInspection inspection =
                 harness.context().componentInspector().inspectShip(harness.ship());
-        assertEquals(RIG_COMPONENTS, inspection.liveCount());
+        assertEquals(expected, inspection.liveCount());
 
         var installed = harness.context().fixtures().get(harness.ship()).orElseThrow();
-        assertEquals(RIG_COMPONENTS, installed.components().size());
+        assertEquals(expected, installed.components().size());
         assertEquals(2, installed.stations().size());
         assertEquals(2, harness.context().stations().stationsOf(harness.ship()).size());
     }
@@ -72,6 +78,7 @@ class DevFixtureRigTest {
     @Test
     @DisplayName("reset removes an existing rig and installs a fresh one")
     void resetReplacesTheRig() {
+        int expected = rigComponents();
         DevFixtureRig.install(harness.context(), harness.ship());
         var firstRecord = harness.context().fixtures().get(harness.ship()).orElseThrow();
 
@@ -81,7 +88,7 @@ class DevFixtureRigTest {
         DevFixtureRig.install(harness.context(), harness.ship());
 
         var secondRecord = harness.context().fixtures().get(harness.ship()).orElseThrow();
-        assertEquals(RIG_COMPONENTS, secondRecord.components().size());
+        assertEquals(expected, secondRecord.components().size());
         assertTrue(firstRecord.components().stream().noneMatch(secondRecord.components()::contains),
                 "reset mints fresh component identities rather than reusing removed ones");
     }

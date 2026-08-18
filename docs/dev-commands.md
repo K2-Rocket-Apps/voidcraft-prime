@@ -288,14 +288,15 @@ reset` once the ship has settled puts the rig back on the mass:
 - a power trunk in one face-adjacent line through the hull centre — `power/generator` (the
   "reactor"), `power/conduit`, `power/storage`, `power/conduit`, `power/consumer`, `power/breaker`,
   `power/conduit` — so `PowerNetworkSystem`'s adjacency-based topology forms one real network;
-- four `thruster/maneuvering` actuators as two mirrored pairs, one row either side of the trunk:
-  one pair pushes the hull forward, the other aft. Each pair's members occupy the two columns whose
-  cell centres straddle the centre of mass in x, and the two rows that straddle it in y, so both
-  torque terms an axial thrust can produce — the yaw from the arm across the hull and the pitch from
-  the arm above or below it — are equal and opposite across a pair and cancel. Exactly, for any hull
-  whose centre of mass falls on the half-cell grid, which is every uniform hull whatever its
-  thickness; to within a quarter of a cell per axis otherwise. A Helm forward intent produces
-  forward thrust rather than a spin.
+- twelve `thruster/maneuvering` actuators as three axis-aligned banks of two mirrored pairs each —
+  the axial (z) bank answers Forward and Back, the vertical (y) bank answers Up and Down, the
+  lateral (x) bank answers Port and Starboard — so every translation Helm can ask for has an
+  actuator that can push it, and yaw is answered by the axial bank's two columns throttled against
+  each other. Each pair's members occupy the two columns whose cell centres straddle the centre of
+  mass on the two axes that pair's own torque depends on, so both torque terms a bank's thrust can
+  produce cancel exactly, for any hull whose centre of mass falls on the half-cell grid (every
+  uniform hull whatever its thickness); to within a quarter of a cell per axis otherwise. A Helm
+  intent on any of the six translation axes produces thrust on that axis rather than a spin.
 
   **Each thruster is rated from the hull's own mass, not from a constant**, and this is the second
   thing about the rig that had to be measured rather than guessed. It was a flat 10 kN a thruster
@@ -310,31 +311,50 @@ reset` once the ship has settled puts the rig back on the mass:
   fault — because nothing had faulted.
 
   A thruster is now rated to carry its share of the most the flight surface can ever ask of *this*
-  hull: `mass × AssistGains.STANDARD.stickLinearMetresPerSecondSquared() / 2`, the divisor being
-  the two thrusters that answer any one axial direction. On the plate that is 1.225 MN a thruster
-  and 2.45 MN of forward bank against 1.225 MN of hull weight — a thrust-to-weight of 2.0, and
-  more than three times the friction threshold. The install summary names both the mass it read and
-  the rating it derived. It is rated to exactly the ask and no more, because a rig carrying
-  headroom would be claiming a capability the pilot has no way to command;
+  hull on the axis it answers: `mass × AssistGains.STANDARD.stickLinearMetresPerSecondSquared() /
+  2`, the divisor being the two thrusters that answer any one direction. On the plate that is
+  1.225 MN a thruster and 2.45 MN of forward bank against 1.225 MN of hull weight — a
+  thrust-to-weight of 2.0, and more than three times the friction threshold — and the same 2.45 MN
+  is what the vertical bank puts against gravity and the lateral bank against nothing at all, since
+  nothing on a landed hull resists sideways thrust the way the ground resists lifting off it. The
+  install summary names both the mass it read and the rating it derived. It is rated to exactly the
+  ask and no more, because a rig carrying headroom would be claiming a capability the pilot has no
+  way to command;
 
-  **The two pairs sit in the same columns**, differing only along z, and that is load-bearing
-  rather than tidy. A z arm produces no torque against a z force, so both pairs have identical x
-  and y arms, their columns are mirror images, and the least-squares optimum is the symmetric one
-  for *any* demand. An earlier layout shifted the aft pair a column outward when a hull needed two
-  thruster rows, which kept each pair self-cancelling but gave the aft pair a ±1.5 m yaw lever
-  against the forward pair's ±0.5 m. Those columns are ill-conditioned enough that
-  `AllocationSettings.STANDARD_MAX_SWEEPS` does not converge them, and only a demand large enough
-  to pin both thrusters at the allocator's clamp hid it: a half-deflection stick left 29.4 kN·m of
-  parasitic pitch and an `INFEASIBLE` outcome the force did not deserve, and breaking one block off
-  the hull after install was enough to do it at full deflection too. Same-column members leave
-  0.0006 N·m. A review caught this, which makes it the fourth revision of this rig's geometry that
-  a reviewer has corrected;
-- **the rig has thrust on ±Z only.** Forward and Back work; the Helm's Up, Down, Port, and
-  Starboard keys ask for an axis no actuator can push, so the allocator answers `INFEASIBLE` and
-  the console says so. That is a rig limitation, not a fault, and widening it is not free: the
-  trunk's ADR-0017 rating and the auxiliary reactor class's cooling cap the rig at 46 W of declared
-  generation against a 40 W steady load, which is four actuators' worth. Six axes needs a wider
-  trunk and a warp-core-class reactor, which is a rig redesign rather than a constant;
+  **Every pair is a straddle around the centre of mass, not a placement that happens to cancel.**
+  The axial bank's two pairs sit in the same columns, differing only along z — a z arm produces no
+  torque against a z force, so both pairs have identical x and y arms, their columns are mirror
+  images, and the least-squares optimum is the symmetric one for *any* demand. An earlier layout
+  shifted the aft pair a column outward when a hull needed two thruster rows, which kept each pair
+  self-cancelling but gave the aft pair a ±1.5 m yaw lever against the forward pair's ±0.5 m. Those
+  columns are ill-conditioned enough that `AllocationSettings.STANDARD_MAX_SWEEPS` does not converge
+  them, and only a demand large enough to pin both thrusters at the allocator's clamp hid it: a
+  half-deflection stick left 29.4 kN·m of parasitic pitch and an `INFEASIBLE` outcome the force did
+  not deserve, and breaking one block off the hull after install was enough to do it at full
+  deflection too. Same-column members leave 0.0006 N·m.
+
+  The vertical and lateral banks hit the same failure mode from a different direction while Issue
+  #12 added them: a near member's z (or y) offset from the trunk was a fixed cell count from an
+  *integer* trunk coordinate, not from the *continuous* centre of mass, so on a hull whose centre of
+  mass lands on a cell boundary the two sides of a pair measured out to different arm lengths — 2.5 m
+  one way, 1.5 m the other — even though each pair still cancelled its own torque exactly. The longer
+  arm needed a visibly larger throttle spread to cancel its own (correspondingly larger) torque, and
+  coordinate descent solved that measurably slower: `SATURATED` with real residual where the
+  short-armed pair converged to `ACHIEVED` in two sweeps every time. The fix both banks now share is
+  to derive the second side of every pair from the first with `Anchor#pairedLayer`, which mirrors
+  about the true centre of mass rather than the trunk's own cell, so a pair's two arms are equal by
+  construction on every hull rather than only on the ones where the centre of mass happens to land on
+  a half-cell. A review caught the axial case and this one, which is why this section keeps the
+  count of prior corrections rather than resetting it at each redesign;
+- **the rig has thrust on all six translation axes**, twelve thrusters answering Forward, Back, Up,
+  Down, Port, and Starboard two apiece, plus the yaw the axial bank's own two columns can throttle
+  against each other. Widening the old four-thruster rig to this was not free: the trunk's ADR-0017
+  rating and the reactor class's cooling now cap the rig at several hundred watts of declared
+  generation (hull-dependent — the install summary and `inspect power` name the real numbers for the
+  hull in front of you) against the steady load twelve actuators draw, not the four the original
+  sizing note priced. `DevFixtureRig.totalConduitCountFor` reports the exact trunk-plus-riser conduit
+  count for the ship as it stands, since the vertical and lateral banks' riser runs are
+  hull-dependent rather than fixed the way the trunk itself is;
 - six `shield/emitter` components, one associated with each of the six `ShieldRegion`s, each
   directly above a trunk node so it too is fed by the network;
 - a shield field box refitted to the ship's real block extent (through `ShieldCommands.setGeometry`
@@ -408,24 +428,35 @@ so a dev fixture is a logical rig on top of a real hull, not a substitute for on
    `/voidcraftdev fixture reset here` after placing the block puts both back on the real mass. Expect a one-line summary naming the reactor, storage,
    consumer, breaker, thruster, emitter, and station identities it created, the anchor it used and
    the hull mass it read, and the thrust it rated each thruster for.
-6. Run `/voidcraftdev inspect component here`. Expect `live=17 shown=17 truncated=false` followed
-   by one line per component: seven trunk nodes, four thrusters, and six emitters.
+6. Run `/voidcraftdev inspect component here`. Expect `live=51 shown=51 truncated=false` on the
+   documented 122 500 kg plate, followed by one line per component: four trunk components (reactor,
+   storage, consumer, breaker), the trunk and riser conduits the vertical and lateral banks need to
+   reach a hub four columns out (29 on this hull; hull-dependent — `DevFixtureRig.totalConduitCountFor`
+   is the authoritative count for whatever hull is in front of you, not this number), twelve
+   thrusters, and six emitters.
 7. Wait a couple of server ticks (power topology convergence is not instantaneous — ADR-0002's
    derived-state latency table applies), then run `/voidcraftdev inspect power here`. Expect
    `networks=1` once the line has formed, and `isolated=0`.
-8. Run `/voidcraftdev inspect component here` again and look at the four `thruster/maneuvering`
+8. Run `/voidcraftdev inspect component here` again and look at the twelve `thruster/maneuvering`
    lines. Each should now read `power=1.00`: that number is written by the authoritative P5
    allocator from the watts its network actually served, and it is the whole point of the rig's
    sizing. `power=0.00` on a thruster means the trunk is not reaching it — check `inspect power`
    for more than one network, which is what a tripped breaker looks like.
-9. Run `/voidcraftdev inspect propulsion here`. Expect `feasible=4 excluded=0`. An
+9. Run `/voidcraftdev inspect propulsion here`. Expect `feasible=12 excluded=0`. An
    `excluded=POWER_STARVED` line here is the same fault as `power=0.00` above, seen from the
    propulsion side.
-10. **Fly it.** Place a `voidcraft:helm_console` on the hull, right-click it, and press Forward.
-   The ship should visibly accelerate and the screen's `Velocity` line should climb off `0.0 m/s`
-   within a second. Keep the screen open while you watch — a vanilla container screen renders the
-   world behind it, and closing it stands you up from the seat, which releases the control lease
-   and stops the ship.
+10. **Fly it.** Place a `voidcraft:helm_console` on the hull, right-click it, and press Forward, then
+   try Up, Down, Port, and Starboard in turn. The ship should visibly accelerate on each — Up and
+   Down show as a change in altitude rather than a change in the horizontal `Velocity` heading — and
+   the screen's `Velocity` line should climb off `0.0 m/s` within a second on every one of them. Keep
+   the screen open while you watch — a vanilla container screen renders the world behind it, and
+   closing it stands you up from the seat, which releases the control lease and stops the ship. On a
+   dedicated server with no player available to sit at the console,
+   `/voidcraftdev helm <ship> up` (and `down`/`port`/`starboard`/`yawleft`/`yawright`) takes the
+   stick with a server-origin grant instead — the same production `FlightController`,
+   `ControlAllocator`, and P10 path a console key drives, bypassing only the station lease itself; see
+   the `helm` row in the command table above and `scripts/helm-flight-smoke.sh`, which asserts this
+   exact chain for both Forward and Up against a real dedicated server.
 
    **Use short bursts.** A full-deflection stick is two gravities and there is no speed cap and no
    automatic brake anywhere in the chain, so the hull is doing 70 km/h after one second and 700
@@ -442,7 +473,7 @@ so a dev fixture is a logical rig on top of a real hull, not a substitute for on
    | `1 helm: … token=Optional.empty` | nobody holds the control lease. Right-click the console again; check `inspect station` for a live seat. |
    | `1 helm: … stick:t=(0,0,0)` with a token | the press never reached the flight surface. The server log names the refusal — see `-Dvoidcraft.bridgeDiagnostics=true` below. |
    | `2 demand: …F=(0,0,0)` with a nonzero stick | `FlightController` produced nothing; the gains are zeroed. |
-   | `3 allocation: outcome=INFEASIBLE` | no actuator can push that axis. The rig has thrust on ±Z only, so Up/Down/Port/Starboard read this. |
+   | `3 allocation: outcome=INFEASIBLE` | every one of the six translation axes and both yaw directions has an actuator that can push it, so this is no longer a rig-geometry limitation by default. Check `feasible=` first — `0` or a low count is `POWER_STARVED`, the row below. A demand this rig should answer showing `INFEASIBLE` with `feasible=12` is the ill-conditioned-off-clamp case the fixture-rig section above documents: it is real on the specific hull whose centre of mass sits on a cell boundary, bounded (residual well under a hundredth of the demanded force), and does not happen at full deflection. |
    | `3 allocation: … excluded=` with `POWER_STARVED` | the trunk is not reaching the thrusters; `inspect power`. |
    | `4 achieved:F=(0,0,0)` with a nonzero demand | the allocator found nothing to command. |
    | `5 published:…F=(0,0,0)` with a nonzero achieved | P10 substituted a zero — a tick-stamp or incarnation mismatch. |
@@ -452,13 +483,17 @@ so a dev fixture is a logical rig on top of a real hull, not a substitute for on
    | `7 body: … speed 0.0000 -> 0.0000) across the step that held F=(0,0,large)` | the force reached the backend and the body did not respond — collision, or a wrench too small for the hull. Note the Δv on this line belongs to the wrench named **on this line**, which lags line 6 by one physics step. |
 
    **If every line reads right and the hull still does not move**, the remaining suspect is the
-   engine's own ground contact rather than anything in this chain. Valkyrien Skies rates stone at
-   2 500 kg a block with a friction coefficient of 0.6, so a landed hull needs more than
-   `0.6 × 10 = 6 m/s²` before it unsticks; a full stick is 20 m/s², which clears that by more than
-   three times, and ADR-0011's "horizontal force into a landed hull produced no measurable Δv" was
-   measured at 2 m/s² — below the threshold, not above it. If you find otherwise, say so: the rig
-   has thrust on ±Z only and cannot lift off, and a hull that will not slide would need a
-   six-axis rig, which needs the wider trunk and warp-core reactor the sizing note above prices.
+   engine's own ground contact rather than anything in this chain — for a *horizontal* stick.
+   Valkyrien Skies rates stone at 2 500 kg a block with a friction coefficient of 0.6, so a landed
+   hull needs more than `0.6 × 10 = 6 m/s²` before it unsticks sideways; a full stick is 20 m/s²,
+   which clears that by more than three times, and ADR-0011's "horizontal force into a landed hull
+   produced no measurable Δv" was measured at 2 m/s² — below the threshold, not above it. Up has no
+   equivalent static-friction shield to clear: gravity is a body force, not a contact one, and the
+   rig's thrust-to-weight of 2.0 (the sizing note above) means a healthy chain should show the hull
+   climbing within a second of a full-deflection Up, landed or not. A hull that reads healthy on
+   every line above and still will not rise on Up, or will not slide on a horizontal stick well past
+   both thresholds, is worth reporting as a real anomaly rather than an expected limitation — this
+   rig no longer has an axis it cannot push.
 
    **A headless server cannot check any of this for you.** Measured, not assumed: a hull assembled
    in open air at y=200, with its shipyard column force-loaded, reports `static=false`,
@@ -479,13 +514,13 @@ so a dev fixture is a logical rig on top of a real hull, not a substitute for on
 11. Run `/voidcraftdev reactor scram here <reactor-id>` (the id `fixture install` printed). Then
    `/voidcraftdev inspect reactor here` should show the reactor in `SCRAMMED` mode.
 12. Run `/voidcraftdev reactor restart here <reactor-id>`, then `/voidcraftdev reactor settarget here
-   <reactor-id> 24`. Re-inspect over the next few ticks to see the commanded target take effect —
-   and then `inspect propulsion` to see the consequence: 24 W no longer covers the rig's 40 W
-   propulsion and hotel load, so the allocator serves the actuators in key order until the watts
-   run out and starves the last one, `feasible=3 excluded=1` with one
-   `excluded=POWER_STARVED`. That is priority shedding doing its job, not a fault. (The rig's
-   reactor is sized in tens of watts, not thousands: a target far above its declared output is
-   simply pinned to that output and changes nothing visible.)
+   <reactor-id> 64`. Re-inspect over the next few ticks to see the commanded target take effect —
+   and then `inspect propulsion` to see the consequence: 64 W covers eight of the twelve thrusters
+   at 8 W each and no more, so the allocator serves them in key order until the watts run out and
+   sheds the rest, `feasible=8 excluded=4` with `excluded=POWER_STARVED` on the four it could not
+   reach. That is priority shedding doing its job, not a fault. (The rig's reactor is sized in tens
+   of watts, not thousands: a target far above its declared output is simply pinned to that output
+   and changes nothing visible.)
 13. Run `/voidcraftdev reactor settarget here <reactor-id> -1` to put the reactor back on automatic
    before continuing — the checks in the smoke run below expect a rig that can feed itself.
 14. Run `/voidcraftdev shield hit here <x> <y> <z>`, using coordinates on or just outside the hull

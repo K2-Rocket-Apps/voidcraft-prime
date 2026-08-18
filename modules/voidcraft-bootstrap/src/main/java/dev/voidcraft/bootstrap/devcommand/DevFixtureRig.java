@@ -99,13 +99,27 @@ import org.slf4j.LoggerFactory;
  * <p>Anchoring also keeps the rig on the hull at all: Valkyrien Skies puts a ship's model
  * coordinates tens of millions of blocks from the origin, so a thruster registered at ship-local
  * {@code (0, 0, 4)} would have an arm no allocator could do anything sensible with.
+ *
+ * <p><b>Six axes, not one.</b> {@code ControlAllocator} has always accepted a placement-aware
+ * actuator at any local position and orientation; what this rig installed was thrust on z only, so
+ * a Helm Up, Down, Port, or Starboard request answered {@code INFEASIBLE} — not because the
+ * allocator refused it, but because no installed actuator could ever push that axis. The rig now
+ * installs three axis-aligned banks of two mirrored pairs each — {@link #Z_AXIS_THRUSTER_COUNT}
+ * answering Forward/Back, {@link #Y_AXIS_THRUSTER_COUNT} answering Up/Down,
+ * {@link #X_AXIS_THRUSTER_COUNT} answering Port/Starboard — every pair laid out the same
+ * straddle-the-centre-of-mass way the original axial bank was, so the new banks inherit the same
+ * exact-cancellation guarantee rather than approximating it. See {@link #registerVerticalFarMember}
+ * and {@link #registerLateralBank} for each bank's own geometry and the numerically-conditioned
+ * failure modes their design avoids.
  */
 final class DevFixtureRig {
 
     private static final Logger LOGGER = LoggerFactory.getLogger("voidcraft-dev-commands");
 
     /**
-     * Conducting conduits in the rig's trunk; with the breaker they set its ADR-0017 rating.
+     * Conducting conduits in the rig's central trunk; with the breaker they set its ADR-0017
+     * rating together with every riser conduit the vertical and lateral banks add — see
+     * {@link #riserConduitCountFor}.
      *
      * <p>Four, and the fourth earns its place rather than padding the rating. On a hull whose
      * centre of mass sits on a cell boundary the thruster pairs need two rows, and the starboard
@@ -119,8 +133,26 @@ final class DevFixtureRig {
     /** Breakers in the rig's trunk. One, so {@code power breaker} has something real to open. */
     static final int TRUNK_BREAKER_COUNT = 1;
 
-    /** Maneuvering thrusters, as two mirrored pairs: one pushes +Z, one pushes -Z. */
-    static final int THRUSTER_COUNT = 4;
+    /** Maneuvering thrusters answering Forward/Back, as two mirrored pairs pushing +Z and -Z. */
+    static final int Z_AXIS_THRUSTER_COUNT = 4;
+
+    /** Maneuvering thrusters answering Up/Down, as two mirrored pairs pushing +Y and -Y. */
+    static final int Y_AXIS_THRUSTER_COUNT = 4;
+
+    /**
+     * Maneuvering thrusters answering Port/Starboard, as two mirrored pairs pushing +X and -X.
+     */
+    static final int X_AXIS_THRUSTER_COUNT = 4;
+
+    /** Every maneuvering thruster the rig installs, across all three axes. */
+    static final int THRUSTER_COUNT = Z_AXIS_THRUSTER_COUNT + Y_AXIS_THRUSTER_COUNT + X_AXIS_THRUSTER_COUNT;
+
+    /**
+     * Thrusters that answer any one Helm translation direction (a single mirrored pair), on every
+     * axis. {@link #thrustPerThrusterFor} divides the hull's full-deflection ask by this, not by
+     * {@link #THRUSTER_COUNT}, because only one axis's pair ever answers a given direction.
+     */
+    static final int THRUSTERS_PER_DIRECTION = 2;
 
     /**
      * Declared consumer demand, watts: the rig's ordinary hotel load, and deliberately the demand
@@ -188,11 +220,20 @@ final class DevFixtureRig {
 
     /**
      * The force a thruster puts on the ship, not where its nozzle points — see
-     * {@code ActuatorDescriptor}. {@link #FORWARD} pushes the hull toward +Z.
+     * {@code ActuatorDescriptor}. {@link #FORWARD} pushes the hull toward +Z, matching
+     * {@code HelmIntent}'s axis convention: translation is starboard/up/forward on (x, y, z).
      */
     private static final ModelVector FORWARD = new ModelVector(0, 0, 1);
 
     private static final ModelVector AFT = new ModelVector(0, 0, -1);
+
+    private static final ModelVector UP = new ModelVector(0, 1, 0);
+
+    private static final ModelVector DOWN = new ModelVector(0, -1, 0);
+
+    private static final ModelVector STARBOARD = new ModelVector(1, 0, 0);
+
+    private static final ModelVector PORT = new ModelVector(-1, 0, 0);
 
     private DevFixtureRig() {
     }
@@ -205,7 +246,14 @@ final class DevFixtureRig {
         TickStamp tick = ctx.tick();
         HullFit fit = fitTo(ctx, ship);
         Anchor anchor = fit.anchor();
-        RigBudget budget = RigBudget.of(ctx.reactorTuning(), ctx.shieldPower().tuning());
+        // The riser count depends only on the anchor's own derived offsets, not on anything
+        // registered yet, so it is known before the trunk is built — and it must be, because the
+        // reactor's declared generation is sized against the trunk's *actual* ADR-0017 rating,
+        // conduits and all. Sizing against a guess that undercounts the real conduits would be
+        // exactly the over-declared-trunk bug this fixture was reworked to stop reintroducing.
+        int totalConduitCount = TRUNK_CONDUIT_COUNT + riserConduitCountFor(anchor);
+        RigBudget budget = RigBudget.of(
+                ctx.reactorTuning(), ctx.shieldPower().tuning(), totalConduitCount);
         DevFixtureRecord.Builder record = DevFixtureRecord.builder();
         try {
             // The trunk, one face-adjacent line along X through the anchor: generator, conduit,
@@ -223,6 +271,10 @@ final class DevFixtureRig {
                     anchor.offset(2, 0, 0), 0, tick);
             registerPower(ctx, record, ship, PowerTypes.CONDUIT, anchor.offset(3, 0, 0), 0, tick);
             registerPower(ctx, record, ship, PowerTypes.CONDUIT, anchor.starboardStub(), 0, tick);
+            // Four columns outboard of the reactor: see Anchor#hub. Every riser the vertical and
+            // lateral banks lay branches from here.
+            registerPower(ctx, record, ship, PowerTypes.CONDUIT, anchor.hub(), 0, tick);
+            BlockCell hub = anchor.hub();
 
             // Two mirrored pairs: one pushes the hull forward, the other aft. A pair's members
             // occupy the two columns whose cell centres straddle the pivot in x and the two rows
@@ -232,7 +284,7 @@ final class DevFixtureRig {
             // answered with forward force rather than a spin. Each of the four is face-adjacent to
             // a trunk node, which is what makes it an attached load rather than isolated demand.
             double thrust = fit.thrustPerThrusterNewtons();
-            List<ComponentKey> thrusters = List.of(
+            List<ComponentKey> axialThrusters = List.of(
                     registerThruster(
                             ctx, record, ship, anchor.thruster(false, false), FORWARD, thrust, tick),
                     registerThruster(
@@ -241,6 +293,32 @@ final class DevFixtureRig {
                             ctx, record, ship, anchor.thruster(false, true), AFT, thrust, tick),
                     registerThruster(
                             ctx, record, ship, anchor.thruster(true, true), AFT, thrust, tick));
+
+            // The vertical (Y) bank: an up pair and a down pair, each a far member whose climb off
+            // the hub also gives the near member a place to branch from. See
+            // #registerVerticalFarMember and #registerVerticalNearMember for the geometry and why
+            // it is torque-free the same way the axial bank's is.
+            VerticalFarMember upFar =
+                    registerVerticalFarMember(ctx, record, ship, anchor, hub, -1, UP, thrust, tick);
+            VerticalFarMember downFar =
+                    registerVerticalFarMember(ctx, record, ship, anchor, hub, 1, DOWN, thrust, tick);
+            List<ComponentKey> verticalThrusters = List.of(
+                    upFar.key(),
+                    registerVerticalNearMember(
+                            ctx, record, ship, anchor, upFar.rowTwoWaypoint(), UP, thrust, tick),
+                    downFar.key(),
+                    registerVerticalNearMember(
+                            ctx, record, ship, anchor, downFar.rowTwoWaypoint(), DOWN, thrust, tick));
+
+            // The lateral (X) bank: a starboard-push pair and a port-push pair. See
+            // #registerLateralBank.
+            List<ComponentKey> lateralThrusters =
+                    registerLateralBank(ctx, record, ship, anchor, thrust, tick);
+
+            List<ComponentKey> thrusters = new ArrayList<>(THRUSTER_COUNT);
+            thrusters.addAll(axialThrusters);
+            thrusters.addAll(verticalThrusters);
+            thrusters.addAll(lateralThrusters);
 
             // One emitter per region, each directly above a trunk node so it too is attached.
             ShieldRegion[] regions = ShieldRegion.values();
@@ -395,6 +473,55 @@ final class DevFixtureRig {
     }
 
     /**
+     * Every conducting conduit the rig's risers add beyond {@link #TRUNK_CONDUIT_COUNT}: the hub
+     * and the vertical bank's climbs and walks, plus the lateral bank's four row/layer walks —
+     * every one derived from the same anchor offsets {@link #install} registers by, so this can
+     * never drift from what actually gets built.
+     *
+     * <p>Hull-dependent, unlike {@link #TRUNK_CONDUIT_COUNT}: a row or layer correction is one
+     * conduit or none depending on whether {@link Anchor#starboardRowOffset} or
+     * {@link Anchor#farLayerOffset} happens to be zero for this hull's centre of mass. That is
+     * why {@link RigBudget} takes the count as a parameter rather than reading a constant — sizing
+     * the reactor against a guess that undercounts the real trunk is exactly the bug ADR-0017
+     * sizing exists to prevent.
+     *
+     * @param anchor the layout the rig is about to build
+     * @return conduits beyond {@link #TRUNK_CONDUIT_COUNT}
+     */
+    private static int riserConduitCountFor(Anchor anchor) {
+        int hub = 1;
+        int verticalFarPerMember = 3 /* climb */
+                + (anchor.farLayerOffset() != 0 ? 1 : 0)
+                + anchor.verticalFarLateralSteps();
+        int verticalNearPerMember = Anchor.verticalNearLateralSteps();
+        int vertical = 2 * verticalFarPerMember + 2 * verticalNearPerMember;
+
+        // Mirrors registerLateralBank exactly: same anchors, same shared low/high layer pair.
+        int layer = anchor.cell().z();
+        int lowSideLayer = layer - 2;
+        int highSideLayer = anchor.pairedLayer(lowSideLayer);
+        int starboardFarLayer = anchor.pairedLayer(highSideLayer);
+        int lateral = Math.abs(lowSideLayer - layer) // port-near
+                + Math.abs(anchor.starboardRowOffset()) + Math.abs(highSideLayer - layer) // port-far
+                + Math.abs(highSideLayer - layer) // starboard-near
+                + Math.abs(anchor.starboardRowOffset()) + Math.abs(starboardFarLayer - layer); // -far
+
+        return hub + vertical + lateral;
+    }
+
+    /**
+     * Test seam: the total conduit count {@link #install} will build the rig's trunk and risers
+     * with, for the ship as it stands right now — {@link #TRUNK_CONDUIT_COUNT} plus
+     * {@link #riserConduitCountFor}. Package-private so {@code DevFixtureRigTest} and
+     * {@code DevFixtureFlightTest} can compute the same expected component count {@code install}
+     * will actually produce, on whatever hull the harness under test has built, rather than
+     * carrying a second hand-written copy of the arithmetic that could silently drift from it.
+     */
+    static int totalConduitCountFor(DevCommandContext ctx, ShipKey ship) {
+        return TRUNK_CONDUIT_COUNT + riserConduitCountFor(fitTo(ctx, ship).anchor());
+    }
+
+    /**
      * Rated thrust for one of the rig's thrusters on a hull of this mass, newtons.
      *
      * <p><b>Why this is derived rather than a constant.</b> It was a constant — 10 kN a thruster,
@@ -412,18 +539,18 @@ final class DevFixtureRig {
      * front of it and the live balance constants, not from a guess. A thruster is rated to carry
      * its share of the most the flight surface can ever ask of this hull — a full-deflection
      * translation stick, {@link AssistGains#STANDARD} — with {@link #THRUST_HEADROOM} to spare.
-     * The two axial banks are {@code THRUSTER_COUNT / 2} strong, and only one bank answers any
-     * one direction, so that is the divisor.
+     * Every axis's pair is {@link #THRUSTERS_PER_DIRECTION} strong, and only one axis's pair ever
+     * answers a given direction — a forward stick asks nothing of the vertical or lateral banks —
+     * so that is the divisor rather than {@link #THRUSTER_COUNT}.
      *
      * @param hullMassKg the hull's mass
      * @return the rating to register each thruster with
      */
     static double thrustPerThrusterFor(double hullMassKg) {
-        double perDirection = THRUSTER_COUNT / 2.0;
         return hullMassKg
                 * AssistGains.STANDARD.stickLinearMetresPerSecondSquared()
                 * THRUST_HEADROOM
-                / perDirection;
+                / THRUSTERS_PER_DIRECTION;
     }
 
     /**
@@ -571,6 +698,237 @@ final class DevFixtureRig {
         return installed.key();
     }
 
+    /**
+     * Lays {@code count} conducting conduits in a straight face-adjacent line, each one step
+     * {@code (dx, dy, dz)} from the last, starting from {@code from} — which must already be a
+     * registered conducting node — and returns the final cell, itself now a conducting node any
+     * further riser or thruster may hang off. A count of zero is a legal no-op that returns
+     * {@code from} unchanged, so a caller does not have to special-case an offset that happens to
+     * be zero for a particular hull.
+     */
+    private static BlockCell riser(
+            DevCommandContext ctx,
+            DevFixtureRecord.Builder record,
+            ShipKey ship,
+            BlockCell from,
+            int dx,
+            int dy,
+            int dz,
+            int count,
+            TickStamp tick) {
+        BlockCell cursor = from;
+        for (int i = 0; i < count; i++) {
+            cursor = cursor.offset(dx, dy, dz);
+            registerPower(ctx, record, ship, PowerTypes.CONDUIT, cursor, 0, tick);
+        }
+        return cursor;
+    }
+
+    /**
+     * Steps a riser by a signed offset on one axis at a time — {@code offset} conduits if
+     * {@code offset} is positive, {@code -offset} if negative, none if zero — so a caller does not
+     * have to branch on the sign of a row or layer correction that may go either way depending on
+     * the hull.
+     */
+    private static BlockCell signedRiser(
+            DevCommandContext ctx,
+            DevFixtureRecord.Builder record,
+            ShipKey ship,
+            BlockCell from,
+            int dx,
+            int dy,
+            int dz,
+            int offset,
+            TickStamp tick) {
+        return riser(ctx, record, ship, from, dx * Integer.signum(offset), dy * Integer.signum(offset),
+                dz * Integer.signum(offset), Math.abs(offset), tick);
+    }
+
+    /**
+     * One member of the vertical (Y) bank's far pair: climbs {@link Anchor#hub} three rows toward
+     * {@code ySign}, corrects onto {@link Anchor#farLayerOffset}, then walks
+     * {@link Anchor#verticalFarLateralSteps} toward {@link Anchor#starboardX} and settles there.
+     * Face-adjacent at every step, and every cell is on the hub's own column or the row the walk
+     * settles on — both of which {@link Anchor#hub}'s Javadoc establishes as untouched by anything
+     * else the rig lays down.
+     *
+     * @param ySign {@code -1} for the member that answers Up, {@code +1} for Down
+     * @return the far member's key, and the row-two cell of its climb — the point the near member
+     *     of the same pair branches off, since that row is exactly as untouched as the hub's own
+     *     column and needs no riser of its own to reach
+     */
+    private static VerticalFarMember registerVerticalFarMember(
+            DevCommandContext ctx,
+            DevFixtureRecord.Builder record,
+            ShipKey ship,
+            Anchor anchor,
+            BlockCell hub,
+            int ySign,
+            ModelVector push,
+            double thrust,
+            TickStamp tick) {
+        BlockCell rowOne = riser(ctx, record, ship, hub, 0, ySign, 0, 1, tick);
+        BlockCell rowTwo = riser(ctx, record, ship, rowOne, 0, ySign, 0, 1, tick);
+        BlockCell rowThree = riser(ctx, record, ship, rowTwo, 0, ySign, 0, 1, tick);
+        BlockCell layered =
+                signedRiser(ctx, record, ship, rowThree, 0, 0, 1, anchor.farLayerOffset(), tick);
+        BlockCell lateralEnd =
+                riser(ctx, record, ship, layered, 1, 0, 0, anchor.verticalFarLateralSteps(), tick);
+        ComponentKey key = registerThruster(
+                ctx, record, ship, lateralEnd.offset(1, 0, 0), push, thrust, tick);
+        return new VerticalFarMember(key, rowTwo);
+    }
+
+    /** See {@link #registerVerticalFarMember}. */
+    private record VerticalFarMember(ComponentKey key, BlockCell rowTwoWaypoint) {
+    }
+
+    /**
+     * The vertical (Y) bank's near member for one direction: walks
+     * {@link Anchor#verticalNearLateralSteps} from the far member's own row-two waypoint in to
+     * {@link Anchor#portX} and settles there. Reusing that waypoint rather than climbing
+     * independently is why the near member needs no riser of its own past it: the far member's
+     * climb already made that row a conducting node, and a conduit may have as many face-adjacent
+     * neighbours as the layout gives it.
+     */
+    private static ComponentKey registerVerticalNearMember(
+            DevCommandContext ctx,
+            DevFixtureRecord.Builder record,
+            ShipKey ship,
+            Anchor anchor,
+            BlockCell rowTwoWaypoint,
+            ModelVector push,
+            double thrust,
+            TickStamp tick) {
+        BlockCell lateralEnd = riser(
+                ctx, record, ship, rowTwoWaypoint, 1, 0, 0, Anchor.verticalNearLateralSteps(), tick);
+        return registerThruster(ctx, record, ship, lateralEnd.offset(1, 0, 0), push, thrust, tick);
+    }
+
+    /**
+     * One member of the lateral (X) bank: walks from {@code anchorCell} — an existing conducting
+     * node — to {@code targetRow} and {@code targetLayer} by first correcting {@code y} and then
+     * {@code z}, one face-adjacent step at a time, and registers the thruster at the far end.
+     *
+     * <p><b>Why arm length is the whole design constraint here, not just collision-freedom.</b>
+     * {@code AllocationSettings.scaledTo} sums every feasible actuator's {@code thrust × ‖arm‖} —
+     * the <i>full</i> distance from the centre of mass, on every axis, not only the axes that
+     * actuator's own torque depends on — into one shared torque scale the coordinate-descent solve
+     * measures every actuator's residual against. A thruster with a short arm on the axes that
+     * matter to it but a long one on the axis that does not still poisons that shared scale for
+     * every other actuator on the ship, axial and vertical bank included. A first revision of this
+     * bank placed members up to twenty metres out along {@code x} — harmless to their own torque,
+     * since {@code x} is this bank's own thrust axis — and it was enough to push a boundary hull's
+     * partial-stick solve from two sweeps to sixteen without converging, reintroducing exactly the
+     * "half-deflection stick left 29.4 kN·m of parasitic pitch" failure mode
+     * {@code AllocationSettings}'s own Javadoc already documents for mismatched arms. So every
+     * member here anchors on an <i>existing</i> trunk node a couple of cells from the pivot rather
+     * than on a dedicated riser run — see {@link #registerLateralBank} for how close, and why.
+     *
+     * @param anchorCell an existing conducting node the walk starts from
+     * @param targetRow the row (y) the thruster settles on
+     * @param targetLayer the layer (z) the thruster settles on
+     * @param push the unit force this thruster puts on the hull
+     */
+    private static ComponentKey registerLateralMember(
+            DevCommandContext ctx,
+            DevFixtureRecord.Builder record,
+            ShipKey ship,
+            BlockCell anchorCell,
+            int targetRow,
+            int targetLayer,
+            ModelVector push,
+            double thrust,
+            TickStamp tick) {
+        BlockCell rowed =
+                signedRiser(ctx, record, ship, anchorCell, 0, 1, 0, targetRow - anchorCell.y(), tick);
+        BlockCell layered =
+                signedRiser(ctx, record, ship, rowed, 0, 0, 1, targetLayer - rowed.z(), tick);
+        return registerThruster(ctx, record, ship, layered, push, thrust, tick);
+    }
+
+    /**
+     * The lateral (X) bank: a starboard-push pair and a port-push pair, each a near member at the
+     * trunk's own row ({@code cell.y()}) and a far member at {@link Anchor#starboardRowOffset}
+     * away from it — the same row split the axial and vertical banks use to cancel roll. Each pair
+     * shares one anchor one column out — storage ({@code offset(-1, 0, 0)}) for starboard, the
+     * consumer ({@code offset(1, 0, 0)}) for port — with its two members walking to opposite z
+     * sides of it, so the pairs are true mirror images of each other: same distance from the
+     * pivot, same structure, same arm length.
+     *
+     * <p><b>One column out, not two or three.</b> {@code x} is this bank's own thrust axis, so a
+     * member's {@code x} arm does not enter its own torque — but it is still full-length in
+     * {@code AllocationSettings.scaledTo}'s shared scale (see {@link #registerLateralMember}), and
+     * every column further out inflates that shared scale by exactly one thruster's worth of
+     * {@code thrust × 1 m} for no cancellation benefit. Measured on the boundary hull's own
+     * partial-stick and post-install-mass-change scenarios — the two the rest of this Javadoc
+     * discusses — anchoring three out left the axial bank's off-clamp residual at 877 N·m; two
+     * out, 429 N·m; one out, 205 N·m, an almost exactly linear relationship with anchor distance.
+     * One out is as close as a lateral member can sit: at the trunk's own centre column
+     * ({@code offset(0, 0, 0)}) the starboard and port near members would target the same row and
+     * the same one of {@code lowSideLayer}/{@code highSideLayer} whenever
+     * {@link Anchor#starboardRowOffset} is zero, landing both on the identical cell —
+     * {@code DevFixtureRigTest} installs on exactly such a hull. This residual is real and not
+     * fully eliminated by anchor distance alone; see {@code DevFixtureFlightTest}'s two off-clamp
+     * tests for what remains and why.
+     *
+     * <p><b>Both pairs draw their z layers from one shared straddle, not two independent ones.</b>
+     * {@code lowSideLayer} and {@code highSideLayer} are computed once, as a single
+     * {@link Anchor#pairedLayer} pair, and every one of the four members sits on one of those two
+     * values — port takes low-then-high, starboard high-then-low. A revision that instead gave
+     * each pair its own independent offset ({@code layer - 2} for port, {@code layer + 2} for
+     * starboard) still cancelled each pair's own torque exactly — {@code pairedLayer} straddles
+     * whatever layer it is handed — but a fixed cell offset from {@code layer} (an integer) is not
+     * the same distance from the pivot (a continuous point) on both sides unless the pivot happens
+     * to sit exactly at the trunk's own half-cell centre. On a hull where it does not — the
+     * boundary hull's centre of mass lands exactly on a cell boundary — {@code layer + 2} measured
+     * out to a 2.5 m arm while {@code layer - 2} measured out to only 1.5 m, and the pair with the
+     * longer arm needed a visibly larger throttle spread to cancel its own (correspondingly
+     * larger) torque. Coordinate descent solved that slower: the short-armed pair reached its
+     * {@code ACHIEVED} optimum in two sweeps every time, the long-armed one still showed
+     * {@code SATURATED} with real residual torque (measured 316-555 N·m depending on which side
+     * carried the longer arm — reproduced under every combination of which anchor, which push
+     * direction, and which side of the straddle the longer arm landed on, which is what rules out
+     * anchor choice, registration order, or push direction as the cause) after the full sweep cap.
+     * Deriving the second layer from the first with {@code pairedLayer} instead of picking it
+     * independently makes the two near members — and so the two pairs — exactly equidistant from
+     * the pivot by construction, on every hull, not only ones where the pivot happens to land on a
+     * half-cell.
+     *
+     * <p>No riser here is more than a couple of cells from the pivot; see
+     * {@link #registerLateralMember}.
+     *
+     * @return the four thruster keys, in {@code {starboardNear, starboardFar, portNear, portFar}}
+     *     order
+     */
+    private static List<ComponentKey> registerLateralBank(
+            DevCommandContext ctx,
+            DevFixtureRecord.Builder record,
+            ShipKey ship,
+            Anchor anchor,
+            double thrust,
+            TickStamp tick) {
+        int row = anchor.cell().y();
+        int layer = anchor.cell().z();
+
+        int lowSideLayer = layer - 2;
+        int highSideLayer = anchor.pairedLayer(lowSideLayer);
+
+        ComponentKey portNear = registerLateralMember(ctx, record, ship,
+                anchor.offset(1, 0, 0), row, lowSideLayer, PORT, thrust, tick);
+        ComponentKey portFar = registerLateralMember(ctx, record, ship,
+                anchor.offset(1, 0, 0), row + anchor.starboardRowOffset(), highSideLayer,
+                PORT, thrust, tick);
+
+        ComponentKey starboardNear = registerLateralMember(ctx, record, ship,
+                anchor.offset(-1, 0, 0), row, highSideLayer, STARBOARD, thrust, tick);
+        ComponentKey starboardFar = registerLateralMember(ctx, record, ship,
+                anchor.offset(-1, 0, 0), row + anchor.starboardRowOffset(),
+                anchor.pairedLayer(highSideLayer), STARBOARD, thrust, tick);
+
+        return List.of(starboardNear, starboardFar, portNear, portFar);
+    }
+
     private static ComponentKey registerEmitter(
             DevCommandContext ctx,
             DevFixtureRecord.Builder record,
@@ -618,10 +976,24 @@ final class DevFixtureRig {
      * @param starboardX the x column right of it, at the mirrored distance
      * @param starboardRowOffset how far the starboard thrusters sit from the trunk row so that a
      *     pair's y arms cancel; {@code -1}, {@code 0}, or {@code +1}
+     * @param farLayerOffset how far a far bank member sits from the trunk's own z layer so that a
+     *     pair's z arms cancel; {@code -1}, {@code 0}, or {@code +1} — the same role
+     *     {@code starboardRowOffset} plays in y, computed the same way, and shared by the vertical
+     *     and lateral banks the way {@code starboardRowOffset} is shared by the axial and lateral
+     *     ones. See {@link #thruster} for why the axial (Z) bank does not need it.
+     * @param pivot the point every arm in the rig is taken about, kept so a bank whose members
+     *     are not at the trunk's own layer can still pair a z-offset exactly — see
+     *     {@link #pairedLayer}.
      * @param description what the install summary reports
      */
     private record Anchor(
-            BlockCell cell, int portX, int starboardX, int starboardRowOffset, String description) {
+            BlockCell cell,
+            int portX,
+            int starboardX,
+            int starboardRowOffset,
+            int farLayerOffset,
+            ModelPoint pivot,
+            String description) {
 
         /**
          * Lays the rig out about one point — the ship's centre of mass when it has one.
@@ -654,7 +1026,24 @@ final class DevFixtureRig {
             // accumulated spin. When the two rows differ the starboard members move to the row that
             // makes the pair's arms equal and opposite.
             int starboardRow = straddleAbove(pivot.y(), cell.y());
-            return new Anchor(cell, port, starboard, starboardRow - cell.y(), description);
+            // The same straddle again, in z. Nothing in the axial (Z) bank needs it — a z arm
+            // produces no torque against a z force, which is the whole reason that bank's two
+            // members differ only in z — but the vertical (Y) and lateral (X) banks each thrust
+            // along one of the other two axes, and a z arm very much matters to both of them.
+            int farLayer = straddleAbove(pivot.z(), cell.z());
+            return new Anchor(
+                    cell, port, starboard, starboardRow - cell.y(), farLayer - cell.z(), pivot,
+                    description);
+        }
+
+        /**
+         * The z layer that exactly cancels a member sitting at {@code layer}, the same way
+         * {@link #farLayerOffset} cancels a member at the trunk's own layer — {@code straddleAbove}
+         * applied to {@link #pivot}'s z coordinate instead of {@link #cell}'s, because a lateral
+         * bank member's own layer is not the trunk's.
+         */
+        int pairedLayer(int layer) {
+            return straddleAbove(pivot.z(), layer);
         }
 
         /** The cell whose centre is nearest {@code coordinate}. */
@@ -729,6 +1118,39 @@ final class DevFixtureRig {
         }
 
         /**
+         * Where the vertical (Y) and lateral (X) banks branch off the trunk: four cells outboard
+         * of the reactor along x, so every riser those banks lay is on a column the axial (Z) bank,
+         * the trunk, and the six emitters never touch — {@code portX} is the trunk's own nearest
+         * column and the emitters span from three outboard of the trunk to two inboard of it, so
+         * four clears both with a cell to spare — and every riser can be laid by single-axis,
+         * face-adjacent steps with no case analysis over where {@code starboardX} or either row/
+         * layer offset happens to land.
+         */
+        BlockCell hub() {
+            return cell.offset(-4, 0, 0);
+        }
+
+        /**
+         * How many face-adjacent {@code +x} steps a vertical bank's far member takes along its own
+         * row, from {@link #hub} to one short of {@link #starboardX} — the same distance the axial
+         * bank's starboard member sits from {@code portX}, just measured from four columns further
+         * out.
+         */
+        int verticalFarLateralSteps() {
+            return starboardX - hub().x() - 1;
+        }
+
+        /**
+         * How many face-adjacent {@code +x} steps a vertical bank's near member takes from the
+         * row it shares with the far member's climb back in to {@link #portX}. Fixed at two:
+         * {@code portX} is always exactly three columns inboard of {@link #hub}, and the far
+         * member's climb passes through the column one short of that.
+         */
+        static int verticalNearLateralSteps() {
+            return 2;
+        }
+
+        /**
          * The row the shield emitters occupy: above the trunk, unless the starboard thrusters are
          * already there, in which case below it. Emitters must sit directly above or below a trunk
          * node to be fed by it, and no two rig components may share a cell.
@@ -787,9 +1209,9 @@ final class DevFixtureRig {
             int steadyLoadWatts,
             int peakLoadWatts) {
 
-        static RigBudget of(ReactorTuning reactorTuning, ShieldTuning shieldTuning) {
+        static RigBudget of(ReactorTuning reactorTuning, ShieldTuning shieldTuning, int totalConduitCount) {
             int rating = OverloadMath.networkRating(
-                    TRUNK_CONDUIT_COUNT, TRUNK_BREAKER_COUNT, reactorTuning);
+                    totalConduitCount, TRUNK_BREAKER_COUNT, reactorTuning);
             // Never above the trunk's rating, because GENERATION_OF_RATING_PERMILLE is at or below
             // 1000 and a test pins it there. That is inequality (1), held by construction rather
             // than by a runtime check nothing could ever trip.
@@ -811,7 +1233,7 @@ final class DevFixtureRig {
                 String bound = coolable < wiringBudget
                         ? "its reactor class removes only " + coolable + " W of its own heat, so it"
                                 + " would auto-scram itself at anything more"
-                        : "a trunk of " + TRUNK_CONDUIT_COUNT + " conduits and "
+                        : "a trunk of " + totalConduitCount + " conduits and "
                                 + TRUNK_BREAKER_COUNT + " breakers rates only " + rating + " W";
                 throw new DevCommandException(
                         "the fixture rig cannot be installed against this balance configuration: its"
