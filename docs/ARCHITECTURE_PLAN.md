@@ -257,6 +257,39 @@ are the supported safe deferral — it does not mint a `ShipKey` and does not as
 Valkyrien Skies identity event. Clients never submit cells or outcomes. Repair
 remains the inverse path and is not implemented here.
 
+Issue #24 accepted [ADR-0027](decisions/0027-authoritative-production-damage-engine.md)
+and composes that prototype into the live tick. A server-only `DamageRequest` is
+captured in ship-local space under durable per-ship/server queue caps; P7
+reprojects it through the current fixed frame, classifies and plans a drain
+against the real shield bank, and resolves a fresh bounded plan. P8 applies
+reversible unpublished shield state, one notification-suppressed Ship API block
+transaction, revision-checked component health, and sparse per-cell integrity;
+any later failure restores every resource. Only a successful composite commit
+publishes shield feedback, queues non-recursive internal secondaries for a
+later tick, and offers one exact dirty region. Transient unload, chunk residency,
+epoch, frame, or budget changes retain the request for re-resolution;
+retirement deletes it rather than guessing a successor.
+
+Partial integrity, replay watermarks, attempt counters, and the FIFO queue use a
+bounded checksummed schema under `voidcraft/damage`; admission refuses a final
+sparse footprint above the configured, codec-bounded per-ship cap. The production material
+table is intentionally small and independent of Minecraft hardness; unknown
+content uses a bounded structural profile and only declared TNT proposes a
+secondary. Diagnostics retain all ten stages with energy, material, blocked or
+deferred result, component count, invalidation outcome, and queue state. Owner
+and ally projection remains aggregate and change-coalesced; sensor/contact
+interest is still Issue #34 rather than a damage-system discovery oracle.
+Until an authoritative claim/protection provider is registered, the live
+bootstrap refuses every hit as `PROTECTION_UNCONFIGURED`; an absent provider is
+never interpreted as permission.
+
+P10 persistence capture is incremental: at most 256 immutable sorted records
+are copied on the game thread, generation change restarts a partial capture,
+and one serialized worker writes atomic per-ship files. Only an exact completed
+generation is acknowledged on the game thread; shutdown queues a final immutable
+snapshot behind any in-flight write. Damage resolution itself remains entirely
+server-thread-owned and is never delegated to that worker.
+
 ## Causal journal and presentation
 
 Material state changes carry compact provenance such as:

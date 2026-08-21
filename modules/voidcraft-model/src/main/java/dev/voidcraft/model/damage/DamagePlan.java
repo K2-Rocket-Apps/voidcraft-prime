@@ -12,14 +12,16 @@ import java.util.Optional;
  * Bounded P7 damage plan. Mutation units are block mutations plus component health
  * changes. The plan is versioned and never contains a VS ship identity.
  *
- * @param schemaVersion plan schema (1)
+ * @param schemaVersion plan schema (2)
  * @param ship the incarnation the plan was resolved against
- * @param hitId stable hit identity, equal to the hit sequence in schema 1
+ * @param hitId stable hit identity, equal to the hit sequence in schema 2
  * @param sequence per-ship hit sequence
  * @param kind ray, blast, or an already-derived secondary blast
  * @param causeRef the hit's provenance token, carried through to the causal record
  * @param mutations block mutations to apply atomically in P8
  * @param componentStrikes component health changes to apply atomically in P8
+ * @param integrityChanges persistent per-cell integrity changes
+ * @param affectedMaterials bounded distinct material identities encountered by the resolve
  * @param energy conservation account
  * @param split the connectivity observation taken for <em>this</em> plan's removals
  * @param dirtyCells cells whose topology must be invalidated after commit
@@ -35,13 +37,15 @@ public record DamagePlan(
         String causeRef,
         List<BlockMutation> mutations,
         List<ComponentStrike> componentStrikes,
+        List<BlockIntegrityChange> integrityChanges,
+        List<MaterialId> affectedMaterials,
         EnergyAccount energy,
         SplitObservation split,
         List<BlockCell> dirtyCells,
         List<SecondaryProposal> secondaryProposals,
         boolean truncated) {
 
-    public static final int SCHEMA_VERSION = 1;
+    public static final int SCHEMA_VERSION = 2;
 
     public DamagePlan {
         if (schemaVersion != SCHEMA_VERSION) {
@@ -52,6 +56,8 @@ public record DamagePlan(
         Objects.requireNonNull(causeRef, "causeRef");
         Objects.requireNonNull(mutations, "mutations");
         Objects.requireNonNull(componentStrikes, "componentStrikes");
+        Objects.requireNonNull(integrityChanges, "integrityChanges");
+        Objects.requireNonNull(affectedMaterials, "affectedMaterials");
         Objects.requireNonNull(energy, "energy");
         Objects.requireNonNull(split, "split");
         Objects.requireNonNull(dirtyCells, "dirtyCells");
@@ -68,8 +74,77 @@ public record DamagePlan(
         }
         mutations = List.copyOf(mutations);
         componentStrikes = List.copyOf(componentStrikes);
+        integrityChanges = List.copyOf(integrityChanges);
+        affectedMaterials = List.copyOf(affectedMaterials);
         dirtyCells = List.copyOf(dirtyCells);
         secondaryProposals = List.copyOf(secondaryProposals);
+    }
+
+    /** Schema-1 source constructor retained for the accepted Issue #23 fixtures. */
+    public DamagePlan(
+            int ignoredSchemaVersion,
+            ShipHandle ship,
+            long hitId,
+            long sequence,
+            DamageKind kind,
+            String causeRef,
+            List<BlockMutation> mutations,
+            List<ComponentStrike> componentStrikes,
+            EnergyAccount energy,
+            SplitObservation split,
+            List<BlockCell> dirtyCells,
+            List<SecondaryProposal> secondaryProposals,
+            boolean truncated) {
+        this(
+                SCHEMA_VERSION,
+                ship,
+                hitId,
+                sequence,
+                kind,
+                causeRef,
+                mutations,
+                componentStrikes,
+                List.of(),
+                List.of(),
+                energy,
+                split,
+                dirtyCells,
+                secondaryProposals,
+                truncated);
+    }
+
+    /** Schema-2 constructor retained for callers that do not need diagnostic material names. */
+    public DamagePlan(
+            int schemaVersion,
+            ShipHandle ship,
+            long hitId,
+            long sequence,
+            DamageKind kind,
+            String causeRef,
+            List<BlockMutation> mutations,
+            List<ComponentStrike> componentStrikes,
+            List<BlockIntegrityChange> integrityChanges,
+            EnergyAccount energy,
+            SplitObservation split,
+            List<BlockCell> dirtyCells,
+            List<SecondaryProposal> secondaryProposals,
+            boolean truncated) {
+        this(
+                schemaVersion,
+                ship,
+                hitId,
+                sequence,
+                kind,
+                causeRef,
+                mutations,
+                componentStrikes,
+                integrityChanges,
+                List.of(),
+                energy,
+                split,
+                dirtyCells,
+                secondaryProposals,
+                truncated);
     }
 
     /**
@@ -82,7 +157,8 @@ public record DamagePlan(
     }
 
     public int mutationUnits() {
-        return mutations.size() + componentStrikes.size();
+        int blockUnits = integrityChanges.isEmpty() ? mutations.size() : integrityChanges.size();
+        return blockUnits + componentStrikes.size();
     }
 
     /**

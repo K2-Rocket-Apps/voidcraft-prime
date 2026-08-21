@@ -38,9 +38,8 @@ import dev.voidcraft.model.telemetry.CausalConsumer;
 import dev.voidcraft.model.telemetry.CausalKind;
 import dev.voidcraft.model.telemetry.CausalOutcome;
 import dev.voidcraft.model.telemetry.CausalSeverity;
-
-import dev.voidcraft.model.topology.InvalidationTopic;
 import dev.voidcraft.model.time.TickStamp;
+import dev.voidcraft.model.topology.InvalidationTopic;
 import java.util.List;
 import java.util.Optional;
 import org.junit.jupiter.api.DisplayName;
@@ -128,8 +127,9 @@ class DamageLifecycleTest {
     @Test
     @DisplayName("a rolled-back commit leaves no residue in the tick-local view either")
     void rollbackUnstagesTheTickLocalView() {
-        BoundedCausalJournal journal = new BoundedCausalJournal(CausalJournalLimits.patrol());
-        DamageFixture.Fixture fx = DamageFixture.withJournal(journal);
+        InterruptibleDamageHull hull = new InterruptibleDamageHull(
+                new ShipHandle(new ShipKey(1L), ShipEpoch.INITIAL));
+        DamageFixture.Fixture fx = fixture(hull);
         for (int x = 0; x < 10; x++) {
             fx.hull().put(new BlockCell(x, 0, 0), DamageFixture.THIN);
         }
@@ -137,12 +137,8 @@ class DamageLifecycleTest {
                 DamageOrigin.SERVER,
                 DamageFixture.ray(fx.handle(), 1L, CENTRE, new WorldVector(1, 0, 0), 3))
                 .orElseThrow();
-        journal.append(new BoundedCausalJournal.Draft(
-                fx.handle().ship(), new TickStamp(9L), CausalKind.STRUCTURE_OBSERVED, "someone-else",
-                InvalidationTopic.COMPONENT_INDEX, Optional.empty(), Optional.empty(), 0L, 1L,
-                new CausalOutcome.Structure(StructureChangeKind.BLOCKS_ADDED),
-                java.util.Set.of(CausalConsumer.DIAGNOSTIC), CausalSeverity.INFO));
-        assertThrows(IllegalArgumentException.class, () ->
+        hull.interruptAfter(1);
+        assertThrows(IllegalStateException.class, () ->
                 fx.commands().commit(DamageOrigin.SERVER, doomed, new TickStamp(1L)));
 
         // The hull is restored — and so is the view the rest of the tick resolves against. Without
@@ -175,6 +171,7 @@ class DamageLifecycleTest {
         DamagePlan stale = new DamagePlan(
                 DamagePlan.SCHEMA_VERSION, first.ship(), first.hitId(), first.sequence(),
                 first.kind(), first.causeRef(), first.mutations(), first.componentStrikes(),
+                first.integrityChanges(), first.affectedMaterials(),
                 first.energy(), first.split(), first.dirtyCells(), first.secondaryProposals(),
                 first.truncated());
         assertEquals(DamageFaultCode.STALE_SEQUENCE, fx.commands()
@@ -206,6 +203,29 @@ class DamageLifecycleTest {
     @Test
     @DisplayName("after a rolled-back commit the same sequence can commit again")
     void rollbackRestoresTheCommitWatermark() {
+        InterruptibleDamageHull hull = new InterruptibleDamageHull(
+                new ShipHandle(new ShipKey(1L), ShipEpoch.INITIAL));
+        DamageFixture.Fixture fx = fixture(hull);
+        fx.hull().put(new BlockCell(0, 0, 0), DamageFixture.THIN);
+        fx.hull().placeOccupant(new DamageOccupant(
+                new ComponentKey(1L), new BlockCell(0, 0, 0), new ComponentHealth(2, 2)));
+        DamagePlan plan = fx.commands().resolve(
+                DamageOrigin.SERVER, DamageFixture.ray(fx.handle(), 1L, CENTRE, 1)).orElseThrow();
+        hull.interruptAfter(1);
+        assertThrows(IllegalStateException.class, () ->
+                fx.commands().commit(DamageOrigin.SERVER, plan, new TickStamp(1L)));
+        // A watermark left consumed would make the retry STALE_SEQUENCE and lose the plan for good.
+        DamageResult<dev.voidcraft.model.damage.DamageCommit> retry =
+                fx.commands().commit(DamageOrigin.SERVER, plan, new TickStamp(9L));
+        assertTrue(retry.isAvailable(), () -> String.valueOf(retry.fault().orElseThrow().code()));
+        assertEquals(0, fx.hull().occupiedCount());
+        // And the invalidation version was restored, so the successful commit is version 1.
+        assertEquals(1L, fx.pipeline().invalidationFor(retry.orElseThrow()).orElseThrow().version());
+    }
+
+    @Test
+    @DisplayName("causal publication failure degrades a real commit instead of rolling it back")
+    void causalPublicationFailureDoesNotCreateAReplayablePhysicalOutcome() {
         BoundedCausalJournal journal = new BoundedCausalJournal(CausalJournalLimits.patrol());
         DamageFixture.Fixture fx = DamageFixture.withJournal(journal);
         fx.hull().put(new BlockCell(0, 0, 0), DamageFixture.THIN);
@@ -216,15 +236,16 @@ class DamageLifecycleTest {
                 InvalidationTopic.COMPONENT_INDEX, Optional.empty(), Optional.empty(), 0L, 1L,
                 new CausalOutcome.Structure(StructureChangeKind.BLOCKS_ADDED),
                 java.util.Set.of(CausalConsumer.DIAGNOSTIC), CausalSeverity.INFO));
-        assertThrows(IllegalArgumentException.class, () ->
-                fx.commands().commit(DamageOrigin.SERVER, plan, new TickStamp(1L)));
-        // A watermark left consumed would make the retry STALE_SEQUENCE and lose the plan for good.
-        DamageResult<dev.voidcraft.model.damage.DamageCommit> retry =
-                fx.commands().commit(DamageOrigin.SERVER, plan, new TickStamp(9L));
-        assertTrue(retry.isAvailable(), () -> String.valueOf(retry.fault().orElseThrow().code()));
+
+        var committed = fx.commands().commit(
+                DamageOrigin.SERVER, plan, new TickStamp(1L));
+
+        assertTrue(committed.isAvailable());
         assertEquals(0, fx.hull().occupiedCount());
-        // And the invalidation version was restored, so the successful commit is version 1.
-        assertEquals(1L, fx.pipeline().invalidationFor(retry.orElseThrow()).orElseThrow().version());
+        assertEquals(1L, fx.pipeline().publicationFailures());
+        assertTrue(fx.pipeline().lastCommit().isPresent());
+        assertEquals(1, journal.details(fx.handle().ship()).size(),
+                "only the pre-existing causal fact should remain");
     }
 
     @Test
@@ -261,9 +282,9 @@ class DamageLifecycleTest {
         // The realistic trigger: another subsystem already journalled a later tick for this ship,
         // so the damage entry's append throws. That happens after applyPlan has already emptied
         // three cells and zeroed three components, which is exactly the partial state P8 forbids.
-        BoundedCausalJournal journal =
-                new BoundedCausalJournal(CausalJournalLimits.patrol());
-        DamageFixture.Fixture fx = DamageFixture.withJournal(journal);
+        InterruptibleDamageHull hull = new InterruptibleDamageHull(
+                new ShipHandle(new ShipKey(1L), ShipEpoch.INITIAL));
+        DamageFixture.Fixture fx = fixture(hull);
         for (int x = 0; x < 3; x++) {
             BlockCell cell = new BlockCell(x, 0, 0);
             fx.hull().put(cell, DamageFixture.THIN);
@@ -276,21 +297,8 @@ class DamageLifecycleTest {
                 .orElseThrow();
         assertEquals(3, plan.mutations().size());
         assertEquals(3, plan.componentStrikes().size());
-        journal.append(new BoundedCausalJournal.Draft(
-                fx.handle().ship(),
-                new TickStamp(9L),
-                CausalKind.STRUCTURE_OBSERVED,
-                "someone-else",
-                InvalidationTopic.COMPONENT_INDEX,
-                Optional.empty(),
-                Optional.empty(),
-                0L,
-                1L,
-                new CausalOutcome.Structure(StructureChangeKind.BLOCKS_ADDED),
-                java.util.Set.of(CausalConsumer.DIAGNOSTIC),
-                CausalSeverity.INFO));
-
-        assertThrows(IllegalArgumentException.class, () ->
+        hull.interruptAfter(4);
+        assertThrows(IllegalStateException.class, () ->
                 fx.commands().commit(DamageOrigin.SERVER, plan, new TickStamp(1L)));
         // Whole or not at all: every block and every component health the commit had already
         // written is back, and nothing was published.
@@ -511,6 +519,59 @@ class DamageLifecycleTest {
         assertThrows(IllegalArgumentException.class, () -> fx.hull().placeOccupant(
                 new DamageOccupant(new ComponentKey(5L), new BlockCell(1, 0, 0),
                         new ComponentHealth(3, 3))));
+    }
+
+    private static DamageFixture.Fixture fixture(DamageHull hull) {
+        DamageConfig config = DamageConfig.defaults(DamageTier.S);
+        DamageWorkBudget server = new DamageWorkBudget(config);
+        DamagePipeline pipeline = new DamagePipeline(
+                hull,
+                DamageFixture.catalog(),
+                config,
+                ProtectionPolicy.ALLOW_ALL,
+                server,
+                Optional.empty());
+        pipeline.bindFrame(hull.handle(), 1L, DamageFixture.identityFrame());
+        pipeline.beginTick(new TickStamp(1L));
+        return new DamageFixture.Fixture(
+                hull.handle(), hull, pipeline, new DamageCommands(pipeline), server);
+    }
+
+    private static final class InterruptibleDamageHull extends DamageHull {
+        private boolean armed;
+        private int successesBeforeFailure;
+
+        private InterruptibleDamageHull(ShipHandle handle) {
+            super(handle);
+        }
+
+        void interruptAfter(int successfulMutations) {
+            armed = true;
+            successesBeforeFailure = successfulMutations;
+        }
+
+        @Override
+        public void applyBlock(BlockCell cell, dev.voidcraft.model.block.BlockTypeId type) {
+            interruptIfDue();
+            super.applyBlock(cell, type);
+        }
+
+        @Override
+        public void applyHealth(ComponentKey key, ComponentHealth health) {
+            interruptIfDue();
+            super.applyHealth(key, health);
+        }
+
+        private void interruptIfDue() {
+            if (!armed) {
+                return;
+            }
+            if (successesBeforeFailure == 0) {
+                armed = false;
+                throw new IllegalStateException("seeded hull mutation interruption");
+            }
+            successesBeforeFailure--;
+        }
     }
 
 }

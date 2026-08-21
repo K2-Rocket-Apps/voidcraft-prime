@@ -76,6 +76,7 @@ public final class ShieldSystem implements ShipLifecycleListener {
     private final Set<ShipKey> retired = new LinkedHashSet<>();
     private final List<ShieldHitResult> committedThisTick = new ArrayList<>();
     private Optional<TickStamp> currentTick = Optional.empty();
+    private long publicationFailures;
 
     /**
      * @param emitters the live component registry used to validate emitter associations
@@ -205,24 +206,34 @@ public final class ShieldSystem implements ShipLifecycleListener {
      */
     @CalledIn(TickPhase.P8_COMMIT)
     public ShieldResult<ShieldHitResult> commit(ShipHandle ship, ShieldHitPlan plan, TickStamp tick) {
+        ShieldResult<HitTransaction> applied = applyHitTransaction(ship, plan, tick);
+        if (!applied.isAvailable()) {
+            return ShieldResult.unavailable(applied.fault().orElseThrow());
+        }
+        HitTransaction transaction = applied.orElseThrow();
+        publishHitTransaction(transaction);
+        return ShieldResult.of(transaction.result());
+    }
+
+    /** Applies reversible hit state without publishing causal feedback. */
+    @CalledIn(TickPhase.P8_COMMIT)
+    public ShieldResult<HitTransaction> applyHitTransaction(
+            ShipHandle ship, ShieldHitPlan plan, TickStamp tick) {
         Objects.requireNonNull(ship, "ship");
         Objects.requireNonNull(plan, "plan");
         Objects.requireNonNull(tick, "tick");
-        if (!plan.ship().equals(ship)) {
-            if (plan.ship().ship().equals(ship.ship())) {
-                return ShieldResult.unavailable(ShieldFault.of(ShieldFaultCode.EPOCH_SUPERSEDED, ship));
-            }
-            return ShieldResult.unavailable(ShieldFault.of(ShieldFaultCode.SHIELD_UNKNOWN, ship));
+        ShieldResult<Boolean> valid = validateCommit(ship, plan);
+        if (!valid.isAvailable()) {
+            return ShieldResult.unavailable(valid.fault().orElseThrow());
         }
-        ShieldResult<BoundView> bound = boundView(ship, plan.frameVersion());
-        if (!bound.isAvailable()) {
-            return ShieldResult.unavailable(bound.fault().orElseThrow());
+        Optional<Long> previousSequence = Optional.ofNullable(nextHitSequence.get(ship.ship()));
+        if (previousSequence.orElse(0L) == Long.MAX_VALUE) {
+            throw new IllegalStateException("shield hit sequence exhausted for " + ship.ship());
         }
-        if (!banks.containsKey(ship.ship())) {
-            return ShieldResult.unavailable(ShieldFault.of(ShieldFaultCode.SHIELD_UNKNOWN, ship));
-        }
-        advanceTick(tick);
-        long sequence = nextHitSequence.merge(ship.ship(), 1L, Long::sum);
+        Optional<ShieldHitResult> previousLast = Optional.ofNullable(lastHit.get(ship.ship()));
+        Optional<TickStamp> previousTick = currentTick;
+        List<ShieldHitResult> previousCommitted = List.copyOf(committedThisTick);
+        long sequence = previousSequence.orElse(0L) + 1L;
         ShieldClassification classification = plan.classification();
         ShieldHitResult result = new ShieldHitResult(
                 ship,
@@ -236,23 +247,85 @@ public final class ShieldSystem implements ShipLifecycleListener {
                 plan.cause(),
                 plan.causeRef(),
                 sequence);
+        advanceTick(tick);
+        nextHitSequence.put(ship.ship(), sequence);
         lastHit.put(ship.ship(), result);
         committedThisTick.add(result);
-        journal.ifPresent(active -> active.append(new BoundedCausalJournal.Draft(
-                ship.ship(),
-                tick,
-                CausalKind.SHIELD_HIT,
-                plan.causeRef(),
-                InvalidationTopic.SHIELD_STATE,
-                Optional.empty(),
-                Optional.empty(),
-                0L,
-                sequence,
-                new CausalOutcome.ShieldHit(
-                        classification.region(), plan.frameVersion(), classification.occupancy()),
-                Set.of(CausalConsumer.PRESENTATION, CausalConsumer.DIAGNOSTIC, CausalConsumer.TEST),
-                CausalSeverity.INFO)));
-        return ShieldResult.of(result);
+        return ShieldResult.of(new HitTransaction(
+                this,
+                plan,
+                result,
+                previousSequence,
+                previousLast,
+                previousTick,
+                previousCommitted));
+    }
+
+    /** Restores a reversible hit application that has not been published. */
+    @CalledIn(TickPhase.P8_COMMIT)
+    public void rollbackHitTransaction(HitTransaction transaction) {
+        requireActive(transaction);
+        ShipKey ship = transaction.result().ship().ship();
+        if (!transaction.result().equals(lastHit.get(ship))
+                || nextHitSequence.getOrDefault(ship, 0L) != transaction.result().sequence()) {
+            throw new IllegalStateException("shield hit transaction is no longer the live head");
+        }
+        restore(nextHitSequence, ship, transaction.previousSequence);
+        restore(lastHit, ship, transaction.previousLast);
+        currentTick = transaction.previousTick;
+        committedThisTick.clear();
+        committedThisTick.addAll(transaction.previousCommitted);
+        transaction.active = false;
+    }
+
+    /** Publishes feedback for a hit only after its enclosing composite transaction succeeds. */
+    @CalledIn(TickPhase.P8_COMMIT)
+    public void publishHitTransaction(HitTransaction transaction) {
+        requireActive(transaction);
+        ShieldHitResult result = transaction.result();
+        ShieldHitPlan plan = transaction.plan;
+        try {
+            journal.ifPresent(active -> active.append(new BoundedCausalJournal.Draft(
+                    result.ship().ship(),
+                    result.sourceTick(),
+                    CausalKind.SHIELD_HIT,
+                    plan.causeRef(),
+                    InvalidationTopic.SHIELD_STATE,
+                    Optional.empty(),
+                    Optional.empty(),
+                    0L,
+                    result.sequence(),
+                    new CausalOutcome.ShieldHit(
+                            result.region(), plan.frameVersion(), result.occupancy()),
+                    Set.of(CausalConsumer.PRESENTATION, CausalConsumer.DIAGNOSTIC,
+                            CausalConsumer.TEST),
+                    CausalSeverity.INFO)));
+        } catch (RuntimeException failed) {
+            publicationFailures = publicationFailures == Long.MAX_VALUE
+                    ? Long.MAX_VALUE : publicationFailures + 1L;
+        }
+        transaction.active = false;
+    }
+
+    /** Pure P8 preflight used by an outer transaction before it changes hull state. */
+    @CalledIn(TickPhase.P8_COMMIT)
+    public ShieldResult<Boolean> validateCommit(ShipHandle ship, ShieldHitPlan plan) {
+        Objects.requireNonNull(ship, "ship");
+        Objects.requireNonNull(plan, "plan");
+        if (!plan.ship().equals(ship)) {
+            if (plan.ship().ship().equals(ship.ship())) {
+                return ShieldResult.unavailable(ShieldFault.of(ShieldFaultCode.EPOCH_SUPERSEDED, ship));
+            }
+            return ShieldResult.unavailable(ShieldFault.of(ShieldFaultCode.SHIELD_UNKNOWN, ship));
+        }
+        ShieldResult<BoundView> bound = boundView(ship, plan.frameVersion());
+        if (!bound.isAvailable()) {
+            return ShieldResult.unavailable(bound.fault().orElseThrow());
+        }
+        if (!banks.containsKey(ship.ship())) {
+            return ShieldResult.unavailable(ShieldFault.of(ShieldFaultCode.SHIELD_UNKNOWN, ship));
+        }
+        return ShieldResult.of(Boolean.TRUE);
     }
 
     /**
@@ -304,6 +377,51 @@ public final class ShieldSystem implements ShipLifecycleListener {
             return current;
         }
         return replaceRegions(current.orElseThrow(), replacements);
+    }
+
+    /** Applies a reversible region replacement for an enclosing P8 transaction. */
+    @CalledIn(TickPhase.P8_COMMIT)
+    public ShieldResult<RegionTransaction> applyRegionTransaction(
+            ShipKey ship, long expectedRevision, Map<ShieldRegion, ShieldRegionState> replacements) {
+        boolean dirtyBefore = dirty.contains(Objects.requireNonNull(ship, "ship"));
+        ShieldResult<ShieldBankSnapshot> previous = requireBank(ship, expectedRevision);
+        if (!previous.isAvailable()) {
+            return ShieldResult.unavailable(previous.fault().orElseThrow());
+        }
+        ShieldResult<ShieldBankSnapshot> replaced = replaceRegions(
+                ship, expectedRevision, replacements);
+        if (!replaced.isAvailable()) {
+            return ShieldResult.unavailable(replaced.fault().orElseThrow());
+        }
+        return ShieldResult.of(new RegionTransaction(
+                this, previous.orElseThrow(), replaced.orElseThrow(), dirtyBefore));
+    }
+
+    /** Restores a reversible bank replacement that has not been completed. */
+    @CalledIn(TickPhase.P8_COMMIT)
+    public void rollbackRegionTransaction(RegionTransaction transaction) {
+        requireActive(transaction);
+        if (!transaction.after.equals(banks.get(transaction.after.ship()))) {
+            throw new IllegalStateException("shield region transaction is no longer the live head");
+        }
+        banks.put(transaction.before.ship(), transaction.before);
+        if (transaction.dirtyBefore) {
+            dirty.add(transaction.before.ship());
+        } else {
+            dirty.remove(transaction.before.ship());
+        }
+        transaction.active = false;
+    }
+
+    /** Makes a reversible bank replacement final after the outer transaction commits. */
+    @CalledIn(TickPhase.P8_COMMIT)
+    public void completeRegionTransaction(RegionTransaction transaction) {
+        requireActive(transaction);
+        transaction.active = false;
+    }
+
+    public long publicationFailures() {
+        return publicationFailures;
     }
 
     /**
@@ -615,7 +733,7 @@ public final class ShieldSystem implements ShipLifecycleListener {
         EnumMap<ShieldRegion, ShieldRegionState> regions = new EnumMap<>(previous.regions());
         regions.putAll(replacements);
         ShieldBankSnapshot next = new ShieldBankSnapshot(
-                previous.ship(), previous.revision() + 1L, previous.geometry(), regions);
+                previous.ship(), Math.addExact(previous.revision(), 1L), previous.geometry(), regions);
         banks.put(previous.ship(), next);
         dirty.add(previous.ship());
         return ShieldResult.of(next);
@@ -673,9 +791,82 @@ public final class ShieldSystem implements ShipLifecycleListener {
             return snapshot;
         }
         return new ShieldBankSnapshot(
-                snapshot.ship(), snapshot.revision() + 1L, snapshot.geometry(), regions);
+                snapshot.ship(), Math.addExact(snapshot.revision(), 1L), snapshot.geometry(), regions);
     }
 
     private record BoundView(ShipHandle handle, long frameVersion, ShipFrame frame) {
+    }
+
+    private void requireActive(HitTransaction transaction) {
+        if (transaction == null || transaction.owner != this || !transaction.active) {
+            throw new IllegalArgumentException("inactive or foreign shield hit transaction");
+        }
+    }
+
+    private void requireActive(RegionTransaction transaction) {
+        if (transaction == null || transaction.owner != this || !transaction.active) {
+            throw new IllegalArgumentException("inactive or foreign shield region transaction");
+        }
+    }
+
+    private static <T> void restore(Map<ShipKey, T> values, ShipKey ship, Optional<T> previous) {
+        if (previous.isPresent()) {
+            values.put(ship, previous.orElseThrow());
+        } else {
+            values.remove(ship);
+        }
+    }
+
+    /** Opaque undo token for one applied, unpublished shield classification. */
+    public static final class HitTransaction {
+        private final ShieldSystem owner;
+        private final ShieldHitPlan plan;
+        private final ShieldHitResult result;
+        private final Optional<Long> previousSequence;
+        private final Optional<ShieldHitResult> previousLast;
+        private final Optional<TickStamp> previousTick;
+        private final List<ShieldHitResult> previousCommitted;
+        private boolean active = true;
+
+        private HitTransaction(
+                ShieldSystem owner,
+                ShieldHitPlan plan,
+                ShieldHitResult result,
+                Optional<Long> previousSequence,
+                Optional<ShieldHitResult> previousLast,
+                Optional<TickStamp> previousTick,
+                List<ShieldHitResult> previousCommitted) {
+            this.owner = owner;
+            this.plan = plan;
+            this.result = result;
+            this.previousSequence = previousSequence;
+            this.previousLast = previousLast;
+            this.previousTick = previousTick;
+            this.previousCommitted = previousCommitted;
+        }
+
+        public ShieldHitResult result() {
+            return result;
+        }
+    }
+
+    /** Opaque undo token for one applied shield-bank replacement. */
+    public static final class RegionTransaction {
+        private final ShieldSystem owner;
+        private final ShieldBankSnapshot before;
+        private final ShieldBankSnapshot after;
+        private final boolean dirtyBefore;
+        private boolean active = true;
+
+        private RegionTransaction(
+                ShieldSystem owner,
+                ShieldBankSnapshot before,
+                ShieldBankSnapshot after,
+                boolean dirtyBefore) {
+            this.owner = owner;
+            this.before = before;
+            this.after = after;
+            this.dirtyBefore = dirtyBefore;
+        }
     }
 }

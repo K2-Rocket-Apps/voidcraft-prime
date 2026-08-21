@@ -96,6 +96,31 @@ class DamageReplicationTest {
     }
 
     @Test
+    @DisplayName("two clients receive only entitled changed aggregates and no hidden internals")
+    void twoClientChangeOnlyProjection() {
+        Fixture fx = fixture();
+        fx.hull.put(new BlockCell(0, 0, 0), THIN);
+        DamagePlan plan = fx.commands.resolve(
+                DamageOrigin.SERVER,
+                new DamageHit(fx.handle, 1L, new WorldPoint(0.5, 0.5, 0.5),
+                        Optional.empty(), 1, 0, 0, DamageKind.RAY, 0, "hit", 1L))
+                .orElseThrow();
+        fx.commands.commit(DamageOrigin.SERVER, plan, new TickStamp(1L)).orElseThrow();
+        DamageProjector projector = new DamageProjector();
+
+        DamageShipProjection owner = projector.projectChanged(
+                fx.pipeline, fx.handle.ship(), ObserverRelation.OWNER, 0L).orElseThrow();
+        DamageShipProjection hidden = projector.projectChanged(
+                fx.pipeline, fx.handle.ship(), ObserverRelation.UNAUTHORIZED, 0L).orElseThrow();
+        assertTrue(owner.available());
+        assertFalse(hidden.available());
+        assertTrue(projector.projectChanged(
+                fx.pipeline, fx.handle.ship(), ObserverRelation.OWNER, owner.sequence()).isEmpty());
+        assertEquals(0, hidden.mutationUnits());
+        assertTrue(hidden.partition().isEmpty());
+    }
+
+    @Test
     @DisplayName("another ship's observer earns nothing from this ship's commit")
     void otherShipIsNotAnOracle() {
         Fixture fx = fixture();

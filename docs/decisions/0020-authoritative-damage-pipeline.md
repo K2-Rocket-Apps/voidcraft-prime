@@ -404,28 +404,16 @@ visits and truncation rather than on microseconds.
 | A bare topic set as the topology obligation | The invariant says typed dirty *regions*; `TopologyInvalidation` already exists |
 | Implement atmosphere / fire / repair | Explicit non-goals; dirty topics only |
 
-## Unresolved policy for Issue #24
+## Issue #24 resolution
 
-1. Per-cell remaining integrity persistence, so `stopped` becomes non-zero and a
-   partial hit survives a reload.
-2. Real shield charge reduction and frequency bypass numbers (Issues #21, #22).
-3. Whether a `DISCONNECTED` observation should quiesce the ship until a measured
-   VS split arrives, or only dirty topology.
-4. Production remnant types and the full material table, including which
-   materials detonate and how hard.
-5. Salvage inventory hooks beyond the protection reason token.
-6. Who submits a `SecondaryProposal` as a real hit, and with what delay: this
-   record fixes the shape and the no-recursion rule, not the scheduler.
-7. Whether the server total-work limit should be tier-weighted or flat once the
-   `ref-server` fixture exists to measure it against.
-8. A weapon range on the projectile, so that a ray which leaves the hull is
-   distinguishable from one that exhausted the scan cap.
-9. Interest and sensor scoping of the damage projection. Issue #23's multiplayer
-   clause asks for "interest/sensor-appropriate" results; `DamageProjector`
-   gates on `ObserverRelation` alone, because the contact model is Issue #34's
-   (`ObserverRelation`'s own record defers it there). The authority half — that a
-   client never submits cells or outcomes, and an unauthorized observer receives
-   nothing — is satisfied here; the interest half is deferred.
+[ADR-0027](0027-authoritative-production-damage-engine.md) resolves the nine
+production choices: sparse durable integrity; Issues #21/#22's real shield
+outcome; dirty topology without invented split quiescence; a small explicit
+material/remnant table; no inventory hook without a salvage contract;
+next-tick durable non-recursive secondaries; the existing flat server budget
+pending `ref-server`; explicit ray range; and change-coalesced owner/ally
+aggregates. Sensor/contact interest remains honestly owned by Issue #34 rather
+than being manufactured inside damage.
 
 ## Verification
 

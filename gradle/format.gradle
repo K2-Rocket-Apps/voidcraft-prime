@@ -86,6 +86,8 @@ def scannedPaths = [
     "verification/issue-18-station-protocol/review",
     "verification/issue-23-damage-pipeline/README.md",
     "verification/issue-23-damage-pipeline/review",
+    "verification/issue-24-damage-engine/README.md",
+    "verification/issue-24-damage-engine/review",
     "verification/issue-22-shield-frequency/README.md",
     "verification/issue-22-shield-frequency/review",
     "verification/issue-22-shield-feedback-renderer/README.md",

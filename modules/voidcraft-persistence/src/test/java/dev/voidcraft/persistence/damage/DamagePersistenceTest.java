@@ -1,0 +1,244 @@
+package dev.voidcraft.persistence.damage;
+
+import static org.junit.jupiter.api.Assertions.assertArrayEquals;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
+import dev.voidcraft.domain.damage.DamageState;
+import dev.voidcraft.domain.damage.DamageHull;
+import dev.voidcraft.domain.damage.DamagePipeline;
+import dev.voidcraft.domain.damage.DamageWorkBudget;
+import dev.voidcraft.model.block.BlockTypeId;
+import dev.voidcraft.model.damage.DamageFaultCode;
+import dev.voidcraft.model.damage.DamageIngress;
+import dev.voidcraft.model.damage.DamageConfig;
+import dev.voidcraft.model.damage.DamageHit;
+import dev.voidcraft.model.damage.DamageIntegrityEntry;
+import dev.voidcraft.model.damage.DamageKind;
+import dev.voidcraft.model.damage.DamageRequest;
+import dev.voidcraft.model.damage.DamageRuntimeConfig;
+import dev.voidcraft.model.damage.DamageStateSnapshot;
+import dev.voidcraft.model.damage.DamageOrigin;
+import dev.voidcraft.model.damage.DamageTier;
+import dev.voidcraft.model.damage.MaterialCatalog;
+import dev.voidcraft.model.damage.MaterialId;
+import dev.voidcraft.model.damage.MaterialProfile;
+import dev.voidcraft.model.damage.ProtectionPolicy;
+import dev.voidcraft.model.damage.QueuedDamage;
+import dev.voidcraft.model.ship.ShipEpoch;
+import dev.voidcraft.model.ship.ShipHandle;
+import dev.voidcraft.model.ship.ShipKey;
+import dev.voidcraft.model.space.BlockCell;
+import dev.voidcraft.model.space.ModelPoint;
+import dev.voidcraft.model.space.ModelVector;
+import dev.voidcraft.model.space.DimensionKey;
+import dev.voidcraft.model.space.Rotation;
+import dev.voidcraft.model.space.ShipFrame;
+import dev.voidcraft.model.space.WorldPoint;
+import dev.voidcraft.model.space.WorldVector;
+import dev.voidcraft.model.time.TickStamp;
+import java.nio.file.Path;
+import java.util.List;
+import java.util.Optional;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
+
+class DamagePersistenceTest {
+
+    private static final ShipKey SHIP = new ShipKey(41L);
+    private static final ShipHandle HANDLE = new ShipHandle(SHIP, new ShipEpoch(7L));
+
+    @TempDir
+    Path temporary;
+
+    @Test
+    void codecRoundTripsEveryDurableFieldDeterministically() {
+        DamageStateSnapshot snapshot = snapshot();
+        DamageCodec codec = new DamageCodec();
+
+        byte[] first = codec.encode(snapshot);
+        DamageStateSnapshot restored = codec.decode(first);
+
+        assertEquals(snapshot, restored);
+        assertArrayEquals(first, codec.encode(restored));
+    }
+
+    @Test
+    void corruptTruncatedAndNewerSchemasAreRefusedWithoutDeletingTheFile() {
+        DamageCodec codec = new DamageCodec();
+        byte[] valid = codec.encode(snapshot());
+        valid[valid.length - 1] ^= 0x40;
+        assertThrows(CorruptDamageDataException.class, () -> codec.decode(valid));
+        assertThrows(CorruptDamageDataException.class, () -> codec.decode(new byte[3]));
+        byte[] newer = DamageCodec.frame(DamageCodec.CURRENT_VERSION + 1, new byte[0]);
+        assertThrows(UnsupportedDamageSchemaException.class, () -> codec.decode(newer));
+
+        FileDamageStore store = new FileDamageStore(temporary, codec);
+        store.save(snapshot());
+        Path file = temporary.resolve("ship-41.dat");
+        byte[] damaged = java.util.Arrays.copyOf(valid, valid.length);
+        try {
+            java.nio.file.Files.write(file, damaged);
+        } catch (java.io.IOException failed) {
+            throw new AssertionError(failed);
+        }
+        assertThrows(CorruptDamageDataException.class, store::loadAll);
+        assertTrue(java.nio.file.Files.exists(file));
+    }
+
+    @Test
+    void restartRetainsTheHeadUntilOneCommitAndRetainsReplayWatermarksAfterward() {
+        DamageRuntimeConfig config = new DamageRuntimeConfig(8, 16, 4, 7, 8, 1, 1_000_000);
+        DamageState first = new DamageState(config);
+        DamageRequest request = externalRequest(11L);
+        first.enqueue(
+                request,
+                new ModelPoint(1.5, 2.5, 3.5),
+                Optional.of(new ModelVector(1, 0, 0)),
+                new TickStamp(9_000L)).orElseThrow();
+        DamagePersister persister = new DamagePersister(
+                new FileDamageStore(temporary, new DamageCodec()));
+        persister.saveDirty(first);
+
+        DamageState restarted = new DamageState(config);
+        assertEquals(1, persister.loadAll(restarted, new TickStamp(3L)));
+        QueuedDamage head = restarted.nextEligible(SHIP, new TickStamp(3L)).orElseThrow();
+        assertEquals(1, restarted.markAttempt(SHIP, head.id()).attempts());
+        DamageHull hull = new DamageHull(HANDLE);
+        BlockCell target = new BlockCell(10, 20, 30);
+        BlockTypeId stone = new BlockTypeId("minecraft", "stone");
+        hull.put(target, stone);
+        MaterialCatalog materials = new MaterialCatalog();
+        materials.register(stone, new MaterialProfile(
+                new MaterialId("voidcraft", "test_stone"), 1, 1, 0, BlockTypeId.AIR));
+        DamageConfig damageConfig = DamageConfig.defaults(DamageTier.S);
+        DamagePipeline pipeline = new DamagePipeline(
+                hull,
+                materials,
+                damageConfig,
+                ProtectionPolicy.ALLOW_ALL,
+                new DamageWorkBudget(damageConfig),
+                Optional.empty(),
+                restarted);
+        pipeline.bindFrame(HANDLE, 13L, new ShipFrame(
+                new DimensionKey("minecraft", "overworld"),
+                ModelPoint.ORIGIN,
+                WorldPoint.ORIGIN,
+                Rotation.IDENTITY,
+                1.0));
+        pipeline.beginTick(new TickStamp(3L));
+        var plan = pipeline.resolve(
+                DamageOrigin.SERVER,
+                new DamageHit(
+                        HANDLE,
+                        13L,
+                        head.request().impact(),
+                        head.request().incoming(),
+                        head.request().energy(),
+                        0,
+                        0,
+                        DamageKind.RAY,
+                        0,
+                        head.request().maxTravelCells(),
+                        head.request().causeRef(),
+                        restarted.nextAttemptSequence(SHIP)))
+                .orElseThrow();
+        pipeline.commit(DamageOrigin.SERVER, plan, new TickStamp(3L)).orElseThrow();
+        restarted.committed(SHIP, head.id());
+        assertEquals(BlockTypeId.AIR, hull.typeAt(target));
+        persister.saveDirty(restarted);
+
+        DamageState secondRestart = new DamageState(config);
+        persister.loadAll(secondRestart);
+        assertEquals(0, secondRestart.queuedCount(SHIP));
+        assertEquals(
+                DamageFaultCode.STALE_SEQUENCE,
+                secondRestart.enqueue(
+                        request,
+                        new ModelPoint(1.5, 2.5, 3.5),
+                        Optional.of(new ModelVector(1, 0, 0)),
+                        new TickStamp(10L)).fault().orElseThrow().code());
+    }
+
+    @Test
+    void restartRebasesPrimaryImmediatelyButKeepsSecondaryOnALaterTick() {
+        DamageRuntimeConfig config = new DamageRuntimeConfig(8, 16, 4, 7, 8, 1, 1_000_000);
+        DamagePersister persister = new DamagePersister(
+                new FileDamageStore(temporary, new DamageCodec()));
+        new FileDamageStore(temporary, new DamageCodec()).save(snapshot());
+
+        DamageState restarted = new DamageState(config);
+        persister.loadAll(restarted, new TickStamp(50L));
+        QueuedDamage primary = restarted.nextEligible(SHIP, new TickStamp(50L)).orElseThrow();
+        restarted.discard(SHIP, primary.id());
+        assertTrue(restarted.nextEligible(SHIP, new TickStamp(50L)).isEmpty());
+        assertEquals(
+                DamageIngress.INTERNAL_SECONDARY,
+                restarted.nextEligible(SHIP, new TickStamp(51L))
+                        .orElseThrow().request().ingress());
+    }
+
+    private static DamageStateSnapshot snapshot() {
+        DamageRequest primary = externalRequest(11L);
+        DamageRequest secondary = new DamageRequest(
+                HANDLE,
+                13L,
+                new WorldPoint(4, 5, 6),
+                Optional.empty(),
+                64,
+                400,
+                DamageKind.SECONDARY_BLAST,
+                DamageIngress.INTERNAL_SECONDARY,
+                3,
+                0,
+                "weapon:11:secondary:1",
+                11L);
+        return new DamageStateSnapshot(
+                DamageStateSnapshot.SCHEMA_VERSION,
+                SHIP,
+                17L,
+                5L,
+                91L,
+                11L,
+                1L,
+                List.of(new DamageIntegrityEntry(
+                        new BlockCell(1, 2, 3),
+                        new BlockTypeId("minecraft", "stone"),
+                        5,
+                        2)),
+                List.of(
+                        new QueuedDamage(
+                                2L,
+                                primary,
+                                new ModelPoint(1.5, 2.5, 3.5),
+                                Optional.of(new ModelVector(1, 0, 0)),
+                                Optional.empty(),
+                                9L,
+                                2),
+                        new QueuedDamage(
+                                4L,
+                                secondary,
+                                new ModelPoint(4.5, 5.5, 6.5),
+                                Optional.empty(),
+                                Optional.of(new BlockCell(4, 5, 6)),
+                                10L,
+                                0)));
+    }
+
+    private static DamageRequest externalRequest(long sequence) {
+        return new DamageRequest(
+                HANDLE,
+                13L,
+                new WorldPoint(10, 20, 30),
+                Optional.of(new WorldVector(1, 0, 0)),
+                25,
+                400,
+                DamageKind.RAY,
+                DamageIngress.EXTERNAL,
+                0,
+                12,
+                "weapon:" + sequence,
+                sequence);
+    }
+}

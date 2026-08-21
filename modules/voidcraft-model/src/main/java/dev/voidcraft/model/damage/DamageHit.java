@@ -22,6 +22,7 @@ import java.util.Optional;
  * @param bypassPermille Issue #22 stand-in: thousandths that skip the shield, 0..1000
  * @param kind ray or blast
  * @param blastRadiusCells integer Euclidean radius; must be zero for a ray
+ * @param maxTravelCells ray range; zero for a blast
  * @param causeRef compact provenance, 1..256 characters
  * @param sequence per-ship strictly increasing hit sequence
  */
@@ -35,6 +36,7 @@ public record DamageHit(
         int bypassPermille,
         DamageKind kind,
         int blastRadiusCells,
+        int maxTravelCells,
         String causeRef,
         long sequence) {
 
@@ -69,11 +71,47 @@ public record DamageHit(
             throw new IllegalArgumentException(
                     "a ray must carry radius 0, got " + blastRadiusCells);
         }
+        if (kind.enumeratesVolume() && maxTravelCells != 0) {
+            throw new IllegalArgumentException("a blast does not carry a ray travel range");
+        }
+        if (!kind.enumeratesVolume()
+                && (maxTravelCells < 1 || maxTravelCells > DamageConfig.SCAN_CEILING)) {
+            throw new IllegalArgumentException(
+                    "ray travel range must be 1.." + DamageConfig.SCAN_CEILING);
+        }
         if (causeRef.isBlank() || causeRef.length() > 256) {
             throw new IllegalArgumentException("cause reference must contain 1..256 characters");
         }
         if (sequence <= 0L) {
             throw new IllegalArgumentException("hit sequence must be positive, got " + sequence);
         }
+    }
+
+    /** Schema-1 constructor: preserves the old scan-limited, effectively unbounded ray. */
+    public DamageHit(
+            ShipHandle ship,
+            long frameVersion,
+            WorldPoint impact,
+            Optional<WorldVector> incoming,
+            int energy,
+            int shieldAbsorbCap,
+            int bypassPermille,
+            DamageKind kind,
+            int blastRadiusCells,
+            String causeRef,
+            long sequence) {
+        this(
+                ship,
+                frameVersion,
+                impact,
+                incoming,
+                energy,
+                shieldAbsorbCap,
+                bypassPermille,
+                kind,
+                blastRadiusCells,
+                kind.enumeratesVolume() ? 0 : DamageConfig.SCAN_CEILING,
+                causeRef,
+                sequence);
     }
 }

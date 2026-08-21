@@ -11,6 +11,7 @@ import java.util.ArrayList;
 import java.util.Deque;
 import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.OptionalLong;
@@ -78,6 +79,53 @@ public final class BoundedInvalidationQueue {
         return Optional.ofNullable(queued.pollFirst());
     }
 
+    /**
+     * Whether a region event can be retained without degrading it to a whole-ship obligation.
+     * Damage uses this stricter reservation because its contract requires a region and forbids a
+     * whole-ship rescan as overload handling.
+     */
+    public boolean canReserveRegion(
+            ShipKey ship,
+            BlockRegion region,
+            Map<ShipKey, BlockRegion> reservations) {
+        Objects.requireNonNull(ship, "ship");
+        Objects.requireNonNull(region, "region");
+        Objects.requireNonNull(reservations, "reservations");
+        if (hasCompatibleRegion(ship, region) || reservations.containsKey(ship)) {
+            return true;
+        }
+        long reservedSlots = reservations.entrySet().stream()
+                .filter(entry -> !hasCompatibleRegion(entry.getKey(), entry.getValue()))
+                .count();
+        return queued.size() + reservedSlots < capacity;
+    }
+
+    /** Offers a region event without the queue's whole-ship overload fallback. */
+    public OfferResult offerRegion(TopologyInvalidation incoming) {
+        Objects.requireNonNull(incoming, "incoming");
+        if (incoming.wholeShip() || incoming.region().isEmpty()) {
+            throw new IllegalArgumentException("an exact region offer must carry only a region");
+        }
+        TopologyInvalidation compatible = null;
+        for (TopologyInvalidation existing : queued) {
+            if (!existing.wholeShip() && canCoalesce(existing, incoming)) {
+                compatible = existing;
+                break;
+            }
+        }
+        if (compatible != null) {
+            queued.remove(compatible);
+            queued.addLast(merge(compatible, incoming, false));
+            return OfferResult.COALESCED;
+        }
+        if (queued.size() < capacity) {
+            queued.addLast(incoming);
+            maxObserved = Math.max(maxObserved, queued.size());
+            return OfferResult.ADDED;
+        }
+        return OfferResult.REJECTED;
+    }
+
     /** Returns at most {@code limit} queued consequences for one ship without consuming them. */
     public List<TopologyInvalidation> snapshot(ShipKey ship, int limit) {
         Objects.requireNonNull(ship, "ship");
@@ -94,6 +142,12 @@ public final class BoundedInvalidationQueue {
             }
         }
         return List.copyOf(result);
+    }
+
+    private boolean hasCompatibleRegion(ShipKey ship, BlockRegion region) {
+        return queued.stream().anyMatch(entry -> entry.ship().equals(ship)
+                && !entry.wholeShip()
+                && entry.region().filter(existing -> touches(existing, region)).isPresent());
     }
 
     /** Filters for one component and placement before applying the result limit. */

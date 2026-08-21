@@ -10,12 +10,24 @@ import java.util.Optional;
  *
  * @param code what went wrong
  * @param ship the incarnation it went wrong for, empty when the call named none
+ * @param detail bounded server-owned reason, empty when the code is sufficient
  */
-public record DamageFault(DamageFaultCode code, Optional<ShipHandle> ship) {
+public record DamageFault(
+        DamageFaultCode code, Optional<ShipHandle> ship, Optional<String> detail) {
 
     public DamageFault {
         Objects.requireNonNull(code, "code");
         Objects.requireNonNull(ship, "ship");
+        Objects.requireNonNull(detail, "detail");
+        detail.ifPresent(value -> {
+            if (value.isBlank() || value.length() > 120) {
+                throw new IllegalArgumentException("damage fault detail must contain 1..120 characters");
+            }
+        });
+    }
+
+    public DamageFault(DamageFaultCode code, Optional<ShipHandle> ship) {
+        this(code, ship, Optional.empty());
     }
 
     /**
@@ -26,7 +38,12 @@ public record DamageFault(DamageFaultCode code, Optional<ShipHandle> ship) {
      * @return the fault
      */
     public static DamageFault of(DamageFaultCode code, ShipHandle ship) {
-        return new DamageFault(code, Optional.of(ship));
+        return new DamageFault(code, Optional.of(ship), Optional.empty());
+    }
+
+    /** A fault with a server-owned diagnostic reason, such as a protection policy token. */
+    public static DamageFault of(DamageFaultCode code, ShipHandle ship, String detail) {
+        return new DamageFault(code, Optional.of(ship), Optional.of(detail));
     }
 
     /**
@@ -36,7 +53,7 @@ public record DamageFault(DamageFaultCode code, Optional<ShipHandle> ship) {
      * @return the fault
      */
     public static DamageFault of(DamageFaultCode code) {
-        return new DamageFault(code, Optional.empty());
+        return new DamageFault(code, Optional.empty(), Optional.empty());
     }
 
     /**

@@ -45,15 +45,17 @@ class PenetrationMathTest {
     }
 
     @Test
-    @DisplayName("a partial integrity hit folds remainder into toughness and does not continue")
+    @DisplayName("a partial integrity hit records sub-integrity stopped energy and does not continue")
     void partialHitStops() {
         CellStrike strike = PenetrationMath.strike(5, PLATE);
         assertFalse(strike.destroyed());
         assertEquals(2, strike.armorSpent());
         assertEquals(1, strike.integrityRemoved());
-        assertEquals(3, strike.toughnessSpent());
+        assertEquals(2, strike.toughnessSpent());
+        assertEquals(1, strike.stopped());
         assertEquals(0, strike.leftover());
-        assertEquals(5, strike.leftover() + strike.armorSpent() + strike.toughnessSpent());
+        assertEquals(5, strike.leftover() + strike.armorSpent()
+                + strike.toughnessSpent() + strike.stopped());
     }
 
     @Test

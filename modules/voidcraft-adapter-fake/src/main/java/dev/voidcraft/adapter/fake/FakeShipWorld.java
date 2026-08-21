@@ -906,6 +906,17 @@ public final class FakeShipWorld {
 
         @Override
         public ShipResult<CommittedPlan> commit(BlockMutationPlan plan) {
+            return commit(plan, true);
+        }
+
+        @Override
+        public ShipResult<CommittedPlan> commitWithoutStructureNotification(
+                BlockMutationPlan plan) {
+            return commit(plan, false);
+        }
+
+        private ShipResult<CommittedPlan> commit(
+                BlockMutationPlan plan, boolean notifyStructure) {
             Objects.requireNonNull(plan, "plan");
             Optional<ShipFault> refusal = refusalFor(plan.ship());
             if (refusal.isPresent()) {
@@ -918,25 +929,43 @@ public final class FakeShipWorld {
             boolean added = false;
             boolean removed = false;
             boolean replaced = false;
+            Map<BlockCell, Optional<BlockTypeId>> before = new LinkedHashMap<>();
             for (BlockMutation mutation : plan.mutations()) {
-                boolean occupied = ship.blocks().containsKey(mutation.cell());
-                if (mutation instanceof BlockMutation.RemoveBlock) {
-                    ship.blocks().remove(mutation.cell());
-                    removed |= occupied;
-                } else if (mutation instanceof BlockMutation.SetBlock set) {
-                    ship.blocks().put(set.cell(), set.type());
-                    added |= !occupied;
-                    replaced |= occupied;
+                before.putIfAbsent(mutation.cell(),
+                        Optional.ofNullable(ship.blocks().get(mutation.cell())));
+            }
+            try {
+                for (BlockMutation mutation : plan.mutations()) {
+                    boolean occupied = ship.blocks().containsKey(mutation.cell());
+                    if (mutation instanceof BlockMutation.RemoveBlock) {
+                        ship.blocks().remove(mutation.cell());
+                        removed |= occupied;
+                    } else if (mutation instanceof BlockMutation.SetBlock set) {
+                        ship.blocks().put(set.cell(), set.type());
+                        added |= !occupied;
+                        replaced |= occupied;
+                    }
                 }
+                if (notifyStructure) {
+                    ShipStructureChange change = new ShipStructureChange(
+                            ship.handle(), plan.affectedRegion(), kindOf(added, removed, replaced),
+                            tick, Optional.of(plan.plan()));
+                    for (ShipStructureListener listener : List.copyOf(structureListeners)) {
+                        listener.onStructureChanged(change);
+                    }
+                }
+                return ShipResult.of(
+                        new CommittedPlan(plan.plan(), ship.handle(), tick, plan.mutations().size()));
+            } catch (RuntimeException failed) {
+                before.forEach((cell, type) -> {
+                    if (type.isPresent()) {
+                        ship.blocks().put(cell, type.orElseThrow());
+                    } else {
+                        ship.blocks().remove(cell);
+                    }
+                });
+                throw failed;
             }
-            ShipStructureChange change = new ShipStructureChange(
-                    ship.handle(), plan.affectedRegion(), kindOf(added, removed, replaced),
-                    tick, Optional.of(plan.plan()));
-            for (ShipStructureListener listener : List.copyOf(structureListeners)) {
-                listener.onStructureChanged(change);
-            }
-            return ShipResult.of(
-                    new CommittedPlan(plan.plan(), ship.handle(), tick, plan.mutations().size()));
         }
 
         @Override

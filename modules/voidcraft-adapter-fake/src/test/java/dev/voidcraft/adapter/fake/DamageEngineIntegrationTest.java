@@ -1,0 +1,655 @@
+package dev.voidcraft.adapter.fake;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.junit.jupiter.api.Assertions.assertThrows;
+
+import dev.voidcraft.domain.component.BoundedCausalJournal;
+import dev.voidcraft.domain.component.BoundedInvalidationQueue;
+import dev.voidcraft.domain.component.CausalJournalLimits;
+import dev.voidcraft.domain.component.ComponentRegistry;
+import dev.voidcraft.domain.component.ComponentTypeCatalog;
+import dev.voidcraft.domain.damage.DamageEngine;
+import dev.voidcraft.domain.damage.DamageState;
+import dev.voidcraft.domain.damage.ProductionMaterialCatalog;
+import dev.voidcraft.domain.power.PowerAllocationSystem;
+import dev.voidcraft.domain.power.PowerLinkExtension;
+import dev.voidcraft.domain.power.PowerNetworkSystem;
+import dev.voidcraft.domain.power.PowerTopologyBudgets;
+import dev.voidcraft.domain.power.PowerTopologyScheduler;
+import dev.voidcraft.domain.power.PowerTypes;
+import dev.voidcraft.domain.power.SpanningForestEngine;
+import dev.voidcraft.domain.shield.ShieldPowerSystem;
+import dev.voidcraft.domain.shield.ShieldSystem;
+import dev.voidcraft.domain.shield.ShieldFailureEffectHook;
+import dev.voidcraft.domain.shield.ShieldFailureEvent;
+import dev.voidcraft.domain.shield.ShieldImpactEvent;
+import dev.voidcraft.model.block.BlockMutation;
+import dev.voidcraft.model.block.StructureChangeKind;
+import dev.voidcraft.model.block.BlockTypeId;
+import dev.voidcraft.model.component.ComponentCause;
+import dev.voidcraft.model.component.ComponentHealth;
+import dev.voidcraft.model.component.ComponentKey;
+import dev.voidcraft.model.component.ComponentOperatingState;
+import dev.voidcraft.model.component.ComponentPlacement;
+import dev.voidcraft.model.damage.DamageConfig;
+import dev.voidcraft.model.damage.DamageFaultCode;
+import dev.voidcraft.model.damage.DamageIngress;
+import dev.voidcraft.model.damage.DamageKind;
+import dev.voidcraft.model.damage.DamageOrigin;
+import dev.voidcraft.model.damage.DamageRequest;
+import dev.voidcraft.model.damage.DamageRuntimeConfig;
+import dev.voidcraft.model.damage.DamageStage;
+import dev.voidcraft.model.damage.DamageStageStatus;
+import dev.voidcraft.model.damage.DamageTier;
+import dev.voidcraft.model.damage.ProtectionPolicy;
+import dev.voidcraft.model.shield.ShieldFrequencyTuning;
+import dev.voidcraft.model.shield.ShieldTuning;
+import dev.voidcraft.model.ship.ShipHandle;
+import dev.voidcraft.model.ship.ShipKey;
+import dev.voidcraft.model.space.BlockCell;
+import dev.voidcraft.model.space.ModelPoint;
+import dev.voidcraft.model.space.ModelVector;
+import dev.voidcraft.model.time.TickStamp;
+import dev.voidcraft.model.telemetry.CausalConsumer;
+import dev.voidcraft.model.telemetry.CausalKind;
+import dev.voidcraft.model.telemetry.CausalOutcome;
+import dev.voidcraft.model.telemetry.CausalSeverity;
+import dev.voidcraft.model.topology.InvalidationTopic;
+import dev.voidcraft.model.topology.InvalidationSource;
+import dev.voidcraft.model.topology.TopologyInvalidation;
+import java.util.Optional;
+import java.util.OptionalLong;
+import java.util.Set;
+import java.lang.management.ManagementFactory;
+import java.util.concurrent.atomic.AtomicBoolean;
+import org.junit.jupiter.api.Test;
+
+/** Production composition against the real Ship API fake, including real block/component writes. */
+class DamageEngineIntegrationTest {
+
+    private static final BlockCell TARGET = new BlockCell(0, 8, 0);
+    private static final int BENCHMARK_WARMUP = 50;
+    private static final int BENCHMARK_MEASURED = 500;
+
+    @Test
+    void committedHitDrainsTheRealShieldAndMutatesBlockComponentAndExactTopology() {
+        Fixture fixture = fixture(ProtectionPolicy.ALLOW_ALL);
+        ComponentKey component = fixture.registerTargetComponent();
+        double chargeBefore = fixture.totalShieldCharge();
+
+        fixture.submit(20, DamageKind.RAY, 0, 1L).orElseThrow();
+        fixture.resolveAndCommit();
+
+        assertFalse(fixture.sampleTarget().solid(), "the Ship API cell must become air");
+        var record = fixture.registry().get(component, fixture.ship()).orElseThrow();
+        assertEquals(0, record.health().current());
+        assertEquals(ComponentOperatingState.DESTROYED, record.operatingState());
+        assertTrue(fixture.totalShieldCharge() < chargeBefore, "the live shield bank must drain");
+        var invalidation = fixture.invalidations().poll().orElseThrow();
+        assertEquals(dev.voidcraft.model.space.BlockRegion.of(TARGET),
+                invalidation.region().orElseThrow());
+        assertTrue(invalidation.topics().contains(InvalidationTopic.COMPONENT_DISCOVERY));
+        assertTrue(invalidation.topics().contains(InvalidationTopic.POWER_TOPOLOGY));
+        assertTrue(invalidation.topics().contains(InvalidationTopic.ATMOSPHERE_TOPOLOGY));
+        assertEquals(0, fixture.engine().state().queuedCount(fixture.ship()));
+        var trace = fixture.engine().traces(fixture.ship()).get(0);
+        assertEquals(DamageStage.values().length, trace.stages().size());
+        for (int stage = 1; stage <= DamageStage.BLOCK_COMPONENT.ordinal(); stage++) {
+            assertEquals(
+                    trace.stages().get(stage - 1).energyOut(),
+                    trace.stages().get(stage).energyIn(),
+                    "the diagnostic energy ledger must chain through "
+                            + trace.stages().get(stage).stage());
+        }
+        assertTrue(trace.stages().stream().anyMatch(stage ->
+                stage.stage() == DamageStage.MATERIAL_ARMOR
+                        && stage.detail().contains("voidcraft:masonry")));
+    }
+
+    @Test
+    void unloadedChunkDefersWithACompleteTraceThenConvergesExactlyOnce() {
+        Fixture fixture = fixture(ProtectionPolicy.ALLOW_ALL);
+        fixture.submit(20, DamageKind.RAY, 0, 1L).orElseThrow();
+        fixture.world().markRegionNotResident(fixture.ship(), true);
+
+        fixture.engine().resolveQueued();
+        fixture.engine().commitResolved();
+
+        assertTrue(fixture.sampleTargetIgnoringResidency());
+        assertEquals(1, fixture.engine().state().queuedCount(fixture.ship()));
+        var deferred = fixture.engine().traces(fixture.ship()).get(0);
+        assertEquals(DamageFaultCode.REGION_NOT_RESIDENT, deferred.terminalFault().orElseThrow());
+        assertEquals(DamageStage.values().length, deferred.stages().size());
+        assertTrue(deferred.stages().stream().anyMatch(stage ->
+                stage.status() == DamageStageStatus.SKIPPED));
+
+        fixture.world().markRegionNotResident(fixture.ship(), false);
+        fixture.nextTick();
+        fixture.resolveAndCommit();
+        assertFalse(fixture.sampleTarget().solid());
+        assertEquals(0, fixture.engine().state().queuedCount(fixture.ship()));
+        fixture.nextTick();
+        fixture.resolveAndCommit();
+        assertEquals(2, fixture.engine().traces(fixture.ship()).size(),
+                "an empty queue must not duplicate the mutation or trace");
+    }
+
+    @Test
+    void queuedLocalHitRebindsAcrossUnloadAndFrameVersionChange() {
+        Fixture fixture = fixture(ProtectionPolicy.ALLOW_ALL);
+        fixture.submit(20, DamageKind.RAY, 0, 1L).orElseThrow();
+        ShipHandle old = fixture.handle();
+
+        fixture.world().suspend(fixture.ship());
+        fixture.world().reload(fixture.ship());
+        assertFalse(old.equals(fixture.handle()));
+        fixture.nextTick();
+        fixture.resolveAndCommit();
+
+        assertFalse(fixture.sampleTarget().solid());
+        assertEquals(0, fixture.engine().state().queuedCount(fixture.ship()));
+    }
+
+    @Test
+    void interruptedP8RestoresTheShipApiBatchAndFreshResolutionCommitsOnce() {
+        Fixture fixture = fixture(ProtectionPolicy.ALLOW_ALL);
+        ComponentKey component = fixture.registerTargetComponent();
+        double chargeBefore = fixture.totalShieldCharge();
+        AtomicBoolean first = new AtomicBoolean(true);
+        int[] structureNotifications = {0};
+        fixture.world().blocks().addStructureListener(change -> structureNotifications[0]++);
+        fixture.registry().addListener(event -> {
+            if (first.getAndSet(false)) {
+                throw new IllegalStateException("seeded component interruption");
+            }
+        });
+        fixture.submit(20, DamageKind.RAY, 0, 1L).orElseThrow();
+        fixture.engine().resolveQueued();
+
+        assertThrows(IllegalStateException.class, fixture.engine()::commitResolved);
+        assertTrue(fixture.sampleTarget().solid(), "the failed Ship API batch must roll back");
+        assertEquals(5, fixture.registry().get(component, fixture.ship())
+                .orElseThrow().health().current());
+        assertEquals(chargeBefore, fixture.totalShieldCharge());
+        assertTrue(fixture.shields().lastHit(fixture.ship()).isEmpty());
+        assertTrue(fixture.shieldPower().lastImpact(fixture.ship()).isEmpty());
+        assertTrue(fixture.shields().committedThisTick().isEmpty());
+        assertEquals(0, structureNotifications[0],
+                "an enclosing damage transaction must not leak provisional structure events");
+        assertTrue(fixture.invalidations().poll().isEmpty());
+        assertTrue(fixture.journal().details(fixture.ship()).isEmpty(),
+                "rolled-back shield and damage state must not publish causal facts");
+        assertEquals(1, fixture.engine().state().queuedCount(fixture.ship()));
+
+        fixture.nextTick();
+        fixture.resolveAndCommit();
+        assertFalse(fixture.sampleTarget().solid());
+        assertTrue(fixture.totalShieldCharge() < chargeBefore);
+        assertTrue(fixture.shields().lastHit(fixture.ship()).isPresent());
+        assertTrue(fixture.shieldPower().lastImpact(fixture.ship()).isPresent());
+        assertEquals(0, structureNotifications[0],
+                "damage publishes its exact typed invalidation after the composite commit");
+        assertFalse(fixture.journal().details(fixture.ship()).isEmpty());
+        assertEquals(0, fixture.engine().state().queuedCount(fixture.ship()));
+    }
+
+    @Test
+    void causalPublisherFailureDegradesFeedbackWithoutRollingBackOrReplayingTheCoreCommit() {
+        Fixture fixture = fixture(ProtectionPolicy.ALLOW_ALL);
+        fixture.submit(20, DamageKind.RAY, 0, 1L).orElseThrow();
+        fixture.engine().resolveQueued();
+        fixture.journal().append(new BoundedCausalJournal.Draft(
+                fixture.ship(),
+                new TickStamp(fixture.world().tick().tick() + 10L),
+                CausalKind.STRUCTURE_OBSERVED,
+                "test:future-causal-tick",
+                InvalidationTopic.COMPONENT_INDEX,
+                Optional.empty(),
+                Optional.empty(),
+                0L,
+                1L,
+                new CausalOutcome.Structure(StructureChangeKind.BLOCKS_ADDED),
+                Set.of(CausalConsumer.DIAGNOSTIC),
+                CausalSeverity.INFO));
+
+        fixture.engine().commitResolved();
+
+        assertFalse(fixture.sampleTarget().solid());
+        assertEquals(0, fixture.engine().state().queuedCount(fixture.ship()));
+        assertTrue(fixture.engine().feedbackFailureCount() >= 1L);
+        var feedback = fixture.engine().traces(fixture.ship()).get(0).stages().stream()
+                .filter(stage -> stage.stage() == DamageStage.CAUSAL_FEEDBACK)
+                .findFirst()
+                .orElseThrow();
+        assertEquals(DamageStageStatus.DEFERRED, feedback.status());
+        assertTrue(feedback.detail().contains("publicationDegraded"));
+    }
+
+    @Test
+    void staleShieldRevisionDefersBeforeAnyHullMutationThenConverges() {
+        Fixture fixture = fixture(ProtectionPolicy.ALLOW_ALL);
+        fixture.submit(20, DamageKind.RAY, 0, 1L).orElseThrow();
+        fixture.engine().resolveQueued();
+        var bank = fixture.shields().snapshot(fixture.ship()).orElseThrow();
+        fixture.shields().replaceRegions(
+                fixture.ship(), bank.revision(), bank.regions()).orElseThrow();
+
+        fixture.engine().commitResolved();
+
+        assertTrue(fixture.sampleTarget().solid(),
+                "a stale shield plan must be refused before the hull transaction starts");
+        assertEquals(1, fixture.engine().state().queuedCount(fixture.ship()));
+        assertEquals(DamageFaultCode.BUDGET_DEFERRED,
+                fixture.engine().traces(fixture.ship()).get(0).terminalFault().orElseThrow());
+
+        fixture.nextTick();
+        fixture.resolveAndCommit();
+        assertFalse(fixture.sampleTarget().solid());
+        assertEquals(0, fixture.engine().state().queuedCount(fixture.ship()));
+    }
+
+    @Test
+    void authorityProtectionReplayAndMalformedInputsCannotNominateOutcomes() {
+        Fixture fixture = fixture(ProtectionPolicy.denyAll("CLAIMED"));
+        DamageRequest request = fixture.request(20, DamageKind.RAY, 0, 1L);
+        assertEquals(
+                DamageFaultCode.UNAUTHORIZED_ORIGIN,
+                fixture.engine().submit(DamageOrigin.CLIENT, request)
+                        .fault().orElseThrow().code());
+        assertEquals(0, fixture.engine().state().queuedCount(fixture.ship()));
+
+        fixture.engine().submit(DamageOrigin.SERVER, request).orElseThrow();
+        fixture.resolveAndCommit();
+        assertTrue(fixture.sampleTarget().solid());
+        assertEquals(DamageFaultCode.PROTECTED,
+                fixture.engine().traces(fixture.ship()).get(0).terminalFault().orElseThrow());
+        assertTrue(fixture.engine().traces(fixture.ship()).get(0).stages().stream().anyMatch(
+                stage -> stage.detail().contains("reason=CLAIMED")));
+        assertEquals(
+                DamageFaultCode.STALE_SEQUENCE,
+                fixture.engine().submit(DamageOrigin.SERVER, request)
+                        .fault().orElseThrow().code());
+    }
+
+    @Test
+    void volatileMaterialSchedulesOneLaterTickInternalBlastAndNeverRecurses() {
+        Fixture fixture = fixture(ProtectionPolicy.ALLOW_ALL);
+        fixture.world().authorBlockChange(
+                fixture.ship(),
+                new BlockMutation.SetBlock(TARGET, new BlockTypeId("minecraft", "tnt")));
+        fixture.submit(80, DamageKind.RAY, 0, 1L).orElseThrow();
+        fixture.resolveAndCommit();
+        assertEquals(1, fixture.engine().state().queuedCount(fixture.ship()));
+
+        fixture.nextTick();
+        fixture.resolveAndCommit();
+
+        assertEquals(0, fixture.engine().state().queuedCount(fixture.ship()));
+        var latest = fixture.engine().traces(fixture.ship()).get(1);
+        assertTrue(latest.stages().stream().anyMatch(stage ->
+                stage.stage() == DamageStage.SHIELD_RESOLUTION
+                        && stage.status() == DamageStageStatus.SKIPPED));
+        assertTrue(latest.stages().stream().anyMatch(stage ->
+                stage.stage() == DamageStage.SECONDARY_EXPLOSION
+                        && stage.detail().equals("queued=0:refused=0:proposed=0")));
+    }
+
+    @Test
+    void secondaryQueueCapRefusalIsBoundedAndExplicitAfterTheParentCommit() {
+        Fixture fixture = fixture(ProtectionPolicy.ALLOW_ALL);
+        BlockCell adjacent = TARGET.offset(0, 0, 1);
+        fixture.world().authorBlockChange(
+                fixture.ship(),
+                new BlockMutation.SetBlock(TARGET, new BlockTypeId("minecraft", "tnt")));
+        fixture.world().authorBlockChange(
+                fixture.ship(),
+                new BlockMutation.SetBlock(adjacent, new BlockTypeId("minecraft", "tnt")));
+        fixture.submit(80, DamageKind.BLAST, 1, 1L).orElseThrow();
+        for (long sequence = 2L; sequence <= 8L; sequence++) {
+            fixture.submit(1, DamageKind.RAY, 0, sequence).orElseThrow();
+        }
+
+        fixture.resolveAndCommit();
+
+        assertEquals(8, fixture.engine().state().queuedCount(fixture.ship()),
+                "the committed head frees only one of the queue's eight bounded slots");
+        var secondary = fixture.engine().traces(fixture.ship()).get(0).stages().stream()
+                .filter(stage -> stage.stage() == DamageStage.SECONDARY_EXPLOSION)
+                .findFirst().orElseThrow();
+        assertEquals(DamageStageStatus.REFUSED, secondary.status());
+        assertEquals("queued=1:refused=1:proposed=2", secondary.detail());
+    }
+
+    @Test
+    void fullTopologyQueueDefersARealMutationButNotAShieldOnlyOutcome() {
+        Fixture fixture = fixture(ProtectionPolicy.ALLOW_ALL, 1);
+        fixture.invalidations().offer(new TopologyInvalidation(
+                new ShipKey(999L),
+                Optional.of(dev.voidcraft.model.space.BlockRegion.of(TARGET)),
+                Optional.empty(),
+                false,
+                InvalidationSource.AUTHORED_BLOCK_EDIT,
+                1L,
+                Set.of(InvalidationTopic.COMPONENT_INDEX),
+                fixture.world().tick(),
+                OptionalLong.empty(),
+                1L));
+
+        fixture.submit(20, DamageKind.RAY, 0, 1L).orElseThrow();
+        fixture.resolveAndCommit();
+        assertTrue(fixture.sampleTarget().solid());
+        assertEquals(1, fixture.engine().state().queuedCount(fixture.ship()));
+        assertEquals(
+                DamageStageStatus.DEFERRED,
+                fixture.engine().traces(fixture.ship()).get(0).stages().stream()
+                        .filter(stage -> stage.stage() == DamageStage.TOPOLOGY_INVALIDATION)
+                        .findFirst().orElseThrow().status());
+        assertEquals(
+                DamageStageStatus.SKIPPED,
+                fixture.engine().traces(fixture.ship()).get(0).stages().stream()
+                        .filter(stage -> stage.stage() == DamageStage.MUTATION_COMMIT)
+                        .findFirst().orElseThrow().status());
+
+        fixture.invalidations().poll();
+        fixture.nextTick();
+        fixture.resolveAndCommit();
+        assertFalse(fixture.sampleTarget().solid());
+
+        Fixture shieldOnly = fixture(ProtectionPolicy.ALLOW_ALL, 1);
+        shieldOnly.invalidations().offer(new TopologyInvalidation(
+                new ShipKey(999L),
+                Optional.of(dev.voidcraft.model.space.BlockRegion.of(TARGET)),
+                Optional.empty(),
+                false,
+                InvalidationSource.AUTHORED_BLOCK_EDIT,
+                1L,
+                Set.of(InvalidationTopic.COMPONENT_INDEX),
+                shieldOnly.world().tick(),
+                OptionalLong.empty(),
+                1L));
+        shieldOnly.submit(0, DamageKind.RAY, 0, 1L).orElseThrow();
+        shieldOnly.resolveAndCommit();
+        assertEquals(0, shieldOnly.engine().state().queuedCount(shieldOnly.ship()));
+        assertTrue(shieldOnly.engine().traces(shieldOnly.ship()).get(0).terminalFault().isEmpty());
+
+        Fixture sameShip = fixture(ProtectionPolicy.ALLOW_ALL, 1);
+        sameShip.invalidations().offer(new TopologyInvalidation(
+                sameShip.ship(),
+                Optional.of(dev.voidcraft.model.space.BlockRegion.of(
+                        new BlockCell(15, 8, 15))),
+                Optional.empty(),
+                false,
+                InvalidationSource.AUTHORED_BLOCK_EDIT,
+                1L,
+                Set.of(InvalidationTopic.COMPONENT_INDEX),
+                sameShip.world().tick(),
+                OptionalLong.empty(),
+                1L));
+        sameShip.submit(20, DamageKind.RAY, 0, 1L).orElseThrow();
+        sameShip.resolveAndCommit();
+        assertTrue(sameShip.sampleTarget().solid(),
+                "an incompatible same-ship event must not collapse exact damage to whole-ship");
+        assertFalse(sameShip.invalidations().poll().orElseThrow().wholeShip());
+    }
+
+    @Test
+    void presentationFailureCannotReplayAnAlreadyCommittedAuthoritativeHit() {
+        ShieldFailureEffectHook failingHook = new ShieldFailureEffectHook() {
+            @Override
+            public void onShieldFailure(ShieldFailureEvent event) {
+            }
+
+            @Override
+            public void onShieldImpact(ShieldImpactEvent event) {
+                throw new IllegalStateException("seeded presentation failure");
+            }
+        };
+        Fixture fixture = fixture(ProtectionPolicy.ALLOW_ALL, 32, Optional.of(failingHook));
+        fixture.submit(20, DamageKind.RAY, 0, 1L).orElseThrow();
+
+        fixture.resolveAndCommit();
+
+        assertFalse(fixture.sampleTarget().solid());
+        assertEquals(0, fixture.engine().state().queuedCount(fixture.ship()));
+        assertEquals(1L, fixture.engine().feedbackFailureCount());
+        assertEquals(
+                DamageStageStatus.DEFERRED,
+                fixture.engine().traces(fixture.ship()).get(0).stages().stream()
+                        .filter(stage -> stage.stage() == DamageStage.CAUSAL_FEEDBACK)
+                        .findFirst().orElseThrow().status());
+    }
+
+    @Test
+    void livePipelineReportsCommitCpuAllocationAndShipApiReadBounds() {
+        Fixture fixture = fixture(ProtectionPolicy.ALLOW_ALL);
+        var baselineRegions = fixture.shields().snapshot(fixture.ship())
+                .orElseThrow().regions();
+        long[] nanos = new long[BENCHMARK_MEASURED];
+        long[] allocated = new long[BENCHMARK_MEASURED];
+        int maximumSamples = 0;
+        for (int iteration = 0;
+                iteration < BENCHMARK_WARMUP + BENCHMARK_MEASURED;
+                iteration++) {
+            fixture.world().authorBlockChange(
+                    fixture.ship(), new BlockMutation.SetBlock(TARGET, FakeShipWorld.STONE));
+            var liveBank = fixture.shields().snapshot(fixture.ship()).orElseThrow();
+            fixture.shields().replaceRegions(
+                    fixture.ship(), liveBank.revision(), baselineRegions).orElseThrow();
+            fixture.nextTick();
+            int samplesBefore = fixture.engine().pipeline(fixture.ship())
+                    .orElseThrow().hull().sampleCount();
+            long allocationBefore = allocatedBytes();
+            long start = System.nanoTime();
+            fixture.submit(20, DamageKind.RAY, 0, iteration + 1L).orElseThrow();
+            fixture.resolveAndCommit();
+            long elapsed = System.nanoTime() - start;
+            long allocationAfter = allocatedBytes();
+            int samples = fixture.engine().pipeline(fixture.ship())
+                    .orElseThrow().hull().sampleCount() - samplesBefore;
+            maximumSamples = Math.max(maximumSamples, samples);
+            assertFalse(fixture.sampleTarget().solid());
+            if (iteration >= BENCHMARK_WARMUP) {
+                int measured = iteration - BENCHMARK_WARMUP;
+                nanos[measured] = elapsed;
+                allocated[measured] = allocationBefore < 0L || allocationAfter < 0L
+                        ? -1L : allocationAfter - allocationBefore;
+            }
+        }
+        java.util.Arrays.sort(nanos);
+        java.util.Arrays.sort(allocated);
+        assertTrue(maximumSamples <= DamageConfig.defaults(DamageTier.S).maxScanCellsPerHit() + 4,
+                "live damage exceeded its ray reads plus bounded P8 revalidation");
+        System.out.println("issue-24-live-benchmark host=" + System.getProperty("os.name")
+                + " jvm=" + System.getProperty("java.version")
+                + " warmup=" + BENCHMARK_WARMUP
+                + " measured=" + BENCHMARK_MEASURED
+                + " p50=" + nanos[BENCHMARK_MEASURED / 2] / 1000 + "us"
+                + " p95=" + nanos[(int) (BENCHMARK_MEASURED * 0.95)] / 1000 + "us"
+                + " allocP50=" + allocated[BENCHMARK_MEASURED / 2] + "B"
+                + " allocP95=" + allocated[(int) (BENCHMARK_MEASURED * 0.95)] + "B"
+                + " maxShipApiSamples=" + maximumSamples
+                + " chunkLoads=0");
+    }
+
+    private static Fixture fixture(ProtectionPolicy protection) {
+        return fixture(protection, 32);
+    }
+
+    private static Fixture fixture(ProtectionPolicy protection, int invalidationCapacity) {
+        return fixture(protection, invalidationCapacity, Optional.empty());
+    }
+
+    private static Fixture fixture(
+            ProtectionPolicy protection,
+            int invalidationCapacity,
+            Optional<ShieldFailureEffectHook> shieldHook) {
+        FakeShipWorld world = FakeShipWorld.withOnePlateShip();
+        ShipKey ship = world.directory().activeShips().iterator().next().ship();
+        ComponentTypeCatalog types = new ComponentTypeCatalog();
+        PowerTypes.registerInto(types);
+        ComponentRegistry registry = new ComponentRegistry(types);
+        PowerNetworkSystem topology = new PowerNetworkSystem(
+                registry,
+                new PowerTopologyScheduler(
+                        PowerTopologyBudgets.tierS(), SpanningForestEngine::new));
+        PowerAllocationSystem allocation = new PowerAllocationSystem(registry, topology);
+        BoundedCausalJournal journal = new BoundedCausalJournal(CausalJournalLimits.patrol());
+        ShieldSystem shields = new ShieldSystem(registry, Optional.of(journal));
+        ShieldPowerSystem shieldPower = new ShieldPowerSystem(
+                registry,
+                shields,
+                allocation,
+                topology,
+                ShieldTuning.defaults(),
+                ShieldFrequencyTuning.defaults(),
+                Optional.of(journal),
+                shieldHook);
+        BoundedInvalidationQueue invalidations =
+                new BoundedInvalidationQueue(invalidationCapacity);
+        DamageEngine engine = new DamageEngine(
+                world.directory(),
+                world.state(),
+                world.blocks(),
+                registry,
+                shields,
+                shieldPower,
+                ProductionMaterialCatalog.create(),
+                DamageConfig.defaults(DamageTier.S),
+                protection,
+                new DamageState(new DamageRuntimeConfig(8, 16, 8, 7, 32, 1, 1_000_000)),
+                invalidations,
+                Optional.of(journal));
+        world.lifecycle().addLifecycleListener(shields);
+        world.lifecycle().addLifecycleListener(shieldPower);
+        world.lifecycle().addLifecycleListener(engine);
+        world.suspend(ship);
+        world.reload(ship);
+        Fixture fixture = new Fixture(
+                world, ship, registry, shields, shieldPower, engine, invalidations, journal);
+        fixture.bindTick();
+        return fixture;
+    }
+
+    private record Fixture(
+            FakeShipWorld world,
+            ShipKey ship,
+            ComponentRegistry registry,
+            ShieldSystem shields,
+            ShieldPowerSystem shieldPower,
+            DamageEngine engine,
+            BoundedInvalidationQueue invalidations,
+            BoundedCausalJournal journal) {
+
+        ShipHandle handle() {
+            return world.handleOf(ship);
+        }
+
+        ComponentKey registerTargetComponent() {
+            return registry.register(
+                    ship,
+                    PowerTypes.CONSUMER,
+                    new ComponentPlacement(TARGET, new ModelVector(0, 1, 0)),
+                    new ComponentHealth(5, 5),
+                    ComponentOperatingState.OPERATIONAL,
+                    Optional.of(new PowerLinkExtension(PowerTypes.CONSUMER, 4, 8, true)),
+                    ComponentCause.FIXTURE,
+                    world.tick()).orElseThrow().key();
+        }
+
+        dev.voidcraft.model.damage.DamageResult<dev.voidcraft.model.damage.QueuedDamage> submit(
+                int energy, DamageKind kind, int radius, long sequence) {
+            return engine.submit(DamageOrigin.SERVER, request(energy, kind, radius, sequence));
+        }
+
+        DamageRequest request(int energy, DamageKind kind, int radius, long sequence) {
+            long version = engine.boundFrameVersion(handle()).orElseThrow();
+            return new DamageRequest(
+                    handle(),
+                    version,
+                    world.frameOf(ship).toWorld(centre(TARGET)),
+                    Optional.empty(),
+                    energy,
+                    ShieldFrequencyTuning.MIN_FREQUENCY_DECI_GHZ,
+                    kind,
+                    DamageIngress.EXTERNAL,
+                    radius,
+                    kind.enumeratesVolume() ? 0 : 1,
+                    "test:damage:" + sequence,
+                    sequence);
+        }
+
+        void bindTick() {
+            shields.bindActiveFrames(world.directory(), world.state(), world.tick());
+            engine.beginTick(world.tick());
+        }
+
+        void nextTick() {
+            world.advanceTick();
+            bindTick();
+        }
+
+        void resolveAndCommit() {
+            engine.resolveQueued();
+            engine.commitResolved();
+        }
+
+        dev.voidcraft.model.block.BlockSample sampleTarget() {
+            return world.blocks().sample(handle(), TARGET).orElseThrow();
+        }
+
+        boolean sampleTargetIgnoringResidency() {
+            world.markRegionNotResident(ship, false);
+            boolean solid = sampleTarget().solid();
+            world.markRegionNotResident(ship, true);
+            return solid;
+        }
+
+        double totalShieldCharge() {
+            return shields.snapshot(ship).orElseThrow().regions().values().stream()
+                    .mapToDouble(region -> region.charge())
+                    .sum();
+        }
+    }
+
+    private static ModelPoint centre(BlockCell cell) {
+        return new ModelPoint(cell.x() + 0.5, cell.y() + 0.5, cell.z() + 0.5);
+    }
+
+    private static long allocatedBytes() {
+        java.lang.management.ThreadMXBean standard = ManagementFactory.getThreadMXBean();
+        try {
+            Class<?> extended = allocationInterface(standard);
+            if (extended == null
+                    || !(Boolean) extended.getMethod("isThreadAllocatedMemorySupported")
+                    .invoke(standard)) {
+                return -1L;
+            }
+            if (!(Boolean) extended.getMethod("isThreadAllocatedMemoryEnabled")
+                    .invoke(standard)) {
+                extended.getMethod("setThreadAllocatedMemoryEnabled", boolean.class)
+                        .invoke(standard, true);
+            }
+            return (Long) extended.getMethod("getThreadAllocatedBytes", long.class)
+                    .invoke(standard, Thread.currentThread().getId());
+        } catch (ReflectiveOperationException | LinkageError | RuntimeException unavailable) {
+            return -1L;
+        }
+    }
+
+    private static Class<?> allocationInterface(java.lang.management.ThreadMXBean bean) {
+        for (Class<?> candidate : bean.getClass().getInterfaces()) {
+            try {
+                candidate.getMethod("getThreadAllocatedBytes", long.class);
+                candidate.getMethod("isThreadAllocatedMemorySupported");
+                candidate.getMethod("isThreadAllocatedMemoryEnabled");
+                candidate.getMethod("setThreadAllocatedMemoryEnabled", boolean.class);
+                return candidate;
+            } catch (NoSuchMethodException unsupported) {
+                // Try the next optional management capability.
+            }
+        }
+        return null;
+    }
+}

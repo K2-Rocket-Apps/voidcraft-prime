@@ -58,7 +58,14 @@ public enum DamageFaultCode {
      * {@link #BUDGET_DEFERRED}, but the cause is the whole server rather than this ship, so the
      * two are not reported as one code.
      */
-    SERVER_BUDGET_DEFERRED(FaultClass.TRANSIENT);
+    SERVER_BUDGET_DEFERRED(FaultClass.TRANSIENT),
+
+    /** The durable sparse-integrity table is at its configured admission cap. */
+    STATE_CAPACITY(FaultClass.DEGRADED),
+
+    /** The exact downstream invalidation queue has no safe coalescing slot this tick. */
+    TOPOLOGY_DEFERRED(FaultClass.TRANSIENT);
+
 
     private final FaultClass faultClass;
 

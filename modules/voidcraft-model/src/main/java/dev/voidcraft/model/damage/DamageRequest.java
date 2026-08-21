@@ -1,0 +1,76 @@
+package dev.voidcraft.model.damage;
+
+import dev.voidcraft.model.shield.ShieldFrequencyTuning;
+import dev.voidcraft.model.ship.ShipHandle;
+import dev.voidcraft.model.space.WorldPoint;
+import dev.voidcraft.model.space.WorldVector;
+import java.util.Objects;
+import java.util.Optional;
+
+/**
+ * Server-authored production damage request. It names neither shield outcomes nor affected cells.
+ *
+ * <p>The attacker frequency is a server-known weapon stimulus, never sensor information sent to a
+ * client. External hits resolve it against the live shield bank. Internal secondaries skip the
+ * shield because their source cell is already inside the field.
+ */
+public record DamageRequest(
+        ShipHandle ship,
+        long frameVersion,
+        WorldPoint impact,
+        Optional<WorldVector> incoming,
+        int energy,
+        int attackerFrequencyDeciGhz,
+        DamageKind kind,
+        DamageIngress ingress,
+        int blastRadiusCells,
+        int maxTravelCells,
+        String causeRef,
+        long sequence) {
+
+    public DamageRequest {
+        Objects.requireNonNull(ship, "ship");
+        Objects.requireNonNull(impact, "impact");
+        Objects.requireNonNull(incoming, "incoming");
+        Objects.requireNonNull(kind, "kind");
+        Objects.requireNonNull(ingress, "ingress");
+        Objects.requireNonNull(causeRef, "causeRef");
+        if (frameVersion <= 0L) {
+            throw new IllegalArgumentException("frame version must be positive");
+        }
+        if (energy < 0 || energy > MaterialProfile.MAX_ENERGY) {
+            throw new IllegalArgumentException(
+                    "energy must be 0.." + MaterialProfile.MAX_ENERGY + ", got " + energy);
+        }
+        if (attackerFrequencyDeciGhz < ShieldFrequencyTuning.MIN_FREQUENCY_DECI_GHZ
+                || attackerFrequencyDeciGhz
+                        > ShieldFrequencyTuning.MAX_FREQUENCY_DECI_GHZ) {
+            throw new IllegalArgumentException("attacker frequency is outside 1.0..100.0 GHz");
+        }
+        if (blastRadiusCells < 0 || blastRadiusCells > DamageConfig.RADIUS_CEILING) {
+            throw new IllegalArgumentException("blast radius is outside the configured ceiling");
+        }
+        if (kind.enumeratesVolume()) {
+            if (blastRadiusCells < 1 || maxTravelCells != 0) {
+                throw new IllegalArgumentException(
+                        "a blast needs a positive radius and no ray travel range");
+            }
+        } else if (blastRadiusCells != 0
+                || maxTravelCells < 1
+                || maxTravelCells > DamageConfig.SCAN_CEILING) {
+            throw new IllegalArgumentException(
+                    "a ray needs radius 0 and travel range 1.." + DamageConfig.SCAN_CEILING);
+        }
+        if (ingress == DamageIngress.INTERNAL_SECONDARY
+                && kind != DamageKind.SECONDARY_BLAST) {
+            throw new IllegalArgumentException(
+                    "only a secondary blast may use the internal ingress");
+        }
+        if (causeRef.isBlank() || causeRef.length() > 256) {
+            throw new IllegalArgumentException("cause reference must contain 1..256 characters");
+        }
+        if (sequence <= 0L) {
+            throw new IllegalArgumentException("request sequence must be positive");
+        }
+    }
+}

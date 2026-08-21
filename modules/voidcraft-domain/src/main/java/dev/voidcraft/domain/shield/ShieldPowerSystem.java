@@ -101,6 +101,8 @@ public final class ShieldPowerSystem implements ShipLifecycleListener {
     private final Map<ShipKey, Map<ShieldRegion, BlockCell>> overchargeCommanders =
             new LinkedHashMap<>();
     private final Map<ShipKey, ShieldImpactEvent> lastImpact = new LinkedHashMap<>();
+    private long effectHookFailures;
+    private long publicationFailures;
 
     /**
      * @param components the registry emitters and damage targets live in
@@ -356,17 +358,17 @@ public final class ShieldPowerSystem implements ShipLifecycleListener {
             if (applyDamage(ship.ship(), intent, tick)) {
                 budget--;
                 committed++;
-                hook.ifPresent(active -> active.onShieldFailure(new ShieldFailureEvent(
+                notifyFailure(new ShieldFailureEvent(
                         ship.ship(),
                         intent.region(),
                         intent.kind(),
                         Optional.of(intent.component()),
                         intent.cell(),
-                        tick)));
+                        tick));
             }
         }
         for (ShieldFailureEvent event : pending.events()) {
-            hook.ifPresent(active -> active.onShieldFailure(event));
+            notifyFailure(event);
         }
         last.put(ship.ship(), pending.view());
         journalTransitions(ship.ship(), tick);
@@ -391,6 +393,16 @@ public final class ShieldPowerSystem implements ShipLifecycleListener {
      */
     public Optional<ShieldImpactEvent> lastImpact(ShipKey ship) {
         return Optional.ofNullable(lastImpact.get(Objects.requireNonNull(ship, "ship")));
+    }
+
+    /** Number of presentation-hook failures suppressed after authoritative state committed. */
+    public long effectHookFailures() {
+        return effectHookFailures;
+    }
+
+    /** Number of bounded-journal impact publications that degraded after a core commit. */
+    public long publicationFailures() {
+        return publicationFailures;
     }
 
     /**
@@ -685,10 +697,29 @@ public final class ShieldPowerSystem implements ShipLifecycleListener {
             int incomingEnergy,
             int attackerFrequencyDeciGhz,
             TickStamp tick) {
+        ShieldResult<PlannedShieldImpact> planned = planImpact(
+                ship,
+                region,
+                localImpact,
+                incomingEnergy,
+                attackerFrequencyDeciGhz);
+        if (!planned.isAvailable()) {
+            return ShieldResult.unavailable(planned.fault().orElseThrow());
+        }
+        return commitImpact(planned.orElseThrow(), tick);
+    }
+
+    /** Plans a real shield drain for Issue #24 without mutating the bank in P7. */
+    @CalledIn(TickPhase.P7_RESOLVE_INTERACTIONS)
+    public ShieldResult<PlannedShieldImpact> planImpact(
+            ShipHandle ship,
+            ShieldRegion region,
+            Optional<ModelPoint> localImpact,
+            int incomingEnergy,
+            int attackerFrequencyDeciGhz) {
         Objects.requireNonNull(ship, "ship");
         Objects.requireNonNull(region, "region");
         Objects.requireNonNull(localImpact, "localImpact");
-        Objects.requireNonNull(tick, "tick");
         ShieldResult<ShieldRegionState> state = liveRegion(ship, region);
         if (!state.isAvailable()) {
             return ShieldResult.unavailable(state.fault().orElseThrow());
@@ -698,46 +729,191 @@ public final class ShieldPowerSystem implements ShipLifecycleListener {
                 attackerFrequencyDeciGhz);
         ShieldResult<ShieldBankSnapshot> bank = shields.snapshot(ship.ship());
         ShieldFieldGeometry geometry = bank.orElseThrow().geometry();
-        ShieldResult<ShieldBankSnapshot> replaced = shields.replaceRegions(
-                ship.ship(), bank.orElseThrow().revision(), Map.of(region, outcome.next()));
-        if (!replaced.isAvailable()) {
-            return ShieldResult.unavailable(replaced.fault().orElseThrow());
-        }
         ShieldSurfaceAnchor anchor = localImpact
                 .map(point -> ShieldImpactSurface.anchor(geometry, region, point, feedbackTuning))
                 .orElseGet(() -> ShieldImpactSurface.faceCentre(geometry, region, feedbackTuning));
-        long sequence = journalSequences.merge(ship.ship(), 1L, Long::sum);
+        return ShieldResult.of(new PlannedShieldImpact(
+                ship,
+                region,
+                bank.orElseThrow().revision(),
+                state.orElseThrow(),
+                outcome,
+                anchor,
+                attackerFrequencyDeciGhz));
+    }
+
+    /** Commits a P7-planned impact and only then publishes its causal/presentation event. */
+    @CalledIn(TickPhase.P8_COMMIT)
+    public ShieldResult<ShieldImpactOutcome> commitImpact(
+            PlannedShieldImpact planned, TickStamp tick) {
+        ShieldResult<ImpactTransaction> applied = applyImpactTransaction(planned, tick);
+        if (!applied.isAvailable()) {
+            return ShieldResult.unavailable(applied.fault().orElseThrow());
+        }
+        ImpactTransaction transaction = applied.orElseThrow();
+        publishImpactTransaction(transaction);
+        return ShieldResult.of(transaction.outcome());
+    }
+
+    /** Applies reversible bank/impact state without publishing causal or presentation feedback. */
+    @CalledIn(TickPhase.P8_COMMIT)
+    public ShieldResult<ImpactTransaction> applyImpactTransaction(
+            PlannedShieldImpact planned, TickStamp tick) {
+        Objects.requireNonNull(planned, "planned");
+        Objects.requireNonNull(tick, "tick");
+        ShieldResult<Boolean> valid = validateImpact(planned);
+        if (!valid.isAvailable()) {
+            return ShieldResult.unavailable(valid.fault().orElseThrow());
+        }
+        Optional<Long> previousSequence = Optional.ofNullable(
+                journalSequences.get(planned.ship().ship()));
+        if (previousSequence.orElse(0L) == Long.MAX_VALUE) {
+            throw new IllegalStateException(
+                    "shield impact sequence exhausted for " + planned.ship().ship());
+        }
+        ShieldImpactOutcome outcome = planned.outcome();
+        long sequence = previousSequence.orElse(0L) + 1L;
         ShieldImpactEvent event = new ShieldImpactEvent(
-                ship.ship(), region, anchor, outcome.bypassPermille(), outcome.absorbedEnergy(),
+                planned.ship().ship(), planned.region(), planned.anchor(),
+                outcome.bypassPermille(), outcome.absorbedEnergy(),
                 outcome.severity(), outcome.collapsedThisImpact(), tick, sequence);
-        lastImpact.put(ship.ship(), event);
-        hook.ifPresent(active -> active.onShieldImpact(event));
-        journal.ifPresent(active -> {
-            active.append(new BoundedCausalJournal.Draft(
-                    ship.ship(),
-                    tick,
+        ShieldResult<ShieldSystem.RegionTransaction> replaced = shields.applyRegionTransaction(
+                planned.ship().ship(),
+                planned.expectedBankRevision(),
+                Map.of(planned.region(), planned.outcome().next()));
+        if (!replaced.isAvailable()) {
+            return ShieldResult.unavailable(replaced.fault().orElseThrow());
+        }
+        Optional<ShieldImpactEvent> previousImpact = Optional.ofNullable(
+                lastImpact.get(planned.ship().ship()));
+        journalSequences.put(planned.ship().ship(), sequence);
+        lastImpact.put(planned.ship().ship(), event);
+        return ShieldResult.of(new ImpactTransaction(
+                this,
+                planned,
+                replaced.orElseThrow(),
+                outcome,
+                event,
+                previousSequence,
+                previousImpact));
+    }
+
+    /** Restores an applied impact whose enclosing composite transaction failed. */
+    @CalledIn(TickPhase.P8_COMMIT)
+    public void rollbackImpactTransaction(ImpactTransaction transaction) {
+        requireActive(transaction);
+        ShipKey ship = transaction.event.ship();
+        if (!transaction.event.equals(lastImpact.get(ship))
+                || journalSequences.getOrDefault(ship, 0L) != transaction.event.sequence()) {
+            throw new IllegalStateException("shield impact transaction is no longer the live head");
+        }
+        shields.rollbackRegionTransaction(transaction.region);
+        restore(journalSequences, ship, transaction.previousSequence);
+        restore(lastImpact, ship, transaction.previousImpact);
+        transaction.active = false;
+    }
+
+    /** Publishes feedback only after every resource in the outer damage transaction committed. */
+    @CalledIn(TickPhase.P8_COMMIT)
+    public void publishImpactTransaction(ImpactTransaction transaction) {
+        requireActive(transaction);
+        shields.completeRegionTransaction(transaction.region);
+        PlannedShieldImpact planned = transaction.planned;
+        ShieldImpactOutcome outcome = transaction.outcome;
+        ShieldImpactEvent event = transaction.event;
+        try {
+            journal.ifPresent(active -> active.append(new BoundedCausalJournal.Draft(
+                    planned.ship().ship(),
+                    event.tick(),
                     CausalKind.SHIELD_IMPACT,
                     "shield:impact",
                     InvalidationTopic.SHIELD_STATE,
                     Optional.empty(),
                     Optional.empty(),
                     0L,
-                    sequence,
+                    event.sequence(),
                     new CausalOutcome.ShieldImpact(
-                            region,
+                            planned.region(),
                             outcome.bypassPermille(),
                             outcome.absorbedEnergy(),
                             outcome.overflowEnergy(),
                             outcome.severity(),
                             outcome.collapsedThisImpact(),
-                            attackerFrequencyDeciGhz,
-                            sequence),
+                            planned.attackerFrequencyDeciGhz(),
+                            event.sequence()),
                     Set.of(CausalConsumer.PRESENTATION, CausalConsumer.DIAGNOSTIC,
                             CausalConsumer.TEST),
                     outcome.severity() == ShieldImpactSeverity.NONE
-                            ? CausalSeverity.INFO : CausalSeverity.WARNING));
+                            ? CausalSeverity.INFO : CausalSeverity.WARNING)));
+        } catch (RuntimeException failed) {
+            publicationFailures = publicationFailures == Long.MAX_VALUE
+                    ? Long.MAX_VALUE : publicationFailures + 1L;
+        }
+        notifyImpact(event);
+        transaction.active = false;
+    }
+
+    /** Pure P8 preflight used before the outer damage transaction mutates a hull. */
+    @CalledIn(TickPhase.P8_COMMIT)
+    public ShieldResult<Boolean> validateImpact(PlannedShieldImpact planned) {
+        Objects.requireNonNull(planned, "planned");
+        ShieldResult<ShieldRegionState> live = liveRegion(planned.ship(), planned.region());
+        if (!live.isAvailable()) {
+            return ShieldResult.unavailable(live.fault().orElseThrow());
+        }
+        if (!live.orElseThrow().equals(planned.before())) {
+            return ShieldResult.unavailable(ShieldFault.of(
+                    ShieldFaultCode.STALE_REVISION, planned.ship()));
+        }
+        ShieldResult<ShieldBankSnapshot> bank = shields.snapshot(planned.ship().ship());
+        if (!bank.isAvailable()) {
+            return ShieldResult.unavailable(bank.fault().orElseThrow());
+        }
+        if (bank.orElseThrow().revision() != planned.expectedBankRevision()) {
+            return ShieldResult.unavailable(ShieldFault.of(
+                    ShieldFaultCode.STALE_REVISION, planned.ship()));
+        }
+        return ShieldResult.of(Boolean.TRUE);
+    }
+
+    private void notifyFailure(ShieldFailureEvent event) {
+        hook.ifPresent(active -> {
+            try {
+                active.onShieldFailure(event);
+            } catch (RuntimeException failed) {
+                recordHookFailure();
+            }
         });
-        return ShieldResult.of(outcome);
+    }
+
+    private void notifyImpact(ShieldImpactEvent event) {
+        hook.ifPresent(active -> {
+            try {
+                active.onShieldImpact(event);
+            } catch (RuntimeException failed) {
+                recordHookFailure();
+            }
+        });
+    }
+
+    private void recordHookFailure() {
+        if (effectHookFailures < Long.MAX_VALUE) {
+            effectHookFailures++;
+        }
+    }
+
+    private void requireActive(ImpactTransaction transaction) {
+        if (transaction == null || transaction.owner != this || !transaction.active) {
+            throw new IllegalArgumentException("inactive or foreign shield impact transaction");
+        }
+    }
+
+    private static <T> void restore(Map<ShipKey, T> values, ShipKey ship, Optional<T> previous) {
+        if (previous.isPresent()) {
+            values.put(ship, previous.orElseThrow());
+        } else {
+            values.remove(ship);
+        }
     }
 
     @Override
@@ -1007,6 +1183,39 @@ public final class ShieldPowerSystem implements ShipLifecycleListener {
                     Set.of(CausalConsumer.PRESENTATION, CausalConsumer.DIAGNOSTIC,
                             CausalConsumer.TEST),
                     severity));
+        }
+    }
+
+    /** Opaque undo token for one applied, unpublished frequency impact. */
+    public static final class ImpactTransaction {
+        private final ShieldPowerSystem owner;
+        private final PlannedShieldImpact planned;
+        private final ShieldSystem.RegionTransaction region;
+        private final ShieldImpactOutcome outcome;
+        private final ShieldImpactEvent event;
+        private final Optional<Long> previousSequence;
+        private final Optional<ShieldImpactEvent> previousImpact;
+        private boolean active = true;
+
+        private ImpactTransaction(
+                ShieldPowerSystem owner,
+                PlannedShieldImpact planned,
+                ShieldSystem.RegionTransaction region,
+                ShieldImpactOutcome outcome,
+                ShieldImpactEvent event,
+                Optional<Long> previousSequence,
+                Optional<ShieldImpactEvent> previousImpact) {
+            this.owner = owner;
+            this.planned = planned;
+            this.region = region;
+            this.outcome = outcome;
+            this.event = event;
+            this.previousSequence = previousSequence;
+            this.previousImpact = previousImpact;
+        }
+
+        public ShieldImpactOutcome outcome() {
+            return outcome;
         }
     }
 

@@ -20,6 +20,7 @@ import dev.voidcraft.model.space.WorldVector;
 import dev.voidcraft.model.time.TickStamp;
 import java.util.List;
 import java.util.Optional;
+import java.lang.management.ManagementFactory;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
@@ -55,6 +56,10 @@ class DamagePipelineBenchmarkTest {
             assertTrue(measurement.splitVisited <= DamageConfig.defaults(DamageTier.S)
                             .partitionVisitBudget(),
                     measurement.name + " visited " + measurement.splitVisited + " cells");
+            assertTrue(measurement.sampledCells
+                            <= DamageConfig.defaults(DamageTier.S).maxScanCellsPerHit()
+                                    + DamageConfig.defaults(DamageTier.S).partitionVisitBudget() * 7,
+                    measurement.name + " performed an unbounded number of hull samples");
         }
         // The radius-16 ball contains 17077 cells; the cap is what keeps the plan at 96.
         assertEquals(S.maxSinglePlan(), pathological.units);
@@ -65,13 +70,13 @@ class DamagePipelineBenchmarkTest {
         assertTrue(blast.truncated, "the radius-3 blast into solid matter is unit-capped");
         assertFalse(bar.truncated, "a one-cell cut that spends its energy is not truncated");
 
-        System.out.println("issue-23-benchmark host=" + System.getProperty("os.name")
+        System.out.println("issue-24-benchmark host=" + System.getProperty("os.name")
                 + " arch=" + System.getProperty("os.arch")
                 + " cpus=" + Runtime.getRuntime().availableProcessors()
                 + " jvm=" + System.getProperty("java.version")
                 + " warmup=" + WARMUP + " measured=" + MEASURED);
         for (Measurement measurement : List.of(ray, blast, pathological, bar)) {
-            System.out.println("issue-23-benchmark " + measurement);
+            System.out.println("issue-24-benchmark " + measurement);
         }
     }
 
@@ -89,35 +94,113 @@ class DamagePipelineBenchmarkTest {
             run(fixture, scenario, i + 1L);
         }
         long[] nanos = new long[MEASURED];
+        long[] allocated = new long[MEASURED];
         Sample last = null;
         for (int i = 0; i < MEASURED; i++) {
             long sequence = WARMUP + i + 1L;
             fixture.pipeline.beginTick(new TickStamp(sequence));
             dev.voidcraft.model.damage.DamageHit hit = scenario.hit(fixture, sequence);
+            int samplesBefore = fixture.hull.sampleCount();
+            long allocationBefore = allocatedBytes();
             long start = System.nanoTime();
             DamageResult<DamagePlan> resolved = fixture.pipeline.resolve(DamageOrigin.SERVER, hit);
             nanos[i] = System.nanoTime() - start;
+            long allocationAfter = allocatedBytes();
+            allocated[i] = allocationBefore < 0L || allocationAfter < 0L
+                    ? -1L : allocationAfter - allocationBefore;
             DamagePlan plan = resolved.orElseThrow();
             last = new Sample(plan.mutationUnits(), plan.dirtyCells().size(),
-                    plan.split().cellsVisited(), plan.truncated());
+                    plan.split().cellsVisited(), fixture.hull.sampleCount() - samplesBefore,
+                    plan.truncated(), checksum(plan));
         }
+        Fixture control = scenario.build();
+        control.pipeline.beginTick(new TickStamp(1L));
+        DamagePlan repeated = control.pipeline.resolve(
+                DamageOrigin.SERVER, scenario.hit(control, 1L)).orElseThrow();
+        assertEquals(last.checksum, checksum(repeated), name + " checksum drifted");
         long[] sorted = nanos.clone();
         java.util.Arrays.sort(sorted);
+        long[] sortedAllocated = allocated.clone();
+        java.util.Arrays.sort(sortedAllocated);
         return new Measurement(
                 name,
                 last.units,
                 last.dirtyCells,
                 last.splitVisited,
+                last.sampledCells,
                 last.truncated,
+                last.checksum,
                 sorted[0],
                 sorted[(int) (MEASURED * 0.5)],
                 sorted[(int) (MEASURED * 0.95)],
-                sorted[MEASURED - 1]);
+                sorted[MEASURED - 1],
+                sortedAllocated[(int) (MEASURED * 0.5)],
+                sortedAllocated[(int) (MEASURED * 0.95)]);
     }
 
     private static void run(Fixture fixture, Scenario scenario, long sequence) {
         fixture.pipeline.beginTick(new TickStamp(sequence));
         fixture.pipeline.resolve(DamageOrigin.SERVER, scenario.hit(fixture, sequence)).orElseThrow();
+    }
+
+    private static long checksum(DamagePlan plan) {
+        long hash = 0xcbf29ce484222325L;
+        for (BlockCell cell : plan.dirtyCells()) {
+            hash = mix(hash, cell.x());
+            hash = mix(hash, cell.y());
+            hash = mix(hash, cell.z());
+        }
+        for (var change : plan.integrityChanges()) {
+            hash = mix(hash, change.before());
+            hash = mix(hash, change.after());
+        }
+        hash = mix(hash, plan.energy().incoming());
+        hash = mix(hash, plan.energy().shieldAbsorbed());
+        hash = mix(hash, plan.energy().armorSpent());
+        hash = mix(hash, plan.energy().toughnessSpent());
+        hash = mix(hash, plan.energy().stopped());
+        hash = mix(hash, plan.partition().ordinal());
+        return mix(hash, plan.truncated() ? 1 : 0);
+    }
+
+    private static long mix(long hash, int value) {
+        return (hash ^ Integer.toUnsignedLong(value)) * 0x100000001b3L;
+    }
+
+    private static long allocatedBytes() {
+        java.lang.management.ThreadMXBean standard = ManagementFactory.getThreadMXBean();
+        try {
+            Class<?> extended = allocationInterface(standard);
+            if (extended == null
+                    || !(Boolean) extended.getMethod("isThreadAllocatedMemorySupported")
+                    .invoke(standard)) {
+                return -1L;
+            }
+            if (!(Boolean) extended.getMethod("isThreadAllocatedMemoryEnabled")
+                    .invoke(standard)) {
+                extended.getMethod("setThreadAllocatedMemoryEnabled", boolean.class)
+                        .invoke(standard, true);
+            }
+            return (Long) extended.getMethod("getThreadAllocatedBytes", long.class)
+                    .invoke(standard, Thread.currentThread().getId());
+        } catch (ReflectiveOperationException | LinkageError | RuntimeException unavailable) {
+            return -1L;
+        }
+    }
+
+    private static Class<?> allocationInterface(java.lang.management.ThreadMXBean bean) {
+        for (Class<?> candidate : bean.getClass().getInterfaces()) {
+            try {
+                candidate.getMethod("getThreadAllocatedBytes", long.class);
+                candidate.getMethod("isThreadAllocatedMemorySupported");
+                candidate.getMethod("isThreadAllocatedMemoryEnabled");
+                candidate.getMethod("setThreadAllocatedMemoryEnabled", boolean.class);
+                return candidate;
+            } catch (NoSuchMethodException unsupported) {
+                // Try the next optional management capability.
+            }
+        }
+        return null;
     }
 
     private static Scenario rayThroughPlates(int plates) {
@@ -203,7 +286,13 @@ class DamagePipelineBenchmarkTest {
     private record Fixture(ShipHandle handle, DamageHull hull, DamagePipeline pipeline) {
     }
 
-    private record Sample(int units, int dirtyCells, int splitVisited, boolean truncated) {
+    private record Sample(
+            int units,
+            int dirtyCells,
+            int splitVisited,
+            int sampledCells,
+            boolean truncated,
+            long checksum) {
     }
 
     private record Measurement(
@@ -211,22 +300,30 @@ class DamagePipelineBenchmarkTest {
             int units,
             int dirtyCells,
             int splitVisited,
+            int sampledCells,
             boolean truncated,
+            long checksum,
             long minNanos,
             long p50Nanos,
             long p95Nanos,
-            long maxNanos) {
+            long maxNanos,
+            long p50AllocatedBytes,
+            long p95AllocatedBytes) {
 
         @Override
         public String toString() {
             return name + " units=" + units
                     + " dirty=" + dirtyCells
                     + " splitVisited=" + splitVisited
+                    + " sampled=" + sampledCells
                     + " truncated=" + truncated
+                    + " checksum=" + Long.toUnsignedString(checksum, 16)
                     + " min=" + minNanos / 1000 + "us"
                     + " p50=" + p50Nanos / 1000 + "us"
                     + " p95=" + p95Nanos / 1000 + "us"
-                    + " max=" + maxNanos / 1000 + "us";
+                    + " max=" + maxNanos / 1000 + "us"
+                    + " allocP50=" + p50AllocatedBytes + "B"
+                    + " allocP95=" + p95AllocatedBytes + "B";
         }
     }
 }

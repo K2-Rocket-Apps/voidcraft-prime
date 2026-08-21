@@ -477,6 +477,17 @@ final class ScenarioShipApi {
 
         @Override
         public ShipResult<CommittedPlan> commit(BlockMutationPlan plan) {
+            return commit(plan, true);
+        }
+
+        @Override
+        public ShipResult<CommittedPlan> commitWithoutStructureNotification(
+                BlockMutationPlan plan) {
+            return commit(plan, false);
+        }
+
+        private ShipResult<CommittedPlan> commit(
+                BlockMutationPlan plan, boolean notifyStructure) {
             ShipFault refusal = refusalFor(plan.ship());
             if (refusal != null) {
                 return ShipResult.unavailable(refusal);
@@ -495,11 +506,13 @@ final class ScenarioShipApi {
                     replaced |= occupied;
                 }
             }
-            StructureChangeKind kind = kindOf(added, removed, replaced);
-            ShipStructureChange change = new ShipStructureChange(
-                    handle, plan.affectedRegion(), kind, tick, Optional.of(plan.plan()));
-            for (ShipStructureListener listener : structureListeners) {
-                listener.onStructureChanged(change);
+            if (notifyStructure) {
+                StructureChangeKind kind = kindOf(added, removed, replaced);
+                ShipStructureChange change = new ShipStructureChange(
+                        handle, plan.affectedRegion(), kind, tick, Optional.of(plan.plan()));
+                for (ShipStructureListener listener : structureListeners) {
+                    listener.onStructureChanged(change);
+                }
             }
             return ShipResult.of(
                     new CommittedPlan(plan.plan(), handle, tick, plan.mutations().size()));

@@ -173,6 +173,12 @@ public final class DamageAdmission {
         committedHitIds.add(plan.hitId());
     }
 
+    /** Releases commit ordering after an admitted plan was refused by a fresh P8 precondition. */
+    public void markDiscarded(DamagePlan plan) {
+        Objects.requireNonNull(plan, "plan");
+        committedHitIds.add(plan.hitId());
+    }
+
     public DamageQueueMetrics metrics() {
         return new DamageQueueMetrics(
                 admitted, unitsUsed, deferred, rateLimited, truncated, serverDeferred, firstPlanAdmitted);

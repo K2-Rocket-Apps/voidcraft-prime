@@ -5,6 +5,8 @@ import dev.voidcraft.adapter.fabric.bridge.BridgeStationBridge;
 import dev.voidcraft.adapter.vs.VsShipAdapter;
 import dev.voidcraft.adapter.vs.VsTestShipFixture;
 import dev.voidcraft.application.component.ComponentTickDriver;
+import dev.voidcraft.application.damage.DamageTickDriver;
+import dev.voidcraft.application.damage.DamageProtectionPolicies;
 import dev.voidcraft.application.helm.FlightTickDriver;
 import dev.voidcraft.application.power.PowerTickDriver;
 import dev.voidcraft.application.station.StationGateway;
@@ -29,6 +31,9 @@ import dev.voidcraft.domain.component.ComponentDiscoveryCatalog;
 import dev.voidcraft.domain.component.ComponentRegistry;
 import dev.voidcraft.domain.component.ComponentTypeCatalog;
 import dev.voidcraft.domain.component.IncrementalComponentDiscovery;
+import dev.voidcraft.domain.damage.DamageEngine;
+import dev.voidcraft.domain.damage.DamageState;
+import dev.voidcraft.domain.damage.ProductionMaterialCatalog;
 import dev.voidcraft.domain.helm.HelmCommands;
 import dev.voidcraft.domain.helm.HelmSystem;
 import dev.voidcraft.domain.helm.PhysicsResultIngestor;
@@ -59,6 +64,9 @@ import dev.voidcraft.domain.station.ShieldReinforcementHandler;
 import dev.voidcraft.model.shield.ShieldFeedbackTuning;
 import dev.voidcraft.model.shield.ShieldFrequencyTuning;
 import dev.voidcraft.model.shield.ShieldTuning;
+import dev.voidcraft.model.damage.DamageConfig;
+import dev.voidcraft.model.damage.DamageRuntimeConfig;
+import dev.voidcraft.model.damage.DamageTier;
 import dev.voidcraft.domain.station.HelmIntentHandler;
 import dev.voidcraft.domain.station.HelmLeaseBridge;
 import dev.voidcraft.domain.station.PowerBreakerHandler;
@@ -81,6 +89,9 @@ import dev.voidcraft.model.time.TickStamp;
 import dev.voidcraft.persistence.component.AsyncComponentPersistence;
 import dev.voidcraft.persistence.component.ComponentCodec;
 import dev.voidcraft.persistence.component.FileComponentStore;
+import dev.voidcraft.persistence.damage.DamageCodec;
+import dev.voidcraft.persistence.damage.AsyncDamagePersistence;
+import dev.voidcraft.persistence.damage.FileDamageStore;
 import dev.voidcraft.persistence.power.FilePowerAllocationStore;
 import dev.voidcraft.persistence.power.FilePowerStore;
 import dev.voidcraft.persistence.power.FileReactorStore;
@@ -235,6 +246,24 @@ public final class VoidcraftBootstrap implements ModInitializer {
                         server, ships, shields, shieldFeedback)));
         ships.lifecycle().addLifecycleListener(shieldPower);
         ShieldTickDriver shieldDriver = new ShieldTickDriver(shieldPower);
+        DamageState damageState = new DamageState(DamageRuntimeConfig.defaults());
+        DamageEngine damage = new DamageEngine(
+                ships.directory(),
+                ships.state(),
+                ships.blocks(),
+                registry,
+                shields,
+                shieldPower,
+                ProductionMaterialCatalog.create(),
+                DamageConfig.defaults(DamageTier.S),
+                // No authoritative claim/protection provider is registered yet. Fail closed so
+                // production can never mistake an absent integration for permission to grief.
+                DamageProtectionPolicies.productionDefault(),
+                damageState,
+                discovery.invalidations(),
+                Optional.of(discovery.journal()));
+        DamageTickDriver damageDriver = new DamageTickDriver(damage);
+        ships.lifecycle().addLifecycleListener(damage);
         PowerTickDriver powerDriver = new PowerTickDriver(power, allocation, reactors);
         registry.addListener(power);
         registry.addListener(allocation);
@@ -347,11 +376,25 @@ public final class VoidcraftBootstrap implements ModInitializer {
                     reactorDirectory,
                     corruptOrUnsupported);
         }
+        Path damageDirectory = server.getWorldPath(LevelResource.ROOT)
+                .resolve("voidcraft")
+                .resolve("damage");
+        AsyncDamagePersistence damagePersistence = new AsyncDamagePersistence(
+                new FileDamageStore(damageDirectory, new DamageCodec()));
+        try {
+            damagePersistence.loadAll(damageState, new TickStamp(server.getTickCount()));
+        } catch (RuntimeException corruptOrUnsupported) {
+            LOGGER.error(
+                    "Voidcraft damage state in {} could not be loaded; the files were left in place",
+                    damageDirectory,
+                    corruptOrUnsupported);
+        }
         runtime = new RuntimeState(
                 server, ships, registry, shields, shieldDriver, propulsion, flight, discovery,
                 tickDriver, persistence, shieldPersister, power, powerDriver, powerPersister,
                 allocation, allocationPersister, reactors, reactorPersister, powerExecutor,
-                stationDriver, stationGateway, new StationCommandDiagnostics());
+                damageDriver, damagePersistence, stationDriver, stationGateway,
+                new StationCommandDiagnostics());
 
         if (Boolean.getBoolean(DEV_COMMANDS_PROPERTY)) {
             devContext = new DevCommandContext(
@@ -400,6 +443,8 @@ public final class VoidcraftBootstrap implements ModInitializer {
         }
         active.persistence().drain(active.registry(), failure ->
                 LOGGER.error("asynchronous Voidcraft component persistence failed", failure));
+        active.damagePersistence().drain(active.damageDriver().state(), failure ->
+                LOGGER.error("asynchronous Voidcraft damage persistence failed", failure));
         active.ships().beginTick(server.getTickCount());
         active.ships().reconcileLifecycle();
         active.flight().ingestPhysics(active.ships().directory(), active.ships().physics());
@@ -412,6 +457,7 @@ public final class VoidcraftBootstrap implements ModInitializer {
                 active.stationDriver().ingest(active.ships().tick()));
         active.shields().bindActiveFrames(
                 active.ships().directory(), active.ships().state(), active.ships().tick());
+        active.damageDriver().begin(active.ships().tick());
         for (var ship : active.ships().directory().activeShips()) {
             active.shieldDriver().declareDemand(ship, active.ships().tick());
         }
@@ -430,6 +476,8 @@ public final class VoidcraftBootstrap implements ModInitializer {
             active.shieldDriver().step(ship, active.ships().tick());
         }
         active.flight().solve(active.ships().directory(), active.ships().tick());
+        active.damageDriver().resolve();
+        active.damageDriver().commit();
         active.tickDriver().commitOwnership(active.ships().tick());
         for (var ship : active.ships().directory().activeShips()) {
             active.powerDriver().commitThermal(ship, active.ships().tick());
@@ -437,6 +485,7 @@ public final class VoidcraftBootstrap implements ModInitializer {
         }
         active.flight().commit(active.ships().directory(), active.ships().tick());
         active.persistence().capture(active.registry());
+        active.damagePersistence().capture(active.damageDriver().state());
         active.shieldPersister().saveDirty(active.shields());
         active.powerPersister().saveDirty(active.power());
         active.allocationPersister().saveDirty(active.allocation());
@@ -465,8 +514,22 @@ public final class VoidcraftBootstrap implements ModInitializer {
             active.powerPersister().saveDirty(active.power());
             active.allocationPersister().saveDirty(active.allocation());
             active.reactorPersister().saveDirty(active.reactors());
-            active.powerExecutor().close();
         } finally {
+            try {
+                // Damage must still get its bounded final flush when an unrelated store above is
+                // full or corrupt; otherwise a clean stop can resurrect already-committed work.
+                active.damagePersistence().flush(active.damageDriver().state(), failure ->
+                        LOGGER.error(
+                                "Voidcraft damage persistence did not flush during shutdown",
+                                failure));
+            } catch (RuntimeException failure) {
+                LOGGER.error("Voidcraft damage persistence shutdown failed", failure);
+            }
+            try {
+                active.powerExecutor().close();
+            } catch (RuntimeException failure) {
+                LOGGER.error("Voidcraft power executor shutdown failed", failure);
+            }
             // In a finally, because every save above writes to disk and a disk that is full or
             // read-only would otherwise throw past this line and leave a dead StationGateway
             // installed as a static for the rest of the JVM's life.
@@ -495,6 +558,8 @@ public final class VoidcraftBootstrap implements ModInitializer {
             ReactorThermalSystem reactors,
             ReactorPersister reactorPersister,
             ThreadPoolJobExecutor powerExecutor,
+            DamageTickDriver damageDriver,
+            AsyncDamagePersistence damagePersistence,
             StationTickDriver stationDriver,
             StationGateway stationGateway,
             StationCommandDiagnostics stationCommandDiagnostics) {

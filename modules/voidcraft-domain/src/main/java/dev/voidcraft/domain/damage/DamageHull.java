@@ -25,7 +25,7 @@ import java.util.Set;
  * the whole interaction. The hull never scans every cell; callers name the cells they walk, and
  * a component's health is reached through a key index rather than a sweep over every occupant.
  */
-public final class DamageHull {
+public class DamageHull {
 
     private final ShipHandle handle;
     private final Map<BlockCell, BlockTypeId> blocks = new LinkedHashMap<>();

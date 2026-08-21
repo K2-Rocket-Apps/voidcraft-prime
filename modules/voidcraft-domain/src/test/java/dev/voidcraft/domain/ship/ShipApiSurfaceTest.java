@@ -58,6 +58,7 @@ class ShipApiSurfaceTest {
     private static final Set<String> PHASE_SCOPED_OPERATIONS = Set.of(
             "PhysicsResultConsumer.accept",
             "ShipBlockPort.commit",
+            "ShipBlockPort.commitWithoutStructureNotification",
             "ShipLifecycleListener.onLifecycleTransition",
             "ShipPhysicsPort.drainResults",
             "ShipPhysicsPort.publish",

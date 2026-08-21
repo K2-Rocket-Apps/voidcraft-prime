@@ -98,6 +98,21 @@ public interface ShipBlockPort {
     ShipResult<CommittedPlan> commit(BlockMutationPlan plan);
 
     /**
+     * Apply an admitted plan without publishing the ordinary structure-listener event.
+     *
+     * <p>This narrow transaction primitive is only for an enclosing authoritative coordinator
+     * which may still have to roll back another resource and which publishes an exact typed
+     * invalidation after every resource commits. Using ordinary {@link #commit} inside such a
+     * transaction could expose a structure event for blocks that a later component or shield
+     * failure restores.
+     *
+     * @param plan the admitted plan
+     * @return proof of the block commit, or a fault meaning nothing changed
+     */
+    @CalledIn(TickPhase.P8_COMMIT)
+    ShipResult<CommittedPlan> commitWithoutStructureNotification(BlockMutationPlan plan);
+
+    /**
      * Subscribe to structural changes.
      *
      * <p>Registration is a composition-root activity and belongs before the first tick. ADR-0005

@@ -1555,6 +1555,17 @@ public final class VsShipAdapter {
 
         @Override
         public ShipResult<CommittedPlan> commit(BlockMutationPlan plan) {
+            return commit(plan, true);
+        }
+
+        @Override
+        public ShipResult<CommittedPlan> commitWithoutStructureNotification(
+                BlockMutationPlan plan) {
+            return commit(plan, false);
+        }
+
+        private ShipResult<CommittedPlan> commit(
+                BlockMutationPlan plan, boolean notifyStructure) {
             Objects.requireNonNull(plan, "plan");
             Optional<ShipFault> refusal = refusalFor(plan.ship());
             if (refusal.isPresent()) {
@@ -1578,30 +1589,71 @@ public final class VsShipAdapter {
             boolean added = false;
             boolean removed = false;
             boolean replaced = false;
+            Map<BlockPos, BlockState> before = new LinkedHashMap<>();
             for (BlockMutation mutation : plan.mutations()) {
                 BlockPos pos = new BlockPos(
                         mutation.cell().x(), mutation.cell().y(), mutation.cell().z());
-                boolean occupied = !level.getBlockState(pos).isAir();
-                if (mutation instanceof BlockMutation.RemoveBlock) {
-                    level.setBlock(pos, Blocks.AIR.defaultBlockState(), Block.UPDATE_ALL);
-                    removed |= occupied;
-                } else if (mutation instanceof BlockMutation.SetBlock set) {
-                    Block block = BuiltInRegistries.BLOCK.get(
-                            new ResourceLocation(set.type().namespace(), set.type().path()));
-                    level.setBlock(pos, block.defaultBlockState(), Block.UPDATE_ALL);
-                    added |= !occupied;
-                    replaced |= occupied;
+                before.putIfAbsent(pos, level.getBlockState(pos));
+            }
+            try {
+                for (BlockMutation mutation : plan.mutations()) {
+                    BlockPos pos = new BlockPos(
+                            mutation.cell().x(), mutation.cell().y(), mutation.cell().z());
+                    BlockState previous = level.getBlockState(pos);
+                    BlockState desired;
+                    if (mutation instanceof BlockMutation.RemoveBlock) {
+                        desired = Blocks.AIR.defaultBlockState();
+                        removed |= !previous.isAir();
+                    } else if (mutation instanceof BlockMutation.SetBlock set) {
+                        Block block = BuiltInRegistries.BLOCK.get(
+                                new ResourceLocation(set.type().namespace(), set.type().path()));
+                        desired = block.defaultBlockState();
+                        added |= previous.isAir();
+                        replaced |= !previous.isAir();
+                    } else {
+                        throw new ShipApiContractViolation(
+                                "unknown block mutation " + mutation.getClass().getName());
+                    }
+                    level.setBlock(pos, desired, Block.UPDATE_ALL);
+                    if (!level.getBlockState(pos).equals(desired)) {
+                        throw new ShipApiContractViolation(
+                                "live block mutation did not take effect at " + pos);
+                    }
                 }
+                if (notifyStructure) {
+                    ShipStructureChange change = new ShipStructureChange(
+                            record.handle(), plan.affectedRegion(), kindOf(added, removed, replaced),
+                            tick, Optional.of(plan.plan()));
+                    for (ShipStructureListener listener : List.copyOf(structureListeners)) {
+                        listener.onStructureChanged(change);
+                    }
+                }
+                return ShipResult.of(
+                        new CommittedPlan(
+                                plan.plan(), record.handle(), tick, plan.mutations().size()));
+            } catch (RuntimeException failed) {
+                ShipApiContractViolation rollbackFailure = null;
+                for (Map.Entry<BlockPos, BlockState> entry : before.entrySet()) {
+                    try {
+                        level.setBlock(entry.getKey(), entry.getValue(), Block.UPDATE_ALL);
+                        if (!level.getBlockState(entry.getKey()).equals(entry.getValue())) {
+                            throw new ShipApiContractViolation(
+                                    "live block mutation rollback failed at " + entry.getKey());
+                        }
+                    } catch (RuntimeException rollback) {
+                        if (rollbackFailure == null) {
+                            rollbackFailure = new ShipApiContractViolation(
+                                    "one or more live block mutation rollbacks failed");
+                        }
+                        rollbackFailure.addSuppressed(rollback);
+                    }
+                }
+                if (rollbackFailure != null) {
+                    rollbackFailure.addSuppressed(failed);
+                    throw rollbackFailure;
+                }
+                throw failed;
             }
-
-            ShipStructureChange change = new ShipStructureChange(
-                    record.handle(), plan.affectedRegion(), kindOf(added, removed, replaced),
-                    tick, Optional.of(plan.plan()));
-            for (ShipStructureListener listener : List.copyOf(structureListeners)) {
-                listener.onStructureChanged(change);
-            }
-            return ShipResult.of(
-                    new CommittedPlan(plan.plan(), record.handle(), tick, plan.mutations().size()));
         }
 
         @Override

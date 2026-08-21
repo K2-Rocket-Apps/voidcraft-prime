@@ -15,8 +15,8 @@ public record ProtectionVerdict(boolean allowed, String reason) {
 
     public ProtectionVerdict {
         Objects.requireNonNull(reason, "reason");
-        if (reason.isBlank()) {
-            throw new IllegalArgumentException("reason must not be blank");
+        if (reason.isBlank() || reason.length() > 120) {
+            throw new IllegalArgumentException("reason must contain 1..120 characters");
         }
     }
 

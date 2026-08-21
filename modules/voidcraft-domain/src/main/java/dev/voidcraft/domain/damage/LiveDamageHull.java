@@ -1,0 +1,369 @@
+package dev.voidcraft.domain.damage;
+
+import dev.voidcraft.domain.component.ComponentRegistry;
+import dev.voidcraft.domain.ship.ShipBlockPort;
+import dev.voidcraft.domain.ship.ShipDirectory;
+import dev.voidcraft.model.block.BlockMutation;
+import dev.voidcraft.model.block.BlockMutationPlan;
+import dev.voidcraft.model.block.BlockSample;
+import dev.voidcraft.model.block.BlockTypeId;
+import dev.voidcraft.model.block.PlanId;
+import dev.voidcraft.model.component.ComponentHealth;
+import dev.voidcraft.model.component.ComponentKey;
+import dev.voidcraft.model.component.ComponentOperatingState;
+import dev.voidcraft.model.component.ComponentRecord;
+import dev.voidcraft.model.damage.ComponentStrike;
+import dev.voidcraft.model.damage.DamageFault;
+import dev.voidcraft.model.damage.DamageFaultCode;
+import dev.voidcraft.model.damage.DamageOccupant;
+import dev.voidcraft.model.damage.DamagePlan;
+import dev.voidcraft.model.damage.DamageResult;
+import dev.voidcraft.model.fault.ShipFault;
+import dev.voidcraft.model.ship.ShipHandle;
+import dev.voidcraft.model.space.BlockCell;
+import dev.voidcraft.model.space.BlockRegion;
+import dev.voidcraft.model.time.TickStamp;
+import java.util.ArrayList;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.Objects;
+import java.util.Optional;
+import java.util.function.LongSupplier;
+
+/**
+ * Production hull backed by the Ship API and the authoritative component registry.
+ *
+ * <p>All reads are named-cell/indexed reads. Writes are one Ship API mutation plan followed by
+ * revision-checked component updates on the same server thread. Any later failure restores both
+ * sides before it escapes P8; no client or physics-thread entry point exists.
+ */
+public final class LiveDamageHull extends DamageHull {
+
+    private final ShipDirectory directory;
+    private final ShipBlockPort blocks;
+    private final ComponentRegistry components;
+    private final LongSupplier planIds;
+    private int samples;
+
+    public LiveDamageHull(
+            ShipHandle handle,
+            ShipDirectory directory,
+            ShipBlockPort blocks,
+            ComponentRegistry components,
+            LongSupplier planIds) {
+        super(handle);
+        this.directory = Objects.requireNonNull(directory, "directory");
+        this.blocks = Objects.requireNonNull(blocks, "blocks");
+        this.components = Objects.requireNonNull(components, "components");
+        this.planIds = Objects.requireNonNull(planIds, "planIds");
+    }
+
+    @Override
+    public boolean loaded() {
+        var resolved = directory.resolve(handle().ship());
+        return resolved.isAvailable() && resolved.orElseThrow().equals(handle());
+    }
+
+    @Override
+    public int sampleCount() {
+        return samples;
+    }
+
+    @Override
+    public DamageResult<BlockSample> sample(BlockCell cell) {
+        samples++;
+        var sampled = blocks.sample(handle(), Objects.requireNonNull(cell, "cell"));
+        if (!sampled.isAvailable()) {
+            return DamageResult.unavailable(map(sampled.fault().orElseThrow()));
+        }
+        return DamageResult.of(sampled.orElseThrow());
+    }
+
+    @Override
+    public BlockTypeId typeAt(BlockCell cell) {
+        DamageResult<BlockSample> sampled = sample(cell);
+        if (!sampled.isAvailable()) {
+            throw new CommitRefused(sampled.fault().orElseThrow());
+        }
+        return sampled.orElseThrow().type();
+    }
+
+    @Override
+    public List<DamageOccupant> occupantsAt(BlockCell cell) {
+        var result = components.inRegion(handle().ship(), BlockRegion.of(cell));
+        if (!result.isAvailable()) {
+            throw new CommitRefused(DamageFault.of(DamageFaultCode.INVALID_HIT, handle()));
+        }
+        return result.orElseThrow().stream()
+                .filter(record -> record.placement().cell().equals(cell))
+                .sorted(java.util.Comparator.comparingLong(record -> record.key().value()))
+                .map(record -> new DamageOccupant(record.key(), cell, record.health()))
+                .toList();
+    }
+
+    @Override
+    public Optional<ComponentHealth> healthOf(ComponentKey key) {
+        var found = components.get(key, handle().ship());
+        return found.isAvailable()
+                ? Optional.of(found.orElseThrow().health())
+                : Optional.empty();
+    }
+
+    @Override
+    public int occupiedCount() {
+        // A live count would be a whole-ship scan. Diagnostics use -1 as "not enumerated".
+        return -1;
+    }
+
+    @Override
+    public void applyBlock(BlockCell cell, BlockTypeId type) {
+        throw new UnsupportedOperationException("live damage commits one batch through ShipBlockPort");
+    }
+
+    @Override
+    public void applyHealth(ComponentKey key, ComponentHealth health) {
+        throw new UnsupportedOperationException("live damage commits a revision-checked batch");
+    }
+
+    /** Applies one admitted production plan and returns its bounded inverse. */
+    LiveUndo apply(DamagePlan plan, TickStamp tick) {
+        if (!loaded()) {
+            throw new CommitRefused(DamageFault.of(DamageFaultCode.SHIP_NOT_LOADED, handle()));
+        }
+        Map<BlockCell, BlockTypeId> sampledTypes = new LinkedHashMap<>();
+        for (dev.voidcraft.model.damage.BlockIntegrityChange change : plan.integrityChanges()) {
+            DamageResult<BlockSample> sampled = sample(change.cell());
+            if (!sampled.isAvailable()) {
+                throw new CommitRefused(sampled.fault().orElseThrow());
+            }
+            BlockSample live = sampled.orElseThrow();
+            if (!live.solid() || !live.type().equals(change.type())) {
+                throw new CommitRefused(
+                        DamageFault.of(DamageFaultCode.BUDGET_DEFERRED, handle()));
+            }
+            sampledTypes.put(change.cell(), live.type());
+        }
+        Map<BlockCell, BlockTypeId> beforeBlocks = new LinkedHashMap<>();
+        for (BlockMutation mutation : plan.mutations()) {
+            BlockTypeId sampled = sampledTypes.get(mutation.cell());
+            if (sampled == null) {
+                DamageResult<BlockSample> result = sample(mutation.cell());
+                if (!result.isAvailable()) {
+                    throw new CommitRefused(result.fault().orElseThrow());
+                }
+                sampled = result.orElseThrow().type();
+            }
+            beforeBlocks.put(mutation.cell(), sampled);
+        }
+
+        List<ComponentRecord> beforeComponents = new ArrayList<>(plan.componentStrikes().size());
+        for (ComponentStrike strike : plan.componentStrikes()) {
+            var found = components.get(strike.key(), handle().ship());
+            if (!found.isAvailable()) {
+                throw new CommitRefused(
+                        DamageFault.of(DamageFaultCode.BUDGET_DEFERRED, handle()));
+            }
+            ComponentRecord record = found.orElseThrow();
+            if (!record.placement().cell().equals(strike.cell())
+                    || !record.health().equals(strike.healthBefore())) {
+                throw new CommitRefused(
+                        DamageFault.of(DamageFaultCode.BUDGET_DEFERRED, handle()));
+            }
+            beforeComponents.add(record);
+        }
+
+        PlanId forwardId = nextPlanId();
+        boolean blocksCommitted = false;
+        List<ComponentRecord> changed = new ArrayList<>(beforeComponents.size());
+        try {
+            if (!plan.mutations().isEmpty()) {
+                var committed = blocks.commitWithoutStructureNotification(new BlockMutationPlan(
+                        handle(), forwardId, plan.mutations()));
+                if (!committed.isAvailable()) {
+                    throw new CommitRefused(map(committed.fault().orElseThrow()));
+                }
+                blocksCommitted = true;
+            }
+            for (int i = 0; i < plan.componentStrikes().size(); i++) {
+                ComponentStrike strike = plan.componentStrikes().get(i);
+                ComponentRecord before = beforeComponents.get(i);
+                ComponentOperatingState nextState = nextState(before, strike.healthAfter());
+                var updated = components.update(
+                        before.key(),
+                        before.ship(),
+                        before.revision(),
+                        strike.healthAfter(),
+                        nextState,
+                        before.extension(),
+                        dev.voidcraft.model.component.ComponentCause.DAMAGE,
+                        tick);
+                if (!updated.isAvailable()) {
+                    throw new CommitRefused(
+                            DamageFault.of(DamageFaultCode.BUDGET_DEFERRED, handle()));
+                }
+                changed.add(updated.orElseThrow());
+            }
+            return new LiveUndo(
+                    beforeBlocks.entrySet().stream()
+                            .map(entry -> Map.entry(entry.getKey(), entry.getValue()))
+                            .toList(),
+                    List.copyOf(beforeComponents));
+        } catch (RuntimeException failed) {
+            RuntimeException rollbackFailure = null;
+            try {
+                rollbackComponents(beforeComponents, changed, tick);
+            } catch (RuntimeException componentFailure) {
+                rollbackFailure = componentFailure;
+            }
+            try {
+                if (blocksCommitted) {
+                    restoreBlocks(beforeBlocks);
+                }
+            } catch (RuntimeException blockFailure) {
+                if (rollbackFailure == null) {
+                    rollbackFailure = blockFailure;
+                } else {
+                    rollbackFailure.addSuppressed(blockFailure);
+                }
+            }
+            if (rollbackFailure != null) {
+                rollbackFailure.addSuppressed(failed);
+                throw rollbackFailure;
+            }
+            throw failed;
+        }
+    }
+
+    /** Restores a plan whose later causal publication failed. */
+    void rollback(LiveUndo undo, TickStamp tick) {
+        List<ComponentRecord> live = new ArrayList<>();
+        for (ComponentRecord before : undo.components()) {
+            var found = components.get(before.key(), before.ship());
+            if (!found.isAvailable()) {
+                throw new IllegalStateException(
+                        "could not find component " + before.key().value() + " for rollback");
+            }
+            live.add(found.orElseThrow());
+        }
+        Map<BlockCell, BlockTypeId> before = new LinkedHashMap<>();
+        undo.blocks().forEach(entry -> before.put(entry.getKey(), entry.getValue()));
+        RuntimeException rollbackFailure = null;
+        try {
+            rollbackComponents(undo.components(), live, tick);
+        } catch (RuntimeException componentFailure) {
+            rollbackFailure = componentFailure;
+        }
+        try {
+            restoreBlocks(before);
+        } catch (RuntimeException blockFailure) {
+            if (rollbackFailure == null) {
+                rollbackFailure = blockFailure;
+            } else {
+                rollbackFailure.addSuppressed(blockFailure);
+            }
+        }
+        if (rollbackFailure != null) {
+            throw rollbackFailure;
+        }
+    }
+
+    private void rollbackComponents(
+            List<ComponentRecord> beforeComponents,
+            List<ComponentRecord> changed,
+            TickStamp tick) {
+        for (int i = changed.size() - 1; i >= 0; i--) {
+            ComponentRecord current = changed.get(i);
+            ComponentRecord before = beforeComponents.get(i);
+            var restored = components.update(
+                    current.key(),
+                    current.ship(),
+                    current.revision(),
+                    before.health(),
+                    before.operatingState(),
+                    before.extension(),
+                    dev.voidcraft.model.component.ComponentCause.DAMAGE,
+                    tick);
+            if (!restored.isAvailable()) {
+                throw new IllegalStateException(
+                        "could not roll back component " + current.key().value());
+            }
+        }
+    }
+
+    private void restoreBlocks(Map<BlockCell, BlockTypeId> before) {
+        if (before.isEmpty()) {
+            return;
+        }
+        List<BlockMutation> inverse = new ArrayList<>(before.size());
+        for (Map.Entry<BlockCell, BlockTypeId> entry : before.entrySet()) {
+            inverse.add(entry.getValue().equals(BlockTypeId.AIR)
+                    ? new BlockMutation.RemoveBlock(entry.getKey())
+                    : new BlockMutation.SetBlock(entry.getKey(), entry.getValue()));
+        }
+        var restored = blocks.commitWithoutStructureNotification(
+                new BlockMutationPlan(handle(), nextPlanId(), inverse));
+        if (!restored.isAvailable()) {
+            throw new IllegalStateException(
+                    "could not roll back live block plan: " + restored.fault().orElseThrow().code());
+        }
+    }
+
+    private PlanId nextPlanId() {
+        long id = planIds.getAsLong();
+        if (id <= 0L) {
+            throw new IllegalStateException("damage block-plan id source must stay positive");
+        }
+        return new PlanId(id);
+    }
+
+    private static ComponentOperatingState nextState(
+            ComponentRecord before, ComponentHealth health) {
+        if (!health.isIntact()) {
+            return ComponentOperatingState.DESTROYED;
+        }
+        if (health.current() < before.health().current()
+                && before.operatingState() == ComponentOperatingState.OPERATIONAL) {
+            return ComponentOperatingState.DEGRADED;
+        }
+        return before.operatingState();
+    }
+
+    private DamageFault map(ShipFault fault) {
+        DamageFaultCode code = switch (fault.code()) {
+            case EPOCH_SUPERSEDED -> DamageFaultCode.EPOCH_SUPERSEDED;
+            case REGION_NOT_RESIDENT -> DamageFaultCode.REGION_NOT_RESIDENT;
+            case SHIP_NOT_LOADED, SHIP_UNKNOWN, SHIP_QUARANTINED, LIFECYCLE_BUSY ->
+                    DamageFaultCode.SHIP_NOT_LOADED;
+            case REQUEST_TOO_LARGE, UNSUPPORTED_SHIP_SCALE, IDENTITY_COLLISION,
+                    ADAPTER_CONTRACT_BROKEN, PHYSICS_VIEW_UNAVAILABLE ->
+                    DamageFaultCode.INVALID_HIT;
+        };
+        return DamageFault.of(code, handle());
+    }
+
+    record LiveUndo(
+            List<Map.Entry<BlockCell, BlockTypeId>> blocks,
+            List<ComponentRecord> components) {
+
+        LiveUndo {
+            blocks = List.copyOf(blocks);
+            components = List.copyOf(components);
+        }
+    }
+
+    static final class CommitRefused extends RuntimeException {
+        private static final long serialVersionUID = 1L;
+
+        private final DamageFault fault;
+
+        CommitRefused(DamageFault fault) {
+            super(fault.code().name());
+            this.fault = Objects.requireNonNull(fault, "fault");
+        }
+
+        DamageFault fault() {
+            return fault;
+        }
+    }
+}

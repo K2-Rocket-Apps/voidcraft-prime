@@ -1,0 +1,844 @@
+package dev.voidcraft.domain.damage;
+
+import dev.voidcraft.domain.component.BoundedCausalJournal;
+import dev.voidcraft.domain.component.BoundedInvalidationQueue;
+import dev.voidcraft.domain.component.ComponentRegistry;
+import dev.voidcraft.domain.shield.PlannedShieldImpact;
+import dev.voidcraft.domain.shield.ShieldPowerSystem;
+import dev.voidcraft.domain.shield.ShieldSystem;
+import dev.voidcraft.domain.ship.ShipBlockPort;
+import dev.voidcraft.domain.ship.ShipDirectory;
+import dev.voidcraft.domain.ship.ShipLifecycleListener;
+import dev.voidcraft.domain.ship.ShipStatePort;
+import dev.voidcraft.model.damage.DamageCommit;
+import dev.voidcraft.model.damage.DamageFault;
+import dev.voidcraft.model.damage.DamageFaultCode;
+import dev.voidcraft.model.damage.DamageHit;
+import dev.voidcraft.model.damage.DamageIngress;
+import dev.voidcraft.model.damage.DamageKind;
+import dev.voidcraft.model.damage.DamageOrigin;
+import dev.voidcraft.model.damage.DamagePlan;
+import dev.voidcraft.model.damage.DamageRequest;
+import dev.voidcraft.model.damage.DamageResult;
+import dev.voidcraft.model.damage.DamageRuntimeConfig;
+import dev.voidcraft.model.damage.DamageStage;
+import dev.voidcraft.model.damage.DamageStageReport;
+import dev.voidcraft.model.damage.DamageStageStatus;
+import dev.voidcraft.model.damage.DamageTrace;
+import dev.voidcraft.model.damage.MaterialCatalog;
+import dev.voidcraft.model.damage.ProtectionPolicy;
+import dev.voidcraft.model.damage.QueuedDamage;
+import dev.voidcraft.model.damage.SecondaryProposal;
+import dev.voidcraft.model.shield.ShieldFaultCode;
+import dev.voidcraft.model.shield.ShieldHitCause;
+import dev.voidcraft.model.shield.ShieldHitPlan;
+import dev.voidcraft.model.ship.ShipHandle;
+import dev.voidcraft.model.ship.ShipKey;
+import dev.voidcraft.model.ship.ShipLifecycleTransition;
+import dev.voidcraft.model.ship.ShipLifecycleState;
+import dev.voidcraft.model.space.ModelPoint;
+import dev.voidcraft.model.space.ModelVector;
+import dev.voidcraft.model.space.ShipFrame;
+import dev.voidcraft.model.space.WorldPoint;
+import dev.voidcraft.model.space.WorldVector;
+import dev.voidcraft.model.thread.CalledIn;
+import dev.voidcraft.model.thread.CalledOn;
+import dev.voidcraft.model.thread.ThreadRole;
+import dev.voidcraft.model.thread.TickPhase;
+import dev.voidcraft.model.time.TickStamp;
+import java.util.ArrayDeque;
+import java.util.ArrayList;
+import java.util.Comparator;
+import java.util.Deque;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.Objects;
+import java.util.Optional;
+import java.util.Set;
+
+/**
+ * Production Issue #24 composition over shields, the Ship API, components, persistence state,
+ * topology invalidation, causal feedback, and a bounded later-tick secondary queue.
+ */
+@CalledOn(ThreadRole.GAME)
+public final class DamageEngine implements ShipLifecycleListener {
+
+    private final ShipDirectory directory;
+    private final ShipStatePort shipState;
+    private final ShipBlockPort blocks;
+    private final ComponentRegistry components;
+    private final ShieldSystem shields;
+    private final ShieldPowerSystem shieldPower;
+    private final MaterialCatalog materials;
+    private final dev.voidcraft.model.damage.DamageConfig damageConfig;
+    private final ProtectionPolicy protection;
+    private final DamageState state;
+    private final DamageWorkBudget serverBudget;
+    private final BoundedInvalidationQueue invalidations;
+    private final Optional<BoundedCausalJournal> journal;
+    private final Map<ShipKey, DamagePipeline> pipelines = new LinkedHashMap<>();
+    private final Map<ShipKey, BoundFrame> frames = new LinkedHashMap<>();
+    private final Map<ShipKey, Deque<DamageTrace>> traces = new LinkedHashMap<>();
+    private final List<Resolved> resolved = new ArrayList<>();
+    private final Map<ShipKey, dev.voidcraft.model.space.BlockRegion> invalidationReservations =
+            new LinkedHashMap<>();
+    private TickStamp tick = new TickStamp(0L);
+    private long nextBlockPlanId = 1L;
+    private long damagePublicationFailures;
+    private int roundRobinOffset;
+
+    public DamageEngine(
+            ShipDirectory directory,
+            ShipStatePort shipState,
+            ShipBlockPort blocks,
+            ComponentRegistry components,
+            ShieldSystem shields,
+            ShieldPowerSystem shieldPower,
+            MaterialCatalog materials,
+            dev.voidcraft.model.damage.DamageConfig damageConfig,
+            ProtectionPolicy protection,
+            DamageState state,
+            BoundedInvalidationQueue invalidations,
+            Optional<BoundedCausalJournal> journal) {
+        this.directory = Objects.requireNonNull(directory, "directory");
+        this.shipState = Objects.requireNonNull(shipState, "shipState");
+        this.blocks = Objects.requireNonNull(blocks, "blocks");
+        this.components = Objects.requireNonNull(components, "components");
+        this.shields = Objects.requireNonNull(shields, "shields");
+        this.shieldPower = Objects.requireNonNull(shieldPower, "shieldPower");
+        this.materials = Objects.requireNonNull(materials, "materials");
+        this.damageConfig = Objects.requireNonNull(damageConfig, "damageConfig");
+        this.protection = Objects.requireNonNull(protection, "protection");
+        this.state = Objects.requireNonNull(state, "state");
+        this.invalidations = Objects.requireNonNull(invalidations, "invalidations");
+        this.journal = Objects.requireNonNull(journal, "journal");
+        this.serverBudget = new DamageWorkBudget(damageConfig);
+    }
+
+    public DamageState state() {
+        return state;
+    }
+
+    public Optional<Long> boundFrameVersion(ShipHandle ship) {
+        BoundFrame bound = frames.get(Objects.requireNonNull(ship, "ship").ship());
+        return bound != null && bound.ship().equals(ship)
+                ? Optional.of(bound.version())
+                : Optional.empty();
+    }
+
+    /**
+     * Queues one production request. The CLIENT gate runs before frame, queue, ship, or hull reads.
+     */
+    public DamageResult<QueuedDamage> submit(DamageOrigin origin, DamageRequest request) {
+        Objects.requireNonNull(origin, "origin");
+        Objects.requireNonNull(request, "request");
+        if (origin != DamageOrigin.SERVER) {
+            return DamageResult.unavailable(
+                    DamageFault.of(DamageFaultCode.UNAUTHORIZED_ORIGIN, request.ship()));
+        }
+        BoundFrame bound = frames.get(request.ship().ship());
+        if (bound == null || !bound.ship().equals(request.ship())) {
+            return DamageResult.unavailable(
+                    DamageFault.of(DamageFaultCode.EPOCH_SUPERSEDED, request.ship()));
+        }
+        if (bound.version() != request.frameVersion()) {
+            return DamageResult.unavailable(
+                    DamageFault.of(DamageFaultCode.INVALID_HIT, request.ship()));
+        }
+        try {
+            ModelPoint localImpact = bound.frame().toModel(request.impact());
+            localImpact.containingCell();
+            Optional<ModelVector> localIncoming = request.incoming().map(bound.frame()::toModel);
+            return state.enqueue(request, localImpact, localIncoming, tick);
+        } catch (IllegalArgumentException invalidGeometry) {
+            return DamageResult.unavailable(
+                    DamageFault.of(DamageFaultCode.INVALID_HIT, request.ship()));
+        }
+    }
+
+    /** Binds the P1-fixed frames and opens every active ship's tick-local resolution view. */
+    @CalledIn({TickPhase.P2_APPLY_STRUCTURE_EVENTS, TickPhase.P6_SOLVE_SYSTEMS})
+    public void beginTick(TickStamp now) {
+        tick = Objects.requireNonNull(now, "now");
+        resolved.clear();
+        invalidationReservations.clear();
+        serverBudget.beginTick(now);
+        Set<ShipHandle> active = directory.activeShips();
+        List<ShipHandle> ordered = active.stream()
+                .sorted(Comparator.comparingLong(ship -> ship.ship().value()))
+                .toList();
+        Set<ShipKey> activeKeys = ordered.stream()
+                .map(ShipHandle::ship)
+                .collect(java.util.stream.Collectors.toCollection(
+                        java.util.LinkedHashSet::new));
+        frames.keySet().removeIf(ship -> !activeKeys.contains(ship));
+        pipelines.keySet().removeIf(ship -> !activeKeys.contains(ship));
+        for (ShipHandle ship : ordered) {
+            var frameResult = shipState.frameOf(ship);
+            Optional<Long> shieldVersion = shields.boundFrameVersion(ship);
+            if (!frameResult.isAvailable() || shieldVersion.isEmpty()) {
+                frames.remove(ship.ship());
+                pipelines.remove(ship.ship());
+                continue;
+            }
+            ShipFrame frame = frameResult.orElseThrow();
+            long version = shieldVersion.orElseThrow();
+            BoundFrame bound = new BoundFrame(ship, version, frame);
+            frames.put(ship.ship(), bound);
+            DamagePipeline pipeline = pipelines.get(ship.ship());
+            if (pipeline == null || !pipeline.hull().handle().equals(ship)) {
+                LiveDamageHull hull = new LiveDamageHull(
+                        ship, directory, blocks, components, this::nextBlockPlanId);
+                pipeline = new DamagePipeline(
+                        hull,
+                        materials,
+                        damageConfig,
+                        protection,
+                        serverBudget,
+                        journal,
+                        state);
+                pipelines.put(ship.ship(), pipeline);
+            }
+            pipeline.beginTick(now);
+            pipeline.bindFrame(ship, version, frame);
+        }
+    }
+
+    /** Resolves at most one FIFO interaction per active ship under the global queue budget. */
+    @CalledIn(TickPhase.P7_RESOLVE_INTERACTIONS)
+    public void resolveQueued() {
+        int remaining = state.config().maxInteractionsPerTick();
+        List<ShipKey> ordered = pipelines.keySet().stream()
+                .sorted(Comparator.comparingLong(ShipKey::value))
+                .toList();
+        if (ordered.isEmpty()) {
+            roundRobinOffset = 0;
+            return;
+        }
+        int start = Math.floorMod(roundRobinOffset, ordered.size());
+        int examined = 0;
+        for (int index = 0; index < ordered.size(); index++) {
+            if (remaining == 0) {
+                break;
+            }
+            examined = index + 1;
+            ShipKey ship = ordered.get((start + index) % ordered.size());
+            Optional<QueuedDamage> next = state.nextEligible(ship, tick);
+            if (next.isEmpty()) {
+                continue;
+            }
+            if (!serverBudget.fits(1)) {
+                serverBudget.countDeferred();
+                traceFault(next.orElseThrow(), DamageFaultCode.SERVER_BUDGET_DEFERRED,
+                        DamageStage.MUTATION_COMMIT, false);
+                remaining--;
+                continue;
+            }
+            QueuedDamage attempted = state.markAttempt(ship, next.orElseThrow().id());
+            DamageResult<Resolved> result = resolveOne(attempted);
+            if (result.isAvailable()) {
+                Resolved admitted = result.orElseThrow();
+                Optional<dev.voidcraft.model.space.BlockRegion> dirty =
+                        admitted.plan().dirtyRegion();
+                if (dirty.isPresent()
+                        && !invalidations.canReserveRegion(
+                                ship, dirty.orElseThrow(), invalidationReservations)) {
+                    pipelines.get(ship).abandon(admitted.plan());
+                    traceTopologyDeferral(admitted);
+                } else {
+                    resolved.add(admitted);
+                    dirty.ifPresent(region -> invalidationReservations.put(ship, region));
+                }
+            } else {
+                DamageFault fault = result.fault().orElseThrow();
+                DamageFaultCode code = fault.code();
+                if (!transientFault(code)) {
+                    state.discard(ship, attempted.id());
+                }
+                traceFault(attempted, fault, stageFor(code), priorStagesCompleted(code));
+            }
+            remaining--;
+        }
+        roundRobinOffset = (start + examined) % ordered.size();
+    }
+
+    /** Commits the admitted list in deterministic ship/id order and schedules later secondaries. */
+    @CalledIn(TickPhase.P8_COMMIT)
+    public void commitResolved() {
+        resolved.sort(Comparator
+                .comparingLong((Resolved value) -> value.queued().request().ship().ship().value())
+                .thenComparingLong(value -> value.queued().id()));
+        for (Resolved value : List.copyOf(resolved)) {
+            ShipKey ship = value.queued().request().ship().ship();
+            DamagePipeline pipeline = pipelines.get(ship);
+            if (pipeline == null) {
+                traceFault(value.queued(), DamageFaultCode.SHIP_NOT_LOADED,
+                        DamageStage.MUTATION_COMMIT);
+                continue;
+            }
+            Optional<DamageFault> shieldPreflight = preflightShield(value);
+            if (shieldPreflight.isPresent()) {
+                pipeline.abandon(value.plan());
+                DamageFault fault = shieldPreflight.orElseThrow();
+                if (!transientFault(fault.code())) {
+                    state.discard(ship, value.queued().id());
+                }
+                traceFault(value.queued(), fault, DamageStage.MUTATION_COMMIT);
+                continue;
+            }
+            long pipelineFailuresBefore = pipeline.publicationFailures();
+            long shieldFailuresBefore = shieldFeedbackFailureCount();
+            ShieldSystem.HitTransaction hitTransaction = null;
+            ShieldPowerSystem.ImpactTransaction impactTransaction = null;
+            Optional<DamageFault> transactionFault = Optional.empty();
+            DamageResult<DamageCommit> committed = null;
+            try {
+                if (value.shieldHit().isPresent()) {
+                    var applied = shields.applyHitTransaction(
+                            value.bound().ship(), value.shieldHit().orElseThrow(), tick);
+                    if (applied.isAvailable()) {
+                        hitTransaction = applied.orElseThrow();
+                    } else {
+                        transactionFault = Optional.of(mapShield(
+                                applied.fault().orElseThrow().code(), value.bound().ship()));
+                    }
+                }
+                if (transactionFault.isEmpty() && value.shieldImpact().isPresent()) {
+                    var applied = shieldPower.applyImpactTransaction(
+                            value.shieldImpact().orElseThrow(), tick);
+                    if (applied.isAvailable()) {
+                        impactTransaction = applied.orElseThrow();
+                    } else {
+                        transactionFault = Optional.of(mapShield(
+                                applied.fault().orElseThrow().code(), value.bound().ship()));
+                    }
+                }
+                if (transactionFault.isEmpty()) {
+                    committed = pipeline.commit(DamageOrigin.SERVER, value.plan(), tick);
+                    if (!committed.isAvailable()) {
+                        transactionFault = Optional.of(committed.fault().orElseThrow());
+                    }
+                }
+            } catch (RuntimeException interrupted) {
+                rollbackShieldTransactions(impactTransaction, hitTransaction, interrupted);
+                traceFault(value.queued(), DamageFaultCode.BUDGET_DEFERRED,
+                        DamageStage.MUTATION_COMMIT);
+                throw interrupted;
+            }
+            if (transactionFault.isPresent()) {
+                try {
+                    rollbackShieldTransactions(impactTransaction, hitTransaction, null);
+                } catch (RuntimeException rollbackFailure) {
+                    traceFault(value.queued(), DamageFaultCode.BUDGET_DEFERRED,
+                            DamageStage.MUTATION_COMMIT);
+                    throw rollbackFailure;
+                }
+                DamageFault fault = transactionFault.orElseThrow();
+                DamageFaultCode code = fault.code();
+                if (!transientFault(code)) {
+                    state.discard(ship, value.queued().id());
+                }
+                traceFault(value.queued(), fault, DamageStage.MUTATION_COMMIT);
+                continue;
+            }
+            if (hitTransaction != null) {
+                shields.publishHitTransaction(hitTransaction);
+            }
+            if (impactTransaction != null) {
+                shieldPower.publishImpactTransaction(impactTransaction);
+            }
+            long pipelineFailuresAfter = pipeline.publicationFailures();
+            if (pipelineFailuresAfter > pipelineFailuresBefore) {
+                damagePublicationFailures = saturatingAdd(
+                        damagePublicationFailures,
+                        pipelineFailuresAfter - pipelineFailuresBefore);
+            }
+            boolean feedbackDegraded = pipelineFailuresAfter > pipelineFailuresBefore
+                    || shieldFeedbackFailureCount() > shieldFailuresBefore;
+            BoundedInvalidationQueue.OfferResult invalidation = pipeline
+                    .invalidationFor(committed.orElseThrow())
+                    .map(invalidations::offerRegion)
+                    .orElse(BoundedInvalidationQueue.OfferResult.ADDED);
+            state.committed(ship, value.queued().id());
+            int queuedSecondaries = enqueueSecondaries(value, committed.orElseThrow());
+            traceCommit(
+                    value,
+                    committed.orElseThrow(),
+                    invalidation,
+                    queuedSecondaries,
+                    feedbackDegraded);
+        }
+        resolved.clear();
+        invalidationReservations.clear();
+    }
+
+    private Optional<DamageFault> preflightShield(Resolved value) {
+        if (value.shieldHit().isPresent()) {
+            var classified = shields.validateCommit(
+                    value.bound().ship(), value.shieldHit().orElseThrow());
+            if (!classified.isAvailable()) {
+                return Optional.of(mapShield(
+                        classified.fault().orElseThrow().code(), value.bound().ship()));
+            }
+        }
+        if (value.shieldImpact().isPresent()) {
+            var impact = shieldPower.validateImpact(value.shieldImpact().orElseThrow());
+            if (!impact.isAvailable()) {
+                return Optional.of(mapShield(
+                        impact.fault().orElseThrow().code(), value.bound().ship()));
+            }
+        }
+        return Optional.empty();
+    }
+
+    public List<DamageTrace> traces(ShipKey ship) {
+        Deque<DamageTrace> found = traces.get(Objects.requireNonNull(ship, "ship"));
+        return found == null ? List.of() : List.copyOf(found);
+    }
+
+    public Optional<DamagePipeline> pipeline(ShipKey ship) {
+        return Optional.ofNullable(pipelines.get(Objects.requireNonNull(ship, "ship")));
+    }
+
+    public long feedbackFailureCount() {
+        return saturatingAdd(damagePublicationFailures, shieldFeedbackFailureCount());
+    }
+
+    private long shieldFeedbackFailureCount() {
+        return saturatingAdd(
+                shields.publicationFailures(),
+                saturatingAdd(
+                        shieldPower.publicationFailures(), shieldPower.effectHookFailures()));
+    }
+
+    private void rollbackShieldTransactions(
+            ShieldPowerSystem.ImpactTransaction impact,
+            ShieldSystem.HitTransaction hit,
+            RuntimeException original) {
+        RuntimeException rollbackFailure = null;
+        if (impact != null) {
+            try {
+                shieldPower.rollbackImpactTransaction(impact);
+            } catch (RuntimeException failed) {
+                rollbackFailure = failed;
+            }
+        }
+        if (hit != null) {
+            try {
+                shields.rollbackHitTransaction(hit);
+            } catch (RuntimeException failed) {
+                if (rollbackFailure == null) {
+                    rollbackFailure = failed;
+                } else {
+                    rollbackFailure.addSuppressed(failed);
+                }
+            }
+        }
+        if (rollbackFailure != null) {
+            if (original != null) {
+                rollbackFailure.addSuppressed(original);
+            }
+            throw rollbackFailure;
+        }
+    }
+
+    @Override
+    public void onLifecycleTransition(ShipLifecycleTransition transition) {
+        Objects.requireNonNull(transition, "transition");
+        if (transition.runsLifecycleFence()) {
+            ShipKey ship = transition.after().ship();
+            pipelines.remove(ship);
+            frames.remove(ship);
+            resolved.removeIf(value -> value.queued().request().ship().ship().equals(ship));
+        }
+        if (transition.to() == ShipLifecycleState.RETIRED) {
+            state.retire(transition.after().ship());
+            traces.remove(transition.after().ship());
+        }
+    }
+
+    private DamageResult<Resolved> resolveOne(QueuedDamage queued) {
+        ShipKey key = queued.request().ship().ship();
+        BoundFrame bound = frames.get(key);
+        DamagePipeline pipeline = pipelines.get(key);
+        if (bound == null || pipeline == null) {
+            return DamageResult.unavailable(DamageFault.of(
+                    DamageFaultCode.SHIP_NOT_LOADED, queued.request().ship()));
+        }
+        WorldPoint impact = bound.frame().toWorld(queued.localImpact());
+        Optional<WorldVector> incoming = queued.localIncoming().map(bound.frame()::toWorld);
+        Optional<ShieldHitPlan> shieldHit = Optional.empty();
+        Optional<PlannedShieldImpact> shieldImpact = Optional.empty();
+        int absorbCap = 0;
+        int bypassPermille = 1000;
+        if (queued.request().ingress() == DamageIngress.EXTERNAL) {
+            var classified = shields.resolve(
+                    bound.ship(),
+                    bound.version(),
+                    impact,
+                    incoming,
+                    Optional.empty(),
+                    ShieldHitCause.AUTHORITATIVE_IMPACT,
+                    queued.request().causeRef());
+            if (!classified.isAvailable()) {
+                return DamageResult.unavailable(mapShield(
+                        classified.fault().orElseThrow().code(), bound.ship()));
+            }
+            shieldHit = Optional.of(classified.orElseThrow());
+            var classification = shieldHit.orElseThrow().classification();
+            var planned = shieldPower.planImpact(
+                    bound.ship(),
+                    classification.region(),
+                    Optional.of(classification.localImpact()),
+                    queued.request().energy(),
+                    queued.request().attackerFrequencyDeciGhz());
+            if (!planned.isAvailable()) {
+                return DamageResult.unavailable(mapShield(
+                        planned.fault().orElseThrow().code(), bound.ship()));
+            }
+            shieldImpact = Optional.of(planned.orElseThrow());
+            absorbCap = shieldImpact.orElseThrow().outcome().absorbedEnergy();
+            bypassPermille = shieldImpact.orElseThrow().outcome().bypassPermille();
+        }
+        long attemptSequence = state.nextAttemptSequence(key);
+        DamageHit hit = new DamageHit(
+                bound.ship(),
+                bound.version(),
+                impact,
+                incoming,
+                queued.request().energy(),
+                absorbCap,
+                bypassPermille,
+                queued.request().kind(),
+                queued.request().blastRadiusCells(),
+                queued.request().maxTravelCells(),
+                queued.request().causeRef(),
+                attemptSequence);
+        DamageResult<DamagePlan> planned = pipeline.resolve(DamageOrigin.SERVER, hit);
+        if (!planned.isAvailable()) {
+            return DamageResult.unavailable(planned.fault().orElseThrow());
+        }
+        return DamageResult.of(new Resolved(
+                queued, bound, planned.orElseThrow(), shieldHit, shieldImpact));
+    }
+
+    private int enqueueSecondaries(Resolved value, DamageCommit committed) {
+        int queued = 0;
+        int ordinal = 0;
+        for (SecondaryProposal proposal : committed.plan().secondaryProposals()) {
+            ordinal++;
+            ModelPoint local = new ModelPoint(
+                    proposal.cell().x() + 0.5,
+                    proposal.cell().y() + 0.5,
+                    proposal.cell().z() + 0.5);
+            DamageRequest request = new DamageRequest(
+                    value.bound().ship(),
+                    value.bound().version(),
+                    value.bound().frame().toWorld(local),
+                    Optional.empty(),
+                    proposal.blast().energy(),
+                    dev.voidcraft.model.shield.ShieldFrequencyTuning.MIN_FREQUENCY_DECI_GHZ,
+                    DamageKind.SECONDARY_BLAST,
+                    DamageIngress.INTERNAL_SECONDARY,
+                    proposal.blast().radiusCells(),
+                    0,
+                    secondaryCause(proposal.causeRef(), committed.plan().sequence(), ordinal),
+                    Math.max(1L, committed.plan().sequence()));
+            DamageResult<QueuedDamage> offered = state.enqueueSecondary(
+                    request,
+                    local,
+                    Optional.<ModelVector>empty(),
+                    proposal.cell(),
+                    new TickStamp(Math.addExact(
+                            tick.tick(), state.config().secondaryDelayTicks())));
+            if (offered.isAvailable()) {
+                queued++;
+            }
+        }
+        return queued;
+    }
+
+    private void traceCommit(
+            Resolved resolvedValue,
+            DamageCommit commit,
+            BoundedInvalidationQueue.OfferResult invalidation,
+            int secondaries,
+            boolean feedbackDegraded) {
+        DamagePlan plan = commit.plan();
+        List<DamageStageReport> stages = List.of(
+                report(DamageStage.WEAPON_PROJECTILE, DamageStageStatus.RESOLVED,
+                        plan.energy().incoming(), plan.energy().incoming(),
+                        "authoritative request accepted"),
+                report(DamageStage.SHIELD_RESOLUTION,
+                        resolvedValue.queued().request().ingress() == DamageIngress.EXTERNAL
+                                ? DamageStageStatus.COMMITTED : DamageStageStatus.SKIPPED,
+                        plan.energy().incoming(), plan.energy().residual(),
+                        resolvedValue.queued().request().ingress() == DamageIngress.EXTERNAL
+                                ? "absorbed=" + plan.energy().shieldAbsorbed()
+                                : "internal secondary bypassed shields"),
+                report(DamageStage.BYPASS, DamageStageStatus.RESOLVED,
+                        plan.energy().residual(), plan.energy().residual(),
+                        "bypassed=" + plan.energy().bypassed()),
+                report(DamageStage.MATERIAL_ARMOR, DamageStageStatus.RESOLVED,
+                        plan.energy().residual(), plan.energy().residual() - plan.energy().armorSpent(),
+                        "armorSpent=" + plan.energy().armorSpent()
+                                + ":materials=" + materialSummary(plan)),
+                report(DamageStage.PENETRATION, DamageStageStatus.RESOLVED,
+                        plan.energy().residual() - plan.energy().armorSpent(),
+                        plan.energy().leftoverExit(),
+                        "toughness=" + plan.energy().toughnessSpent()
+                                + ":stopped=" + plan.energy().stopped()),
+                report(DamageStage.BLOCK_COMPONENT,
+                        plan.integrityChanges().isEmpty() && plan.componentStrikes().isEmpty()
+                                ? DamageStageStatus.SKIPPED : DamageStageStatus.COMMITTED,
+                        plan.energy().leftoverExit(), plan.energy().leftoverExit(),
+                        "blocks=" + plan.integrityChanges().size()
+                                + ":components=" + plan.componentStrikes().size()),
+                report(DamageStage.SECONDARY_EXPLOSION,
+                        plan.secondaryProposals().isEmpty()
+                                ? DamageStageStatus.SKIPPED
+                                : secondaries == plan.secondaryProposals().size()
+                                ? DamageStageStatus.RESOLVED : DamageStageStatus.REFUSED,
+                        0, 0, "queued=" + secondaries
+                                + ":refused="
+                                + (plan.secondaryProposals().size() - secondaries)
+                                + ":proposed=" + plan.secondaryProposals().size()),
+                report(DamageStage.MUTATION_COMMIT, DamageStageStatus.COMMITTED,
+                        0, 0, "units=" + plan.mutationUnits()),
+                report(DamageStage.TOPOLOGY_INVALIDATION,
+                        plan.dirtyRegion().isEmpty()
+                                ? DamageStageStatus.SKIPPED
+                                : invalidation == BoundedInvalidationQueue.OfferResult.REJECTED
+                                ? DamageStageStatus.DEFERRED : DamageStageStatus.COMMITTED,
+                        0, 0, "queue=" + invalidation),
+                report(DamageStage.CAUSAL_FEEDBACK,
+                        feedbackDegraded
+                                ? DamageStageStatus.DEFERRED
+                                : journal.isPresent()
+                                ? DamageStageStatus.COMMITTED : DamageStageStatus.SKIPPED,
+                        0, 0, "cause=" + boundedCause(plan.causeRef())
+                                + (feedbackDegraded ? ":publicationDegraded" : "")));
+        appendTrace(new DamageTrace(
+                plan.ship().ship(),
+                resolvedValue.queued().id(),
+                resolvedValue.queued().request().sequence(),
+                tick,
+                stages,
+                Optional.empty()));
+    }
+
+    private void traceFault(QueuedDamage queued, DamageFaultCode code, DamageStage stage) {
+        traceFault(queued, DamageFault.of(code, queued.request().ship()), stage);
+    }
+
+    private void traceFault(
+            QueuedDamage queued,
+            DamageFaultCode code,
+            DamageStage stage,
+            boolean priorStagesCompleted) {
+        traceFault(
+                queued,
+                DamageFault.of(code, queued.request().ship()),
+                stage,
+                priorStagesCompleted);
+    }
+
+    private void traceFault(QueuedDamage queued, DamageFault fault, DamageStage stage) {
+        traceFault(queued, fault, stage, true);
+    }
+
+    private void traceFault(
+            QueuedDamage queued,
+            DamageFault fault,
+            DamageStage stage,
+            boolean priorStagesCompleted) {
+        DamageFaultCode code = fault.code();
+        DamageStageStatus status = transientFault(code)
+                ? DamageStageStatus.DEFERRED : DamageStageStatus.REFUSED;
+        List<DamageStageReport> stages = new ArrayList<>(DamageStage.values().length);
+        for (DamageStage candidate : DamageStage.values()) {
+            if (candidate == stage) {
+                stages.add(report(candidate, status, queued.request().energy(),
+                        queued.request().energy(), "fault=" + code
+                                + fault.detail().map(value -> ":reason=" + value).orElse("")));
+            } else if (candidate.ordinal() < stage.ordinal()) {
+                stages.add(report(candidate,
+                        priorStagesCompleted
+                                ? DamageStageStatus.RESOLVED : DamageStageStatus.SKIPPED,
+                        priorStagesCompleted ? queued.request().energy() : 0,
+                        priorStagesCompleted ? queued.request().energy() : 0,
+                        priorStagesCompleted
+                                ? "completed before " + stage
+                                : "not entered before " + stage + " preflight"));
+            } else {
+                stages.add(report(candidate, DamageStageStatus.SKIPPED,
+                        0, 0, "not reached after " + stage));
+            }
+        }
+        appendTrace(new DamageTrace(
+                queued.request().ship().ship(),
+                queued.id(),
+                queued.request().sequence(),
+                tick,
+                stages,
+                Optional.of(code)));
+    }
+
+    private void traceTopologyDeferral(Resolved resolvedValue) {
+        QueuedDamage queued = resolvedValue.queued();
+        DamagePlan plan = resolvedValue.plan();
+        List<DamageStageReport> stages = List.of(
+                report(DamageStage.WEAPON_PROJECTILE, DamageStageStatus.RESOLVED,
+                        plan.energy().incoming(), plan.energy().incoming(),
+                        "authoritative request accepted"),
+                report(DamageStage.SHIELD_RESOLUTION,
+                        queued.request().ingress() == DamageIngress.EXTERNAL
+                                ? DamageStageStatus.RESOLVED : DamageStageStatus.SKIPPED,
+                        plan.energy().incoming(), plan.energy().residual(),
+                        queued.request().ingress() == DamageIngress.EXTERNAL
+                                ? "planned absorbed=" + plan.energy().shieldAbsorbed()
+                                : "internal secondary bypassed shields"),
+                report(DamageStage.BYPASS, DamageStageStatus.RESOLVED,
+                        plan.energy().residual(), plan.energy().residual(),
+                        "bypassed=" + plan.energy().bypassed()),
+                report(DamageStage.MATERIAL_ARMOR, DamageStageStatus.RESOLVED,
+                        plan.energy().residual(), plan.energy().residual() - plan.energy().armorSpent(),
+                        "armorSpent=" + plan.energy().armorSpent()
+                                + ":materials=" + materialSummary(plan)),
+                report(DamageStage.PENETRATION, DamageStageStatus.RESOLVED,
+                        plan.energy().residual() - plan.energy().armorSpent(),
+                        plan.energy().leftoverExit(),
+                        "toughness=" + plan.energy().toughnessSpent()
+                                + ":stopped=" + plan.energy().stopped()),
+                report(DamageStage.BLOCK_COMPONENT, DamageStageStatus.RESOLVED,
+                        plan.energy().leftoverExit(), plan.energy().leftoverExit(),
+                        "plannedBlocks=" + plan.integrityChanges().size()
+                                + ":plannedComponents=" + plan.componentStrikes().size()),
+                report(DamageStage.SECONDARY_EXPLOSION,
+                        plan.secondaryProposals().isEmpty()
+                                ? DamageStageStatus.SKIPPED : DamageStageStatus.RESOLVED,
+                        0, 0, "planned=" + plan.secondaryProposals().size()),
+                report(DamageStage.MUTATION_COMMIT, DamageStageStatus.SKIPPED, 0, 0,
+                        "commit not entered without a topology reservation"),
+                report(DamageStage.TOPOLOGY_INVALIDATION, DamageStageStatus.DEFERRED, 0, 0,
+                        "fault=" + DamageFaultCode.TOPOLOGY_DEFERRED),
+                report(DamageStage.CAUSAL_FEEDBACK, DamageStageStatus.SKIPPED, 0, 0,
+                        "not reached after topology-capacity preflight"));
+        appendTrace(new DamageTrace(
+                queued.request().ship().ship(),
+                queued.id(),
+                queued.request().sequence(),
+                tick,
+                stages,
+                Optional.of(DamageFaultCode.TOPOLOGY_DEFERRED)));
+    }
+
+    private void appendTrace(DamageTrace trace) {
+        Deque<DamageTrace> ring = traces.computeIfAbsent(trace.ship(), ignored -> new ArrayDeque<>());
+        while (ring.size() >= state.config().maxTraceEntries()) {
+            ring.removeFirst();
+        }
+        ring.addLast(trace);
+    }
+
+    private long nextBlockPlanId() {
+        if (nextBlockPlanId == Long.MAX_VALUE) {
+            throw new IllegalStateException("damage block-plan identity exhausted");
+        }
+        return nextBlockPlanId++;
+    }
+
+    private static DamageStageReport report(
+            DamageStage stage,
+            DamageStageStatus status,
+            int energyIn,
+            int energyOut,
+            String detail) {
+        return new DamageStageReport(stage, status, energyIn, energyOut, detail);
+    }
+
+    private static boolean transientFault(DamageFaultCode code) {
+        return switch (code) {
+            case EPOCH_SUPERSEDED, SHIP_NOT_LOADED, REGION_NOT_RESIDENT, RATE_LIMITED,
+                    BUDGET_DEFERRED, SERVER_BUDGET_DEFERRED, TOPOLOGY_DEFERRED -> true;
+            case UNAUTHORIZED_ORIGIN, STALE_SEQUENCE, INVALID_HIT, PROTECTED, CROSS_OWNER,
+                    STATE_CAPACITY -> false;
+        };
+    }
+
+    private static DamageStage stageFor(DamageFaultCode code) {
+        return switch (code) {
+            case PROTECTED -> DamageStage.MUTATION_COMMIT;
+            case BUDGET_DEFERRED, SERVER_BUDGET_DEFERRED, TOPOLOGY_DEFERRED, RATE_LIMITED ->
+                    DamageStage.MUTATION_COMMIT;
+            case REGION_NOT_RESIDENT, SHIP_NOT_LOADED, EPOCH_SUPERSEDED ->
+                    DamageStage.WEAPON_PROJECTILE;
+            case INVALID_HIT -> DamageStage.SHIELD_RESOLUTION;
+            case STATE_CAPACITY -> DamageStage.BLOCK_COMPONENT;
+            case UNAUTHORIZED_ORIGIN, STALE_SEQUENCE, CROSS_OWNER -> DamageStage.WEAPON_PROJECTILE;
+        };
+    }
+
+    private static boolean priorStagesCompleted(DamageFaultCode code) {
+        return code != DamageFaultCode.PROTECTED && code != DamageFaultCode.RATE_LIMITED;
+    }
+
+    private static DamageFault mapShield(ShieldFaultCode code, ShipHandle ship) {
+        return DamageFault.of(switch (code) {
+            case SHIP_NOT_LOADED -> DamageFaultCode.SHIP_NOT_LOADED;
+            case EPOCH_SUPERSEDED -> DamageFaultCode.EPOCH_SUPERSEDED;
+            case FRAME_VERSION_MISMATCH, INVALID_IMPACT, SHIELD_UNKNOWN,
+                    EMITTER_INVALID, UNAUTHORIZED_ORIGIN, OVERCHARGE_LIMIT, FREQUENCY_LIMIT ->
+                    DamageFaultCode.INVALID_HIT;
+            case STALE_REVISION, QUADRANT_UNAVAILABLE -> DamageFaultCode.BUDGET_DEFERRED;
+        }, ship);
+    }
+
+    private static String secondaryCause(String parent, long sequence, int ordinal) {
+        String suffix = ":secondary:" + sequence + ":" + ordinal;
+        int keep = Math.min(parent.length(), 256 - suffix.length());
+        return parent.substring(0, keep) + suffix;
+    }
+
+    private static String boundedCause(String cause) {
+        return cause.length() <= 120 ? cause : cause.substring(0, 120);
+    }
+
+    private static long saturatingAdd(long left, long right) {
+        return Long.MAX_VALUE - left < right ? Long.MAX_VALUE : left + right;
+    }
+
+    private static String materialSummary(DamagePlan plan) {
+        if (plan.affectedMaterials().isEmpty()) {
+            return "none";
+        }
+        String joined = plan.affectedMaterials().stream()
+                .limit(4L)
+                .map(Object::toString)
+                .collect(java.util.stream.Collectors.joining(","));
+        if (plan.affectedMaterials().size() > 4) {
+            joined += ",+" + (plan.affectedMaterials().size() - 4);
+        }
+        return joined.length() <= 100 ? joined : joined.substring(0, 100);
+    }
+
+    private record BoundFrame(ShipHandle ship, long version, ShipFrame frame) {
+    }
+
+    private record Resolved(
+            QueuedDamage queued,
+            BoundFrame bound,
+            DamagePlan plan,
+            Optional<ShieldHitPlan> shieldHit,
+            Optional<PlannedShieldImpact> shieldImpact) {
+
+        private Resolved {
+            Objects.requireNonNull(queued, "queued");
+            Objects.requireNonNull(bound, "bound");
+            Objects.requireNonNull(plan, "plan");
+            Objects.requireNonNull(shieldHit, "shieldHit");
+            Objects.requireNonNull(shieldImpact, "shieldImpact");
+        }
+    }
+}

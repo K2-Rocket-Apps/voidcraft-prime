@@ -47,4 +47,23 @@ public final class DamageProjector {
                 plan.mutationUnits(),
                 Optional.of(plan.partition()));
     }
+
+    /**
+     * Change-only projection for a replication loop. An acknowledged sequence coalesces all
+     * unchanged ticks; unauthorized observers still receive one explicit omitted value.
+     */
+    public Optional<DamageShipProjection> projectChanged(
+            DamagePipeline pipeline,
+            ShipKey ship,
+            ObserverRelation relation,
+            long acknowledgedSequence) {
+        if (acknowledgedSequence < 0L) {
+            throw new IllegalArgumentException("acknowledged sequence must not be negative");
+        }
+        DamageShipProjection projection = project(pipeline, ship, relation);
+        if (projection.available() && projection.sequence() <= acknowledgedSequence) {
+            return Optional.empty();
+        }
+        return Optional.of(projection);
+    }
 }

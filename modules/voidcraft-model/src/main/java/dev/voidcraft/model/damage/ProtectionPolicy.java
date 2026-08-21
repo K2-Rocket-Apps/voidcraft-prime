@@ -15,7 +15,7 @@ package dev.voidcraft.model.damage;
 @FunctionalInterface
 public interface ProtectionPolicy {
 
-    /** Allows every hit. The default only for tests and single-player-style servers. */
+    /** Allows every hit. A test fixture only; production composition must install a real policy. */
     ProtectionPolicy ALLOW_ALL = hit -> ProtectionVerdict.ALLOW;
 
     /**

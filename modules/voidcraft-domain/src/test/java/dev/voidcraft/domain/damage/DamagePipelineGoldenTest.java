@@ -247,10 +247,11 @@ class DamagePipelineGoldenTest {
             DamagePlan plan = fx.commands().resolve(
                     DamageOrigin.SERVER,
                     DamageFixture.ray(fx.handle(), 1L, CENTRE, PLUS_X, 40)).orElseThrow();
-            // 10 armor, 30 work, 30/4 = 7 of 8 integrity: the plate holds and nothing continues.
+            // 10 armor, 30 work, 30/4 = 7 integrity; 2 sub-integrity energy stops in the plate.
             assertEquals(List.of(), plan.mutations());
             assertEquals(10, plan.energy().armorSpent());
-            assertEquals(30, plan.energy().toughnessSpent());
+            assertEquals(28, plan.energy().toughnessSpent());
+            assertEquals(2, plan.energy().stopped());
             assertEquals(0, plan.energy().leftoverExit());
         }
 
