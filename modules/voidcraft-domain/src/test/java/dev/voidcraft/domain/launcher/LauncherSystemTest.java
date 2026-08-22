@@ -122,7 +122,8 @@ class LauncherSystemTest {
     }
 
     @Test
-    @DisplayName("requestLaunch refuses a destroyed magazine even with stale nonzero rounds, without consuming anything")
+    @DisplayName(
+        "requestLaunch refuses a destroyed magazine even with stale nonzero rounds, without consuming anything")
     void requestLaunchRefusesDestroyedMagazineWithStaleRounds() {
         ComponentRecord launcher = registerLauncher(MunitionKind.MISSILE, readyState());
         ComponentRecord magazine = registerMagazine(

@@ -94,7 +94,8 @@ public final class ProjectileRegistry {
         Objects.requireNonNull(key, "key");
         ProjectileState state = byId.get(key);
         if (state == null) {
-            return ProjectileRegistryResult.unavailable(ProjectileFault.of(ProjectileFaultCode.PROJECTILE_UNKNOWN, key));
+            return ProjectileRegistryResult.unavailable(
+                ProjectileFault.of(ProjectileFaultCode.PROJECTILE_UNKNOWN, key));
         }
         return ProjectileRegistryResult.of(state);
     }

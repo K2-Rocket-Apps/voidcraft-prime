@@ -34,7 +34,9 @@ public final class ScriptedLockQualityProvider implements LockQualityProvider {
         Objects.requireNonNull(observer, "observer");
         Objects.requireNonNull(target, "target");
         Objects.requireNonNull(tick, "tick");
-        LockQuality quality = staged.getOrDefault(new StagedKey(target, tick), defaults.getOrDefault(target, LockQuality.FULL));
+        LockQuality quality = staged.getOrDefault(
+            new StagedKey(target, tick),
+            defaults.getOrDefault(target, LockQuality.FULL));
         return new LockQualityView(target, quality, tick);
     }
 

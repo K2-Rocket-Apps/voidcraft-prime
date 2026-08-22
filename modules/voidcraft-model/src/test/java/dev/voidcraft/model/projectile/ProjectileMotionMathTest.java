@@ -67,7 +67,8 @@ class ProjectileMotionMathTest {
     @Test
     void shouldDetonateProximityRespectsTheWarheadsRadiusAndFuseKind() {
         WarheadSpec proximity = WarheadSpec.missileDefaults();
-        ProjectileTuning tuning = new ProjectileTuning(PropulsionSpec.missileDefaults(), proximity, GuidanceMode.LOCK_FOLLOWING);
+        ProjectileTuning tuning = new ProjectileTuning(
+            PropulsionSpec.missileDefaults(), proximity, GuidanceMode.LOCK_FOLLOWING);
         ProjectileState state = new ProjectileState(
                 new ProjectileKey(1L), new ShipKey(1L), new ComponentKey(1L), tuning,
                 Optional.of(new TargetRef(new ShipKey(2L))), WorldPoint.ORIGIN, WorldVector.ZERO, 0,

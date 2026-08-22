@@ -31,7 +31,8 @@ class ProjectileSpatialIndexTest {
     }
 
     @Test
-    @DisplayName("candidates in a neighbouring cube but within radius are found, and same-cube but out of radius are excluded")
+    @DisplayName(
+        "candidates in a neighbouring cube but within radius are found, and same-cube but out of radius are excluded")
     void trueDistanceOverridesCoarseCubeMembership() {
         ProjectileSpatialIndex index = new ProjectileSpatialIndex();
         // Just across a cube boundary (cube edge 32m) but close to the centre.

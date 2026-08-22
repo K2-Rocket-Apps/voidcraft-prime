@@ -188,7 +188,10 @@ class LauncherFireHandlerTest {
         TickStamp now = stamp();
 
         assertEquals(CommandStatus.ACCEPTED,
-                bus.submit(launchEnvelope(GUNNER_SESSION, 1L, tactical, launcher.key(), Optional.of(target()), FORWARD), now)
+                bus.submit(
+                    launchEnvelope(
+                        GUNNER_SESSION, 1L, tactical, launcher.key(), Optional.of(target()), FORWARD),
+                        now)
                         .status());
         assertEquals(CommandStatus.APPLIED, bus.drain(now).get(0).status());
     }

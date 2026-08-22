@@ -163,7 +163,8 @@ public final class LauncherSystem {
         }
         ComponentResult<ComponentRecord> lookup = components.get(launcher, ship.ship());
         if (!lookup.isAvailable()) {
-            return LauncherResult.unavailable(new LauncherFault(LauncherFaultCode.LAUNCHER_UNKNOWN, launcher.toString()));
+            return LauncherResult.unavailable(
+                new LauncherFault(LauncherFaultCode.LAUNCHER_UNKNOWN, launcher.toString()));
         }
         ComponentRecord record = lookup.orElseThrow();
         if (record.operatingState() != ComponentOperatingState.OPERATIONAL
@@ -294,7 +295,8 @@ public final class LauncherSystem {
      * is a reasonable "just left the tube" muzzle velocity that keeps the launch heading meaningful
      * without asserting the round is already at cruise speed.
      */
-    private static WorldVector initialVelocity(ShipFrame frame, ModelVector aimDirectionModel, ProjectileTuning tuning) {
+    private static WorldVector initialVelocity(
+            ShipFrame frame, ModelVector aimDirectionModel, ProjectileTuning tuning) {
         WorldVector aimWorld = frame.toWorld(aimDirectionModel);
         double length = aimWorld.length();
         WorldVector aimDirection = length > 0.0 ? aimWorld.scaled(1.0 / length) : aimWorld;
