@@ -171,6 +171,45 @@ class GuidedProjectileIntegrationTest {
     }
 
     @Test
+    @DisplayName("guidance against a rotating target still connects through the real ship transform")
+    void rotatingTargetGuidanceStillConnectsThroughTheRealShipTransform() {
+        Fixture fixture = fixture(true);
+        LockQualityProvider quality =
+                new DefaultLockQualityProvider(fixture.world.state(), fixture.world.directory(), 2000);
+        ProjectileSystem system = fixture.newSystem(quality);
+        fixture.spawn(torpedo(1L, Optional.of(fixture.target()), WorldPoint.ORIGIN, WorldVector.ZERO));
+
+        List<DamageResult<QueuedDamage>> submitted = new ArrayList<>();
+        for (long tick = 1; tick <= 90; tick++) {
+            // The target's orientation changes every tick while its anchor stays put: a roll of
+            // three degrees per tick about the approach axis, which is a real, continuously changing
+            // ShipFrame rather than the Rotation.IDENTITY every other case in this file uses. That
+            // is the point — the issue's required tests name "static/moving/rotating targets", and
+            // until this case existed nothing here ever handed ProjectileSystem a target whose
+            // transform was not the identity.
+            //
+            // Rolling about the approach axis specifically, rather than yawing: a hull's solid cells
+            // sweep through world space as it turns, so with an arbitrary tumble whether a given
+            // discrete tick step lands inside a solid cell is partly luck of the angle — a flaky
+            // test dressed up as a guidance assertion. A roll keeps the collision deterministic
+            // while still forcing every world/model conversion (ShipFrame.toModel in
+            // ProjectileSystem.sampleSolid, ShipFrame.toWorld in the blast plan) through a non-
+            // identity rotation on every one of the ninety ticks below.
+            Rotation rolled = Rotation.ofAxisAngle(1, 0, 0, Math.toRadians(3.0 * tick));
+            fixture.world.reposition(fixture.targetShip, TARGET_AT, rolled);
+            submitted.addAll(fixture.tickAll(system, new TickStamp(tick)));
+        }
+
+        assertEquals(1, submitted.size(),
+                "a rotating target must still be run down and struck through the real ship transform");
+        assertTrue(submitted.get(0).isAvailable(), "the detonation against a rotating hull must queue");
+        assertFalse(fixture.projectiles.get(new ProjectileKey(1L)).isAvailable(),
+                "a detonated round must be removed from the real registry");
+        assertTrue(fixture.anyTargetCellCleared(),
+                "a hit on a rotating hull must mutate a real Ship API cell");
+    }
+
+    @Test
     @DisplayName("a lock-quality drop mid-flight freezes guidance through the real ScriptedLockQualityProvider")
     void qualityDegradationMidFlightFreezesGuidanceThroughTheRealFixture() {
         Fixture fixture = fixture(true);

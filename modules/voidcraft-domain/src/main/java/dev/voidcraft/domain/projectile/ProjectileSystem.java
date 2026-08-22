@@ -36,6 +36,10 @@ import dev.voidcraft.model.space.ModelPoint;
 import dev.voidcraft.model.space.ShipFrame;
 import dev.voidcraft.model.space.WorldPoint;
 import dev.voidcraft.model.space.WorldVector;
+import dev.voidcraft.model.thread.CalledIn;
+import dev.voidcraft.model.thread.CalledOn;
+import dev.voidcraft.model.thread.ThreadRole;
+import dev.voidcraft.model.thread.TickPhase;
 import dev.voidcraft.model.time.TickStamp;
 import java.util.ArrayList;
 import java.util.List;
@@ -50,6 +54,7 @@ import java.util.Optional;
  * ProjectileRegistry}'s own javadoc), so {@link #tick} is called once per loaded dimension per
  * tick, not once per ship — unlike {@code WeaponSystem}, which is driven per ship.
  */
+@CalledOn(ThreadRole.GAME)
 public final class ProjectileSystem implements ShipLifecycleListener {
 
     /**
@@ -104,6 +109,10 @@ public final class ProjectileSystem implements ShipLifecycleListener {
      * is never told about it so rarely that its position becomes stale nonsense), while cutting
      * snapshot volume to a quarter of "every tick". Not a claim this is the final tuned value —
      * Task 17's own density benchmark is the place that would catch this being too aggressive.
+     *
+     * <p>The cadence is per projectile and phase-offset by its key (see {@link #snapshotsThisTick}),
+     * not a global "every fourth tick", so live rounds spread across the interval instead of all
+     * reporting on the same tick.
      */
     static final long SNAPSHOT_INTERVAL_TICKS = 4;
 
@@ -187,11 +196,19 @@ public final class ProjectileSystem implements ShipLifecycleListener {
      * Advances every live projectile in one dimension by one tick: guidance, motion, range check,
      * and collision/detonation.
      *
+     * <p>P7, the same phase {@code WeaponSystem.resolveFire} and {@code
+     * LauncherSystem.resolveLaunches} run in, and deliberately after both: a round spawned by this
+     * tick's {@code resolveLaunches} is advanced by this tick's pass, and {@code
+     * PointDefenseSystem.engage} — also P7 — must run after this one so a mount aims at positions
+     * this tick rather than last tick's. {@code VoidcraftBootstrap.endTick} owns that ordering and
+     * {@code GuidedWeaponsTickPipelineWiringTest} pins it.
+     *
      * @param dimension the dimension to advance
      * @param tick the current tick
      * @return the damage submission outcome for every projectile that detonated this tick, in
      *     iteration order; empty when nothing detonated
      */
+    @CalledIn(TickPhase.P7_RESOLVE_INTERACTIONS)
     public List<DamageResult<QueuedDamage>> tick(DimensionKey dimension, TickStamp tick) {
         Objects.requireNonNull(dimension, "dimension");
         Objects.requireNonNull(tick, "tick");
@@ -248,10 +265,30 @@ public final class ProjectileSystem implements ShipLifecycleListener {
             return;
         }
         projectiles.update(dimension, movedState);
-        if (tick.tick() % SNAPSHOT_INTERVAL_TICKS == 0) {
+        if (snapshotsThisTick(movedState, tick)) {
             notifySnapshot(new ProjectileSnapshotEvent(
                     movedState.key(), dimension, movedState.position(), movedState.velocity(), tick));
         }
+    }
+
+    /**
+     * Whether this projectile's periodic snapshot falls on this tick.
+     *
+     * <p>The phase is offset by the projectile's own key rather than keyed on the tick alone. A
+     * bare {@code tick % SNAPSHOT_INTERVAL_TICKS == 0} gives every live round the same phase, so
+     * every round in the world snapshots on the same tick and then nothing snapshots for three —
+     * the same total volume delivered as a burst four times its own average. Adding the key spreads
+     * the rounds evenly across the interval, which is what makes the per-tick network cost this
+     * plan's density acceptance criterion actually measures track the average rather than the
+     * spike. Each round's own cadence is unchanged: exactly one snapshot every {@link
+     * #SNAPSHOT_INTERVAL_TICKS} ticks, just not the same ticks as its neighbour's.
+     *
+     * <p>{@code Math.floorMod} rather than {@code %}: {@code ProjectileKey}'s value is only
+     * documented as unique, not as positive, and a negative remainder would silently mean "never
+     * snapshots".
+     */
+    private static boolean snapshotsThisTick(ProjectileState state, TickStamp tick) {
+        return Math.floorMod(tick.tick() + state.key().value(), SNAPSHOT_INTERVAL_TICKS) == 0;
     }
 
     /**

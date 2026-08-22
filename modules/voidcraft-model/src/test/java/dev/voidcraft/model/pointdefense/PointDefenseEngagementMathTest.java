@@ -13,7 +13,7 @@ import org.junit.jupiter.api.Test;
 
 class PointDefenseEngagementMathTest {
 
-    /** Range 100 m, arc tolerance 10 degrees (10000 milli-degrees). */
+    /** Range 100 m, field of fire 10 degrees (10000 milli-degrees). */
     private static final PointDefenseTuning TUNING =
             new PointDefenseTuning(100, 10000, 10, 30, 2, 100, 200, 300, 400, 600);
 
@@ -55,6 +55,47 @@ class PointDefenseEngagementMathTest {
 
         Optional<ProjectileKey> selected = PointDefenseEngagementMath.selectTarget(
                 List.of(inRangeOutOfArc), MOUNT_POSITION, MOUNT_FORWARD, TUNING);
+
+        assertEquals(Optional.empty(), selected);
+    }
+
+    /**
+     * A threat well off the mount's exact forward axis, but inside the shipped field of fire, is
+     * still engageable.
+     *
+     * <p>Every other case in this file — and every point-defense case elsewhere in the repository —
+     * places its threat at an angle of exactly zero, which is how {@code
+     * PointDefenseTuning.defaults()} came to ship a 15-degree cone (about 1.7% of the sphere, a
+     * mount that could barely see anything) without a single test noticing. This one is
+     * deliberately off-axis, and it uses {@code defaults()} rather than this file's own narrow
+     * fixture tuning so it fails if that default is ever narrowed back.
+     */
+    @Test
+    void selectTargetEngagesAThreatWellOffTheForwardAxisButInsideTheShippedFieldOfFire() {
+        PointDefenseTuning shipped = PointDefenseTuning.defaults();
+        // 45 degrees off the mount's +Z forward axis, at ~35 m — comfortably inside the 64 m
+        // engagement range and well outside any narrow on-axis cone.
+        ProjectileThreatView offAxis =
+                new ProjectileThreatView(new ProjectileKey(5), new WorldPoint(25, 0, 25));
+
+        Optional<ProjectileKey> selected = PointDefenseEngagementMath.selectTarget(
+                List.of(offAxis), MOUNT_POSITION, MOUNT_FORWARD, shipped);
+
+        assertEquals(Optional.of(new ProjectileKey(5)), selected,
+                "a 45-degree bearing must be inside a " + shipped.fieldOfFireMilliDegrees() / 1000
+                        + "-degree field of fire");
+    }
+
+    @Test
+    void selectTargetStillExcludesAThreatBehindTheMountEvenWithTheShippedFieldOfFire() {
+        PointDefenseTuning shipped = PointDefenseTuning.defaults();
+        // Directly astern: 180 degrees off the forward axis. A wider cone is not an omnidirectional
+        // one, and the other mounts on that side of the hull are what cover this bearing.
+        ProjectileThreatView astern =
+                new ProjectileThreatView(new ProjectileKey(6), new WorldPoint(0, 0, -30));
+
+        Optional<ProjectileKey> selected = PointDefenseEngagementMath.selectTarget(
+                List.of(astern), MOUNT_POSITION, MOUNT_FORWARD, shipped);
 
         assertEquals(Optional.empty(), selected);
     }

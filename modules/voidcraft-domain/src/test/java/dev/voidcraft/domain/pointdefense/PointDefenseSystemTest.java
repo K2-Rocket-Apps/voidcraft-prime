@@ -194,6 +194,84 @@ class PointDefenseSystemTest {
     }
 
     @Test
+    @DisplayName("a threat well off the mount's forward axis is still inside its field of fire")
+    void aThreatWellOffTheForwardAxisIsStillEngageable() {
+        ShipKey ship = admit(13);
+        registerGenerator(ship, 1000);
+        ComponentRecord mount = registerMount(ship, cell(1), PointDefenseState.initial());
+        drain(ship);
+        // The mount's forward axis is +Z and its world position is the centre of cell (1,0,0). A
+        // threat at (30, 0, 30) sits about 44 degrees off that axis: inside PointDefenseTuning's
+        // shipped 75-degree field of fire, and far outside the 15-degree one that shipped before a
+        // whole-branch review pointed out what a fixed 15-degree cone actually means for a mount
+        // that never turns. Every other engagement case in this file places its threat at an angle
+        // of exactly zero, which is why nothing caught it.
+        ProjectileState offAxis = spawnThreat(1L, new WorldPoint(30, 0, 30));
+        tickShip(ship);
+        long forcedHitTick = forcedHitTick(ship.value(), mount.key().value());
+
+        List<PointDefenseEngagementOutcome> outcomes =
+                pointDefense.engage(handle(ship), new TickStamp(forcedHitTick));
+
+        assertEquals(1, outcomes.size());
+        assertEquals(Optional.of(offAxis.key()), outcomes.get(0).engaged(),
+                "a threat 44 degrees off the axis must be engageable by a mount whose field of fire is 75");
+    }
+
+    @Test
+    @DisplayName("a mount never engages a round its own ship launched, however inviting the geometry")
+    void ownShipsOutgoingRoundIsNeverATarget() {
+        ShipKey ship = admit(11);
+        registerGenerator(ship, 1000);
+        ComponentRecord mount = registerMount(ship, cell(1), PointDefenseState.initial());
+        drain(ship);
+        // Dead ahead, well inside range and arc — the exact geometry every engagement case above
+        // uses — but launched by this ship. A launcher spawns its round at the mount's own world
+        // position, on the firing ship's own hull, so without an owner filter a ship carrying both
+        // a launcher and a point-defense mount shoots down its own torpedoes on the tick they leave
+        // the tube.
+        ProjectileState ownRound = spawnThreat(1L, new WorldPoint(0, 0, 10), ship);
+        tickShip(ship);
+        long forcedHitTick = forcedHitTick(ship.value(), mount.key().value());
+
+        List<PointDefenseEngagementOutcome> outcomes =
+                pointDefense.engage(handle(ship), new TickStamp(forcedHitTick));
+
+        assertEquals(1, outcomes.size());
+        assertEquals(Optional.empty(), outcomes.get(0).engaged(),
+                "a mount must not select a round its own ship owns");
+        assertTrue(projectiles.get(ownRound.key()).isAvailable(),
+                "the ship's own outgoing round must still be live");
+        PointDefenseExtension after = extensionOf(ship, mount.key());
+        assertEquals(0, after.state().heat(), "refusing a friendly round must not cost heat");
+    }
+
+    @Test
+    @DisplayName("a hostile round is still engaged when the ship's own rounds share the same airspace")
+    void aHostileRoundIsStillEngagedAlongsideFriendlyOnes() {
+        ShipKey ship = admit(12);
+        registerGenerator(ship, 1000);
+        ComponentRecord mount = registerMount(ship, cell(1), PointDefenseState.initial());
+        drain(ship);
+        // The friendly round is nearer, so a filter applied after nearest-selection rather than
+        // before it would let the friendly round crowd out the real threat entirely.
+        spawnThreat(1L, new WorldPoint(0, 0, 5), ship);
+        ProjectileState hostile = spawnThreat(2L, new WorldPoint(0, 0, 12));
+        tickShip(ship);
+        long forcedHitTick = forcedHitTick(ship.value(), mount.key().value());
+
+        List<PointDefenseEngagementOutcome> outcomes =
+                pointDefense.engage(handle(ship), new TickStamp(forcedHitTick));
+
+        assertEquals(1, outcomes.size());
+        assertEquals(Optional.of(hostile.key()), outcomes.get(0).engaged(),
+                "the nearest hostile round must still be selected past the ship's own nearer rounds");
+        assertFalse(projectiles.get(hostile.key()).isAvailable(), "a forced HIT must remove the hostile round");
+        assertTrue(projectiles.get(new ProjectileKey(1L)).isAvailable(),
+                "the ship's own round must survive the engagement");
+    }
+
+    @Test
     @DisplayName("an OFF-mode mount and a destroyed mount never appear in engage's output")
     void offModeAndDestroyedMountsNeverAppearInEngageOutput() {
         ShipKey ship = new ShipKey(4L);
@@ -373,9 +451,13 @@ class PointDefenseSystemTest {
     }
 
     private ProjectileState spawnThreat(long keyValue, WorldPoint position) {
+        return spawnThreat(keyValue, position, THREAT_OWNER);
+    }
+
+    private ProjectileState spawnThreat(long keyValue, WorldPoint position, ShipKey owner) {
         ProjectileState state = new ProjectileState(
                 new ProjectileKey(keyValue),
-                THREAT_OWNER,
+                owner,
                 new ComponentKey(900_000L + keyValue),
                 ProjectileTuning.missileDefaults(),
                 Optional.empty(),

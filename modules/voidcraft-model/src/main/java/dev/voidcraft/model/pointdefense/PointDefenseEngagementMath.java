@@ -29,7 +29,12 @@ public final class PointDefenseEngagementMath {
     }
 
     /**
-     * The nearest candidate within both this mount's engagement range and its aim arc.
+     * The nearest candidate within both this mount's engagement range and its field of fire.
+     *
+     * <p>The angular test is against {@link PointDefenseTuning#fieldOfFireMilliDegrees}, which is
+     * the fixed cone a mount covers rather than a tolerance around a commanded aim — a
+     * point-defense mount is never aimed and never turns. See that field's own javadoc for why it
+     * is deliberately not named the way {@code LauncherTuning}/{@code WeaponTuning} name theirs.
      *
      * @param candidates the threats visible to this mount
      * @param mountPosition the mount's current world position
@@ -47,7 +52,7 @@ public final class PointDefenseEngagementMath {
         Objects.requireNonNull(mountForwardWorld, "mountForwardWorld");
         Objects.requireNonNull(tuning, "tuning");
 
-        double toleranceRadians = Math.toRadians(tuning.arcToleranceMilliDegrees() / 1000.0);
+        double fieldOfFireRadians = Math.toRadians(tuning.fieldOfFireMilliDegrees() / 1000.0);
         double forwardLength = mountForwardWorld.length();
 
         ProjectileThreatView nearest = null;
@@ -58,7 +63,8 @@ public final class PointDefenseEngagementMath {
             if (distance > tuning.engagementRangeMetres()) {
                 continue;
             }
-            if (!withinArc(mountPosition, mountForwardWorld, forwardLength, candidate.position(), toleranceRadians)) {
+            if (!withinFieldOfFire(
+                    mountPosition, mountForwardWorld, forwardLength, candidate.position(), fieldOfFireRadians)) {
                 continue;
             }
             if (distance < nearestDistance) {
@@ -69,12 +75,12 @@ public final class PointDefenseEngagementMath {
         return Optional.ofNullable(nearest).map(ProjectileThreatView::key);
     }
 
-    private static boolean withinArc(
+    private static boolean withinFieldOfFire(
             WorldPoint mountPosition,
             WorldVector mountForwardWorld,
             double forwardLength,
             WorldPoint candidatePosition,
-            double toleranceRadians) {
+            double fieldOfFireRadians) {
         WorldVector toCandidate = candidatePosition.minus(mountPosition);
         double toCandidateLength = toCandidate.length();
         if (forwardLength == 0.0 || toCandidateLength == 0.0) {
@@ -84,7 +90,7 @@ public final class PointDefenseEngagementMath {
         double cosine = mountForwardWorld.dot(toCandidate) / (forwardLength * toCandidateLength);
         double clamped = Math.max(-1.0, Math.min(1.0, cosine));
         double angleRadians = Math.acos(clamped);
-        return angleRadians <= toleranceRadians;
+        return angleRadians <= fieldOfFireRadians;
     }
 
     /**

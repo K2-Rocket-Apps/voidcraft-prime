@@ -274,7 +274,7 @@ class PointDefenseIntegrationTest {
         ComponentRecord registerMount(PointDefenseState state) {
             // Cell (1,0,0): the exact placement PointDefenseSystemTest's own fixture uses, so the
             // threat WorldPoint values below (also mirrored from that test) land inside both the
-            // mount's engagement range and its arc tolerance against an identity-frame ship.
+            // mount's engagement range and its field of fire against an identity-frame ship.
             PointDefenseExtension extension = new PointDefenseExtension(PointDefenseTypes.MOUNT, state);
             return registry.register(
                     ship, PointDefenseTypes.MOUNT,

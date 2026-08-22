@@ -23,6 +23,7 @@ import dev.voidcraft.model.component.ComponentKey;
 import dev.voidcraft.model.component.ComponentOperatingState;
 import dev.voidcraft.model.component.ComponentPlacement;
 import dev.voidcraft.model.component.ComponentRecord;
+import dev.voidcraft.model.component.ComponentRevision;
 import dev.voidcraft.model.launcher.LauncherExtension;
 import dev.voidcraft.model.launcher.LauncherFaultCode;
 import dev.voidcraft.model.launcher.LauncherResult;
@@ -30,6 +31,7 @@ import dev.voidcraft.model.launcher.LauncherState;
 import dev.voidcraft.model.launcher.LauncherTuning;
 import dev.voidcraft.model.launcher.MagazineExtension;
 import dev.voidcraft.model.launcher.MagazineState;
+import dev.voidcraft.model.launcher.MagazineTuning;
 import dev.voidcraft.model.lock.TargetRef;
 import dev.voidcraft.model.power.ThermalAlarmLevel;
 import dev.voidcraft.model.projectile.MunitionKind;
@@ -38,7 +40,6 @@ import dev.voidcraft.model.ship.ShipHandle;
 import dev.voidcraft.model.ship.ShipKey;
 import dev.voidcraft.model.space.BlockCell;
 import dev.voidcraft.model.space.ModelVector;
-import dev.voidcraft.model.time.TickStamp;
 import java.util.List;
 import java.util.Optional;
 import org.junit.jupiter.api.Test;
@@ -151,6 +152,74 @@ class LauncherFireIntegrationTest {
         assertEquals(0, launcherAfter.state().cooldownRemainingTicks());
     }
 
+    /**
+     * Ammunition is not one-way: an emptied magazine racks a round back over exactly
+     * {@code MagazineTuning.reloadTicksPerRound()} ticks of the same P6 {@code solve} pass that
+     * already advances launcher heat and cooldown.
+     *
+     * <p>This closes a whole-branch review finding: {@code MagazineState.tickReload} existed, was
+     * unit-tested, and had its zero-boundary behaviour reasoned about in ADR-0030 Decision 6 — but
+     * nothing in production ever called it, so a torpedo magazine yielded exactly its capacity in
+     * rounds for the ship's entire lifetime and half of the issue's own "ammunition" acceptance
+     * criterion was unreachable.
+     */
+    @Test
+    void anEmptiedMagazineRacksARoundBackAfterItsFullReloadInterval() {
+        Fixture fixture = fixture();
+        ComponentRecord launcher = fixture.registerLauncher(MunitionKind.MISSILE);
+        ComponentRecord magazine = fixture.registerMagazine(launcher.key(), 0);
+        int reloadTicks = MagazineTuning.missileMagazineDefaults().reloadTicksPerRound();
+
+        for (int tick = 1; tick < reloadTicks; tick++) {
+            fixture.solve();
+        }
+        assertEquals(0, fixture.magazineExtensionOf(magazine.key()).state().roundsLoaded(),
+                "a round must not appear before the full reload interval has elapsed");
+        assertEquals(1, fixture.magazineExtensionOf(magazine.key()).state().reloadTicksRemaining(),
+                "the countdown must be one tick from completing");
+
+        fixture.solve();
+
+        assertEquals(1, fixture.magazineExtensionOf(magazine.key()).state().roundsLoaded(),
+                "the " + reloadTicks + "th solve must restore exactly one round");
+    }
+
+    @Test
+    void aMagazineAtCapacityIsLeftAloneRatherThanChurnedEveryTick() {
+        Fixture fixture = fixture();
+        ComponentRecord launcher = fixture.registerLauncher(MunitionKind.MISSILE);
+        int capacity = MagazineTuning.missileMagazineDefaults().capacity();
+        ComponentRecord magazine = fixture.registerMagazine(launcher.key(), capacity);
+        ComponentRevision revisionBefore =
+                fixture.registry.get(magazine.key(), fixture.ship).orElseThrow().revision();
+
+        for (int tick = 0; tick < 10; tick++) {
+            fixture.solve();
+        }
+
+        assertEquals(capacity, fixture.magazineExtensionOf(magazine.key()).state().roundsLoaded(),
+                "a full magazine must not exceed its capacity");
+        assertEquals(revisionBefore, fixture.registry.get(magazine.key(), fixture.ship).orElseThrow().revision(),
+                "an idle, full magazine must not be rewritten every tick — that would churn the "
+                        + "component registry and its persistence dirty set for no state change");
+    }
+
+    @Test
+    void aRoundSpentOnALaunchIsRackedBackByTheSameSolvePass() {
+        Fixture fixture = fixture();
+        ComponentRecord launcher = fixture.registerLauncher(MunitionKind.MISSILE);
+        ComponentRecord magazine = fixture.registerMagazine(launcher.key(), 3);
+        fixture.requestLaunch(launcher.key(), Optional.of(fixture.target()), 1L).orElseThrow();
+        assertEquals(2, fixture.magazineExtensionOf(magazine.key()).state().roundsLoaded());
+
+        for (int tick = 0; tick < MagazineTuning.missileMagazineDefaults().reloadTicksPerRound(); tick++) {
+            fixture.solve();
+        }
+
+        assertEquals(3, fixture.magazineExtensionOf(magazine.key()).state().roundsLoaded(),
+                "the round the launch consumed must come back after one full reload interval");
+    }
+
     private static Fixture fixture() {
         FakeShipWorld world = FakeShipWorld.withOnePlateShip();
         ShipKey ship = world.directory().activeShips().iterator().next().ship();
@@ -230,6 +299,11 @@ class LauncherFireIntegrationTest {
 
         List<ProjectileRegistryResult<ProjectileState>> resolveLaunches() {
             return launchers.resolveLaunches(handle(), world.tick());
+        }
+
+        /** One P6 pass: launcher heat/cooldown and magazine reload, exactly as the tick driver runs it. */
+        void solve() {
+            launchers.solve(handle(), world.tick());
         }
     }
 }

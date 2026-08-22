@@ -5,6 +5,8 @@ import dev.voidcraft.model.projectile.ProjectileState;
 import dev.voidcraft.model.ship.ShipKey;
 import dev.voidcraft.model.space.DimensionKey;
 import dev.voidcraft.model.space.WorldPoint;
+import dev.voidcraft.model.thread.CalledOn;
+import dev.voidcraft.model.thread.ThreadRole;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
@@ -23,8 +25,11 @@ import java.util.Objects;
  * explicitly.
  *
  * <p>Not thread-safe, matching {@code dev.voidcraft.domain.component.ComponentRegistry}'s
- * discipline of a single authoritative owner.
+ * discipline of a single authoritative owner. The {@link CalledOn} below is that discipline made
+ * explicit rather than left to this sentence: every writer ({@code LauncherSystem},
+ * {@code ProjectileSystem}, {@code PointDefenseSystem}) is itself game-thread confined.
  */
+@CalledOn(ThreadRole.GAME)
 public final class ProjectileRegistry {
 
     /**

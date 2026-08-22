@@ -174,11 +174,16 @@ public final class PointDefenseSystem {
      * this is called, or a mount would aim at stale positions. This method has no opinion about
      * which tick phase that falls in; Task 16's bootstrap wiring owns that ordering decision.
      *
+     * <p><b>Friend/foe:</b> a round {@code ship} itself launched is never a candidate. The one and
+     * only ownership rule this class applies is "not mine"; anything else — alliances, factions,
+     * claims — is knowledge this system does not have and does not invent.
+     *
      * @param ship the ship whose mounts may engage
      * @param tick the resolving tick
      * @return one outcome per qualifying {@code AUTO} mount, in {@code byCapability} order; empty
      *     when the ship has no such mount or its frame is unavailable this tick
      */
+    @CalledIn(TickPhase.P7_RESOLVE_INTERACTIONS)
     public List<PointDefenseEngagementOutcome> engage(ShipHandle ship, TickStamp tick) {
         Objects.requireNonNull(ship, "ship");
         Objects.requireNonNull(tick, "tick");
@@ -261,6 +266,17 @@ public final class PointDefenseSystem {
         }
         List<ProjectileThreatView> threats = new ArrayList<>(nearby.orElseThrow().size());
         for (ProjectileState state : nearby.orElseThrow()) {
+            if (state.ownerShip().equals(ship.ship())) {
+                // Friend/foe, applied here rather than downstream. LauncherSystem.resolveLaunches
+                // spawns a round at its launcher's own world position — on the firing ship's own
+                // hull, and therefore well inside the 64 m engagement range of that same ship's own
+                // point-defense mounts — so without this a ship carrying both a launcher and a mount
+                // shoots down its own torpedoes on the tick they leave the tube. The filter runs
+                // before ProjectileThreatView is built, both so the minimal threat view keeps
+                // carrying no owner field (Task 10's deliberate design) and so a nearer friendly
+                // round can never crowd a real threat out of nearest-target selection.
+                continue;
+            }
             threats.add(new ProjectileThreatView(state.key(), state.position()));
         }
         Optional<ProjectileKey> selected =

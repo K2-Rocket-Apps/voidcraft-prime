@@ -50,7 +50,9 @@ import dev.voidcraft.model.space.WorldPoint;
 import dev.voidcraft.model.space.WorldVector;
 import dev.voidcraft.model.time.TickStamp;
 import java.util.ArrayList;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -355,7 +357,10 @@ class ProjectileSystemTest {
         long expectedSnapshots = 0;
         for (long tick = 1; tick <= totalTicks; tick++) {
             tickAll(new TickStamp(tick));
-            if (tick % ProjectileSystem.SNAPSHOT_INTERVAL_TICKS == 0) {
+            // The cadence is phase-offset by the projectile's own key, so the expected ticks for
+            // round #1 are those where (tick + 1) is a multiple of the interval, not the ticks that
+            // are multiples of it themselves.
+            if (Math.floorMod(tick + 1L, ProjectileSystem.SNAPSHOT_INTERVAL_TICKS) == 0) {
                 expectedSnapshots++;
             }
         }
@@ -368,10 +373,42 @@ class ProjectileSystemTest {
                 "onSnapshot firing on every one of " + totalTicks + " ticks would defeat the bounded cadence "
                         + "this exists for");
         for (ProjectileSnapshotEvent event : hook.snapshots) {
-            assertEquals(0, event.tick().tick() % ProjectileSystem.SNAPSHOT_INTERVAL_TICKS,
-                    "every fired snapshot must land exactly on a cadence tick");
+            assertEquals(0, Math.floorMod(event.tick().tick() + 1L, ProjectileSystem.SNAPSHOT_INTERVAL_TICKS),
+                    "every fired snapshot must land exactly on this round's own cadence tick");
             assertEquals(OVERWORLD, event.dimension());
             assertEquals(new ProjectileKey(1L), event.key());
+        }
+    }
+
+    @Test
+    @DisplayName("live rounds spread their snapshots across the interval instead of bursting on one tick")
+    void snapshotCadenceIsSpreadAcrossRoundsRatherThanBursting() {
+        newSystem(ALWAYS_FULL_QUALITY);
+        RecordingEffectHook hook = new RecordingEffectHook();
+        system.addEffectHook(hook);
+        int rounds = (int) ProjectileSystem.SNAPSHOT_INTERVAL_TICKS * 4;
+        for (long key = 1; key <= rounds; key++) {
+            spawn(torpedo(key, Optional.empty(), WorldPoint.ORIGIN, WorldVector.ZERO));
+        }
+
+        // One full interval: every live round must report exactly once across it, and no single
+        // tick may carry them all. Keying the cadence on the tick alone put every round on the same
+        // tick — the same total volume delivered as a burst four times its own average.
+        Map<Long, Integer> byTick = new LinkedHashMap<>();
+        for (long tick = 1; tick <= ProjectileSystem.SNAPSHOT_INTERVAL_TICKS; tick++) {
+            tickAll(new TickStamp(tick));
+        }
+        for (ProjectileSnapshotEvent event : hook.snapshots) {
+            byTick.merge(event.tick().tick(), 1, Integer::sum);
+        }
+
+        assertEquals(rounds, hook.snapshots.size(),
+                "every live round must report exactly once per interval");
+        assertEquals(ProjectileSystem.SNAPSHOT_INTERVAL_TICKS, byTick.size(),
+                "the interval's every tick must carry some of the load, not one tick all of it");
+        for (Map.Entry<Long, Integer> entry : byTick.entrySet()) {
+            assertEquals(rounds / ProjectileSystem.SNAPSHOT_INTERVAL_TICKS, entry.getValue().longValue(),
+                    "tick " + entry.getKey() + " must carry an even share of the snapshot load");
         }
     }
 

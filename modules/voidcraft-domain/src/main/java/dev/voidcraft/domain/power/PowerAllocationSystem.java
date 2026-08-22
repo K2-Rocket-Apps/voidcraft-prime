@@ -441,7 +441,7 @@ public final class PowerAllocationSystem implements ComponentListener, ShipLifec
                     ranks.getOrDefault(node, PowerPriority.HIGH)));
         }
         // Point-defense mounts draw only what Issue #26 reserved this tick for a non-OFF mode, the
-        // same same-tick-transient idiom weapon mounts and shield emitters use: an OFF mount is not
+        // same-tick transient idiom weapon mounts and shield emitters use: an OFF mount is not
         // a load and does not churn generation. Recognizing PointDefenseTypes.MOUNT here (and in
         // isLoad/defaultPriority below) is this task's own addition, not carried over from an
         // earlier task: without it, PointDefenseSystem.engage's per-engagement power check could
@@ -463,7 +463,7 @@ public final class PowerAllocationSystem implements ComponentListener, ShipLifec
                     demand,
                     ranks.getOrDefault(node, PowerPriority.HIGH)));
         }
-        // Launcher mounts draw only what Issue #26 reserved this tick, the same same-tick-transient
+        // Launcher mounts draw only what Issue #26 reserved this tick, the same-tick transient
         // idiom weapon mounts, shield emitters, and point-defense mounts use: a launcher with no
         // reserved demand this tick is not a load and does not churn generation.
         for (ComponentRecord record : components.byCapability(ship, LauncherTypes.LAUNCHER_CAPABILITY)) {

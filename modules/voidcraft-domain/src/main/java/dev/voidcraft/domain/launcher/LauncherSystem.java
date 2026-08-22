@@ -23,6 +23,7 @@ import dev.voidcraft.model.launcher.LauncherTickResult;
 import dev.voidcraft.model.launcher.LauncherTuning;
 import dev.voidcraft.model.launcher.MagazineExtension;
 import dev.voidcraft.model.launcher.MagazineState;
+import dev.voidcraft.model.launcher.MagazineTuning;
 import dev.voidcraft.model.lock.LockQuality;
 import dev.voidcraft.model.lock.TargetRef;
 import dev.voidcraft.model.power.PowerAllocationView;
@@ -134,7 +135,8 @@ public final class LauncherSystem {
     }
 
     /**
-     * Advances every operational launcher's heat/cooldown from this tick's served power share.
+     * Advances every operational launcher's heat/cooldown from this tick's served power share, and
+     * every operational magazine's reload countdown.
      *
      * <p>Unlike {@code WeaponSystem.solve}, this never applies self-damage for a sustained
      * overheat: {@link LauncherTickResult} does carry a {@code damagingTick()} signal, but this
@@ -143,6 +145,17 @@ public final class LauncherSystem {
      * on here without inventing a new field on Task 6's types — which the brief explicitly forbids.
      * Heat at or above {@code damagingHeat} is therefore a pure thermal-alarm signal for launchers
      * today; it still blocks new launches via {@link LauncherPowerHeatMath#launch}.
+     *
+     * <p><b>The magazine half is this system's, not a separate one's.</b> A whole-branch review
+     * found {@link MagazineState#tickReload} had no production caller at all: ammunition was
+     * one-way, a torpedo magazine yielded exactly its four rounds for the ship's entire lifetime,
+     * and {@code MagazineExtensionCodec} persisted a {@code reloadTicksRemaining} that could only
+     * ever be zero. Reload is advanced here rather than in a new phase because a magazine's
+     * countdown is per-tick component state committed through {@code components.update}, exactly
+     * like the launcher heat/cooldown loop above, and running both from one pass keeps the launcher
+     * and the magazine that feeds it moving on the same tick boundary. Unlike a launcher, a
+     * magazine draws no power: {@link MagazineTuning} has no watts field and {@link #declareDemand}
+     * reserves nothing for one, so this loop never consults the allocation view.
      */
     @CalledIn(TickPhase.P6_SOLVE_SYSTEMS)
     public void solve(ShipHandle ship, TickStamp tick) {
@@ -161,6 +174,21 @@ public final class LauncherSystem {
             components.update(
                     record.key(), ship.ship(), record.revision(), record.health(), record.operatingState(),
                     Optional.of(nextExtension), ComponentCause.EXPLICIT_MUTATION, tick);
+        }
+        for (ComponentRecord record : operationalMagazines(ship.ship())) {
+            MagazineExtension extension = magazineExtensionOf(record);
+            MagazineState before = extension.state();
+            MagazineState next = before.tickReload(magazineTuningFor(extension.loadedKind()));
+            if (next.equals(before)) {
+                // A magazine sitting idle at capacity is the common case, and rewriting it every
+                // tick would bump its revision and mark it persistence-dirty forever for no state
+                // change. tickReload is already a pure function, so comparing its output is the
+                // whole check.
+                continue;
+            }
+            components.update(
+                    record.key(), ship.ship(), record.revision(), record.health(), record.operatingState(),
+                    Optional.of(extension.withState(next)), ComponentCause.EXPLICIT_MUTATION, tick);
         }
     }
 
@@ -247,8 +275,8 @@ public final class LauncherSystem {
                     new LauncherFault(LauncherFaultCode.NO_TARGET_FOR_GUIDED_ROUND, launcher.toString()));
         }
         // All validation passed: commit the launcher's heat/cooldown and the magazine's round count
-        // synchronously. Two independent components, two independent components.update calls — this
-        // registry has no multi-record transaction primitive, exactly the same shape
+        // synchronously. Two independent components, and therefore two separate components.update
+        // calls — this registry has no multi-record transaction primitive, exactly the same shape
         // WeaponSystem.requestFire already accepts for its own single capacitor commit.
         components.update(
                 record.key(), ship.ship(), record.revision(), record.health(), record.operatingState(),
@@ -383,6 +411,23 @@ public final class LauncherSystem {
         return mounts;
     }
 
+    /**
+     * Every magazine that may still rack rounds. Gated on exactly the operating states {@link
+     * #requestLaunch} will draw a round from, so a DESTROYED or INOPERATIVE magazine — which
+     * {@code requestLaunch} already refuses to feed a launcher from — cannot quietly refill itself
+     * either.
+     */
+    private List<ComponentRecord> operationalMagazines(ShipKey ship) {
+        List<ComponentRecord> magazines = new ArrayList<>();
+        for (ComponentRecord record : components.byCapability(ship, LauncherTypes.MAGAZINE_CAPABILITY)) {
+            if (record.operatingState() == ComponentOperatingState.OPERATIONAL
+                    || record.operatingState() == ComponentOperatingState.DEGRADED) {
+                magazines.add(record);
+            }
+        }
+        return magazines;
+    }
+
     private ProjectileKey mintProjectileKey() {
         return new ProjectileKey(nextProjectileKeyValue++);
     }
@@ -401,6 +446,13 @@ public final class LauncherSystem {
         return switch (extension.chamberedKind()) {
             case TORPEDO -> LauncherTuning.torpedoTubeDefaults();
             case MISSILE -> LauncherTuning.missileRackDefaults();
+        };
+    }
+
+    private static MagazineTuning magazineTuningFor(MunitionKind kind) {
+        return switch (kind) {
+            case TORPEDO -> MagazineTuning.torpedoMagazineDefaults();
+            case MISSILE -> MagazineTuning.missileMagazineDefaults();
         };
     }
 
