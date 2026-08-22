@@ -307,8 +307,9 @@ send "op CombatAlpha"
 send "gamemode creative CombatAlpha"
 
 log "moving the player to the fixture site so its chunks load"
+send "forceload add $(( fixture_x - 7 )) $(( fixture_z - 7 )) $(( fixture_x + 7 )) $(( fixture_z + 7 ))"
 send "tp CombatAlpha ${fixture_x}.5 -55 ${fixture_z}.5"
-sleep 8
+sleep 10
 
 log "building the fixture platform at ${fixture_x}, ${fixture_z}"
 fill_from="$(lines_in "${server_log}")"
