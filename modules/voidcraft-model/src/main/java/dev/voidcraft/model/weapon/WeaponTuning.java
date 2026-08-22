@@ -57,14 +57,24 @@ public record WeaponTuning(
         requirePositive(damageIntentBudgetPerTick, "damageIntentBudgetPerTick");
     }
 
-    /** A turreted beam weapon: fast cycle, a narrow but nonzero aim tolerance. */
+    /**
+     * A turreted beam weapon: fast cycle, a narrow but nonzero aim tolerance. Heat per shot
+     * (40) outpaces passive cooling over one cooldown (20 ticks at 1/tick = 20), so firing at
+     * the maximum legal cadence accumulates heat cycle over cycle: it reaches WARNING within a
+     * few shots and self-limits at CRITICAL, rather than always fully cooling between shots.
+     */
     public static WeaponTuning beamDefaults() {
-        return new WeaponTuning(WeaponKind.BEAM, 1000, 200, 250, 20, 15, 5, 50, 80, 100, 128, 5000, 4);
+        return new WeaponTuning(WeaponKind.BEAM, 1000, 200, 250, 20, 40, 1, 50, 80, 110, 128, 5000, 4);
     }
 
-    /** A fixed spinal weapon: slow cycle, heavy shot, zero aim tolerance. */
+    /**
+     * A fixed spinal weapon: slow cycle, heavy shot, zero aim tolerance. Heat per shot (250)
+     * outpaces passive cooling over one cooldown (100 ticks at 2/tick = 200), so sustained
+     * maximum-cadence fire eventually reaches DAMAGING and takes real self-damage, not just
+     * CRITICAL self-throttling.
+     */
     public static WeaponTuning spinalDefaults() {
-        return new WeaponTuning(WeaponKind.SPINAL, 4000, 400, 4000, 100, 60, 10, 200, 320, 400, 256, 0, 4);
+        return new WeaponTuning(WeaponKind.SPINAL, 4000, 400, 4000, 100, 250, 2, 300, 500, 700, 256, 0, 4);
     }
 
     private static void requirePositive(int value, String name) {
