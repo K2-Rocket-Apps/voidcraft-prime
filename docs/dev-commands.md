@@ -357,6 +357,25 @@ reset` once the ship has settled puts the rig back on the mass:
   hull-dependent rather than fixed the way the trunk itself is;
 - six `shield/emitter` components, one associated with each of the six `ShieldRegion`s, each
   directly above a trunk node so it too is fed by the network;
+- **Issue #26's ordnance**: one `launcher/mount` (a torpedo tube, `LauncherTuning.torpedoTubeDefaults()`,
+  chambered for `MunitionKind.TORPEDO`), the `launcher/magazine` that feeds it (`MagazineTuning
+  .torpedoMagazineDefaults()`, loaded to capacity), and one `pointdefense/mount` (`PointDefenseState
+  .initial()`, mode `AUTO`) — registered above the two bridge stations so `inspect component` has a
+  real, correctly typed instance of each new component type to show, with a real diagnostic summary
+  line (`launcher:kind=TORPEDO heat=0 cooldown=0`, `magazine:kind=TORPEDO rounds=4 reload=0
+  feeds=component#N`, `pointdefense:heat=0 cooldown=0 mode=AUTO`). **These three are deliberately not
+  face-adjacent to the power trunk or any other conducting node.** `LauncherTuning.launchPowerWatts`
+  is a continuous ready-to-fire demand and `PointDefenseTuning.engagementPowerWatts` an
+  engagement-transient one, and `PowerAllocationSystem` serves both at `HIGH` priority (Tasks 11/13
+  of Issue #26) — the same band the rig's own thrusters compete in. Attaching them for real would
+  mean re-deriving the rig's carrying-rating and cooling-rate sizing (see "The rig is sized against
+  the live balance constants" above) for a fourth and fifth kind of load, which is a rebalance of an
+  already shipped rig, not what this fixture extension is for. So `inspect component` reports these
+  three at `power=0.00`, isolated, on purpose; there is no live-fire or live-intercept devcommand yet
+  either — see `verification/issue-26-guided-weapons-point-defense/README.md` for exactly what that
+  leaves proven at this tier versus what the integration-test tier (`LauncherFireIntegrationTest`,
+  `GuidedProjectileIntegrationTest`, `PointDefenseIntegrationTest`) already proves against the real
+  domain systems;
 - a shield field box refitted to the ship's real block extent (through `ShieldCommands.setGeometry`
   with `SERVER` origin, plus a 1.5 m standoff), because the default
   `ShieldFieldGeometry.standard()` box sits about model coordinate `(0, 0, 0)` and Valkyrien Skies
@@ -428,12 +447,14 @@ so a dev fixture is a logical rig on top of a real hull, not a substitute for on
    `/voidcraftdev fixture reset here` after placing the block puts both back on the real mass. Expect a one-line summary naming the reactor, storage,
    consumer, breaker, thruster, emitter, and station identities it created, the anchor it used and
    the hull mass it read, and the thrust it rated each thruster for.
-6. Run `/voidcraftdev inspect component here`. Expect `live=47 shown=47 truncated=false` on the
-   documented 122 500 kg plate, followed by one line per component: four trunk components (reactor,
-   storage, consumer, breaker), the trunk and riser conduits the vertical and lateral banks need to
-   reach a hub four columns out (25 on this hull; hull-dependent — `DevFixtureRig.totalConduitCountFor`
-   is the authoritative count for whatever hull is in front of you, not this number), twelve
-   thrusters, and six emitters.
+6. Run `/voidcraftdev inspect component here`. Expect `live=52 shown=52 truncated=false` on the
+   documented 122 500 kg plate (a live run against this exact scenario measured 52 for
+   `verification/issue-26-guided-weapons-point-defense`; hull-dependent, see below — trust
+   `DevFixtureRig.totalConduitCountFor` for whatever hull is in front of you, not this number),
+   followed by one line per component: four trunk components (reactor, storage, consumer, breaker),
+   the trunk and riser conduits the vertical and lateral banks need to reach a hub four columns out
+   (hull-dependent), twelve thrusters, six emitters, and Issue #26's launcher mount, magazine, and
+   point-defense mount (see below).
 7. Wait a couple of server ticks (power topology convergence is not instantaneous — ADR-0002's
    derived-state latency table applies), then run `/voidcraftdev inspect power here`. Expect
    `networks=1` once the line has formed, and `isolated=0`.
