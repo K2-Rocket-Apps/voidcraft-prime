@@ -1385,6 +1385,6 @@ This is where the issue's "Required tests or experiments" section is directly sa
 | Projectile guidance responds to explicit quality/loss updates and supports future EWAR without API replacement | Tasks 4, 5, 9 (port-based design) |
 | Collision/fuse/warhead enters #24 and point-defense interception is server-resolved with causal outcome | Tasks 9, 11, 15, 16 |
 | Miss, target loss, unload, cross-interest, disconnect, and stale/replayed commands clean up safely | Tasks 9, 17 (`ProjectileLifecycleEdgeCaseTest`) |
-| Clients receive only relevant trajectory/effect data and not hidden target internals | Tasks 15, 17 (`*ThreatTest`), 18 (two-client verification) |
+| Clients receive only relevant trajectory/effect data and not hidden target internals | Tasks 15, 17 (`*ThreatTest`); verified at the unit/reflection tier rather than a live two-client capture harness — Task 18 found no such harness exists anywhere in this repo (not even for issue #25) and scoped this criterion down accordingly, documenting the decision in the verification README rather than fabricating a capture mechanism |
 | Projectile-density tick/network budgets and spatial-index behavior pass | Tasks 3, 17 (density benchmarks) |
 | Architecture/technology documents updated if a contract or decision changed | Task 18 (ADR-0030, VISION.md check) |
