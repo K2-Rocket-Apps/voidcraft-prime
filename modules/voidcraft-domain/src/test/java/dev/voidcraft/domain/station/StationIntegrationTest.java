@@ -169,6 +169,27 @@ class StationIntegrationTest {
         bus.register(new ShieldOverchargeHandler(stations, shieldPower));
         bus.register(new ShieldFrequencyHandler(shieldPower));
         bus.register(new ShieldReinforcementHandler(shieldPower));
+        // This suite never submits a weapon fire command; the real handler exists only to satisfy
+        // start()'s "every declared kind has a handler" invariant, exactly as the shield kinds do
+        // above for Issue #21.
+        StationTestSupport.SingleShipPorts weaponPorts = new StationTestSupport.SingleShipPorts(
+                new ShipHandle(new ShipKey(999), ShipEpoch.INITIAL),
+                new dev.voidcraft.model.space.ShipFrame(
+                        new dev.voidcraft.model.space.DimensionKey("minecraft", "overworld"),
+                        dev.voidcraft.model.space.ModelPoint.ORIGIN,
+                        dev.voidcraft.model.space.WorldPoint.ORIGIN,
+                        dev.voidcraft.model.space.Rotation.IDENTITY, 1.0));
+        dev.voidcraft.domain.damage.DamageEngine weaponDamage = new dev.voidcraft.domain.damage.DamageEngine(
+                weaponPorts, weaponPorts, weaponPorts, components, shieldBanks, shieldPower,
+                new dev.voidcraft.model.damage.MaterialCatalog(),
+                dev.voidcraft.model.damage.DamageConfig.defaults(dev.voidcraft.model.damage.DamageTier.S),
+                dev.voidcraft.model.damage.ProtectionPolicy.ALLOW_ALL,
+                new dev.voidcraft.domain.damage.DamageState(
+                        dev.voidcraft.model.damage.DamageRuntimeConfig.defaults()),
+                new dev.voidcraft.domain.component.BoundedInvalidationQueue(64), Optional.empty());
+        dev.voidcraft.domain.weapon.WeaponSystem weapons = new dev.voidcraft.domain.weapon.WeaponSystem(
+                components, allocation, weaponDamage, weaponPorts, weaponPorts);
+        bus.register(new WeaponFireHandler(components, weapons));
         bus.start();
 
         ship = admit();
