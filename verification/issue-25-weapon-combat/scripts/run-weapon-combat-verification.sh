@@ -482,6 +482,8 @@ applied="$(query_evidence applied-fire-count || echo 0)"
 [ "${applied}" -ge 1 ] || fail "the legitimate fire was accepted but never reached APPLIED"
 log "ok   the fire command reached APPLIED through the real station command bus"
 
+send "vcweapon traces"
+sleep 1
 hit_check_from="$(lines_in "${server_log}")"
 send "vcweapon sample ${target_x_cell} ${target_y_cell} ${target_z_cell}"
 wait_for_log "${server_log}" "${hit_check_from}" "solid=false" 30 \

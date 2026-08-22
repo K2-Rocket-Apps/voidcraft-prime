@@ -174,7 +174,8 @@ public final class WeaponCombatProbe implements ModInitializer {
                                         .executes(WeaponCombatProbe::commandToWorld)))
                         .then(Commands.literal("sample")
                                 .then(Commands.argument("cell", BlockPosArgument.blockPos())
-                                        .executes(WeaponCombatProbe::commandSample)))));
+                                        .executes(WeaponCombatProbe::commandSample)))
+                        .then(Commands.literal("traces").executes(WeaponCombatProbe::commandTraces))));
     }
 
     private static void buildDomain() {
@@ -496,6 +497,21 @@ public final class WeaponCombatProbe implements ModInitializer {
         var sample = adapter.blocks().sample(ship.get(), cell);
         context.getSource().sendSuccess(() -> Component.literal(
                 "vcweapon sample: " + cell + " -> " + sample), false);
+        return 1;
+    }
+
+    /** Diagnostic only: {@code DamageEngineIntegrationTest}'s own tool for "what happened to this
+     * queued damage request", exposed live to debug a submission that never visibly committed. */
+    private static int commandTraces(CommandContext<CommandSourceStack> context) {
+        Optional<ShipHandle> ship = firstActiveShip();
+        if (ship.isEmpty()) {
+            context.getSource().sendFailure(Component.literal("vcweapon traces: no active ship"));
+            return 0;
+        }
+        var traces = damage.traces(ship.get().ship());
+        int queued = damage.state().queuedCount(ship.get().ship());
+        context.getSource().sendSuccess(() -> Component.literal(
+                "vcweapon traces: queuedCount=" + queued + " traces=" + traces), false);
         return 1;
     }
 
