@@ -162,9 +162,9 @@ world_of() {
     while (( SECONDS < deadline )); do
         local line
         line="$(tail -n "+$(( from_line + 1 ))" "${server_log}" 2>/dev/null \
-            | grep -oE 'world x=-?[0-9.]+ y=-?[0-9.]+ z=-?[0-9.]+' | tail -1 || true)"
+            | grep -oE 'world x=-?[0-9.eE+]+ y=-?[0-9.eE+]+ z=-?[0-9.eE+]+' | tail -1 || true)"
         if [ -n "${line}" ]; then
-            echo "${line}" | sed -E 's/world x=(-?[0-9.]+) y=(-?[0-9.]+) z=(-?[0-9.]+)/\1 \2 \3/'
+            echo "${line}" | sed -E 's/world x=(-?[0-9.eE+]+) y=(-?[0-9.eE+]+) z=(-?[0-9.eE+]+)/\1 \2 \3/'
             return 0
         fi
         sleep 1
@@ -348,48 +348,83 @@ client_cmd "use ${fixture_x} ${fixture_y} ${fixture_z}"
 sleep 5
 
 log "waiting for a ship to be discovered"
+shipinfo_from="$(lines_in "${server_log}")"
 ship_seen=0
 for _ in $(seq 1 40); do
     send "vcweapon shipinfo"
     sleep 3
-    if grep -qF "vcweapon shipinfo: ship=" <(tail -n 40 "${server_log}"); then
+    if grep -qF "vcweapon shipinfo: ship=" <(tail -n "+$(( shipinfo_from + 1 ))" "${server_log}"); then
         ship_seen=1
         break
     fi
+    shipinfo_from="$(lines_in "${server_log}")"
 done
 [ "${ship_seen}" -eq 1 ] || fail "the adapter never discovered a ship"
 log "ok   a ship was discovered"
+
+# A freshly assembled ship's own MODEL-space coordinate origin sits at whatever
+# shipyard offset Valkyrien Skies assigned it — tens of millions of blocks from
+# both the world build site and from (0,0,0) — so ship-local cells for the
+# fixture must be computed relative to the ship's own reported model anchor,
+# the same technique station-binding-smoke.sh uses for its console cells.
+anchor="$(python3 - "${server_log}" <<'PY'
+import re
+import sys
+
+text = open(sys.argv[1], encoding="utf-8", errors="replace").read()
+matches = re.findall(
+    r"frame=Available\[payload=ShipFrame\[.*?modelAnchor=ModelPoint\[x=(-?[0-9.eE+]+), "
+    r"y=(-?[0-9.eE+]+), z=(-?[0-9.eE+]+)\]",
+    text)
+if not matches:
+    raise SystemExit("no ShipFrame model anchor in the log")
+x, y, z = (float(value) for value in matches[-1])
+import math
+print(math.floor(x), math.floor(y) + 1, math.floor(z))
+PY
+)"
+read -r anchor_x anchor_y anchor_z <<< "${anchor}"
+log "ok   ship model anchor resolved to cell ${anchor_x} ${anchor_y} ${anchor_z}"
+
+mount_x="${anchor_x}"; mount_y="${anchor_y}"; mount_z="${anchor_z}"
+power_x="${anchor_x}"; power_y="$(( anchor_y + 1 ))"; power_z="${anchor_z}"
+target_x_cell="$(( anchor_x + 5 ))"; target_y_cell="${anchor_y}"; target_z_cell="${anchor_z}"
+station_x_cell="${anchor_x}"; station_y_cell="${anchor_y}"; station_z_cell="$(( anchor_z + 1 ))"
 
 # ---------------------------------------------------------------------------
 # Fixture: weapon mount, power, target, station
 # ---------------------------------------------------------------------------
 
-log "attaching a beam mount at ship-local (0,0,0) and a generator at (0,1,0)"
+log "attaching a beam mount at ship-local (${mount_x},${mount_y},${mount_z}) and a generator above it"
 attach_from="$(lines_in "${server_log}")"
-send "vcweapon attach 0 0 0 0 1 0"
+send "vcweapon attach ${mount_x} ${mount_y} ${mount_z} ${power_x} ${power_y} ${power_z}"
 wait_for_log "${server_log}" "${attach_from}" "vcweapon attach: mount=" 30 "the weapon and power components attached"
 
 log "resolving the target cell's world position"
 toworld_from="$(lines_in "${server_log}")"
-send "vcweapon toworld 5 0 0"
+send "vcweapon toworld ${target_x_cell} ${target_y_cell} ${target_z_cell}"
 target_world="$(world_of "${toworld_from}" 30)" || fail "vcweapon toworld did not answer for the target cell"
 read -r target_x target_y target_z <<< "${target_world}"
 target_bx="$(python3 -c "import math; print(math.floor(${target_x}))")"
 target_by="$(python3 -c "import math; print(math.floor(${target_y}))")"
 target_bz="$(python3 -c "import math; print(math.floor(${target_z}))")"
+# A shipyard chunk with nobody standing in it is not a loaded chunk as far as
+# /setblock is concerned, the same precaution station-binding-smoke.sh takes.
+send "forceload add ${target_bx} ${target_bz}"
+sleep 3
 log "placing the target block at world ${target_bx} ${target_by} ${target_bz}"
 send "setblock ${target_bx} ${target_by} ${target_bz} minecraft:stone"
 sleep 2
 
 log "resolving the station cell's world position"
 station_toworld_from="$(lines_in "${server_log}")"
-send "vcweapon toworld 0 0 1"
+send "vcweapon toworld ${station_x_cell} ${station_y_cell} ${station_z_cell}"
 station_world="$(world_of "${station_toworld_from}" 30)" || fail "vcweapon toworld did not answer for the station cell"
 read -r station_x station_y station_z <<< "${station_world}"
 
-log "binding a Tactical station at ship-local (0,0,1)"
+log "binding a Tactical station at ship-local (${station_x_cell},${station_y_cell},${station_z_cell})"
 bindstation_from="$(lines_in "${server_log}")"
-send "vcweapon bindstation 0 0 1"
+send "vcweapon bindstation ${station_x_cell} ${station_y_cell} ${station_z_cell}"
 wait_for_log "${server_log}" "${bindstation_from}" "vcweapon bindstation: stationId=" 30 "the Tactical station bound"
 
 # ---------------------------------------------------------------------------
@@ -397,6 +432,10 @@ wait_for_log "${server_log}" "${bindstation_from}" "vcweapon bindstation: statio
 # ---------------------------------------------------------------------------
 
 log "moving CombatAlpha to the station cell"
+station_bx="$(python3 -c "import math; print(math.floor(${station_x}))")"
+station_bz="$(python3 -c "import math; print(math.floor(${station_z}))")"
+send "forceload add ${station_bx} ${station_bz}"
+sleep 3
 send "tp CombatAlpha ${station_x} ${station_y} ${station_z}"
 sleep 3
 

@@ -111,6 +111,7 @@ public final class WeaponCombatProbe implements ModInitializer {
     private static ComponentRegistry registry;
     private static PowerNetworkSystem topology;
     private static PowerAllocationSystem allocation;
+    private static ShieldSystem shields;
     private static DamageEngine damage;
     private static WeaponSystem weapons;
     private static StationRegistry stations;
@@ -182,7 +183,7 @@ public final class WeaponCombatProbe implements ModInitializer {
                 registry, new PowerTopologyScheduler(PowerTopologyBudgets.tierS(), SpanningForestEngine::new));
         allocation = new PowerAllocationSystem(registry, topology, Optional.empty());
         BoundedCausalJournal journal = new BoundedCausalJournal(CausalJournalLimits.patrol());
-        ShieldSystem shields = new ShieldSystem(registry, Optional.of(journal));
+        shields = new ShieldSystem(registry, Optional.of(journal));
         ShieldPowerSystem shieldPower = new ShieldPowerSystem(
                 registry, shields, allocation, topology, ShieldTuning.defaults(),
                 ShieldFrequencyTuning.defaults(), Optional.of(journal), Optional.empty());
@@ -232,8 +233,7 @@ public final class WeaponCombatProbe implements ModInitializer {
                         "fault", ack.reason().map(Enum::name).orElse(null),
                         "tick", tickValue));
             }
-            current.state();
-            var shieldsBind = current.directory();
+            shields.bindActiveFrames(current.directory(), current.state(), tick);
             damage.beginTick(tick);
             for (ShipHandle ship : current.directory().activeShips()) {
                 weapons.declareDemand(ship, tick);
@@ -474,7 +474,12 @@ public final class WeaponCombatProbe implements ModInitializer {
 
     private static BlockCell cellOf(CommandContext<CommandSourceStack> context, String name)
             throws com.mojang.brigadier.exceptions.CommandSyntaxException {
-        var pos = BlockPosArgument.getLoadedBlockPos(context, name);
+        // Plain getBlockPos, not getLoadedBlockPos: these cells are ship-local model-space
+        // coordinates used for pure ComponentRegistry/StationRegistry bookkeeping, not a claim
+        // about which world chunk is currently loaded. A freshly assembled ship's own model
+        // anchor sits at whatever shipyard offset Valkyrien Skies assigned it, which the console
+        // issuing this command has no reason to have loaded yet.
+        var pos = BlockPosArgument.getBlockPos(context, name);
         return new BlockCell(pos.getX(), pos.getY(), pos.getZ());
     }
 
