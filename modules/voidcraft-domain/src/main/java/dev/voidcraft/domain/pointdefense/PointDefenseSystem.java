@@ -1,0 +1,359 @@
+package dev.voidcraft.domain.pointdefense;
+
+import dev.voidcraft.domain.component.ComponentRegistry;
+import dev.voidcraft.domain.power.PowerAllocationSystem;
+import dev.voidcraft.domain.projectile.ProjectileRegistry;
+import dev.voidcraft.domain.projectile.ProjectileRegistryResult;
+import dev.voidcraft.domain.ship.ShipStatePort;
+import dev.voidcraft.model.component.ComponentCause;
+import dev.voidcraft.model.component.ComponentKey;
+import dev.voidcraft.model.component.ComponentOperatingState;
+import dev.voidcraft.model.component.ComponentRecord;
+import dev.voidcraft.model.component.ComponentResult;
+import dev.voidcraft.model.fault.ShipResult;
+import dev.voidcraft.model.lock.LockQuality;
+import dev.voidcraft.model.pointdefense.InterceptOutcome;
+import dev.voidcraft.model.pointdefense.PointDefenseEngagementMath;
+import dev.voidcraft.model.pointdefense.PointDefenseExtension;
+import dev.voidcraft.model.pointdefense.PointDefenseFault;
+import dev.voidcraft.model.pointdefense.PointDefenseFaultCode;
+import dev.voidcraft.model.pointdefense.PointDefenseMode;
+import dev.voidcraft.model.pointdefense.PointDefenseResult;
+import dev.voidcraft.model.pointdefense.PointDefenseState;
+import dev.voidcraft.model.pointdefense.PointDefenseTuning;
+import dev.voidcraft.model.pointdefense.ProjectileThreatView;
+import dev.voidcraft.model.power.PowerAllocationView;
+import dev.voidcraft.model.power.PowerConsumerShare;
+import dev.voidcraft.model.power.ThermalAlarmLevel;
+import dev.voidcraft.model.projectile.ProjectileKey;
+import dev.voidcraft.model.projectile.ProjectileState;
+import dev.voidcraft.model.ship.ShipHandle;
+import dev.voidcraft.model.ship.ShipKey;
+import dev.voidcraft.model.space.ShipFrame;
+import dev.voidcraft.model.space.WorldPoint;
+import dev.voidcraft.model.space.WorldVector;
+import dev.voidcraft.model.thread.CalledIn;
+import dev.voidcraft.model.thread.CalledOn;
+import dev.voidcraft.model.thread.ThreadRole;
+import dev.voidcraft.model.thread.TickPhase;
+import dev.voidcraft.model.time.TickStamp;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Objects;
+import java.util.Optional;
+
+/**
+ * Authoritative Issue #26 point-defense behavior: P3 declares each non-OFF mount's per-engagement
+ * power demand as a same-tick transient reservation, P6 passively advances heat/cooldown, and
+ * {@link #engage} — called once this tick's projectile motion has settled — autonomously selects
+ * and fires on the nearest qualifying threat for every {@code AUTO}-mode mount.
+ *
+ * <p>Unlike {@code WeaponSystem}/{@code LauncherSystem}, firing has no P3-request/P7-resolve split:
+ * an {@code AUTO} mount's target selection and engagement are both decided by {@link #engage}
+ * itself, once per tick, not commanded by a player. {@link #setMode} is the only player-facing
+ * command this class exposes, and it only ever changes a mount's mode; it never fires anything.
+ *
+ * <p><b>Power gating differs from {@code WeaponSystem}/{@code LauncherSystem} by design:</b>
+ * {@link PointDefenseState} carries no capacitor-equivalent field, so {@link #solve} never reads
+ * delivered power at all — there is nothing for it to charge. Instead {@link #engage} reads this
+ * tick's delivered share fresh, at the moment a mount actually tries to fire, and declines to
+ * engage without spending anything if delivery falls short of {@link
+ * PointDefenseTuning#engagementPowerWatts()}. For this reason {@link
+ * dev.voidcraft.domain.power.PowerAllocationSystem} was extended to recognize {@link
+ * PointDefenseTypes#MOUNT} as an attached load exactly the way it already recognizes weapon mounts
+ * and shield emitters — without that, this class's power gate could never observe a nonzero
+ * delivery in practice and every engagement would be permanently power-starved.
+ */
+@CalledOn(ThreadRole.GAME)
+public final class PointDefenseSystem {
+
+    /**
+     * The most threats a single mount will consider in one tick. Small and bounded, consistent with
+     * the "bounded, refuse-don't-truncate" discipline {@link ProjectileRegistry#nearWorldPoint} is
+     * built around; a mount does not need to reason about more incoming threats than this to decide
+     * what to shoot at next.
+     */
+    private static final int MAX_THREAT_CANDIDATES = 8;
+
+    /** The only point-defense mount type this plan defines; there is no per-kind tuning switch. */
+    private static final PointDefenseTuning TUNING = PointDefenseTuning.defaults();
+
+    private final ComponentRegistry components;
+    private final PowerAllocationSystem allocation;
+    private final ProjectileRegistry projectiles;
+    private final ShipStatePort shipState;
+
+    public PointDefenseSystem(
+            ComponentRegistry components,
+            PowerAllocationSystem allocation,
+            ProjectileRegistry projectiles,
+            ShipStatePort shipState) {
+        this.components = Objects.requireNonNull(components, "components");
+        this.allocation = Objects.requireNonNull(allocation, "allocation");
+        this.projectiles = Objects.requireNonNull(projectiles, "projectiles");
+        this.shipState = Objects.requireNonNull(shipState, "shipState");
+    }
+
+    /**
+     * Declares this tick's power demand for every non-{@code OFF} mount.
+     *
+     * <p><b>Design choice:</b> an {@code OFF} mount declares zero demand regardless of its
+     * heat/cooldown state — it is not trying to do anything this tick, so it should not compete for
+     * power. A {@code MANUAL} mount still declares demand: this plan specifies no manual-fire
+     * command, so the simplest behavior that stays consistent with a future one is to reserve the
+     * same demand {@code AUTO} does, since a manual mount could in principle still be ordered to
+     * fire this tick.
+     */
+    @CalledIn(TickPhase.P3_INGEST_COMMANDS)
+    public void declareDemand(ShipHandle ship, TickStamp tick) {
+        Objects.requireNonNull(ship, "ship");
+        Objects.requireNonNull(tick, "tick");
+        for (ComponentRecord record : operationalMounts(ship.ship())) {
+            if (extensionOf(record).state().mode() == PointDefenseMode.OFF) {
+                continue;
+            }
+            allocation.reserveTransient(ship, record.key(), TUNING.engagementPowerWatts());
+        }
+    }
+
+    /**
+     * Passively advances every operational/degraded mount's heat/cooldown.
+     *
+     * <p>Unlike {@code WeaponSystem.solve}, this never reads delivered power: see the class-level
+     * note on why {@link #engage} is where power is actually checked, per engagement.
+     *
+     * <p>Unlike {@code WeaponSystem.solve}, this never applies self-damage for a sustained overheat,
+     * for exactly the reason {@code LauncherSystem.solve} documents: {@link PointDefenseTuning} has
+     * no {@code damageIntentBudgetPerTick()}-equivalent field to budget it with. Heat at or above
+     * {@code damagingHeat} is therefore a pure thermal-alarm signal today; it still blocks new
+     * engagements via {@link #engage}.
+     *
+     * <p>Runs for every operational/degraded mount regardless of mode: heat dissipates whether or
+     * not a mount is currently switched off, exactly as a real weapon system would keep cooling.
+     */
+    @CalledIn(TickPhase.P6_SOLVE_SYSTEMS)
+    public void solve(ShipHandle ship, TickStamp tick) {
+        Objects.requireNonNull(ship, "ship");
+        Objects.requireNonNull(tick, "tick");
+        for (ComponentRecord record : operationalMounts(ship.ship())) {
+            PointDefenseExtension extension = extensionOf(record);
+            PointDefenseState next = advance(extension.state());
+            components.update(
+                    record.key(), ship.ship(), record.revision(), record.health(), record.operatingState(),
+                    Optional.of(extension.withState(next)), ComponentCause.EXPLICIT_MUTATION, tick);
+        }
+    }
+
+    /**
+     * Automatically selects and fires on the nearest qualifying threat for every {@code AUTO}-mode,
+     * operational/degraded mount on {@code ship.ship()}.
+     *
+     * <p><b>Ordering requirement on the caller, not enforced here:</b> {@code ProjectileSystem.tick}
+     * must have already advanced this tick's projectile motion for {@code ship}'s dimension before
+     * this is called, or a mount would aim at stale positions. This method has no opinion about
+     * which tick phase that falls in; Task 16's bootstrap wiring owns that ordering decision.
+     *
+     * @param ship the ship whose mounts may engage
+     * @param tick the resolving tick
+     * @return one outcome per qualifying {@code AUTO} mount, in {@code byCapability} order; empty
+     *     when the ship has no such mount or its frame is unavailable this tick
+     */
+    public List<PointDefenseEngagementOutcome> engage(ShipHandle ship, TickStamp tick) {
+        Objects.requireNonNull(ship, "ship");
+        Objects.requireNonNull(tick, "tick");
+        List<ComponentRecord> mounts = autoMounts(ship.ship());
+        if (mounts.isEmpty()) {
+            return List.of();
+        }
+        ShipResult<ShipFrame> frameResult = shipState.frameOf(ship);
+        if (!frameResult.isAvailable()) {
+            // Same early-exit style as WeaponSystem.resolveFire: no current frame, no engagement
+            // pass for this ship this tick.
+            return List.of();
+        }
+        ShipFrame frame = frameResult.orElseThrow();
+        Optional<PowerAllocationView> view = allocation.last(ship.ship());
+        List<PointDefenseEngagementOutcome> outcomes = new ArrayList<>(mounts.size());
+        for (ComponentRecord record : mounts) {
+            outcomes.add(engageMount(ship, record, frame, view, tick));
+        }
+        return outcomes;
+    }
+
+    /**
+     * Changes a mount's engagement mode. The only player-facing command this class exposes.
+     *
+     * @param origin who is asking; only {@link PointDefenseCommandOrigin#SERVER} is honored
+     * @param ship the commanding ship
+     * @param mount the mount to command
+     * @param mode the new mode
+     * @param tick the committing tick
+     * @return empty on success, or a named fault
+     */
+    public PointDefenseResult<Void> setMode(
+            PointDefenseCommandOrigin origin,
+            ShipHandle ship,
+            ComponentKey mount,
+            PointDefenseMode mode,
+            TickStamp tick) {
+        Objects.requireNonNull(origin, "origin");
+        Objects.requireNonNull(ship, "ship");
+        Objects.requireNonNull(mount, "mount");
+        Objects.requireNonNull(mode, "mode");
+        Objects.requireNonNull(tick, "tick");
+        if (origin != PointDefenseCommandOrigin.SERVER) {
+            return PointDefenseResult.unavailable(
+                    new PointDefenseFault(PointDefenseFaultCode.MOUNT_UNKNOWN, "client origin refused"));
+        }
+        ComponentResult<ComponentRecord> lookup = components.get(mount, ship.ship());
+        if (!lookup.isAvailable()) {
+            return PointDefenseResult.unavailable(
+                    new PointDefenseFault(PointDefenseFaultCode.MOUNT_UNKNOWN, mount.toString()));
+        }
+        ComponentRecord record = lookup.orElseThrow();
+        PointDefenseExtension extension = extensionOf(record);
+        PointDefenseState before = extension.state();
+        PointDefenseState next =
+                new PointDefenseState(before.heat(), before.cooldownRemainingTicks(), before.alarmLevel(), mode);
+        components.update(
+                record.key(), ship.ship(), record.revision(), record.health(), record.operatingState(),
+                Optional.of(extension.withState(next)), ComponentCause.EXPLICIT_MUTATION, tick);
+        return PointDefenseResult.available(null);
+    }
+
+    private PointDefenseEngagementOutcome engageMount(
+            ShipHandle ship,
+            ComponentRecord record,
+            ShipFrame frame,
+            Optional<PowerAllocationView> view,
+            TickStamp tick) {
+        WorldPoint mountPosition = record.placement().toWorld(frame);
+        WorldVector mountForward = record.placement().forwardInWorld(frame);
+        ProjectileRegistryResult<List<ProjectileState>> nearby = projectiles.nearWorldPoint(
+                frame.dimension(), mountPosition, TUNING.engagementRangeMetres(), MAX_THREAT_CANDIDATES);
+        if (!nearby.isAvailable()) {
+            // Distinct from "zero threats nearby": REQUEST_TOO_LARGE means more candidates exist
+            // within range than this mount is willing to sort out in one tick. This mount sits this
+            // tick out rather than crash or silently treat the refusal as an empty threat list — a
+            // real degraded-mode condition, not "nothing to shoot at".
+            return noEngagement(record.key());
+        }
+        List<ProjectileThreatView> threats = new ArrayList<>(nearby.orElseThrow().size());
+        for (ProjectileState state : nearby.orElseThrow()) {
+            threats.add(new ProjectileThreatView(state.key(), state.position()));
+        }
+        Optional<ProjectileKey> selected =
+                PointDefenseEngagementMath.selectTarget(threats, mountPosition, mountForward, TUNING);
+        if (selected.isEmpty()) {
+            return noEngagement(record.key());
+        }
+        ProjectileKey target = selected.orElseThrow();
+        PointDefenseExtension extension = extensionOf(record);
+        PointDefenseState state = extension.state();
+        // Cooldown/heat readiness mirrors WeaponPowerHeatMath.fire's ON_COOLDOWN/OVERHEATED guards;
+        // PointDefenseTuning's own javadoc documents both as refusal conditions (Task 10, already
+        // committed), so this class honors them even though the brief's numbered engage() steps
+        // only spell out the power check explicitly.
+        boolean ready = state.cooldownRemainingTicks() == 0
+                && state.alarmLevel() != ThermalAlarmLevel.CRITICAL
+                && state.alarmLevel() != ThermalAlarmLevel.DAMAGING;
+        int delivered = view.map(PowerAllocationView::attached)
+                .map(attached -> attached.get(record.key()))
+                .map(PowerConsumerShare::served)
+                .orElse(0);
+        if (!ready || delivered < TUNING.engagementPowerWatts()) {
+            // A target was identified but this mount could not act on it this tick: power-starved,
+            // still on cooldown, or overheated. No heat/cooldown/power cost — nothing was actually
+            // fired, distinct from firing and missing.
+            return noEngagement(record.key());
+        }
+        int nextHeat = state.heat() + TUNING.heatPerEngagement();
+        PointDefenseState nextState =
+                new PointDefenseState(nextHeat, TUNING.cooldownTicks(), alarmFor(nextHeat), state.mode());
+        components.update(
+                record.key(), ship.ship(), record.revision(), record.health(), record.operatingState(),
+                Optional.of(extension.withState(nextState)), ComponentCause.EXPLICIT_MUTATION, tick);
+        // Point defense has no LockQualityProvider dependency (unlike guided projectiles): it is a
+        // direct engagement, not a guided munition, so lock quality never gates it. LockQuality.FULL
+        // is passed unconditionally, making tuning.baseInterceptChancePermille() the sole determinant
+        // of hit chance; resolveIntercept's quality parameter is effectively unused by this caller.
+        // Task 10's resolveIntercept is already reviewed and committed and is not reopened here.
+        long seed = deterministicSeed(ship.ship().value(), tick.tick(), record.key().value());
+        InterceptOutcome outcome = PointDefenseEngagementMath.resolveIntercept(TUNING, LockQuality.FULL, seed);
+        if (outcome == InterceptOutcome.HIT) {
+            projectiles.remove(target);
+        }
+        return new PointDefenseEngagementOutcome(record.key(), Optional.of(target), Optional.of(outcome));
+    }
+
+    private static PointDefenseEngagementOutcome noEngagement(ComponentKey mount) {
+        return new PointDefenseEngagementOutcome(mount, Optional.empty(), Optional.empty());
+    }
+
+    /**
+     * One tick's passive heat/cooldown advance, mirroring {@code WeaponPowerHeatMath.chargeTick}'s
+     * non-capacitor arithmetic exactly: passive cooling floored at zero, cooldown decrement floored
+     * at zero, alarm level recomputed from the three heat thresholds. There is no
+     * {@code PointDefensePowerHeatMath} class (Task 10 did not create one, only the state/tuning
+     * records and the engagement-selection math), so this lives here as a private method rather than
+     * a new model-package type — the arithmetic is a handful of lines, not enough to justify a new
+     * class in an already-reviewed module.
+     */
+    private static PointDefenseState advance(PointDefenseState before) {
+        int nextHeat = Math.max(0, before.heat() - TUNING.passiveCoolingPerTick());
+        int nextCooldown = Math.max(0, before.cooldownRemainingTicks() - 1);
+        return new PointDefenseState(nextHeat, nextCooldown, alarmFor(nextHeat), before.mode());
+    }
+
+    private static ThermalAlarmLevel alarmFor(int heat) {
+        if (heat >= TUNING.damagingHeat()) {
+            return ThermalAlarmLevel.DAMAGING;
+        }
+        if (heat >= TUNING.trippingHeat()) {
+            return ThermalAlarmLevel.CRITICAL;
+        }
+        if (heat >= TUNING.warningHeat()) {
+            return ThermalAlarmLevel.WARNING;
+        }
+        return ThermalAlarmLevel.NOMINAL;
+    }
+
+    /**
+     * A deterministic, replay-safe draw seed for one mount's engagement this tick: mixes the ship,
+     * tick, and mount identities so the same trio always reproduces the same {@code
+     * resolveIntercept} outcome. Never {@code System.nanoTime()} or {@code Math.random()}.
+     */
+    private static long deterministicSeed(long shipValue, long tickValue, long mountValue) {
+        long seed = 0x9E3779B97F4A7C15L;
+        seed = 31L * seed + shipValue;
+        seed = 31L * seed + tickValue;
+        seed = 31L * seed + mountValue;
+        return seed;
+    }
+
+    private List<ComponentRecord> autoMounts(ShipKey ship) {
+        List<ComponentRecord> mounts = new ArrayList<>();
+        for (ComponentRecord record : operationalMounts(ship)) {
+            if (extensionOf(record).state().mode() == PointDefenseMode.AUTO) {
+                mounts.add(record);
+            }
+        }
+        return mounts;
+    }
+
+    private List<ComponentRecord> operationalMounts(ShipKey ship) {
+        List<ComponentRecord> mounts = new ArrayList<>();
+        for (ComponentRecord record : components.byCapability(ship, PointDefenseTypes.CAPABILITY)) {
+            if (record.operatingState() == ComponentOperatingState.OPERATIONAL
+                    || record.operatingState() == ComponentOperatingState.DEGRADED) {
+                mounts.add(record);
+            }
+        }
+        return mounts;
+    }
+
+    private static PointDefenseExtension extensionOf(ComponentRecord record) {
+        return (PointDefenseExtension) record.extension().orElseThrow(
+                () -> new IllegalStateException("point-defense mount " + record.key() + " has no extension"));
+    }
+}

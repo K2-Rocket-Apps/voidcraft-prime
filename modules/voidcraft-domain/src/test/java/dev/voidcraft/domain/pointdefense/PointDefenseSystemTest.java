@@ -1,0 +1,450 @@
+package dev.voidcraft.domain.pointdefense;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
+import dev.voidcraft.domain.component.ComponentRegistry;
+import dev.voidcraft.domain.component.ComponentTypeCatalog;
+import dev.voidcraft.domain.power.PowerAllocationSystem;
+import dev.voidcraft.domain.power.PowerLinkExtension;
+import dev.voidcraft.domain.power.PowerNetworkSystem;
+import dev.voidcraft.domain.power.PowerTopologyBudgets;
+import dev.voidcraft.domain.power.PowerTopologyScheduler;
+import dev.voidcraft.domain.power.PowerTypes;
+import dev.voidcraft.domain.power.SpanningForestEngine;
+import dev.voidcraft.domain.projectile.ProjectileRegistry;
+import dev.voidcraft.domain.ship.ShipStatePort;
+import dev.voidcraft.model.component.ComponentCause;
+import dev.voidcraft.model.component.ComponentHealth;
+import dev.voidcraft.model.component.ComponentKey;
+import dev.voidcraft.model.component.ComponentOperatingState;
+import dev.voidcraft.model.component.ComponentPlacement;
+import dev.voidcraft.model.component.ComponentRecord;
+import dev.voidcraft.model.fault.ShipResult;
+import dev.voidcraft.model.lock.LockQuality;
+import dev.voidcraft.model.pointdefense.InterceptOutcome;
+import dev.voidcraft.model.pointdefense.PointDefenseEngagementMath;
+import dev.voidcraft.model.pointdefense.PointDefenseExtension;
+import dev.voidcraft.model.pointdefense.PointDefenseFaultCode;
+import dev.voidcraft.model.pointdefense.PointDefenseMode;
+import dev.voidcraft.model.pointdefense.PointDefenseResult;
+import dev.voidcraft.model.pointdefense.PointDefenseState;
+import dev.voidcraft.model.pointdefense.PointDefenseTuning;
+import dev.voidcraft.model.power.PowerAllocationView;
+import dev.voidcraft.model.power.PowerPublishedView;
+import dev.voidcraft.model.power.ThermalAlarmLevel;
+import dev.voidcraft.model.projectile.ProjectileKey;
+import dev.voidcraft.model.projectile.ProjectilePhase;
+import dev.voidcraft.model.projectile.ProjectileState;
+import dev.voidcraft.model.projectile.ProjectileTuning;
+import dev.voidcraft.model.ship.LifecycleReason;
+import dev.voidcraft.model.ship.ShipEpoch;
+import dev.voidcraft.model.ship.ShipHandle;
+import dev.voidcraft.model.ship.ShipKey;
+import dev.voidcraft.model.ship.ShipKinematics;
+import dev.voidcraft.model.ship.ShipLifecycleState;
+import dev.voidcraft.model.ship.ShipLifecycleTransition;
+import dev.voidcraft.model.space.BlockCell;
+import dev.voidcraft.model.space.DimensionKey;
+import dev.voidcraft.model.space.ModelPoint;
+import dev.voidcraft.model.space.ModelVector;
+import dev.voidcraft.model.space.Rotation;
+import dev.voidcraft.model.space.ShipFrame;
+import dev.voidcraft.model.space.WorldPoint;
+import dev.voidcraft.model.space.WorldVector;
+import dev.voidcraft.model.time.TickStamp;
+import java.util.List;
+import java.util.Optional;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Test;
+
+/**
+ * Tests {@link PointDefenseSystem}'s declare/solve/engage split and {@link
+ * PointDefenseSystem#setMode}. Mirrors {@code WeaponSystemTest}'s fixture idiom (real generation,
+ * real topology, real component registry, no mocks) for the tests that need real delivered power,
+ * and {@code LauncherSystemTest}'s simpler unadmitted-ship idiom for the ones that do not.
+ */
+class PointDefenseSystemTest {
+
+    private static final ModelVector FORWARD = new ModelVector(0, 0, 1);
+    private static final ModelVector UP = new ModelVector(0, 1, 0);
+    private static final DimensionKey OVERWORLD = new DimensionKey("minecraft", "overworld");
+    private static final ShipKey THREAT_OWNER = new ShipKey(999L);
+    private static final PointDefenseTuning TUNING = PointDefenseTuning.defaults();
+
+    private ComponentRegistry registry;
+    private PowerNetworkSystem topology;
+    private PowerAllocationSystem allocation;
+    private ProjectileRegistry projectiles;
+    private ShipStatePort shipState;
+    private PointDefenseSystem pointDefense;
+
+    @BeforeEach
+    void setUp() {
+        ComponentTypeCatalog catalog = new ComponentTypeCatalog();
+        PowerTypes.registerInto(catalog);
+        PointDefenseTypes.registerInto(catalog);
+        registry = new ComponentRegistry(catalog);
+        topology = new PowerNetworkSystem(
+                registry, new PowerTopologyScheduler(PowerTopologyBudgets.tierS(), SpanningForestEngine::new));
+        allocation = new PowerAllocationSystem(registry, topology, Optional.empty());
+        projectiles = new ProjectileRegistry();
+        ShipFrame frame = new ShipFrame(OVERWORLD, ModelPoint.ORIGIN, WorldPoint.ORIGIN, Rotation.IDENTITY, 1.0);
+        shipState = new FakeShipStatePort(frame);
+        pointDefense = new PointDefenseSystem(registry, allocation, projectiles, shipState);
+        registry.addListener(topology);
+        registry.addListener(allocation);
+    }
+
+    @Test
+    @DisplayName("engage acquires a single in-range, in-arc threat and removes it on a forced HIT")
+    void acquireEngagesAndRemovesOnForcedHit() {
+        ShipKey ship = admit(1);
+        registerGenerator(ship, 1000);
+        ComponentRecord mount = registerMount(ship, cell(1), PointDefenseState.initial());
+        drain(ship);
+        ProjectileState threat = spawnThreat(1L, new WorldPoint(0, 0, 10));
+        tickShip(ship);
+        long forcedHitTick = forcedHitTick(ship.value(), mount.key().value());
+
+        List<PointDefenseEngagementOutcome> outcomes =
+                pointDefense.engage(handle(ship), new TickStamp(forcedHitTick));
+
+        assertEquals(1, outcomes.size());
+        PointDefenseEngagementOutcome outcome = outcomes.get(0);
+        assertEquals(mount.key(), outcome.mount());
+        assertEquals(Optional.of(threat.key()), outcome.engaged());
+        assertEquals(Optional.of(InterceptOutcome.HIT), outcome.outcome());
+        assertFalse(projectiles.get(threat.key()).isAvailable(), "a HIT must remove the intercepted projectile");
+        PointDefenseExtension after = extensionOf(ship, mount.key());
+        assertEquals(TUNING.heatPerEngagement(), after.state().heat());
+        assertEquals(TUNING.cooldownTicks(), after.state().cooldownRemainingTicks());
+    }
+
+    @Test
+    @DisplayName("a forced MISS still costs heat and cooldown but does not remove the projectile")
+    void forcedMissStillCostsHeatAndCooldownButDoesNotRemoveProjectile() {
+        ShipKey ship = admit(9);
+        registerGenerator(ship, 1000);
+        ComponentRecord mount = registerMount(ship, cell(1), PointDefenseState.initial());
+        drain(ship);
+        ProjectileState threat = spawnThreat(1L, new WorldPoint(0, 0, 10));
+        tickShip(ship);
+        long forcedMissTick = forcedMissTick(ship.value(), mount.key().value());
+
+        List<PointDefenseEngagementOutcome> outcomes =
+                pointDefense.engage(handle(ship), new TickStamp(forcedMissTick));
+
+        assertEquals(1, outcomes.size());
+        PointDefenseEngagementOutcome outcome = outcomes.get(0);
+        assertEquals(Optional.of(threat.key()), outcome.engaged());
+        assertEquals(Optional.of(InterceptOutcome.MISS), outcome.outcome());
+        assertTrue(projectiles.get(threat.key()).isAvailable(), "a MISS must not remove the projectile");
+        PointDefenseExtension after = extensionOf(ship, mount.key());
+        assertEquals(TUNING.heatPerEngagement(), after.state().heat(),
+                "a MISS is still a fired shot and must still cost heat");
+        assertEquals(TUNING.cooldownTicks(), after.state().cooldownRemainingTicks(),
+                "a MISS is still a fired shot and must still cost cooldown");
+    }
+
+    @Test
+    @DisplayName("with more in-range threats than one mount's per-tick capacity, only one is engaged")
+    void saturateEngagesOnlyOneOfManyThreats() {
+        ShipKey ship = admit(2);
+        registerGenerator(ship, 1000);
+        ComponentRecord mount = registerMount(ship, cell(1), PointDefenseState.initial());
+        drain(ship);
+        spawnThreat(1L, new WorldPoint(0, 0, 10));
+        spawnThreat(2L, new WorldPoint(0, 0, 15));
+        spawnThreat(3L, new WorldPoint(0, 0, 20));
+        tickShip(ship);
+
+        List<PointDefenseEngagementOutcome> outcomes = pointDefense.engage(handle(ship), stamp());
+
+        assertEquals(1, outcomes.size(), "the sole mount produces exactly one outcome");
+        assertTrue(outcomes.get(0).engaged().isPresent(), "the sole mount must engage exactly one threat");
+        int remaining = projectiles.size();
+        assertTrue(remaining == 2 || remaining == 3,
+                "at most the one engaged threat may be removed this tick, got " + remaining + " remaining");
+    }
+
+    @Test
+    @DisplayName("insufficient allocated power produces no engagement and no resource cost")
+    void powerStarvedProducesNoEngagementAndNoCost() {
+        ShipKey ship = new ShipKey(3L);
+        ShipHandle handle = new ShipHandle(ship, ShipEpoch.INITIAL);
+        // Deliberately no generator and no solve() call: allocation.last(ship) stays empty, so
+        // delivered power reads as zero, exactly the same as a real ship whose reactor is starved.
+        ComponentRecord mount = registerMount(ship, cell(1), PointDefenseState.initial());
+        ProjectileState threat = spawnThreat(1L, new WorldPoint(0, 0, 10));
+
+        List<PointDefenseEngagementOutcome> outcomes = pointDefense.engage(handle, stamp());
+
+        assertEquals(1, outcomes.size());
+        PointDefenseEngagementOutcome outcome = outcomes.get(0);
+        assertEquals(mount.key(), outcome.mount());
+        assertEquals(Optional.empty(), outcome.engaged());
+        assertEquals(Optional.empty(), outcome.outcome());
+        PointDefenseExtension after = extensionOf(ship, mount.key());
+        assertEquals(0, after.state().heat(), "a declined engagement must not cost heat");
+        assertEquals(0, after.state().cooldownRemainingTicks(), "a declined engagement must not cost cooldown");
+        assertTrue(projectiles.get(threat.key()).isAvailable(), "an unengaged threat must not be removed");
+    }
+
+    @Test
+    @DisplayName("an OFF-mode mount and a destroyed mount never appear in engage's output")
+    void offModeAndDestroyedMountsNeverAppearInEngageOutput() {
+        ShipKey ship = new ShipKey(4L);
+        ShipHandle handle = new ShipHandle(ship, ShipEpoch.INITIAL);
+        ComponentRecord autoMount = registerMount(ship, cell(1), PointDefenseState.initial());
+        ComponentRecord offMount = registerMount(
+                ship, cell(2), new PointDefenseState(0, 0, ThermalAlarmLevel.NOMINAL, PointDefenseMode.OFF));
+        ComponentRecord destroyedMount = registerMount(ship, cell(3), PointDefenseState.initial());
+        registry.update(
+                destroyedMount.key(), ship, destroyedMount.revision(), new ComponentHealth(0, 100),
+                ComponentOperatingState.DESTROYED, destroyedMount.extension(), ComponentCause.DAMAGE, stamp());
+        spawnThreat(1L, new WorldPoint(0, 0, 10));
+
+        List<PointDefenseEngagementOutcome> outcomes = pointDefense.engage(handle, stamp());
+
+        assertEquals(1, outcomes.size(), "only the AUTO operational mount may produce an outcome");
+        assertEquals(autoMount.key(), outcomes.get(0).mount());
+        assertTrue(outcomes.stream().noneMatch(outcome -> outcome.mount().equals(offMount.key())));
+        assertTrue(outcomes.stream().noneMatch(outcome -> outcome.mount().equals(destroyedMount.key())));
+    }
+
+    @Test
+    @DisplayName("declareDemand reserves engagement power for a non-OFF mount but nothing for OFF")
+    void declareDemandSkipsOffMounts() {
+        ShipKey ship = admit(5);
+        registerGenerator(ship, 1000);
+        ComponentRecord autoMount = registerMount(ship, cell(1), PointDefenseState.initial());
+        ComponentRecord offMount = registerMount(
+                ship, cell(-1), new PointDefenseState(0, 0, ThermalAlarmLevel.NOMINAL, PointDefenseMode.OFF));
+        drain(ship);
+
+        pointDefense.declareDemand(handle(ship), stamp());
+        topology.pumpTopology();
+        Optional<PowerAllocationView> view = allocation.solve(handle(ship), stamp());
+
+        assertTrue(view.isPresent());
+        assertTrue(view.get().attached().containsKey(autoMount.key()),
+                "a non-OFF mount must declare demand and appear as an attached load");
+        assertFalse(view.get().attached().containsKey(offMount.key()),
+                "an OFF mount must not appear as an attached load at all");
+    }
+
+    @Test
+    @DisplayName("setMode refuses a CLIENT origin")
+    void setModeRefusesClientOrigin() {
+        ShipKey ship = new ShipKey(6L);
+        ShipHandle handle = new ShipHandle(ship, ShipEpoch.INITIAL);
+        ComponentRecord mount = registerMount(ship, cell(1), PointDefenseState.initial());
+
+        PointDefenseResult<Void> result = pointDefense.setMode(
+                PointDefenseCommandOrigin.CLIENT, handle, mount.key(), PointDefenseMode.OFF, stamp());
+
+        assertFalse(result.isAvailable());
+        assertEquals(PointDefenseFaultCode.MOUNT_UNKNOWN, result.fault().orElseThrow().code());
+    }
+
+    @Test
+    @DisplayName("setMode refuses an unknown mount")
+    void setModeRefusesUnknownMount() {
+        ShipKey ship = new ShipKey(7L);
+        ShipHandle handle = new ShipHandle(ship, ShipEpoch.INITIAL);
+
+        PointDefenseResult<Void> result = pointDefense.setMode(
+                PointDefenseCommandOrigin.SERVER, handle, new ComponentKey(12345L), PointDefenseMode.OFF, stamp());
+
+        assertFalse(result.isAvailable());
+        assertEquals(PointDefenseFaultCode.MOUNT_UNKNOWN, result.fault().orElseThrow().code());
+    }
+
+    @Test
+    @DisplayName("setMode updates the mount's mode")
+    void setModeUpdatesMode() {
+        ShipKey ship = new ShipKey(8L);
+        ShipHandle handle = new ShipHandle(ship, ShipEpoch.INITIAL);
+        ComponentRecord mount = registerMount(ship, cell(1), PointDefenseState.initial());
+
+        PointDefenseResult<Void> result = pointDefense.setMode(
+                PointDefenseCommandOrigin.SERVER, handle, mount.key(), PointDefenseMode.OFF, stamp());
+
+        assertTrue(result.isAvailable());
+        assertEquals(PointDefenseMode.OFF, extensionOf(ship, mount.key()).state().mode());
+    }
+
+    /**
+     * Loops candidate tick values through the real, pure {@link PointDefenseEngagementMath#resolveIntercept}
+     * to find one that deterministically draws a {@link InterceptOutcome#HIT} for this ship/mount
+     * pair, using the exact same seed-mixing formula {@link PointDefenseSystem} uses internally.
+     * Forcing determinism this way avoids both a flaky probability-based retry loop and exposing the
+     * production seed formula as public API just for this test.
+     */
+    private static long forcedHitTick(long shipValue, long mountValue) {
+        for (long tick = 1; tick < 5000; tick++) {
+            long seed = seedFor(shipValue, tick, mountValue);
+            if (PointDefenseEngagementMath.resolveIntercept(TUNING, LockQuality.FULL, seed) == InterceptOutcome.HIT) {
+                return tick;
+            }
+        }
+        throw new IllegalStateException(
+                "no forced HIT tick found in range for ship=" + shipValue + " mount=" + mountValue);
+    }
+
+    /** The {@code MISS} counterpart of {@link #forcedHitTick}, for the resource-cost-on-MISS test. */
+    private static long forcedMissTick(long shipValue, long mountValue) {
+        for (long tick = 1; tick < 5000; tick++) {
+            long seed = seedFor(shipValue, tick, mountValue);
+            if (PointDefenseEngagementMath.resolveIntercept(TUNING, LockQuality.FULL, seed) == InterceptOutcome.MISS) {
+                return tick;
+            }
+        }
+        throw new IllegalStateException(
+                "no forced MISS tick found in range for ship=" + shipValue + " mount=" + mountValue);
+    }
+
+    /**
+     * Mirrors {@link PointDefenseSystem}'s private {@code deterministicSeed} formula exactly. Kept
+     * in sync deliberately; if the production formula ever changes, this one must change with it.
+     */
+    private static long seedFor(long shipValue, long tickValue, long mountValue) {
+        long seed = 0x9E3779B97F4A7C15L;
+        seed = 31L * seed + shipValue;
+        seed = 31L * seed + tickValue;
+        seed = 31L * seed + mountValue;
+        return seed;
+    }
+
+    private ShipKey admit(long key) {
+        ShipKey ship = new ShipKey(key);
+        ShipLifecycleTransition appear = appearTransition(ship);
+        ShipLifecycleTransition activate = activateTransition(ship);
+        topology.onLifecycleTransition(appear);
+        topology.onLifecycleTransition(activate);
+        allocation.onLifecycleTransition(appear);
+        allocation.onLifecycleTransition(activate);
+        return ship;
+    }
+
+    private ShipLifecycleTransition appearTransition(ShipKey ship) {
+        ShipHandle untracked = new ShipHandle(ship, ShipEpoch.INITIAL);
+        ShipHandle discovered = new ShipHandle(ship, untracked.epoch().next());
+        return new ShipLifecycleTransition(
+                untracked, discovered, ShipLifecycleState.UNTRACKED, ShipLifecycleState.DISCOVERED,
+                LifecycleReason.APPEARED_IN_LOADED_SET, stamp());
+    }
+
+    private ShipLifecycleTransition activateTransition(ShipKey ship) {
+        ShipHandle untracked = new ShipHandle(ship, ShipEpoch.INITIAL);
+        ShipHandle discovered = new ShipHandle(ship, untracked.epoch().next());
+        ShipHandle active = new ShipHandle(ship, discovered.epoch().next());
+        return new ShipLifecycleTransition(
+                discovered, active, ShipLifecycleState.DISCOVERED, ShipLifecycleState.ACTIVE,
+                LifecycleReason.INDEX_BUILD_PUBLISHED, stamp());
+    }
+
+    private ComponentRecord registerGenerator(ShipKey ship, int declared) {
+        return registry.register(
+                ship,
+                PowerTypes.GENERATOR,
+                new ComponentPlacement(cell(0), UP),
+                new ComponentHealth(100, 100),
+                ComponentOperatingState.OPERATIONAL,
+                Optional.of(new PowerLinkExtension(PowerTypes.GENERATOR, declared, 16, true)),
+                ComponentCause.FIXTURE,
+                stamp()).orElseThrow();
+    }
+
+    private ComponentRecord registerMount(ShipKey ship, BlockCell cell, PointDefenseState state) {
+        PointDefenseExtension extension = new PointDefenseExtension(PointDefenseTypes.MOUNT, state);
+        return registry.register(
+                ship,
+                PointDefenseTypes.MOUNT,
+                new ComponentPlacement(cell, FORWARD),
+                new ComponentHealth(100, 100),
+                ComponentOperatingState.OPERATIONAL,
+                Optional.of(extension),
+                ComponentCause.FIXTURE,
+                stamp()).orElseThrow();
+    }
+
+    private ProjectileState spawnThreat(long keyValue, WorldPoint position) {
+        ProjectileState state = new ProjectileState(
+                new ProjectileKey(keyValue),
+                THREAT_OWNER,
+                new ComponentKey(900_000L + keyValue),
+                ProjectileTuning.missileDefaults(),
+                Optional.empty(),
+                position,
+                WorldVector.ZERO,
+                0,
+                LockQuality.NONE,
+                ProjectilePhase.IN_FLIGHT,
+                stamp(),
+                1L);
+        projectiles.spawn(OVERWORLD, state).orElseThrow();
+        return state;
+    }
+
+    private PointDefenseExtension extensionOf(ShipKey ship, ComponentKey key) {
+        ComponentRecord record = registry.get(key, ship).orElseThrow();
+        return (PointDefenseExtension) record.extension().orElseThrow();
+    }
+
+    /** One P3 -> P4 -> P5/P6 tick for a ship, mirroring {@code WeaponSystemTest.tickShip}. */
+    private void tickShip(ShipKey ship) {
+        TickStamp stamp = stamp();
+        ShipHandle handle = handle(ship);
+        pointDefense.declareDemand(handle, stamp);
+        topology.pumpTopology();
+        allocation.solve(handle, stamp);
+        pointDefense.solve(handle, stamp);
+    }
+
+    private void drain(ShipKey ship) {
+        for (int i = 0; i < 1_000; i++) {
+            PowerPublishedView view = topology.published(ship).orElse(null);
+            if (view != null && !view.dirty() && !topology.dirty(ship)) {
+                return;
+            }
+            topology.pumpTopology();
+        }
+        throw new IllegalStateException("topology did not settle for " + ship);
+    }
+
+    private ShipHandle handle(ShipKey ship) {
+        return new ShipHandle(ship, topology.scheduler().epoch(ship));
+    }
+
+    private TickStamp stamp() {
+        return new TickStamp(1L);
+    }
+
+    private static BlockCell cell(int x) {
+        return new BlockCell(x, 0, 0);
+    }
+
+    /** A single-ship {@link ShipStatePort} test double; nothing here exercises kinematics. */
+    private static final class FakeShipStatePort implements ShipStatePort {
+
+        private final ShipFrame frame;
+
+        FakeShipStatePort(ShipFrame frame) {
+            this.frame = frame;
+        }
+
+        @Override
+        public ShipResult<ShipFrame> frameOf(ShipHandle ship) {
+            return ShipResult.of(frame);
+        }
+
+        @Override
+        public ShipResult<ShipKinematics> kinematicsOf(ShipHandle ship) {
+            throw new UnsupportedOperationException("not needed by PointDefenseSystemTest");
+        }
+    }
+}
