@@ -61,8 +61,10 @@ Comparator.comparingLong(ChunkPos::toLong), 100)` — not vanilla's shared, pers
   save file the same way Issue #8's identity mapping would have without a retention window.
 - **This adapter's ticket type carries a 100-tick (five second) timeout instead**, the third
   constructor argument `TicketType.create` accepts for exactly this shape: a ticket that decays on its
-  own if nothing renews it. `reconcileLifecycle()` renews every ACTIVE ship's ticket every tick it is
-  still seen loaded, so in practice it never lapses while the ship is in play, and lapses within five
+  own if nothing renews it. `reconcileLifecycle()` renews every loaded ship's ticket every tick it is
+  still seen loaded — before this class's own lifecycle-state gating runs, since a still-`DISCOVERED`
+  ship's index build needs resident chunks too, not only an `ACTIVE` one's weapon fire — so in practice
+  it never lapses while the ship is in play, and lapses within five
   seconds of the ship actually leaving the loaded set — with no unload path (`quarantine`, `sweepStaleRecords`,
   retirement, `SERVER_STOPPING`) needing to remember to release it explicitly. This is deliberately the
   same shape vanilla's own `TicketType.PLAYER` and `TicketType.PORTAL` use: a ticket renewed by

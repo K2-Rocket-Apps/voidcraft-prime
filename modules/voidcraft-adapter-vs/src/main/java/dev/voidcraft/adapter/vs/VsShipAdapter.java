@@ -175,8 +175,10 @@ public final class VsShipAdapter {
 
     /**
      * How long a force-loaded chunk survives after this adapter's last renewal, in ticks.
-     * {@link #reconcileLifecycle()} renews every ACTIVE ship's ticket every tick it is still in the
-     * loaded set, so this only matters once a ship actually leaves it — five seconds is generous
+     * {@link #reconcileLifecycle()} renews every loaded ship's ticket every tick it is still in the
+     * loaded set — before this class's own {@code ACTIVE}/{@code DISCOVERED}/etc. gating runs, since a
+     * still-{@code DISCOVERED} ship's index build needs resident chunks too — so this only matters
+     * once a ship actually leaves the loaded set. Five seconds is generous
      * slack against one missed or slow tick and short enough that a retired ship's chunks do not stay
      * force-loaded indefinitely with nothing left to release them.
      */

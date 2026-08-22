@@ -59,8 +59,12 @@ fi
 # environment (this repository's own sandboxed CI proxy sets one) makes every JVM invocation,
 # javac included, print a "Picked up JAVA_TOOL_OPTIONS: ..." diagnostic to stderr ahead of the
 # actual version line, which a bare `"$(... 2>&1)" != javac\ 17.*` compare reads as a version
-# mismatch even when the JDK is exactly 17.
-javac_version="$("${JAVA_HOME}/bin/javac" -version 2>&1 | grep -m1 '^javac ')"
+# mismatch even when the JDK is exactly 17. The trailing `|| true` matters under this script's
+# own `set -euo pipefail`: an assignment's command substitution *is* subject to errexit (unlike
+# the same substitution written inline inside `[[ ... ]]`), so a missing javac or output with no
+# line starting "javac " — a wrong JAVA_HOME, exactly the case this check exists to report — would
+# otherwise abort the script on a bare exit 1 before the friendly message below ever runs.
+javac_version="$("${JAVA_HOME}/bin/javac" -version 2>&1 | grep -m1 '^javac ' || true)"
 if [[ "${javac_version}" != javac\ 17.* ]]; then
     echo "Issue #25 verification requires JDK 17 exactly (ADR-0001)." >&2
     exit 2
