@@ -1,37 +1,37 @@
-{"seq":1,"epochMs":1787394627632,"source":"server","event":"probe-initialised","thread":"main","evidenceFile":"/home/ubuntu/claude-projects/voidcraft-prime/.worktrees/i25/verification/issue-25-weapon-combat/build/evidence/weapon-combat/evidence-server.jsonl"}
-{"seq":2,"epochMs":1787394640910,"source":"server","event":"adapter-attached","thread":"Server thread"}
-{"seq":3,"epochMs":1787394759170,"source":"server","event":"weapon-attached","thread":"Server thread","mountKey":"component#1","mount":{"x":-28669952,"y":128,"z":12290047},"power":{"x":-28669952,"y":129,"z":12290047}}
-{"seq":4,"epochMs":1787394767336,"source":"server","event":"station-bound","thread":"Server thread","stationId":1,"cell":{"x":-28669951,"y":129,"z":12290047}}
-{"seq":5,"epochMs":1787394778587,"source":"server","event":"weapon-status","thread":"Server thread","operatingState":"OPERATIONAL","capacitorCharge":1000,"heat":0,"cooldownRemainingTicks":0,"tick":2705}
-{"seq":6,"epochMs":1787394780696,"source":"server","event":"session-open-attempt","thread":"Server thread","player":"CombatAlpha","session":1,"available":true,"fault":null}
-{"seq":7,"epochMs":1787394782735,"source":"server","event":"lease-acquire-attempt","thread":"Server thread","player":"CombatAlpha","session":1,"available":true,"fault":null}
-{"seq":8,"epochMs":1787394784739,"source":"server","event":"fire-submitted","thread":"Server thread","player":"CombatAlpha","session":1,"sequence":1,"status":"ACCEPTED","fault":null}
-{"seq":9,"epochMs":1787394784754,"source":"server","event":"fire-dispatched","thread":"Server thread","session":1,"incarnation":1,"sequence":1,"status":"APPLIED","fault":null,"tick":2829}
-{"seq":10,"epochMs":1787394784764,"source":"server","event":"raycast-submitted","thread":"Server thread","count":1,"allAvailable":true,"tick":2829}
-{"seq":11,"epochMs":1787395056000,"source":"server","event":"fire-submitted","thread":"Server thread","player":"CombatBravo","session":2,"sequence":1,"status":"REJECTED","fault":"NOT_AUTHENTICATED"}
-{"seq":12,"epochMs":1787395057986,"source":"server","event":"session-open-attempt","thread":"Server thread","player":"CombatAlpha","session":3,"available":true,"fault":null}
-{"seq":13,"epochMs":1787395060002,"source":"server","event":"lease-acquire-attempt","thread":"Server thread","player":"CombatAlpha","session":3,"available":true,"fault":null}
-{"seq":14,"epochMs":1787395062044,"source":"server","event":"weapon-status","thread":"Server thread","operatingState":"OPERATIONAL","capacitorCharge":1000,"heat":0,"cooldownRemainingTicks":0,"tick":8196}
-{"seq":15,"epochMs":1787395064651,"source":"server","event":"lease-acquire-attempt","thread":"Server thread","player":"CombatAlpha","session":3,"available":true,"fault":null}
-{"seq":16,"epochMs":1787395066680,"source":"server","event":"fire-submitted","thread":"Server thread","player":"CombatAlpha","session":3,"sequence":2,"status":"ACCEPTED","fault":null}
-{"seq":17,"epochMs":1787395066684,"source":"server","event":"fire-dispatched","thread":"Server thread","session":3,"incarnation":1,"sequence":2,"status":"APPLIED","fault":null,"tick":8290}
-{"seq":18,"epochMs":1787395066685,"source":"server","event":"raycast-submitted","thread":"Server thread","count":1,"allAvailable":true,"tick":8290}
-{"seq":19,"epochMs":1787395070814,"source":"server","event":"weapon-status","thread":"Server thread","operatingState":"OPERATIONAL","capacitorCharge":1000,"heat":0,"cooldownRemainingTicks":0,"tick":8370}
-{"seq":20,"epochMs":1787395073188,"source":"server","event":"lease-acquire-attempt","thread":"Server thread","player":"CombatAlpha","session":3,"available":true,"fault":null}
-{"seq":21,"epochMs":1787395075245,"source":"server","event":"fire-submitted","thread":"Server thread","player":"CombatAlpha","session":3,"sequence":3,"status":"ACCEPTED","fault":null}
-{"seq":22,"epochMs":1787395075249,"source":"server","event":"fire-dispatched","thread":"Server thread","session":3,"incarnation":1,"sequence":3,"status":"APPLIED","fault":null,"tick":8461}
-{"seq":23,"epochMs":1787395075250,"source":"server","event":"raycast-submitted","thread":"Server thread","count":1,"allAvailable":true,"tick":8461}
-{"seq":24,"epochMs":1787395079385,"source":"server","event":"weapon-status","thread":"Server thread","operatingState":"OPERATIONAL","capacitorCharge":1000,"heat":0,"cooldownRemainingTicks":0,"tick":8543}
-{"seq":25,"epochMs":1787395081503,"source":"server","event":"lease-acquire-attempt","thread":"Server thread","player":"CombatAlpha","session":3,"available":true,"fault":null}
-{"seq":26,"epochMs":1787395083556,"source":"server","event":"fire-submitted","thread":"Server thread","player":"CombatAlpha","session":3,"sequence":4,"status":"ACCEPTED","fault":null}
-{"seq":27,"epochMs":1787395083557,"source":"server","event":"fire-dispatched","thread":"Server thread","session":3,"incarnation":1,"sequence":4,"status":"APPLIED","fault":null,"tick":8627}
-{"seq":28,"epochMs":1787395083570,"source":"server","event":"raycast-submitted","thread":"Server thread","count":1,"allAvailable":true,"tick":8627}
-{"seq":29,"epochMs":1787395088084,"source":"server","event":"player-disconnected","thread":"Netty Epoll Server IO #1","player":"CombatAlpha","sessionsClosed":1}
-{"seq":30,"epochMs":1787395270943,"source":"server","event":"session-open-attempt","thread":"Server thread","player":"CombatAlpha","session":4,"available":true,"fault":null}
-{"seq":31,"epochMs":1787395272987,"source":"server","event":"lease-acquire-attempt","thread":"Server thread","player":"CombatAlpha","session":4,"available":true,"fault":null}
-{"seq":32,"epochMs":1787395275038,"source":"server","event":"fire-submitted","thread":"Server thread","player":"CombatAlpha","session":4,"sequence":5,"status":"ACCEPTED","fault":null}
-{"seq":33,"epochMs":1787395275044,"source":"server","event":"fire-dispatched","thread":"Server thread","session":4,"incarnation":1,"sequence":5,"status":"APPLIED","fault":null,"tick":12457}
-{"seq":34,"epochMs":1787395275046,"source":"server","event":"raycast-submitted","thread":"Server thread","count":1,"allAvailable":true,"tick":12457}
-{"seq":35,"epochMs":1787395277356,"source":"server","event":"player-disconnected","thread":"Netty Epoll Server IO #2","player":"CombatBravo","sessionsClosed":0}
-{"seq":36,"epochMs":1787395279173,"source":"server","event":"server-stopping","thread":"Server thread","ticks":12539,"writeFailures":0}
-{"seq":37,"epochMs":1787395279199,"source":"server","event":"player-disconnected","thread":"Netty Epoll Server IO #3","player":"CombatAlpha","sessionsClosed":1}
+{"seq":1,"epochMs":1787396924143,"source":"server","event":"probe-initialised","thread":"main","evidenceFile":"/home/ubuntu/claude-projects/voidcraft-prime/.worktrees/i25/verification/issue-25-weapon-combat/build/evidence/weapon-combat/evidence-server.jsonl"}
+{"seq":2,"epochMs":1787396940244,"source":"server","event":"adapter-attached","thread":"Server thread"}
+{"seq":3,"epochMs":1787397110503,"source":"server","event":"weapon-attached","thread":"Server thread","mountKey":"component#1","mount":{"x":-28669952,"y":128,"z":12290047},"power":{"x":-28669952,"y":129,"z":12290047},"shieldFieldFit":"fitted"}
+{"seq":4,"epochMs":1787397118531,"source":"server","event":"station-bound","thread":"Server thread","stationId":1,"cell":{"x":-28669951,"y":129,"z":12290047}}
+{"seq":5,"epochMs":1787397130851,"source":"server","event":"weapon-status","thread":"Server thread","operatingState":"OPERATIONAL","capacitorCharge":1000,"heat":0,"cooldownRemainingTicks":0,"tick":3695}
+{"seq":6,"epochMs":1787397133519,"source":"server","event":"session-open-attempt","thread":"Server thread","player":"CombatAlpha","session":1,"available":true,"fault":null}
+{"seq":7,"epochMs":1787397135375,"source":"server","event":"lease-acquire-attempt","thread":"Server thread","player":"CombatAlpha","session":1,"available":true,"fault":null}
+{"seq":8,"epochMs":1787397137470,"source":"server","event":"fire-submitted","thread":"Server thread","player":"CombatAlpha","session":1,"sequence":1,"status":"ACCEPTED","fault":null}
+{"seq":9,"epochMs":1787397137651,"source":"server","event":"fire-dispatched","thread":"Server thread","session":1,"incarnation":1,"sequence":1,"status":"APPLIED","fault":null,"tick":3769}
+{"seq":10,"epochMs":1787397137853,"source":"server","event":"raycast-submitted","thread":"Server thread","count":1,"allAvailable":true,"tick":3769}
+{"seq":11,"epochMs":1787397539890,"source":"server","event":"fire-submitted","thread":"Server thread","player":"CombatBravo","session":2,"sequence":1,"status":"REJECTED","fault":"NOT_AUTHENTICATED"}
+{"seq":12,"epochMs":1787397541914,"source":"server","event":"session-open-attempt","thread":"Server thread","player":"CombatAlpha","session":3,"available":true,"fault":null}
+{"seq":13,"epochMs":1787397543923,"source":"server","event":"lease-acquire-attempt","thread":"Server thread","player":"CombatAlpha","session":3,"available":true,"fault":null}
+{"seq":14,"epochMs":1787397545967,"source":"server","event":"weapon-status","thread":"Server thread","operatingState":"OPERATIONAL","capacitorCharge":1000,"heat":0,"cooldownRemainingTicks":0,"tick":10964}
+{"seq":15,"epochMs":1787397548179,"source":"server","event":"lease-acquire-attempt","thread":"Server thread","player":"CombatAlpha","session":3,"available":true,"fault":null}
+{"seq":16,"epochMs":1787397550173,"source":"server","event":"fire-submitted","thread":"Server thread","player":"CombatAlpha","session":3,"sequence":2,"status":"ACCEPTED","fault":null}
+{"seq":17,"epochMs":1787397550181,"source":"server","event":"fire-dispatched","thread":"Server thread","session":3,"incarnation":1,"sequence":2,"status":"APPLIED","fault":null,"tick":11049}
+{"seq":18,"epochMs":1787397550185,"source":"server","event":"raycast-submitted","thread":"Server thread","count":1,"allAvailable":true,"tick":11049}
+{"seq":19,"epochMs":1787397554219,"source":"server","event":"weapon-status","thread":"Server thread","operatingState":"OPERATIONAL","capacitorCharge":1000,"heat":0,"cooldownRemainingTicks":0,"tick":11129}
+{"seq":20,"epochMs":1787397556415,"source":"server","event":"lease-acquire-attempt","thread":"Server thread","player":"CombatAlpha","session":3,"available":true,"fault":null}
+{"seq":21,"epochMs":1787397558486,"source":"server","event":"fire-submitted","thread":"Server thread","player":"CombatAlpha","session":3,"sequence":3,"status":"ACCEPTED","fault":null}
+{"seq":22,"epochMs":1787397558498,"source":"server","event":"fire-dispatched","thread":"Server thread","session":3,"incarnation":1,"sequence":3,"status":"APPLIED","fault":null,"tick":11215}
+{"seq":23,"epochMs":1787397558536,"source":"server","event":"raycast-submitted","thread":"Server thread","count":1,"allAvailable":true,"tick":11215}
+{"seq":24,"epochMs":1787397562584,"source":"server","event":"weapon-status","thread":"Server thread","operatingState":"OPERATIONAL","capacitorCharge":1000,"heat":0,"cooldownRemainingTicks":0,"tick":11296}
+{"seq":25,"epochMs":1787397564816,"source":"server","event":"lease-acquire-attempt","thread":"Server thread","player":"CombatAlpha","session":3,"available":true,"fault":null}
+{"seq":26,"epochMs":1787397566885,"source":"server","event":"fire-submitted","thread":"Server thread","player":"CombatAlpha","session":3,"sequence":4,"status":"ACCEPTED","fault":null}
+{"seq":27,"epochMs":1787397566895,"source":"server","event":"fire-dispatched","thread":"Server thread","session":3,"incarnation":1,"sequence":4,"status":"APPLIED","fault":null,"tick":11383}
+{"seq":28,"epochMs":1787397566899,"source":"server","event":"raycast-submitted","thread":"Server thread","count":1,"allAvailable":true,"tick":11383}
+{"seq":29,"epochMs":1787397571305,"source":"server","event":"player-disconnected","thread":"Netty Epoll Server IO #1","player":"CombatAlpha","sessionsClosed":1}
+{"seq":30,"epochMs":1787397670116,"source":"server","event":"session-open-attempt","thread":"Server thread","player":"CombatAlpha","session":4,"available":true,"fault":null}
+{"seq":31,"epochMs":1787397672132,"source":"server","event":"lease-acquire-attempt","thread":"Server thread","player":"CombatAlpha","session":4,"available":true,"fault":null}
+{"seq":32,"epochMs":1787397674227,"source":"server","event":"fire-submitted","thread":"Server thread","player":"CombatAlpha","session":4,"sequence":5,"status":"ACCEPTED","fault":null}
+{"seq":33,"epochMs":1787397674233,"source":"server","event":"fire-dispatched","thread":"Server thread","session":4,"incarnation":1,"sequence":5,"status":"APPLIED","fault":null,"tick":13530}
+{"seq":34,"epochMs":1787397674253,"source":"server","event":"raycast-submitted","thread":"Server thread","count":1,"allAvailable":true,"tick":13530}
+{"seq":35,"epochMs":1787397676606,"source":"server","event":"server-stopping","thread":"Server thread","ticks":13577,"writeFailures":0}
+{"seq":36,"epochMs":1787397676666,"source":"server","event":"player-disconnected","thread":"Netty Epoll Server IO #2","player":"CombatBravo","sessionsClosed":0}
+{"seq":37,"epochMs":1787397676928,"source":"server","event":"player-disconnected","thread":"Netty Epoll Server IO #3","player":"CombatAlpha","sessionsClosed":1}

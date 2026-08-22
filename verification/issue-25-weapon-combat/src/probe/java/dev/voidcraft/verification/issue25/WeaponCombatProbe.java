@@ -320,9 +320,10 @@ public final class WeaponCombatProbe implements ModInitializer {
                 new ComponentHealth(100, 100), ComponentOperatingState.OPERATIONAL,
                 Optional.of(new PowerLinkExtension(PowerTypes.GENERATOR, 4000, 16, true)),
                 ComponentCause.FIXTURE, stamp());
-        fitShieldFieldToShip(ship.get());
+        String shieldFieldFit = fitShieldFieldToShip(ship.get());
         Evidence.record("weapon-attached", Evidence.fields(
-                "mountKey", weapon.key().toString(), "mount", cellFields(mount), "power", cellFields(power)));
+                "mountKey", weapon.key().toString(), "mount", cellFields(mount), "power", cellFields(power),
+                "shieldFieldFit", shieldFieldFit));
         context.getSource().sendSuccess(() -> Component.literal(
                 "vcweapon attach: mount=" + weapon.key() + " at " + mount), true);
         return 1;
@@ -333,15 +334,22 @@ public final class WeaponCombatProbe implements ModInitializer {
      * documents: {@link ShieldFieldGeometry#standard()} is a box about model {@code (0,0,0)}, but a
      * Valkyrien Skies ship's model (shipyard) coordinates sit far from that origin, so an
      * unrefitted box classifies every real hit as {@code INVALID_IMPACT}.
+     *
+     * <p>Best effort, and it says so in the evidence: this exists specifically to fix a class of
+     * bug ({@code INVALID_HIT} at {@code SHIELD_RESOLUTION} from an unfitted box) that would
+     * otherwise be silent and hard to tell apart from a genuinely broken raycast, so a failure
+     * here must not itself be silent.
+     *
+     * @return {@code "fitted"}, or {@code "default(<reason>)"} naming why the default box was kept
      */
-    private static void fitShieldFieldToShip(ShipHandle ship) {
+    private static String fitShieldFieldToShip(ShipHandle ship) {
         var frameResult = adapter.state().frameOf(ship);
         if (!frameResult.isAvailable()) {
-            return;
+            return "default(frame-unavailable)";
         }
         var bank = shields.snapshot(ship.ship());
         if (!bank.isAvailable()) {
-            return;
+            return "default(no-bank)";
         }
         ShieldFieldGeometry standard = ShieldFieldGeometry.standard();
         ShieldFieldGeometry fitted = new ShieldFieldGeometry(
@@ -352,7 +360,11 @@ public final class WeaponCombatProbe implements ModInitializer {
                 standard.interiorPolicy(),
                 standard.outsidePolicy(),
                 standard.tieOrder());
-        shields.setGeometry(ship.ship(), bank.orElseThrow().revision(), fitted);
+        var updated = shields.setGeometry(ship.ship(), bank.orElseThrow().revision(), fitted);
+        if (!updated.isAvailable()) {
+            return "default(setGeometry-" + updated.fault().orElseThrow().code() + ")";
+        }
+        return "fitted";
     }
 
     private static int commandBindStation(CommandContext<CommandSourceStack> context)

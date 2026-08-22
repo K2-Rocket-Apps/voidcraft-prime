@@ -99,6 +99,29 @@ class WeaponRaycastGoldenTest {
     }
 
     @Test
+    void hitImpactPointStaysInsideTheHitCellEvenNearASecondBoundary() {
+        // A flat margin along the ray is not enough: a near-45-degree shot can enter a cell via
+        // one face while sitting a hair's width from a SECOND face of that same cell. Here the ray
+        // enters (0,6,5) crossing Y at parameter ~1.0000e-4, but would also cross X at
+        // ~1.0010e-4 — under a millionth of a unit later. A flat 1.0e-4 nudge overshoots straight
+        // through that second face, landing in cell (1,6,5): a code review of
+        // hitImpactPointHasAMarginFromTheCellBoundaryItCrossed's fix found this by hand; picking
+        // this exact origin reproduces it deterministically rather than leaving it to chance.
+        WeaponRaycastFixture fixture = new WeaponRaycastFixture();
+        fixture.placeSolid(new BlockCell(0, 6, 5));
+        ShipFrame frame = WeaponRaycastFixture.identityFrame();
+        ModelPoint origin = new ModelPoint(0.99992858, 5.99992929, 5.5);
+        ModelVector diagonal = new ModelVector(1, 1, 0);
+
+        WeaponRaycast.Hit hit = WeaponRaycast.cast(
+                fixture, fixture.ship(), frame, origin, diagonal, 10).orElseThrow();
+
+        assertEquals(new BlockCell(0, 6, 5), hit.cell());
+        assertEquals(hit.cell(), hit.localImpact().containingCell(),
+                "impact point escaped the cell it reportedly hit: " + hit.localImpact());
+    }
+
+    @Test
     void refusesToExceedMaxTravelCells() {
         WeaponRaycastFixture fixture = new WeaponRaycastFixture();
         fixture.placeSolid(new BlockCell(11, 0, 0));

@@ -126,7 +126,17 @@ public final class WeaponRaycast {
                 return Optional.empty();
             }
             if (sample.orElseThrow().solid()) {
-                ModelPoint localImpact = originModel.plus(direction.scaled(enteredAt + BOUNDARY_MARGIN_METRES));
+                // tMaxX/Y/Z, at this point, are each axis's next crossing out of the cell just
+                // entered (the winning axis was just advanced past it above; the other two were
+                // already there), so their minimum is exactly where the ray would next leave this
+                // cell. A flat BOUNDARY_MARGIN_METRES nudge is not safe on its own: a near-45-degree
+                // ray can enter this cell only a fraction of BOUNDARY_MARGIN_METRES before also
+                // crossing a second face, and the flat nudge would overshoot straight through it
+                // into the next cell over. Halving the distance to that next crossing keeps the
+                // nudge strictly inside the cell regardless of how soon that crossing comes.
+                double exitAt = Math.min(tMaxX, Math.min(tMaxY, tMaxZ));
+                double margin = Math.min(BOUNDARY_MARGIN_METRES, (exitAt - enteredAt) / 2.0);
+                ModelPoint localImpact = originModel.plus(direction.scaled(enteredAt + margin));
                 return Optional.of(new Hit(frame.toWorld(localImpact), localImpact, cell, travelled));
             }
         }

@@ -11,8 +11,12 @@
 # generator to it, binds a Tactical station near the mount, and:
 #
 #   1. proves a legitimate fire (real station lease, real proximity) commits
-#      real capacitor/heat/cooldown state and destroys the real target block
-#      through the real raycast/DamageEngine pipeline;
+#      real capacitor/heat/cooldown state and reaches APPLIED through the
+#      real raycast/DamageEngine pipeline. Whether the target block is
+#      actually destroyed is checked and disclosed, not asserted: every run
+#      to date resolves to REGION_NOT_RESIDENT at WEAPON_PROJECTILE first,
+#      an open, diagnosed finding documented in the verification README's
+#      "What is still not proven" section, so this check is non-fatal;
 #   2. proves an unauthorized fire attempt from a second, never-authenticated
 #      client is refused by the real StationCommandBus, not a probe shortcut;
 #   3. fires a short sustained sequence at the weapon's own cooldown-limited

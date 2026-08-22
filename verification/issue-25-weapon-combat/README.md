@@ -97,10 +97,15 @@ existing fixture (`WeaponRaycastFixture`, `DamageFixture`,
    still settling, that round trip is not exact. A boundary-exact point has
    zero margin against the rounding landing on either side of the boundary,
    which a live run observed resolving to the *wrong* cell. Fixed by nudging
-   `localImpact` `1.0e-4` m past the boundary it crossed —
-   `WeaponRaycastGoldenTest.hitImpactPointHasAMarginFromTheCellBoundaryItCrossed`
-   is the regression test, written and watched red before the fix per this
-   repository's TDD discipline.
+   `localImpact` up to `1.0e-4` m past the boundary it crossed, clamped to
+   at most half the distance to the *next* boundary the ray would cross —
+   a flat, unclamped nudge can itself overshoot into the neighbouring cell
+   when the ray enters near two faces at once (a near-45-degree shot that
+   grazes a corner), found in code review and reproduced deterministically
+   by `WeaponRaycastGoldenTest.hitImpactPointStaysInsideTheHitCellEvenNearASecondBoundary`.
+   `hitImpactPointHasAMarginFromTheCellBoundaryItCrossed` is the original
+   regression test; both were written and watched red before their
+   respective fixes per this repository's TDD discipline.
 
 Neither fix changes what cell a shot hits or how much damage it does; both
 only make the geometry survive contact with real, large coordinates.
@@ -108,7 +113,7 @@ only make the geometry survive contact with real, large coordinates.
 ## Result
 
 The actual run committed here, on one four-vCPU cloud host, JDK 17.0.19,
-2026-08-22T10:29:33Z to 2026-08-22T10:41:23Z (11m50s):
+2026-08-22T11:07:44Z to 2026-08-22T11:21:22Z (13m38s):
 
 | Phase | Session | Sequence | Result |
 |---|---:|---:|---|
