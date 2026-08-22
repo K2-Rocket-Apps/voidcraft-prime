@@ -193,6 +193,17 @@ public final class LauncherSystem {
                     new LauncherFault(LauncherFaultCode.LAUNCHER_UNKNOWN, "no magazine feeds " + launcher));
         }
         ComponentRecord magazine = magazineLookup.orElseThrow();
+        if (magazine.operatingState() != ComponentOperatingState.OPERATIONAL
+                && magazine.operatingState() != ComponentOperatingState.DEGRADED) {
+            // Mirrors the launcher's own not-found-vs-inoperative distinction above: a magazine that
+            // was found but is DESTROYED/INOPERATIVE is refused with INOPERATIVE, distinct from the
+            // "no magazine wired at all" LAUNCHER_UNKNOWN case. This matters because a destroyed
+            // magazine's MagazineExtension/MagazineState passes through damage unchanged — nothing
+            // zeroes roundsLoaded() when a magazine is destroyed — so without this check a destroyed
+            // magazine with a stale nonzero round count would keep supplying ammunition indefinitely.
+            return LauncherResult.unavailable(
+                    new LauncherFault(LauncherFaultCode.INOPERATIVE, magazine.operatingState().toString()));
+        }
         MagazineExtension magazineExtension = magazineExtensionOf(magazine);
         if (magazineExtension.state().roundsLoaded() == 0) {
             return LauncherResult.unavailable(

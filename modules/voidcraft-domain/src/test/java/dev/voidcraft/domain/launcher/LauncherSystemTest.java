@@ -122,6 +122,32 @@ class LauncherSystemTest {
     }
 
     @Test
+    @DisplayName("requestLaunch refuses a destroyed magazine even with stale nonzero rounds, without consuming anything")
+    void requestLaunchRefusesDestroyedMagazineWithStaleRounds() {
+        ComponentRecord launcher = registerLauncher(MunitionKind.MISSILE, readyState());
+        ComponentRecord magazine = registerMagazine(
+                launcher.key(), MunitionKind.MISSILE, new MagazineState(3, 0, MunitionKind.MISSILE));
+        // Simulates LiveDamageHull.apply's actual behavior: destroying a component flips its
+        // operatingState but passes its extension through unchanged, so a destroyed magazine's
+        // MagazineState still reports its stale, pre-destruction roundsLoaded().
+        registry.update(
+                magazine.key(), ship, magazine.revision(), new ComponentHealth(0, 100),
+                ComponentOperatingState.DESTROYED, magazine.extension(), ComponentCause.DAMAGE, stamp());
+
+        LauncherResult<Void> result = launchers.requestLaunch(
+                LauncherCommandOrigin.SERVER, handle, launcher.key(), Optional.of(target()), FORWARD, 1L, stamp());
+
+        assertFalse(result.isAvailable());
+        assertEquals(LauncherFaultCode.INOPERATIVE, result.fault().orElseThrow().code());
+        LauncherExtension launcherAfter = launcherExtensionOf(launcher.key());
+        assertEquals(0, launcherAfter.state().heat());
+        assertEquals(0, launcherAfter.state().cooldownRemainingTicks());
+        MagazineExtension magazineAfter = magazineExtensionOf(magazine.key());
+        assertEquals(3, magazineAfter.state().roundsLoaded(),
+                "a destroyed magazine's stale round count must not be consumed");
+    }
+
+    @Test
     @DisplayName("requestLaunch refuses a guided round with no target without committing anything")
     void requestLaunchRefusesGuidedRoundWithNoTarget() {
         ComponentRecord launcher = registerLauncher(MunitionKind.MISSILE, readyState());
