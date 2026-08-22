@@ -7,6 +7,7 @@ import dev.voidcraft.domain.propulsion.ThrusterExtension;
 import dev.voidcraft.domain.propulsion.ThrusterTypes;
 import dev.voidcraft.domain.shield.ShieldEmitterTypes;
 import dev.voidcraft.domain.ship.ShipLifecycleListener;
+import dev.voidcraft.domain.weapon.WeaponTypes;
 import dev.voidcraft.model.component.ComponentCause;
 import dev.voidcraft.model.component.ComponentEvent;
 import dev.voidcraft.model.component.ComponentKey;
@@ -573,12 +574,16 @@ public final class PowerAllocationSystem implements ComponentListener, ShipLifec
         return record.typeId().equals(PowerTypes.CONSUMER)
                 || record.typeId().equals(ThrusterTypes.MANEUVERING_THRUSTER)
                 || record.typeId().equals(ThrusterTypes.MAIN_ENGINE)
-                || record.typeId().equals(ShieldEmitterTypes.EMITTER);
+                || record.typeId().equals(ShieldEmitterTypes.EMITTER)
+                || record.typeId().equals(WeaponTypes.BEAM_MOUNT)
+                || record.typeId().equals(WeaponTypes.SPINAL_MOUNT);
     }
 
     private static PowerPriority defaultPriority(ComponentRecord record) {
         if (record.typeId().equals(ThrusterTypes.MANEUVERING_THRUSTER)
-                || record.typeId().equals(ThrusterTypes.MAIN_ENGINE)) {
+                || record.typeId().equals(ThrusterTypes.MAIN_ENGINE)
+                || record.typeId().equals(WeaponTypes.BEAM_MOUNT)
+                || record.typeId().equals(WeaponTypes.SPINAL_MOUNT)) {
             return PowerPriority.HIGH;
         }
         return PowerPriority.NORMAL;
