@@ -52,7 +52,13 @@ if [[ ! "${label}" =~ ^[A-Za-z0-9._-]+$ ]]; then
 fi
 
 : "${JAVA_HOME:?Set JAVA_HOME to an installed JDK 17 before running this script.}"
-if [[ "$("${JAVA_HOME}/bin/javac" -version 2>&1)" != javac\ 17.* ]]; then
+# grep -m1 '^javac ', not a bare capture-and-compare: a JAVA_TOOL_OPTIONS set in the
+# environment (this repository's own sandboxed CI proxy sets one) makes every JVM invocation,
+# javac included, print a "Picked up JAVA_TOOL_OPTIONS: ..." diagnostic to stderr ahead of the
+# actual version line, which a bare `"$(... 2>&1)" != javac\ 17.*` compare reads as a version
+# mismatch even when the JDK is exactly 17.
+javac_version="$("${JAVA_HOME}/bin/javac" -version 2>&1 | grep -m1 '^javac ')"
+if [[ "${javac_version}" != javac\ 17.* ]]; then
     echo "Issue #25 verification requires JDK 17 exactly (ADR-0001)." >&2
     exit 2
 fi
