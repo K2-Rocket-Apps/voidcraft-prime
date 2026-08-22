@@ -165,7 +165,7 @@ class GuidedWeaponsTickPipelineWiringTest {
         WorldVector mountForwardWorld = mount.placement().forwardInWorld(frame);
         WorldVector direction = mountForwardWorld.scaled(1.0 / mountForwardWorld.length());
 
-        // Placed dead ahead of the mount (angle 0, always inside its 15-degree arc tolerance) at
+        // Placed dead ahead of the mount (angle 0, always inside its field of fire) at
         // 70m — outside PointDefenseTuning.defaults().engagementRangeMetres() (64m) — closing at
         // 10 m/tick. ProjectileMotionMath.integrate accelerates an unguided-this-tick coast by the
         // missile's own 3 m/tick^2 toward its 20 m/tick cap, so one tick closes the gap by 13m,
@@ -173,8 +173,11 @@ class GuidedWeaponsTickPipelineWiringTest {
         WorldPoint spawnPosition = mountPosition.plus(direction.scaled(70.0));
         WorldVector initialVelocity = direction.scaled(-10.0);
         ProjectileKey threatKey = new ProjectileKey(1L);
+        // Owned by another ship: PointDefenseSystem.engage never engages a round the engaging ship
+        // launched itself, so a threat that shared this ship's key would be filtered out before
+        // range or arc were ever consulted and this ordering test would prove nothing.
         ProjectileState threat = new ProjectileState(
-                threatKey, fixture.ship(), mountKey, ProjectileTuning.missileDefaults(), Optional.empty(),
+                threatKey, new ShipKey(900_001L), mountKey, ProjectileTuning.missileDefaults(), Optional.empty(),
                 spawnPosition, initialVelocity, 0, LockQuality.NONE, ProjectilePhase.IN_FLIGHT, tick, 1L);
         assertTrue(fixture.projectileRegistry().spawn(frame.dimension(), threat).isAvailable());
 
@@ -313,6 +316,13 @@ class GuidedWeaponsTickPipelineWiringTest {
         // for a bare ShipKey; FakeShipWorld's ship starts pre-ACTIVE with no transition ever fired
         // for it, so suspend+reload manufactures one, mirroring DamageEngineIntegrationTest's own
         // fixture idiom exactly.
+        //
+        // The ProjectileSystem registration below mirrors VoidcraftBootstrap.startRuntime's own; it
+        // does not stand in for it. That the composition root actually makes the same call is pinned
+        // separately by GuidedWeaponsBootstrapWiringTest
+        // .compositionRootRegistersProjectileSystemForLifecycleCleanup — a fixture registering a
+        // listener itself can never notice the composition root forgetting to, and a whole-branch
+        // review found exactly that gap here.
         world.lifecycle().addLifecycleListener(topology);
         world.lifecycle().addLifecycleListener(allocation);
         world.lifecycle().addLifecycleListener(shields);

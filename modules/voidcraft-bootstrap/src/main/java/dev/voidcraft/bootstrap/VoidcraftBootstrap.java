@@ -314,6 +314,11 @@ public final class VoidcraftBootstrap implements ModInitializer {
                 ships.directory());
         PointDefenseSystem pointDefense =
                 new PointDefenseSystem(registry, allocation, projectileRegistry, ships.state());
+        // ProjectileSystem implements ShipLifecycleListener, and onLifecycleTransition is the only
+        // thing that removes a retired ship's already-launched munitions (ADR-0030 Decision 5).
+        // Without this registration that method is never invoked in production, exactly as the
+        // neighbouring damage engine's own registration above would be.
+        ships.lifecycle().addLifecycleListener(projectiles);
         // The one presentation hook every guided-weapon causal event funnels through, exactly like
         // ShieldImpactBroadcastHook above: composition-root code that reads committed domain events
         // and hands plain values to the Fabric transport module. Unlike ShieldPowerSystem's
