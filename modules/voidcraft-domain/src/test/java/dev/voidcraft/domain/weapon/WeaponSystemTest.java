@@ -96,7 +96,7 @@ class WeaponSystemTest {
                 ports, ports, blocks, registry, shields, shieldPower,
                 new MaterialCatalog(), DamageConfig.defaults(DamageTier.S), ProtectionPolicy.ALLOW_ALL,
                 new DamageState(DamageRuntimeConfig.defaults()), new BoundedInvalidationQueue(64), Optional.empty());
-        weapons = new WeaponSystem(registry, allocation, damage, ports, blocks);
+        weapons = new WeaponSystem(registry, allocation, damage, ports, blocks, Optional.empty());
         registry.addListener(topology);
         registry.addListener(allocation);
     }

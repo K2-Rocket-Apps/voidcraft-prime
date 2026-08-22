@@ -1,0 +1,96 @@
+[11:07:44] starting dedicated server on 127.0.0.1:43193
+[11:09:01] ok   server finished starting
+[11:09:01] server> gamerule doDaylightCycle false
+[11:09:01] server> gamerule doWeatherCycle false
+[11:09:01] server> gamerule randomTickSpeed 0
+[11:09:01] launching client A under Xvfb
+[11:11:10] ok   CombatAlpha joined the game
+[11:11:20] server> op CombatAlpha
+[11:11:20] server> gamemode creative CombatAlpha
+[11:11:20] moving the player to the fixture site so its chunks load
+[11:11:20] server> forceload add 2493 2493 2507 2507
+[11:11:20] server> tp CombatAlpha 2500.5 -55 2500.5
+[11:11:30] building the fixture platform at 2500, 2500
+[11:11:30] server> fill 2493 -45 2493 2630 -45 2507 minecraft:stone
+[11:11:33] ok   the fixture platform was placed
+[11:11:33] server> setblock 2507 -45 2507 minecraft:air
+[11:11:35] ok   the hatch was cut out of the plate
+[11:11:35] server> tp CombatAlpha 2500.5 -44 2500.5
+[11:11:35] server> item replace entity CombatAlpha hotbar.0 with valkyrienskies:ship_assembler
+[11:11:41] creating the ship through a player interaction, the only supported path
+[11:11:41] client-a> use 2500 -45 2500
+[11:11:46] waiting for a ship to be discovered
+[11:11:46] server> vcweapon shipinfo
+[11:11:49] ok   a ship was discovered
+[11:11:49] ok   ship model anchor resolved to cell -28669952 128 12290047
+[11:11:49] attaching a beam mount at ship-local (-28669952,128,12290047) and a generator above it
+[11:11:49] server> vcweapon attach -28669952 128 12290047 -28669952 129 12290047
+[11:11:51] ok   the weapon and power components attached
+[11:11:51] confirming the raycast path is solid, ship-locally, all the way to the target
+[11:11:51] server> vcweapon sample -28669951 128 12290047
+[11:11:54] ok   cell -28669951,128,12290047 is solid
+[11:11:54] server> vcweapon sample -28669950 128 12290047
+[11:11:56] ok   cell -28669950,128,12290047 is solid
+[11:11:56] server> vcweapon sample -28669949 128 12290047
+[11:11:58] ok   cell -28669949,128,12290047 is solid
+[11:11:58] binding a Tactical station at ship-local (-28669951,129,12290047)
+[11:11:58] server> vcweapon bindstation -28669951 129 12290047
+[11:12:00] ok   the Tactical station bound
+[11:12:00] positioning CombatAlpha from the ship's own freshly reported worldAnchor
+[11:12:00] server> vcweapon shipinfo
+[11:12:04] server> forceload add 2501 2500
+[11:12:07] server> tp CombatAlpha 2501.500938949618 -58.00001012259624 2500.500227547519
+[11:12:10] waiting for the capacitor to charge
+[11:12:10] server> vcweapon status
+[11:12:13] ok   the capacitor charged through the real power allocation pipeline
+[11:12:13] CombatAlpha opens a station session and acquires the lease
+[11:12:13] server> execute as CombatAlpha run vcweapon opensession
+[11:12:15] server> execute as CombatAlpha run vcweapon acquire
+[11:12:17] CombatAlpha fires at the target
+[11:12:17] server> execute as CombatAlpha run vcweapon fire 1 0 0
+[11:12:19] ok   the legitimate fire command was accepted at submission
+[11:12:22] ok   the fire command reached APPLIED through the real station command bus
+[11:12:22] server> vcweapon traces
+[11:12:23] server> vcweapon sample -28669949 128 12290047
+[11:12:54] DISCLOSED GAP: the target block was not observed destroyed within 30s (see verification README)
+[11:12:55] launching client B under Xvfb
+[11:18:53] ok   CombatBravo joined the game
+[11:18:59] server> op CombatBravo
+[11:18:59] CombatBravo, who never opened a session, attempts to fire
+[11:18:59] server> execute as CombatBravo run vcweapon fire 1 0 0
+[11:19:01] ok   the unauthorized fire attempt was refused by the real station command bus
+[11:19:01] ok   an unauthenticated fire attempt is refused, not merely un-executed
+[11:19:01] CombatAlpha re-opens its station session before the combat-rate sequence
+[11:19:01] server> execute as CombatAlpha run vcweapon opensession
+[11:19:03] server> execute as CombatAlpha run vcweapon acquire
+[11:19:05] combat-rate shot 1/3: waiting for the capacitor to recharge
+[11:19:05] server> vcweapon status
+[11:19:08] server> execute as CombatAlpha run vcweapon acquire
+[11:19:10] server> execute as CombatAlpha run vcweapon fire 1 0 0
+[11:19:12] ok   combat-rate shot 1 was accepted
+[11:19:14] combat-rate shot 2/3: waiting for the capacitor to recharge
+[11:19:14] server> vcweapon status
+[11:19:16] server> execute as CombatAlpha run vcweapon acquire
+[11:19:18] server> execute as CombatAlpha run vcweapon fire 1 0 0
+[11:19:20] ok   combat-rate shot 2 was accepted
+[11:19:22] combat-rate shot 3/3: waiting for the capacitor to recharge
+[11:19:22] server> vcweapon status
+[11:19:24] server> execute as CombatAlpha run vcweapon acquire
+[11:19:26] server> execute as CombatAlpha run vcweapon fire 1 0 0
+[11:19:28] ok   combat-rate shot 3 was accepted
+[11:19:30] ok   completed a 3-shot sustained fire sequence at the weapon's cooldown-limited rate
+[11:19:30] disconnecting CombatAlpha mid-combat
+[11:19:36] ok   the station session closed on disconnect
+[11:19:36] reconnecting CombatAlpha
+[11:20:58] ok   CombatAlpha reconnected
+[11:21:07] server> tp CombatAlpha 2501.500938949618 -58.00001012259624 2500.500227547519
+[11:21:10] resuming combat after reconnect: reopen the session and re-acquire the lease
+[11:21:10] server> execute as CombatAlpha run vcweapon opensession
+[11:21:12] server> execute as CombatAlpha run vcweapon acquire
+[11:21:14] server> execute as CombatAlpha run vcweapon fire 1 0 0
+[11:21:16] ok   fire resumed successfully after reconnect
+[11:21:16] ok   combat resumed cleanly after reconnect
+[11:21:16] stopping the dedicated server
+[11:21:16] server> stop
+[11:21:22] ok   server exited cleanly
+[11:21:22] COMPLETED: scenario weapon-combat ran to the end; evidence in /home/ubuntu/claude-projects/voidcraft-prime/.worktrees/i25/verification/issue-25-weapon-combat/build/evidence/weapon-combat

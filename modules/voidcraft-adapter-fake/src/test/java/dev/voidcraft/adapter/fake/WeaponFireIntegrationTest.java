@@ -19,6 +19,9 @@ import dev.voidcraft.domain.power.PowerTopologyBudgets;
 import dev.voidcraft.domain.power.PowerTopologyScheduler;
 import dev.voidcraft.domain.power.PowerTypes;
 import dev.voidcraft.domain.power.SpanningForestEngine;
+import dev.voidcraft.domain.shield.ShieldFailureEffectHook;
+import dev.voidcraft.domain.shield.ShieldFailureEvent;
+import dev.voidcraft.domain.shield.ShieldImpactEvent;
 import dev.voidcraft.domain.shield.ShieldPowerSystem;
 import dev.voidcraft.domain.shield.ShieldSystem;
 import dev.voidcraft.domain.weapon.WeaponCommandOrigin;
@@ -48,6 +51,8 @@ import dev.voidcraft.model.weapon.WeaponKind;
 import dev.voidcraft.model.weapon.WeaponResult;
 import dev.voidcraft.model.weapon.WeaponState;
 import dev.voidcraft.model.weapon.WeaponTuning;
+import java.util.ArrayList;
+import java.util.List;
 import java.util.Optional;
 import org.junit.jupiter.api.Test;
 
@@ -143,7 +148,40 @@ class WeaponFireIntegrationTest {
         assertEquals(WeaponFaultCode.ON_COOLDOWN, secondShot.fault().orElseThrow().code());
     }
 
+    @Test
+    void chargedBeamHittingAShieldedPlateFiresTheExistingShieldImpactHookUnmodified() {
+        List<ShieldImpactEvent> impacts = new ArrayList<>();
+        ShieldFailureEffectHook recordingHook = new ShieldFailureEffectHook() {
+            @Override
+            public void onShieldFailure(ShieldFailureEvent event) {
+            }
+
+            @Override
+            public void onShieldImpact(ShieldImpactEvent event) {
+                impacts.add(event);
+            }
+        };
+        Fixture fixture = fixture(Optional.of(recordingHook));
+        BlockCell mount = new BlockCell(-10, 8, 0);
+        ComponentRecord weapon = fixture.registerWeapon(
+                mount, WeaponTypes.BEAM_MOUNT, WeaponKind.BEAM, TOWARD_TARGET);
+        fixture.registerPower(mount.offset(0, 1, 0), 4000);
+        fixture.chargeUntilReady(weapon.key(), WeaponTuning.beamDefaults());
+
+        fixture.requestFire(weapon.key(), TOWARD_TARGET).orElseThrow();
+        fixture.resolveFireAndCommit();
+
+        assertEquals(1, impacts.size(),
+                "a beam-sourced hit must reach the unmodified Issue #22/#23 shield-impact chain "
+                        + "without any new production code");
+        assertEquals(fixture.ship(), impacts.get(0).ship());
+    }
+
     private static Fixture fixture() {
+        return fixture(Optional.empty());
+    }
+
+    private static Fixture fixture(Optional<ShieldFailureEffectHook> shieldHook) {
         FakeShipWorld world = FakeShipWorld.withOnePlateShip();
         ShipKey ship = world.directory().activeShips().iterator().next().ship();
         ComponentTypeCatalog types = new ComponentTypeCatalog();
@@ -157,14 +195,15 @@ class WeaponFireIntegrationTest {
         ShieldSystem shields = new ShieldSystem(registry, Optional.of(journal));
         ShieldPowerSystem shieldPower = new ShieldPowerSystem(
                 registry, shields, allocation, topology, ShieldTuning.defaults(),
-                ShieldFrequencyTuning.defaults(), Optional.of(journal), Optional.empty());
+                ShieldFrequencyTuning.defaults(), Optional.of(journal), shieldHook);
         BoundedInvalidationQueue invalidations = new BoundedInvalidationQueue(32);
         DamageEngine engine = new DamageEngine(
                 world.directory(), world.state(), world.blocks(), registry, shields, shieldPower,
                 ProductionMaterialCatalog.create(), DamageConfig.defaults(DamageTier.S), ProtectionPolicy.ALLOW_ALL,
                 new DamageState(new DamageRuntimeConfig(8, 16, 8, 7, 32, 1, 1_000_000)),
                 invalidations, Optional.of(journal));
-        WeaponSystem weapons = new WeaponSystem(registry, allocation, engine, world.state(), world.blocks());
+        WeaponSystem weapons = new WeaponSystem(
+                registry, allocation, engine, world.state(), world.blocks(), Optional.empty());
         registry.addListener(topology);
         registry.addListener(allocation);
         world.lifecycle().addLifecycleListener(topology);

@@ -68,19 +68,23 @@ public final class WeaponSystem {
     private final DamageEngine damage;
     private final ShipStatePort shipState;
     private final ShipBlockPort blocks;
+    private final Optional<WeaponFireEffectHook> hook;
     private final Map<ShipKey, List<PendingFire>> pendingFires = new LinkedHashMap<>();
+    private long fireHookFailures;
 
     public WeaponSystem(
             ComponentRegistry components,
             PowerAllocationSystem allocation,
             DamageEngine damage,
             ShipStatePort shipState,
-            ShipBlockPort blocks) {
+            ShipBlockPort blocks,
+            Optional<WeaponFireEffectHook> hook) {
         this.components = Objects.requireNonNull(components, "components");
         this.allocation = Objects.requireNonNull(allocation, "allocation");
         this.damage = Objects.requireNonNull(damage, "damage");
         this.shipState = Objects.requireNonNull(shipState, "shipState");
         this.blocks = Objects.requireNonNull(blocks, "blocks");
+        this.hook = Objects.requireNonNull(hook, "hook");
     }
 
     @CalledIn(TickPhase.P3_INGEST_COMMANDS)
@@ -218,10 +222,16 @@ public final class WeaponSystem {
                 // was already spent when the shot was queued; it is not refunded here.
                 continue;
             }
+            WeaponExtension extension = extensionOf(record);
             ModelPoint originModel = record.placement().cell().centreInModel();
             Optional<WeaponRaycast.Hit> hit = WeaponRaycast.cast(
                     blocks, ship, frame.orElseThrow(), originModel, fire.aimDirectionModel(),
                     fire.maxRangeCells());
+            ModelPoint endpointModel = hit.map(WeaponRaycast.Hit::localImpact)
+                    .orElseGet(() -> missEndpoint(originModel, fire.aimDirectionModel(), fire.maxRangeCells()));
+            notifyFire(new WeaponFireEvent(
+                    ship.ship(), fire.weapon(), extension.kind(), originModel, endpointModel,
+                    hit.isPresent(), tick, fire.sequence()));
             if (hit.isEmpty()) {
                 continue;
             }
@@ -234,6 +244,27 @@ public final class WeaponSystem {
             submitted.add(damage.submit(DamageOrigin.SERVER, request));
         }
         return submitted;
+    }
+
+    private static ModelPoint missEndpoint(ModelPoint origin, ModelVector direction, int maxRangeCells) {
+        ModelVector normalized = direction.scaled(1.0 / direction.length());
+        return origin.plus(normalized.scaled(maxRangeCells));
+    }
+
+    private void notifyFire(WeaponFireEvent event) {
+        hook.ifPresent(active -> {
+            try {
+                active.onWeaponFire(event);
+            } catch (RuntimeException failed) {
+                recordHookFailure();
+            }
+        });
+    }
+
+    private void recordHookFailure() {
+        if (fireHookFailures < Long.MAX_VALUE) {
+            fireHookFailures++;
+        }
     }
 
     private void applyOverheatDamage(

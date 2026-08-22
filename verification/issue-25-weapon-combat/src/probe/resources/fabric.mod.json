@@ -1,0 +1,27 @@
+{
+  "schemaVersion": 1,
+  "id": "voidcraft-issue25-weapon-combat",
+  "version": "1.0.0",
+  "name": "Voidcraft Issue #25 weapon combat probe",
+  "description": "Development-only harness. It runs the real Voidcraft Valkyrien Skies adapter and the real Issue #25 weapon fire / station lease pipeline inside a dedicated server with two real connected clients. It registers no gameplay content and is never packaged into the Voidcraft mod.",
+  "authors": [
+    "Voidcraft Prime contributors"
+  ],
+  "license": "ARR",
+  "environment": "*",
+  "entrypoints": {
+    "main": [
+      "dev.voidcraft.verification.issue25.WeaponCombatProbe"
+    ],
+    "client": [
+      "dev.voidcraft.verification.issue25.client.WeaponCombatClientProbe"
+    ]
+  },
+  "depends": {
+    "fabricloader": ">=0.14.25",
+    "minecraft": "1.20.1",
+    "java": ">=17",
+    "fabric-api": "*",
+    "valkyrienskies": "*"
+  }
+}

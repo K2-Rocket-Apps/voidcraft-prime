@@ -24,6 +24,21 @@ import java.util.Optional;
  */
 public final class WeaponRaycast {
 
+    /**
+     * How far past the crossed boundary {@link Hit#localImpact()} is nudged, in metres.
+     *
+     * <p>{@code enteredAt} alone places the impact exactly on the boundary plane between the
+     * empty cell and the hit cell. That is fine as a ship-local diagnostic, but
+     * {@code DamagePipeline.resolveOccupied} re-derives the struck cell from {@code
+     * frame.toModel(frame.toWorld(localImpact))} to survive a request queued across ticks, and
+     * that round trip is not exact at Valkyrien Skies' shipyard-scale model coordinates (tens of
+     * millions of metres) once the ship carries even a small rotation — the boundary-exact point
+     * has zero margin against the rounding landing on either side. A tenth of a millimetre is
+     * negligible for a beam weapon and comfortably larger than the nanometre-to-microsecond
+     * round-trip error {@link dev.voidcraft.model.space.ShipFrame} measures at that scale.
+     */
+    private static final double BOUNDARY_MARGIN_METRES = 1.0e-4;
+
     private WeaponRaycast() {
     }
 
@@ -111,7 +126,17 @@ public final class WeaponRaycast {
                 return Optional.empty();
             }
             if (sample.orElseThrow().solid()) {
-                ModelPoint localImpact = originModel.plus(direction.scaled(enteredAt));
+                // tMaxX/Y/Z, at this point, are each axis's next crossing out of the cell just
+                // entered (the winning axis was just advanced past it above; the other two were
+                // already there), so their minimum is exactly where the ray would next leave this
+                // cell. A flat BOUNDARY_MARGIN_METRES nudge is not safe on its own: a near-45-degree
+                // ray can enter this cell only a fraction of BOUNDARY_MARGIN_METRES before also
+                // crossing a second face, and the flat nudge would overshoot straight through it
+                // into the next cell over. Halving the distance to that next crossing keeps the
+                // nudge strictly inside the cell regardless of how soon that crossing comes.
+                double exitAt = Math.min(tMaxX, Math.min(tMaxY, tMaxZ));
+                double margin = Math.min(BOUNDARY_MARGIN_METRES, (exitAt - enteredAt) / 2.0);
+                ModelPoint localImpact = originModel.plus(direction.scaled(enteredAt + margin));
                 return Optional.of(new Hit(frame.toWorld(localImpact), localImpact, cell, travelled));
             }
         }

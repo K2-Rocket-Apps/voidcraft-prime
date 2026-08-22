@@ -6,6 +6,9 @@ import dev.voidcraft.adapter.fabric.client.shield.ShieldFieldRenderer;
 import dev.voidcraft.adapter.fabric.client.shield.ShieldImpactClientNetworking;
 import dev.voidcraft.adapter.fabric.client.shield.ShieldImpactClientState;
 import dev.voidcraft.adapter.fabric.client.shield.ShieldImpactHud;
+import dev.voidcraft.adapter.fabric.client.weapon.WeaponBeamRenderer;
+import dev.voidcraft.adapter.fabric.client.weapon.WeaponFireClientNetworking;
+import dev.voidcraft.adapter.fabric.client.weapon.WeaponFireClientState;
 import net.fabricmc.api.ClientModInitializer;
 import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents;
 import org.slf4j.Logger;
@@ -35,8 +38,14 @@ public final class VoidcraftClientBootstrap implements ClientModInitializer {
         ShieldImpactClientNetworking.registerAll();
         ShieldFieldRenderer.registerAll();
         ShieldImpactHud.registerAll();
-        ClientTickEvents.END_CLIENT_TICK.register(client -> ShieldImpactClientState.advanceTick());
+        WeaponFireClientNetworking.registerAll();
+        WeaponBeamRenderer.registerAll();
+        ClientTickEvents.END_CLIENT_TICK.register(client -> {
+            ShieldImpactClientState.advanceTick();
+            WeaponFireClientState.advanceTick();
+        });
         LOGGER.info("Voidcraft Prime baseline initialised on the client entry point. "
-                + "Bridge console screens and the shield impact renderer are registered.");
+                + "Bridge console screens, the shield impact renderer, and the weapon beam "
+                + "renderer are registered.");
     }
 }
