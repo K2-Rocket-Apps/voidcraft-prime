@@ -329,6 +329,16 @@ Stations, humans, NPCs, automation, and enemies submit the same typed commands w
 
 See [Networking Plan](NETWORKING_PLAN.md) for replication and abuse controls.
 
+## Per-observer knowledge and disclosure
+
+What a client is allowed to know about a ship it does not own is its own boundary, and [ADR-0030](decisions/0030-per-observer-sensor-knowledge-and-disclosure.md) fixes it. Server truth lives in `voidcraft-domain`; a one-way reduction turns it into per-observer belief at the precision the observer's earned scan tier grants, and the ledger stores only the reduced values, so even the server's own per-observer store holds nothing the observer has not earned.
+
+A field-level matrix governs every planned datum: the tier that discloses it, the precision at that tier, the station domain the observer's role must also hold, and how many entries one contact may carry. Exact shield frequency, subsystem inventory, health and cells, cargo, crew, power topology, structural weakness, and internal layout are deep-scan *and* role-gated, and no internal component coordinate is disclosed below a deep scan at any precision.
+
+The projection type validates itself against that matrix, and the wire codec sits in `voidcraft-contract`, which the module graph gives no edge to `voidcraft-domain` — so the serializer cannot reach a truth object at all. Contacts have a state machine with named causes, decay that sheds scan depth before it loses the track, deadline-indexed ageing rather than a per-tick sweep, per-tier contact and byte budgets measured against the real payload format, and an electronic-warfare hook whose whole surface takes an observation and returns an observation, so a jammer can rewrite a belief and cannot touch truth.
+
+The sensors themselves are Issue #35's. This is the contract they implement against.
+
 ## Test architecture
 
 - Pure unit tests: coordinate math, force/torque allocation, graphs, flows, balance curves, serializers.

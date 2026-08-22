@@ -1,0 +1,421 @@
+# ADR-0030: Per-observer sensor knowledge, scan depth, decay, and disclosure
+
+- **Status:** Accepted
+- **Decision date:** 2026-08-22
+- **Owner:** Issue #34
+- **Prerequisites:** [ADR-0002](0002-boundaries-authority-tick-thread-model.md),
+  [ADR-0003](0003-scale-tiers-budgets-fixtures-replication-profiling.md),
+  [ADR-0008](0008-ship-identity-persistence-and-migration.md), and
+  [ADR-0018](0018-station-sessions-leases-and-the-shared-command-surface.md)
+- **Verification:** `DisclosureMatrixTest`, `ContactLifecycleTest`,
+  `DecayPolicyTest`, `KnowledgeBudgetTest`, `DisclosedValueTest`,
+  `ContactProjectionTest`, `ContactPayloadCodecTest`, `TruthReductionTest`,
+  `KnowledgeLedgerTest`, `SpoofOverlayTest`, `ContactProjectorTest`,
+  `KnowledgeLeakTest`, `KnowledgeScaleTest`, `KnowledgeBudgetCostTest`,
+  `KnowledgePersistenceTest`, `SensorQueryGateTest`,
+  `PermissionedKnowledgeInspectorTest`, and
+  [`verification/issue-34-sensor-knowledge`](../../verification/issue-34-sensor-knowledge/README.md)
+
+## Context
+
+ADR-0002 declared that serialisation consumes a per-observer projection and that
+a field an observer has not earned cannot reach a payload. ADR-0003 gave sensor
+knowledge its own replication class, declared its entitlement source to be "the
+per-observer projection" rather than membership or proximity, and reserved it 5%
+of the per-observer byte budget. Neither said what a contact *is*, what a scan
+tier discloses, how knowledge decays, or what the projection type looks like — so
+the strongest statement the repository could make about opponent secrecy was a
+paragraph in the networking plan and a comment in
+`dev.voidcraft.contract.component.ObserverRelation` deferring the real model to
+this issue.
+
+Every sensor, targeting, and electronic-warfare issue that follows has to agree
+on that vocabulary before it can be written. Worse, the confidentiality property
+is the kind that is easy to satisfy on the day and lose six issues later: one
+projector that forgets a check, one "the UI hides it anyway" convenience, and an
+opponent's exact shield frequency is on the wire.
+
+This record fixes the knowledge model, the disclosure matrix, and the
+serialisation boundary. It does not implement sensors: nothing here decides
+whether a target is visible, at what depth, or with what error.
+
+## Decision
+
+### D1 — The disclosure matrix is the confidentiality boundary, in code
+
+`DisclosureMatrix` holds one `FieldDisclosure` row for every constant of
+`KnowledgeField`, and its construction fails if a constant has no row. A row
+states, for each of the four `ScanTier` values, the `DisclosurePrecision` that
+tier grants; the `CommandDomain` an observer's station role must additionally
+hold; and how many entries of that field one contact may carry.
+
+Three invariants are enforced at construction rather than reviewed. A row may
+not disclose anything at `NONE`. A row's precision may not narrow as the tier
+deepens. A row that no tier ever discloses is a table error, not a policy.
+
+The approved table has twenty-seven fields in three groups. Detection —
+presence, bearing, range band, size band, motion state — is what `BASIC` earns.
+Classification — estimated position and velocity, believed allegiance, hull and
+shield bands, which major systems exist, weapon class, drive output — is what
+`BETTER` adds. Analysis — exact shield frequency, per-region charge, subsystem
+inventory, health and cells, exact reactor output, power topology, cargo, crew,
+structural weakness, internal layout — is `DEEP`-only **and** role-gated, so a
+deep scan read by a role without the domain still discloses none of it.
+
+The two gates are independent by construction, and the split of the analysis
+group across two domains is deliberate: `SENSORS` (Science) earns the
+intelligence picture, `WEAPONS` (Tactical) earns mount cells and structural
+weakness. The grants come from ADR-0018's `StationPermissions`, not from a
+second table that would drift from it.
+
+The issue's explicit non-goal — no exact internal component coordinate at basic
+scan — is expressed as four rows that are `ABSENT` at every tier below `DEEP`,
+and is asserted directly rather than left to inspection.
+
+### D2 — Precision is a wire shape, not a rendering hint
+
+`DisclosedValue` is a sealed interface with four shapes: `Existence`, a `Bucket`
+index out of a stated bucket count, an `Exact` number, and a `Vector` quantised
+to a stated resolution. `DisclosureMatrix.requireCompatible` binds each shape to
+the precisions that may carry it, so an exact value cannot travel under a banded
+field and a full-resolution vector cannot travel under a banded one.
+
+Two constructor rules do real work. `Existence` may only be `true` — absence is
+disclosed by omitting the field, because "this contact has no shields" is itself
+knowledge. And a `Vector`'s components must be multiples of the quantum it
+claims, so a projector that rounds to a 16 m grid and ships the unrounded value
+is refused rather than trusted.
+
+### D3 — Truth is reduced once, at observation time
+
+`ShipTruth` is the server's exact per-field truth. `TruthReduction` is the only
+function that turns it into belief, and it is one-way: every output value is
+constructed at the precision the matrix grants, so an exact number simply does
+not exist downstream unless the tier granted it. The ledger stores the reduced
+values, never the truth, so even the server's own per-observer store holds
+nothing the observer has not earned — a stronger property than "the payload is
+clean", and the one that survives a careless future consumer.
+
+Observer-relative facts that a target's own truth cannot supply — range,
+bearing, whether it is under way — arrive as an `ObservationGeometry` beside the
+truth. Keeping them out of `ShipTruth` is what stops the truth object becoming a
+per-observer object, which is the shape that ends with one observer's view
+reaching another.
+
+### D4 — A believed value carries its precision, and decay drops what it cannot keep
+
+`BelievedField` stamps each stored value with the precision that earned it, not
+with the tier. When depth decays, a value survives only where the surviving tier
+grants the *same* precision, and is dropped otherwise.
+
+The tier stamp was tried first and is wrong in both directions. A sixteen-band
+bearing relabelled as a four-band field is still a sixteen-band reading, so
+keeping it would leak; and an existence flag is an existence flag at every tier,
+so dropping it would discard perfectly good knowledge for nothing. The precision
+stamp is exactly the distinction that matters, and `ContactRecord.shedTo` drops
+the values rather than only the label.
+
+### D5 — Contacts have a state machine, and every change has a cause
+
+`ContactLifecycle` is a total, deterministic table over `ContactState` and
+`ContactCause`. A cause that is not legal from a state returns empty rather than
+being applied leniently, so a dropped contact cannot be resurrected and a stale
+one cannot be promoted back to a track without the observation that earns it.
+
+Two shapes are deliberate. A return after a lapse is a `REACQUISITION` rather
+than a `REFRESH`, which keeps "the track never lapsed" distinguishable from "the
+track lapsed and came back". And a stale contact reacquires into `ACQUIRING`
+rather than `TRACKED`: depth that decayed away is re-earned, not restored by one
+return.
+
+`UNDETECTED` and `DROPPED` are never disclosed. A target that unloads or is
+destroyed becomes `LOST` for the observers that held it and for nobody else — an
+observer who never detected the ship learns nothing, which is the difference
+between a sensor model and a global event feed. The removal side of a delta
+carries no reason, so an observer cannot tell destruction from a permission
+change.
+
+### D6 — Depth decays before the track does
+
+`DecayPolicy` is deterministic and expressed in ticks, so a contact restored
+from disk ages exactly as it would have aged in memory. The approved default
+degrades a track after 2 s, makes it stale after 6 s, loses it after 15 s, and
+forgets it 60 s later, shedding one scan tier every 5 s and 8 permille of
+confidence a tick.
+
+The ordering is the point: a contact sheds analysis, then classification, then
+detection while the track itself is still healthy. That is what makes a
+shield-frequency reading a perishable advantage rather than a permanent one, and
+it is asserted as an invariant rather than left as a consequence of the numbers.
+
+Confidence is derived at projection time from the record's age rather than
+written every tick, so ageing costs nothing when nobody is looking.
+
+### D7 — Ageing is indexed, not swept
+
+`ObserverKnowledge` keeps a deadline index: each contact knows the earliest tick
+at which something about it changes — its next lifecycle threshold or its next
+shed tier — and `KnowledgeLedger.tick` touches only the contacts due at the
+current tick. A sweep over every contact of every observer every tick is the
+whole-set-per-tick work the architecture rules forbid, and at the fleet tier it is
+six thousand records a tick to discover that almost none of them changed.
+
+A contact whose deadline arrived but which shed nothing is rescheduled without
+advancing the observer's version, so a quiet tick does not make every observer
+look dirty.
+
+### D8 — Sharing is a bounded second step, and never re-shares
+
+An observation updates exactly one observer. `KnowledgeLedger.share` then copies
+what `SharePolicy` permits to crewmates and, under `ALLIANCE`, to allied crews,
+capped at a caller-supplied contribution budget and indexed by ship and alliance
+rather than by scanning every pair.
+
+A shared contact is never deeper than the sharer's own, is marked `CREW_SHARED`
+or `ALLY_SHARED`, and is stored `PRIVATE` on arrival: only first-hand knowledge
+is shared onward. Without that rule an alliance of three ships passes the same
+contact round forever, each hop resetting its provenance and none of them adding
+information. Alliance zero means "no alliance" and never matches, including
+itself, so a default-valued field cannot make two unrelated ships allies.
+
+### D9 — A token is a per-observer sequence number and nothing else
+
+`ContactToken` is minted per observer on first acquisition. It is not derived
+from the target's `ShipKey`, and it carries no cross-observer meaning: two
+observers holding the same hull may end up with the same value or different
+ones, according only to the order each acquired things. Comparing tokens between
+clients therefore discloses nothing, and a token resolves only against the
+observer that minted it — `KnowledgeLedger.resolve` scopes every lookup by
+observer, so a borrowed token behaves exactly like an invented one.
+
+The token lives in `voidcraft-model` rather than beside the projection in
+`voidcraft-contract` because the ledger mints it and ADR-0002 gives
+`voidcraft-domain` an edge to `voidcraft-model` only. Minting at the replication
+layer instead would force a re-mint after every reconnect, which is the
+correlation a stable opaque token exists to prevent.
+
+### D10 — The serialisation boundary is a classpath fact
+
+`ContactProjection` lives in `voidcraft-contract` and validates itself against
+the matrix: a field the tier does not disclose, a value finer than the tier's
+precision, a field whose role gate the observer's grants do not satisfy, or more
+entries than the matrix caps are all refused in the constructor. A projector
+cannot ship a leak by forgetting a check, because there is no path that skips
+this one.
+
+`ContactPayloadCodec` — the wire format — takes a projection and nothing else,
+and it lives in the same module. ADR-0002's module graph gives
+`voidcraft-contract` an edge to `voidcraft-model` only, so the serialiser
+**cannot name a domain type**: not "must not", cannot; `ShipTruth` and
+`ContactRecord` are not on its compile classpath. `voidcraft-client` and the
+client transport module are constrained the same way, so ordinary client code
+has no path to a truth object either. "Serialisers consume an observer knowledge
+projection, never raw enemy truth" is therefore enforced by the build rather
+than by review.
+
+Decoding is strict before it is trusting: counts are bounded before allocation,
+enum ordinals are range-checked, trailing bytes are refused, and the decoder
+rebuilds through `ContactProjection`, so a crafted payload claiming an exact
+value under a banded field fails the matrix rather than reaching a consumer.
+
+The grants travel with the projection. An observer already knows what station
+they are sitting at, so it discloses nothing, and carrying it makes the
+projection self-describing: the entitlement it was built under is checkable
+against the fields it carries.
+
+### D11 — Budgets are measured against the real format, not asserted
+
+`KnowledgeBudget` states, per ADR-0003 scale tier, how many contacts an observer
+may hold, how many of those may be `DEEP`, the worst-case wire cost of each, the
+5% sensor-knowledge share, and the window a full refresh may take. The
+constructor refuses a budget that cannot refresh its own contact set inside its
+own window.
+
+That check earned its place immediately. The first draft's per-contact costs were
+guesses — 24 B for a contact and 128 B for a deep one — and every tier passed the
+constructor because the guesses were self-consistent. Encoding a saturated
+contact through the real format measured 227 B for a classification and 1,517 B
+for a Science analysis, and with honest costs the same constructor refused the
+tiers outright. `KnowledgeBudgetCostTest` is what
+keeps that from recurring: it encodes a maximally populated contact and fails if
+it exceeds the declared cost, so widening a matrix entry cap or adding a field
+fails the budget until someone revisits it rather than silently overrunning the
+share.
+
+The approved tiers are 20/3 contacts at S, 56/7 at L, 80/10 at M, and 96/12 at
+Fleet, at 240 B per contact and 1,536 B per deep contact, over an eight-second
+refresh window. The window is eight seconds rather than one tick because sensor
+knowledge coalesces: an observer is owed the current value of each contact, not
+every intermediate one. A late join is a baseline transfer under ADR-0003's
+separate snapshot budget, not a refresh.
+
+Deep contacts are capped separately from contacts because a deep analysis costs
+roughly six times a track to replicate. A return that would exceed the deep cap
+is admitted one tier shallower rather than refused: losing the analysis is
+better than losing the contact.
+
+A full contact set evicts its least valuable member — furthest through its
+lifecycle, then shallowest, then least confident, then oldest — rather than
+refusing the newest, so an observer whose set is full of stale memories still
+sees the frigate that just decloaked. When nothing held is cheaper than the new
+return, the acquisition is refused as `CONTACT_BUDGET_FULL` rather than churning.
+
+### D12 — A delta is driven by record change, not by projection equality
+
+`ContactProjector.delta` includes a contact when the version at which its
+authoritative record last changed is newer than the observer's acknowledged
+version. Comparing projections field by field marks every contact changed on
+every tick, because age and confidence are derived from the current tick — which
+turns a coalescing stream into a full snapshot twenty times a second. The cost of
+this choice is that a client's displayed age can lag by up to one refresh window,
+which is what the window is for.
+
+### D13 — Persistence ages a reconnect rather than restoring it
+
+`KnowledgeSnapshot` stores each contact's age relative to the save rather than an
+absolute tick, because a restart resets the tick counter and a snapshot of
+absolute stamps restores contacts that appear to have been observed in the
+future. `KnowledgeCodec` frames the save with a CRC-32 over a versioned body and
+verifies it before interpreting a byte, on the pattern ADR-0008 established.
+
+`KnowledgePersister.restore` ages every contact by its saved age plus the gap the
+caller measured, drops anything that would already have been forgotten, sheds the
+tiers the elapsed time costs, and never returns a contact healthier than it was
+saved. Restoring onto a different observer or a different ship is refused rather
+than downgraded: knowledge belongs to an observer in a seat, and quietly
+reattaching a Science officer's intelligence to a Helm seat launders exactly the
+disclosure the matrix gates. Tokens survive, so a client's own references still
+resolve after a reconnect.
+
+A reseat within a session is the same decision by another route. A role or
+alliance change is a `PERMISSION_CHANGE` and a ship change is an
+`OBSERVER_TRANSFER`; both drop the contact set.
+
+### D14 — Query is a request/response channel with its own gate
+
+ADR-0003 keeps query and response out of the six stream classes.
+`SensorQueryGate` is that channel's server half and follows ADR-0002's stage
+order exactly: the observer is resolved from the authenticated session, the rate
+window is checked, the payload's shape is checked, the acknowledged version is
+checked, and only then is authoritative state read. A rate-limited or malformed
+caller learns nothing, because nothing was looked up.
+
+`ContactQuery` carries no observer. ADR-0002 D5 is explicit that identity is
+never taken from a wire envelope, and a query that named one would be offering
+somewhere to put a forged claim. Rate state is allocated only after the observer
+resolves, so an unauthenticated flood cannot fill the bounded map.
+
+An admitted query is answered with the observer's whole projection of that
+contact rather than only the fields it named. Trimming the answer to the request
+discloses by omission — asking for six fields and receiving four names the two
+you have not earned, and repeating that maps the matrix. A query none of whose
+fields are disclosed is refused as `NOT_DISCLOSED`, a fact about the observer's
+own knowledge rather than about the target. Every refusal that could distinguish
+"no such contact" from "not yours" is merged into `CONTACT_UNAVAILABLE`.
+
+### D15 — Electronic warfare rewrites an observation, never the truth
+
+`SpoofOverlay` sits between a sensor implementation and the ledger, and its
+entire surface takes an `Observation` and returns an `Observation`. A `SpoofEffect`
+can cap the tier a return earns, replace the estimate with a decoy, cap the
+confidence, and suppress named fields. It cannot change shields, position, or
+components, because `ShipTruth` is not an input and no jamming implementation,
+however careless, can reach it.
+
+Effects are keyed by target and replace rather than stack, because stacked caps
+and decoys compose into behaviour nobody can predict from any one effect.
+
+The deception is recorded server-side on `ContactRecord.spoofed` and has no wire
+representation at all. `Provenance` deliberately has no "spoofed" constant: a
+decoy reports the provenance it imitates. Handing the client a flag for
+"this contact is fake" would disclose the answer the whole subsystem exists to
+withhold.
+
+### D16 — The one view that names the target is permissioned and audited
+
+`PermissionedKnowledgeInspector` is the only reader that bypasses a projection.
+It names the target ship and says whether the values are a deception, so it is
+deliberately awkward: it needs an operator the server granted the capability to,
+it is rate-limited per operator and bounded in how many operators may hold rate
+state, and every admitted read costs an audit entry.
+
+Permission is checked before any rate state is allocated and before any observer
+is looked up, so an unauthorised caller can neither fill the bounded map nor
+learn from the refusal whether the observer they named exists. The audit ring is
+bounded and drops oldest: a trail that can be grown without limit by calling the
+thing it audits is a memory-exhaustion path, and one that blocks when full turns
+observability into an availability risk.
+
+## Threat model and evidence
+
+The property to defend is that a client receives exactly what its observer
+earned, under every combination of tier, role, contact state, decay, sharing,
+reconnect, and electronic warfare.
+
+`KnowledgeLeakTest` is the sweep. Every hidden number in the fixture is a
+distinctive 64-bit sentinel; the test encodes the real wire payload and scans the
+bytes for each sentinel at every alignment. The method is deliberately crude,
+because a subtle check is a check that can be fooled — a leaked field would have
+to be re-encoded in some other representation entirely to escape it. The sweep
+covers six station roles across three tiers and compares the secrets found
+against a list derived from the roles rather than from the matrix, so it is an
+independent statement of the same policy rather than a restatement of it.
+
+It also covers the cases that are easy to get right once and lose later: the
+target's `ShipKey` never appears in any payload at any tier or role; a decayed
+deep contact stops carrying what its depth no longer grants; a role change
+empties the payload rather than laundering the old intelligence; a crewmate
+receiving a shared contact receives only what their own role holds; an observer
+who never detected the target receives nothing for it; and a destroyed target's
+fate is not disclosed, only the loss of the track.
+
+`ContactPayloadCodecTest` covers the other direction — crafted payloads. A
+truncated frame, a padded one, a wrong version, an impossible count, an unknown
+ordinal, an exact value claimed under a banded field, and a deep field claimed at
+a shallow tier are all refused, and the refusal names the structural problem
+rather than the value that failed to parse.
+
+## Scale evidence
+
+`KnowledgeScaleTest` fills an observer's set to each tier's declared cap with
+fully populated targets, encodes the real payload, and compares the measured
+bytes with the budget the tier claims — so "the budget is feasible" is a number
+this build produced rather than a number the specification asserted about itself.
+The measured saturated snapshots are 4,056 B at S, 11,132 B at L, 15,896 B at M,
+and 19,072 B at Fleet, against declared worst cases of 8,688, 22,512, 32,160, and
+38,592 B and refresh allowances of 9,824, 26,208, 39,320, and 52,424 B. The
+declared worst case is the number the budget is built from and the measurement is
+roughly half of it, because the declared per-contact cost is the cost of a hull
+that carries every field the matrix allows to its entry cap. A one-contact delta
+is under a quarter of a thirty-two-contact snapshot, and ageing a saturated fleet
+observer touches the contacts whose deadline arrived rather than the whole set.
+
+These are structural measurements of payload size and work counts, not timings.
+No performance improvement is claimed, and ADR-0003's `ref-server` remains
+unregistered, so no absolute production budget is asserted.
+
+## Consequences
+
+- Later sensor work implements `ObservationInput` → `Observation` and calls
+  `KnowledgeLedger.observe`. It inherits the disclosure rules rather than
+  restating them, and it cannot introduce a leak in the projector or the codec
+  because neither can reach a truth object.
+- `SensorCapability` and `ObservationInput` declare the geometry, range,
+  occlusion, environment, and revisit inputs a scanner must answer in, without
+  computing any of them. `ObservationInput.withinEnvelope` is the only geometry
+  decision this issue makes: inside range, inside arc, not occluded.
+- Issue #35's discovered subsystem and frequency targeting, and Issue #36's
+  locks, guidance quality, and EWAR degradation, have their extension points:
+  the matrix rows, `SpoofOverlay`, and `SpoofEffect`.
+- Nothing is wired into the live bootstrap. There is no sensor to drive the
+  ledger yet, and registering an unfed ledger in production would be the
+  placeholder scaffolding the working agreement forbids.
+- `dev.voidcraft.contract.component.ObserverRelation` keeps its coarse
+  owner/allied/unauthorized split for component replication. Issue #9's
+  disclosure question is "may this observer see their own ship's components",
+  which is not a contact question; merging the two would give component
+  replication a per-observer contact set it has no use for.
+- No `VISION.md` milestone is claimed. This is the Phase 11 architecture record
+  that Issue #35 implements against, and the roadmap box for #34 is checked
+  because its stated outcome — an accepted knowledge/disclosure contract with
+  payload threat tests — is what this record and its suites are.

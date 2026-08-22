@@ -145,6 +145,10 @@ The server maintains truth and a per-observer knowledge projection. Network seri
 
 Automated tests inspect serialized payloads at every scan tier and after contact decay, observer transfer, station change, disconnect, and EWAR spoof/degradation.
 
+[ADR-0030](decisions/0030-per-observer-sensor-knowledge-and-disclosure.md) makes all of that specific and executable, and where this document and ADR-0030 differ, **ADR-0030 is authoritative**. It fixes the field-level disclosure matrix (twenty-seven planned datums, each with a precision per scan tier, a role gate, and an entry cap), the contact state machine and decay policy, per-observer contact and byte budgets per ADR-0003 tier, the reconnect and permission-change policy, the query channel's refusal taxonomy, and the electronic-warfare hook.
+
+Two of its decisions matter to anyone writing replication code here. The projection type validates itself against the matrix, so a projector cannot ship a field its observer has not earned even by mistake. And the wire codec lives in `voidcraft-contract`, whose only ADR-0002 dependency edge is `voidcraft-model`, while the truth objects live in `voidcraft-domain` — so the serializer *cannot* name a truth type, and the architecture gate is what keeps that edge from being added. “Serializers consume a projection” is a classpath fact rather than a review note.
+
 ## Abuse and validation
 
 At minimum validate:
