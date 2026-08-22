@@ -2,7 +2,16 @@ package dev.voidcraft.model.launcher;
 
 /** Why a launch or charge request was refused. */
 public enum LauncherFaultCode {
-    /** The named launcher component does not exist on this ship. */
+    /**
+     * The named launcher component does not exist on this ship, no magazine feeds it, or the
+     * request's origin was not trusted.
+     *
+     * <p>All three cases share this one code, the same convention {@code
+     * PointDefenseFaultCode.MOUNT_UNKNOWN} and {@code WeaponFaultCode.WEAPON_UNKNOWN} document for
+     * themselves: an untrusted origin, a missing mount, and a mount nothing can feed are all "there
+     * is nothing here this caller may launch from," distinguished only by the fault's free-text
+     * detail, never by control flow.
+     */
     LAUNCHER_UNKNOWN,
     /** The launcher is neither OPERATIONAL nor DEGRADED (INOPERATIVE or DESTROYED). */
     INOPERATIVE,

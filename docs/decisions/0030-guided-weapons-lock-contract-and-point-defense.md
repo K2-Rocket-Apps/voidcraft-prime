@@ -9,9 +9,12 @@
   defense resolves interception directly against an incoming projectile with a deterministic,
   replay-safe chance roll, never modeling an interceptor round of its own. Presentation is a
   periodic snapshot stream plus one-shot causal events, mirroring the ADR-0022/0023 shield-impact
-  pipeline. Proved by unit, golden-math, station-handler, and fake-adapter end-to-end tests on
-  every `./gradlew build` (154 tests as of Task 17), plus a live dedicated-server fixture-rig
-  smoke test for the new component types (Task 18).
+  pipeline's transport and client-receiver halves — but not, deliberately, its renderer. Proved by
+  unit, golden-math, station-handler, client-decode, and fake-adapter end-to-end tests on every
+  `./gradlew build` (the whole-repo suite stands at 1983 tests, 0 failures, of which this issue
+  contributes 162 new `@Test` methods across 36 new files — an earlier revision of this line said
+  "154 tests", which was the `voidcraft-adapter-fake` module's own figure, not the repository's),
+  plus a live dedicated-server fixture-rig smoke test for the new component types (Task 18).
 - **Decision date:** 2026-08-22
 - **Owner:** [Issue #26](https://github.com/CrazyMan28/voidcraft-prime/issues/26)
 - **Prerequisites:** [ADR-0002](0002-boundaries-authority-tick-thread-model.md),
@@ -31,7 +34,8 @@
   `LauncherFireIntegrationTest`, `GuidedProjectileIntegrationTest`, `PointDefenseIntegrationTest`,
   `LauncherPersistenceIntegrationTest`, `PointDefensePersistenceIntegrationTest`,
   `ProjectileLifecycleEdgeCaseTest`, `LauncherThreatTest`, `ProjectilePayloadThreatTest`,
-  `ProjectileDensityBenchmarkTest`, `PointDefenseDensityBenchmarkTest`, and every pre-existing
+  `ProjectileDensityBenchmarkTest`, `PointDefenseDensityBenchmarkTest`, `ProjectileTracksTest`,
+  `ProjectileClientStateTest`, and every pre-existing
   power/shield/damage/station suite (proved unchanged) on every `./gradlew build`; a live
   `/voidcraftdev fixture install` smoke test in
   [`verification/issue-26-guided-weapons-point-defense`](../../verification/issue-26-guided-weapons-point-defense/README.md)
@@ -78,6 +82,31 @@ snapshot payload through Task 15 and removed in Task 16's fix round once review 
 family never changes over one flight and therefore belongs only on the one-shot `ProjectileLaunchEvent`
 a client already receives first — the periodic stream shrank by one byte rather than solving a
 problem (a live `ProjectileState` reverse-lookup) that did not need solving.
+
+**Both halves of that mirror are wired; only the renderer is deferred.** `ProjectileBroadcast` gates
+every send on `ServerPlayNetworking.canSend(player, CHANNEL)`, which Fabric answers true for only
+after a client has declared a receiver on that channel — so a server-only presentation chain is not
+a partially-built feature, it is an inert one, and a whole-branch review found exactly that state
+here. `ProjectileClientNetworking.registerAll()` (`voidcraft-adapter-fabric-client`) is therefore
+called from `VoidcraftClientBootstrap` beside `ShieldImpactClientNetworking.registerAll()`; it
+registers both channels, decodes each payload defensively (an event-kind ordinal a client does not
+recognise is dropped, never thrown out of the network thread), and hands it to
+`ProjectileClientState`, which holds a bounded `ProjectileTracks` (`voidcraft-client`): each live
+round's latest world position/velocity keyed by its visual id, capped at 256 with least-recently-
+touched eviction, plus a 64-entry ring of recent causal moments. A flight-ending event drops that
+round's track; join and disconnect clear the whole store, exactly as `ShieldImpactClientState.reset`
+does. `ProjectileClientStateTest` proves this across the real encoder/decoder pair;
+`ProjectileTracksTest` proves the bounds.
+
+What is **not** built, and is named here rather than left to be discovered: a renderer. There is no
+projectile equivalent of `ShieldFieldRenderer` or `ShieldImpactHud`, so a client currently holds this
+data and draws nothing with it. That is a deliberate scope decision — issue #26's acceptance criteria
+ask that clients receive relevant trajectory and effect data and no hidden target internals, which is
+what the above delivers and what `ProjectilePayloadThreatTest` pins; a visual treatment for guided
+munitions is follow-up work with its own art and performance questions, and inventing one here would
+have been scope creep past what the issue asks. The seam is the store: a future renderer reads
+`ProjectileClientState.tracks()` and needs no change to the wire format, the broadcast rule, or any
+domain type.
 
 ## Decision 2 — `LockQualityProvider` is an explicit port; point defense does not use it at all
 
@@ -157,7 +186,11 @@ cleaned up on ship unload/retirement (`ProjectileSystem.onLifecycleTransition`, 
 `ShipLifecycleState.RETIRED` specifically — a ship merely leaving `ACTIVE` temporarily, such as
 `RECONCILING`, does not orphan an in-flight round, because a launched projectile is an independent
 object that does not need its launcher to still be loaded), target loss, dimension change, and
-disconnect. The issue's required-tests section treats "persistence" (the launch/ammunition
+disconnect. That cleanup is only real because `VoidcraftBootstrap.startRuntime` actually registers
+`ProjectileSystem` with `ships.lifecycle().addLifecycleListener`, beside the damage engine's own
+registration — a whole-branch review found that one line missing, which made this paragraph a claim
+about a method production never invoked, and `GuidedWeaponsBootstrapWiringTest
+.compositionRootRegistersProjectileSystemForLifecycleCleanup` now fails if it is removed again. The issue's required-tests section treats "persistence" (the launch/ammunition
 transaction) and "lifecycle cleanup" (unload/disconnect safety) as two different acceptance
 bullets, and no existing precedent in this codebase — not even `DamageEngine`'s own queued-damage
 durability — gives disk durability to anything this transient. If a future issue decides a
@@ -179,14 +212,40 @@ tick as the first) rather than completing one, so restoring one round always cos
 `reloadTicksPerRound` calls to this method, with no extra state field. The implementer found this
 boundary case and fixed it during Task 6, independently of this plan's original text.
 
+`tickReload` is driven from `LauncherSystem.solve` — the same P6 pass that advances a launcher's
+heat and cooldown — for every OPERATIONAL/DEGRADED magazine on the ship, committing through
+`components.update` exactly like the launcher loop beside it, and skipping the update entirely when
+the state is unchanged so an idle full magazine does not churn its revision or its persistence dirty
+flag every tick. That call site was missing until the final whole-branch review: `tickReload` had
+been written, unit-tested, and reasoned about above while nothing in production called it, which made
+ammunition one-way — a torpedo magazine yielded exactly four rounds for a ship's entire lifetime and
+the persisted `reloadTicksRemaining` could only ever be zero. A DESTROYED or INOPERATIVE magazine is
+excluded, matching exactly the operating states `requestLaunch` will draw a round from, so a wrecked
+magazine cannot quietly refill itself either.
+
 ## Consequences
 
 - `VoidcraftBootstrap.startTick`/`endTick` now also runs, in order:
-  `launchers().declareDemand`/`pointDefense`'s own demand declaration in P3; `launchers().solve`/
-  `pointDefense().solve` in P6; `launchers().resolveLaunches` in P7; one dimension-scoped
-  `projectiles().tick()` per loaded dimension (not per ship); then a per-ship
-  `pointDefense().engage()` pass, which must run after the projectile tick so positions are current
-  this tick — `GuidedWeaponsTickPipelineWiringTest` pins this ordering.
+  `launchers().declareDemand`/`pointDefense`'s own demand declaration in P3; `launchers().solve`
+  (launcher heat/cooldown *and* magazine reload) / `pointDefense().solve` in P6;
+  `launchers().resolveLaunches` in P7; one dimension-scoped `projectiles().tick()` per loaded
+  dimension (not per ship); then a per-ship `pointDefense().engage()` pass, which must run after the
+  projectile tick so positions are current this tick — `GuidedWeaponsTickPipelineWiringTest` pins
+  this ordering. `startRuntime` also registers `ProjectileSystem` as a `ShipLifecycleListener`.
+- A point-defense mount never engages a round its own ship launched. `LauncherSystem` spawns a round
+  at its launcher's own world position, on the firing ship's hull and therefore inside that ship's
+  own mounts' engagement range, so the owner filter in `PointDefenseSystem.engageMount` is what stops
+  a ship shooting down its own torpedoes as they leave the tube. It is applied before the minimal
+  `ProjectileThreatView` is built, so that view keeps carrying no owner field and a nearer friendly
+  round can never crowd a real threat out of nearest-target selection.
+- `PointDefenseTuning`'s arc field is named `fieldOfFireMilliDegrees`, not `arcToleranceMilliDegrees`
+  as `LauncherTuning`/`WeaponTuning` name theirs. The two are genuinely different quantities: a
+  launcher's is an *aim tolerance*, the most a commanded aim direction may differ from the mount's
+  forward axis; a point-defense mount is never aimed by anyone and never turns, so its value is a
+  static *field of fire* the threat's own bearing must fall inside. Sharing one name invited reading
+  one as the other, which is how the shipped default came to be 15 degrees — a cone covering about
+  1.7% of the sphere, leaving a mount nearly blind. It is now 75 degrees, and every point-defense
+  test that used to place its threat exactly on the mount's axis is joined by one that does not.
 - The `/voidcraftdev` fixture rig (Task 18) now also registers a launcher mount, its magazine, and
   a point-defense mount for live manual/scripted inspection, deliberately unconnected to the power
   trunk — see `verification/issue-26-guided-weapons-point-defense/README.md` for what that leaves

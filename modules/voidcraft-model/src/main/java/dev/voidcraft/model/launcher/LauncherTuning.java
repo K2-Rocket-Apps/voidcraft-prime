@@ -15,8 +15,10 @@ package dev.voidcraft.model.launcher;
  * @param warningHeat heat at or above which the alarm level becomes WARNING
  * @param trippingHeat heat at or above which the alarm level becomes CRITICAL and launching is
  *     refused
- * @param damagingHeat heat at or above which the alarm level becomes DAMAGING and the launcher
- *     takes damage
+ * @param damagingHeat heat at or above which the alarm level becomes DAMAGING. It is a thermal-alarm
+ *     signal only: {@code LauncherSystem.solve} applies no self-damage, and this record carries no
+ *     {@code damageIntentBudgetPerTick}-equivalent to budget any with — see that method's own
+ *     javadoc
  * @param arcToleranceMilliDegrees maximum angle between the mount's forward axis and a requested
  *     aim direction, in thousandths of a degree; zero means the aim must equal the forward axis
  * @param launchPowerWatts watts demanded per tick while the launcher is ready to receive a launch
@@ -49,10 +51,16 @@ public record LauncherTuning(
     /**
      * A fixed torpedo tube: slow cycle, heavy warhead, zero aim tolerance (the tube fires dead
      * ahead; the torpedo's own guidance takes over after launch). Heat per launch (250) outpaces
-     * passive cooling over one cooldown (100 ticks at 2/tick = 200), so sustained
-     * maximum-cadence firing eventually reaches DAMAGING and takes real self-damage, not just
-     * CRITICAL self-throttling — mirrors {@code WeaponTuning.spinalDefaults()}'s reasoning for a
-     * similarly heavy, slow-cycling weapon.
+     * passive cooling over one cooldown (100 ticks at 2/tick = 200), so sustained maximum-cadence
+     * firing eventually reaches DAMAGING rather than settling at CRITICAL — the thresholds are
+     * spaced the way {@code WeaponTuning.spinalDefaults()} spaces its own, for a similarly heavy,
+     * slow-cycling weapon.
+     *
+     * <p>Reaching DAMAGING costs the tube nothing but its alarm level today: unlike
+     * {@code WeaponSystem.solve}, {@code LauncherSystem.solve} applies no self-damage, because
+     * {@link LauncherTuning} has no {@code damageIntentBudgetPerTick}-equivalent to budget any with.
+     * CRITICAL is already a hard refusal for new launches, so a tube that gets this hot has stopped
+     * firing either way.
      */
     public static LauncherTuning torpedoTubeDefaults() {
         return new LauncherTuning(60, 100, 250, 2, 300, 500, 700, 0, 400);

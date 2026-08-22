@@ -4,6 +4,7 @@ import dev.voidcraft.model.helm.HelmIntent;
 import dev.voidcraft.model.lock.TargetRef;
 import dev.voidcraft.model.pointdefense.PointDefenseMode;
 import dev.voidcraft.model.power.PowerPriority;
+import dev.voidcraft.model.space.ModelVector;
 import java.util.Objects;
 import java.util.Optional;
 
@@ -160,7 +161,7 @@ public sealed interface CommandPayload {
      *
      * @param aimDirectionModel the requested ship-local aim direction; arc-checked by the handler
      */
-    record WeaponFireRequestPayload(dev.voidcraft.model.space.ModelVector aimDirectionModel)
+    record WeaponFireRequestPayload(ModelVector aimDirectionModel)
             implements CommandPayload {
         public WeaponFireRequestPayload {
             Objects.requireNonNull(aimDirectionModel, "aimDirectionModel");
@@ -179,8 +180,7 @@ public sealed interface CommandPayload {
      *     guided, which the handler — not this constructor — is positioned to check
      * @param aimDirectionModel the requested ship-local aim direction; arc-checked by the handler
      */
-    record LauncherFireRequestPayload(
-            Optional<TargetRef> target, dev.voidcraft.model.space.ModelVector aimDirectionModel)
+    record LauncherFireRequestPayload(Optional<TargetRef> target, ModelVector aimDirectionModel)
             implements CommandPayload {
         public LauncherFireRequestPayload {
             Objects.requireNonNull(target, "target");
