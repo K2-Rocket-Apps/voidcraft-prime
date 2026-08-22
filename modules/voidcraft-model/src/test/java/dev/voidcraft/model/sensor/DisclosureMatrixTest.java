@@ -1,0 +1,188 @@
+package dev.voidcraft.model.sensor;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
+import dev.voidcraft.model.station.CommandDomain;
+import java.util.EnumSet;
+import java.util.Optional;
+import java.util.Set;
+import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Test;
+
+class DisclosureMatrixTest {
+
+    private static final Set<CommandDomain> NO_GRANTS = Set.of();
+    private static final Set<CommandDomain> SCIENCE = Set.of(CommandDomain.SENSORS);
+    private static final Set<CommandDomain> TACTICAL =
+            Set.of(CommandDomain.SHIELDS, CommandDomain.WEAPONS);
+
+    @Test
+    @DisplayName("every planned datum has a row, so a forgotten decision is not a silent policy")
+    void totality() {
+        for (KnowledgeField field : KnowledgeField.values()) {
+            FieldDisclosure row = DisclosureMatrix.INSTANCE.row(field);
+            assertEquals(field, row.field());
+            assertEquals(DisclosurePrecision.ABSENT, row.precisionAt(ScanTier.NONE));
+        }
+    }
+
+    @Test
+    @DisplayName("an unscanned contact discloses nothing at all")
+    void unscannedDisclosesNothing() {
+        assertTrue(DisclosureMatrix.INSTANCE.disclosedAt(ScanTier.NONE, SCIENCE).isEmpty());
+        assertTrue(DisclosureMatrix.INSTANCE.disclosedAt(ScanTier.NONE, TACTICAL).isEmpty());
+    }
+
+    @Test
+    @DisplayName("exact frequency, subsystem, cargo and internal data are DEEP-only and role-gated")
+    void gatedIntelligence() {
+        Set<KnowledgeField> gated = EnumSet.of(
+                KnowledgeField.SHIELD_FREQUENCY_EXACT,
+                KnowledgeField.SHIELD_REGION_CHARGE,
+                KnowledgeField.WEAPON_MOUNT_CELLS,
+                KnowledgeField.SUBSYSTEM_INVENTORY,
+                KnowledgeField.SUBSYSTEM_HEALTH,
+                KnowledgeField.SUBSYSTEM_CELLS,
+                KnowledgeField.REACTOR_OUTPUT_EXACT,
+                KnowledgeField.POWER_TOPOLOGY,
+                KnowledgeField.CARGO_MANIFEST,
+                KnowledgeField.CREW_COUNT,
+                KnowledgeField.STRUCTURAL_WEAKNESS,
+                KnowledgeField.INTERNAL_LAYOUT);
+        for (KnowledgeField field : gated) {
+            FieldDisclosure row = DisclosureMatrix.INSTANCE.row(field);
+            assertEquals(ScanTier.DEEP, row.minimumTier(), field + " must be DEEP-only");
+            assertTrue(row.requiredDomain().isPresent(), field + " must be role-gated");
+            assertFalse(row.disclosedTo(ScanTier.DEEP, NO_GRANTS),
+                    field + " must stay hidden from a role with no domain");
+        }
+    }
+
+    @Test
+    @DisplayName("a deep scan alone is not enough: the two gates are independent")
+    void tierAndRoleAreIndependent() {
+        Set<KnowledgeField> deepNoRole = DisclosureMatrix.INSTANCE.disclosedAt(ScanTier.DEEP,
+                NO_GRANTS);
+        assertFalse(deepNoRole.contains(KnowledgeField.SHIELD_FREQUENCY_EXACT));
+        assertFalse(deepNoRole.contains(KnowledgeField.CARGO_MANIFEST));
+
+        Set<KnowledgeField> betterScience = DisclosureMatrix.INSTANCE.disclosedAt(ScanTier.BETTER,
+                SCIENCE);
+        assertFalse(betterScience.contains(KnowledgeField.SHIELD_FREQUENCY_EXACT),
+                "the SENSORS domain must not substitute for scan depth");
+
+        assertTrue(DisclosureMatrix.INSTANCE.disclosedAt(ScanTier.DEEP, SCIENCE)
+                .contains(KnowledgeField.SHIELD_FREQUENCY_EXACT));
+    }
+
+    @Test
+    @DisplayName("Science and Tactical earn different deep intelligence")
+    void rolesDiffer() {
+        Set<KnowledgeField> science = DisclosureMatrix.INSTANCE.disclosedAt(ScanTier.DEEP, SCIENCE);
+        Set<KnowledgeField> tactical =
+                DisclosureMatrix.INSTANCE.disclosedAt(ScanTier.DEEP, TACTICAL);
+        assertTrue(science.contains(KnowledgeField.CARGO_MANIFEST));
+        assertFalse(tactical.contains(KnowledgeField.CARGO_MANIFEST));
+        assertTrue(tactical.contains(KnowledgeField.STRUCTURAL_WEAKNESS));
+        assertFalse(science.contains(KnowledgeField.STRUCTURAL_WEAKNESS));
+    }
+
+    @Test
+    @DisplayName("no internal component coordinate is disclosed below a deep scan")
+    void noInternalCoordinatesBelowDeep() {
+        Set<KnowledgeField> coordinates = EnumSet.of(
+                KnowledgeField.SUBSYSTEM_CELLS,
+                KnowledgeField.WEAPON_MOUNT_CELLS,
+                KnowledgeField.INTERNAL_LAYOUT,
+                KnowledgeField.STRUCTURAL_WEAKNESS);
+        for (ScanTier tier : new ScanTier[] {ScanTier.NONE, ScanTier.BASIC, ScanTier.BETTER}) {
+            for (KnowledgeField field : coordinates) {
+                assertEquals(DisclosurePrecision.ABSENT,
+                        DisclosureMatrix.INSTANCE.row(field).precisionAt(tier),
+                        field + " must be absent at " + tier);
+            }
+        }
+    }
+
+    @Test
+    @DisplayName("a row whose disclosure narrows as the scan deepens cannot be built")
+    void precisionNeverNarrows() {
+        assertThrows(IllegalArgumentException.class, () -> new FieldDisclosure(
+                KnowledgeField.BEARING,
+                DisclosurePrecision.ABSENT,
+                DisclosurePrecision.EXACT,
+                DisclosurePrecision.COARSE,
+                DisclosurePrecision.EXACT,
+                Optional.empty(),
+                1));
+    }
+
+    @Test
+    @DisplayName("a row that discloses at the unscanned tier, or never, cannot be built")
+    void degenerateRowsRefused() {
+        assertThrows(IllegalArgumentException.class, () -> new FieldDisclosure(
+                KnowledgeField.PRESENCE,
+                DisclosurePrecision.EXISTENCE,
+                DisclosurePrecision.EXISTENCE,
+                DisclosurePrecision.EXISTENCE,
+                DisclosurePrecision.EXISTENCE,
+                Optional.empty(),
+                1));
+        assertThrows(IllegalArgumentException.class, () -> new FieldDisclosure(
+                KnowledgeField.PRESENCE,
+                DisclosurePrecision.ABSENT,
+                DisclosurePrecision.ABSENT,
+                DisclosurePrecision.ABSENT,
+                DisclosurePrecision.ABSENT,
+                Optional.empty(),
+                1));
+        assertThrows(IllegalArgumentException.class, () -> new FieldDisclosure(
+                KnowledgeField.PRESENCE,
+                DisclosurePrecision.ABSENT,
+                DisclosurePrecision.EXISTENCE,
+                DisclosurePrecision.EXISTENCE,
+                DisclosurePrecision.EXISTENCE,
+                Optional.empty(),
+                0));
+    }
+
+    @Test
+    @DisplayName("a value shape finer than the precision it claims is refused")
+    void shapesAreBoundToPrecision() {
+        assertThrows(IllegalArgumentException.class, () -> DisclosureMatrix.requireCompatible(
+                KnowledgeField.SHIELD_STRENGTH_BAND,
+                DisclosurePrecision.BANDED,
+                new DisclosedValue.Exact(937L)));
+        assertThrows(IllegalArgumentException.class, () -> DisclosureMatrix.requireCompatible(
+                KnowledgeField.ESTIMATED_POSITION,
+                DisclosurePrecision.BANDED,
+                new DisclosedValue.Vector(100L, 200L, 300L, 1)));
+        assertThrows(IllegalArgumentException.class, () -> DisclosureMatrix.requireCompatible(
+                KnowledgeField.PRESENCE,
+                DisclosurePrecision.ABSENT,
+                DisclosedValue.Existence.PRESENT));
+        DisclosureMatrix.requireCompatible(
+                KnowledgeField.ESTIMATED_POSITION,
+                DisclosurePrecision.BANDED,
+                new DisclosedValue.Vector(1600L, 3200L, 0L, 1600));
+        DisclosureMatrix.requireCompatible(
+                KnowledgeField.SHIELD_FREQUENCY_EXACT,
+                DisclosurePrecision.EXACT,
+                new DisclosedValue.Exact(937L));
+    }
+
+    @Test
+    @DisplayName("a basic contact carries only detection-grade fields")
+    void basicIsDetectionOnly() {
+        Set<KnowledgeField> basic = DisclosureMatrix.INSTANCE.disclosedAt(ScanTier.BASIC, SCIENCE);
+        assertEquals(EnumSet.of(
+                KnowledgeField.PRESENCE,
+                KnowledgeField.BEARING,
+                KnowledgeField.RANGE_BAND,
+                KnowledgeField.SIZE_BAND,
+                KnowledgeField.MOTION_STATE), basic);
+    }
+}

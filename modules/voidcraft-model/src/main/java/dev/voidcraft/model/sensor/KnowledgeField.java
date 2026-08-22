@@ -1,0 +1,98 @@
+package dev.voidcraft.model.sensor;
+
+/**
+ * One datum an observer can learn about a target.
+ *
+ * <p>This enum is the closed vocabulary of everything Voidcraft plans to disclose about a ship an
+ * observer does not own. It is deliberately closed: {@link DisclosureMatrix} requires a row for
+ * every constant, so adding a field without deciding its tier, its precision, and whether a role
+ * gates it fails the matrix's own construction rather than review.
+ *
+ * <p>A field names what is disclosed, not how. The same underlying truth appears as several fields
+ * when it is disclosed at more than one fidelity — {@link #SHIELD_STRENGTH_BAND} and
+ * {@link #SHIELD_REGION_CHARGE} read the same shield bank — because "the observer earned the band
+ * but not the number" has to be expressible as a set of fields, not as a note beside one.
+ */
+public enum KnowledgeField {
+
+    /** Something is there. The one field a bare detection carries. */
+    PRESENCE,
+
+    /** The direction to the contact from the observer. */
+    BEARING,
+
+    /** How far away, as a band. Never the metre value at any tier. */
+    RANGE_BAND,
+
+    /** How large the hull is, as a band. */
+    SIZE_BAND,
+
+    /** Whether the contact is under way, as a coarse state. */
+    MOTION_STATE,
+
+    /** Estimated world position, quantised, with a stated uncertainty. */
+    ESTIMATED_POSITION,
+
+    /** Estimated world velocity, quantised, with a stated uncertainty. */
+    ESTIMATED_VELOCITY,
+
+    /** Believed allegiance. Believed, not authoritative: this is what spoofing targets. */
+    IFF_RELATION,
+
+    /** Remaining hull integrity, as a band. */
+    HULL_INTEGRITY_BAND,
+
+    /** Whether the contact has shields raised at all. */
+    SHIELD_PRESENCE,
+
+    /** Remaining shield strength, as a band. */
+    SHIELD_STRENGTH_BAND,
+
+    /** Whether the contact carries weapons at all. */
+    WEAPON_PRESENCE,
+
+    /** What class of weapon the contact carries. */
+    WEAPON_CLASS,
+
+    /** Whether the contact has drives at all. */
+    ENGINE_PRESENCE,
+
+    /** Drive output, as a band. */
+    ENGINE_OUTPUT_BAND,
+
+    /** The exact shield modulation frequency. Gated: this is what makes a shield bypassable. */
+    SHIELD_FREQUENCY_EXACT,
+
+    /** Per-region shield charge, exactly. Gated. */
+    SHIELD_REGION_CHARGE,
+
+    /** Ship-local cells of the contact's weapon mounts. Gated. */
+    WEAPON_MOUNT_CELLS,
+
+    /** Which components the contact carries. Gated. */
+    SUBSYSTEM_INVENTORY,
+
+    /** The health of each of those components. Gated. */
+    SUBSYSTEM_HEALTH,
+
+    /** Ship-local cells of those components. Gated, and never disclosed below {@code DEEP}. */
+    SUBSYSTEM_CELLS,
+
+    /** Exact reactor output. Gated. */
+    REACTOR_OUTPUT_EXACT,
+
+    /** The contact's power network shape. Gated. */
+    POWER_TOPOLOGY,
+
+    /** What the contact is carrying. Gated. */
+    CARGO_MANIFEST,
+
+    /** How many crew are aboard. Gated. */
+    CREW_COUNT,
+
+    /** Where the contact's structure is weakest. Gated. */
+    STRUCTURAL_WEAKNESS,
+
+    /** The contact's compartment layout. Gated. */
+    INTERNAL_LAYOUT
+}
