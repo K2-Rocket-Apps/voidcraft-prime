@@ -43,6 +43,7 @@ import dev.voidcraft.model.damage.ProtectionPolicy;
 import dev.voidcraft.model.physics.ActuatorFrame;
 import dev.voidcraft.model.physics.ActuatorGeneration;
 import dev.voidcraft.model.physics.Wrench;
+import dev.voidcraft.model.shield.ShieldFieldGeometry;
 import dev.voidcraft.model.shield.ShieldFrequencyTuning;
 import dev.voidcraft.model.shield.ShieldTuning;
 import dev.voidcraft.model.ship.ShipHandle;
@@ -239,8 +240,13 @@ public final class WeaponCombatProbe implements ModInitializer {
             }
             shields.bindActiveFrames(current.directory(), current.state(), tick);
             damage.beginTick(tick);
+            Map<ShipKey, String> frameAtBeginTick = new LinkedHashMap<>();
             for (ShipHandle ship : current.directory().activeShips()) {
                 weapons.declareDemand(ship, tick);
+                var frame = current.state().frameOf(ship);
+                if (frame.isAvailable()) {
+                    frameAtBeginTick.put(ship.ship(), frame.orElseThrow().toString());
+                }
             }
             topology.pumpTopology();
             for (ShipHandle ship : current.directory().activeShips()) {
@@ -248,6 +254,15 @@ public final class WeaponCombatProbe implements ModInitializer {
                 weapons.solve(ship, tick);
             }
             for (ShipHandle ship : current.directory().activeShips()) {
+                var frameAtResolveFire = current.state().frameOf(ship);
+                String before = frameAtBeginTick.get(ship.ship());
+                if (before != null && frameAtResolveFire.isAvailable()
+                        && !before.equals(frameAtResolveFire.orElseThrow().toString())) {
+                    Evidence.record("frame-drift-detected", Evidence.fields(
+                            "tick", tickValue,
+                            "frameAtBeginTick", before,
+                            "frameAtResolveFire", frameAtResolveFire.orElseThrow().toString()));
+                }
                 var submitted = weapons.resolveFire(ship, tick);
                 if (!submitted.isEmpty()) {
                     Evidence.record("raycast-submitted", Evidence.fields(
@@ -305,11 +320,39 @@ public final class WeaponCombatProbe implements ModInitializer {
                 new ComponentHealth(100, 100), ComponentOperatingState.OPERATIONAL,
                 Optional.of(new PowerLinkExtension(PowerTypes.GENERATOR, 4000, 16, true)),
                 ComponentCause.FIXTURE, stamp());
+        fitShieldFieldToShip(ship.get());
         Evidence.record("weapon-attached", Evidence.fields(
                 "mountKey", weapon.key().toString(), "mount", cellFields(mount), "power", cellFields(power)));
         context.getSource().sendSuccess(() -> Component.literal(
                 "vcweapon attach: mount=" + weapon.key() + " at " + mount), true);
         return 1;
+    }
+
+    /**
+     * Re-centres the ship's shield field on its own hull, the same fix {@code DevFixtureRig}
+     * documents: {@link ShieldFieldGeometry#standard()} is a box about model {@code (0,0,0)}, but a
+     * Valkyrien Skies ship's model (shipyard) coordinates sit far from that origin, so an
+     * unrefitted box classifies every real hit as {@code INVALID_IMPACT}.
+     */
+    private static void fitShieldFieldToShip(ShipHandle ship) {
+        var frameResult = adapter.state().frameOf(ship);
+        if (!frameResult.isAvailable()) {
+            return;
+        }
+        var bank = shields.snapshot(ship.ship());
+        if (!bank.isAvailable()) {
+            return;
+        }
+        ShieldFieldGeometry standard = ShieldFieldGeometry.standard();
+        ShieldFieldGeometry fitted = new ShieldFieldGeometry(
+                frameResult.orElseThrow().modelAnchor(),
+                standard.halfExtents(),
+                standard.surfaceEpsilonMetres(),
+                standard.maxNormalizedDistance(),
+                standard.interiorPolicy(),
+                standard.outsidePolicy(),
+                standard.tieOrder());
+        shields.setGeometry(ship.ship(), bank.orElseThrow().revision(), fitted);
     }
 
     private static int commandBindStation(CommandContext<CommandSourceStack> context)

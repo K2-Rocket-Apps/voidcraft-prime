@@ -24,6 +24,21 @@ import java.util.Optional;
  */
 public final class WeaponRaycast {
 
+    /**
+     * How far past the crossed boundary {@link Hit#localImpact()} is nudged, in metres.
+     *
+     * <p>{@code enteredAt} alone places the impact exactly on the boundary plane between the
+     * empty cell and the hit cell. That is fine as a ship-local diagnostic, but
+     * {@code DamagePipeline.resolveOccupied} re-derives the struck cell from {@code
+     * frame.toModel(frame.toWorld(localImpact))} to survive a request queued across ticks, and
+     * that round trip is not exact at Valkyrien Skies' shipyard-scale model coordinates (tens of
+     * millions of metres) once the ship carries even a small rotation — the boundary-exact point
+     * has zero margin against the rounding landing on either side. A tenth of a millimetre is
+     * negligible for a beam weapon and comfortably larger than the nanometre-to-microsecond
+     * round-trip error {@link dev.voidcraft.model.space.ShipFrame} measures at that scale.
+     */
+    private static final double BOUNDARY_MARGIN_METRES = 1.0e-4;
+
     private WeaponRaycast() {
     }
 
@@ -111,7 +126,7 @@ public final class WeaponRaycast {
                 return Optional.empty();
             }
             if (sample.orElseThrow().solid()) {
-                ModelPoint localImpact = originModel.plus(direction.scaled(enteredAt));
+                ModelPoint localImpact = originModel.plus(direction.scaled(enteredAt + BOUNDARY_MARGIN_METRES));
                 return Optional.of(new Hit(frame.toWorld(localImpact), localImpact, cell, travelled));
             }
         }

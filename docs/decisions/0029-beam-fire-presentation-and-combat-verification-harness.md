@@ -11,7 +11,17 @@
   shipped, proved here by a new end-to-end test rather than new production code. A new
   `verification/issue-25-weapon-combat` directory adds the dedicated-server/two-client,
   fault, and combat-rate budget harness Issue #25's acceptance criteria named and ADR-0028
-  deferred, in the same live-Gradle-harness shape Issues #5/#7/#8/#11 established.
+  deferred, in the same live-Gradle-harness shape Issues #5/#7/#8/#11 established. Legitimate fire,
+  unauthorized-fire refusal, the combat-rate sequence, and disconnect/reconnect are proved by
+  execution: `WeaponFireEventTest` and the other unit suites listed below on every build, and a live
+  dedicated-server run under
+  [`verification/issue-25-weapon-combat`](../../verification/issue-25-weapon-combat/README.md). That
+  live run found and fixed two real defects D5's own harness design did not anticipate — an
+  unfitted shield field box, and a raycast impact point with no margin against round-trip precision
+  loss at shipyard-scale coordinates — and surfaced one still-open, disclosed finding
+  (`REGION_NOT_RESIDENT` at the `WEAPON_PROJECTILE` stage, blocking a live-observed block
+  destruction) that a unit test's small, near-origin fixtures could never have reached. See the
+  harness README's "Two real bugs this harness found" and "What is still not proven" sections.
 - **Decision date:** 2026-08-22
 - **Owner:** [Issue #25](https://github.com/CrazyMan28/voidcraft-prime/issues/25)
 - **Prerequisites:** [ADR-0022](0022-shield-frequency-warfare-and-impact-feedback.md),

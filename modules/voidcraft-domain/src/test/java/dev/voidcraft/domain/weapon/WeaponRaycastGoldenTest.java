@@ -72,6 +72,33 @@ class WeaponRaycastGoldenTest {
     }
 
     @Test
+    void hitImpactPointHasAMarginFromTheCellBoundaryItCrossed() {
+        // originModel.plus(direction.scaled(enteredAt)) alone lands exactly on the boundary plane
+        // between the empty cell and the hit cell — travelled distance 0.5 from a cell-centred
+        // origin is bit-exact in a double at ordinary coordinates, but downstream re-derives the
+        // struck cell from frame.toModel(frame.toWorld(localImpact)) (DamagePipeline.resolveOccupied,
+        // to survive a request queued across ticks), and that round trip is not exact at Valkyrien
+        // Skies' shipyard-scale model coordinates (tens of millions of metres) once the ship carries
+        // even a small rotation. A boundary-exact point has zero margin against that error landing on
+        // either side, so a live dedicated-server run (verification/issue-25-weapon-combat) reported
+        // the hit cell as REGION_NOT_RESIDENT — the round trip had silently resolved to the mount's
+        // own cell instead of the cell one step further along the ray. The fix must not depend on the
+        // coordinate magnitude, so this test only checks that the boundary is not landed on exactly.
+        WeaponRaycastFixture fixture = new WeaponRaycastFixture();
+        fixture.placeSolid(new BlockCell(5, 0, 0));
+        ShipFrame frame = WeaponRaycastFixture.identityFrame();
+        ModelPoint origin = new ModelPoint(4.5, 0.5, 0.5);
+
+        WeaponRaycast.Hit hit = WeaponRaycast.cast(
+                fixture, fixture.ship(), frame, origin, PLUS_X, 5).orElseThrow();
+
+        assertEquals(new BlockCell(5, 0, 0), hit.cell());
+        assertTrue(hit.localImpact().x() > 5.0,
+                "impact point sits exactly on the boundary it crossed, with no margin against "
+                        + "round-trip precision loss at shipyard scale: " + hit.localImpact().x());
+    }
+
+    @Test
     void refusesToExceedMaxTravelCells() {
         WeaponRaycastFixture fixture = new WeaponRaycastFixture();
         fixture.placeSolid(new BlockCell(11, 0, 0));
