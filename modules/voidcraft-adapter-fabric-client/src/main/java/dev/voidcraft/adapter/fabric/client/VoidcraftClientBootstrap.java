@@ -2,6 +2,7 @@ package dev.voidcraft.adapter.fabric.client;
 
 import dev.voidcraft.adapter.fabric.client.bridge.AccessibilityHolder;
 import dev.voidcraft.adapter.fabric.client.bridge.BridgeClientRegistrations;
+import dev.voidcraft.adapter.fabric.client.projectile.ProjectileClientNetworking;
 import dev.voidcraft.adapter.fabric.client.shield.ShieldFieldRenderer;
 import dev.voidcraft.adapter.fabric.client.shield.ShieldImpactClientNetworking;
 import dev.voidcraft.adapter.fabric.client.shield.ShieldImpactClientState;
@@ -35,8 +36,15 @@ public final class VoidcraftClientBootstrap implements ClientModInitializer {
         ShieldImpactClientNetworking.registerAll();
         ShieldFieldRenderer.registerAll();
         ShieldImpactHud.registerAll();
+        // Issue #26's guided-weapon channels. ProjectileBroadcast gates every send on
+        // ServerPlayNetworking.canSend, which is true only once a client has declared a receiver on
+        // the channel, so this registration is what makes the server-side presentation chain reach
+        // anybody at all. It holds decoded state; it deliberately draws nothing yet — see
+        // ProjectileClientNetworking's own javadoc and ADR-0030 Decision 1.
+        ProjectileClientNetworking.registerAll();
         ClientTickEvents.END_CLIENT_TICK.register(client -> ShieldImpactClientState.advanceTick());
         LOGGER.info("Voidcraft Prime baseline initialised on the client entry point. "
-                + "Bridge console screens and the shield impact renderer are registered.");
+                + "Bridge console screens, the shield impact renderer, and the guided-weapon "
+                + "presentation receivers are registered.");
     }
 }

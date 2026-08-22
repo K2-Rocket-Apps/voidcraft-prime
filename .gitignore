@@ -22,3 +22,6 @@ Thumbs.db
 !.env.example
 local.properties
 
+# Subagent-driven-development scratch workspace (ledgers, briefs, review packages)
+.superpowers/
+

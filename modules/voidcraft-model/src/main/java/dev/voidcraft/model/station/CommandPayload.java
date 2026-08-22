@@ -1,8 +1,12 @@
 package dev.voidcraft.model.station;
 
 import dev.voidcraft.model.helm.HelmIntent;
+import dev.voidcraft.model.lock.TargetRef;
+import dev.voidcraft.model.pointdefense.PointDefenseMode;
 import dev.voidcraft.model.power.PowerPriority;
+import dev.voidcraft.model.space.ModelVector;
 import java.util.Objects;
+import java.util.Optional;
 
 /**
  * The arguments of one command, one variant per registered kind.
@@ -157,13 +161,45 @@ public sealed interface CommandPayload {
      *
      * @param aimDirectionModel the requested ship-local aim direction; arc-checked by the handler
      */
-    record WeaponFireRequestPayload(dev.voidcraft.model.space.ModelVector aimDirectionModel)
+    record WeaponFireRequestPayload(ModelVector aimDirectionModel)
             implements CommandPayload {
         public WeaponFireRequestPayload {
             Objects.requireNonNull(aimDirectionModel, "aimDirectionModel");
             if (aimDirectionModel.length() == 0.0) {
                 throw new IllegalArgumentException("aim direction must not be the zero vector");
             }
+        }
+    }
+
+    /**
+     * A launcher mount's requested launch: an optional designated target and the requested
+     * ship-local aim direction. The mount is named by the envelope's target, not here, matching
+     * {@link WeaponFireRequestPayload}.
+     *
+     * @param target the designated target ship; required only when the chambered round is
+     *     guided, which the handler — not this constructor — is positioned to check
+     * @param aimDirectionModel the requested ship-local aim direction; arc-checked by the handler
+     */
+    record LauncherFireRequestPayload(Optional<TargetRef> target, ModelVector aimDirectionModel)
+            implements CommandPayload {
+        public LauncherFireRequestPayload {
+            Objects.requireNonNull(target, "target");
+            Objects.requireNonNull(aimDirectionModel, "aimDirectionModel");
+            if (aimDirectionModel.length() == 0.0) {
+                throw new IllegalArgumentException("aim direction must not be the zero vector");
+            }
+        }
+    }
+
+    /**
+     * A point-defense mount's commanded engagement mode. The mount is named by the envelope's
+     * target, not here, matching every other component-targeted payload.
+     *
+     * @param mode the commanded mode
+     */
+    record PointDefenseModeRequestPayload(PointDefenseMode mode) implements CommandPayload {
+        public PointDefenseModeRequestPayload {
+            Objects.requireNonNull(mode, "mode");
         }
     }
 }

@@ -2,6 +2,8 @@ package dev.voidcraft.bootstrap.devcommand;
 
 import dev.voidcraft.bootstrap.devcommand.DevFixtureRegistry.DevFixtureRecord;
 import dev.voidcraft.domain.component.ComponentCommandOrigin;
+import dev.voidcraft.domain.launcher.LauncherTypes;
+import dev.voidcraft.domain.pointdefense.PointDefenseTypes;
 import dev.voidcraft.domain.power.PowerAllocationSystem;
 import dev.voidcraft.domain.power.PowerDiscoveryRules;
 import dev.voidcraft.domain.power.PowerLinkExtension;
@@ -21,9 +23,17 @@ import dev.voidcraft.model.component.ComponentResult;
 import dev.voidcraft.model.component.ComponentTypeId;
 import dev.voidcraft.model.fault.ShipResult;
 import dev.voidcraft.model.helm.AssistGains;
+import dev.voidcraft.model.launcher.LauncherExtension;
+import dev.voidcraft.model.launcher.LauncherState;
+import dev.voidcraft.model.launcher.MagazineExtension;
+import dev.voidcraft.model.launcher.MagazineState;
+import dev.voidcraft.model.launcher.MagazineTuning;
+import dev.voidcraft.model.pointdefense.PointDefenseExtension;
+import dev.voidcraft.model.pointdefense.PointDefenseState;
 import dev.voidcraft.model.power.OverloadMath;
 import dev.voidcraft.model.power.ReactorProfile;
 import dev.voidcraft.model.power.ReactorTuning;
+import dev.voidcraft.model.projectile.MunitionKind;
 import dev.voidcraft.model.propulsion.ActuatorControlState;
 import dev.voidcraft.model.shield.ShieldBankSnapshot;
 import dev.voidcraft.model.shield.ShieldFieldGeometry;
@@ -58,8 +68,22 @@ import org.slf4j.LoggerFactory;
  * <p>There is no supported way to create a Valkyrien Skies ship programmatically (ADR-0002), so a
  * fixture cannot spawn a hull. What it can do — and what every command here does — is attach a
  * known, reproducible component and station layout onto a hull a player already assembled, the
- * same way a real ship gradually acquires reactors, storage, thrusters, shield emitters, and
- * bridge stations as it is built.
+ * same way a real ship gradually acquires reactors, storage, thrusters, shield emitters, launcher
+ * mounts, magazines, point-defense mounts, and bridge stations as it is built.
+ *
+ * <p><b>Issue #26's ordnance is registered, not wired into the power trunk.</b> A launcher mount,
+ * a magazine feeding it, and a point-defense mount ({@link #ORDNANCE_FIXTURE_COMPONENT_COUNT})
+ * are installed at {@link Anchor#offset} cells clear of every other node, purely so a live
+ * dedicated server can spawn a ship carrying real, correctly typed, inspectable instances of the
+ * three new component types for {@code verification/issue-26-guided-weapons-point-defense}. They
+ * are deliberately not face-adjacent to any conducting node: {@code LauncherTuning.launchPowerWatts}
+ * is a continuous ready-to-fire demand and {@code PointDefenseTuning.engagementPowerWatts} an
+ * engagement-transient one, and {@code PowerAllocationSystem} now serves both at {@code HIGH}
+ * priority (Tasks 11/13) — the same band the rig's own thrusters compete in. Attaching them for
+ * real would mean re-deriving {@link RigBudget}'s carrying-rating and cooling-rate inequalities
+ * for a fourth and fifth kind of load, which is a rebalance of an already shipped, carefully sized
+ * rig, not a documentation task. So these three read {@code power=0.00}, isolated, by design —
+ * see this issue's verification README for what that leaves proven versus not.
  *
  * <p><b>The rig has to survive the same authoritative systems a real ship does, and an earlier
  * revision did not.</b> It declared a 5 kW reactor, a 2 kW battery and a 500 W consumer on a trunk
@@ -146,6 +170,13 @@ final class DevFixtureRig {
 
     /** Every maneuvering thruster the rig installs, across all three axes. */
     static final int THRUSTER_COUNT = Z_AXIS_THRUSTER_COUNT + Y_AXIS_THRUSTER_COUNT + X_AXIS_THRUSTER_COUNT;
+
+    /**
+     * Issue #26's ordnance fixture: one launcher mount, one magazine feeding it, one point-defense
+     * mount. See the class-level note above for why these three are registered, real, and
+     * inspectable, but deliberately not wired into the power trunk.
+     */
+    static final int ORDNANCE_FIXTURE_COMPONENT_COUNT = 3;
 
     /**
      * Thrusters that answer any one Helm translation direction (a single mirrored pair), on every
@@ -331,6 +362,24 @@ final class DevFixtureRig {
             }
             String fittedField = fitShieldField(ctx, ship);
 
+            // Issue #26's ordnance: a launcher mount, the magazine that feeds it, and a
+            // point-defense mount — registered clear of the trunk (see the class-level note and
+            // ORDNANCE_FIXTURE_COMPONENT_COUNT) so 'inspect component' has real, correctly typed
+            // instances of the three new component types to show.
+            ComponentKey launcher = registerOrdnance(ctx, record, ship, LauncherTypes.LAUNCHER_MOUNT,
+                    anchor.offset(0, 3, 0),
+                    new LauncherExtension(LauncherTypes.LAUNCHER_MOUNT, MunitionKind.TORPEDO, LauncherState.initial()),
+                    tick);
+            ComponentKey magazine = registerOrdnance(ctx, record, ship, LauncherTypes.MAGAZINE,
+                    anchor.offset(0, 4, 0),
+                    new MagazineExtension(LauncherTypes.MAGAZINE, launcher, MunitionKind.TORPEDO,
+                            MagazineState.initial(MagazineTuning.torpedoMagazineDefaults(), MunitionKind.TORPEDO)),
+                    tick);
+            ComponentKey pointDefense = registerOrdnance(ctx, record, ship, PointDefenseTypes.MOUNT,
+                    anchor.offset(0, 5, 0),
+                    new PointDefenseExtension(PointDefenseTypes.MOUNT, PointDefenseState.initial()),
+                    tick);
+
             StationDescriptor engineering = ctx.stations().bind(
                     ship, StationRoles.ENGINEERING, anchor.offset(0, 2, 0), ControlSharing.EXCLUSIVE, tick);
             record.station(engineering.id());
@@ -347,6 +396,7 @@ final class DevFixtureRig {
                     + " emitters=" + emitters.size()
                     + " field=" + fittedField
                     + " power=" + budget.describe()
+                    + " launcher=" + launcher + " magazine=" + magazine + " pointDefense=" + pointDefense
                     + " stations=[engineering#" + engineering.id().value()
                     + ",helm#" + helm.id().value() + "]";
         } catch (RuntimeException failure) {
@@ -968,6 +1018,27 @@ final class DevFixtureRig {
             TickStamp tick) {
         ComponentRecord installed =
                 registerOrThrow(ctx, ship, ShieldEmitterTypes.EMITTER, cell, Optional.empty(), tick);
+        record.component(installed.key());
+        return installed.key();
+    }
+
+    /**
+     * Registers one Issue #26 ordnance component ({@code LauncherTypes.LAUNCHER_MOUNT},
+     * {@code LauncherTypes.MAGAZINE}, or {@code PointDefenseTypes.MOUNT}) at {@code cell} with its
+     * already-built extension, and records it for {@code fixture remove}. Mirrors
+     * {@link #registerEmitter} exactly; kept as its own method (rather than reusing that one)
+     * because a launcher/magazine/point-defense extension is supplied by the caller instead of
+     * being built here, unlike an emitter's.
+     */
+    private static ComponentKey registerOrdnance(
+            DevCommandContext ctx,
+            DevFixtureRecord.Builder record,
+            ShipKey ship,
+            ComponentTypeId typeId,
+            BlockCell cell,
+            ComponentExtension extension,
+            TickStamp tick) {
+        ComponentRecord installed = registerOrThrow(ctx, ship, typeId, cell, Optional.of(extension), tick);
         record.component(installed.key());
         return installed.key();
     }

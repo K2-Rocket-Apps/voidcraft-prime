@@ -1,0 +1,487 @@
+package dev.voidcraft.domain.projectile;
+
+import dev.voidcraft.domain.damage.DamageEngine;
+import dev.voidcraft.domain.lock.LockQualityProvider;
+import dev.voidcraft.domain.ship.ShipBlockPort;
+import dev.voidcraft.domain.ship.ShipDirectory;
+import dev.voidcraft.domain.ship.ShipLifecycleListener;
+import dev.voidcraft.domain.ship.ShipLocatorPort;
+import dev.voidcraft.domain.ship.ShipStatePort;
+import dev.voidcraft.model.block.BlockSample;
+import dev.voidcraft.model.damage.DamageIngress;
+import dev.voidcraft.model.damage.DamageKind;
+import dev.voidcraft.model.damage.DamageOrigin;
+import dev.voidcraft.model.damage.DamageRequest;
+import dev.voidcraft.model.damage.DamageResult;
+import dev.voidcraft.model.damage.MaterialProfile;
+import dev.voidcraft.model.damage.QueuedDamage;
+import dev.voidcraft.model.fault.ShipResult;
+import dev.voidcraft.model.lock.LockQuality;
+import dev.voidcraft.model.lock.LockQualityView;
+import dev.voidcraft.model.lock.TargetRef;
+import dev.voidcraft.model.projectile.FuseKind;
+import dev.voidcraft.model.projectile.GuidanceMode;
+import dev.voidcraft.model.projectile.ProjectileMotionMath;
+import dev.voidcraft.model.projectile.ProjectileState;
+import dev.voidcraft.model.projectile.WarheadSpec;
+import dev.voidcraft.model.shield.ShieldFrequencyTuning;
+import dev.voidcraft.model.ship.ShipHandle;
+import dev.voidcraft.model.ship.ShipKey;
+import dev.voidcraft.model.ship.ShipKinematics;
+import dev.voidcraft.model.ship.ShipLifecycleState;
+import dev.voidcraft.model.ship.ShipLifecycleTransition;
+import dev.voidcraft.model.space.BlockCell;
+import dev.voidcraft.model.space.DimensionKey;
+import dev.voidcraft.model.space.ModelPoint;
+import dev.voidcraft.model.space.ShipFrame;
+import dev.voidcraft.model.space.WorldPoint;
+import dev.voidcraft.model.space.WorldVector;
+import dev.voidcraft.model.thread.CalledIn;
+import dev.voidcraft.model.thread.CalledOn;
+import dev.voidcraft.model.thread.ThreadRole;
+import dev.voidcraft.model.thread.TickPhase;
+import dev.voidcraft.model.time.TickStamp;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Objects;
+import java.util.Optional;
+
+/**
+ * Issue #26 authoritative per-tick projectile simulation: guidance, motion integration,
+ * ship-volume collision, and warhead detonation into the shared damage pipeline.
+ *
+ * <p>Projectiles are world-space and dimension-scoped rather than ship-scoped ({@link
+ * ProjectileRegistry}'s own javadoc), so {@link #tick} is called once per loaded dimension per
+ * tick, not once per ship — unlike {@code WeaponSystem}, which is driven per ship.
+ */
+@CalledOn(ThreadRole.GAME)
+public final class ProjectileSystem implements ShipLifecycleListener {
+
+    /**
+     * Clamp on the lead-prediction horizon, in ticks.
+     *
+     * <p>A raw {@code distance / closingSpeed} estimate grows without bound for a very distant or
+     * very slow-closing target, which would extrapolate the aim point far past anywhere the target
+     * could plausibly still be by the time a round could reach it. 40 ticks (2 seconds at the
+     * server's 20 TPS) is the same order of magnitude as this task's own munition flight times — a
+     * missile's 800 m range at its 20 m/tick top speed is already a 40-tick flight — so the clamp
+     * bounds the extrapolation to "about as far ahead as a shot already travels" rather than an
+     * arbitrarily chosen small number.
+     */
+    private static final long MAX_LEAD_TICKS = 40;
+
+    /**
+     * The server's fixed tick rate, ticks per second.
+     *
+     * <p>{@code ShipKinematics.linearVelocityMetresPerSecond}'s own javadoc is explicit that its
+     * unit is <em>per second</em> (~3 physics steps of 1/60 s each per server tick, i.e. 1/20 s per
+     * server tick), while {@link #leadPredictedPoint}'s {@code leadTicks} is a tick count. Scaling
+     * a per-second velocity directly by a raw tick count overshoots the true displacement by a
+     * factor of this constant — the conversion below exists specifically to make that unit
+     * mismatch impossible to reintroduce silently.
+     */
+    private static final double SERVER_TICKS_PER_SECOND = 20.0;
+
+    /**
+     * The attacker frequency submitted on every projectile detonation's {@code DamageRequest}.
+     *
+     * <p>Neither {@code ProjectileState} nor {@code WarheadSpec} carries a frequency (Task 1's
+     * design), so this system has no real attacker frequency to report. The midpoint of the design
+     * range is the least-biased placeholder available: a boundary value would systematically read
+     * as a uniquely good or bad frequency match against whatever a defending shield commands, where
+     * the midpoint carries no such built-in tendency. Issue #34's EWAR/sensor work is the natural
+     * place to thread a real attacker frequency through instead.
+     */
+    private static final int NEUTRAL_FREQUENCY_DECI_GHZ =
+            (ShieldFrequencyTuning.MIN_FREQUENCY_DECI_GHZ + ShieldFrequencyTuning.MAX_FREQUENCY_DECI_GHZ) / 2;
+
+    /**
+     * How often a still-live, non-detonating projectile fires {@code onSnapshot}, in ticks.
+     *
+     * <p>A named, bounded cadence rather than every tick: this plan's own acceptance criteria call
+     * out "projectile-density tick/network budgets... pass" as a requirement, and a snapshot sent
+     * every tick for every in-flight round scales its network cost directly with live-round count
+     * at the server's full 20 TPS — the same density Task 17's benchmark checks. Four ticks is five
+     * updates per second per projectile: frequent enough that a client's rendered trail does not
+     * visibly stall between updates at typical munition speeds (a missile's 20 m/tick top speed
+     * moves at most 80 m between two snapshots, well inside {@code ProjectileBroadcast
+     * .INTEREST_RADIUS_METRES}'s 192 m interest radius, so a client already being told about a round
+     * is never told about it so rarely that its position becomes stale nonsense), while cutting
+     * snapshot volume to a quarter of "every tick". Not a claim this is the final tuned value —
+     * Task 17's own density benchmark is the place that would catch this being too aggressive.
+     *
+     * <p>The cadence is per projectile and phase-offset by its key (see {@link #snapshotsThisTick}),
+     * not a global "every fourth tick", so live rounds spread across the interval instead of all
+     * reporting on the same tick.
+     */
+    static final long SNAPSHOT_INTERVAL_TICKS = 4;
+
+    private final ProjectileRegistry projectiles;
+    private final LockQualityProvider lockQuality;
+    private final ShipStatePort shipState;
+    private final ShipLocatorPort shipLocator;
+    private final ShipBlockPort blocks;
+    private final DamageEngine damage;
+    private final ShipDirectory ships;
+    private Optional<ProjectileEffectHook> effectHook = Optional.empty();
+    private long effectHookFailures;
+
+    /**
+     * @param projectiles the live world-space projectile set
+     * @param lockQuality the authoritative guidance-quality input
+     * @param shipState frame/kinematics reads for both the collision check and lead prediction
+     * @param shipLocator resolves a world point to the ship (if any) whose shipyard claims it
+     * @param blocks ship-local occupancy reads for the collision check
+     * @param damage the shared damage pipeline a detonation submits into
+     * @param ships resolves a bare {@link ShipKey} (an owner or a target) to today's live {@link
+     *     ShipHandle}. Not part of this task's brief's initial 6-parameter sketch: both the
+     *     observer handle {@link LockQualityProvider#query} requires and the target handle {@link
+     *     ShipStatePort#kinematicsOf} requires for lead prediction need this same resolution that
+     *     {@code DefaultLockQualityProvider} (Task 4) already needed for exactly the same
+     *     reason — a fabricated handle's epoch would mismatch after the ship's first lifecycle
+     *     transition, which happens well before a ship is actually in a fight. See this task's
+     *     report for the full reasoning.
+     */
+    public ProjectileSystem(
+            ProjectileRegistry projectiles,
+            LockQualityProvider lockQuality,
+            ShipStatePort shipState,
+            ShipLocatorPort shipLocator,
+            ShipBlockPort blocks,
+            DamageEngine damage,
+            ShipDirectory ships) {
+        this.projectiles = Objects.requireNonNull(projectiles, "projectiles");
+        this.lockQuality = Objects.requireNonNull(lockQuality, "lockQuality");
+        this.shipState = Objects.requireNonNull(shipState, "shipState");
+        this.shipLocator = Objects.requireNonNull(shipLocator, "shipLocator");
+        this.blocks = Objects.requireNonNull(blocks, "blocks");
+        this.damage = Objects.requireNonNull(damage, "damage");
+        this.ships = Objects.requireNonNull(ships, "ships");
+    }
+
+    /**
+     * Registers the one presentation hook told about every committed impact, miss, and periodic
+     * in-flight snapshot this system produces.
+     *
+     * <p>Setter-style, not a constructor parameter, for the same reason {@code LauncherSystem}'s own
+     * {@code addEffectHook} is: it keeps this already-reviewed constructor and every existing
+     * {@code ProjectileSystemTest} call site unchanged, mirroring the {@code addListener}/
+     * {@code addLifecycleListener} idiom this codebase already uses elsewhere.
+     *
+     * <p>{@code onSnapshot} fires on a bounded cadence — every {@link #SNAPSHOT_INTERVAL_TICKS}
+     * ticks per live, non-detonating projectile, not every tick — because this plan's own
+     * acceptance criteria require bounded projectile-density tick/network budgets. An earlier
+     * version of {@link ProjectileSnapshotEvent} carried a {@code MunitionKind} that a live
+     * {@code ProjectileState} has no way to answer without either a fragile reverse-lookup or
+     * reopening Task 1's {@code ProjectileState}; since a munition kind never changes over one
+     * projectile's flight, it was removed from the periodic event entirely rather than solved for —
+     * a client learns it once, from the one-shot {@link ProjectileLaunchEvent} that already fires
+     * below, keyed by the same projectile identity this event also carries.
+     *
+     * @param hook the hook to notify from now on; replaces any previously registered hook
+     */
+    public void addEffectHook(ProjectileEffectHook hook) {
+        this.effectHook = Optional.of(Objects.requireNonNull(hook, "hook"));
+    }
+
+    /**
+     * How many times a registered hook threw and was swallowed. Mirrors
+     * {@code ShieldPowerSystem.effectHookFailures}.
+     */
+    public long effectHookFailures() {
+        return effectHookFailures;
+    }
+
+    /**
+     * Advances every live projectile in one dimension by one tick: guidance, motion, range check,
+     * and collision/detonation.
+     *
+     * <p>P7, the same phase {@code WeaponSystem.resolveFire} and {@code
+     * LauncherSystem.resolveLaunches} run in, and deliberately after both: a round spawned by this
+     * tick's {@code resolveLaunches} is advanced by this tick's pass, and {@code
+     * PointDefenseSystem.engage} — also P7 — must run after this one so a mount aims at positions
+     * this tick rather than last tick's. {@code VoidcraftBootstrap.endTick} owns that ordering and
+     * {@code GuidedWeaponsTickPipelineWiringTest} pins it.
+     *
+     * @param dimension the dimension to advance
+     * @param tick the current tick
+     * @return the damage submission outcome for every projectile that detonated this tick, in
+     *     iteration order; empty when nothing detonated
+     */
+    @CalledIn(TickPhase.P7_RESOLVE_INTERACTIONS)
+    public List<DamageResult<QueuedDamage>> tick(DimensionKey dimension, TickStamp tick) {
+        Objects.requireNonNull(dimension, "dimension");
+        Objects.requireNonNull(tick, "tick");
+        List<DamageResult<QueuedDamage>> results = new ArrayList<>();
+        // ProjectileRegistry#allInDimension already hands back a defensive copy, which is what
+        // makes it safe for this loop to both update and remove registry entries while iterating.
+        List<ProjectileState> snapshot = projectiles.allInDimension(dimension);
+        for (ProjectileState state : snapshot) {
+            tickOne(dimension, tick, state, results);
+        }
+        return results;
+    }
+
+    private void tickOne(
+            DimensionKey dimension,
+            TickStamp tick,
+            ProjectileState state,
+            List<DamageResult<QueuedDamage>> results) {
+        ProjectileState working = state;
+        Optional<WorldPoint> guidancePoint = Optional.empty();
+        Optional<WorldPoint> proximityThreatPoint = Optional.empty();
+
+        // Exactly one of these branches applies to any given projectile: LOCK_FOLLOWING with a
+        // designated target either produces a fresh guidance point or falls back to coasting
+        // (guidancePoint left empty covers both "lost guidance" and "target unresolvable" the same
+        // way); everything else (UNGUIDED, or LOCK_FOLLOWING fired without ever acquiring a target)
+        // never enters the block at all and also coasts on its current heading, unchanged.
+        if (working.tuning().guidanceMode() == GuidanceMode.LOCK_FOLLOWING && working.target().isPresent()) {
+            TargetRef target = working.target().orElseThrow();
+            working = working.withQuality(queryGuidanceQuality(working, target, tick));
+            if (!ProjectileMotionMath.hasLostGuidance(working)) {
+                Optional<ShipKinematics> targetKinematics = resolveTargetKinematics(target);
+                if (targetKinematics.isPresent()) {
+                    ShipKinematics kinematics = targetKinematics.orElseThrow();
+                    WorldPoint targetPosition = kinematics.frame().worldAnchor();
+                    proximityThreatPoint = Optional.of(targetPosition);
+                    guidancePoint = Optional.of(leadPredictedPoint(working, kinematics, targetPosition));
+                }
+                // else: target kinematics unavailable this tick (unresolvable, or its own physics
+                // view not yet published) -> coast, exactly like lost guidance.
+            }
+            // else: hasLostGuidance -> coast on the last heading (guidancePoint stays empty).
+        }
+
+        ProjectileState movedState = ProjectileMotionMath.integrate(working, guidancePoint, 1);
+
+        if (ProjectileMotionMath.hasExceededRange(movedState)) {
+            projectiles.remove(movedState.key());
+            notifyMiss(new ProjectileMissEvent(movedState.key(), dimension, movedState.position(), tick));
+            return;
+        }
+
+        if (tryDetonate(dimension, tick, movedState, proximityThreatPoint, results)) {
+            return;
+        }
+        projectiles.update(dimension, movedState);
+        if (snapshotsThisTick(movedState, tick)) {
+            notifySnapshot(new ProjectileSnapshotEvent(
+                    movedState.key(), dimension, movedState.position(), movedState.velocity(), tick));
+        }
+    }
+
+    /**
+     * Whether this projectile's periodic snapshot falls on this tick.
+     *
+     * <p>The phase is offset by the projectile's own key rather than keyed on the tick alone. A
+     * bare {@code tick % SNAPSHOT_INTERVAL_TICKS == 0} gives every live round the same phase, so
+     * every round in the world snapshots on the same tick and then nothing snapshots for three —
+     * the same total volume delivered as a burst four times its own average. Adding the key spreads
+     * the rounds evenly across the interval, which is what makes the per-tick network cost this
+     * plan's density acceptance criterion actually measures track the average rather than the
+     * spike. Each round's own cadence is unchanged: exactly one snapshot every {@link
+     * #SNAPSHOT_INTERVAL_TICKS} ticks, just not the same ticks as its neighbour's.
+     *
+     * <p>{@code Math.floorMod} rather than {@code %}: {@code ProjectileKey}'s value is only
+     * documented as unique, not as positive, and a negative remainder would silently mean "never
+     * snapshots".
+     */
+    private static boolean snapshotsThisTick(ProjectileState state, TickStamp tick) {
+        return Math.floorMod(tick.tick() + state.key().value(), SNAPSHOT_INTERVAL_TICKS) == 0;
+    }
+
+    /**
+     * @return true when this projectile detonated (and was removed from the registry) this tick
+     */
+    private boolean tryDetonate(
+            DimensionKey dimension,
+            TickStamp tick,
+            ProjectileState movedState,
+            Optional<WorldPoint> proximityThreatPoint,
+            List<DamageResult<QueuedDamage>> results) {
+        Optional<ShipHandle> claimant = shipLocator.shipManagingChunkAt(dimension, movedState.position());
+        if (claimant.isEmpty()) {
+            return false;
+        }
+        ShipHandle handle = claimant.orElseThrow();
+        WarheadSpec warhead = movedState.tuning().warhead();
+        long elapsedTicks = tick.tick() - movedState.spawnedAt().tick();
+        boolean armed = elapsedTicks >= warhead.armDelayTicks();
+        if (!armed) {
+            // armDelayTicks's own contract ("ticks after launch before the fuse may trigger at
+            // all") is not contact-specific — it exists so a just-launched round cannot detonate
+            // against its own launching ship, and a proximity fuse is if anything the more
+            // dangerous case for that (its trigger radius does not require the round to have gone
+            // anywhere). Both fuse kinds are therefore gated on the same arming check; only the
+            // per-munition armDelayTicks value differs (a CONTACT torpedo arms slowly because it
+            // starts touching its own hull, a PROXIMITY missile arms quickly because it starts
+            // clear of it).
+            return false;
+        }
+        boolean contactReady = sampleSolid(handle, movedState.position());
+        boolean proximityReady = warhead.fuseKind() == FuseKind.PROXIMITY
+                && proximityThreatPoint.isPresent()
+                && ProjectileMotionMath.shouldDetonateProximity(movedState, proximityThreatPoint.orElseThrow());
+        if (!contactReady && !proximityReady) {
+            return false;
+        }
+        Optional<Long> frameVersion = damage.boundFrameVersion(handle);
+        if (frameVersion.isEmpty()) {
+            // Frame not yet bound for this ship this tick; mirrors WeaponSystem.resolveFire's
+            // identical early-exit rather than guessing at a version to submit against.
+            return false;
+        }
+        DamageRequest request = new DamageRequest(
+                handle,
+                frameVersion.orElseThrow(),
+                movedState.position(),
+                Optional.empty(),
+                // WarheadSpec's own javadoc anticipates this clamp is the call site's job:
+                // "bounded by MaterialProfile.MAX_ENERGY at the call site in ProjectileSystem, not
+                // here". Without it, a future custom WarheadSpec above the ceiling would make
+                // DamageRequest's own constructor throw instead of clamping to the max the damage
+                // pipeline can accept.
+                Math.min(warhead.energy(), MaterialProfile.MAX_ENERGY),
+                NEUTRAL_FREQUENCY_DECI_GHZ,
+                DamageKind.BLAST,
+                DamageIngress.EXTERNAL,
+                warhead.blastRadiusCells(),
+                0,
+                "projectile:" + movedState.key(),
+                movedState.sequence());
+        results.add(damage.submit(DamageOrigin.SERVER, request));
+        projectiles.remove(movedState.key());
+        notifyImpact(new ProjectileImpactEvent(movedState.key(), dimension, movedState.position(), tick));
+        return true;
+    }
+
+    private boolean sampleSolid(ShipHandle handle, WorldPoint worldPoint) {
+        ShipResult<ShipFrame> frame = shipState.frameOf(handle);
+        if (!frame.isAvailable()) {
+            return false;
+        }
+        ModelPoint modelPoint = frame.orElseThrow().toModel(worldPoint);
+        BlockCell cell;
+        try {
+            cell = modelPoint.containingCell();
+        } catch (IllegalArgumentException outOfBlockIndexRange) {
+            return false;
+        }
+        ShipResult<BlockSample> sample = blocks.sample(handle, cell);
+        return sample.isAvailable() && sample.orElseThrow().solid();
+    }
+
+    /**
+     * Tells the registered presentation hook, if any, about one committed impact. A hook that
+     * throws is swallowed and counted, exactly as {@code LauncherSystem.notifyLaunch} and
+     * {@code ShieldPowerSystem}'s own hook notifications are.
+     */
+    private void notifyImpact(ProjectileImpactEvent event) {
+        effectHook.ifPresent(hook -> {
+            try {
+                hook.onImpact(event);
+            } catch (RuntimeException failed) {
+                recordHookFailure();
+            }
+        });
+    }
+
+    /** Tells the registered presentation hook, if any, about one committed miss. */
+    private void notifyMiss(ProjectileMissEvent event) {
+        effectHook.ifPresent(hook -> {
+            try {
+                hook.onMiss(event);
+            } catch (RuntimeException failed) {
+                recordHookFailure();
+            }
+        });
+    }
+
+    /**
+     * Tells the registered presentation hook, if any, about one periodic in-flight snapshot. Only
+     * called every {@link #SNAPSHOT_INTERVAL_TICKS} ticks per live projectile — see {@link
+     * #addEffectHook}'s javadoc for the bounded-cadence reasoning.
+     */
+    private void notifySnapshot(ProjectileSnapshotEvent event) {
+        effectHook.ifPresent(hook -> {
+            try {
+                hook.onSnapshot(event);
+            } catch (RuntimeException failed) {
+                recordHookFailure();
+            }
+        });
+    }
+
+    private void recordHookFailure() {
+        if (effectHookFailures < Long.MAX_VALUE) {
+            effectHookFailures++;
+        }
+    }
+
+    private LockQuality queryGuidanceQuality(ProjectileState state, TargetRef target, TickStamp tick) {
+        ShipResult<ShipHandle> observerHandle = ships.resolve(state.ownerShip());
+        if (!observerHandle.isAvailable()) {
+            // The launching ship is no longer live (retired, or never tracked under this key).
+            // Treated identically to a failed lock query: no guidance input this tick.
+            return LockQuality.NONE;
+        }
+        LockQualityView view = lockQuality.query(observerHandle.orElseThrow(), target, tick);
+        return view.quality();
+    }
+
+    private Optional<ShipKinematics> resolveTargetKinematics(TargetRef target) {
+        ShipResult<ShipHandle> targetHandle = ships.resolve(target.ship());
+        if (!targetHandle.isAvailable()) {
+            return Optional.empty();
+        }
+        ShipResult<ShipKinematics> kinematics = shipState.kinematicsOf(targetHandle.orElseThrow());
+        return kinematics.isAvailable() ? Optional.of(kinematics.orElseThrow()) : Optional.empty();
+    }
+
+    private static WorldPoint leadPredictedPoint(
+            ProjectileState state, ShipKinematics targetKinematics, WorldPoint targetPosition) {
+        WorldVector targetVelocity = targetKinematics.linearVelocityMetresPerSecond();
+        double distance = state.position().distanceTo(targetPosition);
+        double maxSpeed = Math.max(1, state.tuning().propulsion().maxSpeedMetresPerTick());
+        double leadTicks = Math.min(MAX_LEAD_TICKS, distance / maxSpeed);
+        // targetVelocity is metres PER SECOND; leadTicks is a tick count. Converting to seconds
+        // here is not optional — scaling a per-second velocity by a raw tick count overshoots the
+        // true displacement by SERVER_TICKS_PER_SECOND-fold.
+        double leadSeconds = leadTicks / SERVER_TICKS_PER_SECOND;
+        return targetPosition.plus(targetVelocity.scaled(leadSeconds));
+    }
+
+    /**
+     * Removes every live projectile a destroyed ship owns outright, rather than leaving
+     * already-launched munitions to coast forever with no owner.
+     *
+     * <p>Gated on {@link ShipLifecycleState#RETIRED} specifically, not {@link
+     * ShipLifecycleTransition#runsLifecycleFence()}: the fence also runs for a ship merely leaving
+     * {@code ACTIVE} temporarily (for example {@code RECONCILING}), and a projectile is an
+     * independent object once launched — it does not need its launcher to still be loaded to keep
+     * flying. Only the ship's permanent tombstone transition removes its munitions, mirroring
+     * {@code DamageEngine} and {@code PowerAllocationSystem}'s own {@code to() == RETIRED} gate for
+     * teardown that must not run on a merely-temporary departure from {@code ACTIVE}.
+     *
+     * <p>No special handling is needed here for a <em>live</em> projectile that targets the ship
+     * being retired: {@link #tick} already resolves a target's handle through {@link ShipDirectory}
+     * every tick, and a retired ship is never resolvable through that port again, so guidance for
+     * such a round falls back to the same "coast on the last heading" path an ordinary lock loss
+     * takes — see {@code ProjectileSystemTest}'s ship-retirement case, which exists specifically to
+     * confirm this holds rather than assume it.
+     *
+     * @param transition the lifecycle movement
+     */
+    @Override
+    public void onLifecycleTransition(ShipLifecycleTransition transition) {
+        Objects.requireNonNull(transition, "transition");
+        if (transition.to() != ShipLifecycleState.RETIRED) {
+            return;
+        }
+        ShipKey retiredShip = transition.after().ship();
+        for (ProjectileState owned : projectiles.ownedByShip(retiredShip)) {
+            projectiles.remove(owned.key());
+        }
+    }
+}

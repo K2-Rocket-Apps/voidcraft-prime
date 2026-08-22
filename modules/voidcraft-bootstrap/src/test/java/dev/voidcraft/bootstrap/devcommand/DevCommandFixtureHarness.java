@@ -15,6 +15,8 @@ import dev.voidcraft.domain.helm.HelmCommandOrigin;
 import dev.voidcraft.domain.helm.HelmCommands;
 import dev.voidcraft.domain.helm.HelmSystem;
 import dev.voidcraft.domain.helm.PhysicsResultIngestor;
+import dev.voidcraft.domain.launcher.LauncherTypes;
+import dev.voidcraft.domain.pointdefense.PointDefenseTypes;
 import dev.voidcraft.domain.power.PowerAllocationCommands;
 import dev.voidcraft.domain.power.PowerAllocationSystem;
 import dev.voidcraft.domain.power.PowerCommands;
@@ -104,6 +106,8 @@ final class DevCommandFixtureHarness {
         types.register(ShieldEmitterTypes.emitterDescriptor());
         ThrusterTypes.registerInto(types);
         PowerTypes.registerInto(types);
+        LauncherTypes.registerInto(types);
+        PointDefenseTypes.registerInto(types);
         registry = new ComponentRegistry(types);
 
         propulsion = new PropulsionSystem(registry);
