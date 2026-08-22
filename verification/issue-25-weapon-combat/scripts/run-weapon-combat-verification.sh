@@ -331,12 +331,12 @@ sleep 8
 
 log "building the fixture platform at ${fixture_x}, ${fixture_z}"
 fill_from="$(lines_in "${server_log}")"
-send "fill $(( fixture_x - 3 )) ${fixture_y} $(( fixture_z - 3 )) \
-$(( fixture_x + 3 )) ${fixture_y} $(( fixture_z + 3 )) minecraft:stone"
-wait_for_log "${server_log}" "${fill_from}" "Successfully filled 49 block(s)" 60 "the 7x7 fixture platform was placed"
+send "fill $(( fixture_x - 7 )) ${fixture_y} $(( fixture_z - 7 )) \
+$(( fixture_x + 7 )) ${fixture_y} $(( fixture_z + 7 )) minecraft:stone"
+wait_for_log "${server_log}" "${fill_from}" "Successfully filled 225 block(s)" 60 "the 15x15 fixture platform was placed"
 
 hatch_from="$(lines_in "${server_log}")"
-send "setblock $(( fixture_x + 3 )) ${fixture_y} $(( fixture_z + 3 )) minecraft:air"
+send "setblock $(( fixture_x + 7 )) ${fixture_y} $(( fixture_z + 7 )) minecraft:air"
 wait_for_log "${server_log}" "${hatch_from}" "Changed the block at" 60 "the hatch was cut out of the plate"
 
 send "tp CombatAlpha ${fixture_x}.5 $(( fixture_y + 1 )) ${fixture_z}.5"
@@ -367,6 +367,12 @@ log "ok   a ship was discovered"
 # both the world build site and from (0,0,0) — so ship-local cells for the
 # fixture must be computed relative to the ship's own reported model anchor,
 # the same technique station-binding-smoke.sh uses for its console cells.
+#
+# Unlike that script's console cells, the mount and target need to sit IN the
+# plate's own solid layer, not the air cell above it: station-binding-smoke.sh
+# adds one to the anchor's floored y specifically to get "the air directly
+# over the plate", which is exactly where a walkable console belongs and
+# exactly where a raycast would find nothing solid to hit.
 anchor="$(python3 - "${server_log}" <<'PY'
 import re
 import sys
@@ -380,7 +386,7 @@ if not matches:
     raise SystemExit("no ShipFrame model anchor in the log")
 x, y, z = (float(value) for value in matches[-1])
 import math
-print(math.floor(x), math.floor(y) + 1, math.floor(z))
+print(math.floor(x), math.floor(y), math.floor(z))
 PY
 )"
 read -r anchor_x anchor_y anchor_z <<< "${anchor}"
@@ -388,8 +394,8 @@ log "ok   ship model anchor resolved to cell ${anchor_x} ${anchor_y} ${anchor_z}
 
 mount_x="${anchor_x}"; mount_y="${anchor_y}"; mount_z="${anchor_z}"
 power_x="${anchor_x}"; power_y="$(( anchor_y + 1 ))"; power_z="${anchor_z}"
-target_x_cell="$(( anchor_x + 5 ))"; target_y_cell="${anchor_y}"; target_z_cell="${anchor_z}"
-station_x_cell="${anchor_x}"; station_y_cell="${anchor_y}"; station_z_cell="$(( anchor_z + 1 ))"
+target_x_cell="$(( anchor_x + 3 ))"; target_y_cell="${anchor_y}"; target_z_cell="${anchor_z}"
+station_x_cell="${anchor_x}"; station_y_cell="$(( anchor_y + 1 ))"; station_z_cell="$(( anchor_z + 1 ))"
 
 # ---------------------------------------------------------------------------
 # Fixture: weapon mount, power, target, station
@@ -417,8 +423,13 @@ send "setblock ${target_bx} ${target_by} ${target_bz} minecraft:stone"
 sleep 2
 
 log "diagnostic: sampling every cell between the mount and the target"
-for offset in 1 2 3 4 5; do
+for offset in 1 2 3; do
     send "vcweapon sample $(( mount_x + offset )) ${mount_y} ${mount_z}"
+    sleep 1
+done
+log "diagnostic: sampling a y-column at the mount in case the plate is not at anchor_y"
+for dy in -2 -1 0 1 2; do
+    send "vcweapon sample ${mount_x} $(( mount_y + dy )) ${mount_z}"
     sleep 1
 done
 
