@@ -268,7 +268,8 @@ public final class VoidcraftBootstrap implements ModInitializer {
                 Optional.of(discovery.journal()));
         DamageTickDriver damageDriver = new DamageTickDriver(damage);
         ships.lifecycle().addLifecycleListener(damage);
-        WeaponSystem weapons = new WeaponSystem(registry, allocation, damage, ships.state(), ships.blocks());
+        WeaponSystem weapons = new WeaponSystem(
+                registry, allocation, damage, ships.state(), ships.blocks(), Optional.empty());
         PowerTickDriver powerDriver = new PowerTickDriver(power, allocation, reactors);
         registry.addListener(power);
         registry.addListener(allocation);

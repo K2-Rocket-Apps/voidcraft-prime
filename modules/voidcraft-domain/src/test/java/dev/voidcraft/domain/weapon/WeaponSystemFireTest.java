@@ -50,6 +50,7 @@ import dev.voidcraft.model.weapon.WeaponKind;
 import dev.voidcraft.model.weapon.WeaponResult;
 import dev.voidcraft.model.weapon.WeaponState;
 import dev.voidcraft.model.weapon.WeaponTuning;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
 import org.junit.jupiter.api.BeforeEach;
@@ -104,7 +105,7 @@ class WeaponSystemFireTest {
                 new DamageState(DamageRuntimeConfig.defaults()),
                 new BoundedInvalidationQueue(64), Optional.empty());
 
-        weapons = new WeaponSystem(registry, allocation, damage, ports, blocks);
+        weapons = new WeaponSystem(registry, allocation, damage, ports, blocks, Optional.empty());
     }
 
     @Test
@@ -240,6 +241,80 @@ class WeaponSystemFireTest {
         List<DamageResult<QueuedDamage>> submitted = weapons.resolveFire(handle, stamp());
 
         assertTrue(submitted.isEmpty());
+    }
+
+    @Test
+    @DisplayName("resolveFire notifies the fire hook with the beam's origin and hit endpoint")
+    void resolveFireNotifiesHookOnHit() {
+        blocks.placeSolid(new BlockCell(5, 0, 0));
+        ComponentRecord weapon = registerBeam(FORWARD, readyBeamState());
+        List<WeaponFireEvent> firedEvents = new ArrayList<>();
+        WeaponSystem hooked = new WeaponSystem(
+                registry, allocation, damage, ports, blocks, Optional.of(firedEvents::add));
+        hooked.requestFire(WeaponCommandOrigin.SERVER, handle, weapon.key(), FORWARD, 1L, stamp())
+                .orElseThrow();
+        shields.bindActiveFrames(ports, ports, stamp());
+        damage.beginTick(stamp());
+
+        hooked.resolveFire(handle, stamp());
+
+        assertEquals(1, firedEvents.size());
+        WeaponFireEvent event = firedEvents.get(0);
+        assertEquals(handle.ship(), event.ship());
+        assertEquals(weapon.key(), event.weapon());
+        assertEquals(WeaponKind.BEAM, event.kind());
+        ModelPoint origin = weapon.placement().cell().centreInModel();
+        assertEquals(origin, event.originModel());
+        assertTrue(event.hit());
+        assertEquals(1L, event.sequence());
+        WeaponRaycast.Hit expected = WeaponRaycast.cast(
+                blocks, handle, ports.frameOf(handle).orElseThrow(), origin, FORWARD,
+                WeaponTuning.beamDefaults().maxRangeCells()).orElseThrow();
+        assertEquals(expected.localImpact(), event.endpointModel());
+    }
+
+    @Test
+    @DisplayName("resolveFire notifies the fire hook with a max-range endpoint on a miss")
+    void resolveFireNotifiesHookOnMiss() {
+        ComponentRecord weapon = registerBeam(FORWARD, readyBeamState());
+        List<WeaponFireEvent> firedEvents = new ArrayList<>();
+        WeaponSystem hooked = new WeaponSystem(
+                registry, allocation, damage, ports, blocks, Optional.of(firedEvents::add));
+        hooked.requestFire(WeaponCommandOrigin.SERVER, handle, weapon.key(), FORWARD, 1L, stamp())
+                .orElseThrow();
+        shields.bindActiveFrames(ports, ports, stamp());
+        damage.beginTick(stamp());
+
+        hooked.resolveFire(handle, stamp());
+
+        assertEquals(1, firedEvents.size());
+        WeaponFireEvent event = firedEvents.get(0);
+        assertFalse(event.hit());
+        ModelPoint origin = weapon.placement().cell().centreInModel();
+        ModelPoint expectedEndpoint =
+                origin.plus(FORWARD.scaled(WeaponTuning.beamDefaults().maxRangeCells()));
+        assertEquals(expectedEndpoint, event.endpointModel());
+    }
+
+    @Test
+    @DisplayName("resolveFire swallows a throwing fire hook and still submits the DamageRequest")
+    void resolveFireSwallowsThrowingHook() {
+        blocks.placeSolid(new BlockCell(5, 0, 0));
+        ComponentRecord weapon = registerBeam(FORWARD, readyBeamState());
+        WeaponSystem hooked = new WeaponSystem(
+                registry, allocation, damage, ports, blocks,
+                Optional.of(event -> {
+                    throw new IllegalStateException("boom");
+                }));
+        hooked.requestFire(WeaponCommandOrigin.SERVER, handle, weapon.key(), FORWARD, 1L, stamp())
+                .orElseThrow();
+        shields.bindActiveFrames(ports, ports, stamp());
+        damage.beginTick(stamp());
+
+        List<DamageResult<QueuedDamage>> submitted = hooked.resolveFire(handle, stamp());
+
+        assertEquals(1, submitted.size());
+        assertTrue(submitted.get(0).isAvailable());
     }
 
     private ComponentRecord registerBeam(ModelVector forward, WeaponState state) {

@@ -169,7 +169,7 @@ class ShieldStationHandlersTest {
                 new DamageState(DamageRuntimeConfig.defaults()),
                 new BoundedInvalidationQueue(64), Optional.empty());
         WeaponSystem weapons = new WeaponSystem(
-                components, allocation, weaponDamage, weaponPorts, weaponPorts);
+                components, allocation, weaponDamage, weaponPorts, weaponPorts, Optional.empty());
         bus.register(new WeaponFireHandler(components, weapons));
         bus.start();
 
