@@ -1,0 +1,376 @@
+package dev.voidcraft.domain.projectile;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
+import dev.voidcraft.domain.component.BoundedInvalidationQueue;
+import dev.voidcraft.domain.component.ComponentRegistry;
+import dev.voidcraft.domain.component.ComponentTypeCatalog;
+import dev.voidcraft.domain.damage.DamageEngine;
+import dev.voidcraft.domain.damage.DamageState;
+import dev.voidcraft.domain.lock.LockQualityProvider;
+import dev.voidcraft.domain.power.PowerAllocationSystem;
+import dev.voidcraft.domain.power.PowerNetworkSystem;
+import dev.voidcraft.domain.power.PowerTopologyBudgets;
+import dev.voidcraft.domain.power.PowerTopologyScheduler;
+import dev.voidcraft.domain.power.PowerTypes;
+import dev.voidcraft.domain.power.SpanningForestEngine;
+import dev.voidcraft.domain.shield.ShieldEmitterTypes;
+import dev.voidcraft.domain.shield.ShieldPowerSystem;
+import dev.voidcraft.domain.shield.ShieldSystem;
+import dev.voidcraft.model.component.ComponentKey;
+import dev.voidcraft.model.damage.DamageConfig;
+import dev.voidcraft.model.damage.DamageResult;
+import dev.voidcraft.model.damage.DamageRuntimeConfig;
+import dev.voidcraft.model.damage.DamageTier;
+import dev.voidcraft.model.damage.MaterialCatalog;
+import dev.voidcraft.model.damage.ProtectionPolicy;
+import dev.voidcraft.model.damage.QueuedDamage;
+import dev.voidcraft.model.lock.LockQuality;
+import dev.voidcraft.model.lock.LockQualityView;
+import dev.voidcraft.model.lock.TargetRef;
+import dev.voidcraft.model.projectile.GuidanceMode;
+import dev.voidcraft.model.projectile.ProjectileKey;
+import dev.voidcraft.model.projectile.ProjectilePhase;
+import dev.voidcraft.model.projectile.ProjectileState;
+import dev.voidcraft.model.projectile.ProjectileTuning;
+import dev.voidcraft.model.projectile.PropulsionSpec;
+import dev.voidcraft.model.projectile.WarheadSpec;
+import dev.voidcraft.model.ship.LifecycleReason;
+import dev.voidcraft.model.ship.ShipEpoch;
+import dev.voidcraft.model.ship.ShipHandle;
+import dev.voidcraft.model.ship.ShipKey;
+import dev.voidcraft.model.ship.ShipLifecycleState;
+import dev.voidcraft.model.ship.ShipLifecycleTransition;
+import dev.voidcraft.model.shield.ShieldFrequencyTuning;
+import dev.voidcraft.model.shield.ShieldTuning;
+import dev.voidcraft.model.space.DimensionKey;
+import dev.voidcraft.model.space.WorldPoint;
+import dev.voidcraft.model.space.WorldVector;
+import dev.voidcraft.model.time.TickStamp;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Optional;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Test;
+
+/**
+ * Tests {@link ProjectileSystem#tick} (guidance, motion, range, collision/detonation) and
+ * {@link ProjectileSystem#onLifecycleTransition} in isolation against minimal fakes, mirroring how
+ * {@code WeaponSystemFireTest} tests {@code WeaponSystem}: a real {@link DamageEngine} wired to a
+ * real (but tiny) {@link ShieldSystem}/{@link ShieldPowerSystem}, since {@code DamageEngine} is a
+ * concrete class rather than an interface, plus one small hand-rolled {@link ProjectileTestWorld}
+ * standing in for the whole Ship API.
+ */
+class ProjectileSystemTest {
+
+    private static final DimensionKey OVERWORLD = ProjectileTestWorld.OVERWORLD;
+    private static final ShipKey OWNER_SHIP = new ShipKey(1L);
+    private static final ShipKey TARGET_SHIP = new ShipKey(2L);
+    private static final LockQualityProvider ALWAYS_FULL_QUALITY =
+            (observer, target, tick) -> new LockQualityView(target, LockQuality.FULL, tick);
+
+    private ShieldSystem shields;
+    private DamageEngine damage;
+    private ProjectileTestWorld world;
+    private ProjectileRegistry projectiles;
+    private ProjectileSystem system;
+
+    @BeforeEach
+    void setUp() {
+        ComponentTypeCatalog catalog = new ComponentTypeCatalog();
+        PowerTypes.registerInto(catalog);
+        catalog.register(ShieldEmitterTypes.emitterDescriptor());
+        ComponentRegistry registry = new ComponentRegistry(catalog);
+        PowerNetworkSystem topology = new PowerNetworkSystem(
+                registry, new PowerTopologyScheduler(PowerTopologyBudgets.tierS(), SpanningForestEngine::new));
+        PowerAllocationSystem allocation = new PowerAllocationSystem(registry, topology, Optional.empty());
+        shields = new ShieldSystem(registry, Optional.empty());
+        ShieldPowerSystem shieldPower = new ShieldPowerSystem(
+                registry, shields, allocation, topology, ShieldTuning.defaults(),
+                ShieldFrequencyTuning.defaults(), Optional.empty(), Optional.empty());
+
+        world = new ProjectileTestWorld();
+        world.registerShip(OWNER_SHIP, new WorldPoint(-1000, 0, 0), WorldVector.ZERO);
+
+        damage = new DamageEngine(
+                world, world, world, registry, shields, shieldPower,
+                new MaterialCatalog(), DamageConfig.defaults(DamageTier.S), ProtectionPolicy.ALLOW_ALL,
+                new DamageState(DamageRuntimeConfig.defaults()),
+                new BoundedInvalidationQueue(64), Optional.empty());
+
+        projectiles = new ProjectileRegistry();
+    }
+
+    @Test
+    @DisplayName("a guided round against a stationary target connects and submits exactly one DamageRequest")
+    void staticTargetConnectsAndSubmitsExactlyOneDamageRequest() {
+        world.registerShip(TARGET_SHIP, new WorldPoint(300, 0, 0), WorldVector.ZERO);
+        world.makeSolid(TARGET_SHIP);
+        newSystem(ALWAYS_FULL_QUALITY);
+        spawn(torpedo(1L, Optional.of(new TargetRef(TARGET_SHIP)), WorldPoint.ORIGIN, WorldVector.ZERO));
+
+        List<DamageResult<QueuedDamage>> submitted = new ArrayList<>();
+        for (long tick = 1; tick <= 70; tick++) {
+            submitted.addAll(tickAll(new TickStamp(tick)));
+        }
+
+        assertEquals(1, submitted.size(), "exactly one detonation should have occurred");
+        assertTrue(submitted.get(0).isAvailable(), "a well-formed request against a bound frame must queue");
+        assertFalse(projectiles.get(new ProjectileKey(1L)).isAvailable(), "a detonated round is removed");
+    }
+
+    @Test
+    @DisplayName("guidance toward a moving target converges on the target's current bearing better than an "
+            + "unguided control")
+    void movingTargetGuidanceOutperformsUnguidedControl() {
+        // Deliberately far away relative to how far either round can close within the measured
+        // window (missile top speed 20 m/tick, 12 ticks): this keeps the scenario in "still
+        // closing" territory throughout, rather than letting a fast guided round fly past the
+        // target's x-coordinate partway through, which would make a naive "angle to the target's
+        // current position" metric swing back out for reasons that have nothing to do with how
+        // well guidance is working.
+        WorldPoint targetStart = new WorldPoint(300, 300, 0);
+        WorldVector targetVelocity = new WorldVector(0, -1, 0);
+        world.registerShip(TARGET_SHIP, targetStart, targetVelocity);
+
+        ProjectileTuning guided = ProjectileTuning.missileDefaults();
+        ProjectileTuning unguided = new ProjectileTuning(guided.propulsion(), guided.warhead(), GuidanceMode.UNGUIDED);
+        newSystem(ALWAYS_FULL_QUALITY);
+        WorldVector initialVelocity = new WorldVector(10, 0, 0);
+        spawn(new ProjectileState(
+                new ProjectileKey(1L), OWNER_SHIP, new ComponentKey(1L), guided,
+                Optional.of(new TargetRef(TARGET_SHIP)), WorldPoint.ORIGIN, initialVelocity, 0,
+                LockQuality.NONE, ProjectilePhase.IN_FLIGHT, new TickStamp(0L), 1L));
+        spawn(new ProjectileState(
+                new ProjectileKey(2L), OWNER_SHIP, new ComponentKey(1L), unguided,
+                Optional.empty(), WorldPoint.ORIGIN, initialVelocity, 0,
+                LockQuality.NONE, ProjectilePhase.IN_FLIGHT, new TickStamp(0L), 1L));
+
+        double guidedErrorEarly = 0;
+        double guidedErrorFinal = 0;
+        double controlErrorFinal = 0;
+        for (long tick = 1; tick <= 12; tick++) {
+            WorldPoint trueTargetPosition = targetStart.plus(targetVelocity.scaled(tick));
+            world.moveShip(TARGET_SHIP, trueTargetPosition);
+            tickAll(new TickStamp(tick));
+            ProjectileState guidedState = projectiles.get(new ProjectileKey(1L)).orElseThrow();
+            ProjectileState controlState = projectiles.get(new ProjectileKey(2L)).orElseThrow();
+            if (tick == 2) {
+                guidedErrorEarly = headingErrorDegrees(guidedState, trueTargetPosition);
+            }
+            if (tick == 12) {
+                guidedErrorFinal = headingErrorDegrees(guidedState, trueTargetPosition);
+                controlErrorFinal = headingErrorDegrees(controlState, trueTargetPosition);
+            }
+        }
+
+        assertTrue(guidedErrorFinal < guidedErrorEarly,
+                "guided heading error should trend down as it tracks the target: early=" + guidedErrorEarly
+                        + " final=" + guidedErrorFinal);
+        assertTrue(guidedErrorFinal < controlErrorFinal,
+                "a guided round should end up better aimed than an unguided control: guided=" + guidedErrorFinal
+                        + " control=" + controlErrorFinal);
+    }
+
+    @Test
+    @DisplayName("once lock quality drops to NONE, heading freezes even though the target keeps moving")
+    void guidanceLossFreezesHeadingDespiteContinuedTargetMotion() {
+        WorldPoint targetStart = new WorldPoint(200, 0, 0);
+        WorldVector targetVelocity = new WorldVector(0, 10, 0);
+        world.registerShip(TARGET_SHIP, targetStart, targetVelocity);
+        ThresholdLockQualityProvider lockQuality = new ThresholdLockQualityProvider(5L);
+        newSystem(lockQuality);
+        spawn(missile(1L, Optional.of(new TargetRef(TARGET_SHIP)), WorldPoint.ORIGIN, new WorldVector(10, 0, 0)));
+
+        for (long tick = 1; tick <= 5; tick++) {
+            world.moveShip(TARGET_SHIP, targetStart.plus(targetVelocity.scaled(tick)));
+            tickAll(new TickStamp(tick));
+        }
+        WorldVector directionAtLossStart = unitVelocity(projectiles.get(new ProjectileKey(1L)).orElseThrow());
+        double turnedSoFarDot = new WorldVector(1, 0, 0).dot(directionAtLossStart);
+        assertTrue(turnedSoFarDot < 0.999,
+                "guidance should have visibly turned the round while quality was full, dot=" + turnedSoFarDot);
+
+        for (long tick = 6; tick <= 15; tick++) {
+            world.moveShip(TARGET_SHIP, targetStart.plus(targetVelocity.scaled(tick)));
+            tickAll(new TickStamp(tick));
+        }
+        WorldVector directionAfterLoss = unitVelocity(projectiles.get(new ProjectileKey(1L)).orElseThrow());
+
+        assertEquals(directionAtLossStart.x(), directionAfterLoss.x(), 1e-9);
+        assertEquals(directionAtLossStart.y(), directionAfterLoss.y(), 1e-9);
+        assertEquals(directionAtLossStart.z(), directionAfterLoss.z(), 1e-9);
+    }
+
+    @Test
+    @DisplayName("a tiny max range self-destructs with zero DamageRequests submitted")
+    void rangeExceededSelfDestructsWithNoDamage() {
+        ProjectileTuning tinyRange = new ProjectileTuning(
+                new PropulsionSpec(5, 5, 9000, 10), WarheadSpec.missileDefaults(), GuidanceMode.UNGUIDED);
+        newSystem(ALWAYS_FULL_QUALITY);
+        spawn(new ProjectileState(
+                new ProjectileKey(1L), OWNER_SHIP, new ComponentKey(1L), tinyRange, Optional.empty(),
+                WorldPoint.ORIGIN, new WorldVector(5, 0, 0), 0, LockQuality.NONE, ProjectilePhase.IN_FLIGHT,
+                new TickStamp(0L), 1L));
+
+        List<DamageResult<QueuedDamage>> submitted = new ArrayList<>();
+        for (long tick = 1; tick <= 5; tick++) {
+            submitted.addAll(tickAll(new TickStamp(tick)));
+        }
+
+        assertTrue(submitted.isEmpty(), "a self-destructed round must not submit damage");
+        assertFalse(projectiles.get(new ProjectileKey(1L)).isAvailable(), "an out-of-range round is removed");
+    }
+
+    @Test
+    @DisplayName("a proximity-fused round detonates once within radius, without needing an exact contact hit")
+    void proximityFuseDetonatesOnceWithinRadiusEvenWithoutContact() {
+        // Placed far enough away that the round is still armed (armDelayTicks=5) well before it
+        // ever comes within the missile's 4 m proximity radius, so the two gates (arming, then
+        // proximity) are exercised in the realistic order rather than both being trivially true
+        // from tick one.
+        world.registerShip(TARGET_SHIP, new WorldPoint(60, 0, 0), WorldVector.ZERO);
+        world.makeSolid(TARGET_SHIP);
+        // Shrinks the fixture's "hull" to a single cell the round's straight-line approach never
+        // lands on exactly (it steps 3, 9, 18, 30, 45, 63, ... past x=60), so a detonation here can
+        // only be explained by the proximity-radius check, not by an incidental contact hit.
+        world.setSolidHalfExtentCells(0);
+        newSystem(ALWAYS_FULL_QUALITY);
+        spawn(missile(1L, Optional.of(new TargetRef(TARGET_SHIP)), WorldPoint.ORIGIN, WorldVector.ZERO));
+
+        List<DamageResult<QueuedDamage>> submittedBeforeClose = new ArrayList<>();
+        for (long tick = 1; tick <= 5; tick++) {
+            submittedBeforeClose.addAll(tickAll(new TickStamp(tick)));
+        }
+        assertTrue(submittedBeforeClose.isEmpty(), "the round should not yet be within proximity range");
+        assertTrue(projectiles.get(new ProjectileKey(1L)).isAvailable(), "the round should still be closing in");
+
+        List<DamageResult<QueuedDamage>> submittedOnceClose = tickAll(new TickStamp(6L));
+
+        assertEquals(1, submittedOnceClose.size(),
+                "the round should detonate on proximity once within radius and armed");
+        assertTrue(submittedOnceClose.get(0).isAvailable());
+        assertFalse(projectiles.get(new ProjectileKey(1L)).isAvailable(), "a detonated round is removed");
+    }
+
+    @Test
+    @DisplayName("retiring the targeted ship does not crash the next tick; the round keeps coasting")
+    void targetShipRetirementDoesNotCrashAndRoundKeepsCoasting() {
+        WorldPoint targetStart = new WorldPoint(300, 0, 0);
+        WorldVector targetVelocity = new WorldVector(0, 5, 0);
+        world.registerShip(TARGET_SHIP, targetStart, targetVelocity);
+        newSystem(ALWAYS_FULL_QUALITY);
+        spawn(missile(1L, Optional.of(new TargetRef(TARGET_SHIP)), WorldPoint.ORIGIN, new WorldVector(10, 0, 0)));
+
+        for (long tick = 1; tick <= 3; tick++) {
+            world.moveShip(TARGET_SHIP, targetStart.plus(targetVelocity.scaled(tick)));
+            tickAll(new TickStamp(tick));
+        }
+        WorldVector directionAtRetirement = unitVelocity(projectiles.get(new ProjectileKey(1L)).orElseThrow());
+
+        ShipHandle activeHandle = new ShipHandle(TARGET_SHIP, ShipEpoch.INITIAL);
+        ShipHandle retiredHandle = new ShipHandle(TARGET_SHIP, activeHandle.epoch().next());
+        world.retire(TARGET_SHIP);
+        system.onLifecycleTransition(new ShipLifecycleTransition(
+                activeHandle, retiredHandle, ShipLifecycleState.ACTIVE, ShipLifecycleState.RETIRED,
+                LifecycleReason.FATAL_ERROR, new TickStamp(3L)));
+
+        for (long tick = 4; tick <= 8; tick++) {
+            tickAll(new TickStamp(tick));
+        }
+
+        ProjectileRegistryResult<ProjectileState> after = projectiles.get(new ProjectileKey(1L));
+        assertTrue(after.isAvailable(), "the round is an independent object and must still be simulated");
+        WorldVector directionAfterRetirement = unitVelocity(after.orElseThrow());
+        assertEquals(directionAtRetirement.x(), directionAfterRetirement.x(), 1e-9);
+        assertEquals(directionAtRetirement.y(), directionAfterRetirement.y(), 1e-9);
+        assertEquals(directionAtRetirement.z(), directionAfterRetirement.z(), 1e-9);
+    }
+
+    @Test
+    @DisplayName("a ship's own retirement removes every projectile it owns from the registry")
+    void ownerShipRetirementRemovesItsOwnedProjectiles() {
+        newSystem(ALWAYS_FULL_QUALITY);
+        spawn(torpedo(1L, Optional.empty(), WorldPoint.ORIGIN, WorldVector.ZERO));
+        spawn(new ProjectileState(
+                new ProjectileKey(2L), TARGET_SHIP, new ComponentKey(1L), ProjectileTuning.torpedoDefaults(),
+                Optional.empty(), new WorldPoint(1, 0, 0), WorldVector.ZERO, 0, LockQuality.NONE,
+                ProjectilePhase.IN_FLIGHT, new TickStamp(0L), 1L));
+
+        ShipHandle activeHandle = new ShipHandle(OWNER_SHIP, ShipEpoch.INITIAL);
+        ShipHandle retiredHandle = new ShipHandle(OWNER_SHIP, activeHandle.epoch().next());
+        system.onLifecycleTransition(new ShipLifecycleTransition(
+                activeHandle, retiredHandle, ShipLifecycleState.ACTIVE, ShipLifecycleState.RETIRED,
+                LifecycleReason.FATAL_ERROR, new TickStamp(1L)));
+
+        assertFalse(projectiles.get(new ProjectileKey(1L)).isAvailable(),
+                "the retired owner's own round must be removed");
+        assertTrue(projectiles.get(new ProjectileKey(2L)).isAvailable(),
+                "an unrelated ship's round must be unaffected");
+    }
+
+    private ProjectileSystem newSystem(LockQualityProvider lockQuality) {
+        system = new ProjectileSystem(projectiles, lockQuality, world, world, world, damage, world);
+        return system;
+    }
+
+    private void spawn(ProjectileState state) {
+        projectiles.spawn(OVERWORLD, state).orElseThrow();
+    }
+
+    private List<DamageResult<QueuedDamage>> tickAll(TickStamp tick) {
+        shields.bindActiveFrames(world, world, tick);
+        damage.beginTick(tick);
+        return system.tick(OVERWORLD, tick);
+    }
+
+    private static ProjectileState torpedo(
+            long keyValue, Optional<TargetRef> target, WorldPoint position, WorldVector velocity) {
+        return new ProjectileState(
+                new ProjectileKey(keyValue), OWNER_SHIP, new ComponentKey(1L), ProjectileTuning.torpedoDefaults(),
+                target, position, velocity, 0, LockQuality.NONE, ProjectilePhase.IN_FLIGHT,
+                new TickStamp(0L), 1L);
+    }
+
+    private static ProjectileState missile(
+            long keyValue, Optional<TargetRef> target, WorldPoint position, WorldVector velocity) {
+        return new ProjectileState(
+                new ProjectileKey(keyValue), OWNER_SHIP, new ComponentKey(1L), ProjectileTuning.missileDefaults(),
+                target, position, velocity, 0, LockQuality.NONE, ProjectilePhase.IN_FLIGHT,
+                new TickStamp(0L), 1L);
+    }
+
+    private static WorldVector unitVelocity(ProjectileState state) {
+        double length = state.velocity().length();
+        return state.velocity().scaled(1.0 / length);
+    }
+
+    private static double headingErrorDegrees(ProjectileState state, WorldPoint trueTargetPosition) {
+        WorldVector velocity = state.velocity();
+        if (velocity.length() == 0.0) {
+            return 180.0;
+        }
+        WorldVector toTarget = trueTargetPosition.minus(state.position());
+        double cos = velocity.dot(toTarget) / (velocity.length() * toTarget.length());
+        double clamped = Math.max(-1.0, Math.min(1.0, cos));
+        return Math.toDegrees(Math.acos(clamped));
+    }
+
+    /** Full quality through {@code fullUntilTick} inclusive, then lost. */
+    private static final class ThresholdLockQualityProvider implements LockQualityProvider {
+        private final long fullUntilTick;
+
+        ThresholdLockQualityProvider(long fullUntilTick) {
+            this.fullUntilTick = fullUntilTick;
+        }
+
+        @Override
+        public LockQualityView query(ShipHandle observer, TargetRef target, TickStamp tick) {
+            LockQuality quality = tick.tick() <= fullUntilTick ? LockQuality.FULL : LockQuality.NONE;
+            return new LockQualityView(target, quality, tick);
+        }
+    }
+}
