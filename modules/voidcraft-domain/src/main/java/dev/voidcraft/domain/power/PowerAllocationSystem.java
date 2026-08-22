@@ -3,6 +3,7 @@ package dev.voidcraft.domain.power;
 import dev.voidcraft.domain.component.BoundedCausalJournal;
 import dev.voidcraft.domain.component.ComponentListener;
 import dev.voidcraft.domain.component.ComponentRegistry;
+import dev.voidcraft.domain.launcher.LauncherTypes;
 import dev.voidcraft.domain.pointdefense.PointDefenseTypes;
 import dev.voidcraft.domain.propulsion.ThrusterExtension;
 import dev.voidcraft.domain.propulsion.ThrusterTypes;
@@ -462,6 +463,25 @@ public final class PowerAllocationSystem implements ComponentListener, ShipLifec
                     demand,
                     ranks.getOrDefault(node, PowerPriority.HIGH)));
         }
+        // Launcher mounts draw only what Issue #26 reserved this tick, the same same-tick-transient
+        // idiom weapon mounts, shield emitters, and point-defense mounts use: a launcher with no
+        // reserved demand this tick is not a load and does not churn generation.
+        for (ComponentRecord record : components.byCapability(ship, LauncherTypes.LAUNCHER_CAPABILITY)) {
+            if (record.operatingState() == ComponentOperatingState.INOPERATIVE
+                    || record.operatingState() == ComponentOperatingState.DESTROYED) {
+                continue;
+            }
+            PowerNodeId node = PowerNodeId.ofComponent(record.key());
+            int demand = extra.getOrDefault(node, 0);
+            if (demand == 0) {
+                continue;
+            }
+            loads.add(new PowerAttachedLoad(
+                    record.key(),
+                    record.placement().cell(),
+                    demand,
+                    ranks.getOrDefault(node, PowerPriority.HIGH)));
+        }
         return loads;
     }
 
@@ -620,7 +640,8 @@ public final class PowerAllocationSystem implements ComponentListener, ShipLifec
                 || record.typeId().equals(ShieldEmitterTypes.EMITTER)
                 || record.typeId().equals(WeaponTypes.BEAM_MOUNT)
                 || record.typeId().equals(WeaponTypes.SPINAL_MOUNT)
-                || record.typeId().equals(PointDefenseTypes.MOUNT);
+                || record.typeId().equals(PointDefenseTypes.MOUNT)
+                || record.typeId().equals(LauncherTypes.LAUNCHER_MOUNT);
     }
 
     private static PowerPriority defaultPriority(ComponentRecord record) {
@@ -628,7 +649,8 @@ public final class PowerAllocationSystem implements ComponentListener, ShipLifec
                 || record.typeId().equals(ThrusterTypes.MAIN_ENGINE)
                 || record.typeId().equals(WeaponTypes.BEAM_MOUNT)
                 || record.typeId().equals(WeaponTypes.SPINAL_MOUNT)
-                || record.typeId().equals(PointDefenseTypes.MOUNT)) {
+                || record.typeId().equals(PointDefenseTypes.MOUNT)
+                || record.typeId().equals(LauncherTypes.LAUNCHER_MOUNT)) {
             return PowerPriority.HIGH;
         }
         return PowerPriority.NORMAL;
