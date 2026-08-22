@@ -46,12 +46,14 @@ public record MagazineExtension(
     }
 
     /**
-     * This extension with a different rounds/reload state.
+     * This extension with a different rounds/reload state. The outer {@code loadedKind} is derived
+     * from {@code newState.loadedKind()} rather than carried over from this instance, so a state
+     * change that also changes the loaded munition family cannot leave the two fields disagreeing.
      *
      * @param newState the updated state
      * @return the updated payload
      */
     public MagazineExtension withState(MagazineState newState) {
-        return new MagazineExtension(typeId, feedsLauncher, loadedKind, newState);
+        return new MagazineExtension(typeId, feedsLauncher, newState.loadedKind(), newState);
     }
 }
