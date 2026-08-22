@@ -50,6 +50,28 @@ class WeaponRaycastGoldenTest {
     }
 
     @Test
+    void diagonalShotHitsAStaircaseCellUnitLengthSamplingWouldSkip() {
+        // From origin (0.3, 0.5, 0) along direction (1, 1, 0), the true continuous ray enters
+        // cells (0,0,0) -> (0,1,0) -> (1,1,0) -> (1,2,0) -> (2,2,0) in that order (hand-traced via
+        // the DDA t-parameter, not by flooring unit-length sample points). A naive "sample the
+        // point one unit further along the ray, every step" implementation instead samples
+        // (1.0,1.2,0)->(1,1,0), (1.7,1.9,0)->(1,1,0) again, (2.4,2.6,0)->(2,2,0) - jumping straight
+        // from (1,1,0) to (2,2,0) and never sampling (1,2,0) at all, so it would report a miss even
+        // though the ray genuinely passes through that cell.
+        WeaponRaycastFixture fixture = new WeaponRaycastFixture();
+        fixture.placeSolid(new BlockCell(1, 2, 0));
+        ShipFrame frame = WeaponRaycastFixture.identityFrame();
+        ModelPoint origin = new ModelPoint(0.3, 0.5, 0);
+        ModelVector diagonal = new ModelVector(1, 1, 0);
+
+        WeaponRaycast.Hit hit = WeaponRaycast.cast(
+                fixture, fixture.ship(), frame, origin, diagonal, 10).orElseThrow();
+
+        assertEquals(new BlockCell(1, 2, 0), hit.cell());
+        assertEquals(3, hit.travelledCells());
+    }
+
+    @Test
     void refusesToExceedMaxTravelCells() {
         WeaponRaycastFixture fixture = new WeaponRaycastFixture();
         fixture.placeSolid(new BlockCell(11, 0, 0));
