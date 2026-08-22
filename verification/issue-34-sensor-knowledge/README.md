@@ -2,7 +2,7 @@
 
 Evidence for [Issue #34](https://github.com/CrazyMan28/voidcraft-prime/issues/34).
 The governing decision record is
-[ADR-0030](../../docs/decisions/0030-per-observer-sensor-knowledge-and-disclosure.md).
+[ADR-0031](../../docs/decisions/0031-per-observer-sensor-knowledge-and-disclosure.md).
 
 This is an architecture issue: the deliverable is the accepted knowledge and
 disclosure contract that Issues #35 and #36 implement against, plus the payload
@@ -141,7 +141,7 @@ their disposition are in [`review/`](review/); the headline three:
   outcome a reseat produces.
 - **Sharing skipped the receiver's role filter.** The wire stayed clean because
   the projector re-checks, but the *store* accumulated other roles' intelligence,
-  which is the property ADR-0030 D3 claims and the precondition the first leak
+  which is the property ADR-0031 D3 claims and the precondition the first leak
   needed.
 - **The electronic-warfare decoy was inert.** `ESTIMATED_POSITION` was reduced
   from `ShipTruth` rather than from the observer's estimate, so a decoy hid

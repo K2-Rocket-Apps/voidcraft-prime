@@ -456,7 +456,7 @@ public final class KnowledgeLedger {
      * — the deep cap is a replication cost and it applies however a contact arrives. The believed
      * values are filtered against the <em>receiver's</em> role grants, because a Science officer's
      * analysis is not a Tactical officer's to hold; the projector would refuse to disclose it
-     * anyway, but ADR-0030 D3's property is that the store itself holds nothing unearned, and a
+     * anyway, but ADR-0031 D3's property is that the store itself holds nothing unearned, and a
      * store that quietly accumulates other people's intelligence is one careless consumer away
      * from a leak. And the observer-relative fields are dropped when the receiver is on another
      * hull, because a bearing and a range band measured from the sharer's position are simply

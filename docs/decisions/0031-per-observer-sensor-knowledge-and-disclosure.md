@@ -1,4 +1,4 @@
-# ADR-0030: Per-observer sensor knowledge, scan depth, decay, and disclosure
+# ADR-0031: Per-observer sensor knowledge, scan depth, decay, and disclosure
 
 - **Status:** Accepted
 - **Decision date:** 2026-08-22

@@ -61,6 +61,7 @@ import dev.voidcraft.persistence.identity.ShipIdentityStore;
 import dev.voidcraft.persistence.identity.UnsupportedSchemaVersionException;
 import java.nio.file.Path;
 import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -85,6 +86,8 @@ import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.server.level.TicketType;
+import net.minecraft.world.level.ChunkPos;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.state.BlockState;
@@ -151,6 +154,51 @@ public final class VsShipAdapter {
 
     /** Enables {@link #armDiagnosticForceAt}; the Issue #11 harness sets this, production does not. */
     private static final String DIAGNOSTIC_PROPERTY = "voidcraft.force.diagnostic";
+
+    /**
+     * Extra chunks of padding kept force-loaded around a ship's own block-region bound.
+     *
+     * <p>A bound-exact radius is not enough, and this was measured rather than assumed: a first
+     * attempt at this fix used vanilla {@code TicketType.FORCED}'s own {@code /forceload} radius of 2
+     * and still resolved a live fire to {@code REGION_NOT_RESIDENT}, at a cell a live-logged {@link
+     * #keepBlockRegionResident} trace showed was four chunks from that attempt's ticket centre against
+     * a radius of three. The cell a hit or an occupancy scan needs resident is not bounded by the
+     * ship's own solid blocks — {@code DamagePipeline.resolveOccupied} walks up to a mount's
+     * configured range (128 ship-local cells for a beam, {@code WeaponTuning.beamDefaults()}) beyond
+     * whatever it first strikes, straight through shipyard space nothing has necessarily built in, the
+     * same way {@link ShipLocatorPort#maxIntersectionEdgeMetres} already commits this port to
+     * answering a query up to {@value #MAX_INTERSECTION_EDGE_METRES} m across. Nine chunks (144 m) is
+     * comfortably past a beam's 128 m reach with room for a mount that is not centred on the ship's
+     * own bound; this adapter has no business importing a weapon-tuning constant to compute it exactly.
+     */
+    static final int BLOCK_RESIDENCY_TICKET_RADIUS_MARGIN = 9;
+
+    /**
+     * How long a force-loaded chunk survives after this adapter's last renewal, in ticks.
+     * {@link #reconcileLifecycle()} renews every loaded ship's ticket every tick it is still in the
+     * loaded set — before this class's own {@code ACTIVE}/{@code DISCOVERED}/etc. gating runs, since a
+     * still-{@code DISCOVERED} ship's index build needs resident chunks too — so this only matters
+     * once a ship actually leaves the loaded set. Five seconds is generous
+     * slack against one missed or slow tick and short enough that a retired ship's chunks do not stay
+     * force-loaded indefinitely with nothing left to release them.
+     */
+    private static final int BLOCK_RESIDENCY_TICKET_LIFESPAN_TICKS = 100;
+
+    /**
+     * Issue #95: Valkyrien Skies does not itself keep a ship's shipyard chunks resident. A shipyard
+     * chunk sits in a hidden dimension nothing ever stands in — a player only ever sees the ship
+     * rendered at its world transform — so the ordinary player-proximity chunk loading that keeps a
+     * normal chunk around never reaches it. This adapter's own {@link ShipBlockPort} reads intermittently
+     * refused a live weapon hit with {@code REGION_NOT_RESIDENT} for exactly this reason, even though
+     * the identical cell had answered a {@code vcweapon sample} moments before. Deliberately its own
+     * timed ticket type rather than vanilla's persisted {@code TicketType.FORCED}: renewing it every
+     * tick a ship is seen loaded, and simply letting it lapse otherwise, means no unload path has to
+     * remember to release it and nothing here is written into the level's saved forced-chunk state.
+     */
+    private static final TicketType<ChunkPos> BLOCK_RESIDENCY_TICKET = TicketType.create(
+            "voidcraft_ship_block_residency",
+            Comparator.comparingLong(ChunkPos::toLong),
+            BLOCK_RESIDENCY_TICKET_LIFESPAN_TICKS);
 
     /**
      * How long a ship may sit in {@code RECONCILING} before Issue #8's non-goal applies: "do not
@@ -553,6 +601,7 @@ public final class VsShipAdapter {
             VsShipRecord record = recordFor(ship);
             record.markSeen();
             record.dimension(dimensionKeyOf(ship.getChunkClaimDimension()));
+            keepBlockRegionResident(ship, record.dimension());
 
             ShipResult<ShipFrame> frame =
                     VsConversions.frameOf(record.handle(), record.dimension(), ship.getTransform());
@@ -578,6 +627,62 @@ public final class VsShipAdapter {
         }
 
         republishPhysicsViews(shipWorld);
+    }
+
+    /**
+     * Force-loads a ship's own block-region chunks in its shipyard dimension, so a
+     * {@link ShipBlockPort} read against a just-seen-loaded ship does not race the engine's own,
+     * player-proximity-driven chunk loading — see {@link #BLOCK_RESIDENCY_TICKET}.
+     *
+     * <p>The centre-and-radius shape (rather than one ticket per chunk the ship touches) is one
+     * {@link net.minecraft.server.level.ServerChunkCache#addRegionTicket} call per ship per tick
+     * regardless of how many chunks that spans — proportional to the ship the same way {@link
+     * BlockAccess#extentOf} already reasons {@code getShipAABB()} is, not to every ship the server
+     * has loaded. A non-square footprint force-loads a little more than its own bound; that is the
+     * safe direction to be wrong in, unlike {@link BlockAccess#extentOf}'s treatment of the bound
+     * itself.
+     */
+    private void keepBlockRegionResident(LoadedServerShip ship, DimensionKey dimension) {
+        ServerLevel level = levelOf(dimension);
+        if (level == null) {
+            return;
+        }
+        AABBic voxels = ship.getShipAABB();
+        if (voxels == null || voxels.maxX() <= voxels.minX() || voxels.maxZ() <= voxels.minZ()) {
+            // No known block bound yet. Nothing to keep loaded until a later tick's getShipAABB()
+            // answers one — exactly the case BlockAccess#extentOf already refuses with
+            // REGION_NOT_RESIDENT.
+            return;
+        }
+        ChunkTicketFootprint footprint =
+                chunkTicketFootprintFor(voxels, BLOCK_RESIDENCY_TICKET_RADIUS_MARGIN);
+        level.getChunkSource().addRegionTicket(
+                BLOCK_RESIDENCY_TICKET, footprint.centre(), footprint.radius(), footprint.centre());
+    }
+
+    /**
+     * The single {@code addRegionTicket} centre and radius that covers a ship's whole voxel bound,
+     * padded by {@code radiusMargin} chunks. Pulled out of {@link #keepBlockRegionResident} because
+     * it is pure arithmetic on an {@link AABBic} — no live {@code ServerLevel} or engine ship needed —
+     * so {@code VsShipAdapterChunkResidencyTest} can hold it to the one property that actually matters:
+     * every chunk the ship's own bound touches is inside the returned radius of the returned centre.
+     */
+    static ChunkTicketFootprint chunkTicketFootprintFor(AABBic voxels, int radiusMargin) {
+        int minChunkX = voxels.minX() >> 4;
+        int maxChunkX = (voxels.maxX() - 1) >> 4;
+        int minChunkZ = voxels.minZ() >> 4;
+        int maxChunkZ = (voxels.maxZ() - 1) >> 4;
+        int centreX = (minChunkX + maxChunkX) / 2;
+        int centreZ = (minChunkZ + maxChunkZ) / 2;
+        int radius = Math.max(
+                        Math.max(centreX - minChunkX, maxChunkX - centreX),
+                        Math.max(centreZ - minChunkZ, maxChunkZ - centreZ))
+                + radiusMargin;
+        return new ChunkTicketFootprint(new ChunkPos(centreX, centreZ), radius);
+    }
+
+    /** @param centre chunk coordinates; {@code radius} chunks in every direction, inclusive */
+    record ChunkTicketFootprint(ChunkPos centre, int radius) {
     }
 
     /**

@@ -69,10 +69,10 @@ bash scripts/run-weapon-combat-verification.sh   # about twelve minutes
    re-acquires the lease, and fires again — proving combat resumes cleanly
    after rejoin.
 
-## Two real bugs this harness found
+## Three real bugs this harness found
 
-Both are exactly the kind of defect a unit test cannot surface, because every
-existing fixture (`WeaponRaycastFixture`, `DamageFixture`,
+All three are exactly the kind of defect a unit test cannot surface, because
+every existing fixture (`WeaponRaycastFixture`, `DamageFixture`,
 `WeaponFireIntegrationTest`'s fake adapter) places its ship at or near model
 `(0,0,0)`. A live Valkyrien Skies ship never does.
 
@@ -106,14 +106,48 @@ existing fixture (`WeaponRaycastFixture`, `DamageFixture`,
    `hitImpactPointHasAMarginFromTheCellBoundaryItCrossed` is the original
    regression test; both were written and watched red before their
    respective fixes per this repository's TDD discipline.
+3. **Nothing kept a ship's shipyard chunks resident.** Valkyrien Skies loads
+   a shipyard chunk the same way vanilla loads any other chunk — by player
+   proximity — and no player ever stands in the hidden shipyard dimension a
+   ship's blocks actually live in; a player only ever sees the ship rendered
+   at its world transform. Every run through this harness, across two
+   sessions, resolved the legitimate fire's `DamageEngine` trace to
+   `terminalFault=REGION_NOT_RESIDENT` at `WEAPON_PROJECTILE`, even though
+   `ShipBlockPort.sample` for the identical cell had just answered a
+   `vcweapon sample` moments before — this repository's own
+   `station-binding-smoke.sh` and `helm-flight-smoke.sh` had already worked
+   around the same gap by hand, with a manual `/forceload`, rather than
+   fixing it at the adapter. Issue #95 tracked it as a disclosed, diagnosed,
+   still-open gap after the fix that shipped with Decision D4 above.
+   `VsShipAdapter#keepBlockRegionResident` now renews a forced-chunk ticket
+   for every loaded ship's own block region every tick, recorded as
+   [ADR-0030](../../docs/decisions/0030-ship-shipyard-chunk-residency-keep-alive.md).
+   **A first attempt at that fix was itself still too narrow** — bounding
+   the ticket to the ship's own solid-block extent plus vanilla
+   `TicketType.FORCED`'s own 2-chunk `/forceload` radius — and a live
+   re-run still resolved `REGION_NOT_RESIDENT`, this time diagnosed
+   precisely: added logging caught `resident()` refusing chunk
+   `(-1791868, 768127)`, four chunks from that attempt's ticket centre
+   `(-1791872, 768127)` against a radius of three, on every tick a
+   `WeaponSystem` arc check ran, not only at the moment of firing. The gap
+   is not at the ship's own edge — `DamagePipeline.resolveOccupied` walks up
+   to a mount's configured range (128 cells for a beam) past whatever it
+   first strikes, through shipyard space nothing has necessarily built in —
+   so a bound tied only to the ship's own solid blocks was never going to
+   cover it. `BLOCK_RESIDENCY_TICKET_RADIUS_MARGIN` is now 9 chunks (144 m),
+   comfortably past a beam's 128 m reach; ADR-0030 and
+   `VsShipAdapterChunkResidencyTest` record the reasoning and pin the exact
+   live-measured gap down as a regression case.
 
-Neither fix changes what cell a shot hits or how much damage it does; both
-only make the geometry survive contact with real, large coordinates.
+None of these three fixes changes what cell a shot hits or how much damage
+it does; all three only make the geometry and the chunk it lives in survive
+contact with a real, live, large-coordinate ship.
 
 ## Result
 
 The actual run committed here, on one four-vCPU cloud host, JDK 17.0.19,
-2026-08-22T11:07:44Z to 2026-08-22T11:21:22Z (13m38s):
+2026-08-22T19:40:21Z to 2026-08-22T19:47:16Z (6m55s), with the Issue #95 fix
+in place:
 
 | Phase | Session | Sequence | Result |
 |---|---:|---:|---|
@@ -133,11 +167,24 @@ fire's `REJECTED` status flipped to `ACCEPTED` (the same seed
 to fail the check with `UNAUTHORIZED_FIRE_NOT_REFUSED` before this evidence
 was committed.
 
+**The legitimate fire's `DamageEngine` trace resolved every stage clean for
+the first time**, `terminalFault=Optional.empty`:
+`WEAPON_PROJECTILE=RESOLVED`, `SHIELD_RESOLUTION=COMMITTED (absorbed=1)`,
+`BYPASS=RESOLVED (bypassed=0)`,
+`MATERIAL_ARMOR=RESOLVED (armorSpent=6, materials=voidcraft:masonry)`,
+`PENETRATION=RESOLVED (toughness=30, stopped=0)`,
+`BLOCK_COMPONENT=COMMITTED (blocks=3)`,
+`MUTATION_COMMIT=COMMITTED (units=3)`,
+`TOPOLOGY_INVALIDATION=COMMITTED (queue=ADDED)`,
+`CAUSAL_FEEDBACK=COMMITTED`. The follow-up `vcweapon sample` at the target
+cell confirms it: `type=minecraft:air, solid=false`, where every prior run
+of this harness read `minecraft:stone, solid=true` unchanged.
+
 ## What is still not proven
 
 | Claim | Status |
 |---|---|
-| The beam's fire genuinely destroys the real target block through the real raycast/damage pipeline | **not proven live.** Every run through this harness — including the run committed here, after fixing both bugs above — resolves the legitimate fire's `DamageEngine` trace to `terminalFault=REGION_NOT_RESIDENT` at the `WEAPON_PROJECTILE` stage. The beam mount's tuning (`WeaponTuning.beamDefaults().maxRangeCells() == 128`) means `DamagePipeline.resolveOccupied` samples up to 128 ship-local cells along the shot regardless of how much energy remains once the first solid cell is struck; the fixture platform was enlarged from 15 to 138 cells along the firing axis specifically to rule out running off the assembled hull's edge, and the fault persisted unchanged. The mount sits at a ship-local cell that is also, independently, the last block of its own 16-cell chunk on one axis (documented during fixture construction as a `vcweapon toworld` instability, worked around there by never calling `toworld` for placement). Whether these are the same underlying cause — some interaction between Valkyrien Skies' own shipyard chunk residency and a hit whose cell sits at a chunk edge — is diagnosed only this far: `ShipBlockPort.sample` (the same call `resolveOccupied` makes) succeeds for the identical cell seconds earlier via `vcweapon sample`, and the frame `DamageEngine.beginTick()` binds is bit-identical (compared by `toString()`, every tick) to the frame `WeaponSystem.resolveFire` reads moments later, which rules out the two most likely causes (a stale binding, a live-vs-cached frame race) without identifying the real one. `run-weapon-combat-verification.sh`'s destruction check is deliberately non-fatal — it logs the gap rather than failing the whole scenario — so this one open finding does not block proving everything else in this README. Worth its own follow-up issue against `ShipBlockPort`/`VsShipAdapter`'s chunk-residency contract, since a continuous-tick, real-server harness is the only kind of test that could ever have surfaced it. |
+| The beam's fire genuinely destroys the real target block through the real raycast/damage pipeline | **proven live** as of the run committed here — see the trace and the `solid=false` follow-up sample in Result, above. Every earlier run through this harness, across two sessions and the Decision D4 and Issue #95 fixes, had resolved this to `terminalFault=REGION_NOT_RESIDENT` at `WEAPON_PROJECTILE`; see "Three real bugs this harness found" above and [ADR-0030](../../docs/decisions/0030-ship-shipyard-chunk-residency-keep-alive.md) for the diagnosis and fix. One honest limit on this proof: `run-weapon-combat-verification.sh`'s destruction check reads the target cell with a follow-up `vcweapon sample` and logs the result rather than feeding it into the committed JSONL evidence, so — unlike the `APPLIED`/`REJECTED`/disconnect claims above — `checkWeaponCombatEvidence` does not re-judge this claim on every build; it is proven by this commit's own server log, and re-proving it after a future change needs another live run of this script, the same as the two bugs above. |
 | Weapon range beyond the fixture's own hull | not run — the fixture platform is 138 cells long specifically to contain the mount's 128-cell `maxRangeCells`; a shot that outranges its own ship (a real scenario in combat) is not exercised here |
 | Shield absorption/bypass against a charged, non-default shield bank | not run — the fixture ship never installs shield emitters, so every hit resolves through `SHIELD_RESOLUTION` with an empty bank at default (uncharged) capacity; `ShieldSystemTest` and `DamageEngineIntegrationTest` unit-test the absorb/bypass math itself |
 | Two ships firing on each other, or friendly-fire/`CROSS_OWNER` refusal | not run — this harness's single-ship fixture cannot exercise a second target ship |
@@ -146,8 +193,8 @@ was committed.
 
 None of these is a hole in what this record approves. Each is either owned by
 a named follow-up, needs a fixture this scenario deliberately does not build,
-or — for the block-destruction finding — is a diagnosed, disclosed, still-open
-question rather than a silently dropped claim.
+or — for the block-destruction claim, now proven — was a diagnosed, disclosed
+gap while it was still open rather than a silently dropped claim.
 
 ## The evidence is judged, not trusted
 

@@ -12,11 +12,14 @@
 #
 #   1. proves a legitimate fire (real station lease, real proximity) commits
 #      real capacitor/heat/cooldown state and reaches APPLIED through the
-#      real raycast/DamageEngine pipeline. Whether the target block is
-#      actually destroyed is checked and disclosed, not asserted: every run
-#      to date resolves to REGION_NOT_RESIDENT at WEAPON_PROJECTILE first,
-#      an open, diagnosed finding documented in the verification README's
-#      "What is still not proven" section, so this check is non-fatal;
+#      real raycast/DamageEngine pipeline, and — as of the Issue #95 chunk-
+#      residency fix (ADR-0030) — that the target block is actually
+#      destroyed. Every run before that fix resolved to REGION_NOT_RESIDENT
+#      at WEAPON_PROJECTILE instead; this check stays non-fatal (it logs the
+#      result rather than failing the scenario) because it reads a follow-up
+#      vcweapon sample from the server log rather than feeding the committed
+#      JSONL evidence checkWeaponCombatEvidence re-judges on every build, the
+#      same way the other three phases below do;
 #   2. proves an unauthorized fire attempt from a second, never-authenticated
 #      client is refused by the real StationCommandBus, not a probe shortcut;
 #   3. fires a short sustained sequence at the weapon's own cooldown-limited
@@ -52,7 +55,17 @@ if [[ ! "${label}" =~ ^[A-Za-z0-9._-]+$ ]]; then
 fi
 
 : "${JAVA_HOME:?Set JAVA_HOME to an installed JDK 17 before running this script.}"
-if [[ "$("${JAVA_HOME}/bin/javac" -version 2>&1)" != javac\ 17.* ]]; then
+# grep -m1 '^javac ', not a bare capture-and-compare: a JAVA_TOOL_OPTIONS set in the
+# environment (this repository's own sandboxed CI proxy sets one) makes every JVM invocation,
+# javac included, print a "Picked up JAVA_TOOL_OPTIONS: ..." diagnostic to stderr ahead of the
+# actual version line, which a bare `"$(... 2>&1)" != javac\ 17.*` compare reads as a version
+# mismatch even when the JDK is exactly 17. The trailing `|| true` matters under this script's
+# own `set -euo pipefail`: an assignment's command substitution *is* subject to errexit (unlike
+# the same substitution written inline inside `[[ ... ]]`), so a missing javac or output with no
+# line starting "javac " — a wrong JAVA_HOME, exactly the case this check exists to report — would
+# otherwise abort the script on a bare exit 1 before the friendly message below ever runs.
+javac_version="$("${JAVA_HOME}/bin/javac" -version 2>&1 | grep -m1 '^javac ' || true)"
+if [[ "${javac_version}" != javac\ 17.* ]]; then
     echo "Issue #25 verification requires JDK 17 exactly (ADR-0001)." >&2
     exit 2
 fi
@@ -501,13 +514,16 @@ hit_check_from="$(lines_in "${server_log}")"
 send "vcweapon sample ${target_x_cell} ${target_y_cell} ${target_z_cell}"
 # Diagnostic, not a gate. checkWeaponCombatEvidence (which CI actually runs) only requires the
 # legitimate fire to reach APPLIED through the real station command bus, already confirmed above
-# — the same bar WeaponFireIntegrationTest proves against the fake adapter. Full block destruction
-# against a REAL Valkyrien Skies ship is a disclosed, open gap: this harness's own live runs
-# surfaced REGION_NOT_RESIDENT at the WEAPON_PROJECTILE stage even after fixing two real bugs it
-# found along the way (an unfitted shield field box, and a boundary-exact raycast impact point) —
-# see the verification README's "What is still not proven" section. This check stays non-fatal so
-# a run still exercises the unauthorized-fire, combat-rate, and disconnect/reconnect phases below,
-# none of which need it, rather than aborting the whole scenario over one still-open finding.
+# — the same bar WeaponFireIntegrationTest proves against the fake adapter; the read below is a
+# server-log follow-up sample, not committed JSONL evidence, so it is not re-judged on every build
+# the way the other three phases are. Full block destruction against a REAL Valkyrien Skies ship
+# used to be a disclosed, open gap: this harness's own live runs surfaced REGION_NOT_RESIDENT at
+# WEAPON_PROJECTILE even after fixing two real bugs found along the way (an unfitted shield field
+# box, and a boundary-exact raycast impact point), and a first attempt at fixing the residency gap
+# itself (Issue #95) needed a second, wider one before this check went green — see the verification
+# README's "Three real bugs this harness found" section and ADR-0030. This check stays non-fatal —
+# it logs a miss rather than failing the scenario — so a regression here does not also abort the
+# unauthorized-fire, combat-rate, and disconnect/reconnect phases below, none of which need it.
 destroyed=0
 deadline=$(( SECONDS + 30 ))
 while (( SECONDS < deadline )); do
