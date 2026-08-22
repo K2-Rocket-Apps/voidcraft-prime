@@ -2,6 +2,8 @@ package dev.voidcraft.domain.pointdefense;
 
 import dev.voidcraft.domain.component.ComponentRegistry;
 import dev.voidcraft.domain.power.PowerAllocationSystem;
+import dev.voidcraft.domain.projectile.ProjectileEffectHook;
+import dev.voidcraft.domain.projectile.ProjectileInterceptEvent;
 import dev.voidcraft.domain.projectile.ProjectileRegistry;
 import dev.voidcraft.domain.projectile.ProjectileRegistryResult;
 import dev.voidcraft.domain.ship.ShipStatePort;
@@ -82,6 +84,8 @@ public final class PointDefenseSystem {
     private final PowerAllocationSystem allocation;
     private final ProjectileRegistry projectiles;
     private final ShipStatePort shipState;
+    private Optional<ProjectileEffectHook> effectHook = Optional.empty();
+    private long effectHookFailures;
 
     public PointDefenseSystem(
             ComponentRegistry components,
@@ -92,6 +96,23 @@ public final class PointDefenseSystem {
         this.allocation = Objects.requireNonNull(allocation, "allocation");
         this.projectiles = Objects.requireNonNull(projectiles, "projectiles");
         this.shipState = Objects.requireNonNull(shipState, "shipState");
+    }
+
+    /**
+     * Registers the one presentation hook told about every committed intercept this system
+     * produces. Setter-style, not a constructor parameter, for the same reason
+     * {@code LauncherSystem}'s own {@code addEffectHook} is: it keeps this already-reviewed
+     * constructor and every existing {@code PointDefenseSystemTest} call site unchanged.
+     *
+     * @param hook the hook to notify from now on; replaces any previously registered hook
+     */
+    public void addEffectHook(ProjectileEffectHook hook) {
+        this.effectHook = Optional.of(Objects.requireNonNull(hook, "hook"));
+    }
+
+    /** How many times a registered hook threw and was swallowed. */
+    public long effectHookFailures() {
+        return effectHookFailures;
     }
 
     /**
@@ -282,8 +303,41 @@ public final class PointDefenseSystem {
         InterceptOutcome outcome = PointDefenseEngagementMath.resolveIntercept(TUNING, LockQuality.FULL, seed);
         if (outcome == InterceptOutcome.HIT) {
             projectiles.remove(target);
+            WorldPoint interceptPosition = positionOf(threats, target).orElse(mountPosition);
+            notifyIntercept(new ProjectileInterceptEvent(target, frame.dimension(), interceptPosition, tick));
         }
         return new PointDefenseEngagementOutcome(record.key(), Optional.of(target), Optional.of(outcome));
+    }
+
+    /**
+     * The selected target's own last-known position out of this tick's already-fetched threat
+     * list, rather than issuing a second registry lookup for a projectile this same method just
+     * removed.
+     */
+    private static Optional<WorldPoint> positionOf(List<ProjectileThreatView> threats, ProjectileKey target) {
+        for (ProjectileThreatView threat : threats) {
+            if (threat.key().equals(target)) {
+                return Optional.of(threat.position());
+            }
+        }
+        return Optional.empty();
+    }
+
+    /**
+     * Tells the registered presentation hook, if any, about one committed intercept. A hook that
+     * throws is swallowed and counted, exactly as {@code LauncherSystem.notifyLaunch} and
+     * {@code ShieldPowerSystem}'s own hook notifications are.
+     */
+    private void notifyIntercept(ProjectileInterceptEvent event) {
+        effectHook.ifPresent(hook -> {
+            try {
+                hook.onIntercept(event);
+            } catch (RuntimeException failed) {
+                if (effectHookFailures < Long.MAX_VALUE) {
+                    effectHookFailures++;
+                }
+            }
+        });
     }
 
     private static PointDefenseEngagementOutcome noEngagement(ComponentKey mount) {

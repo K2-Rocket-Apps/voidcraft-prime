@@ -2,6 +2,8 @@ package dev.voidcraft.domain.launcher;
 
 import dev.voidcraft.domain.component.ComponentRegistry;
 import dev.voidcraft.domain.power.PowerAllocationSystem;
+import dev.voidcraft.domain.projectile.ProjectileEffectHook;
+import dev.voidcraft.domain.projectile.ProjectileLaunchEvent;
 import dev.voidcraft.domain.projectile.ProjectileRegistry;
 import dev.voidcraft.domain.projectile.ProjectileRegistryResult;
 import dev.voidcraft.domain.ship.ShipStatePort;
@@ -77,6 +79,8 @@ public final class LauncherSystem {
     private final ShipStatePort shipState;
     private final Map<ShipKey, List<PendingLaunch>> pendingLaunches = new LinkedHashMap<>();
     private long nextProjectileKeyValue = 1L;
+    private Optional<ProjectileEffectHook> effectHook = Optional.empty();
+    private long effectHookFailures;
 
     public LauncherSystem(
             ComponentRegistry components,
@@ -87,6 +91,33 @@ public final class LauncherSystem {
         this.allocation = Objects.requireNonNull(allocation, "allocation");
         this.projectiles = Objects.requireNonNull(projectiles, "projectiles");
         this.shipState = Objects.requireNonNull(shipState, "shipState");
+    }
+
+    /**
+     * Registers the one presentation hook told about every committed launch this system produces.
+     *
+     * <p>Task 15 defined {@link ProjectileEffectHook} but nothing constructed one of these systems
+     * with a way to reach it; this setter-style registration (rather than a constructor parameter)
+     * keeps every existing caller and test of this already-reviewed constructor unchanged, mirroring
+     * the established {@code addListener}/{@code addLifecycleListener} registration idiom this
+     * codebase already uses elsewhere (for example {@code ComponentRegistry.addListener},
+     * {@code ShipLifecyclePort.addLifecycleListener}) rather than {@code ShieldPowerSystem}'s
+     * constructor-{@code Optional} shape, which would have broken every already-committed
+     * {@code LauncherSystemTest} construction site for no behavioural gain.
+     *
+     * @param hook the hook to notify from now on; replaces any previously registered hook
+     */
+    public void addEffectHook(ProjectileEffectHook hook) {
+        this.effectHook = Optional.of(Objects.requireNonNull(hook, "hook"));
+    }
+
+    /**
+     * How many times a registered hook threw and was swallowed, so a caller can notice a
+     * misbehaving presentation listener without a thrown exception ever being able to unwind into
+     * authoritative launcher state. Mirrors {@code ShieldPowerSystem.effectHookFailures}.
+     */
+    public long effectHookFailures() {
+        return effectHookFailures;
     }
 
     @CalledIn(TickPhase.P3_INGEST_COMMANDS)
@@ -231,7 +262,9 @@ public final class LauncherSystem {
         Optional<TargetRef> committedTarget =
                 projectileTuning.guidanceMode() == GuidanceMode.LOCK_FOLLOWING ? target : Optional.empty();
         pendingLaunches.computeIfAbsent(ship.ship(), ignored -> new ArrayList<>())
-                .add(new PendingLaunch(launcher, aimDirectionModel, projectileTuning, committedTarget, sequence));
+                .add(new PendingLaunch(
+                        launcher, aimDirectionModel, magazineExtension.loadedKind(), projectileTuning,
+                        committedTarget, sequence));
         return LauncherResult.available(null);
     }
 
@@ -277,9 +310,35 @@ public final class LauncherSystem {
                     mintProjectileKey(), ship.ship(), launch.launcher(), launch.tuning(), launch.target(),
                     spawnPosition, initialVelocity, 0, LockQuality.NONE, ProjectilePhase.IN_FLIGHT,
                     tick, launch.sequence());
-            spawned.add(projectiles.spawn(liveFrame.dimension(), state));
+            ProjectileRegistryResult<ProjectileState> result = projectiles.spawn(liveFrame.dimension(), state);
+            spawned.add(result);
+            if (result.isAvailable()) {
+                notifyLaunch(new ProjectileLaunchEvent(
+                        state.key(), liveFrame.dimension(), launch.kind(), spawnPosition, initialVelocity, tick));
+            }
         }
         return spawned;
+    }
+
+    /**
+     * Tells the registered presentation hook, if any, about one committed launch.
+     *
+     * <p>A hook that throws is swallowed and counted, exactly as {@code ShieldPowerSystem} does for
+     * its own {@code ShieldFailureEffectHook}: {@link ProjectileEffectHook}'s own javadoc requires
+     * implementations to be cheap and non-reentrant, but nothing enforces that at compile time, and
+     * a misbehaving presentation listener must never be able to unwind into this system's
+     * already-committed launcher/magazine/projectile-registry state.
+     */
+    private void notifyLaunch(ProjectileLaunchEvent event) {
+        effectHook.ifPresent(hook -> {
+            try {
+                hook.onLaunch(event);
+            } catch (RuntimeException failed) {
+                if (effectHookFailures < Long.MAX_VALUE) {
+                    effectHookFailures++;
+                }
+            }
+        });
     }
 
     /**
@@ -359,7 +418,7 @@ public final class LauncherSystem {
     }
 
     private record PendingLaunch(
-            ComponentKey launcher, ModelVector aimDirectionModel, ProjectileTuning tuning,
+            ComponentKey launcher, ModelVector aimDirectionModel, MunitionKind kind, ProjectileTuning tuning,
             Optional<TargetRef> target, long sequence) {
     }
 }

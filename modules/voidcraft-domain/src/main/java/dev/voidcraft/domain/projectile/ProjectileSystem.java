@@ -97,6 +97,8 @@ public final class ProjectileSystem implements ShipLifecycleListener {
     private final ShipBlockPort blocks;
     private final DamageEngine damage;
     private final ShipDirectory ships;
+    private Optional<ProjectileEffectHook> effectHook = Optional.empty();
+    private long effectHookFailures;
 
     /**
      * @param projectiles the live world-space projectile set
@@ -129,6 +131,46 @@ public final class ProjectileSystem implements ShipLifecycleListener {
         this.blocks = Objects.requireNonNull(blocks, "blocks");
         this.damage = Objects.requireNonNull(damage, "damage");
         this.ships = Objects.requireNonNull(ships, "ships");
+    }
+
+    /**
+     * Registers the one presentation hook told about every committed impact and miss this system
+     * produces.
+     *
+     * <p>Setter-style, not a constructor parameter, for the same reason {@code LauncherSystem}'s own
+     * {@code addEffectHook} is: it keeps this already-reviewed constructor and every existing
+     * {@code ProjectileSystemTest} call site unchanged, mirroring the {@code addListener}/
+     * {@code addLifecycleListener} idiom this codebase already uses elsewhere.
+     *
+     * <p><b>Deliberately does not fire {@code onSnapshot} yet.</b> {@link ProjectileSnapshotEvent}
+     * carries a {@code MunitionKind}, exactly like {@link ProjectileLaunchEvent} does — but unlike
+     * the launch site (where {@code LauncherSystem} still has the magazine's {@code loadedKind} in
+     * hand), neither {@link dev.voidcraft.model.projectile.ProjectileState} nor
+     * {@link dev.voidcraft.model.projectile.ProjectileTuning} (Task 1's already-committed shapes)
+     * carries a munition kind for {@code tick} to read back off a live projectile. Reverse-guessing
+     * it by comparing a live {@code ProjectileTuning} against {@code torpedoDefaults()}/
+     * {@code missileDefaults()} would be a fragile equality hack, and adding a new field to
+     * {@code ProjectileState} — a foundational Task 1 model type with a wide existing test
+     * footprint — is exactly the kind of unrelated, already-reviewed work this task's brief warns
+     * against reopening for a bootstrap-wiring change. {@code onLaunch}/{@code onImpact}/
+     * {@code onMiss}/{@code onIntercept} do not have this problem and are wired below; the
+     * in-flight trail/snapshot presentation this class's own javadoc anticipates ("the trail,
+     * flash, and audio issues subscribe here") is left for whichever future issue actually
+     * implements client-side trail rendering, since that issue will need to decide how to source a
+     * munition kind for its snapshot cadence regardless of how this method is shaped.
+     *
+     * @param hook the hook to notify from now on; replaces any previously registered hook
+     */
+    public void addEffectHook(ProjectileEffectHook hook) {
+        this.effectHook = Optional.of(Objects.requireNonNull(hook, "hook"));
+    }
+
+    /**
+     * How many times a registered hook threw and was swallowed. Mirrors
+     * {@code ShieldPowerSystem.effectHookFailures}.
+     */
+    public long effectHookFailures() {
+        return effectHookFailures;
     }
 
     /**
@@ -188,6 +230,7 @@ public final class ProjectileSystem implements ShipLifecycleListener {
 
         if (ProjectileMotionMath.hasExceededRange(movedState)) {
             projectiles.remove(movedState.key());
+            notifyMiss(new ProjectileMissEvent(movedState.key(), dimension, movedState.position(), tick));
             return;
         }
 
@@ -258,6 +301,7 @@ public final class ProjectileSystem implements ShipLifecycleListener {
                 movedState.sequence());
         results.add(damage.submit(DamageOrigin.SERVER, request));
         projectiles.remove(movedState.key());
+        notifyImpact(new ProjectileImpactEvent(movedState.key(), dimension, movedState.position(), tick));
         return true;
     }
 
@@ -275,6 +319,38 @@ public final class ProjectileSystem implements ShipLifecycleListener {
         }
         ShipResult<BlockSample> sample = blocks.sample(handle, cell);
         return sample.isAvailable() && sample.orElseThrow().solid();
+    }
+
+    /**
+     * Tells the registered presentation hook, if any, about one committed impact. A hook that
+     * throws is swallowed and counted, exactly as {@code LauncherSystem.notifyLaunch} and
+     * {@code ShieldPowerSystem}'s own hook notifications are.
+     */
+    private void notifyImpact(ProjectileImpactEvent event) {
+        effectHook.ifPresent(hook -> {
+            try {
+                hook.onImpact(event);
+            } catch (RuntimeException failed) {
+                recordHookFailure();
+            }
+        });
+    }
+
+    /** Tells the registered presentation hook, if any, about one committed miss. */
+    private void notifyMiss(ProjectileMissEvent event) {
+        effectHook.ifPresent(hook -> {
+            try {
+                hook.onMiss(event);
+            } catch (RuntimeException failed) {
+                recordHookFailure();
+            }
+        });
+    }
+
+    private void recordHookFailure() {
+        if (effectHookFailures < Long.MAX_VALUE) {
+            effectHookFailures++;
+        }
     }
 
     private LockQuality queryGuidanceQuality(ProjectileState state, TargetRef target, TickStamp tick) {

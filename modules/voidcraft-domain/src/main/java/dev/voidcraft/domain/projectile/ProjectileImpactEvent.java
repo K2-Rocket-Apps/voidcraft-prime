@@ -1,6 +1,7 @@
 package dev.voidcraft.domain.projectile;
 
 import dev.voidcraft.model.projectile.ProjectileKey;
+import dev.voidcraft.model.space.DimensionKey;
 import dev.voidcraft.model.space.WorldPoint;
 import dev.voidcraft.model.time.TickStamp;
 import java.util.Objects;
@@ -14,14 +15,19 @@ import java.util.Objects;
  * (Issue #24) is the only owner of what actually happened at that point; this event is presentation
  * knowledge of where, not a second source of truth for what.
  *
+ * <p>Task 16 adds {@code dimension}; see {@link ProjectileLaunchEvent}'s javadoc for why.
+ *
  * @param key the projectile's identity
+ * @param dimension the dimension this impact occurred in
  * @param position the impact point in world space
  * @param tick the committing tick
  */
-public record ProjectileImpactEvent(ProjectileKey key, WorldPoint position, TickStamp tick) {
+public record ProjectileImpactEvent(
+        ProjectileKey key, DimensionKey dimension, WorldPoint position, TickStamp tick) {
 
     public ProjectileImpactEvent {
         Objects.requireNonNull(key, "key");
+        Objects.requireNonNull(dimension, "dimension");
         Objects.requireNonNull(position, "position");
         Objects.requireNonNull(tick, "tick");
     }

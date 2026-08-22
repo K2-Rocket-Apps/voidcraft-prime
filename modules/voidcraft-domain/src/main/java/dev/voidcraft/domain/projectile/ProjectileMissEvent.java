@@ -1,6 +1,7 @@
 package dev.voidcraft.domain.projectile;
 
 import dev.voidcraft.model.projectile.ProjectileKey;
+import dev.voidcraft.model.space.DimensionKey;
 import dev.voidcraft.model.space.WorldPoint;
 import dev.voidcraft.model.time.TickStamp;
 import java.util.Objects;
@@ -14,14 +15,19 @@ import java.util.Objects;
  * extrapolation. It does not carry why the flight ended in domain terms, or any target it had been
  * pursuing — that reasoning is not presentation's to know.
  *
+ * <p>Task 16 adds {@code dimension}; see {@link ProjectileLaunchEvent}'s javadoc for why.
+ *
  * @param key the projectile's identity
+ * @param dimension the dimension this miss occurred in
  * @param lastPosition the last world-space position before the flight ended
  * @param tick the committing tick
  */
-public record ProjectileMissEvent(ProjectileKey key, WorldPoint lastPosition, TickStamp tick) {
+public record ProjectileMissEvent(
+        ProjectileKey key, DimensionKey dimension, WorldPoint lastPosition, TickStamp tick) {
 
     public ProjectileMissEvent {
         Objects.requireNonNull(key, "key");
+        Objects.requireNonNull(dimension, "dimension");
         Objects.requireNonNull(lastPosition, "lastPosition");
         Objects.requireNonNull(tick, "tick");
     }
