@@ -1,0 +1,280 @@
+package dev.voidcraft.domain.weapon;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
+import dev.voidcraft.domain.component.BoundedInvalidationQueue;
+import dev.voidcraft.domain.component.ComponentRegistry;
+import dev.voidcraft.domain.component.ComponentTypeCatalog;
+import dev.voidcraft.domain.damage.DamageEngine;
+import dev.voidcraft.domain.damage.DamageState;
+import dev.voidcraft.domain.power.PowerAllocationSystem;
+import dev.voidcraft.domain.power.PowerNetworkSystem;
+import dev.voidcraft.domain.power.PowerTopologyBudgets;
+import dev.voidcraft.domain.power.PowerTopologyScheduler;
+import dev.voidcraft.domain.power.PowerTypes;
+import dev.voidcraft.domain.power.SpanningForestEngine;
+import dev.voidcraft.domain.shield.ShieldEmitterTypes;
+import dev.voidcraft.domain.shield.ShieldPowerSystem;
+import dev.voidcraft.domain.shield.ShieldSystem;
+import dev.voidcraft.model.component.ComponentCause;
+import dev.voidcraft.model.component.ComponentHealth;
+import dev.voidcraft.model.component.ComponentOperatingState;
+import dev.voidcraft.model.component.ComponentPlacement;
+import dev.voidcraft.model.component.ComponentRecord;
+import dev.voidcraft.model.component.ComponentTypeId;
+import dev.voidcraft.model.damage.DamageConfig;
+import dev.voidcraft.model.damage.DamageResult;
+import dev.voidcraft.model.damage.DamageRuntimeConfig;
+import dev.voidcraft.model.damage.DamageTier;
+import dev.voidcraft.model.damage.MaterialCatalog;
+import dev.voidcraft.model.damage.ProtectionPolicy;
+import dev.voidcraft.model.damage.QueuedDamage;
+import dev.voidcraft.model.power.ThermalAlarmLevel;
+import dev.voidcraft.model.ship.ShipEpoch;
+import dev.voidcraft.model.ship.ShipHandle;
+import dev.voidcraft.model.ship.ShipKey;
+import dev.voidcraft.model.shield.ShieldFrequencyTuning;
+import dev.voidcraft.model.shield.ShieldTuning;
+import dev.voidcraft.model.space.BlockCell;
+import dev.voidcraft.model.space.ModelPoint;
+import dev.voidcraft.model.space.ModelVector;
+import dev.voidcraft.model.space.Rotation;
+import dev.voidcraft.model.space.ShipFrame;
+import dev.voidcraft.model.space.WorldPoint;
+import dev.voidcraft.model.time.TickStamp;
+import dev.voidcraft.model.weapon.WeaponExtension;
+import dev.voidcraft.model.weapon.WeaponFaultCode;
+import dev.voidcraft.model.weapon.WeaponKind;
+import dev.voidcraft.model.weapon.WeaponResult;
+import dev.voidcraft.model.weapon.WeaponState;
+import dev.voidcraft.model.weapon.WeaponTuning;
+import java.util.List;
+import java.util.Optional;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Test;
+
+/**
+ * Tests {@link WeaponSystem#requestFire} (validation + synchronous resource commit) and
+ * {@link WeaponSystem#resolveFire} (the P7 raycast into {@link DamageEngine#submit}). Whether a
+ * submitted request actually mutates a block or shield is {@code WeaponFireIntegrationTest}'s job
+ * (Task 9, in {@code voidcraft-adapter-fake}, against the real Ship API) — this suite proves this
+ * class builds a well-formed request and calls the pipeline at the right time, not that the shared
+ * damage pipeline works, which {@code DamageEngineIntegrationTest} already covers.
+ */
+class WeaponSystemFireTest {
+
+    private static final ModelVector FORWARD = new ModelVector(1, 0, 0);
+
+    private ComponentRegistry registry;
+    private PowerAllocationSystem allocation;
+    private ShieldSystem shields;
+    private WeaponFireTestShipPorts ports;
+    private WeaponRaycastFixture blocks;
+    private DamageEngine damage;
+    private WeaponSystem weapons;
+    private ShipHandle handle;
+
+    @BeforeEach
+    void setUp() {
+        ComponentTypeCatalog catalog = new ComponentTypeCatalog();
+        PowerTypes.registerInto(catalog);
+        WeaponTypes.registerInto(catalog);
+        catalog.register(ShieldEmitterTypes.emitterDescriptor());
+        registry = new ComponentRegistry(catalog);
+        PowerNetworkSystem topology = new PowerNetworkSystem(
+                registry, new PowerTopologyScheduler(PowerTopologyBudgets.tierS(), SpanningForestEngine::new));
+        allocation = new PowerAllocationSystem(registry, topology, Optional.empty());
+        shields = new ShieldSystem(registry, Optional.empty());
+        ShieldPowerSystem shieldPower = new ShieldPowerSystem(
+                registry, shields, allocation, topology, ShieldTuning.defaults(),
+                ShieldFrequencyTuning.defaults(), Optional.empty(), Optional.empty());
+
+        blocks = new WeaponRaycastFixture();
+        handle = new ShipHandle(blocks.ship().ship(), ShipEpoch.INITIAL);
+        ShipFrame frame = new ShipFrame(
+                WeaponRaycastFixture.OVERWORLD, ModelPoint.ORIGIN, WorldPoint.ORIGIN, Rotation.IDENTITY, 1.0);
+        ports = new WeaponFireTestShipPorts(handle, frame);
+
+        damage = new DamageEngine(
+                ports, ports, blocks, registry, shields, shieldPower,
+                new MaterialCatalog(), DamageConfig.defaults(DamageTier.S), ProtectionPolicy.ALLOW_ALL,
+                new DamageState(DamageRuntimeConfig.defaults()),
+                new BoundedInvalidationQueue(64), Optional.empty());
+
+        weapons = new WeaponSystem(registry, allocation, damage, ports, blocks);
+    }
+
+    @Test
+    @DisplayName("requestFire refuses a CLIENT origin")
+    void requestFireRefusesClientOrigin() {
+        ComponentRecord weapon = registerBeam(FORWARD, readyBeamState());
+
+        WeaponResult<Void> result = weapons.requestFire(
+                WeaponCommandOrigin.CLIENT, handle, weapon.key(), FORWARD, 1L, stamp());
+
+        assertFalse(result.isAvailable());
+    }
+
+    @Test
+    @DisplayName("requestFire refuses an unknown weapon key")
+    void requestFireRefusesUnknownWeapon() {
+        ComponentRecord unrelated = registerBeam(FORWARD, readyBeamState());
+        registry.remove(unrelated.key(), unrelated.ship(), unrelated.revision(), ComponentCause.FIXTURE, stamp());
+
+        WeaponResult<Void> result = weapons.requestFire(
+                WeaponCommandOrigin.SERVER, handle, unrelated.key(), FORWARD, 1L, stamp());
+
+        assertFalse(result.isAvailable());
+        assertEquals(WeaponFaultCode.WEAPON_UNKNOWN, result.fault().orElseThrow().code());
+    }
+
+    @Test
+    @DisplayName("requestFire refuses an inoperative weapon")
+    void requestFireRefusesInoperativeWeapon() {
+        ComponentRecord weapon = registerBeam(FORWARD, readyBeamState());
+        registry.update(
+                weapon.key(), weapon.ship(), weapon.revision(), new ComponentHealth(0, 100),
+                ComponentOperatingState.DESTROYED, weapon.extension(), ComponentCause.DAMAGE, stamp());
+
+        WeaponResult<Void> result = weapons.requestFire(
+                WeaponCommandOrigin.SERVER, handle, weapon.key(), FORWARD, 1L, stamp());
+
+        assertFalse(result.isAvailable());
+        assertEquals(WeaponFaultCode.INOPERATIVE, result.fault().orElseThrow().code());
+    }
+
+    @Test
+    @DisplayName("requestFire refuses an out-of-arc aim for a spinal mount")
+    void requestFireRefusesOutOfArcForSpinalMount() {
+        ComponentRecord weapon = registerSpinal(FORWARD, readySpinalState());
+
+        WeaponResult<Void> result = weapons.requestFire(
+                WeaponCommandOrigin.SERVER, handle, weapon.key(), new ModelVector(0, 1, 0), 1L, stamp());
+
+        assertFalse(result.isAvailable());
+        assertEquals(WeaponFaultCode.OUT_OF_ARC, result.fault().orElseThrow().code());
+    }
+
+    @Test
+    @DisplayName("requestFire accepts exact alignment for a spinal mount")
+    void requestFireAcceptsExactAlignmentForSpinalMount() {
+        ComponentRecord weapon = registerSpinal(FORWARD, readySpinalState());
+
+        WeaponResult<Void> result = weapons.requestFire(
+                WeaponCommandOrigin.SERVER, handle, weapon.key(), FORWARD, 1L, stamp());
+
+        assertTrue(result.isAvailable());
+    }
+
+    @Test
+    @DisplayName("requestFire refuses without enough capacitor charge")
+    void requestFireRefusesInsufficientCharge() {
+        ComponentRecord weapon = registerBeam(FORWARD, WeaponState.initial());
+
+        WeaponResult<Void> result = weapons.requestFire(
+                WeaponCommandOrigin.SERVER, handle, weapon.key(), FORWARD, 1L, stamp());
+
+        assertFalse(result.isAvailable());
+        assertEquals(WeaponFaultCode.INSUFFICIENT_CHARGE, result.fault().orElseThrow().code());
+    }
+
+    @Test
+    @DisplayName("requestFire consumes capacitor charge and sets cooldown immediately, before resolveFire runs")
+    void requestFireConsumesCapacitorAndSetsCooldownImmediately() {
+        WeaponTuning tuning = WeaponTuning.beamDefaults();
+        ComponentRecord weapon = registerBeam(FORWARD, readyBeamState());
+
+        weapons.requestFire(WeaponCommandOrigin.SERVER, handle, weapon.key(), FORWARD, 1L, stamp()).orElseThrow();
+
+        WeaponExtension after = (WeaponExtension) registry.get(weapon.key(), weapon.ship())
+                .orElseThrow().extension().orElseThrow();
+        assertEquals(tuning.capacitorCapacity() - tuning.shotEnergyCost(), after.state().capacitorCharge());
+        assertEquals(tuning.cooldownTicks(), after.state().cooldownRemainingTicks());
+    }
+
+    @Test
+    @DisplayName("resolveFire submits a DamageRequest when the raycast finds a solid cell")
+    void resolveFireSubmitsADamageRequestOnHit() {
+        blocks.placeSolid(new BlockCell(5, 0, 0));
+        ComponentRecord weapon = registerBeam(FORWARD, readyBeamState());
+        weapons.requestFire(WeaponCommandOrigin.SERVER, handle, weapon.key(), FORWARD, 1L, stamp()).orElseThrow();
+        shields.bindActiveFrames(ports, ports, stamp());
+        damage.beginTick(stamp());
+
+        List<DamageResult<QueuedDamage>> submitted = weapons.resolveFire(handle, stamp());
+
+        assertEquals(1, submitted.size());
+        assertTrue(submitted.get(0).isAvailable(), "a well-formed request against a bound frame must queue");
+    }
+
+    @Test
+    @DisplayName("resolveFire submits nothing for a weapon destroyed after requestFire queued it")
+    void resolveFireSkipsAWeaponDestroyedBetweenRequestAndResolve() {
+        blocks.placeSolid(new BlockCell(5, 0, 0));
+        ComponentRecord weapon = registerBeam(FORWARD, readyBeamState());
+        weapons.requestFire(WeaponCommandOrigin.SERVER, handle, weapon.key(), FORWARD, 1L, stamp()).orElseThrow();
+        ComponentRecord afterRequest = registry.get(weapon.key(), weapon.ship()).orElseThrow();
+        registry.update(
+                weapon.key(), weapon.ship(), afterRequest.revision(), new ComponentHealth(0, 100),
+                ComponentOperatingState.DESTROYED, afterRequest.extension(),
+                ComponentCause.DAMAGE, stamp());
+        shields.bindActiveFrames(ports, ports, stamp());
+        damage.beginTick(stamp());
+
+        List<DamageResult<QueuedDamage>> submitted = weapons.resolveFire(handle, stamp());
+
+        assertTrue(submitted.isEmpty(), "a weapon destroyed before P7 must not land the shot it queued in P3");
+    }
+
+    @Test
+    @DisplayName("resolveFire submits nothing when nothing is in the weapon's path")
+    void resolveFireSubmitsNothingOnMiss() {
+        ComponentRecord weapon = registerBeam(FORWARD, readyBeamState());
+        weapons.requestFire(WeaponCommandOrigin.SERVER, handle, weapon.key(), FORWARD, 1L, stamp()).orElseThrow();
+        shields.bindActiveFrames(ports, ports, stamp());
+        damage.beginTick(stamp());
+
+        List<DamageResult<QueuedDamage>> submitted = weapons.resolveFire(handle, stamp());
+
+        assertTrue(submitted.isEmpty());
+    }
+
+    private ComponentRecord registerBeam(ModelVector forward, WeaponState state) {
+        return registerWeapon(WeaponTypes.BEAM_MOUNT, WeaponKind.BEAM, forward, state);
+    }
+
+    private ComponentRecord registerSpinal(ModelVector forward, WeaponState state) {
+        return registerWeapon(WeaponTypes.SPINAL_MOUNT, WeaponKind.SPINAL, forward, state);
+    }
+
+    private ComponentRecord registerWeapon(
+            ComponentTypeId type, WeaponKind kind, ModelVector forward, WeaponState state) {
+        WeaponExtension extension = new WeaponExtension(type, kind, 500, state);
+        return registry.register(
+                blocks.ship().ship(),
+                type,
+                new ComponentPlacement(ModelPoint.ORIGIN.containingCell(), forward),
+                new ComponentHealth(100, 100),
+                ComponentOperatingState.OPERATIONAL,
+                Optional.of(extension),
+                ComponentCause.FIXTURE,
+                stamp()).orElseThrow();
+    }
+
+    private static WeaponState readyBeamState() {
+        WeaponTuning tuning = WeaponTuning.beamDefaults();
+        return new WeaponState(tuning.capacitorCapacity(), 0, 0, ThermalAlarmLevel.NOMINAL);
+    }
+
+    private static WeaponState readySpinalState() {
+        WeaponTuning tuning = WeaponTuning.spinalDefaults();
+        return new WeaponState(tuning.capacitorCapacity(), 0, 0, ThermalAlarmLevel.NOMINAL);
+    }
+
+    private TickStamp stamp() {
+        return new TickStamp(1L);
+    }
+}

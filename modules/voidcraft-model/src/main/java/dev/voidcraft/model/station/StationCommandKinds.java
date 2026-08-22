@@ -80,6 +80,13 @@ public final class StationCommandKinds {
             "voidcraft", "shield.set_reinforcement", CommandDomain.SHIELDS,
             CommandDisposition.DESIRED_STATE);
 
+    /**
+     * A weapon mount's fire request. Tactical's WEAPONS-domain action, alongside SHIELDS: losing
+     * one of two fire requests is not the same as losing one of two throttle settings.
+     */
+    public static final StationCommandKind WEAPON_REQUEST_FIRE = new StationCommandKind(
+            "voidcraft", "weapon.request_fire", CommandDomain.WEAPONS, CommandDisposition.ACTION);
+
     private StationCommandKinds() {
     }
 
@@ -101,6 +108,7 @@ public final class StationCommandKinds {
                 SHIELD_SET_ALLOCATION,
                 SHIELD_SET_OVERCHARGE,
                 SHIELD_SET_FREQUENCY,
-                SHIELD_SET_REINFORCEMENT);
+                SHIELD_SET_REINFORCEMENT,
+                WEAPON_REQUEST_FIRE);
     }
 }

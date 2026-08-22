@@ -150,4 +150,20 @@ public sealed interface CommandPayload {
             }
         }
     }
+
+    /**
+     * A weapon mount's requested fire direction, in the mount's own ship-local space. The mount is
+     * named by the envelope's target, not here, matching every other component-targeted payload.
+     *
+     * @param aimDirectionModel the requested ship-local aim direction; arc-checked by the handler
+     */
+    record WeaponFireRequestPayload(dev.voidcraft.model.space.ModelVector aimDirectionModel)
+            implements CommandPayload {
+        public WeaponFireRequestPayload {
+            Objects.requireNonNull(aimDirectionModel, "aimDirectionModel");
+            if (aimDirectionModel.length() == 0.0) {
+                throw new IllegalArgumentException("aim direction must not be the zero vector");
+            }
+        }
+    }
 }

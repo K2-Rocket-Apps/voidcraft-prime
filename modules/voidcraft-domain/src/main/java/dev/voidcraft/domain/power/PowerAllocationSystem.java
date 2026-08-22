@@ -7,6 +7,7 @@ import dev.voidcraft.domain.propulsion.ThrusterExtension;
 import dev.voidcraft.domain.propulsion.ThrusterTypes;
 import dev.voidcraft.domain.shield.ShieldEmitterTypes;
 import dev.voidcraft.domain.ship.ShipLifecycleListener;
+import dev.voidcraft.domain.weapon.WeaponTypes;
 import dev.voidcraft.model.component.ComponentCause;
 import dev.voidcraft.model.component.ComponentEvent;
 import dev.voidcraft.model.component.ComponentKey;
@@ -418,6 +419,25 @@ public final class PowerAllocationSystem implements ComponentListener, ShipLifec
                     demand,
                     ranks.getOrDefault(node, PowerPriority.NORMAL)));
         }
+        // Weapon mounts draw only what Issue #25 reserved this tick while charging, the same
+        // same-tick-transient idiom shield emitters use (ADR-0016 D7): an idle or fully-charged
+        // weapon is not a load and does not churn generation.
+        for (ComponentRecord record : components.byCapability(ship, WeaponTypes.WEAPON_MOUNT)) {
+            if (record.operatingState() == ComponentOperatingState.INOPERATIVE
+                    || record.operatingState() == ComponentOperatingState.DESTROYED) {
+                continue;
+            }
+            PowerNodeId node = PowerNodeId.ofComponent(record.key());
+            int demand = extra.getOrDefault(node, 0);
+            if (demand == 0) {
+                continue;
+            }
+            loads.add(new PowerAttachedLoad(
+                    record.key(),
+                    record.placement().cell(),
+                    demand,
+                    ranks.getOrDefault(node, PowerPriority.HIGH)));
+        }
         return loads;
     }
 
@@ -573,12 +593,16 @@ public final class PowerAllocationSystem implements ComponentListener, ShipLifec
         return record.typeId().equals(PowerTypes.CONSUMER)
                 || record.typeId().equals(ThrusterTypes.MANEUVERING_THRUSTER)
                 || record.typeId().equals(ThrusterTypes.MAIN_ENGINE)
-                || record.typeId().equals(ShieldEmitterTypes.EMITTER);
+                || record.typeId().equals(ShieldEmitterTypes.EMITTER)
+                || record.typeId().equals(WeaponTypes.BEAM_MOUNT)
+                || record.typeId().equals(WeaponTypes.SPINAL_MOUNT);
     }
 
     private static PowerPriority defaultPriority(ComponentRecord record) {
         if (record.typeId().equals(ThrusterTypes.MANEUVERING_THRUSTER)
-                || record.typeId().equals(ThrusterTypes.MAIN_ENGINE)) {
+                || record.typeId().equals(ThrusterTypes.MAIN_ENGINE)
+                || record.typeId().equals(WeaponTypes.BEAM_MOUNT)
+                || record.typeId().equals(WeaponTypes.SPINAL_MOUNT)) {
             return PowerPriority.HIGH;
         }
         return PowerPriority.NORMAL;

@@ -1,0 +1,101 @@
+package dev.voidcraft.domain.weapon;
+
+import dev.voidcraft.domain.ship.ShipBlockPort;
+import dev.voidcraft.domain.ship.ShipStructureListener;
+import dev.voidcraft.model.block.BlockMutationPlan;
+import dev.voidcraft.model.block.BlockSample;
+import dev.voidcraft.model.block.BlockTypeId;
+import dev.voidcraft.model.block.CommittedPlan;
+import dev.voidcraft.model.fault.FaultCode;
+import dev.voidcraft.model.fault.ShipFault;
+import dev.voidcraft.model.fault.ShipResult;
+import dev.voidcraft.model.ship.ShipEpoch;
+import dev.voidcraft.model.ship.ShipHandle;
+import dev.voidcraft.model.ship.ShipKey;
+import dev.voidcraft.model.space.BlockCell;
+import dev.voidcraft.model.space.BlockRegion;
+import dev.voidcraft.model.space.DimensionKey;
+import dev.voidcraft.model.space.ModelPoint;
+import dev.voidcraft.model.space.Rotation;
+import dev.voidcraft.model.space.ShipFrame;
+import dev.voidcraft.model.space.WorldPoint;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
+
+/**
+ * A minimal in-memory {@link ShipBlockPort} for {@link WeaponRaycastGoldenTest}: one ship, an
+ * explicit set of solid cells, no persistence or mutation. Mirrors the {@code Blocks} inner class
+ * of {@code dev.voidcraft.domain.ship.ScenarioShipApi} (package-private there, so not reusable
+ * across packages) and {@code dev.voidcraft.domain.damage.DamageFixture}'s own small per-package
+ * fixture, rather than reaching into {@code voidcraft-adapter-fake}, which depends on this module
+ * and cannot be a test dependency of it.
+ */
+final class WeaponRaycastFixture implements ShipBlockPort {
+
+    static final DimensionKey OVERWORLD = new DimensionKey("minecraft", "overworld");
+    static final BlockTypeId STONE = new BlockTypeId("minecraft", "stone");
+
+    private final ShipHandle handle = new ShipHandle(new ShipKey(1L), ShipEpoch.INITIAL);
+    private final Map<BlockCell, BlockTypeId> solidCells = new HashMap<>();
+
+    ShipHandle ship() {
+        return handle;
+    }
+
+    void placeSolid(BlockCell cell) {
+        solidCells.put(cell, STONE);
+    }
+
+    static ShipFrame identityFrame() {
+        return new ShipFrame(OVERWORLD, ModelPoint.ORIGIN, WorldPoint.ORIGIN, Rotation.IDENTITY, 1.0);
+    }
+
+    static ShipFrame translatedFrame(WorldPoint worldAnchor) {
+        return new ShipFrame(OVERWORLD, ModelPoint.ORIGIN, worldAnchor, Rotation.IDENTITY, 1.0);
+    }
+
+    static ShipFrame rotatedFrame(WorldPoint worldAnchor) {
+        return new ShipFrame(
+                OVERWORLD, ModelPoint.ORIGIN, worldAnchor, Rotation.ofAxisAngle(0, 1, 0, Math.PI / 2), 1.0);
+    }
+
+    @Override
+    public ShipResult<BlockRegion> extentOf(ShipHandle ship) {
+        throw new UnsupportedOperationException("not needed by WeaponRaycast");
+    }
+
+    @Override
+    public long maxSampleRegionCells() {
+        return 32_768L;
+    }
+
+    @Override
+    public ShipResult<BlockSample> sample(ShipHandle ship, BlockCell cell) {
+        if (!ship.ship().equals(handle.ship())) {
+            return ShipResult.unavailable(ShipFault.of(FaultCode.SHIP_UNKNOWN, ship));
+        }
+        BlockTypeId type = solidCells.get(cell);
+        return ShipResult.of(type == null ? BlockSample.empty(cell) : new BlockSample(cell, type, true));
+    }
+
+    @Override
+    public ShipResult<List<BlockSample>> sampleRegion(ShipHandle ship, BlockRegion region) {
+        throw new UnsupportedOperationException("not needed by WeaponRaycast");
+    }
+
+    @Override
+    public ShipResult<CommittedPlan> commit(BlockMutationPlan plan) {
+        throw new UnsupportedOperationException("not needed by WeaponRaycast");
+    }
+
+    @Override
+    public ShipResult<CommittedPlan> commitWithoutStructureNotification(BlockMutationPlan plan) {
+        throw new UnsupportedOperationException("not needed by WeaponRaycast");
+    }
+
+    @Override
+    public void addStructureListener(ShipStructureListener listener) {
+        throw new UnsupportedOperationException("not needed by WeaponRaycast");
+    }
+}
