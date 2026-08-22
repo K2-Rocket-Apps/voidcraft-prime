@@ -112,6 +112,12 @@ class StationCommandBusTest {
         bus.register(new RecordingHandler(StationCommandKinds.SHIELD_SET_FREQUENCY));
         bus.register(new RecordingHandler(StationCommandKinds.SHIELD_SET_REINFORCEMENT));
         bus.register(new RecordingHandler(StationCommandKinds.WEAPON_REQUEST_FIRE));
+        // The pipeline tests below never submit a launcher or point-defense command; these two
+        // exist only to satisfy start()'s "every declared kind has a handler" invariant now that
+        // Issue #26 registers those two kinds too, exactly as the reactor/shield/weapon kinds do
+        // above.
+        bus.register(new RecordingHandler(StationCommandKinds.LAUNCHER_REQUEST_LAUNCH));
+        bus.register(new RecordingHandler(StationCommandKinds.POINT_DEFENSE_SET_MODE));
         bus.start();
         seat(PILOT_SESSION, PILOT, helmStation);
         seat(CHIEF_SESSION, CHIEF, engineering);
@@ -364,6 +370,8 @@ class StationCommandBusTest {
             narrowBus.register(new RecordingHandler(StationCommandKinds.SHIELD_SET_FREQUENCY));
             narrowBus.register(new RecordingHandler(StationCommandKinds.SHIELD_SET_REINFORCEMENT));
             narrowBus.register(new RecordingHandler(StationCommandKinds.WEAPON_REQUEST_FIRE));
+            narrowBus.register(new RecordingHandler(StationCommandKinds.LAUNCHER_REQUEST_LAUNCH));
+            narrowBus.register(new RecordingHandler(StationCommandKinds.POINT_DEFENSE_SET_MODE));
             narrowBus.start();
             for (long sequence = 1; sequence <= 6; sequence++) {
                 narrowBus.submit(helmEnvelope(PILOT_SESSION, sequence), tick);

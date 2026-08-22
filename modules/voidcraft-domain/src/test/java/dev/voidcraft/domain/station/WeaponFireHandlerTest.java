@@ -167,6 +167,19 @@ class WeaponFireHandlerTest {
         bus.register(new ShieldFrequencyHandler(shieldPower));
         bus.register(new ShieldReinforcementHandler(shieldPower));
         bus.register(new WeaponFireHandler(components, weapons));
+        // This suite never submits a launcher or point-defense command; both real handlers exist
+        // only to satisfy start()'s "every declared kind has a handler" invariant now that
+        // Issue #26 registers those two kinds too, exactly as the shield handlers do above for
+        // the kinds Issue #21 registered.
+        dev.voidcraft.domain.projectile.ProjectileRegistry projectiles =
+                new dev.voidcraft.domain.projectile.ProjectileRegistry();
+        dev.voidcraft.domain.launcher.LauncherSystem launchers =
+                new dev.voidcraft.domain.launcher.LauncherSystem(components, allocation, projectiles, ports);
+        bus.register(new LauncherFireHandler(components, launchers));
+        dev.voidcraft.domain.pointdefense.PointDefenseSystem pointDefense =
+                new dev.voidcraft.domain.pointdefense.PointDefenseSystem(
+                        components, allocation, projectiles, ports);
+        bus.register(new PointDefenseModeHandler(components, pointDefense));
         bus.start();
 
         protocol.observe(handle);
