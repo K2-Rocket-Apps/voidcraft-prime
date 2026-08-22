@@ -176,6 +176,59 @@ class ProjectileSystemTest {
     }
 
     @Test
+    @DisplayName("lead prediction converts the lead-tick count to seconds before scaling the target's "
+            + "per-second velocity")
+    void leadPredictionConvertsTicksToSecondsBeforeScalingVelocity() {
+        // A fast (100 m/s) target makes the tick-vs-second unit error impossible to miss: the
+        // buggy formula (scaling a per-second velocity directly by a raw tick count) overshoots by
+        // 20x (the server's ticks-per-second rate), landing on a guidance point 42 degrees away
+        // from the correct one for these numbers - nowhere near close enough to pass a tight
+        // tolerance by accident. An exaggerated propulsion (huge turn rate and acceleration) makes
+        // the round's resulting heading, after exactly one tick, equal to the guidance direction
+        // essentially exactly, so this test isolates the guidance-point arithmetic itself rather
+        // than also depending on turn-rate-limited convergence over several ticks.
+        WorldPoint targetPosition = new WorldPoint(1000, 0, 0);
+        WorldVector targetVelocity = new WorldVector(0, 100, 0);
+        world.registerShip(TARGET_SHIP, targetPosition, targetVelocity);
+
+        ProjectileTuning exaggerated = new ProjectileTuning(
+                new PropulsionSpec(100, 100, 1_000_000_000, 100_000),
+                WarheadSpec.missileDefaults(), GuidanceMode.LOCK_FOLLOWING);
+        newSystem(ALWAYS_FULL_QUALITY);
+        spawn(new ProjectileState(
+                new ProjectileKey(1L), OWNER_SHIP, new ComponentKey(1L), exaggerated,
+                Optional.of(new TargetRef(TARGET_SHIP)), WorldPoint.ORIGIN, new WorldVector(1, 0, 0), 0,
+                LockQuality.NONE, ProjectilePhase.IN_FLIGHT, new TickStamp(0L), 1L));
+
+        tickAll(new TickStamp(1L));
+
+        // Independently recomputed here (not by calling the production method) using the exact
+        // algorithm this task's brief specifies: leadTicks = distance / maxSpeed, clamped to 40,
+        // then converted to seconds at the server's 20 TPS before scaling the per-second velocity.
+        double distance = WorldPoint.ORIGIN.distanceTo(targetPosition);
+        double maxSpeedMetresPerTick = 100.0;
+        double leadTicks = Math.min(40.0, distance / maxSpeedMetresPerTick);
+        double leadSeconds = leadTicks / 20.0;
+        WorldPoint correctGuidancePoint = targetPosition.plus(targetVelocity.scaled(leadSeconds));
+        WorldVector correctDirection = normalize(correctGuidancePoint.minus(WorldPoint.ORIGIN));
+        // What the pre-fix bug would have aimed at instead, for contrast: scaling the per-second
+        // velocity directly by the raw (un-converted) tick count.
+        WorldPoint buggyGuidancePoint = targetPosition.plus(targetVelocity.scaled(leadTicks));
+        WorldVector buggyDirection = normalize(buggyGuidancePoint.minus(WorldPoint.ORIGIN));
+        double separationDegrees = Math.toDegrees(Math.acos(
+                Math.max(-1.0, Math.min(1.0, correctDirection.dot(buggyDirection)))));
+        assertTrue(separationDegrees > 10.0,
+                "the correct and buggy directions must be clearly distinguishable in this scenario, "
+                        + "separation=" + separationDegrees + " degrees");
+
+        WorldVector actualDirection = unitVelocity(projectiles.get(new ProjectileKey(1L)).orElseThrow());
+
+        assertEquals(correctDirection.x(), actualDirection.x(), 1e-6);
+        assertEquals(correctDirection.y(), actualDirection.y(), 1e-6);
+        assertEquals(correctDirection.z(), actualDirection.z(), 1e-6);
+    }
+
+    @Test
     @DisplayName("once lock quality drops to NONE, heading freezes even though the target keeps moving")
     void guidanceLossFreezesHeadingDespiteContinuedTargetMotion() {
         WorldPoint targetStart = new WorldPoint(200, 0, 0);
@@ -344,8 +397,11 @@ class ProjectileSystemTest {
     }
 
     private static WorldVector unitVelocity(ProjectileState state) {
-        double length = state.velocity().length();
-        return state.velocity().scaled(1.0 / length);
+        return normalize(state.velocity());
+    }
+
+    private static WorldVector normalize(WorldVector vector) {
+        return vector.scaled(1.0 / vector.length());
     }
 
     private static double headingErrorDegrees(ProjectileState state, WorldPoint trueTargetPosition) {

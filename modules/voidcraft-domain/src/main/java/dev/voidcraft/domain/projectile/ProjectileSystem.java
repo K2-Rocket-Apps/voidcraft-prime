@@ -13,6 +13,7 @@ import dev.voidcraft.model.damage.DamageKind;
 import dev.voidcraft.model.damage.DamageOrigin;
 import dev.voidcraft.model.damage.DamageRequest;
 import dev.voidcraft.model.damage.DamageResult;
+import dev.voidcraft.model.damage.MaterialProfile;
 import dev.voidcraft.model.damage.QueuedDamage;
 import dev.voidcraft.model.fault.ShipResult;
 import dev.voidcraft.model.lock.LockQuality;
@@ -63,6 +64,18 @@ public final class ProjectileSystem implements ShipLifecycleListener {
      * arbitrarily chosen small number.
      */
     private static final long MAX_LEAD_TICKS = 40;
+
+    /**
+     * The server's fixed tick rate, ticks per second.
+     *
+     * <p>{@code ShipKinematics.linearVelocityMetresPerSecond}'s own javadoc is explicit that its
+     * unit is <em>per second</em> (~3 physics steps of 1/60 s each per server tick, i.e. 1/20 s per
+     * server tick), while {@link #leadPredictedPoint}'s {@code leadTicks} is a tick count. Scaling
+     * a per-second velocity directly by a raw tick count overshoots the true displacement by a
+     * factor of this constant — the conversion below exists specifically to make that unit
+     * mismatch impossible to reintroduce silently.
+     */
+    private static final double SERVER_TICKS_PER_SECOND = 20.0;
 
     /**
      * The attacker frequency submitted on every projectile detonation's {@code DamageRequest}.
@@ -230,7 +243,12 @@ public final class ProjectileSystem implements ShipLifecycleListener {
                 frameVersion.orElseThrow(),
                 movedState.position(),
                 Optional.empty(),
-                warhead.energy(),
+                // WarheadSpec's own javadoc anticipates this clamp is the call site's job:
+                // "bounded by MaterialProfile.MAX_ENERGY at the call site in ProjectileSystem, not
+                // here". Without it, a future custom WarheadSpec above the ceiling would make
+                // DamageRequest's own constructor throw instead of clamping to the max the damage
+                // pipeline can accept.
+                Math.min(warhead.energy(), MaterialProfile.MAX_ENERGY),
                 NEUTRAL_FREQUENCY_DECI_GHZ,
                 DamageKind.BLAST,
                 DamageIngress.EXTERNAL,
@@ -285,7 +303,11 @@ public final class ProjectileSystem implements ShipLifecycleListener {
         double distance = state.position().distanceTo(targetPosition);
         double maxSpeed = Math.max(1, state.tuning().propulsion().maxSpeedMetresPerTick());
         double leadTicks = Math.min(MAX_LEAD_TICKS, distance / maxSpeed);
-        return targetPosition.plus(targetVelocity.scaled(leadTicks));
+        // targetVelocity is metres PER SECOND; leadTicks is a tick count. Converting to seconds
+        // here is not optional — scaling a per-second velocity by a raw tick count overshoots the
+        // true displacement by SERVER_TICKS_PER_SECOND-fold.
+        double leadSeconds = leadTicks / SERVER_TICKS_PER_SECOND;
+        return targetPosition.plus(targetVelocity.scaled(leadSeconds));
     }
 
     /**
