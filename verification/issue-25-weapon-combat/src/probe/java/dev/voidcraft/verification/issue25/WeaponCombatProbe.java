@@ -171,7 +171,10 @@ public final class WeaponCombatProbe implements ModInitializer {
                         .then(Commands.literal("shipinfo").executes(WeaponCombatProbe::commandShipInfo))
                         .then(Commands.literal("toworld")
                                 .then(Commands.argument("cell", BlockPosArgument.blockPos())
-                                        .executes(WeaponCombatProbe::commandToWorld)))));
+                                        .executes(WeaponCombatProbe::commandToWorld)))
+                        .then(Commands.literal("sample")
+                                .then(Commands.argument("cell", BlockPosArgument.blockPos())
+                                        .executes(WeaponCombatProbe::commandSample)))));
     }
 
     private static void buildDomain() {
@@ -469,6 +472,23 @@ public final class WeaponCombatProbe implements ModInitializer {
         var world = frame.orElseThrow().toWorld(cell.centreInModel());
         context.getSource().sendSuccess(() -> Component.literal(
                 "vcweapon toworld: " + cell + " -> world x=" + world.x() + " y=" + world.y() + " z=" + world.z()), false);
+        return 1;
+    }
+
+    /** Diagnostic only: exposes exactly what {@link dev.voidcraft.domain.weapon.WeaponRaycast}
+     * would see at one ship-local cell, to debug a raycast that resolved without hitting the
+     * fixture's own placed target. */
+    private static int commandSample(CommandContext<CommandSourceStack> context)
+            throws com.mojang.brigadier.exceptions.CommandSyntaxException {
+        BlockCell cell = cellOf(context, "cell");
+        Optional<ShipHandle> ship = firstActiveShip();
+        if (ship.isEmpty()) {
+            context.getSource().sendFailure(Component.literal("vcweapon sample: no active ship"));
+            return 0;
+        }
+        var sample = adapter.blocks().sample(ship.get(), cell);
+        context.getSource().sendSuccess(() -> Component.literal(
+                "vcweapon sample: " + cell + " -> " + sample), false);
         return 1;
     }
 

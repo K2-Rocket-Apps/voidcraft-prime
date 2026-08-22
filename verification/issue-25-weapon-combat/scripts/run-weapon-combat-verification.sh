@@ -416,6 +416,12 @@ log "placing the target block at world ${target_bx} ${target_by} ${target_bz}"
 send "setblock ${target_bx} ${target_by} ${target_bz} minecraft:stone"
 sleep 2
 
+log "diagnostic: sampling every cell between the mount and the target"
+for offset in 1 2 3 4 5; do
+    send "vcweapon sample $(( mount_x + offset )) ${mount_y} ${mount_z}"
+    sleep 1
+done
+
 log "resolving the station cell's world position"
 station_toworld_from="$(lines_in "${server_log}")"
 send "vcweapon toworld ${station_x_cell} ${station_y_cell} ${station_z_cell}"
