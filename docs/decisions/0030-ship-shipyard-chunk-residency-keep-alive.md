@@ -1,0 +1,120 @@
+# ADR-0030: Ship shipyard-chunk residency keep-alive
+
+- **Status:** **Accepted** — `VsShipAdapter` renews a forced-chunk ticket every tick for every
+  loaded ship's own block-region bound, padded by nine chunks, in the ship's shipyard dimension.
+  Fixes `REGION_NOT_RESIDENT` at `WEAPON_PROJECTILE`, the one disclosed gap Issue #25 (PR #94) left
+  open: live block destruction by a beam/spinal weapon is now proven against a real Valkyrien Skies
+  ship, not merely resolved to `APPLIED` at the station command bus.
+- **Decision date:** 2026-08-22
+- **Owner:** [Issue #95](https://github.com/CrazyMan28/voidcraft-prime/issues/95), follow-up to
+  [Issue #25](https://github.com/CrazyMan28/voidcraft-prime/issues/25)
+- **Prerequisites:** [ADR-0006](0006-ship-api-coordinate-lifecycle-and-error-model.md) (the
+  `REGION_NOT_RESIDENT` fault and the shipyard/world coordinate split),
+  [ADR-0007](0007-ship-api-adapters-bridge-and-conformance.md) (`VsShipAdapter` itself),
+  [ADR-0028](0028-beam-spinal-weapon-power-heat-and-fire-resolution.md) (`DamagePipeline
+  .resolveOccupied`, the caller this fixes)
+- **Verification harness:** `VsShipAdapterChunkResidencyTest` (pure footprint arithmetic, every
+  build) and `verification/issue-25-weapon-combat/scripts/run-weapon-combat-verification.sh` (live
+  dedicated-server proof; see that harness's README, "Three real bugs this harness found" and
+  "Result")
+
+## Context
+
+PR #94 closed Issue #25's other two deferred criteria — client presentation and the dedicated-
+server verification harness itself — but disclosed one remaining gap rather than silently dropping
+it: every live run resolved a legitimate fire's `DamageEngine` trace to
+`terminalFault=REGION_NOT_RESIDENT` at the `WEAPON_PROJECTILE` stage, even though the fire itself
+reached `APPLIED` through the real station command bus. `ShipBlockPort.sample` — the same call
+`DamagePipeline.resolveOccupied` makes — answered a manual `vcweapon sample` for the identical cell
+moments earlier, and the frame `DamageEngine.beginTick()` bound was bit-identical to the one
+`WeaponSystem.resolveFire` read, ruling out the two most likely causes (a stale binding, a
+live-vs-cached frame race) without identifying the real one. Issue #95 filed that diagnosis as its
+own follow-up.
+
+The real cause, found by instrumenting the live path rather than reasoning about it further:
+Valkyrien Skies does not keep a ship's shipyard chunks resident on its own. A shipyard chunk is an
+ordinary Minecraft chunk in a hidden dimension nothing ever stands in — a player only ever sees the
+ship rendered at its world transform, via Valkyrien Skies' own rendering — so the player-proximity
+chunk loading that keeps a normal chunk around never reaches it. This repository's own smoke tests
+had already worked around the identical symptom by hand: `scripts/station-binding-smoke.sh` runs a
+manual `forceload add` because "a shipyard chunk with nobody standing in it is not a loaded chunk as
+far as `/setblock` is concerned," and `scripts/helm-flight-smoke.sh`/`docs/dev-commands.md` force-load
+the shipyard column before measuring physics for the same reason. Nothing in production code did the
+equivalent for an ordinary `ShipBlockPort` read.
+
+## Decision D1 — `VsShipAdapter` renews its own forced-chunk ticket every tick, not vanilla's `TicketType.FORCED`
+
+`VsShipAdapter.reconcileLifecycle()` already iterates every `LoadedServerShip` the engine reports
+loaded, once per tick, to reconcile lifecycle state and republish physics views. `keepBlockRegionResident`
+joins that same loop: for each ship, it resolves the ship's shipyard `ServerLevel`, reads
+`ship.getShipAABB()` (the same call `BlockAccess#extentOf` already treats as the ship's authoritative
+block bound), and calls `ServerChunkCache#addRegionTicket` with a ticket centred on that bound.
+
+The ticket type is this adapter's own — `TicketType.create("voidcraft_ship_block_residency",
+Comparator.comparingLong(ChunkPos::toLong), 100)` — not vanilla's shared, persisted `TicketType.FORCED`
+(the type `/forceload` uses). Two reasons:
+
+- **Vanilla `FORCED` persists into the level's saved forced-chunk state** (`ForcedChunksSavedData`)
+  and has no reference counting: any caller's `setChunkForced(x, z, false)` clears it for every other
+  caller too. A ship that stops appearing in the loaded set — retired, or the server killed mid-tick —
+  would leave its chunks force-loaded forever with nothing left to release them, silently growing the
+  save file the same way Issue #8's identity mapping would have without a retention window.
+- **This adapter's ticket type carries a 100-tick (five second) timeout instead**, the third
+  constructor argument `TicketType.create` accepts for exactly this shape: a ticket that decays on its
+  own if nothing renews it. `reconcileLifecycle()` renews every ACTIVE ship's ticket every tick it is
+  still seen loaded, so in practice it never lapses while the ship is in play, and lapses within five
+  seconds of the ship actually leaving the loaded set — with no unload path (`quarantine`, `sweepStaleRecords`,
+  retirement, `SERVER_STOPPING`) needing to remember to release it explicitly. This is deliberately the
+  same shape vanilla's own `TicketType.PLAYER` and `TicketType.PORTAL` use: a ticket renewed by
+  something's continued presence, not by an explicit lifecycle callback.
+
+`chunkTicketFootprintFor` — the pure arithmetic that turns a ship's `AABBic` into one `ChunkPos`
+centre and one radius — is pulled out as its own package-private static method specifically so
+`VsShipAdapterChunkResidencyTest` can hold it to the property that matters (every chunk the ship's
+own bound touches sits within the returned radius of the returned centre) without needing a live
+`ServerLevel` or engine ship to do it.
+
+## Decision D2 — the padding margin is nine chunks, sized from a live-measured miss, not from the ship's own bound
+
+A first attempt at this fix used a padding margin of two chunks — matching vanilla `TicketType
+.FORCED`'s own `/forceload` radius, the same loading strength `station-binding-smoke.sh` already
+leaned on by hand. A live re-run still resolved `REGION_NOT_RESIDENT`. Added logging (temporary;
+see the commit history on this branch, not the shipped code) caught the exact failure: `resident()`
+refused chunk `(-1791868, 768127)` on a ship whose own bound (`BlockAccess#extentOf`'s live-measured
+7×7×1 fixture, `[-28669955,128,12290044]`–`[-28669948,129,12290051]`) produced a ticket centred at
+`(-1791872, 768127)` with radius 3 — a Chebyshev distance of 4, one chunk short — and the refusal
+repeated on every tick a `WeaponSystem` arc/line-of-sight check ran, not only at the instant of
+firing.
+
+The margin was too small because it was solving the wrong problem: bounding the ticket to the
+ship's own *solid blocks* assumes a read only ever touches a cell the ship has built on. It does
+not. `DamagePipeline.resolveOccupied` walks up to a mount's configured range — 128 ship-local cells
+for a beam, `WeaponTuning.beamDefaults().maxRangeCells()` — past whatever it first strikes,
+regardless of remaining energy, straight through shipyard space nothing has necessarily placed a
+block in. A margin has to cover that reach, not just the hull.
+
+`BLOCK_RESIDENCY_TICKET_RADIUS_MARGIN` is now nine chunks (144 m) — comfortably past a beam's 128 m
+reach, with room left for a mount that is not centred on the ship's own measured bound. `VsShipAdapter`
+does not import `WeaponTuning` to compute this exactly: the Ship API is meant to stay weapon-agnostic
+(usable by sensors, damage, or any future ship-interacting system), so nine chunks is sized to the
+same order of magnitude `ShipLocatorPort.maxIntersectionEdgeMetres()` already commits this port to
+answering a query across (256 m), not derived from one caller's tuning constant. `VsShipAdapterChunkResidencyTest
+.theProductionMarginCoversTheExactLiveGapTheFirstFixAttemptLeftOpen` pins the live-measured gap down
+as a permanent regression case, independent of whichever weapon or feature next needs a reach this
+port has to keep resident.
+
+## Consequences and disclosed absences
+
+- `station-binding-smoke.sh`'s and `helm-flight-smoke.sh`'s manual `/forceload` workarounds are very
+  likely now redundant — this fix keeps any loaded ship's block region resident unconditionally, not
+  only while a weapon is involved — but neither script was touched by this issue. Removing a
+  workaround from another issue's already-accepted verification script is that issue's call, not a
+  silent side effect of this one.
+- The nine-chunk margin is sized to a beam's 128-cell range plus slack, not derived from a formal
+  per-weapon-type maximum. A future weapon or interaction with a longer reach than
+  `ShipLocatorPort.maxIntersectionEdgeMetres()`'s own 256 m commitment would need this margin
+  revisited; nothing enforces that automatically today.
+- `run-weapon-combat-verification.sh`'s destruction check reads a follow-up `vcweapon sample` from
+  the server log and is not fed into the committed JSONL evidence `checkWeaponCombatEvidence`
+  re-judges on every build, unlike the `APPLIED`/`REJECTED`/disconnect claims. Re-proving live block
+  destruction after a future change needs another live run of that script, not just `./gradlew build`.
