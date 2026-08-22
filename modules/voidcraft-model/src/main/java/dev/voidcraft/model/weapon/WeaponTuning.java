@@ -1,0 +1,81 @@
+package dev.voidcraft.model.weapon;
+
+import java.util.Objects;
+
+/**
+ * Fixed per-{@link WeaponKind} balance constants. Not persisted — every mount of a kind shares
+ * one tuning, looked up by kind at the call site, exactly like
+ * {@link dev.voidcraft.model.shield.ShieldTuning}.
+ *
+ * @param kind which family this tuning is for
+ * @param capacitorCapacity maximum stored shot energy
+ * @param chargeRateWattsPerTick watts requested per tick while the capacitor is not full
+ * @param shotEnergyCost capacitor energy consumed per shot
+ * @param cooldownTicks ticks before another shot may be requested
+ * @param heatPerShot heat added per shot
+ * @param passiveCoolingPerTick heat removed per tick regardless of firing
+ * @param warningHeat heat at or above which the alarm level becomes WARNING
+ * @param trippingHeat heat at or above which the alarm level becomes CRITICAL and firing is refused
+ * @param damagingHeat heat at or above which the alarm level becomes DAMAGING and the weapon takes damage
+ * @param maxRangeCells the longest a shot may travel, in ship-local cells
+ * @param arcToleranceMilliDegrees maximum angle between the mount's forward axis and a requested
+ *     aim direction, in thousandths of a degree; zero means the aim must equal the forward axis
+ * @param damageIntentBudgetPerTick maximum overheat self-damage intents this weapon may queue per tick
+ */
+public record WeaponTuning(
+        WeaponKind kind,
+        int capacitorCapacity,
+        int chargeRateWattsPerTick,
+        int shotEnergyCost,
+        int cooldownTicks,
+        int heatPerShot,
+        int passiveCoolingPerTick,
+        int warningHeat,
+        int trippingHeat,
+        int damagingHeat,
+        int maxRangeCells,
+        int arcToleranceMilliDegrees,
+        int damageIntentBudgetPerTick) {
+
+    public WeaponTuning {
+        Objects.requireNonNull(kind, "kind");
+        requirePositive(capacitorCapacity, "capacitorCapacity");
+        requirePositive(chargeRateWattsPerTick, "chargeRateWattsPerTick");
+        requirePositive(shotEnergyCost, "shotEnergyCost");
+        if (shotEnergyCost > capacitorCapacity) {
+            throw new IllegalArgumentException("shotEnergyCost must not exceed capacitorCapacity");
+        }
+        requireNonNegative(cooldownTicks, "cooldownTicks");
+        requirePositive(heatPerShot, "heatPerShot");
+        requireNonNegative(passiveCoolingPerTick, "passiveCoolingPerTick");
+        if (!(0 < warningHeat && warningHeat < trippingHeat && trippingHeat < damagingHeat)) {
+            throw new IllegalArgumentException(
+                    "heat thresholds must satisfy 0 < warning < tripping < damaging");
+        }
+        requirePositive(maxRangeCells, "maxRangeCells");
+        requireNonNegative(arcToleranceMilliDegrees, "arcToleranceMilliDegrees");
+        requirePositive(damageIntentBudgetPerTick, "damageIntentBudgetPerTick");
+    }
+
+    /** A turreted beam weapon: fast cycle, a narrow but nonzero aim tolerance. */
+    public static WeaponTuning beamDefaults() {
+        return new WeaponTuning(WeaponKind.BEAM, 1000, 200, 250, 20, 15, 5, 50, 80, 100, 128, 5000, 4);
+    }
+
+    /** A fixed spinal weapon: slow cycle, heavy shot, zero aim tolerance. */
+    public static WeaponTuning spinalDefaults() {
+        return new WeaponTuning(WeaponKind.SPINAL, 4000, 400, 4000, 100, 60, 10, 200, 320, 400, 256, 0, 4);
+    }
+
+    private static void requirePositive(int value, String name) {
+        if (value <= 0) {
+            throw new IllegalArgumentException(name + " must be positive, got " + value);
+        }
+    }
+
+    private static void requireNonNegative(int value, String name) {
+        if (value < 0) {
+            throw new IllegalArgumentException(name + " must not be negative, got " + value);
+        }
+    }
+}
