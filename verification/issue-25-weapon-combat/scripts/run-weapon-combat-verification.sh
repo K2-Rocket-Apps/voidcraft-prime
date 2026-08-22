@@ -153,25 +153,6 @@ client_cmd() {
     printf '%s %s\n' "${client_seq}" "$*" >> "${client_run}/combat-control.txt"
 }
 
-# Reads world coordinates back out of a `vcweapon toworld` reply, which the
-# driver needs to place a real target block and physically position a player
-# at a station cell — both are ship-local facts only the live engine knows.
-world_of() {
-    local from_line="$1" timeout="$2"
-    local deadline=$(( SECONDS + timeout ))
-    while (( SECONDS < deadline )); do
-        local line
-        line="$(tail -n "+$(( from_line + 1 ))" "${server_log}" 2>/dev/null \
-            | grep -oE 'world x=-?[0-9.eE+]+ y=-?[0-9.eE+]+ z=-?[0-9.eE+]+' | tail -1 || true)"
-        if [ -n "${line}" ]; then
-            echo "${line}" | sed -E 's/world x=(-?[0-9.eE+]+) y=(-?[0-9.eE+]+) z=(-?[0-9.eE+]+)/\1 \2 \3/'
-            return 0
-        fi
-        sleep 1
-    done
-    return 1
-}
-
 # Reads the run's own JSONL while it is still being written. Never decides
 # whether the run passed; the committed checker does that.
 query_evidence() {
@@ -394,11 +375,16 @@ log "ok   ship model anchor resolved to cell ${anchor_x} ${anchor_y} ${anchor_z}
 
 mount_x="${anchor_x}"; mount_y="${anchor_y}"; mount_z="${anchor_z}"
 power_x="${anchor_x}"; power_y="$(( anchor_y + 1 ))"; power_z="${anchor_z}"
+# The target is an EXISTING cell of the plate itself, not a block placed
+# through a separately computed world position: `vcweapon toworld` proved
+# unreliable mid-run (repeatedly returning a world y tens of blocks away from
+# the ship's own freshly reported worldAnchor for the very same model cell,
+# even though ship-local `sample` reads of that identical cell were always
+# consistent). Every read that never leaves ship-local space - attach, sample,
+# and the post-fire re-sample below - sidesteps that instability entirely.
 target_x_cell="$(( anchor_x + 3 ))"; target_y_cell="${anchor_y}"; target_z_cell="${anchor_z}"
 # Stays at anchor_z, not anchor_z+1: the anchor's own z can land exactly on a
-# chunk boundary (observed: a z one higher resolved to a wildly wrong world y,
-# consistent with crossing into a shipyard chunk this ship's claim/loaded set
-# does not cover). anchor_x+1 keeps the station a distinct cell from the mount
+# chunk boundary. anchor_x+1 keeps the station a distinct cell from the mount
 # while staying inside the confirmed-solid plate's own chunk.
 station_x_cell="$(( anchor_x + 1 ))"; station_y_cell="$(( anchor_y + 1 ))"; station_z_cell="${anchor_z}"
 
@@ -411,38 +397,13 @@ attach_from="$(lines_in "${server_log}")"
 send "vcweapon attach ${mount_x} ${mount_y} ${mount_z} ${power_x} ${power_y} ${power_z}"
 wait_for_log "${server_log}" "${attach_from}" "vcweapon attach: mount=" 30 "the weapon and power components attached"
 
-log "resolving the target cell's world position"
-toworld_from="$(lines_in "${server_log}")"
-send "vcweapon toworld ${target_x_cell} ${target_y_cell} ${target_z_cell}"
-target_world="$(world_of "${toworld_from}" 30)" || fail "vcweapon toworld did not answer for the target cell"
-read -r target_x target_y target_z <<< "${target_world}"
-target_bx="$(python3 -c "import math; print(math.floor(${target_x}))")"
-target_by="$(python3 -c "import math; print(math.floor(${target_y}))")"
-target_bz="$(python3 -c "import math; print(math.floor(${target_z}))")"
-# A shipyard chunk with nobody standing in it is not a loaded chunk as far as
-# /setblock is concerned, the same precaution station-binding-smoke.sh takes.
-send "forceload add ${target_bx} ${target_bz}"
-sleep 3
-log "placing the target block at world ${target_bx} ${target_by} ${target_bz}"
-send "setblock ${target_bx} ${target_by} ${target_bz} minecraft:stone"
-sleep 2
-
-log "diagnostic: sampling every cell between the mount and the target"
+log "confirming the raycast path is solid, ship-locally, all the way to the target"
 for offset in 1 2 3; do
+    sample_from="$(lines_in "${server_log}")"
     send "vcweapon sample $(( mount_x + offset )) ${mount_y} ${mount_z}"
-    sleep 1
+    wait_for_log "${server_log}" "${sample_from}" "solid=true" 30 \
+        "cell $(( mount_x + offset )),${mount_y},${mount_z} is solid"
 done
-log "diagnostic: sampling a y-column at the mount in case the plate is not at anchor_y"
-for dy in -2 -1 0 1 2; do
-    send "vcweapon sample ${mount_x} $(( mount_y + dy )) ${mount_z}"
-    sleep 1
-done
-
-log "resolving the station cell's world position"
-station_toworld_from="$(lines_in "${server_log}")"
-send "vcweapon toworld ${station_x_cell} ${station_y_cell} ${station_z_cell}"
-station_world="$(world_of "${station_toworld_from}" 30)" || fail "vcweapon toworld did not answer for the station cell"
-read -r station_x station_y station_z <<< "${station_world}"
 
 log "binding a Tactical station at ship-local (${station_x_cell},${station_y_cell},${station_z_cell})"
 bindstation_from="$(lines_in "${server_log}")"
@@ -453,7 +414,35 @@ wait_for_log "${server_log}" "${bindstation_from}" "vcweapon bindstation: statio
 # Legitimate fire: real lease, real proximity, real hit
 # ---------------------------------------------------------------------------
 
-log "moving CombatAlpha to the station cell"
+log "positioning CombatAlpha from the ship's own freshly reported worldAnchor"
+# Deliberately not `vcweapon toworld` for this: the same instability applies.
+# worldAnchor is read fresh, right before use, and the station is only one
+# cell offset from the mount/anchor in x and y, so translating worldAnchor by
+# that same small offset (valid since every observed rotation so far has been
+# exactly identity or within 0.05 degrees of it) lands well inside the four
+# metre proximity radius without ever calling the unreliable command.
+shipinfo2_from="$(lines_in "${server_log}")"
+send "vcweapon shipinfo"
+sleep 3
+world_anchor="$(python3 - "${server_log}" "${shipinfo2_from}" <<'PY'
+import re
+import sys
+
+path, from_line = sys.argv[1], int(sys.argv[2])
+lines = open(path, encoding="utf-8", errors="replace").readlines()[from_line:]
+text = "".join(lines)
+matches = re.findall(
+    r"worldAnchor=WorldPoint\[x=(-?[0-9.eE+]+), y=(-?[0-9.eE+]+), z=(-?[0-9.eE+]+)\]", text)
+if not matches:
+    raise SystemExit("no worldAnchor in the log")
+x, y, z = (float(value) for value in matches[-1])
+print(x, y, z)
+PY
+)"
+read -r world_anchor_x world_anchor_y world_anchor_z <<< "${world_anchor}"
+station_x="$(python3 -c "print(${world_anchor_x} + 1.0)")"
+station_y="$(python3 -c "print(${world_anchor_y} + 1.5)")"
+station_z="${world_anchor_z}"
 station_bx="$(python3 -c "import math; print(math.floor(${station_x}))")"
 station_bz="$(python3 -c "import math; print(math.floor(${station_z}))")"
 send "forceload add ${station_bx} ${station_bz}"
@@ -493,8 +482,8 @@ applied="$(query_evidence applied-fire-count || echo 0)"
 log "ok   the fire command reached APPLIED through the real station command bus"
 
 hit_check_from="$(lines_in "${server_log}")"
-send "execute unless block ${target_bx} ${target_by} ${target_bz} minecraft:stone run say TARGET_DESTROYED"
-wait_for_log "${server_log}" "${hit_check_from}" "TARGET_DESTROYED" 30 \
+send "vcweapon sample ${target_x_cell} ${target_y_cell} ${target_z_cell}"
+wait_for_log "${server_log}" "${hit_check_from}" "solid=false" 30 \
     "the beam destroyed the real target block through the real raycast/damage pipeline"
 
 # ---------------------------------------------------------------------------
