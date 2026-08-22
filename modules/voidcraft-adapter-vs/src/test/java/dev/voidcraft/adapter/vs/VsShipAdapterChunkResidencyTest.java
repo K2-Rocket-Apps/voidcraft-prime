@@ -19,6 +19,13 @@ import org.junit.jupiter.api.Test;
  * one property a live dedicated-server run cannot cheaply prove in a fast unit test: every chunk
  * the ship's own voxel bound touches sits within the returned radius of the returned centre, so the
  * ticket this feeds to {@code ServerChunkCache#addRegionTicket} always covers the whole ship.
+ *
+ * <p>A first attempt at this fix used too small a margin — bounding the ticket to the ship's own
+ * solid-block extent plus vanilla {@code TicketType.FORCED}'s own radius of 2 — and a live re-run
+ * still resolved {@code REGION_NOT_RESIDENT}, one chunk short, because a weapon's occupancy scan
+ * reaches well past its ship's own hull (see {@code BLOCK_RESIDENCY_TICKET_RADIUS_MARGIN}'s own doc
+ * comment). {@link #theProductionMarginCoversTheExactLiveGapTheFirstFixAttemptLeftOpen} pins that
+ * exact live measurement down as a regression case.
  */
 class VsShipAdapterChunkResidencyTest {
 
@@ -81,6 +88,25 @@ class VsShipAdapterChunkResidencyTest {
         assertTrue(
                 chebyshevDistanceInChunks(footprint.centre(), 0, 0) < footprint.radius(),
                 "the mount's own chunk must be strictly inside the footprint, not on its boundary");
+    }
+
+    @Test
+    @DisplayName("the production margin covers the exact live gap this issue's first fix attempt left open")
+    void theProductionMarginCoversTheExactLiveGapTheFirstFixAttemptLeftOpen() {
+        // A live dedicated-server run of this exact ship (BlockAccess#extentOf's measured 7x7x1 bound)
+        // logged DamageEngine still resolving to REGION_NOT_RESIDENT at chunk (-1791868, 768127) — a
+        // WeaponRaycast/DamagePipeline.resolveOccupied read reaching well past the ship's own solid
+        // hull, not merely a boundary-adjacent cell of it — under this fix's own first attempt, whose
+        // margin of 2 chunks produced centre (-1791872, 768127) radius 3: a Chebyshev distance of 4,
+        // one short. BLOCK_RESIDENCY_TICKET_RADIUS_MARGIN exists because of this exact measurement.
+        AABBic voxels = new AABBi(-28669955, 128, 12290044, -28669948, 129, 12290051);
+
+        VsShipAdapter.ChunkTicketFootprint footprint = VsShipAdapter.chunkTicketFootprintFor(
+                voxels, VsShipAdapter.BLOCK_RESIDENCY_TICKET_RADIUS_MARGIN);
+
+        assertTrue(
+                chebyshevDistanceInChunks(footprint.centre(), -1791868, 768127) <= footprint.radius(),
+                "the production margin must cover the live-measured failing chunk (-1791868, 768127)");
     }
 
     private static void assertFootprintCoversWholeBound(AABBic voxels, int radiusMargin) {

@@ -156,13 +156,22 @@ public final class VsShipAdapter {
     private static final String DIAGNOSTIC_PROPERTY = "voidcraft.force.diagnostic";
 
     /**
-     * Extra chunks of padding kept force-loaded around a ship's own block-region bound, matching the
-     * radius vanilla's own {@code TicketType.FORCED} uses for {@code /forceload} — the same loading
-     * strength {@code scripts/station-binding-smoke.sh} already leans on by hand. A bound-exact radius
-     * would leave a hit that lands exactly on the ship's own edge cell, or a raycast's boundary-margin
-     * nudge (see {@code WeaponRaycast.cast}), one rounding error from falling just outside it.
+     * Extra chunks of padding kept force-loaded around a ship's own block-region bound.
+     *
+     * <p>A bound-exact radius is not enough, and this was measured rather than assumed: a first
+     * attempt at this fix used vanilla {@code TicketType.FORCED}'s own {@code /forceload} radius of 2
+     * and still resolved a live fire to {@code REGION_NOT_RESIDENT}, at a cell a live-logged {@link
+     * #keepBlockRegionResident} trace showed was four chunks from that attempt's ticket centre against
+     * a radius of three. The cell a hit or an occupancy scan needs resident is not bounded by the
+     * ship's own solid blocks — {@code DamagePipeline.resolveOccupied} walks up to a mount's
+     * configured range (128 ship-local cells for a beam, {@code WeaponTuning.beamDefaults()}) beyond
+     * whatever it first strikes, straight through shipyard space nothing has necessarily built in, the
+     * same way {@link ShipLocatorPort#maxIntersectionEdgeMetres} already commits this port to
+     * answering a query up to {@value #MAX_INTERSECTION_EDGE_METRES} m across. Nine chunks (144 m) is
+     * comfortably past a beam's 128 m reach with room for a mount that is not centred on the ship's
+     * own bound; this adapter has no business importing a weapon-tuning constant to compute it exactly.
      */
-    private static final int BLOCK_RESIDENCY_TICKET_RADIUS_MARGIN = 2;
+    static final int BLOCK_RESIDENCY_TICKET_RADIUS_MARGIN = 9;
 
     /**
      * How long a force-loaded chunk survives after this adapter's last renewal, in ticks.
@@ -647,14 +656,6 @@ public final class VsShipAdapter {
                 chunkTicketFootprintFor(voxels, BLOCK_RESIDENCY_TICKET_RADIUS_MARGIN);
         level.getChunkSource().addRegionTicket(
                 BLOCK_RESIDENCY_TICKET, footprint.centre(), footprint.radius(), footprint.centre());
-        if (tick.tick() % 100 == 0) {
-            LOGGER.info(
-                    "voidcraft-diag keepBlockRegionResident ship={} dim={} voxels=[{},{},{}]-[{},{},{}] "
-                            + "centre=({},{}) radius={} tick={}",
-                    ship.getId(), dimension, voxels.minX(), voxels.minY(), voxels.minZ(),
-                    voxels.maxX(), voxels.maxY(), voxels.maxZ(), footprint.centre().x,
-                    footprint.centre().z, footprint.radius(), tick.tick());
-        }
     }
 
     /**
@@ -1764,13 +1765,7 @@ public final class VsShipAdapter {
         }
 
         private boolean resident(ServerLevel level, BlockPos pos) {
-            boolean has = level.getChunkSource().hasChunk(pos.getX() >> 4, pos.getZ() >> 4);
-            if (!has) {
-                LOGGER.info(
-                        "voidcraft-diag resident() FALSE pos={} chunk=({},{}) dim={} tick={}",
-                        pos, pos.getX() >> 4, pos.getZ() >> 4, level.dimension().location(), tick.tick());
-            }
-            return has;
+            return level.getChunkSource().hasChunk(pos.getX() >> 4, pos.getZ() >> 4);
         }
 
         private BlockSample sampleAt(ServerLevel level, BlockCell cell) {
