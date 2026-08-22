@@ -3,8 +3,11 @@ package dev.voidcraft.domain.weapon;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import dev.voidcraft.domain.component.BoundedInvalidationQueue;
 import dev.voidcraft.domain.component.ComponentRegistry;
 import dev.voidcraft.domain.component.ComponentTypeCatalog;
+import dev.voidcraft.domain.damage.DamageEngine;
+import dev.voidcraft.domain.damage.DamageState;
 import dev.voidcraft.domain.power.PowerAllocationSystem;
 import dev.voidcraft.domain.power.PowerNetworkSystem;
 import dev.voidcraft.domain.power.PowerLinkExtension;
@@ -12,6 +15,9 @@ import dev.voidcraft.domain.power.PowerTopologyBudgets;
 import dev.voidcraft.domain.power.PowerTopologyScheduler;
 import dev.voidcraft.domain.power.PowerTypes;
 import dev.voidcraft.domain.power.SpanningForestEngine;
+import dev.voidcraft.domain.shield.ShieldEmitterTypes;
+import dev.voidcraft.domain.shield.ShieldPowerSystem;
+import dev.voidcraft.domain.shield.ShieldSystem;
 import dev.voidcraft.model.component.ComponentCause;
 import dev.voidcraft.model.component.ComponentHealth;
 import dev.voidcraft.model.component.ComponentKey;
@@ -19,8 +25,15 @@ import dev.voidcraft.model.component.ComponentOperatingState;
 import dev.voidcraft.model.component.ComponentPlacement;
 import dev.voidcraft.model.component.ComponentRecord;
 import dev.voidcraft.model.component.ComponentTypeId;
+import dev.voidcraft.model.damage.DamageConfig;
+import dev.voidcraft.model.damage.DamageRuntimeConfig;
+import dev.voidcraft.model.damage.DamageTier;
+import dev.voidcraft.model.damage.MaterialCatalog;
+import dev.voidcraft.model.damage.ProtectionPolicy;
 import dev.voidcraft.model.power.PowerPublishedView;
 import dev.voidcraft.model.power.ThermalAlarmLevel;
+import dev.voidcraft.model.shield.ShieldFrequencyTuning;
+import dev.voidcraft.model.shield.ShieldTuning;
 import dev.voidcraft.model.ship.LifecycleReason;
 import dev.voidcraft.model.ship.ShipEpoch;
 import dev.voidcraft.model.ship.ShipHandle;
@@ -28,7 +41,11 @@ import dev.voidcraft.model.ship.ShipKey;
 import dev.voidcraft.model.ship.ShipLifecycleState;
 import dev.voidcraft.model.ship.ShipLifecycleTransition;
 import dev.voidcraft.model.space.BlockCell;
+import dev.voidcraft.model.space.ModelPoint;
 import dev.voidcraft.model.space.ModelVector;
+import dev.voidcraft.model.space.Rotation;
+import dev.voidcraft.model.space.ShipFrame;
+import dev.voidcraft.model.space.WorldPoint;
 import dev.voidcraft.model.time.TickStamp;
 import dev.voidcraft.model.weapon.WeaponExtension;
 import dev.voidcraft.model.weapon.WeaponKind;
@@ -59,11 +76,27 @@ class WeaponSystemTest {
         ComponentTypeCatalog catalog = new ComponentTypeCatalog();
         PowerTypes.registerInto(catalog);
         WeaponTypes.registerInto(catalog);
+        catalog.register(ShieldEmitterTypes.emitterDescriptor());
         registry = new ComponentRegistry(catalog);
         topology = new PowerNetworkSystem(
                 registry, new PowerTopologyScheduler(PowerTopologyBudgets.tierS(), SpanningForestEngine::new));
         allocation = new PowerAllocationSystem(registry, topology, Optional.empty());
-        weapons = new WeaponSystem(registry, allocation);
+        ShieldSystem shields = new ShieldSystem(registry, Optional.empty());
+        ShieldPowerSystem shieldPower = new ShieldPowerSystem(
+                registry, shields, allocation, topology, ShieldTuning.defaults(),
+                ShieldFrequencyTuning.defaults(), Optional.empty(), Optional.empty());
+        // declareDemand/solve never touch the damage pipeline; this is only here to satisfy
+        // WeaponSystem's constructor. requestFire/resolveFire wiring is WeaponSystemFireTest's job.
+        WeaponRaycastFixture blocks = new WeaponRaycastFixture();
+        ShipHandle unusedHandle = new ShipHandle(new ShipKey(999L), ShipEpoch.INITIAL);
+        ShipFrame unusedFrame = new ShipFrame(
+                WeaponRaycastFixture.OVERWORLD, ModelPoint.ORIGIN, WorldPoint.ORIGIN, Rotation.IDENTITY, 1.0);
+        WeaponFireTestShipPorts ports = new WeaponFireTestShipPorts(unusedHandle, unusedFrame);
+        DamageEngine damage = new DamageEngine(
+                ports, ports, blocks, registry, shields, shieldPower,
+                new MaterialCatalog(), DamageConfig.defaults(DamageTier.S), ProtectionPolicy.ALLOW_ALL,
+                new DamageState(DamageRuntimeConfig.defaults()), new BoundedInvalidationQueue(64), Optional.empty());
+        weapons = new WeaponSystem(registry, allocation, damage, ports, blocks);
         registry.addListener(topology);
         registry.addListener(allocation);
     }
