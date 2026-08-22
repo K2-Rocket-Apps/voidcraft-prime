@@ -395,7 +395,12 @@ log "ok   ship model anchor resolved to cell ${anchor_x} ${anchor_y} ${anchor_z}
 mount_x="${anchor_x}"; mount_y="${anchor_y}"; mount_z="${anchor_z}"
 power_x="${anchor_x}"; power_y="$(( anchor_y + 1 ))"; power_z="${anchor_z}"
 target_x_cell="$(( anchor_x + 3 ))"; target_y_cell="${anchor_y}"; target_z_cell="${anchor_z}"
-station_x_cell="${anchor_x}"; station_y_cell="$(( anchor_y + 1 ))"; station_z_cell="$(( anchor_z + 1 ))"
+# Stays at anchor_z, not anchor_z+1: the anchor's own z can land exactly on a
+# chunk boundary (observed: a z one higher resolved to a wildly wrong world y,
+# consistent with crossing into a shipyard chunk this ship's claim/loaded set
+# does not cover). anchor_x+1 keeps the station a distinct cell from the mount
+# while staying inside the confirmed-solid plate's own chunk.
+station_x_cell="$(( anchor_x + 1 ))"; station_y_cell="$(( anchor_y + 1 ))"; station_z_cell="${anchor_z}"
 
 # ---------------------------------------------------------------------------
 # Fixture: weapon mount, power, target, station

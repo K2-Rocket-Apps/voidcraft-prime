@@ -247,7 +247,14 @@ public final class WeaponCombatProbe implements ModInitializer {
                 weapons.solve(ship, tick);
             }
             for (ShipHandle ship : current.directory().activeShips()) {
-                weapons.resolveFire(ship, tick);
+                var submitted = weapons.resolveFire(ship, tick);
+                if (!submitted.isEmpty()) {
+                    Evidence.record("raycast-submitted", Evidence.fields(
+                            "count", submitted.size(),
+                            "allAvailable", submitted.stream().allMatch(
+                                    dev.voidcraft.model.damage.DamageResult::isAvailable),
+                            "tick", tickValue));
+                }
             }
             damage.resolveQueued();
             damage.commitResolved();
