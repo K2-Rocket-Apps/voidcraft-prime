@@ -189,7 +189,8 @@ class WeaponSystemFireTest {
 
         weapons.requestFire(WeaponCommandOrigin.SERVER, handle, weapon.key(), FORWARD, 1L, stamp()).orElseThrow();
 
-        WeaponExtension after = (WeaponExtension) registry.get(weapon.key(), weapon.ship()).orElseThrow().extension().orElseThrow();
+        WeaponExtension after = (WeaponExtension) registry.get(weapon.key(), weapon.ship())
+                .orElseThrow().extension().orElseThrow();
         assertEquals(tuning.capacitorCapacity() - tuning.shotEnergyCost(), after.state().capacitorCharge());
         assertEquals(tuning.cooldownTicks(), after.state().cooldownRemainingTicks());
     }

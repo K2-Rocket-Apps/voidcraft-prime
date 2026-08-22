@@ -59,7 +59,8 @@ public final class WeaponExtensionCodec implements ComponentExtensionCodec {
                             + "; this codec reads version " + WeaponExtension.SCHEMA_VERSION);
         }
         if (payload.length != LENGTH) {
-            throw new IllegalArgumentException("weapon extension payload must be " + LENGTH + " bytes, got " + payload.length);
+            throw new IllegalArgumentException(
+                    "weapon extension payload must be " + LENGTH + " bytes, got " + payload.length);
         }
         ByteBuffer buffer = ByteBuffer.wrap(payload);
         WeaponKind kind = kindFor(buffer.getInt());

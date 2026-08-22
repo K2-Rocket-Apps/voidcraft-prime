@@ -80,6 +80,9 @@ import dev.voidcraft.domain.station.StationCommandBus;
 import dev.voidcraft.domain.station.StationProtocol;
 import dev.voidcraft.domain.station.StationRegistry;
 import dev.voidcraft.domain.station.StationSwitchAuthority;
+import dev.voidcraft.domain.station.WeaponFireHandler;
+import dev.voidcraft.domain.weapon.WeaponSystem;
+import dev.voidcraft.domain.weapon.WeaponTypes;
 import dev.voidcraft.model.actor.ActorKeys;
 import dev.voidcraft.model.station.StationCommandKinds;
 import dev.voidcraft.model.station.StationPermissions;
@@ -201,6 +204,7 @@ public final class VoidcraftBootstrap implements ModInitializer {
         componentTypes.register(ShieldEmitterTypes.emitterDescriptor());
         ThrusterTypes.registerInto(componentTypes);
         PowerTypes.registerInto(componentTypes);
+        WeaponTypes.registerInto(componentTypes);
         ComponentRegistry registry = new ComponentRegistry(componentTypes);
         PropulsionSystem propulsion = new PropulsionSystem(registry);
         PropulsionCommands propulsionCommands = new PropulsionCommands(propulsion, registry);
@@ -264,6 +268,7 @@ public final class VoidcraftBootstrap implements ModInitializer {
                 Optional.of(discovery.journal()));
         DamageTickDriver damageDriver = new DamageTickDriver(damage);
         ships.lifecycle().addLifecycleListener(damage);
+        WeaponSystem weapons = new WeaponSystem(registry, allocation, damage, ships.state(), ships.blocks());
         PowerTickDriver powerDriver = new PowerTickDriver(power, allocation, reactors);
         registry.addListener(power);
         registry.addListener(allocation);
@@ -297,6 +302,7 @@ public final class VoidcraftBootstrap implements ModInitializer {
         stationBus.register(new ShieldOverchargeHandler(stations, shieldPower));
         stationBus.register(new ShieldFrequencyHandler(shieldPower));
         stationBus.register(new ShieldReinforcementHandler(shieldPower));
+        stationBus.register(new WeaponFireHandler(registry, weapons));
         stationBus.start();
         StationTickDriver stationDriver = new StationTickDriver(stationProtocol, stationBus);
         ships.lifecycle().addLifecycleListener(stationDriver);
@@ -394,7 +400,7 @@ public final class VoidcraftBootstrap implements ModInitializer {
                 tickDriver, persistence, shieldPersister, power, powerDriver, powerPersister,
                 allocation, allocationPersister, reactors, reactorPersister, powerExecutor,
                 damageDriver, damagePersistence, stationDriver, stationGateway,
-                new StationCommandDiagnostics());
+                new StationCommandDiagnostics(), weapons);
 
         if (Boolean.getBoolean(DEV_COMMANDS_PROPERTY)) {
             devContext = new DevCommandContext(
@@ -460,6 +466,7 @@ public final class VoidcraftBootstrap implements ModInitializer {
         active.damageDriver().begin(active.ships().tick());
         for (var ship : active.ships().directory().activeShips()) {
             active.shieldDriver().declareDemand(ship, active.ships().tick());
+            active.weapons().declareDemand(ship, active.ships().tick());
         }
         active.flight().bind(active.ships().directory(), active.ships().state());
     }
@@ -474,8 +481,12 @@ public final class VoidcraftBootstrap implements ModInitializer {
             active.powerDriver().solvePower(ship, active.ships().tick());
             active.powerDriver().solveThermal(ship, active.ships().tick());
             active.shieldDriver().step(ship, active.ships().tick());
+            active.weapons().solve(ship, active.ships().tick());
         }
         active.flight().solve(active.ships().directory(), active.ships().tick());
+        for (var ship : active.ships().directory().activeShips()) {
+            active.weapons().resolveFire(ship, active.ships().tick());
+        }
         active.damageDriver().resolve();
         active.damageDriver().commit();
         active.tickDriver().commitOwnership(active.ships().tick());
@@ -562,6 +573,7 @@ public final class VoidcraftBootstrap implements ModInitializer {
             AsyncDamagePersistence damagePersistence,
             StationTickDriver stationDriver,
             StationGateway stationGateway,
-            StationCommandDiagnostics stationCommandDiagnostics) {
+            StationCommandDiagnostics stationCommandDiagnostics,
+            WeaponSystem weapons) {
     }
 }

@@ -231,7 +231,8 @@ class WeaponFireHandlerTest {
     @Test
     @DisplayName("an empty capacitor is refused as an insufficient resource")
     void insufficientChargeIsRefused() {
-        ComponentRecord weapon = registerWeapon(WeaponTypes.BEAM_MOUNT, WeaponKind.BEAM, FORWARD, WeaponState.initial());
+        ComponentRecord weapon = registerWeapon(
+                WeaponTypes.BEAM_MOUNT, WeaponKind.BEAM, FORWARD, WeaponState.initial());
         seat(GUNNER_SESSION, GUNNER, tactical);
         protocol.acquire(GUNNER_SESSION, stamp()).orElseThrow();
         TickStamp now = stamp();
@@ -260,7 +261,8 @@ class WeaponFireHandlerTest {
     }
 
     private ComponentRecord registerWeapon(
-            dev.voidcraft.model.component.ComponentTypeId type, WeaponKind kind, ModelVector forward, WeaponState state) {
+            dev.voidcraft.model.component.ComponentTypeId type, WeaponKind kind,
+            ModelVector forward, WeaponState state) {
         WeaponExtension extension = new WeaponExtension(type, kind, 500, state);
         return components.register(
                 ship,

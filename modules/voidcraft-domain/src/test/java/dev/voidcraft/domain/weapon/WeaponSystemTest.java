@@ -156,7 +156,8 @@ class WeaponSystemTest {
     void sustainedOverheatDamagesTheWeaponComponent() {
         ShipKey ship = admit(4);
         WeaponTuning tuning = WeaponTuning.beamDefaults();
-        WeaponState atDamagingHeat = new WeaponState(0, tuning.damagingHeat() + tuning.passiveCoolingPerTick(), 0, ThermalAlarmLevel.DAMAGING);
+        WeaponState atDamagingHeat = new WeaponState(
+                0, tuning.damagingHeat() + tuning.passiveCoolingPerTick(), 0, ThermalAlarmLevel.DAMAGING);
         ComponentRecord weapon = registerWeaponWithState(
                 ship, cell(1), WeaponTypes.BEAM_MOUNT, WeaponKind.BEAM, atDamagingHeat);
 
@@ -172,7 +173,8 @@ class WeaponSystemTest {
     void overheatDamageIsBudgetedPerTick() {
         ShipKey ship = admit(5);
         WeaponTuning tuning = WeaponTuning.beamDefaults();
-        WeaponState atDamagingHeat = new WeaponState(0, tuning.damagingHeat() + tuning.passiveCoolingPerTick(), 0, ThermalAlarmLevel.DAMAGING);
+        WeaponState atDamagingHeat = new WeaponState(
+                0, tuning.damagingHeat() + tuning.passiveCoolingPerTick(), 0, ThermalAlarmLevel.DAMAGING);
         int overheatedCount = tuning.damageIntentBudgetPerTick() + 2;
         List<ComponentRecord> overheated = new ArrayList<>();
         for (int i = 0; i < overheatedCount; i++) {
@@ -183,7 +185,8 @@ class WeaponSystemTest {
         tickShip(ship);
 
         long damagedThisTick = overheated.stream()
-                .filter(before -> registry.get(before.key(), ship).orElseThrow().health().current() < before.health().current())
+                .filter(before -> registry.get(before.key(), ship).orElseThrow().health().current()
+                        < before.health().current())
                 .count();
         assertEquals(tuning.damageIntentBudgetPerTick(), damagedThisTick,
                 "only the budgeted count may be damaged in one tick");

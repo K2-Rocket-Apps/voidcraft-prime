@@ -45,7 +45,8 @@ class WeaponPowerHeatMathTest {
 
     @Test
     void alarmLevelIsWarningAtWarningThreshold() {
-        WeaponState atWarning = new WeaponState(0, tuning.warningHeat() + tuning.passiveCoolingPerTick(), 0, ThermalAlarmLevel.NOMINAL);
+        WeaponState atWarning = new WeaponState(
+                0, tuning.warningHeat() + tuning.passiveCoolingPerTick(), 0, ThermalAlarmLevel.NOMINAL);
         WeaponTickResult result = WeaponPowerHeatMath.chargeTick(atWarning, tuning, 0);
         assertEquals(ThermalAlarmLevel.WARNING, result.next().alarmLevel());
     }
