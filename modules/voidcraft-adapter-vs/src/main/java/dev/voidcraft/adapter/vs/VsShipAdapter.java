@@ -647,6 +647,14 @@ public final class VsShipAdapter {
                 chunkTicketFootprintFor(voxels, BLOCK_RESIDENCY_TICKET_RADIUS_MARGIN);
         level.getChunkSource().addRegionTicket(
                 BLOCK_RESIDENCY_TICKET, footprint.centre(), footprint.radius(), footprint.centre());
+        if (tick.tick() % 100 == 0) {
+            LOGGER.info(
+                    "voidcraft-diag keepBlockRegionResident ship={} dim={} voxels=[{},{},{}]-[{},{},{}] "
+                            + "centre=({},{}) radius={} tick={}",
+                    ship.getId(), dimension, voxels.minX(), voxels.minY(), voxels.minZ(),
+                    voxels.maxX(), voxels.maxY(), voxels.maxZ(), footprint.centre().x,
+                    footprint.centre().z, footprint.radius(), tick.tick());
+        }
     }
 
     /**
@@ -1756,7 +1764,13 @@ public final class VsShipAdapter {
         }
 
         private boolean resident(ServerLevel level, BlockPos pos) {
-            return level.getChunkSource().hasChunk(pos.getX() >> 4, pos.getZ() >> 4);
+            boolean has = level.getChunkSource().hasChunk(pos.getX() >> 4, pos.getZ() >> 4);
+            if (!has) {
+                LOGGER.info(
+                        "voidcraft-diag resident() FALSE pos={} chunk=({},{}) dim={} tick={}",
+                        pos, pos.getX() >> 4, pos.getZ() >> 4, level.dimension().location(), tick.tick());
+            }
+            return has;
         }
 
         private BlockSample sampleAt(ServerLevel level, BlockCell cell) {
