@@ -35,6 +35,7 @@ export JAVA_HOME=/usr/lib/jvm/java-17-openjdk-amd64
 | `DecayPolicyTest` | model | threshold ordering, state and tier boundaries, depth decaying before the track |
 | `KnowledgeBudgetTest` | model | ADR-0003's 5% share, refresh feasibility, interest-set fit, the scale model |
 | `DisclosedValueTest` | model | wire-shape invariants: no false existence, bucket bounds, quantum enforcement |
+| `SensorCapabilityTest` | model | the declared sensor contract: attainable depth, and the range/arc/occlusion envelope |
 | `ContactProjectionTest` | contract | the projection refuses every leak shape the matrix forbids |
 | `ContactPayloadCodecTest` | contract | round trip, strict framing, bounded counts, crafted-payload refusal |
 | `TruthReductionTest` | domain | no exact secret survives a reduction below the tier that grants it |
@@ -47,6 +48,9 @@ export JAVA_HOME=/usr/lib/jvm/java-17-openjdk-amd64
 | `KnowledgePersistenceTest` | persistence | codec framing, reconnect ageing, scoped restore, corruption refusal |
 | `SensorQueryGateTest` | application | stage order, rate limits, indistinguishable refusals, malformed queries |
 | `PermissionedKnowledgeInspectorTest` | diagnostics | permission, rate, audit, and refusals that disclose nothing |
+
+160 cases in total on this branch: 43 model, 15 contract, 46 domain, 28
+replication, 15 persistence, 8 application, 5 diagnostics.
 
 ## The threat model, and how it is checked
 
@@ -96,14 +100,17 @@ costs of 240 B and 1,536 B. Tactical's saturated deep contact is 588 B and
 Helm's is 228 B, because the two role gates give them different slices of the
 analysis group.
 
+Widening a matrix entry cap or adding a field fails that test before it
+overruns the share: raising one row from 16 entries to 18 was tried and does
+fail it.
+
 These are structural measurements of payload size and work counts, not timings.
 No performance improvement is claimed, and ADR-0003's `ref-server` is still
 unregistered, so no absolute production budget is asserted.
 
 ## What the tests found that the design did not
 
-Three defects were found by execution rather than by review, and each changed the
-implementation:
+Three defects were found by execution while the work was being written:
 
 1. **A shed tier relabelled values instead of dropping them.** A bearing earned
    as one of sixteen bands stayed in the record when the contact fell back to a
@@ -112,19 +119,39 @@ implementation:
    `ContactRecord.shedTo` drops the rest.
 2. **The per-contact byte costs were fiction.** The first budgets declared 24 B
    per contact and 128 B per deep contact. Encoding a saturated contact through
-   the real format measured 227 B and 337 B, so every tier's contact cap was
-   recalibrated and `KnowledgeBudgetCostTest` now measures the claim instead of
-   restating it.
+   the real format measured 227 B for a classification and 1,517 B for a Science
+   analysis, so every tier's contact cap was recalibrated and
+   `KnowledgeBudgetCostTest` now measures the claim instead of restating it.
 3. **A delta marked every contact changed on every tick.** Age and confidence
    are derived from the current tick, so comparing projections field by field
    turned a coalescing stream into a full snapshot twenty times a second. Deltas
    are now driven by the version at which a record actually changed.
 
-A fourth was found in review of the restore path: `DecayPolicy.stateAfter`
-answers `TRACKED` for a young age, and `KnowledgePersister` was treating that as
-a state rather than as "no decay", promoting a saved `ACQUIRING` contact to a
-track across a reconnect. A `TRACKED` verdict now means "no decay" and the saved
-state stands.
+## What the independent reviews found
+
+Two reviewers with deliberately different briefs — adversarial disclosure, and
+correctness and claim accuracy — found thirty-five further items between them,
+including three real leaks the suites above did not catch. The full records and
+their disposition are in [`review/`](review/); the headline three:
+
+- **A reconnect could launder disclosure.** `restore` checked observer and ship
+  but not the seat, so a Science officer's analysis could be parked in a save and
+  collected from the Helm chair. The snapshot now records the granted domains and
+  the alliance, and a reconnect into a different seat restores nothing — the same
+  outcome a reseat produces.
+- **Sharing skipped the receiver's role filter.** The wire stayed clean because
+  the projector re-checks, but the *store* accumulated other roles' intelligence,
+  which is the property ADR-0030 D3 claims and the precondition the first leak
+  needed.
+- **The electronic-warfare decoy was inert.** `ESTIMATED_POSITION` was reduced
+  from `ShipTruth` rather than from the observer's estimate, so a decoy hid
+  nothing while the true position shipped at 1 cm resolution.
+
+Two claims in the first draft of the record were also over-stated and are
+corrected rather than defended: the classpath argument holds for the module that
+writes the bytes and not for the client modules, which are held by the
+architecture gates; and the query gate's payload-shape stage happens in
+`ContactQuery`'s constructor, not in the gate.
 
 ## Known limits
 

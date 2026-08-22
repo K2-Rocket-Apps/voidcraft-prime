@@ -38,15 +38,6 @@ public enum ScanTier {
     }
 
     /**
-     * The next tier up, saturating at {@link #DEEP}.
-     *
-     * @return the deeper tier, or this one when already deepest
-     */
-    public ScanTier deeper() {
-        return this == DEEP ? DEEP : values()[ordinal() + 1];
-    }
-
-    /**
      * The next tier down, saturating at {@link #NONE}.
      *
      * <p>Decay steps down one tier at a time rather than dropping to {@link #NONE}: a contact

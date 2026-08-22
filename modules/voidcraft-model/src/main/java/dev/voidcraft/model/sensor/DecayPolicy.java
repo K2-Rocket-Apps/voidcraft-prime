@@ -15,7 +15,7 @@ package dev.voidcraft.model.sensor;
  * @param degradeAfterTicks ticks without a refresh before a track degrades
  * @param staleAfterTicks ticks before a degraded track goes stale
  * @param loseAfterTicks ticks before a stale track is lost
- * @param forgetAfterTicks ticks a lost contact is retained so reacquisition stays cheap
+ * @param forgetAfterTicks ticks since the last observation after which a lost contact is dropped
  * @param tierDropTicks ticks without a refresh that cost one scan tier
  * @param confidenceDecayPermillePerTick confidence lost per tick without a refresh
  */
@@ -28,10 +28,12 @@ public record DecayPolicy(
         int confidenceDecayPermillePerTick) {
 
     /**
-     * The approved default: a track degrades after 2 s, goes stale after 6 s, is lost after 15 s,
-     * and is forgotten 60 s later, shedding a scan tier every 5 s and 8 permille of confidence a
-     * tick. At 20 ticks per second a full-confidence contact reaches zero confidence in 6.25 s,
-     * which is between the stale and lost thresholds by construction.
+     * The approved default. Every threshold is measured from the last observation, not from the
+     * previous state change: a track degrades 2 s after its last return, goes stale at 6 s, is
+     * lost at 15 s, and is dropped at 60 s — so a lost contact is retained for the 45 s between
+     * those last two. It sheds a scan tier every 5 s and 8 permille of confidence a tick, so at 20
+     * ticks per second a full-confidence contact reaches zero at 6.25 s, which the constructor
+     * requires to fall between the stale and lost thresholds.
      */
     public static final DecayPolicy DEFAULT = new DecayPolicy(40, 120, 300, 1200, 100, 8);
 
@@ -52,6 +54,26 @@ public record DecayPolicy(
             throw new IllegalArgumentException(
                     "confidence decay per tick cannot exceed the whole scale");
         }
+        int confidenceFloorTicks = ceilingDivide(1000, confidenceDecayPermillePerTick);
+        if (confidenceFloorTicks < staleAfterTicks || confidenceFloorTicks >= loseAfterTicks) {
+            throw new IllegalArgumentException(
+                    "confidence must reach zero between the stale and lost thresholds, but it"
+                            + " reaches it at " + confidenceFloorTicks + " ticks against stale "
+                            + staleAfterTicks + " and lost " + loseAfterTicks);
+        }
+    }
+
+    /**
+     * How long a full-confidence contact takes to reach zero confidence.
+     *
+     * @return the tick count, which the constructor requires to sit between stale and lost
+     */
+    public int confidenceFloorTicks() {
+        return ceilingDivide(1000, confidenceDecayPermillePerTick);
+    }
+
+    private static int ceilingDivide(int numerator, int denominator) {
+        return (numerator + denominator - 1) / denominator;
     }
 
     /**

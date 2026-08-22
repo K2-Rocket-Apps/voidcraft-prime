@@ -4,13 +4,18 @@ import dev.voidcraft.model.sensor.Confidence;
 import dev.voidcraft.model.sensor.ContactEstimate;
 import dev.voidcraft.model.sensor.ContactState;
 import dev.voidcraft.model.sensor.ContactToken;
+import dev.voidcraft.model.sensor.DisclosureMatrix;
+import dev.voidcraft.model.sensor.FieldDisclosure;
+import dev.voidcraft.model.sensor.KnowledgeField;
 import dev.voidcraft.model.sensor.Provenance;
 import dev.voidcraft.model.sensor.ScanTier;
 import dev.voidcraft.model.sensor.SharePolicy;
 import dev.voidcraft.model.ship.ShipKey;
 import dev.voidcraft.model.time.TickStamp;
 import java.util.ArrayList;
+import java.util.EnumMap;
 import java.util.List;
+import java.util.Map;
 import java.util.Objects;
 
 /**
@@ -76,11 +81,19 @@ public record ContactRecord(
         if (heldTicks < 0) {
             throw new IllegalArgumentException("held ticks must not be negative, got " + heldTicks);
         }
+        Map<KnowledgeField, Integer> counts = new EnumMap<>(KnowledgeField.class);
         for (BelievedField field : believed) {
             if (!field.survivesAt(tier)) {
                 throw new IllegalArgumentException(
                         field.field() + " holds a " + field.precision() + " value that a " + tier
                                 + " contact does not grant");
+            }
+            FieldDisclosure row = DisclosureMatrix.INSTANCE.row(field.field());
+            int count = counts.merge(field.field(), 1, Integer::sum);
+            if (count > row.maximumEntries()) {
+                throw new IllegalArgumentException(
+                        field.field() + " permits " + row.maximumEntries() + " entries, got "
+                                + count);
             }
         }
     }
@@ -132,21 +145,6 @@ public record ContactRecord(
         }
         return new ContactRecord(token, target, state, next, observedTier, confidence, lastObserved,
                 provenance, share, estimate, kept, heldTicks, spoofed);
-    }
-
-    /**
-     * This record with its held time advanced.
-     *
-     * @param ticks how many ticks to add, non-negative
-     * @return the updated record
-     */
-    public ContactRecord held(int ticks) {
-        if (ticks < 0) {
-            throw new IllegalArgumentException("held ticks must not be negative, got " + ticks);
-        }
-        int total = (int) Math.min(Integer.MAX_VALUE, (long) heldTicks + ticks);
-        return new ContactRecord(token, target, state, tier, observedTier, confidence, lastObserved,
-                provenance, share, estimate, believed, total, spoofed);
     }
 
     /**

@@ -1,5 +1,6 @@
 package dev.voidcraft.domain.sensor;
 
+import dev.voidcraft.model.sensor.ContactEstimate;
 import dev.voidcraft.model.sensor.DisclosedValue;
 import dev.voidcraft.model.sensor.DisclosureMatrix;
 import dev.voidcraft.model.sensor.DisclosurePrecision;
@@ -22,17 +23,14 @@ import java.util.Set;
  *
  * <p>It is a pure function of its inputs. The sensor issue that follows decides <em>when</em> to
  * call it and with what tier; it does not get to decide what a tier means.
+ *
+ * <p>Position and velocity are reduced from the observer's {@link ContactEstimate}, not from the
+ * ship's actual transform. That is what makes {@code ESTIMATED_POSITION} an estimate rather than
+ * truth at a nicer name, and it is what gives electronic warfare something to act on: a decoy
+ * replaces the estimate, and the disclosed position follows it. Reducing straight from
+ * {@link ShipTruth} would have made a decoy inert while the true coordinates shipped anyway.
  */
 public final class TruthReduction {
-
-    /** Buckets a {@link DisclosurePrecision#COARSE} disclosure uses. */
-    public static final int COARSE_BUCKETS = 4;
-
-    /** Buckets a {@link DisclosurePrecision#BANDED} disclosure uses. */
-    public static final int BANDED_BUCKETS = 16;
-
-    /** Grid a banded position or velocity is snapped to, in centimetres: 16 m. */
-    public static final int BANDED_QUANTUM_CENTIMETRES = 1600;
 
     /** Top of the range scale a range band is bucketed against, in metres. */
     public static final double RANGE_SCALE_METRES = 4096.0;
@@ -47,6 +45,7 @@ public final class TruthReduction {
      * Reduces one ship's truth to what an observer at {@code tier} holding {@code grants} may know.
      *
      * @param truth the server's truth
+     * @param estimate the observer's believed kinematics, which position and velocity reduce from
      * @param geometry the observer-relative facts
      * @param tier the depth the observation earned
      * @param grants the command domains the observer's role holds
@@ -54,10 +53,12 @@ public final class TruthReduction {
      */
     public static List<BelievedField> reduce(
             ShipTruth truth,
+            ContactEstimate estimate,
             ObservationGeometry geometry,
             ScanTier tier,
             Set<CommandDomain> grants) {
         Objects.requireNonNull(truth, "truth");
+        Objects.requireNonNull(estimate, "estimate");
         Objects.requireNonNull(geometry, "geometry");
         Objects.requireNonNull(tier, "tier");
         Objects.requireNonNull(grants, "grants");
@@ -68,7 +69,7 @@ public final class TruthReduction {
                 continue;
             }
             DisclosurePrecision precision = row.precisionAt(tier);
-            for (DisclosedValue value : valuesFor(field, precision, truth, geometry)) {
+            for (DisclosedValue value : valuesFor(field, precision, truth, estimate, geometry)) {
                 if (countOf(believed, field) >= row.maximumEntries()) {
                     break;
                 }
@@ -82,24 +83,23 @@ public final class TruthReduction {
             KnowledgeField field,
             DisclosurePrecision precision,
             ShipTruth truth,
+            ContactEstimate estimate,
             ObservationGeometry geometry) {
         return switch (field) {
             case PRESENCE -> List.of(DisclosedValue.Existence.PRESENT);
-            case BEARING -> List.of(bucketOf(geometry.bearingDegrees(), 360.0, precision));
+            case BEARING ->
+                    List.of(bucketOf(field, geometry.bearingDegrees(), 360.0, precision));
             case RANGE_BAND ->
-                    List.of(bucketOf(geometry.rangeMetres(), RANGE_SCALE_METRES, precision));
-            case SIZE_BAND -> List.of(bucketOf(truth.sizeMetres(), SIZE_SCALE_METRES, precision));
-            case MOTION_STATE -> List.of(new DisclosedValue.Bucket(geometry.underWay() ? 1 : 0, 2));
-            case ESTIMATED_POSITION -> List.of(new DisclosedValue.Vector(
-                    snap(truth.position().x(), precision),
-                    snap(truth.position().y(), precision),
-                    snap(truth.position().z(), precision),
-                    quantumFor(precision)));
-            case ESTIMATED_VELOCITY -> List.of(new DisclosedValue.Vector(
-                    snap(truth.velocity().x(), precision),
-                    snap(truth.velocity().y(), precision),
-                    snap(truth.velocity().z(), precision),
-                    quantumFor(precision)));
+                    List.of(bucketOf(field, geometry.rangeMetres(), RANGE_SCALE_METRES, precision));
+            case SIZE_BAND ->
+                    List.of(bucketOf(field, truth.sizeMetres(), SIZE_SCALE_METRES, precision));
+            case MOTION_STATE -> List.of(new DisclosedValue.Bucket(
+                    geometry.underWay() ? 1 : 0,
+                    DisclosureMatrix.INSTANCE.row(field).coarseScale()));
+            case ESTIMATED_POSITION -> List.of(quantised(estimate.position().x(),
+                    estimate.position().y(), estimate.position().z(), precision));
+            case ESTIMATED_VELOCITY -> List.of(quantised(estimate.velocity().x(),
+                    estimate.velocity().y(), estimate.velocity().z(), precision));
             default -> declaredValues(field, precision, truth);
         };
     }
@@ -120,10 +120,11 @@ public final class TruthReduction {
         }
         List<DisclosedValue> values = new ArrayList<>(scalars.size());
         for (ShipTruth.TruthScalar scalar : scalars) {
+            FieldDisclosure row = DisclosureMatrix.INSTANCE.row(field);
             values.add(switch (precision) {
                 case EXISTENCE -> DisclosedValue.Existence.PRESENT;
-                case COARSE -> bucket(scalar.value(), scalar.scaleMaximum(), COARSE_BUCKETS);
-                case BANDED -> bucket(scalar.value(), scalar.scaleMaximum(), BANDED_BUCKETS);
+                case COARSE -> bucket(scalar.value(), scalar.scaleMaximum(), row.coarseScale());
+                case BANDED -> bucket(scalar.value(), scalar.scaleMaximum(), row.bandedScale());
                 case EXACT -> new DisclosedValue.Exact(scalar.value());
                 case ABSENT -> throw new IllegalStateException("an absent field is not reduced");
             });
@@ -131,8 +132,28 @@ public final class TruthReduction {
         return values;
     }
 
-    private static DisclosedValue bucketOf(double value, double scale, DisclosurePrecision precision) {
-        int buckets = precision == DisclosurePrecision.COARSE ? COARSE_BUCKETS : BANDED_BUCKETS;
+    /**
+     * Rebuilds the two kinematic fields for one estimate, at the resolution a precision grants.
+     *
+     * @param x the east component, metres
+     * @param y the up component, metres
+     * @param z the south component, metres
+     * @param precision the precision the observer's tier grants
+     * @return the quantised vector
+     */
+    public static DisclosedValue.Vector quantised(
+            double x, double y, double z, DisclosurePrecision precision) {
+        Objects.requireNonNull(precision, "precision");
+        return new DisclosedValue.Vector(
+                snap(x, precision), snap(y, precision), snap(z, precision), quantumFor(precision));
+    }
+
+    private static DisclosedValue bucketOf(
+            KnowledgeField field, double value, double scale, DisclosurePrecision precision) {
+        FieldDisclosure row = DisclosureMatrix.INSTANCE.row(field);
+        int buckets = precision == DisclosurePrecision.COARSE
+                ? row.coarseScale()
+                : row.bandedScale();
         double clamped = Math.max(0.0, Math.min(value, scale));
         int index = (int) Math.min(buckets - 1L, (long) (clamped / scale * buckets));
         return new DisclosedValue.Bucket(index, buckets);
@@ -145,7 +166,9 @@ public final class TruthReduction {
     }
 
     private static int quantumFor(DisclosurePrecision precision) {
-        return precision == DisclosurePrecision.EXACT ? 1 : BANDED_QUANTUM_CENTIMETRES;
+        return precision == DisclosurePrecision.EXACT
+                ? 1
+                : DisclosureMatrix.BANDED_QUANTUM_CENTIMETRES;
     }
 
     private static long snap(double metres, DisclosurePrecision precision) {

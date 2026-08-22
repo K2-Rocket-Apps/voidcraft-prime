@@ -25,6 +25,13 @@ import java.util.Set;
  * @param requiredDomain the command domain an observer's role must hold on top of the tier, empty
  *     when the earned tier alone is enough
  * @param maximumEntries how many values of this field one contact may carry, at least one
+ * @param coarseScale bucket count a {@link DisclosurePrecision#COARSE} disclosure of this field
+ *     uses, at least two; zero when no tier discloses it coarsely
+ * @param bandedScale bucket count a {@link DisclosurePrecision#BANDED} disclosure uses, at least
+ *     two; zero when this field is not bucket-shaped at that precision
+ * @param vectorQuantum the resolution a {@link DisclosurePrecision#BANDED} vector disclosure uses,
+ *     at least two; one when the field is vector-shaped but only ever disclosed exactly; zero when
+ *     the field is not vector-shaped at all
  */
 public record FieldDisclosure(
         KnowledgeField field,
@@ -33,7 +40,10 @@ public record FieldDisclosure(
         DisclosurePrecision atBetter,
         DisclosurePrecision atDeep,
         Optional<CommandDomain> requiredDomain,
-        int maximumEntries) {
+        int maximumEntries,
+        int coarseScale,
+        int bandedScale,
+        int vectorQuantum) {
 
     public FieldDisclosure {
         Objects.requireNonNull(field, "field");
@@ -56,6 +66,38 @@ public record FieldDisclosure(
         if (maximumEntries < 1) {
             throw new IllegalArgumentException(
                     "a field must permit at least one entry, got " + maximumEntries);
+        }
+        requireScale(field, "coarseScale", coarseScale, 2);
+        requireScale(field, "bandedScale", bandedScale, 2);
+        requireScale(field, "vectorQuantum", vectorQuantum, 1);
+        if (declares(atBasic, atBetter, atDeep, DisclosurePrecision.COARSE) && coarseScale == 0) {
+            throw new IllegalArgumentException(
+                    field + " discloses coarsely without declaring a bucket scale");
+        }
+        if (declares(atBasic, atBetter, atDeep, DisclosurePrecision.BANDED)
+                && bandedScale == 0 && vectorQuantum < 2) {
+            throw new IllegalArgumentException(
+                    field + " discloses in bands without declaring a bucket scale or a quantum");
+        }
+        if (bandedScale != 0 && vectorQuantum >= 2) {
+            throw new IllegalArgumentException(
+                    field + " cannot be both bucket-shaped and vector-shaped in bands");
+        }
+    }
+
+    private static boolean declares(
+            DisclosurePrecision basic,
+            DisclosurePrecision better,
+            DisclosurePrecision deep,
+            DisclosurePrecision wanted) {
+        return basic == wanted || better == wanted || deep == wanted;
+    }
+
+    private static void requireScale(
+            KnowledgeField field, String name, int value, int minimum) {
+        if (value != 0 && value < minimum) {
+            throw new IllegalArgumentException(
+                    field + "'s " + name + " must be zero or at least " + minimum + ", got " + value);
         }
     }
 
@@ -87,15 +129,6 @@ public record FieldDisclosure(
             }
         }
         throw new IllegalStateException("the constructor rejects a row no tier discloses");
-    }
-
-    /**
-     * Whether this field may appear more than once in one contact.
-     *
-     * @return true when the field is list-valued
-     */
-    public boolean repeatable() {
-        return maximumEntries > 1;
     }
 
     /**

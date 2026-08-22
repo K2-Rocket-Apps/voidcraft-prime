@@ -117,7 +117,7 @@ class DisclosureMatrixTest {
                 DisclosurePrecision.COARSE,
                 DisclosurePrecision.EXACT,
                 Optional.empty(),
-                1));
+                1, 4, 16, 0));
     }
 
     @Test
@@ -130,7 +130,7 @@ class DisclosureMatrixTest {
                 DisclosurePrecision.EXISTENCE,
                 DisclosurePrecision.EXISTENCE,
                 Optional.empty(),
-                1));
+                1, 0, 0, 0));
         assertThrows(IllegalArgumentException.class, () -> new FieldDisclosure(
                 KnowledgeField.PRESENCE,
                 DisclosurePrecision.ABSENT,
@@ -138,7 +138,7 @@ class DisclosureMatrixTest {
                 DisclosurePrecision.ABSENT,
                 DisclosurePrecision.ABSENT,
                 Optional.empty(),
-                1));
+                1, 0, 0, 0));
         assertThrows(IllegalArgumentException.class, () -> new FieldDisclosure(
                 KnowledgeField.PRESENCE,
                 DisclosurePrecision.ABSENT,
@@ -146,7 +146,71 @@ class DisclosureMatrixTest {
                 DisclosurePrecision.EXISTENCE,
                 DisclosurePrecision.EXISTENCE,
                 Optional.empty(),
-                0));
+                0, 0, 0, 0));
+    }
+
+    @Test
+    @DisplayName("a row that discloses in buckets or bands without declaring a scale is refused")
+    void scalesAreRequired() {
+        assertThrows(IllegalArgumentException.class, () -> new FieldDisclosure(
+                KnowledgeField.BEARING,
+                DisclosurePrecision.ABSENT,
+                DisclosurePrecision.COARSE,
+                DisclosurePrecision.BANDED,
+                DisclosurePrecision.BANDED,
+                Optional.empty(),
+                1, 0, 16, 0));
+        assertThrows(IllegalArgumentException.class, () -> new FieldDisclosure(
+                KnowledgeField.BEARING,
+                DisclosurePrecision.ABSENT,
+                DisclosurePrecision.COARSE,
+                DisclosurePrecision.BANDED,
+                DisclosurePrecision.BANDED,
+                Optional.empty(),
+                1, 4, 0, 0));
+        assertThrows(IllegalArgumentException.class, () -> new FieldDisclosure(
+                KnowledgeField.BEARING,
+                DisclosurePrecision.ABSENT,
+                DisclosurePrecision.COARSE,
+                DisclosurePrecision.BANDED,
+                DisclosurePrecision.BANDED,
+                Optional.empty(),
+                1, 4, 16, 1600));
+    }
+
+    @Test
+    @DisplayName("a value at the right precision but the wrong scale is refused")
+    void scaleIsBoundToPrecision() {
+        // The decay guard depends on this. A sixteen-band bearing and a four-band bearing are
+        // both buckets; without the scale check the finer one could travel under the coarser
+        // field's label, which is exactly what shedding a tier is supposed to prevent.
+        assertThrows(IllegalArgumentException.class, () -> DisclosureMatrix.requireCompatible(
+                KnowledgeField.BEARING,
+                DisclosurePrecision.COARSE,
+                new DisclosedValue.Bucket(9, DisclosureMatrix.BANDED_BUCKETS)));
+        assertThrows(IllegalArgumentException.class, () -> DisclosureMatrix.requireCompatible(
+                KnowledgeField.BEARING,
+                DisclosurePrecision.BANDED,
+                new DisclosedValue.Bucket(1, DisclosureMatrix.COARSE_BUCKETS)));
+        assertThrows(IllegalArgumentException.class, () -> DisclosureMatrix.requireCompatible(
+                KnowledgeField.ESTIMATED_POSITION,
+                DisclosurePrecision.BANDED,
+                new DisclosedValue.Vector(200L, 0L, 0L, 100)));
+        assertThrows(IllegalArgumentException.class, () -> DisclosureMatrix.requireCompatible(
+                KnowledgeField.SHIELD_FREQUENCY_EXACT,
+                DisclosurePrecision.EXACT,
+                new DisclosedValue.Vector(1L, 2L, 3L, 1)));
+        assertThrows(IllegalArgumentException.class, () -> DisclosureMatrix.requireCompatible(
+                KnowledgeField.SUBSYSTEM_CELLS,
+                DisclosurePrecision.EXACT,
+                new DisclosedValue.Exact(7L)));
+
+        DisclosureMatrix.requireCompatible(KnowledgeField.BEARING, DisclosurePrecision.COARSE,
+                new DisclosedValue.Bucket(1, DisclosureMatrix.COARSE_BUCKETS));
+        DisclosureMatrix.requireCompatible(KnowledgeField.MOTION_STATE, DisclosurePrecision.COARSE,
+                new DisclosedValue.Bucket(1, 2));
+        DisclosureMatrix.requireCompatible(KnowledgeField.SUBSYSTEM_CELLS,
+                DisclosurePrecision.EXACT, new DisclosedValue.Vector(1L, 2L, 3L, 1));
     }
 
     @Test

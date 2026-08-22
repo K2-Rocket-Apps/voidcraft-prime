@@ -81,13 +81,16 @@ public final class DisclosureMatrix {
     }
 
     /**
-     * Refuses a value whose shape does not match the precision it claims.
+     * Refuses a value whose shape or scale does not match the precision it claims.
      *
-     * <p>This is the bind between {@link DisclosurePrecision} and {@link DisclosedValue}: an
-     * exact number may not travel under a banded field, and a quantised vector may not claim full
-     * resolution unless the field is disclosed exactly.
+     * <p>This is the bind between {@link DisclosurePrecision} and {@link DisclosedValue}, and it
+     * checks the scale as well as the shape. Shape alone is not enough: a sixteen-band bearing and
+     * a four-band bearing are both {@code Bucket}s, so a check that only asked "is it a bucket"
+     * would let a value earned at a deeper tier travel under a shallower field's label — which is
+     * precisely the leak {@link dev.voidcraft.model.sensor.ScanTier} decay is supposed to prevent.
+     * The scale belongs to the row, so the reduction cannot pick one and the validator another.
      *
-     * @param field the datum, for the message
+     * @param field the datum
      * @param precision the precision the tier grants
      * @param value the value a projector wants to ship
      */
@@ -96,57 +99,123 @@ public final class DisclosureMatrix {
         Objects.requireNonNull(field, "field");
         Objects.requireNonNull(precision, "precision");
         Objects.requireNonNull(value, "value");
+        FieldDisclosure row = INSTANCE.row(field);
         boolean compatible = switch (precision) {
             case ABSENT -> false;
             case EXISTENCE -> value instanceof DisclosedValue.Existence;
-            case COARSE -> value instanceof DisclosedValue.Bucket;
-            case BANDED -> value instanceof DisclosedValue.Bucket
-                    || (value instanceof DisclosedValue.Vector vector && !vector.isFullResolution());
-            case EXACT -> value instanceof DisclosedValue.Exact
-                    || value instanceof DisclosedValue.Vector;
+            case COARSE -> value instanceof DisclosedValue.Bucket bucket
+                    && bucket.bucketCount() == row.coarseScale();
+            case BANDED -> bandedFits(row, value);
+            case EXACT -> exactFits(row, value);
         };
         if (!compatible) {
             throw new IllegalArgumentException(
-                    field + " disclosed at " + precision + " cannot carry a "
-                            + value.getClass().getSimpleName());
+                    field + " disclosed at " + precision + " cannot carry "
+                            + describe(value) + "; the row declares coarse=" + row.coarseScale()
+                            + " banded=" + row.bandedScale() + " quantum=" + row.vectorQuantum());
         }
     }
+
+    private static boolean bandedFits(FieldDisclosure row, DisclosedValue value) {
+        if (value instanceof DisclosedValue.Bucket bucket) {
+            return bucket.bucketCount() == row.bandedScale();
+        }
+        return value instanceof DisclosedValue.Vector vector
+                && row.vectorQuantum() >= 2
+                && vector.quantum() == row.vectorQuantum();
+    }
+
+    private static boolean exactFits(FieldDisclosure row, DisclosedValue value) {
+        if (value instanceof DisclosedValue.Vector vector) {
+            return row.vectorQuantum() >= 1 && vector.isFullResolution();
+        }
+        return value instanceof DisclosedValue.Exact && row.vectorQuantum() == 0;
+    }
+
+    private static String describe(DisclosedValue value) {
+        if (value instanceof DisclosedValue.Bucket bucket) {
+            return "a " + bucket.bucketCount() + "-bucket value";
+        }
+        if (value instanceof DisclosedValue.Vector vector) {
+            return "a vector at quantum " + vector.quantum();
+        }
+        return "a " + value.getClass().getSimpleName();
+    }
+
+    /** Buckets a wide, sort-a-contact-list disclosure uses. */
+    public static final int COARSE_BUCKETS = 4;
+
+    /** Buckets a narrow, make-a-tactical-call disclosure uses. */
+    public static final int BANDED_BUCKETS = 16;
+
+    /** Grid a banded position or velocity is snapped to, in centimetres: 16 m. */
+    public static final int BANDED_QUANTUM_CENTIMETRES = 1600;
+
+    /** A field disclosed as a two-state coarse value: under way, or not. */
+    private static final int MOTION_BUCKETS = 2;
 
     private static DisclosureMatrix approved() {
         EnumMap<KnowledgeField, FieldDisclosure> rows = new EnumMap<>(KnowledgeField.class);
         // Detection. What a contact is at all, and where to point a camera.
-        put(rows, KnowledgeField.PRESENCE, existence(), existence(), existence(), none(), 1);
-        put(rows, KnowledgeField.BEARING, coarse(), banded(), banded(), none(), 1);
-        put(rows, KnowledgeField.RANGE_BAND, coarse(), banded(), banded(), none(), 1);
-        put(rows, KnowledgeField.SIZE_BAND, coarse(), banded(), banded(), none(), 1);
-        put(rows, KnowledgeField.MOTION_STATE, coarse(), coarse(), coarse(), none(), 1);
+        put(rows, KnowledgeField.PRESENCE, existence(), existence(), existence(), none(), 1,
+                0, 0, 0);
+        put(rows, KnowledgeField.BEARING, coarse(), banded(), banded(), none(), 1,
+                COARSE_BUCKETS, BANDED_BUCKETS, 0);
+        put(rows, KnowledgeField.RANGE_BAND, coarse(), banded(), banded(), none(), 1,
+                COARSE_BUCKETS, BANDED_BUCKETS, 0);
+        put(rows, KnowledgeField.SIZE_BAND, coarse(), banded(), banded(), none(), 1,
+                COARSE_BUCKETS, BANDED_BUCKETS, 0);
+        put(rows, KnowledgeField.MOTION_STATE, coarse(), coarse(), coarse(), none(), 1,
+                MOTION_BUCKETS, 0, 0);
 
         // Classification. Kinematics an observer can plot, and which major systems exist.
-        put(rows, KnowledgeField.ESTIMATED_POSITION, absent(), banded(), exact(), none(), 1);
-        put(rows, KnowledgeField.ESTIMATED_VELOCITY, absent(), banded(), exact(), none(), 1);
-        put(rows, KnowledgeField.IFF_RELATION, absent(), coarse(), coarse(), none(), 1);
-        put(rows, KnowledgeField.HULL_INTEGRITY_BAND, absent(), banded(), banded(), none(), 1);
-        put(rows, KnowledgeField.SHIELD_PRESENCE, absent(), existence(), existence(), none(), 1);
-        put(rows, KnowledgeField.SHIELD_STRENGTH_BAND, absent(), banded(), banded(), none(), 1);
-        put(rows, KnowledgeField.WEAPON_PRESENCE, absent(), existence(), existence(), none(), 1);
-        put(rows, KnowledgeField.WEAPON_CLASS, absent(), coarse(), banded(), none(), 4);
-        put(rows, KnowledgeField.ENGINE_PRESENCE, absent(), existence(), existence(), none(), 1);
-        put(rows, KnowledgeField.ENGINE_OUTPUT_BAND, absent(), banded(), banded(), none(), 1);
+        put(rows, KnowledgeField.ESTIMATED_POSITION, absent(), banded(), exact(), none(), 1,
+                0, 0, BANDED_QUANTUM_CENTIMETRES);
+        put(rows, KnowledgeField.ESTIMATED_VELOCITY, absent(), banded(), exact(), none(), 1,
+                0, 0, BANDED_QUANTUM_CENTIMETRES);
+        put(rows, KnowledgeField.IFF_RELATION, absent(), coarse(), coarse(), none(), 1,
+                COARSE_BUCKETS, 0, 0);
+        put(rows, KnowledgeField.HULL_INTEGRITY_BAND, absent(), banded(), banded(), none(), 1,
+                0, BANDED_BUCKETS, 0);
+        put(rows, KnowledgeField.SHIELD_PRESENCE, absent(), existence(), existence(), none(), 1,
+                0, 0, 0);
+        put(rows, KnowledgeField.SHIELD_STRENGTH_BAND, absent(), banded(), banded(), none(), 1,
+                0, BANDED_BUCKETS, 0);
+        put(rows, KnowledgeField.WEAPON_PRESENCE, absent(), existence(), existence(), none(), 1,
+                0, 0, 0);
+        put(rows, KnowledgeField.WEAPON_CLASS, absent(), coarse(), banded(), none(), 4,
+                COARSE_BUCKETS, BANDED_BUCKETS, 0);
+        put(rows, KnowledgeField.ENGINE_PRESENCE, absent(), existence(), existence(), none(), 1,
+                0, 0, 0);
+        put(rows, KnowledgeField.ENGINE_OUTPUT_BAND, absent(), banded(), banded(), none(), 1,
+                0, BANDED_BUCKETS, 0);
 
         // Analysis. Everything below is DEEP-only and role-gated: the two gates are independent,
         // so a deep scan read by a role without the domain still discloses nothing here.
-        put(rows, KnowledgeField.SHIELD_FREQUENCY_EXACT, absent(), absent(), exact(), sensors(), 1);
-        put(rows, KnowledgeField.SHIELD_REGION_CHARGE, absent(), absent(), exact(), sensors(), 6);
-        put(rows, KnowledgeField.WEAPON_MOUNT_CELLS, absent(), absent(), exact(), weapons(), 8);
-        put(rows, KnowledgeField.SUBSYSTEM_INVENTORY, absent(), absent(), exact(), sensors(), 16);
-        put(rows, KnowledgeField.SUBSYSTEM_HEALTH, absent(), absent(), exact(), sensors(), 16);
-        put(rows, KnowledgeField.SUBSYSTEM_CELLS, absent(), absent(), exact(), sensors(), 16);
-        put(rows, KnowledgeField.REACTOR_OUTPUT_EXACT, absent(), absent(), exact(), sensors(), 1);
-        put(rows, KnowledgeField.POWER_TOPOLOGY, absent(), absent(), exact(), sensors(), 8);
-        put(rows, KnowledgeField.CARGO_MANIFEST, absent(), absent(), exact(), sensors(), 8);
-        put(rows, KnowledgeField.CREW_COUNT, absent(), absent(), exact(), sensors(), 1);
-        put(rows, KnowledgeField.STRUCTURAL_WEAKNESS, absent(), absent(), exact(), weapons(), 4);
-        put(rows, KnowledgeField.INTERNAL_LAYOUT, absent(), absent(), exact(), sensors(), 8);
+        put(rows, KnowledgeField.SHIELD_FREQUENCY_EXACT, absent(), absent(), exact(), sensors(), 1,
+                0, 0, 0);
+        put(rows, KnowledgeField.SHIELD_REGION_CHARGE, absent(), absent(), exact(), sensors(), 6,
+                0, 0, 0);
+        put(rows, KnowledgeField.WEAPON_MOUNT_CELLS, absent(), absent(), exact(), weapons(), 8,
+                0, 0, 1);
+        put(rows, KnowledgeField.SUBSYSTEM_INVENTORY, absent(), absent(), exact(), sensors(), 16,
+                0, 0, 0);
+        put(rows, KnowledgeField.SUBSYSTEM_HEALTH, absent(), absent(), exact(), sensors(), 16,
+                0, 0, 0);
+        put(rows, KnowledgeField.SUBSYSTEM_CELLS, absent(), absent(), exact(), sensors(), 16,
+                0, 0, 1);
+        put(rows, KnowledgeField.REACTOR_OUTPUT_EXACT, absent(), absent(), exact(), sensors(), 1,
+                0, 0, 0);
+        put(rows, KnowledgeField.POWER_TOPOLOGY, absent(), absent(), exact(), sensors(), 8,
+                0, 0, 0);
+        put(rows, KnowledgeField.CARGO_MANIFEST, absent(), absent(), exact(), sensors(), 8,
+                0, 0, 0);
+        put(rows, KnowledgeField.CREW_COUNT, absent(), absent(), exact(), sensors(), 1,
+                0, 0, 0);
+        put(rows, KnowledgeField.STRUCTURAL_WEAKNESS, absent(), absent(), exact(), weapons(), 4,
+                0, 0, 1);
+        put(rows, KnowledgeField.INTERNAL_LAYOUT, absent(), absent(), exact(), sensors(), 8,
+                0, 0, 1);
         return new DisclosureMatrix(rows);
     }
 
@@ -157,7 +226,10 @@ public final class DisclosureMatrix {
             DisclosurePrecision atBetter,
             DisclosurePrecision atDeep,
             Optional<CommandDomain> requiredDomain,
-            int maximumEntries) {
+            int maximumEntries,
+            int coarseScale,
+            int bandedScale,
+            int vectorQuantum) {
         rows.put(field, new FieldDisclosure(
                 field,
                 DisclosurePrecision.ABSENT,
@@ -165,7 +237,10 @@ public final class DisclosureMatrix {
                 atBetter,
                 atDeep,
                 requiredDomain,
-                maximumEntries));
+                maximumEntries,
+                coarseScale,
+                bandedScale,
+                vectorQuantum));
     }
 
     private static DisclosurePrecision absent() {

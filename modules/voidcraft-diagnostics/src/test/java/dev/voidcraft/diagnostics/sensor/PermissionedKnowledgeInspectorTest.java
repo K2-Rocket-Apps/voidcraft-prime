@@ -51,12 +51,13 @@ class PermissionedKnowledgeInspectorTest {
                         new WorldVector(1.0, 0.0, 0.0), 30.0)
                 .scalar(KnowledgeField.SHIELD_FREQUENCY_EXACT, 937L, 1024L)
                 .build();
-        return Observation.genuine(TARGET, ScanTier.DEEP, Confidence.FULL,
-                new ContactEstimate(new WorldPoint(50.0, 10.0, -20.0),
-                        new WorldVector(1.0, 0.0, 0.0), 2.0, 0.25, 30.0),
+        ContactEstimate estimate = new ContactEstimate(new WorldPoint(50.0, 10.0, -20.0),
+                new WorldVector(1.0, 0.0, 0.0), 2.0, 0.25, 30.0);
+        return Observation.genuine(TARGET, ScanTier.DEEP, Confidence.FULL, estimate,
                 Provenance.OWN_SENSORS,
-                TruthReduction.reduce(truth, new ObservationGeometry(60.0, 15.0, true),
-                        ScanTier.DEEP, observer.grants()),
+                TruthReduction.reduce(truth, estimate,
+                        new ObservationGeometry(60.0, 15.0, true), ScanTier.DEEP,
+                        observer.grants()),
                 new TickStamp(tick));
     }
 

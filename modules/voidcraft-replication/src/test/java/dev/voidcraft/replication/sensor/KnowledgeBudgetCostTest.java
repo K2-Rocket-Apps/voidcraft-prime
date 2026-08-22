@@ -73,8 +73,8 @@ class KnowledgeBudgetCostTest {
                 Confidence.FULL,
                 KnowledgeFixtures.estimate(),
                 Provenance.OWN_SENSORS,
-                TruthReduction.reduce(saturatedTruth(target), KnowledgeFixtures.geometry(), tier,
-                        observer.grants()),
+                TruthReduction.reduce(saturatedTruth(target), KnowledgeFixtures.estimate(),
+                        KnowledgeFixtures.geometry(), tier, observer.grants()),
                 new TickStamp(1)));
         KnowledgeProjection projection = projector.project(knowledge, new TickStamp(1));
         assertEquals(1, projection.contacts().size());

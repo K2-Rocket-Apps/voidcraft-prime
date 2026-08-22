@@ -89,12 +89,12 @@ class SensorQueryGateTest {
                 .scalar(KnowledgeField.SHIELD_PRESENCE, 1L, 1L)
                 .scalar(KnowledgeField.SHIELD_FREQUENCY_EXACT, 937L, 1024L)
                 .build();
-        return Observation.genuine(TARGET, tier, Confidence.FULL,
-                new ContactEstimate(new WorldPoint(100.0, 20.0, -50.0),
-                        new WorldVector(1.0, 0.0, 0.0), 2.0, 0.25, 40.0),
+        ContactEstimate estimate = new ContactEstimate(new WorldPoint(100.0, 20.0, -50.0),
+                new WorldVector(1.0, 0.0, 0.0), 2.0, 0.25, 40.0);
+        return Observation.genuine(TARGET, tier, Confidence.FULL, estimate,
                 Provenance.OWN_SENSORS,
-                TruthReduction.reduce(truth, new ObservationGeometry(120.0, 30.0, true), tier,
-                        observer.grants()),
+                TruthReduction.reduce(truth, estimate,
+                        new ObservationGeometry(120.0, 30.0, true), tier, observer.grants()),
                 new TickStamp(tick));
     }
 
@@ -160,7 +160,7 @@ class SensorQueryGateTest {
     }
 
     @Test
-    @DisplayName("rate state is bounded, and an unregistered observer never allocates any")
+    @DisplayName("the rate window is bounded, and it is checked before any state is read")
     void rateStateIsBounded() {
         KnowledgeLedger ledger = new KnowledgeLedger(KnowledgeBudget.PATROL, POLICY);
         for (long id = 1L; id <= 4L; id++) {
@@ -174,13 +174,24 @@ class SensorQueryGateTest {
         assertEquals(2, gate.trackedObservers());
         assertEquals(KnowledgeRefusal.RATE_LIMITED,
                 gate.query(new ObserverId(3L), query, new TickStamp(1)).refusal().orElseThrow());
-
-        assertEquals(KnowledgeRefusal.NO_SUCH_OBSERVER,
-                gate.query(new ObserverId(99L), query, new TickStamp(1)).refusal().orElseThrow());
-        assertEquals(2, gate.trackedObservers(), "an unknown observer allocates no rate state");
+        assertEquals(2, gate.trackedObservers(), "the map is bounded, not grown to fit");
 
         gate.release(new ObserverId(1L));
         assertEquals(1, gate.trackedObservers());
+    }
+
+    @Test
+    @DisplayName("an observer the ledger does not know is refused without disclosing anything else")
+    void unknownObserverRefused() {
+        KnowledgeLedger ledger = new KnowledgeLedger(KnowledgeBudget.PATROL, POLICY);
+        ledger.register(observer(1L, OWN_SHIP, StationRoles.SCIENCE));
+        CountingDisclosure disclosure = new CountingDisclosure();
+        SensorQueryGate gate = new SensorQueryGate(ledger, disclosure, 4, 8);
+        ContactQuery query =
+                new ContactQuery(new ContactToken(1L), Set.of(KnowledgeField.PRESENCE), 0L);
+        assertEquals(KnowledgeRefusal.NO_SUCH_OBSERVER,
+                gate.query(new ObserverId(99L), query, new TickStamp(1)).refusal().orElseThrow());
+        assertTrue(disclosure.seen.isEmpty(), "no contact was read to answer that");
     }
 
     @Test

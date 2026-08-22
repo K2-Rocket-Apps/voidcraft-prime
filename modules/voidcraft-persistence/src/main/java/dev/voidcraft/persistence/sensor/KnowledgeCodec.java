@@ -14,6 +14,7 @@ import dev.voidcraft.model.sensor.Provenance;
 import dev.voidcraft.model.sensor.ScanTier;
 import dev.voidcraft.model.sensor.SharePolicy;
 import dev.voidcraft.model.ship.ShipKey;
+import dev.voidcraft.model.station.CommandDomain;
 import dev.voidcraft.model.space.WorldPoint;
 import dev.voidcraft.model.space.WorldVector;
 import dev.voidcraft.model.time.TickStamp;
@@ -24,7 +25,9 @@ import java.io.DataOutputStream;
 import java.io.IOException;
 import java.io.UncheckedIOException;
 import java.util.ArrayList;
+import java.util.EnumSet;
 import java.util.List;
+import java.util.Set;
 import java.util.Objects;
 import java.util.zip.CRC32;
 
@@ -46,7 +49,14 @@ public final class KnowledgeCodec {
     /** The schema version this build writes, and the newest it reads. */
     public static final int CURRENT_VERSION = 1;
 
-    /** The most contacts one saved observer may hold; matches the deepest tier's contact cap. */
+    /**
+     * The most contacts one saved observer may hold.
+     *
+     * <p>Format headroom rather than a derived cap: it sits above the deepest
+     * {@code KnowledgeBudget} tier's per-observer contact cap so a later tier does not need a
+     * schema change, and it bounds a decode before anything is allocated. The restore itself
+     * enforces the live tier's cap, which is the number that actually governs.
+     */
     public static final int MAXIMUM_CONTACTS = 256;
 
     /** The most believed values one saved contact may hold. */
@@ -126,6 +136,11 @@ public final class KnowledgeCodec {
         try (DataOutputStream out = new DataOutputStream(bytes)) {
             out.writeLong(snapshot.observer().value());
             out.writeLong(snapshot.ship().value());
+            out.writeByte(snapshot.grants().size());
+            for (CommandDomain domain : snapshot.grants()) {
+                out.writeByte(domain.ordinal());
+            }
+            out.writeLong(snapshot.alliance());
             out.writeLong(snapshot.version());
             out.writeInt(snapshot.contacts().size());
             for (int index = 0; index < snapshot.contacts().size(); index++) {
@@ -196,6 +211,12 @@ public final class KnowledgeCodec {
     private static KnowledgeSnapshot readBody(DataInputStream in) throws IOException {
         ObserverId observer = new ObserverId(in.readLong());
         ShipKey ship = new ShipKey(in.readLong());
+        int grantCount = bounded(in.readUnsignedByte(), CommandDomain.values().length, "grants");
+        Set<CommandDomain> grants = EnumSet.noneOf(CommandDomain.class);
+        for (int grant = 0; grant < grantCount; grant++) {
+            grants.add(constant(CommandDomain.values(), in.readUnsignedByte()));
+        }
+        long alliance = in.readLong();
         long version = in.readLong();
         int count = bounded(in.readInt(), MAXIMUM_CONTACTS, "contacts");
         List<ContactRecord> contacts = new ArrayList<>(count);
@@ -228,7 +249,7 @@ public final class KnowledgeCodec {
         if (in.read() != -1) {
             throw new IllegalArgumentException("knowledge data carries trailing bytes");
         }
-        return new KnowledgeSnapshot(observer, ship, version, contacts, ages);
+        return new KnowledgeSnapshot(observer, ship, grants, alliance, version, contacts, ages);
     }
 
     private static ContactEstimate readEstimate(DataInputStream in) throws IOException {

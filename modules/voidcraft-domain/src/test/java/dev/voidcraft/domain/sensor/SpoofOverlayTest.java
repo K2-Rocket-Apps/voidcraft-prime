@@ -4,11 +4,14 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotEquals;
 import static org.junit.jupiter.api.Assertions.assertSame;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import dev.voidcraft.model.sensor.Confidence;
 import dev.voidcraft.model.sensor.ContactEstimate;
 import dev.voidcraft.model.sensor.DecayPolicy;
+import dev.voidcraft.model.sensor.DisclosedValue;
+import dev.voidcraft.model.sensor.DisclosureMatrix;
 import dev.voidcraft.model.sensor.KnowledgeBudget;
 import dev.voidcraft.model.sensor.KnowledgeField;
 import dev.voidcraft.model.sensor.Provenance;
@@ -30,7 +33,8 @@ class SpoofOverlayTest {
                 Confidence.FULL,
                 SensorFixtures.estimate(),
                 Provenance.OWN_SENSORS,
-                TruthReduction.reduce(SensorFixtures.truth(), SensorFixtures.geometry(), tier,
+                TruthReduction.reduce(SensorFixtures.truth(), SensorFixtures.estimate(),
+                        SensorFixtures.geometry(), tier,
                         SensorFixtures.science(1L).grants()),
                 new TickStamp(tick));
     }
@@ -113,6 +117,55 @@ class SpoofOverlayTest {
         assertEquals(ScanTier.BASIC, record.tier());
         assertTrue(record.believed().stream()
                 .noneMatch(field -> field.field() == KnowledgeField.SHIELD_FREQUENCY_EXACT));
+    }
+
+    @Test
+    @DisplayName("a decoy moves the disclosed position, not just the server-side estimate")
+    void decoyMovesWhatIsDisclosed() {
+        ContactEstimate decoy = new ContactEstimate(new WorldPoint(-5000.0, 200.0, 7000.0),
+                new WorldVector(-40.0, 0.0, 8.0), 300.0, 30.0, 96.0);
+        SpoofOverlay overlay = new SpoofOverlay();
+        overlay.apply(new SpoofEffect(SensorFixtures.TARGET, ScanTier.DEEP, Optional.of(decoy),
+                Confidence.FULL, Set.of(), new TickStamp(100L)));
+
+        Observation distorted = overlay.distort(genuine(ScanTier.DEEP, 1));
+        DisclosedValue.Vector position = (DisclosedValue.Vector) distorted.believed().stream()
+                .filter(field -> field.field() == KnowledgeField.ESTIMATED_POSITION)
+                .findFirst().orElseThrow().value();
+        DisclosedValue.Vector velocity = (DisclosedValue.Vector) distorted.believed().stream()
+                .filter(field -> field.field() == KnowledgeField.ESTIMATED_VELOCITY)
+                .findFirst().orElseThrow().value();
+
+        // The believed field is what a client plots. Rewriting only the estimate would leave the
+        // true coordinates on the wire and make the decoy theatre.
+        assertEquals(-500_000L, position.x());
+        assertEquals(700_000L, position.z());
+        assertEquals(-4000L, velocity.x());
+        assertNotEquals(123_456L, position.x(), "the true position must not survive a decoy");
+    }
+
+    @Test
+    @DisplayName("a decoy is quantised to the precision the tier grants, like any other value")
+    void decoyRespectsPrecision() {
+        ContactEstimate decoy = new ContactEstimate(new WorldPoint(-5000.0, 200.0, 7000.0),
+                new WorldVector(-40.0, 0.0, 8.0), 300.0, 30.0, 96.0);
+        SpoofOverlay overlay = new SpoofOverlay();
+        overlay.apply(new SpoofEffect(SensorFixtures.TARGET, ScanTier.BETTER, Optional.of(decoy),
+                Confidence.FULL, Set.of(), new TickStamp(100L)));
+        Observation distorted = overlay.distort(genuine(ScanTier.DEEP, 1));
+        DisclosedValue.Vector position = (DisclosedValue.Vector) distorted.believed().stream()
+                .filter(field -> field.field() == KnowledgeField.ESTIMATED_POSITION)
+                .findFirst().orElseThrow().value();
+        assertEquals(DisclosureMatrix.BANDED_QUANTUM_CENTIMETRES, position.quantum());
+        assertEquals(0L, position.x() % DisclosureMatrix.BANDED_QUANTUM_CENTIMETRES);
+    }
+
+    @Test
+    @DisplayName("a total blackout is the absence of a return, not a return capped at nothing")
+    void noneCapRefused() {
+        assertThrows(IllegalArgumentException.class,
+                () -> new SpoofEffect(SensorFixtures.TARGET, ScanTier.NONE, Optional.empty(),
+                        Confidence.FULL, Set.of(), new TickStamp(100L)));
     }
 
     @Test

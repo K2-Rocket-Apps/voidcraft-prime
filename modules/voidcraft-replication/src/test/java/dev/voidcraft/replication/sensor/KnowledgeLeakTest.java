@@ -222,6 +222,31 @@ class KnowledgeLeakTest {
     }
 
     @Test
+    @DisplayName("a crewmate's store never accumulates intelligence their own role has not earned")
+    void sharingDoesNotStockpileOtherRolesIntelligence() {
+        KnowledgeLedger ledger = new KnowledgeLedger(KnowledgeBudget.PATROL, POLICY);
+        ObserverContext science = KnowledgeFixtures.science(1L);
+        ObserverContext tactical = KnowledgeFixtures.tactical(2L);
+        ledger.register(science);
+        ObserverKnowledge tacticalKnowledge = ledger.register(tactical);
+        ledger.observe(science.id(), KnowledgeFixtures.observation(science, ScanTier.DEEP, 1));
+        ledger.share(new TickStamp(1), 16);
+
+        // The payload was already clean because the projector re-checks. What this asserts is the
+        // stronger property: the server's own per-observer store holds nothing unearned, so a
+        // later consumer that reads the record directly cannot leak what a projector would have
+        // filtered.
+        for (var record : tacticalKnowledge.contacts()) {
+            for (var believed : record.believed()) {
+                var required = dev.voidcraft.model.sensor.DisclosureMatrix.INSTANCE
+                        .row(believed.field()).requiredDomain();
+                assertTrue(required.isEmpty() || tactical.grants().contains(required.get()),
+                        believed.field() + " is stored for a role that did not earn it");
+            }
+        }
+    }
+
+    @Test
     @DisplayName("an observer that never detected the target receives no payload for it at all")
     void undetectedTargetsAreInvisible() {
         KnowledgeLedger ledger = new KnowledgeLedger(KnowledgeBudget.PATROL, POLICY);

@@ -171,6 +171,20 @@ what `SharePolicy` permits to crewmates and, under `ALLIANCE`, to allied crews,
 capped at a caller-supplied contribution budget and indexed by ship and alliance
 rather than by scanning every pair.
 
+Three things are re-decided for the receiver rather than copied, and each was a
+real defect before it was a rule. The tier goes through the same deep-contact cap
+an acquisition would, so an ally cannot fill a crewmate's deep budget — and
+therefore their ADR-0003 byte share — by sharing. The believed values are
+filtered against the *receiver's* role grants, because a Science officer's
+analysis is not a Tactical officer's to hold; the projector would refuse to
+disclose it anyway, but D3's property is that the store itself holds nothing
+unearned, and a store quietly accumulating other people's intelligence is one
+careless consumer away from a leak. And the observer-relative fields — bearing
+and range band, computed from where the sharer was standing — are dropped when
+the receiver is on another hull, because they are simply wrong from anywhere
+else; a contact plotted on the wrong bearing is a bug before it is a disclosure
+question.
+
 A shared contact is never deeper than the sharer's own, is marked `CREW_SHARED`
 or `ALLY_SHARED`, and is stored `PRIVATE` on arrival: only first-hand knowledge
 is shared onward. Without that rule an alliance of three ships passes the same
@@ -207,11 +221,21 @@ this one.
 and it lives in the same module. ADR-0002's module graph gives
 `voidcraft-contract` an edge to `voidcraft-model` only, so the serialiser
 **cannot name a domain type**: not "must not", cannot; `ShipTruth` and
-`ContactRecord` are not on its compile classpath. `voidcraft-client` and the
-client transport module are constrained the same way, so ordinary client code
-has no path to a truth object either. "Serialisers consume an observer knowledge
-projection, never raw enemy truth" is therefore enforced by the build rather
-than by review.
+`ContactRecord` are not on its compile classpath. "Serialisers consume an
+observer knowledge projection, never raw enemy truth" is therefore enforced by
+the build for the one class that writes the bytes.
+
+The client modules are a weaker guarantee and it is worth stating exactly how
+weak. `voidcraft-client`, `voidcraft-adapter-fabric-client`, and
+`voidcraft-adapter-vs-client` are not Gradle subprojects — they are source sets
+of the root Loom project, whose `implementation` configuration carries the whole
+Voidcraft bundle, `voidcraft-domain` included. So a client class *could* name
+`ShipTruth` and compile. What stops it is `checkArchitectureSources` and
+`checkArchitectureBytecode` enforcing ADR-0002's declared edges over both source
+and compiled classes on every build. That is a gate rather than an impossibility,
+and calling it a classpath fact would be an over-claim: the six platform modules
+are held by automated review, and only the inward modules are held by the
+compiler.
 
 Decoding is strict before it is trusting: counts are bounded before allocation,
 enum ordinals are range-checked, trailing bytes are refused, and the decoder
@@ -281,24 +305,57 @@ verifies it before interpreting a byte, on the pattern ADR-0008 established.
 `KnowledgePersister.restore` ages every contact by its saved age plus the gap the
 caller measured, drops anything that would already have been forgotten, sheds the
 tiers the elapsed time costs, and never returns a contact healthier than it was
-saved. Restoring onto a different observer or a different ship is refused rather
-than downgraded: knowledge belongs to an observer in a seat, and quietly
-reattaching a Science officer's intelligence to a Helm seat launders exactly the
-disclosure the matrix gates. Tokens survive, so a client's own references still
-resolve after a reconnect.
+saved. What survives is then held to the *live* tier's contact and deep-contact
+caps, best contacts first, because a snapshot taken at a larger tier must not be
+able to hand an observer a set the current tier cannot afford to replicate.
 
-A reseat within a session is the same decision by another route. A role or
-alliance change is a `PERMISSION_CHANGE` and a ship change is an
-`OBSERVER_TRANSFER`; both drop the contact set.
+The snapshot records the seat, not just the observer and the ship: the granted
+domains and the alliance the knowledge was earned under. A reconnect into a
+different seat restores nothing, which is exactly what a reseat does within a
+session — a role or alliance change is a `PERMISSION_CHANGE`, a ship change is an
+`OBSERVER_TRANSFER`, and both drop the set. Without the recorded seat there is a
+route around that: park a Science officer's analysis in a save, disconnect, and
+collect it from the Helm chair. Restoring onto a different observer or ship is
+refused outright rather than emptied, because that is a transfer rather than a
+reconnect and a caller asking for it has a bug.
+
+The restored set continues the saved version rather than restarting at zero, and
+so does a reseat's replacement set. A version that goes backwards silently breaks
+the delta channel D12 describes: a client that acknowledged version six would be
+told nothing until the counter climbed past it again, and would go on drawing
+contacts the server had already dropped. Tokens survive too, so a client's own
+references still resolve after a reconnect.
+
+Ages are relative for a reason and the restore honours it: if the current tick is
+smaller than a contact's saved age — the tick counter reset, which is the case
+relative ages exist for — the restore is refused rather than clamped, because
+clamping would hand the contact back its youth and restart its decay clock.
 
 ### D14 — Query is a request/response channel with its own gate
 
 ADR-0003 keeps query and response out of the six stream classes.
 `SensorQueryGate` is that channel's server half and follows ADR-0002's stage
-order exactly: the observer is resolved from the authenticated session, the rate
-window is checked, the payload's shape is checked, the acknowledged version is
-checked, and only then is authoritative state read. A rate-limited or malformed
-caller learns nothing, because nothing was looked up.
+order: the observer is resolved from the authenticated session, the rate window
+is checked, and only then is authoritative state read — so a rate-limited caller
+learns nothing, because nothing was looked up, including whether their own
+observer is registered.
+
+The payload-shape stage is discharged before the gate is entered rather than
+inside it. `ContactQuery`'s constructor refuses an empty field set, an over-long
+one, a non-positive token, and a negative version, so a malformed query cannot be
+built at all. A stage enforced by a type is stronger than a stage enforced by a
+check, but it is worth saying where it happens rather than implying the gate does
+it.
+
+Replay needs no window here, and the reason is worth recording rather than
+leaving as an omission. ADR-0002's replay defence protects the *command* surface,
+where a resubmitted message would re-run an outcome; this channel submits no
+outcome. A replayed query is idempotent — it is answered from current state with
+the projection the observer is entitled to at that moment — so replaying it
+discloses nothing a fresh query would not, and its cost is bounded by the same
+rate window. The `acknowledgedVersion` check exists for staleness detection, not
+replay: it refuses a claim *ahead* of the observer's own version, which is a
+corrupted or forged client rather than a replayed one.
 
 `ContactQuery` carries no observer. ADR-0002 D5 is explicit that identity is
 never taken from a wire envelope, and a query that named one would be offering

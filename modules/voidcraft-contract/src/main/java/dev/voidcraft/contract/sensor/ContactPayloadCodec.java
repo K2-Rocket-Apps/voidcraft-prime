@@ -43,17 +43,21 @@ public final class ContactPayloadCodec {
     public static final int VERSION = 1;
 
     /**
-     * The largest contact set one payload may carry. It is twice the deepest ADR-0003 tier's
-     * per-observer contact cap, so a payload that claims more is refused before any allocation
-     * while a later tier still has room to grow without a format change.
+     * The largest contact set one payload may carry.
+     *
+     * <p>It is a format headroom constant, not a derived one: it sits comfortably above the
+     * deepest {@code KnowledgeBudget} tier's per-observer contact cap so a later tier can grow
+     * without a format change, and it bounds a decode before anything is allocated.
+     * {@code KnowledgeBudgetCostTest} asserts every tier stays under it.
      */
     public static final int MAXIMUM_CONTACTS = 256;
 
     /**
      * The largest number of disclosed field entries one contact may carry.
      *
-     * <p>It is the sum of every {@code DisclosureMatrix} entry cap, rounded up, so a payload that
+     * <p>It sits just above the sum of every {@code DisclosureMatrix} entry cap, so a payload that
      * claims more than the matrix could ever produce is refused before it allocates.
+     * {@code KnowledgeBudgetCostTest} asserts the matrix stays under it.
      */
     public static final int MAXIMUM_FIELD_ENTRIES = 128;
 
@@ -115,6 +119,7 @@ public final class ContactPayloadCodec {
             out.writeLong(delta.baseVersion());
             out.writeLong(delta.version());
             writeContacts(out, delta.changed());
+            requireCount(delta.removed().size(), MAXIMUM_CONTACTS, "removed");
             out.writeInt(delta.removed().size());
             for (ContactToken token : delta.removed()) {
                 out.writeLong(token.value());
@@ -153,6 +158,10 @@ public final class ContactPayloadCodec {
 
     private void writeContacts(DataOutputStream out, List<ContactProjection> contacts)
             throws IOException {
+        // Bounded on the way out as well as on the way in. A codec that can emit a payload it
+        // refuses to read back turns a server-side accounting slip into a client-side decode
+        // failure, which is the hardest kind of bug to attribute.
+        requireCount(contacts.size(), MAXIMUM_CONTACTS, "contacts");
         out.writeInt(contacts.size());
         for (ContactProjection contact : contacts) {
             out.writeLong(contact.token().value());
@@ -165,6 +174,7 @@ public final class ContactPayloadCodec {
             for (CommandDomain domain : contact.grants()) {
                 out.writeByte(domain.ordinal());
             }
+            requireCount(contact.fields().size(), MAXIMUM_FIELD_ENTRIES, "fields");
             out.writeInt(contact.fields().size());
             for (DisclosedField entry : contact.fields()) {
                 out.writeByte(entry.field().ordinal());

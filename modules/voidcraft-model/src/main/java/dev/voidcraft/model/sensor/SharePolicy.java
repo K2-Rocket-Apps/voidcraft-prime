@@ -18,15 +18,5 @@ public enum SharePolicy {
     CREW,
 
     /** Every observer crewing an allied ship. */
-    ALLIANCE;
-
-    /**
-     * Whether this policy is at least as wide as another.
-     *
-     * @param other the policy to compare against
-     * @return true when this policy reaches everyone {@code other} does
-     */
-    public boolean atLeast(SharePolicy other) {
-        return ordinal() >= other.ordinal();
-    }
+    ALLIANCE
 }

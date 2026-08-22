@@ -4,6 +4,8 @@ import dev.voidcraft.model.sensor.ContactCause;
 import dev.voidcraft.model.sensor.ContactLifecycle;
 import dev.voidcraft.model.sensor.ContactState;
 import dev.voidcraft.model.sensor.ContactToken;
+import dev.voidcraft.model.sensor.DisclosureMatrix;
+import dev.voidcraft.model.sensor.KnowledgeField;
 import dev.voidcraft.model.sensor.DecayPolicy;
 import dev.voidcraft.model.sensor.KnowledgeBudget;
 import dev.voidcraft.model.sensor.KnowledgeRefusal;
@@ -12,6 +14,7 @@ import dev.voidcraft.model.sensor.Provenance;
 import dev.voidcraft.model.sensor.ScanTier;
 import dev.voidcraft.model.sensor.SharePolicy;
 import dev.voidcraft.model.ship.ShipKey;
+import dev.voidcraft.model.station.CommandDomain;
 import dev.voidcraft.model.thread.CalledOn;
 import dev.voidcraft.model.thread.ThreadRole;
 import dev.voidcraft.model.time.TickStamp;
@@ -20,8 +23,10 @@ import java.util.Collection;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.EnumSet;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.Set;
 
 /**
  * The server's authoritative per-observer knowledge store.
@@ -41,6 +46,13 @@ import java.util.Optional;
  */
 @CalledOn(ThreadRole.GAME)
 public final class KnowledgeLedger {
+
+    /**
+     * Fields computed from where the observer was standing rather than from the target, and
+     * therefore meaningless to an observer on another hull.
+     */
+    private static final Set<KnowledgeField> OBSERVER_RELATIVE =
+            EnumSet.of(KnowledgeField.BEARING, KnowledgeField.RANGE_BAND);
 
     private final KnowledgeBudget budget;
     private final DecayPolicy policy;
@@ -63,8 +75,18 @@ public final class KnowledgeLedger {
      */
     public ObserverKnowledge register(ObserverContext context) {
         Objects.requireNonNull(context, "context");
-        return observers.computeIfAbsent(
-                context.id(), key -> new ObserverKnowledge(context, budget, policy));
+        ObserverKnowledge existing = observers.get(context.id());
+        if (existing == null) {
+            ObserverKnowledge created = new ObserverKnowledge(context, budget, policy);
+            observers.put(context.id(), created);
+            return created;
+        }
+        if (!existing.context().equals(context)) {
+            throw new IllegalArgumentException(
+                    "observer " + context.id() + " is already registered in a different seat;"
+                            + " a seat change is a reseat, not a re-registration");
+        }
+        return existing;
     }
 
     /**
@@ -116,17 +138,18 @@ public final class KnowledgeLedger {
             case ACQUIRING, TRACKED -> ContactCause.REFRESH;
             default -> ContactCause.REACQUISITION;
         };
-        Optional<ContactState> next = ContactLifecycle.next(record.state(), cause);
-        if (next.isEmpty()) {
-            return KnowledgeOutcome.refused(KnowledgeRefusal.CONTACT_UNAVAILABLE);
-        }
+        // Every state a contact can be held in accepts one of these two causes, so an empty
+        // result here would mean the lifecycle table and ContactState had drifted apart.
+        ContactState next = ContactLifecycle.next(record.state(), cause).orElseThrow(
+                () -> new IllegalStateException(
+                        "no " + cause + " transition from " + record.state()));
         ScanTier tier = cappedTier(knowledge, observation.tier(), record.tier());
         int heldTicks = cause == ContactCause.REFRESH
-                ? record.heldTicks()
-                        + (int) Math.max(0L, observation.at().tick() - record.lastObserved().tick())
+                ? saturatingSum(record.heldTicks(),
+                        Math.max(0L, observation.at().tick() - record.lastObserved().tick()))
                 : 0;
-        knowledge.put(merged(record, observation, next.get(), tier, heldTicks), observation.at());
-        return KnowledgeOutcome.applied(next.get(), cause);
+        knowledge.put(merged(record, observation, next, tier, heldTicks), observation.at());
+        return KnowledgeOutcome.applied(next, cause);
     }
 
     /**
@@ -281,12 +304,12 @@ public final class KnowledgeLedger {
         Objects.requireNonNull(observer, "observer");
         Objects.requireNonNull(context, "context");
         Objects.requireNonNull(now, "now");
+        if (!context.id().equals(observer)) {
+            throw new IllegalArgumentException("a reseat cannot change the observer's identity");
+        }
         ObserverKnowledge existing = observers.get(observer);
         if (existing == null) {
             return Optional.empty();
-        }
-        if (!context.id().equals(observer)) {
-            throw new IllegalArgumentException("a reseat cannot change the observer's identity");
         }
         ContactCause cause = existing.context().ship().equals(context.ship())
                 ? ContactCause.PERMISSION_CHANGE
@@ -294,7 +317,8 @@ public final class KnowledgeLedger {
         for (ContactRecord record : existing.contacts()) {
             existing.apply(record.target(), cause, now);
         }
-        ObserverKnowledge replacement = new ObserverKnowledge(context, budget, policy);
+        ObserverKnowledge replacement =
+                new ObserverKnowledge(context, budget, policy, existing.version());
         observers.put(observer, replacement);
         return Optional.of(replacement);
     }
@@ -317,15 +341,12 @@ public final class KnowledgeLedger {
             return KnowledgeOutcome.refused(KnowledgeRefusal.CONTACT_BUDGET_FULL);
         }
         ScanTier tier = cappedTier(knowledge, observation.tier(), ScanTier.NONE);
-        Optional<ContactState> next =
-                ContactLifecycle.next(ContactState.UNDETECTED, ContactCause.DETECTION);
-        if (next.isEmpty()) {
-            return KnowledgeOutcome.refused(KnowledgeRefusal.CONTACT_UNAVAILABLE);
-        }
+        ContactState next = ContactLifecycle.next(ContactState.UNDETECTED, ContactCause.DETECTION)
+                .orElseThrow(() -> new IllegalStateException("detection must acquire"));
         ContactRecord record = new ContactRecord(
                 knowledge.mintToken(),
                 observation.target(),
-                next.get(),
+                next,
                 tier,
                 tier,
                 observation.confidence(),
@@ -337,7 +358,7 @@ public final class KnowledgeLedger {
                 0,
                 observation.spoofed());
         knowledge.put(record, observation.at());
-        return KnowledgeOutcome.applied(next.get(), ContactCause.DETECTION);
+        return KnowledgeOutcome.applied(next, ContactCause.DETECTION);
     }
 
     /**
@@ -389,8 +410,7 @@ public final class KnowledgeLedger {
         if (record.state().plotted() && record.tier().atLeast(observation.tier())) {
             return false;
         }
-        knowledge.remove(record.target(), observation.at());
-        return true;
+        return knowledge.apply(record.target(), ContactCause.EVICTED, observation.at()).isPresent();
     }
 
     private boolean contribute(
@@ -411,7 +431,8 @@ public final class KnowledgeLedger {
             if (next.isEmpty()) {
                 return false;
             }
-            receiver.put(shared(current.token(), record, next.get(), provenance), now);
+            receiver.put(shared(receiver, current.token(), record, next.get(), provenance,
+                    current.tier()), now);
             return true;
         }
         if (receiver.full()) {
@@ -422,26 +443,72 @@ public final class KnowledgeLedger {
         if (next.isEmpty()) {
             return false;
         }
-        receiver.put(shared(receiver.mintToken(), record, next.get(), provenance), now);
+        receiver.put(shared(receiver, receiver.mintToken(), record, next.get(), provenance,
+                ScanTier.NONE), now);
         return true;
     }
 
+    /**
+     * Builds the receiving observer's copy of a shared contact.
+     *
+     * <p>Three things are re-decided for the receiver rather than copied. The tier goes through
+     * {@link #cappedTier}, so an ally cannot fill a crewmate's deep-contact budget by sharing
+     * — the deep cap is a replication cost and it applies however a contact arrives. The believed
+     * values are filtered against the <em>receiver's</em> role grants, because a Science officer's
+     * analysis is not a Tactical officer's to hold; the projector would refuse to disclose it
+     * anyway, but ADR-0030 D3's property is that the store itself holds nothing unearned, and a
+     * store that quietly accumulates other people's intelligence is one careless consumer away
+     * from a leak. And the observer-relative fields are dropped when the receiver is on another
+     * hull, because a bearing and a range band measured from the sharer's position are simply
+     * wrong from anywhere else — a plotted contact pointing the wrong way is a bug before it is a
+     * disclosure question.
+     */
     private ContactRecord shared(
-            ContactToken token, ContactRecord source, ContactState state, Provenance provenance) {
+            ObserverKnowledge receiver,
+            ContactToken token,
+            ContactRecord source,
+            ContactState state,
+            Provenance provenance,
+            ScanTier currentTier) {
+        ScanTier tier = cappedTier(receiver, source.tier(), currentTier);
+        boolean sameHull = provenance == Provenance.CREW_SHARED;
         return new ContactRecord(
                 token,
                 source.target(),
                 state,
-                source.tier(),
-                source.tier(),
+                tier,
+                tier,
                 source.confidence(),
                 source.lastObserved(),
                 provenance,
                 SharePolicy.PRIVATE,
                 source.estimate(),
-                believedWithinTier(source.believed(), source.tier()),
+                shareable(source.believed(), tier, receiver.context().grants(), sameHull),
                 0,
                 source.spoofed());
+    }
+
+    private static List<BelievedField> shareable(
+            List<BelievedField> believed,
+            ScanTier tier,
+            Set<CommandDomain> grants,
+            boolean sameHull) {
+        List<BelievedField> kept = new ArrayList<>(believed.size());
+        for (BelievedField field : believed) {
+            if (!field.survivesAt(tier)) {
+                continue;
+            }
+            if (!sameHull && OBSERVER_RELATIVE.contains(field.field())) {
+                continue;
+            }
+            Optional<CommandDomain> required =
+                    DisclosureMatrix.INSTANCE.row(field.field()).requiredDomain();
+            if (required.isPresent() && !grants.contains(required.get())) {
+                continue;
+            }
+            kept.add(field);
+        }
+        return List.copyOf(kept);
     }
 
     private static List<BelievedField> believedWithinTier(
@@ -491,5 +558,9 @@ public final class KnowledgeLedger {
 
     private static int rank(ContactState state) {
         return state.ordinal();
+    }
+
+    private static int saturatingSum(int held, long elapsed) {
+        return (int) Math.min(Integer.MAX_VALUE, (long) held + elapsed);
     }
 }

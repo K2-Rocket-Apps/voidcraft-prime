@@ -8,6 +8,8 @@ import dev.voidcraft.model.sensor.DecayPolicy;
 import dev.voidcraft.model.sensor.KnowledgeBudget;
 import dev.voidcraft.model.sensor.ScanTier;
 import dev.voidcraft.model.ship.ShipKey;
+import dev.voidcraft.model.thread.CalledOn;
+import dev.voidcraft.model.thread.ThreadRole;
 import dev.voidcraft.model.time.TickStamp;
 import java.util.ArrayList;
 import java.util.Collection;
@@ -27,13 +29,14 @@ import java.util.TreeMap;
  * <p>Ageing is indexed. Every contact knows the earliest tick at which something about it changes —
  * the next lifecycle threshold or the next tier it sheds — and only contacts due at the current
  * tick are touched. A sweep over every contact of every observer every tick would have been the
- * whole-set-per-tick work the architecture rules forbid, and at fleet scale it is 16,000 records a
- * tick to discover that almost none of them changed.
+ * whole-set-per-tick work the architecture rules forbid, and at the fleet tier it is 6,144 records
+ * a tick to discover that almost none of them changed.
  *
  * <p>The set is capped by {@link KnowledgeBudget}. When it is full, the least valuable contact is
  * evicted rather than the newest refused: an observer who has filled their set with stale memories
  * should still see the frigate that just decloaked in front of them.
  */
+@CalledOn(ThreadRole.GAME)
 public final class ObserverKnowledge {
 
     private final ObserverContext context;
@@ -43,6 +46,7 @@ public final class ObserverKnowledge {
     private final Map<ContactToken, ShipKey> byToken = new LinkedHashMap<>();
     private final Map<ShipKey, Long> changedAt = new LinkedHashMap<>();
     private final NavigableMap<Long, Set<ShipKey>> deadlines = new TreeMap<>();
+    private final Map<ShipKey, Long> scheduledKeys = new LinkedHashMap<>();
     private long version;
     private long nextToken = 1L;
 
@@ -52,9 +56,32 @@ public final class ObserverKnowledge {
      * @param policy how fast knowledge goes bad
      */
     public ObserverKnowledge(ObserverContext context, KnowledgeBudget budget, DecayPolicy policy) {
+        this(context, budget, policy, 0L);
+    }
+
+    /**
+     * @param context who this observer is
+     * @param budget the tier's per-observer ceiling
+     * @param policy how fast knowledge goes bad
+     * @param initialVersion the version to continue from, non-negative
+     *
+     * <p>A replacement set continues the observer's version rather than restarting it. A version
+     * that goes backwards is worse than useless: {@code ContactProjector.delta} short-circuits when
+     * the current version is no newer than the acknowledged one, so a reseat or a reconnect that
+     * reset the counter would leave a client holding contacts the server had already dropped, with
+     * no delta to withdraw them.
+     */
+    public ObserverKnowledge(
+            ObserverContext context, KnowledgeBudget budget, DecayPolicy policy,
+            long initialVersion) {
         this.context = Objects.requireNonNull(context, "context");
         this.budget = Objects.requireNonNull(budget, "budget");
         this.policy = Objects.requireNonNull(policy, "policy");
+        if (initialVersion < 0L) {
+            throw new IllegalArgumentException(
+                    "initial version must not be negative, got " + initialVersion);
+        }
+        this.version = initialVersion;
     }
 
     /** @return who this observer is */
@@ -132,8 +159,8 @@ public final class ObserverKnowledge {
         ContactRecord previous = contacts.put(record.target(), record);
         if (previous != null) {
             byToken.remove(previous.token());
-            unschedule(previous, now);
         }
+        unschedule(record.target());
         byToken.put(record.token(), record.target());
         schedule(record, now);
         version = Math.addExact(version, 1L);
@@ -153,6 +180,7 @@ public final class ObserverKnowledge {
     public void reschedule(ContactRecord record, TickStamp now) {
         Objects.requireNonNull(record, "record");
         Objects.requireNonNull(now, "now");
+        unschedule(record.target());
         schedule(record, now);
     }
 
@@ -171,7 +199,7 @@ public final class ObserverKnowledge {
             return Optional.empty();
         }
         byToken.remove(removed.token());
-        unschedule(removed, now);
+        unschedule(target);
         changedAt.remove(target);
         version = Math.addExact(version, 1L);
         return Optional.of(removed);
@@ -270,23 +298,35 @@ public final class ObserverKnowledge {
         return Optional.of(Math.min(stateDeadline, tierDeadline));
     }
 
+    /**
+     * Indexes a contact at its next deadline, remembering the key it was filed under.
+     *
+     * <p>The key is stored rather than recomputed. A deadline already in the past — a shared
+     * contact carrying the sharer's observation tick, a restored one, or any write after a missed
+     * sweep — is filed at the current tick, so recomputing it later from a different "now" looks
+     * up a bucket the entry was never in and orphans it. That leaks index entries and makes a
+     * contact due twice.
+     */
     private void schedule(ContactRecord record, TickStamp now) {
-        deadlineOf(record).ifPresent(deadline -> deadlines
-                .computeIfAbsent(Math.max(deadline, now.tick()), key -> new LinkedHashSet<>())
-                .add(record.target()));
-    }
-
-    private void unschedule(ContactRecord record, TickStamp now) {
         deadlineOf(record).ifPresent(deadline -> {
             long key = Math.max(deadline, now.tick());
-            Set<ShipKey> targets = deadlines.get(key);
-            if (targets != null) {
-                targets.remove(record.target());
-                if (targets.isEmpty()) {
-                    deadlines.remove(key);
-                }
-            }
+            deadlines.computeIfAbsent(key, unused -> new LinkedHashSet<>()).add(record.target());
+            scheduledKeys.put(record.target(), key);
         });
+    }
+
+    private void unschedule(ShipKey target) {
+        Long key = scheduledKeys.remove(target);
+        if (key == null) {
+            return;
+        }
+        Set<ShipKey> targets = deadlines.get(key);
+        if (targets != null) {
+            targets.remove(target);
+            if (targets.isEmpty()) {
+                deadlines.remove(key);
+            }
+        }
     }
 
     /**
@@ -296,7 +336,23 @@ public final class ObserverKnowledge {
      */
     public void clearDue(TickStamp now) {
         Objects.requireNonNull(now, "now");
+        for (Set<ShipKey> targets : deadlines.headMap(now.tick(), true).values()) {
+            targets.forEach(scheduledKeys::remove);
+        }
         deadlines.headMap(now.tick(), true).clear();
+    }
+
+    /**
+     * How many contacts are currently indexed for a future deadline.
+     *
+     * <p>Exposed so a test can assert that ageing is indexed rather than swept: a full sweep and a
+     * deadline index produce the same states, and the only observable difference is how many
+     * records were examined to get there.
+     *
+     * @return the index size
+     */
+    public int scheduledContacts() {
+        return scheduledKeys.size();
     }
 
     /**

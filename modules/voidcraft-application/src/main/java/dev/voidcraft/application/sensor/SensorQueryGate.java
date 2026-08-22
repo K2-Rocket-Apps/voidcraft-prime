@@ -19,10 +19,13 @@ import java.util.Optional;
 /**
  * The permission, rate, and staleness boundary in front of contact detail queries.
  *
- * <p>ADR-0002 fixes the order and this class follows it exactly: the observer is resolved from the
- * authenticated session, the rate window is checked, the payload's shape is checked, the
- * acknowledged version is checked — and only then is any authoritative state read. An attacker who
- * is rate-limited or malformed learns nothing about what exists, because nothing was looked up.
+ * <p>ADR-0002 fixes the order and this class follows it. The observer is resolved from the
+ * authenticated session; the rate window is checked; and only then is any authoritative state
+ * read, so a rate-limited caller has learned nothing, because nothing was looked up. The payload's
+ * shape stage is discharged before the gate is entered rather than inside it: a malformed query
+ * cannot be constructed, because {@link ContactQuery}'s own constructor refuses an empty field
+ * set, an over-long one, and a negative version. A stage enforced by a type is stronger than a
+ * stage enforced by a check, but it is worth saying where it happens.
  *
  * <p>Every refusal that could distinguish "no such contact" from "not yours" is merged into
  * {@link KnowledgeRefusal#CONTACT_UNAVAILABLE}. A token belonging to another observer and a token
@@ -72,13 +75,13 @@ public final class SensorQueryGate {
         Objects.requireNonNull(observer, "observer");
         Objects.requireNonNull(query, "query");
         Objects.requireNonNull(now, "now");
-        Optional<ObserverKnowledge> knowledge = ledger.knowledgeOf(observer);
-        if (knowledge.isEmpty()) {
-            return ContactQueryResponse.refused(KnowledgeRefusal.NO_SUCH_OBSERVER);
-        }
         KnowledgeRefusal limited = admit(observer, now);
         if (limited != null) {
             return ContactQueryResponse.refused(limited);
+        }
+        Optional<ObserverKnowledge> knowledge = ledger.knowledgeOf(observer);
+        if (knowledge.isEmpty()) {
+            return ContactQueryResponse.refused(KnowledgeRefusal.NO_SUCH_OBSERVER);
         }
         if (query.acknowledgedVersion() > knowledge.get().version()) {
             return ContactQueryResponse.refused(KnowledgeRefusal.STALE_VERSION);

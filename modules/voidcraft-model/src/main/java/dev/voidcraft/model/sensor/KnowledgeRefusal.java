@@ -25,9 +25,6 @@ public enum KnowledgeRefusal {
     /** The observer already holds its maximum number of contacts. */
     CONTACT_BUDGET_FULL,
 
-    /** The query named a version older than the observer's acknowledged baseline. */
-    STALE_VERSION,
-
-    /** The query was structurally invalid: bad counts, bad ranges, or an unknown field. */
-    MALFORMED
+    /** The query claimed a knowledge version this observer has not reached. */
+    STALE_VERSION
 }

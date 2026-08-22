@@ -23,7 +23,9 @@ import java.util.Set;
  * reach it.
  *
  * @param target the ship whose returns are affected
- * @param tierCap the deepest tier a return may earn while this holds
+ * @param tierCap the deepest tier a return may earn while this holds. {@link ScanTier#NONE} is
+ *     refused: a return that earns nothing is not an observation, and an effect that wants to hide
+ *     a target entirely does so by stopping the return, not by producing an empty one
  * @param falseEstimate a decoy position and velocity, empty to leave the real estimate alone
  * @param confidenceCap the best confidence a return may earn while this holds
  * @param suppressed fields the effect hides entirely
@@ -40,6 +42,10 @@ public record SpoofEffect(
     public SpoofEffect {
         Objects.requireNonNull(target, "target");
         Objects.requireNonNull(tierCap, "tierCap");
+        if (tierCap == ScanTier.NONE) {
+            throw new IllegalArgumentException(
+                    "a total blackout is the absence of a return, not a return capped at NONE");
+        }
         Objects.requireNonNull(falseEstimate, "falseEstimate");
         Objects.requireNonNull(confidenceCap, "confidenceCap");
         Objects.requireNonNull(suppressed, "suppressed");

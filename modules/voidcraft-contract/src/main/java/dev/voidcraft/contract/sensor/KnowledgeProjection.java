@@ -40,38 +40,4 @@ public record KnowledgeProjection(long version, List<ContactProjection> contacts
         }
     }
 
-    /**
-     * This projection with one contact replaced or added, at the next version.
-     *
-     * @param contact the contact
-     * @return the updated projection
-     */
-    public KnowledgeProjection with(ContactProjection contact) {
-        Objects.requireNonNull(contact, "contact");
-        List<ContactProjection> next = new ArrayList<>(contacts.size() + 1);
-        for (ContactProjection existing : contacts) {
-            if (!existing.token().equals(contact.token())) {
-                next.add(existing);
-            }
-        }
-        next.add(contact);
-        return new KnowledgeProjection(Math.addExact(version, 1L), next);
-    }
-
-    /**
-     * This projection with one contact removed, at the next version.
-     *
-     * @param token the contact to remove
-     * @return the updated projection, unchanged in content when the token was not held
-     */
-    public KnowledgeProjection without(ContactToken token) {
-        Objects.requireNonNull(token, "token");
-        List<ContactProjection> next = new ArrayList<>(contacts.size());
-        for (ContactProjection existing : contacts) {
-            if (!existing.token().equals(token)) {
-                next.add(existing);
-            }
-        }
-        return new KnowledgeProjection(Math.addExact(version, 1L), next);
-    }
 }

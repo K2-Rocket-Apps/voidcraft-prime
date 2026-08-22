@@ -38,39 +38,6 @@ public record ContactEstimate(
         }
     }
 
-    /**
-     * This estimate advanced by dead reckoning, with its uncertainty grown accordingly.
-     *
-     * <p>Growing the sigma is the point. Coasting a contact forward without widening the error
-     * would let a stale track look as trustworthy as a fresh one, which is the presentation bug
-     * that makes players trust a plot they should not.
-     *
-     * @param ticks how many ticks to advance, non-negative
-     * @param ticksPerSecond the server tick rate, positive
-     * @param sigmaGrowthMetresPerSecond how fast position uncertainty grows while coasting
-     * @return the coasted estimate
-     */
-    public ContactEstimate coasted(int ticks, int ticksPerSecond, double sigmaGrowthMetresPerSecond) {
-        if (ticks < 0) {
-            throw new IllegalArgumentException("ticks must not be negative, got " + ticks);
-        }
-        if (ticksPerSecond < 1) {
-            throw new IllegalArgumentException("tick rate must be positive, got " + ticksPerSecond);
-        }
-        requireFiniteNonNegative(sigmaGrowthMetresPerSecond, "sigmaGrowthMetresPerSecond");
-        double seconds = (double) ticks / ticksPerSecond;
-        WorldPoint coasted = new WorldPoint(
-                position.x() + velocity.x() * seconds,
-                position.y() + velocity.y() * seconds,
-                position.z() + velocity.z() * seconds);
-        return new ContactEstimate(
-                coasted,
-                velocity,
-                positionSigmaMetres + sigmaGrowthMetresPerSecond * seconds,
-                velocitySigmaMetresPerSecond,
-                sizeMetres);
-    }
-
     private static void requireFiniteNonNegative(double value, String name) {
         if (!Double.isFinite(value) || value < 0.0) {
             throw new IllegalArgumentException(name + " must be finite and non-negative, got " + value);

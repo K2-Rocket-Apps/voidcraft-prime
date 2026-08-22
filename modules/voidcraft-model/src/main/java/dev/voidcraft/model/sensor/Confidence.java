@@ -41,17 +41,6 @@ public record Confidence(int permille) {
     }
 
     /**
-     * The higher of this confidence and another. A fresh observation raises confidence; it never
-     * lowers one the observer already earned in the same tick.
-     *
-     * @param other the other confidence
-     * @return the higher of the two
-     */
-    public Confidence raisedTo(Confidence other) {
-        return other.permille > permille ? other : this;
-    }
-
-    /**
      * Whether this confidence is at least a threshold.
      *
      * @param threshold the threshold

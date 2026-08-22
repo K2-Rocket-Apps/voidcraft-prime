@@ -133,7 +133,8 @@ final class KnowledgeFixtures {
                 Confidence.FULL,
                 estimate(),
                 Provenance.OWN_SENSORS,
-                TruthReduction.reduce(truthOf(target), geometry(), tier, observer.grants()),
+                TruthReduction.reduce(truthOf(target), estimate(), geometry(), tier,
+                        observer.grants()),
                 new TickStamp(tick));
     }
 }

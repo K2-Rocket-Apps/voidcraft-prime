@@ -27,16 +27,17 @@ import java.util.Set;
 /**
  * Builds per-observer contact projections from authoritative knowledge.
  *
- * <p>The projector applies three filters and then hands the result to
- * {@link ContactProjection}, which applies them again. That is deliberate rather than redundant:
- * the projector decides <em>what to include</em>, and the projection refuses <em>anything it
- * should not have been given</em>. A future projector written by someone who has not read this
- * class still cannot ship a leak.
+ * <p>The projector decides <em>what to include</em>; {@link ContactProjection} refuses
+ * <em>anything it should not have been given</em>. That is deliberate duplication: a future
+ * projector written by someone who has not read this class still cannot ship a leak.
  *
- * <p>The third filter is the one that is easy to miss. A value earned at a deeper tier is dropped
- * when depth decays, rather than relabelled: a bearing earned as one of sixteen bands is still one
- * of sixteen bands after the contact falls back to a four-band tier, and sending it under the
- * shallower field would disclose the finer reading with a coarser label.
+ * <p>The precision check in {@link #discloses} is a second line rather than the first. A value
+ * earned at a deeper tier must be dropped when depth decays, not relabelled — a bearing earned as
+ * one of sixteen bands is still one of sixteen bands after the contact falls back to a four-band
+ * tier — but {@link dev.voidcraft.domain.sensor.ContactRecord}'s own constructor already refuses
+ * to hold such a value, so for any record that can actually be constructed this check is
+ * redundant. It is kept because "the record invariant holds" is a property of a different class,
+ * and a projector that silently depended on it would break the day that class relaxed.
  */
 public final class ContactProjector {
 
@@ -172,25 +173,4 @@ public final class ContactProjector {
         return Optional.empty();
     }
 
-    /**
-     * Every field one observer would receive for one contact.
-     *
-     * <p>Exposed for the payload tests, which assert the matrix's gates field by field at every
-     * tier and role rather than trusting that a projection happened to come out right.
-     *
-     * @param record the authoritative record
-     * @param context who is being told
-     * @return the fields that would be disclosed
-     */
-    public List<KnowledgeField> disclosedFields(ContactRecord record, ObserverContext context) {
-        Objects.requireNonNull(record, "record");
-        Objects.requireNonNull(context, "context");
-        List<KnowledgeField> fields = new ArrayList<>();
-        for (BelievedField believed : record.believed()) {
-            if (discloses(believed, record.tier(), context.grants())) {
-                fields.add(believed.field());
-            }
-        }
-        return List.copyOf(fields);
-    }
 }

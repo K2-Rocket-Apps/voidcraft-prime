@@ -47,13 +47,4 @@ public record KnowledgeDelta(
             }
         }
     }
-
-    /**
-     * Whether this delta carries nothing.
-     *
-     * @return true when no contact changed and none was removed
-     */
-    public boolean isEmpty() {
-        return changed.isEmpty() && removed.isEmpty();
-    }
 }

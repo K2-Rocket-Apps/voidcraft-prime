@@ -19,8 +19,5 @@ public enum Provenance {
     CREW_SHARED,
 
     /** An allied ship contributed it under the alliance sharing policy. */
-    ALLY_SHARED,
-
-    /** Inferred from something the target did that the observer could not miss — a weapon firing. */
-    EMISSION_INFERRED
+    ALLY_SHARED
 }

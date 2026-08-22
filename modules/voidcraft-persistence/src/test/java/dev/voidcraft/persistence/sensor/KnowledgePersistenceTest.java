@@ -7,6 +7,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import dev.voidcraft.domain.sensor.ContactRecord;
 import dev.voidcraft.domain.sensor.KnowledgeLedger;
+import dev.voidcraft.domain.sensor.KnowledgeLedger;
 import dev.voidcraft.domain.sensor.Observation;
 import dev.voidcraft.domain.sensor.ObservationGeometry;
 import dev.voidcraft.domain.sensor.ObserverContext;
@@ -59,13 +60,15 @@ class KnowledgePersistenceTest {
                 .build();
     }
 
+    private static final ContactEstimate ESTIMATE = new ContactEstimate(
+            new WorldPoint(1234.5, 60.0, -900.25), new WorldVector(3.5, 0.0, -1.25), 4.0, 0.5,
+            64.0);
+
     private static Observation observation(ObserverContext observer, ScanTier tier, long tick) {
-        return Observation.genuine(TARGET, tier, Confidence.FULL,
-                new ContactEstimate(new WorldPoint(1234.5, 60.0, -900.25),
-                        new WorldVector(3.5, 0.0, -1.25), 4.0, 0.5, 64.0),
+        return Observation.genuine(TARGET, tier, Confidence.FULL, ESTIMATE,
                 Provenance.OWN_SENSORS,
-                TruthReduction.reduce(truth(), new ObservationGeometry(900.0, 45.0, true), tier,
-                        observer.grants()),
+                TruthReduction.reduce(truth(), ESTIMATE,
+                        new ObservationGeometry(900.0, 45.0, true), tier, observer.grants()),
                 new TickStamp(tick));
     }
 
@@ -158,20 +161,120 @@ class KnowledgePersistenceTest {
     }
 
     @Test
-    @DisplayName("a role change across a reconnect withholds what the new role has not earned")
-    void restoreRespectsTheNewRole() {
+    @DisplayName("a reconnect into a different seat restores nothing, exactly as a reseat drops it")
+    void restoreIntoAnotherSeatKeepsNothing() {
         ObserverContext science = observer(1L, OWN_SHIP, StationRoles.SCIENCE);
         KnowledgeSnapshot snapshot =
                 persister.capture(live(science, ScanTier.DEEP, 5), new TickStamp(5));
         ObserverContext helm = observer(1L, OWN_SHIP, StationRoles.HELM);
         ObserverKnowledge restored = persister.restore(snapshot, helm, KnowledgeBudget.PATROL,
                 new TickStamp(6), 1);
-        // The record still holds what Science earned; the projector is what refuses to disclose it
-        // to Helm, and the disclosure tests cover that. What matters here is that the restore does
-        // not silently widen the grants: the restored context is the Helm one.
+        // Without this, a player could park a Science officer's analysis in a save and collect it
+        // from the Helm chair — the reconnect route around the permission change that reseat
+        // refuses.
+        assertEquals(0, restored.size());
         assertEquals(StationRoles.HELM, restored.context().role());
-        assertTrue(restored.context().grants().stream()
-                .noneMatch(domain -> domain.name().equals("SENSORS")));
+        assertEquals(snapshot.version(), restored.version(),
+                "the version still moves forward so the client is told to drop the set");
+    }
+
+    @Test
+    @DisplayName("a reconnect into the same seat keeps everything that seat earned")
+    void restoreIntoTheSameSeatKeepsKnowledge() {
+        ObserverContext science = observer(1L, OWN_SHIP, StationRoles.SCIENCE);
+        KnowledgeSnapshot snapshot =
+                persister.capture(live(science, ScanTier.DEEP, 5), new TickStamp(5));
+        ObserverKnowledge restored = persister.restore(snapshot,
+                observer(1L, OWN_SHIP, StationRoles.SCIENCE), KnowledgeBudget.PATROL,
+                new TickStamp(6), 1);
+        assertEquals(1, restored.size());
+        assertTrue(restored.of(TARGET).orElseThrow().believed().stream().anyMatch(
+                field -> field.field() == KnowledgeField.SHIELD_FREQUENCY_EXACT));
+    }
+
+    @Test
+    @DisplayName("an alliance change is a seat change too")
+    void allianceChangeKeepsNothing() {
+        ObserverContext allied = ObserverContext.seated(new ObserverId(1L), new ActorKey(1L),
+                OWN_SHIP, StationRoles.SCIENCE, 500L, StationPermissions.standard(),
+                SharePolicy.ALLIANCE);
+        KnowledgeLedger ledger = new KnowledgeLedger(KnowledgeBudget.PATROL, POLICY);
+        ledger.register(allied);
+        ledger.observe(allied.id(), observation(allied, ScanTier.DEEP, 5));
+        KnowledgeSnapshot snapshot =
+                persister.capture(ledger.knowledgeOf(allied.id()).orElseThrow(), new TickStamp(5));
+
+        ObserverContext defected = ObserverContext.seated(new ObserverId(1L), new ActorKey(1L),
+                OWN_SHIP, StationRoles.SCIENCE, 900L, StationPermissions.standard(),
+                SharePolicy.ALLIANCE);
+        assertEquals(0, persister.restore(snapshot, defected, KnowledgeBudget.PATROL,
+                new TickStamp(6), 1).size());
+    }
+
+    @Test
+    @DisplayName("the restored set continues the saved version rather than restarting at zero")
+    void restoreCarriesTheVersion() {
+        ObserverContext science = observer(1L, OWN_SHIP, StationRoles.SCIENCE);
+        ObserverKnowledge before = live(science, ScanTier.DEEP, 5);
+        KnowledgeSnapshot snapshot = persister.capture(before, new TickStamp(5));
+        ObserverKnowledge restored = persister.restore(snapshot, science, KnowledgeBudget.PATROL,
+                new TickStamp(20), 5);
+        // A version that goes backwards leaves a client that acknowledged the old one holding
+        // contacts the server has since dropped, with no delta to withdraw them.
+        assertTrue(restored.version() >= snapshot.version(),
+                "restored version " + restored.version() + " is behind saved "
+                        + snapshot.version());
+    }
+
+    @Test
+    @DisplayName("a set restored into a smaller tier is held to that tier's caps, best first")
+    void restoreRespectsTheLiveBudget() {
+        ObserverContext science = observer(1L, OWN_SHIP, StationRoles.SCIENCE);
+        KnowledgeLedger ledger = new KnowledgeLedger(KnowledgeBudget.FLEET, POLICY);
+        ledger.register(science);
+        for (int index = 0; index < KnowledgeBudget.FLEET.maximumContacts(); index++) {
+            ledger.observe(science.id(), Observation.genuine(new ShipKey(90_000L + index),
+                    index < KnowledgeBudget.FLEET.maximumDeepContacts()
+                            ? ScanTier.DEEP
+                            : ScanTier.BETTER,
+                    Confidence.FULL, ESTIMATE, Provenance.OWN_SENSORS,
+                    TruthReduction.reduce(truth(), ESTIMATE,
+                            new ObservationGeometry(900.0, 45.0, true),
+                            index < KnowledgeBudget.FLEET.maximumDeepContacts()
+                                    ? ScanTier.DEEP
+                                    : ScanTier.BETTER,
+                            science.grants()),
+                    new TickStamp(5)));
+        }
+        KnowledgeSnapshot snapshot =
+                persister.capture(ledger.knowledgeOf(science.id()).orElseThrow(), new TickStamp(5));
+        assertTrue(snapshot.contacts().size() > KnowledgeBudget.PATROL.maximumContacts());
+
+        ObserverKnowledge restored = persister.restore(snapshot, science, KnowledgeBudget.PATROL,
+                new TickStamp(10), 5);
+        assertTrue(restored.size() <= KnowledgeBudget.PATROL.maximumContacts(),
+                "restored " + restored.size() + " contacts into a "
+                        + KnowledgeBudget.PATROL.maximumContacts() + " cap");
+        assertTrue(restored.deepContacts() <= KnowledgeBudget.PATROL.maximumDeepContacts(),
+                "restored " + restored.deepContacts() + " deep contacts into a "
+                        + KnowledgeBudget.PATROL.maximumDeepContacts() + " cap");
+    }
+
+    @Test
+    @DisplayName("a restore the current tick cannot express is refused, not silently rejuvenated")
+    void restoreAtAResetClockRefused() {
+        ObserverContext science = observer(1L, OWN_SHIP, StationRoles.SCIENCE);
+        KnowledgeLedger ledger = new KnowledgeLedger(KnowledgeBudget.PATROL, POLICY);
+        ledger.register(science);
+        ledger.observe(science.id(), observation(science, ScanTier.BETTER, 500));
+        KnowledgeSnapshot snapshot = persister.capture(
+                ledger.knowledgeOf(science.id()).orElseThrow(), new TickStamp(600));
+        assertEquals(100, snapshot.ageTicks().get(0));
+
+        // This is the scenario relative ages exist for: the server restarted and the clock is
+        // small again. Clamping at zero would hand the contact back its youth.
+        assertThrows(IllegalArgumentException.class, () -> persister.restore(
+                snapshot, science, KnowledgeBudget.PATROL, new TickStamp(3), 0));
     }
 
     @Test
@@ -219,11 +322,11 @@ class KnowledgePersistenceTest {
         KnowledgeSnapshot snapshot =
                 persister.capture(live(science, ScanTier.DEEP, 5), new TickStamp(5));
         assertThrows(IllegalArgumentException.class, () -> new KnowledgeSnapshot(
-                snapshot.observer(), snapshot.ship(), snapshot.version(), snapshot.contacts(),
-                java.util.List.of()));
+                snapshot.observer(), snapshot.ship(), snapshot.grants(), snapshot.alliance(),
+                snapshot.version(), snapshot.contacts(), java.util.List.of()));
         assertThrows(IllegalArgumentException.class, () -> new KnowledgeSnapshot(
-                snapshot.observer(), snapshot.ship(), snapshot.version(), snapshot.contacts(),
-                java.util.List.of(-1)));
+                snapshot.observer(), snapshot.ship(), snapshot.grants(), snapshot.alliance(),
+                snapshot.version(), snapshot.contacts(), java.util.List.of(-1)));
     }
 
     @Test

@@ -3,6 +3,7 @@ package dev.voidcraft.persistence.sensor;
 import dev.voidcraft.domain.sensor.ContactRecord;
 import dev.voidcraft.model.sensor.ObserverId;
 import dev.voidcraft.model.ship.ShipKey;
+import dev.voidcraft.model.station.CommandDomain;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Objects;
@@ -16,8 +17,15 @@ import java.util.Set;
  * have been observed thousands of ticks in the future — which decays to nothing and, worse, decays
  * to nothing silently.
  *
+ * <p>It records the seat as well as the observer: the granted domains and the alliance the
+ * knowledge was earned under. Without them a restore cannot tell a reconnect into the same chair
+ * from a reconnect into a different one, and quietly reattaching a Science officer's analysis to a
+ * Helm seat launders exactly the disclosure the matrix gates.
+ *
  * @param observer whose knowledge this is
  * @param ship the ship they were crewing when it was saved
+ * @param grants the command domains that seat held
+ * @param alliance the alliance that ship belonged to, zero for none
  * @param version the knowledge version at save time, non-negative
  * @param contacts the saved contacts, unique by target
  * @param ageTicks each contact's age at save time, parallel to {@code contacts}
@@ -25,6 +33,8 @@ import java.util.Set;
 public record KnowledgeSnapshot(
         ObserverId observer,
         ShipKey ship,
+        Set<CommandDomain> grants,
+        long alliance,
         long version,
         List<ContactRecord> contacts,
         List<Integer> ageTicks) {
@@ -32,8 +42,13 @@ public record KnowledgeSnapshot(
     public KnowledgeSnapshot {
         Objects.requireNonNull(observer, "observer");
         Objects.requireNonNull(ship, "ship");
+        Objects.requireNonNull(grants, "grants");
         Objects.requireNonNull(contacts, "contacts");
         Objects.requireNonNull(ageTicks, "ageTicks");
+        grants = Set.copyOf(grants);
+        if (alliance < 0L) {
+            throw new IllegalArgumentException("alliance must not be negative, got " + alliance);
+        }
         if (version < 0L) {
             throw new IllegalArgumentException("version must not be negative, got " + version);
         }

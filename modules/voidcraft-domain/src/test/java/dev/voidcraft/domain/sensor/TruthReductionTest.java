@@ -22,8 +22,8 @@ class TruthReductionTest {
     private static final Set<CommandDomain> NONE = Set.of();
 
     private static List<BelievedField> reduce(ScanTier tier, Set<CommandDomain> grants) {
-        return TruthReduction.reduce(
-                SensorFixtures.truth(), SensorFixtures.geometry(), tier, grants);
+        return TruthReduction.reduce(SensorFixtures.truth(), SensorFixtures.estimate(),
+                SensorFixtures.geometry(), tier, grants);
     }
 
     private static boolean carriesExact(List<BelievedField> believed, long value) {
@@ -102,8 +102,8 @@ class TruthReductionTest {
                 .filter(field -> field.field() == KnowledgeField.ESTIMATED_POSITION)
                 .findFirst().orElseThrow().value();
         DisclosedValue.Vector banded = (DisclosedValue.Vector) betterPosition;
-        assertEquals(TruthReduction.BANDED_QUANTUM_CENTIMETRES, banded.quantum());
-        assertEquals(0L, banded.x() % TruthReduction.BANDED_QUANTUM_CENTIMETRES);
+        assertEquals(DisclosureMatrix.BANDED_QUANTUM_CENTIMETRES, banded.quantum());
+        assertEquals(0L, banded.x() % DisclosureMatrix.BANDED_QUANTUM_CENTIMETRES);
         // The true x is 1234.56 m, which is 123,456 cm. On a 1,600 cm grid that floors to 123,200.
         assertEquals(123_200L, banded.x());
 
@@ -121,14 +121,14 @@ class TruthReductionTest {
                 .filter(field -> field.field() == KnowledgeField.SHIELD_STRENGTH_BAND)
                 .findFirst().orElseThrow().value();
         DisclosedValue.Bucket bucket = (DisclosedValue.Bucket) shield;
-        assertEquals(TruthReduction.BANDED_BUCKETS, bucket.bucketCount());
+        assertEquals(DisclosureMatrix.BANDED_BUCKETS, bucket.bucketCount());
         // 8,421 of 10,000 in sixteen bands is band 13.
         assertEquals(13, bucket.index());
 
         DisclosedValue coarseBearing = reduce(ScanTier.BASIC, SCIENCE).stream()
                 .filter(field -> field.field() == KnowledgeField.BEARING)
                 .findFirst().orElseThrow().value();
-        assertEquals(TruthReduction.COARSE_BUCKETS,
+        assertEquals(DisclosureMatrix.COARSE_BUCKETS,
                 ((DisclosedValue.Bucket) coarseBearing).bucketCount());
         // 210 degrees of 360 in four quadrants is quadrant 2.
         assertEquals(2, ((DisclosedValue.Bucket) coarseBearing).index());
@@ -173,8 +173,8 @@ class TruthReductionTest {
         for (int index = 0; index < 200; index++) {
             builder.vector(KnowledgeField.SUBSYSTEM_CELLS, index, 0L, 0L);
         }
-        List<BelievedField> believed = TruthReduction.reduce(
-                builder.build(), SensorFixtures.geometry(), ScanTier.DEEP, SCIENCE);
+        List<BelievedField> believed = TruthReduction.reduce(builder.build(),
+                SensorFixtures.estimate(), SensorFixtures.geometry(), ScanTier.DEEP, SCIENCE);
         long cells = believed.stream()
                 .filter(field -> field.field() == KnowledgeField.SUBSYSTEM_CELLS).count();
         assertEquals(16L, cells);

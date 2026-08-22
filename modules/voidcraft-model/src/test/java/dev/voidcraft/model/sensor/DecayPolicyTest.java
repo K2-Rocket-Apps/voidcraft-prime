@@ -23,6 +23,17 @@ class DecayPolicyTest {
     }
 
     @Test
+    @DisplayName("a policy whose confidence floor falls outside stale-to-lost cannot be built")
+    void confidenceFloorIsEnforced() {
+        // Too fast: confidence is gone while the track is still merely degraded.
+        assertThrows(IllegalArgumentException.class,
+                () -> new DecayPolicy(40, 120, 300, 1200, 100, 100));
+        // Too slow: the contact is lost while it still claims confidence.
+        assertThrows(IllegalArgumentException.class,
+                () -> new DecayPolicy(40, 120, 300, 1200, 100, 1));
+    }
+
+    @Test
     @DisplayName("age alone decides the state, at exactly the declared boundaries")
     void stateBoundaries() {
         assertEquals(ContactState.TRACKED, POLICY.stateAfter(0));
@@ -66,7 +77,10 @@ class DecayPolicyTest {
         assertEquals(new Confidence(920), POLICY.confidenceAfter(Confidence.FULL, 10));
         assertEquals(Confidence.NONE, POLICY.confidenceAfter(Confidence.FULL, 125));
         assertEquals(Confidence.NONE, POLICY.confidenceAfter(Confidence.FULL, 100000));
-        assertTrue(125 > POLICY.staleAfterTicks() || 125 < POLICY.loseAfterTicks());
+        assertEquals(125, POLICY.confidenceFloorTicks());
+        assertTrue(POLICY.confidenceFloorTicks() >= POLICY.staleAfterTicks()
+                        && POLICY.confidenceFloorTicks() < POLICY.loseAfterTicks(),
+                "confidence must reach zero between the stale and lost thresholds");
     }
 
     @Test

@@ -3,6 +3,7 @@ package dev.voidcraft.domain.sensor;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotEquals;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import dev.voidcraft.model.sensor.Confidence;
@@ -37,7 +38,8 @@ class KnowledgeLedgerTest {
                 Confidence.FULL,
                 SensorFixtures.estimate(),
                 Provenance.OWN_SENSORS,
-                TruthReduction.reduce(SensorFixtures.truth(), SensorFixtures.geometry(), tier,
+                TruthReduction.reduce(SensorFixtures.truth(), SensorFixtures.estimate(),
+                        SensorFixtures.geometry(), tier,
                         SensorFixtures.science(1L).grants()),
                 new TickStamp(tick));
     }
@@ -235,6 +237,150 @@ class KnowledgeLedgerTest {
     }
 
     @Test
+    @DisplayName("a shared contact carries nothing the receiver's own role has not earned")
+    void sharingDoesNotWidenDisclosure() {
+        KnowledgeLedger ledger = ledger();
+        ObserverContext scanner = SensorFixtures.science(1L);
+        ObserverContext gunner = SensorFixtures.tactical(2L);
+        ledger.register(scanner);
+        ObserverKnowledge gunnerKnowledge = ledger.register(gunner);
+        ledger.observe(scanner.id(), observation(SensorFixtures.TARGET, ScanTier.DEEP, 1));
+        ledger.share(new TickStamp(1), 64);
+
+        ContactRecord received = gunnerKnowledge.of(SensorFixtures.TARGET).orElseThrow();
+        // Tactical holds SHIELDS and WEAPONS, never SENSORS. The Science officer's analysis must
+        // not end up in Tactical's store at all — the projector would refuse to disclose it, but a
+        // store that quietly accumulates other people's intelligence is one careless consumer away
+        // from a leak.
+        assertTrue(received.believed().stream().noneMatch(field -> field.field()
+                        == dev.voidcraft.model.sensor.KnowledgeField.SHIELD_FREQUENCY_EXACT),
+                "the exact frequency is Science's, not Tactical's");
+        assertTrue(received.believed().stream().noneMatch(field -> field.field()
+                        == dev.voidcraft.model.sensor.KnowledgeField.CREW_COUNT));
+        assertTrue(received.believed().stream().anyMatch(field -> field.field()
+                        == dev.voidcraft.model.sensor.KnowledgeField.PRESENCE),
+                "what both roles earn still arrives");
+    }
+
+    @Test
+    @DisplayName("a shared contact does not carry the sharer's bearing to another hull")
+    void sharingDropsObserverRelativeFields() {
+        KnowledgeLedger ledger = ledger();
+        ObserverContext scanner = ObserverContext.seated(new ObserverId(1L),
+                new dev.voidcraft.model.actor.ActorKey(1L), SensorFixtures.OWN_SHIP,
+                StationRoles.SCIENCE, 500L,
+                dev.voidcraft.model.station.StationPermissions.standard(), SharePolicy.ALLIANCE);
+        ObserverContext crewmate = SensorFixtures.tactical(2L);
+        ObserverContext ally = ObserverContext.seated(new ObserverId(3L),
+                new dev.voidcraft.model.actor.ActorKey(3L), SensorFixtures.ALLIED_SHIP,
+                StationRoles.SCIENCE, 500L,
+                dev.voidcraft.model.station.StationPermissions.standard(), SharePolicy.ALLIANCE);
+        ledger.register(scanner);
+        ObserverKnowledge crewKnowledge = ledger.register(crewmate);
+        ObserverKnowledge allyKnowledge = ledger.register(ally);
+        ledger.observe(scanner.id(), observation(SensorFixtures.TARGET, ScanTier.BETTER, 1));
+        ledger.share(new TickStamp(1), 64);
+
+        assertTrue(crewKnowledge.of(SensorFixtures.TARGET).orElseThrow().believed().stream()
+                        .anyMatch(field -> field.field()
+                                == dev.voidcraft.model.sensor.KnowledgeField.BEARING),
+                "a crewmate on the same hull shares the sharer's vantage point");
+        assertTrue(allyKnowledge.of(SensorFixtures.TARGET).orElseThrow().believed().stream()
+                        .noneMatch(field -> field.field()
+                                == dev.voidcraft.model.sensor.KnowledgeField.BEARING),
+                "an ally on another hull would be pointed the wrong way");
+        assertTrue(allyKnowledge.of(SensorFixtures.TARGET).orElseThrow().believed().stream()
+                        .noneMatch(field -> field.field()
+                                == dev.voidcraft.model.sensor.KnowledgeField.RANGE_BAND));
+    }
+
+    @Test
+    @DisplayName("sharing cannot fill a receiver's deep-contact budget")
+    void sharingRespectsTheDeepCap() {
+        KnowledgeLedger ledger = ledger();
+        ObserverContext scanner = SensorFixtures.science(1L);
+        ObserverContext crewmate = SensorFixtures.observer(2L, SensorFixtures.OWN_SHIP,
+                StationRoles.SCIENCE, 0L);
+        ledger.register(scanner);
+        ObserverKnowledge crewKnowledge = ledger.register(crewmate);
+        int deepCap = KnowledgeBudget.PATROL.maximumDeepContacts();
+        for (int index = 0; index <= deepCap + 2; index++) {
+            ledger.observe(scanner.id(),
+                    observation(new ShipKey(4500L + index), ScanTier.DEEP, 1));
+        }
+        ledger.share(new TickStamp(1), 64);
+        assertTrue(crewKnowledge.deepContacts() <= deepCap,
+                "a crewmate ended up with " + crewKnowledge.deepContacts() + " deep contacts");
+    }
+
+    @Test
+    @DisplayName("re-registering an observer in a different seat is refused, not silently ignored")
+    void registerRefusesASeatChange() {
+        KnowledgeLedger ledger = ledger();
+        ObserverContext science = SensorFixtures.science(1L);
+        ledger.register(science);
+        assertThrows(IllegalArgumentException.class,
+                () -> ledger.register(SensorFixtures.observer(1L, SensorFixtures.OWN_SHIP,
+                        StationRoles.HELM, 0L)));
+        assertEquals(StationRoles.SCIENCE,
+                ledger.knowledgeOf(science.id()).orElseThrow().context().role());
+    }
+
+    @Test
+    @DisplayName("a reseat carries the version forward, so the client is told to drop the set")
+    void reseatAdvancesTheVersion() {
+        KnowledgeLedger ledger = ledger();
+        ObserverContext science = SensorFixtures.science(1L);
+        ObserverKnowledge before = ledger.register(science);
+        ledger.observe(science.id(), observation(SensorFixtures.TARGET, ScanTier.DEEP, 1));
+        long acknowledged = before.version();
+        assertTrue(acknowledged > 0L);
+
+        ObserverKnowledge after = ledger.reseat(science.id(),
+                SensorFixtures.observer(1L, SensorFixtures.OWN_SHIP, StationRoles.HELM, 0L),
+                new TickStamp(2)).orElseThrow();
+        assertEquals(0, after.size());
+        assertTrue(after.version() >= acknowledged,
+                "a version that goes backwards leaves the client holding a dropped contact");
+    }
+
+    @Test
+    @DisplayName("ageing examines only the contacts whose deadline arrived")
+    void ageingIsIndexedNotSwept() {
+        KnowledgeLedger ledger = ledger();
+        ObserverContext observer = SensorFixtures.science(1L);
+        ObserverKnowledge knowledge = ledger.register(observer);
+        for (int index = 0; index < 8; index++) {
+            ledger.observe(observer.id(),
+                    observation(new ShipKey(4700L + index), ScanTier.BASIC, 1 + index));
+        }
+        assertEquals(8, knowledge.scheduledContacts());
+        assertEquals(0, knowledge.due(new TickStamp(9)).size(),
+                "nothing is examined before the first deadline");
+        long firstDeadline = 1L + POLICY.degradeAfterTicks();
+        assertEquals(1, knowledge.due(new TickStamp(firstDeadline)).size(),
+                "exactly one contact is examined, not all eight");
+        ledger.tick(new TickStamp(firstDeadline));
+        assertEquals(8, knowledge.scheduledContacts(),
+                "the examined contact is re-indexed rather than dropped from the index");
+    }
+
+    @Test
+    @DisplayName("re-observing a contact whose deadline has passed leaves one index entry, not two")
+    void reobservationDoesNotOrphanAnIndexEntry() {
+        KnowledgeLedger ledger = ledger();
+        ObserverContext observer = SensorFixtures.science(1L);
+        ObserverKnowledge knowledge = ledger.register(observer);
+        ledger.observe(observer.id(), observation(SensorFixtures.TARGET, ScanTier.BASIC, 0));
+        // No tick() in between, so the contact is written again while its old deadline is already
+        // in the past. A recomputed key would look up a bucket the entry was never in.
+        ledger.observe(observer.id(), observation(SensorFixtures.TARGET, ScanTier.BASIC, 100));
+        assertEquals(1, knowledge.scheduledContacts());
+        assertEquals(1, knowledge.due(new TickStamp(200)).size(),
+                "a contact must not be due twice");
+    }
+
+    @Test
     @DisplayName("a shared contact never carries more depth than the sharer holds")
     void sharingDoesNotDeepen() {
         KnowledgeLedger ledger = ledger();
@@ -328,6 +474,36 @@ class KnowledgeLedgerTest {
     }
 
     @Test
+    @DisplayName("a record cannot hold a value its own tier does not grant, or too many of one")
+    void recordInvariantsAreEnforced() {
+        KnowledgeLedger ledger = ledger();
+        ObserverContext observer = SensorFixtures.science(1L);
+        ObserverKnowledge knowledge = ledger.register(observer);
+        ledger.observe(observer.id(), observation(SensorFixtures.TARGET, ScanTier.DEEP, 1));
+        ContactRecord deep = knowledge.of(SensorFixtures.TARGET).orElseThrow();
+
+        // This is where the precision rule actually bites: the record itself refuses to hold a
+        // deep-earned value at a shallower tier, so no projector downstream can be handed one.
+        assertThrows(IllegalArgumentException.class, () -> new ContactRecord(
+                deep.token(), deep.target(), deep.state(), ScanTier.BETTER, deep.observedTier(),
+                deep.confidence(), deep.lastObserved(), deep.provenance(), deep.share(),
+                deep.estimate(), deep.believed(), 0, false));
+
+        List<BelievedField> tooMany = new java.util.ArrayList<>();
+        BelievedField cells = deep.believed().stream()
+                .filter(field -> field.field()
+                        == dev.voidcraft.model.sensor.KnowledgeField.SUBSYSTEM_CELLS)
+                .findFirst().orElseThrow();
+        for (int index = 0; index < 100; index++) {
+            tooMany.add(cells);
+        }
+        assertThrows(IllegalArgumentException.class, () -> new ContactRecord(
+                deep.token(), deep.target(), deep.state(), deep.tier(), deep.observedTier(),
+                deep.confidence(), deep.lastObserved(), deep.provenance(), deep.share(),
+                deep.estimate(), tooMany, 0, false));
+    }
+
+    @Test
     @DisplayName("a token carries no cross-observer meaning and is not the ship key")
     void tokensAreNotCorrelatable() {
         KnowledgeLedger ledger = ledger();
@@ -398,6 +574,7 @@ class KnowledgeLedgerTest {
         }
         assertTrue(knowledge.size() <= KnowledgeBudget.PATROL.maximumContacts());
         assertTrue(knowledge.deepContacts() <= KnowledgeBudget.PATROL.maximumDeepContacts());
-        assertEquals(List.of(), List.of());
+        assertEquals(knowledge.size(), knowledge.scheduledContacts(),
+                "every held contact stays indexed for its next deadline");
     }
 }
