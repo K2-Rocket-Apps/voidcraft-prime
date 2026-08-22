@@ -1,0 +1,189 @@
+package dev.voidcraft.domain.sensor;
+
+import dev.voidcraft.model.sensor.ContactEstimate;
+import dev.voidcraft.model.sensor.DisclosedValue;
+import dev.voidcraft.model.sensor.DisclosureMatrix;
+import dev.voidcraft.model.sensor.DisclosurePrecision;
+import dev.voidcraft.model.sensor.FieldDisclosure;
+import dev.voidcraft.model.sensor.KnowledgeField;
+import dev.voidcraft.model.sensor.ScanTier;
+import dev.voidcraft.model.station.CommandDomain;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Objects;
+import java.util.Set;
+
+/**
+ * Turns server truth into the values one tier and one role are allowed to hold.
+ *
+ * <p>This is the only place truth becomes belief, and it is one-way. Every output value is
+ * constructed at the precision {@link DisclosureMatrix} grants — a bucket index, a quantised
+ * vector, or an exact number — so the exact value simply does not exist downstream of this call
+ * unless the tier granted it. Nothing later has to remember to redact.
+ *
+ * <p>It is a pure function of its inputs. The sensor issue that follows decides <em>when</em> to
+ * call it and with what tier; it does not get to decide what a tier means.
+ *
+ * <p>Position and velocity are reduced from the observer's {@link ContactEstimate}, not from the
+ * ship's actual transform. That is what makes {@code ESTIMATED_POSITION} an estimate rather than
+ * truth at a nicer name, and it is what gives electronic warfare something to act on: a decoy
+ * replaces the estimate, and the disclosed position follows it. Reducing straight from
+ * {@link ShipTruth} would have made a decoy inert while the true coordinates shipped anyway.
+ */
+public final class TruthReduction {
+
+    /** Top of the range scale a range band is bucketed against, in metres. */
+    public static final double RANGE_SCALE_METRES = 4096.0;
+
+    /** Top of the size scale a size band is bucketed against, in metres. */
+    public static final double SIZE_SCALE_METRES = 512.0;
+
+    private TruthReduction() {
+    }
+
+    /**
+     * Reduces one ship's truth to what an observer at {@code tier} holding {@code grants} may know.
+     *
+     * @param truth the server's truth
+     * @param estimate the observer's believed kinematics, which position and velocity reduce from
+     * @param geometry the observer-relative facts
+     * @param tier the depth the observation earned
+     * @param grants the command domains the observer's role holds
+     * @return the believed values, each stamped with the precision the tier granted
+     */
+    public static List<BelievedField> reduce(
+            ShipTruth truth,
+            ContactEstimate estimate,
+            ObservationGeometry geometry,
+            ScanTier tier,
+            Set<CommandDomain> grants) {
+        Objects.requireNonNull(truth, "truth");
+        Objects.requireNonNull(estimate, "estimate");
+        Objects.requireNonNull(geometry, "geometry");
+        Objects.requireNonNull(tier, "tier");
+        Objects.requireNonNull(grants, "grants");
+        List<BelievedField> believed = new ArrayList<>();
+        for (KnowledgeField field : KnowledgeField.values()) {
+            FieldDisclosure row = DisclosureMatrix.INSTANCE.row(field);
+            if (!row.disclosedTo(tier, grants)) {
+                continue;
+            }
+            DisclosurePrecision precision = row.precisionAt(tier);
+            for (DisclosedValue value : valuesFor(field, precision, truth, estimate, geometry)) {
+                if (countOf(believed, field) >= row.maximumEntries()) {
+                    break;
+                }
+                believed.add(new BelievedField(field, value, precision));
+            }
+        }
+        return List.copyOf(believed);
+    }
+
+    private static List<DisclosedValue> valuesFor(
+            KnowledgeField field,
+            DisclosurePrecision precision,
+            ShipTruth truth,
+            ContactEstimate estimate,
+            ObservationGeometry geometry) {
+        return switch (field) {
+            case PRESENCE -> List.of(DisclosedValue.Existence.PRESENT);
+            case BEARING ->
+                    List.of(bucketOf(field, geometry.bearingDegrees(), 360.0, precision));
+            case RANGE_BAND ->
+                    List.of(bucketOf(field, geometry.rangeMetres(), RANGE_SCALE_METRES, precision));
+            case SIZE_BAND ->
+                    List.of(bucketOf(field, truth.sizeMetres(), SIZE_SCALE_METRES, precision));
+            case MOTION_STATE -> List.of(new DisclosedValue.Bucket(
+                    geometry.underWay() ? 1 : 0,
+                    DisclosureMatrix.INSTANCE.row(field).coarseScale()));
+            case ESTIMATED_POSITION -> List.of(quantised(estimate.position().x(),
+                    estimate.position().y(), estimate.position().z(), precision));
+            case ESTIMATED_VELOCITY -> List.of(quantised(estimate.velocity().x(),
+                    estimate.velocity().y(), estimate.velocity().z(), precision));
+            default -> declaredValues(field, precision, truth);
+        };
+    }
+
+    private static List<DisclosedValue> declaredValues(
+            KnowledgeField field, DisclosurePrecision precision, ShipTruth truth) {
+        List<ShipTruth.TruthVector> vectors = truth.vectors().get(field);
+        if (vectors != null) {
+            List<DisclosedValue> values = new ArrayList<>(vectors.size());
+            for (ShipTruth.TruthVector vector : vectors) {
+                values.add(new DisclosedValue.Vector(vector.x(), vector.y(), vector.z(), 1));
+            }
+            return values;
+        }
+        List<ShipTruth.TruthScalar> scalars = truth.scalars().get(field);
+        if (scalars == null) {
+            return List.of();
+        }
+        List<DisclosedValue> values = new ArrayList<>(scalars.size());
+        for (ShipTruth.TruthScalar scalar : scalars) {
+            FieldDisclosure row = DisclosureMatrix.INSTANCE.row(field);
+            values.add(switch (precision) {
+                case EXISTENCE -> DisclosedValue.Existence.PRESENT;
+                case COARSE -> bucket(scalar.value(), scalar.scaleMaximum(), row.coarseScale());
+                case BANDED -> bucket(scalar.value(), scalar.scaleMaximum(), row.bandedScale());
+                case EXACT -> new DisclosedValue.Exact(scalar.value());
+                case ABSENT -> throw new IllegalStateException("an absent field is not reduced");
+            });
+        }
+        return values;
+    }
+
+    /**
+     * Rebuilds the two kinematic fields for one estimate, at the resolution a precision grants.
+     *
+     * @param x the east component, metres
+     * @param y the up component, metres
+     * @param z the south component, metres
+     * @param precision the precision the observer's tier grants
+     * @return the quantised vector
+     */
+    public static DisclosedValue.Vector quantised(
+            double x, double y, double z, DisclosurePrecision precision) {
+        Objects.requireNonNull(precision, "precision");
+        return new DisclosedValue.Vector(
+                snap(x, precision), snap(y, precision), snap(z, precision), quantumFor(precision));
+    }
+
+    private static DisclosedValue bucketOf(
+            KnowledgeField field, double value, double scale, DisclosurePrecision precision) {
+        FieldDisclosure row = DisclosureMatrix.INSTANCE.row(field);
+        int buckets = precision == DisclosurePrecision.COARSE
+                ? row.coarseScale()
+                : row.bandedScale();
+        double clamped = Math.max(0.0, Math.min(value, scale));
+        int index = (int) Math.min(buckets - 1L, (long) (clamped / scale * buckets));
+        return new DisclosedValue.Bucket(index, buckets);
+    }
+
+    private static DisclosedValue bucket(long value, long scaleMaximum, int buckets) {
+        long clamped = Math.max(0L, Math.min(value, scaleMaximum));
+        int index = (int) Math.min(buckets - 1L, clamped * buckets / scaleMaximum);
+        return new DisclosedValue.Bucket(index, buckets);
+    }
+
+    private static int quantumFor(DisclosurePrecision precision) {
+        return precision == DisclosurePrecision.EXACT
+                ? 1
+                : DisclosureMatrix.BANDED_QUANTUM_CENTIMETRES;
+    }
+
+    private static long snap(double metres, DisclosurePrecision precision) {
+        long centimetres = Math.round(metres * 100.0);
+        int quantum = quantumFor(precision);
+        return Math.floorDiv(centimetres, (long) quantum) * quantum;
+    }
+
+    private static int countOf(List<BelievedField> believed, KnowledgeField field) {
+        int count = 0;
+        for (BelievedField entry : believed) {
+            if (entry.field() == field) {
+                count++;
+            }
+        }
+        return count;
+    }
+}

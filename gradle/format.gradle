@@ -94,6 +94,8 @@ def scannedPaths = [
     "verification/issue-22-shield-feedback-renderer/review",
     "verification/issue-37-space-architecture/README.md",
     "verification/issue-37-space-architecture/review",
+    "verification/issue-34-sensor-knowledge/README.md",
+    "verification/issue-34-sensor-knowledge/review",
     // The physical-console binding follow-up to Issue #19, on the same split the
     // entries above use: the README and review prose are this repository's and are
     // scanned; `evidence/` is machine-written server log and assertion output and is
