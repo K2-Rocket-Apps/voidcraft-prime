@@ -14,6 +14,7 @@ import dev.voidcraft.application.station.StationTickDriver;
 import dev.voidcraft.bootstrap.bridge.BridgeStatusSourceImpl;
 import dev.voidcraft.bootstrap.bridge.StationCommandDiagnostics;
 import dev.voidcraft.bootstrap.shield.ShieldImpactBroadcastHook;
+import dev.voidcraft.bootstrap.weapon.WeaponFireBroadcastHook;
 import dev.voidcraft.adapter.fabric.devcommand.DevCommandBridge;
 import dev.voidcraft.adapter.fabric.devcommand.DevCommands;
 import dev.voidcraft.bootstrap.devcommand.DevCommandContext;
@@ -269,7 +270,8 @@ public final class VoidcraftBootstrap implements ModInitializer {
         DamageTickDriver damageDriver = new DamageTickDriver(damage);
         ships.lifecycle().addLifecycleListener(damage);
         WeaponSystem weapons = new WeaponSystem(
-                registry, allocation, damage, ships.state(), ships.blocks(), Optional.empty());
+                registry, allocation, damage, ships.state(), ships.blocks(),
+                Optional.of(new WeaponFireBroadcastHook(server, ships)));
         PowerTickDriver powerDriver = new PowerTickDriver(power, allocation, reactors);
         registry.addListener(power);
         registry.addListener(allocation);
