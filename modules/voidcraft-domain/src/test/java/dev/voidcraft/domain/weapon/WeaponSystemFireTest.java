@@ -211,6 +211,25 @@ class WeaponSystemFireTest {
     }
 
     @Test
+    @DisplayName("resolveFire submits nothing for a weapon destroyed after requestFire queued it")
+    void resolveFireSkipsAWeaponDestroyedBetweenRequestAndResolve() {
+        blocks.placeSolid(new BlockCell(5, 0, 0));
+        ComponentRecord weapon = registerBeam(FORWARD, readyBeamState());
+        weapons.requestFire(WeaponCommandOrigin.SERVER, handle, weapon.key(), FORWARD, 1L, stamp()).orElseThrow();
+        ComponentRecord afterRequest = registry.get(weapon.key(), weapon.ship()).orElseThrow();
+        registry.update(
+                weapon.key(), weapon.ship(), afterRequest.revision(), new ComponentHealth(0, 100),
+                ComponentOperatingState.DESTROYED, afterRequest.extension(),
+                ComponentCause.DAMAGE, stamp());
+        shields.bindActiveFrames(ports, ports, stamp());
+        damage.beginTick(stamp());
+
+        List<DamageResult<QueuedDamage>> submitted = weapons.resolveFire(handle, stamp());
+
+        assertTrue(submitted.isEmpty(), "a weapon destroyed before P7 must not land the shot it queued in P3");
+    }
+
+    @Test
     @DisplayName("resolveFire submits nothing when nothing is in the weapon's path")
     void resolveFireSubmitsNothingOnMiss() {
         ComponentRecord weapon = registerBeam(FORWARD, readyBeamState());

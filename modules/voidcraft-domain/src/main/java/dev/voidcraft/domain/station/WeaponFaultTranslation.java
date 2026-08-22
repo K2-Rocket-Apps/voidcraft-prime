@@ -11,9 +11,9 @@ final class WeaponFaultTranslation {
 
     static StationFaultCode translate(WeaponFaultCode code) {
         return switch (code) {
-            case WEAPON_UNKNOWN, FRAME_VERSION_MISMATCH, STALE_REVISION -> StationFaultCode.TARGET_UNAVAILABLE;
+            case WEAPON_UNKNOWN -> StationFaultCode.TARGET_UNAVAILABLE;
             case ON_COOLDOWN, INSUFFICIENT_CHARGE, OVERHEATED -> StationFaultCode.INSUFFICIENT_RESOURCE;
-            case INOPERATIVE, OUT_OF_RANGE, OUT_OF_ARC -> StationFaultCode.COMPONENT_UNAVAILABLE;
+            case INOPERATIVE, OUT_OF_ARC -> StationFaultCode.COMPONENT_UNAVAILABLE;
         };
     }
 }

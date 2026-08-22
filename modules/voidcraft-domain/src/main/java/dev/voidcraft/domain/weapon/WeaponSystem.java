@@ -211,6 +211,13 @@ public final class WeaponSystem {
                 continue;
             }
             ComponentRecord record = lookup.orElseThrow();
+            if (record.operatingState() != ComponentOperatingState.OPERATIONAL
+                    && record.operatingState() != ComponentOperatingState.DEGRADED) {
+                // The mount that queued this shot in P3 was destroyed or went inoperative before
+                // P7 — most commonly this tick's own P6 overheat self-damage. The resource cost
+                // was already spent when the shot was queued; it is not refunded here.
+                continue;
+            }
             ModelPoint originModel = record.placement().cell().centreInModel();
             Optional<WeaponRaycast.Hit> hit = WeaponRaycast.cast(
                     blocks, ship, frame.orElseThrow(), originModel, fire.aimDirectionModel(),

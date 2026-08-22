@@ -3,8 +3,11 @@ package dev.voidcraft.domain.station;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import dev.voidcraft.domain.component.BoundedInvalidationQueue;
 import dev.voidcraft.domain.component.ComponentRegistry;
 import dev.voidcraft.domain.component.ComponentTypeCatalog;
+import dev.voidcraft.domain.damage.DamageEngine;
+import dev.voidcraft.domain.damage.DamageState;
 import dev.voidcraft.domain.power.PowerAllocationSystem;
 import dev.voidcraft.domain.power.PowerLinkExtension;
 import dev.voidcraft.domain.power.PowerNetworkSystem;
@@ -15,6 +18,7 @@ import dev.voidcraft.domain.power.SpanningForestEngine;
 import dev.voidcraft.domain.shield.ShieldEmitterTypes;
 import dev.voidcraft.domain.shield.ShieldPowerSystem;
 import dev.voidcraft.domain.shield.ShieldSystem;
+import dev.voidcraft.domain.weapon.WeaponSystem;
 import dev.voidcraft.model.actor.ActorKey;
 import dev.voidcraft.model.component.ComponentCause;
 import dev.voidcraft.model.component.ComponentHealth;
@@ -22,6 +26,11 @@ import dev.voidcraft.model.component.ComponentOperatingState;
 import dev.voidcraft.model.component.ComponentPlacement;
 import dev.voidcraft.model.component.ComponentRecord;
 import dev.voidcraft.model.component.ComponentTypeId;
+import dev.voidcraft.model.damage.DamageConfig;
+import dev.voidcraft.model.damage.DamageRuntimeConfig;
+import dev.voidcraft.model.damage.DamageTier;
+import dev.voidcraft.model.damage.MaterialCatalog;
+import dev.voidcraft.model.damage.ProtectionPolicy;
 import dev.voidcraft.model.power.PowerPriority;
 import dev.voidcraft.model.shield.ShieldFrequencyTuning;
 import dev.voidcraft.model.shield.ShieldRegion;
@@ -33,7 +42,12 @@ import dev.voidcraft.model.ship.ShipKey;
 import dev.voidcraft.model.ship.ShipLifecycleState;
 import dev.voidcraft.model.ship.ShipLifecycleTransition;
 import dev.voidcraft.model.space.BlockCell;
+import dev.voidcraft.model.space.DimensionKey;
+import dev.voidcraft.model.space.ModelPoint;
 import dev.voidcraft.model.space.ModelVector;
+import dev.voidcraft.model.space.Rotation;
+import dev.voidcraft.model.space.ShipFrame;
+import dev.voidcraft.model.space.WorldPoint;
 import dev.voidcraft.model.station.CommandAcknowledgement;
 import dev.voidcraft.model.station.CommandEnvelope;
 import dev.voidcraft.model.station.CommandPayload;
@@ -142,23 +156,19 @@ class ShieldStationHandlersTest {
         // This suite never submits a weapon fire command; the real handler exists only to satisfy
         // start()'s "every declared kind has a handler" invariant now that Issue #25 registers
         // WEAPON_REQUEST_FIRE too, exactly as the shield kinds did for reactor-only suites.
-        dev.voidcraft.domain.station.StationTestSupport.SingleShipPorts weaponPorts =
-                new dev.voidcraft.domain.station.StationTestSupport.SingleShipPorts(
-                        new ShipHandle(new ShipKey(999), ShipEpoch.INITIAL),
-                        new dev.voidcraft.model.space.ShipFrame(
-                                new dev.voidcraft.model.space.DimensionKey("minecraft", "overworld"),
-                                dev.voidcraft.model.space.ModelPoint.ORIGIN,
-                                dev.voidcraft.model.space.WorldPoint.ORIGIN,
-                                dev.voidcraft.model.space.Rotation.IDENTITY, 1.0));
-        dev.voidcraft.domain.damage.DamageEngine weaponDamage = new dev.voidcraft.domain.damage.DamageEngine(
+        StationTestSupport.SingleShipPorts weaponPorts = new StationTestSupport.SingleShipPorts(
+                new ShipHandle(new ShipKey(999), ShipEpoch.INITIAL),
+                new ShipFrame(
+                        new DimensionKey("minecraft", "overworld"),
+                        ModelPoint.ORIGIN, WorldPoint.ORIGIN, Rotation.IDENTITY, 1.0));
+        DamageEngine weaponDamage = new DamageEngine(
                 weaponPorts, weaponPorts, weaponPorts, components, shields, shieldPower,
-                new dev.voidcraft.model.damage.MaterialCatalog(),
-                dev.voidcraft.model.damage.DamageConfig.defaults(dev.voidcraft.model.damage.DamageTier.S),
-                dev.voidcraft.model.damage.ProtectionPolicy.ALLOW_ALL,
-                new dev.voidcraft.domain.damage.DamageState(
-                        dev.voidcraft.model.damage.DamageRuntimeConfig.defaults()),
-                new dev.voidcraft.domain.component.BoundedInvalidationQueue(64), Optional.empty());
-        dev.voidcraft.domain.weapon.WeaponSystem weapons = new dev.voidcraft.domain.weapon.WeaponSystem(
+                new MaterialCatalog(),
+                DamageConfig.defaults(DamageTier.S),
+                ProtectionPolicy.ALLOW_ALL,
+                new DamageState(DamageRuntimeConfig.defaults()),
+                new BoundedInvalidationQueue(64), Optional.empty());
+        WeaponSystem weapons = new WeaponSystem(
                 components, allocation, weaponDamage, weaponPorts, weaponPorts);
         bus.register(new WeaponFireHandler(components, weapons));
         bus.start();
