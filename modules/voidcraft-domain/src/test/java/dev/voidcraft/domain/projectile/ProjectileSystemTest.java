@@ -344,6 +344,38 @@ class ProjectileSystemTest {
     }
 
     @Test
+    @DisplayName("onSnapshot fires on the bounded cadence, not every tick")
+    void snapshotFiresOnBoundedCadenceNotEveryTick() {
+        newSystem(ALWAYS_FULL_QUALITY);
+        RecordingEffectHook hook = new RecordingEffectHook();
+        system.addEffectHook(hook);
+        spawn(torpedo(1L, Optional.empty(), WorldPoint.ORIGIN, WorldVector.ZERO));
+
+        long totalTicks = ProjectileSystem.SNAPSHOT_INTERVAL_TICKS * 3;
+        long expectedSnapshots = 0;
+        for (long tick = 1; tick <= totalTicks; tick++) {
+            tickAll(new TickStamp(tick));
+            if (tick % ProjectileSystem.SNAPSHOT_INTERVAL_TICKS == 0) {
+                expectedSnapshots++;
+            }
+        }
+
+        assertEquals(expectedSnapshots, hook.snapshots.size(),
+                "onSnapshot must fire exactly once every SNAPSHOT_INTERVAL_TICKS ticks, no more and no less");
+        assertTrue(hook.snapshots.size() > 0,
+                "onSnapshot must fire at least once over " + totalTicks + " ticks");
+        assertTrue(hook.snapshots.size() < totalTicks,
+                "onSnapshot firing on every one of " + totalTicks + " ticks would defeat the bounded cadence "
+                        + "this exists for");
+        for (ProjectileSnapshotEvent event : hook.snapshots) {
+            assertEquals(0, event.tick().tick() % ProjectileSystem.SNAPSHOT_INTERVAL_TICKS,
+                    "every fired snapshot must land exactly on a cadence tick");
+            assertEquals(OVERWORLD, event.dimension());
+            assertEquals(new ProjectileKey(1L), event.key());
+        }
+    }
+
+    @Test
     @DisplayName("a ship's own retirement removes every projectile it owns from the registry")
     void ownerShipRetirementRemovesItsOwnedProjectiles() {
         newSystem(ALWAYS_FULL_QUALITY);
@@ -413,6 +445,16 @@ class ProjectileSystemTest {
         double cos = velocity.dot(toTarget) / (velocity.length() * toTarget.length());
         double clamped = Math.max(-1.0, Math.min(1.0, cos));
         return Math.toDegrees(Math.acos(clamped));
+    }
+
+    /** Records every {@code onSnapshot} event a {@link ProjectileSystem} notifies it about. */
+    private static final class RecordingEffectHook implements ProjectileEffectHook {
+        private final List<ProjectileSnapshotEvent> snapshots = new ArrayList<>();
+
+        @Override
+        public void onSnapshot(ProjectileSnapshotEvent event) {
+            snapshots.add(event);
+        }
     }
 
     /** Full quality through {@code fullUntilTick} inclusive, then lost. */

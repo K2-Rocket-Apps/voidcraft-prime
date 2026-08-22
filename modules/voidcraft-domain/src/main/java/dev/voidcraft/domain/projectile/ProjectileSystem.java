@@ -90,6 +90,23 @@ public final class ProjectileSystem implements ShipLifecycleListener {
     private static final int NEUTRAL_FREQUENCY_DECI_GHZ =
             (ShieldFrequencyTuning.MIN_FREQUENCY_DECI_GHZ + ShieldFrequencyTuning.MAX_FREQUENCY_DECI_GHZ) / 2;
 
+    /**
+     * How often a still-live, non-detonating projectile fires {@code onSnapshot}, in ticks.
+     *
+     * <p>A named, bounded cadence rather than every tick: this plan's own acceptance criteria call
+     * out "projectile-density tick/network budgets... pass" as a requirement, and a snapshot sent
+     * every tick for every in-flight round scales its network cost directly with live-round count
+     * at the server's full 20 TPS — the same density Task 17's benchmark checks. Four ticks is five
+     * updates per second per projectile: frequent enough that a client's rendered trail does not
+     * visibly stall between updates at typical munition speeds (a missile's 20 m/tick top speed
+     * moves at most 80 m between two snapshots, well inside {@code ProjectileBroadcast
+     * .INTEREST_RADIUS_METRES}'s 192 m interest radius, so a client already being told about a round
+     * is never told about it so rarely that its position becomes stale nonsense), while cutting
+     * snapshot volume to a quarter of "every tick". Not a claim this is the final tuned value —
+     * Task 17's own density benchmark is the place that would catch this being too aggressive.
+     */
+    static final long SNAPSHOT_INTERVAL_TICKS = 4;
+
     private final ProjectileRegistry projectiles;
     private final LockQualityProvider lockQuality;
     private final ShipStatePort shipState;
@@ -134,30 +151,23 @@ public final class ProjectileSystem implements ShipLifecycleListener {
     }
 
     /**
-     * Registers the one presentation hook told about every committed impact and miss this system
-     * produces.
+     * Registers the one presentation hook told about every committed impact, miss, and periodic
+     * in-flight snapshot this system produces.
      *
      * <p>Setter-style, not a constructor parameter, for the same reason {@code LauncherSystem}'s own
      * {@code addEffectHook} is: it keeps this already-reviewed constructor and every existing
      * {@code ProjectileSystemTest} call site unchanged, mirroring the {@code addListener}/
      * {@code addLifecycleListener} idiom this codebase already uses elsewhere.
      *
-     * <p><b>Deliberately does not fire {@code onSnapshot} yet.</b> {@link ProjectileSnapshotEvent}
-     * carries a {@code MunitionKind}, exactly like {@link ProjectileLaunchEvent} does — but unlike
-     * the launch site (where {@code LauncherSystem} still has the magazine's {@code loadedKind} in
-     * hand), neither {@link dev.voidcraft.model.projectile.ProjectileState} nor
-     * {@link dev.voidcraft.model.projectile.ProjectileTuning} (Task 1's already-committed shapes)
-     * carries a munition kind for {@code tick} to read back off a live projectile. Reverse-guessing
-     * it by comparing a live {@code ProjectileTuning} against {@code torpedoDefaults()}/
-     * {@code missileDefaults()} would be a fragile equality hack, and adding a new field to
-     * {@code ProjectileState} — a foundational Task 1 model type with a wide existing test
-     * footprint — is exactly the kind of unrelated, already-reviewed work this task's brief warns
-     * against reopening for a bootstrap-wiring change. {@code onLaunch}/{@code onImpact}/
-     * {@code onMiss}/{@code onIntercept} do not have this problem and are wired below; the
-     * in-flight trail/snapshot presentation this class's own javadoc anticipates ("the trail,
-     * flash, and audio issues subscribe here") is left for whichever future issue actually
-     * implements client-side trail rendering, since that issue will need to decide how to source a
-     * munition kind for its snapshot cadence regardless of how this method is shaped.
+     * <p>{@code onSnapshot} fires on a bounded cadence — every {@link #SNAPSHOT_INTERVAL_TICKS}
+     * ticks per live, non-detonating projectile, not every tick — because this plan's own
+     * acceptance criteria require bounded projectile-density tick/network budgets. An earlier
+     * version of {@link ProjectileSnapshotEvent} carried a {@code MunitionKind} that a live
+     * {@code ProjectileState} has no way to answer without either a fragile reverse-lookup or
+     * reopening Task 1's {@code ProjectileState}; since a munition kind never changes over one
+     * projectile's flight, it was removed from the periodic event entirely rather than solved for —
+     * a client learns it once, from the one-shot {@link ProjectileLaunchEvent} that already fires
+     * below, keyed by the same projectile identity this event also carries.
      *
      * @param hook the hook to notify from now on; replaces any previously registered hook
      */
@@ -238,6 +248,10 @@ public final class ProjectileSystem implements ShipLifecycleListener {
             return;
         }
         projectiles.update(dimension, movedState);
+        if (tick.tick() % SNAPSHOT_INTERVAL_TICKS == 0) {
+            notifySnapshot(new ProjectileSnapshotEvent(
+                    movedState.key(), dimension, movedState.position(), movedState.velocity(), tick));
+        }
     }
 
     /**
@@ -341,6 +355,21 @@ public final class ProjectileSystem implements ShipLifecycleListener {
         effectHook.ifPresent(hook -> {
             try {
                 hook.onMiss(event);
+            } catch (RuntimeException failed) {
+                recordHookFailure();
+            }
+        });
+    }
+
+    /**
+     * Tells the registered presentation hook, if any, about one periodic in-flight snapshot. Only
+     * called every {@link #SNAPSHOT_INTERVAL_TICKS} ticks per live projectile — see {@link
+     * #addEffectHook}'s javadoc for the bounded-cadence reasoning.
+     */
+    private void notifySnapshot(ProjectileSnapshotEvent event) {
+        effectHook.ifPresent(hook -> {
+            try {
+                hook.onSnapshot(event);
             } catch (RuntimeException failed) {
                 recordHookFailure();
             }

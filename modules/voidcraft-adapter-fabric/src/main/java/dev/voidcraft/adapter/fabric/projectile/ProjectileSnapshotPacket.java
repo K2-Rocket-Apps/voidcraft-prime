@@ -24,6 +24,14 @@ import net.minecraft.resources.ResourceLocation;
  * <p>The layout lives here, next to the encoder, mirroring the ADR-0019 arrangement {@code
  * ShieldImpactPacket} uses so a decoding module shares this format with {@link #read} rather than
  * restating it.
+ *
+ * <p><b>Task 16 fix-round removal:</b> this payload carried a {@code munitionKindOrdinal} byte
+ * until a review found {@code onSnapshot} was never actually fired in production — the only field
+ * this type had that {@link ProjectileEventPacket.Payload} (sent by the four hooks that do fire)
+ * does not. A munition kind never changes over one projectile's flight, so it belongs on the
+ * one-shot launch event a client already receives first, keyed by the same {@code
+ * projectileVisualId} this payload carries — not repeated on every periodic snapshot. Removed here
+ * rather than solved for, shrinking this payload by one byte.
  */
 public final class ProjectileSnapshotPacket {
 
@@ -32,13 +40,14 @@ public final class ProjectileSnapshotPacket {
             new ResourceLocation("voidcraft", "projectile_snapshot");
 
     /**
-     * Exact encoded size in bytes: projectile visual id (8) + munition kind ordinal (1) + three
-     * world-space doubles (24) + three velocity floats (12).
+     * Exact encoded size in bytes: projectile visual id (8) + three world-space doubles (24) +
+     * three velocity floats (12).
      *
-     * <p>Asserted by a test rather than merely documented, because a snapshot sent every tick for
-     * every in-flight round makes its per-message cost an acceptance criterion rather than a detail.
+     * <p>Asserted by a test rather than merely documented, because a snapshot sent on a bounded
+     * cadence for every in-flight round (see {@code ProjectileSystem.SNAPSHOT_INTERVAL_TICKS}) makes
+     * its per-message cost an acceptance criterion rather than a detail.
      */
-    public static final int ENCODED_BYTES = 45;
+    public static final int ENCODED_BYTES = 44;
 
     private ProjectileSnapshotPacket() {
     }
@@ -53,7 +62,6 @@ public final class ProjectileSnapshotPacket {
         Objects.requireNonNull(buf, "buf");
         Objects.requireNonNull(payload, "payload");
         buf.writeLong(payload.projectileVisualId());
-        buf.writeByte(payload.munitionKindOrdinal());
         buf.writeDouble(payload.worldX());
         buf.writeDouble(payload.worldY());
         buf.writeDouble(payload.worldZ());
@@ -71,14 +79,13 @@ public final class ProjectileSnapshotPacket {
     public static Payload read(FriendlyByteBuf buf) {
         Objects.requireNonNull(buf, "buf");
         long visualId = buf.readLong();
-        byte munitionKindOrdinal = buf.readByte();
         double x = buf.readDouble();
         double y = buf.readDouble();
         double z = buf.readDouble();
         float vx = buf.readFloat();
         float vy = buf.readFloat();
         float vz = buf.readFloat();
-        return new Payload(visualId, munitionKindOrdinal, x, y, z, vx, vy, vz);
+        return new Payload(visualId, x, y, z, vx, vy, vz);
     }
 
     /**
@@ -87,7 +94,6 @@ public final class ProjectileSnapshotPacket {
      * @param projectileVisualId the projectile's {@code ProjectileKey} value, used only to
      *     correlate this snapshot with the same projectile's other snapshots and eventual causal
      *     event
-     * @param munitionKindOrdinal the projectile's {@code MunitionKind}'s ordinal
      * @param worldX the projectile's current world-space x
      * @param worldY the projectile's current world-space y
      * @param worldZ the projectile's current world-space z
@@ -97,7 +103,6 @@ public final class ProjectileSnapshotPacket {
      */
     public record Payload(
             long projectileVisualId,
-            byte munitionKindOrdinal,
             double worldX,
             double worldY,
             double worldZ,

@@ -15,7 +15,6 @@ class ProjectileSnapshotPacketTest {
     private static ProjectileSnapshotPacket.Payload payload() {
         return new ProjectileSnapshotPacket.Payload(
                 42_017L,
-                (byte) 1,
                 12_345_678.5, -9_876_543.25, 4_194_304.125,
                 12.5f, -3.25f, 0.0f);
     }
@@ -43,7 +42,7 @@ class ProjectileSnapshotPacketTest {
     @DisplayName("world-space coordinates survive the far-from-origin shipyard placements VS uses")
     void farFromOriginCoordinatesSurviveTheWire() {
         ProjectileSnapshotPacket.Payload sent = new ProjectileSnapshotPacket.Payload(
-                1L, (byte) 0, 29_999_999.5, -29_999_999.25, 0.125, 0.0f, 1.0f, -1.0f);
+                1L, 29_999_999.5, -29_999_999.25, 0.125, 0.0f, 1.0f, -1.0f);
         FriendlyByteBuf buf = new FriendlyByteBuf(Unpooled.buffer());
         ProjectileSnapshotPacket.write(buf, sent);
         ProjectileSnapshotPacket.Payload received = ProjectileSnapshotPacket.read(buf);

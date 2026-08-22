@@ -75,12 +75,10 @@ public final class ProjectileBroadcastHook implements ProjectileEffectHook {
     }
 
     /**
-     * Not yet reachable: {@code ProjectileSystem} does not fire {@code onSnapshot} today (see its
-     * {@code addEffectHook} javadoc for why), so this method is exercised by no live call path yet.
-     * It is implemented anyway — the packet plumbing already exists from Task 14, the event already
-     * carries everything {@link ProjectileSnapshotPacket.Payload} needs, and leaving it a silent
-     * no-op would quietly drop presentation traffic the moment a future issue does start calling it,
-     * with nothing here to signal that a matching wire hookup was still owed.
+     * Fired on {@code ProjectileSystem}'s bounded snapshot cadence (see its own
+     * {@code SNAPSHOT_INTERVAL_TICKS}), not every tick. Carries no munition kind — a client learns
+     * that once, from the one-shot {@link #onLaunch}, keyed by the same {@code
+     * projectileVisualId}/{@code ProjectileKey} value both payloads carry.
      */
     @Override
     public void onSnapshot(ProjectileSnapshotEvent event) {
@@ -94,7 +92,6 @@ public final class ProjectileBroadcastHook implements ProjectileEffectHook {
                 event.position().z(),
                 new ProjectileSnapshotPacket.Payload(
                         event.key().value(),
-                        (byte) event.kind().ordinal(),
                         event.position().x(),
                         event.position().y(),
                         event.position().z(),
