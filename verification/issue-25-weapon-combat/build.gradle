@@ -1,0 +1,317 @@
+import org.gradle.api.artifacts.dsl.LockMode
+
+// Issue #25 weapon combat runtime harness.
+//
+// It runs the *real* Voidcraft adapter and the *real* Issue #25 weapon fire
+// pipeline (WeaponSystem, DamageEngine, the station lease/command pipeline)
+// inside a real dedicated server with two real connected clients — the one
+// thing ADR-0029 Decision D5 named as genuinely absent: a live proof that an
+// unauthorized fire attempt is refused by the real StationProtocol proximity
+// and lease checks, that a sustained fire sequence stays inside its combat-rate
+// budget, and that combat survives a disconnect/reconnect mid-fight.
+//
+// A separate Gradle build rather than a source set of the root one, for the
+// same reason Issue #8's harness is: the probe is a development-only Fabric
+// mod, and the surest way to keep it out of the shipped jar is for the build
+// that produces the jar not to know it exists. It compiles the repository's
+// own module sources rather than a copy of them, so a change to the weapon or
+// station pipeline is qualified by this harness or breaks its compile.
+
+plugins {
+    id "fabric-loom" version "1.10.5"
+    id "java"
+}
+
+group = "dev.voidcraft.verification"
+version = "1.0.0"
+
+def repositoryRoot = rootProject.file("../..")
+
+def combatServerAddress = providers.gradleProperty("combatServerAddress").getOrElse("")
+def combatEvidenceDir = providers.gradleProperty("combatEvidenceDir").getOrElse("")
+
+repositories {
+    exclusiveContent {
+        forRepository {
+            maven {
+                name = "Valkyrien Skies"
+                url = "https://maven.valkyrienskies.org/"
+            }
+        }
+        filter {
+            includeGroup("org.valkyrienskies")
+            includeGroup("org.valkyrienskies.core")
+            includeGroup("com.github.Rubydesic")
+        }
+    }
+    exclusiveContent {
+        forRepository {
+            maven {
+                name = "Fabric"
+                url = "https://maven.fabricmc.net/"
+            }
+        }
+        filter {
+            includeGroup("net.fabricmc")
+            includeGroup("net.fabricmc.fabric-api")
+        }
+    }
+    exclusiveContent {
+        forRepository {
+            maven {
+                name = "Forge Config API Port"
+                url = "https://raw.githubusercontent.com/Fuzss/modresources/main/maven/"
+            }
+        }
+        filter {
+            includeGroup("fuzs.forgeconfigapiport")
+        }
+    }
+    mavenCentral()
+}
+
+java {
+    toolchain {
+        languageVersion = JavaLanguageVersion.of(17)
+    }
+}
+
+loom {
+    // The probe has a client half — a player is needed both to assemble the
+    // fixture ship (the only supported path, ADR-0001) and to physically stand
+    // at the station cell the real StationProtocol proximity check requires.
+    splitEnvironmentSourceSets()
+
+    mods {
+        "voidcraft-issue25-weapon-combat" {
+            sourceSet sourceSets.main
+            sourceSet sourceSets.client
+        }
+    }
+
+    runs {
+        server {
+            runDir "run/server"
+            vmArg "-Dvoidcraft.weaponCombat.source=server"
+            if (!combatEvidenceDir.isEmpty()) {
+                vmArg "-Dvoidcraft.weaponCombat.evidenceDir=${combatEvidenceDir}"
+            }
+        }
+        clientA {
+            client()
+            configName = "Weapon combat client A"
+            runDir "run/client-a"
+            programArgs "--username", "CombatAlpha"
+            vmArg "-Dvoidcraft.weaponCombat.source=clientA"
+            if (!combatEvidenceDir.isEmpty()) {
+                vmArg "-Dvoidcraft.weaponCombat.evidenceDir=${combatEvidenceDir}"
+            }
+            if (!combatServerAddress.isEmpty()) {
+                programArgs "--quickPlayMultiplayer", combatServerAddress
+            }
+        }
+        // Never opens a station session or a lease: this client exists to prove
+        // an unauthorized fire attempt (no session, no lease) is refused by the
+        // real StationCommandBus, and to demonstrate reconnect after Client A
+        // disconnects mid-combat.
+        clientB {
+            client()
+            configName = "Weapon combat client B"
+            runDir "run/client-b"
+            programArgs "--username", "CombatBravo"
+            vmArg "-Dvoidcraft.weaponCombat.source=clientB"
+            if (!combatEvidenceDir.isEmpty()) {
+                vmArg "-Dvoidcraft.weaponCombat.evidenceDir=${combatEvidenceDir}"
+            }
+            if (!combatServerAddress.isEmpty()) {
+                programArgs "--quickPlayMultiplayer", combatServerAddress
+            }
+        }
+    }
+}
+
+sourceSets {
+    main {
+        java.srcDirs = [
+            new File(repositoryRoot, "modules/voidcraft-model/src/main/java"),
+            new File(repositoryRoot, "modules/voidcraft-contract/src/main/java"),
+            new File(repositoryRoot, "modules/voidcraft-domain/src/main/java"),
+            new File(repositoryRoot, "modules/voidcraft-persistence/src/main/java"),
+            new File(repositoryRoot, "modules/voidcraft-adapter-vs/src/main/java"),
+            file("src/probe/java")
+        ]
+        resources.srcDirs = [file("src/probe/resources")]
+    }
+    client {
+        java.srcDirs = [file("src/probe/clientJava")]
+    }
+}
+
+dependencies {
+    minecraft("com.mojang:minecraft:${minecraft_version}")
+    mappings(loom.officialMojangMappings())
+
+    modImplementation("net.fabricmc:fabric-loader:${loader_version}")
+    modImplementation("net.fabricmc.fabric-api:fabric-api:${fabric_api_version}")
+    modImplementation("org.valkyrienskies:valkyrienskies-120-fabric:${vs_version}") {
+        // ADR-0001's exact exclusion set. Copied rather than relaxed: the point of
+        // a runtime harness is that it runs the graph the project actually ships.
+        exclude group: "com.simibubi.create", module: "create-fabric"
+        exclude group: "com.tterrag.registrate_fabric", module: "Registrate"
+        exclude group: "dev.engine-room.flywheel"
+        exclude group: "com.jozufozu.flywheel"
+        exclude group: "maven.modrinth", module: "modmenu"
+        exclude group: "maven.modrinth", module: "forge-config-screens"
+        exclude group: "teamreborn", module: "energy"
+    }
+
+    compileOnly("org.valkyrienskies.core:api:${vs_core_version}") {
+        exclude group: "org.joml"
+    }
+    clientCompileOnly("org.valkyrienskies.core:api:${vs_core_version}") {
+        exclude group: "org.joml"
+    }
+}
+
+dependencyLocking {
+    lockAllConfigurations()
+    lockMode = LockMode.STRICT
+}
+
+tasks.register("resolveAllConfigurations") {
+    group = "help"
+    description = "Resolve every resolvable configuration so dependency lock state can be written."
+    notCompatibleWithConfigurationCache("Resolves configurations at execution time.")
+    doLast {
+        configurations.matching { it.canBeResolved }.each { configuration ->
+            try {
+                configuration.resolve()
+            } catch (Exception unresolvable) {
+                logger.lifecycle("resolveAllConfigurations: skipped {} ({})",
+                        configuration.name, unresolvable.getClass().simpleName)
+            }
+        }
+    }
+}
+
+tasks.withType(JavaCompile).configureEach {
+    options.encoding = "UTF-8"
+    options.release = 17
+    options.compilerArgs << "-Xlint:all" << "-Xlint:-processing"
+}
+
+/**
+ * The harness's pins must be the root build's pins, exactly like Issue #8's
+ * harness: a harness that qualified a different graph would produce evidence
+ * about software the project does not ship, silently.
+ */
+tasks.register("verifyRootPinsMatch") {
+    group = "verification"
+    description = "Reject a harness pin that has drifted from the root build's."
+
+    def rootProperties = new File(repositoryRoot, "gradle.properties")
+    inputs.file(rootProperties)
+    inputs.property("harnessPins", [
+        minecraft_version: minecraft_version,
+        loader_version: loader_version,
+        fabric_api_version: fabric_api_version,
+        vs_version: vs_version,
+        vs_core_version: vs_core_version
+    ])
+    def report = layout.buildDirectory.file("reports/pins/root-pins-match.txt")
+    outputs.file(report)
+
+    def harness = [
+        minecraft_version: minecraft_version,
+        loader_version: loader_version,
+        fabric_api_version: fabric_api_version,
+        vs_version: vs_version,
+        vs_core_version: vs_core_version
+    ]
+
+    doLast {
+        def root = new Properties()
+        rootProperties.withInputStream { root.load(it) }
+
+        def problems = []
+        harness.each { key, value ->
+            def expected = root.getProperty(key)
+            if (expected == null) {
+                problems << "${key} is not declared in the root build"
+            } else if (expected != value) {
+                problems << "${key}: harness pins ${value}, the root build ships ${expected}"
+            }
+        }
+        if (!problems.isEmpty()) {
+            throw new GradleException("this harness would qualify a graph the project does not ship:\n  "
+                    + problems.join("\n  "))
+        }
+
+        def file = report.get().asFile
+        file.parentFile.mkdirs()
+        file.setText("# harness pins match the root build\n"
+                + harness.collect { key, value -> "${key}=${value}\n" }.join(), "UTF-8")
+        logger.lifecycle("verifyRootPinsMatch: {} pins match the root build.", harness.size())
+    }
+}
+
+/**
+ * The same boundary rule ADR-0001 established, applied to this harness's own
+ * probe source.
+ */
+tasks.register("verifyNoInternalApiImports") {
+    group = "verification"
+    description = "Reject probe sources that couple to Valkyrien Skies implementation packages."
+
+    def probeSources = files(fileTree("src/probe"))
+    inputs.files(probeSources)
+    def report = layout.buildDirectory.file("reports/boundary/probe-imports.txt")
+    outputs.file(report)
+
+    def forbidden = [
+        "org.valkyrienskies.core.internal",
+        "org.valkyrienskies.core.impl",
+        "org.valkyrienskies.mod.common",
+        "org.valkyrienskies.mod.api_impl"
+    ]
+
+    doLast {
+        def violations = []
+        probeSources.each { source ->
+            if (!source.name.endsWith(".java")) {
+                return
+            }
+            source.readLines().eachWithIndex { line, index ->
+                forbidden.each { prefix ->
+                    if (line.contains(prefix)) {
+                        violations << "${source.name}:${index + 1}: ${prefix}"
+                    }
+                }
+            }
+        }
+        if (!violations.isEmpty()) {
+            throw new GradleException("the probe reached a Valkyrien Skies implementation package:\n  "
+                    + violations.join("\n  "))
+        }
+        def file = report.get().asFile
+        file.parentFile.mkdirs()
+        file.setText("# probe imports\nviolations: 0\n", "UTF-8")
+        logger.lifecycle("verifyNoInternalApiImports: the probe stays on the public surface.")
+    }
+}
+
+tasks.named("check") {
+    dependsOn tasks.named("verifyRootPinsMatch"), tasks.named("verifyNoInternalApiImports")
+}
+
+tasks.matching { it.name == "runServer" || it.name == "runClientA" }.configureEach {
+    if (it instanceof JavaExec) {
+        it.standardInput = System.in
+    }
+}
+
+tasks.matching { it.name == "runServer" }.configureEach {
+    if (it instanceof JavaExec) {
+        it.jvmArgs("-Djava.awt.headless=true")
+    }
+}

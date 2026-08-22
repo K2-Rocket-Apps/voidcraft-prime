@@ -1,0 +1,16 @@
+pluginManagement {
+    repositories {
+        maven {
+            name = "Fabric"
+            url = "https://maven.fabricmc.net/"
+        }
+        gradlePluginPortal()
+        mavenCentral()
+    }
+}
+
+rootProject.name = "voidcraft-issue-25-weapon-combat"
+
+// One project, matching Issue #8's harness: what this qualifies is Issue #25's
+// weapon combat pipeline running against the real VsShipAdapter, not a second
+// Loader/Fabric-API matrix.
