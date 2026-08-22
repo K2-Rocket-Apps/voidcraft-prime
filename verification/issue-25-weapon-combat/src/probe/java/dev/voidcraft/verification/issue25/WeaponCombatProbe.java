@@ -166,7 +166,11 @@ public final class WeaponCombatProbe implements ModInitializer {
                                         .then(Commands.argument("dy", DoubleArgumentType.doubleArg())
                                                 .then(Commands.argument("dz", DoubleArgumentType.doubleArg())
                                                         .executes(WeaponCombatProbe::commandFire)))))
-                        .then(Commands.literal("status").executes(WeaponCombatProbe::commandStatus))));
+                        .then(Commands.literal("status").executes(WeaponCombatProbe::commandStatus))
+                        .then(Commands.literal("shipinfo").executes(WeaponCombatProbe::commandShipInfo))
+                        .then(Commands.literal("toworld")
+                                .then(Commands.argument("cell", BlockPosArgument.blockPos())
+                                        .executes(WeaponCombatProbe::commandToWorld)))));
     }
 
     private static void buildDomain() {
@@ -434,6 +438,37 @@ public final class WeaponCombatProbe implements ModInitializer {
         fields.put("tick", ticks.get());
         Evidence.record("weapon-status", fields);
         context.getSource().sendSuccess(() -> Component.literal("vcweapon status: " + fields), false);
+        return 1;
+    }
+
+    private static int commandShipInfo(CommandContext<CommandSourceStack> context) {
+        Optional<ShipHandle> ship = firstActiveShip();
+        if (ship.isEmpty()) {
+            context.getSource().sendSuccess(() -> Component.literal("vcweapon shipinfo: no active ship"), false);
+            return 0;
+        }
+        var frame = adapter.state().frameOf(ship.get());
+        context.getSource().sendSuccess(() -> Component.literal(
+                "vcweapon shipinfo: ship=" + ship.get().ship() + " frame=" + frame), false);
+        return 1;
+    }
+
+    private static int commandToWorld(CommandContext<CommandSourceStack> context)
+            throws com.mojang.brigadier.exceptions.CommandSyntaxException {
+        BlockCell cell = cellOf(context, "cell");
+        Optional<ShipHandle> ship = firstActiveShip();
+        if (ship.isEmpty()) {
+            context.getSource().sendFailure(Component.literal("vcweapon toworld: no active ship"));
+            return 0;
+        }
+        var frame = adapter.state().frameOf(ship.get());
+        if (!frame.isAvailable()) {
+            context.getSource().sendFailure(Component.literal("vcweapon toworld: ship frame unavailable"));
+            return 0;
+        }
+        var world = frame.orElseThrow().toWorld(cell.centreInModel());
+        context.getSource().sendSuccess(() -> Component.literal(
+                "vcweapon toworld: " + cell + " -> world x=" + world.x() + " y=" + world.y() + " z=" + world.z()), false);
         return 1;
     }
 
