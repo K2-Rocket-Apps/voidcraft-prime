@@ -419,6 +419,25 @@ public final class PowerAllocationSystem implements ComponentListener, ShipLifec
                     demand,
                     ranks.getOrDefault(node, PowerPriority.NORMAL)));
         }
+        // Weapon mounts draw only what Issue #25 reserved this tick while charging, the same
+        // same-tick-transient idiom shield emitters use (ADR-0016 D7): an idle or fully-charged
+        // weapon is not a load and does not churn generation.
+        for (ComponentRecord record : components.byCapability(ship, WeaponTypes.WEAPON_MOUNT)) {
+            if (record.operatingState() == ComponentOperatingState.INOPERATIVE
+                    || record.operatingState() == ComponentOperatingState.DESTROYED) {
+                continue;
+            }
+            PowerNodeId node = PowerNodeId.ofComponent(record.key());
+            int demand = extra.getOrDefault(node, 0);
+            if (demand == 0) {
+                continue;
+            }
+            loads.add(new PowerAttachedLoad(
+                    record.key(),
+                    record.placement().cell(),
+                    demand,
+                    ranks.getOrDefault(node, PowerPriority.HIGH)));
+        }
         return loads;
     }
 
