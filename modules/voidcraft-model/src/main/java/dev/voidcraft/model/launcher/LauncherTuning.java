@@ -1,0 +1,84 @@
+package dev.voidcraft.model.launcher;
+
+/**
+ * Fixed per-launcher-family balance constants. Not persisted — every mount of a family shares one
+ * tuning, looked up by family at the call site, exactly like {@link
+ * dev.voidcraft.model.weapon.WeaponTuning}.
+ *
+ * @param chargeUpTicks ticks a launcher takes to arm/lock before a launch may be commanded;
+ *     reserved tuning data for the component lifecycle Task 7's wiring and Task 8's {@code
+ *     LauncherSystem} build on top of this pure math — {@link LauncherPowerHeatMath} does not
+ *     consume it directly (see the design note on {@link LauncherPowerHeatMath#demand})
+ * @param cooldownTicks ticks before another launch may be requested
+ * @param heatPerLaunch heat added per launch
+ * @param passiveCoolingPerTick heat removed per tick regardless of launching
+ * @param warningHeat heat at or above which the alarm level becomes WARNING
+ * @param trippingHeat heat at or above which the alarm level becomes CRITICAL and launching is
+ *     refused
+ * @param damagingHeat heat at or above which the alarm level becomes DAMAGING and the launcher
+ *     takes damage
+ * @param arcToleranceMilliDegrees maximum angle between the mount's forward axis and a requested
+ *     aim direction, in thousandths of a degree; zero means the aim must equal the forward axis
+ * @param launchPowerWatts watts demanded per tick while the launcher is ready to receive a launch
+ *     command
+ */
+public record LauncherTuning(
+        int chargeUpTicks,
+        int cooldownTicks,
+        int heatPerLaunch,
+        int passiveCoolingPerTick,
+        int warningHeat,
+        int trippingHeat,
+        int damagingHeat,
+        int arcToleranceMilliDegrees,
+        int launchPowerWatts) {
+
+    public LauncherTuning {
+        requireNonNegative(chargeUpTicks, "chargeUpTicks");
+        requireNonNegative(cooldownTicks, "cooldownTicks");
+        requirePositive(heatPerLaunch, "heatPerLaunch");
+        requireNonNegative(passiveCoolingPerTick, "passiveCoolingPerTick");
+        if (!(0 < warningHeat && warningHeat < trippingHeat && trippingHeat < damagingHeat)) {
+            throw new IllegalArgumentException(
+                    "heat thresholds must satisfy 0 < warning < tripping < damaging");
+        }
+        requireNonNegative(arcToleranceMilliDegrees, "arcToleranceMilliDegrees");
+        requirePositive(launchPowerWatts, "launchPowerWatts");
+    }
+
+    /**
+     * A fixed torpedo tube: slow cycle, heavy warhead, zero aim tolerance (the tube fires dead
+     * ahead; the torpedo's own guidance takes over after launch). Heat per launch (250) outpaces
+     * passive cooling over one cooldown (100 ticks at 2/tick = 200), so sustained
+     * maximum-cadence firing eventually reaches DAMAGING and takes real self-damage, not just
+     * CRITICAL self-throttling — mirrors {@code WeaponTuning.spinalDefaults()}'s reasoning for a
+     * similarly heavy, slow-cycling weapon.
+     */
+    public static LauncherTuning torpedoTubeDefaults() {
+        return new LauncherTuning(60, 100, 250, 2, 300, 500, 700, 0, 400);
+    }
+
+    /**
+     * A turreted missile rack: fast cycle, light heat per launch, a narrow but nonzero aim
+     * tolerance before the missile's own guidance takes over. Heat per launch (40) outpaces
+     * passive cooling over one cooldown (20 ticks at 1/tick = 20), so firing at the maximum
+     * legal cadence accumulates heat cycle over cycle: it reaches WARNING within a few shots and
+     * self-limits at CRITICAL, rather than always fully cooling between shots — mirrors {@code
+     * WeaponTuning.beamDefaults()}'s reasoning for a similarly fast-cycling weapon.
+     */
+    public static LauncherTuning missileRackDefaults() {
+        return new LauncherTuning(20, 20, 40, 1, 50, 80, 110, 5000, 200);
+    }
+
+    private static void requirePositive(int value, String name) {
+        if (value <= 0) {
+            throw new IllegalArgumentException(name + " must be positive, got " + value);
+        }
+    }
+
+    private static void requireNonNegative(int value, String name) {
+        if (value < 0) {
+            throw new IllegalArgumentException(name + " must not be negative, got " + value);
+        }
+    }
+}
