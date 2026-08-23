@@ -123,6 +123,8 @@ public final class CompartmentTopologySystem
     private final int pendingRegionCapacity;
     private final Map<ShipKey, ShipAtmosphere> ships = new LinkedHashMap<>();
     private final Deque<ShipKey> jobOrder = new ArrayDeque<>();
+    private final Set<ShipKey> retiredShips = new LinkedHashSet<>();
+    private final Set<ShipKey> breachReviewShips = new LinkedHashSet<>();
     private AtmosphereTickResult lastTickResult = AtmosphereTickResult.idle(0, 0);
 
     /**
@@ -245,6 +247,52 @@ public final class CompartmentTopologySystem
     }
 
     /**
+     * Release a ship's derived state without forgetting that it exists.
+     *
+     * <p>Leaving {@code ACTIVE} means the mirror and the engine are dead weight — ADR-0002 D4
+     * cancels this ship's jobs — and holding the scheduler slot would let ordinary churn fill a
+     * tier's admission bound with ships nobody is playing. Nothing is lost by releasing them: the
+     * mirror is derived, and a reload rebuilds it from authored blocks. What is <em>not</em>
+     * derived is the breach set, so it moves back into staging and is re-applied by the rebuild.
+     *
+     * @param ship the ship leaving the loaded set
+     */
+    private void suspend(ShipKey ship) {
+        ShipAtmosphere state = ships.get(ship);
+        if (state == null) {
+            return;
+        }
+        state.clearQueuedWork();
+        jobOrder.remove(ship);
+        scheduler.unregister(ship);
+        state.resident = false;
+        state.breachCandidates.addAll(state.breaches);
+        state.breaches.clear();
+        state.breachReview.clear();
+    }
+
+    /**
+     * Ships that were retired since the last {@link #acknowledgeRetired(Set)}.
+     *
+     * <p>A retired ship's durable breaches must be deleted from disk, and it is no longer in
+     * {@link #dirtyShips()} to say so — exactly the shape {@code ShieldPersister} already follows.
+     *
+     * @return the retired ships
+     */
+    public Set<ShipKey> retiredShips() {
+        return Set.copyOf(retiredShips);
+    }
+
+    /**
+     * Acknowledge that retired ships' durable state has been deleted.
+     *
+     * @param ships the ships whose files are gone
+     */
+    public void acknowledgeRetired(Set<ShipKey> ships) {
+        retiredShips.removeAll(Objects.requireNonNull(ships, "ships"));
+    }
+
+    /**
      * The published view later phases read.
      *
      * <p>A view whose ship still has queued classification work is answered <b>dirty</b> even
@@ -361,6 +409,12 @@ public final class CompartmentTopologySystem
             Objects.requireNonNull(cell, "cell");
             if (state.breachCandidates.add(cell)) {
                 staged++;
+                // Schedule the cell as well as staging it. Staging alone is only correct while a
+                // rebuild has not yet swept past the cell, which makes the method's behaviour
+                // depend on the caller's position in the tick; scheduling makes it independent of
+                // that. Found by independent review.
+                enqueueCell(
+                        state, cell, InvalidationSource.RELOAD_REVALIDATION, state.lastCauseTick());
             }
         }
         return staged;
@@ -421,16 +475,46 @@ public final class CompartmentTopologySystem
             moved.add(Objects.requireNonNull(region, "region"));
         }
         scheduler.migrate(source, successor, moved);
-        for (BlockCell cell : List.copyOf(from.breaches)) {
+        // Everything cell-keyed moves, not just the committed breaches: a cell staged by a damage
+        // commit earlier in this same P8 would otherwise reach neither ship — the source stops
+        // covering it and the successor never hears about it — and would sit in the source's
+        // staging set for ever. Found by independent review.
+        migrateCells(from.breaches, to.breachCandidates, moved, from, true);
+        migrateCells(from.breachCandidates, to.breachCandidates, moved, from, false);
+        from.breachReview.removeIf(cell -> moved.contains(RegionKey.of(cell)));
+        for (BlockCell cell : List.copyOf(from.doors.keySet())) {
             if (moved.contains(RegionKey.of(cell))) {
-                from.breaches.remove(cell);
-                from.persistDirty = true;
-                to.breachCandidates.add(cell);
-                to.persistDirty = true;
+                to.doors.put(cell, from.doors.remove(cell));
             }
         }
         enqueueWholeShip(from, InvalidationSource.OWNERSHIP_MIGRATION, tick);
         enqueueWholeShip(to, InvalidationSource.OWNERSHIP_MIGRATION, tick);
+    }
+
+    /**
+     * Move the cells of one staging set into the successor's staging set.
+     *
+     * <p>The successor stages rather than owns: a migrated breach becomes durable there only when
+     * the rebuild classifies the cell and finds it empty, which is the same rule a reload follows.
+     * That is also why the successor is not marked persist-dirty here — claiming it before the
+     * cell lands would write a file that does not yet describe the ship.
+     */
+    private static void migrateCells(
+            LinkedHashSet<BlockCell> fromSet,
+            LinkedHashSet<BlockCell> toStaging,
+            Set<RegionKey> moved,
+            ShipAtmosphere from,
+            boolean durable) {
+        for (BlockCell cell : List.copyOf(fromSet)) {
+            if (!moved.contains(RegionKey.of(cell))) {
+                continue;
+            }
+            fromSet.remove(cell);
+            toStaging.add(cell);
+            if (durable) {
+                from.persistDirty = true;
+            }
+        }
     }
 
     /**
@@ -615,6 +699,9 @@ public final class CompartmentTopologySystem
         ShipKey ship = transition.after().ship();
         ShipAtmosphere state = ships.get(ship);
         if (transition.to() == ShipLifecycleState.RETIRED) {
+            if (ships.containsKey(ship)) {
+                retiredShips.add(ship);
+            }
             unregister(ship);
             return;
         }
@@ -628,10 +715,33 @@ public final class CompartmentTopologySystem
             return;
         }
         if (state == null) {
+            // A ship the scheduler refused at admission gets another chance every time the
+            // lifecycle says it is live again, rather than staying invisible for the server's
+            // lifetime. Found by independent review.
+            if (transition.to() == ShipLifecycleState.ACTIVE) {
+                register(transition.after(), transition.tick());
+            }
+            return;
+        }
+        if (!state.resident) {
+            if (transition.to() == ShipLifecycleState.ACTIVE) {
+                rebuildForNewIncarnation(state, transition);
+            } else {
+                state.handle = transition.after();
+            }
             return;
         }
         if (transition.runsLifecycleFence()) {
             state.clearQueuedWork();
+        }
+        if (transition.to() != ShipLifecycleState.ACTIVE
+                && transition.to() != ShipLifecycleState.RECONCILING) {
+            // QUIESCING, SUSPENDED, MISSING: ADR-0002 D4 cancels this ship's jobs, so the mirror
+            // and the scheduler slot go with them and `published` answers empty rather than a
+            // confident view of a ship nobody is simulating.
+            state.handle = transition.after();
+            suspend(ship);
+            return;
         }
         state.handle = transition.after();
         scheduler.rebind(transition.after());
@@ -885,6 +995,7 @@ public final class CompartmentTopologySystem
                     metrics.minted++;
                 }
                 state.breachReview.add(cell);
+                breachReviewShips.add(state.handle.ship());
             }
             return;
         }
@@ -924,6 +1035,7 @@ public final class CompartmentTopologySystem
             BlockCell neighbour = cell.offset(face[0], face[1], face[2]);
             if (state.breaches.contains(neighbour)) {
                 state.breachReview.add(neighbour);
+                breachReviewShips.add(state.handle.ship());
             }
         }
         return true;
@@ -952,8 +1064,17 @@ public final class CompartmentTopologySystem
      * fewer than two sides conducts between nothing, so it dissolves back into air.
      */
     private void reviewBreaches() {
-        for (ShipAtmosphere state : ships.values()) {
+        if (breachReviewShips.isEmpty()) {
+            return;
+        }
+        for (ShipKey ship : List.copyOf(breachReviewShips)) {
+            ShipAtmosphere state = ships.get(ship);
+            if (state == null) {
+                breachReviewShips.remove(ship);
+                continue;
+            }
             if (state.breachReview.isEmpty()) {
+                breachReviewShips.remove(ship);
                 continue;
             }
             if (!state.ownershipValid || scheduler.dirty(state.handle.ship())) {
@@ -1040,10 +1161,13 @@ public final class CompartmentTopologySystem
         state.handle = transition.after();
         scheduler.unregister(transition.after().ship());
         if (!scheduler.register(transition.after())) {
-            ships.remove(transition.after().ship());
-            jobOrder.remove(transition.after().ship());
+            // The unregister above always frees this ship's own slot, so a refusal here would mean
+            // the scheduler's bound moved underneath us. Keep the ship tracked and unresident
+            // rather than dropping it with its durable breaches.
+            state.resident = false;
             return;
         }
+        state.resident = true;
         state.ownershipValid = true;
         // Doors are read back from the registry, not remembered: a reload restores components
         // silently, so nothing would re-publish the positions this map used to hold.
@@ -1152,10 +1276,16 @@ public final class CompartmentTopologySystem
         private boolean initialized;
         private boolean ownershipValid = true;
         private boolean persistDirty;
+        private boolean resident = true;
         private int nextX;
         private int nextY;
         private int nextZ;
         private CompartmentCause lastCause;
+
+        /** The tick the last obligation was recorded at; zero before anything queued work. */
+        private TickStamp lastCauseTick() {
+            return lastCause == null ? new TickStamp(0L) : lastCause.tick();
+        }
 
         private ShipAtmosphere(ShipHandle handle) {
             this.handle = handle;

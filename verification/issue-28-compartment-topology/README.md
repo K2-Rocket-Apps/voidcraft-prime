@@ -57,7 +57,7 @@ wrong answer.
 | Unload/reload/restart and supported ship split/merge reconstruct or reconcile deterministically | `CompartmentLifecycleTest` (all six), `CompartmentProductionStormTest.migrationSplitsBothShips`, `AtmospherePersistenceTest.breachesSurviveARestart` |
 | Stale async jobs, overload, cancellation, and repeated edits converge without corrupting ids | `CompartmentProductionStormTest.asyncPublicationConverges` (two-worker pool, 60 interleaved edits), `damageBurstConverges`, `doorToggleKeepsMembership` (ids stable across cycles) |
 | Diagnostics visualize/query compartment, boundary, connection, source version, dirty backlog, last cause | `CompartmentInspectorTest` (all seven) |
-| Canonical/pathological tier benchmarks satisfy #27/#3 budgets | `CompartmentProductionBenchmarkTest`; see the measured run below. Absolute budgets stay blocked on `ref-server`, so what is asserted is the *shape*: bounded per tick, zero when idle, local when local |
+| Canonical/pathological tier benchmarks satisfy #27/#3 budgets | `CompartmentProductionBenchmarkTest.tierFixturesAreBoundedAndLocal` on Issue #27's own per-ship tier fixtures — patrol (30 compartments), capital (300), mega (1,200), which are ADR-0003's per-ship compartment counts — plus `catastrophicBreachAtCapitalScale`. Absolute wall-clock budgets stay blocked on `ref-server`; the sample counts are not, and are reported per tier below |
 
 ## Required tests and experiments, and what covers each
 
@@ -73,28 +73,46 @@ wrong answer.
 ## Committed instrument run (2026-08-23)
 
 Host: Linux 4 vCPU KVM (Xeon @ 2.80GHz), 15 GiB, Ubuntu 24.04.4, Gradle toolchain JDK 17.0.19.
-Fixture: a 3×3×3-room lattice at pitch 4 — a 13-cell cube of extent, 2,197 cells, 27 rooms.
 **Authoritative block samples are the comparable metric**: the production question Issue #28 owns
 is how much of the world a mirror update has to read, not how fast one host walks it.
 
+### Per-tier, on Issue #27's own fixtures
+
+One ship of each class, at ADR-0003's per-ship compartment counts, so these figures sit beside
+Issue #27's engine figures for the same fixtures rather than beside nothing.
+
+| Tier | Compartments | Extent cells | Initial build | Passes | Idle, 100 ticks | Localized edit p50 / max |
+|---|---:|---:|---:|---:|---:|---:|
+| `ship-patrol` | 30 | 2,457 | **2,457** | 1 | **0** | **1 / 1** |
+| `ship-capital` | 300 | 21,525 | **21,525** | 10 | **0** | **1 / 1** |
+| `ship-mega` | 1,200 | 82,369 | **82,369** | 35 | **0** | **1 / 1** |
+
+The build column equals the extent column on every tier: the whole-extent walk happens once, at
+admission, and never twice. The edit column is the claim independent review falsified in the first
+revision and this one measures per tier: one edited cell is one sampled cell, at every scale.
+
+### Pathological and localized workloads
+
 | Workload | Result |
 |---|---|
-| Initial index build, cell budget 512 | **2,197** samples over **5** passes — the extent walked exactly once, never twice |
+| Catastrophic breach, 81 cells in one plan, capital tier | **81** samples, **1** pass, 81 durable breaches |
+| Initial index build at a 512-cell budget, 2,197-cell ship | 2,197 samples over **5** passes |
 | Idle ship, 1,000 ticks | **0** samples, **0** sync visits |
-| 64 localized authored edits | sampled p50 = p95 = **max = 1** per edit, against a 2,197-cell extent |
+| 64 localized authored edits | sampled p50 = p95 = **max = 1** per edit |
 | 31 door cycles | sampled p50 = p99 = **1** — the door's own cell, and no partition work |
 | 16 damage bursts × 8 shots | **82** breaches minted, **56** durable after dormancy dissolution, settled in **29** passes |
+| Two edits at opposite corners in one tick | **2** samples — the bounding box between them is not read |
 
 See `evidence/harness-host-b.json` for the raw lines and the host record.
 
 The numbers carry ADR-0032 D4's argument into production: an idle ship costs nothing, a localized
-edit costs its own cell rather than its ship, a door cycle costs no structure work at all, and the
-whole-extent walk happens once, at admission, under a budget.
+edit costs its own cell rather than its ship, a door cycle re-reads only the door, a damage plan
+costs the cells it names rather than the volume they span, and the whole-extent walk happens at
+admission and at the lifecycle events that force a rebuild — never on an ordinary edit.
 
-## What the differential and the fixtures actually caught
+## What the differential and the fixtures caught while writing it
 
-Three behaviours in this issue exist because writing the test first made the alternative visibly
-wrong, and each is now pinned:
+Three behaviours exist because writing the test first made the alternative visibly wrong:
 
 1. **A half-built mirror published a clean view.** The engine converges on whatever the mirror
    holds, so a ship whose initial index was still being sampled published a confident, wrong
@@ -108,18 +126,43 @@ wrong, and each is now pinned:
    and only reinstated where the rebuilt mirror finds the cell empty, pinned by
    `repairedBreachesAreDroppedOnReload`.
 
+## What independent review caught, and the gap that let it
+
+Three reviewers with different briefs then attacked the first revision and reproduced eleven
+defects between them, four of which silently lose state that cannot be reconstructed. Every one is
+fixed and pinned in `CompartmentReviewRegressionTest`; the full dispositions are in
+[`review/review-disposition.md`](review/review-disposition.md).
+
+They share a shape, and naming it matters more than the individual bugs: **each was a place where
+the mirror disagreed with the world**, and the original suite structurally could not see any of
+them. Its correctness gate floods the *same mirror* the engine used, so a mirror holding a phantom
+wall and an engine agreeing with it pass together; and every fixture settled at a budget larger
+than its extent, so the multi-pass window where the mirror is behind the world never opened. The
+remediation therefore adds the missing gate — `assertMirrorMatchesWorld`, which classifies the
+world afresh and compares cell by cell — and fixtures that deliberately settle at budgets of 1 and
+4 cells against extents of hundreds.
+
 ## Scope this issue did not take
 
 Per ADR-0032's consequences and Issue #28's own non-goals: no pressure, no gases, no life support,
-no decompression forces, no automatic closing, no bulkhead-control policy, and no final UI. Doors
-carry authoritative state and a server-origin mutation path; the station command kind that drives
-them is Issue #29's, alongside the flow model that gives an aperture's area a meaning.
+no decompression forces, no automatic closing, no bulkhead-control policy, and no final UI.
+
+Doors carry authoritative state and a server-origin mutation path, and **no station command
+kind**. ADR-0032's "do not implement bulkhead control" covers blast policy and automatic closing,
+which is why this issue did not build them — but independent review pointed out that a crew member
+opening an airlock is not bulkhead control, and that Issue #29's scope (pressure, oxygen, flow,
+life support) does not contain a command path either. So `setDoor` has no production caller today:
+on a running server no door can be thrown by anyone. That gap is filed as
+[Issue #100](https://github.com/CrazyMan28/voidcraft-prime/issues/100) rather than attributed to an
+issue that does not scope it.
 
 ## Environment note
 
-The root `test` task could not be executed in the authoring container: resolving
-`:testRuntimeClasspath` fails there on `org.lwjgl:*:3.3.1`, and it fails identically on a clean
-checkout of the parent commit, so it is an environment limitation rather than a property of this
-change. `dev.voidcraft.bootstrap.*` — all 75 tests, including this issue's three integration tests
-— was executed instead through the JUnit Platform launcher against the compiled test classes and
-the module jars, and passed. CI runs the ordinary `./gradlew build`.
+The root `test` task resolves `org.lwjgl:*:3.3.1` intermittently in the authoring container: it
+failed on three attempts, including `--offline`, and failed identically on a clean checkout of the
+parent commit — and it succeeded for an independent reviewer working in the same container. So it
+is environmental and flaky rather than a property of this change, in both directions. All 75
+`dev.voidcraft.bootstrap.*` tests, including this issue's three integration tests, were executed
+and passed both ways: through the ordinary `test` task on the run where it resolved, and through
+the JUnit Platform launcher against the compiled test classes and the module jars on the runs where
+it did not. CI runs the ordinary `./gradlew build`.

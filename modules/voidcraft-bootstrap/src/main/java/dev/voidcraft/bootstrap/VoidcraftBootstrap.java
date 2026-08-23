@@ -301,7 +301,8 @@ public final class VoidcraftBootstrap implements ModInitializer {
                 ships.blocks(),
                 registry,
                 Optional.of(discovery.journal()),
-                CompartmentTopologySystem.DEFAULT_LOOSE_CELL_CAPACITY);
+                CompartmentTopologySystem.DEFAULT_LOOSE_CELL_CAPACITY,
+                CompartmentTopologySystem.DEFAULT_PENDING_REGION_CAPACITY);
         ships.blocks().addStructureListener(atmosphere);
         ships.lifecycle().addLifecycleListener(atmosphere);
         registry.addListener(atmosphere);
@@ -597,8 +598,18 @@ public final class VoidcraftBootstrap implements ModInitializer {
             active.powerPersister().saveDirty(active.power());
             active.allocationPersister().saveDirty(active.allocation());
             active.reactorPersister().saveDirty(active.reactors());
-            active.atmospherePersister().saveDirty(active.atmosphere());
         } finally {
+            try {
+                // In the finally, and for the same reason damage is: ADR-0033 D4 makes breach
+                // cells the one piece of atmosphere state nothing can reconstruct, and every
+                // saveDirty above it writes to a disk that can be full or read-only. Giving the
+                // only non-reconstructible state weaker shutdown protection than the
+                // reconstructible state above it was backwards. Found by independent review.
+                active.atmospherePersister().saveDirty(active.atmosphere());
+            } catch (RuntimeException failure) {
+                LOGGER.error(
+                        "Voidcraft atmosphere persistence did not flush during shutdown", failure);
+            }
             try {
                 // Damage must still get its bounded final flush when an unrelated store above is
                 // full or corrupt; otherwise a clean stop can resurrect already-committed work.

@@ -195,7 +195,7 @@ class CompartmentInspectorTest {
                 OPERATOR, SHIP, BlockRegion.between(ORIGIN, new BlockCell(8, 4, 4)),
                 new TickStamp(1L));
 
-        assertEquals(InspectionRefusal.RATE_LIMITED, refused.refusal().orElseThrow());
+        assertEquals(InspectionRefusal.REQUEST_TOO_LARGE, refused.refusal().orElseThrow());
     }
 
     @Test

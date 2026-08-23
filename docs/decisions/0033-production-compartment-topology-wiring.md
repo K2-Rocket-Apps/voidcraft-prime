@@ -86,7 +86,12 @@ succeeded**, never before, because an observer that saw a plan whose shield half
 would mint a breach for a cell the hull still holds.
 
 **A committed plan that empties a cell the mirror believed sealed mints a `BREACH` connector
-there.** A player who mines the same wall by hand produces authored air and the room merges with
+there** — sealed meaning `CellSubstance.sealsGas()`, which is plating *and a closed door*, so
+shooting an airlock door opens the room the way shooting the plating beside it does rather than
+vacuuming it with no aperture at all. The mirror only gets to rule a cell out when it has actually
+read that cell: while an index is still building an unstored region answers air for a cell nobody
+has looked at, so an unread cell stages and the dormancy review below discards it if it opened
+nothing. A player who mines the same wall by hand produces authored air and the room merges with
 the exterior. Those are ADR-0032 D1's two deliberately different behaviours, and this is the
 signal that distinguishes them in production.
 
@@ -118,7 +123,11 @@ silently convert every breached room into open exterior.
   it. The ship it belongs to rebuilds with no breaches, which is the safe direction to be wrong in:
   a room reports itself merged with the exterior rather than sealed when it is not.
 - A ship with no breaches keeps **no file at all**; a repaired hull's record is deleted rather than
-  written empty.
+  written empty, and a retired ship's file is deleted through a retirement acknowledgement, because
+  a retired ship is no longer in the dirty set to ask for it — the shape `ShieldPersister` uses.
+- The flush is in the shutdown `finally`, beside damage. Every other store's `saveDirty` can throw
+  on a full or read-only disk, and giving the only non-reconstructible state weaker protection than
+  the reconstructible state above it was backwards.
 
 ## Decision D5 — Mirror updates are bounded P2 work; publication stays in P4
 
@@ -135,8 +144,24 @@ damage commit, so a breach reaches the mirror on the tick it was blown rather th
   would flow gas through a wall it has not read yet.
 - **A job whose region is not resident stays exactly where it is.** The cursor advances only after
   a successful sample batch, so an unloading chunk defers cells rather than skipping them.
+- **Distinct dirty regions stay distinct.** Coalescing them into a bounding box would re-read
+  everything between two far-apart edits — measured at 1,331 samples for two corner edits on a
+  2,197-cell ship. Regions are retained separately up to a capacity and only then unioned, and a
+  damage plan schedules the exact cells it names rather than the box around them, so a four-shot
+  burst costs four samples.
 - **Loose cells collapse.** Beyond a bounded loose-cell list a ship's pending work becomes a
   whole-ship rebuild rather than an unbounded set, exactly as ADR-0010's discovery queue collapses.
+  A collapse keeps what was already queued: the rebuild is bounded by the ship's *current* extent,
+  and an extent shrinks, so discarding the queue strands mined cells as phantom walls. For the same
+  reason the rebuild walks the mirror's own stored box as well as the extent.
+- **Leaving `ACTIVE` releases the mirror and the tier slot.** ADR-0002 D4 cancels an unloading
+  ship's jobs; holding its admission slot would let ordinary churn fill a tier's bound with ships
+  nobody is playing, and publishing a confident view of one would be worse. The mirror is derived,
+  so nothing is lost — except the breach set, which moves back into staging and is re-applied by
+  the rebuild.
+- **A door's position is read back from the registry, not remembered.** `restoreShip` indexes
+  without publishing (ADR-0009 D8), so a system that learned positions from events alone would
+  publish every persisted-open door as closed after a restart, for ever.
 - **Ship split is region migration.** `migrate` moves whole mirror regions, moves the durable
   breaches whose cells go with them, and queues a whole-ship rebuild on both ships, so each
   re-derives from the structure it now owns. Ids never cross ships.
@@ -144,16 +169,19 @@ damage commit, so a breach reaches the mirror on the tick it was blown rather th
   live incarnation; a reload unregisters and re-registers, re-staging the durable breaches and
   rebuilding the mirror from blocks.
 
-Measured on this record's fixture — a 13-cell cube of extent, 2,197 cells, 27 rooms
-(`harness-host-b`, instrument mode, **not** an ADR-0003 claim):
+Measured on Issue #27's own per-ship tier fixtures, which are ADR-0003's per-ship compartment
+counts (`harness-host-b`, instrument mode; sample counts, **not** an ADR-0003 wall-clock claim):
 
-| Workload | Result |
-|---|---|
-| Initial index build, budget 512 | 2,197 samples over 5 passes — the extent walked exactly once |
-| Idle ship, 1,000 ticks | **0** samples, **0** sync visits |
-| 64 localized authored edits | p50 = p95 = max = **1** sample per edit |
-| 31 door cycles | p50 = p99 = **1** sample per cycle |
-| 16 damage bursts of 8 shots | 82 breaches minted, 56 durable after dissolution, settled in 29 passes |
+| Tier | Compartments | Extent cells | Initial build | Idle, 100 ticks | Localized edit p50 / max |
+|---|---:|---:|---:|---:|---:|
+| `ship-patrol` | 30 | 2,457 | 2,457 | **0** | **1 / 1** |
+| `ship-capital` | 300 | 21,525 | 21,525 | **0** | **1 / 1** |
+| `ship-mega` | 1,200 | 82,369 | 82,369 | **0** | **1 / 1** |
+
+The build column equals the extent column at every tier: the whole-extent walk happens once, at
+admission. Alongside them: a catastrophic breach of 81 cells in one plan at capital scale costs 81
+samples in one pass; 31 door cycles cost p50 = p99 = **1** sample; two edits at opposite corners of
+one ship in one tick cost **2**.
 
 ## Decision D6 — Diagnostics are bounded, permissioned, and derived
 
@@ -165,7 +193,8 @@ the dirty and ownership flags, the queued-cell backlog, the durable breach count
 cause. Compartment and connection lists are capped and the cap is reported.
 
 The one spatial answer is `visualize(ship, region)`: the compartment of every cell in a region the
-caller names, refused outright above a cell limit. That keeps "visualize compartments and
+caller names, refused above a cell limit as `REQUEST_TOO_LARGE` — deliberately a different name
+from a rate refusal, so a caller can tell "ask for less" from "ask less often". That keeps "visualize compartments and
 boundaries" bounded by construction — a caller asks for a slice, not for a ship.
 
 `PermissionedCompartmentInspector` gates all of it. Compartment topology is exactly the state an
@@ -188,7 +217,8 @@ suite's existing permission-level-4 and off-by-default flag.
 | Persist compartments, connections, or ids | ADR-0032 already rejected it; a rebuild is fingerprint-identical and anchor-plus-volume is Issue #29's rebinding contract |
 | Delete an unreadable breach file | It is the only non-reconstructible state; a build that cannot read it must not destroy it |
 | Publish a clean view while the initial index is still building | A consumer would flow gas through a wall the mirror has not read |
-| A station command kind for doors | ADR-0032's consequences reserve bulkhead control for Issue #29; this record ships the authoritative state and a server-origin mutation, not the policy |
+| Bulkhead-control policy, blast policy, automatic closing | ADR-0032's consequences reserve these for Issue #29; this record ships the authoritative state and a server-origin mutation, not the policy that drives it |
+| Deferring the door *command kind* to Issue #29 | Attempted, and wrong: a crew member opening an airlock is not bulkhead control, and Issue #29 does not scope a command path either. Filed as [Issue #100](https://github.com/CrazyMan28/voidcraft-prime/issues/100) instead of assumed |
 
 ## What is still not proven
 
@@ -199,6 +229,8 @@ suite's existing permission-level-4 and off-by-default flag.
 | Real registered Minecraft blocks for the six `voidcraft:` block ids | none of the gameplay block ids in this repository are registered yet; the classification is keyed by id and is exercised through the fake and stub Ship APIs, exactly as `PowerTypes` is |
 | Bounded incremental repair across a moving stored-region box | still a full rebuild (ADR-0032 D5) |
 | Pressure, oxygen, flow, decompression, bulkhead control | Issue #29 and Issue #30 |
+| A crew member throwing a door on a running server | `setDoor` has no production caller: the station command kind is [Issue #100](https://github.com/CrazyMan28/voidcraft-prime/issues/100), filed because review showed no existing issue scoped it |
+| A permanently non-resident cell escalating | it does not: the ship stays dirty for ever, which is the safe failure — a dirty view is by contract not solvable — but there is no bounded-attempts escalation of the kind ADR-0006's `TRANSIENT` class describes |
 
 ## Verification
 

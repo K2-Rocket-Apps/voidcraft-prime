@@ -2,7 +2,6 @@ package dev.voidcraft.domain.atmosphere;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
-import static org.junit.jupiter.api.Assertions.assertNotEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import dev.voidcraft.model.atmosphere.CellSubstance;
@@ -388,8 +387,7 @@ class CompartmentTopologySystemTest {
                 dev.voidcraft.model.topology.InvalidationSource.AUTHORED_BLOCK_EDIT,
                 cause.source());
         assertFalse(cause.wholeShip());
-        assertTrue(scenario.system.pendingCells(SHIP) > 0L);
-        assertNotEquals(0L, scenario.system.pendingCells(SHIP));
+        assertEquals(1L, scenario.system.pendingCells(SHIP), "one edited cell, one queued cell");
     }
 
     private static void blowHole(AtmosphereScenario scenario, BlockCell... cells) {

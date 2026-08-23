@@ -22,9 +22,11 @@ import java.util.Objects;
  * can neither fill the bounded map nor learn from a refusal whether the ship exists. Refusals are
  * state-independent names; none of them discloses topology.
  *
- * <p>An over-sized visualization request is refused as {@link InspectionRefusal#RATE_LIMITED}
- * rather than thrown: asking for a mega ship in one call is a caller bug, and a bounded surface
- * answers it with a refusal instead of an exception crossing the tick loop.
+ * <p>An over-sized visualization request is refused as
+ * {@link InspectionRefusal#REQUEST_TOO_LARGE} rather than thrown: asking for a mega ship in one
+ * call is a caller bug, and a bounded surface answers it with a refusal instead of an exception
+ * crossing the tick loop. It is deliberately a different name from a rate refusal, so a caller can
+ * tell "ask for less" from "ask less often".
  */
 @CalledOn(ThreadRole.GAME)
 public final class PermissionedCompartmentInspector {
@@ -96,7 +98,7 @@ public final class PermissionedCompartmentInspector {
         try {
             lines = inspector.visualize(ship, region);
         } catch (IllegalArgumentException tooLarge) {
-            return InspectionResponse.refused(InspectionRefusal.RATE_LIMITED);
+            return InspectionResponse.refused(InspectionRefusal.REQUEST_TOO_LARGE);
         }
         if (lines.isEmpty()) {
             return InspectionResponse.refused(InspectionRefusal.NOT_FOUND);

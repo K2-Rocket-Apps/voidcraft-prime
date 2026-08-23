@@ -59,6 +59,7 @@ class AtmospherePersistenceTest {
                     world,
                     new ComponentRegistry(new ComponentTypeCatalog()));
             world.addStructureListener(system);
+            world.addLifecycleListener(system);
             handle = new ShipHandle(ship, ShipEpoch.INITIAL);
             world.placeBox(
                     ship, new BlockCell(0, 0, 0), 6, 5, 4, AtmosphereTypes.HULL_PLATING);
@@ -151,6 +152,34 @@ class AtmospherePersistenceTest {
         assertEquals(1, persister.saveDirty(fixture.system));
 
         assertEquals(0, Files.list(directory).count(), "an unbreached ship keeps no file");
+    }
+
+    @Test
+    @DisplayName("a retired ship's durable file is deleted rather than left behind")
+    void retiredShipsLoseTheirFile(@TempDir Path directory) throws IOException {
+        AtmosphereStore store = new FileAtmosphereStore(directory, new AtmosphereCodec());
+        AtmospherePersister persister = new AtmospherePersister(store);
+        Fixture fixture = new Fixture(SHIP);
+        fixture.settle();
+        fixture.blowHole(HOLE);
+        fixture.settle();
+        persister.saveDirty(fixture.system);
+        assertEquals(1, Files.list(directory).count());
+
+        // Retirement drops the ship from the tracked set, so it is no longer dirty and could
+        // never ask for its own file to go. The persister has to hear about it separately.
+        fixture.world.publish(new dev.voidcraft.model.ship.ShipLifecycleTransition(
+                fixture.handle,
+                new ShipHandle(SHIP, fixture.handle.epoch().next()),
+                dev.voidcraft.model.ship.ShipLifecycleState.ACTIVE,
+                dev.voidcraft.model.ship.ShipLifecycleState.RETIRED,
+                dev.voidcraft.model.ship.LifecycleReason.FATAL_ERROR,
+                new TickStamp(9L)));
+        assertTrue(fixture.system.breachCells(SHIP).isEmpty());
+        assertEquals(1, persister.saveDirty(fixture.system));
+
+        assertEquals(0, Files.list(directory).count(), "a retired ship keeps no file");
+        assertTrue(fixture.system.retiredShips().isEmpty(), "and is acknowledged once deleted");
     }
 
     @Test

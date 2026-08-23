@@ -89,7 +89,7 @@ public final class AtmospherePersister {
      * Persists ships whose breach set changed and acknowledges them.
      *
      * @param system the live topology
-     * @return how many ships were written
+     * @return how many ships were written or deleted
      */
     public int saveDirty(CompartmentTopologySystem system) {
         Objects.requireNonNull(system, "system");
@@ -98,6 +98,16 @@ public final class AtmospherePersister {
             store.save(new AtmosphereShipSnapshot(ship, system.breachCells(ship)));
             system.markClean(ship);
             written++;
+        }
+        // A retired ship is no longer dirty — it is no longer tracked at all — so the delete its
+        // last state implied would never happen without this. Same shape ShieldPersister uses.
+        Set<ShipKey> retired = system.retiredShips();
+        for (ShipKey ship : retired) {
+            forget(ship);
+            written++;
+        }
+        if (!retired.isEmpty()) {
+            system.acknowledgeRetired(retired);
         }
         return written;
     }

@@ -21,37 +21,181 @@ import org.junit.jupiter.api.Test;
  *
  * <p>What the numbers are for is the shape of the cost, and the shape is the whole argument of
  * ADR-0032 D4 carried into production: an idle ship samples nothing, a localized edit samples its
- * own region rather than the ship, a door cycle costs no block reads at all, and the initial
- * index build is the only whole-extent walk that ever happens.
+ * own region rather than the ship, a door cycle re-reads only the door's own cell, and a
+ * whole-extent walk happens at admission and at the lifecycle events that force a rebuild —
+ * never on an ordinary edit.
  */
 class CompartmentProductionBenchmarkTest {
 
     private static final ShipKey SHIP = new ShipKey(2810L);
     private static final BlockCell ORIGIN = new BlockCell(0, 0, 0);
 
-    /** A hull whose extent is the size the tier fixtures describe, in cells along each edge. */
-    private static AtmosphereScenario lattice(int rooms, int pitch) {
+    /**
+     * A lattice of sealed rooms at pitch 4, the same shape Issue #27's tier fixtures use, so the
+     * production figures below sit beside its engine figures rather than beside nothing.
+     *
+     * @param nx rooms along x
+     * @param ny rooms along y
+     * @param nz rooms along z
+     * @return the scenario, not yet admitted
+     */
+    private static AtmosphereScenario lattice(int nx, int ny, int nz) {
         AtmosphereScenario scenario = new AtmosphereScenario(SHIP);
-        int span = rooms * pitch + 1;
-        for (int x = 0; x < span; x++) {
-            for (int y = 0; y < span; y++) {
-                for (int z = 0; z < span; z++) {
-                    boolean wall = x % pitch == 0 || y % pitch == 0 || z % pitch == 0;
-                    if (wall) {
+        int pitch = 4;
+        int sx = nx * pitch + 1;
+        int sy = ny * pitch + 1;
+        int sz = nz * pitch + 1;
+        for (int x = 0; x < sx; x++) {
+            for (int y = 0; y < sy; y++) {
+                for (int z = 0; z < sz; z++) {
+                    if (x % pitch == 0 || y % pitch == 0 || z % pitch == 0) {
                         scenario.world.place(
                                 SHIP, new BlockCell(x, y, z), AtmosphereTypes.HULL_PLATING);
                     }
                 }
             }
         }
-        scenario.extent(ORIGIN, new BlockCell(span - 1, span - 1, span - 1));
+        scenario.extent(ORIGIN, new BlockCell(sx - 1, sy - 1, sz - 1));
         return scenario;
+    }
+
+    /** Issue #27's own per-ship tier fixtures, which are ADR-0003's per-ship compartment counts. */
+    private static final int[][] TIERS = {{5, 3, 2}, {10, 6, 5}, {12, 10, 10}};
+
+    private static final String[] TIER_NAMES = {"ship-patrol", "ship-capital", "ship-mega"};
+
+    @Test
+    @DisplayName("every tier walks its extent once, then costs one sample per localized edit")
+    void tierFixturesAreBoundedAndLocal() {
+        for (int tier = 0; tier < TIERS.length; tier++) {
+            AtmosphereScenario scenario = lattice(TIERS[tier][0], TIERS[tier][1], TIERS[tier][2]);
+            int compartments = TIERS[tier][0] * TIERS[tier][1] * TIERS[tier][2];
+            long extentCells = scenario.extent.cellCount();
+            scenario.admit();
+
+            int passes = 0;
+            long build = 0L;
+            long start = System.nanoTime();
+            while (scenario.system.dirty(SHIP) && passes <= 1 << 20) {
+                scenario.world.advanceTick();
+                build += scenario.system.applyStructureEvents(
+                        scenario.world.tick(), AtmosphereScenario.CELL_BUDGET).sampled();
+                scenario.system.pumpTopology();
+                passes++;
+            }
+            long buildNanos = System.nanoTime() - start;
+            assertEquals(
+                    compartments,
+                    scenario.system.published(SHIP).orElseThrow().compartments().size(),
+                    TIER_NAMES[tier] + " should publish one compartment per room");
+
+            long idle = 0L;
+            for (int tick = 0; tick < 100; tick++) {
+                scenario.world.advanceTick();
+                idle += scenario.system.applyStructureEvents(
+                        scenario.world.tick(), AtmosphereScenario.CELL_BUDGET).sampled();
+                scenario.system.pumpTopology();
+            }
+
+            Random random = new Random(28_2812L + tier);
+            long[] edits = new long[31];
+            for (int edit = 0; edit < edits.length; edit++) {
+                BlockCell cell = new BlockCell(
+                        1 + random.nextInt(TIERS[tier][0] * 4 - 1),
+                        1 + random.nextInt(TIERS[tier][1] * 4 - 1),
+                        1 + random.nextInt(TIERS[tier][2] * 4 - 1));
+                scenario.world.authoredEdit(
+                        scenario.handle,
+                        cell,
+                        edit % 2 == 0 ? BlockTypeId.AIR : AtmosphereTypes.HULL_PLATING);
+                long sampled = 0L;
+                while (scenario.system.dirty(SHIP)) {
+                    scenario.world.advanceTick();
+                    sampled += scenario.system.applyStructureEvents(
+                            scenario.world.tick(), AtmosphereScenario.CELL_BUDGET).sampled();
+                    scenario.system.pumpTopology();
+                }
+                edits[edit] = sampled;
+            }
+            Arrays.sort(edits);
+            System.out.println(String.format(
+                    Locale.ROOT,
+                    "issue-28 tier=%s compartments=%d extentCells=%d build=%d buildPasses=%d "
+                            + "buildNs=%d idleTicks=100 idleSampled=%d editP50=%d editMax=%d",
+                    TIER_NAMES[tier], compartments, extentCells, build, passes, buildNanos,
+                    idle, edits[edits.length / 2], edits[edits.length - 1]));
+            assertEquals(extentCells, build, TIER_NAMES[tier] + " walks its extent once");
+            assertEquals(0L, idle, TIER_NAMES[tier] + " costs nothing while idle");
+            assertEquals(1L, edits[edits.length - 1], TIER_NAMES[tier] + " edits stay local");
+            scenario.assertMatchesOracle();
+        }
+    }
+
+    @Test
+    @DisplayName("a catastrophic breach costs its own cells at capital scale")
+    void catastrophicBreachAtCapitalScale() {
+        AtmosphereScenario scenario = lattice(10, 6, 5);
+        scenario.admit();
+        while (scenario.system.dirty(SHIP)) {
+            scenario.world.advanceTick();
+            scenario.system.applyStructureEvents(
+                    scenario.world.tick(), AtmosphereScenario.CELL_BUDGET);
+            scenario.system.pumpTopology();
+        }
+
+        // A 9x9 patch of one hull face removed by one plan: ADR-0003's catastrophic-breach shape.
+        java.util.List<BlockCell> cells = new java.util.ArrayList<>();
+        java.util.List<dev.voidcraft.model.block.BlockMutation> mutations =
+                new java.util.ArrayList<>();
+        for (int y = 8; y < 17; y++) {
+            for (int z = 8; z < 17; z++) {
+                BlockCell cell = new BlockCell(0, y, z);
+                cells.add(cell);
+                mutations.add(new dev.voidcraft.model.block.BlockMutation.RemoveBlock(cell));
+            }
+        }
+        scenario.world.silentEdit(SHIP, mutations);
+        long start = System.nanoTime();
+        scenario.system.onDamageCommitted(
+                new dev.voidcraft.model.damage.DamagePlan(
+                        dev.voidcraft.model.damage.DamagePlan.SCHEMA_VERSION,
+                        scenario.handle,
+                        1L,
+                        1L,
+                        dev.voidcraft.model.damage.DamageKind.BLAST,
+                        "catastrophic",
+                        mutations,
+                        java.util.List.of(),
+                        dev.voidcraft.model.damage.EnergyAccount.afterShield(64, 0, 1000),
+                        new dev.voidcraft.model.damage.SplitObservation(
+                                dev.voidcraft.model.damage.PartitionVerdict.CONNECTED, 0, 1),
+                        cells,
+                        java.util.List.of(),
+                        false),
+                scenario.world.tick());
+        long sampled = 0L;
+        int passes = 0;
+        while (scenario.system.dirty(SHIP)) {
+            scenario.world.advanceTick();
+            sampled += scenario.system.applyStructureEvents(
+                    scenario.world.tick(), AtmosphereScenario.CELL_BUDGET).sampled();
+            scenario.system.pumpTopology();
+            passes++;
+        }
+        long nanos = System.nanoTime() - start;
+        System.out.println(String.format(
+                Locale.ROOT,
+                "issue-28 catastrophic-breach tier=ship-capital breachCells=%d sampled=%d "
+                        + "durableBreaches=%d passes=%d ns=%d",
+                cells.size(), sampled, scenario.system.breachCells(SHIP).size(), passes, nanos));
+        assertEquals((long) cells.size(), sampled, "a plan's cells, not the volume they span");
+        scenario.assertMatchesOracle();
     }
 
     @Test
     @DisplayName("the initial index build is bounded per tick and samples the extent exactly once")
     void initialBuildIsBoundedAndSinglePass() {
-        AtmosphereScenario scenario = lattice(3, 4);
+        AtmosphereScenario scenario = lattice(3, 3, 3);
         int span = 13;
         scenario.admit();
 
@@ -86,7 +230,7 @@ class CompartmentProductionBenchmarkTest {
     @Test
     @DisplayName("an idle ship samples nothing and pumps nothing, tick after tick")
     void idleShipsAreFree() {
-        AtmosphereScenario scenario = lattice(3, 4);
+        AtmosphereScenario scenario = lattice(3, 3, 3);
         scenario.admit();
         scenario.settle();
 
@@ -111,7 +255,7 @@ class CompartmentProductionBenchmarkTest {
     @Test
     @DisplayName("a localized authored edit samples its own region, never the ship")
     void localizedEditsAreLocal() {
-        AtmosphereScenario scenario = lattice(3, 4);
+        AtmosphereScenario scenario = lattice(3, 3, 3);
         scenario.admit();
         scenario.settle();
 
@@ -148,9 +292,9 @@ class CompartmentProductionBenchmarkTest {
     }
 
     @Test
-    @DisplayName("a door cycle reads no blocks at all: it is component state, not structure")
+    @DisplayName("a door cycle re-reads one cell: its own, because the position is component state")
     void doorCyclesReadNoBlocks() {
-        AtmosphereScenario scenario = lattice(2, 4);
+        AtmosphereScenario scenario = lattice(2, 2, 2);
         BlockCell doorCell = new BlockCell(4, 2, 2);
         scenario.world.place(SHIP, doorCell, AtmosphereTypes.PRESSURE_DOOR);
         scenario.admit();
@@ -186,7 +330,7 @@ class CompartmentProductionBenchmarkTest {
     @Test
     @DisplayName("a damage burst settles in bounded ticks and mints its breaches once")
     void damageBurstsSettle() {
-        AtmosphereScenario scenario = lattice(3, 4);
+        AtmosphereScenario scenario = lattice(3, 3, 3);
         scenario.admit();
         scenario.settle();
 

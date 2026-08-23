@@ -46,6 +46,13 @@ public final class AtmosphereCodec {
      */
     public byte[] encode(AtmosphereShipSnapshot snapshot) {
         Objects.requireNonNull(snapshot, "snapshot");
+        if (snapshot.breaches().size() > MAX_CELLS) {
+            // Refusing here rather than on the way back keeps the store from writing a file this
+            // same build would then decline to read. Found by independent review.
+            throw new IllegalArgumentException(
+                    "atmosphere snapshot has " + snapshot.breaches().size()
+                            + " breach cells, more than the " + MAX_CELLS + " this schema reads");
+        }
         ByteArrayOutputStream body = new ByteArrayOutputStream();
         try (DataOutputStream out = new DataOutputStream(body)) {
             out.writeLong(snapshot.ship().value());

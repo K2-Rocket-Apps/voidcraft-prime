@@ -13,6 +13,7 @@ import dev.voidcraft.model.damage.DamagePlan;
 import dev.voidcraft.model.damage.EnergyAccount;
 import dev.voidcraft.model.damage.PartitionVerdict;
 import dev.voidcraft.model.damage.SplitObservation;
+import dev.voidcraft.model.ship.ShipHandle;
 import dev.voidcraft.model.ship.ShipKey;
 import dev.voidcraft.model.space.BlockCell;
 import java.util.ArrayList;
@@ -195,6 +196,66 @@ class CompartmentProductionStormTest {
         scenario.assertMatchesOracle(SUCCESSOR);
     }
 
+    @Test
+    @DisplayName("a merge lands regions on a ship that already holds some, and combines breaches")
+    void migrationMergesIntoAPopulatedShip() {
+        AtmosphereScenario scenario = new AtmosphereScenario(SHIP);
+        BlockCell sternMin = new BlockCell(16, 0, 0);
+        BlockCell bowHole = new BlockCell(0, 2, 2);
+        BlockCell sternHole = new BlockCell(16, 2, 2);
+        // Two ships in one world, each with its own breached hull. The receiver's mirror is
+        // non-empty when the regions arrive, which is the direction the split test does not cover.
+        scenario.world.placeBox(SHIP, ORIGIN, 6, 5, 4, AtmosphereTypes.HULL_PLATING);
+        scenario.extent(ORIGIN, new BlockCell(5, 4, 3));
+        scenario.world.placeBox(SUCCESSOR, sternMin, 6, 5, 4, AtmosphereTypes.HULL_PLATING);
+        ShipHandle donor = scenario.addShip(SUCCESSOR, sternMin, new BlockCell(21, 4, 3));
+        scenario.admit();
+        scenario.settleAll(SHIP, SUCCESSOR);
+        blowHolesFor(scenario, SHIP, scenario.handle, List.of(bowHole));
+        blowHolesFor(scenario, SUCCESSOR, donor, List.of(sternHole));
+        scenario.settleAll(SHIP, SUCCESSOR);
+        assertEquals(List.of(bowHole), scenario.system.breachCells(SHIP));
+        assertEquals(List.of(sternHole), scenario.system.breachCells(SUCCESSOR));
+
+        // The merge: the stern's blocks now belong to the bow's ship, and its regions follow.
+        for (int x = 16; x <= 21; x++) {
+            for (int y = 0; y <= 4; y++) {
+                for (int z = 0; z <= 3; z++) {
+                    BlockCell cell = new BlockCell(x, y, z);
+                    boolean shell = x == 16 || x == 21 || y == 0 || y == 4 || z == 0 || z == 3;
+                    if (shell && !cell.equals(sternHole)) {
+                        scenario.world.place(SHIP, cell, AtmosphereTypes.HULL_PLATING);
+                    }
+                }
+            }
+        }
+        scenario.world.setExtent(SHIP, dev.voidcraft.model.space.BlockRegion.between(
+                ORIGIN, new BlockCell(21, 4, 3)));
+        List<RegionKey> moved = new ArrayList<>();
+        for (int x = 16; x <= 21; x++) {
+            for (int y = 0; y <= 4; y++) {
+                for (int z = 0; z <= 3; z++) {
+                    RegionKey region = RegionKey.of(new BlockCell(x, y, z));
+                    if (!moved.contains(region)) {
+                        moved.add(region);
+                    }
+                }
+            }
+        }
+        scenario.system.migrate(donor, scenario.handle, moved, scenario.world.tick());
+        scenario.settleAll(SHIP, SUCCESSOR);
+
+        CompartmentPublishedView merged = scenario.system.published(SHIP).orElseThrow();
+        assertEquals(2, merged.compartments().size(), "both hulls are now rooms of one ship");
+        assertEquals(
+                2L,
+                merged.compartments().values().stream().filter(room -> room.breached()).count(),
+                "both breaches survived the merge");
+        assertEquals(2, scenario.system.breachCells(SHIP).size());
+        assertTrue(scenario.system.breachCells(SUCCESSOR).isEmpty());
+        scenario.assertMatchesOracle(SHIP);
+    }
+
     private static CompartmentPublishedView settleWithExecutor(AtmosphereScenario scenario) {
         for (int pass = 0; pass < 4_096; pass++) {
             scenario.world.advanceTick();
@@ -211,15 +272,20 @@ class CompartmentProductionStormTest {
     }
 
     private static void blowHoles(AtmosphereScenario scenario, List<BlockCell> cells) {
+        blowHolesFor(scenario, SHIP, scenario.handle, cells);
+    }
+
+    private static void blowHolesFor(
+            AtmosphereScenario scenario, ShipKey ship, ShipHandle handle, List<BlockCell> cells) {
         List<BlockMutation> mutations = new ArrayList<>();
         for (BlockCell cell : cells) {
             mutations.add(new BlockMutation.RemoveBlock(cell));
         }
-        scenario.world.silentEdit(SHIP, mutations);
+        scenario.world.silentEdit(ship, mutations);
         scenario.system.onDamageCommitted(
                 new DamagePlan(
                         DamagePlan.SCHEMA_VERSION,
-                        scenario.handle,
+                        handle,
                         1L,
                         1L,
                         DamageKind.BLAST,

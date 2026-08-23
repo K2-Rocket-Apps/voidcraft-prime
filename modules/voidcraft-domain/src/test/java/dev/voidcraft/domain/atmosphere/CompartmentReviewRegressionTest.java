@@ -375,6 +375,169 @@ class CompartmentReviewRegressionTest {
         assertFalse(bounded.lastCause(SHIP).orElseThrow().wholeShip());
     }
 
+    @Test
+    @DisplayName("a split moves the breaches a damage commit staged in the same phase")
+    void migrationMovesStagedBreaches() {
+        AtmosphereScenario scenario = new AtmosphereScenario(SHIP);
+        BlockCell sternMin = new BlockCell(16, 0, 0);
+        scenario.world.placeBox(SHIP, ORIGIN, 6, 5, 4, AtmosphereTypes.HULL_PLATING);
+        scenario.world.placeBox(SHIP, sternMin, 6, 5, 4, AtmosphereTypes.HULL_PLATING);
+        scenario.extent(ORIGIN, new BlockCell(21, 4, 3));
+        scenario.admit();
+        scenario.settle();
+
+        ShipKey successorKey = new ShipKey(2822L);
+        for (int x = 16; x <= 21; x++) {
+            for (int y = 0; y <= 4; y++) {
+                for (int z = 0; z <= 3; z++) {
+                    boolean shell = x == 16 || x == 21 || y == 0 || y == 4 || z == 0 || z == 3;
+                    BlockCell cell = new BlockCell(x, y, z);
+                    if (shell && !cell.equals(new BlockCell(16, 2, 2))) {
+                        scenario.world.place(successorKey, cell, AtmosphereTypes.HULL_PLATING);
+                    }
+                }
+            }
+        }
+        ShipHandle successor = scenario.addShip(
+                successorKey, sternMin, new BlockCell(21, 4, 3));
+        // The shot lands in the same P8 as the split, so the cell is staged and not yet durable.
+        blowHoles(scenario, List.of(new BlockCell(16, 2, 2)));
+        scenario.world.setExtent(SHIP, dev.voidcraft.model.space.BlockRegion.between(
+                ORIGIN, new BlockCell(5, 4, 3)));
+        List<dev.voidcraft.model.atmosphere.RegionKey> moved = new ArrayList<>();
+        for (int x = 16; x <= 21; x++) {
+            for (int y = 0; y <= 4; y++) {
+                for (int z = 0; z <= 3; z++) {
+                    var region = dev.voidcraft.model.atmosphere.RegionKey.of(
+                            new BlockCell(x, y, z));
+                    if (!moved.contains(region)) {
+                        moved.add(region);
+                    }
+                }
+            }
+        }
+        scenario.system.migrate(
+                scenario.handle, successor, moved, scenario.world.tick());
+        scenario.settleAll(SHIP, successorKey);
+
+        assertEquals(
+                List.of(new BlockCell(16, 2, 2)),
+                scenario.system.breachCells(successorKey),
+                "a staged breach must travel with the hull it was blown in");
+        assertTrue(scenario.system.breachCells(SHIP).isEmpty());
+        assertTrue(
+                scenario.system.published(successorKey).orElseThrow()
+                        .compartments().values().iterator().next().breached());
+    }
+
+    @Test
+    @DisplayName("leaving the loaded set releases the scheduler slot and the solvable view")
+    void unloadReleasesTheSlot() {
+        AtmosphereScenario scenario = sealedHull();
+        scenario.admit();
+        scenario.settle();
+        blowHoles(scenario, List.of(HOLE));
+        scenario.settle();
+        assertEquals(1, scenario.scheduler.shipCount());
+
+        ShipHandle handle = scenario.handle;
+        ShipLifecycleTransition quiescing = new ShipLifecycleTransition(
+                handle,
+                new ShipHandle(handle.ship(), handle.epoch().next()),
+                ShipLifecycleState.ACTIVE,
+                ShipLifecycleState.QUIESCING,
+                LifecycleReason.ABSENT_FROM_LOADED_SET,
+                scenario.world.tick());
+        scenario.world.publish(quiescing);
+        scenario.handle = quiescing.after();
+
+        assertEquals(0, scenario.scheduler.shipCount(), "an unloaded ship holds no tier slot");
+        assertTrue(
+                scenario.system.published(SHIP).isEmpty(),
+                "a ship nobody is simulating publishes no view, solvable or otherwise");
+
+        unloadFromQuiescing(scenario);
+        CompartmentPublishedView reloaded = scenario.settle();
+        assertEquals(
+                CellSubstance.BREACH,
+                scenario.system.grid(SHIP).orElseThrow().substanceAt(HOLE),
+                "the durable breach came back with the ship");
+        assertTrue(reloaded.compartments().values().iterator().next().breached());
+    }
+
+    @Test
+    @DisplayName("retiring a ship leaves its durable file to be deleted")
+    void retirementIsRemembered() {
+        AtmosphereScenario scenario = sealedHull();
+        scenario.admit();
+        scenario.settle();
+        blowHoles(scenario, List.of(HOLE));
+        scenario.settle();
+
+        ShipHandle handle = scenario.handle;
+        scenario.world.publish(new ShipLifecycleTransition(
+                handle,
+                new ShipHandle(handle.ship(), handle.epoch().next()),
+                ShipLifecycleState.ACTIVE,
+                ShipLifecycleState.RETIRED,
+                LifecycleReason.FATAL_ERROR,
+                scenario.world.tick()));
+
+        assertEquals(java.util.Set.of(SHIP), scenario.system.retiredShips());
+        scenario.system.acknowledgeRetired(java.util.Set.of(SHIP));
+        assertTrue(scenario.system.retiredShips().isEmpty());
+    }
+
+    @Test
+    @DisplayName("breaches staged after the rebuild has swept past them still land")
+    void lateStagedBreachesAreScheduled() {
+        AtmosphereScenario scenario = sealedHull();
+        scenario.admit();
+        scenario.settle();
+        scenario.world.silentEdit(SHIP, List.of(new BlockMutation.RemoveBlock(HOLE)));
+        scenario.settle();
+        assertTrue(scenario.system.breachCells(SHIP).isEmpty());
+
+        // Persistence hands the cells over after the sweep is long finished.
+        assertEquals(1, scenario.system.installBreaches(SHIP, List.of(HOLE)));
+        CompartmentPublishedView view = scenario.settle();
+
+        assertEquals(
+                CellSubstance.BREACH,
+                scenario.system.grid(SHIP).orElseThrow().substanceAt(HOLE));
+        assertTrue(view.compartments().values().iterator().next().breached());
+    }
+
+    /** QUIESCING -> SUSPENDED -> DISCOVERED -> ACTIVE, from a ship already quiescing. */
+    private static void unloadFromQuiescing(AtmosphereScenario scenario) {
+        ShipHandle handle = scenario.handle;
+        ShipLifecycleTransition suspended = new ShipLifecycleTransition(
+                handle,
+                new ShipHandle(handle.ship(), handle.epoch().next()),
+                ShipLifecycleState.QUIESCING,
+                ShipLifecycleState.SUSPENDED,
+                LifecycleReason.PERSISTENCE_ACKNOWLEDGED,
+                scenario.world.tick());
+        scenario.world.publish(suspended);
+        ShipLifecycleTransition discovered = new ShipLifecycleTransition(
+                suspended.after(),
+                new ShipHandle(handle.ship(), suspended.after().epoch().next()),
+                ShipLifecycleState.SUSPENDED,
+                ShipLifecycleState.DISCOVERED,
+                LifecycleReason.APPEARED_IN_LOADED_SET,
+                scenario.world.tick());
+        scenario.world.publish(discovered);
+        ShipLifecycleTransition active = new ShipLifecycleTransition(
+                discovered.after(),
+                new ShipHandle(handle.ship(), discovered.after().epoch().next()),
+                ShipLifecycleState.DISCOVERED,
+                ShipLifecycleState.ACTIVE,
+                LifecycleReason.INDEX_BUILD_PUBLISHED,
+                scenario.world.tick());
+        scenario.world.publish(active);
+        scenario.handle = active.after();
+    }
+
     private static void unloadAndReload(AtmosphereScenario scenario) {
         ShipHandle handle = scenario.handle;
         ShipLifecycleTransition quiescing = new ShipLifecycleTransition(

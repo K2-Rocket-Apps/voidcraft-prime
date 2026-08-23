@@ -279,6 +279,17 @@ public final class DamageEngine implements ShipLifecycleListener {
     /** Commits the admitted list in deterministic ship/id order and schedules later secondaries. */
     @CalledIn(TickPhase.P8_COMMIT)
     public void commitResolved() {
+        try {
+            commitResolvedPlans();
+        } finally {
+            // A listener that threw must not leave a committed plan in the queue to be re-run
+            // against state it has already changed. Found by independent review.
+            resolved.clear();
+            invalidationReservations.clear();
+        }
+    }
+
+    private void commitResolvedPlans() {
         resolved.sort(Comparator
                 .comparingLong((Resolved value) -> value.queued().request().ship().ship().value())
                 .thenComparingLong(value -> value.queued().id()));
@@ -374,12 +385,6 @@ public final class DamageEngine implements ShipLifecycleListener {
                     .map(invalidations::offerRegion)
                     .orElse(BoundedInvalidationQueue.OfferResult.ADDED);
             state.committed(ship, value.queued().id());
-            // After the whole transaction succeeded, never before: an observer that saw a plan
-            // whose shield or component half then rolled back would mint a breach for a cell the
-            // hull still holds.
-            for (DamageCommitObserver observer : commitObservers) {
-                observer.onDamageCommitted(value.plan(), tick);
-            }
             int queuedSecondaries = enqueueSecondaries(value, committed.orElseThrow());
             traceCommit(
                     value,
@@ -387,9 +392,39 @@ public final class DamageEngine implements ShipLifecycleListener {
                     invalidation,
                     queuedSecondaries,
                     feedbackDegraded);
+            // After the whole transaction succeeded and after this plan's own ledger is complete,
+            // never before. Before the transaction closed, an observer would see a plan whose
+            // shield half might still roll back and would act on cells the hull still holds;
+            // before the ledger, an observer that threw would take the secondary damage and the
+            // commit trace with it. Found by independent review.
+            notifyCommitObservers(value.plan());
         }
-        resolved.clear();
-        invalidationReservations.clear();
+    }
+
+    /**
+     * Tell every observer one plan committed, without letting one of them lose the rest.
+     *
+     * <p>Observers mark work dirty; none of them owns the commit. A listener that throws must not
+     * silently drop another listener's notification, and it must not escape into the tick loop
+     * with {@code resolved} half-drained, so failures are collected and rethrown once the whole
+     * set has been notified.
+     */
+    private void notifyCommitObservers(dev.voidcraft.model.damage.DamagePlan plan) {
+        RuntimeException failure = null;
+        for (DamageCommitObserver observer : commitObservers) {
+            try {
+                observer.onDamageCommitted(plan, tick);
+            } catch (RuntimeException thrown) {
+                if (failure == null) {
+                    failure = thrown;
+                } else {
+                    failure.addSuppressed(thrown);
+                }
+            }
+        }
+        if (failure != null) {
+            throw failure;
+        }
     }
 
     private Optional<DamageFault> preflightShield(Resolved value) {
