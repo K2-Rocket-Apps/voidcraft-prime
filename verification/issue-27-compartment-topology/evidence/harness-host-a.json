@@ -1,0 +1,29 @@
+{
+  "issue": 27,
+  "assertion-mode": "instrument",
+  "host-profile": "harness-host-a",
+  "host": {
+    "cpu": "Intel(R) Xeon(R) Processor @ 2.10GHz",
+    "cores": 4,
+    "memory-gib": 15,
+    "os": "Ubuntu 24.04.4 LTS",
+    "kernel": "6.18.44-fc-v21",
+    "jdk": "OpenJDK 17.0.19 (Gradle toolchain JDK 17)"
+  },
+  "date": "2026-08-23",
+  "command": "./gradlew :voidcraft-domain:test --tests dev.voidcraft.domain.atmosphere.CompartmentBenchmarkTest",
+  "note": "Visit counts are the comparable metric. Wall-clock nanoseconds describe this host and must not be cited against ADR-0003 phase budgets; only ref-server may assert those.",
+  "measurements": [
+    "issue-27 great-hall-edit hallCells=7448 regionVisits=572 frontierVisits=17700 oracleVisits=31295 regionNs=622173 frontierNs=8060639 oracleNs=18591397",
+    "issue-27 corridor-split corridorCells=320 regionVisits=581 frontierVisits=10026 oracleVisits=19268 regionNs=1753746 frontierNs=5479863 oracleNs=9576295",
+    "issue-27 door-cycle n=31 visitP50=3 visitP95=3 visitP99=3 nsP50=142791 nsP95=181105 nsP99=849227",
+    "issue-27 catastrophic-breach breachCells=324 regionVisits=972 frontierVisits=972 oracleVisits=42868 regionNs=560973 frontierNs=486063 oracleNs=7657151",
+    "issue-27 idle-mega pumps=10000 visits=0 ns=820219",
+    "issue-27 tier ship-patrol regions=12 compartments=30 connections=59 mirrorBytes=6144 regionRebuildVisits=12585 regionRebuildNs=10530207 regionBytes=17024 frontierRebuildVisits=36818 frontierRebuildNs=5482138 frontierBytes=26976 oracleVisits=19124 oracleNs=5680865 snapshotNsP50=4957 snapshotNsP95=49976",
+    "issue-27 tier ship-capital regions=72 compartments=300 connections=760 mirrorBytes=36864 regionRebuildVisits=77034 regionRebuildNs=21863870 regionBytes=114840 frontierRebuildVisits=276485 frontierRebuildNs=40931846 frontierBytes=208320 oracleVisits=105263 oracleNs=22053362 snapshotNsP50=20240 snapshotNsP95=64333",
+    "issue-27 tier ship-mega regions=252 compartments=1200 connections=3260 mirrorBytes=129024 regionRebuildVisits=271734 regionRebuildNs=40154872 regionBytes=416280 frontierRebuildVisits=1040337 frontierRebuildNs=77044295 frontierBytes=710400 oracleVisits=356339 oracleNs=98549441 snapshotNsP50=15983 snapshotNsP95=54211",
+    "issue-27 damage-burst engine=region-graph edits=2000 burstTicks=50 settleTicks=0 visits=447706 ns=152059484",
+    "issue-27 damage-burst engine=frontier-flood edits=2000 burstTicks=50 settleTicks=0 visits=1391241 ns=316603027",
+    "issue-27 async-capital-job ns=7992569 compartments=300"
+  ]
+}

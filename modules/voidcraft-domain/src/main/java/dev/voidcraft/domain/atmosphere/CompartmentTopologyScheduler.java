@@ -1,0 +1,385 @@
+package dev.voidcraft.domain.atmosphere;
+
+import dev.voidcraft.model.atmosphere.CellState;
+import dev.voidcraft.model.atmosphere.CellWrite;
+import dev.voidcraft.model.atmosphere.CompartmentJobStalenessKey;
+import dev.voidcraft.model.atmosphere.CompartmentPublishedView;
+import dev.voidcraft.model.atmosphere.CompartmentSnapshot;
+import dev.voidcraft.model.atmosphere.CompartmentTopologyFault;
+import dev.voidcraft.model.atmosphere.RegionKey;
+import dev.voidcraft.model.atmosphere.RegionState;
+import dev.voidcraft.model.ship.ShipEpoch;
+import dev.voidcraft.model.ship.ShipHandle;
+import dev.voidcraft.model.ship.ShipKey;
+import dev.voidcraft.model.thread.CalledIn;
+import dev.voidcraft.model.thread.CalledOn;
+import dev.voidcraft.model.thread.ThreadRole;
+import dev.voidcraft.model.thread.TickPhase;
+import java.util.LinkedHashMap;
+import java.util.Map;
+import java.util.Objects;
+import java.util.Optional;
+import java.util.function.Supplier;
+
+/**
+ * Game-thread owner of per-ship compartment grids, derived topology, and P4 publication.
+ *
+ * <p>Workers receive {@link CompartmentSnapshot} copies only. A stale, cancelled, or
+ * epoch-mismatched result is dropped and the ship stays dirty. Consumers — pressure simulation,
+ * bulkhead control, entity queries — read {@link CompartmentPublishedView} and never the live
+ * grid; a dirty or ownership-invalid view is not solvable and later phases degrade rather than
+ * flowing gas across a topology known to be behind.
+ */
+@CalledOn(ThreadRole.GAME)
+public final class CompartmentTopologyScheduler {
+
+    private final CompartmentTopologyBudgets budgets;
+    private final Supplier<CompartmentEngine> engines;
+    private final String algorithm;
+    private final Map<ShipKey, ShipAtmosphere> ships = new LinkedHashMap<>();
+    private final int shipCapacity;
+    private CompartmentJobExecutor executor = new InlineCompartmentJobExecutor();
+
+    public CompartmentTopologyScheduler(
+            CompartmentTopologyBudgets budgets, Supplier<CompartmentEngine> engines) {
+        this.budgets = Objects.requireNonNull(budgets, "budgets");
+        this.engines = Objects.requireNonNull(engines, "engines");
+        this.algorithm = engines.get().name();
+        this.shipCapacity = Math.addExact(budgets.dirtyRegionsPerTick(), budgets.workers());
+    }
+
+    public void setExecutor(CompartmentJobExecutor next) {
+        this.executor = Objects.requireNonNull(next, "executor");
+    }
+
+    public CompartmentTopologyBudgets budgets() {
+        return budgets;
+    }
+
+    public String algorithm() {
+        return algorithm;
+    }
+
+    public int shipCount() {
+        return ships.size();
+    }
+
+    /**
+     * Admit a ship. Beyond {@code dirtyRegions + workers} the extra ship is refused so the
+     * completion queue can always hold in-flight work.
+     */
+    public boolean register(ShipHandle handle) {
+        Objects.requireNonNull(handle, "handle");
+        if (ships.containsKey(handle.ship())) {
+            throw new IllegalArgumentException("ship already registered: " + handle.ship());
+        }
+        if (ships.size() >= shipCapacity) {
+            return false;
+        }
+        CompartmentEngine engine = engines.get();
+        CompartmentGrid grid = new CompartmentGrid(handle.ship());
+        engine.attach(grid);
+        ships.put(handle.ship(), new ShipAtmosphere(handle, grid, engine));
+        return true;
+    }
+
+    public void unregister(ShipKey ship) {
+        ShipAtmosphere state = ships.remove(Objects.requireNonNull(ship, "ship"));
+        if (state != null) {
+            state.cancelInFlight();
+        }
+    }
+
+    public Optional<CompartmentGrid> grid(ShipKey ship) {
+        return Optional.ofNullable(ships.get(ship)).map(state -> state.grid);
+    }
+
+    public Optional<CompartmentPublishedView> published(ShipKey ship) {
+        return Optional.ofNullable(ships.get(ship)).map(state -> state.published);
+    }
+
+    public boolean dirty(ShipKey ship) {
+        ShipAtmosphere state = ships.get(ship);
+        return state != null && state.dirty;
+    }
+
+    /**
+     * Apply one cell write to the live grid and mark derived topology dirty.
+     *
+     * @param handle the incarnation
+     * @param write the change
+     * @return empty on success, or a fault if the handle is stale or the ship is gone
+     */
+    public Optional<CompartmentTopologyFault> apply(ShipHandle handle, CellWrite write) {
+        Objects.requireNonNull(handle, "handle");
+        Objects.requireNonNull(write, "write");
+        ShipAtmosphere state = ships.get(handle.ship());
+        if (state == null) {
+            return Optional.of(CompartmentTopologyFault.SHIP_UNLOADED);
+        }
+        if (!state.handle.epoch().equals(handle.epoch())) {
+            return Optional.of(CompartmentTopologyFault.EPOCH_MISMATCH);
+        }
+        CellState previous = state.grid.apply(write);
+        if (previous.equals(write.state())) {
+            return Optional.empty();
+        }
+        state.engine.onWrite(write.cell(), previous, write.state());
+        state.dirty = true;
+        state.published = withDirty(state.published, true);
+        state.cancelInFlight();
+        return Optional.empty();
+    }
+
+    public void markOwnershipInvalid(ShipHandle handle) {
+        ShipAtmosphere state = require(handle);
+        state.engine.markOwnershipInvalid();
+        state.ownershipValid = false;
+        state.cancelInFlight();
+        state.published = withOwnership(state.published, false);
+        state.dirty = false;
+    }
+
+    public void markOwnershipValid(ShipHandle handle) {
+        ShipAtmosphere state = require(handle);
+        state.engine.markOwnershipValid();
+        state.ownershipValid = true;
+        state.dirty = true;
+        state.published = withDirty(withOwnership(state.published, true), true);
+        state.cancelInFlight();
+    }
+
+    /**
+     * Move whole regions to a successor grid, for a ship split. Both ships re-derive their
+     * topology from their remaining structure; compartment ids do not cross ships.
+     *
+     * @param source current owner
+     * @param successor destination
+     * @param regions transferred regions
+     */
+    public void migrate(ShipHandle source, ShipHandle successor, Iterable<RegionKey> regions) {
+        ShipAtmosphere from = require(source);
+        ShipAtmosphere to = require(successor);
+        Map<RegionKey, RegionState> moved = from.grid.detachRegions(regions);
+        to.grid.attachRegions(moved);
+        from.engine.attach(from.grid);
+        to.engine.attach(to.grid);
+        from.dirty = true;
+        to.dirty = true;
+        from.published = withDirty(from.published, true);
+        to.published = withDirty(to.published, true);
+        from.cancelInFlight();
+        to.cancelInFlight();
+    }
+
+    /**
+     * P4: publish completed jobs, then schedule dirty work.
+     *
+     * @param executorOverride executor to use, or {@code null} for the configured one
+     * @return per-call metrics
+     */
+    @CalledIn(TickPhase.P4_PUBLISH_TOPOLOGY)
+    public CompartmentTickResult pumpP4(CompartmentJobExecutor executorOverride) {
+        CompartmentJobExecutor active = executorOverride == null ? executor : executorOverride;
+        int published = 0;
+        int stale = 0;
+        int cancelled = 0;
+        for (CompartmentTopologyJob job : active.drainCompleted()) {
+            ShipAtmosphere state = ships.get(job.ship());
+            if (state == null) {
+                cancelled++;
+                continue;
+            }
+            if (job.cancelled()
+                    || job.fault().filter(CompartmentTopologyFault.CANCELLED::equals)
+                            .isPresent()) {
+                cancelled++;
+                state.dirty = true;
+                state.inFlight = null;
+                continue;
+            }
+            if (!state.ownershipValid) {
+                state.published = withOwnership(state.published, false);
+                state.inFlight = null;
+                cancelled++;
+                continue;
+            }
+            CompartmentJobStalenessKey live = state.staleness();
+            if (!job.staleness().matches(live)) {
+                stale++;
+                state.dirty = true;
+                state.inFlight = null;
+                continue;
+            }
+            if (job.fault().isPresent()) {
+                state.dirty = true;
+                state.inFlight = null;
+                continue;
+            }
+            CompartmentPublishedView view = job.result().orElse(null);
+            if (view == null) {
+                state.dirty = true;
+                state.inFlight = null;
+                continue;
+            }
+            state.published = withDirty(withOwnership(view, state.ownershipValid), false);
+            state.dirty = state.engine.hasPendingWork();
+            state.inFlight = null;
+            published++;
+        }
+
+        int examined = 0;
+        int syncVisits = 0;
+        int submitted = 0;
+        int rejected = 0;
+        for (ShipAtmosphere state : ships.values()) {
+            if (!state.dirty && !state.engine.hasPendingWork()) {
+                continue;
+            }
+            if (examined >= budgets.dirtyRegionsPerTick()) {
+                break;
+            }
+            examined++;
+            if (!state.ownershipValid) {
+                state.published = withOwnership(state.published, false);
+                state.dirty = false;
+                continue;
+            }
+            if (state.grid.occupiedRegionCount() > budgets.maxInput()) {
+                state.dirty = true;
+                continue;
+            }
+            CompartmentSnapshot snapshot = state.grid.snapshot();
+            syncVisits += drainSync(state, budgets.syncVisitBudget());
+            if (!state.engine.hasPendingWork() && state.ownershipValid) {
+                state.published = withDirty(state.engine.view(), false);
+                state.dirty = false;
+                published++;
+                continue;
+            }
+            if (state.inFlight != null && !state.inFlight.cancelled()) {
+                continue;
+            }
+            CompartmentTopologyJob job = new CompartmentTopologyJob(
+                    state.staleness(),
+                    snapshot,
+                    algorithm,
+                    budgets.maxInput(),
+                    budgets.maxOutput(),
+                    budgets.jobWallNanos());
+            if (active.submit(job)) {
+                state.inFlight = job;
+                submitted++;
+            } else {
+                rejected++;
+                state.dirty = true;
+            }
+        }
+        int remaining = 0;
+        for (ShipAtmosphere state : ships.values()) {
+            if (state.dirty || state.engine.hasPendingWork()) {
+                remaining++;
+            }
+        }
+        return new CompartmentTickResult(
+                examined, syncVisits, submitted, rejected, published, stale, cancelled, remaining);
+    }
+
+    /** Advance the ship's epoch, cancelling in-flight work. Used by unload/reload tests. */
+    public void bumpEpoch(ShipKey ship) {
+        ShipAtmosphere state = ships.get(Objects.requireNonNull(ship, "ship"));
+        if (state != null) {
+            state.handle = new ShipHandle(state.handle.ship(), state.handle.epoch().next());
+            state.cancelInFlight();
+            state.dirty = true;
+        }
+    }
+
+    public ShipEpoch epoch(ShipKey ship) {
+        return ships.get(ship).handle.epoch();
+    }
+
+    boolean hasInFlight(ShipKey ship) {
+        ShipAtmosphere state = ships.get(Objects.requireNonNull(ship, "ship"));
+        return state != null && state.inFlight != null && !state.inFlight.cancelled();
+    }
+
+    private int drainSync(ShipAtmosphere state, int visitBudget) {
+        int used = 0;
+        int remaining = visitBudget;
+        int guard = 0;
+        while (remaining > 0 && state.engine.hasPendingWork()) {
+            int step = state.engine.pump(remaining);
+            if (step == 0) {
+                break;
+            }
+            used += step;
+            remaining -= step;
+            if (++guard > 1_000_000) {
+                break;
+            }
+        }
+        return used;
+    }
+
+    private ShipAtmosphere require(ShipHandle handle) {
+        ShipAtmosphere state = ships.get(handle.ship());
+        if (state == null) {
+            throw new IllegalArgumentException("unknown ship " + handle.ship());
+        }
+        if (!state.handle.epoch().equals(handle.epoch())) {
+            throw new IllegalArgumentException("epoch mismatch for " + handle);
+        }
+        return state;
+    }
+
+    private static CompartmentPublishedView withOwnership(
+            CompartmentPublishedView view, boolean valid) {
+        if (view == null) {
+            return null;
+        }
+        return new CompartmentPublishedView(
+                view.ship(), view.topologyVersion(), valid, view.dirty(),
+                view.compartments(), view.connections(), view.lookup());
+    }
+
+    private static CompartmentPublishedView withDirty(
+            CompartmentPublishedView view, boolean dirty) {
+        if (view == null) {
+            return null;
+        }
+        return new CompartmentPublishedView(
+                view.ship(), view.topologyVersion(), view.ownershipValid(), dirty,
+                view.compartments(), view.connections(), view.lookup());
+    }
+
+    private static final class ShipAtmosphere {
+        private ShipHandle handle;
+        private final CompartmentGrid grid;
+        private final CompartmentEngine engine;
+        private CompartmentPublishedView published;
+        private CompartmentTopologyJob inFlight;
+        private boolean dirty;
+        private boolean ownershipValid = true;
+
+        private ShipAtmosphere(
+                ShipHandle handle, CompartmentGrid grid, CompartmentEngine engine) {
+            this.handle = handle;
+            this.grid = grid;
+            this.engine = engine;
+            this.published = CompartmentPublishedView.empty(handle.ship(), grid.version());
+        }
+
+        private CompartmentJobStalenessKey staleness() {
+            return new CompartmentJobStalenessKey(
+                    handle.ship(), handle.epoch(), grid.version());
+        }
+
+        private void cancelInFlight() {
+            if (inFlight != null) {
+                inFlight.cancel();
+                inFlight = null;
+            }
+        }
+    }
+}
