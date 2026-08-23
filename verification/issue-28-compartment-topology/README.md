@@ -128,16 +128,23 @@ Three behaviours exist because writing the test first made the alternative visib
 
 ## What independent review caught, and the gap that let it
 
-Three reviewers with different briefs then attacked the first revision and reproduced eleven
-defects between them, four of which silently lose state that cannot be reconstructed. Every one is
-fixed and pinned in `CompartmentReviewRegressionTest`; the full dispositions are in
+Three reviewers with different briefs then attacked the first revision and reproduced eighteen
+defects between them — five blocking, thirteen should-fix — **six of which silently lose state that
+cannot be reconstructed**, with a seventh conditional on a full disk. Every one is fixed and
+re-verified by execution, fourteen of them pinned by a named test in
+`CompartmentReviewRegressionTest`, `CompartmentProductionBenchmarkTest`,
+`CompartmentProductionStormTest`, or `AtmospherePersistenceTest`. The other four say so in their
+own rows, and two of those — the bootstrap shutdown ordering and the damage-commit observer
+dispatch — are covered by **no test at all** and are recorded as gaps in ADR-0033 rather than
+described as covered. The full dispositions are in
 [`review/review-disposition.md`](review/review-disposition.md).
 
-They share a shape, and naming it matters more than the individual bugs: **each was a place where
-the mirror disagreed with the world**, and the original suite structurally could not see any of
-them. Its correctness gate floods the *same mirror* the engine used, so a mirror holding a phantom
-wall and an engine agreeing with it pass together; and every fixture settled at a budget larger
-than its extent, so the multi-pass window where the mirror is behind the world never opened. The
+Eleven of the eighteen share a shape, and naming it matters more than the individual bugs:
+**each was a place where the mirror disagreed with the world**, and the original suite structurally
+could not see any of them. Its correctness gate floods the *same mirror* the engine used, so a
+mirror holding a phantom wall and an engine agreeing with it pass together; and every fixture
+settled at a budget larger than its extent, so the multi-pass window where the mirror is behind the
+world never opened. The
 remediation therefore adds the missing gate — `assertMirrorMatchesWorld`, which classifies the
 world afresh and compares cell by cell — and fixtures that deliberately settle at budgets of 1 and
 4 cells against extents of hundreds.

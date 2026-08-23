@@ -231,6 +231,8 @@ suite's existing permission-level-4 and off-by-default flag.
 | Pressure, oxygen, flow, decompression, bulkhead control | Issue #29 and Issue #30 |
 | A crew member throwing a door on a running server | `setDoor` has no production caller: the station command kind is [Issue #100](https://github.com/CrazyMan28/voidcraft-prime/issues/100), filed because review showed no existing issue scoped it |
 | A permanently non-resident cell escalating | it does not: the ship stays dirty for ever, which is the safe failure — a dirty view is by contract not solvable — but there is no bounded-attempts escalation of the kind ADR-0006's `TRANSIENT` class describes |
+| The shutdown flush order that protects breaches | untested. Review moved the breach flush into `stopRuntime`'s `finally` so a full disk cannot lose the one non-reconstructible store behind four that throw. `stopRuntime` is private and registered on `SERVER_STOPPING`, and no test constructs the bootstrap or drives its shutdown, so the ordering is argued rather than executed |
+| The `DamageCommitObserver` dispatch itself | untested. Review made a throwing observer stop escaping past `state.committed`, collecting failures and rethrowing once with the queue draining in a `finally`. No test registers an observer, so the damage suites run the dispatch as an empty loop and the atmosphere tests call `onDamageCommitted` directly; what is proved is the observer's own behaviour, not `DamageEngine`'s delivery of it |
 
 ## Verification
 
