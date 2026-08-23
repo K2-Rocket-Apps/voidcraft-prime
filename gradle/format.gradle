@@ -100,6 +100,8 @@ def scannedPaths = [
     // committed instrument-run capture and is not.
     "verification/issue-27-compartment-topology/README.md",
     "verification/issue-27-compartment-topology/review",
+    "verification/issue-28-compartment-topology/README.md",
+    "verification/issue-28-compartment-topology/review",
     // The physical-console binding follow-up to Issue #19, on the same split the
     // entries above use: the README and review prose are this repository's and are
     // scanned; `evidence/` is machine-written server log and assertion output and is

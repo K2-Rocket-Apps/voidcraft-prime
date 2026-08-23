@@ -1,0 +1,34 @@
+{
+  "issue": 28,
+  "assertion-mode": "instrument",
+  "host-profile": "harness-host-b",
+  "host": {
+    "cpu": "Intel(R) Xeon(R) Processor @ 2.80GHz",
+    "cores": 4,
+    "memory-gib": 15,
+    "os": "Ubuntu 24.04.4 LTS",
+    "kernel": "6.18.44-fc-v21",
+    "jdk": "OpenJDK 17.0.19 (Gradle toolchain JDK 17)"
+  },
+  "date": "2026-08-23",
+  "command": "./gradlew :voidcraft-domain:test --tests dev.voidcraft.domain.atmosphere.CompartmentProductionBenchmarkTest -i",
+  "notes": [
+    "Authoritative block samples are the comparable metric for Issue #28: the production question is how much of the world a mirror update reads, not how fast one host walks it. Wall-clock nanoseconds describe this host and must not be cited against ADR-0003 phase budgets; only ref-server may assert those.",
+    "The host is a different class from Issue #27's harness-host-a (2.80GHz rather than 2.10GHz), so wall-clock figures are not comparable between the two runs. Sample counts are.",
+    "The tier fixtures are Issue #27's own per-ship lattices at pitch 4 - patrol 5x3x2 rooms, capital 10x6x5, mega 12x10x10 - which are ADR-0003's per-ship compartment counts of 30, 300 and 1,200.",
+    "The remaining fixtures are a 3x3x3-room lattice at pitch 4: a 13-cell cube of extent, 2,197 cells, 27 rooms.",
+    "This run follows the independent-review remediation: distinct dirty regions are no longer unioned into a bounding box, and a damage plan schedules the exact cells it names.",
+    "Every scenario also asserts that the settled production topology is fingerprint-identical to an independently coded offline flood fill of the same mirror."
+  ],
+  "measurements": [
+    "issue-28 tier=ship-patrol compartments=30 extentCells=2457 build=2457 buildPasses=1 buildNs=70665331 idleTicks=100 idleSampled=0 editP50=1 editMax=1",
+    "issue-28 tier=ship-capital compartments=300 extentCells=21525 build=21525 buildPasses=10 buildNs=117785021 idleTicks=100 idleSampled=0 editP50=1 editMax=1",
+    "issue-28 tier=ship-mega compartments=1200 extentCells=82369 build=82369 buildPasses=35 buildNs=297714905 idleTicks=100 idleSampled=0 editP50=1 editMax=1",
+    "issue-28 catastrophic-breach tier=ship-capital breachCells=81 sampled=81 durableBreaches=81 passes=1 ns=5968177",
+    "issue-28 initial-build extentCells=2197 sampled=2197 passes=5 budget=512 ns=6156180",
+    "issue-28 idle-ship ticks=1000 sampled=0 syncVisits=0 ns=2665161",
+    "issue-28 localized-edit edits=64 sampledP50=1 sampledP95=1 sampledMax=1 extentCells=2197",
+    "issue-28 door-cycle cycles=31 sampledP50=1 sampledP99=1 ns=6651021",
+    "issue-28 damage-burst bursts=16 shotsPerBurst=8 minted=82 durableBreaches=56 passes=29 ns=14937220"
+  ]
+}

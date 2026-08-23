@@ -4,7 +4,8 @@
   flood-fill oracle, randomized differential storms, async stale/cancel/unload/split
   behaviour, and instrument-mode benchmarks run on every
   `./gradlew :voidcraft-domain:test`. Absolute ADR-0003 tick budgets remain blocked
-  on the unregistered `ref-server`. Issue #28 owns the production wiring.
+  on the unregistered `ref-server`. Issue #28 owns the production wiring, and delivered it in
+  [ADR-0033](0033-production-compartment-topology-wiring.md).
 - **Decision date:** 2026-08-23
 - **Owner:** [Issue #27](https://github.com/CrazyMan28/voidcraft-prime/issues/27)
 - **Prerequisites:** [ADR-0002](0002-boundaries-authority-tick-thread-model.md),
@@ -257,7 +258,7 @@ metric, exactly as ADR-0012 recorded for power.
 | Absolute ADR-0003 `voidcraft.tick.p4` budgets | blocked on `ref-server` |
 | Live VS identity split as a topology trigger | documented absence (ADR-0005 O5) |
 | Bounded incremental repair across a moving stored-region box | full rebuild today; perimeter reseeding is named future work |
-| Minecraft block-state mapping and event wiring | Issue #28 |
+| Minecraft block-state mapping and event wiring | done: [ADR-0033](0033-production-compartment-topology-wiring.md) |
 | Pressure, oxygen, flow, and decompression | Issue #29 |
 | Decompression forces on entities | Issue #30 |
 

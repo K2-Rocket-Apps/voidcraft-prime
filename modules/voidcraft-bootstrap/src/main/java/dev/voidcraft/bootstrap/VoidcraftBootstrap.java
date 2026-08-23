@@ -4,6 +4,7 @@ import dev.voidcraft.adapter.fabric.bridge.BridgeRegistrations;
 import dev.voidcraft.adapter.fabric.bridge.BridgeStationBridge;
 import dev.voidcraft.adapter.vs.VsShipAdapter;
 import dev.voidcraft.adapter.vs.VsTestShipFixture;
+import dev.voidcraft.application.atmosphere.AtmosphereTickDriver;
 import dev.voidcraft.application.component.ComponentTickDriver;
 import dev.voidcraft.application.damage.DamageTickDriver;
 import dev.voidcraft.application.damage.DamageProtectionPolicies;
@@ -19,6 +20,7 @@ import dev.voidcraft.adapter.fabric.devcommand.DevCommandBridge;
 import dev.voidcraft.adapter.fabric.devcommand.DevCommands;
 import dev.voidcraft.bootstrap.devcommand.DevCommandContext;
 import dev.voidcraft.bootstrap.devcommand.DevCommandGatewayImpl;
+import dev.voidcraft.diagnostics.atmosphere.CompartmentInspector;
 import dev.voidcraft.diagnostics.component.ComponentInspector;
 import dev.voidcraft.diagnostics.helm.HelmInspector;
 import dev.voidcraft.diagnostics.power.PowerInspector;
@@ -26,6 +28,14 @@ import dev.voidcraft.diagnostics.power.ReactorInspector;
 import dev.voidcraft.diagnostics.propulsion.PropulsionInspector;
 import dev.voidcraft.diagnostics.shield.ShieldInspector;
 import dev.voidcraft.diagnostics.station.StationInspector;
+import dev.voidcraft.domain.atmosphere.AtmosphereDiscoveryRules;
+import dev.voidcraft.domain.atmosphere.AtmosphereTypes;
+import dev.voidcraft.domain.atmosphere.CompartmentTopologyBudgets;
+import dev.voidcraft.domain.atmosphere.CompartmentTopologyScheduler;
+import dev.voidcraft.domain.atmosphere.CompartmentTopologySystem;
+import dev.voidcraft.domain.atmosphere.ProductionSealCatalog;
+import dev.voidcraft.domain.atmosphere.RegionGraphEngine;
+import dev.voidcraft.domain.atmosphere.ThreadPoolCompartmentJobExecutor;
 import dev.voidcraft.domain.bridge.BridgeAlertSystem;
 import dev.voidcraft.domain.component.ComponentCommands;
 import dev.voidcraft.domain.component.ComponentDiscoveryCatalog;
@@ -90,6 +100,9 @@ import dev.voidcraft.model.station.StationPermissions;
 import dev.voidcraft.model.station.StationPolicy;
 import dev.voidcraft.model.station.StationRoles;
 import dev.voidcraft.model.time.TickStamp;
+import dev.voidcraft.persistence.atmosphere.AtmosphereCodec;
+import dev.voidcraft.persistence.atmosphere.AtmospherePersister;
+import dev.voidcraft.persistence.atmosphere.FileAtmosphereStore;
 import dev.voidcraft.persistence.component.AsyncComponentPersistence;
 import dev.voidcraft.persistence.component.ComponentCodec;
 import dev.voidcraft.persistence.component.FileComponentStore;
@@ -162,6 +175,7 @@ public final class VoidcraftBootstrap implements ModInitializer {
     private static final int DISCOVERY_CELL_BUDGET = 4_096;
     private static final int OWNERSHIP_COMPONENT_BUDGET = 256;
     private static final int PERSISTENCE_CAPTURE_BUDGET = 256;
+    private static final int ATMOSPHERE_CELL_BUDGET = 4_096;
 
     /**
      * Enables the {@code /voidcraftdev} developer-only command suite. Off by default, exactly like
@@ -206,6 +220,7 @@ public final class VoidcraftBootstrap implements ModInitializer {
         ThrusterTypes.registerInto(componentTypes);
         PowerTypes.registerInto(componentTypes);
         WeaponTypes.registerInto(componentTypes);
+        AtmosphereTypes.registerInto(componentTypes);
         ComponentRegistry registry = new ComponentRegistry(componentTypes);
         PropulsionSystem propulsion = new PropulsionSystem(registry);
         PropulsionCommands propulsionCommands = new PropulsionCommands(propulsion, registry);
@@ -224,6 +239,7 @@ public final class VoidcraftBootstrap implements ModInitializer {
         ships.lifecycle().addLifecycleListener(flight);
         ComponentDiscoveryCatalog discoveryCatalog = new ComponentDiscoveryCatalog();
         PowerDiscoveryRules.registerInto(discoveryCatalog);
+        AtmosphereDiscoveryRules.registerInto(discoveryCatalog);
         IncrementalComponentDiscovery discovery = new IncrementalComponentDiscovery(
                 registry,
                 discoveryCatalog,
@@ -269,6 +285,30 @@ public final class VoidcraftBootstrap implements ModInitializer {
                 Optional.of(discovery.journal()));
         DamageTickDriver damageDriver = new DamageTickDriver(damage);
         ships.lifecycle().addLifecycleListener(damage);
+        // Issue #28: compartments derive from the same authoritative blocks damage mutates, so
+        // the topology system subscribes to structure events, the registry (for door state), the
+        // lifecycle, and committed damage plans — damage commits its blocks without publishing a
+        // structure event, so the plan is how atmosphere learns a hull opened.
+        CompartmentTopologyScheduler compartmentScheduler = new CompartmentTopologyScheduler(
+                CompartmentTopologyBudgets.tierS(), RegionGraphEngine::new);
+        ThreadPoolCompartmentJobExecutor compartmentExecutor =
+                new ThreadPoolCompartmentJobExecutor(
+                        CompartmentTopologyBudgets.tierS().workers());
+        compartmentScheduler.setExecutor(compartmentExecutor);
+        CompartmentTopologySystem atmosphere = new CompartmentTopologySystem(
+                compartmentScheduler,
+                ProductionSealCatalog.create(),
+                ships.blocks(),
+                registry,
+                Optional.of(discovery.journal()),
+                CompartmentTopologySystem.DEFAULT_LOOSE_CELL_CAPACITY,
+                CompartmentTopologySystem.DEFAULT_PENDING_REGION_CAPACITY);
+        ships.blocks().addStructureListener(atmosphere);
+        ships.lifecycle().addLifecycleListener(atmosphere);
+        registry.addListener(atmosphere);
+        damage.addCommitObserver(atmosphere);
+        AtmosphereTickDriver atmosphereDriver =
+                new AtmosphereTickDriver(atmosphere, ATMOSPHERE_CELL_BUDGET);
         WeaponSystem weapons = new WeaponSystem(
                 registry, allocation, damage, ships.state(), ships.blocks(),
                 Optional.of(new WeaponFireBroadcastHook(server, ships)));
@@ -398,18 +438,39 @@ public final class VoidcraftBootstrap implements ModInitializer {
                     damageDirectory,
                     corruptOrUnsupported);
         }
+        Path atmosphereDirectory = server.getWorldPath(LevelResource.ROOT)
+                .resolve("voidcraft")
+                .resolve("atmosphere");
+        AtmospherePersister atmospherePersister = new AtmospherePersister(
+                new FileAtmosphereStore(atmosphereDirectory, new AtmosphereCodec()));
+        try {
+            atmospherePersister.loadAll((file, failure) -> LOGGER.error(
+                    "Voidcraft atmosphere file {} in {} could not be read; it was left in place "
+                            + "and that ship rebuilds with no breaches",
+                    file,
+                    atmosphereDirectory,
+                    failure));
+        } catch (RuntimeException unreadableDirectory) {
+            LOGGER.error(
+                    "Voidcraft atmosphere state in {} could not be listed; the files were left "
+                            + "in place",
+                    atmosphereDirectory,
+                    unreadableDirectory);
+        }
         runtime = new RuntimeState(
                 server, ships, registry, shields, shieldDriver, propulsion, flight, discovery,
                 tickDriver, persistence, shieldPersister, power, powerDriver, powerPersister,
                 allocation, allocationPersister, reactors, reactorPersister, powerExecutor,
                 damageDriver, damagePersistence, stationDriver, stationGateway,
-                new StationCommandDiagnostics(), weapons);
+                new StationCommandDiagnostics(), weapons, atmosphere, atmosphereDriver,
+                atmospherePersister, compartmentExecutor);
 
         if (Boolean.getBoolean(DEV_COMMANDS_PROPERTY)) {
             devContext = new DevCommandContext(
                     registry,
                     new ComponentCommands(registry),
                     new ComponentInspector(registry),
+                    new CompartmentInspector(atmosphere),
                     ships.directory(),
                     ships.locator(),
                     ships.state(),
@@ -458,6 +519,10 @@ public final class VoidcraftBootstrap implements ModInitializer {
         active.ships().reconcileLifecycle();
         active.flight().ingestPhysics(active.ships().directory(), active.ships().physics());
         active.tickDriver().applyStructureEvents(active.ships().tick());
+        // P2: the compartment mirror catches up with the blocks discovery just observed, and
+        // persisted breaches are staged onto whichever ships have become tracked since.
+        active.atmospherePersister().installPending(active.atmosphere());
+        active.atmosphereDriver().applyStructureEvents(active.ships().tick());
         active.stationDriver().bind(active.ships().directory());
         // The drain stage's own answers. Stages 5 to 10 — identity, lease, context, and the
         // subsystem's own refusal — decide here, a tick after a console reported its submit
@@ -480,6 +545,7 @@ public final class VoidcraftBootstrap implements ModInitializer {
             return;
         }
         active.powerDriver().publishTopology();
+        active.atmosphereDriver().publishTopology();
         for (var ship : active.ships().directory().activeShips()) {
             active.powerDriver().solvePower(ship, active.ships().tick());
             active.powerDriver().solveThermal(ship, active.ships().tick());
@@ -492,6 +558,9 @@ public final class VoidcraftBootstrap implements ModInitializer {
         }
         active.damageDriver().resolve();
         active.damageDriver().commit();
+        // P8, after the commit: a breach reaches the mirror on the tick it was blown rather than
+        // the next one, so P4 publishes a vented room one tick sooner.
+        active.atmosphereDriver().applyCommittedMutations(active.ships().tick());
         active.tickDriver().commitOwnership(active.ships().tick());
         for (var ship : active.ships().directory().activeShips()) {
             active.powerDriver().commitThermal(ship, active.ships().tick());
@@ -504,6 +573,7 @@ public final class VoidcraftBootstrap implements ModInitializer {
         active.powerPersister().saveDirty(active.power());
         active.allocationPersister().saveDirty(active.allocation());
         active.reactorPersister().saveDirty(active.reactors());
+        active.atmospherePersister().saveDirty(active.atmosphere());
         active.flight().publish(
                 active.ships().physics(), active.ships().directory(), active.ships().tick());
     }
@@ -530,6 +600,17 @@ public final class VoidcraftBootstrap implements ModInitializer {
             active.reactorPersister().saveDirty(active.reactors());
         } finally {
             try {
+                // In the finally, and for the same reason damage is: ADR-0033 D4 makes breach
+                // cells the one piece of atmosphere state nothing can reconstruct, and every
+                // saveDirty above it writes to a disk that can be full or read-only. Giving the
+                // only non-reconstructible state weaker shutdown protection than the
+                // reconstructible state above it was backwards. Found by independent review.
+                active.atmospherePersister().saveDirty(active.atmosphere());
+            } catch (RuntimeException failure) {
+                LOGGER.error(
+                        "Voidcraft atmosphere persistence did not flush during shutdown", failure);
+            }
+            try {
                 // Damage must still get its bounded final flush when an unrelated store above is
                 // full or corrupt; otherwise a clean stop can resurrect already-committed work.
                 active.damagePersistence().flush(active.damageDriver().state(), failure ->
@@ -543,6 +624,11 @@ public final class VoidcraftBootstrap implements ModInitializer {
                 active.powerExecutor().close();
             } catch (RuntimeException failure) {
                 LOGGER.error("Voidcraft power executor shutdown failed", failure);
+            }
+            try {
+                active.compartmentExecutor().close();
+            } catch (RuntimeException failure) {
+                LOGGER.error("Voidcraft compartment executor shutdown failed", failure);
             }
             // In a finally, because every save above writes to disk and a disk that is full or
             // read-only would otherwise throw past this line and leave a dead StationGateway
@@ -577,6 +663,10 @@ public final class VoidcraftBootstrap implements ModInitializer {
             StationTickDriver stationDriver,
             StationGateway stationGateway,
             StationCommandDiagnostics stationCommandDiagnostics,
-            WeaponSystem weapons) {
+            WeaponSystem weapons,
+            CompartmentTopologySystem atmosphere,
+            AtmosphereTickDriver atmosphereDriver,
+            AtmospherePersister atmospherePersister,
+            ThreadPoolCompartmentJobExecutor compartmentExecutor) {
     }
 }

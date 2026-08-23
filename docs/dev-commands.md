@@ -141,6 +141,7 @@ each `component#N`.
 | `/voidcraftdev fixture reset <ship>` | `remove` then `install`, minting fresh identities. |
 | `/voidcraftdev inspect ship <ship>` | Lifecycle state, transform, and kinematics. |
 | `/voidcraftdev inspect component <ship>` | Every live component: type, health, operating state, revision. |
+| `/voidcraftdev inspect atmosphere <ship>` | Compartment topology: rooms with volume and boundary faces, apertures with kind, state, area, endpoints, and vacuum flag, the published version against the mirror version, the dirty and ownership flags, the queued-cell backlog, the durable breach count, and what last marked the mirror dirty. Reach for this when a room reports the wrong volume or a breach will not clear. |
 | `/voidcraftdev inspect power <ship>` | Power network topology, isolation, and backlog. |
 | `/voidcraftdev inspect reactor <ship>` | Reactor mode, heat, coolant, and network load. |
 | `/voidcraftdev inspect shield <ship>` | All six shield regions: charge, capacity, frequency, emitters, last hit. |

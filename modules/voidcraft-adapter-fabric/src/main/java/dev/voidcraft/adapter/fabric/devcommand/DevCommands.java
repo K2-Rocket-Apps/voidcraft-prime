@@ -179,6 +179,7 @@ public final class DevCommands {
         return Commands.literal("inspect")
                 .then(inspectNode("ship"))
                 .then(inspectNode("component"))
+                .then(inspectNode("atmosphere"))
                 .then(inspectNode("power"))
                 .then(inspectNode("reactor"))
                 .then(inspectNode("shield"))

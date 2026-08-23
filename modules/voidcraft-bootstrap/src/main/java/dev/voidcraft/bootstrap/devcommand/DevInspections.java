@@ -1,5 +1,6 @@
 package dev.voidcraft.bootstrap.devcommand;
 
+import dev.voidcraft.diagnostics.atmosphere.CompartmentInspector;
 import dev.voidcraft.diagnostics.component.ComponentInspector;
 import dev.voidcraft.diagnostics.helm.HelmInspector;
 import dev.voidcraft.diagnostics.power.PowerInspector;
@@ -29,6 +30,20 @@ import java.util.Locale;
 final class DevInspections {
 
     private DevInspections() {
+    }
+
+    /**
+     * One ship's compartment topology: rooms, apertures, how far behind the view is, and why.
+     *
+     * <p>Every line comes from {@link CompartmentInspector}'s own bounded surface, which reads
+     * retained authoritative state and never re-floods the ship.
+     *
+     * @param ctx the dev context
+     * @param ship the ship
+     * @return the lines
+     */
+    static List<String> atmosphere(DevCommandContext ctx, ShipKey ship) {
+        return ctx.compartmentInspector().describe(ship);
     }
 
     static List<String> ship(DevCommandContext ctx, ShipHandle handle) {

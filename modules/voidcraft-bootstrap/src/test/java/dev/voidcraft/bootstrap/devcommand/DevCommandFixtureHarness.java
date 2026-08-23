@@ -1,6 +1,7 @@
 package dev.voidcraft.bootstrap.devcommand;
 
 import dev.voidcraft.adapter.fake.FakeShipWorld;
+import dev.voidcraft.diagnostics.atmosphere.CompartmentInspector;
 import dev.voidcraft.diagnostics.component.ComponentInspector;
 import dev.voidcraft.diagnostics.helm.HelmInspector;
 import dev.voidcraft.diagnostics.power.PowerInspector;
@@ -8,6 +9,12 @@ import dev.voidcraft.diagnostics.power.ReactorInspector;
 import dev.voidcraft.diagnostics.propulsion.PropulsionInspector;
 import dev.voidcraft.diagnostics.shield.ShieldInspector;
 import dev.voidcraft.diagnostics.station.StationInspector;
+import dev.voidcraft.domain.atmosphere.AtmosphereTypes;
+import dev.voidcraft.domain.atmosphere.CompartmentTopologyBudgets;
+import dev.voidcraft.domain.atmosphere.CompartmentTopologyScheduler;
+import dev.voidcraft.domain.atmosphere.CompartmentTopologySystem;
+import dev.voidcraft.domain.atmosphere.ProductionSealCatalog;
+import dev.voidcraft.domain.atmosphere.RegionGraphEngine;
 import dev.voidcraft.domain.component.ComponentCommands;
 import dev.voidcraft.domain.component.ComponentRegistry;
 import dev.voidcraft.domain.component.ComponentTypeCatalog;
@@ -69,6 +76,7 @@ final class DevCommandFixtureHarness {
     private final HelmSystem helm;
     private final HelmCommands helmCommands;
     private final PhysicsResultIngestor ingest;
+    private final CompartmentTopologySystem atmosphere;
     private final DevCommandContext context;
     private final RecordingShipSpawner shipSpawner = new RecordingShipSpawner();
     private long tick = 100L;
@@ -104,6 +112,7 @@ final class DevCommandFixtureHarness {
         types.register(ShieldEmitterTypes.emitterDescriptor());
         ThrusterTypes.registerInto(types);
         PowerTypes.registerInto(types);
+        AtmosphereTypes.registerInto(types);
         registry = new ComponentRegistry(types);
 
         propulsion = new PropulsionSystem(registry);
@@ -152,11 +161,19 @@ final class DevCommandFixtureHarness {
         ReactorCommands reactorCommands = new ReactorCommands(reactors, (actor, target) -> false);
         ShieldCommands shieldCommands = new ShieldCommands(shields);
         ComponentCommands componentCommands = new ComponentCommands(registry);
+        CompartmentTopologyScheduler compartmentScheduler = new CompartmentTopologyScheduler(
+                CompartmentTopologyBudgets.tierS(), RegionGraphEngine::new);
+        atmosphere = new CompartmentTopologySystem(
+                compartmentScheduler, ProductionSealCatalog.create(), ships.blocks(), registry);
+        ships.blocks().addStructureListener(atmosphere);
+        ships.lifecycle().addLifecycleListener(atmosphere);
+        registry.addListener(atmosphere);
 
         context = new DevCommandContext(
                 registry,
                 componentCommands,
                 new ComponentInspector(registry),
+                new CompartmentInspector(atmosphere),
                 ships.directory(),
                 ships.locator(),
                 ships.state(),

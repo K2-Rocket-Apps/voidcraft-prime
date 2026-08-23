@@ -1,5 +1,6 @@
 package dev.voidcraft.bootstrap.devcommand;
 
+import dev.voidcraft.diagnostics.atmosphere.CompartmentInspector;
 import dev.voidcraft.diagnostics.component.ComponentInspector;
 import dev.voidcraft.diagnostics.helm.HelmInspector;
 import dev.voidcraft.domain.helm.HelmCommands;
@@ -47,6 +48,7 @@ public final class DevCommandContext {
     private final ComponentRegistry registry;
     private final ComponentCommands componentCommands;
     private final ComponentInspector componentInspector;
+    private final CompartmentInspector compartmentInspector;
     private final ShipDirectory shipDirectory;
     private final ShipLocatorPort shipLocator;
     private final ShipStatePort shipState;
@@ -77,6 +79,7 @@ public final class DevCommandContext {
             ComponentRegistry registry,
             ComponentCommands componentCommands,
             ComponentInspector componentInspector,
+            CompartmentInspector compartmentInspector,
             ShipDirectory shipDirectory,
             ShipLocatorPort shipLocator,
             ShipStatePort shipState,
@@ -104,6 +107,8 @@ public final class DevCommandContext {
         this.registry = Objects.requireNonNull(registry, "registry");
         this.componentCommands = Objects.requireNonNull(componentCommands, "componentCommands");
         this.componentInspector = Objects.requireNonNull(componentInspector, "componentInspector");
+        this.compartmentInspector =
+                Objects.requireNonNull(compartmentInspector, "compartmentInspector");
         this.shipDirectory = Objects.requireNonNull(shipDirectory, "shipDirectory");
         this.shipLocator = Objects.requireNonNull(shipLocator, "shipLocator");
         this.shipState = Objects.requireNonNull(shipState, "shipState");
@@ -163,6 +168,11 @@ public final class DevCommandContext {
 
     public ComponentInspector componentInspector() {
         return componentInspector;
+    }
+
+    /** The Issue #28 compartment-topology inspector, for {@code inspect atmosphere}. */
+    public CompartmentInspector compartmentInspector() {
+        return compartmentInspector;
     }
 
     public ShipDirectory shipDirectory() {

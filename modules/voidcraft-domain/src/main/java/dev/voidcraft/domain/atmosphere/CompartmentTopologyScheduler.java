@@ -99,6 +99,20 @@ public final class CompartmentTopologyScheduler {
         return Optional.ofNullable(ships.get(ship)).map(state -> state.published);
     }
 
+    /**
+     * The id-independent partition fingerprint of a ship's committed topology.
+     *
+     * <p>Exposed for differential verification and diagnostics: it is what an offline oracle's
+     * fingerprint is compared against, so a production wiring can be held to the same equivalence
+     * the prototype engines are.
+     *
+     * @param ship the ship
+     * @return the checksum, or empty when the ship is not registered
+     */
+    public Optional<dev.voidcraft.model.atmosphere.CompartmentChecksum> checksum(ShipKey ship) {
+        return Optional.ofNullable(ships.get(ship)).map(state -> state.engine.checksum());
+    }
+
     public boolean dirty(ShipKey ship) {
         ShipAtmosphere state = ships.get(ship);
         return state != null && state.dirty;
@@ -289,6 +303,38 @@ public final class CompartmentTopologyScheduler {
         }
         return new CompartmentTickResult(
                 examined, syncVisits, submitted, rejected, published, stale, cancelled, remaining);
+    }
+
+    /**
+     * Rebind a tracked ship to a newer incarnation, cancelling in-flight work.
+     *
+     * <p>Every ADR-0002 lifecycle transition bumps the epoch, so a system that follows the
+     * lifecycle has to tell the scheduler which incarnation is live; otherwise the next staleness
+     * check compares a fresh job against a handle that no longer exists and every result is
+     * dropped as an epoch mismatch. The mirror and derived topology are kept: what changed is the
+     * incarnation, not the structure.
+     *
+     * @param handle the live incarnation, which must supersede or equal the tracked one
+     * @return true when the ship was tracked and is now bound to {@code handle}
+     */
+    public boolean rebind(ShipHandle handle) {
+        Objects.requireNonNull(handle, "handle");
+        ShipAtmosphere state = ships.get(handle.ship());
+        if (state == null) {
+            return false;
+        }
+        if (state.handle.equals(handle)) {
+            return true;
+        }
+        if (!handle.supersedes(state.handle)) {
+            throw new IllegalArgumentException(
+                    "rebind must not move backwards: " + state.handle + " -> " + handle);
+        }
+        state.handle = handle;
+        state.cancelInFlight();
+        state.dirty = true;
+        state.published = withDirty(state.published, true);
+        return true;
     }
 
     /** Advance the ship's epoch, cancelling in-flight work. Used by unload/reload tests. */

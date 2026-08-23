@@ -1,0 +1,253 @@
+package dev.voidcraft.persistence.atmosphere;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
+import dev.voidcraft.domain.atmosphere.AtmosphereTypes;
+import dev.voidcraft.domain.atmosphere.fixture.HullFixtureWorld;
+import dev.voidcraft.domain.atmosphere.CompartmentTopologyBudgets;
+import dev.voidcraft.domain.atmosphere.CompartmentTopologyScheduler;
+import dev.voidcraft.domain.atmosphere.CompartmentTopologySystem;
+import dev.voidcraft.domain.atmosphere.ProductionSealCatalog;
+import dev.voidcraft.domain.atmosphere.RegionGraphEngine;
+import dev.voidcraft.domain.component.ComponentRegistry;
+import dev.voidcraft.domain.component.ComponentTypeCatalog;
+import dev.voidcraft.model.atmosphere.AtmosphereShipSnapshot;
+import dev.voidcraft.model.atmosphere.CellSubstance;
+import dev.voidcraft.model.block.BlockMutation;
+import dev.voidcraft.model.damage.DamageKind;
+import dev.voidcraft.model.damage.DamagePlan;
+import dev.voidcraft.model.damage.EnergyAccount;
+import dev.voidcraft.model.damage.PartitionVerdict;
+import dev.voidcraft.model.damage.SplitObservation;
+import dev.voidcraft.model.ship.ShipEpoch;
+import dev.voidcraft.model.ship.ShipHandle;
+import dev.voidcraft.model.ship.ShipKey;
+import dev.voidcraft.model.space.BlockCell;
+import dev.voidcraft.model.time.TickStamp;
+import java.io.IOException;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.util.ArrayList;
+import java.util.List;
+import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
+
+/**
+ * Durable breaches survive a restart, an unreadable file degrades to "no breaches" without
+ * stopping the other ships, and a file this build cannot read is left exactly where it is.
+ */
+class AtmospherePersistenceTest {
+
+    private static final ShipKey SHIP = new ShipKey(28L);
+    private static final ShipKey OTHER = new ShipKey(29L);
+    private static final BlockCell HOLE = new BlockCell(0, 2, 2);
+
+    private static final class Fixture {
+        private final HullFixtureWorld world = new HullFixtureWorld();
+        private final CompartmentTopologySystem system;
+        private final ShipHandle handle;
+
+        private Fixture(ShipKey ship) {
+            CompartmentTopologyScheduler scheduler = new CompartmentTopologyScheduler(
+                    CompartmentTopologyBudgets.tierS(), RegionGraphEngine::new);
+            system = new CompartmentTopologySystem(
+                    scheduler,
+                    ProductionSealCatalog.create(),
+                    world,
+                    new ComponentRegistry(new ComponentTypeCatalog()));
+            world.addStructureListener(system);
+            world.addLifecycleListener(system);
+            handle = new ShipHandle(ship, ShipEpoch.INITIAL);
+            world.placeBox(
+                    ship, new BlockCell(0, 0, 0), 6, 5, 4, AtmosphereTypes.HULL_PLATING);
+            world.setExtent(ship, dev.voidcraft.model.space.BlockRegion.between(
+                    new BlockCell(0, 0, 0), new BlockCell(5, 4, 3)));
+            system.register(handle, new TickStamp(1L));
+        }
+
+        private void settle() {
+            for (int pass = 0; pass < 256; pass++) {
+                system.applyStructureEvents(new TickStamp(2L + pass), 4_096);
+                system.pumpTopology();
+                if (!system.dirty(handle.ship())) {
+                    return;
+                }
+            }
+            throw new IllegalStateException("topology did not settle");
+        }
+
+        private void blowHole(BlockCell cell) {
+            List<BlockMutation> mutations = List.of(new BlockMutation.RemoveBlock(cell));
+            world.silentEdit(handle.ship(), mutations);
+            system.onDamageCommitted(
+                    new DamagePlan(
+                            DamagePlan.SCHEMA_VERSION,
+                            handle,
+                            1L,
+                            1L,
+                            DamageKind.RAY,
+                            "test",
+                            mutations,
+                            List.of(),
+                            EnergyAccount.afterShield(4, 0, 1000),
+                            new SplitObservation(PartitionVerdict.CONNECTED, 0, 1),
+                            List.of(cell),
+                            List.of(),
+                            false),
+                    new TickStamp(2L));
+        }
+    }
+
+    @Test
+    @DisplayName("a breach is written once, reloaded, and reinstated on the rebuilt mirror")
+    void breachesSurviveARestart(@TempDir Path directory) {
+        AtmosphereStore store = new FileAtmosphereStore(directory, new AtmosphereCodec());
+        Fixture first = new Fixture(SHIP);
+        first.settle();
+        first.blowHole(HOLE);
+        first.settle();
+        assertEquals(List.of(HOLE), first.system.breachCells(SHIP));
+
+        AtmospherePersister persister = new AtmospherePersister(store);
+        assertEquals(1, persister.saveDirty(first.system));
+        assertEquals(0, persister.saveDirty(first.system), "a clean ship writes nothing");
+
+        // A fresh server: nothing derived is retained, the hull still has its hole.
+        Fixture restarted = new Fixture(SHIP);
+        restarted.world.silentEdit(SHIP, List.of(new BlockMutation.RemoveBlock(HOLE)));
+        AtmospherePersister reloaded = new AtmospherePersister(store);
+        assertEquals(1, reloaded.loadAll((file, failure) -> {
+            throw new AssertionError("unexpected unreadable file " + file, failure);
+        }));
+        assertEquals(1, reloaded.installPending(restarted.system));
+        assertEquals(0, reloaded.pendingShips());
+        restarted.settle();
+
+        assertEquals(
+                CellSubstance.BREACH,
+                restarted.system.grid(SHIP).orElseThrow().substanceAt(HOLE));
+        assertEquals(List.of(HOLE), restarted.system.breachCells(SHIP));
+        assertTrue(restarted.system.published(SHIP).orElseThrow()
+                .compartments().values().iterator().next().breached());
+    }
+
+    @Test
+    @DisplayName("a repaired hull stops being written at all")
+    void repairedShipsLoseTheirFile(@TempDir Path directory) throws IOException {
+        AtmosphereStore store = new FileAtmosphereStore(directory, new AtmosphereCodec());
+        AtmospherePersister persister = new AtmospherePersister(store);
+        Fixture fixture = new Fixture(SHIP);
+        fixture.settle();
+        fixture.blowHole(HOLE);
+        fixture.settle();
+        persister.saveDirty(fixture.system);
+        assertEquals(1, Files.list(directory).count());
+
+        fixture.world.authoredEdit(fixture.handle, HOLE, AtmosphereTypes.HULL_PLATING);
+        fixture.settle();
+        assertTrue(fixture.system.breachCells(SHIP).isEmpty());
+        assertEquals(1, persister.saveDirty(fixture.system));
+
+        assertEquals(0, Files.list(directory).count(), "an unbreached ship keeps no file");
+    }
+
+    @Test
+    @DisplayName("a retired ship's durable file is deleted rather than left behind")
+    void retiredShipsLoseTheirFile(@TempDir Path directory) throws IOException {
+        AtmosphereStore store = new FileAtmosphereStore(directory, new AtmosphereCodec());
+        AtmospherePersister persister = new AtmospherePersister(store);
+        Fixture fixture = new Fixture(SHIP);
+        fixture.settle();
+        fixture.blowHole(HOLE);
+        fixture.settle();
+        persister.saveDirty(fixture.system);
+        assertEquals(1, Files.list(directory).count());
+
+        // Retirement drops the ship from the tracked set, so it is no longer dirty and could
+        // never ask for its own file to go. The persister has to hear about it separately.
+        fixture.world.publish(new dev.voidcraft.model.ship.ShipLifecycleTransition(
+                fixture.handle,
+                new ShipHandle(SHIP, fixture.handle.epoch().next()),
+                dev.voidcraft.model.ship.ShipLifecycleState.ACTIVE,
+                dev.voidcraft.model.ship.ShipLifecycleState.RETIRED,
+                dev.voidcraft.model.ship.LifecycleReason.FATAL_ERROR,
+                new TickStamp(9L)));
+        assertTrue(fixture.system.breachCells(SHIP).isEmpty());
+        assertEquals(1, persister.saveDirty(fixture.system));
+
+        assertEquals(0, Files.list(directory).count(), "a retired ship keeps no file");
+        assertTrue(fixture.system.retiredShips().isEmpty(), "and is acknowledged once deleted");
+    }
+
+    @Test
+    @DisplayName("one unreadable file is reported, left on disk, and does not stop the others")
+    void unreadableFilesDegradeSafely(@TempDir Path directory) throws IOException {
+        AtmosphereStore store = new FileAtmosphereStore(directory, new AtmosphereCodec());
+        store.save(new AtmosphereShipSnapshot(OTHER, List.of(new BlockCell(1, 1, 1))));
+        Path corrupt = directory.resolve("ship-" + SHIP.value() + ".dat");
+        Files.write(corrupt, new byte[] {1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12});
+
+        AtmospherePersister persister = new AtmospherePersister(store);
+        List<String> reported = new ArrayList<>();
+        int loaded = persister.loadAll((file, failure) -> reported.add(file));
+
+        assertEquals(1, loaded, "the readable ship still loaded");
+        assertEquals(List.of(corrupt.getFileName().toString()), reported);
+        assertTrue(Files.exists(corrupt), "an unreadable file is never deleted");
+
+        Fixture fixture = new Fixture(SHIP);
+        fixture.world.silentEdit(SHIP, List.of(new BlockMutation.RemoveBlock(HOLE)));
+        assertEquals(0, persister.installPending(fixture.system),
+                "the corrupt ship has nothing to install");
+        fixture.settle();
+        assertTrue(fixture.system.breachCells(SHIP).isEmpty());
+        assertFalse(
+                fixture.system.published(SHIP).orElseThrow().compartments().isEmpty()
+                        && fixture.system.dirty(SHIP),
+                "the ship still rebuilt its topology from blocks");
+    }
+
+    @Test
+    @DisplayName("a schema this build cannot read is reported by name and left in place")
+    void unsupportedSchemaIsReported(@TempDir Path directory) throws IOException {
+        Path file = directory.resolve("ship-" + SHIP.value() + ".dat");
+        Files.createDirectories(directory);
+        Files.write(file, futureSchemaBytes());
+
+        AtmospherePersister persister =
+                new AtmospherePersister(new FileAtmosphereStore(directory, new AtmosphereCodec()));
+        List<RuntimeException> failures = new ArrayList<>();
+        int loaded = persister.loadAll((name, failure) -> failures.add(failure));
+
+        assertEquals(0, loaded);
+        assertEquals(1, failures.size());
+        assertTrue(failures.get(0) instanceof UnsupportedAtmosphereSchemaException,
+                "a future schema is named, not treated as corruption");
+        assertTrue(Files.exists(file));
+    }
+
+    private static byte[] futureSchemaBytes() {
+        java.io.ByteArrayOutputStream payload = new java.io.ByteArrayOutputStream();
+        try (java.io.DataOutputStream out = new java.io.DataOutputStream(payload)) {
+            out.writeInt(AtmosphereCodec.CURRENT_VERSION + 1);
+            out.writeLong(SHIP.value());
+            out.writeInt(0);
+        } catch (IOException impossible) {
+            throw new AssertionError(impossible);
+        }
+        byte[] bytes = payload.toByteArray();
+        java.util.zip.CRC32 checksum = new java.util.zip.CRC32();
+        checksum.update(bytes);
+        java.io.ByteArrayOutputStream framed = new java.io.ByteArrayOutputStream();
+        try (java.io.DataOutputStream out = new java.io.DataOutputStream(framed)) {
+            out.writeLong(checksum.getValue());
+            out.write(bytes);
+        } catch (IOException impossible) {
+            throw new AssertionError(impossible);
+        }
+        return framed.toByteArray();
+    }
+}
