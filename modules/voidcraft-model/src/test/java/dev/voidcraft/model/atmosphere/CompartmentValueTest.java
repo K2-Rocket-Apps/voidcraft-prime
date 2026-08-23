@@ -185,30 +185,44 @@ class CompartmentValueTest {
         BlockCell door = new BlockCell(3, 0, 0);
 
         CompartmentChecksum forward = CompartmentChecksum.builder()
-                .compartment(List.of(m1, m2))
-                .compartment(List.of(m3))
+                .compartment(List.of(m1, m2), 10, false)
+                .compartment(List.of(m3), 6, true)
                 .connection(ConnectionKind.DOOR, true, List.of(door), List.of(m1, m3), false)
                 .build();
         CompartmentChecksum shuffled = CompartmentChecksum.builder()
                 .connection(ConnectionKind.DOOR, true, List.of(door), List.of(m3, m1), false)
-                .compartment(List.of(m3))
-                .compartment(List.of(m2, m1))
+                .compartment(List.of(m3), 6, true)
+                .compartment(List.of(m2, m1), 10, false)
                 .build();
         assertEquals(forward, shuffled);
 
         CompartmentChecksum different = CompartmentChecksum.builder()
-                .compartment(List.of(m1))
-                .compartment(List.of(m3))
+                .compartment(List.of(m1), 10, false)
+                .compartment(List.of(m3), 6, true)
                 .connection(ConnectionKind.DOOR, true, List.of(door), List.of(m1, m3), false)
                 .build();
         assertNotEquals(forward, different);
 
         CompartmentChecksum closedDoor = CompartmentChecksum.builder()
-                .compartment(List.of(m1, m2))
-                .compartment(List.of(m3))
+                .compartment(List.of(m1, m2), 10, false)
+                .compartment(List.of(m3), 6, true)
                 .connection(ConnectionKind.DOOR, false, List.of(door), List.of(m1, m3), false)
                 .build();
         assertNotEquals(forward, closedDoor);
+
+        CompartmentChecksum wrongBoundary = CompartmentChecksum.builder()
+                .compartment(List.of(m1, m2), 11, false)
+                .compartment(List.of(m3), 6, true)
+                .connection(ConnectionKind.DOOR, true, List.of(door), List.of(m1, m3), false)
+                .build();
+        assertNotEquals(forward, wrongBoundary);
+
+        CompartmentChecksum wrongBreach = CompartmentChecksum.builder()
+                .compartment(List.of(m1, m2), 10, true)
+                .compartment(List.of(m3), 6, true)
+                .connection(ConnectionKind.DOOR, true, List.of(door), List.of(m1, m3), false)
+                .build();
+        assertNotEquals(forward, wrongBreach);
     }
 
     @Test

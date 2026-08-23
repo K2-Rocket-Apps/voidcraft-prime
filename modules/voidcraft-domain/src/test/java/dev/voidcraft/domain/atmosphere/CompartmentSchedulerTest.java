@@ -242,6 +242,112 @@ class CompartmentSchedulerTest {
     }
 
     @Test
+    @DisplayName("compartment ids survive an asynchronous publication and the next live one")
+    void asyncPublicationKeepsIds() {
+        // A one-visit sync budget starves the live engine so the async path must publish.
+        CompartmentTopologyBudgets tiny = new CompartmentTopologyBudgets(
+                "test-sync-starved", 2, TimeUnit.SECONDS.toNanos(2), 8_192, 4_096, 32, 1);
+        CompartmentTopologyScheduler scheduler =
+                new CompartmentTopologyScheduler(tiny, RegionGraphEngine::new);
+        ManualExecutor executor = new ManualExecutor(4);
+        assertTrue(scheduler.register(HANDLE));
+        for (CellWrite write : CompartmentFixtures.roomGrid(new BlockCell(0, 0, 0), 3, 1, 1)) {
+            scheduler.apply(HANDLE, write);
+        }
+        // Split the middle room so a minted id lands out of anchor order: a remint-from-one
+        // worker would renumber the rooms after it, which is exactly what must not happen.
+        for (int y = 1; y <= 3; y++) {
+            for (int z = 1; z <= 3; z++) {
+                scheduler.apply(HANDLE, new CellWrite(new BlockCell(6, y, z), CellState.SOLID));
+            }
+        }
+        for (int tick = 0; tick < 400 && scheduler.dirty(SHIP); tick++) {
+            scheduler.pumpP4(executor);
+            executor.runAll();
+        }
+        java.util.Map<dev.voidcraft.model.atmosphere.CompartmentId, Integer> before =
+                volumesById(scheduler);
+        assertEquals(4, before.size());
+
+        // A small edit lands; the async worker computes and publishes the repair.
+        scheduler.apply(HANDLE, new CellWrite(new BlockCell(2, 2, 2), CellState.SOLID));
+        int asyncPublished = 0;
+        for (int tick = 0; tick < 400 && scheduler.dirty(SHIP); tick++) {
+            CompartmentTickResult result = scheduler.pumpP4(executor);
+            asyncPublished += result.published();
+            executor.runAll();
+        }
+        assertTrue(asyncPublished >= 1);
+        java.util.Map<dev.voidcraft.model.atmosphere.CompartmentId, Integer> afterAsync =
+                volumesById(scheduler);
+        for (var entry : before.entrySet()) {
+            Integer volume = afterAsync.get(entry.getKey());
+            assertTrue(volume != null,
+                    entry.getKey() + " vanished across the async publication");
+            assertTrue(Math.abs(volume - entry.getValue()) <= 1,
+                    entry.getKey() + " volume moved " + entry.getValue() + " -> " + volume);
+        }
+
+        // The live engine then converges and republishes; ids must not flip again.
+        for (int tick = 0; tick < 4_000 && scheduler.dirty(SHIP); tick++) {
+            scheduler.pumpP4(executor);
+            executor.runAll();
+        }
+        assertEquals(afterAsync, volumesById(scheduler),
+                "live republication changed the id mapping the async publish used");
+    }
+
+    private static java.util.Map<dev.voidcraft.model.atmosphere.CompartmentId, Integer>
+            volumesById(CompartmentTopologyScheduler scheduler) {
+        java.util.Map<dev.voidcraft.model.atmosphere.CompartmentId, Integer> volumes =
+                new java.util.TreeMap<>(
+                        java.util.Comparator.comparingLong(
+                                dev.voidcraft.model.atmosphere.CompartmentId::value));
+        scheduler.published(SHIP).orElseThrow().compartments().forEach(
+                (id, aggregates) -> volumes.put(id, aggregates.volumeCells()));
+        return volumes;
+    }
+
+    @Test
+    @DisplayName("a damage batch that shrinks the box does not publish a vacuum compartment")
+    void batchBoundsShrinkPublishesNoPhantom() {
+        ShipKey ship = new ShipKey(101L);
+        ShipHandle handle = new ShipHandle(ship, ShipEpoch.INITIAL);
+        CompartmentTopologyScheduler scheduler = new CompartmentTopologyScheduler(
+                CompartmentTopologyBudgets.tierS(), RegionGraphEngine::new);
+        assertTrue(scheduler.register(handle));
+        List<RegionKey> shell = List.of(
+                new RegionKey(0, 1, 1), new RegionKey(2, 1, 1),
+                new RegionKey(1, 0, 1), new RegionKey(1, 2, 1),
+                new RegionKey(1, 1, 0), new RegionKey(1, 1, 2));
+        for (CellWrite write : CompartmentOracleEquivalenceTest.fillRegions(
+                shell, CellState.SOLID)) {
+            scheduler.apply(handle, write);
+        }
+        for (int tick = 0; tick < 200 && scheduler.dirty(ship); tick++) {
+            scheduler.pumpP4(null);
+        }
+        assertEquals(1, scheduler.published(ship).orElseThrow().compartments().size());
+
+        for (CellWrite write : CompartmentOracleEquivalenceTest.fillRegions(
+                shell.subList(1, shell.size()), CellState.AIR)) {
+            scheduler.apply(handle, write);
+        }
+        for (int tick = 0; tick < 200 && scheduler.dirty(ship); tick++) {
+            scheduler.pumpP4(null);
+        }
+        CompartmentPublishedView view = scheduler.published(ship).orElseThrow();
+        FullFloodOracle oracle = new FullFloodOracle();
+        oracle.attach(scheduler.grid(ship).orElseThrow());
+        oracle.drain(1 << 20);
+        assertFalse(view.dirty());
+        assertEquals(oracle.view().compartments().size(), view.compartments().size(),
+                "the scheduler published a compartment the oracle does not see");
+        assertEquals(Optional.empty(),
+                view.lookup().compartmentAt(new BlockCell(12, 12, 12)));
+    }
+
+    @Test
     @DisplayName("migrating regions to a successor re-derives both ships")
     void migrateSplitsAShip() {
         CompartmentTopologyScheduler scheduler = scheduler();

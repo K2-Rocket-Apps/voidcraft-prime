@@ -369,7 +369,7 @@ public final class FullFloodOracle implements CompartmentEngine {
             compartments.put(
                     idOf[index],
                     new CompartmentAggregates(members.size(), boundary, breached[index]));
-            fingerprint.compartment(members);
+            fingerprint.compartment(members, boundary, breached[index]);
         }
         checksum = fingerprint.build();
         Map<BlockCell, CompartmentId> frozen = Map.copyOf(membership);

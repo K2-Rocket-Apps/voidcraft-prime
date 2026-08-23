@@ -23,6 +23,28 @@ public interface CompartmentEngine {
     void attach(CompartmentGrid grid);
 
     /**
+     * Bind like {@link #attach(CompartmentGrid)}, seeding identity continuity from a previously
+     * published view: the rebuild votes each derived compartment toward the id its cells carried
+     * there, and fresh ids mint at or above the watermark. This is how an asynchronous worker
+     * continues the live engine's id lineage instead of reminting from one.
+     *
+     * @param grid the snapshot-built grid
+     * @param continuity the last published view of the same ship
+     * @param mintWatermark the live engine's next fresh id
+     */
+    default void attach(
+            CompartmentGrid grid,
+            dev.voidcraft.model.atmosphere.CompartmentPublishedView continuity,
+            long mintWatermark) {
+        attach(grid);
+    }
+
+    /** The next fresh id this engine would mint; the continuity watermark for workers. */
+    default long mintWatermark() {
+        return 1L;
+    }
+
+    /**
      * Observe one write that has already been applied to the bound grid.
      *
      * @param cell the written cell

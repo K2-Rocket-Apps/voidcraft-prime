@@ -141,6 +141,36 @@ class CompartmentAsyncJobTest {
     }
 
     @Test
+    @DisplayName("the real bounded pool refuses work past its queue instead of growing")
+    void realPoolRefusesPastItsQueue() throws Exception {
+        CompartmentGrid grid = CompartmentTestSupport.grid();
+        CompartmentTestSupport.apply(
+                grid, CompartmentFixtures.hollowBox(
+                        new BlockCell(0, 0, 0), 5, 4, 4, CellState.SOLID));
+        CountDownLatch entered = new CountDownLatch(1);
+        CountDownLatch release = new CountDownLatch(1);
+        try (ThreadPoolCompartmentJobExecutor pool =
+                new ThreadPoolCompartmentJobExecutor(1, 1)) {
+            CompartmentTopologyJob blocker = new CompartmentTopologyJob(
+                    new CompartmentJobStalenessKey(SHIP, ShipEpoch.INITIAL, 1L),
+                    grid.snapshot(),
+                    "blocking-test-engine",
+                    8_192,
+                    4_096,
+                    TimeUnit.SECONDS.toNanos(10),
+                    () -> new BlockingEngine(entered, release));
+            assertTrue(pool.submit(blocker));
+            assertTrue(entered.await(5, TimeUnit.SECONDS));
+            // The single worker is held inside the blocker; one job fits the queue, no more.
+            assertTrue(pool.submit(job(grid.snapshot(), RegionGraphEngine.NAME,
+                    8_192, 4_096, TimeUnit.SECONDS.toNanos(2))));
+            assertFalse(pool.submit(job(grid.snapshot(), RegionGraphEngine.NAME,
+                    8_192, 4_096, TimeUnit.SECONDS.toNanos(2))));
+            release.countDown();
+        }
+    }
+
+    @Test
     @DisplayName("racing edits against a real worker pool still converges to the oracle")
     void racingEditsConverge() {
         CompartmentTopologyBudgets tiny = new CompartmentTopologyBudgets(

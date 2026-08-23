@@ -38,6 +38,7 @@ public final class CompartmentTopologyScheduler {
     private final String algorithm;
     private final Map<ShipKey, ShipAtmosphere> ships = new LinkedHashMap<>();
     private final int shipCapacity;
+    private ShipKey examineCursor;
     private CompartmentJobExecutor executor = new InlineCompartmentJobExecutor();
 
     public CompartmentTopologyScheduler(
@@ -126,7 +127,9 @@ public final class CompartmentTopologyScheduler {
         }
         state.engine.onWrite(write.cell(), previous, write.state());
         state.dirty = true;
-        state.published = withDirty(state.published, true);
+        if (state.published != null && !state.published.dirty()) {
+            state.published = withDirty(state.published, true);
+        }
         state.cancelInFlight();
         return Optional.empty();
     }
@@ -195,12 +198,12 @@ public final class CompartmentTopologyScheduler {
                             .isPresent()) {
                 cancelled++;
                 state.dirty = true;
-                state.inFlight = null;
+                clearInFlight(state, job);
                 continue;
             }
             if (!state.ownershipValid) {
                 state.published = withOwnership(state.published, false);
-                state.inFlight = null;
+                clearInFlight(state, job);
                 cancelled++;
                 continue;
             }
@@ -208,23 +211,23 @@ public final class CompartmentTopologyScheduler {
             if (!job.staleness().matches(live)) {
                 stale++;
                 state.dirty = true;
-                state.inFlight = null;
+                clearInFlight(state, job);
                 continue;
             }
             if (job.fault().isPresent()) {
                 state.dirty = true;
-                state.inFlight = null;
+                clearInFlight(state, job);
                 continue;
             }
             CompartmentPublishedView view = job.result().orElse(null);
             if (view == null) {
                 state.dirty = true;
-                state.inFlight = null;
+                clearInFlight(state, job);
                 continue;
             }
             state.published = withDirty(withOwnership(view, state.ownershipValid), false);
             state.dirty = state.engine.hasPendingWork();
-            state.inFlight = null;
+            clearInFlight(state, job);
             published++;
         }
 
@@ -232,7 +235,7 @@ public final class CompartmentTopologyScheduler {
         int syncVisits = 0;
         int submitted = 0;
         int rejected = 0;
-        for (ShipAtmosphere state : ships.values()) {
+        for (ShipAtmosphere state : rotationOrder()) {
             if (!state.dirty && !state.engine.hasPendingWork()) {
                 continue;
             }
@@ -240,6 +243,7 @@ public final class CompartmentTopologyScheduler {
                 break;
             }
             examined++;
+            examineCursor = state.handle.ship();
             if (!state.ownershipValid) {
                 state.published = withOwnership(state.published, false);
                 state.dirty = false;
@@ -266,7 +270,9 @@ public final class CompartmentTopologyScheduler {
                     algorithm,
                     budgets.maxInput(),
                     budgets.maxOutput(),
-                    budgets.jobWallNanos());
+                    budgets.jobWallNanos(),
+                    state.engine.view(),
+                    state.engine.mintWatermark());
             if (active.submit(job)) {
                 state.inFlight = job;
                 submitted++;
@@ -320,6 +326,34 @@ public final class CompartmentTopologyScheduler {
             }
         }
         return used;
+    }
+
+    /**
+     * Ships in examination order, starting after the cursor, so a fleet with more dirty ships
+     * than the per-tick bound rotates instead of starving the tail.
+     */
+    private java.util.List<ShipAtmosphere> rotationOrder() {
+        java.util.List<ShipAtmosphere> order = new java.util.ArrayList<>(ships.values());
+        if (examineCursor == null) {
+            return order;
+        }
+        for (int i = 0; i < order.size(); i++) {
+            if (order.get(i).handle.ship().equals(examineCursor)) {
+                java.util.Collections.rotate(order, -(i + 1));
+                break;
+            }
+        }
+        return order;
+    }
+
+    /**
+     * Forget an in-flight job only when it is still the tracked one: a stale completion must not
+     * clobber the tracking of a newer submission. Found by independent review.
+     */
+    private static void clearInFlight(ShipAtmosphere state, CompartmentTopologyJob job) {
+        if (state.inFlight == job) {
+            state.inFlight = null;
+        }
     }
 
     private ShipAtmosphere require(ShipHandle handle) {

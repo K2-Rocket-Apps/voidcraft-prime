@@ -4,6 +4,7 @@ import dev.voidcraft.model.atmosphere.CellSubstance;
 import dev.voidcraft.model.atmosphere.CompartmentChecksum;
 import dev.voidcraft.model.atmosphere.ConnectionId;
 import dev.voidcraft.model.atmosphere.ConnectionKind;
+import dev.voidcraft.model.atmosphere.RegionKey;
 import dev.voidcraft.model.space.BlockCell;
 import java.util.ArrayDeque;
 import java.util.ArrayList;
@@ -55,8 +56,15 @@ final class ClusterIndex {
         }
     }
 
+    /** What one absorb changed: visits plus the cluster ids that vanished or appeared. */
+    record Absorbed(int visits, java.util.Set<ConnectionId> removed,
+            java.util.Set<ConnectionId> created) {
+    }
+
     private final Map<BlockCell, Cluster> clusterOf = new HashMap<>();
     private final Map<ConnectionId, Cluster> clusters = new LinkedHashMap<>();
+    private final Map<RegionKey, LinkedHashSet<Cluster>> byRegion =
+            new HashMap<>();
     private long nextId = 1L;
 
     /** Live clusters, insertion-stable. */
@@ -64,10 +72,27 @@ final class ClusterIndex {
         return clusters.values();
     }
 
+    /** One live cluster by id. */
+    Cluster cluster(ConnectionId id) {
+        return clusters.get(id);
+    }
+
+    /** The live cluster holding a cell, or null. */
+    Cluster clusterAt(BlockCell cell) {
+        return clusterOf.get(cell);
+    }
+
+    /** Live clusters holding any cell in the given region. */
+    Collection<Cluster> clustersIn(RegionKey region) {
+        LinkedHashSet<Cluster> found = byRegion.get(region);
+        return found == null ? List.of() : List.copyOf(found);
+    }
+
     /** Drop every cluster, for a fresh attach. */
     void clear() {
         clusterOf.clear();
         clusters.clear();
+        byRegion.clear();
         nextId = 1L;
     }
 
@@ -76,9 +101,9 @@ final class ClusterIndex {
      *
      * @param edited cells whose state changed since the last absorb
      * @param grid the current grid
-     * @return visits consumed
+     * @return visits consumed plus the removed and created cluster ids
      */
-    int absorb(Collection<BlockCell> edited, CompartmentGrid grid) {
+    Absorbed absorb(Collection<BlockCell> edited, CompartmentGrid grid) {
         Objects.requireNonNull(edited, "edited");
         Objects.requireNonNull(grid, "grid");
         int visits = 0;
@@ -111,6 +136,7 @@ final class ClusterIndex {
                 pool.add(cell);
             }
             clusters.remove(cluster.id());
+            unindex(cluster);
         }
 
         // Re-flood the pool by current substance. Cells that stopped being connectors drop out.
@@ -166,16 +192,46 @@ final class ClusterIndex {
         }
 
         long[] assigned = ContinuityPolicy.assign(groups, () -> nextId++);
+        LinkedHashSet<ConnectionId> removed = new LinkedHashSet<>();
+        for (Cluster cluster : dissolved) {
+            removed.add(cluster.id());
+        }
+        LinkedHashSet<ConnectionId> created = new LinkedHashSet<>();
         for (int i = 0; i < flooded.size(); i++) {
             ConnectionId id = new ConnectionId(assigned[i]);
             Cluster cluster = new Cluster(id, kinds.get(i), flooded.get(i));
             clusters.put(id, cluster);
+            index(cluster);
             for (BlockCell cell : flooded.get(i)) {
                 clusterOf.put(cell, cluster);
             }
+            created.add(id);
+            removed.remove(id);
         }
         sortClustersById();
-        return visits;
+        return new Absorbed(visits, removed, created);
+    }
+
+    private void index(Cluster cluster) {
+        for (BlockCell cell : cluster.cells()) {
+            byRegion.computeIfAbsent(
+                    RegionKey.of(cell),
+                    unused -> new LinkedHashSet<>()).add(cluster);
+        }
+    }
+
+    private void unindex(Cluster cluster) {
+        for (BlockCell cell : cluster.cells()) {
+            RegionKey region =
+                    RegionKey.of(cell);
+            LinkedHashSet<Cluster> found = byRegion.get(region);
+            if (found != null) {
+                found.remove(cluster);
+                if (found.isEmpty()) {
+                    byRegion.remove(region);
+                }
+            }
+        }
     }
 
     private void sortClustersById() {

@@ -9,6 +9,7 @@ import dev.voidcraft.model.atmosphere.RegionState;
 import dev.voidcraft.model.space.BlockCell;
 import java.util.ArrayDeque;
 import java.util.ArrayList;
+import java.util.Collection;
 import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
@@ -44,12 +45,27 @@ public final class RegionGraphEngine extends AbstractCompartmentEngine {
     private final LinkedHashSet<RegionKey> dirtyLocal = new LinkedHashSet<>();
     private final LinkedHashSet<RegionKey> seedRegions = new LinkedHashSet<>();
     private final LinkedHashSet<Long> touchedOldIds = new LinkedHashSet<>();
+    private final Map<RegionKey, short[]> frozenComponents = new HashMap<>();
+    private final Map<RegionKey, long[]> frozenAssigned = new HashMap<>();
+    private final Map<RegionKey, Long> frozenImplicit = new HashMap<>();
     private Walk walk;
     private long nextId = 1L;
+    private CompartmentLookup continuitySeed;
 
     @Override
     public String name() {
         return NAME;
+    }
+
+    @Override
+    public long mintWatermark() {
+        return nextId;
+    }
+
+    @Override
+    protected void seedContinuity(CompartmentLookup previous, long mintWatermark) {
+        continuitySeed = previous;
+        nextId = Math.max(nextId, mintWatermark);
     }
 
     @Override
@@ -62,8 +78,12 @@ public final class RegionGraphEngine extends AbstractCompartmentEngine {
         dirtyLocal.clear();
         seedRegions.clear();
         touchedOldIds.clear();
+        frozenComponents.clear();
+        frozenAssigned.clear();
+        frozenImplicit.clear();
         walk = null;
         nextId = 1L;
+        continuitySeed = null;
     }
 
     @Override
@@ -91,7 +111,7 @@ public final class RegionGraphEngine extends AbstractCompartmentEngine {
             resetDerivedState();
             return 1;
         }
-        int used = 0;
+        int used = purgeOutOfBoundsImplicit(bounds.get());
         while (!dirtyLocal.isEmpty() && used < visitBudget) {
             RegionKey region = dirtyLocal.iterator().next();
             dirtyLocal.remove(region);
@@ -138,24 +158,18 @@ public final class RegionGraphEngine extends AbstractCompartmentEngine {
     }
 
     @Override
-    protected Map<CompartmentId, int[]> volumeAndBoundary() {
-        Map<CompartmentId, int[]> figures = new LinkedHashMap<>();
-        for (Map.Entry<Long, int[]> entry : records.entrySet()) {
-            figures.put(new CompartmentId(entry.getKey()), entry.getValue().clone());
-        }
-        return figures;
+    protected int[] figuresFor(CompartmentId id) {
+        int[] figures = records.get(id.value());
+        return figures == null ? null : figures.clone();
     }
 
     @Override
     protected CompartmentLookup buildLookup() {
-        Map<RegionKey, short[]> components = new HashMap<>();
-        Map<RegionKey, long[]> ids = new HashMap<>();
-        for (Map.Entry<RegionKey, LocalTopology> entry : locals.entrySet()) {
-            components.put(entry.getKey(), entry.getValue().cellComponent);
-            long[] regionIds = assigned.get(entry.getKey());
-            ids.put(entry.getKey(), regionIds == null ? new long[0] : regionIds.clone());
-        }
-        Map<RegionKey, Long> implicit = Map.copyOf(implicitAssigned);
+        // The frozen tables are maintained at commit for touched regions only, so a publish
+        // shallow-copies map references instead of cloning every region's arrays.
+        Map<RegionKey, short[]> components = Map.copyOf(frozenComponents);
+        Map<RegionKey, long[]> ids = Map.copyOf(frozenAssigned);
+        Map<RegionKey, Long> implicit = Map.copyOf(frozenImplicit);
         return cell -> {
             RegionKey region = RegionKey.of(cell);
             short[] regionComponents = components.get(region);
@@ -165,7 +179,9 @@ public final class RegionGraphEngine extends AbstractCompartmentEngine {
                     return Optional.empty();
                 }
                 long[] regionIds = ids.get(region);
-                if (component >= regionIds.length || regionIds[component] <= 0L) {
+                if (regionIds == null
+                        || component >= regionIds.length
+                        || regionIds[component] <= 0L) {
                     return Optional.empty();
                 }
                 return Optional.of(new CompartmentId(regionIds[component]));
@@ -219,7 +235,42 @@ public final class RegionGraphEngine extends AbstractCompartmentEngine {
         return bytes;
     }
 
+    /**
+     * Drop implicit assignments whose regions fell outside the stored-region box. Nothing seeds
+     * an out-of-bounds region, so without this purge a batch that shrinks the box past an
+     * enclosed implicit region would leave its assignment, record, and lookup entry behind for
+     * ever — a phantom compartment of pure vacuum. Found by independent review.
+     */
+    private int purgeOutOfBoundsImplicit(RegionBounds bounds) {
+        if (implicitAssigned.isEmpty()) {
+            return 0;
+        }
+        int used = 0;
+        LinkedHashSet<RegionKey> purged = new LinkedHashSet<>();
+        java.util.Iterator<Map.Entry<RegionKey, Long>> entries =
+                implicitAssigned.entrySet().iterator();
+        while (entries.hasNext()) {
+            Map.Entry<RegionKey, Long> entry = entries.next();
+            used++;
+            if (!bounds.contains(entry.getKey())) {
+                touchedOldIds.add(entry.getValue());
+                purged.add(entry.getKey());
+                entries.remove();
+            }
+        }
+        if (!purged.isEmpty()) {
+            for (RegionKey region : purged) {
+                frozenImplicit.remove(region);
+            }
+            invalidateRegions(purged);
+        }
+        return used;
+    }
+
     private void resetDerivedState() {
+        for (long id : new ArrayList<>(records.keySet())) {
+            compartmentRetired(id);
+        }
         locals.clear();
         assigned.clear();
         implicitAssigned.clear();
@@ -228,6 +279,9 @@ public final class RegionGraphEngine extends AbstractCompartmentEngine {
         dirtyLocal.clear();
         seedRegions.clear();
         touchedOldIds.clear();
+        frozenComponents.clear();
+        frozenAssigned.clear();
+        frozenImplicit.clear();
         walk = null;
     }
 
@@ -244,7 +298,15 @@ public final class RegionGraphEngine extends AbstractCompartmentEngine {
                 }
                 return previousIds[component];
             }
-            return previousImplicit == null ? NONE : previousImplicit;
+            if (previousImplicit != null) {
+                return previousImplicit;
+            }
+            if (continuitySeed != null) {
+                return continuitySeed.compartmentAt(region.cellAt(index))
+                        .map(dev.voidcraft.model.atmosphere.CompartmentId::value)
+                        .orElse(NONE);
+            }
+            return NONE;
         };
         rememberOldIds(previous, previousIds, previousImplicit);
         if (!grid.stored(region)) {
@@ -392,11 +454,14 @@ public final class RegionGraphEngine extends AbstractCompartmentEngine {
                 frontier.add(node);
                 return;
             }
+            // Re-root both sides before unioning: the claimer's group can stop being a root
+            // mid-expansion, and re-parenting a non-root would split an already-merged set.
             int existingRoot = root(existing);
-            if (existingRoot != group) {
-                parent.set(Math.max(existingRoot, group), Math.min(existingRoot, group));
-                int merged = Math.min(existingRoot, group);
-                exterior.set(merged, exterior.get(existingRoot) || exterior.get(group));
+            int claimerRoot = root(group);
+            if (existingRoot != claimerRoot) {
+                int merged = Math.min(existingRoot, claimerRoot);
+                parent.set(Math.max(existingRoot, claimerRoot), merged);
+                exterior.set(merged, exterior.get(existingRoot) || exterior.get(claimerRoot));
             }
         }
 
@@ -451,6 +516,7 @@ public final class RegionGraphEngine extends AbstractCompartmentEngine {
         long[] identities = ContinuityPolicy.assign(groups, () -> nextId++);
 
         // Write assignments and rebuild the touched records.
+        LinkedHashSet<RegionKey> touchedRegions = new LinkedHashSet<>(seedRegions);
         LinkedHashSet<Long> survivors = new LinkedHashSet<>();
         for (int index = 0; index < interiorRoots.size(); index++) {
             long id = identities[index];
@@ -459,6 +525,7 @@ public final class RegionGraphEngine extends AbstractCompartmentEngine {
             int boundary = 0;
             for (Node node : byRoot.get(interiorRoots.get(index))) {
                 used++;
+                touchedRegions.add(node.region());
                 if (node.component() == IMPLICIT) {
                     implicitAssigned.put(node.region(), id);
                     volume += RegionKey.CELLS;
@@ -472,6 +539,7 @@ public final class RegionGraphEngine extends AbstractCompartmentEngine {
             }
             records.put(id, new int[] {volume, boundary});
             recordAnchors.put(id, groups.get(index).anchor());
+            compartmentChanged(id);
         }
         for (Map.Entry<Integer, List<Node>> entry : byRoot.entrySet()) {
             if (!rootExterior.getOrDefault(entry.getKey(), false)) {
@@ -479,6 +547,7 @@ public final class RegionGraphEngine extends AbstractCompartmentEngine {
             }
             for (Node node : entry.getValue()) {
                 used++;
+                touchedRegions.add(node.region());
                 if (node.component() == IMPLICIT) {
                     implicitAssigned.remove(node.region());
                 } else {
@@ -490,6 +559,33 @@ public final class RegionGraphEngine extends AbstractCompartmentEngine {
             if (!survivors.contains(oldId)) {
                 records.remove(oldId);
                 recordAnchors.remove(oldId);
+                compartmentRetired(oldId);
+            }
+        }
+        used += refreshFrozen(touchedRegions);
+        invalidateRegions(touchedRegions);
+        continuitySeed = null;
+        return used;
+    }
+
+    /** Bring the frozen lookup tables up to date for regions this commit touched. */
+    private int refreshFrozen(Collection<RegionKey> touchedRegions) {
+        int used = 0;
+        for (RegionKey region : touchedRegions) {
+            used++;
+            LocalTopology local = locals.get(region);
+            if (local == null) {
+                frozenComponents.remove(region);
+                frozenAssigned.remove(region);
+            } else {
+                frozenComponents.put(region, local.cellComponent);
+                frozenAssigned.put(region, assigned.get(region).clone());
+            }
+            Long implicit = implicitAssigned.get(region);
+            if (implicit == null) {
+                frozenImplicit.remove(region);
+            } else {
+                frozenImplicit.put(region, implicit);
             }
         }
         return used;
@@ -500,6 +596,9 @@ public final class RegionGraphEngine extends AbstractCompartmentEngine {
             Long previous = implicitAssigned.get(node.region());
             if (previous != null) {
                 overlap.merge(previous, (long) RegionKey.CELLS, Long::sum);
+            } else if (continuitySeed != null) {
+                continuitySeed.compartmentAt(node.region().cellAt(0)).ifPresent(id ->
+                        overlap.merge(id.value(), (long) RegionKey.CELLS, Long::sum));
             }
             return;
         }
@@ -507,6 +606,11 @@ public final class RegionGraphEngine extends AbstractCompartmentEngine {
         LocalTopology local = locals.get(node.region());
         if (id > 0L) {
             overlap.merge(id, (long) local.size[node.component()], Long::sum);
+            return;
+        }
+        if (id == EXTERIOR) {
+            // An exterior-assigned node's recompute votes are stale history; letting them count
+            // could revive a retired id. Hardening from independent review.
             return;
         }
         Map<Long, Long> votes = local.votes.get(node.component());

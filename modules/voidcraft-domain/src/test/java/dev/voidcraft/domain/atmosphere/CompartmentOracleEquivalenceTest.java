@@ -1,6 +1,7 @@
 package dev.voidcraft.domain.atmosphere;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 
 import dev.voidcraft.model.atmosphere.CellState;
 import dev.voidcraft.model.atmosphere.CellWrite;
@@ -76,17 +77,22 @@ class CompartmentOracleEquivalenceTest {
                 FullFloodOracle oracle = new FullFloodOracle();
                 engine.attach(grid);
                 oracle.attach(grid);
+                // 24 cells per axis leaves region (1,1,1) fully interior and unstored, so the
+                // storm really crosses implicit space; writes reach past the hull so the
+                // stored-region box itself moves during the run.
                 CompartmentTestSupport.apply(
                         grid,
                         CompartmentFixtures.hollowBox(
-                                new BlockCell(0, 0, 0), 20, 12, 12, CellState.SOLID),
+                                new BlockCell(0, 0, 0), 24, 24, 24, CellState.SOLID),
                         engine, oracle);
                 converge(engine, oracle);
+                assertFalse(grid.stored(new dev.voidcraft.model.atmosphere.RegionKey(1, 1, 1)),
+                        "fixture lost its implicit interior region");
                 Random random = new Random(seed);
                 for (int round = 0; round < 60; round++) {
                     for (int write = 0; write < 4; write++) {
                         CompartmentTestSupport.write(
-                                grid, randomCell(random, 22, 14, 14), randomState(random),
+                                grid, randomCell(random, 27, 26, 26), randomState(random),
                                 engine, oracle);
                     }
                     converge(engine, oracle);
@@ -188,6 +194,61 @@ class CompartmentOracleEquivalenceTest {
             }
             converge(engine, oracle);
         }
+    }
+
+    @Test
+    @DisplayName("a batch that shrinks the box past an implicit region leaves no phantom")
+    void batchBoundsShrinkPastImplicitRegion() {
+        for (Supplier<CompartmentEngine> factory : engines()) {
+            CompartmentGrid grid = CompartmentTestSupport.grid();
+            CompartmentEngine engine = factory.get();
+            FullFloodOracle oracle = new FullFloodOracle();
+            engine.attach(grid);
+            oracle.attach(grid);
+
+            // Six solid regions seal the unstored region (1,1,1): an interior compartment made
+            // entirely of implicit all-air space, inside a box spanning [0,2] on every axis.
+            List<dev.voidcraft.model.atmosphere.RegionKey> shell = List.of(
+                    new dev.voidcraft.model.atmosphere.RegionKey(0, 1, 1),
+                    new dev.voidcraft.model.atmosphere.RegionKey(2, 1, 1),
+                    new dev.voidcraft.model.atmosphere.RegionKey(1, 0, 1),
+                    new dev.voidcraft.model.atmosphere.RegionKey(1, 2, 1),
+                    new dev.voidcraft.model.atmosphere.RegionKey(1, 1, 0),
+                    new dev.voidcraft.model.atmosphere.RegionKey(1, 1, 2));
+            CompartmentTestSupport.apply(grid, fillRegions(shell, CellState.SOLID),
+                    engine, oracle);
+            engine.drain(CompartmentTestSupport.BIG_BUDGET);
+            oracle.drain(CompartmentTestSupport.BIG_BUDGET);
+            assertEquals(oracle.checksum(), engine.checksum(),
+                    engine.name() + " setup diverged");
+            assertEquals(1, engine.view().compartments().size());
+
+            // One batch clears five of the six shells, collapsing the box so region (1,1,1)
+            // is outside it: its air is open vacuum now, not a compartment.
+            CompartmentTestSupport.apply(
+                    grid, fillRegions(shell.subList(1, shell.size()), CellState.AIR),
+                    engine, oracle);
+            engine.drain(CompartmentTestSupport.BIG_BUDGET);
+            oracle.drain(CompartmentTestSupport.BIG_BUDGET);
+            assertEquals(oracle.checksum(), engine.checksum(),
+                    engine.name() + " diverged after the box shrank");
+            assertEquals(java.util.Optional.empty(),
+                    engine.view().lookup().compartmentAt(new BlockCell(12, 12, 12)),
+                    engine.name() + " maps a vacuum cell to a compartment");
+            assertEquals(oracle.view().compartments().size(),
+                    engine.view().compartments().size());
+        }
+    }
+
+    static List<CellWrite> fillRegions(
+            List<dev.voidcraft.model.atmosphere.RegionKey> regions, CellState state) {
+        List<CellWrite> writes = new ArrayList<>();
+        for (dev.voidcraft.model.atmosphere.RegionKey region : regions) {
+            for (int index = 0; index < dev.voidcraft.model.atmosphere.RegionKey.CELLS; index++) {
+                writes.add(new CellWrite(region.cellAt(index), state));
+            }
+        }
+        return writes;
     }
 
     private void runStorm(CompartmentEngine engine, long seed, int rounds, int writesPerRound) {

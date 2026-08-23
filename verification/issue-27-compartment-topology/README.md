@@ -32,38 +32,61 @@ budget.
 | Localized frontier flood repair | `FrontierFloodEngine` | viable alternative |
 | Offline full flood fill | `FullFloodOracle` | tests only |
 
-Incremental results must equal the oracle fingerprint — member partition plus
-conducting connections — after every fixture and after randomized
-solid/air/door/vent/breach/bulkhead edit storms, including edits that land
-while a bounded repair is in flight. The gate was mutation-tested during
-development: removing neighbour-region seeding and weakening exterior
-dissolution each broke the suite, and the batched-edit storm caught a real
-"pending air mistaken for vacuum" defect in the frontier engine before it ever
-passed.
+Incremental results must equal the oracle fingerprint — member partition,
+per-compartment volume/boundary/breach aggregates, and conducting connections —
+after every fixture and after randomized solid/air/door/vent/breach/bulkhead
+edit storms, including storms that cross implicit interior regions and move the
+stored-region box, and edits that land while a bounded repair is in flight.
 
-## Committed instrument run (2026-08-23)
+The gate is mutation-tested: seeded defects in neighbour-region seeding,
+exterior dissolution, boundary-face counting, and breach flagging each break
+the committed suite. The differential storms also caught three real defects
+before they ever passed — batched new air mistaken for vacuum, a stale
+connection kept when a different-kind connector replaced its endpoint air, and
+a full rebuild that forgot to invalidate connections beside dissolved rooms —
+and independent review found a fourth (a phantom vacuum compartment left
+behind when a batch shrank the stored-region box past an implicit region),
+which is now fixed and pinned by two regression tests.
+
+## Committed instrument run (2026-08-23, post-review remediation)
 
 Host: Linux 4 vCPU KVM (Xeon @ 2.10GHz), 15 GiB, Ubuntu 24.04.4, Gradle
-toolchain JDK 17.0.19. Visit counts are the comparable metric; first-run
-wall-clock comparisons pay JIT where noted, exactly as ADR-0012 recorded.
+toolchain JDK 17.0.19. Visit counts are the comparable metric and include
+publication work; wall-clock comparisons pay JIT and GC noise on this host.
+Retained bytes are structural estimates, not heap measurements; allocation is
+per-edit thread-allocated bytes.
 
 | Workload | Result |
 |---|---|
-| One wall block in a 7,448-cell hall | region 572 visits, frontier 17,700, oracle 31,295 |
-| Worst-case corridor split (320 cells) | region 581 visits, frontier 10,026, oracle 19,268 |
-| Door cycle, 31 repeats, nearest rank | visits p50=p95=p99=**3**; ns p50 0.14 ms, p99 0.85 ms |
-| 324-cell catastrophic breach | both engines 972 visits (pure connection work), oracle 42,868 |
-| Idle mega lattice, 10,000 pumps | **0** visits, 0.82 ms total |
-| ship-patrol rebuild (30 compartments) | region 12,585 visits / 17.0 KB retained; frontier 36,818 / 27.0 KB; oracle 19,124 |
-| ship-capital rebuild (300 compartments) | region 77,034 visits / 114.8 KB; frontier 276,485 / 208.3 KB; oracle 105,263 |
-| ship-mega rebuild (1,200 compartments) | region 271,734 visits / 416.3 KB; frontier 1,040,337 / 710.4 KB; oracle 356,339 |
-| Mega snapshot (shallow region-map copy) | p50 16.0 µs, p95 54.2 µs at 252 regions |
-| Damage burst, 2,000 edits over 50 pumps | region 447,706 visits, frontier 1,391,241; both converged with **0** settle pumps; oracle fingerprint equal |
-| Async capital job (snapshot rebuild) | 8.0 ms CPU, 300 compartments |
+| One wall block in a 7,448-cell hall | region **594** visits, frontier 17,703, oracle 31,295 |
+| Worst-case corridor split (320 cells) | region **596**, frontier 10,036, oracle 19,268 |
+| Door cycle, 31 repeats, both engines | visits p50=p95=p99=**5**; ns p50 0.06–0.07 ms |
+| 324-cell catastrophic breach | both engines **1,298** visits (connection work), oracle 42,868 |
+| Idle mega lattice, 10,000 unconditional pumps | **0** visits, ≤1.1 ms total, both engines |
+| Checkerboard, 40 random toggles | region 46,330 visits, frontier 52,721; oracle-equal |
+| Nested-cavity shell edit (open + reseal) | region **1,234** visits, frontier 17,675 |
+| ship-patrol rebuild (30 compartments) | region 12,775 visits / 17.0 KB est.; frontier 37,002 / 27.0 KB; oracle 19,124 |
+| ship-capital rebuild (300 compartments) | region 79,226 / 114.8 KB; frontier 278,650 / 208.3 KB; oracle 105,263 |
+| ship-mega rebuild (1,200 compartments) | region 280,906 / 416.3 KB; frontier 1,049,407 / 710.4 KB; oracle 356,339 |
+| Mega snapshot (shallow region-map copy) | p50 27.6 µs, p95 70.2 µs at 252 regions |
+| Per-edit percentiles, capital lattice | region p50 4,162 visits / 1.58 MB alloc; frontier p50 1,424 / 0.36 MB |
+| Per-edit percentiles, mega lattice | region p50 3,870 / p95 9,148; frontier p50 1,568 / p95 1,744 |
+| Damage burst, 2,000 edits over 50 pumps | region 539,584 visits, frontier 1,453,304; both settle in **0** extra pumps; oracle-equal |
+| Async capital job (snapshot rebuild, wall) | 7.2 ms, 300 compartments |
 
-The patrol-tier wall-clock row is the JIT-payment case: the region engine ran
-first and paid warm-up, so its nanoseconds exceed the frontier engine's there
-while its visit count is 2.9x lower. Visits are the honest comparison.
+Both cost profiles are real and recorded: the frontier engine is cheaper for a
+single-cell edit inside a small room (its repair is the room; the region
+engine's unit is a 512-cell region plus a graph walk and republication), while
+the region engine wins everything scale-sensitive — large rooms (30x on the
+hall), splits, nested cavities (14x), full rebuilds (3.7x at mega), retained
+bytes (1.7x), and sustained damage bursts (2.7x) — which is why it is the
+selected algorithm and the frontier engine is the fallback. Per-tier per-edit
+allocation favours the frontier engine for the same reason; the region
+engine's publication map copies are the named optimisation headroom.
+
+Async publication continues the live id lineage: workers are seeded with the
+last published view and the live engine's mint watermark, and a scheduler test
+pins that ids survive an async publish and the next live one.
 
 See `evidence/harness-host-a.json`. Independent review and disposition live in
 `review/`.

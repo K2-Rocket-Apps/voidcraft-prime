@@ -38,9 +38,12 @@ public final class FrontierFloodEngine extends AbstractCompartmentEngine {
     private final Map<Long, Record> records = new LinkedHashMap<>();
     private final LinkedHashSet<BlockCell> reconcile = new LinkedHashSet<>();
     private final LinkedHashSet<Long> touchedIds = new LinkedHashSet<>();
+    private final LinkedHashSet<RegionKey> changedRegions = new LinkedHashSet<>();
+    private final Map<RegionKey, long[]> frozenLabels = new HashMap<>();
     private final ArrayDeque<RegionKey> rebuildCursor = new ArrayDeque<>();
     private boolean rebuildBorderPass;
     private long nextId = 1L;
+    private CompartmentLookup continuitySeed;
 
     /**
      * Air proven exterior earlier in the same pump. Nothing edits the grid inside a pump, so the
@@ -62,25 +65,48 @@ public final class FrontierFloodEngine extends AbstractCompartmentEngine {
     }
 
     @Override
+    public long mintWatermark() {
+        return nextId;
+    }
+
+    @Override
+    protected void seedContinuity(CompartmentLookup previous, long mintWatermark) {
+        continuitySeed = previous;
+        nextId = Math.max(nextId, mintWatermark);
+    }
+
+    @Override
     protected void resetPartition() {
         labels.clear();
         records.clear();
         reconcile.clear();
         touchedIds.clear();
+        changedRegions.clear();
+        frozenLabels.clear();
         rebuildCursor.clear();
         rebuildBorderPass = false;
         nextId = 1L;
+        continuitySeed = null;
     }
 
     @Override
     protected void scheduleFullRebuild() {
+        for (long id : List.copyOf(records.keySet())) {
+            compartmentRetired(id);
+        }
+        // Every region that held labels is changed by the wipe, or every connection beside a
+        // room that dissolves into the rebuild would keep its stale endpoints.
+        LinkedHashSet<RegionKey> stale = new LinkedHashSet<>(labels.keySet());
+        stale.addAll(frozenLabels.keySet());
         labels.clear();
         records.clear();
         reconcile.clear();
         touchedIds.clear();
+        frozenLabels.clear();
         rebuildCursor.clear();
         rebuildCursor.addAll(grid.regions().keySet());
         rebuildBorderPass = true;
+        changedRegions.addAll(stale);
     }
 
     @Override
@@ -97,10 +123,15 @@ public final class FrontierFloodEngine extends AbstractCompartmentEngine {
     @Override
     protected int pumpPartition(int visitBudget) {
         if (grid.bounds().isEmpty()) {
+            for (long id : List.copyOf(records.keySet())) {
+                compartmentRetired(id);
+            }
             labels.clear();
             records.clear();
             reconcile.clear();
             touchedIds.clear();
+            changedRegions.clear();
+            frozenLabels.clear();
             rebuildCursor.clear();
             rebuildBorderPass = false;
             return 1;
@@ -126,10 +157,35 @@ public final class FrontierFloodEngine extends AbstractCompartmentEngine {
                 Record record = records.get(id);
                 if (record != null) {
                     used += refreshAggregates(id, record);
+                    compartmentChanged(id);
                 }
             }
             touchedIds.clear();
         }
+        if (!partitionPending()) {
+            used += flushChangedRegions();
+        }
+        return used;
+    }
+
+    /** Freeze the label arrays that moved and invalidate the connections beside them. */
+    private int flushChangedRegions() {
+        if (changedRegions.isEmpty()) {
+            return 0;
+        }
+        int used = 0;
+        for (RegionKey region : changedRegions) {
+            used++;
+            long[] array = labels.get(region);
+            if (array == null) {
+                frozenLabels.remove(region);
+            } else {
+                frozenLabels.put(region, array.clone());
+            }
+        }
+        invalidateRegions(changedRegions);
+        changedRegions.clear();
+        continuitySeed = null;
         return used;
     }
 
@@ -146,22 +202,15 @@ public final class FrontierFloodEngine extends AbstractCompartmentEngine {
     }
 
     @Override
-    protected Map<CompartmentId, int[]> volumeAndBoundary() {
-        Map<CompartmentId, int[]> figures = new LinkedHashMap<>();
-        for (Map.Entry<Long, Record> entry : records.entrySet()) {
-            figures.put(
-                    new CompartmentId(entry.getKey()),
-                    new int[] {entry.getValue().volume, entry.getValue().boundary});
-        }
-        return figures;
+    protected int[] figuresFor(CompartmentId id) {
+        Record record = records.get(id.value());
+        return record == null ? null : new int[] {record.volume, record.boundary};
     }
 
     @Override
     protected CompartmentLookup buildLookup() {
-        Map<RegionKey, long[]> frozen = new HashMap<>();
-        for (Map.Entry<RegionKey, long[]> entry : labels.entrySet()) {
-            frozen.put(entry.getKey(), entry.getValue().clone());
-        }
+        // Frozen at flush time for changed regions only; a publish copies map references.
+        Map<RegionKey, long[]> frozen = Map.copyOf(frozenLabels);
         return cell -> {
             long[] region = frozen.get(RegionKey.of(cell));
             if (region == null) {
@@ -217,6 +266,7 @@ public final class FrontierFloodEngine extends AbstractCompartmentEngine {
             labels.put(region, array);
         }
         array[RegionKey.indexOf(cell)] = id;
+        changedRegions.add(region);
     }
 
     private int rebuildRegion(RegionKey region) {
@@ -295,7 +345,9 @@ public final class FrontierFloodEngine extends AbstractCompartmentEngine {
     private int splitAfterRemoval(BlockCell cell, long id, LinkedHashSet<Long> touched) {
         int used = 0;
         Record record = records.get(id);
-        record.volume--;
+        if (record != null) {
+            record.volume--;
+        }
         List<List<BlockCell>> parts = new ArrayList<>();
         HashMap<BlockCell, Integer> claimed = new HashMap<>();
         for (int[] face : FACES) {
@@ -323,7 +375,9 @@ public final class FrontierFloodEngine extends AbstractCompartmentEngine {
             parts.add(part);
         }
         if (parts.isEmpty()) {
-            records.remove(id);
+            if (records.remove(id) != null) {
+                compartmentRetired(id);
+            }
             return used;
         }
         List<ContinuityPolicy.Group> groups = new ArrayList<>();
@@ -405,7 +459,7 @@ public final class FrontierFloodEngine extends AbstractCompartmentEngine {
         }
         long keeper;
         if (border.isEmpty()) {
-            keeper = nextId++;
+            keeper = mintFor(claims);
             Record minted = new Record();
             minted.anchor = anchorOf(claims);
             records.put(keeper, minted);
@@ -425,6 +479,9 @@ public final class FrontierFloodEngine extends AbstractCompartmentEngine {
         used += claims.size();
         if (touched == null) {
             used += refreshAggregates(keeper, record);
+            if (records.containsKey(keeper)) {
+                compartmentChanged(keeper);
+            }
         } else {
             touched.add(keeper);
         }
@@ -433,12 +490,17 @@ public final class FrontierFloodEngine extends AbstractCompartmentEngine {
 
     private int dissolve(long id) {
         Record record = records.remove(id);
+        if (record == null) {
+            return 0;
+        }
+        compartmentRetired(id);
         int used = 0;
         for (RegionKey region : record.regions) {
             long[] array = labels.get(region);
             if (array == null) {
                 continue;
             }
+            changedRegions.add(region);
             boolean any = false;
             for (int index = 0; index < RegionKey.CELLS; index++) {
                 used++;
@@ -458,12 +520,17 @@ public final class FrontierFloodEngine extends AbstractCompartmentEngine {
     private int relabel(long from, long to) {
         Record source = records.remove(from);
         Record target = records.get(to);
+        if (source == null || target == null) {
+            return 0;
+        }
+        compartmentRetired(from);
         int used = 0;
         for (RegionKey region : source.regions) {
             long[] array = labels.get(region);
             if (array == null) {
                 continue;
             }
+            changedRegions.add(region);
             for (int index = 0; index < RegionKey.CELLS; index++) {
                 used++;
                 if (array[index] == from) {
@@ -506,7 +573,9 @@ public final class FrontierFloodEngine extends AbstractCompartmentEngine {
             }
         }
         if (volume == 0) {
-            records.remove(id);
+            if (records.remove(id) != null) {
+                compartmentRetired(id);
+            }
             return used;
         }
         record.volume = volume;
@@ -516,11 +585,47 @@ public final class FrontierFloodEngine extends AbstractCompartmentEngine {
         return used;
     }
 
+    /**
+     * The id a freshly enclosed patch mints: with a continuity seed, the id most of its cells
+     * carried in the seeding view, so a worker rebuild continues the live lineage.
+     */
+    private long mintFor(List<BlockCell> claims) {
+        if (continuitySeed == null) {
+            return nextId++;
+        }
+        Map<Long, Long> votes = new LinkedHashMap<>();
+        for (BlockCell cell : claims) {
+            continuitySeed.compartmentAt(cell).ifPresent(id ->
+                    votes.merge(id.value(), 1L, Long::sum));
+        }
+        long best = 0L;
+        long bestVotes = 0L;
+        for (Map.Entry<Long, Long> vote : votes.entrySet()) {
+            if (records.containsKey(vote.getKey())) {
+                continue;
+            }
+            if (vote.getValue() > bestVotes
+                    || (vote.getValue() == bestVotes && vote.getKey() < best)) {
+                best = vote.getKey();
+                bestVotes = vote.getValue();
+            }
+        }
+        if (best > 0L) {
+            nextId = Math.max(nextId, best + 1L);
+            return best;
+        }
+        return nextId++;
+    }
+
     private long largest(LinkedHashSet<Long> candidates) {
         long keeper = 0L;
         int keeperVolume = -1;
         for (long id : candidates) {
-            int volume = records.get(id).volume;
+            Record record = records.get(id);
+            if (record == null) {
+                continue;
+            }
+            int volume = record.volume;
             if (volume > keeperVolume || (volume == keeperVolume && id < keeper)) {
                 keeper = id;
                 keeperVolume = volume;

@@ -160,6 +160,24 @@ class CompartmentEngineBehaviourTest {
     }
 
     @Test
+    @DisplayName("a pump honours its budget to within one atomic unit, even at attach")
+    void pumpHonoursBudgetAtAttach() {
+        CompartmentGrid grid = grid();
+        CompartmentTestSupport.apply(
+                grid, CompartmentFixtures.roomGrid(ORIGIN, 12, 10, 10));
+        for (Supplier<CompartmentEngine> factory : engines()) {
+            CompartmentEngine engine = factory.get();
+            engine.attach(grid);
+            int used = engine.pump(1);
+            assertTrue(used <= 512, engine.name() + " pump(1) consumed " + used);
+            assertTrue(engine.hasPendingWork(), engine.name() + " finished implausibly fast");
+            int second = engine.pump(600);
+            assertTrue(second <= 600 + 512,
+                    engine.name() + " pump(600) consumed " + second);
+        }
+    }
+
+    @Test
     @DisplayName("a reload re-derives the same topology under fresh ids")
     void reloadRemintsIdsOverTheSameTopology() {
         for (Supplier<CompartmentEngine> factory : engines()) {
@@ -175,9 +193,21 @@ class CompartmentEngineBehaviourTest {
             write(grid, new BlockCell(2, 2, 2), CellState.AIR, engine);
             engine.drain(BIG_BUDGET);
 
-            CompartmentGrid reloaded = CompartmentGrid.fromSnapshot(grid.snapshot());
+            // Reload means replaying authored blocks through the ordinary write path, not
+            // restoring the derived mirror.
+            CompartmentGrid reloaded = new CompartmentGrid(CompartmentTestSupport.SHIP);
             CompartmentEngine fresh = factory.get();
             fresh.attach(reloaded);
+            for (var entry : grid.regions().entrySet()) {
+                for (int index = 0; index < dev.voidcraft.model.atmosphere.RegionKey.CELLS;
+                        index++) {
+                    CellState state = entry.getValue().stateAt(index);
+                    if (!state.equals(CellState.AIR)) {
+                        CompartmentTestSupport.write(
+                                reloaded, entry.getKey().cellAt(index), state, fresh);
+                    }
+                }
+            }
             fresh.drain(BIG_BUDGET);
             assertEquals(engine.checksum(), fresh.checksum());
             long lowest = fresh.view().compartments().keySet().stream()

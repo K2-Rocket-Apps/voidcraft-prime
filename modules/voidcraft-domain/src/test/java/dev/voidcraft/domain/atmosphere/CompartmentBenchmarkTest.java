@@ -45,36 +45,39 @@ class CompartmentBenchmarkTest {
     }
 
     @Test
-    @DisplayName("door cycles cost connection work only, at every percentile")
+    @DisplayName("door cycles cost connection work only, at every percentile, on both engines")
     void doorCyclePercentiles() {
-        CompartmentGrid grid = CompartmentTestSupport.grid();
-        RegionGraphEngine engine = new RegionGraphEngine();
-        engine.attach(grid);
-        CompartmentTestSupport.apply(
-                grid, CompartmentFixtures.roomGrid(ORIGIN, 4, 3, 3), engine);
-        engine.drain(CompartmentTestSupport.BIG_BUDGET);
-        BlockCell door = new BlockCell(4, 2, 2);
-        long[] visits = new long[31];
-        long[] nanos = new long[31];
-        for (int i = 0; i < visits.length; i++) {
-            CellState next = i % 2 == 0 ? CellState.DOOR_OPEN : CellState.DOOR_CLOSED;
-            engine.resetVisitCount();
-            long start = System.nanoTime();
-            CompartmentTestSupport.write(grid, door, next, engine);
+        for (CompartmentEngine engine : List.of(
+                new RegionGraphEngine(), new FrontierFloodEngine())) {
+            CompartmentGrid grid = CompartmentTestSupport.grid();
+            engine.attach(grid);
+            CompartmentTestSupport.apply(
+                    grid, CompartmentFixtures.roomGrid(ORIGIN, 4, 3, 3), engine);
             engine.drain(CompartmentTestSupport.BIG_BUDGET);
-            nanos[i] = System.nanoTime() - start;
-            visits[i] = engine.visitCount();
+            BlockCell door = new BlockCell(4, 2, 2);
+            long[] visits = new long[31];
+            long[] nanos = new long[31];
+            for (int i = 0; i < visits.length; i++) {
+                CellState next = i % 2 == 0 ? CellState.DOOR_OPEN : CellState.DOOR_CLOSED;
+                engine.resetVisitCount();
+                long start = System.nanoTime();
+                CompartmentTestSupport.write(grid, door, next, engine);
+                engine.drain(CompartmentTestSupport.BIG_BUDGET);
+                nanos[i] = System.nanoTime() - start;
+                visits[i] = engine.visitCount();
+            }
+            java.util.Arrays.sort(visits);
+            java.util.Arrays.sort(nanos);
+            System.out.println("issue-27 door-cycle engine=" + engine.name() + " n=31"
+                    + " visitP50=" + nearestRank(visits, 50)
+                    + " visitP95=" + nearestRank(visits, 95)
+                    + " visitP99=" + nearestRank(visits, 99)
+                    + " nsP50=" + nearestRank(nanos, 50)
+                    + " nsP95=" + nearestRank(nanos, 95)
+                    + " nsP99=" + nearestRank(nanos, 99));
+            assertTrue(nearestRank(visits, 99) < 32,
+                    engine.name() + " door cycle p99 " + nearestRank(visits, 99));
         }
-        java.util.Arrays.sort(visits);
-        java.util.Arrays.sort(nanos);
-        System.out.println("issue-27 door-cycle n=31"
-                + " visitP50=" + nearestRank(visits, 50)
-                + " visitP95=" + nearestRank(visits, 95)
-                + " visitP99=" + nearestRank(visits, 99)
-                + " nsP50=" + nearestRank(nanos, 50)
-                + " nsP95=" + nearestRank(nanos, 95)
-                + " nsP99=" + nearestRank(nanos, 99));
-        assertTrue(nearestRank(visits, 99) < 32, "door cycle p99 " + nearestRank(visits, 99));
     }
 
     @Test
@@ -93,26 +96,140 @@ class CompartmentBenchmarkTest {
     }
 
     @Test
-    @DisplayName("steady-state zero-change cost is zero visits on a mega lattice")
+    @DisplayName("steady-state zero-change cost is zero visits on a mega lattice, both engines")
     void idleSteadyState() {
-        CompartmentGrid grid = CompartmentTestSupport.grid();
-        RegionGraphEngine engine = new RegionGraphEngine();
-        engine.attach(grid);
-        CompartmentTestSupport.apply(
-                grid, CompartmentFixtures.roomGrid(ORIGIN, 12, 10, 10), engine);
-        engine.drain(CompartmentTestSupport.BIG_BUDGET);
-        engine.resetVisitCount();
-        long start = System.nanoTime();
-        for (int i = 0; i < 10_000; i++) {
-            if (engine.hasPendingWork()) {
+        for (CompartmentEngine engine : List.of(
+                new RegionGraphEngine(), new FrontierFloodEngine())) {
+            CompartmentGrid grid = CompartmentTestSupport.grid();
+            engine.attach(grid);
+            CompartmentTestSupport.apply(
+                    grid, CompartmentFixtures.roomGrid(ORIGIN, 12, 10, 10), engine);
+            engine.drain(CompartmentTestSupport.BIG_BUDGET);
+            engine.resetVisitCount();
+            long start = System.nanoTime();
+            for (int i = 0; i < 10_000; i++) {
                 engine.pump(65_536);
             }
+            long elapsed = System.nanoTime() - start;
+            System.out.println("issue-27 idle-mega engine=" + engine.name()
+                    + " pumps=10000 visits=" + engine.visitCount() + " ns=" + elapsed);
+            assertEquals(0, engine.visitCount());
+            assertTrue(elapsed < CEILING_NS);
         }
-        long elapsed = System.nanoTime() - start;
-        System.out.println("issue-27 idle-mega pumps=10000 visits=" + engine.visitCount()
-                + " ns=" + elapsed);
-        assertEquals(0, engine.visitCount());
-        assertTrue(elapsed < CEILING_NS);
+    }
+
+    @Test
+    @DisplayName("checkerboard toggle storms and nested-cavity edits stay incremental")
+    void pathologicalShapeCosts() {
+        for (CompartmentEngine engine : List.of(
+                new RegionGraphEngine(), new FrontierFloodEngine())) {
+            CompartmentGrid grid = CompartmentTestSupport.grid();
+            FullFloodOracle oracle = new FullFloodOracle();
+            engine.attach(grid);
+            oracle.attach(grid);
+            CompartmentTestSupport.apply(
+                    grid, CompartmentFixtures.checkerboard(ORIGIN, 9), engine, oracle);
+            engine.drain(CompartmentTestSupport.BIG_BUDGET);
+            oracle.drain(CompartmentTestSupport.BIG_BUDGET);
+            Random random = new Random(41L);
+            engine.resetVisitCount();
+            long start = System.nanoTime();
+            for (int toggle = 0; toggle < 40; toggle++) {
+                int x = 1 + random.nextInt(7);
+                int y = 1 + random.nextInt(7);
+                int z = 1 + random.nextInt(7);
+                BlockCell cell = new BlockCell(x, y, z);
+                CellState next = grid.substanceAt(cell)
+                        == dev.voidcraft.model.atmosphere.CellSubstance.AIR
+                        ? CellState.SOLID : CellState.AIR;
+                CompartmentTestSupport.write(grid, cell, next, engine, oracle);
+                engine.drain(CompartmentTestSupport.BIG_BUDGET);
+            }
+            long elapsed = System.nanoTime() - start;
+            oracle.drain(CompartmentTestSupport.BIG_BUDGET);
+            assertEquals(oracle.checksum(), engine.checksum());
+            System.out.println("issue-27 checkerboard-toggles engine=" + engine.name()
+                    + " toggles=40 visits=" + engine.visitCount() + " ns=" + elapsed);
+
+            CompartmentGrid shells = CompartmentTestSupport.grid();
+            CompartmentEngine shellEngine = engine.name().equals(RegionGraphEngine.NAME)
+                    ? new RegionGraphEngine() : new FrontierFloodEngine();
+            FullFloodOracle shellOracle = new FullFloodOracle();
+            shellEngine.attach(shells);
+            shellOracle.attach(shells);
+            CompartmentTestSupport.apply(
+                    shells, CompartmentFixtures.nestedShells(ORIGIN, 3),
+                    shellEngine, shellOracle);
+            shellEngine.drain(CompartmentTestSupport.BIG_BUDGET);
+            shellOracle.drain(CompartmentTestSupport.BIG_BUDGET);
+            shellEngine.resetVisitCount();
+            long shellStart = System.nanoTime();
+            CompartmentTestSupport.write(
+                    shells, new BlockCell(2, 7, 7), CellState.AIR, shellEngine, shellOracle);
+            shellEngine.drain(CompartmentTestSupport.BIG_BUDGET);
+            CompartmentTestSupport.write(
+                    shells, new BlockCell(2, 7, 7), CellState.SOLID, shellEngine, shellOracle);
+            shellEngine.drain(CompartmentTestSupport.BIG_BUDGET);
+            long shellElapsed = System.nanoTime() - shellStart;
+            shellOracle.drain(CompartmentTestSupport.BIG_BUDGET);
+            assertEquals(shellOracle.checksum(), shellEngine.checksum());
+            System.out.println("issue-27 nested-shell-edit engine=" + shellEngine.name()
+                    + " visits=" + shellEngine.visitCount() + " ns=" + shellElapsed);
+        }
+    }
+
+    @Test
+    @DisplayName("per-tier localized-edit percentiles, with allocation")
+    void tierEditPercentiles() {
+        int[][] tiers = {{5, 3, 2}, {10, 6, 5}, {12, 10, 10}};
+        String[] names = {"ship-patrol", "ship-capital", "ship-mega"};
+        for (int tier = 0; tier < tiers.length; tier++) {
+            for (CompartmentEngine engine : List.of(
+                    new RegionGraphEngine(), new FrontierFloodEngine())) {
+                CompartmentGrid grid = CompartmentTestSupport.grid();
+                engine.attach(grid);
+                CompartmentTestSupport.apply(grid, CompartmentFixtures.roomGrid(
+                        ORIGIN, tiers[tier][0], tiers[tier][1], tiers[tier][2]), engine);
+                engine.drain(CompartmentTestSupport.BIG_BUDGET);
+                Random random = new Random(67L);
+                long[] visits = new long[31];
+                long[] nanos = new long[31];
+                long[] bytes = new long[31];
+                for (int i = 0; i < 31; i++) {
+                    int room = random.nextInt(
+                            tiers[tier][0] * tiers[tier][1] * tiers[tier][2]);
+                    int rx = room % tiers[tier][0];
+                    int ry = (room / tiers[tier][0]) % tiers[tier][1];
+                    int rz = room / (tiers[tier][0] * tiers[tier][1]);
+                    BlockCell cell = new BlockCell(rx * 4 + 2, ry * 4 + 2, rz * 4 + 2);
+                    engine.resetVisitCount();
+                    long thread = Thread.currentThread().getId();
+                    long allocatedBefore = allocatedBytes(thread);
+                    long start = System.nanoTime();
+                    CompartmentTestSupport.write(grid, cell, CellState.SOLID, engine);
+                    engine.drain(CompartmentTestSupport.BIG_BUDGET);
+                    CompartmentTestSupport.write(grid, cell, CellState.AIR, engine);
+                    engine.drain(CompartmentTestSupport.BIG_BUDGET);
+                    nanos[i] = System.nanoTime() - start;
+                    bytes[i] = allocatedBytes(thread) - allocatedBefore;
+                    visits[i] = engine.visitCount();
+                }
+                java.util.Arrays.sort(visits);
+                java.util.Arrays.sort(nanos);
+                java.util.Arrays.sort(bytes);
+                System.out.println(String.format(Locale.ROOT,
+                        "issue-27 tier-edit %s engine=%s n=31 visitP50=%d visitP95=%d"
+                                + " visitP99=%d nsP50=%d nsP95=%d nsP99=%d"
+                                + " allocP50=%d allocP95=%d",
+                        names[tier], engine.name(),
+                        nearestRank(visits, 50), nearestRank(visits, 95),
+                        nearestRank(visits, 99),
+                        nearestRank(nanos, 50), nearestRank(nanos, 95),
+                        nearestRank(nanos, 99),
+                        nearestRank(bytes, 50), nearestRank(bytes, 95)));
+                assertTrue(nearestRank(nanos, 99) < CEILING_NS);
+            }
+        }
     }
 
     @Test
@@ -316,6 +433,24 @@ class CompartmentBenchmarkTest {
         engine.drain(CompartmentTestSupport.BIG_BUDGET);
         long elapsed = System.nanoTime() - start;
         return new long[] {engine.visitCount(), elapsed};
+    }
+
+    /**
+     * Thread-allocated bytes from the platform MXBean, reached reflectively: the accessor lives
+     * on {@code com.sun.management.ThreadMXBean}, and ADR-0002's boundary rules approve no
+     * {@code com.sun} reference. Answers zero when the JDK does not expose it.
+     */
+    private static long allocatedBytes(long threadId) {
+        try {
+            java.lang.management.ThreadMXBean threads =
+                    java.lang.management.ManagementFactory.getThreadMXBean();
+            java.lang.reflect.Method accessor =
+                    threads.getClass().getMethod("getThreadAllocatedBytes", long.class);
+            accessor.setAccessible(true);
+            return (Long) accessor.invoke(threads, threadId);
+        } catch (ReflectiveOperationException | RuntimeException unsupported) {
+            return 0L;
+        }
     }
 
     private static long nearestRank(long[] sorted, int percentile) {

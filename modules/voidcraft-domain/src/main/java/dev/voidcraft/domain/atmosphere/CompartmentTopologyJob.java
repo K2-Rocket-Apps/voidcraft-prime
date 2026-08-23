@@ -25,6 +25,8 @@ public final class CompartmentTopologyJob {
     private final int maxInput;
     private final int maxOutput;
     private final long wallBoundNanos;
+    private final CompartmentPublishedView continuity;
+    private final long mintWatermark;
     private final Supplier<CompartmentEngine> engineFactory;
     private final AtomicBoolean cancelled = new AtomicBoolean();
     private final AtomicBoolean running = new AtomicBoolean();
@@ -39,7 +41,27 @@ public final class CompartmentTopologyJob {
             int maxInput,
             int maxOutput,
             long wallBoundNanos) {
-        this(staleness, snapshot, algorithm, maxInput, maxOutput, wallBoundNanos, null);
+        this(staleness, snapshot, algorithm, maxInput, maxOutput, wallBoundNanos,
+                null, 1L, null);
+    }
+
+    /**
+     * A job that continues the live engine's identity lineage: the worker's rebuild votes each
+     * compartment toward the id it carried in {@code continuity} and mints fresh ids at or above
+     * {@code mintWatermark}, so an adopted result keys the same rooms by the same ids the next
+     * live publication will.
+     */
+    public CompartmentTopologyJob(
+            CompartmentJobStalenessKey staleness,
+            CompartmentSnapshot snapshot,
+            String algorithm,
+            int maxInput,
+            int maxOutput,
+            long wallBoundNanos,
+            CompartmentPublishedView continuity,
+            long mintWatermark) {
+        this(staleness, snapshot, algorithm, maxInput, maxOutput, wallBoundNanos,
+                continuity, mintWatermark, null);
     }
 
     /**
@@ -55,6 +77,20 @@ public final class CompartmentTopologyJob {
             int maxOutput,
             long wallBoundNanos,
             Supplier<CompartmentEngine> engineFactory) {
+        this(staleness, snapshot, algorithm, maxInput, maxOutput, wallBoundNanos,
+                null, 1L, engineFactory);
+    }
+
+    private CompartmentTopologyJob(
+            CompartmentJobStalenessKey staleness,
+            CompartmentSnapshot snapshot,
+            String algorithm,
+            int maxInput,
+            int maxOutput,
+            long wallBoundNanos,
+            CompartmentPublishedView continuity,
+            long mintWatermark,
+            Supplier<CompartmentEngine> engineFactory) {
         this.staleness = Objects.requireNonNull(staleness, "staleness");
         this.snapshot = Objects.requireNonNull(snapshot, "snapshot");
         this.algorithm = Objects.requireNonNull(algorithm, "algorithm");
@@ -64,6 +100,8 @@ public final class CompartmentTopologyJob {
         this.maxInput = maxInput;
         this.maxOutput = maxOutput;
         this.wallBoundNanos = wallBoundNanos;
+        this.continuity = continuity;
+        this.mintWatermark = mintWatermark;
         this.engineFactory = engineFactory;
     }
 
@@ -122,7 +160,11 @@ public final class CompartmentTopologyJob {
             }
             CompartmentGrid copy = CompartmentGrid.fromSnapshot(snapshot);
             CompartmentEngine engine = createEngine();
-            engine.attach(copy);
+            if (continuity != null) {
+                engine.attach(copy, continuity, mintWatermark);
+            } else {
+                engine.attach(copy);
+            }
             int guard = 0;
             while (engine.hasPendingWork()) {
                 if (cancelled.get()) {

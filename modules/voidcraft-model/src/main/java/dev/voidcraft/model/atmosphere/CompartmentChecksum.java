@@ -44,17 +44,24 @@ public record CompartmentChecksum(String fingerprint) {
         }
 
         /**
-         * Add one compartment's member cells.
+         * Add one compartment: members plus the aggregates Issue #29 consumes. Volume is the
+         * member count, so encoding boundary and breach state alongside the cells puts the whole
+         * per-compartment contract inside the correctness gate — a boundary-face or breach-flag
+         * defect diverges the fingerprint even when membership is right.
          *
          * @param members the member cells, in any order
+         * @param boundaryFaces member faces touching anything but the same compartment's air
+         * @param breached whether any open connection reaches vacuum
          * @return this builder
          */
-        public Builder compartment(Collection<BlockCell> members) {
+        public Builder compartment(
+                Collection<BlockCell> members, int boundaryFaces, boolean breached) {
             Objects.requireNonNull(members, "members");
             if (members.isEmpty()) {
                 throw new IllegalArgumentException("a compartment cannot be empty");
             }
-            compartments.add(encodeCells(members));
+            compartments.add(
+                    encodeCells(members) + "/b" + boundaryFaces + (breached ? "/open" : ""));
             return this;
         }
 

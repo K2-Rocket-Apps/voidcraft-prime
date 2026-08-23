@@ -19,9 +19,6 @@ public enum CompartmentTopologyFault {
     /** The handle's epoch does not match the live incarnation. */
     EPOCH_MISMATCH,
 
-    /** A new ship could not be admitted to the bounded job queue. */
-    QUEUE_OVERLOAD,
-
     /** The visit or dirty-region budget ended with remaining work. */
     BUDGET_EXHAUSTED,
 

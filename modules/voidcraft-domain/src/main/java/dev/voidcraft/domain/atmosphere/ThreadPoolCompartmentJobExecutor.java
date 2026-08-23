@@ -48,8 +48,13 @@ public final class ThreadPoolCompartmentJobExecutor
         Objects.requireNonNull(job, "job");
         try {
             pool.execute(() -> {
-                job.run();
-                completed.add(job);
+                try {
+                    job.run();
+                } finally {
+                    // A job that threw still completes, or its ship's in-flight tracking would
+                    // block async resubmission for ever. Found by independent review.
+                    completed.add(job);
+                }
             });
             return true;
         } catch (RejectedExecutionException rejected) {

@@ -73,13 +73,20 @@ carry a `CellSubstance` plus a bulkhead flag (`CellState`):
   groups mint in anchor order; ids never cross ships.
 - **A door cycle is connection state, not topology.** `DOOR_OPEN` and `DOOR_CLOSED` are
   the same cluster; toggling flips the connection's conductance and republishes, with a
-  measured partition cost of **zero** and a total cost of p99 = 3 visits. This is the
-  single most consequential semantic choice: door-heavy ships pay nothing for crew
-  movement.
+  measured partition cost of **zero** and a total cost — republication included — of
+  p99 = 5 visits on both engines. This is the single most consequential semantic choice:
+  door-heavy ships pay nothing for crew movement.
 - A connection publishes only while it has at least two sides (vacuum counts as a side);
   a doorway inside one room is dormant. `open` for a mixed cluster is true when any cell
-  conducts. Correctness compares `CompartmentChecksum` — sorted member groups plus
-  connections by kind, state, cells, and endpoint anchors — which is id-independent.
+  conducts. Correctness compares `CompartmentChecksum` — sorted member groups with their
+  boundary-face and breach aggregates, plus connections by kind, state, cells, and
+  endpoint anchors — which is id-independent and puts the whole Issue #29 contract inside
+  the differential gate.
+- **Ids survive asynchronous publication.** A worker job is seeded with the last
+  published view and the live engine's mint watermark, so its rebuild votes every
+  compartment toward the id its cells already carried and mints fresh ids above the
+  shared watermark; a scheduler test pins that the id-to-room mapping is unchanged by an
+  async publish and by the live republication after it.
 
 ## Decision D3 — Region-graph decomposition is the production algorithm
 
@@ -91,19 +98,29 @@ Three engines consume the same `CompartmentGrid` and must match the oracle finge
 | `FrontierFloodEngine` | Viable alternative. Cell-level labels repaired by complete-floods around the edit. Correct and simpler, but costs scale with affected *cell* counts and retained labels are ~1.7× larger. |
 | `FullFloodOracle` | Tests only. From-scratch shell flood, deliberately sharing no code with the engines it judges. Never a production per-tick behaviour. |
 
-Measured on the canonical fixtures (visit counts; this host's wall clock is not an
-ADR-0003 claim):
+Measured on the canonical fixtures (visit counts, publication included; this host's
+wall clock is not an ADR-0003 claim):
 
-- One wall block in a 7,448-cell hall: region **572**, frontier 17,700, oracle 31,295.
-- Worst-case corridor split: region **581**, frontier 10,026, oracle 19,268.
-- 324-cell catastrophic breach: both engines **972** (pure connection work), oracle 42,868.
-- Mega-tier rebuild (1,200 compartments): region 271,734 visits and 416 KB retained;
-  frontier 1,040,337 and 710 KB; oracle 356,339.
-- Idle mega lattice: **0** visits over 10,000 pumps.
+- One wall block in a 7,448-cell hall: region **594**, frontier 17,703, oracle 31,295.
+- Worst-case corridor split: region **596**, frontier 10,036, oracle 19,268.
+- 324-cell catastrophic breach: both engines **1,298** (connection work), oracle 42,868.
+- Nested-cavity shell edit: region **1,234**, frontier 17,675; checkerboard toggles cost
+  both engines about 1,200 visits each.
+- Mega-tier rebuild (1,200 compartments): region 280,906 visits and an estimated 416 KB
+  retained; frontier 1,049,407 and 710 KB; oracle 356,339.
+- Idle mega lattice: **0** visits over 10,000 unconditional pumps, both engines.
+- Sustained damage burst (2,000 edits): region 539,584 visits against frontier 1,453,304,
+  both settling with zero extra pumps.
 
-The region engine wins because its repair unit is a region, not a room: hall-sized
-compartments cost it region counts where the frontier engine pays cell counts. The
-frontier engine remains the fallback and the executable cross-check.
+The trade-off is real and recorded in both directions: for a single-cell edit inside a
+small room the frontier engine is the cheaper one (capital-lattice per-edit p50 1,424
+visits and 0.36 MB allocated against the region engine's 4,162 and 1.58 MB), because
+its repair is the room while the region engine's unit is a 512-cell region plus a graph
+walk and republication. The region engine is chosen because everything scale-sensitive
+inverts that: large rooms (30x on the hall), splits, nested cavities (14x), full
+rebuilds (3.7x at mega), retained bytes (1.7x), and damage bursts (2.7x). Its
+publication map copies are the named allocation headroom. The frontier engine remains
+the fallback and the executable cross-check.
 
 ## Decision D4 — Dirty work is staged, bounded, and published in P4
 
@@ -112,12 +129,14 @@ Writes apply on the game thread (`CellWrite`; Issue #10 structure events and Iss
 previous state and stage repair; `view()` always answers the last committed topology, so
 a budget-bounded tick never publishes half a split (verified by single-visit pumping).
 
-`CompartmentTopologyScheduler.pumpP4` mirrors ADR-0012's P4 contract exactly: drain
-completed jobs — rejecting `STALE_SNAPSHOT`, `CANCELLED`, `EPOCH_MISMATCH`,
-`SHIP_UNLOADED`, `INPUT_TOO_LARGE`, `OUTPUT_TOO_LARGE`, `BUDGET_EXHAUSTED`, and
-ownership-invalid results, which leave the ship dirty for resubmission — then examine at
-most `dirtyRegionsPerTick` dirty ships, pump the live engine under `syncVisitBudget`,
-and otherwise hand an immutable `CompartmentSnapshot` to a worker. The staleness key is
+`CompartmentTopologyScheduler.pumpP4` mirrors ADR-0012's P4 contract: drain completed
+jobs — rejecting `STALE_SNAPSHOT`, `CANCELLED`, `EPOCH_MISMATCH`, `SHIP_UNLOADED`,
+`INPUT_TOO_LARGE`, `OUTPUT_TOO_LARGE`, `BUDGET_EXHAUSTED`, and ownership-invalid
+results, which leave the ship dirty for resubmission — then examine at most
+`dirtyRegionsPerTick` dirty ships in a rotating order so a fleet beyond the per-tick
+bound cannot starve its tail, pump the live engine under `syncVisitBudget`, and
+otherwise hand an immutable `CompartmentSnapshot` to a worker seeded with the last
+published view for id continuity. The staleness key is
 `(ShipKey, ShipEpoch, topologyVersion)`; an edit on one ship never invalidates another.
 A superseding edit cancels its in-flight job; the staleness check is defence in depth,
 and both paths are tested. Workers never see the live grid. Ship admission is
@@ -136,10 +155,15 @@ output is **compartment plus connection records**:
 | M | 3 | 12 ms | 262,144 | 65,536 | 192 |
 | Fleet | 3 | 8 ms | 65,536 | 16,384 | 160 |
 
-Budgets are honoured at unit granularity: an engine finishes the atomic unit it starts —
-one region recompute, or one frontier repair — so a pump may overshoot by one unit. The
-region engine's units are 512 cells; the frontier engine's are one affected repair,
-which is another reason it is not the production choice.
+Budgets are honoured at unit granularity, and a test pins it against a mega grid at
+attach: an engine finishes the atomic unit it starts — one 512-cell region scan or
+recompute, one connector-cluster repair batch, or one frontier repair — so a pump may
+overshoot by at most that unit. Publication is incremental and charged to the same
+visit counter: connection records, aggregates, and the frozen lookup tables persist
+between publishes, and a commit re-derives only the connections whose regions (or
+adjacent cells) changed and the compartments whose figures moved. The frontier engine's
+repair unit is one affected compartment, which is another reason it is not the
+production choice.
 
 ## Decision D5 — Split, merge, unload, reload, and the moving box
 
@@ -157,8 +181,11 @@ which is another reason it is not the production choice.
 - **A moving stored-region box forces a full rebuild.** Extending the hull outward or
   removing a box-surface region changes which space is implicit, and the prototype
   re-derives everything rather than reasoning incrementally across a moving exterior
-  boundary; identity still survives through overlap votes. Bounded perimeter reseeding
-  is named future work, and the randomized storms cover the rebuild path.
+  boundary; identity still survives through overlap votes, and implicit assignments
+  whose regions fall outside the new box are purged so no phantom compartment of pure
+  vacuum can outlive it (a defect independent review found and two regression tests now
+  pin). Bounded perimeter reseeding is named future work; the sparse storms cross
+  implicit interior regions and move the box while running.
 
 ## Decision D6 — What pressure simulation gets, without air-block iteration
 
@@ -175,8 +202,10 @@ which is another reason it is not the production choice.
   flowing gas across a topology known to be behind.
 
 The retained mirror is one byte per cell of stored regions (129 KB at mega tier), and
-the region engine's derived state is 416 KB at mega tier — measured, structural, and
-proportional to occupied regions rather than to authored blocks.
+the region engine's derived state is an estimated 416 KB at mega tier — counted from
+the live structures' arrays and entries rather than measured from the JVM heap — and
+proportional to occupied regions rather than to authored blocks. Per-edit allocation is
+measured as thread-allocated bytes and recorded per tier in the evidence.
 
 ## Measurements (instrument mode, not `ref-server`)
 

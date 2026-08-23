@@ -12,15 +12,15 @@ import dev.voidcraft.model.atmosphere.ConnectionId;
 import dev.voidcraft.model.atmosphere.RegionKey;
 import dev.voidcraft.model.atmosphere.RegionState;
 import dev.voidcraft.model.space.BlockCell;
+import java.util.ArrayDeque;
 import java.util.ArrayList;
+import java.util.Collection;
 import java.util.HashMap;
-import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
-import java.util.Set;
 import java.util.function.BiConsumer;
 
 /**
@@ -33,6 +33,13 @@ import java.util.function.BiConsumer;
  * An edit that moves the stored-region box schedules a full rebuild instead; identity continuity
  * still applies through the overlap votes, but bounded incremental repair across a moving
  * exterior boundary is future work the decision record calls out.
+ *
+ * <p>Publication is incremental too: connection records, aggregates, and the frozen lookup
+ * tables persist between publishes, and a commit re-derives only the connections whose regions
+ * changed and the compartments whose figures moved. The work is charged to the same visit
+ * counter as the partition, so the comparison between algorithms includes what publishing costs.
+ * Pumps honour their budget at unit granularity — one region scan, one connector-repair batch,
+ * one partition unit — so a call may overshoot by at most the unit it finishes.
  */
 abstract class AbstractCompartmentEngine implements CompartmentEngine {
 
@@ -52,7 +59,17 @@ abstract class AbstractCompartmentEngine implements CompartmentEngine {
     private int visits;
     private final ClusterIndex clusterIndex = new ClusterIndex();
     private final LinkedHashSet<BlockCell> clusterDirty = new LinkedHashSet<>();
-    private boolean clusterScanPending;
+    private final ArrayDeque<RegionKey> connectorScan = new ArrayDeque<>();
+    private final LinkedHashSet<ConnectionId> dirtyConnections = new LinkedHashSet<>();
+    private final LinkedHashSet<CompartmentId> dirtyCompartments = new LinkedHashSet<>();
+    private final LinkedHashSet<CompartmentId> retiredCompartments = new LinkedHashSet<>();
+    private final LinkedHashSet<CompartmentId> breachDirty = new LinkedHashSet<>();
+    private final Map<ConnectionId, CompartmentConnection> publishedConnections =
+            new LinkedHashMap<>();
+    private final Map<CompartmentId, int[]> publishedFigures = new LinkedHashMap<>();
+    private final Map<CompartmentId, CompartmentAggregates> publishedAggregates =
+            new LinkedHashMap<>();
+    private final Map<CompartmentId, Integer> breachSources = new LinkedHashMap<>();
     private boolean viewDirty;
     private RegionBounds observedBounds;
     private CompartmentPublishedView committed;
@@ -63,7 +80,16 @@ abstract class AbstractCompartmentEngine implements CompartmentEngine {
         this.grid = Objects.requireNonNull(grid, "grid");
         clusterIndex.clear();
         clusterDirty.clear();
-        clusterScanPending = true;
+        connectorScan.clear();
+        connectorScan.addAll(grid.regions().keySet());
+        dirtyConnections.clear();
+        dirtyCompartments.clear();
+        retiredCompartments.clear();
+        breachDirty.clear();
+        publishedConnections.clear();
+        publishedFigures.clear();
+        publishedAggregates.clear();
+        breachSources.clear();
         viewDirty = true;
         observedBounds = grid.bounds().orElse(null);
         committed = CompartmentPublishedView.empty(grid.ship(), grid.version());
@@ -73,12 +99,34 @@ abstract class AbstractCompartmentEngine implements CompartmentEngine {
     }
 
     @Override
+    public final void attach(
+            CompartmentGrid grid, CompartmentPublishedView continuity, long mintWatermark) {
+        attach(grid);
+        if (continuity != null) {
+            seedContinuity(continuity.lookup(), mintWatermark);
+        }
+    }
+
+    /**
+     * Seed the coming full rebuild with a previous view's identities. One-shot: engines consult
+     * the seed while rebuilding and drop it at their first convergence.
+     */
+    protected abstract void seedContinuity(CompartmentLookup previous, long mintWatermark);
+
+    @Override
     public final void onWrite(BlockCell cell, CellState before, CellState after) {
         Objects.requireNonNull(cell, "cell");
         Objects.requireNonNull(before, "before");
         Objects.requireNonNull(after, "after");
         if (before.equals(after)) {
             return;
+        }
+        if (before.substance() != after.substance()) {
+            // Any substance change can flip what an adjacent cluster's endpoint probe reads —
+            // exterior air turning solid beside a door flips its vacuum flag with no label
+            // moving anywhere — so the clusters on and beside the cell re-derive regardless of
+            // which kind they are. Found by the differential storms.
+            invalidateBesideCell(cell);
         }
         if (before.substance().connector() || after.substance().connector()) {
             clusterDirty.add(cell);
@@ -102,19 +150,25 @@ abstract class AbstractCompartmentEngine implements CompartmentEngine {
             throw new IllegalArgumentException("visit budget must be positive");
         }
         int used = 0;
-        if (clusterScanPending) {
-            used += scanConnectors();
-            clusterScanPending = false;
+        while (!connectorScan.isEmpty() && used < visitBudget) {
+            used += scanConnectors(connectorScan.poll());
         }
-        if (!clusterDirty.isEmpty()) {
-            used += clusterIndex.absorb(clusterDirty, grid);
+        if (connectorScan.isEmpty() && !clusterDirty.isEmpty() && used < visitBudget) {
+            ClusterIndex.Absorbed absorbed = clusterIndex.absorb(clusterDirty, grid);
             clusterDirty.clear();
+            dirtyConnections.addAll(absorbed.removed());
+            dirtyConnections.addAll(absorbed.created());
+            used += absorbed.visits();
         }
         if (used < visitBudget && partitionPending()) {
             used += pumpPartition(visitBudget - used);
         }
+        if (!connectorScan.isEmpty() || !clusterDirty.isEmpty()) {
+            visits += used;
+            return used;
+        }
         if (!partitionPending() && viewDirty) {
-            rebuildView();
+            used += rebuildView();
             viewDirty = false;
         }
         visits += used;
@@ -123,7 +177,8 @@ abstract class AbstractCompartmentEngine implements CompartmentEngine {
 
     @Override
     public final boolean hasPendingWork() {
-        return clusterScanPending || !clusterDirty.isEmpty() || partitionPending() || viewDirty;
+        return !connectorScan.isEmpty() || !clusterDirty.isEmpty()
+                || partitionPending() || viewDirty;
     }
 
     @Override
@@ -182,7 +237,7 @@ abstract class AbstractCompartmentEngine implements CompartmentEngine {
     /**
      * Advance partition work.
      *
-     * @param visitBudget remaining budget; whole units may overshoot by at most one region
+     * @param visitBudget remaining budget; whole units may overshoot by at most one unit
      * @return visits consumed
      */
     protected abstract int pumpPartition(int visitBudget);
@@ -193,8 +248,13 @@ abstract class AbstractCompartmentEngine implements CompartmentEngine {
      */
     protected abstract long labelOf(BlockCell cell);
 
-    /** Volume and boundary per compartment, in a stable order. */
-    protected abstract Map<CompartmentId, int[]> volumeAndBoundary();
+    /**
+     * Volume and boundary for one live compartment.
+     *
+     * @param id the compartment
+     * @return {@code {volume, boundary}}, or null when the compartment no longer exists
+     */
+    protected abstract int[] figuresFor(CompartmentId id);
 
     /** An immutable member-resolution snapshot of the converged partition. */
     protected abstract CompartmentLookup buildLookup();
@@ -202,28 +262,83 @@ abstract class AbstractCompartmentEngine implements CompartmentEngine {
     /** Enumerate every member of every compartment; test-time fingerprints only. */
     protected abstract void forEachMember(BiConsumer<CompartmentId, BlockCell> consumer);
 
-    private int scanConnectors() {
-        int used = 0;
-        for (Map.Entry<RegionKey, RegionState> entry : grid.regions().entrySet()) {
-            for (int index = 0; index < RegionKey.CELLS; index++) {
-                used++;
-                if (entry.getValue().substanceAt(index).connector()) {
-                    clusterDirty.add(entry.getKey().cellAt(index));
+    /**
+     * Partition commits call this with every region whose labels changed. Clusters holding
+     * cells in those regions — or beside them, because endpoint air sits one face away — have
+     * their connection records re-derived at the next publish.
+     *
+     * @param regions regions whose cell labels changed
+     */
+    protected final void invalidateRegions(Collection<RegionKey> regions) {
+        for (RegionKey region : regions) {
+            for (ClusterIndex.Cluster cluster : clusterIndex.clustersIn(region)) {
+                dirtyConnections.add(cluster.id());
+            }
+            for (int[] face : FACES) {
+                RegionKey next = region.offset(face[0], face[1], face[2]);
+                for (ClusterIndex.Cluster cluster : clusterIndex.clustersIn(next)) {
+                    dirtyConnections.add(cluster.id());
                 }
             }
         }
-        return used;
+        viewDirty = true;
     }
 
-    private void rebuildView() {
-        Map<CompartmentId, int[]> figures = volumeAndBoundary();
-        Set<CompartmentId> breached = new HashSet<>();
-        Map<ConnectionId, CompartmentConnection> connections = new LinkedHashMap<>();
-        for (ClusterIndex.Cluster cluster : clusterIndex.clusters()) {
+    private void invalidateBesideCell(BlockCell cell) {
+        ClusterIndex.Cluster own = clusterIndex.clusterAt(cell);
+        if (own != null) {
+            dirtyConnections.add(own.id());
+            viewDirty = true;
+        }
+        for (int[] face : FACES) {
+            ClusterIndex.Cluster beside =
+                    clusterIndex.clusterAt(cell.offset(face[0], face[1], face[2]));
+            if (beside != null) {
+                dirtyConnections.add(beside.id());
+                viewDirty = true;
+            }
+        }
+    }
+
+    /** Partition commits call this for every compartment whose figures may have moved. */
+    protected final void compartmentChanged(long id) {
+        dirtyCompartments.add(new CompartmentId(id));
+        viewDirty = true;
+    }
+
+    /** Partition commits call this for every compartment that no longer exists. */
+    protected final void compartmentRetired(long id) {
+        CompartmentId retired = new CompartmentId(id);
+        retiredCompartments.add(retired);
+        dirtyCompartments.remove(retired);
+        viewDirty = true;
+    }
+
+    private int scanConnectors(RegionKey region) {
+        RegionState state = grid.region(region);
+        for (int index = 0; index < RegionKey.CELLS; index++) {
+            if (state.substanceAt(index).connector()) {
+                clusterDirty.add(region.cellAt(index));
+            }
+        }
+        return RegionKey.CELLS;
+    }
+
+    /** Re-derive what changed, then assemble an immutable view from the persistent tables. */
+    private int rebuildView() {
+        int used = 0;
+        for (ConnectionId id : List.copyOf(dirtyConnections)) {
+            used++;
+            retireConnectionRecord(id);
+            ClusterIndex.Cluster cluster = clusterIndex.cluster(id);
+            if (cluster == null) {
+                continue;
+            }
             boolean open = false;
             boolean vacuum = false;
             LinkedHashSet<CompartmentId> endpoints = new LinkedHashSet<>();
             for (BlockCell cell : cluster.cells()) {
+                used++;
                 open |= grid.substanceAt(cell).openAsConnection();
                 for (int[] face : FACES) {
                     BlockCell next = cell.offset(face[0], face[1], face[2]);
@@ -238,25 +353,77 @@ abstract class AbstractCompartmentEngine implements CompartmentEngine {
                     }
                 }
             }
-            if (endpoints.size() + (vacuum ? 1 : 0) < 2) {
-                continue;
-            }
-            connections.put(cluster.id(), new CompartmentConnection(
-                    cluster.id(), cluster.kind(), open, cluster.cells().size(),
-                    List.copyOf(endpoints), vacuum));
-            if (open && vacuum) {
-                breached.addAll(endpoints);
+            if (endpoints.size() + (vacuum ? 1 : 0) >= 2) {
+                publishConnectionRecord(new CompartmentConnection(
+                        id, cluster.kind(), open, cluster.cells().size(),
+                        List.copyOf(endpoints), vacuum));
             }
         }
-        Map<CompartmentId, CompartmentAggregates> compartments = new LinkedHashMap<>();
-        for (Map.Entry<CompartmentId, int[]> entry : figures.entrySet()) {
-            compartments.put(entry.getKey(), new CompartmentAggregates(
-                    entry.getValue()[0], entry.getValue()[1], breached.contains(entry.getKey())));
+        dirtyConnections.clear();
+
+        for (CompartmentId id : retiredCompartments) {
+            used++;
+            publishedFigures.remove(id);
+            publishedAggregates.remove(id);
+            breachDirty.remove(id);
         }
+        retiredCompartments.clear();
+        for (CompartmentId id : dirtyCompartments) {
+            used++;
+            int[] figures = figuresFor(id);
+            if (figures == null) {
+                publishedFigures.remove(id);
+                publishedAggregates.remove(id);
+                breachDirty.remove(id);
+            } else {
+                publishedFigures.put(id, figures);
+                breachDirty.add(id);
+            }
+        }
+        dirtyCompartments.clear();
+        for (CompartmentId id : breachDirty) {
+            used++;
+            int[] figures = publishedFigures.get(id);
+            if (figures != null) {
+                publishedAggregates.put(id, new CompartmentAggregates(
+                        figures[0], figures[1], breachSources.containsKey(id)));
+            }
+        }
+        breachDirty.clear();
+
         committed = new CompartmentPublishedView(
                 grid.ship(), grid.version(), ownershipValid, false,
-                compartments, connections, buildLookup());
+                publishedAggregates, publishedConnections, buildLookup());
         cachedChecksum = null;
+        return used;
+    }
+
+    private void retireConnectionRecord(ConnectionId id) {
+        CompartmentConnection old = publishedConnections.remove(id);
+        if (old == null || !old.open() || !old.vacuum()) {
+            return;
+        }
+        for (CompartmentId endpoint : old.endpoints()) {
+            Integer count = breachSources.get(endpoint);
+            if (count != null) {
+                if (count <= 1) {
+                    breachSources.remove(endpoint);
+                } else {
+                    breachSources.put(endpoint, count - 1);
+                }
+                breachDirty.add(endpoint);
+            }
+        }
+    }
+
+    private void publishConnectionRecord(CompartmentConnection record) {
+        publishedConnections.put(record.id(), record);
+        if (record.open() && record.vacuum()) {
+            for (CompartmentId endpoint : record.endpoints()) {
+                breachSources.merge(endpoint, 1, Integer::sum);
+                breachDirty.add(endpoint);
+            }
+        }
     }
 
     private CompartmentChecksum fingerprint() {
@@ -273,14 +440,16 @@ abstract class AbstractCompartmentEngine implements CompartmentEngine {
                 }
             }
             anchors.put(entry.getKey(), anchor);
-            builder.compartment(entry.getValue());
-        }
-        Map<ConnectionId, ClusterIndex.Cluster> byId = new HashMap<>();
-        for (ClusterIndex.Cluster cluster : clusterIndex.clusters()) {
-            byId.put(cluster.id(), cluster);
+            CompartmentAggregates aggregates = committed.compartments().get(entry.getKey());
+            if (aggregates == null) {
+                throw new IllegalStateException(
+                        entry.getKey() + " has members but no published aggregates");
+            }
+            builder.compartment(
+                    entry.getValue(), aggregates.boundaryFaces(), aggregates.breached());
         }
         for (CompartmentConnection connection : committed.connections().values()) {
-            ClusterIndex.Cluster cluster = byId.get(connection.id());
+            ClusterIndex.Cluster cluster = clusterIndex.cluster(connection.id());
             List<BlockCell> endpointAnchors = new ArrayList<>();
             for (CompartmentId endpoint : connection.endpoints()) {
                 endpointAnchors.add(anchors.get(endpoint));
