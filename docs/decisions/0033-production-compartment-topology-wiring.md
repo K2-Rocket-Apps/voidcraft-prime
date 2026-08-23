@@ -196,7 +196,7 @@ suite's existing permission-level-4 and off-by-default flag.
 |---|---|
 | Absolute ADR-0003 `voidcraft.tick.p2` and `p4` budgets | blocked on `ref-server` |
 | Live Valkyrien Skies identity split as a topology trigger | documented absence (ADR-0005 O5); `migrate` is proved against fixtures |
-| Real registered Minecraft blocks for the seven `voidcraft:` block ids | none of the gameplay block ids in this repository are registered yet; the classification is keyed by id and is exercised through the fake and stub Ship APIs, exactly as `PowerTypes` is |
+| Real registered Minecraft blocks for the six `voidcraft:` block ids | none of the gameplay block ids in this repository are registered yet; the classification is keyed by id and is exercised through the fake and stub Ship APIs, exactly as `PowerTypes` is |
 | Bounded incremental repair across a moving stored-region box | still a full rebuild (ADR-0032 D5) |
 | Pressure, oxygen, flow, decompression, bulkhead control | Issue #29 and Issue #30 |
 

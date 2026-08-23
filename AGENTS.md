@@ -115,9 +115,13 @@ The GitHub issue is the unit of ownership. A valid implementation issue contains
   durable breach cells the ship carries, and what last marked the mirror dirty. It is the command
   to reach for when a room reports the wrong volume, a door will not open, or a breach will not
   clear: the backlog and last-cause lines say whether the topology is behind the world or actually
-  disagrees with it. Every line is derived — nothing here re-floods the ship — and the whole
-  surface is bounded and permissioned (`PermissionedCompartmentInspector`), because interior layout
-  is exactly the state an enemy must not be able to ask for. See
+  disagrees with it. Every line is derived — nothing here re-floods the ship — and bounded: the
+  compartment and connection lists are capped and the cap is reported, and the one spatial answer
+  (`visualize`) refuses a region above its cell limit rather than serving it. The command itself is
+  gated the way the whole suite is, by `-Dvoidcraft.devCommands=true` plus permission level 4;
+  `PermissionedCompartmentInspector` is the separate per-principal permission and rate boundary for
+  any future caller that is not already behind that flag, because interior layout is exactly the
+  state an enemy must not be able to ask for. See
   [`docs/dev-commands.md`](docs/dev-commands.md) and
   [ADR-0033](docs/decisions/0033-production-compartment-topology-wiring.md).
 - When you add developer-only tooling like this (diagnostic commands, fixture harnesses, debug

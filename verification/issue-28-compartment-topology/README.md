@@ -37,9 +37,11 @@ same mirror. The comparison is `CompartmentChecksum`, which is id-independent an
 partition, per-compartment boundary-face and breach aggregates, and connections by kind, state,
 cells, and endpoint anchors.
 
-That gate is applied after **every** fixture in `CompartmentTopologySystemTest`, after every eight
-edits of a 240-edit randomized authored storm, after a 24-burst damage storm, after asynchronous
-publication under a two-worker pool, and after a region migration, on both ships.
+That gate is applied after fourteen of the sixteen fixtures in `CompartmentTopologySystemTest` —
+the two it does not follow, `idleShipsCostNothing` and `diagnosticsNameTheCause`, assert cost and
+provenance rather than a partition — after every eight edits of a 240-edit randomized authored
+storm, after a 24-burst damage storm, after asynchronous publication under a two-worker pool, and
+after a region migration, on both ships.
 
 The storms are the point: a classification bug anywhere in sample → classify → overlay → write
 shows up as a divergence from an oracle that shares no code with it, rather than as a plausible
@@ -61,7 +63,7 @@ wrong answer.
 
 | Required | Covered by |
 |---|---|
-| Oracle comparison for deterministic and randomized topology edits | Every settled assertion (see above); `authoredStormMatchesTheOracle` runs 240 randomized edits over a six-block palette |
+| Oracle comparison for deterministic and randomized topology edits | Every settled assertion (see above); `authoredStormMatchesTheOracle` runs 240 randomized edits over an eight-entry palette of six block types, with air twice so removals are as likely as placements |
 | Door/vent/bulkhead/breach/vacuum integration on fake/live ships | `AtmosphereFakeShipIntegrationTest` against `FakeShipWorld`, with real `IncrementalComponentDiscovery` authoring the door component from the placed block |
 | Damage/repair, rapid toggle, unload/restart, split/merge, stale async result | `damageMintsABreach`, `repairHealsTheBreach`, `doorCyclesReadNoBlocks` (31 cycles), `CompartmentLifecycleTest`, `migrationSplitsBothShips`, `asyncPublicationConverges` |
 | Corrupt/old durable metadata reconstruction/migration | `AtmosphereCodecTest` (checksum, truncation, unknown schema both directions, implausible count, trailing bytes), `AtmospherePersistenceTest.unreadableFilesDegradeSafely` and `unsupportedSchemaIsReported` |
