@@ -108,6 +108,18 @@ The GitHub issue is the unit of ownership. A valid implementation issue contains
   is what that smoke flies with: it takes the stick with a server-origin grant, bypassing
   the station lease a console would hold and nothing else, because a headless server has no
   player to stand at a console block.
+- `/voidcraftdev inspect atmosphere <ship>` prints one ship's compartment topology from retained
+  authoritative state: every room's volume and boundary faces, every aperture's kind, open state,
+  area, endpoints, and vacuum flag, the published topology version against the live mirror version,
+  the dirty and ownership flags, how many cells are still queued for classification, how many
+  durable breach cells the ship carries, and what last marked the mirror dirty. It is the command
+  to reach for when a room reports the wrong volume, a door will not open, or a breach will not
+  clear: the backlog and last-cause lines say whether the topology is behind the world or actually
+  disagrees with it. Every line is derived — nothing here re-floods the ship — and the whole
+  surface is bounded and permissioned (`PermissionedCompartmentInspector`), because interior layout
+  is exactly the state an enemy must not be able to ask for. See
+  [`docs/dev-commands.md`](docs/dev-commands.md) and
+  [ADR-0033](docs/decisions/0033-production-compartment-topology-wiring.md).
 - When you add developer-only tooling like this (diagnostic commands, fixture harnesses, debug
   flags), document it in `docs/` and add a short pointer here so the next contributor sees it
   exists without having to rediscover it from source.

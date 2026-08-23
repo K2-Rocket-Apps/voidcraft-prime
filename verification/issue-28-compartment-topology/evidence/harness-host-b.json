@@ -1,0 +1,28 @@
+{
+  "issue": 28,
+  "assertion-mode": "instrument",
+  "host-profile": "harness-host-b",
+  "host": {
+    "cpu": "Intel(R) Xeon(R) Processor @ 2.80GHz",
+    "cores": 4,
+    "memory-gib": 15,
+    "os": "Ubuntu 24.04.4 LTS",
+    "kernel": "6.18.44-fc-v21",
+    "jdk": "OpenJDK 17.0.19 (Gradle toolchain JDK 17)"
+  },
+  "date": "2026-08-23",
+  "command": "./gradlew :voidcraft-domain:test --tests dev.voidcraft.domain.atmosphere.CompartmentProductionBenchmarkTest -i",
+  "notes": [
+    "Authoritative block samples are the comparable metric for Issue #28: the production question is how much of the world a mirror update reads, not how fast one host walks it. Wall-clock nanoseconds describe this host and must not be cited against ADR-0003 phase budgets; only ref-server may assert those.",
+    "The host is a different class from Issue #27's harness-host-a (2.80GHz rather than 2.10GHz), so wall-clock figures are not comparable between the two runs. Sample counts are.",
+    "The fixture is a 3x3x3-room lattice at pitch 4: a 13-cell cube of extent, 2,197 cells, 27 rooms.",
+    "Every scenario also asserts that the settled production topology is fingerprint-identical to an independently coded offline flood fill of the same mirror."
+  ],
+  "measurements": [
+    "issue-28 initial-build extentCells=2197 sampled=2197 passes=5 budget=512 ns=21084120",
+    "issue-28 idle-ship ticks=1000 sampled=0 syncVisits=0 ns=5456797",
+    "issue-28 localized-edit edits=64 sampledP50=1 sampledP95=1 sampledMax=1 extentCells=2197",
+    "issue-28 door-cycle cycles=31 sampledP50=1 sampledP99=1 ns=11331532",
+    "issue-28 damage-burst bursts=16 shotsPerBurst=8 minted=82 durableBreaches=56 passes=29 ns=51174873"
+  ]
+}

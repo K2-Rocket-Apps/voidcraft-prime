@@ -81,6 +81,7 @@ public final class DamageEngine implements ShipLifecycleListener {
     private final Map<ShipKey, BoundFrame> frames = new LinkedHashMap<>();
     private final Map<ShipKey, Deque<DamageTrace>> traces = new LinkedHashMap<>();
     private final List<Resolved> resolved = new ArrayList<>();
+    private final List<DamageCommitObserver> commitObservers = new ArrayList<>();
     private final Map<ShipKey, dev.voidcraft.model.space.BlockRegion> invalidationReservations =
             new LinkedHashMap<>();
     private TickStamp tick = new TickStamp(0L);
@@ -118,6 +119,18 @@ public final class DamageEngine implements ShipLifecycleListener {
 
     public DamageState state() {
         return state;
+    }
+
+    /**
+     * Subscribe to committed damage plans.
+     *
+     * <p>Registration is a composition-root activity and belongs before the first tick. See
+     * {@link DamageCommitObserver} for why the ordinary structure-listener path cannot serve this.
+     *
+     * @param observer the subscriber
+     */
+    public void addCommitObserver(DamageCommitObserver observer) {
+        commitObservers.add(Objects.requireNonNull(observer, "observer"));
     }
 
     public Optional<Long> boundFrameVersion(ShipHandle ship) {
@@ -361,6 +374,12 @@ public final class DamageEngine implements ShipLifecycleListener {
                     .map(invalidations::offerRegion)
                     .orElse(BoundedInvalidationQueue.OfferResult.ADDED);
             state.committed(ship, value.queued().id());
+            // After the whole transaction succeeded, never before: an observer that saw a plan
+            // whose shield or component half then rolled back would mint a breach for a cell the
+            // hull still holds.
+            for (DamageCommitObserver observer : commitObservers) {
+                observer.onDamageCommitted(value.plan(), tick);
+            }
             int queuedSecondaries = enqueueSecondaries(value, committed.orElseThrow());
             traceCommit(
                     value,

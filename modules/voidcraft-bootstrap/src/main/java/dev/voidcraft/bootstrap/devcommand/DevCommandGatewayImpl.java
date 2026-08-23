@@ -97,6 +97,7 @@ public final class DevCommandGatewayImpl implements DevCommandGateway {
         return translating(() -> switch (kind) {
             case "ship" -> DevInspections.ship(ctx, ship);
             case "component" -> DevInspections.component(ctx, ship.ship());
+            case "atmosphere" -> DevInspections.atmosphere(ctx, ship.ship());
             case "power" -> DevInspections.power(ctx, ship.ship());
             case "reactor" -> DevInspections.reactor(ctx, ship.ship());
             case "shield" -> DevInspections.shield(ctx, ship.ship());
