@@ -103,12 +103,24 @@ public final class CompartmentTopologySystem
     /** Loose cells beyond which a ship's pending list collapses into its region job. */
     public static final int DEFAULT_LOOSE_CELL_CAPACITY = 4_096;
 
+    /**
+     * Distinct pending regions one ship retains before they are unioned into one box.
+     *
+     * <p>This is the number that decides whether "a localized edit costs its own cell" survives
+     * more than one edit per tick. Coalescing two far-apart edits into their bounding box would
+     * re-read everything between them — on a 2,197-cell ship, independent review measured 1,331
+     * samples for two corner edits — so distinct regions stay distinct until there are more of
+     * them than this, and only then does the bounded degradation to one box happen.
+     */
+    public static final int DEFAULT_PENDING_REGION_CAPACITY = 64;
+
     private final CompartmentTopologyScheduler scheduler;
     private final SealCatalog seals;
     private final ShipBlockPort blocks;
     private final ComponentRegistry components;
     private final Optional<BoundedCausalJournal> journal;
     private final int looseCellCapacity;
+    private final int pendingRegionCapacity;
     private final Map<ShipKey, ShipAtmosphere> ships = new LinkedHashMap<>();
     private final Deque<ShipKey> jobOrder = new ArrayDeque<>();
     private AtmosphereTickResult lastTickResult = AtmosphereTickResult.idle(0, 0);
@@ -124,7 +136,14 @@ public final class CompartmentTopologySystem
             SealCatalog seals,
             ShipBlockPort blocks,
             ComponentRegistry components) {
-        this(scheduler, seals, blocks, components, Optional.empty(), DEFAULT_LOOSE_CELL_CAPACITY);
+        this(
+                scheduler,
+                seals,
+                blocks,
+                components,
+                Optional.empty(),
+                DEFAULT_LOOSE_CELL_CAPACITY,
+                DEFAULT_PENDING_REGION_CAPACITY);
     }
 
     /**
@@ -134,6 +153,7 @@ public final class CompartmentTopologySystem
      * @param components the registry that owns door state
      * @param journal causal journal for queued obligations, empty in tests asserting cells only
      * @param looseCellCapacity loose cells retained before collapsing into the region job
+     * @param pendingRegionCapacity distinct regions retained before they are unioned into one box
      */
     public CompartmentTopologySystem(
             CompartmentTopologyScheduler scheduler,
@@ -141,7 +161,8 @@ public final class CompartmentTopologySystem
             ShipBlockPort blocks,
             ComponentRegistry components,
             Optional<BoundedCausalJournal> journal,
-            int looseCellCapacity) {
+            int looseCellCapacity,
+            int pendingRegionCapacity) {
         this.scheduler = Objects.requireNonNull(scheduler, "scheduler");
         this.seals = Objects.requireNonNull(seals, "seals");
         this.blocks = Objects.requireNonNull(blocks, "blocks");
@@ -151,7 +172,12 @@ public final class CompartmentTopologySystem
             throw new IllegalArgumentException(
                     "loose cell capacity must be positive, got " + looseCellCapacity);
         }
+        if (pendingRegionCapacity < 1) {
+            throw new IllegalArgumentException(
+                    "pending region capacity must be positive, got " + pendingRegionCapacity);
+        }
         this.looseCellCapacity = looseCellCapacity;
+        this.pendingRegionCapacity = pendingRegionCapacity;
     }
 
     /** The scheduler's configured algorithm name. */
@@ -187,6 +213,11 @@ public final class CompartmentTopologySystem
         ShipAtmosphere existing = ships.get(handle.ship());
         if (existing != null) {
             existing.handle = handle;
+            // Without this the scheduler keeps the older incarnation and refuses every write with
+            // EPOCH_MISMATCH, so the rebuild "completes" over a mirror nothing can write to.
+            // Found by independent review.
+            scheduler.rebind(handle);
+            seedDoors(existing);
             enqueueWholeShip(existing, InvalidationSource.RELOAD_REVALIDATION, tick);
             return true;
         }
@@ -195,6 +226,7 @@ public final class CompartmentTopologySystem
         }
         ShipAtmosphere state = new ShipAtmosphere(handle);
         ships.put(handle.ship(), state);
+        seedDoors(state);
         enqueueWholeShip(state, InvalidationSource.ASSEMBLY, tick);
         return true;
     }
@@ -442,6 +474,36 @@ public final class CompartmentTopologySystem
                 tick);
     }
 
+    /**
+     * Read every door the registry already holds for a ship.
+     *
+     * <p>Component events are the live path, but they are not the only path a door reaches the
+     * registry by: {@code ComponentPersister.loadAll} restores a ship's components through
+     * {@code restoreShip}, which indexes them <b>without publishing anything</b> (ADR-0009 D8 makes
+     * drop/restore silent on purpose). A system that learned door positions from events alone would
+     * therefore publish every persisted-open door as closed after a restart, for ever, until
+     * somebody commanded that door again. This is the capability query {@link AtmosphereTypes}
+     * declares {@code DOOR_CONTROLLABLE} for.
+     */
+    private void seedDoors(ShipAtmosphere state) {
+        state.doors.clear();
+        for (ComponentRecord record
+                : components.byCapability(state.handle.ship(), AtmosphereTypes.DOOR_CONTROLLABLE)) {
+            if (!AtmosphereTypes.DOOR.equals(record.typeId())) {
+                continue;
+            }
+            state.doors.put(record.placement().cell(), openOf(record));
+        }
+    }
+
+    private static boolean openOf(ComponentRecord record) {
+        return record.extension()
+                .filter(DoorExtension.class::isInstance)
+                .map(DoorExtension.class::cast)
+                .map(DoorExtension::open)
+                .orElse(false);
+    }
+
     // ---------------------------------------------------------------- callbacks
 
     /** Callback path: coalesce a bounded obligation and return. Never samples a block here. */
@@ -477,31 +539,59 @@ public final class CompartmentTopologySystem
             return;
         }
         CompartmentGrid mirror = scheduler.grid(plan.ship().ship()).orElse(null);
+        // The mirror can only rule a cell out when it has actually read that cell. While a ship's
+        // index is still building, an unstored region answers AIR for a cell nobody has looked at,
+        // and trusting that would silently decline to breach a ship shot mid-build. So the gate is
+        // "the mirror positively knows this cell was already conducting", and everything else is
+        // staged; a staged cell that turns out to open nothing dissolves at the next publish.
+        boolean mirrorIsCurrent = mirror != null && !state.hasWork();
         for (BlockMutation mutation : plan.mutations()) {
             if (!(mutation instanceof BlockMutation.RemoveBlock removed)) {
                 continue;
             }
-            // Only a cell the mirror believed sealed can become a hull opening. A destroyed
-            // fitting in a room already conducted, so emptying it mints nothing.
-            if (mirror != null && mirror.substanceAt(removed.cell()) == CellSubstance.SOLID) {
+            if (!mirrorIsCurrent || mirror.substanceAt(removed.cell()).sealsGas()) {
                 state.breachCandidates.add(removed.cell());
             }
         }
-        Optional<BlockRegion> region = plan.dirtyRegion();
-        if (region.isEmpty()) {
+        // A plan names the exact cells it dirtied, so schedule those rather than the box around
+        // them: a blast's eight scattered cells have a bounding region most of which the plan did
+        // not touch, and re-reading it would make a damage burst cost several times the ship.
+        // Beyond the loose-cell capacity this degrades to the plan's region, and beyond that to a
+        // whole-ship rebuild, both bounded.
+        List<BlockCell> dirty = plan.dirtyCells();
+        if (dirty.isEmpty()) {
             return;
         }
-        enqueueRegion(
-                state,
-                region.orElseThrow(),
-                InvalidationSource.COMMITTED_BLOCK_MUTATION,
-                tick);
+        if (dirty.size() <= looseCellCapacity) {
+            for (BlockCell cell : dirty) {
+                enqueueCell(state, cell, InvalidationSource.COMMITTED_BLOCK_MUTATION, tick);
+            }
+            return;
+        }
+        plan.dirtyRegion().ifPresent(region -> enqueueRegion(
+                state, region, InvalidationSource.COMMITTED_BLOCK_MUTATION, tick));
     }
 
     /** Door components are the only component state compartment topology reads. */
     @Override
     public void onComponentEvent(ComponentEvent event) {
         Objects.requireNonNull(event, "event");
+        if (event instanceof ComponentEvent.OwnershipTransferred transferred) {
+            // The only event whose two halves belong to two different ships. Handling just the
+            // one `event.ship()` names would leave the losing ship holding a door its registry no
+            // longer has — a phantom aperture backed by no component at all, which is precisely
+            // what routing every door through the registry is supposed to make impossible.
+            // Found by independent review.
+            ShipAtmosphere from = ships.get(transferred.before().ship());
+            if (from != null) {
+                observeDoor(from, transferred.before(), false, event.tick());
+            }
+            ShipAtmosphere to = ships.get(transferred.after().ship());
+            if (to != null) {
+                observeDoor(to, transferred.after(), true, event.tick());
+            }
+            return;
+        }
         ShipAtmosphere state = ships.get(event.ship());
         if (state == null) {
             return;
@@ -693,6 +783,12 @@ public final class CompartmentTopologySystem
             return false;
         }
         List<BlockSample> samples = sampled.orElseThrow();
+        if (samples.size() != batch) {
+            // The port promises one sample per cell. A short answer would silently skip cells with
+            // no fault to retry on, which is the same failure shape as advancing past a deferred
+            // batch, so treat it as a deferral rather than trusting the count.
+            return false;
+        }
         CompartmentGrid mirror = scheduler.grid(state.handle.ship()).orElse(null);
         for (BlockSample sample : samples) {
             classify(state, mirror, sample, metrics);
@@ -710,64 +806,117 @@ public final class CompartmentTopologySystem
             if (!extent.isAvailable()) {
                 return false;
             }
-            state.beginRegion(extent.orElseThrow());
+            state.beginRegion(rebuildRegion(state, extent.orElseThrow()));
             return true;
         }
-        if (state.pendingRegion == null) {
+        BlockRegion work = state.takePendingRegion();
+        if (work == null) {
             return false;
         }
-        BlockRegion work = state.pendingRegion;
-        state.pendingRegion = null;
         state.beginRegion(work);
         return true;
     }
 
-    /** Turn one authoritative block observation into at most one mirror write. */
+    /**
+     * The region a whole-ship rebuild walks: the ship's extent, plus whatever the mirror still
+     * holds outside it.
+     *
+     * <p>An extent shrinks — mining a hull face moves the ship's own bound inward — and a cell the
+     * new extent excludes is not automatically gone from the mirror. Walking the extent alone
+     * would leave those cells behind as phantom walls the topology then reports as sealing a room
+     * that is open to space, and the lifecycle fence makes that easy to reach: it clears queued
+     * work on the way out of ACTIVE, so the edits that shrank the ship are gone by the time the
+     * rebuild runs. Extending the walk to the mirror's own stored box is bounded by the memory the
+     * ship already occupies, not by the world. Found by independent review.
+     *
+     * @param state the ship
+     * @param extent the ship's current block extent
+     * @return the region to walk
+     */
+    private BlockRegion rebuildRegion(ShipAtmosphere state, BlockRegion extent) {
+        Optional<RegionBounds> stored = scheduler.grid(state.handle.ship())
+                .flatMap(CompartmentGrid::bounds);
+        if (stored.isEmpty()) {
+            return extent;
+        }
+        RegionBounds bounds = stored.orElseThrow();
+        BlockCell min = new BlockCell(
+                Math.min(extent.min().x(), bounds.minX() * RegionKey.SIZE),
+                Math.min(extent.min().y(), bounds.minY() * RegionKey.SIZE),
+                Math.min(extent.min().z(), bounds.minZ() * RegionKey.SIZE));
+        BlockCell max = new BlockCell(
+                Math.max(extent.max().x(), bounds.maxX() * RegionKey.SIZE + RegionKey.SIZE - 1),
+                Math.max(extent.max().y(), bounds.maxY() * RegionKey.SIZE + RegionKey.SIZE - 1),
+                Math.max(extent.max().z(), bounds.maxZ() * RegionKey.SIZE + RegionKey.SIZE - 1));
+        return BlockRegion.between(min, max);
+    }
+
+    /**
+     * Turn one authoritative block observation into at most one mirror write.
+     *
+     * <p>Nothing is recorded until the write is committed. Breach identity, the persistence dirty
+     * flag, and the metrics all follow the mirror rather than leading it, so a refused write — a
+     * superseded epoch, an unloaded ship — cannot leave the durable set claiming a cell the mirror
+     * never took.
+     */
     private void classify(
             ShipAtmosphere state, CompartmentGrid mirror, BlockSample sample, Metrics metrics) {
         BlockCell cell = sample.cell();
         CellState base = seals.classify(sample);
         CellState resolved = base;
+        boolean breachHere = false;
         if (base.substance() == CellSubstance.DOOR_CLOSED
                 && Boolean.TRUE.equals(state.doors.get(cell))) {
             resolved = new CellState(CellSubstance.DOOR_OPEN, base.bulkhead());
         } else if (base.substance() == CellSubstance.AIR) {
-            if (state.breachCandidates.remove(cell)) {
+            breachHere = state.breaches.contains(cell) || state.breachCandidates.contains(cell);
+            if (breachHere) {
+                resolved = CellState.BREACH;
+            }
+        }
+        if (!applyWrite(state, mirror, cell, resolved, metrics)) {
+            return;
+        }
+        if (base.substance() == CellSubstance.AIR) {
+            if (breachHere) {
+                state.breachCandidates.remove(cell);
                 if (state.breaches.add(cell)) {
                     state.persistDirty = true;
                     metrics.minted++;
                 }
                 state.breachReview.add(cell);
             }
-            if (state.breaches.contains(cell)) {
-                resolved = CellState.BREACH;
-            }
-        } else {
-            // A solid, a door, or a vent is physically there again: any breach identity the cell
-            // carried is repaired, and a staged candidate never becomes one.
-            state.breachCandidates.remove(cell);
-            if (state.breaches.remove(cell)) {
-                state.persistDirty = true;
-                state.breachReview.remove(cell);
-                metrics.healed++;
-            }
+            return;
         }
-        applyWrite(state, mirror, cell, resolved, metrics);
+        // A solid, a door, or a vent is physically there again: any breach identity the cell
+        // carried is repaired, and a staged candidate never becomes one.
+        state.breachCandidates.remove(cell);
+        if (state.breaches.remove(cell)) {
+            state.persistDirty = true;
+            state.breachReview.remove(cell);
+            metrics.healed++;
+        }
     }
 
-    private void applyWrite(
+    /**
+     * Apply one classification.
+     *
+     * @return true when the mirror now holds {@code resolved}, whether this call wrote it or it
+     *     already did; false when the write was refused
+     */
+    private boolean applyWrite(
             ShipAtmosphere state,
             CompartmentGrid mirror,
             BlockCell cell,
             CellState resolved,
             Metrics metrics) {
         if (mirror != null && mirror.stateAt(cell).equals(resolved)) {
-            return;
+            return true;
         }
         Optional<CompartmentTopologyFault> fault =
                 scheduler.apply(state.handle, new CellWrite(cell, resolved));
         if (fault.isPresent()) {
-            return;
+            return false;
         }
         metrics.writes++;
         // A write beside a breach can strand it: re-examine those clusters at the next publish.
@@ -777,6 +926,7 @@ public final class CompartmentTopologySystem
                 state.breachReview.add(neighbour);
             }
         }
+        return true;
     }
 
     private void observeDoor(
@@ -789,11 +939,7 @@ public final class CompartmentTopologySystem
         if (!live) {
             changed = state.doors.remove(cell) != null;
         } else {
-            boolean open = record.extension()
-                    .filter(DoorExtension.class::isInstance)
-                    .map(DoorExtension.class::cast)
-                    .map(DoorExtension::open)
-                    .orElse(false);
+            boolean open = openOf(record);
             changed = !Boolean.valueOf(open).equals(state.doors.put(cell, open));
         }
         if (changed) {
@@ -811,6 +957,13 @@ public final class CompartmentTopologySystem
                 continue;
             }
             if (!state.ownershipValid || scheduler.dirty(state.handle.ship())) {
+                continue;
+            }
+            // The engine converges on whatever the mirror holds, and the mirror is behind the
+            // world until the last queued cell is classified. Reviewing a breach against a hull
+            // nobody has read yet dissolves every one of them — including the durable set a reload
+            // just staged, which then persists as an empty file. Found by independent review.
+            if (state.hasWork()) {
                 continue;
             }
             CompartmentPublishedView view = scheduler.published(state.handle.ship()).orElse(null);
@@ -885,7 +1038,6 @@ public final class CompartmentTopologySystem
             ShipAtmosphere state, ShipLifecycleTransition transition) {
         state.clearQueuedWork();
         state.handle = transition.after();
-        state.doors.clear();
         scheduler.unregister(transition.after().ship());
         if (!scheduler.register(transition.after())) {
             ships.remove(transition.after().ship());
@@ -893,6 +1045,9 @@ public final class CompartmentTopologySystem
             return;
         }
         state.ownershipValid = true;
+        // Doors are read back from the registry, not remembered: a reload restores components
+        // silently, so nothing would re-publish the positions this map used to hold.
+        seedDoors(state);
         // Derived membership is never persisted: the durable breach cells are re-staged and the
         // mirror is rebuilt from authored blocks through the same bounded pipeline.
         state.breachCandidates.addAll(state.breaches);
@@ -914,16 +1069,20 @@ public final class CompartmentTopologySystem
             queue(state.handle.ship());
             return;
         }
-        state.mergeRegion(region);
-        record(state, Optional.ofNullable(state.pendingRegion), source, tick);
+        boolean coalesced = state.mergeRegion(region, pendingRegionCapacity);
+        record(
+                state,
+                Optional.of(region),
+                coalesced ? InvalidationSource.COALESCED : source,
+                tick);
         queue(state.handle.ship());
     }
 
     private void enqueueCell(
             ShipAtmosphere state, BlockCell cell, InvalidationSource source, TickStamp tick) {
-        if (state.wholeShipPending || state.pendingRegion != null) {
-            // A region rebuild is already going to visit the cell; nothing more to schedule.
-            record(state, Optional.ofNullable(state.pendingRegion), source, tick);
+        if (state.wholeShipPending || state.covers(cell)) {
+            // Queued work is already going to visit the cell; nothing more to schedule.
+            record(state, Optional.of(BlockRegion.of(cell)), source, tick);
             queue(state.handle.ship());
             return;
         }
@@ -987,7 +1146,7 @@ public final class CompartmentTopologySystem
         private final LinkedHashSet<BlockCell> breachCandidates = new LinkedHashSet<>();
         private final LinkedHashSet<BlockCell> breachReview = new LinkedHashSet<>();
         private final Map<BlockCell, Boolean> doors = new LinkedHashMap<>();
-        private BlockRegion pendingRegion;
+        private final List<BlockRegion> pendingRegions = new ArrayList<>();
         private BlockRegion region;
         private boolean wholeShipPending;
         private boolean initialized;
@@ -1003,7 +1162,20 @@ public final class CompartmentTopologySystem
         }
 
         private boolean hasWork() {
-            return !loose.isEmpty() || pendingRegion != null || wholeShipPending || initialized;
+            return !loose.isEmpty() || !pendingRegions.isEmpty() || wholeShipPending || initialized;
+        }
+
+        /** Whether queued work already covers a cell, so scheduling it again would be waste. */
+        private boolean covers(BlockCell cell) {
+            if (initialized && region != null && region.contains(cell)) {
+                return true;
+            }
+            for (BlockRegion pending : pendingRegions) {
+                if (pending.contains(cell)) {
+                    return true;
+                }
+            }
+            return loose.contains(cell);
         }
 
         private long pendingCellCount() {
@@ -1011,8 +1183,8 @@ public final class CompartmentTopologySystem
             if (initialized && region != null) {
                 cells += remainingRegionCells();
             }
-            if (pendingRegion != null) {
-                cells += pendingRegion.cellCount();
+            for (BlockRegion pending : pendingRegions) {
+                cells += pending.cellCount();
             }
             return cells;
         }
@@ -1027,22 +1199,57 @@ public final class CompartmentTopologySystem
                     + planesLeft * spanY * spanZ;
         }
 
-        private void mergeRegion(BlockRegion next) {
-            if (initialized && region != null) {
-                // A job already walking cannot change shape under its own cursor: the new region
-                // becomes pending work that starts once this pass finishes.
-                pendingRegion = pendingRegion == null ? next : union(pendingRegion, next);
-                return;
+        /**
+         * Queue one more dirty region, keeping distinct regions distinct.
+         *
+         * <p>A region already walking cannot change shape under its own cursor, so a new region is
+         * always pending work that starts once the current pass finishes.
+         *
+         * @param next the dirtied region
+         * @param capacity distinct regions to retain before unioning them all into one box
+         * @return true when the queue degraded to a single union box
+         */
+        private boolean mergeRegion(BlockRegion next, int capacity) {
+            for (BlockRegion pending : pendingRegions) {
+                if (contains(pending, next)) {
+                    return false;
+                }
             }
-            pendingRegion = pendingRegion == null ? next : union(pendingRegion, next);
+            pendingRegions.removeIf(pending -> contains(next, pending));
+            pendingRegions.add(next);
+            if (pendingRegions.size() <= capacity) {
+                return false;
+            }
+            BlockRegion all = pendingRegions.get(0);
+            for (int i = 1; i < pendingRegions.size(); i++) {
+                all = union(all, pendingRegions.get(i));
+            }
+            pendingRegions.clear();
+            pendingRegions.add(all);
+            return true;
         }
 
+        private static boolean contains(BlockRegion outer, BlockRegion inner) {
+            return outer.contains(inner.min()) && outer.contains(inner.max());
+        }
+
+        /**
+         * Escalate to a whole-ship rebuild without discarding what is already queued.
+         *
+         * <p>The rebuild is bounded by the ship's <em>current</em> extent, and an extent can
+         * shrink — a mined hull face leaves cells outside the new bound. Clearing the queue on the
+         * assumption the rebuild covers it strands those cells as phantom walls the topology then
+         * reports as sealed. Both retained shapes are already bounded: the loose list by its
+         * capacity, the pending region by being one box.
+         */
         private void collapseToWholeShip() {
             wholeShipPending = true;
-            pendingRegion = null;
-            loose.clear();
             initialized = false;
             region = null;
+        }
+
+        private BlockRegion takePendingRegion() {
+            return pendingRegions.isEmpty() ? null : pendingRegions.remove(0);
         }
 
         private void beginRegion(BlockRegion work) {
@@ -1077,7 +1284,7 @@ public final class CompartmentTopologySystem
 
         private void clearQueuedWork() {
             loose.clear();
-            pendingRegion = null;
+            pendingRegions.clear();
             region = null;
             wholeShipPending = false;
             initialized = false;

@@ -48,6 +48,26 @@ public enum CellSubstance {
         return this == AIR;
     }
 
+    /**
+     * Whether a cell of this substance currently stops gas crossing it.
+     *
+     * <p>True for {@link #SOLID} and for {@link #DOOR_CLOSED}: a closed door is a seal for as long
+     * as it is closed, which is the whole reason a compartment survives having one in its wall.
+     * False for air and for every conducting connector, which were already open.
+     *
+     * <p>This is what "the cell was sealed" means when damage decides whether emptying a cell
+     * opened a hull. Shooting a closed airlock door opens the room exactly as shooting the plating
+     * beside it does, so both mint a breach.
+     *
+     * @return true when gas does not cross this cell
+     */
+    public boolean sealsGas() {
+        return switch (this) {
+            case SOLID, DOOR_CLOSED -> true;
+            case AIR, DOOR_OPEN, VENT, BREACH -> false;
+        };
+    }
+
     /** Whether cells of this substance mediate an identified connection instead of membership. */
     public boolean connector() {
         return switch (this) {

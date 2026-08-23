@@ -1,11 +1,14 @@
 package dev.voidcraft.domain.atmosphere;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import dev.voidcraft.domain.atmosphere.fixture.HullFixtureWorld;
 import dev.voidcraft.domain.component.ComponentDiscoveryCatalog;
 import dev.voidcraft.domain.component.ComponentRegistry;
 import dev.voidcraft.domain.component.ComponentTypeCatalog;
+import dev.voidcraft.model.atmosphere.CellState;
+import dev.voidcraft.model.atmosphere.CellSubstance;
 import dev.voidcraft.model.atmosphere.CompartmentPublishedView;
 import dev.voidcraft.model.atmosphere.SealCatalog;
 import dev.voidcraft.model.component.ComponentCause;
@@ -37,14 +40,17 @@ final class AtmosphereScenario {
     final ComponentRegistry registry;
     final CompartmentTopologyScheduler scheduler;
     final CompartmentTopologySystem system;
+    final SealCatalog seals;
 
     ShipHandle handle;
+    BlockRegion extent;
 
     AtmosphereScenario(ShipKey ship) {
         this(ship, ProductionSealCatalog.create());
     }
 
     AtmosphereScenario(ShipKey ship, SealCatalog seals) {
+        this.seals = seals;
         AtmosphereTypes.registerInto(types);
         AtmosphereDiscoveryRules.registerInto(discovery);
         registry = new ComponentRegistry(types);
@@ -62,7 +68,8 @@ final class AtmosphereScenario {
     }
 
     void extent(BlockCell min, BlockCell max) {
-        world.setExtent(handle.ship(), BlockRegion.between(min, max));
+        extent = BlockRegion.between(min, max);
+        world.setExtent(handle.ship(), extent);
     }
 
     void admit() {
@@ -71,9 +78,23 @@ final class AtmosphereScenario {
 
     /** Run P2 and P4 until the mirror is caught up and the topology has published. */
     CompartmentPublishedView settle() {
-        for (int pass = 0; pass < 512; pass++) {
+        return settle(CELL_BUDGET);
+    }
+
+    /**
+     * Settle under an explicit cell budget.
+     *
+     * <p>A budget smaller than the extent is the only way to reach the multi-pass window where the
+     * mirror is behind the world, which is where independent review found four defects that a
+     * fixture settling in one pass could not see.
+     *
+     * @param budget authoritative block samples one P2 call may read
+     * @return the settled view
+     */
+    CompartmentPublishedView settle(int budget) {
+        for (int pass = 0; pass < 4_096; pass++) {
             world.advanceTick();
-            system.applyStructureEvents(world.tick(), CELL_BUDGET);
+            system.applyStructureEvents(world.tick(), budget);
             system.pumpTopology();
             if (system.pendingCells(handle.ship()) == 0L
                     && !system.wholeShipPending(handle.ship())
@@ -139,6 +160,45 @@ final class AtmosphereScenario {
                 ComponentCause.DISCOVERY,
                 world.tick()).orElseThrow();
         return record.key();
+    }
+
+    /**
+     * Assert the mirror agrees with the world it was built from.
+     *
+     * <p>The oracle comparison floods the <em>same mirror</em> the engine used, so it cannot see a
+     * mirror that disagrees with the blocks — a phantom wall, a cell nobody re-read. This closes
+     * that gap by classifying the world afresh and comparing cell by cell. A mirror {@code BREACH}
+     * over world air is the one legitimate difference: it is the durable identity ADR-0033 D4
+     * exists to carry, and it is checked against the ship's own breach set.
+     */
+    void assertMirrorMatchesWorld() {
+        CompartmentGrid mirror = system.grid(handle.ship()).orElseThrow();
+        java.util.Set<BlockCell> breaches =
+                new java.util.LinkedHashSet<>(system.breachCells(handle.ship()));
+        for (int x = extent.min().x(); x <= extent.max().x(); x++) {
+            for (int y = extent.min().y(); y <= extent.max().y(); y++) {
+                for (int z = extent.min().z(); z <= extent.max().z(); z++) {
+                    BlockCell cell = new BlockCell(x, y, z);
+                    CellState fromWorld = seals.classify(
+                            world.sample(handle, cell).orElseThrow());
+                    CellState held = mirror.stateAt(cell);
+                    if (held.substance() == CellSubstance.BREACH) {
+                        assertEquals(CellSubstance.AIR, fromWorld.substance(),
+                                "a breach cell must stand where the world holds no block: " + cell);
+                        assertTrue(breaches.contains(cell),
+                                "mirror holds an unrecorded breach at " + cell);
+                        continue;
+                    }
+                    if (fromWorld.substance() == CellSubstance.DOOR_CLOSED
+                            && held.substance() == CellSubstance.DOOR_OPEN) {
+                        assertEquals(fromWorld.bulkhead(), held.bulkhead(),
+                                "an opened door keeps its grading at " + cell);
+                        continue;
+                    }
+                    assertEquals(fromWorld, held, "mirror disagrees with the world at " + cell);
+                }
+            }
+        }
     }
 
     /** Assert the committed topology equals an independent full flood fill of the same mirror. */
