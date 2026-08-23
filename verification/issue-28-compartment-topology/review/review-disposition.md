@@ -16,9 +16,14 @@ The briefs were:
 | B | Lifecycle, epochs, asynchrony, tick ordering, and durability only |
 | C | Issue contract and repository rules — silently reduced criteria, unearned claims, prose that does not match code, prohibited shortcuts |
 
-Between them they reproduced eleven defects. Four silently lose state that cannot be reconstructed.
-Every finding below was fixed and **re-verified by execution**: each has a regression test that
-fails without the fix.
+Between them they reproduced eighteen defects — five blocking, thirteen should-fix — plus the nits
+listed at the end. **Six silently lose state that cannot be reconstructed** (1, 2, 3, 10, 17, 18),
+and 13 makes a seventh conditional on a full disk. Every finding below was fixed and **re-verified
+by execution**. Fourteen are pinned by a named test; the four that are not say so in their own rows
+— a prose claim (16), a bookkeeping reorder reachable only through a mid-write refusal (17), and
+two orderings, in the bootstrap shutdown and the damage commit, that **no test drives at all**
+(13, 14). Those last two are recorded as gaps in ADR-0033's "What is still not proven" rather than
+described as covered.
 
 ## Blockers
 
@@ -28,7 +33,7 @@ fails without the fix.
 | 2 | A breach blown while the mirror was still building was never minted: an unread cell answers `AIR`, and the gate read that as "already conducting". | A, B | Fixed: the gate only trusts the mirror when it is current; unread cells stage and the dormancy review cleans up what turns out to open nothing. `damageDuringTheInitialBuildStillBreaches`. |
 | 3 | Door positions were learned from component events alone, and `ComponentPersister` restores a ship through `restoreShip`, which indexes **without publishing** (ADR-0009 D8 makes drop/restore silent on purpose). Every persisted-open door came back closed for ever. | A | Fixed: doors are read back through the `DOOR_CONTROLLABLE` capability query `AtmosphereTypes` already declared for exactly this. `doorsAreReadBackFromTheRegistry`. |
 | 4 | Coalescing unioned dirty regions into a bounding box, so two edits at opposite corners re-read everything between them — 1,331 samples on a 2,197-cell ship, and a damage burst costing 10× the extent. The README claimed "a localized edit costs its own cell rather than its ship". | C | Fixed in code rather than prose: distinct regions stay distinct to a capacity, and a damage plan schedules the exact cells it names. `distinctRegionsStayDistinct`, `damageBurstsCostTheirCells`. |
-| 5 | Acceptance criterion 7 was claimed on a 27-room fixture below every tier, with the gap attributed solely to the unregistered `ref-server` — which blocks absolute wall-clock claims, not sample counts. | C | Fixed: the benchmark now runs Issue #27's own per-ship tier fixtures (patrol 30, capital 300, mega 1,200 compartments) plus a catastrophic breach at capital scale, and reports sample counts per tier. |
+| 5 | Acceptance criterion 7 was claimed on a 27-room fixture below every tier, with the gap attributed solely to the unregistered `ref-server` — which blocks absolute wall-clock claims, not sample counts. | C | Fixed: the benchmark now runs Issue #27's own per-ship tier fixtures (patrol 30, capital 300, mega 1,200 compartments) plus a catastrophic breach at capital scale, and reports sample counts per tier. `tierFixturesAreBoundedAndLocal`, `catastrophicBreachAtCapitalScale`. |
 
 ## Should-fix
 
@@ -41,11 +46,11 @@ fails without the fix.
 | 10 | `migrate` moved committed breaches but stranded staged ones, losing them from both ships and leaking them on the source for ever. | B | Fixed: staged cells, the review set, and doors all move. `migrationMovesStagedBreaches`. |
 | 11 | A scheduler capacity refusal was silent and never retried, and non-`ACTIVE` ships held their slot indefinitely while still publishing a clean, solvable view. | B | Fixed: leaving `ACTIVE` releases the slot and the view, durable breaches move back to staging, and `ACTIVE` retries admission. `unloadReleasesTheSlot`. |
 | 12 | A retired ship's durable file lingered for ever; `AtmospherePersister.forget` was dead code. | B | Fixed: retirements are remembered and the persister deletes them, the shape `ShieldPersister` already uses. `retirementIsRemembered`, `retiredShipsLoseTheirFile`. |
-| 13 | Shutdown flushed breaches last inside the `try`, behind four stores that throw on a full disk — weaker protection for the one non-reconstructible thing than for everything reconstructible above it. | B | Fixed: moved into the `finally`, beside damage. |
-| 14 | A throwing `DamageCommitObserver` escaped after `state.committed`, skipping the secondary damage and the commit trace and leaving a committed plan queued to be re-run. | B | Fixed: observers run after the plan's own ledger, failures are collected and rethrown once, and the queue drains in a `finally`. |
+| 13 | Shutdown flushed breaches last inside the `try`, behind four stores that throw on a full disk — weaker protection for the one non-reconstructible thing than for everything reconstructible above it. | B | Fixed: moved into the `finally`, beside damage. **No test covers it**: `stopRuntime` is private and registered on `SERVER_STOPPING`, and every test mention of `VoidcraftBootstrap` is in a javadoc comment. Recorded as a gap, not as covered. |
+| 14 | A throwing `DamageCommitObserver` escaped after `state.committed`, skipping the secondary damage and the commit trace and leaving a committed plan queued to be re-run. | B | Fixed: observers run after the plan's own ledger, failures are collected and rethrown once, and the queue drains in a `finally`. **No test covers it**: no test registers a `DamageCommitObserver`, so the damage suites run this dispatch as an empty loop, and the atmosphere tests call `onDamageCommitted` directly rather than through `DamageEngine`. Recorded as a gap, not as covered. |
 | 15 | The coverage table claimed split **and** merge; only split had a test. | C | Fixed: `migrationMergesIntoAPopulatedShip` lands regions on a ship whose mirror is already non-empty and combines two breach sets. |
-| 16 | "A door cycle reads no blocks at all" was contradicted by its own `sampled=1` assertion. | C | Fixed: the claim now says one cell, which is what is measured. |
-| 17 | Breach identity, the persistence dirty flag, and the metrics were recorded before the write that could be refused. | A | Fixed: bookkeeping follows the mirror rather than leading it. |
+| 16 | "A door cycle reads no blocks at all" was contradicted by its own `sampled=1` assertion. | C | Fixed: the claim now says one cell, which is what is measured. Prose only — the measurement it misdescribed was already asserted. |
+| 17 | Breach identity, the persistence dirty flag, and the metrics were recorded before the write that could be refused. | A | Fixed: bookkeeping follows the mirror rather than leading it. No dedicated regression test: a refusal that would expose it needs an epoch mismatch mid-write, which `reAdmissionRebindsTheScheduler` reaches from the other side. |
 | 18 | `installBreaches` was a silent no-op once the rebuild had swept past the cells, and leaked them. | B | Fixed: it schedules what it stages, so it no longer depends on the caller's position in the tick. `lateStagedBreachesAreScheduled`. |
 
 ## Nits, fixed
