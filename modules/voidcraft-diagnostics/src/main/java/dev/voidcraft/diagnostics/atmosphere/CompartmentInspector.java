@@ -1,10 +1,12 @@
 package dev.voidcraft.diagnostics.atmosphere;
 
+import dev.voidcraft.domain.atmosphere.CompartmentAtmosphereSystem;
 import dev.voidcraft.domain.atmosphere.CompartmentCause;
 import dev.voidcraft.domain.atmosphere.CompartmentGrid;
 import dev.voidcraft.domain.atmosphere.CompartmentTopologySystem;
 import dev.voidcraft.model.atmosphere.CellSubstance;
 import dev.voidcraft.model.atmosphere.CompartmentAggregates;
+import dev.voidcraft.model.atmosphere.CompartmentAtmosphereStatus;
 import dev.voidcraft.model.atmosphere.CompartmentConnection;
 import dev.voidcraft.model.atmosphere.CompartmentId;
 import dev.voidcraft.model.atmosphere.CompartmentPublishedView;
@@ -16,6 +18,7 @@ import dev.voidcraft.model.thread.ThreadRole;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
+import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 
@@ -47,6 +50,7 @@ public final class CompartmentInspector {
     public static final int DEFAULT_VISUALIZATION_CELLS = 4_096;
 
     private final CompartmentTopologySystem system;
+    private final CompartmentAtmosphereSystem gas;
     private final int lineLimit;
     private final int visualizationCells;
 
@@ -54,7 +58,18 @@ public final class CompartmentInspector {
      * @param system the live compartment topology
      */
     public CompartmentInspector(CompartmentTopologySystem system) {
-        this(system, DEFAULT_LINE_LIMIT, DEFAULT_VISUALIZATION_CELLS);
+        this(system, null, DEFAULT_LINE_LIMIT, DEFAULT_VISUALIZATION_CELLS);
+    }
+
+    /**
+     * The same inspector with Issue #29's gas simulation attached.
+     *
+     * @param system the live compartment topology
+     * @param gas the live gas simulation, or {@code null} for topology alone
+     */
+    public CompartmentInspector(
+            CompartmentTopologySystem system, CompartmentAtmosphereSystem gas) {
+        this(system, gas, DEFAULT_LINE_LIMIT, DEFAULT_VISUALIZATION_CELLS);
     }
 
     /**
@@ -64,7 +79,22 @@ public final class CompartmentInspector {
      */
     public CompartmentInspector(
             CompartmentTopologySystem system, int lineLimit, int visualizationCells) {
+        this(system, null, lineLimit, visualizationCells);
+    }
+
+    /**
+     * @param system the live compartment topology
+     * @param gas the live gas simulation, or {@code null} for topology alone
+     * @param lineLimit the most compartment and connection lines one inspection returns; positive
+     * @param visualizationCells the most cells one visualization resolves; positive
+     */
+    public CompartmentInspector(
+            CompartmentTopologySystem system,
+            CompartmentAtmosphereSystem gas,
+            int lineLimit,
+            int visualizationCells) {
         this.system = Objects.requireNonNull(system, "system");
+        this.gas = gas;
         if (lineLimit < 1) {
             throw new IllegalArgumentException("line limit must be positive, got " + lineLimit);
         }
@@ -214,12 +244,16 @@ public final class CompartmentInspector {
                 inspection.totalVolumeCells(),
                 inspection.breachedCompartments(),
                 inspection.durableBreachCells()));
+        Map<CompartmentId, CompartmentAtmosphereStatus> statuses =
+                gas == null ? Map.of() : gas.statuses(ship);
+        gasSummary(ship).ifPresent(lines::add);
         for (CompartmentLine line : inspection.compartments()) {
             lines.add(String.format(
                     Locale.ROOT,
-                    "  %s volume=%d boundary=%d%s",
+                    "  %s volume=%d boundary=%d%s%s",
                     line.id(), line.volumeCells(), line.boundaryFaces(),
-                    line.breached() ? " BREACHED" : ""));
+                    line.breached() ? " BREACHED" : "",
+                    describeGas(statuses.get(line.id()))));
         }
         for (ConnectionLine line : inspection.connections()) {
             lines.add(String.format(
@@ -242,6 +276,44 @@ public final class CompartmentInspector {
                     inspection.compartmentsOmitted(), inspection.connectionsOmitted()));
         }
         return List.copyOf(lines);
+    }
+
+    /**
+     * The ship-level Issue #29 line: whether the last solve ran, and what its ledger said.
+     *
+     * <p>Empty when no gas simulation is attached, rather than a line of zeroes. A reader has to be
+     * able to tell "this build does not simulate gas" from "this ship is at hard vacuum", and a
+     * fabricated row would make those two look identical.
+     */
+    private Optional<String> gasSummary(ShipKey ship) {
+        if (gas == null) {
+            return Optional.empty();
+        }
+        return gas.last(ship).map(view -> String.format(
+                Locale.ROOT,
+                "atmosphere %s, active %d compartments / %d connections,"
+                        + " vented %.4f mol, life support +%.4f/-%.4f mol",
+                view.solvable() ? "solved" : "DEGRADED " + view.degrade(),
+                view.activeCompartments(),
+                view.activeConnections(),
+                view.vacuumLossMoles(),
+                view.lifeSupportAddedMoles(),
+                view.lifeSupportRemovedMoles()));
+    }
+
+    private static String describeGas(CompartmentAtmosphereStatus status) {
+        if (status == null) {
+            return "";
+        }
+        return String.format(
+                Locale.ROOT,
+                " %.0f Pa, O2 %.1f%%%s",
+                status.pressurePascals(),
+                100.0 * status.oxygenFraction(),
+                status.lifeSupportUnits() == 0
+                        ? ""
+                        : ", life support x" + status.lifeSupportUnits()
+                                + (status.lifeSupportStarved() ? " STARVED" : ""));
     }
 
     /**

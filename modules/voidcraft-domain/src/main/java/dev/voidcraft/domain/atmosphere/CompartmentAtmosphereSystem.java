@@ -324,6 +324,16 @@ public final class CompartmentAtmosphereSystem implements ShipLifecycleListener 
         return records.size();
     }
 
+    /**
+     * Whether this system holds state for a ship.
+     *
+     * @param ship the ship
+     * @return true once a lifecycle transition has admitted it and before it retires
+     */
+    public boolean tracks(ShipKey ship) {
+        return ships.containsKey(Objects.requireNonNull(ship, "ship"));
+    }
+
     /** Ships whose retained gas changed since the last {@link #markClean(ShipKey)}. */
     public Set<ShipKey> dirtyShips() {
         Set<ShipKey> dirty = new LinkedHashSet<>();
@@ -474,6 +484,25 @@ public final class CompartmentAtmosphereSystem implements ShipLifecycleListener 
             }
         }
 
+        // What actually moved decides what wakes. Waking the whole ship on every republication
+        // would be correct and useless: ADR-0032 D2 makes a door cycle a republication with a
+        // measured partition cost of zero, so a crew walking around a mega ship would put 1,920
+        // rooms into the solve set every time somebody opened a door. A benchmark caught this
+        // doing exactly that.
+        LinkedHashSet<CompartmentId> movedRooms = new LinkedHashSet<>();
+        for (Map.Entry<CompartmentId, CompartmentAtmosphere> entry : rebuilt.entrySet()) {
+            if (!entry.getValue().equals(state.gas.get(entry.getKey()))
+                    || !bounds.get(entry.getKey()).equals(state.bounds.get(entry.getKey()))) {
+                // Either the gas changed under it or the room changed shape around it; both move
+                // the pressure, and a pressure that moved has to be allowed to flow.
+                movedRooms.add(entry.getKey());
+            }
+        }
+        LinkedHashSet<ConnectionId> woken = state.changedConnections(view);
+        for (CompartmentId room : movedRooms) {
+            woken.addAll(state.connectionsOf(view, room));
+        }
+
         state.gas.clear();
         state.gas.putAll(rebuilt);
         state.bounds.clear();
@@ -481,7 +510,8 @@ public final class CompartmentAtmosphereSystem implements ShipLifecycleListener 
         state.version = view.topologyVersion();
         state.lookup = view.lookup();
         state.rebuildConnectionIndex(view);
-        state.wakeAll();
+        state.awake.clear();
+        state.awake.addAll(woken);
         state.persistDirty = true;
         record(state, tick, vented);
         return vented;
@@ -809,6 +839,7 @@ public final class CompartmentAtmosphereSystem implements ShipLifecycleListener 
         private final Map<CompartmentId, CompartmentAtmosphere> gas = new LinkedHashMap<>();
         private final Map<CompartmentId, Bound> bounds = new LinkedHashMap<>();
         private final Map<CompartmentId, List<ConnectionId>> byCompartment = new LinkedHashMap<>();
+        private final Map<ConnectionId, CompartmentConnection> connections = new LinkedHashMap<>();
         private final LinkedHashSet<ConnectionId> awake = new LinkedHashSet<>();
         private final LinkedHashSet<CompartmentId> touched = new LinkedHashSet<>();
         private final Map<ComponentKey, CompartmentId> declared = new LinkedHashMap<>();
@@ -869,7 +900,9 @@ public final class CompartmentAtmosphereSystem implements ShipLifecycleListener 
 
         private void rebuildConnectionIndex(CompartmentPublishedView view) {
             byCompartment.clear();
+            connections.clear();
             for (CompartmentConnection connection : view.connections().values()) {
+                connections.put(connection.id(), connection);
                 for (CompartmentId endpoint : connection.endpoints()) {
                     byCompartment
                             .computeIfAbsent(endpoint, key -> new ArrayList<>())
@@ -878,15 +911,45 @@ public final class CompartmentAtmosphereSystem implements ShipLifecycleListener 
             }
         }
 
+        /**
+         * Connections the new view added, removed, or altered.
+         *
+         * <p>A removed connection is not woken ΓÇö there is nothing left to conduct through ΓÇö but its
+         * endpoints are reached anyway, because losing an aperture changes what its rooms can do
+         * and those rooms are woken through {@code byCompartment} on the retained index.
+         */
+        private LinkedHashSet<ConnectionId> changedConnections(CompartmentPublishedView view) {
+            LinkedHashSet<ConnectionId> changed = new LinkedHashSet<>();
+            for (Map.Entry<ConnectionId, CompartmentConnection> entry
+                    : view.connections().entrySet()) {
+                if (!entry.getValue().equals(connections.get(entry.getKey()))) {
+                    changed.add(entry.getKey());
+                }
+            }
+            for (Map.Entry<ConnectionId, CompartmentConnection> gone : connections.entrySet()) {
+                if (!view.connections().containsKey(gone.getKey())) {
+                    for (CompartmentId endpoint : gone.getValue().endpoints()) {
+                        changed.addAll(connectionsOf(view, endpoint));
+                    }
+                }
+            }
+            return changed;
+        }
+
         private List<ConnectionId> connectionsOf(CompartmentId id) {
             return byCompartment.getOrDefault(id, List.of());
         }
 
-        private void wakeAll() {
-            awake.clear();
-            for (List<ConnectionId> connections : byCompartment.values()) {
-                awake.addAll(connections);
+        /** The same, against a view whose index has not been rebuilt into this state yet. */
+        private List<ConnectionId> connectionsOf(
+                CompartmentPublishedView view, CompartmentId id) {
+            List<ConnectionId> touching = new ArrayList<>();
+            for (CompartmentConnection connection : view.connections().values()) {
+                if (connection.endpoints().contains(id)) {
+                    touching.add(connection.id());
+                }
             }
+            return touching;
         }
     }
 }

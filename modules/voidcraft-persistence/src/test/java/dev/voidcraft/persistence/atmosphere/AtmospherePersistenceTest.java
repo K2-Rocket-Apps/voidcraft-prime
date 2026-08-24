@@ -5,6 +5,7 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import dev.voidcraft.domain.atmosphere.AtmosphereTypes;
+import dev.voidcraft.domain.atmosphere.CompartmentAtmosphereSystem;
 import dev.voidcraft.domain.atmosphere.fixture.HullFixtureWorld;
 import dev.voidcraft.domain.atmosphere.CompartmentTopologyBudgets;
 import dev.voidcraft.domain.atmosphere.CompartmentTopologyScheduler;
@@ -13,6 +14,12 @@ import dev.voidcraft.domain.atmosphere.ProductionSealCatalog;
 import dev.voidcraft.domain.atmosphere.RegionGraphEngine;
 import dev.voidcraft.domain.component.ComponentRegistry;
 import dev.voidcraft.domain.component.ComponentTypeCatalog;
+import dev.voidcraft.domain.power.PowerAllocationSystem;
+import dev.voidcraft.domain.power.PowerNetworkSystem;
+import dev.voidcraft.domain.power.PowerTopologyBudgets;
+import dev.voidcraft.domain.power.PowerTopologyScheduler;
+import dev.voidcraft.domain.power.SpanningForestEngine;
+import dev.voidcraft.model.atmosphere.AtmosphereTuning;
 import dev.voidcraft.model.atmosphere.AtmosphereShipSnapshot;
 import dev.voidcraft.model.atmosphere.CellSubstance;
 import dev.voidcraft.model.block.BlockMutation;
@@ -31,6 +38,7 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Optional;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
@@ -48,24 +56,44 @@ class AtmospherePersistenceTest {
     private static final class Fixture {
         private final HullFixtureWorld world = new HullFixtureWorld();
         private final CompartmentTopologySystem system;
+        private final CompartmentAtmosphereSystem atmosphere;
         private final ShipHandle handle;
+        private long solveTick = 1_000L;
 
         private Fixture(ShipKey ship) {
             CompartmentTopologyScheduler scheduler = new CompartmentTopologyScheduler(
                     CompartmentTopologyBudgets.tierS(), RegionGraphEngine::new);
+            ComponentRegistry registry = new ComponentRegistry(new ComponentTypeCatalog());
             system = new CompartmentTopologySystem(
-                    scheduler,
-                    ProductionSealCatalog.create(),
-                    world,
-                    new ComponentRegistry(new ComponentTypeCatalog()));
+                    scheduler, ProductionSealCatalog.create(), world, registry);
+            PowerNetworkSystem powerTopology = new PowerNetworkSystem(
+                    registry,
+                    new PowerTopologyScheduler(
+                            PowerTopologyBudgets.tierS(), SpanningForestEngine::new));
+            atmosphere = new CompartmentAtmosphereSystem(
+                    system,
+                    registry,
+                    new PowerAllocationSystem(registry, powerTopology, Optional.empty()),
+                    AtmosphereTuning.defaults(),
+                    Optional.empty());
             world.addStructureListener(system);
             world.addLifecycleListener(system);
-            handle = new ShipHandle(ship, ShipEpoch.INITIAL);
+            world.addLifecycleListener(atmosphere);
+            handle = new ShipHandle(ship, ShipEpoch.INITIAL.next());
             world.placeBox(
                     ship, new BlockCell(0, 0, 0), 6, 5, 4, AtmosphereTypes.HULL_PLATING);
             world.setExtent(ship, dev.voidcraft.model.space.BlockRegion.between(
                     new BlockCell(0, 0, 0), new BlockCell(5, 4, 3)));
             system.register(handle, new TickStamp(1L));
+            // The gas system learns about ships from lifecycle alone, so the fixture drives the
+            // transition the real server's P0 would.
+            atmosphere.onLifecycleTransition(new dev.voidcraft.model.ship.ShipLifecycleTransition(
+                    new ShipHandle(ship, ShipEpoch.INITIAL),
+                    handle,
+                    dev.voidcraft.model.ship.ShipLifecycleState.DISCOVERED,
+                    dev.voidcraft.model.ship.ShipLifecycleState.ACTIVE,
+                    dev.voidcraft.model.ship.LifecycleReason.INDEX_BUILD_PUBLISHED,
+                    new TickStamp(1L)));
         }
 
         private void settle() {
@@ -73,6 +101,7 @@ class AtmospherePersistenceTest {
                 system.applyStructureEvents(new TickStamp(2L + pass), 4_096);
                 system.pumpTopology();
                 if (!system.dirty(handle.ship())) {
+                    atmosphere.solve(handle, new TickStamp(++solveTick));
                     return;
                 }
             }
@@ -112,8 +141,8 @@ class AtmospherePersistenceTest {
         assertEquals(List.of(HOLE), first.system.breachCells(SHIP));
 
         AtmospherePersister persister = new AtmospherePersister(store);
-        assertEquals(1, persister.saveDirty(first.system));
-        assertEquals(0, persister.saveDirty(first.system), "a clean ship writes nothing");
+        assertEquals(1, persister.saveDirty(first.system, first.atmosphere));
+        assertEquals(0, persister.saveDirty(first.system, first.atmosphere), "a clean ship writes nothing");
 
         // A fresh server: nothing derived is retained, the hull still has its hole.
         Fixture restarted = new Fixture(SHIP);
@@ -122,7 +151,7 @@ class AtmospherePersistenceTest {
         assertEquals(1, reloaded.loadAll((file, failure) -> {
             throw new AssertionError("unexpected unreadable file " + file, failure);
         }));
-        assertEquals(1, reloaded.installPending(restarted.system));
+        assertEquals(1, reloaded.installPending(restarted.system, restarted.atmosphere));
         assertEquals(0, reloaded.pendingShips());
         restarted.settle();
 
@@ -135,23 +164,40 @@ class AtmospherePersistenceTest {
     }
 
     @Test
-    @DisplayName("a repaired hull stops being written at all")
-    void repairedShipsLoseTheirFile(@TempDir Path directory) throws IOException {
+    @DisplayName("a repaired hull drops its breach but keeps the file, because the air is durable")
+    void repairedShipsKeepOnlyTheirGas(@TempDir Path directory) throws IOException {
         AtmosphereStore store = new FileAtmosphereStore(directory, new AtmosphereCodec());
         AtmospherePersister persister = new AtmospherePersister(store);
         Fixture fixture = new Fixture(SHIP);
         fixture.settle();
         fixture.blowHole(HOLE);
         fixture.settle();
-        persister.saveDirty(fixture.system);
+        persister.saveDirty(fixture.system, fixture.atmosphere);
         assertEquals(1, Files.list(directory).count());
 
         fixture.world.authoredEdit(fixture.handle, HOLE, AtmosphereTypes.HULL_PLATING);
         fixture.settle();
         assertTrue(fixture.system.breachCells(SHIP).isEmpty());
-        assertEquals(1, persister.saveDirty(fixture.system));
+        assertEquals(1, persister.saveDirty(fixture.system, fixture.atmosphere));
 
-        assertEquals(0, Files.list(directory).count(), "an unbreached ship keeps no file");
+        // Before ADR-0034 D6 this ship kept no file, because breaches were the only durable state
+        // and it no longer had one. It keeps one now, and must: its rooms still hold the air the
+        // breach was letting out of them, and no amount of re-reading the hull recovers that.
+        AtmosphereShipSnapshot reloaded = store.load(SHIP).orElseThrow();
+        assertTrue(reloaded.breaches().isEmpty(), "the repaired hull has no breach left");
+        assertFalse(reloaded.gas().isEmpty(), "but the room's air is still on disk");
+    }
+
+    @Test
+    @DisplayName("a ship with neither breaches nor gas keeps no file at all")
+    void emptyShipsKeepNoFile(@TempDir Path directory) throws IOException {
+        AtmosphereStore store = new FileAtmosphereStore(directory, new AtmosphereCodec());
+        store.save(AtmosphereShipSnapshot.ofBreaches(SHIP, List.of(new BlockCell(1, 1, 1))));
+        assertEquals(1, Files.list(directory).count());
+
+        store.save(AtmosphereShipSnapshot.empty(SHIP));
+
+        assertEquals(0, Files.list(directory).count());
     }
 
     @Test
@@ -163,7 +209,7 @@ class AtmospherePersistenceTest {
         fixture.settle();
         fixture.blowHole(HOLE);
         fixture.settle();
-        persister.saveDirty(fixture.system);
+        persister.saveDirty(fixture.system, fixture.atmosphere);
         assertEquals(1, Files.list(directory).count());
 
         // Retirement drops the ship from the tracked set, so it is no longer dirty and could
@@ -176,7 +222,7 @@ class AtmospherePersistenceTest {
                 dev.voidcraft.model.ship.LifecycleReason.FATAL_ERROR,
                 new TickStamp(9L)));
         assertTrue(fixture.system.breachCells(SHIP).isEmpty());
-        assertEquals(1, persister.saveDirty(fixture.system));
+        assertEquals(1, persister.saveDirty(fixture.system, fixture.atmosphere));
 
         assertEquals(0, Files.list(directory).count(), "a retired ship keeps no file");
         assertTrue(fixture.system.retiredShips().isEmpty(), "and is acknowledged once deleted");
@@ -186,7 +232,7 @@ class AtmospherePersistenceTest {
     @DisplayName("one unreadable file is reported, left on disk, and does not stop the others")
     void unreadableFilesDegradeSafely(@TempDir Path directory) throws IOException {
         AtmosphereStore store = new FileAtmosphereStore(directory, new AtmosphereCodec());
-        store.save(new AtmosphereShipSnapshot(OTHER, List.of(new BlockCell(1, 1, 1))));
+        store.save(AtmosphereShipSnapshot.ofBreaches(OTHER, List.of(new BlockCell(1, 1, 1))));
         Path corrupt = directory.resolve("ship-" + SHIP.value() + ".dat");
         Files.write(corrupt, new byte[] {1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12});
 
@@ -200,7 +246,7 @@ class AtmospherePersistenceTest {
 
         Fixture fixture = new Fixture(SHIP);
         fixture.world.silentEdit(SHIP, List.of(new BlockMutation.RemoveBlock(HOLE)));
-        assertEquals(0, persister.installPending(fixture.system),
+        assertEquals(0, persister.installPending(fixture.system, fixture.atmosphere),
                 "the corrupt ship has nothing to install");
         fixture.settle();
         assertTrue(fixture.system.breachCells(SHIP).isEmpty());
