@@ -253,6 +253,29 @@ class CompartmentAtmosphereSystemTest {
     }
 
     @Test
+    @DisplayName("declaring twice in one tick reserves once, exactly as solving twice advances once")
+    void declaringTwiceInOneTickIsIdempotent() {
+        publishOneEmptyRoom();
+        registerPower(PowerTypes.GENERATOR, cell(1), 256);
+        registerLifeSupport(cell(0));
+
+        TickStamp stamp = stamp();
+        powerTopology.pumpTopology();
+        atmosphere.declareDemand(handle, stamp);
+        atmosphere.declareDemand(handle, stamp);
+        allocation.solve(handle, stamp);
+        AtmosphereShipView view = atmosphere.solve(handle, stamp).orElseThrow();
+
+        assertTrue(view.solvable(), "a second declaration must not take the tick down with it");
+        assertEquals(TUNING.lifeSupportWatts(), status(A).lifeSupportDemandWatts(),
+                "the unit asked for its rated draw once, not twice");
+        assertEquals(TUNING.lifeSupportWatts(), status(A).lifeSupportServedWatts());
+        assertEquals(TUNING.lifeSupportOxygenRate(), view.lifeSupportAddedMoles(),
+                TUNING.lifeSupportOxygenRate() + TUNING.lifeSupportInertRate(),
+                "and moved one unit's worth of gas, not two");
+    }
+
+    @Test
     @DisplayName("a disabled unit draws nothing and moves nothing even on a live network")
     void disabledLifeSupportIsInert() {
         publishOneEmptyRoom();

@@ -130,6 +130,13 @@ public final class CompartmentAtmosphereSystem implements ShipLifecycleListener 
      * emitters and weapon mounts already use: an equilibrated ship's life support is not a load, so
      * it does not churn generation or displace a weapon charge that tick.
      *
+     * <p>Idempotent within a tick, for the same reason {@link #solve} is and with a sharper failure
+     * behind it. {@code reserveTransient} merges with {@code Math::addExact}, so a second call would
+     * hand the allocator twice a unit's rated draw while this system still divides the served watts
+     * by one unit's worth — a served fraction of 2.0, which {@code LifeSupportMath} refuses with an
+     * exception that would leave P6 and take every ship after this one in the phase with it. An
+     * independent reviewer found the asymmetry.
+     *
      * @param ship the incarnation
      * @param tick the ingesting tick
      */
@@ -141,6 +148,10 @@ public final class CompartmentAtmosphereSystem implements ShipLifecycleListener 
         if (state == null) {
             return;
         }
+        if (tick.equals(state.lastDeclared)) {
+            return;
+        }
+        state.lastDeclared = tick;
         state.declared.clear();
         CompartmentPublishedView view = solvableView(ship.ship());
         if (view == null) {
@@ -427,6 +438,7 @@ public final class CompartmentAtmosphereSystem implements ShipLifecycleListener 
                     state.last == null ? 0L : state.last.topologyVersion(),
                     AtmosphereDegradeReason.SHIP_NOT_LIVE);
             state.declared.clear();
+            state.lastDeclared = null;
         }
         if (transition.to() == ShipLifecycleState.DISCOVERED) {
             // A new incarnation re-derives its topology from authored blocks under fresh ids, so
@@ -781,12 +793,15 @@ public final class CompartmentAtmosphereSystem implements ShipLifecycleListener 
             if (gas == null) {
                 continue;
             }
+            // Clamped, not because the guarded declaration can exceed it, but so that a future
+            // divergence between what was reserved and what this system thinks it asked for
+            // degrades into "fully served" instead of throwing out of P6 and taking the rest of
+            // the phase with it. The idempotence guard on declareDemand is the fix; this is the
+            // blast radius.
+            double servedFraction = Math.min(
+                    1.0, summary.servedWatts() / (double) summary.demandWatts());
             LifeSupportEffect effect = LifeSupportMath.effect(
-                    gas,
-                    summary.units(),
-                    summary.servedWatts() / (double) summary.demandWatts(),
-                    1.0,
-                    tuning);
+                    gas, summary.units(), servedFraction, 1.0, tuning);
             if (effect.isIdle()) {
                 continue;
             }
@@ -949,6 +964,7 @@ public final class CompartmentAtmosphereSystem implements ShipLifecycleListener 
         private long version = Long.MIN_VALUE;
         private long causeCount;
         private TickStamp lastSolved;
+        private TickStamp lastDeclared;
         private AtmosphereShipView last;
         private dev.voidcraft.model.atmosphere.CompartmentLookup lookup;
         private final Map<CompartmentId, CompartmentAtmosphere> gas = new LinkedHashMap<>();
