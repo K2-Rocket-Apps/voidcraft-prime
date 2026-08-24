@@ -3,10 +3,14 @@
 - **Status:** **Proposed** — the gas model, the bounded flow solver, the life-support source/sink,
   the topology reconciliation, the durable store with its v1 migration, and the role-scoped
   projection all run on every
-  `./gradlew :voidcraft-model:test :voidcraft-domain:test :voidcraft-application:test :voidcraft-persistence:test :voidcraft-replication:test :voidcraft-diagnostics:test`,
-  and the fake-Ship-API integration runs on the root `test` task. Absolute ADR-0003 tick budgets
-  remain blocked on the unregistered `ref-server`, so the benchmarks here are active-set and
-  work-bound assertions rather than millisecond claims.
+  `./gradlew :voidcraft-model:test :voidcraft-domain:test :voidcraft-application:test :voidcraft-persistence:test :voidcraft-replication:test :voidcraft-diagnostics:test`.
+  The fake-Ship-API integration test belongs to the root `test` task; on the development host used
+  here that task cannot resolve its LWJGL dependencies — a pre-existing condition reproduced on
+  the unmodified base commit `f299133`, unrelated to this change — so it was executed directly
+  against the compiled test classpath through the JUnit platform launcher (8 tests, 0 failures)
+  and is left to CI to run through Gradle. Absolute ADR-0003 tick budgets remain blocked on the
+  unregistered `ref-server`, so the benchmarks here are active-set and work-bound assertions
+  rather than millisecond claims.
 - **Decision date:** 2026-08-24
 - **Owner:** [Issue #29](https://github.com/CrazyMan28/voidcraft-prime/issues/29)
 - **Prerequisites:** [ADR-0002](0002-boundaries-authority-tick-thread-model.md),
@@ -226,7 +230,7 @@ molar amounts. Nothing derived is added — no ids, no connections, no membershi
 
 - **v1 files load as-is** and produce a ship with breaches and no gas, which is the correct reading
   of "this file was written before gas existed": its rooms start at whatever
-  `AtmosphereTuning.initialAtmosphere` gives a newly discovered compartment.
+  `AtmosphereTuning.nominalAtmosphere` gives a newly discovered compartment.
 - A v2 file whose anchors no longer resolve — a room deleted while the server was down — routes
   through the same D4 rebinding, so a stale record is redistributed or vented rather than dropped
   silently.

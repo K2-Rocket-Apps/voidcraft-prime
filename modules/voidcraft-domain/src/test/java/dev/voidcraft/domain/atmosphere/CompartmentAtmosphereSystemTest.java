@@ -453,6 +453,25 @@ class CompartmentAtmosphereSystemTest {
     }
 
     @Test
+    @DisplayName("a room that has finished venting lets its breach sleep like any other connection")
+    void fullyVentedBreachesSleep() {
+        topology.publish(SHIP, new AtmosphereTopologyStub.Builder(SHIP, 1L)
+                .breachedRoom(A, 6, cell(0), cell(1))
+                .vent(ConnectionKind.BREACH, 4, A)
+                .build());
+        for (int i = 0; i < 40_000; i++) {
+            solve();
+        }
+
+        AtmosphereShipView settled = solve();
+        assertEquals(0, settled.activeConnections(),
+                "a room at space pressure is equilibrated with space");
+        assertEquals(0, settled.activeCompartments(),
+                "so it costs nothing per tick, exactly like a sealed room does");
+        assertTrue(pressure(A) <= TUNING.equilibriumPressurePascals());
+    }
+
+    @Test
     @DisplayName("a settled ship wakes when a breach opens, without anyone polling it")
     void breachWakesASettledShip() {
         publishTwoRooms(ConnectionKind.DOOR, true);
