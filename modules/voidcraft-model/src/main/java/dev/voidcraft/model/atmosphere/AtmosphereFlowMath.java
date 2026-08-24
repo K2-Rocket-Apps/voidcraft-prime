@@ -14,8 +14,10 @@ import java.util.Objects;
  * stable, non-negative, and free of overshoot at any aperture, any volume, and any step size.
  *
  * <p>The step is pure and Jacobi-style — every transfer is computed from the state at the start of
- * the step and applied at the end — so the answer does not depend on the order compartments appear
- * in, which is what makes an authoritative simulation reproducible across hosts.
+ * the step and applied at the end — and connections are applied in canonical id order. Both halves
+ * are needed for an authoritative simulation to be reproducible across hosts: Jacobi ordering
+ * removes the dependence on which compartment is visited first, and the sort removes the dependence
+ * on the caller's iteration order, which is not the same thing and was the one that actually bit.
  *
  * <h2>Why the damping factor is there</h2>
  *
@@ -39,11 +41,20 @@ import java.util.Objects;
  * the smallest — and the smallest is bounded below by vacuum's zero. Non-negativity, the absence of
  * oscillation, and the bound on gross outflow are all that one statement.
  *
- * <p>{@code S_k} is summed over every conducting connection rather than only the awake ones. Using
- * the awake subset would be tighter and still correct, but it would make one compartment's flow
- * rate depend on whether an unrelated neighbour happened to equalize this tick; a fixed row sum is
- * the reproducible choice, and in every non-pathological ship {@code S_k} is small enough that the
- * damping factor is exactly one.
+ * <p>{@code S_k} is summed over exactly the connections the caller hands in, which for a live ship
+ * is the awake subset rather than all of a compartment's apertures. The proof needs the sum over
+ * the connections <em>actually applied</em>, and those are the ones here, so the subset makes the
+ * bound tight rather than conservative. It also means a compartment's damping factor depends on
+ * which of its connections are awake, and that dependence is observable only where damping actually
+ * engages ΓÇö which {@code scale_k} does only once {@code ╬ú C > ╬╕┬╖V/(R┬╖T┬╖dt)}. A compartment cannot
+ * have more aperture cells than boundary faces, and faces grow as the square while volume grows as
+ * the cube, so at the default tuning the <em>only</em> room that reaches it is a one-cubic-metre
+ * closet with an open door on all six faces. Everything larger runs undamped, and
+ * {@code AtmosphereFlowMathTest} pins the boundary in both directions so that a later conductance
+ * rebalance which moves it fails there rather than quietly changing what this rule means.
+ *
+ * <p>An earlier draft of ADR-0034 D2 claimed the sum covered every conducting connection; the
+ * implementation is the better of the two and the record was corrected to match it.
  *
  * <h2>Why sides rather than pairs</h2>
  *
@@ -105,8 +116,8 @@ public final class AtmosphereFlowMath {
         // conducting and never of the order the caller happened to iterate them in. Addition is not
         // associative, so without this two servers that reached the same state by different routes,
         // and therefore hold their awake sets in different insertion orders, diverge by an ulp per
-        // tick and then compound. An independent reviewer measured 5.8e-11 mol of divergence over a
-        // long run before this sort existed.
+        // tick and then compound. An independent reviewer measured a worst-case per-compartment
+        // gap of 5.8e-11 Pa over 20,000 ticks before this sort existed.
         conducting.sort(Comparator.comparingLong(entry -> entry.id().value()));
 
         Map<CompartmentId, Double> conductanceSum = new HashMap<>(compartments.size() * 2);

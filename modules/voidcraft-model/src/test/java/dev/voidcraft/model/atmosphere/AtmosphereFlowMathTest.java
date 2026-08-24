@@ -291,6 +291,80 @@ class AtmosphereFlowMathTest {
     }
 
     @Test
+    @DisplayName("the answer is a function of the conducting set, not of the caller's iteration order")
+    void connectionOrderDoesNotChangeTheAnswer() {
+        Random random = new Random(2_903L);
+        for (int trial = 0; trial < 100; trial++) {
+            Map<CompartmentId, CompartmentGasState> start = new LinkedHashMap<>();
+            for (int i = 1; i <= 6; i++) {
+                int volume = 1 + random.nextInt(32);
+                start.put(
+                        new CompartmentId(i),
+                        new CompartmentGasState(
+                                volume,
+                                CompartmentAtmosphere.of(
+                                        random.nextDouble() * TUNING.nominalMolesPerCell() * volume,
+                                        random.nextDouble())));
+            }
+            List<CompartmentConnection> links = new ArrayList<>();
+            for (int i = 1; i < 6; i++) {
+                links.add(door(new CompartmentId(i), new CompartmentId(i + 1), 1 + i, true));
+            }
+            links.add(vacuumBreach(new CompartmentId(3), 2));
+            links.add(new CompartmentConnection(
+                    new ConnectionId(77L), ConnectionKind.VENT, true, 3,
+                    List.of(new CompartmentId(1), new CompartmentId(4), new CompartmentId(6)),
+                    false));
+
+            AtmosphereFlowResult reference = AtmosphereFlowMath.step(start, links, 1.0, TUNING);
+            for (int permutation = 0; permutation < 6; permutation++) {
+                List<CompartmentConnection> shuffled = new ArrayList<>(links);
+                java.util.Collections.shuffle(shuffled, new Random(trial * 31L + permutation));
+                AtmosphereFlowResult other = AtmosphereFlowMath.step(start, shuffled, 1.0, TUNING);
+                assertEquals(reference.next(), other.next(),
+                        "trial " + trial + " permutation " + permutation);
+                assertEquals(reference.vacuumLoss(), other.vacuumLoss());
+                assertEquals(
+                        reference.maxPressureChangePascals(), other.maxPressureChangePascals());
+                assertEquals(reference.activeConnections(), other.activeConnections());
+            }
+        }
+    }
+
+    @Test
+    @DisplayName("ADR-0034 D2: damping engages only on a one-cell room open on every face")
+    void dampingEngagesOnlyAtTheSmallestRoom() {
+        // scale_k leaves 1.0 only once the conductance row sum passes θ·V/(R·T·dt). A compartment
+        // cannot have more aperture cells than boundary faces, so the worst case any hull can
+        // present is a cube sheathed entirely in open door — and because faces grow as the square
+        // while volume grows as the cube, only the very smallest room reaches it.
+        //
+        // This matters beyond curiosity: the row sum is taken over the connections handed in
+        // rather than all of a compartment's apertures, and that distinction is observable only
+        // where damping engages. Pinning the boundary in both directions means a later conductance
+        // rebalance that moves it fails here rather than quietly changing what the subset rule
+        // means.
+        double share = worstCaseExchangeShare(1);
+        assertTrue(share > TUNING.stabilityFactor(),
+                "a 1 m³ closet with six open doors is the one case that damps, got " + share);
+
+        for (int side : new int[] {2, 3, 5, 8, 16}) {
+            double larger = worstCaseExchangeShare(side);
+            assertTrue(larger <= TUNING.stabilityFactor(),
+                    "a " + (side * side * side) + " m³ room sheathed entirely in open door reaches "
+                            + larger + ", past θ=" + TUNING.stabilityFactor());
+        }
+    }
+
+    /** The exchange share of a cube whose every boundary face is a cell of open door. */
+    private static double worstCaseExchangeShare(int side) {
+        int volume = side * side * side;
+        int boundaryFaces = 6 * side * side;
+        return TUNING.molarPressurePerCubicMetre()
+                * TUNING.doorConductance() * boundaryFaces / volume;
+    }
+
+    @Test
     @DisplayName("a non-positive or non-finite step is refused rather than silently doing nothing")
     void invalidStepsAreRefused() {
         Map<CompartmentId, CompartmentGasState> cells =

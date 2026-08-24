@@ -54,6 +54,7 @@ class CompartmentAtmosphereSystemTest {
     private static final CompartmentId A = new CompartmentId(1L);
     private static final CompartmentId B = new CompartmentId(2L);
     private static final CompartmentId C = new CompartmentId(3L);
+    private static final CompartmentId D = new CompartmentId(4L);
     private static final ModelVector UP = new ModelVector(0, 1, 0);
 
     private ComponentRegistry registry;
@@ -276,6 +277,34 @@ class CompartmentAtmosphereSystemTest {
     }
 
     @Test
+    @DisplayName("a unit that reserved nothing adds no capacity, however many stand in the room")
+    void undeclaredUnitsAddNoCapacity() {
+        publishOneEmptyRoom();
+        registerPower(PowerTypes.GENERATOR, cell(1), 256);
+        registerLifeSupport(cell(0));
+
+        TickStamp stamp = stamp();
+        powerTopology.pumpTopology();
+        atmosphere.declareDemand(handle, stamp);
+        // A second unit appears between P3 and P6 — which a topology republication in P4 can do by
+        // moving a unit into this room. It never reserved, so it must contribute nothing but a
+        // count: an earlier revision let it double the compartment's throughput on one unit's
+        // delivered watts.
+        registerLifeSupport(new BlockCell(0, 1, 0));
+        allocation.solve(handle, stamp);
+        AtmosphereShipView view = atmosphere.solve(handle, stamp).orElseThrow();
+
+        assertEquals(2, status(A).lifeSupportUnits(), "both units are standing in the room");
+        assertEquals(TUNING.lifeSupportWatts(), status(A).lifeSupportDemandWatts(),
+                "but only one of them asked for watts");
+        assertEquals(
+                TUNING.lifeSupportOxygenRate() + TUNING.lifeSupportInertRate(),
+                view.lifeSupportAddedMoles(),
+                1e-12,
+                "so exactly one unit's worth of gas moved");
+    }
+
+    @Test
     @DisplayName("a disabled unit draws nothing and moves nothing even on a live network")
     void disabledLifeSupportIsInert() {
         publishOneEmptyRoom();
@@ -495,6 +524,59 @@ class CompartmentAtmosphereSystemTest {
     }
 
     @Test
+    @DisplayName("an aperture change elsewhere does not freeze an equalization already in flight")
+    void unrelatedRepublicationDoesNotFreezeFlow() {
+        publishTwoPairs(1L, 1);
+        solve();
+        atmosphere.install(SHIP, List.of(
+                new CompartmentGasRecord(cell(0), 8, TUNING.nominalAtmosphere(8)),
+                new CompartmentGasRecord(cell(10), 24, CompartmentAtmosphere.VACUUM),
+                new CompartmentGasRecord(cell(20), 8, TUNING.nominalAtmosphere(8)),
+                new CompartmentGasRecord(cell(30), 8, TUNING.nominalAtmosphere(8))));
+        publishTwoPairs(2L, 1);
+        for (int i = 0; i < 5; i++) {
+            solve();
+        }
+        assertTrue(pressure(A) - pressure(B) > 1_000.0, "the door is mid-equalization");
+
+        // A door on the far side of the ship changes area, over and over. Same rooms, same gas,
+        // same A-B door. An earlier revision replaced the awake set on every republication and put
+        // this equalization to sleep, leaving the two rooms permanently unequal.
+        for (int round = 0; round < 40; round++) {
+            publishTwoPairs(3L + round, 1 + (round % 3));
+            for (int i = 0; i < 50; i++) {
+                solve();
+            }
+        }
+
+        assertEquals(pressure(A), pressure(B), 1.0,
+                "the door kept equalizing across forty unrelated republications");
+    }
+
+    @Test
+    @DisplayName("a room deconstructed to space vents, whatever else was built that tick")
+    void deletedCompartmentsVentEvenWhenNewRoomsAppear() {
+        publishTwoRooms(ConnectionKind.DOOR, false);
+        solve();
+        double roomB = moles(B);
+        assertTrue(roomB > 0.0);
+
+        // B is deconstructed to space and, in the same version bump, an unrelated sealed room is
+        // built fifty cells away. An earlier revision shared every unplaceable parcel across the
+        // compartments no parcel claimed, which teleported B's air into C — conserving moles, and
+        // therefore invisible to a conservation assertion.
+        topology.publish(SHIP, new AtmosphereTopologyStub.Builder(SHIP, 2L)
+                .room(A, 8, cell(0), cell(1))
+                .room(C, 8, cell(50), cell(51))
+                .build());
+        AtmosphereShipView view = solve();
+
+        assertEquals(roomB, view.vacuumLossMoles(), 1e-9, "the deconstructed room's air went out");
+        assertEquals(0.0, moles(C), 1e-12,
+                "and did not reappear in a sealed room built the same tick");
+    }
+
+    @Test
     @DisplayName("a settled ship wakes when a breach opens, without anyone polling it")
     void breachWakesASettledShip() {
         publishTwoRooms(ConnectionKind.DOOR, true);
@@ -647,6 +729,25 @@ class CompartmentAtmosphereSystemTest {
                 .build());
         atmosphere.install(SHIP, List.of(
                 new CompartmentGasRecord(cell(0), 8, CompartmentAtmosphere.VACUUM)));
+    }
+
+    /**
+     * Two independent pairs: A-B behind an open door, and C-D behind a door of the given area.
+     *
+     * <p>Deliberately disconnected. A far door that shares a room with the pair under test would
+     * re-wake that pair through the touched set every tick and the test would pass whether or not
+     * reconcile retains its awake connections ΓÇö which is exactly the trap an independent reviewer
+     * warned about after my first attempt at this fixture fell into it.
+     */
+    private void publishTwoPairs(long version, int farArea) {
+        topology.publish(SHIP, new AtmosphereTopologyStub.Builder(SHIP, version)
+                .room(A, 8, cell(0), cell(1))
+                .room(B, 24, cell(10), cell(11))
+                .room(C, 8, cell(20), cell(21))
+                .room(D, 8, cell(30), cell(31))
+                .link(ConnectionKind.DOOR, true, 4, A, B)
+                .link(ConnectionKind.DOOR, true, farArea, C, D)
+                .build());
     }
 
     private void publishTwoRooms(ConnectionKind kind, boolean open) {

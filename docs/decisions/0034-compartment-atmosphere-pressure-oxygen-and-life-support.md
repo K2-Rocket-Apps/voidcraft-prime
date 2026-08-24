@@ -103,10 +103,19 @@ S_k = (R · T · dt / V_k) · Σ_j C_kj          [dimensionless]
 summed over the open connections **presented to that step**, vacuum connections included. For a
 live ship that is the awake subset rather than all of `k`'s apertures, and that is deliberate: the
 proof needs `S_k` over the connections actually applied, so summing exactly those makes the bound
-tight instead of conservative. The cost is that `k`'s damping factor depends on which of its
-connections are awake this tick; in every non-pathological ship `S_k` is around `0.005` and the
-factor is exactly `1.0`, and where it does bite a smaller row sum means less damping and a faster,
-still-stable step. Set `scale_k = min(1, θ / S_k)` with `θ = 0.5`, and give each connection
+tight instead of conservative.
+
+The cost is that `k`'s damping factor depends on which of its connections are awake this tick, and
+that is observable only where damping engages at all ΓÇö which happens only once
+`╬ú C > ╬╕┬╖V/(R┬╖T┬╖dt)`. A compartment cannot have more aperture cells than boundary faces, and faces
+grow as the square while volume grows as the cube, so at the default tuning the **only** room that
+reaches the threshold is a one-cubic-metre closet with an open door on all six faces (`S = 0.585`).
+An 8 m┬│ room sheathed entirely in open door reaches `0.293`, and everything larger is further
+below. `AtmosphereFlowMathTest` pins the boundary in both directions, so a later conductance
+rebalance that moves it fails there rather than quietly widening what this rule covers. Where
+damping does engage, a smaller row sum means less damping and a faster, still-stable step.
+
+Set `scale_k = min(1, ╬╕ / S_k)` with `╬╕ = 0.5`, and give each connection
 `damping = min(scale over its sides)`, taking `scale = 1` for the vacuum side. Then for every
 compartment the update is
 
@@ -129,7 +138,8 @@ asserted:
 compartment is visited first; it does not remove the dependence on the order the *caller* iterates
 connections, because floating-point addition is not associative. Two servers that reached the same
 state by different routes hold their awake sets in different insertion orders, and an independent
-reviewer measured 5.8e-11 mol of divergence over a long run from exactly that. Sorting inside the
+reviewer measured a worst-case per-compartment gap of 5.8e-11 Pa over 20,000 ticks from
+exactly that. Sorting inside the
 step makes the result a function of the state and the conducting set alone, which is what an
 authoritative simulation actually needs.
 
@@ -224,11 +234,20 @@ step ever runs**, deterministically and conservatively:
    — one bounded probe per record, never a member walk.
 3. Records whose anchors land in the same new compartment **merge by addition**. Two rooms whose
    dividing wall was mined become one room holding exactly the sum of their gas.
-4. A new compartment no record claims **inherits by volume share** from the records that failed to
-   map, in a single pass: a split leaves one remnant holding the old anchor and the others sharing
-   the remaining gas in proportion to their volume. Whatever is still unclaimed after that is
-   vented to the outside and counted as vacuum loss, so the ledger closes either way.
-5. Only then does the flow step run, on state that already describes the new topology.
+4. A **split** shares the old room's gas across its remnants in proportion to their volume. The
+   backward probe in step 2 is what identifies them, so this needs no separate rule: every remnant
+   names the room it was cut out of, and the division is by volume among exactly those.
+5. A record that neither probe can place has **lost its room**, and its gas is vented to the
+   outside and counted as vacuum loss.
+
+   An earlier draft of this record said such a record instead inherits by volume share across
+   "the compartments no record claimed". That was wrong in a way that conserves moles and therefore
+   hides: those compartments are every *brand new room anywhere on the ship*, so deconstructing a
+   room to space teleported its air into a sealed room fifty cells away if one happened to be built
+   in the same version bump — the same physical event behaving differently depending on unrelated
+   construction. Venting is the rule this codebase uses everywhere else: be wrong in the direction
+   of a room reporting itself vented rather than mysteriously full.
+6. Only then does the flow step run, on state that already describes the new topology.
 
 **A dirty or ownership-invalid view is not solvable.** The solve degrades with a named reason and
 does not touch gas, exactly as ADR-0032 D6 requires and as the power solver already does — flowing

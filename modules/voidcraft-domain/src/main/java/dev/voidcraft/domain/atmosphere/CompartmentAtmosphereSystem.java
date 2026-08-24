@@ -42,6 +42,7 @@ import dev.voidcraft.model.time.TickStamp;
 import dev.voidcraft.model.topology.InvalidationSource;
 import dev.voidcraft.model.topology.InvalidationTopic;
 import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
@@ -506,6 +507,14 @@ public final class CompartmentAtmosphereSystem implements ShipLifecycleListener 
                         byOrigin.computeIfAbsent(origin, key -> new ArrayList<>())
                                 .add(entry.getKey()));
             }
+            // Sorted, because distribute() gives the last heir the rounding remainder and
+            // view.compartments() is a Map.copyOf whose iteration order is salt-randomised per
+            // JVM. Which remnant of a split absorbs an ulp is not allowed to depend on that: it is
+            // the same class of defect the solver's connection sort closed. Found by an
+            // independent reviewer.
+            for (List<CompartmentId> heirs : byOrigin.values()) {
+                heirs.sort(Comparator.comparingLong(CompartmentId::value));
+            }
         }
 
         List<Parcel> orphans = new ArrayList<>();
@@ -530,28 +539,26 @@ public final class CompartmentAtmosphereSystem implements ShipLifecycleListener 
             distribute(next, view, heirs, parcel.gas());
         }
 
-        // ADR-0034 D4 step 4: a parcel neither probe could place goes to the compartments no
-        // parcel claimed, shared by volume, and only vents when there are none. Venting it
-        // outright — which an earlier revision did — was wrong in both directions at once: a room
-        // whose anchor moved by one cell lost its whole atmosphere, and because the seeding rule
-        // below then treated the ship as arriving with no stored gas, the same room was handed a
-        // fresh nominal fill. The ledger showed twice the gas the ship started with. Found by an
-        // independent reviewer's conservation probe.
+        // A parcel neither probe could place has lost its room, and its gas goes to space.
+        //
+        // Two wrong answers were tried first, and the second is the more instructive. Venting alone
+        // was wrong because the seeding rule below then treated the ship as arriving with no stored
+        // gas and handed the same room a fresh nominal fill, so the ledger showed twice the gas the
+        // ship started with. Fixing that by spreading orphans across every compartment no parcel
+        // claimed — which is what an earlier draft of ADR-0034 D4 described — was worse in a way
+        // that conserves moles and therefore hides: "every unclaimed compartment" is every brand
+        // new room anywhere on the ship, so deconstructing a room to space teleported its air into
+        // a sealed room fifty cells away if one happened to be built in the same version bump. The
+        // same physical event behaved differently depending on unrelated construction. Both were
+        // found by an independent reviewer.
+        //
+        // A split does not need this path at all: the backward `byOrigin` probe already divides a
+        // remnant by volume, above. So the honest rule for what is left is the one the rest of this
+        // codebase uses — be wrong in the direction of a room reporting itself vented rather than
+        // mysteriously full.
         double vented = 0.0;
-        if (!orphans.isEmpty()) {
-            List<CompartmentId> unclaimed = new ArrayList<>();
-            for (CompartmentId id : view.compartments().keySet()) {
-                if (!next.containsKey(id)) {
-                    unclaimed.add(id);
-                }
-            }
-            for (Parcel orphan : orphans) {
-                if (unclaimed.isEmpty()) {
-                    vented += orphan.gas().totalMoles();
-                } else {
-                    distribute(next, view, unclaimed, orphan.gas());
-                }
-            }
+        for (Parcel orphan : orphans) {
+            vented += orphan.gas().totalMoles();
         }
 
         Map<CompartmentId, CompartmentAtmosphere> rebuilt = new LinkedHashMap<>();
@@ -774,7 +781,7 @@ public final class CompartmentAtmosphereSystem implements ShipLifecycleListener 
             }
             summaries.merge(
                     compartment,
-                    new LifeSupportSummary(1, demand, servedWatts),
+                    new LifeSupportSummary(1, declared ? 1 : 0, demand, servedWatts),
                     LifeSupportSummary::plus);
         }
         state.declared.clear();
@@ -786,22 +793,31 @@ public final class CompartmentAtmosphereSystem implements ShipLifecycleListener 
 
         for (Map.Entry<CompartmentId, LifeSupportSummary> entry : summaries.entrySet()) {
             LifeSupportSummary summary = entry.getValue();
-            if (summary.demandWatts() == 0 || summary.servedWatts() == 0) {
+            if (summary.declaredUnits() == 0
+                    || summary.demandWatts() == 0
+                    || summary.servedWatts() == 0) {
                 continue;
             }
             CompartmentGasState gas = state.stateOf(entry.getKey(), view, tuning);
             if (gas == null) {
                 continue;
             }
-            // Clamped, not because the guarded declaration can exceed it, but so that a future
-            // divergence between what was reserved and what this system thinks it asked for
-            // degrades into "fully served" instead of throwing out of P6 and taking the rest of
-            // the phase with it. The idempotence guard on declareDemand is the fix; this is the
-            // blast radius.
+            // Capacity follows the units that actually reserved and were served, never the units
+            // merely standing in the room. Those are not the same set: compartmentOf resolves
+            // against the P3 view in declareDemand and the P6 view here, and P4 republishes in
+            // between, so a topology change that moves a unit into a room mid-tick adds a unit to
+            // the count without adding anything to the demand. Using the standing count gave two
+            // units' throughput on one unit's delivered watts, which contradicts ADR-0034 D3's
+            // "at zero delivered watts a unit adds and removes exactly nothing" in the one
+            // direction nobody would look. Found by an independent reviewer.
+            //
+            // The fraction is also clamped, so a future divergence between what was reserved and
+            // what this system thinks it asked for degrades into "fully served" instead of
+            // throwing out of P6 and taking the rest of the phase with it.
             double servedFraction = Math.min(
                     1.0, summary.servedWatts() / (double) summary.demandWatts());
             LifeSupportEffect effect = LifeSupportMath.effect(
-                    gas, summary.units(), servedFraction, 1.0, tuning);
+                    gas, summary.declaredUnits(), servedFraction, 1.0, tuning);
             if (effect.isIdle()) {
                 continue;
             }
@@ -934,12 +950,21 @@ public final class CompartmentAtmosphereSystem implements ShipLifecycleListener 
     private record Bound(BlockCell anchor, int volumeCells) {
     }
 
-    /** Per-compartment life-support presence for one tick. */
-    private record LifeSupportSummary(int units, int demandWatts, int servedWatts) {
+    /**
+     * Per-compartment life-support presence for one tick.
+     *
+     * @param units operational units standing in the compartment, which is what a readout wants
+     * @param declaredUnits units that actually reserved watts this tick, which is what capacity is
+     * @param demandWatts what those declaring units asked for
+     * @param servedWatts what the power graph delivered to them
+     */
+    private record LifeSupportSummary(
+            int units, int declaredUnits, int demandWatts, int servedWatts) {
 
         private LifeSupportSummary plus(LifeSupportSummary other) {
             return new LifeSupportSummary(
                     units + other.units,
+                    declaredUnits + other.declaredUnits,
                     demandWatts + other.demandWatts,
                     servedWatts + other.servedWatts);
         }
@@ -1018,7 +1043,7 @@ public final class CompartmentAtmosphereSystem implements ShipLifecycleListener 
                 AtmosphereTuning tuning,
                 LifeSupportSummary summary) {
             LifeSupportSummary resolved =
-                    summary == null ? new LifeSupportSummary(0, 0, 0) : summary;
+                    summary == null ? new LifeSupportSummary(0, 0, 0, 0) : summary;
             return CompartmentAtmosphereStatus.of(
                     id,
                     state,
