@@ -166,14 +166,21 @@ class CompartmentValueTest {
     }
 
     @Test
-    @DisplayName("aggregates refuse non-positive volume and negative boundaries")
+    @DisplayName("aggregates refuse non-positive volume, negative boundaries, and a null anchor")
     void aggregatesValidation() {
+        BlockCell anchor = new BlockCell(1, 2, 3);
         assertThrows(
-                IllegalArgumentException.class, () -> new CompartmentAggregates(0, 0, false));
+                IllegalArgumentException.class,
+                () -> new CompartmentAggregates(0, 0, false, anchor));
         assertThrows(
-                IllegalArgumentException.class, () -> new CompartmentAggregates(1, -1, false));
-        CompartmentAggregates aggregates = new CompartmentAggregates(4, 18, true);
+                IllegalArgumentException.class,
+                () -> new CompartmentAggregates(1, -1, false, anchor));
+        assertThrows(
+                NullPointerException.class, () -> new CompartmentAggregates(1, 0, false, null));
+        CompartmentAggregates aggregates = new CompartmentAggregates(4, 18, true, anchor);
         assertTrue(aggregates.breached());
+        assertEquals(anchor, aggregates.anchorCell(),
+                "ADR-0032 D5 rebinding needs the anchor to survive publication");
     }
 
     @Test
@@ -247,7 +254,7 @@ class CompartmentValueTest {
         CompartmentId known = new CompartmentId(1L);
         CompartmentId unknown = new CompartmentId(2L);
         Map<CompartmentId, CompartmentAggregates> compartments =
-                Map.of(known, new CompartmentAggregates(8, 24, false));
+                Map.of(known, new CompartmentAggregates(8, 24, false, new BlockCell(0, 0, 0)));
         ConnectionId breach = new ConnectionId(1L);
         Map<ConnectionId, CompartmentConnection> connections = Map.of(
                 breach,

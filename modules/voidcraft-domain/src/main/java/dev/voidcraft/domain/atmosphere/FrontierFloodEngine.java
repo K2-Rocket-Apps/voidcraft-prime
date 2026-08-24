@@ -208,6 +208,12 @@ public final class FrontierFloodEngine extends AbstractCompartmentEngine {
     }
 
     @Override
+    protected BlockCell anchorFor(CompartmentId id) {
+        Record record = records.get(id.value());
+        return record == null ? null : record.anchor;
+    }
+
+    @Override
     protected CompartmentLookup buildLookup() {
         // Frozen at flush time for changed regions only; a publish copies map references.
         Map<RegionKey, long[]> frozen = Map.copyOf(frozenLabels);

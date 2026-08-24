@@ -37,21 +37,47 @@ public final class AtmosphereDiscoveryRules {
     }
 
     /**
-     * Registers both door block rules into a discovery catalog.
+     * Registers both door block rules and the life-support unit rule into a discovery catalog.
      *
      * @param catalog the catalog to extend
      */
     public static void registerInto(ComponentDiscoveryCatalog catalog) {
-        register(catalog, AtmosphereTypes.PRESSURE_DOOR);
-        register(catalog, AtmosphereTypes.BLAST_DOOR);
+        registerDoor(catalog, AtmosphereTypes.PRESSURE_DOOR);
+        registerDoor(catalog, AtmosphereTypes.BLAST_DOOR);
+        registerLifeSupport(catalog);
     }
 
-    private static void register(ComponentDiscoveryCatalog catalog, BlockTypeId block) {
+    private static void registerDoor(ComponentDiscoveryCatalog catalog, BlockTypeId block) {
         catalog.register(block, AtmosphereTypes.DOOR, TOPICS, sample -> new DiscoveredComponent(
                 AtmosphereTypes.DOOR,
                 new ComponentPlacement(sample.cell(), DEFAULT_FORWARD),
                 DEFAULT_HEALTH,
                 ComponentOperatingState.OPERATIONAL,
                 Optional.of(DoorExtension.CLOSED)));
+    }
+
+    /**
+     * A freshly placed life-support unit is <b>on</b>, which is the opposite of the door rule and
+     * deliberately so. A door that opens itself when placed breaches a seal nobody asked it to; a
+     * life-support unit that stays off when placed silently fails to keep a room breathable, and
+     * the safe default is the one whose failure mode is visible.
+     *
+     * <p>It names {@code ATMOSPHERE_TOPOLOGY} like the doors do, though for a duller reason: the
+     * unit block is solid, so bolting one into a room takes a cell of air out of it and the room's
+     * volume and boundary faces both move. Nothing about the unit's <em>behaviour</em> is
+     * topological — it neither seals a doorway nor conducts one — but the block occupies space, and
+     * a compartment whose volume is stale prices its own pressure wrongly.
+     */
+    private static void registerLifeSupport(ComponentDiscoveryCatalog catalog) {
+        catalog.register(
+                AtmosphereTypes.LIFE_SUPPORT_UNIT_BLOCK,
+                AtmosphereTypes.LIFE_SUPPORT,
+                TOPICS,
+                sample -> new DiscoveredComponent(
+                        AtmosphereTypes.LIFE_SUPPORT,
+                        new ComponentPlacement(sample.cell(), DEFAULT_FORWARD),
+                        DEFAULT_HEALTH,
+                        ComponentOperatingState.OPERATIONAL,
+                        Optional.of(LifeSupportExtension.ENABLED)));
     }
 }

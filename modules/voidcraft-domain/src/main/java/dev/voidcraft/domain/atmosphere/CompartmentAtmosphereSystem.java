@@ -1,0 +1,892 @@
+package dev.voidcraft.domain.atmosphere;
+
+import dev.voidcraft.domain.component.BoundedCausalJournal;
+import dev.voidcraft.domain.component.ComponentRegistry;
+import dev.voidcraft.domain.power.PowerAllocationSystem;
+import dev.voidcraft.domain.ship.ShipLifecycleListener;
+import dev.voidcraft.model.atmosphere.AtmosphereDegradeReason;
+import dev.voidcraft.model.atmosphere.AtmosphereFlowMath;
+import dev.voidcraft.model.atmosphere.AtmosphereFlowResult;
+import dev.voidcraft.model.atmosphere.AtmosphereShipView;
+import dev.voidcraft.model.atmosphere.AtmosphereTuning;
+import dev.voidcraft.model.atmosphere.CompartmentAggregates;
+import dev.voidcraft.model.atmosphere.CompartmentAtmosphere;
+import dev.voidcraft.model.atmosphere.CompartmentAtmosphereStatus;
+import dev.voidcraft.model.atmosphere.CompartmentConnection;
+import dev.voidcraft.model.atmosphere.CompartmentGasRecord;
+import dev.voidcraft.model.atmosphere.CompartmentGasState;
+import dev.voidcraft.model.atmosphere.CompartmentId;
+import dev.voidcraft.model.atmosphere.CompartmentPublishedView;
+import dev.voidcraft.model.atmosphere.ConnectionId;
+import dev.voidcraft.model.atmosphere.LifeSupportEffect;
+import dev.voidcraft.model.atmosphere.LifeSupportMath;
+import dev.voidcraft.model.component.ComponentKey;
+import dev.voidcraft.model.component.ComponentOperatingState;
+import dev.voidcraft.model.component.ComponentRecord;
+import dev.voidcraft.model.power.PowerAllocationView;
+import dev.voidcraft.model.power.PowerConsumerShare;
+import dev.voidcraft.model.ship.ShipHandle;
+import dev.voidcraft.model.ship.ShipKey;
+import dev.voidcraft.model.ship.ShipLifecycleState;
+import dev.voidcraft.model.ship.ShipLifecycleTransition;
+import dev.voidcraft.model.space.BlockCell;
+import dev.voidcraft.model.telemetry.CausalConsumer;
+import dev.voidcraft.model.telemetry.CausalKind;
+import dev.voidcraft.model.telemetry.CausalOutcome;
+import dev.voidcraft.model.telemetry.CausalSeverity;
+import dev.voidcraft.model.thread.CalledIn;
+import dev.voidcraft.model.thread.CalledOn;
+import dev.voidcraft.model.thread.ThreadRole;
+import dev.voidcraft.model.thread.TickPhase;
+import dev.voidcraft.model.time.TickStamp;
+import dev.voidcraft.model.topology.InvalidationSource;
+import dev.voidcraft.model.topology.InvalidationTopic;
+import java.util.ArrayList;
+import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
+import java.util.List;
+import java.util.Map;
+import java.util.Objects;
+import java.util.Optional;
+import java.util.Set;
+
+/**
+ * The authoritative Issue #29 atmosphere: pressure and oxygen per compartment, bounded flow through
+ * published apertures, life support that runs on real delivered watts, and deterministic
+ * reconciliation whenever the topology underneath moves.
+ *
+ * <p>Nothing here walks a ship. Every tick reads {@link CompartmentPublishedView} — compartments
+ * with their volumes and anchors, connections with their kinds, areas, and endpoints — and the only
+ * spatial question it ever asks is one bounded {@code compartmentAt} probe per life-support unit and
+ * per stored gas record. That is ADR-0032 D6's contract used as intended rather than worked around.
+ *
+ * <p>Three orderings are load-bearing:
+ *
+ * <ol>
+ *   <li><b>Degrade before anything.</b> A dirty or ownership-invalid view is not solvable, so the
+ *       tick names a reason and touches no gas. Flowing gas across a topology known to be behind is
+ *       the one failure this whole contract exists to prevent.
+ *   <li><b>Reconcile before flow.</b> When the published version moves, gas is redistributed onto
+ *       the new compartments <em>first</em>, so the flow step never runs against a graph that has
+ *       already changed shape underneath the state it is moving.
+ *   <li><b>Declare before solve.</b> Life support reserves its watts in P3 against its own
+ *       component, so P5's allocation — over the real conduit graph, from real generators — decides
+ *       what arrives, and P6 reads back what was served. A unit whose conduit was cut gets nothing,
+ *       and this class never learns why, which is the point.
+ * </ol>
+ */
+@CalledOn(ThreadRole.GAME)
+public final class CompartmentAtmosphereSystem implements ShipLifecycleListener {
+
+    private static final Set<CausalConsumer> DIAGNOSTIC_CONSUMERS =
+            Set.of(CausalConsumer.DIAGNOSTIC, CausalConsumer.TEST);
+    private static final Set<InvalidationTopic> TOPICS =
+            Set.of(InvalidationTopic.ATMOSPHERE_TOPOLOGY);
+
+    private final CompartmentTopologySource topology;
+    private final ComponentRegistry components;
+    private final PowerAllocationSystem allocation;
+    private final AtmosphereTuning tuning;
+    private final Optional<BoundedCausalJournal> journal;
+    private final Map<ShipKey, ShipAtmosphere> ships = new LinkedHashMap<>();
+    private final Set<ShipKey> retiredShips = new LinkedHashSet<>();
+
+    /**
+     * @param topology the published compartment view this system reads and never mutates
+     * @param components the registry life-support units live in
+     * @param allocation the P5 solver demand is reserved against and served shares are read from
+     * @param tuning the ADR-0034 gas, conductance, and life-support policy
+     * @param journal causal journal for material atmosphere transitions
+     */
+    public CompartmentAtmosphereSystem(
+            CompartmentTopologySource topology,
+            ComponentRegistry components,
+            PowerAllocationSystem allocation,
+            AtmosphereTuning tuning,
+            Optional<BoundedCausalJournal> journal) {
+        this.topology = Objects.requireNonNull(topology, "topology");
+        this.components = Objects.requireNonNull(components, "components");
+        this.allocation = Objects.requireNonNull(allocation, "allocation");
+        this.tuning = Objects.requireNonNull(tuning, "tuning");
+        this.journal = Objects.requireNonNull(journal, "journal");
+    }
+
+    /** The tuning this system was built with, for diagnostics that print the table. */
+    public AtmosphereTuning tuning() {
+        return tuning;
+    }
+
+    // ---------------------------------------------------------------- tick phases
+
+    /**
+     * P3: reserve life-support watts against the units that would actually move gas.
+     *
+     * <p>A unit reserves only when there is work to do, which is the ADR-0016 D7 idiom shield
+     * emitters and weapon mounts already use: an equilibrated ship's life support is not a load, so
+     * it does not churn generation or displace a weapon charge that tick.
+     *
+     * @param ship the incarnation
+     * @param tick the ingesting tick
+     */
+    @CalledIn(TickPhase.P3_INGEST_COMMANDS)
+    public void declareDemand(ShipHandle ship, TickStamp tick) {
+        Objects.requireNonNull(ship, "ship");
+        Objects.requireNonNull(tick, "tick");
+        ShipAtmosphere state = live(ship);
+        if (state == null) {
+            return;
+        }
+        state.declared.clear();
+        CompartmentPublishedView view = solvableView(ship.ship());
+        if (view == null) {
+            return;
+        }
+        for (ComponentRecord unit : operationalUnits(ship.ship())) {
+            CompartmentId compartment = compartmentOf(view, unit);
+            if (compartment == null) {
+                continue;
+            }
+            CompartmentGasState gas = state.stateOf(compartment, view, tuning);
+            if (gas == null || !LifeSupportMath.wouldAct(gas, tuning)) {
+                continue;
+            }
+            if (allocation.reserveTransient(ship, unit.key(), tuning.lifeSupportWatts())
+                    .isAvailable()) {
+                state.declared.put(unit.key(), compartment);
+            }
+        }
+    }
+
+    /**
+     * P6: reconcile the topology if it moved, then advance the awake part of the ship by one tick.
+     *
+     * @param ship the incarnation
+     * @param tick the solving tick
+     * @return the view, empty only when the ship was never admitted at all
+     */
+    @CalledIn(TickPhase.P6_SOLVE_SYSTEMS)
+    public Optional<AtmosphereShipView> solve(ShipHandle ship, TickStamp tick) {
+        Objects.requireNonNull(ship, "ship");
+        Objects.requireNonNull(tick, "tick");
+        ShipAtmosphere state = live(ship);
+        if (state == null) {
+            return Optional.of(AtmosphereShipView.degraded(
+                    ship.ship(), 0L, AtmosphereDegradeReason.SHIP_NOT_LIVE));
+        }
+        // A second solve in one tick would advance the ship twice from one allocation, so it
+        // returns what the first one decided. Same rule ShieldPowerSystem.step already follows.
+        if (tick.equals(state.lastSolved) && state.last != null) {
+            return Optional.of(state.last);
+        }
+        Optional<CompartmentPublishedView> published = topology.published(ship.ship());
+        if (published.isEmpty()) {
+            return Optional.of(degrade(state, 0L, AtmosphereDegradeReason.NO_TOPOLOGY));
+        }
+        CompartmentPublishedView view = published.orElseThrow();
+        if (!view.ownershipValid()) {
+            return Optional.of(degrade(
+                    state, view.topologyVersion(), AtmosphereDegradeReason.OWNERSHIP_INVALID));
+        }
+        if (view.dirty()) {
+            return Optional.of(degrade(
+                    state, view.topologyVersion(), AtmosphereDegradeReason.TOPOLOGY_DIRTY));
+        }
+        state.lastSolved = tick;
+
+        double reconciledLoss = reconcile(state, view, tick);
+        Step step = advance(state, view, tick);
+        AtmosphereShipView result = new AtmosphereShipView(
+                ship.ship(),
+                view.topologyVersion(),
+                AtmosphereDegradeReason.NONE,
+                step.changed,
+                reconciledLoss + step.vacuumLoss,
+                step.lifeSupportAdded,
+                step.lifeSupportRemoved,
+                step.activeCompartments,
+                step.activeConnections,
+                step.maxPressureChange);
+        state.last = result;
+        return Optional.of(result);
+    }
+
+    /**
+     * The most recent solve for a ship.
+     *
+     * @param ship the ship
+     * @return empty when the ship has never been solved this process
+     */
+    public Optional<AtmosphereShipView> last(ShipKey ship) {
+        ShipAtmosphere state = ships.get(Objects.requireNonNull(ship, "ship"));
+        return state == null ? Optional.empty() : Optional.ofNullable(state.last);
+    }
+
+    // ---------------------------------------------------------------- queries
+
+    /**
+     * Every compartment's current atmosphere on one ship.
+     *
+     * <p>Derived on demand rather than published every tick, because a settled ship changes nothing
+     * and a caller that wants the whole picture is a diagnostic or a bounded projection, not the
+     * solver.
+     *
+     * @param ship the ship
+     * @return the statuses, empty when the ship is untracked or has no topology
+     */
+    public Map<CompartmentId, CompartmentAtmosphereStatus> statuses(ShipKey ship) {
+        ShipAtmosphere state = ships.get(Objects.requireNonNull(ship, "ship"));
+        if (state == null) {
+            return Map.of();
+        }
+        CompartmentPublishedView view = topology.published(ship).orElse(null);
+        if (view == null) {
+            return Map.of();
+        }
+        Map<CompartmentId, CompartmentAtmosphereStatus> statuses = new LinkedHashMap<>();
+        for (Map.Entry<CompartmentId, CompartmentAggregates> entry
+                : view.compartments().entrySet()) {
+            CompartmentGasState gas = state.stateOf(entry.getKey(), view, tuning);
+            if (gas == null) {
+                continue;
+            }
+            statuses.put(
+                    entry.getKey(),
+                    state.statusOf(
+                            entry.getKey(),
+                            gas,
+                            entry.getValue(),
+                            tuning,
+                            state.lifeSupport.get(entry.getKey())));
+        }
+        return statuses;
+    }
+
+    /**
+     * One compartment's contents.
+     *
+     * @param ship the ship
+     * @param compartment the compartment
+     * @return the gas, or empty when nothing is retained for it
+     */
+    public Optional<CompartmentAtmosphere> gas(ShipKey ship, CompartmentId compartment) {
+        ShipAtmosphere state = ships.get(Objects.requireNonNull(ship, "ship"));
+        return state == null
+                ? Optional.empty()
+                : Optional.ofNullable(state.gas.get(Objects.requireNonNull(compartment, "id")));
+    }
+
+    // ---------------------------------------------------------------- persistence
+
+    /**
+     * One ship's durable gas, keyed by anchor cell as ADR-0032 D5 requires.
+     *
+     * @param ship the ship
+     * @return one record per retained compartment, in publication order
+     */
+    public List<CompartmentGasRecord> gasRecords(ShipKey ship) {
+        ShipAtmosphere state = ships.get(Objects.requireNonNull(ship, "ship"));
+        if (state == null) {
+            return List.of();
+        }
+        List<CompartmentGasRecord> records = new ArrayList<>(state.gas.size());
+        for (Map.Entry<CompartmentId, CompartmentAtmosphere> entry : state.gas.entrySet()) {
+            Bound bound = state.bounds.get(entry.getKey());
+            if (bound != null) {
+                records.add(new CompartmentGasRecord(
+                        bound.anchor(), bound.volumeCells(), entry.getValue()));
+            }
+        }
+        return List.copyOf(records);
+    }
+
+    /**
+     * Stage persisted gas for a ship, to be rebound at its next reconciliation.
+     *
+     * <p>Staged rather than written, for the same reason persisted breaches are: the records name
+     * anchor cells, and which compartment an anchor belongs to is only answerable once the topology
+     * for this incarnation has actually published.
+     *
+     * @param ship the ship
+     * @param records the persisted records
+     * @return how many records were staged
+     */
+    public int install(ShipKey ship, List<CompartmentGasRecord> records) {
+        Objects.requireNonNull(records, "records");
+        ShipAtmosphere state = ships.get(Objects.requireNonNull(ship, "ship"));
+        if (state == null) {
+            return 0;
+        }
+        state.pending.clear();
+        state.pending.addAll(records);
+        // Staged records supersede whatever is retained, and force the next solve to rebind rather
+        // than assume the retained state is still the truth.
+        state.version = Long.MIN_VALUE;
+        return records.size();
+    }
+
+    /** Ships whose retained gas changed since the last {@link #markClean(ShipKey)}. */
+    public Set<ShipKey> dirtyShips() {
+        Set<ShipKey> dirty = new LinkedHashSet<>();
+        for (Map.Entry<ShipKey, ShipAtmosphere> entry : ships.entrySet()) {
+            if (entry.getValue().persistDirty) {
+                dirty.add(entry.getKey());
+            }
+        }
+        return dirty;
+    }
+
+    /**
+     * Acknowledge that a ship's gas has been written.
+     *
+     * @param ship the ship
+     */
+    public void markClean(ShipKey ship) {
+        ShipAtmosphere state = ships.get(Objects.requireNonNull(ship, "ship"));
+        if (state != null) {
+            state.persistDirty = false;
+        }
+    }
+
+    /** Ships that were retired since the last {@link #acknowledgeRetired(Set)}. */
+    public Set<ShipKey> retired() {
+        return Set.copyOf(retiredShips);
+    }
+
+    /**
+     * Acknowledge that retired ships' durable gas has been deleted.
+     *
+     * @param ships the ships whose files are gone
+     */
+    public void acknowledgeRetired(Set<ShipKey> ships) {
+        retiredShips.removeAll(Objects.requireNonNull(ships, "ships"));
+    }
+
+    // ---------------------------------------------------------------- lifecycle
+
+    @Override
+    public void onLifecycleTransition(ShipLifecycleTransition transition) {
+        Objects.requireNonNull(transition, "transition");
+        ShipKey ship = transition.after().ship();
+        if (transition.to() == ShipLifecycleState.RETIRED) {
+            if (ships.remove(ship) != null) {
+                retiredShips.add(ship);
+            }
+            return;
+        }
+        ShipAtmosphere state = ships.computeIfAbsent(ship, key -> new ShipAtmosphere());
+        state.handle = transition.after();
+        state.resident = transition.to() == ShipLifecycleState.ACTIVE
+                || transition.to() == ShipLifecycleState.DISCOVERED
+                || transition.to() == ShipLifecycleState.RECONCILING;
+        if (transition.to() == ShipLifecycleState.DISCOVERED) {
+            // A new incarnation re-derives its topology from authored blocks under fresh ids, so
+            // the id-keyed retained state is meaningless. The gas itself is not: it is re-staged as
+            // anchor-keyed records and rebound by the next reconciliation, exactly as a reload is.
+            state.pending.clear();
+            state.pending.addAll(gasRecords(ship));
+            state.gas.clear();
+            state.bounds.clear();
+            state.version = Long.MIN_VALUE;
+        }
+    }
+
+    // ---------------------------------------------------------------- reconciliation
+
+    /**
+     * ADR-0034 D4: move retained gas onto the compartments the new topology actually has.
+     *
+     * <p>Two probes, in this order, because they answer different questions and only both together
+     * conserve:
+     *
+     * <ul>
+     *   <li><b>New anchor into the old lookup</b> answers "where did this room come from", which is
+     *       what divides a split: two remnants both name the room they were cut out of, and its gas
+     *       is shared between them by volume.
+     *   <li><b>Old anchor into the new lookup</b> answers "where did this room go", which is what
+     *       sums a merge: two old records both land in the survivor and their gas adds.
+     * </ul>
+     *
+     * <p>An old record neither probe can place has lost its room — a hull deconstructed to space —
+     * and its gas is vented onto the ledger rather than silently dropped, which is the difference
+     * between a conservation test that means something and one that cannot fail.
+     *
+     * @return moles vented because their compartment no longer exists
+     */
+    private double reconcile(
+            ShipAtmosphere state, CompartmentPublishedView view, TickStamp tick) {
+        if (state.version == view.topologyVersion()) {
+            return 0.0;
+        }
+        boolean firstSolve = state.version == Long.MIN_VALUE && state.gas.isEmpty();
+        List<Parcel> parcels = state.takeParcels();
+        Map<CompartmentId, CompartmentAtmosphere> next = new LinkedHashMap<>();
+
+        // Backward: group the new compartments by the old room their anchor used to sit in.
+        Map<Object, List<CompartmentId>> byOrigin = new LinkedHashMap<>();
+        if (state.lookup != null) {
+            for (Map.Entry<CompartmentId, CompartmentAggregates> entry
+                    : view.compartments().entrySet()) {
+                state.lookup.compartmentAt(entry.getValue().anchorCell()).ifPresent(origin ->
+                        byOrigin.computeIfAbsent(origin, key -> new ArrayList<>())
+                                .add(entry.getKey()));
+            }
+        }
+
+        double vented = 0.0;
+        for (Parcel parcel : parcels) {
+            List<CompartmentId> heirs = parcel.origin() == null
+                    ? List.of()
+                    : byOrigin.getOrDefault(parcel.origin(), List.of());
+            if (heirs.isEmpty()) {
+                // Forward: no remnant claims descent from this room, so ask where its own anchor
+                // ended up. This is the merge path, and the reload path — after a rebuild there is
+                // no old lookup at all, so forward probing is the only one that can work.
+                CompartmentId target = view.lookup().compartmentAt(parcel.anchor())
+                        .filter(view.compartments()::containsKey)
+                        .orElse(null);
+                if (target == null) {
+                    vented += parcel.gas().totalMoles();
+                    continue;
+                }
+                add(next, target, parcel.gas().oxygenMoles(), parcel.gas().inertMoles());
+                continue;
+            }
+            distribute(next, view, heirs, parcel.gas());
+        }
+
+        Map<CompartmentId, CompartmentAtmosphere> rebuilt = new LinkedHashMap<>();
+        Map<CompartmentId, Bound> bounds = new LinkedHashMap<>();
+        for (Map.Entry<CompartmentId, CompartmentAggregates> entry
+                : view.compartments().entrySet()) {
+            CompartmentAggregates aggregates = entry.getValue();
+            bounds.put(
+                    entry.getKey(),
+                    new Bound(aggregates.anchorCell(), aggregates.volumeCells()));
+            CompartmentAtmosphere claimed = next.get(entry.getKey());
+            if (claimed != null) {
+                rebuilt.put(entry.getKey(), claimed);
+            } else if (firstSolve) {
+                // A ship arriving with no stored gas at all arrives with air in it. Anything later
+                // is newly enclosed space, and newly enclosed space in vacuum is vacuum.
+                rebuilt.put(entry.getKey(), tuning.nominalAtmosphere(aggregates.volumeCells()));
+            } else {
+                rebuilt.put(entry.getKey(), CompartmentAtmosphere.VACUUM);
+            }
+        }
+
+        state.gas.clear();
+        state.gas.putAll(rebuilt);
+        state.bounds.clear();
+        state.bounds.putAll(bounds);
+        state.version = view.topologyVersion();
+        state.lookup = view.lookup();
+        state.rebuildConnectionIndex(view);
+        state.wakeAll();
+        state.persistDirty = true;
+        record(state, tick, vented);
+        return vented;
+    }
+
+    /** Share one old room's gas across the remnants that came out of it, in proportion to volume. */
+    private static void distribute(
+            Map<CompartmentId, CompartmentAtmosphere> next,
+            CompartmentPublishedView view,
+            List<CompartmentId> heirs,
+            CompartmentAtmosphere gas) {
+        long totalVolume = 0L;
+        for (CompartmentId heir : heirs) {
+            totalVolume += view.compartments().get(heir).volumeCells();
+        }
+        if (totalVolume <= 0L) {
+            return;
+        }
+        // The last heir takes the remainder rather than its computed share, so the parts add back
+        // up to the whole exactly instead of to the whole minus a few ulps per split.
+        double oxygenLeft = gas.oxygenMoles();
+        double inertLeft = gas.inertMoles();
+        for (int i = 0; i < heirs.size(); i++) {
+            CompartmentId heir = heirs.get(i);
+            if (i == heirs.size() - 1) {
+                add(next, heir, Math.max(0.0, oxygenLeft), Math.max(0.0, inertLeft));
+                return;
+            }
+            double share = view.compartments().get(heir).volumeCells() / (double) totalVolume;
+            double oxygen = gas.oxygenMoles() * share;
+            double inert = gas.inertMoles() * share;
+            oxygenLeft -= oxygen;
+            inertLeft -= inert;
+            add(next, heir, oxygen, inert);
+        }
+    }
+
+    private static void add(
+            Map<CompartmentId, CompartmentAtmosphere> next,
+            CompartmentId id,
+            double oxygen,
+            double inert) {
+        next.merge(
+                id,
+                new CompartmentAtmosphere(oxygen, inert),
+                (left, right) -> left.plus(right.oxygenMoles(), right.inertMoles()));
+    }
+
+    // ---------------------------------------------------------------- the step
+
+    private Step advance(ShipAtmosphere state, CompartmentPublishedView view, TickStamp tick) {
+        Step step = new Step();
+        Optional<PowerAllocationView> allocated = allocation.last(view.ship());
+
+        // Life support first: a unit that adds gas this tick has to be able to wake the connections
+        // its compartment touches, and a unit that is scrubbing has to do it against the pressure
+        // the flow step will then see.
+        Map<CompartmentId, LifeSupportSummary> served = applyLifeSupport(state, view, allocated, step);
+
+        Map<CompartmentId, CompartmentGasState> solveSet = new LinkedHashMap<>();
+        List<CompartmentConnection> awake = new ArrayList<>();
+        for (ConnectionId id : state.awake) {
+            CompartmentConnection connection = view.connections().get(id);
+            if (connection == null) {
+                continue;
+            }
+            awake.add(connection);
+            for (CompartmentId endpoint : connection.endpoints()) {
+                CompartmentGasState gas = state.stateOf(endpoint, view, tuning);
+                if (gas != null) {
+                    solveSet.put(endpoint, gas);
+                }
+            }
+        }
+
+        AtmosphereFlowResult flow = awake.isEmpty()
+                ? AtmosphereFlowResult.idle()
+                : AtmosphereFlowMath.step(solveSet, awake, 1.0, tuning);
+        for (Map.Entry<CompartmentId, CompartmentAtmosphere> entry : flow.next().entrySet()) {
+            state.gas.put(entry.getKey(), entry.getValue());
+            state.touched.add(entry.getKey());
+        }
+        step.vacuumLoss += flow.vacuumLoss().totalMoles();
+        step.maxPressureChange = Math.max(step.maxPressureChange, flow.maxPressureChangePascals());
+        step.activeConnections = flow.activeConnections();
+        step.activeCompartments = solveSet.size();
+
+        // Sleep the connections that moved nothing, and wake everything touching a compartment that
+        // did move — including by life support, which is why the touched set is not just the flow's.
+        Set<ConnectionId> stillAwake = new LinkedHashSet<>();
+        for (CompartmentConnection connection : awake) {
+            if (movedGas(connection, flow, state)) {
+                stillAwake.add(connection.id());
+            }
+        }
+        for (CompartmentId touched : state.touched) {
+            stillAwake.addAll(state.connectionsOf(touched));
+        }
+        state.awake.clear();
+        state.awake.addAll(stillAwake);
+
+        if (!state.touched.isEmpty() || step.vacuumLoss > 0.0) {
+            state.persistDirty = true;
+        }
+        for (CompartmentId id : state.touched) {
+            CompartmentGasState gas = state.stateOf(id, view, tuning);
+            CompartmentAggregates aggregates = view.compartments().get(id);
+            if (gas != null && aggregates != null) {
+                step.changed.put(
+                        id,
+                        state.statusOf(
+                                id, gas, aggregates, tuning, served.get(id)));
+            }
+        }
+        state.touched.clear();
+        if (step.vacuumLoss > 0.0 || step.lifeSupportAdded > 0.0) {
+            record(state, tick, step.vacuumLoss);
+        }
+        return step;
+    }
+
+    /** Whether this connection is still doing work, so it stays in the awake set. */
+    private boolean movedGas(
+            CompartmentConnection connection, AtmosphereFlowResult flow, ShipAtmosphere state) {
+        if (flow.activeConnections() == 0) {
+            return false;
+        }
+        for (CompartmentId endpoint : connection.endpoints()) {
+            if (flow.next().containsKey(endpoint)) {
+                return true;
+            }
+        }
+        // A vacuum connection whose room still holds gas keeps venting even in a tick where the
+        // amount rounded to no change in the map; leaving it asleep would strand a breached room.
+        return connection.vacuum() && connection.endpoints().stream()
+                .map(state.gas::get)
+                .anyMatch(gas -> gas != null && !gas.isEmpty());
+    }
+
+    private Map<CompartmentId, LifeSupportSummary> applyLifeSupport(
+            ShipAtmosphere state,
+            CompartmentPublishedView view,
+            Optional<PowerAllocationView> allocated,
+            Step step) {
+        Map<CompartmentId, LifeSupportSummary> summaries = new LinkedHashMap<>();
+        for (ComponentRecord unit : operationalUnits(view.ship())) {
+            CompartmentId compartment = compartmentOf(view, unit);
+            if (compartment == null || !view.compartments().containsKey(compartment)) {
+                continue;
+            }
+            boolean declared = state.declared.containsKey(unit.key());
+            int demand = declared ? tuning.lifeSupportWatts() : 0;
+            int servedWatts = 0;
+            if (declared && allocated.isPresent()) {
+                PowerConsumerShare share = allocated.orElseThrow().attached().get(unit.key());
+                servedWatts = share == null ? 0 : share.served();
+            }
+            summaries.merge(
+                    compartment,
+                    new LifeSupportSummary(1, demand, servedWatts),
+                    LifeSupportSummary::plus);
+        }
+        state.declared.clear();
+        // Retained so a diagnostic or a projection can answer "is this room being kept alive, and
+        // by what" between solves. A room whose units all just went dark has to keep reporting the
+        // units, with zero served, rather than reverting to "no machinery here".
+        state.lifeSupport.clear();
+        state.lifeSupport.putAll(summaries);
+
+        for (Map.Entry<CompartmentId, LifeSupportSummary> entry : summaries.entrySet()) {
+            LifeSupportSummary summary = entry.getValue();
+            if (summary.demandWatts() == 0 || summary.servedWatts() == 0) {
+                continue;
+            }
+            CompartmentGasState gas = state.stateOf(entry.getKey(), view, tuning);
+            if (gas == null) {
+                continue;
+            }
+            LifeSupportEffect effect = LifeSupportMath.effect(
+                    gas,
+                    summary.units(),
+                    summary.servedWatts() / (double) summary.demandWatts(),
+                    1.0,
+                    tuning);
+            if (effect.isIdle()) {
+                continue;
+            }
+            state.gas.put(
+                    entry.getKey(),
+                    gas.gas()
+                            .plus(effect.oxygenAdded(), effect.inertAdded())
+                            .withdrawInert(effect.inertScrubbed()));
+            state.touched.add(entry.getKey());
+            step.lifeSupportAdded += effect.addedMoles();
+            step.lifeSupportRemoved += effect.removedMoles();
+        }
+        return summaries;
+    }
+
+    // ---------------------------------------------------------------- helpers
+
+    private List<ComponentRecord> operationalUnits(ShipKey ship) {
+        List<ComponentRecord> units = new ArrayList<>();
+        for (ComponentRecord record
+                : components.byCapability(ship, AtmosphereTypes.LIFE_SUPPORT_UNIT)) {
+            if (record.operatingState() == ComponentOperatingState.INOPERATIVE
+                    || record.operatingState() == ComponentOperatingState.DESTROYED) {
+                continue;
+            }
+            if (!AtmosphereTypes.LIFE_SUPPORT.equals(record.typeId())) {
+                continue;
+            }
+            boolean enabled = record.extension()
+                    .filter(LifeSupportExtension.class::isInstance)
+                    .map(LifeSupportExtension.class::cast)
+                    .map(LifeSupportExtension::enabled)
+                    .orElse(false);
+            if (enabled) {
+                units.add(record);
+            }
+        }
+        return units;
+    }
+
+    /**
+     * The compartment a unit stands in: one bounded probe, never a search.
+     *
+     * <p>A unit whose cell belongs to no compartment answers null, and that is a real state rather
+     * than an error — the corridor it was bolted into vented to space, so it is standing outside,
+     * and a machine standing outside has no room to keep breathable.
+     */
+    private static CompartmentId compartmentOf(
+            CompartmentPublishedView view, ComponentRecord unit) {
+        return view.lookup().compartmentAt(unit.placement().cell()).orElse(null);
+    }
+
+    private ShipAtmosphere live(ShipHandle ship) {
+        ShipAtmosphere state = ships.get(ship.ship());
+        if (state == null || !state.resident || state.handle == null) {
+            return null;
+        }
+        return state.handle.epoch().equals(ship.epoch()) ? state : null;
+    }
+
+    private CompartmentPublishedView solvableView(ShipKey ship) {
+        CompartmentPublishedView view = topology.published(ship).orElse(null);
+        if (view == null || view.dirty() || !view.ownershipValid()) {
+            return null;
+        }
+        return view;
+    }
+
+    private AtmosphereShipView degrade(
+            ShipAtmosphere state, long version, AtmosphereDegradeReason reason) {
+        AtmosphereShipView view = AtmosphereShipView.degraded(
+                state.handle == null ? null : state.handle.ship(), version, reason);
+        state.last = view;
+        state.declared.clear();
+        return view;
+    }
+
+    private void record(ShipAtmosphere state, TickStamp tick, double vented) {
+        if (journal.isEmpty() || state.handle == null) {
+            return;
+        }
+        state.causeCount++;
+        journal.orElseThrow().append(new BoundedCausalJournal.Draft(
+                state.handle.ship(),
+                tick,
+                CausalKind.ATMOSPHERE_RECONCILED,
+                vented > 0.0 ? "VENTED_TO_VACUUM" : "TOPOLOGY_RECONCILED",
+                InvalidationTopic.ATMOSPHERE_TOPOLOGY,
+                Optional.empty(),
+                Optional.empty(),
+                0L,
+                state.causeCount,
+                new CausalOutcome.Invalidation(
+                        InvalidationSource.COMMITTED_BLOCK_MUTATION, TOPICS, state.causeCount),
+                DIAGNOSTIC_CONSUMERS,
+                CausalSeverity.INFO));
+    }
+
+    // ---------------------------------------------------------------- state
+
+    /** One old compartment's gas plus the two keys reconciliation can place it by. */
+    private record Parcel(BlockCell anchor, Object origin, CompartmentAtmosphere gas) {
+    }
+
+    /** The anchor and volume a retained compartment was last published with. */
+    private record Bound(BlockCell anchor, int volumeCells) {
+    }
+
+    /** Per-compartment life-support presence for one tick. */
+    private record LifeSupportSummary(int units, int demandWatts, int servedWatts) {
+
+        private LifeSupportSummary plus(LifeSupportSummary other) {
+            return new LifeSupportSummary(
+                    units + other.units,
+                    demandWatts + other.demandWatts,
+                    servedWatts + other.servedWatts);
+        }
+    }
+
+    /** Mutable per-call accumulators, kept out of the immutable view record. */
+    private static final class Step {
+        private final Map<CompartmentId, CompartmentAtmosphereStatus> changed =
+                new LinkedHashMap<>();
+        private double vacuumLoss;
+        private double lifeSupportAdded;
+        private double lifeSupportRemoved;
+        private double maxPressureChange;
+        private int activeCompartments;
+        private int activeConnections;
+    }
+
+    private static final class ShipAtmosphere {
+        private ShipHandle handle;
+        private boolean resident = true;
+        private boolean persistDirty;
+        private long version = Long.MIN_VALUE;
+        private long causeCount;
+        private TickStamp lastSolved;
+        private AtmosphereShipView last;
+        private dev.voidcraft.model.atmosphere.CompartmentLookup lookup;
+        private final Map<CompartmentId, CompartmentAtmosphere> gas = new LinkedHashMap<>();
+        private final Map<CompartmentId, Bound> bounds = new LinkedHashMap<>();
+        private final Map<CompartmentId, List<ConnectionId>> byCompartment = new LinkedHashMap<>();
+        private final LinkedHashSet<ConnectionId> awake = new LinkedHashSet<>();
+        private final LinkedHashSet<CompartmentId> touched = new LinkedHashSet<>();
+        private final Map<ComponentKey, CompartmentId> declared = new LinkedHashMap<>();
+        private final Map<CompartmentId, LifeSupportSummary> lifeSupport = new LinkedHashMap<>();
+        private final List<CompartmentGasRecord> pending = new ArrayList<>();
+
+        /**
+         * The parcels reconciliation has to place: staged persisted records if a load supplied any,
+         * otherwise the retained compartments.
+         */
+        private List<Parcel> takeParcels() {
+            List<Parcel> parcels = new ArrayList<>();
+            if (!pending.isEmpty()) {
+                for (CompartmentGasRecord record : pending) {
+                    parcels.add(new Parcel(record.anchorCell(), null, record.gas()));
+                }
+                pending.clear();
+                return parcels;
+            }
+            for (Map.Entry<CompartmentId, CompartmentAtmosphere> entry : gas.entrySet()) {
+                Bound bound = bounds.get(entry.getKey());
+                if (bound != null) {
+                    parcels.add(new Parcel(bound.anchor(), entry.getKey(), entry.getValue()));
+                }
+            }
+            return parcels;
+        }
+
+        private CompartmentGasState stateOf(
+                CompartmentId id, CompartmentPublishedView view, AtmosphereTuning tuning) {
+            CompartmentAggregates aggregates = view.compartments().get(id);
+            if (aggregates == null) {
+                return null;
+            }
+            CompartmentAtmosphere held = gas.get(id);
+            return new CompartmentGasState(
+                    aggregates.volumeCells(),
+                    held == null ? CompartmentAtmosphere.VACUUM : held);
+        }
+
+        private CompartmentAtmosphereStatus statusOf(
+                CompartmentId id,
+                CompartmentGasState state,
+                CompartmentAggregates aggregates,
+                AtmosphereTuning tuning,
+                LifeSupportSummary summary) {
+            LifeSupportSummary resolved =
+                    summary == null ? new LifeSupportSummary(0, 0, 0) : summary;
+            return CompartmentAtmosphereStatus.of(
+                    id,
+                    state,
+                    aggregates.breached(),
+                    resolved.units(),
+                    resolved.demandWatts(),
+                    resolved.servedWatts(),
+                    tuning);
+        }
+
+        private void rebuildConnectionIndex(CompartmentPublishedView view) {
+            byCompartment.clear();
+            for (CompartmentConnection connection : view.connections().values()) {
+                for (CompartmentId endpoint : connection.endpoints()) {
+                    byCompartment
+                            .computeIfAbsent(endpoint, key -> new ArrayList<>())
+                            .add(connection.id());
+                }
+            }
+        }
+
+        private List<ConnectionId> connectionsOf(CompartmentId id) {
+            return byCompartment.getOrDefault(id, List.of());
+        }
+
+        private void wakeAll() {
+            awake.clear();
+            for (List<ConnectionId> connections : byCompartment.values()) {
+                awake.addAll(connections);
+            }
+        }
+    }
+}

@@ -88,7 +88,7 @@ import java.util.Set;
 @CalledOn(ThreadRole.GAME)
 public final class CompartmentTopologySystem
         implements ShipStructureListener, ShipLifecycleListener, ComponentListener,
-                DamageCommitObserver {
+                DamageCommitObserver, CompartmentTopologySource {
 
     /** Faces shared by every neighbourhood probe, in +x, -x, +y, -y, +z, -z order. */
     private static final int[][] FACES = {
@@ -303,6 +303,7 @@ public final class CompartmentTopologySystem
      * @param ship the ship
      * @return the view, or empty when the ship is not tracked
      */
+    @Override
     public Optional<CompartmentPublishedView> published(ShipKey ship) {
         Objects.requireNonNull(ship, "ship");
         Optional<CompartmentPublishedView> view = scheduler.published(ship);
