@@ -109,11 +109,19 @@ The cost is that `k`'s damping factor depends on which of its connections are aw
 that is observable only where damping engages at all ΓÇö which happens only once
 `╬ú C > ╬╕┬╖V/(R┬╖T┬╖dt)`. A compartment cannot have more aperture cells than boundary faces, and faces
 grow as the square while volume grows as the cube, so at the default tuning the **only** room that
-reaches the threshold is a one-cubic-metre closet with an open door on all six faces (`S = 0.585`).
-An 8 m┬│ room sheathed entirely in open door reaches `0.293`, and everything larger is further
-below. `AtmosphereFlowMathTest` pins the boundary in both directions, so a later conductance
-rebalance that moves it fails there rather than quietly widening what this rule covers. Where
-damping does engage, a smaller row sum means less damping and a faster, still-stable step.
+reaches the threshold is a one-cubic-metre closet with an open door on all six faces
+(`S = 0.585`, `scale = 0.855`). That is the *unique* geometry rather than merely the smallest case
+anyone thought to check: a `1xN` column has `4N+2` faces against `N` of volume and a threshold of
+`5.13N`, so `N = 1` is the only solution, and a cube's faces grow as the square against a volume
+that grows as the cube. Five door faces on that same closet gives `S = 0.487`, just under. Only a
+door reaches it at all ΓÇö a breach would need 10.3 cells and a vent 20.5, both more than six.
+
+So the awake-subset dependence is observable on exactly one buildable room shape, bounds out at
+roughly a 15 % difference in flow rate through that one room, and is never a stability risk.
+`AtmosphereFlowMathTest` pins all of it ΓÇö the closet engaging, larger cubes and longer columns not,
+and the other two kinds not ΓÇö so a later conductance rebalance that moves the boundary fails there
+rather than quietly widening what this rule covers. Where damping does engage, a smaller row sum
+means less damping and a faster, still-stable step.
 
 Set `scale_k = min(1, ╬╕ / S_k)` with `╬╕ = 0.5`, and give each connection
 `damping = min(scale over its sides)`, taking `scale = 1` for the vacuum side. Then for every

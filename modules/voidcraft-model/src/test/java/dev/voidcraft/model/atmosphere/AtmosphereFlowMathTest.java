@@ -354,6 +354,26 @@ class AtmosphereFlowMathTest {
                     "a " + (side * side * side) + " m³ room sheathed entirely in open door reaches "
                             + larger + ", past θ=" + TUNING.stabilityFactor());
         }
+
+        // Cubes are not the only shape. A 1xN column has 4N+2 faces against N of volume, so its
+        // share falls as N grows too: the closet is the unique solution, not merely the smallest
+        // case anyone thought to check.
+        for (int length = 2; length <= 64; length++) {
+            double column = TUNING.molarPressurePerCubicMetre()
+                    * TUNING.doorConductance() * (4 * length + 2) / length;
+            assertTrue(column <= TUNING.stabilityFactor(),
+                    "a 1x1x" + length + " column sheathed in open door reaches " + column);
+        }
+
+        // And only a door reaches it at all: the other two kinds conduct too little per cell for
+        // six faces to be enough, so a breached or vented closet runs undamped.
+        for (ConnectionKind kind : new ConnectionKind[] {
+                ConnectionKind.BREACH, ConnectionKind.VENT}) {
+            double closet = TUNING.molarPressurePerCubicMetre()
+                    * TUNING.conductancePerCell(kind) * 6;
+            assertTrue(closet <= TUNING.stabilityFactor(),
+                    "a one-cell " + kind + " closet reaches " + closet);
+        }
     }
 
     /** The exchange share of a cube whose every boundary face is a cell of open door. */
