@@ -108,6 +108,43 @@ class AtmospherePersistenceTest {
             throw new IllegalStateException("topology did not settle");
         }
 
+        /** ACTIVE -> QUIESCING -> SUSPENDED: the ship leaves the loaded set. */
+        private ShipHandle suspend() {
+            ShipHandle quiescing = new ShipHandle(handle.ship(), handle.epoch().next());
+            world.publish(new dev.voidcraft.model.ship.ShipLifecycleTransition(
+                    handle, quiescing,
+                    dev.voidcraft.model.ship.ShipLifecycleState.ACTIVE,
+                    dev.voidcraft.model.ship.ShipLifecycleState.QUIESCING,
+                    dev.voidcraft.model.ship.LifecycleReason.ABSENT_FROM_LOADED_SET,
+                    new TickStamp(++solveTick)));
+            ShipHandle suspended = new ShipHandle(handle.ship(), quiescing.epoch().next());
+            world.publish(new dev.voidcraft.model.ship.ShipLifecycleTransition(
+                    quiescing, suspended,
+                    dev.voidcraft.model.ship.ShipLifecycleState.QUIESCING,
+                    dev.voidcraft.model.ship.ShipLifecycleState.SUSPENDED,
+                    dev.voidcraft.model.ship.LifecycleReason.ABSENT_FROM_LOADED_SET,
+                    new TickStamp(++solveTick)));
+            return suspended;
+        }
+
+        /** SUSPENDED -> DISCOVERED -> ACTIVE: the ship is seen again under a fresh incarnation. */
+        private void rediscover(ShipHandle suspended) {
+            ShipHandle discovered = new ShipHandle(suspended.ship(), suspended.epoch().next());
+            world.publish(new dev.voidcraft.model.ship.ShipLifecycleTransition(
+                    suspended, discovered,
+                    dev.voidcraft.model.ship.ShipLifecycleState.SUSPENDED,
+                    dev.voidcraft.model.ship.ShipLifecycleState.DISCOVERED,
+                    dev.voidcraft.model.ship.LifecycleReason.APPEARED_IN_LOADED_SET,
+                    new TickStamp(++solveTick)));
+            ShipHandle active = new ShipHandle(suspended.ship(), discovered.epoch().next());
+            world.publish(new dev.voidcraft.model.ship.ShipLifecycleTransition(
+                    discovered, active,
+                    dev.voidcraft.model.ship.ShipLifecycleState.DISCOVERED,
+                    dev.voidcraft.model.ship.ShipLifecycleState.ACTIVE,
+                    dev.voidcraft.model.ship.LifecycleReason.INDEX_BUILD_PUBLISHED,
+                    new TickStamp(++solveTick)));
+        }
+
         private void blowHole(BlockCell cell) {
             List<BlockMutation> mutations = List.of(new BlockMutation.RemoveBlock(cell));
             world.silentEdit(handle.ship(), mutations);
@@ -295,5 +332,100 @@ class AtmospherePersistenceTest {
             throw new AssertionError(impossible);
         }
         return framed.toByteArray();
+    }
+
+    @Test
+    @DisplayName("a ship only one system tracks is skipped rather than half-written")
+    void halfTrackedShipsAreNotWritten(@TempDir Path directory) throws IOException {
+        AtmosphereStore store = new FileAtmosphereStore(directory, new AtmosphereCodec());
+        AtmospherePersister persister = new AtmospherePersister(store);
+        Fixture fixture = new Fixture(SHIP);
+        fixture.settle();
+        fixture.blowHole(HOLE);
+        fixture.settle();
+        persister.saveDirty(fixture.system, fixture.atmosphere);
+        AtmosphereShipSnapshot written = store.load(SHIP).orElseThrow();
+        assertFalse(written.gas().isEmpty(), "the ship's rooms are on disk to begin with");
+
+        // A gas system that never heard a lifecycle transition for this ship: it answers an empty
+        // record list for it, and writing that would erase every room's atmosphere.
+        CompartmentAtmosphereSystem stranger = new CompartmentAtmosphereSystem(
+                fixture.system,
+                new ComponentRegistry(new ComponentTypeCatalog()),
+                new PowerAllocationSystem(
+                        new ComponentRegistry(new ComponentTypeCatalog()),
+                        new PowerNetworkSystem(
+                                new ComponentRegistry(new ComponentTypeCatalog()),
+                                new PowerTopologyScheduler(
+                                        PowerTopologyBudgets.tierS(), SpanningForestEngine::new)),
+                        Optional.empty()),
+                AtmosphereTuning.defaults(),
+                Optional.empty());
+        fixture.world.authoredEdit(fixture.handle, HOLE, AtmosphereTypes.HULL_PLATING);
+        fixture.settle();
+        assertTrue(fixture.system.dirtyShips().contains(SHIP), "the repair made it dirty");
+
+        assertEquals(0, persister.saveDirty(fixture.system, stranger));
+
+        assertEquals(written, store.load(SHIP).orElseThrow(),
+                "the file is left exactly as it was rather than losing its gas section");
+    }
+
+    @Test
+    @DisplayName("a gas write deferred past a suspension does not take the hull breach with it")
+    void saveAfterSuspensionKeepsBreaches(@TempDir Path directory) {
+        AtmosphereStore store = new FileAtmosphereStore(directory, new AtmosphereCodec());
+        AtmospherePersister persister = new AtmospherePersister(store);
+        Fixture fixture = new Fixture(SHIP);
+        fixture.settle();
+        fixture.blowHole(HOLE);
+        fixture.settle();
+        persister.saveDirty(fixture.system, fixture.atmosphere);
+        assertEquals(List.of(HOLE), store.load(SHIP).orElseThrow().breaches());
+
+        // The breached room keeps venting, so gas alone goes dirty; no new breach is minted.
+        fixture.settle();
+        assertTrue(fixture.atmosphere.dirtyShips().contains(SHIP));
+        assertFalse(fixture.system.dirtyShips().contains(SHIP));
+
+        // The ship leaves the loaded set before that gas write happens. Suspension moves the
+        // durable breaches back into staging, so the ship now reports none at all ΓÇö and this
+        // method writes both sections together.
+        fixture.suspend();
+        assertTrue(fixture.system.breachCells(SHIP).isEmpty(),
+                "precondition: a suspended ship reports no breaches");
+
+        assertEquals(0, persister.saveDirty(fixture.system, fixture.atmosphere),
+                "a non-resident ship is skipped rather than half-written");
+
+        assertEquals(List.of(HOLE), store.load(SHIP).orElseThrow().breaches(),
+                "the hull opening is still on disk");
+    }
+
+    @Test
+    @DisplayName("a ship that has returned but not yet rebound its gas does not delete its own file")
+    void saveOnReturnBeforeRebindKeepsTheFile(@TempDir Path directory) {
+        AtmosphereStore store = new FileAtmosphereStore(directory, new AtmosphereCodec());
+        AtmospherePersister persister = new AtmospherePersister(store);
+        Fixture fixture = new Fixture(SHIP);
+        fixture.settle();
+        fixture.blowHole(HOLE);
+        fixture.settle();
+        persister.saveDirty(fixture.system, fixture.atmosphere);
+        AtmosphereShipSnapshot saved = store.load(SHIP).orElseThrow();
+        assertEquals(List.of(HOLE), saved.breaches());
+        assertFalse(saved.gas().isEmpty());
+
+        fixture.settle();
+        ShipHandle suspended = fixture.suspend();
+        fixture.rediscover(suspended);
+
+        // The ship is resident again, and its gas is dirty from before it left ΓÇö but nothing has
+        // been rebound yet, so both sections would serialize as empty and the store treats an
+        // empty snapshot as "nothing durable" and deletes the file.
+        assertEquals(0, persister.saveDirty(fixture.system, fixture.atmosphere));
+
+        assertEquals(saved, store.load(SHIP).orElseThrow(),
+                "the file is untouched until the ship has something true to say");
     }
 }

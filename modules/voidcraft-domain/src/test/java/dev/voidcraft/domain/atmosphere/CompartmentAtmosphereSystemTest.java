@@ -523,6 +523,25 @@ class CompartmentAtmosphereSystemTest {
     }
 
     @Test
+    @DisplayName("a rediscovery after a load keeps the staged gas instead of discarding it")
+    void rediscoveryDoesNotDiscardStagedGas() {
+        // The order a real server can produce: P10 of one session wrote the file, the next session
+        // reads it and stages the records in P2, and a lifecycle transition for the same ship
+        // arrives in P0 of a later tick before the first solve has rebound anything.
+        atmosphere.install(SHIP, List.of(
+                new CompartmentGasRecord(cell(0), 8, TUNING.nominalAtmosphere(8)),
+                new CompartmentGasRecord(cell(10), 24, CompartmentAtmosphere.VACUUM)));
+        rediscover();
+        publishTwoRooms(ConnectionKind.DOOR, false);
+        solve();
+
+        assertEquals(TUNING.nominalPressurePascals(), pressure(A), 1e-6,
+                "the staged room came back full");
+        assertEquals(0.0, pressure(B), 1e-9,
+                "and the staged empty room came back empty rather than seeded at nominal");
+    }
+
+    @Test
     @DisplayName("a ship is persist-dirty only after its gas actually moves")
     void persistenceTracksRealChange() {
         publishTwoRooms(ConnectionKind.DOOR, true);
@@ -571,6 +590,22 @@ class CompartmentAtmosphereSystemTest {
         return new ShipLifecycleTransition(
                 discovered, handle, ShipLifecycleState.DISCOVERED, ShipLifecycleState.ACTIVE,
                 LifecycleReason.INDEX_BUILD_PUBLISHED, stamp());
+    }
+
+    /**
+     * The ship drops out of the loaded set and is seen again under a fresh incarnation: the only
+     * legal route back to DISCOVERED that ADR-0002 D4 declares from ACTIVE.
+     */
+    private void rediscover() {
+        ShipHandle missing = new ShipHandle(SHIP, handle.epoch().next());
+        atmosphere.onLifecycleTransition(new ShipLifecycleTransition(
+                handle, missing, ShipLifecycleState.ACTIVE, ShipLifecycleState.MISSING,
+                LifecycleReason.ABSENT_FROM_LOADED_SET, stamp()));
+        ShipHandle rediscovered = new ShipHandle(SHIP, missing.epoch().next());
+        atmosphere.onLifecycleTransition(new ShipLifecycleTransition(
+                missing, rediscovered, ShipLifecycleState.MISSING, ShipLifecycleState.DISCOVERED,
+                LifecycleReason.APPEARED_IN_LOADED_SET, stamp()));
+        handle = rediscovered;
     }
 
     private ShipLifecycleTransition retireTransition() {

@@ -100,9 +100,15 @@ destroys gas — a mole is either in a compartment, in `vacuumLoss`, or in a lif
 S_k = (R · T · dt / V_k) · Σ_j C_kj          [dimensionless]
 ```
 
-summed over every open connection touching `k`, vacuum connections included. Set `scale_k =
-min(1, θ / S_k)` with `θ = 0.5`, and give each connection `damping = min(scale over its sides)`,
-taking `scale = 1` for the vacuum side. Then for every compartment the update is
+summed over the open connections **presented to that step**, vacuum connections included. For a
+live ship that is the awake subset rather than all of `k`'s apertures, and that is deliberate: the
+proof needs `S_k` over the connections actually applied, so summing exactly those makes the bound
+tight instead of conservative. The cost is that `k`'s damping factor depends on which of its
+connections are awake this tick; in every non-pathological ship `S_k` is around `0.005` and the
+factor is exactly `1.0`, and where it does bite a smaller row sum means less damping and a faster,
+still-stable step. Set `scale_k = min(1, θ / S_k)` with `θ = 0.5`, and give each connection
+`damping = min(scale over its sides)`, taking `scale = 1` for the vacuum side. Then for every
+compartment the update is
 
 ```
 P_k' = (1 − S_k) · P_k + S_k · P̄            with S_k ≤ θ ≤ 1
@@ -118,6 +124,14 @@ asserted:
 - No pressure can fall below the smallest, and vacuum is `0`, so **no amount is ever negative**.
 - Gross outflow from `k` is at most `θ · n_k`, so removing gas at `k`'s composition can never drive
   either species negative. The implementation still clamps defensively and says why.
+
+**Connections are applied in canonical id order.** Jacobi ordering removes the dependence on which
+compartment is visited first; it does not remove the dependence on the order the *caller* iterates
+connections, because floating-point addition is not associative. Two servers that reached the same
+state by different routes hold their awake sets in different insertion orders, and an independent
+reviewer measured 5.8e-11 mol of divergence over a long run from exactly that. Sorting inside the
+step makes the result a function of the state and the conducting set alone, which is what an
+authoritative simulation actually needs.
 
 **Sides, not pairs.** A connector cluster may touch more than two compartments — a vent shaft
 between three rooms is one cluster — and `CompartmentConnection.endpoints()` is a list for exactly

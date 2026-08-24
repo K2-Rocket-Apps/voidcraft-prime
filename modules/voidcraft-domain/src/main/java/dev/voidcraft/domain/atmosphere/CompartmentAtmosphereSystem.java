@@ -339,6 +339,24 @@ public final class CompartmentAtmosphereSystem implements ShipLifecycleListener 
         return ships.containsKey(Objects.requireNonNull(ship, "ship"));
     }
 
+    /**
+     * Whether a ship's gas has been rebound onto a published topology since it was last admitted,
+     * reloaded, or installed.
+     *
+     * <p>Until this is true the retained state is not an account of the ship: a freshly admitted
+     * or freshly returned ship holds nothing, and a ship that has just had a file staged onto it
+     * holds records that have not been matched to compartments yet. Both answer "no gas" to
+     * {@link #gasRecords(ShipKey)}, which is the truth about memory and a lie about the ship. A
+     * persister that wrote it would delete the very file it just read.
+     *
+     * @param ship the ship
+     * @return true once a solve has reconciled this ship against a clean published view
+     */
+    public boolean reconciled(ShipKey ship) {
+        ShipAtmosphere state = ships.get(Objects.requireNonNull(ship, "ship"));
+        return state != null && state.version != Long.MIN_VALUE;
+    }
+
     /** Ships whose retained gas changed since the last {@link #markClean(ShipKey)}. */
     public Set<ShipKey> dirtyShips() {
         Set<ShipKey> dirty = new LinkedHashSet<>();
@@ -390,15 +408,41 @@ public final class CompartmentAtmosphereSystem implements ShipLifecycleListener 
         }
         ShipAtmosphere state = ships.computeIfAbsent(ship, key -> new ShipAtmosphere());
         state.handle = transition.after();
+        boolean wasResident = state.resident;
         state.resident = transition.to() == ShipLifecycleState.ACTIVE
                 || transition.to() == ShipLifecycleState.DISCOVERED
                 || transition.to() == ShipLifecycleState.RECONCILING;
+        if (wasResident && !state.resident) {
+            // Leaving the loaded set drops the derived topology, and ADR-0032 D5 rebuilds it under
+            // fresh ids. Forcing a reconcile on the way back covers the SUSPENDED -> RECONCILING ->
+            // ACTIVE route as well as the one through DISCOVERED, so a returning ship can never
+            // keep flowing gas against id-keyed state from a topology that no longer exists.
+            state.version = Long.MIN_VALUE;
+            // And the last solve stops being an answer. Leaving it in place let every reader of
+            // last() — the projector included — go on reporting a breached ship as solved and
+            // intact for as long as it stayed out of the loaded set. A readout has to be able to
+            // say it is stale. Found by an independent reviewer.
+            state.last = AtmosphereShipView.degraded(
+                    ship,
+                    state.last == null ? 0L : state.last.topologyVersion(),
+                    AtmosphereDegradeReason.SHIP_NOT_LIVE);
+            state.declared.clear();
+        }
         if (transition.to() == ShipLifecycleState.DISCOVERED) {
             // A new incarnation re-derives its topology from authored blocks under fresh ids, so
             // the id-keyed retained state is meaningless. The gas itself is not: it is re-staged as
             // anchor-keyed records and rebound by the next reconciliation, exactly as a reload is.
-            state.pending.clear();
-            state.pending.addAll(gasRecords(ship));
+            //
+            // Staged records win, and retained gas is only carried when nothing is staged. Both
+            // halves of that were defects at different times: clearing the staged list first threw
+            // away a whole persisted file when a ship dropped out of the loaded set and reappeared
+            // before its first solve — a vented ship repressurising itself because a chunk
+            // unloaded — and preferring retained gas over staged records contradicted install()'s
+            // own contract that a load supersedes whatever is in memory. Found by an ordering test
+            // and then by an independent reviewer.
+            if (state.pending.isEmpty()) {
+                state.pending.addAll(gasRecords(ship));
+            }
             state.gas.clear();
             state.bounds.clear();
             state.version = Long.MIN_VALUE;
@@ -432,8 +476,13 @@ public final class CompartmentAtmosphereSystem implements ShipLifecycleListener 
         if (state.version == view.topologyVersion()) {
             return 0.0;
         }
-        boolean firstSolve = state.version == Long.MIN_VALUE && state.gas.isEmpty();
+        // Nominal seeding is for a ship that arrived carrying no gas at all: a brand new ship, or
+        // one whose file predates ADR-0034 D6's gas section. A ship that DID carry gas has said
+        // what its rooms hold, and a room it did not mention holds nothing ΓÇö filling those from
+        // thin air would let a vented ship repressurise itself by being reloaded.
         List<Parcel> parcels = state.takeParcels();
+        boolean seedNominal =
+                parcels.isEmpty() && state.version == Long.MIN_VALUE && state.gas.isEmpty();
         Map<CompartmentId, CompartmentAtmosphere> next = new LinkedHashMap<>();
 
         // Backward: group the new compartments by the old room their anchor used to sit in.
@@ -447,7 +496,7 @@ public final class CompartmentAtmosphereSystem implements ShipLifecycleListener 
             }
         }
 
-        double vented = 0.0;
+        List<Parcel> orphans = new ArrayList<>();
         for (Parcel parcel : parcels) {
             List<CompartmentId> heirs = parcel.origin() == null
                     ? List.of()
@@ -460,13 +509,37 @@ public final class CompartmentAtmosphereSystem implements ShipLifecycleListener 
                         .filter(view.compartments()::containsKey)
                         .orElse(null);
                 if (target == null) {
-                    vented += parcel.gas().totalMoles();
+                    orphans.add(parcel);
                     continue;
                 }
                 add(next, target, parcel.gas().oxygenMoles(), parcel.gas().inertMoles());
                 continue;
             }
             distribute(next, view, heirs, parcel.gas());
+        }
+
+        // ADR-0034 D4 step 4: a parcel neither probe could place goes to the compartments no
+        // parcel claimed, shared by volume, and only vents when there are none. Venting it
+        // outright — which an earlier revision did — was wrong in both directions at once: a room
+        // whose anchor moved by one cell lost its whole atmosphere, and because the seeding rule
+        // below then treated the ship as arriving with no stored gas, the same room was handed a
+        // fresh nominal fill. The ledger showed twice the gas the ship started with. Found by an
+        // independent reviewer's conservation probe.
+        double vented = 0.0;
+        if (!orphans.isEmpty()) {
+            List<CompartmentId> unclaimed = new ArrayList<>();
+            for (CompartmentId id : view.compartments().keySet()) {
+                if (!next.containsKey(id)) {
+                    unclaimed.add(id);
+                }
+            }
+            for (Parcel orphan : orphans) {
+                if (unclaimed.isEmpty()) {
+                    vented += orphan.gas().totalMoles();
+                } else {
+                    distribute(next, view, unclaimed, orphan.gas());
+                }
+            }
         }
 
         Map<CompartmentId, CompartmentAtmosphere> rebuilt = new LinkedHashMap<>();
@@ -480,7 +553,7 @@ public final class CompartmentAtmosphereSystem implements ShipLifecycleListener 
             CompartmentAtmosphere claimed = next.get(entry.getKey());
             if (claimed != null) {
                 rebuilt.put(entry.getKey(), claimed);
-            } else if (firstSolve) {
+            } else if (seedNominal) {
                 // A ship arriving with no stored gas at all arrives with air in it. Anything later
                 // is newly enclosed space, and newly enclosed space in vacuum is vacuum.
                 rebuilt.put(entry.getKey(), tuning.nominalAtmosphere(aggregates.volumeCells()));
@@ -508,6 +581,19 @@ public final class CompartmentAtmosphereSystem implements ShipLifecycleListener 
             woken.addAll(state.connectionsOf(view, room));
         }
 
+        // Connections that were already awake stay awake if they still exist. Replacing the set
+        // outright looked like the tidy thing to do and was a regression: a door changing area on
+        // the far side of the ship republishes the topology, and every equalization already in
+        // flight elsewhere was put to sleep mid-flow and left two rooms permanently unequal.
+        // Found by an independent reviewer's probe.
+        LinkedHashSet<ConnectionId> stillAwake = new LinkedHashSet<>();
+        for (ConnectionId id : state.awake) {
+            if (view.connections().containsKey(id)) {
+                stillAwake.add(id);
+            }
+        }
+        stillAwake.addAll(woken);
+
         state.gas.clear();
         state.gas.putAll(rebuilt);
         state.bounds.clear();
@@ -516,7 +602,7 @@ public final class CompartmentAtmosphereSystem implements ShipLifecycleListener 
         state.lookup = view.lookup();
         state.rebuildConnectionIndex(view);
         state.awake.clear();
-        state.awake.addAll(woken);
+        state.awake.addAll(stillAwake);
         state.persistDirty = true;
         record(state, tick, vented);
         return vented;

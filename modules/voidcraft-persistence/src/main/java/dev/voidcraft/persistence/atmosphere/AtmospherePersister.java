@@ -117,6 +117,28 @@ public final class AtmospherePersister {
         dirty.addAll(atmosphere.dirtyShips());
         int written = 0;
         for (ShipKey ship : dirty) {
+            // Both halves or neither. Each system answers with an empty list for a ship it does not
+            // track, and the file holds both sections, so writing a ship only one of them knows
+            // about would silently replace the other's real state with nothing — a ship's whole
+            // atmosphere erased because a wiring change admitted it to one system and not the
+            // other. The systems are lifecycle listeners on the same directory, so disagreeing is a
+            // bug rather than a state; leaving the file untouched is the same safe direction
+            // ADR-0033 D4 already takes for a file it cannot read.
+            if (!topology.trackedShips().contains(ship) || !atmosphere.tracks(ship)) {
+                continue;
+            }
+            // And its state has to be an account of the ship rather than of this process's memory.
+            // A ship that is suspended, or that has returned but not yet rebound its gas onto a
+            // published topology, reports no breaches and no gas — both true of memory, neither
+            // true of the ship. An independent reviewer found the two halves of that: writing a
+            // suspended ship destroyed its hull breach, and writing it again the moment it came
+            // back produced an empty snapshot, which the store treats as "nothing durable" and
+            // deletes. So a write needs a resident ship whose gas has reconciled at least once
+            // since it was admitted, reloaded, or installed. Until then the file keeps its last
+            // good state, which is bounded staleness rather than loss.
+            if (!topology.resident(ship) || !atmosphere.reconciled(ship)) {
+                continue;
+            }
             store.save(new AtmosphereShipSnapshot(
                     ship, topology.breachCells(ship), atmosphere.gasRecords(ship)));
             topology.markClean(ship);

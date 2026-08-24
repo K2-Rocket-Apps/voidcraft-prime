@@ -203,6 +203,23 @@ public final class CompartmentTopologySystem
     }
 
     /**
+     * Whether a tracked ship's derived state is live rather than released.
+     *
+     * <p>A suspended ship is still tracked — it keeps its durable claim on its breaches — but
+     * {@link #suspend(ShipKey)} has moved those breaches back into staging, so {@link #breachCells}
+     * answers empty for it. That is correct for a ship nothing is simulating and wrong for anything
+     * that treats the answer as the ship's durable state: a persister that wrote it would replace a
+     * real hull opening with nothing. Callers that persist must ask this first.
+     *
+     * @param ship the ship
+     * @return true when the ship is tracked and resident; false when suspended or unknown
+     */
+    public boolean resident(ShipKey ship) {
+        ShipAtmosphere state = ships.get(Objects.requireNonNull(ship, "ship"));
+        return state != null && state.resident;
+    }
+
+    /**
      * Admit a ship and schedule its initial whole-extent mirror build.
      *
      * @param handle the incarnation

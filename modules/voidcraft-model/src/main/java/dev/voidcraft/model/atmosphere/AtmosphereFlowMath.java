@@ -2,6 +2,7 @@ package dev.voidcraft.model.atmosphere;
 
 import java.util.ArrayList;
 import java.util.Collection;
+import java.util.Comparator;
 import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -90,19 +91,29 @@ public final class AtmosphereFlowMath {
         }
 
         List<Conducting> conducting = new ArrayList<>();
-        Map<CompartmentId, Double> conductanceSum = new HashMap<>(compartments.size() * 2);
         for (CompartmentConnection connection : connections) {
             Conducting resolved = resolve(connection, compartments, tuning);
-            if (resolved == null) {
-                continue;
-            }
-            conducting.add(resolved);
-            for (CompartmentId side : resolved.sides()) {
-                conductanceSum.merge(side, resolved.conductance(), Double::sum);
+            if (resolved != null) {
+                conducting.add(resolved);
             }
         }
         if (conducting.isEmpty()) {
             return AtmosphereFlowResult.idle();
+        }
+        // Canonical order, so every subsequent floating-point accumulation ΓÇö the conductance row
+        // sums below as much as the transfers themselves ΓÇö is a function of WHICH connections are
+        // conducting and never of the order the caller happened to iterate them in. Addition is not
+        // associative, so without this two servers that reached the same state by different routes,
+        // and therefore hold their awake sets in different insertion orders, diverge by an ulp per
+        // tick and then compound. An independent reviewer measured 5.8e-11 mol of divergence over a
+        // long run before this sort existed.
+        conducting.sort(Comparator.comparingLong(entry -> entry.id().value()));
+
+        Map<CompartmentId, Double> conductanceSum = new HashMap<>(compartments.size() * 2);
+        for (Conducting resolved : conducting) {
+            for (CompartmentId side : resolved.sides()) {
+                conductanceSum.merge(side, resolved.conductance(), Double::sum);
+            }
         }
 
         Map<CompartmentId, Double> damping = new HashMap<>(conductanceSum.size() * 2);
@@ -158,12 +169,17 @@ public final class AtmosphereFlowMath {
         if (sideCount < 2) {
             return null;
         }
-        return new Conducting(sides, connection.vacuum(), conductance, sideCount);
+        return new Conducting(
+                connection.id(), sides, connection.vacuum(), conductance, sideCount);
     }
 
     /** One connection reduced to the sides this solve can actually move gas between. */
     private record Conducting(
-            List<CompartmentId> sides, boolean vacuum, double conductance, int sideCount) {
+            ConnectionId id,
+            List<CompartmentId> sides,
+            boolean vacuum,
+            double conductance,
+            int sideCount) {
 
         /** The conductance of one side pair: every side still totals {@link #conductance()}. */
         double pairConductance() {
