@@ -187,6 +187,18 @@ a unit cannot teleport a breached room back to nominal, and a room venting faste
 keeps losing pressure with life support running flat out, which is the intended reading of "changes
 atmosphere only through explicit source/sink capacity".
 
+**Life support sheds last, and that is a decision rather than a default.** A unit's load takes
+`PowerPriority.CRITICAL`, whose own definition in ADR-0016 is "life-support and other loads that
+shed only after every other band is gone", so this record is consistent with that enum rather than
+inventing a rank. The consequence is worth stating plainly because it is the one a reader would
+otherwise discover in combat: life support is currently the **only** `CRITICAL` consumer, so a
+hull-damaged ship — every room off target, every unit declaring its watts at once — will brown out
+its shields and its weapons before it browns out its air. An independent reviewer asked whether
+that was intended. It is: a crew that suffocates with the shields up has lost anyway, and the
+alternative ranking makes a breach a death sentence rather than an emergency. A later balance pass
+that disagrees changes one band, and the demand is a transient so an equilibrated ship is not a
+load at all and displaces nothing.
+
 Conservation accounts for this honestly rather than pretending a closed system: the tick result
 reports `lifeSupportAdded`, `lifeSupportRemoved`, and `vacuumLoss` as separate figures, and the
 conservation identity the tests assert is
