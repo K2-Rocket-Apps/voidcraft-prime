@@ -9,6 +9,7 @@ import dev.voidcraft.application.atmosphere.AtmosphereTickDriver;
 import dev.voidcraft.application.component.ComponentTickDriver;
 import dev.voidcraft.domain.atmosphere.AtmosphereDiscoveryRules;
 import dev.voidcraft.domain.atmosphere.AtmosphereTypes;
+import dev.voidcraft.domain.atmosphere.CompartmentAtmosphereSystem;
 import dev.voidcraft.domain.atmosphere.CompartmentTopologyBudgets;
 import dev.voidcraft.domain.atmosphere.CompartmentTopologyScheduler;
 import dev.voidcraft.domain.atmosphere.CompartmentTopologySystem;
@@ -18,6 +19,14 @@ import dev.voidcraft.domain.component.ComponentDiscoveryCatalog;
 import dev.voidcraft.domain.component.ComponentRegistry;
 import dev.voidcraft.domain.component.ComponentTypeCatalog;
 import dev.voidcraft.domain.component.IncrementalComponentDiscovery;
+import dev.voidcraft.domain.power.PowerAllocationSystem;
+import dev.voidcraft.domain.power.PowerDiscoveryRules;
+import dev.voidcraft.domain.power.PowerNetworkSystem;
+import dev.voidcraft.domain.power.PowerTopologyBudgets;
+import dev.voidcraft.domain.power.PowerTopologyScheduler;
+import dev.voidcraft.domain.power.PowerTypes;
+import dev.voidcraft.domain.power.SpanningForestEngine;
+import dev.voidcraft.model.atmosphere.AtmosphereTuning;
 import dev.voidcraft.model.atmosphere.CellSubstance;
 import dev.voidcraft.model.atmosphere.CompartmentConnection;
 import dev.voidcraft.model.atmosphere.CompartmentPublishedView;
@@ -41,6 +50,7 @@ import java.nio.file.Path;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
@@ -59,6 +69,9 @@ class AtmosphereFakeShipIntegrationTest {
         private final ComponentRegistry registry;
         private final IncrementalComponentDiscovery discovery;
         private final CompartmentTopologySystem atmosphere;
+        private final CompartmentAtmosphereSystem gas;
+        private final PowerNetworkSystem powerTopology;
+        private final PowerAllocationSystem allocation;
         private final ComponentTickDriver components;
         private final AtmosphereTickDriver driver;
         private final ShipKey ship;
@@ -75,9 +88,11 @@ class AtmosphereFakeShipIntegrationTest {
                     hull());
             ComponentTypeCatalog types = new ComponentTypeCatalog();
             AtmosphereTypes.registerInto(types);
+            PowerTypes.registerInto(types);
             registry = new ComponentRegistry(types);
             ComponentDiscoveryCatalog catalog = new ComponentDiscoveryCatalog();
             AtmosphereDiscoveryRules.registerInto(catalog);
+            PowerDiscoveryRules.registerInto(catalog);
             discovery = new IncrementalComponentDiscovery(
                     registry, catalog, world.blocks(), world.lifecycle());
             CompartmentTopologyScheduler scheduler = new CompartmentTopologyScheduler(
@@ -87,8 +102,21 @@ class AtmosphereFakeShipIntegrationTest {
             world.blocks().addStructureListener(atmosphere);
             world.lifecycle().addLifecycleListener(atmosphere);
             registry.addListener(atmosphere);
+            powerTopology = new PowerNetworkSystem(
+                    registry,
+                    new PowerTopologyScheduler(
+                            PowerTopologyBudgets.tierS(), SpanningForestEngine::new));
+            allocation = new PowerAllocationSystem(registry, powerTopology, Optional.empty());
+            registry.addListener(powerTopology);
+            registry.addListener(allocation);
+            world.lifecycle().addLifecycleListener(powerTopology);
+            world.lifecycle().addLifecycleListener(allocation);
+            gas = new CompartmentAtmosphereSystem(
+                    atmosphere, registry, allocation, AtmosphereTuning.defaults(),
+                    Optional.empty());
+            world.lifecycle().addLifecycleListener(gas);
             components = new ComponentTickDriver(discovery, 4_096, 256);
-            driver = new AtmosphereTickDriver(atmosphere, 4_096);
+            driver = new AtmosphereTickDriver(atmosphere, gas, 4_096);
             // The same epoch sequence every production listener sees: the ship leaves the loaded
             // set and comes back, and both systems are admitted by the lifecycle rather than by
             // a test reaching past it.
@@ -102,15 +130,74 @@ class AtmosphereFakeShipIntegrationTest {
 
         private CompartmentPublishedView settle() {
             for (int pass = 0; pass < 512; pass++) {
-                world.advanceTick();
-                components.applyStructureEvents(world.tick());
-                driver.applyStructureEvents(world.tick());
-                driver.publishTopology();
-                if (!atmosphere.dirty(ship)) {
+                if (tick()) {
                     return driver.published(ship).orElseThrow();
                 }
             }
             throw new IllegalStateException("compartment topology did not settle");
+        }
+
+        /**
+         * One whole server tick in the phase order {@code VoidcraftBootstrap} uses.
+         *
+         * @return true when the topology is clean, so the gas solve actually ran
+         */
+        private boolean tick() {
+            world.advanceTick();
+            components.applyStructureEvents(world.tick());
+            driver.applyStructureEvents(world.tick());
+            driver.declareLifeSupportDemand(handle(), world.tick());
+            driver.publishTopology();
+            powerTopology.pumpTopology();
+            allocation.solve(handle(), world.tick());
+            driver.solveAtmosphere(handle(), world.tick());
+            return !atmosphere.dirty(ship);
+        }
+
+        /** Run the whole phase order for a while, so gas has time to move. */
+        private void run(int ticks) {
+            for (int i = 0; i < ticks; i++) {
+                tick();
+            }
+        }
+
+        /**
+         * Damage's shape exactly: the block leaves the world without a structure event, and the
+         * committed plan is the only thing atmosphere hears.
+         *
+         * @param cell the hull cell to open
+         */
+        private void blowHole(BlockCell cell) {
+            world.blocks().commitWithoutStructureNotification(
+                    new dev.voidcraft.model.block.BlockMutationPlan(
+                            handle(),
+                            new dev.voidcraft.model.block.PlanId(1L),
+                            List.of(new BlockMutation.RemoveBlock(cell))));
+            atmosphere.onDamageCommitted(
+                    new dev.voidcraft.model.damage.DamagePlan(
+                            dev.voidcraft.model.damage.DamagePlan.SCHEMA_VERSION,
+                            handle(),
+                            1L,
+                            1L,
+                            dev.voidcraft.model.damage.DamageKind.RAY,
+                            "integration",
+                            List.of(new BlockMutation.RemoveBlock(cell)),
+                            List.of(),
+                            dev.voidcraft.model.damage.EnergyAccount.afterShield(4, 0, 1000),
+                            new dev.voidcraft.model.damage.SplitObservation(
+                                    dev.voidcraft.model.damage.PartitionVerdict.CONNECTED, 0, 1),
+                            List.of(cell),
+                            List.of(),
+                            false),
+                    world.tick());
+        }
+
+        private double pressureAt(BlockCell cell) {
+            CompartmentPublishedView view = driver.published(ship).orElseThrow();
+            return view.lookup().compartmentAt(cell)
+                    .map(id -> gas.statuses(ship).get(id))
+                    .map(status -> status.pressurePascals())
+                    .orElse(0.0);
         }
 
         private ComponentKey doorKey() {
@@ -222,7 +309,7 @@ class AtmosphereFakeShipIntegrationTest {
 
         AtmospherePersister persister = new AtmospherePersister(
                 new FileAtmosphereStore(directory, new AtmosphereCodec()));
-        assertEquals(1, persister.saveDirty(first.atmosphere));
+        assertEquals(1, persister.saveDirty(first.atmosphere, first.gas));
 
         // A fresh server over the same world, holding nothing derived.
         Harness restarted = new Harness();
@@ -245,5 +332,133 @@ class AtmosphereFakeShipIntegrationTest {
                 restarted.atmosphere.grid(restarted.ship).orElseThrow().substanceAt(hole));
         assertTrue(rebuilt.compartments().values().stream().anyMatch(room -> room.breached()));
         assertEquals(List.of(hole), restarted.atmosphere.breachCells(restarted.ship));
+    }
+
+    @Test
+    @DisplayName("both rooms start habitable, and a closed door keeps them independent")
+    void roomsStartHabitableAndSealed() {
+        Harness harness = new Harness();
+        harness.settle();
+        harness.run(20);
+
+        assertEquals(2, harness.gas.statuses(harness.ship).size());
+        assertEquals(
+                AtmosphereTuning.SEA_LEVEL_PASCALS,
+                harness.pressureAt(new BlockCell(2, 2, 2)),
+                1e-6);
+        assertEquals(
+                AtmosphereTuning.SEA_LEVEL_PASCALS,
+                harness.pressureAt(new BlockCell(6, 2, 2)),
+                1e-6);
+    }
+
+    @Test
+    @DisplayName("a hull breach vents its own room and the closed door protects the other one")
+    void aBreachVentsOneRoomOnly() {
+        Harness harness = new Harness();
+        harness.settle();
+        harness.run(20);
+        double sealedBefore = harness.pressureAt(new BlockCell(6, 2, 2));
+
+        harness.blowHole(new BlockCell(0, 2, 2));
+        harness.settle();
+        harness.run(4_000);
+
+        assertTrue(harness.pressureAt(new BlockCell(2, 2, 2)) < 0.05 * sealedBefore,
+                "the breached room vented to space");
+        assertEquals(sealedBefore, harness.pressureAt(new BlockCell(6, 2, 2)), 1e-6,
+                "and the sealed room across a closed door lost nothing at all");
+    }
+
+    @Test
+    @DisplayName("opening the door after a breach vents the room that was safe")
+    void openingTheDoorSharesTheBreach() {
+        Harness harness = new Harness();
+        harness.settle();
+        harness.run(20);
+        harness.blowHole(new BlockCell(0, 2, 2));
+        harness.settle();
+        harness.run(4_000);
+        double sealed = harness.pressureAt(new BlockCell(6, 2, 2));
+        assertTrue(sealed > 0.9 * AtmosphereTuning.SEA_LEVEL_PASCALS);
+
+        harness.atmosphere
+                .setDoor(harness.handle(), harness.doorKey(), true, harness.world.tick())
+                .orElseThrow();
+        harness.settle();
+        harness.run(8_000);
+
+        assertTrue(harness.pressureAt(new BlockCell(6, 2, 2)) < 0.05 * sealed,
+                "an open door to a breached room is a breach");
+    }
+
+    @Test
+    @DisplayName("a discovered life-support unit refills its room off a real power network")
+    void lifeSupportRefillsThroughTheRealPowerGraph() {
+        Harness harness = new Harness();
+        harness.settle();
+        harness.run(20);
+        harness.blowHole(new BlockCell(0, 2, 2));
+        harness.settle();
+        harness.run(4_000);
+        assertTrue(
+                harness.pressureAt(new BlockCell(2, 2, 2))
+                        < 0.01 * AtmosphereTuning.SEA_LEVEL_PASCALS,
+                "the room is effectively in vacuum");
+
+        // Repair the hull, then bolt in a generator and a life-support unit. Both are ordinary
+        // placed blocks: discovery authors the components, and adjacency joins the unit to the
+        // generator's network. Nothing in this test tells atmosphere it has power.
+        harness.world.authorBlockChange(
+                harness.ship,
+                new BlockMutation.SetBlock(new BlockCell(0, 2, 2), AtmosphereTypes.HULL_PLATING));
+        harness.world.authorBlockChange(
+                harness.ship,
+                new BlockMutation.SetBlock(
+                        new BlockCell(1, 1, 1), AtmosphereTypes.LIFE_SUPPORT_UNIT_BLOCK));
+        harness.world.authorBlockChange(
+                harness.ship,
+                new BlockMutation.SetBlock(new BlockCell(1, 1, 2), PowerTypes.GENERATOR_BLOCK));
+        harness.settle();
+        harness.run(6_000);
+
+        assertEquals(
+                AtmosphereTuning.SEA_LEVEL_PASCALS,
+                harness.pressureAt(new BlockCell(2, 2, 2)),
+                1.0,
+                "life support refilled the repaired room to nominal");
+    }
+
+    @Test
+    @DisplayName("a restart restores each room's own gas by anchor, not just the ship's breaches")
+    void restartRestoresGasPerRoom(@TempDir Path directory) {
+        Harness first = new Harness();
+        first.settle();
+        first.run(20);
+        first.blowHole(new BlockCell(0, 2, 2));
+        first.settle();
+        first.run(2_000);
+        double vented = first.pressureAt(new BlockCell(2, 2, 2));
+        double sealed = first.pressureAt(new BlockCell(6, 2, 2));
+        assertTrue(vented < 0.5 * sealed, "the two rooms have to differ for this to prove anything");
+
+        AtmospherePersister persister = new AtmospherePersister(
+                new FileAtmosphereStore(directory, new AtmosphereCodec()));
+        persister.saveDirty(first.atmosphere, first.gas);
+
+        Harness restarted = new Harness();
+        AtmospherePersister reloaded = new AtmospherePersister(
+                new FileAtmosphereStore(directory, new AtmosphereCodec()));
+        reloaded.loadAll((file, failure) -> {
+            throw new AssertionError("unexpected unreadable file " + file, failure);
+        });
+        assertEquals(1, reloaded.installPending(restarted.atmosphere, restarted.gas));
+        restarted.settle();
+        restarted.run(5);
+
+        assertEquals(vented, restarted.pressureAt(new BlockCell(2, 2, 2)), 1.0,
+                "the vented room came back vented, under a brand new compartment id");
+        assertEquals(sealed, restarted.pressureAt(new BlockCell(6, 2, 2)), 1.0,
+                "and the sealed room came back full");
     }
 }

@@ -122,21 +122,27 @@ that reason. An `m`-sided connection decomposes into its `m(m−1)/2` side pairs
 A star through a virtual junction was rejected: it conserves only when every side's damping is
 equal, which is precisely what D2 does not guarantee.
 
-**Rates per kind**, in `mol·Pa⁻¹·tick⁻¹` per cell of area:
+**Rates per kind**, in `mol·Pa⁻¹·tick⁻¹` per cell of area. The time column is
+`τ = V / (R · T · C)` at `V = 1 m³` and one cell of aperture, at 20 ticks per second:
 
 | Kind | Conductance | Time to vent a 1 m³ room to space through one cell |
 |---|---:|---|
-| `DOOR` (open) | `4.0e-6` | ≈ 1.9 s to 1/e |
-| `VENT` | `1.0e-6` | ≈ 7.6 s to 1/e |
-| `BREACH` | `2.0e-6` | ≈ 3.8 s to 1/e |
+| `DOOR` (open) | `4.0e-5` | 10.3 ticks, ≈ 0.5 s to 1/e |
+| `VENT` | `1.0e-5` | 41 ticks, ≈ 2.1 s to 1/e |
+| `BREACH` | `2.0e-5` | 21 ticks, ≈ 1.0 s to 1/e |
+
+Because `τ` scales with volume, the figure a player experiences is larger by the size of the room:
+a 27 m³ compartment with a one-cell hull breach falls to 1/e in about 27 seconds, and is at a few
+per cent of an atmosphere inside three minutes. That is the intended feel — long enough that
+closing a blast door is a real response, short enough that ignoring it is not.
 
 A closed door conducts nothing at all — it is not a slow leak — because "sealed" is a topological
 claim ADR-0032 already publishes and a leaky seal would make it a lie. A vent is deliberately the
 slowest: it is an authored always-open path whose purpose is to keep a ship's rooms equalized over
 minutes, not to be a hole. A breach sits between them, so a hull opening vents a room faster than
-its ventilation can refill it but slowly enough that closing a blast door is a real response rather
-than a formality. These are the three numbers this record expects a balance pass to move; every one
-of them is a field of `AtmosphereTuning` and none of them is a literal in the solver.
+its ventilation can refill it. These are the three numbers this record expects a balance pass to
+move; every one of them is a field of `AtmosphereTuning` and none of them is a literal in the
+solver.
 
 ## Decision D3 — Life support is a component, and it only works on delivered watts
 

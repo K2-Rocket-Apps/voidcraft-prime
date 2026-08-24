@@ -78,6 +78,11 @@ import java.util.Set;
 @CalledOn(ThreadRole.GAME)
 public final class CompartmentAtmosphereSystem implements ShipLifecycleListener {
 
+    /** Faces a life-support unit may serve a room through, in +x, -x, +y, -y, +z, -z order. */
+    private static final int[][] FACES = {
+        {1, 0, 0}, {-1, 0, 0}, {0, 1, 0}, {0, -1, 0}, {0, 0, 1}, {0, 0, -1},
+    };
+
     private static final Set<CausalConsumer> DIAGNOSTIC_CONSUMERS =
             Set.of(CausalConsumer.DIAGNOSTIC, CausalConsumer.TEST);
     private static final Set<InvalidationTopic> TOPICS =
@@ -737,15 +742,39 @@ public final class CompartmentAtmosphereSystem implements ShipLifecycleListener 
     }
 
     /**
-     * The compartment a unit stands in: one bounded probe, never a search.
+     * The compartment a unit serves: at most seven bounded probes, never a search.
      *
-     * <p>A unit whose cell belongs to no compartment answers null, and that is a real state rather
-     * than an error — the corridor it was bolted into vented to space, so it is standing outside,
-     * and a machine standing outside has no room to keep breathable.
+     * <p>The unit's own cell is asked first and almost always fails, which is the point. A
+     * life-support unit is a machine block, so {@link ProductionSealCatalog}'s sealing default
+     * classifies the cell it occupies as {@code SOLID} — it is not air, so it is a member of no
+     * compartment. An earlier revision probed only that cell and therefore never found a room for
+     * any unit on any ship; the fake-Ship-API integration test is what caught it, because it places
+     * a real block rather than asserting a placement.
+     *
+     * <p>So the rule is the one power already uses for attached loads: face adjacency. A unit
+     * bolted into a wall serves the room it opens onto, and a unit embedded between two rooms
+     * serves the lower compartment id — arbitrary, but deterministic, which is what matters for an
+     * authoritative simulation. A unit that touches no compartment at all answers null, and that is
+     * a real state rather than an error: the corridor it was bolted into vented to space, so it is
+     * standing outside, and a machine standing outside has no room to keep breathable.
      */
     private static CompartmentId compartmentOf(
             CompartmentPublishedView view, ComponentRecord unit) {
-        return view.lookup().compartmentAt(unit.placement().cell()).orElse(null);
+        BlockCell cell = unit.placement().cell();
+        Optional<CompartmentId> own = view.lookup().compartmentAt(cell);
+        if (own.isPresent()) {
+            return own.orElseThrow();
+        }
+        CompartmentId best = null;
+        for (int[] face : FACES) {
+            CompartmentId neighbour = view.lookup()
+                    .compartmentAt(cell.offset(face[0], face[1], face[2]))
+                    .orElse(null);
+            if (neighbour != null && (best == null || neighbour.value() < best.value())) {
+                best = neighbour;
+            }
+        }
+        return best;
     }
 
     private ShipAtmosphere live(ShipHandle ship) {

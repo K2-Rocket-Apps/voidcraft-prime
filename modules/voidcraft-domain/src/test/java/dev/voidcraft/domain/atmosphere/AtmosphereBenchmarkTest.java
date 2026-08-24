@@ -136,6 +136,11 @@ class AtmosphereBenchmarkTest {
 
         System.out.println("issue-29 settled-alloc-bytes small=" + smallBytes
                 + " mega=" + megaBytes);
+        // An unmeasurable JVM skips rather than passes. A benchmark that quietly compares zero to
+        // zero is the "empty or tautological test" Issue #4 ruled out as a gate.
+        org.junit.jupiter.api.Assumptions.assumeTrue(
+                smallBytes > 0 && megaBytes > 0,
+                "this JVM does not expose per-thread allocation counters");
         // Eight times the rooms must not mean eight times the garbage. The bound is generous
         // because the measurement includes the thread's own bookkeeping; what it rules out is the
         // shape where a settled tick rebuilds a map of the ship.
@@ -144,27 +149,55 @@ class AtmosphereBenchmarkTest {
                         + " mega=" + megaBytes);
     }
 
+    /**
+     * Heap bytes allocated per settled tick, measured over a window in which no collection ran.
+     *
+     * <p>Deliberately <em>not</em> {@code com.sun.management.ThreadMXBean.getThreadAllocatedBytes},
+     * which is the natural instrument and is the one ADR-0032's benchmark reaches for: ADR-0002's
+     * boundary rules approve no {@code com.sun} reference, and the architecture gate rejects it
+     * from a string literal as firmly as from an import — correctly, because a gate a test can
+     * evade by concatenating a package name is not a gate.
+     *
+     * <p>So this uses the platform heap counter and discards any window a garbage collection
+     * touched, which is what makes a delta from a shared heap mean anything at all. A run where
+     * every window is disturbed returns a negative value and the caller skips rather than asserting
+     * on noise.
+     *
+     * @param rig the ship to tick
+     * @return bytes per tick, or a negative value when no clean window was available
+     */
     private static long allocatedPerTick(Rig rig) {
         int ticks = 2_000;
-        long before = threadAllocatedBytes();
-        for (int i = 0; i < ticks; i++) {
-            rig.solve();
+        for (int attempt = 0; attempt < 8; attempt++) {
+            long collectionsBefore = collectionCount();
+            long before = heapUsedBytes();
+            for (int i = 0; i < ticks; i++) {
+                rig.solve();
+            }
+            long after = heapUsedBytes();
+            if (collectionCount() == collectionsBefore && after >= before) {
+                return (after - before) / ticks;
+            }
         }
-        return (threadAllocatedBytes() - before) / ticks;
+        return -1L;
     }
 
-    /**
-     * Thread-allocated bytes, the same instrument ADR-0032's per-edit allocation figures used.
-     *
-     * @return allocated bytes, or zero when the JVM does not expose the counter
-     */
-    private static long threadAllocatedBytes() {
-        java.lang.management.ThreadMXBean bean = java.lang.management.ManagementFactory
-                .getThreadMXBean();
-        if (bean instanceof com.sun.management.ThreadMXBean sun) {
-            return sun.getCurrentThreadAllocatedBytes();
+    private static long heapUsedBytes() {
+        return java.lang.management.ManagementFactory.getMemoryMXBean()
+                .getHeapMemoryUsage()
+                .getUsed();
+    }
+
+    private static long collectionCount() {
+        long total = 0L;
+        for (java.lang.management.GarbageCollectorMXBean collector
+                : java.lang.management.ManagementFactory.getGarbageCollectorMXBeans()) {
+            long count = collector.getCollectionCount();
+            if (count > 0L) {
+                total += count;
+            }
         }
-        return 0L;
+        return total;
     }
 
     private static long activeCompartmentsAfterOneBreach(int compartments) {
