@@ -164,6 +164,11 @@ public final class RegionGraphEngine extends AbstractCompartmentEngine {
     }
 
     @Override
+    protected BlockCell anchorFor(CompartmentId id) {
+        return recordAnchors.get(id.value());
+    }
+
+    @Override
     protected CompartmentLookup buildLookup() {
         // The frozen tables are maintained at commit for touched regions only, so a publish
         // shallow-copies map references instead of cloning every region's arrays.

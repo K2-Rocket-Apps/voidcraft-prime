@@ -108,22 +108,27 @@ The GitHub issue is the unit of ownership. A valid implementation issue contains
   is what that smoke flies with: it takes the stick with a server-origin grant, bypassing
   the station lease a console would hold and nothing else, because a headless server has no
   player to stand at a console block.
-- `/voidcraftdev inspect atmosphere <ship>` prints one ship's compartment topology from retained
-  authoritative state: every room's volume and boundary faces, every aperture's kind, open state,
-  area, endpoints, and vacuum flag, the published topology version against the live mirror version,
-  the dirty and ownership flags, how many cells are still queued for classification, how many
-  durable breach cells the ship carries, and what last marked the mirror dirty. It is the command
-  to reach for when a room reports the wrong volume, a door will not open, or a breach will not
-  clear: the backlog and last-cause lines say whether the topology is behind the world or actually
-  disagrees with it. Every line is derived — nothing here re-floods the ship — and bounded: the
+- `/voidcraftdev inspect atmosphere <ship>` prints one ship's compartment topology and its gas from
+  retained authoritative state: every room's volume, boundary faces, pressure, and oxygen
+  percentage, the life-support units serving it and whether they are starved, every aperture's kind,
+  open state, area, endpoints, and vacuum flag, the published topology version against the live
+  mirror version, the dirty and ownership flags, how many cells are still queued for classification,
+  how many durable breach cells the ship carries, and what last marked the mirror dirty. One
+  ship-level line reports whether the last Issue #29 solve ran or degraded and why, the active
+  compartment and connection counts, and the tick's conservation ledger. It is the command
+  to reach for when a room reports the wrong volume, a door will not open, a breach will not
+  clear, or a room is not breathable: the backlog and last-cause lines say whether the topology is
+  behind the world or actually disagrees with it, and the ledger line says whether gas is leaving
+  faster than life support can replace it. Every line is derived — nothing here re-floods the ship — and bounded: the
   compartment and connection lists are capped and the cap is reported, and the one spatial answer
   (`visualize`) refuses a region above its cell limit rather than serving it. The command itself is
   gated the way the whole suite is, by `-Dvoidcraft.devCommands=true` plus permission level 4;
   `PermissionedCompartmentInspector` is the separate per-principal permission and rate boundary for
   any future caller that is not already behind that flag, because interior layout is exactly the
   state an enemy must not be able to ask for. See
-  [`docs/dev-commands.md`](docs/dev-commands.md) and
-  [ADR-0033](docs/decisions/0033-production-compartment-topology-wiring.md).
+  [`docs/dev-commands.md`](docs/dev-commands.md),
+  [ADR-0033](docs/decisions/0033-production-compartment-topology-wiring.md), and
+  [ADR-0034](docs/decisions/0034-compartment-atmosphere-pressure-oxygen-and-life-support.md).
 - When you add developer-only tooling like this (diagnostic commands, fixture harnesses, debug
   flags), document it in `docs/` and add a short pointer here so the next contributor sees it
   exists without having to rediscover it from source.

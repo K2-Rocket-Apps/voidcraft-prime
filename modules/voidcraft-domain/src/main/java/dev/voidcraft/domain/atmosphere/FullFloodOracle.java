@@ -368,7 +368,8 @@ public final class FullFloodOracle implements CompartmentEngine {
             }
             compartments.put(
                     idOf[index],
-                    new CompartmentAggregates(members.size(), boundary, breached[index]));
+                    new CompartmentAggregates(
+                            members.size(), boundary, breached[index], anchor(members)));
             fingerprint.compartment(members, boundary, breached[index]);
         }
         checksum = fingerprint.build();

@@ -22,5 +22,15 @@ public enum CausalKind {
     DAMAGE_COMMIT,
 
     /** A sector transition stage was entered, refused, or recovered. See ADR-0025. */
-    SPACE_TRANSITION
+    SPACE_TRANSITION,
+
+    /**
+     * Compartment gas was redistributed across a topology change, or vented to space. See
+     * ADR-0034.
+     *
+     * <p>Deliberately not appended every tick a room's pressure moves: an equalizing ship would
+     * write an entry per connection per tick and evict everything else in a bounded journal.
+     * Reconciliation and loss are the two events that change the ledger rather than the reading.
+     */
+    ATMOSPHERE_RECONCILED
 }

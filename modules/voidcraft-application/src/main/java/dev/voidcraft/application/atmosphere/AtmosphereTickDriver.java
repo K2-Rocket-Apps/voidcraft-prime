@@ -1,8 +1,10 @@
 package dev.voidcraft.application.atmosphere;
 
 import dev.voidcraft.domain.atmosphere.AtmosphereTickResult;
+import dev.voidcraft.domain.atmosphere.CompartmentAtmosphereSystem;
 import dev.voidcraft.domain.atmosphere.CompartmentTickResult;
 import dev.voidcraft.domain.atmosphere.CompartmentTopologySystem;
+import dev.voidcraft.model.atmosphere.AtmosphereShipView;
 import dev.voidcraft.model.atmosphere.CompartmentPublishedView;
 import dev.voidcraft.model.ship.ShipHandle;
 import dev.voidcraft.model.ship.ShipKey;
@@ -28,6 +30,7 @@ import java.util.Optional;
 public final class AtmosphereTickDriver {
 
     private final CompartmentTopologySystem atmosphere;
+    private final CompartmentAtmosphereSystem gas;
     private final int cellBudget;
 
     /**
@@ -35,16 +38,36 @@ public final class AtmosphereTickDriver {
      * @param cellBudget authoritative block samples one P2 call may read, positive
      */
     public AtmosphereTickDriver(CompartmentTopologySystem atmosphere, int cellBudget) {
+        this(atmosphere, null, cellBudget);
+    }
+
+    /**
+     * The same driver with Issue #29's gas simulation attached.
+     *
+     * @param atmosphere the authoritative compartment topology
+     * @param gas the authoritative gas simulation, or {@code null} for topology alone
+     * @param cellBudget authoritative block samples one P2 call may read, positive
+     */
+    public AtmosphereTickDriver(
+            CompartmentTopologySystem atmosphere,
+            CompartmentAtmosphereSystem gas,
+            int cellBudget) {
         this.atmosphere = Objects.requireNonNull(atmosphere, "atmosphere");
+        this.gas = gas;
         if (cellBudget < 1) {
             throw new IllegalArgumentException("cell budget must be positive, got " + cellBudget);
         }
         this.cellBudget = cellBudget;
     }
 
-    /** The authoritative system, for composition-root registration only. */
+    /** The authoritative topology system, for composition-root registration only. */
     public CompartmentTopologySystem system() {
         return atmosphere;
+    }
+
+    /** The authoritative gas simulation, for composition-root registration only. */
+    public Optional<CompartmentAtmosphereSystem> gas() {
+        return Optional.ofNullable(gas);
     }
 
     /**
@@ -91,6 +114,40 @@ public final class AtmosphereTickDriver {
     @CalledIn(TickPhase.P4_PUBLISH_TOPOLOGY)
     public CompartmentTickResult publishTopology() {
         return atmosphere.pumpTopology();
+    }
+
+    /**
+     * P3: let life support reserve its watts before the power solve runs.
+     *
+     * <p>This is the whole reason the ordering exists. If life support declared its draw after P5
+     * it would be reading last tick's allocation, and "the machine works because it says it does"
+     * is exactly the shape ADR-0034 D3 forbids.
+     *
+     * @param ship the incarnation
+     * @param tick the ingesting tick
+     */
+    @CalledIn(TickPhase.P3_INGEST_COMMANDS)
+    public void declareLifeSupportDemand(ShipHandle ship, TickStamp tick) {
+        if (gas != null) {
+            gas.declareDemand(
+                    Objects.requireNonNull(ship, "ship"), Objects.requireNonNull(tick, "tick"));
+        }
+    }
+
+    /**
+     * P6: reconcile gas onto the published topology and advance the awake part of the ship.
+     *
+     * @param ship the incarnation
+     * @param tick the solving tick
+     * @return the solve, empty when no gas simulation is attached
+     */
+    @CalledIn(TickPhase.P6_SOLVE_SYSTEMS)
+    public Optional<AtmosphereShipView> solveAtmosphere(ShipHandle ship, TickStamp tick) {
+        if (gas == null) {
+            return Optional.empty();
+        }
+        return gas.solve(
+                Objects.requireNonNull(ship, "ship"), Objects.requireNonNull(tick, "tick"));
     }
 
     /**

@@ -30,6 +30,7 @@ import dev.voidcraft.diagnostics.shield.ShieldInspector;
 import dev.voidcraft.diagnostics.station.StationInspector;
 import dev.voidcraft.domain.atmosphere.AtmosphereDiscoveryRules;
 import dev.voidcraft.domain.atmosphere.AtmosphereTypes;
+import dev.voidcraft.domain.atmosphere.CompartmentAtmosphereSystem;
 import dev.voidcraft.domain.atmosphere.CompartmentTopologyBudgets;
 import dev.voidcraft.domain.atmosphere.CompartmentTopologyScheduler;
 import dev.voidcraft.domain.atmosphere.CompartmentTopologySystem;
@@ -95,6 +96,7 @@ import dev.voidcraft.domain.station.WeaponFireHandler;
 import dev.voidcraft.domain.weapon.WeaponSystem;
 import dev.voidcraft.domain.weapon.WeaponTypes;
 import dev.voidcraft.model.actor.ActorKeys;
+import dev.voidcraft.model.atmosphere.AtmosphereTuning;
 import dev.voidcraft.model.station.StationCommandKinds;
 import dev.voidcraft.model.station.StationPermissions;
 import dev.voidcraft.model.station.StationPolicy;
@@ -307,8 +309,18 @@ public final class VoidcraftBootstrap implements ModInitializer {
         ships.lifecycle().addLifecycleListener(atmosphere);
         registry.addListener(atmosphere);
         damage.addCommitObserver(atmosphere);
+        // Issue #29: gas rides on top of that published topology and never touches the mirror. It
+        // is a lifecycle listener only — it learns about rooms from the published view and about
+        // watts from the allocation solve, so there is nothing else for it to subscribe to.
+        CompartmentAtmosphereSystem atmosphereGas = new CompartmentAtmosphereSystem(
+                atmosphere,
+                registry,
+                allocation,
+                AtmosphereTuning.defaults(),
+                Optional.of(discovery.journal()));
+        ships.lifecycle().addLifecycleListener(atmosphereGas);
         AtmosphereTickDriver atmosphereDriver =
-                new AtmosphereTickDriver(atmosphere, ATMOSPHERE_CELL_BUDGET);
+                new AtmosphereTickDriver(atmosphere, atmosphereGas, ATMOSPHERE_CELL_BUDGET);
         WeaponSystem weapons = new WeaponSystem(
                 registry, allocation, damage, ships.state(), ships.blocks(),
                 Optional.of(new WeaponFireBroadcastHook(server, ships)));
@@ -462,15 +474,15 @@ public final class VoidcraftBootstrap implements ModInitializer {
                 tickDriver, persistence, shieldPersister, power, powerDriver, powerPersister,
                 allocation, allocationPersister, reactors, reactorPersister, powerExecutor,
                 damageDriver, damagePersistence, stationDriver, stationGateway,
-                new StationCommandDiagnostics(), weapons, atmosphere, atmosphereDriver,
-                atmospherePersister, compartmentExecutor);
+                new StationCommandDiagnostics(), weapons, atmosphere, atmosphereGas,
+                atmosphereDriver, atmospherePersister, compartmentExecutor);
 
         if (Boolean.getBoolean(DEV_COMMANDS_PROPERTY)) {
             devContext = new DevCommandContext(
                     registry,
                     new ComponentCommands(registry),
                     new ComponentInspector(registry),
-                    new CompartmentInspector(atmosphere),
+                    new CompartmentInspector(atmosphere, atmosphereGas),
                     ships.directory(),
                     ships.locator(),
                     ships.state(),
@@ -521,7 +533,7 @@ public final class VoidcraftBootstrap implements ModInitializer {
         active.tickDriver().applyStructureEvents(active.ships().tick());
         // P2: the compartment mirror catches up with the blocks discovery just observed, and
         // persisted breaches are staged onto whichever ships have become tracked since.
-        active.atmospherePersister().installPending(active.atmosphere());
+        active.atmospherePersister().installPending(active.atmosphere(), active.atmosphereGas());
         active.atmosphereDriver().applyStructureEvents(active.ships().tick());
         active.stationDriver().bind(active.ships().directory());
         // The drain stage's own answers. Stages 5 to 10 — identity, lease, context, and the
@@ -535,6 +547,9 @@ public final class VoidcraftBootstrap implements ModInitializer {
         for (var ship : active.ships().directory().activeShips()) {
             active.shieldDriver().declareDemand(ship, active.ships().tick());
             active.weapons().declareDemand(ship, active.ships().tick());
+            // P3, before P5: life support reserves its watts so the allocation solve decides
+            // whether they arrive. Declaring after the solve would read last tick's answer.
+            active.atmosphereDriver().declareLifeSupportDemand(ship, active.ships().tick());
         }
         active.flight().bind(active.ships().directory(), active.ships().state());
     }
@@ -551,6 +566,9 @@ public final class VoidcraftBootstrap implements ModInitializer {
             active.powerDriver().solveThermal(ship, active.ships().tick());
             active.shieldDriver().step(ship, active.ships().tick());
             active.weapons().solve(ship, active.ships().tick());
+            // P6, after P5: reconcile gas onto the published topology, then advance the awake part
+            // of the ship against the watts life support actually received.
+            active.atmosphereDriver().solveAtmosphere(ship, active.ships().tick());
         }
         active.flight().solve(active.ships().directory(), active.ships().tick());
         for (var ship : active.ships().directory().activeShips()) {
@@ -573,7 +591,7 @@ public final class VoidcraftBootstrap implements ModInitializer {
         active.powerPersister().saveDirty(active.power());
         active.allocationPersister().saveDirty(active.allocation());
         active.reactorPersister().saveDirty(active.reactors());
-        active.atmospherePersister().saveDirty(active.atmosphere());
+        active.atmospherePersister().saveDirty(active.atmosphere(), active.atmosphereGas());
         active.flight().publish(
                 active.ships().physics(), active.ships().directory(), active.ships().tick());
     }
@@ -605,7 +623,7 @@ public final class VoidcraftBootstrap implements ModInitializer {
                 // saveDirty above it writes to a disk that can be full or read-only. Giving the
                 // only non-reconstructible state weaker shutdown protection than the
                 // reconstructible state above it was backwards. Found by independent review.
-                active.atmospherePersister().saveDirty(active.atmosphere());
+                active.atmospherePersister().saveDirty(active.atmosphere(), active.atmosphereGas());
             } catch (RuntimeException failure) {
                 LOGGER.error(
                         "Voidcraft atmosphere persistence did not flush during shutdown", failure);
@@ -665,6 +683,7 @@ public final class VoidcraftBootstrap implements ModInitializer {
             StationCommandDiagnostics stationCommandDiagnostics,
             WeaponSystem weapons,
             CompartmentTopologySystem atmosphere,
+            CompartmentAtmosphereSystem atmosphereGas,
             AtmosphereTickDriver atmosphereDriver,
             AtmospherePersister atmospherePersister,
             ThreadPoolCompartmentJobExecutor compartmentExecutor) {

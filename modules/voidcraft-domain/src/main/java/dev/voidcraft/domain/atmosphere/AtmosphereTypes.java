@@ -21,12 +21,27 @@ import java.util.Set;
  */
 public final class AtmosphereTypes {
 
-    /** The one atmosphere component type: a door whose commanded position is authoritative. */
+    /** The door type: its commanded position is authoritative and unreadable from the world. */
     public static final ComponentTypeId DOOR = new ComponentTypeId("voidcraft", "atmosphere/door");
 
     /** Declared by the door type; the topology system's capability query. */
     public static final CapabilityId DOOR_CONTROLLABLE =
             new CapabilityId("voidcraft", "atmosphere/door_controllable");
+
+    /**
+     * The ADR-0034 D3 life-support type: a bounded gas source and sink that runs on real watts.
+     *
+     * <p>The second type in this class, and it exists for the same reason the first does — it
+     * carries state no block read answers. A unit's switch position is a crew decision, not a
+     * property of the block, and the power it draws has to be reserved against a component the
+     * power graph can actually find by placement.
+     */
+    public static final ComponentTypeId LIFE_SUPPORT =
+            new ComponentTypeId("voidcraft", "atmosphere/life_support");
+
+    /** Declared by the life-support type; the atmosphere and power systems' capability query. */
+    public static final CapabilityId LIFE_SUPPORT_UNIT =
+            new CapabilityId("voidcraft", "atmosphere/life_support_unit");
 
     /** Ordinary sealed hull. */
     public static final BlockTypeId HULL_PLATING = new BlockTypeId("voidcraft", "hull_plating");
@@ -49,11 +64,26 @@ public final class AtmosphereTypes {
     /** A blast door. Authors a {@link #DOOR} component; graded bulkhead. */
     public static final BlockTypeId BLAST_DOOR = new BlockTypeId("voidcraft", "blast_door");
 
+    /**
+     * A life-support unit. Authors a {@link #LIFE_SUPPORT} component; seals like any machine.
+     *
+     * <p>It is deliberately not registered in {@link ProductionSealCatalog}: an unregistered solid
+     * block already seals, which is the right answer for a machine that fills a cell.
+     */
+    public static final BlockTypeId LIFE_SUPPORT_UNIT_BLOCK =
+            new BlockTypeId("voidcraft", "life_support_unit");
+
     private AtmosphereTypes() {
     }
 
     /**
      * Whether a component type participates in compartment topology.
+     *
+     * <p>Life support is deliberately absent. Its <em>block</em> does affect topology — it is solid,
+     * so it takes a cell of air out of the room, which is why its discovery rule names
+     * {@code ATMOSPHERE_TOPOLOGY} — but its <em>component state</em> does not. Nothing the topology
+     * system reads changes when a unit is switched on or off, so it must not be in the set of
+     * component types that reach {@code CompartmentTopologySystem}'s listener as door-shaped work.
      *
      * @param typeId the component type
      * @return true for the door type
@@ -68,17 +98,24 @@ public final class AtmosphereTypes {
                 DOOR, Set.of(DOOR_CONTROLLABLE), new DoorExtensionCodec());
     }
 
+    /** The descriptor for the life-support type. */
+    public static ComponentTypeDescriptor lifeSupportDescriptor() {
+        return ComponentTypeDescriptor.withRequiredExtension(
+                LIFE_SUPPORT, Set.of(LIFE_SUPPORT_UNIT), new LifeSupportExtensionCodec());
+    }
+
     /**
-     * Registers the door type into an existing catalog.
+     * Registers both atmosphere types into an existing catalog.
      *
      * @param catalog the catalog to extend
      */
     public static void registerInto(ComponentTypeCatalog catalog) {
         catalog.register(doorDescriptor());
+        catalog.register(lifeSupportDescriptor());
     }
 
     /**
-     * A catalog containing the door type alone.
+     * A catalog containing the atmosphere types alone.
      *
      * @return a new catalog
      */

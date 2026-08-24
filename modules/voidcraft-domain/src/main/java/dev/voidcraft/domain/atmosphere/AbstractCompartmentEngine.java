@@ -67,6 +67,7 @@ abstract class AbstractCompartmentEngine implements CompartmentEngine {
     private final Map<ConnectionId, CompartmentConnection> publishedConnections =
             new LinkedHashMap<>();
     private final Map<CompartmentId, int[]> publishedFigures = new LinkedHashMap<>();
+    private final Map<CompartmentId, BlockCell> publishedAnchors = new LinkedHashMap<>();
     private final Map<CompartmentId, CompartmentAggregates> publishedAggregates =
             new LinkedHashMap<>();
     private final Map<CompartmentId, Integer> breachSources = new LinkedHashMap<>();
@@ -88,6 +89,7 @@ abstract class AbstractCompartmentEngine implements CompartmentEngine {
         breachDirty.clear();
         publishedConnections.clear();
         publishedFigures.clear();
+        publishedAnchors.clear();
         publishedAggregates.clear();
         breachSources.clear();
         viewDirty = true;
@@ -256,6 +258,19 @@ abstract class AbstractCompartmentEngine implements CompartmentEngine {
      */
     protected abstract int[] figuresFor(CompartmentId id);
 
+    /**
+     * The member cell that identifies one live compartment across id changes and reloads.
+     *
+     * <p>ADR-0032 D5's rebinding key for Issue #29's gas state. Every engine already maintains one
+     * to drive {@code ContinuityPolicy}'s deterministic ordering; this is the accessor that
+     * publishes it, and the contract is that the cell is genuinely a member of the compartment and
+     * that a rebuild from the same blocks produces the same cell.
+     *
+     * @param id the compartment
+     * @return the anchor, or null when the compartment no longer exists
+     */
+    protected abstract BlockCell anchorFor(CompartmentId id);
+
     /** An immutable member-resolution snapshot of the converged partition. */
     protected abstract CompartmentLookup buildLookup();
 
@@ -364,6 +379,7 @@ abstract class AbstractCompartmentEngine implements CompartmentEngine {
         for (CompartmentId id : retiredCompartments) {
             used++;
             publishedFigures.remove(id);
+            publishedAnchors.remove(id);
             publishedAggregates.remove(id);
             breachDirty.remove(id);
         }
@@ -371,12 +387,15 @@ abstract class AbstractCompartmentEngine implements CompartmentEngine {
         for (CompartmentId id : dirtyCompartments) {
             used++;
             int[] figures = figuresFor(id);
-            if (figures == null) {
+            BlockCell anchor = figures == null ? null : anchorFor(id);
+            if (figures == null || anchor == null) {
                 publishedFigures.remove(id);
+                publishedAnchors.remove(id);
                 publishedAggregates.remove(id);
                 breachDirty.remove(id);
             } else {
                 publishedFigures.put(id, figures);
+                publishedAnchors.put(id, anchor);
                 breachDirty.add(id);
             }
         }
@@ -384,9 +403,10 @@ abstract class AbstractCompartmentEngine implements CompartmentEngine {
         for (CompartmentId id : breachDirty) {
             used++;
             int[] figures = publishedFigures.get(id);
-            if (figures != null) {
+            BlockCell anchor = publishedAnchors.get(id);
+            if (figures != null && anchor != null) {
                 publishedAggregates.put(id, new CompartmentAggregates(
-                        figures[0], figures[1], breachSources.containsKey(id)));
+                        figures[0], figures[1], breachSources.containsKey(id), anchor));
             }
         }
         breachDirty.clear();
