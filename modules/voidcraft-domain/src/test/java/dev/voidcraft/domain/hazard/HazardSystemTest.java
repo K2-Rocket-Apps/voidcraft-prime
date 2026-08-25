@@ -11,6 +11,7 @@ import dev.voidcraft.model.damage.EnergyAccount;
 import dev.voidcraft.model.damage.PartitionVerdict;
 import dev.voidcraft.model.damage.SplitObservation;
 import dev.voidcraft.model.hazard.HazardTuning;
+import dev.voidcraft.model.hazard.CombustionConditions;
 import dev.voidcraft.model.ship.LifecycleReason;
 import dev.voidcraft.model.ship.ShipEpoch;
 import dev.voidcraft.model.ship.ShipHandle;
@@ -70,8 +71,30 @@ class HazardSystemTest {
         assertFalse(hazards.last(SHIP).isPresent());
     }
 
+    @Test
+    @DisplayName("vacuum extinguishes faster and only the server suppression hook closes its task")
+    void vacuumAndSuppressionCloseTheTask() {
+        HazardSystem hazards = active(
+                new HazardTuning(4, 2, 0.1, 0.3, 0.12, 20_000.0),
+                (ship, cell) -> new CombustionConditions(true, 0.0, 0.0));
+        BlockCell cell = new BlockCell(2, 3, 4);
+        hazards.onDamageCommitted(plan(DamageKind.BLAST, List.of(cell)), new TickStamp(3L));
+
+        hazards.solve(SHIP, new TickStamp(4L));
+        assertEquals(0.6, hazards.last(SHIP).orElseThrow().hazards().get(0).severity(), 1.0e-9);
+
+        assertTrue(hazards.suppress(SHIP, cell));
+        assertFalse(hazards.suppress(SHIP, cell));
+        hazards.solve(SHIP, new TickStamp(5L));
+        assertTrue(hazards.last(SHIP).orElseThrow().tasks().isEmpty());
+    }
+
     private static HazardSystem active(HazardTuning tuning) {
-        HazardSystem hazards = new HazardSystem(tuning);
+        return active(tuning, (ship, cell) -> new CombustionConditions(true, 1.0, 100_000.0));
+    }
+
+    private static HazardSystem active(HazardTuning tuning, HazardEnvironment environment) {
+        HazardSystem hazards = new HazardSystem(tuning, environment);
         hazards.onLifecycleTransition(new ShipLifecycleTransition(
                 new ShipHandle(SHIP, ShipEpoch.INITIAL),
                 HANDLE,

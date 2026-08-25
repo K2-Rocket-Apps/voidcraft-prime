@@ -12,6 +12,7 @@ import dev.voidcraft.model.component.ComponentRecord;
 import dev.voidcraft.model.damage.DamageKind;
 import dev.voidcraft.model.damage.DamagePlan;
 import dev.voidcraft.model.hazard.HazardKind;
+import dev.voidcraft.model.hazard.CombustionConditions;
 import dev.voidcraft.model.hazard.HazardShipView;
 import dev.voidcraft.model.hazard.HazardState;
 import dev.voidcraft.model.hazard.HazardShipSnapshot;
@@ -53,12 +54,18 @@ public final class HazardSystem implements
             .thenComparingInt(BlockCell::z);
 
     private final HazardTuning tuning;
+    private final HazardEnvironment environment;
     private final Map<ShipKey, ShipWork> ships = new LinkedHashMap<>();
     private final Set<ShipKey> dirty = new LinkedHashSet<>();
     private final Set<ShipKey> retired = new LinkedHashSet<>();
 
     public HazardSystem(HazardTuning tuning) {
+        this(tuning, (ship, cell) -> new CombustionConditions(true, 1.0, Double.MAX_VALUE));
+    }
+
+    public HazardSystem(HazardTuning tuning, HazardEnvironment environment) {
         this.tuning = Objects.requireNonNull(tuning, "tuning");
+        this.environment = Objects.requireNonNull(environment, "environment");
     }
 
     @Override
@@ -120,7 +127,11 @@ public final class HazardSystem implements
         List<BlockCell> extinguished = new ArrayList<>();
         for (Map.Entry<BlockCell, HazardState> entry : work.fires.entrySet()) {
             HazardState prior = entry.getValue();
-            double next = prior.severity() - tuning.decayPerTick();
+            CombustionConditions conditions = environment.conditionsAt(ship, prior.cell());
+            double decay = sustains(conditions)
+                    ? tuning.decayPerTick()
+                    : tuning.oxygenStarvedDecayPerTick();
+            double next = prior.severity() - decay;
             if (next <= 0.0) {
                 extinguished.add(entry.getKey());
             } else {
@@ -148,6 +159,22 @@ public final class HazardSystem implements
         }
         work.last = new HazardShipView(ship, tick, work.version, hazards, tasks, work.exhausted);
         work.exhausted = false;
+    }
+
+    /**
+     * Server-only suppression hook for future repair equipment. It can only remove retained state;
+     * it cannot create, intensify, or nominate a client-owned outcome.
+     */
+    public boolean suppress(ShipKey ship, BlockCell cell) {
+        Objects.requireNonNull(ship, "ship");
+        Objects.requireNonNull(cell, "cell");
+        ShipWork work = ships.get(ship);
+        if (work == null || work.lifecycle != ShipLifecycleState.ACTIVE
+                || work.fires.remove(cell) == null) {
+            return false;
+        }
+        dirty.add(ship);
+        return true;
     }
 
     @Override
@@ -232,6 +259,12 @@ public final class HazardSystem implements
         HazardState previous = work.fires.get(cell);
         double severity = previous == null ? ignition : Math.min(1.0, previous.severity() + ignition);
         work.fires.put(cell, new HazardState(HazardKind.FIRE, cell, severity, causeRef, tick));
+    }
+
+    private boolean sustains(CombustionConditions conditions) {
+        return conditions.known()
+                && conditions.oxygenFraction() >= tuning.minimumOxygenFraction()
+                && conditions.pressurePascals() >= tuning.minimumPressurePascals();
     }
 
     private static final class ShipWork {
