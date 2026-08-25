@@ -344,8 +344,11 @@ public final class FullFloodOracle implements CompartmentEngine {
                 }
             }
             ConnectionId id = new ConnectionId(nextConnection++);
+            boolean bulkheadCapable = kind == ConnectionKind.DOOR
+                    && cluster.stream().allMatch(cell -> grid.stateAt(cell).bulkhead());
             connections.put(
-                    id, new CompartmentConnection(id, kind, open, cluster.size(), endpoints, vacuum));
+                    id, new CompartmentConnection(
+                            id, kind, open, cluster.size(), cluster, bulkheadCapable, endpoints, vacuum));
             fingerprint.connection(kind, open, cluster, anchors, vacuum);
         }
 

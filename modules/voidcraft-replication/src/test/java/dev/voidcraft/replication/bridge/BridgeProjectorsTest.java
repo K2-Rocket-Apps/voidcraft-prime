@@ -22,6 +22,13 @@ import dev.voidcraft.domain.propulsion.PropulsionCommands;
 import dev.voidcraft.domain.propulsion.PropulsionSystem;
 import dev.voidcraft.domain.propulsion.ThrusterTypes;
 import dev.voidcraft.model.bridge.AlertLevel;
+import dev.voidcraft.model.bridge.AlertSource;
+import dev.voidcraft.model.atmosphere.CompartmentId;
+import dev.voidcraft.model.atmosphere.ConnectionId;
+import dev.voidcraft.model.atmosphere.ConnectionKind;
+import dev.voidcraft.model.atmosphere.DecompressionDegradeReason;
+import dev.voidcraft.model.atmosphere.DecompressionShipView;
+import dev.voidcraft.model.atmosphere.DecompressionSource;
 import dev.voidcraft.model.component.ComponentCause;
 import dev.voidcraft.model.component.ComponentHealth;
 import dev.voidcraft.model.component.ComponentOperatingState;
@@ -35,6 +42,9 @@ import dev.voidcraft.model.ship.ShipLifecycleState;
 import dev.voidcraft.model.ship.ShipLifecycleTransition;
 import dev.voidcraft.model.space.BlockCell;
 import dev.voidcraft.model.space.ModelVector;
+import dev.voidcraft.model.space.ModelPoint;
+import dev.voidcraft.model.time.TickStamp;
+import java.util.List;
 import java.util.Optional;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -156,6 +166,55 @@ class BridgeProjectorsTest {
         assertEquals(AlertLevel.NOMINAL, crewWithoutPower.shipLevel());
         assertTrue(crewWithoutPower.available());
         assertTrue(crewWithoutPower.entries().isEmpty());
+    }
+
+    @Test
+    @DisplayName("atmosphere entries require Damage Control permission, not Engineering power")
+    void atmosphereAlertsRequireDamageControlPermission() {
+        DecompressionShipView decompression = decompressionView();
+        alertSystem = new BridgeAlertSystem(
+                reactors,
+                Optional.empty(),
+                Optional.of(requested -> requested.equals(ship)
+                        ? Optional.of(decompression)
+                        : Optional.empty()));
+        var projector = new BridgeAlertProjector();
+
+        assertTrue(projector
+                .project(alertSystem, ship, ObserverRelation.OWNER, true, false)
+                .entries()
+                .isEmpty());
+        var damageControl = projector.project(
+                alertSystem, ship, ObserverRelation.OWNER, false, true);
+        assertEquals(1, damageControl.entries().size());
+        assertEquals(AlertSource.ATMOSPHERE, damageControl.entries().get(0).source());
+    }
+
+    private DecompressionShipView decompressionView() {
+        DecompressionSource source = new DecompressionSource(
+                new ConnectionId(7L),
+                ConnectionKind.BREACH,
+                new ModelPoint(4.5, 0.5, 0.5),
+                new CompartmentId(1L),
+                Optional.empty(),
+                true,
+                1,
+                90_000.0,
+                1.0);
+        return new DecompressionShipView(
+                ship,
+                new TickStamp(10L),
+                5L,
+                9L,
+                DecompressionDegradeReason.NONE,
+                List.of(source),
+                List.of(),
+                List.of(),
+                List.of(),
+                0,
+                false,
+                false,
+                false);
     }
 
     private void drainTopology() {

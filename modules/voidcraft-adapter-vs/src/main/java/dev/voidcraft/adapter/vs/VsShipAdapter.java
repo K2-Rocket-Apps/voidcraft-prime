@@ -1,6 +1,9 @@
 package dev.voidcraft.adapter.vs;
 
+import dev.voidcraft.adapter.vs.mixin.ServerLevelEntityGetterAccessor;
 import dev.voidcraft.domain.bridge.ShipPhysicsBridge;
+import dev.voidcraft.domain.atmosphere.DecompressionEntityPort;
+import dev.voidcraft.domain.atmosphere.DecompressionCandidateBatch;
 import dev.voidcraft.domain.ship.PhysicsDrainSummary;
 import dev.voidcraft.domain.ship.PhysicsResultConsumer;
 import dev.voidcraft.domain.ship.ProximityQuery;
@@ -15,6 +18,9 @@ import dev.voidcraft.domain.ship.ShipProximityPort;
 import dev.voidcraft.domain.ship.ShipStatePort;
 import dev.voidcraft.domain.ship.ShipStructureListener;
 import dev.voidcraft.model.actor.ActorKeys;
+import dev.voidcraft.model.atmosphere.DecompressionEntityCategory;
+import dev.voidcraft.model.atmosphere.DecompressionEntityKey;
+import dev.voidcraft.model.atmosphere.DecompressionEntitySnapshot;
 import dev.voidcraft.model.block.BlockMutation;
 import dev.voidcraft.model.block.BlockMutationPlan;
 import dev.voidcraft.model.block.BlockSample;
@@ -69,6 +75,7 @@ import java.util.WeakHashMap;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
+import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.function.Predicate;
 import java.util.concurrent.ConcurrentLinkedQueue;
@@ -91,7 +98,16 @@ import net.minecraft.world.level.ChunkPos;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.state.BlockState;
+import net.minecraft.world.entity.Entity;
+import net.minecraft.world.level.entity.EntityTypeTest;
+import net.minecraft.world.entity.LivingEntity;
+import net.minecraft.world.entity.item.ItemEntity;
+import net.minecraft.world.level.ClipContext;
 import net.minecraft.world.level.storage.LevelResource;
+import net.minecraft.world.phys.AABB;
+import net.minecraft.world.phys.BlockHitResult;
+import net.minecraft.world.phys.HitResult;
+import net.minecraft.world.phys.Vec3;
 import org.joml.Matrix3dc;
 import org.joml.Vector3d;
 import org.joml.Vector3dc;
@@ -288,6 +304,7 @@ public final class VsShipAdapter {
     private final Physics physics = new Physics();
     private final Lifecycle lifecycle = new Lifecycle();
     private final Proximity proximity = new Proximity();
+    private final EntityEffects entityEffects = new EntityEffects();
 
     private final ShipIdentityStore identityStore;
     private final ShipIdentityRegistry identityRegistry;
@@ -410,6 +427,11 @@ public final class VsShipAdapter {
 
     public ShipProximityPort proximity() {
         return proximity;
+    }
+
+    /** Server entity access for Issue #30, still behind the Voidcraft-owned Ship API boundary. */
+    public DecompressionEntityPort entityEffects() {
+        return entityEffects;
     }
 
     // -----------------------------------------------------------------
@@ -1321,6 +1343,186 @@ public final class VsShipAdapter {
     // -----------------------------------------------------------------
     // Port implementations
     // -----------------------------------------------------------------
+
+    private final class EntityEffects implements DecompressionEntityPort {
+
+        @Override
+        public DecompressionCandidateBatch candidates(
+                ShipHandle handle,
+                ShipFrame frame,
+                ModelPoint source,
+                double radiusMetres,
+                int limit) {
+            Objects.requireNonNull(handle, "handle");
+            Objects.requireNonNull(frame, "frame");
+            Objects.requireNonNull(source, "source");
+            if (!Double.isFinite(radiusMetres) || radiusMetres <= 0.0 || limit <= 0
+                    || refusalFor(handle).isPresent()) {
+                return new DecompressionCandidateBatch(List.of(), false);
+            }
+            ServerLevel level = levelOf(frame.dimension());
+            if (level == null) {
+                return new DecompressionCandidateBatch(List.of(), false);
+            }
+            WorldPoint worldSource = frame.toWorld(source);
+            Vec3 centre = new Vec3(worldSource.x(), worldSource.y(), worldSource.z());
+            AABB bounds = new AABB(
+                    centre.x - radiusMetres,
+                    centre.y - radiusMetres,
+                    centre.z - radiusMetres,
+                    centre.x + radiusMetres,
+                    centre.y + radiusMetres,
+                    centre.z + radiusMetres);
+            BoundedSpatialSelection.Result<Entity> selected = BoundedSpatialSelection.select(
+                    consumer -> ((ServerLevelEntityGetterAccessor) (Object) level)
+                            .voidcraft$getEntityIndex()
+                            .get(EntityTypeTest.forClass(Entity.class), bounds, consumer),
+                    entity -> entity.isAlive() && !entity.isSpectator(),
+                    Comparator
+                            .comparingDouble((Entity entity) -> entity.distanceToSqr(centre))
+                            .thenComparing(entity -> entity.getUUID().toString()),
+                    limit);
+            List<Entity> nearby = selected.values();
+            List<DecompressionEntitySnapshot> result = new ArrayList<>(Math.min(limit, nearby.size()));
+            for (Entity entity : nearby) {
+                if (result.size() >= limit) {
+                    break;
+                }
+                Vec3 worldPosition = entity.position();
+                ModelPoint modelPosition = frame.toModel(new WorldPoint(
+                        worldPosition.x, worldPosition.y, worldPosition.z));
+                UUID id = entity.getUUID();
+                result.add(new DecompressionEntitySnapshot(
+                        new DecompressionEntityKey(
+                                id.getMostSignificantBits(), id.getLeastSignificantBits()),
+                        categoryOf(entity),
+                        modelPosition,
+                        effectiveMassOf(entity),
+                        obstructed(level, entity, worldPosition, centre)));
+            }
+            return new DecompressionCandidateBatch(result, selected.exhausted());
+        }
+
+        @Override
+        public boolean bulkheadObstructed(
+                ShipHandle handle, ShipFrame frame, BlockCell cell) {
+            Objects.requireNonNull(handle, "handle");
+            Objects.requireNonNull(frame, "frame");
+            Objects.requireNonNull(cell, "cell");
+            if (refusalFor(handle).isPresent()) {
+                return true;
+            }
+            ServerLevel level = levelOf(frame.dimension());
+            if (level == null) {
+                return true;
+            }
+            AABB bounds = worldBounds(frame, cell).inflate(0.05);
+            BoundedSpatialSelection.Result<Entity> selected = BoundedSpatialSelection.select(
+                    consumer -> ((ServerLevelEntityGetterAccessor) (Object) level)
+                            .voidcraft$getEntityIndex()
+                            .get(EntityTypeTest.forClass(Entity.class), bounds, consumer),
+                    entity -> entity.isAlive() && !entity.isSpectator(),
+                    Comparator.comparing(entity -> entity.getUUID().toString()),
+                    1);
+            // Refuse to close if even the tiny raw-query budget was exhausted. A false obstruction
+            // is recoverable; closing through an entity hidden behind excluded index entries is not.
+            return selected.exhausted() || !selected.values().isEmpty();
+        }
+
+        @Override
+        public boolean applyVelocityChange(
+                ShipHandle handle,
+                ShipFrame frame,
+                DecompressionEntityKey key,
+                ModelVector velocityChangeModel) {
+            Objects.requireNonNull(handle, "handle");
+            Objects.requireNonNull(frame, "frame");
+            Objects.requireNonNull(key, "key");
+            Objects.requireNonNull(velocityChangeModel, "velocityChangeModel");
+            if (refusalFor(handle).isPresent()) {
+                return false;
+            }
+            ServerLevel level = levelOf(frame.dimension());
+            if (level == null) {
+                return false;
+            }
+            Entity entity = level.getEntity(new UUID(
+                    key.mostSignificantBits(), key.leastSignificantBits()));
+            if (entity == null || !entity.isAlive() || entity.isSpectator()) {
+                return false;
+            }
+            WorldVector world = frame.toWorld(velocityChangeModel);
+            entity.setDeltaMovement(entity.getDeltaMovement().add(world.x(), world.y(), world.z()));
+            entity.hurtMarked = true;
+            entity.hasImpulse = true;
+            return true;
+        }
+
+        private AABB worldBounds(ShipFrame frame, BlockCell cell) {
+            double minX = Double.POSITIVE_INFINITY;
+            double minY = Double.POSITIVE_INFINITY;
+            double minZ = Double.POSITIVE_INFINITY;
+            double maxX = Double.NEGATIVE_INFINITY;
+            double maxY = Double.NEGATIVE_INFINITY;
+            double maxZ = Double.NEGATIVE_INFINITY;
+            for (int dx = 0; dx <= 1; dx++) {
+                for (int dy = 0; dy <= 1; dy++) {
+                    for (int dz = 0; dz <= 1; dz++) {
+                        WorldPoint corner = frame.toWorld(new ModelPoint(
+                                cell.x() + dx, cell.y() + dy, cell.z() + dz));
+                        minX = Math.min(minX, corner.x());
+                        minY = Math.min(minY, corner.y());
+                        minZ = Math.min(minZ, corner.z());
+                        maxX = Math.max(maxX, corner.x());
+                        maxY = Math.max(maxY, corner.y());
+                        maxZ = Math.max(maxZ, corner.z());
+                    }
+                }
+            }
+            return new AABB(minX, minY, minZ, maxX, maxY, maxZ);
+        }
+
+        private boolean obstructed(
+                ServerLevel level, Entity entity, Vec3 from, Vec3 source) {
+            BlockHitResult hit = level.clip(new ClipContext(
+                    from,
+                    source,
+                    ClipContext.Block.COLLIDER,
+                    ClipContext.Fluid.NONE,
+                    entity));
+            return hit.getType() != HitResult.Type.MISS
+                    && hit.getLocation().distanceTo(source) > 0.75;
+        }
+
+        private DecompressionEntityCategory categoryOf(Entity entity) {
+            if (entity instanceof ServerPlayer) {
+                return DecompressionEntityCategory.PLAYER;
+            }
+            if (entity instanceof ItemEntity) {
+                return DecompressionEntityCategory.ITEM;
+            }
+            if (entity instanceof LivingEntity) {
+                return DecompressionEntityCategory.LIVING;
+            }
+            return DecompressionEntityCategory.OTHER;
+        }
+
+        private double effectiveMassOf(Entity entity) {
+            if (entity instanceof ServerPlayer) {
+                return 80.0;
+            }
+            if (entity instanceof ItemEntity item) {
+                return Math.min(8.0, 0.25 + item.getItem().getCount() * 0.02);
+            }
+            AABB bounds = entity.getBoundingBox();
+            double volume = Math.max(
+                    0.01, bounds.getXsize() * bounds.getYsize() * bounds.getZsize());
+            if (entity instanceof LivingEntity) {
+                return Math.max(1.0, Math.min(500.0, volume * 60.0));
+            }
+            return Math.max(0.5, Math.min(1_000.0, volume * 30.0));
+        }
+    }
 
     private final class Directory implements ShipDirectory {
 

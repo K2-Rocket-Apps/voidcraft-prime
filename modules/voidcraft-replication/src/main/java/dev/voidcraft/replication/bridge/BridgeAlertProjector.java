@@ -4,6 +4,7 @@ import dev.voidcraft.contract.bridge.BridgeAlertProjection;
 import dev.voidcraft.contract.component.ObserverRelation;
 import dev.voidcraft.domain.bridge.BridgeAlertSystem;
 import dev.voidcraft.model.bridge.BridgeAlertView;
+import dev.voidcraft.model.bridge.AlertSource;
 import dev.voidcraft.model.ship.ShipKey;
 import java.util.List;
 import java.util.Objects;
@@ -13,9 +14,8 @@ import java.util.Objects;
  *
  * <p>Ship-wide severity is crew information: any owner/ally receives it, matching
  * {@link dev.voidcraft.replication.station.StationProjector}'s crew-visible gate. Individual
- * alerts are role information: {@code powerPermitted} decides whether the entries list is
- * populated, since every {@link dev.voidcraft.model.bridge.AlertSource} Issue #19 derives maps to
- * the {@code POWER} domain today.
+ * alerts are role information: Engineering power alerts require {@code powerPermitted}, while
+ * Issue #30 atmosphere alerts require Damage Control permission.
  */
 public final class BridgeAlertProjector {
 
@@ -30,6 +30,16 @@ public final class BridgeAlertProjector {
      */
     public BridgeAlertProjection project(
             BridgeAlertSystem system, ShipKey ship, ObserverRelation relation, boolean powerPermitted) {
+        return project(system, ship, relation, powerPermitted, false);
+    }
+
+    /** The full role filter, with Damage Control permission independent of Engineering power. */
+    public BridgeAlertProjection project(
+            BridgeAlertSystem system,
+            ShipKey ship,
+            ObserverRelation relation,
+            boolean powerPermitted,
+            boolean damageControlPermitted) {
         Objects.requireNonNull(system, "system");
         Objects.requireNonNull(ship, "ship");
         Objects.requireNonNull(relation, "relation");
@@ -37,7 +47,12 @@ public final class BridgeAlertProjector {
             return BridgeAlertProjection.omitted();
         }
         BridgeAlertView view = system.view(ship);
+        List<dev.voidcraft.model.bridge.BridgeAlert> permitted = view.alerts().stream()
+                .filter(alert -> alert.source() == AlertSource.ATMOSPHERE
+                        ? damageControlPermitted
+                        : powerPermitted)
+                .toList();
         return new BridgeAlertProjection(
-                true, view.shipLevel(), powerPermitted ? view.alerts() : List.of());
+                true, view.shipLevel(), permitted);
     }
 }

@@ -146,6 +146,14 @@ An idle ship performs **zero** solves and produces **zero** replication payloads
 a bounded cadence refresh runs every 100 ticks. The declared idle cost of a full
 fleet must fit inside that tier's P0 lifecycle budget.
 
+Issue #30's decompression path adds hard per-ship work bounds: **32 sources**, **64 spatial
+candidates per source**, **128 final entity effects**, **32 bulkhead actions**, and **64
+damage-control tasks** per tick. The entitled projection independently caps at **32 sources, 64
+bulkheads, and 64 tasks** and reports every omission. Density and burst tests exercise 200 nearby
+entities, 80 simultaneous breaches, and 80 projection rows; they assert retained work rather than
+an absolute duration. [ADR-0035](decisions/0035-decompression-effects-and-powered-automatic-bulkheads.md)
+records why their host-local nanoseconds are instrument evidence only until `ref-server` exists.
+
 ## Network, save, and soak budgets
 
 Per-observer Voidcraft traffic, late join, save, and soak budgets are in

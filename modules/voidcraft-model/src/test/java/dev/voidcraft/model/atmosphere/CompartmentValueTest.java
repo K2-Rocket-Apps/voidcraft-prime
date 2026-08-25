@@ -137,31 +137,46 @@ class CompartmentValueTest {
         CompartmentId a = new CompartmentId(1L);
         CompartmentId b = new CompartmentId(2L);
         CompartmentConnection door =
-                new CompartmentConnection(id, ConnectionKind.DOOR, false, 2, List.of(b, a), false);
+                new CompartmentConnection(
+                        id, ConnectionKind.DOOR, false, 2,
+                        List.of(new BlockCell(1, 0, 0), new BlockCell(0, 0, 0)),
+                        true, List.of(b, a), false);
         assertEquals(List.of(a, b), door.endpoints());
+        assertEquals(List.of(new BlockCell(0, 0, 0), new BlockCell(1, 0, 0)), door.cells());
+        assertTrue(door.bulkheadCapable());
 
         assertThrows(
                 IllegalArgumentException.class,
                 () -> new CompartmentConnection(
-                        id, ConnectionKind.DOOR, true, 1, List.of(a, a), false));
+                        id, ConnectionKind.DOOR, true, 1, List.of(new BlockCell(0, 0, 0)),
+                        false, List.of(a, a), false));
         assertThrows(
                 IllegalArgumentException.class,
                 () -> new CompartmentConnection(
-                        id, ConnectionKind.DOOR, true, 1, List.of(a), false));
+                        id, ConnectionKind.DOOR, true, 1, List.of(new BlockCell(0, 0, 0)),
+                        false, List.of(a), false));
         assertThrows(
                 IllegalArgumentException.class,
                 () -> new CompartmentConnection(
-                        id, ConnectionKind.DOOR, true, 0, List.of(a, b), false));
+                        id, ConnectionKind.DOOR, true, 0, List.of(), false, List.of(a, b), false));
         assertThrows(
                 IllegalArgumentException.class,
                 () -> new CompartmentConnection(
-                        id, ConnectionKind.VENT, false, 1, List.of(a, b), false));
+                        id, ConnectionKind.VENT, false, 1, List.of(new BlockCell(0, 0, 0)),
+                        false, List.of(a, b), false));
         assertThrows(
                 IllegalArgumentException.class,
                 () -> new CompartmentConnection(
-                        id, ConnectionKind.BREACH, false, 1, List.of(a), true));
+                        id, ConnectionKind.BREACH, false, 1, List.of(new BlockCell(0, 0, 0)),
+                        false, List.of(a), true));
         CompartmentConnection breach =
-                new CompartmentConnection(id, ConnectionKind.BREACH, true, 3, List.of(a), true);
+                new CompartmentConnection(
+                        id, ConnectionKind.BREACH, true, 3,
+                        List.of(
+                                new BlockCell(0, 0, 0),
+                                new BlockCell(1, 0, 0),
+                                new BlockCell(2, 0, 0)),
+                        false, List.of(a), true);
         assertTrue(breach.vacuum());
     }
 
@@ -259,7 +274,8 @@ class CompartmentValueTest {
         Map<ConnectionId, CompartmentConnection> connections = Map.of(
                 breach,
                 new CompartmentConnection(
-                        breach, ConnectionKind.BREACH, true, 1, List.of(unknown), true));
+                        breach, ConnectionKind.BREACH, true, 1,
+                        List.of(new BlockCell(0, 0, 0)), false, List.of(unknown), true));
         assertThrows(
                 IllegalArgumentException.class,
                 () -> new CompartmentPublishedView(

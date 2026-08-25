@@ -460,6 +460,25 @@ public final class PowerAllocationSystem implements ComponentListener, ShipLifec
                     demand,
                     ranks.getOrDefault(node, PowerPriority.CRITICAL)));
         }
+        // Door motors are transient CRITICAL loads. An idle door draws nothing; Issue #30 reserves
+        // watts only while a manual movement or automatic bulkhead retry is pending.
+        for (ComponentRecord record
+                : components.byCapability(ship, AtmosphereTypes.DOOR_CONTROLLABLE)) {
+            if (record.operatingState() == ComponentOperatingState.INOPERATIVE
+                    || record.operatingState() == ComponentOperatingState.DESTROYED) {
+                continue;
+            }
+            PowerNodeId node = PowerNodeId.ofComponent(record.key());
+            int demand = extra.getOrDefault(node, 0);
+            if (demand == 0) {
+                continue;
+            }
+            loads.add(new PowerAttachedLoad(
+                    record.key(),
+                    record.placement().cell(),
+                    demand,
+                    ranks.getOrDefault(node, PowerPriority.CRITICAL)));
+        }
         return loads;
     }
 
@@ -618,7 +637,8 @@ public final class PowerAllocationSystem implements ComponentListener, ShipLifec
                 || record.typeId().equals(ShieldEmitterTypes.EMITTER)
                 || record.typeId().equals(WeaponTypes.BEAM_MOUNT)
                 || record.typeId().equals(WeaponTypes.SPINAL_MOUNT)
-                || record.typeId().equals(AtmosphereTypes.LIFE_SUPPORT);
+                || record.typeId().equals(AtmosphereTypes.LIFE_SUPPORT)
+                || record.typeId().equals(AtmosphereTypes.DOOR);
     }
 
     private static PowerPriority defaultPriority(ComponentRecord record) {
@@ -628,7 +648,8 @@ public final class PowerAllocationSystem implements ComponentListener, ShipLifec
                 || record.typeId().equals(WeaponTypes.SPINAL_MOUNT)) {
             return PowerPriority.HIGH;
         }
-        if (record.typeId().equals(AtmosphereTypes.LIFE_SUPPORT)) {
+        if (record.typeId().equals(AtmosphereTypes.LIFE_SUPPORT)
+                || record.typeId().equals(AtmosphereTypes.DOOR)) {
             // PowerPriority.CRITICAL's own definition is "life-support and other loads that shed
             // only after every other band is gone". Anything else here would mean a ship browns out
             // its own air before its weapons.

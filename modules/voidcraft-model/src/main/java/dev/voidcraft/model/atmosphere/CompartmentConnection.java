@@ -1,5 +1,6 @@
 package dev.voidcraft.model.atmosphere;
 
+import dev.voidcraft.model.space.BlockCell;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Objects;
@@ -15,6 +16,8 @@ import java.util.Objects;
  * @param kind door, vent, or breach
  * @param open whether gas currently crosses; vents and breaches are always open
  * @param areaCells connector cells in the cluster
+ * @param cells exact connector cells, sorted in model-space cell order
+ * @param bulkheadCapable whether every cell is a physically graded bulkhead door
  * @param endpoints distinct compartments the cluster touches, ascending by id
  * @param vacuum whether the cluster also touches exterior air
  */
@@ -23,15 +26,40 @@ public record CompartmentConnection(
         ConnectionKind kind,
         boolean open,
         int areaCells,
+        List<BlockCell> cells,
+        boolean bulkheadCapable,
         List<CompartmentId> endpoints,
         boolean vacuum) {
 
     public CompartmentConnection {
         Objects.requireNonNull(id, "id");
         Objects.requireNonNull(kind, "kind");
+        Objects.requireNonNull(cells, "cells");
         Objects.requireNonNull(endpoints, "endpoints");
         if (areaCells <= 0) {
             throw new IllegalArgumentException("area must be positive, got " + areaCells);
+        }
+        List<BlockCell> sortedCells = new ArrayList<>(cells);
+        sortedCells.sort((a, b) -> {
+            int x = Integer.compare(a.x(), b.x());
+            if (x != 0) {
+                return x;
+            }
+            int y = Integer.compare(a.y(), b.y());
+            return y != 0 ? y : Integer.compare(a.z(), b.z());
+        });
+        for (int i = 1; i < sortedCells.size(); i++) {
+            if (sortedCells.get(i - 1).equals(sortedCells.get(i))) {
+                throw new IllegalArgumentException("duplicate connector cell " + sortedCells.get(i));
+            }
+        }
+        cells = List.copyOf(sortedCells);
+        if (cells.size() != areaCells) {
+            throw new IllegalArgumentException(
+                    "area " + areaCells + " does not match " + cells.size() + " connector cells");
+        }
+        if (bulkheadCapable && kind != ConnectionKind.DOOR) {
+            throw new IllegalArgumentException("only a door connection can be bulkhead capable");
         }
         List<CompartmentId> sorted = new ArrayList<>(endpoints);
         sorted.sort((a, b) -> Long.compare(a.value(), b.value()));

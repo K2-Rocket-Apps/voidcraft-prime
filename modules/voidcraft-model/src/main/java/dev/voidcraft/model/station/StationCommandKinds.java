@@ -5,15 +5,14 @@ import java.util.List;
 /**
  * The command kinds Issue #18 registers, each with a handler that really runs.
  *
- * <p>Three, not twelve. ADR-0002 Decision D5 records that three earlier revisions declared twelve
- * kinds, implemented one, and acknowledged the other eleven {@code APPLIED} — "a fake success path
- * AGENTS.md prohibits outright". Between them these three exercise the whole pipeline: two
- * idempotent desired-state kinds that coalesce, one action kind that does not, both a
- * component-targeted and an untargeted shape, and two different consuming subsystems.
+ * <p>ADR-0002 Decision D5 records that three earlier revisions declared twelve kinds, implemented
+ * one, and acknowledged the other eleven {@code APPLIED} — "a fake success path AGENTS.md prohibits
+ * outright". Every kind below now arrives with its real handler and subsystem in the issue that
+ * owns it.
  *
- * <p>The remaining operator surface — shields, weapons, sensors, navigation, and Captain orders —
- * arrives with its own handler in its own issue, through {@link CommandDomain}'s declared
- * extension points. A domain with no kind registered grants nothing.
+ * <p>The remaining operator surface — sensors, navigation, and Captain orders — arrives with its
+ * own handler in its own issue, through {@link CommandDomain}'s declared extension points. A domain
+ * with no kind registered grants nothing.
  */
 public final class StationCommandKinds {
 
@@ -28,6 +27,11 @@ public final class StationCommandKinds {
     /** A breaker throw. An action: losing one of two throws is not losing one of two throttles. */
     public static final StationCommandKind POWER_REQUEST_BREAKER = new StationCommandKind(
             "voidcraft", "power.request_breaker", CommandDomain.POWER, CommandDisposition.ACTION);
+
+    /** A pressure or blast door request from a Damage Control station. */
+    public static final StationCommandKind ATMOSPHERE_REQUEST_DOOR = new StationCommandKind(
+            "voidcraft", "atmosphere.request_door", CommandDomain.DAMAGE_CONTROL,
+            CommandDisposition.ACTION);
 
     /** Emergency reactor shutdown. Issue #19's Engineering surface, migrated from Issue #17. */
     public static final StationCommandKind REACTOR_SCRAM = new StationCommandKind(
@@ -100,6 +104,7 @@ public final class StationCommandKinds {
                 HELM_SET_INTENT,
                 POWER_SET_PRIORITY,
                 POWER_REQUEST_BREAKER,
+                ATMOSPHERE_REQUEST_DOOR,
                 REACTOR_SCRAM,
                 REACTOR_SHUTDOWN,
                 REACTOR_RESTART,

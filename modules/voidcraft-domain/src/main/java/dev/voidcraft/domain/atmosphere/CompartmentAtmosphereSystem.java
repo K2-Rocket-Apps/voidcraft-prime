@@ -278,6 +278,67 @@ public final class CompartmentAtmosphereSystem implements ShipLifecycleListener 
         return statuses;
     }
 
+    /** One retained status for a bounded downstream endpoint lookup. */
+    public Optional<CompartmentAtmosphereStatus> status(
+            ShipKey ship, CompartmentId compartment) {
+        Objects.requireNonNull(ship, "ship");
+        Objects.requireNonNull(compartment, "compartment");
+        ShipAtmosphere state = ships.get(ship);
+        CompartmentPublishedView view = topology.published(ship).orElse(null);
+        if (state == null || view == null) {
+            return Optional.empty();
+        }
+        CompartmentAggregates aggregates = view.compartments().get(compartment);
+        CompartmentGasState gas = state.stateOf(compartment, view, tuning);
+        return aggregates == null || gas == null
+                ? Optional.empty()
+                : Optional.of(state.statusOf(
+                        compartment,
+                        gas,
+                        aggregates,
+                        tuning,
+                        state.lifeSupport.get(compartment)));
+    }
+
+    /**
+     * A bounded, rotating page of connections retained as active after the latest pressure step.
+     *
+     * <p>The snapshot is rebuilt when the atmosphere solver already changes its awake set, so a
+     * downstream effect system never copies, sorts, or scans the complete active set merely to
+     * enforce its own per-tick budget.
+     */
+    public ActiveConnectionPage activeConnectionPage(
+            ShipKey ship, int cursor, int limit) {
+        Objects.requireNonNull(ship, "ship");
+        if (cursor < 0 || limit <= 0) {
+            throw new IllegalArgumentException("cursor must be non-negative and limit positive");
+        }
+        ShipAtmosphere state = ships.get(ship);
+        if (state == null || state.awakeSnapshot.isEmpty()) {
+            return new ActiveConnectionPage(List.of(), 0, false);
+        }
+        int size = state.awakeSnapshot.size();
+        int start = Math.floorMod(cursor, size);
+        int count = Math.min(limit, size);
+        List<ConnectionId> page = new ArrayList<>(count);
+        for (int offset = 0; offset < count; offset++) {
+            page.add(state.awakeSnapshot.get((start + offset) % size));
+        }
+        return new ActiveConnectionPage(page, (start + count) % size, size > count);
+    }
+
+    /** One bounded page returned to downstream effect systems. */
+    public record ActiveConnectionPage(
+            List<ConnectionId> ids, int nextCursor, boolean moreAvailable) {
+
+        public ActiveConnectionPage {
+            ids = List.copyOf(Objects.requireNonNull(ids, "ids"));
+            if (nextCursor < 0) {
+                throw new IllegalArgumentException("next cursor must not be negative");
+            }
+        }
+    }
+
     /**
      * One compartment's contents.
      *
@@ -620,8 +681,7 @@ public final class CompartmentAtmosphereSystem implements ShipLifecycleListener 
         state.version = view.topologyVersion();
         state.lookup = view.lookup();
         state.rebuildConnectionIndex(view);
-        state.awake.clear();
-        state.awake.addAll(stillAwake);
+        state.replaceAwake(stillAwake);
         state.persistDirty = true;
         record(state, tick, vented);
         return vented;
@@ -720,8 +780,7 @@ public final class CompartmentAtmosphereSystem implements ShipLifecycleListener 
         for (CompartmentId touched : state.touched) {
             stillAwake.addAll(state.connectionsOf(touched));
         }
-        state.awake.clear();
-        state.awake.addAll(stillAwake);
+        state.replaceAwake(stillAwake);
 
         if (!state.touched.isEmpty() || step.vacuumLoss > 0.0) {
             state.persistDirty = true;
@@ -997,10 +1056,17 @@ public final class CompartmentAtmosphereSystem implements ShipLifecycleListener 
         private final Map<CompartmentId, List<ConnectionId>> byCompartment = new LinkedHashMap<>();
         private final Map<ConnectionId, CompartmentConnection> connections = new LinkedHashMap<>();
         private final LinkedHashSet<ConnectionId> awake = new LinkedHashSet<>();
+        private List<ConnectionId> awakeSnapshot = List.of();
         private final LinkedHashSet<CompartmentId> touched = new LinkedHashSet<>();
         private final Map<ComponentKey, CompartmentId> declared = new LinkedHashMap<>();
         private final Map<CompartmentId, LifeSupportSummary> lifeSupport = new LinkedHashMap<>();
         private final List<CompartmentGasRecord> pending = new ArrayList<>();
+
+        private void replaceAwake(Set<ConnectionId> next) {
+            awake.clear();
+            awake.addAll(next);
+            awakeSnapshot = List.copyOf(awake);
+        }
 
         /**
          * The parcels reconciliation has to place: staged persisted records if a load supplied any,

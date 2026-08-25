@@ -309,10 +309,10 @@ traffic, which is ADR-0003's "unchanged observers produce no payload" applied to
 
 | Deliberately out | Where it belongs |
 |---|---|
-| Decompression forces, entities blown through a breach | A later gameplay issue; ADR-0032 and Issue #29 both exclude it |
+| Decompression forces, entities blown through a breach | Decided by [ADR-0035](0035-decompression-effects-and-powered-automatic-bulkheads.md) |
 | Fire chemistry, combustion, respiration detail | Issue #29 non-goal; would need a third species and a heat model |
 | Per-block gas, CFD, gas mixing gradients within a room | ADR-0032 D6's whole point is that a compartment is one aggregate |
 | Temperature simulation, coolant coupling to room air | No consumer in scope; D1 names the constant so a later issue finds it |
-| Bulkhead auto-close policy, blast doors reacting to pressure | ADR-0033 D2 filed this as [Issue #100](https://github.com/CrazyMan28/voidcraft-prime/issues/100); this record ships the flow the policy would drive, not the policy |
+| Bulkhead auto-close policy, blast doors reacting to pressure | Decided by [ADR-0035](0035-decompression-effects-and-powered-automatic-bulkheads.md); this record still owns only the flow that drives it |
 | Crew suffocation, damage from vacuum | Needs a crew/entity health owner; the oxygen fraction it will read is published here |
 | Absolute millisecond tick budgets | ADR-0003: no `ref-server` is registered, so no absolute claim is admissible |

@@ -167,6 +167,8 @@ class WeaponFireHandlerTest {
         bus.register(new ShieldFrequencyHandler(shieldPower));
         bus.register(new ShieldReinforcementHandler(shieldPower));
         bus.register(new WeaponFireHandler(components, weapons));
+        bus.register(StationTestSupport.unexercised(
+                StationCommandKinds.ATMOSPHERE_REQUEST_DOOR));
         bus.start();
 
         protocol.observe(handle);

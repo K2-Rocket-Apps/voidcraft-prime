@@ -14,6 +14,7 @@ import dev.voidcraft.application.station.StationGateway;
 import dev.voidcraft.application.station.StationTickDriver;
 import dev.voidcraft.bootstrap.bridge.BridgeStatusSourceImpl;
 import dev.voidcraft.bootstrap.bridge.StationCommandDiagnostics;
+import dev.voidcraft.bootstrap.atmosphere.DecompressionReplicationHook;
 import dev.voidcraft.bootstrap.shield.ShieldImpactBroadcastHook;
 import dev.voidcraft.bootstrap.weapon.WeaponFireBroadcastHook;
 import dev.voidcraft.adapter.fabric.devcommand.DevCommandBridge;
@@ -34,6 +35,8 @@ import dev.voidcraft.domain.atmosphere.CompartmentAtmosphereSystem;
 import dev.voidcraft.domain.atmosphere.CompartmentTopologyBudgets;
 import dev.voidcraft.domain.atmosphere.CompartmentTopologyScheduler;
 import dev.voidcraft.domain.atmosphere.CompartmentTopologySystem;
+import dev.voidcraft.domain.atmosphere.DecompressionSystem;
+import dev.voidcraft.domain.atmosphere.DecompressionTuning;
 import dev.voidcraft.domain.atmosphere.ProductionSealCatalog;
 import dev.voidcraft.domain.atmosphere.RegionGraphEngine;
 import dev.voidcraft.domain.atmosphere.ThreadPoolCompartmentJobExecutor;
@@ -80,6 +83,7 @@ import dev.voidcraft.model.damage.DamageConfig;
 import dev.voidcraft.model.damage.DamageRuntimeConfig;
 import dev.voidcraft.model.damage.DamageTier;
 import dev.voidcraft.domain.station.HelmIntentHandler;
+import dev.voidcraft.domain.station.AtmosphereDoorHandler;
 import dev.voidcraft.domain.station.HelmLeaseBridge;
 import dev.voidcraft.domain.station.PowerBreakerHandler;
 import dev.voidcraft.domain.station.PowerPriorityHandler;
@@ -203,6 +207,8 @@ public final class VoidcraftBootstrap implements ModInitializer {
                 active.stationGateway().disconnect(
                         ActorKeys.fromUuid(handler.getPlayer().getUUID()),
                         new TickStamp(Math.max(1L, server.getTickCount())));
+                active.decompressionReplication().disconnect(
+                        ActorKeys.fromUuid(handler.getPlayer().getUUID()));
             }
         });
         if (Boolean.getBoolean(DEV_COMMANDS_PROPERTY)) {
@@ -321,6 +327,16 @@ public final class VoidcraftBootstrap implements ModInitializer {
         ships.lifecycle().addLifecycleListener(atmosphereGas);
         AtmosphereTickDriver atmosphereDriver =
                 new AtmosphereTickDriver(atmosphere, atmosphereGas, ATMOSPHERE_CELL_BUDGET);
+        DecompressionSystem decompression = new DecompressionSystem(
+                registry,
+                atmosphere,
+                atmosphere,
+                atmosphereGas,
+                allocation,
+                ships.state(),
+                ships.entityEffects(),
+                DecompressionTuning.defaults());
+        ships.lifecycle().addLifecycleListener(decompression);
         WeaponSystem weapons = new WeaponSystem(
                 registry, allocation, damage, ships.state(), ships.blocks(),
                 Optional.of(new WeaponFireBroadcastHook(server, ships)));
@@ -348,6 +364,7 @@ public final class VoidcraftBootstrap implements ModInitializer {
         stationBus.register(new HelmIntentHandler(helmCommands));
         stationBus.register(new PowerPriorityHandler(registry, allocationCommands));
         stationBus.register(new PowerBreakerHandler(registry, powerCommands));
+        stationBus.register(new AtmosphereDoorHandler(registry, decompression));
         stationBus.register(new ReactorScramHandler(registry, reactorCommands));
         stationBus.register(new ReactorShutdownHandler(registry, reactorCommands));
         stationBus.register(new ReactorRestartHandler(registry, reactorCommands));
@@ -363,9 +380,12 @@ public final class VoidcraftBootstrap implements ModInitializer {
         ships.lifecycle().addLifecycleListener(stationDriver);
         StationGateway stationGateway = new StationGateway(
                 stations, stationProtocol, stationBus, ships.locator(), ships.state());
-        BridgeAlertSystem bridgeAlerts = new BridgeAlertSystem(reactors, Optional.of(shieldPower));
+        BridgeAlertSystem bridgeAlerts = new BridgeAlertSystem(
+                reactors, Optional.of(shieldPower), Optional.of(decompression));
         BridgeStationBridge.install(
                 stationGateway, new BridgeStatusSourceImpl(reactors, helm, registry, bridgeAlerts));
+        DecompressionReplicationHook decompressionReplication =
+                new DecompressionReplicationHook(server, ships, stationProtocol, decompression);
 
         ships.setIndexPublicationGate(discovery::readyForActivation);
         ComponentTickDriver tickDriver = new ComponentTickDriver(
@@ -475,7 +495,8 @@ public final class VoidcraftBootstrap implements ModInitializer {
                 allocation, allocationPersister, reactors, reactorPersister, powerExecutor,
                 damageDriver, damagePersistence, stationDriver, stationGateway,
                 new StationCommandDiagnostics(), weapons, atmosphere, atmosphereGas,
-                atmosphereDriver, atmospherePersister, compartmentExecutor);
+                atmosphereDriver, decompression, decompressionReplication,
+                atmospherePersister, compartmentExecutor);
 
         if (Boolean.getBoolean(DEV_COMMANDS_PROPERTY)) {
             devContext = new DevCommandContext(
@@ -550,6 +571,7 @@ public final class VoidcraftBootstrap implements ModInitializer {
             // P3, before P5: life support reserves its watts so the allocation solve decides
             // whether they arrive. Declaring after the solve would read last tick's answer.
             active.atmosphereDriver().declareLifeSupportDemand(ship, active.ships().tick());
+            active.decompression().declareBulkheadDemand(ship, active.ships().tick());
         }
         active.flight().bind(active.ships().directory(), active.ships().state());
     }
@@ -569,6 +591,7 @@ public final class VoidcraftBootstrap implements ModInitializer {
             // P6, after P5: reconcile gas onto the published topology, then advance the awake part
             // of the ship against the watts life support actually received.
             active.atmosphereDriver().solveAtmosphere(ship, active.ships().tick());
+            active.decompression().solve(ship, active.ships().tick());
         }
         active.flight().solve(active.ships().directory(), active.ships().tick());
         for (var ship : active.ships().directory().activeShips()) {
@@ -576,6 +599,9 @@ public final class VoidcraftBootstrap implements ModInitializer {
         }
         active.damageDriver().resolve();
         active.damageDriver().commit();
+        for (var ship : active.ships().directory().activeShips()) {
+            active.decompression().commit(ship, active.ships().tick());
+        }
         // P8, after the commit: a breach reaches the mirror on the tick it was blown rather than
         // the next one, so P4 publishes a vented room one tick sooner.
         active.atmosphereDriver().applyCommittedMutations(active.ships().tick());
@@ -592,6 +618,7 @@ public final class VoidcraftBootstrap implements ModInitializer {
         active.allocationPersister().saveDirty(active.allocation());
         active.reactorPersister().saveDirty(active.reactors());
         active.atmospherePersister().saveDirty(active.atmosphere(), active.atmosphereGas());
+        active.decompressionReplication().publish(active.ships().directory().activeShips());
         active.flight().publish(
                 active.ships().physics(), active.ships().directory(), active.ships().tick());
     }
@@ -685,6 +712,8 @@ public final class VoidcraftBootstrap implements ModInitializer {
             CompartmentTopologySystem atmosphere,
             CompartmentAtmosphereSystem atmosphereGas,
             AtmosphereTickDriver atmosphereDriver,
+            DecompressionSystem decompression,
+            DecompressionReplicationHook decompressionReplication,
             AtmospherePersister atmospherePersister,
             ThreadPoolCompartmentJobExecutor compartmentExecutor) {
     }

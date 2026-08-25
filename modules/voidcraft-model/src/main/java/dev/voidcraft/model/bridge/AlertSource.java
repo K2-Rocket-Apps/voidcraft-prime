@@ -23,5 +23,8 @@ public enum AlertSource {
      * {@link dev.voidcraft.model.shield.ShieldAlarmCause} and
      * {@link dev.voidcraft.model.shield.ShieldImpactSeverity}.
      */
-    SHIELDS
+    SHIELDS,
+
+    /** An active Issue #30 pressure path or automatic-bulkhead failure. */
+    ATMOSPHERE
 }

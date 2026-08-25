@@ -3,7 +3,8 @@
   "package": "dev.voidcraft.adapter.vs.mixin",
   "compatibilityLevel": "JAVA_17",
   "mixins": [
-    "LevelBlockChangeMixin"
+    "LevelBlockChangeMixin",
+    "ServerLevelEntityGetterAccessor"
   ],
   "injectors": {
     "defaultRequire": 1

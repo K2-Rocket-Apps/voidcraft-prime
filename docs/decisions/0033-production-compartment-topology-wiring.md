@@ -45,7 +45,7 @@ otherwise.
 | Group | Registered as | Why |
 |---|---|---|
 | `voidcraft:hull_plating`, `voidcraft:viewport_panel` | `SOLID` | Ordinary sealed structure; a viewport differs in material, not in seal |
-| `voidcraft:bulkhead_plating` | `SOLID` + bulkhead grading | ADR-0032 D1's no-effect flag, so Issue #29's blast policy can find its cells |
+| `voidcraft:bulkhead_plating` | `SOLID` + bulkhead grading | ADR-0032 D1's no-effect flag, so Issue #30's automatic policy can find its cells |
 | `voidcraft:atmosphere_vent` | `VENT` | Authored, permanently conducting |
 | `voidcraft:pressure_door` | `DOOR_CLOSED` | Closed is the safe base state (D2) |
 | `voidcraft:blast_door` | `DOOR_CLOSED` + bulkhead grading | Same aperture, graded by the hull designer rather than by a command |
@@ -70,7 +70,7 @@ design and therefore not something a command may change.
   committed `ComponentEvent` is what writes the cell. A caller therefore cannot open a door that
   no door block backs, and cannot reach the mirror directly — the same shape ADR-0012 gave the
   power breaker. Origin validation, actor authority, and the station lease belong to the calling
-  gate. **Bulkhead control policy and automatic closing remain Issue #29's**, per ADR-0032's
+  gate. **Bulkhead control policy and automatic closing remain Issue #30's**, per ADR-0032's
   consequences list; this record ships the authoritative state and the validated mutation, not the
   policy that drives it.
 - A door cycle costs, measured on the production path, **one authoritative block sample at p50 and
@@ -217,8 +217,8 @@ suite's existing permission-level-4 and off-by-default flag.
 | Persist compartments, connections, or ids | ADR-0032 already rejected it; a rebuild is fingerprint-identical and anchor-plus-volume is Issue #29's rebinding contract |
 | Delete an unreadable breach file | It is the only non-reconstructible state; a build that cannot read it must not destroy it |
 | Publish a clean view while the initial index is still building | A consumer would flow gas through a wall the mirror has not read |
-| Bulkhead-control policy, blast policy, automatic closing | ADR-0032's consequences reserve these for Issue #29; this record ships the authoritative state and a server-origin mutation, not the policy that drives it |
-| Deferring the door *command kind* to Issue #29 | Attempted, and wrong: a crew member opening an airlock is not bulkhead control, and Issue #29 does not scope a command path either. Filed as [Issue #100](https://github.com/CrazyMan28/voidcraft-prime/issues/100) instead of assumed |
+| Bulkhead-control policy, blast policy, automatic closing | ADR-0032's consequences reserve these for Issue #30; [ADR-0035](0035-decompression-effects-and-powered-automatic-bulkheads.md) now supplies the policy while this record remains the topology mutation owner |
+| Deferring the door *command kind* to Issue #29 | Attempted, and wrong: a crew member opening an airlock is not bulkhead control, and Issue #29 did not scope a command path. [ADR-0035](0035-decompression-effects-and-powered-automatic-bulkheads.md) now supplies it through Issue #30's Damage Control path |
 
 ## What is still not proven
 
@@ -229,7 +229,7 @@ suite's existing permission-level-4 and off-by-default flag.
 | Real registered Minecraft blocks for the six `voidcraft:` block ids | none of the gameplay block ids in this repository are registered yet; the classification is keyed by id and is exercised through the fake and stub Ship APIs, exactly as `PowerTypes` is |
 | Bounded incremental repair across a moving stored-region box | still a full rebuild (ADR-0032 D5) |
 | Pressure, oxygen, flow, decompression, bulkhead control | Issue #29 and Issue #30 |
-| A crew member throwing a door on a running server | `setDoor` has no production caller: the station command kind is [Issue #100](https://github.com/CrazyMan28/voidcraft-prime/issues/100), filed because review showed no existing issue scoped it |
+| A crew member throwing a door on a running server | Resolved by [ADR-0035](0035-decompression-effects-and-powered-automatic-bulkheads.md): the Damage Control station handler stages the command and P8 calls `setDoorControl` |
 | A permanently non-resident cell escalating | it does not: the ship stays dirty for ever, which is the safe failure — a dirty view is by contract not solvable — but there is no bounded-attempts escalation of the kind ADR-0006's `TRANSIENT` class describes |
 | The shutdown flush order that protects breaches | untested. Review moved the breach flush into `stopRuntime`'s `finally` so a full disk cannot lose the one non-reconstructible store behind four that throw. `stopRuntime` is private and registered on `SERVER_STOPPING`, and no test constructs the bootstrap or drives its shutdown, so the ordering is argued rather than executed |
 | The `DamageCommitObserver` dispatch itself | untested. Review made a throwing observer stop escaping past `state.committed`, collecting failures and rethrowing once with the queue draining in a `finally`. No test registers an observer, so the damage suites run the dispatch as an empty loop and the atmosphere tests call `onDamageCommitted` directly; what is proved is the observer's own behaviour, not `DamageEngine`'s delivery of it |
