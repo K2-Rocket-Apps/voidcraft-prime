@@ -55,7 +55,7 @@ class DecompressionBridgeAlertTest {
         assertTrue(view.alerts().get(0).causeKey().endsWith(".breach"));
     }
 
-    private static ReactorThermalSystem emptyReactors() {
+    static ReactorThermalSystem emptyReactors() {
         ComponentTypeCatalog catalog = new ComponentTypeCatalog();
         PowerTypes.registerInto(catalog);
         ComponentRegistry components = new ComponentRegistry(catalog);

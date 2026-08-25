@@ -26,5 +26,8 @@ public enum AlertSource {
     SHIELDS,
 
     /** An active Issue #30 pressure path or automatic-bulkhead failure. */
-    ATMOSPHERE
+    ATMOSPHERE,
+
+    /** A retained Issue #32 localized secondary hazard. */
+    HAZARD
 }

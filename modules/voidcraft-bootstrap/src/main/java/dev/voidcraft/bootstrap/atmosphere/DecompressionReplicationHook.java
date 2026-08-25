@@ -5,6 +5,10 @@ import dev.voidcraft.adapter.vs.VsShipAdapter;
 import dev.voidcraft.contract.atmosphere.DecompressionShipProjection;
 import dev.voidcraft.contract.component.ObserverRelation;
 import dev.voidcraft.domain.atmosphere.DecompressionViewSource;
+import dev.voidcraft.domain.hazard.HazardViewSource;
+import dev.voidcraft.model.atmosphere.DecompressionShipView;
+import dev.voidcraft.model.atmosphere.DamageControlTask;
+import dev.voidcraft.model.hazard.HazardShipView;
 import dev.voidcraft.domain.station.StationProtocol;
 import dev.voidcraft.model.actor.ActorKey;
 import dev.voidcraft.model.actor.ActorKeys;
@@ -31,6 +35,7 @@ public final class DecompressionReplicationHook {
     private final VsShipAdapter ships;
     private final StationProtocol stations;
     private final DecompressionViewSource decompression;
+    private final HazardViewSource hazards;
     private final DecompressionReplicationCoordinator coordinator =
             new DecompressionReplicationCoordinator();
     private final Map<ShipKey, Long> engineIds = new LinkedHashMap<>();
@@ -40,11 +45,13 @@ public final class DecompressionReplicationHook {
             MinecraftServer server,
             VsShipAdapter ships,
             StationProtocol stations,
-            DecompressionViewSource decompression) {
+            DecompressionViewSource decompression,
+            HazardViewSource hazards) {
         this.server = Objects.requireNonNull(server, "server");
         this.ships = Objects.requireNonNull(ships, "ships");
         this.stations = Objects.requireNonNull(stations, "stations");
         this.decompression = Objects.requireNonNull(decompression, "decompression");
+        this.hazards = Objects.requireNonNull(hazards, "hazards");
     }
 
     /** Build the complete current role frame and deliver change-only projections after P8. */
@@ -75,7 +82,7 @@ public final class DecompressionReplicationHook {
             }
             frame.put(ship, observers);
         }
-        coordinator.publish(decompression, frame, new FabricSink());
+        coordinator.publish(this::mergedView, frame, new FabricSink());
         engineIds.keySet().removeIf(ship -> !active.contains(ship));
     }
 
@@ -86,6 +93,46 @@ public final class DecompressionReplicationHook {
 
     int retainedPairs() {
         return coordinator.retainedPairs();
+    }
+
+    /**
+     * Issue #32's hazard tasks use the existing Damage Control payload and entitlement path rather
+     * than a parallel packet that can drift from the station role. The client receives only the
+     * task hook — never an unscoped fire inventory — and the projector's existing list cap reports
+     * any omission.
+     */
+    private java.util.Optional<DecompressionShipView> mergedView(ShipKey ship) {
+        java.util.Optional<DecompressionShipView> decompressionView = decompression.last(ship);
+        java.util.Optional<HazardShipView> hazardView = hazards.last(ship);
+        if (decompressionView.isEmpty() || hazardView.isEmpty()) {
+            return decompressionView;
+        }
+        DecompressionShipView base = decompressionView.orElseThrow();
+        HazardShipView activeHazards = hazardView.orElseThrow();
+        List<DamageControlTask> tasks = new ArrayList<>(base.tasks());
+        tasks.addAll(activeHazards.tasks());
+        long version = compositeVersion(base.stateVersion(), activeHazards.stateVersion());
+        return java.util.Optional.of(new DecompressionShipView(
+                base.ship(),
+                base.tick(),
+                base.topologyVersion(),
+                version,
+                base.degrade(),
+                base.sources(),
+                base.entityEffects(),
+                base.bulkheads(),
+                tasks,
+                base.candidatesExamined(),
+                base.sourceBudgetExhausted(),
+                base.entityBudgetExhausted(),
+                base.bulkheadBudgetExhausted() || activeHazards.activeBudgetExhausted()));
+    }
+
+    private static long compositeVersion(long decompressionVersion, long hazardVersion) {
+        if (decompressionVersion < 0L || hazardVersion < 0L) {
+            throw new IllegalArgumentException("authoritative state versions must not be negative");
+        }
+        return Math.addExact(Math.multiplyExact(decompressionVersion, 65L), hazardVersion);
     }
 
     private final class FabricSink implements DecompressionReplicationCoordinator.Sink {

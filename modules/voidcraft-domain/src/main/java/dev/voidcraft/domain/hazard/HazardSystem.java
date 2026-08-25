@@ -1,0 +1,245 @@
+package dev.voidcraft.domain.hazard;
+
+import dev.voidcraft.domain.damage.DamageCommitObserver;
+import dev.voidcraft.domain.component.ComponentListener;
+import dev.voidcraft.domain.ship.ShipLifecycleListener;
+import dev.voidcraft.model.atmosphere.DamageControlTask;
+import dev.voidcraft.model.atmosphere.DamageControlTaskKind;
+import dev.voidcraft.model.component.ComponentCause;
+import dev.voidcraft.model.component.ComponentEvent;
+import dev.voidcraft.model.component.ComponentOperatingState;
+import dev.voidcraft.model.component.ComponentRecord;
+import dev.voidcraft.model.damage.DamageKind;
+import dev.voidcraft.model.damage.DamagePlan;
+import dev.voidcraft.model.hazard.HazardKind;
+import dev.voidcraft.model.hazard.HazardShipView;
+import dev.voidcraft.model.hazard.HazardState;
+import dev.voidcraft.model.hazard.HazardShipSnapshot;
+import dev.voidcraft.model.hazard.HazardTuning;
+import dev.voidcraft.model.ship.ShipKey;
+import dev.voidcraft.model.ship.ShipLifecycleState;
+import dev.voidcraft.model.ship.ShipLifecycleTransition;
+import dev.voidcraft.model.space.BlockCell;
+import dev.voidcraft.model.thread.CalledIn;
+import dev.voidcraft.model.thread.CalledOn;
+import dev.voidcraft.model.thread.ThreadRole;
+import dev.voidcraft.model.thread.TickPhase;
+import dev.voidcraft.model.time.TickStamp;
+import java.util.ArrayList;
+import java.util.Comparator;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.Objects;
+import java.util.Optional;
+import java.util.Set;
+import java.util.LinkedHashSet;
+
+/**
+ * Bounded server-authoritative fire state seeded only by committed physical damage.
+ *
+ * <p>A damage observer deliberately queues no mutation: P8 has already committed the plan, and
+ * P6 advances only this retained state. That keeps an aborted damage plan from creating a fire,
+ * avoids a whole-ship scan, and leaves a later suppression/repair command on the same task surface
+ * as Issue #30 bulkheads.
+ */
+@CalledOn(ThreadRole.GAME)
+public final class HazardSystem implements
+        ComponentListener, DamageCommitObserver, ShipLifecycleListener, HazardViewSource {
+
+    private static final Comparator<BlockCell> CELL_ORDER = Comparator
+            .comparingInt(BlockCell::x)
+            .thenComparingInt(BlockCell::y)
+            .thenComparingInt(BlockCell::z);
+
+    private final HazardTuning tuning;
+    private final Map<ShipKey, ShipWork> ships = new LinkedHashMap<>();
+    private final Set<ShipKey> dirty = new LinkedHashSet<>();
+    private final Set<ShipKey> retired = new LinkedHashSet<>();
+
+    public HazardSystem(HazardTuning tuning) {
+        this.tuning = Objects.requireNonNull(tuning, "tuning");
+    }
+
+    @Override
+    @CalledIn(TickPhase.P8_COMMIT)
+    public void onDamageCommitted(DamagePlan plan, TickStamp tick) {
+        Objects.requireNonNull(plan, "plan");
+        Objects.requireNonNull(tick, "tick");
+        ShipWork work = ships.computeIfAbsent(plan.ship().ship(), ignored -> new ShipWork());
+        if (work.lifecycle != ShipLifecycleState.ACTIVE) {
+            return;
+        }
+        List<BlockCell> cells = plan.dirtyCells().stream().distinct().sorted(CELL_ORDER)
+                .limit(tuning.maxIgnitionsPerCommit()).toList();
+        double ignition = plan.kind() == DamageKind.BLAST ? 0.9 : 0.55;
+        for (BlockCell cell : cells) {
+            ignite(work, cell, ignition, plan.causeRef(), tick);
+        }
+        while (work.fires.size() > tuning.maxActivePerShip()) {
+            work.fires.remove(work.fires.keySet().iterator().next());
+            work.exhausted = true;
+        }
+        dirty.add(plan.ship().ship());
+    }
+
+    /**
+     * Thermal overload and explosion damage reach this listener through the ordinary component
+     * registry. A component only becomes an ignition source after its DAMAGE mutation committed;
+     * an alert, a prediction, or a client report cannot create one.
+     */
+    @Override
+    public void onComponentEvent(ComponentEvent event) {
+        Objects.requireNonNull(event, "event");
+        if (event.cause() != ComponentCause.DAMAGE || !(event instanceof ComponentEvent.Updated update)) {
+            return;
+        }
+        ComponentRecord after = update.after();
+        if (after.operatingState() != ComponentOperatingState.DESTROYED
+                && after.operatingState() != ComponentOperatingState.INOPERATIVE) {
+            return;
+        }
+        ShipWork work = ships.get(after.ship());
+        if (work == null || work.lifecycle != ShipLifecycleState.ACTIVE) {
+            return;
+        }
+        ignite(work, after.placement().cell(), 0.7,
+                "component:" + after.key().value() + ":damage", event.tick());
+        dirty.add(after.ship());
+    }
+
+    /** Advances only already-active hazards; no block or entity query is performed here. */
+    @CalledIn(TickPhase.P6_SOLVE_SYSTEMS)
+    public void solve(ShipKey ship, TickStamp tick) {
+        Objects.requireNonNull(ship, "ship");
+        Objects.requireNonNull(tick, "tick");
+        ShipWork work = ships.get(ship);
+        if (work == null || work.lifecycle != ShipLifecycleState.ACTIVE) {
+            return;
+        }
+        List<BlockCell> extinguished = new ArrayList<>();
+        for (Map.Entry<BlockCell, HazardState> entry : work.fires.entrySet()) {
+            HazardState prior = entry.getValue();
+            double next = prior.severity() - tuning.decayPerTick();
+            if (next <= 0.0) {
+                extinguished.add(entry.getKey());
+            } else {
+                entry.setValue(new HazardState(prior.kind(), prior.cell(), next, prior.causeRef(), tick));
+            }
+        }
+        extinguished.forEach(work.fires::remove);
+        List<HazardState> hazards = List.copyOf(work.fires.values());
+        List<DamageControlTask> tasks = hazards.stream()
+                .sorted(Comparator.comparingDouble(HazardState::severity)
+                        .reversed()
+                        .thenComparing(HazardState::cell, CELL_ORDER))
+                .map(hazard -> new DamageControlTask(
+                        DamageControlTaskKind.SUPPRESS_HAZARD,
+                        hazard.cell(),
+                        Optional.empty(),
+                        Optional.empty(),
+                        hazard.severity()))
+                .toList();
+        MaterialState material = new MaterialState(hazards, tasks, work.exhausted);
+        if (!material.equals(work.material)) {
+            work.version++;
+            work.material = material;
+            dirty.add(ship);
+        }
+        work.last = new HazardShipView(ship, tick, work.version, hazards, tasks, work.exhausted);
+        work.exhausted = false;
+    }
+
+    @Override
+    public Optional<HazardShipView> last(ShipKey ship) {
+        ShipWork work = ships.get(Objects.requireNonNull(ship, "ship"));
+        return work == null ? Optional.empty() : Optional.ofNullable(work.last);
+    }
+
+    /** Immutable snapshots for P10 persistence; no mutable live collection escapes. */
+    public List<HazardShipSnapshot> snapshotDirty() {
+        List<HazardShipSnapshot> snapshots = new ArrayList<>();
+        for (ShipKey ship : dirty) {
+            ShipWork work = ships.get(ship);
+            if (work != null && work.lifecycle == ShipLifecycleState.ACTIVE) {
+                snapshots.add(new HazardShipSnapshot(ship, List.copyOf(work.fires.values())));
+            }
+        }
+        return List.copyOf(snapshots);
+    }
+
+    /** Acknowledge only snapshots that match the current retained fire state. */
+    public void acknowledge(List<HazardShipSnapshot> snapshots) {
+        Objects.requireNonNull(snapshots, "snapshots");
+        for (HazardShipSnapshot snapshot : snapshots) {
+            ShipWork work = ships.get(snapshot.ship());
+            if (work != null && List.copyOf(work.fires.values()).equals(snapshot.hazards())) {
+                dirty.remove(snapshot.ship());
+            }
+        }
+    }
+
+    /** Restores a previously validated snapshot after the matching ship becomes active. */
+    public void install(HazardShipSnapshot snapshot) {
+        Objects.requireNonNull(snapshot, "snapshot");
+        ShipWork work = ships.get(snapshot.ship());
+        if (work == null || work.lifecycle != ShipLifecycleState.ACTIVE) {
+            return;
+        }
+        work.fires.clear();
+        for (HazardState hazard : snapshot.hazards()) {
+            if (hazard.kind() == HazardKind.FIRE && work.fires.size() < tuning.maxActivePerShip()) {
+                work.fires.put(hazard.cell(), hazard);
+            }
+        }
+        work.material = null;
+        dirty.remove(snapshot.ship());
+    }
+
+    public Set<ShipKey> trackedShips() {
+        return Set.copyOf(ships.keySet());
+    }
+
+    public Set<ShipKey> retiredShips() {
+        return Set.copyOf(retired);
+    }
+
+    public void acknowledgeRetired(Set<ShipKey> ships) {
+        retired.removeAll(Objects.requireNonNull(ships, "ships"));
+    }
+
+    @Override
+    public void onLifecycleTransition(ShipLifecycleTransition transition) {
+        Objects.requireNonNull(transition, "transition");
+        ShipWork work = ships.computeIfAbsent(transition.after().ship(), ignored -> new ShipWork());
+        work.lifecycle = transition.to();
+        if (transition.to() != ShipLifecycleState.ACTIVE) {
+            work.fires.clear();
+            work.last = null;
+            work.material = null;
+            dirty.remove(transition.after().ship());
+            if (transition.to() == ShipLifecycleState.RETIRED) {
+                retired.add(transition.after().ship());
+            }
+        }
+    }
+
+    private record MaterialState(List<HazardState> hazards, List<DamageControlTask> tasks, boolean exhausted) {
+    }
+
+    private void ignite(
+            ShipWork work, BlockCell cell, double ignition, String causeRef, TickStamp tick) {
+        HazardState previous = work.fires.get(cell);
+        double severity = previous == null ? ignition : Math.min(1.0, previous.severity() + ignition);
+        work.fires.put(cell, new HazardState(HazardKind.FIRE, cell, severity, causeRef, tick));
+    }
+
+    private static final class ShipWork {
+        private ShipLifecycleState lifecycle = ShipLifecycleState.UNTRACKED;
+        private final LinkedHashMap<BlockCell, HazardState> fires = new LinkedHashMap<>();
+        private HazardShipView last;
+        private MaterialState material;
+        private long version;
+        private boolean exhausted;
+    }
+}

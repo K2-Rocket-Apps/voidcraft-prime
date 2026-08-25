@@ -1,6 +1,7 @@
 package dev.voidcraft.domain.bridge;
 
 import dev.voidcraft.domain.atmosphere.DecompressionViewSource;
+import dev.voidcraft.domain.hazard.HazardViewSource;
 import dev.voidcraft.domain.power.ReactorThermalSystem;
 import dev.voidcraft.domain.shield.ShieldPowerSystem;
 import dev.voidcraft.model.bridge.AlertLevel;
@@ -8,6 +9,7 @@ import dev.voidcraft.model.bridge.AlertSource;
 import dev.voidcraft.model.bridge.BridgeAlert;
 import dev.voidcraft.model.bridge.BridgeAlertView;
 import dev.voidcraft.model.atmosphere.DecompressionSource;
+import dev.voidcraft.model.hazard.HazardState;
 import dev.voidcraft.model.power.NetworkLoadStatus;
 import dev.voidcraft.model.power.ReactorMode;
 import dev.voidcraft.model.power.ReactorStatus;
@@ -48,12 +50,13 @@ public final class BridgeAlertSystem {
     private final ReactorThermalSystem reactors;
     private final Optional<ShieldPowerSystem> shields;
     private final Optional<DecompressionViewSource> decompression;
+    private final Optional<HazardViewSource> hazards;
 
     /**
      * @param reactors the authoritative reactor/thermal system
      */
     public BridgeAlertSystem(ReactorThermalSystem reactors) {
-        this(reactors, Optional.empty(), Optional.empty());
+        this(reactors, Optional.empty(), Optional.empty(), Optional.empty());
     }
 
     /**
@@ -61,7 +64,7 @@ public final class BridgeAlertSystem {
      * @param shields the authoritative shield power system, empty when a ship has none wired
      */
     public BridgeAlertSystem(ReactorThermalSystem reactors, Optional<ShieldPowerSystem> shields) {
-        this(reactors, shields, Optional.empty());
+        this(reactors, shields, Optional.empty(), Optional.empty());
     }
 
     /** Includes Issue #30's localized atmosphere alerts. */
@@ -69,9 +72,19 @@ public final class BridgeAlertSystem {
             ReactorThermalSystem reactors,
             Optional<ShieldPowerSystem> shields,
             Optional<? extends DecompressionViewSource> decompression) {
+        this(reactors, shields, decompression, Optional.empty());
+    }
+
+    /** Includes Issue #30 atmosphere and Issue #32 hazard outcomes. */
+    public BridgeAlertSystem(
+            ReactorThermalSystem reactors,
+            Optional<ShieldPowerSystem> shields,
+            Optional<? extends DecompressionViewSource> decompression,
+            Optional<? extends HazardViewSource> hazards) {
         this.reactors = Objects.requireNonNull(reactors, "reactors");
         this.shields = Objects.requireNonNull(shields, "shields");
         this.decompression = Objects.requireNonNull(decompression, "decompression").map(value -> value);
+        this.hazards = Objects.requireNonNull(hazards, "hazards").map(value -> value);
     }
 
     /**
@@ -133,6 +146,19 @@ public final class BridgeAlertSystem {
                                 + source.kind().name().toLowerCase(Locale.ROOT)));
             }
         });
+        hazards.flatMap(active -> active.last(ship)).ifPresent(view -> {
+            for (HazardState hazard : view.hazards()) {
+                alerts.add(new BridgeAlert(
+                        hazardLevel(hazard.severity()),
+                        AlertSource.HAZARD,
+                        Optional.empty(),
+                        Optional.empty(),
+                        Optional.empty(),
+                        Optional.empty(),
+                        Optional.of(hazard.cell()),
+                        "voidcraft:hazard." + hazard.kind().name().toLowerCase(Locale.ROOT)));
+            }
+        });
         if (alerts.isEmpty()) {
             return BridgeAlertView.nominal();
         }
@@ -188,6 +214,16 @@ public final class BridgeAlertSystem {
             return AlertLevel.CRITICAL;
         }
         if (severity >= 0.25) {
+            return AlertLevel.WARNING;
+        }
+        return AlertLevel.CAUTION;
+    }
+
+    private static AlertLevel hazardLevel(double severity) {
+        if (severity >= 0.8) {
+            return AlertLevel.CRITICAL;
+        }
+        if (severity >= 0.4) {
             return AlertLevel.WARNING;
         }
         return AlertLevel.CAUTION;
