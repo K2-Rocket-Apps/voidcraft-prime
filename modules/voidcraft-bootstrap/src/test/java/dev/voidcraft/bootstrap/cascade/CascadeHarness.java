@@ -54,6 +54,8 @@ import dev.voidcraft.domain.shield.ShieldCommands;
 import dev.voidcraft.domain.shield.ShieldEmitterTypes;
 import dev.voidcraft.domain.shield.ShieldPowerSystem;
 import dev.voidcraft.domain.shield.ShieldSystem;
+import dev.voidcraft.model.block.BlockMutation;
+import dev.voidcraft.model.block.BlockTypeId;
 import dev.voidcraft.model.component.ComponentCause;
 import dev.voidcraft.model.component.ComponentExtension;
 import dev.voidcraft.model.component.ComponentHealth;
@@ -102,9 +104,11 @@ import dev.voidcraft.model.propulsion.ActuatorCommand;
 import dev.voidcraft.model.propulsion.ActuatorControlState;
 import dev.voidcraft.model.propulsion.ActuatorExclusionReason;
 import dev.voidcraft.model.propulsion.PropulsionSolution;
+import dev.voidcraft.model.shield.ShieldBankSnapshot;
 import dev.voidcraft.model.shield.ShieldFieldGeometry;
 import dev.voidcraft.model.shield.ShieldFrequencyTuning;
 import dev.voidcraft.model.shield.ShieldRegion;
+import dev.voidcraft.model.shield.ShieldRegionState;
 import dev.voidcraft.model.shield.ShieldTuning;
 import dev.voidcraft.model.ship.MassProperties;
 import dev.voidcraft.model.ship.ShipHandle;
@@ -202,8 +206,17 @@ final class CascadeHarness {
     ComponentKey torpedoMagazine;
 
     CascadeHarness() {
+        this(CascadeShip.FRAME_ANCHOR, ShieldTuning.defaults());
+    }
+
+    /**
+     * @param frameAnchor the model point the ship's frame is anchored at, and therefore the bearing
+     *     a guided round runs in on
+     * @param shieldTuning the shield tuning this ship's emitters are built to
+     */
+    CascadeHarness(ModelPoint frameAnchor, ShieldTuning shieldTuning) {
         ship = world.addShip(
-                new ShipFrame(FakeShipWorld.OVERWORLD, CascadeShip.FRAME_ANCHOR,
+                new ShipFrame(FakeShipWorld.OVERWORLD, frameAnchor,
                         new WorldPoint(2000, 80, 2000), Rotation.IDENTITY, 1.0),
                 new MassProperties(60_000.0, CascadeShip.CENTRE_OF_MASS),
                 CascadeShip.blocks());
@@ -236,7 +249,7 @@ final class CascadeHarness {
                 atmosphere, registry, allocation, AtmosphereTuning.defaults(), Optional.of(journal));
         shields = new ShieldSystem(registry, Optional.of(journal));
         shieldPower = new ShieldPowerSystem(
-                registry, shields, allocation, power, ShieldTuning.defaults(),
+                registry, shields, allocation, power, shieldTuning,
                 ShieldFrequencyTuning.defaults(), Optional.of(journal), Optional.empty());
         damage = new DamageEngine(
                 world.directory(), world.state(), world.blocks(), registry, shields, shieldPower,
@@ -366,6 +379,52 @@ final class CascadeHarness {
             throw new IllegalStateException("the blast door refused to arm: " + armed.fault());
         }
         settle();
+    }
+
+    /**
+     * Replaces the port region's committed state with a given charge and frequency.
+     *
+     * <p>This is {@code ShieldSystem.replaceRegion}, the same P8 entry point {@code
+     * ShieldPowerSystem} commits its own recharge through — the variants below need a region at a
+     * known charge and a known frequency on the tick the round lands, and waiting for a recharge
+     * curve to arrive there would make the scenario depend on how long the run happened to be.
+     *
+     * @param charge stored energy the region holds
+     * @param frequencyDeciGhz the frequency the region is currently modulated to
+     */
+    void setPortShield(double charge, int frequencyDeciGhz) {
+        ShieldBankSnapshot bank = shields.snapshot(ship).orElseThrow();
+        ShieldRegionState current = bank.region(ShieldRegion.PORT);
+        shields.replaceRegion(ship, bank.revision(), new ShieldRegionState(
+                ShieldRegion.PORT, Math.max(current.capacity(), charge), charge, true, false,
+                frequencyDeciGhz, current.emitters(), current.heat(), current.overcharge(),
+                current.overchargeStress(), 0, 0, current.overchargeTargetPermille(),
+                frequencyDeciGhz, current.modulationPhaseTicks(), current.reinforcementPermille()))
+                .orElseThrow();
+    }
+
+    /** The frequency a round from {@code ProjectileSystem} carries; the midpoint of the legal band. */
+    static int neutralFrequencyDeciGhz() {
+        return (ShieldFrequencyTuning.MIN_FREQUENCY_DECI_GHZ
+                + ShieldFrequencyTuning.MAX_FREQUENCY_DECI_GHZ) / 2;
+    }
+
+    /** Marks one component inoperative through the registry, as a prior hit would have left it. */
+    void disable(ComponentKey component) {
+        ComponentRecord record = registry.get(component, ship).orElseThrow();
+        registry.update(component, ship, record.revision(), new ComponentHealth(0, 100),
+                ComponentOperatingState.INOPERATIVE, record.extension(),
+                ComponentCause.EXPLICIT_MUTATION, world.tick()).orElseThrow();
+    }
+
+    /** Cuts one block out of the world the way a prior repair or hit would have left it. */
+    void removeBlock(BlockCell cell) {
+        world.authorBlockChange(ship, new BlockMutation.RemoveBlock(cell));
+    }
+
+    /** Adds a block, so a variant can build the alternate route the baseline deliberately lacks. */
+    void placeBlock(BlockCell cell, BlockTypeId type) {
+        world.authorBlockChange(ship, new BlockMutation.SetBlock(cell, type));
     }
 
     /** The blast door's own committed extension, which is where its position and policy live. */

@@ -3,6 +3,7 @@ package dev.voidcraft.bootstrap.cascade;
 import dev.voidcraft.domain.atmosphere.AtmosphereTypes;
 import dev.voidcraft.domain.damage.DamageCommitObserver;
 import dev.voidcraft.domain.shield.ShieldImpactEvent;
+import dev.voidcraft.model.atmosphere.BulkheadOutcome;
 import dev.voidcraft.model.atmosphere.BulkheadStatus;
 import dev.voidcraft.model.atmosphere.CompartmentId;
 import dev.voidcraft.model.atmosphere.DecompressionEntityKey;
@@ -16,13 +17,16 @@ import dev.voidcraft.model.damage.DamagePlan;
 import dev.voidcraft.model.damage.EnergyAccount;
 import dev.voidcraft.model.helm.ControlAuthoritySnapshot;
 import dev.voidcraft.model.propulsion.PropulsionSolution;
+import dev.voidcraft.model.shield.ShieldTuning;
 import dev.voidcraft.model.space.BlockCell;
+import dev.voidcraft.model.space.ModelPoint;
 import dev.voidcraft.model.time.TickStamp;
 import java.util.ArrayList;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Optional;
 import java.util.Set;
+import java.util.function.Consumer;
 
 /**
  * One scripted end-to-end torpedo run, with the authoritative state recorded on both sides of it.
@@ -64,6 +68,7 @@ final class CascadeRun {
     private boolean entityPulledTowardBreach;
     private BulkheadStatus closingStatus;
     private final Set<DamageControlTaskKind> taskKindsSeen = new LinkedHashSet<>();
+    private final Set<BulkheadOutcome> bulkheadOutcomesSeen = new LinkedHashSet<>();
     private long topologyVersionAfter;
     private long powerVersionAfter;
     private int detonationTick = -1;
@@ -95,7 +100,39 @@ final class CascadeRun {
 
     /** Builds the ship, stands the boat off its port beam, fires one torpedo, and lets it land. */
     static CascadeRun armed() {
-        CascadeHarness harness = new CascadeHarness();
+        return armed(CascadeShip.IMPACT_ARMOUR_CELL, harness -> { });
+    }
+
+    /**
+     * The same run with one deliberate change made to the ship just before the shot.
+     *
+     * <p>Every variant Issue #31 requires is a change to the ship or its state, not to the
+     * scenario: the same launch, the same bearing, the same phase order, the same assertions
+     * available. What differs is only what the torpedo finds when it arrives.
+     *
+     * @param aimCell the hull cell to aim at
+     * @param prepare applied after the ship has settled and before the boat is positioned
+     * @return the completed run
+     */
+    static CascadeRun armed(BlockCell aimCell, Consumer<CascadeHarness> prepare) {
+        return armed(CascadeShip.FRAME_ANCHOR, ShieldTuning.defaults(), aimCell, prepare);
+    }
+
+    /**
+     * The same run against a ship anchored on a different bearing, or built to a different shield.
+     *
+     * @param frameAnchor the model point the frame is anchored at, which fixes the firing bearing
+     * @param shieldTuning the tuning the ship's shield emitters are built to
+     * @param aimCell the hull cell to aim at
+     * @param prepare applied after the ship has settled and before the boat is positioned
+     * @return the completed run
+     */
+    static CascadeRun armed(
+            ModelPoint frameAnchor,
+            ShieldTuning shieldTuning,
+            BlockCell aimCell,
+            Consumer<CascadeHarness> prepare) {
+        CascadeHarness harness = new CascadeHarness(frameAnchor, shieldTuning);
         harness.settle();
         harness.widenDiscoveredConduits();
         harness.installMounts();
@@ -113,7 +150,9 @@ final class CascadeRun {
         DecompressionEntityKey lowSide = harness.stageCrewman(CascadeShip.DECK_6_PORT_SAMPLE, 2L);
         harness.flyForward();
         harness.run(8);
-        harness.positionTorpedoBoat(CascadeShip.IMPACT_ARMOUR_CELL);
+        prepare.accept(harness);
+        harness.settle();
+        harness.positionTorpedoBoat(aimCell);
         harness.settle();
 
         CascadeRun run = new CascadeRun(harness, highSide, lowSide);
@@ -152,6 +191,7 @@ final class CascadeRun {
             if (!current.bulkheads().isEmpty()) {
                 bulkheadDecisionSeen = true;
             }
+            current.bulkheads().forEach(status -> bulkheadOutcomesSeen.add(status.outcome()));
             current.bulkheads().stream()
                     .filter(status -> status.cell().equals(CascadeShip.BULKHEAD_CELL))
                     .filter(status -> !status.open())
@@ -298,6 +338,11 @@ final class CascadeRun {
 
     boolean bulkheadDecisionSeen() {
         return bulkheadDecisionSeen;
+    }
+
+    /** Every outcome the authoritative solve published for a door during the run. */
+    Set<BulkheadOutcome> bulkheadOutcomesSeen() {
+        return Set.copyOf(bulkheadOutcomesSeen);
     }
 
     Set<DamageControlTaskKind> taskKindsSeen() {

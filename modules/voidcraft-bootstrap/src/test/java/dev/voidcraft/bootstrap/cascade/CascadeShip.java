@@ -115,6 +115,30 @@ final class CascadeShip {
     static final ModelPoint CENTRE_OF_MASS =
             new ModelPoint((MAX_X + 1) / 2.0, (MAX_Y + 1) / 2.0, (MAX_Z + 1) / 2.0);
 
+    /** Air level of Deck 4, whose port flank has nothing but air behind it. */
+    static final int DECK_4_Y = 7;
+
+    /**
+     * A port-flank armour cell on Deck 4, for the variant whose blast severs no conduit.
+     *
+     * <p>Deck 4 carries no distribution of its own — only the two vertical trunks pass through it,
+     * both at {@code z = 2} — so a blast on {@link #APPROACH_Z} finds air behind the flank. Aiming
+     * here rather than at some other cell of Deck 6 is deliberate: a guided round steers at the
+     * frame anchor, so the only way to change where it lands is to change the bearing, and the
+     * bearing is the anchor. {@link #DECK_4_ANCHOR} is that same bearing one deck down.
+     */
+    static final BlockCell CONDUIT_FREE_IMPACT_CELL = new BlockCell(0, DECK_4_Y, APPROACH_Z);
+
+    /** The frame anchor that puts a guided round on Deck 4's centreline instead of Deck 6's. */
+    static final ModelPoint DECK_4_ANCHOR =
+            new ModelPoint(MAX_X / 2.0 + 0.5, DECK_4_Y + 0.5, APPROACH_Z + 0.5);
+
+    /** A sample cell well inside Deck 4. */
+    static final BlockCell DECK_4_SAMPLE = new BlockCell(4, DECK_4_Y, 6);
+
+    /** The Deck 5 cell that carries the bulkhead's motor feed; removing it unpowers the door. */
+    static final BlockCell BULKHEAD_FEED_CELL = new BlockCell(PARTITION_X, 10, APPROACH_Z);
+
     /** The top of the port trunk, forward of the blast and still fed by the Deck 1 plant. */
     static final BlockCell TRUNK_TOP_CELL = new BlockCell(2, DECK_6_Y, 2);
 
