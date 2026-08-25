@@ -43,7 +43,9 @@ import dev.voidcraft.domain.atmosphere.RegionGraphEngine;
 import dev.voidcraft.domain.atmosphere.ThreadPoolCompartmentJobExecutor;
 import dev.voidcraft.domain.bridge.BridgeAlertSystem;
 import dev.voidcraft.domain.hazard.CompartmentHazardEnvironment;
+import dev.voidcraft.domain.hazard.HazardFuelCatalog;
 import dev.voidcraft.domain.hazard.HazardSystem;
+import dev.voidcraft.domain.hazard.ShipBlockHazardSpreadPort;
 import dev.voidcraft.domain.component.ComponentCommands;
 import dev.voidcraft.domain.component.ComponentDiscoveryCatalog;
 import dev.voidcraft.domain.component.ComponentRegistry;
@@ -376,7 +378,9 @@ public final class VoidcraftBootstrap implements ModInitializer {
                 DecompressionTuning.defaults());
         ships.lifecycle().addLifecycleListener(decompression);
         HazardSystem hazards = new HazardSystem(
-                HazardTuning.defaults(), new CompartmentHazardEnvironment(atmosphere, atmosphereGas));
+                HazardTuning.defaults(),
+                new CompartmentHazardEnvironment(atmosphere, atmosphereGas),
+                new ShipBlockHazardSpreadPort(ships.blocks(), HazardFuelCatalog.defaults()));
         ships.lifecycle().addLifecycleListener(hazards);
         damage.addCommitObserver(hazards);
         registry.addListener(hazards);

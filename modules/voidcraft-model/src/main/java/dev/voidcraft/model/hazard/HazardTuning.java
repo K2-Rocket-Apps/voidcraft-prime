@@ -7,7 +7,10 @@ public record HazardTuning(
         double decayPerTick,
         double oxygenStarvedDecayPerTick,
         double minimumOxygenFraction,
-        double minimumPressurePascals) {
+        double minimumPressurePascals,
+        int maximumSpreadsPerTick,
+        double spreadIgnitionSeverity,
+        double minimumSpreadSeverity) {
 
     public HazardTuning {
         if (maxActivePerShip <= 0 || maxIgnitionsPerCommit <= 0) {
@@ -23,14 +26,40 @@ public record HazardTuning(
                 || minimumPressurePascals < 0.0) {
             throw new IllegalArgumentException("combustion thresholds must be finite and non-negative");
         }
+        if (maximumSpreadsPerTick < 0 || !Double.isFinite(spreadIgnitionSeverity)
+                || !Double.isFinite(minimumSpreadSeverity) || spreadIgnitionSeverity <= 0.0
+                || spreadIgnitionSeverity > 1.0 || minimumSpreadSeverity <= 0.0
+                || minimumSpreadSeverity > 1.0) {
+            throw new IllegalArgumentException("spread limits and severities are invalid");
+        }
     }
 
     /** Compatibility constructor for callers that use the default combustion thresholds. */
     public HazardTuning(int maxActivePerShip, int maxIgnitionsPerCommit, double decayPerTick) {
-        this(maxActivePerShip, maxIgnitionsPerCommit, decayPerTick, 0.2, 0.12, 20_000.0);
+        this(maxActivePerShip, maxIgnitionsPerCommit, decayPerTick, 0.2, 0.12, 20_000.0, 4, 0.25, 0.6);
+    }
+
+    /** Compatibility constructor for custom atmosphere thresholds with default spread limits. */
+    public HazardTuning(
+            int maxActivePerShip,
+            int maxIgnitionsPerCommit,
+            double decayPerTick,
+            double oxygenStarvedDecayPerTick,
+            double minimumOxygenFraction,
+            double minimumPressurePascals) {
+        this(
+                maxActivePerShip,
+                maxIgnitionsPerCommit,
+                decayPerTick,
+                oxygenStarvedDecayPerTick,
+                minimumOxygenFraction,
+                minimumPressurePascals,
+                4,
+                0.25,
+                0.6);
     }
 
     public static HazardTuning defaults() {
-        return new HazardTuning(64, 8, 0.02, 0.2, 0.12, 20_000.0);
+        return new HazardTuning(64, 8, 0.02, 0.2, 0.12, 20_000.0, 4, 0.25, 0.6);
     }
 }

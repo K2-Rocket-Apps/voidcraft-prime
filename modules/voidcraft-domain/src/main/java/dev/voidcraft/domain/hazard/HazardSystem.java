@@ -18,6 +18,7 @@ import dev.voidcraft.model.hazard.HazardState;
 import dev.voidcraft.model.hazard.HazardShipSnapshot;
 import dev.voidcraft.model.hazard.HazardTuning;
 import dev.voidcraft.model.ship.ShipKey;
+import dev.voidcraft.model.ship.ShipHandle;
 import dev.voidcraft.model.ship.ShipLifecycleState;
 import dev.voidcraft.model.ship.ShipLifecycleTransition;
 import dev.voidcraft.model.space.BlockCell;
@@ -55,17 +56,27 @@ public final class HazardSystem implements
 
     private final HazardTuning tuning;
     private final HazardEnvironment environment;
+    private final HazardSpreadPort spread;
     private final Map<ShipKey, ShipWork> ships = new LinkedHashMap<>();
     private final Set<ShipKey> dirty = new LinkedHashSet<>();
     private final Set<ShipKey> retired = new LinkedHashSet<>();
 
     public HazardSystem(HazardTuning tuning) {
-        this(tuning, (ship, cell) -> new CombustionConditions(true, 1.0, Double.MAX_VALUE));
+        this(
+                tuning,
+                (ship, cell) -> new CombustionConditions(true, 1.0, Double.MAX_VALUE),
+                (ship, cell, limit) -> List.of());
     }
 
     public HazardSystem(HazardTuning tuning, HazardEnvironment environment) {
+        this(tuning, environment, (ship, cell, limit) -> List.of());
+    }
+
+    public HazardSystem(
+            HazardTuning tuning, HazardEnvironment environment, HazardSpreadPort spread) {
         this.tuning = Objects.requireNonNull(tuning, "tuning");
         this.environment = Objects.requireNonNull(environment, "environment");
+        this.spread = Objects.requireNonNull(spread, "spread");
     }
 
     @Override
@@ -139,6 +150,7 @@ public final class HazardSystem implements
             }
         }
         extinguished.forEach(work.fires::remove);
+        spread(work, ship, tick);
         List<HazardState> hazards = List.copyOf(work.fires.values());
         List<DamageControlTask> tasks = hazards.stream()
                 .sorted(Comparator.comparingDouble(HazardState::severity)
@@ -240,6 +252,7 @@ public final class HazardSystem implements
         Objects.requireNonNull(transition, "transition");
         ShipWork work = ships.computeIfAbsent(transition.after().ship(), ignored -> new ShipWork());
         work.lifecycle = transition.to();
+        work.handle = transition.to() == ShipLifecycleState.ACTIVE ? transition.after() : null;
         if (transition.to() != ShipLifecycleState.ACTIVE) {
             work.fires.clear();
             work.last = null;
@@ -267,8 +280,35 @@ public final class HazardSystem implements
                 && conditions.pressurePascals() >= tuning.minimumPressurePascals();
     }
 
+    private void spread(ShipWork work, ShipKey ship, TickStamp tick) {
+        if (work.handle == null || tuning.maximumSpreadsPerTick() == 0) {
+            return;
+        }
+        int remaining = tuning.maximumSpreadsPerTick();
+        for (HazardState source : List.copyOf(work.fires.values())) {
+            if (remaining == 0 || source.severity() < tuning.minimumSpreadSeverity()
+                    || !sustains(environment.conditionsAt(ship, source.cell()))) {
+                continue;
+            }
+            List<BlockCell> targets = spread.targets(work.handle, source.cell(), remaining).stream()
+                    .distinct()
+                    .sorted(CELL_ORDER)
+                    .toList();
+            for (BlockCell target : targets) {
+                if (remaining == 0 || work.fires.containsKey(target)
+                        || work.fires.size() >= tuning.maxActivePerShip()) {
+                    break;
+                }
+                ignite(work, target, tuning.spreadIgnitionSeverity(), source.causeRef(), tick);
+                remaining--;
+                dirty.add(ship);
+            }
+        }
+    }
+
     private static final class ShipWork {
         private ShipLifecycleState lifecycle = ShipLifecycleState.UNTRACKED;
+        private ShipHandle handle;
         private final LinkedHashMap<BlockCell, HazardState> fires = new LinkedHashMap<>();
         private HazardShipView last;
         private MaterialState material;

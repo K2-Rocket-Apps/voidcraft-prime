@@ -89,12 +89,37 @@ class HazardSystemTest {
         assertTrue(hazards.last(SHIP).orElseThrow().tasks().isEmpty());
     }
 
+    @Test
+    @DisplayName("configured fuel targets spread in deterministic order under the per-tick cap")
+    void configuredFuelSpreadsUnderBudget() {
+        BlockCell source = new BlockCell(1, 1, 1);
+        BlockCell first = new BlockCell(1, 1, 2);
+        BlockCell second = new BlockCell(2, 1, 1);
+        HazardSystem hazards = active(
+                new HazardTuning(4, 2, 0.1, 0.2, 0.12, 20_000.0, 1, 0.25, 0.6),
+                (ship, cell) -> new CombustionConditions(true, 0.21, 101_325.0),
+                (ship, cell, limit) -> List.of(second, first));
+        hazards.onDamageCommitted(plan(DamageKind.BLAST, List.of(source)), new TickStamp(3L));
+
+        hazards.solve(SHIP, new TickStamp(4L));
+
+        var view = hazards.last(SHIP).orElseThrow();
+        assertEquals(2, view.hazards().size());
+        assertEquals(first, view.hazards().get(1).cell());
+        assertEquals(0.25, view.hazards().get(1).severity(), 1.0e-9);
+    }
+
     private static HazardSystem active(HazardTuning tuning) {
         return active(tuning, (ship, cell) -> new CombustionConditions(true, 1.0, 100_000.0));
     }
 
     private static HazardSystem active(HazardTuning tuning, HazardEnvironment environment) {
-        HazardSystem hazards = new HazardSystem(tuning, environment);
+        return active(tuning, environment, (ship, cell, limit) -> List.of());
+    }
+
+    private static HazardSystem active(
+            HazardTuning tuning, HazardEnvironment environment, HazardSpreadPort spread) {
+        HazardSystem hazards = new HazardSystem(tuning, environment, spread);
         hazards.onLifecycleTransition(new ShipLifecycleTransition(
                 new ShipHandle(SHIP, ShipEpoch.INITIAL),
                 HANDLE,
