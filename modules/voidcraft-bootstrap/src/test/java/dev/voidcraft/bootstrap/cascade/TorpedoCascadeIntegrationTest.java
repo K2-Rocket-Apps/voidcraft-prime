@@ -1,0 +1,192 @@
+package dev.voidcraft.bootstrap.cascade;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNotEquals;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
+import dev.voidcraft.model.atmosphere.CompartmentConnection;
+import dev.voidcraft.model.atmosphere.CompartmentId;
+import dev.voidcraft.model.atmosphere.CompartmentPublishedView;
+import dev.voidcraft.model.component.ComponentKey;
+import dev.voidcraft.model.component.ComponentOperatingState;
+import dev.voidcraft.model.component.ComponentRecord;
+import dev.voidcraft.model.damage.EnergyAccount;
+import dev.voidcraft.model.shield.ShieldRegion;
+import java.util.Optional;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Test;
+
+/**
+ * Issue #31's defining scenario: one torpedo, and the whole causal chain it drives.
+ *
+ * <p>Every stage below is read from committed authoritative state, never from a re-derivation: the
+ * shield's own impact record, the Ship API's own block samples, the component registry's own
+ * membership, the power allocator's own served watts, the propulsion solution's own achieved
+ * wrench, the published compartment topology's own connections, the gas solve's own pressures, and
+ * the decompression view's own sources, bulkhead decisions, and damage-control tasks.
+ */
+class TorpedoCascadeIntegrationTest {
+
+    private CascadeRun run;
+
+    @BeforeEach
+    void setUp() {
+        run = CascadeRun.armed();
+    }
+
+    @Test
+    @DisplayName("the torpedo is launched, flies, and detonates against the target's port flank")
+    void theTorpedoReachesThePortFlankThroughTheProductionPath() {
+        assertTrue(run.launched(), "the production launch path must have spawned a real round");
+
+        assertTrue(run.detonated(), "the round must have detonated against the hull");
+        assertEquals(0, run.harness.projectiles.size(),
+                "a detonated round must leave the real projectile registry");
+    }
+
+    @Test
+    @DisplayName("the authoritative shield logs the impact against the port region and passes energy on")
+    void theShieldAbsorbsWhatItCanAndPassesTheRestOn() {
+        assertTrue(run.impact().isPresent(), "the shield must have recorded a real impact");
+        assertEquals(ShieldRegion.PORT, run.impact().orElseThrow().region(),
+                "a hit on the port flank must classify into the port region");
+
+        // The committed energy ledger, not a re-derivation: what the region absorbed and what
+        // survived it are both recorded on the plan the engine actually committed.
+        EnergyAccount energy = run.energy();
+        assertTrue(energy.incoming() > 0, "the warhead must have delivered real energy");
+        assertTrue(energy.residual() > 0,
+                "an undercharged emitter must let real energy through to the hull; ledger was " + energy);
+        assertEquals(energy.incoming(), energy.shieldAbsorbed() + energy.residual(),
+                "the ledger must account for every joule: " + energy);
+    }
+
+    @Test
+    @DisplayName("remaining energy removes the layered flank and opens Deck 6 port to vacuum")
+    void theHullOpensAndDeckSixPortMeetsVacuum() {
+        assertFalse(run.solid(CascadeShip.IMPACT_ARMOUR_CELL),
+                "the outer armour layer must be gone");
+        assertFalse(run.solid(CascadeShip.IMPACT_PLATING_CELL),
+                "the inner plating layer must be gone");
+
+        CompartmentPublishedView after = run.published();
+        CompartmentId deck6Port = run.deck6Port();
+        Optional<CompartmentConnection> vacuum = after.connections().values().stream()
+                .filter(CompartmentConnection::vacuum)
+                .filter(connection -> connection.endpoints().contains(deck6Port))
+                .findFirst();
+        assertTrue(vacuum.isPresent(),
+                "Deck 6 port must be joined to vacuum by a real connection; connections were "
+                        + after.connections().values());
+        assertTrue(after.compartments().get(deck6Port).breached(),
+                "and the compartment itself must report that it is breached");
+        assertTrue(run.harness.atmosphere.breachCells(run.harness.ship).size() > 0,
+                "the topology must retain the durable breach cells that opened it");
+    }
+
+    @Test
+    @DisplayName("the topology version advances rather than the compartment being replaced silently")
+    void theTopologyVersionAdvances() {
+        assertTrue(run.topologyVersionAfter() > run.topologyVersionBefore(),
+                "a breach must publish a new topology version: "
+                        + run.topologyVersionBefore() + " -> " + run.topologyVersionAfter());
+    }
+
+    @Test
+    @DisplayName("the critical conduit is destroyed in place and the power graph rebuilds without it")
+    void theConduitIsDestroyedAndTheGraphRebuilds() {
+        assertEquals(ComponentOperatingState.OPERATIONAL,
+                run.conduitBefore().orElseThrow().operatingState(),
+                "the fixture must have had a working conduit at the critical cell to begin with");
+        assertFalse(run.solid(CascadeShip.CRITICAL_CONDUIT_CELL),
+                "the conduit's block must be gone");
+
+        // Damage commits blocks without publishing a structure event, so discovery never hears
+        // about the removal and the record is not retired: the engine strikes the component itself
+        // to zero health in the same plan. That is the production mechanism, and asserting the
+        // record had vanished instead would be asserting a system this repository does not have.
+        ComponentRecord after =
+                run.harness.powerComponentAt(CascadeShip.CRITICAL_CONDUIT_CELL).orElseThrow();
+        assertEquals(ComponentOperatingState.DESTROYED, after.operatingState(),
+                "the blast must have struck the conduit component itself");
+        assertEquals(0, after.health().current(), "and taken its health to zero");
+
+        assertTrue(run.powerVersionAfter() > run.powerVersionBefore(),
+                "the power graph must republish after losing a node: "
+                        + run.powerVersionBefore() + " -> " + run.powerVersionAfter());
+    }
+
+    @Test
+    @DisplayName("an undamaged conduit downstream of the break is isolated by the graph, not by damage")
+    void theDownstreamRunIsIsolatedRatherThanDestroyed() {
+        ComponentRecord downstream =
+                run.harness.powerComponentAt(CascadeShip.DOWNSTREAM_CONDUIT_CELL).orElseThrow();
+        assertEquals(ComponentOperatingState.OPERATIONAL, downstream.operatingState(),
+                "the conduit aft of the blast must be physically intact");
+
+        assertTrue(run.downstreamSharedTrunkBefore(),
+                "before the hit the aft run and the trunk must have been one network");
+        assertNotEquals(
+                run.harness.networkOf(CascadeShip.TRUNK_TOP_CELL),
+                run.harness.networkOf(CascadeShip.DOWNSTREAM_CONDUIT_CELL),
+                "losing the middle of the run must split the graph in two");
+        assertEquals(0, run.harness.generationServing(CascadeShip.DOWNSTREAM_CONDUIT_CELL),
+                "and the aft half must be left with no generation at all");
+    }
+
+    @Test
+    @DisplayName("the port thruster loses delivered power while the starboard thruster keeps it")
+    void thePortThrusterIsDepoweredAndTheStarboardOneIsNot() {
+        assertEquals(8, run.portThrusterServedBefore(),
+                "the port thruster must have been fully served before the hit");
+
+        assertEquals(0, run.harness.deliveredWatts(run.harness.portThruster),
+                "with its only feed severed the port thruster must be served nothing");
+        assertEquals(8, run.harness.deliveredWatts(run.harness.starboardThruster),
+                "the starboard thruster is on the other trunk and must be untouched");
+    }
+
+    @Test
+    @DisplayName("Deck 6 port vents while the sealed starboard half holds its air")
+    void deckSixPortVentsAndStarboardHolds() {
+        assertTrue(run.harness.pressureAt(CascadeShip.DECK_6_PORT_SAMPLE) < 50_000.0,
+                "the breached room must actually be losing air, was "
+                        + run.harness.pressureAt(CascadeShip.DECK_6_PORT_SAMPLE));
+        assertTrue(run.harness.pressureAt(CascadeShip.DECK_6_STARBOARD_SAMPLE) > 90_000.0,
+                "the sealed half must hold, was "
+                        + run.harness.pressureAt(CascadeShip.DECK_6_STARBOARD_SAMPLE));
+        assertTrue(run.harness.pressureAt(CascadeShip.DECK_1_SAMPLE) > 90_000.0,
+                "and a breach on Deck 6 must never reach Deck 1");
+    }
+
+    @Test
+    @DisplayName("decompression publishes a real source and the bridge raises a linked atmosphere alarm")
+    void decompressionAndTheBridgeAgreeOnTheSameCause() {
+        assertTrue(run.decompressionSourceSeen(),
+                "the authoritative decompression view must name the breach as a source");
+        assertTrue(run.atmosphereAlertSeen(),
+                "and the bridge must raise an atmosphere alert linked to that same connection");
+    }
+
+    @Test
+    @DisplayName("the port life-support unit starves on the same severed conduit")
+    void lifeSupportStarvesOnTheSameCause() {
+        ComponentKey unit = run.portLifeSupport();
+        assertTrue(run.harness.demandedWatts(unit) > 0,
+                "a venting room must give its life-support unit real work to do");
+        assertEquals(0, run.harness.deliveredWatts(unit),
+                "but the severed conduit must leave that demand unserved");
+    }
+
+    @Test
+    @DisplayName("nothing about the starboard half of the ship changed")
+    void theUndamagedHalfIsUntouched() {
+        assertTrue(run.solid(CascadeShip.STARBOARD_THRUSTER_CELL.offset(0, 0, 0)),
+                "the starboard thruster's mount block must still be there");
+        assertNotEquals(run.deck6Port(),
+                run.harness.compartmentAt(CascadeShip.DECK_6_STARBOARD_SAMPLE).orElseThrow(),
+                "the two halves must still be distinct compartments");
+    }
+}

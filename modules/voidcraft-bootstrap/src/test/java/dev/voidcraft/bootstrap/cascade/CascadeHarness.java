@@ -28,6 +28,7 @@ import dev.voidcraft.domain.damage.ProductionMaterialCatalog;
 import dev.voidcraft.domain.helm.HelmCommandOrigin;
 import dev.voidcraft.domain.helm.HelmCommands;
 import dev.voidcraft.domain.helm.HelmSystem;
+import dev.voidcraft.domain.launcher.LauncherCommandOrigin;
 import dev.voidcraft.domain.launcher.LauncherSystem;
 import dev.voidcraft.domain.launcher.LauncherTypes;
 import dev.voidcraft.domain.lock.LockQualityProvider;
@@ -46,6 +47,8 @@ import dev.voidcraft.domain.propulsion.PropulsionCommands;
 import dev.voidcraft.domain.propulsion.PropulsionSystem;
 import dev.voidcraft.domain.propulsion.ThrusterExtension;
 import dev.voidcraft.domain.propulsion.ThrusterTypes;
+import dev.voidcraft.domain.shield.ShieldCommandOrigin;
+import dev.voidcraft.domain.shield.ShieldCommands;
 import dev.voidcraft.domain.shield.ShieldEmitterTypes;
 import dev.voidcraft.domain.shield.ShieldPowerSystem;
 import dev.voidcraft.domain.shield.ShieldSystem;
@@ -66,14 +69,25 @@ import dev.voidcraft.model.damage.DamageRuntimeConfig;
 import dev.voidcraft.model.damage.DamageTier;
 import dev.voidcraft.model.damage.ProtectionPolicy;
 import dev.voidcraft.model.helm.AssistGains;
+import dev.voidcraft.model.launcher.LauncherExtension;
+import dev.voidcraft.model.launcher.LauncherResult;
+import dev.voidcraft.model.launcher.LauncherState;
+import dev.voidcraft.model.launcher.MagazineExtension;
+import dev.voidcraft.model.launcher.MagazineState;
 import dev.voidcraft.model.lock.LockQuality;
 import dev.voidcraft.model.lock.LockQualityView;
 import dev.voidcraft.model.lock.TargetRef;
 import dev.voidcraft.model.power.PowerAllocationView;
 import dev.voidcraft.model.power.PowerConsumerShare;
+import dev.voidcraft.model.power.PowerNetworkId;
+import dev.voidcraft.model.power.PowerNodeId;
 import dev.voidcraft.model.power.PowerPublishedView;
 import dev.voidcraft.model.power.ReactorTuning;
+import dev.voidcraft.model.projectile.MunitionKind;
+import dev.voidcraft.model.power.ThermalAlarmLevel;
+import dev.voidcraft.model.projectile.ProjectileTuning;
 import dev.voidcraft.model.propulsion.ActuatorControlState;
+import dev.voidcraft.model.shield.ShieldFieldGeometry;
 import dev.voidcraft.model.shield.ShieldFrequencyTuning;
 import dev.voidcraft.model.shield.ShieldRegion;
 import dev.voidcraft.model.shield.ShieldTuning;
@@ -81,6 +95,7 @@ import dev.voidcraft.model.ship.MassProperties;
 import dev.voidcraft.model.ship.ShipHandle;
 import dev.voidcraft.model.ship.ShipKey;
 import dev.voidcraft.model.space.BlockCell;
+import dev.voidcraft.model.space.BlockRegion;
 import dev.voidcraft.model.space.ModelPoint;
 import dev.voidcraft.model.space.ModelVector;
 import dev.voidcraft.model.space.Rotation;
@@ -111,10 +126,20 @@ final class CascadeHarness {
     /** Per-link carrying capacity declared on every discovered conduit. */
     static final int LINK_CAPACITY = 64;
 
+    /** Clearance between the hull and its shield field box, matching {@code DevFixtureRig}'s. */
+    static final double FIELD_STANDOFF_METRES = 1.5;
+
     private static final ModelVector UP = new ModelVector(0, 1, 0);
 
-    private static final ModelPoint CENTRE =
-            new ModelPoint(CascadeShip.MAX_X / 2.0, CascadeShip.MAX_Y / 2.0, CascadeShip.MAX_Z / 2.0);
+    /** The torpedo boat's firing bearing: straight at the target's port flank. */
+    private static final ModelVector STARBOARD = new ModelVector(1, 0, 0);
+
+    /** The torpedo boat's launcher mount. */
+    private static final BlockCell LAUNCHER_CELL = new BlockCell(0, 0, 0);
+
+    /** The torpedo boat's magazine, and its only block. */
+    private static final BlockCell MAGAZINE_CELL = new BlockCell(0, -1, 0);
+
 
     final FakeShipWorld world = new FakeShipWorld();
     final ShipKey ship;
@@ -146,11 +171,15 @@ final class CascadeHarness {
     ComponentKey starboardThruster;
     ComponentKey portEmitter;
 
+    ShipKey attacker;
+    ComponentKey torpedoLauncher;
+    ComponentKey torpedoMagazine;
+
     CascadeHarness() {
         ship = world.addShip(
-                new ShipFrame(FakeShipWorld.OVERWORLD, CENTRE, new WorldPoint(2000, 80, 2000),
-                        Rotation.IDENTITY, 1.0),
-                new MassProperties(60_000.0, CENTRE),
+                new ShipFrame(FakeShipWorld.OVERWORLD, CascadeShip.FRAME_ANCHOR,
+                        new WorldPoint(2000, 80, 2000), Rotation.IDENTITY, 1.0),
+                new MassProperties(60_000.0, CascadeShip.CENTRE_OF_MASS),
                 CascadeShip.blocks());
 
         ComponentTypeCatalog types = new ComponentTypeCatalog();
@@ -240,6 +269,75 @@ final class CascadeHarness {
         return world.handleOf(ship);
     }
 
+    ShipHandle attackerHandle() {
+        return world.handleOf(attacker);
+    }
+
+    /**
+     * Stands a torpedo boat off the target's port beam, on the exact bearing of one hull cell.
+     *
+     * <p>The launcher's mount is the projectile's spawn point and the requested aim is its heading
+     * ({@code LauncherSystem.resolveLaunches}), so aligning the boat's own frame with the world
+     * position of {@code aimCell}'s centre is what puts the round on the intended bearing from the
+     * first tick. Guidance then holds it there rather than fighting it: both shipped munition
+     * presets are {@code LOCK_FOLLOWING} and steer at the target's {@code ShipFrame.worldAnchor},
+     * which {@link CascadeShip#FRAME_ANCHOR} places at the centre of Deck 6 on this same bearing.
+     * The round therefore flies a straight line down the deck and meets the port flank first, which
+     * is what a real guided torpedo aimed at a hull does. Everything about the shot is the
+     * production path — a real magazine round, a real launcher's heat and cooldown, a real lock, and
+     * a real spawn into the real registry.
+     *
+     * @param aimCell the hull cell the torpedo is aimed at
+     */
+    void positionTorpedoBoat(BlockCell aimCell) {
+        ShipFrame targetFrame = world.frameOf(ship);
+        WorldPoint aimPoint = targetFrame.toWorld(aimCell.centreInModel());
+        WorldPoint boatAt = new WorldPoint(
+                aimPoint.x() - armingRunMetres(ProjectileTuning.torpedoDefaults()),
+                aimPoint.y(),
+                aimPoint.z());
+        // The boat's own frame is anchored on its launcher's cell centre, so the mount — and
+        // therefore the round's spawn point — is exactly on the bearing rather than half a cell off
+        // it on all three axes. An earlier draft anchored at the model origin, and the resulting
+        // half-metre offset in y was enough for guidance to walk the round a whole deck down over
+        // the twenty ticks its fuse takes to arm.
+        attacker = world.addShip(
+                new ShipFrame(FakeShipWorld.OVERWORLD, LAUNCHER_CELL.centreInModel(), boatAt,
+                        Rotation.IDENTITY, 1.0),
+                new MassProperties(500.0, ModelPoint.ORIGIN),
+                Map.of(MAGAZINE_CELL, CascadeShip.PLATING));
+        world.suspend(attacker);
+        world.reload(attacker);
+        torpedoLauncher = registry.register(
+                attacker, LauncherTypes.LAUNCHER_MOUNT,
+                new ComponentPlacement(LAUNCHER_CELL, STARBOARD),
+                new ComponentHealth(100, 100), ComponentOperatingState.OPERATIONAL,
+                Optional.of(new LauncherExtension(
+                        LauncherTypes.LAUNCHER_MOUNT, MunitionKind.TORPEDO,
+                        new LauncherState(0, 0, ThermalAlarmLevel.NOMINAL))),
+                ComponentCause.EXPLICIT_MUTATION, world.tick()).orElseThrow().key();
+        torpedoMagazine = registry.register(
+                attacker, LauncherTypes.MAGAZINE,
+                new ComponentPlacement(MAGAZINE_CELL, STARBOARD),
+                new ComponentHealth(100, 100), ComponentOperatingState.OPERATIONAL,
+                Optional.of(new MagazineExtension(
+                        LauncherTypes.MAGAZINE, torpedoLauncher, MunitionKind.TORPEDO,
+                        new MagazineState(4, 0, MunitionKind.TORPEDO))),
+                ComponentCause.EXPLICIT_MUTATION, world.tick()).orElseThrow().key();
+    }
+
+    /**
+     * Queues one torpedo down the boat's bearing through the production command path.
+     *
+     * @param sequence the launch command's sequence number
+     * @return the launcher's own verdict, so a refusal is visible rather than silent
+     */
+    LauncherResult<Void> fireTorpedo(long sequence) {
+        return launchers.requestLaunch(
+                LauncherCommandOrigin.SERVER, attackerHandle(), torpedoLauncher,
+                Optional.of(new TargetRef(ship)), STARBOARD, sequence, world.tick());
+    }
+
     TickStamp tick() {
         return world.tick();
     }
@@ -250,8 +348,39 @@ final class CascadeHarness {
         starboardThruster = registerThruster(CascadeShip.STARBOARD_THRUSTER_CELL);
         portEmitter = register(
                 ShieldEmitterTypes.EMITTER, CascadeShip.PORT_EMITTER_CELL, UP, Optional.empty());
+        fitShieldField();
         long revision = shields.snapshot(ship).orElseThrow().revision();
         shields.setEmitters(ship, revision, ShieldRegion.PORT, List.of(portEmitter)).orElseThrow();
+    }
+
+    /**
+     * Fits the shield field box to this hull, through the same {@code ShieldCommands.setGeometry}
+     * entry point {@code DevFixtureRig} uses and with the same arithmetic.
+     *
+     * <p>{@code ShieldFieldGeometry.standard()} is a 32x16x32 m box about model {@code (0, 0, 0)},
+     * and a ship's model coordinates are nowhere near that origin — this hull's are entirely
+     * positive. Left unfitted, a port-flank hit normalises against a box the ship is not centred in
+     * and classifies as {@code DORSAL}, which is the same defect Issue #25's live run found on a
+     * real hull. Fitting is configuration, not a new mechanism: the classifier, tie order, and every
+     * policy stay exactly as ADR-0013 defined them.
+     */
+    private void fitShieldField() {
+        BlockRegion extent = world.blocks().extentOf(handle()).orElseThrow();
+        ModelPoint centre = new ModelPoint(
+                (extent.min().x() + extent.max().x() + 1) / 2.0,
+                (extent.min().y() + extent.max().y() + 1) / 2.0,
+                (extent.min().z() + extent.max().z() + 1) / 2.0);
+        ModelVector halfExtents = new ModelVector(
+                (extent.max().x() - extent.min().x() + 1) / 2.0 + FIELD_STANDOFF_METRES,
+                (extent.max().y() - extent.min().y() + 1) / 2.0 + FIELD_STANDOFF_METRES,
+                (extent.max().z() - extent.min().z() + 1) / 2.0 + FIELD_STANDOFF_METRES);
+        ShieldFieldGeometry standard = ShieldFieldGeometry.standard();
+        new ShieldCommands(shields).setGeometry(
+                ShieldCommandOrigin.SERVER, ship, shields.snapshot(ship).orElseThrow().revision(),
+                new ShieldFieldGeometry(
+                        centre, halfExtents, standard.surfaceEpsilonMetres(),
+                        standard.maxNormalizedDistance(), standard.interiorPolicy(),
+                        standard.outsidePolicy(), standard.tieOrder())).orElseThrow();
     }
 
     ComponentKey registerThruster(BlockCell cell) {
@@ -291,6 +420,9 @@ final class CascadeHarness {
         driver.declareLifeSupportDemand(handle(), tick);
         decompression.declareBulkheadDemand(handle(), tick);
         launchers.declareDemand(handle(), tick);
+        if (attacker != null) {
+            launchers.declareDemand(attackerHandle(), tick);
+        }
         // P4: publish completed bounded topology jobs.
         driver.publishTopology();
         power.pumpTopology();
@@ -303,11 +435,17 @@ final class CascadeHarness {
         driver.solveAtmosphere(handle(), tick);
         decompression.solve(handle(), tick);
         launchers.solve(handle(), tick);
+        if (attacker != null) {
+            launchers.solve(attackerHandle(), tick);
+        }
         helm.solve(world.directory(), tick);
         propulsion.solve(world.directory(), tick);
         // P7: resolve interactions into plans, committing nothing.
         damage.beginTick(tick);
         launchers.resolveLaunches(handle(), tick);
+        if (attacker != null) {
+            launchers.resolveLaunches(attackerHandle(), tick);
+        }
         projectileSystem.tick(FakeShipWorld.OVERWORLD, tick);
         damage.resolveQueued();
         // P8: commit.
@@ -377,14 +515,30 @@ final class CascadeHarness {
                 .orElse(0);
     }
 
-    /** The component key of the power node discovered at {@code cell}, when one still exists. */
-    Optional<ComponentKey> powerComponentAt(BlockCell cell) {
+    /** The power node discovered at {@code cell}, when one still exists. */
+    Optional<ComponentRecord> powerComponentAt(BlockCell cell) {
         for (ComponentRecord record : registry.recordsOf(ship)) {
             if (PowerTypes.isPowerType(record.typeId()) && cell.equals(record.placement().cell())) {
-                return Optional.of(record.key());
+                return Optional.of(record);
             }
         }
         return Optional.empty();
+    }
+
+    /** The published network the power node at {@code cell} currently belongs to. */
+    Optional<PowerNetworkId> networkOf(BlockCell cell) {
+        return powerComponentAt(cell)
+                .map(record -> PowerNodeId.ofComponent(record.key()))
+                .flatMap(node -> power.published(ship).map(view -> view.networkOf().get(node)));
+    }
+
+    /** Total generation available to whichever network the node at {@code cell} sits in. */
+    int generationServing(BlockCell cell) {
+        return networkOf(cell)
+                .flatMap(network -> allocation.last(ship)
+                        .map(view -> view.flows().get(network)))
+                .map(flow -> flow.generation())
+                .orElse(0);
     }
 
     /** The component key of the discovered component at {@code cell} of the given type. */
@@ -416,6 +570,39 @@ final class CascadeHarness {
                             link.typeId(), link.declaredCapacity(), LINK_CAPACITY, link.closed())),
                     ComponentCause.EXPLICIT_MUTATION, world.tick()).orElseThrow();
         }
+    }
+
+    /**
+     * How far a round of this tuning travels between leaving the tube and its fuse arming.
+     *
+     * <p>This is the stand-off, and it is derived rather than picked. {@code ProjectileSystem}
+     * tests the contact fuse against the round's end-of-tick position only, so a round moving at
+     * its 8 m/tick cruise steps clean over a hull three metres thick and never samples a solid
+     * cell — a real limitation of the shipped collision check, recorded as a follow-up rather than
+     * worked around by thickening the hull until it stops mattering. Standing the boat off by
+     * exactly this distance instead makes the round's <em>first legally armed sample</em> land on
+     * the aimed-at cell's own centre, which is deterministic under the shipped tuning and moves
+     * with it if the tuning ever changes.
+     *
+     * <p>The step count is {@code armDelayTicks + 1}, not {@code armDelayTicks}. The fuse compares
+     * {@code tick - spawnedAt}, and the tick a round is spawned on is not one it moves on, so after
+     * n integration steps its elapsed age is {@code n - 1}. Deriving the run over
+     * {@code armDelayTicks} steps instead puts the round on the aimed-at cell exactly one tick
+     * before its fuse is legal — it samples the armour, is refused for being unarmed, and flies on
+     * through the ship. That is not a hypothetical: it is what the first run of this scenario did.
+     *
+     * @param tuning the round's tuning
+     * @return metres travelled over the steps a round takes before its fuse may trigger
+     */
+    static double armingRunMetres(ProjectileTuning tuning) {
+        double maxSpeed = tuning.propulsion().maxSpeedMetresPerTick();
+        double speed = maxSpeed / 4.0;
+        double travelled = 0.0;
+        for (int step = 0; step <= tuning.warhead().armDelayTicks(); step++) {
+            speed = Math.min(speed + tuning.propulsion().accelerationMetresPerTick2(), maxSpeed);
+            travelled += speed;
+        }
+        return travelled;
     }
 
     private static LockQualityView fullLock(ShipHandle observer, TargetRef target, TickStamp tick) {

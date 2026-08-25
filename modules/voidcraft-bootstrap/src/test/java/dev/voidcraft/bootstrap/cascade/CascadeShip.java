@@ -4,6 +4,7 @@ import dev.voidcraft.domain.atmosphere.AtmosphereTypes;
 import dev.voidcraft.domain.power.PowerTypes;
 import dev.voidcraft.model.block.BlockTypeId;
 import dev.voidcraft.model.space.BlockCell;
+import dev.voidcraft.model.space.ModelPoint;
 import java.util.Collections;
 import java.util.LinkedHashMap;
 import java.util.Map;
@@ -79,17 +80,49 @@ final class CascadeShip {
     /** The block a shield emitter is mounted in; graded {@code ship_system} by the catalog. */
     static final BlockTypeId EMITTER_BLOCK = new BlockTypeId("voidcraft", "shield_emitter");
 
+    /** Deck 6's centreline in {@code z}, which is the bearing the torpedo runs in on. */
+    static final int APPROACH_Z = 4;
+
     /** The aimed-at armour cell on the port flank of Deck 6. */
-    static final BlockCell IMPACT_ARMOUR_CELL = new BlockCell(0, DECK_6_Y, 2);
+    static final BlockCell IMPACT_ARMOUR_CELL = new BlockCell(0, DECK_6_Y, APPROACH_Z);
 
     /** The plating directly inboard of {@link #IMPACT_ARMOUR_CELL}. */
-    static final BlockCell IMPACT_PLATING_CELL = new BlockCell(1, DECK_6_Y, 2);
+    static final BlockCell IMPACT_PLATING_CELL = new BlockCell(1, DECK_6_Y, APPROACH_Z);
 
     /**
-     * Deck 6 port's single power feed, one cell inboard of the plating. Losing it both opens the
-     * compartment to vacuum and isolates everything the port half of the deck runs on.
+     * Deck 6 port's power run, at the cell the torpedo is aimed through. The run enters the deck
+     * forward of here and continues aft to the thruster, so losing this one cell both opens the
+     * compartment to vacuum and cuts everything aft of it off from the trunk.
      */
-    static final BlockCell CRITICAL_CONDUIT_CELL = new BlockCell(2, DECK_6_Y, 2);
+    static final BlockCell CRITICAL_CONDUIT_CELL = new BlockCell(2, DECK_6_Y, APPROACH_Z);
+
+    /**
+     * The model point the ship's frame is anchored at: the centre of Deck 6, on the approach
+     * bearing.
+     *
+     * <p>This is a deliberate, load-bearing choice rather than a convenience. A guided round steers
+     * at its target's {@code ShipFrame.worldAnchor} — production code, not a test knob — so the
+     * anchor is what decides which bearing a torpedo runs in on, and an issue whose subject is a
+     * Deck 6 port hit has to put the anchor on Deck 6. A round fired from abeam then flies a
+     * straight line down this deck and meets the port flank first, exactly as a real torpedo aimed
+     * at a hull meets the nearest surface on its bearing. The shield field box is fitted to the
+     * hull's own extent separately and is unaffected by where the anchor sits.
+     */
+    static final ModelPoint FRAME_ANCHOR =
+            new ModelPoint(MAX_X / 2.0 + 0.5, DECK_6_Y + 0.5, APPROACH_Z + 0.5);
+
+    /** The hull's geometric centre, which is where its mass acts. */
+    static final ModelPoint CENTRE_OF_MASS =
+            new ModelPoint((MAX_X + 1) / 2.0, (MAX_Y + 1) / 2.0, (MAX_Z + 1) / 2.0);
+
+    /** The top of the port trunk, forward of the blast and still fed by the Deck 1 plant. */
+    static final BlockCell TRUNK_TOP_CELL = new BlockCell(2, DECK_6_Y, 2);
+
+    /**
+     * The last conduit of the Deck 6 port run, aft of the blast and physically untouched by it.
+     * What isolates this cell is the power graph rebuilding, not damage reaching it.
+     */
+    static final BlockCell DOWNSTREAM_CONDUIT_CELL = new BlockCell(2, DECK_6_Y, 6);
 
     /** The port maneuvering thruster, fed only through {@link #CRITICAL_CONDUIT_CELL}. */
     static final BlockCell PORT_THRUSTER_CELL = new BlockCell(2, DECK_6_Y, 7);
