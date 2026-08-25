@@ -115,6 +115,27 @@ so it is not a defect this issue can call a failure — but it is the kind of ra
 that would matter at fleet scale, and Issue #48's profiling campaign is where it
 should be looked at. Recorded here rather than left for someone to rediscover.
 
+## Live dedicated-server evidence
+
+Two live runs against a real dedicated server on this host, booting the mod jar this branch builds:
+
+```
+scripts/dedicated-server-smoke.sh
+  PASS: dedicated server booted and shut down cleanly
+
+verification/issue-26-guided-weapons-point-defense/scripts/run-ordnance-fixture-smoke.sh
+  PASS: the launcher, magazine, and point-defense fixture components install,
+        inspect, and remove correctly, with no regression to the pre-existing rig
+```
+
+The second matters to this issue specifically: it is Issue #26's own live harness, and it is what
+shows that merging the guided-weapon path onto main's line did not break the live component,
+power, thruster, reactor, shield, and station checks the pre-existing rig already made.
+
+That script had never been executable — `100644` on `dev`, so its own documented usage line could
+not run it. Fixed here, because it reaches `main` through this branch and evidence nobody can run
+is not evidence.
+
 ## What is *not* proven here
 
 Stated plainly, because the issue's definition of done asks for material gaps to be
@@ -126,8 +147,13 @@ named rather than absorbed:
    those cases exist to protect: role- and permission-scoped projection, including
    that an unauthorized observer receives no version, no aperture, no cell, no
    task, and not even an affected-entity count. The wire and session halves are
-   not exercised. `scripts/` in this repository has the live-harness shape (see
-   `verification/issue-25-weapon-combat`) and a follow-up should use it.
+   not exercised, and the blocker is concrete rather than a matter of effort: **no developer
+   command fires any weapon on a live server**, for any weapon system in this repository — not
+   the beam and spinal mounts of Issue #25, and not the launchers of Issue #26, whose own smoke
+   script says so in its header. Driving this cascade live needs that command, plus a live
+   equivalent of `CascadeShip`'s multi-deck hull with its conduit runs and blast door, which the
+   developer fixture rig does not build. Both are production tooling, and both are outside what
+   Issue #31 authorises itself to add. A follow-up issue should own them.
 2. **No client-presentation capture.** "Lighting/audio/status and control
    readouts" are asserted at the authoritative source — the alert list, the
    damage-control task kinds, the door's committed state — not at a renderer.
