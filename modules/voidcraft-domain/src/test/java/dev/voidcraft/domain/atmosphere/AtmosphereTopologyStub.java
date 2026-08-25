@@ -95,6 +95,27 @@ final class AtmosphereTopologyStub implements CompartmentTopologySource {
             return connection(kind, true, area, true, endpoints);
         }
 
+        Builder bulkhead(
+                BlockCell cell, boolean open, CompartmentId... endpoints) {
+            ConnectionId id = new ConnectionId(nextConnection++);
+            connections.put(
+                    id,
+                    new CompartmentConnection(
+                            id, ConnectionKind.DOOR, open, 1, List.of(cell), true,
+                            List.of(endpoints), false));
+            return this;
+        }
+
+        Builder breachAt(BlockCell cell, CompartmentId endpoint) {
+            ConnectionId id = new ConnectionId(nextConnection++);
+            connections.put(
+                    id,
+                    new CompartmentConnection(
+                            id, ConnectionKind.BREACH, true, 1, List.of(cell), false,
+                            List.of(endpoint), true));
+            return this;
+        }
+
         private Builder connection(
                 ConnectionKind kind,
                 boolean open,
@@ -105,8 +126,16 @@ final class AtmosphereTopologyStub implements CompartmentTopologySource {
             connections.put(
                     id,
                     new CompartmentConnection(
-                            id, kind, open, area, List.of(endpoints), vacuum));
+                            id, kind, open, area, cells(area), false, List.of(endpoints), vacuum));
             return this;
+        }
+
+        private static List<BlockCell> cells(int area) {
+            List<BlockCell> cells = new ArrayList<>(Math.max(0, area));
+            for (int index = 0; index < area; index++) {
+                cells.add(new BlockCell(index, 0, 0));
+            }
+            return cells;
         }
 
         Builder ownershipInvalid() {

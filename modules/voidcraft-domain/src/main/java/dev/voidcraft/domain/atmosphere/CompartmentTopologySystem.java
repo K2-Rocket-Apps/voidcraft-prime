@@ -88,7 +88,7 @@ import java.util.Set;
 @CalledOn(ThreadRole.GAME)
 public final class CompartmentTopologySystem
         implements ShipStructureListener, ShipLifecycleListener, ComponentListener,
-                DamageCommitObserver, CompartmentTopologySource {
+                DamageCommitObserver, CompartmentTopologySource, DoorMutationPort {
 
     /** Faces shared by every neighbourhood probe, in +x, -x, +y, -y, +z, -z order. */
     private static final int[][] FACES = {
@@ -541,8 +541,8 @@ public final class CompartmentTopologySystem
      * <p>The registry update is the only mutation path, exactly as it is for a power breaker: the
      * committed event flows back into this listener, which writes one cell. A caller therefore
      * cannot open a door that no door block backs, and cannot reach the mirror directly. Origin
-     * validation, actor authority, and the station lease belong to the calling gate; Issue #29
-     * owns bulkhead control policy and any automatic closing.
+     * validation, actor authority, and the station lease belong to the calling gate; Issue #30
+     * owns bulkhead control policy and automatic closing.
      *
      * @param ship the incarnation the caller believes is live
      * @param door the door component
@@ -565,13 +565,51 @@ public final class CompartmentTopologySystem
             throw new IllegalArgumentException(door + " is not a door component");
         }
         DoorExtension extension = (DoorExtension) record.extension().orElseThrow();
+        return updateDoor(record, extension.withOpen(open), tick);
+    }
+
+    /** Commit a door's authoritative position and durable control policy atomically. */
+    @CalledIn(TickPhase.P8_COMMIT)
+    @Override
+    public ComponentResult<ComponentRecord> setDoorControl(
+            ShipHandle ship,
+            ComponentKey door,
+            dev.voidcraft.model.component.ComponentRevision expectedRevision,
+            DoorExtension next,
+            TickStamp tick) {
+        Objects.requireNonNull(ship, "ship");
+        Objects.requireNonNull(door, "door");
+        Objects.requireNonNull(expectedRevision, "expectedRevision");
+        Objects.requireNonNull(next, "next");
+        Objects.requireNonNull(tick, "tick");
+        ComponentResult<ComponentRecord> lookup = components.get(door, ship.ship());
+        if (!lookup.isAvailable()) {
+            return lookup;
+        }
+        ComponentRecord record = lookup.orElseThrow();
+        if (!AtmosphereTypes.DOOR.equals(record.typeId())) {
+            throw new IllegalArgumentException(door + " is not a door component");
+        }
         return components.update(
-                door,
-                ship.ship(),
+                record.key(),
+                record.ship(),
+                expectedRevision,
+                record.health(),
+                record.operatingState(),
+                Optional.of(next),
+                ComponentCause.EXPLICIT_MUTATION,
+                tick);
+    }
+
+    private ComponentResult<ComponentRecord> updateDoor(
+            ComponentRecord record, DoorExtension extension, TickStamp tick) {
+        return components.update(
+                record.key(),
+                record.ship(),
                 record.revision(),
                 record.health(),
                 record.operatingState(),
-                Optional.of(extension.withOpen(open)),
+                Optional.of(extension),
                 ComponentCause.EXPLICIT_MUTATION,
                 tick);
     }

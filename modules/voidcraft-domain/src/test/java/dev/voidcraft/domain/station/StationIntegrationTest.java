@@ -201,6 +201,8 @@ class StationIntegrationTest {
         WeaponSystem weapons = new WeaponSystem(
                 components, allocation, weaponDamage, weaponPorts, weaponPorts, Optional.empty());
         bus.register(new WeaponFireHandler(components, weapons));
+        bus.register(StationTestSupport.unexercised(
+                StationCommandKinds.ATMOSPHERE_REQUEST_DOOR));
         bus.start();
 
         ship = admit();

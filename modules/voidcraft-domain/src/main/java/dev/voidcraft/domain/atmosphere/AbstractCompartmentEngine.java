@@ -9,6 +9,7 @@ import dev.voidcraft.model.atmosphere.CompartmentId;
 import dev.voidcraft.model.atmosphere.CompartmentLookup;
 import dev.voidcraft.model.atmosphere.CompartmentPublishedView;
 import dev.voidcraft.model.atmosphere.ConnectionId;
+import dev.voidcraft.model.atmosphere.ConnectionKind;
 import dev.voidcraft.model.atmosphere.RegionKey;
 import dev.voidcraft.model.atmosphere.RegionState;
 import dev.voidcraft.model.space.BlockCell;
@@ -369,8 +370,11 @@ abstract class AbstractCompartmentEngine implements CompartmentEngine {
                 }
             }
             if (endpoints.size() + (vacuum ? 1 : 0) >= 2) {
+                boolean bulkheadCapable = cluster.kind() == ConnectionKind.DOOR
+                        && cluster.cells().stream().allMatch(cell -> grid.stateAt(cell).bulkhead());
                 publishConnectionRecord(new CompartmentConnection(
                         id, cluster.kind(), open, cluster.cells().size(),
+                        List.copyOf(cluster.cells()), bulkheadCapable,
                         List.copyOf(endpoints), vacuum));
             }
         }

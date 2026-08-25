@@ -5,6 +5,7 @@ import static org.junit.jupiter.api.Assertions.assertNotEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import dev.voidcraft.model.space.BlockCell;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -162,7 +163,8 @@ class AtmosphereFlowMathTest {
         cells.put(B, new CompartmentGasState(5, CompartmentAtmosphere.VACUUM));
         cells.put(C, new CompartmentGasState(5, CompartmentAtmosphere.VACUUM));
         List<CompartmentConnection> links = List.of(new CompartmentConnection(
-                new ConnectionId(9L), ConnectionKind.VENT, true, 2, List.of(A, B, C), false));
+                new ConnectionId(9L), ConnectionKind.VENT, true, 2, cells(2), false,
+                List.of(A, B, C), false));
 
         double before = totalMoles(cells);
         for (int tick = 0; tick < 60_000; tick++) {
@@ -258,11 +260,14 @@ class AtmosphereFlowMathTest {
                 if (endpoints.size() + (vacuum ? 1 : 0) < 2) {
                     continue;
                 }
+                int area = 1 + random.nextInt(2_000);
                 links.add(new CompartmentConnection(
                         new ConnectionId(100L + link),
                         kind,
                         true,
-                        1 + random.nextInt(2_000),
+                        area,
+                        cells(area),
+                        false,
                         endpoints,
                         vacuum));
             }
@@ -313,6 +318,7 @@ class AtmosphereFlowMathTest {
             links.add(vacuumBreach(new CompartmentId(3), 2));
             links.add(new CompartmentConnection(
                     new ConnectionId(77L), ConnectionKind.VENT, true, 3,
+                    cells(3), false,
                     List.of(new CompartmentId(1), new CompartmentId(4), new CompartmentId(6)),
                     false));
 
@@ -404,7 +410,7 @@ class AtmosphereFlowMathTest {
         Map<CompartmentId, CompartmentGasState> cells =
                 Map.of(A, new CompartmentGasState(64, TUNING.nominalAtmosphere(64)));
         CompartmentConnection link = new CompartmentConnection(
-                new ConnectionId(1L), kind, true, 1, List.of(A), true);
+                new ConnectionId(1L), kind, true, 1, cells(1), false, List.of(A), true);
         AtmosphereFlowResult result = AtmosphereFlowMath.step(cells, List.of(link), 1.0, TUNING);
         return result.vacuumLoss().totalMoles();
     }
@@ -416,6 +422,8 @@ class AtmosphereFlowMathTest {
                 ConnectionKind.DOOR,
                 open,
                 area,
+                cells(area),
+                false,
                 List.of(left, right),
                 false);
     }
@@ -426,8 +434,18 @@ class AtmosphereFlowMathTest {
                 ConnectionKind.BREACH,
                 true,
                 area,
+                cells(area),
+                false,
                 List.of(room),
                 true);
+    }
+
+    private static List<BlockCell> cells(int area) {
+        List<BlockCell> cells = new ArrayList<>(Math.max(0, area));
+        for (int index = 0; index < area; index++) {
+            cells.add(new BlockCell(index, 0, 0));
+        }
+        return cells;
     }
 
     private static Map<CompartmentId, CompartmentGasState> advance(

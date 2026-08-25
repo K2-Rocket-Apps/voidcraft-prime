@@ -18,7 +18,7 @@ import java.util.List;
  *
  * <ul>
  *   <li><b>Voidcraft hull.</b> Plating seals, bulkhead plating seals and carries the bulkhead
- *       grading Issue #29's blast policy looks for, a viewport panel seals exactly like plating
+ *       grading Issue #30's automatic policy looks for, a viewport panel seals exactly like plating
  *       (it is the damage material that differs, not the seal), a vent conducts permanently, and
  *       the two door blocks classify closed until their component says otherwise.
  *   <li><b>Vanilla fittings that are not gas-tight.</b> Torches, lanterns, levers, ladders,

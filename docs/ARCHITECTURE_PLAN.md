@@ -229,6 +229,19 @@ writes actuator power fractions from served watts before the P6 solve.
 
 Blocks define seals; compartments are aggregate nodes with volume and atmosphere state. Doors, vents, breaches, and vacuum boundaries are connections. Seal-affecting edits trigger localized topology reconstruction. Normal ticks integrate bounded flows among compartments rather than visiting air blocks.
 
+Issue #30 proposes
+[ADR-0035](decisions/0035-decompression-effects-and-powered-automatic-bulkheads.md).
+Exact connector cells and matching pressure/topology versions produce bounded ship-local
+decompression sources in P6. The Ship API adapter owns the spatial entity query, obstruction
+raycast, world/model transforms, and final server velocity mutation; gameplay code sees no
+Minecraft or Valkyrien Skies entity type. Powered door motors reserve transient demand in P3,
+read P5 allocation, decide pressure/damage/obstruction in P6, and commit durable position plus
+manual/automatic policy through the topology-owned registry path in P8. Alarms, tasks,
+replication, and diagnostics all derive from that retained outcome.
+P9 resolves role entitlement from open Damage Control station sessions and sends change-only
+bounded state through Fabric; entitlement loss clears the client, and client state accepts only a
+newer authoritative version.
+
 ### Damage and repair
 
 Issue #23 accepted [ADR-0020](decisions/0020-authoritative-damage-pipeline.md):

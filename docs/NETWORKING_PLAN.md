@@ -116,6 +116,23 @@ Late join/reconnect flow:
 
 Snapshot generation must not freeze the server or allocate an unbounded duplicate of a mega-ship. Derived indexes may be rebuilt locally from compact authoritative state where safe.
 
+Issue #30 applies this to decompression through
+[ADR-0035](decisions/0035-decompression-effects-and-powered-automatic-bulkheads.md).
+The server alone selects affected entities and applies their velocity change, which Minecraft's
+normal entity synchronization carries to clients. Interior source, pressure, aperture, bulkhead,
+and task state is a separate bounded projection: it requires both an owner/allied relationship and
+Damage Control permission, carries a monotonic material-state version, reports omissions, and sends
+nothing after that version has been successfully queued unchanged. Unauthorized observers receive
+no version, count, breach flag, connection id, or cell. Bridge severity remains crew-visible, while individual
+atmosphere alert entries remain role-gated.
+
+The production P9 path derives recipients from open Damage Control-permitted station sessions and
+queues `voidcraft:decompression_state` on Fabric's reliable play channel. Role loss sends an erase;
+disconnect clears both delivery cursors; reconnect and late join receive the current retained
+version; the client rejects duplicate and stale versions. The maximum 32/64/64-row payload is
+4,335 bytes, measured through the real encoder, below the smallest 16 KiB per-observer tick ceiling.
+Absolute throughput percentiles remain a `ref-server` measurement rather than a workstation claim.
+
 ### Late-join and resync budgets
 
 A baseline transfer is chunked at **8 KiB per chunk, one chunk per observer per tick**, with at most **four concurrent transfers**.
@@ -204,4 +221,3 @@ Expose development metrics per ship/client/stream:
 Metrics are bounded and disabled or sampled appropriately in production. They support player-facing explanations and profiling without exposing secret opponent state.
 
 The subset of these that a profiling report must carry is fixed by ADR-0003 D9 and refused if absent: queue high-water, coalesced, dropped and rejected counts, deferred work, returned obligations, degradation events, physics rejections, dropped journal facts, per-observer mean and p95 bandwidth, packets per observer per second, snapshot size and time, and resync count.
-

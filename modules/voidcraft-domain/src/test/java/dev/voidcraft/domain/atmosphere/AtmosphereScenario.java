@@ -10,6 +10,7 @@ import dev.voidcraft.domain.component.ComponentTypeCatalog;
 import dev.voidcraft.model.atmosphere.CellState;
 import dev.voidcraft.model.atmosphere.CellSubstance;
 import dev.voidcraft.model.atmosphere.CompartmentPublishedView;
+import dev.voidcraft.model.atmosphere.DoorControlMode;
 import dev.voidcraft.model.atmosphere.SealCatalog;
 import dev.voidcraft.model.component.ComponentCause;
 import dev.voidcraft.model.component.ComponentHealth;
@@ -156,7 +157,8 @@ final class AtmosphereScenario {
                 new ComponentPlacement(cell, new ModelVector(0, 1, 0)),
                 new ComponentHealth(100, 100),
                 ComponentOperatingState.OPERATIONAL,
-                Optional.of(new DoorExtension(open)),
+                Optional.of(new DoorExtension(
+                        open, open ? DoorControlMode.MANUAL_OPEN : DoorControlMode.MANUAL_CLOSED)),
                 ComponentCause.DISCOVERY,
                 world.tick()).orElseThrow();
         return record.key();

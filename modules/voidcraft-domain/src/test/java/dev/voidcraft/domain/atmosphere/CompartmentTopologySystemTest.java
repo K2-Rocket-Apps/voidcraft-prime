@@ -10,6 +10,7 @@ import dev.voidcraft.model.atmosphere.CompartmentConnection;
 import dev.voidcraft.model.atmosphere.CompartmentId;
 import dev.voidcraft.model.atmosphere.CompartmentPublishedView;
 import dev.voidcraft.model.atmosphere.ConnectionKind;
+import dev.voidcraft.model.atmosphere.DoorControlMode;
 import dev.voidcraft.model.block.BlockMutation;
 import dev.voidcraft.model.block.BlockTypeId;
 import dev.voidcraft.model.damage.DamageKind;
@@ -174,13 +175,26 @@ class CompartmentTopologySystemTest {
         var door = scenario.placeDoor(doorCell, true);
         scenario.settle();
         assertTrue(scenario.system.grid(SHIP).orElseThrow().stateAt(doorCell).bulkhead());
+        CompartmentConnection connection = scenario.system.published(SHIP).orElseThrow()
+                .connections().values().iterator().next();
+        assertEquals(List.of(doorCell), connection.cells());
+        assertTrue(connection.bulkheadCapable());
         assertEquals(
                 CellSubstance.DOOR_OPEN,
                 scenario.system.grid(SHIP).orElseThrow().substanceAt(doorCell));
         assertEquals(2, scenario.system.published(SHIP).orElseThrow().compartments().size());
-        scenario.system.setDoor(scenario.handle, door, false, scenario.world.tick()).orElseThrow();
-        scenario.settle();
+        scenario.system.setDoorControl(
+                scenario.handle,
+                door,
+                scenario.registry.get(door, SHIP).orElseThrow().revision(),
+                new DoorExtension(false, DoorControlMode.AUTOMATIC),
+                scenario.world.tick()).orElseThrow();
+        CompartmentPublishedView closed = scenario.settle();
         assertTrue(scenario.system.grid(SHIP).orElseThrow().stateAt(doorCell).bulkhead());
+        assertFalse(closed.connections().values().iterator().next().open());
+        DoorExtension persisted = (DoorExtension) scenario.registry
+                .get(door, SHIP).orElseThrow().extension().orElseThrow();
+        assertEquals(DoorControlMode.AUTOMATIC, persisted.controlMode());
         scenario.assertMatchesOracle();
     }
 
@@ -208,6 +222,8 @@ class CompartmentTopologySystemTest {
         assertEquals(ConnectionKind.BREACH, breach.kind());
         assertTrue(breach.open());
         assertTrue(breach.vacuum());
+        assertEquals(List.of(hole), breach.cells());
+        assertFalse(breach.bulkheadCapable());
         assertEquals(List.of(hole), scenario.system.breachCells(SHIP));
         scenario.assertMatchesOracle();
     }

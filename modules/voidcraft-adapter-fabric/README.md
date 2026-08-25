@@ -25,3 +25,8 @@ correctly on a dedicated server and a physical client alike, unlike the
 static seam into `voidcraft-bootstrap`'s per-server-start `StationGateway` and
 status callback, the same accepted pattern `VsShipAdapter.attachTo` already
 uses. See [ADR-0019](../../docs/decisions/0019-bridge-stations-alerts-and-external-view.md).
+
+Issue #30 adds the bounded common codec and reliable server sender for
+`voidcraft:decompression_state`. Recipient selection stays in the composition root; this module
+only encodes an already role-scoped contract and queues it to one authenticated player. See
+[ADR-0035](../../docs/decisions/0035-decompression-effects-and-powered-automatic-bulkheads.md).

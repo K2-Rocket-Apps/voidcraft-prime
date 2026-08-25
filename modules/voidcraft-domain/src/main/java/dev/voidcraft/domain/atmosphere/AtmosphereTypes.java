@@ -46,7 +46,7 @@ public final class AtmosphereTypes {
     /** Ordinary sealed hull. */
     public static final BlockTypeId HULL_PLATING = new BlockTypeId("voidcraft", "hull_plating");
 
-    /** Bulkhead-grade sealed hull; Issue #29's blast policy finds it by the bulkhead flag. */
+    /** Bulkhead-grade sealed hull; Issue #30's automatic policy finds it by the bulkhead flag. */
     public static final BlockTypeId BULKHEAD_PLATING =
             new BlockTypeId("voidcraft", "bulkhead_plating");
 

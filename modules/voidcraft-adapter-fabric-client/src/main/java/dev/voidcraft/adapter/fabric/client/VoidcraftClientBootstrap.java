@@ -1,5 +1,6 @@
 package dev.voidcraft.adapter.fabric.client;
 
+import dev.voidcraft.adapter.fabric.client.atmosphere.DecompressionClientNetworking;
 import dev.voidcraft.adapter.fabric.client.bridge.AccessibilityHolder;
 import dev.voidcraft.adapter.fabric.client.bridge.BridgeClientRegistrations;
 import dev.voidcraft.adapter.fabric.client.shield.ShieldFieldRenderer;
@@ -33,6 +34,7 @@ public final class VoidcraftClientBootstrap implements ClientModInitializer {
 
     @Override
     public void onInitializeClient() {
+        DecompressionClientNetworking.registerAll();
         AccessibilityHolder.load();
         BridgeClientRegistrations.registerAll();
         ShieldImpactClientNetworking.registerAll();

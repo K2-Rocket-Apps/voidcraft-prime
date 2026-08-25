@@ -21,9 +21,14 @@ import dev.voidcraft.model.ship.ShipKinematics;
 import dev.voidcraft.model.ship.ShipLifecycleState;
 import dev.voidcraft.model.space.BlockCell;
 import dev.voidcraft.model.space.BlockRegion;
+import dev.voidcraft.model.station.CommandPayload;
+import dev.voidcraft.model.station.CommandTarget;
+import dev.voidcraft.model.station.StationCommandKind;
+import dev.voidcraft.model.station.StationFault;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.Set;
 
 /**
@@ -37,6 +42,26 @@ final class StationTestSupport {
     static final BlockCell ENGINE_ROOM = new BlockCell(0, 0, 20);
 
     private StationTestSupport() {
+    }
+
+    /** Handler fixture for a declared kind a neighbouring subsystem suite never submits. */
+    static StationCommandHandler unexercised(StationCommandKind kind) {
+        return new StationCommandHandler() {
+            @Override
+            public StationCommandKind kind() {
+                return kind;
+            }
+
+            @Override
+            public boolean accepts(CommandPayload payload, CommandTarget target) {
+                return true;
+            }
+
+            @Override
+            public Optional<StationFault> apply(AdmittedCommand command) {
+                return Optional.empty();
+            }
+        };
     }
 
     /**

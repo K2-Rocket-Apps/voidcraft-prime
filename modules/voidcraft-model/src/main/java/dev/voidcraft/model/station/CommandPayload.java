@@ -1,6 +1,7 @@
 package dev.voidcraft.model.station;
 
 import dev.voidcraft.model.helm.HelmIntent;
+import dev.voidcraft.model.atmosphere.DoorControlCommand;
 import dev.voidcraft.model.power.PowerPriority;
 import java.util.Objects;
 
@@ -9,10 +10,9 @@ import java.util.Objects;
  *
  * <p>The interface is sealed and each variant validates its own ranges at construction, so stage
  * 2's payload-shape check is a type test plus an already-enforced invariant rather than a second
- * hand-written validator that can drift from the first. There are exactly three variants because
- * there are exactly three registered kinds: AGENTS.md prohibits declaring a surface whose only
- * purpose is to look finished, and ADR-0002 Decision D5 says a kind exists only together with its
- * application logic.
+ * hand-written validator that can drift from the first. A variant is added only with a registered
+ * kind and real application logic: AGENTS.md prohibits declaring a surface whose only purpose is
+ * to look finished, and ADR-0002 Decision D5 records that boundary.
  */
 public sealed interface CommandPayload {
 
@@ -45,6 +45,17 @@ public sealed interface CommandPayload {
      * @param closed true to close the breaker
      */
     record BreakerPayload(boolean closed) implements CommandPayload {
+    }
+
+    /**
+     * A pressure or blast door control request. The door is named by the envelope target.
+     *
+     * @param command manual open, manual close, or automatic bulkhead policy
+     */
+    record DoorControlPayload(DoorControlCommand command) implements CommandPayload {
+        public DoorControlPayload {
+            Objects.requireNonNull(command, "command");
+        }
     }
 
     /**

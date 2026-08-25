@@ -1,11 +1,13 @@
 package dev.voidcraft.domain.bridge;
 
+import dev.voidcraft.domain.atmosphere.DecompressionViewSource;
 import dev.voidcraft.domain.power.ReactorThermalSystem;
 import dev.voidcraft.domain.shield.ShieldPowerSystem;
 import dev.voidcraft.model.bridge.AlertLevel;
 import dev.voidcraft.model.bridge.AlertSource;
 import dev.voidcraft.model.bridge.BridgeAlert;
 import dev.voidcraft.model.bridge.BridgeAlertView;
+import dev.voidcraft.model.atmosphere.DecompressionSource;
 import dev.voidcraft.model.power.NetworkLoadStatus;
 import dev.voidcraft.model.power.ReactorMode;
 import dev.voidcraft.model.power.ReactorStatus;
@@ -26,8 +28,8 @@ import java.util.Objects;
 import java.util.Optional;
 
 /**
- * Derives one ship's bridge alert view from already-committed reactor, thermal, and Issue #22
- * shield power state.
+ * Derives one ship's bridge alert view from already-committed reactor, thermal, Issue #22 shield
+ * power, and Issue #30 decompression state.
  *
  * <p>This is a pure read: it consumes {@link ReactorThermalSystem#last} and, when supplied,
  * {@link ShieldPowerSystem#last} — the same committed views
@@ -36,20 +38,22 @@ import java.util.Optional;
  * condition. Four causal sources exist because four real systems can currently cause one:
  * {@link ThermalAlarmLevel} (heat/coolant), non-running reactor mode (power loss independent of
  * any impact), an overloaded conduit network, and a shield region's non-nominal
- * {@link ShieldAlarmCause}. Tactical target locks, Science, and hull-damage sources do not appear
- * here because no real system yet causes them.
+ * {@link ShieldAlarmCause}, and authoritative decompression sources. Tactical target locks,
+ * Science, and generic hull-damage sources do not appear here because no real system yet causes
+ * them.
  */
 @CalledOn(ThreadRole.GAME)
 public final class BridgeAlertSystem {
 
     private final ReactorThermalSystem reactors;
     private final Optional<ShieldPowerSystem> shields;
+    private final Optional<DecompressionViewSource> decompression;
 
     /**
      * @param reactors the authoritative reactor/thermal system
      */
     public BridgeAlertSystem(ReactorThermalSystem reactors) {
-        this(reactors, Optional.empty());
+        this(reactors, Optional.empty(), Optional.empty());
     }
 
     /**
@@ -57,8 +61,17 @@ public final class BridgeAlertSystem {
      * @param shields the authoritative shield power system, empty when a ship has none wired
      */
     public BridgeAlertSystem(ReactorThermalSystem reactors, Optional<ShieldPowerSystem> shields) {
+        this(reactors, shields, Optional.empty());
+    }
+
+    /** Includes Issue #30's localized atmosphere alerts. */
+    public BridgeAlertSystem(
+            ReactorThermalSystem reactors,
+            Optional<ShieldPowerSystem> shields,
+            Optional<? extends DecompressionViewSource> decompression) {
         this.reactors = Objects.requireNonNull(reactors, "reactors");
         this.shields = Objects.requireNonNull(shields, "shields");
+        this.decompression = Objects.requireNonNull(decompression, "decompression").map(value -> value);
     }
 
     /**
@@ -107,6 +120,19 @@ public final class BridgeAlertSystem {
         });
         shields.flatMap(active -> active.last(ship)).ifPresent(shieldView ->
                 addShieldAlerts(shieldView, alerts));
+        decompression.flatMap(active -> active.last(ship)).ifPresent(view -> {
+            for (DecompressionSource source : view.sources()) {
+                alerts.add(new BridgeAlert(
+                        decompressionLevel(source.severity()),
+                        AlertSource.ATMOSPHERE,
+                        Optional.empty(),
+                        Optional.empty(),
+                        Optional.empty(),
+                        Optional.of(source.connection()),
+                        "voidcraft:atmosphere.decompression."
+                                + source.kind().name().toLowerCase(Locale.ROOT)));
+            }
+        });
         if (alerts.isEmpty()) {
             return BridgeAlertView.nominal();
         }
@@ -155,5 +181,15 @@ public final class BridgeAlertSystem {
             case CRITICAL -> AlertLevel.WARNING;
             case DAMAGING -> AlertLevel.CRITICAL;
         };
+    }
+
+    private static AlertLevel decompressionLevel(double severity) {
+        if (severity >= 0.7) {
+            return AlertLevel.CRITICAL;
+        }
+        if (severity >= 0.25) {
+            return AlertLevel.WARNING;
+        }
+        return AlertLevel.CAUTION;
     }
 }

@@ -6,7 +6,7 @@ import java.util.Objects;
  * One cell's atmosphere classification plus its bulkhead grading.
  *
  * <p>The bulkhead flag deliberately has no topological effect: a bulkhead seals exactly like the
- * plating beside it. It is carried so Issue #29's bulkhead controllers and blast policy can find
+ * plating beside it. It is carried so Issue #30's bulkhead controllers and automatic policy find
  * their cells without a second per-cell store, and a test pins the no-effect rule.
  *
  * @param substance the connectivity class

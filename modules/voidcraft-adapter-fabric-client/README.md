@@ -26,3 +26,8 @@ at all. `MenuScreens.register` needs the exact `MenuType`/`AbstractContainerMenu
 subtype the server registered, not a redeclared lookalike, so a `ResourceLocation`-keyed
 registry lookup could not close the gap either. See
 [ADR-0019](../../docs/decisions/0019-bridge-stations-alerts-and-external-view.md).
+
+Issue #30 registers the `voidcraft:decompression_state` receiver in the client-only source set.
+It retains only newer server versions, erases state on role removal, and resets on join/disconnect;
+it never derives pressure, entity forces, or door outcomes. See
+[ADR-0035](../../docs/decisions/0035-decompression-effects-and-powered-automatic-bulkheads.md).

@@ -1,8 +1,10 @@
 package dev.voidcraft.domain.atmosphere;
 
+import dev.voidcraft.model.atmosphere.DoorControlMode;
 import dev.voidcraft.model.component.ComponentExtension;
 import dev.voidcraft.model.component.ComponentTypeId;
 import java.util.Locale;
+import java.util.Objects;
 
 /**
  * The type-owned state of one pressure or blast door: whether it is currently commanded open.
@@ -15,17 +17,29 @@ import java.util.Locale;
  *
  * <p>The bulkhead grading is deliberately not here: it follows the door's <em>block</em> through
  * {@link ProductionSealCatalog}, so a blast door graded by the hull designer cannot be downgraded
- * by a command. Flow rate per kind and any automatic closing policy remain Issue #29's.
+ * by a command. Flow rate per kind remains Issue #29's; Issue #30 owns the automatic policy.
  *
  * @param open whether gas currently crosses the door
+ * @param controlMode the durable crew-selected control policy
  */
-public record DoorExtension(boolean open) implements ComponentExtension {
+public record DoorExtension(boolean open, DoorControlMode controlMode) implements ComponentExtension {
 
-    /** Schema version 1: one state byte. */
-    public static final int SCHEMA_VERSION = 1;
+    /** Schema version 2: one position byte and one control-mode byte. */
+    public static final int SCHEMA_VERSION = 2;
 
     /** A freshly placed door: closed, exactly as a freshly placed breaker is closed. */
-    public static final DoorExtension CLOSED = new DoorExtension(false);
+    public static final DoorExtension CLOSED =
+            new DoorExtension(false, DoorControlMode.MANUAL_CLOSED);
+
+    public DoorExtension {
+        Objects.requireNonNull(controlMode, "controlMode");
+        if (controlMode == DoorControlMode.MANUAL_OPEN && !open) {
+            throw new IllegalArgumentException("manual-open control mode requires an open door");
+        }
+        if (controlMode == DoorControlMode.MANUAL_CLOSED && open) {
+            throw new IllegalArgumentException("manual-closed control mode requires a closed door");
+        }
+    }
 
     @Override
     public ComponentTypeId typeId() {
@@ -39,7 +53,9 @@ public record DoorExtension(boolean open) implements ComponentExtension {
 
     @Override
     public String diagnosticSummary() {
-        return String.format(Locale.ROOT, "door:%s", open ? "open" : "closed");
+        return String.format(
+                Locale.ROOT, "door:%s:%s", open ? "open" : "closed",
+                controlMode.name().toLowerCase(Locale.ROOT));
     }
 
     /**
@@ -49,6 +65,22 @@ public record DoorExtension(boolean open) implements ComponentExtension {
      * @return the updated payload
      */
     public DoorExtension withOpen(boolean nextOpen) {
-        return open == nextOpen ? this : new DoorExtension(nextOpen);
+        if (open == nextOpen) {
+            return this;
+        }
+        DoorControlMode nextMode = controlMode == DoorControlMode.AUTOMATIC
+                ? DoorControlMode.AUTOMATIC
+                : (nextOpen ? DoorControlMode.MANUAL_OPEN : DoorControlMode.MANUAL_CLOSED);
+        return new DoorExtension(nextOpen, nextMode);
+    }
+
+    /** Apply a crew control policy, including its immediate manual position. */
+    public DoorExtension withControlMode(DoorControlMode nextMode) {
+        Objects.requireNonNull(nextMode, "nextMode");
+        return switch (nextMode) {
+            case MANUAL_OPEN -> new DoorExtension(true, nextMode);
+            case MANUAL_CLOSED -> new DoorExtension(false, nextMode);
+            case AUTOMATIC -> controlMode == nextMode ? this : new DoorExtension(open, nextMode);
+        };
     }
 }

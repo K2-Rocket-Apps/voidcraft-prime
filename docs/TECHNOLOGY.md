@@ -105,6 +105,13 @@ Voidcraft gameplay may use only the approved public API exposed through its adap
 - Attachments apply to loaded server ships and much of that surface is beta. Stable Voidcraft identity/persistence cannot be a thin alias for a currently loaded attachment.
 - Official force, assembly, and teleport documentation is incomplete in places. Executable spikes outrank guessed semantics.
 - No `Level`, block entity, inventory, or mutable graph may cross into the VS physics listener thread.
+- Issue #30's Minecraft entity lookup and mutation stay inside `voidcraft-adapter-vs`. The domain
+  passes an immutable `ShipFrame`, ship-local aperture point/radius, entity key, and bounded
+  ship-local velocity vector through the Voidcraft-owned decompression port; the adapter owns
+  an abortable AABB entity-index query capped at one overflow candidate, raycasts, UUID resolution,
+  effective-mass classification, and world/model rotation. The Fabric adapter owns the bounded
+  `voidcraft:decompression_state` codec/transport; the client retains only newer server versions.
+  See [ADR-0035](decisions/0035-decompression-effects-and-powered-automatic-bulkheads.md).
 
 ## Upgrade policy
 

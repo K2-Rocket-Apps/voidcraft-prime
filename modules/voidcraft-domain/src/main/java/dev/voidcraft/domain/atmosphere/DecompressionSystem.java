@@ -1,0 +1,894 @@
+package dev.voidcraft.domain.atmosphere;
+
+import dev.voidcraft.domain.component.ComponentRegistry;
+import dev.voidcraft.domain.power.PowerAllocationSystem;
+import dev.voidcraft.domain.ship.ShipLifecycleListener;
+import dev.voidcraft.domain.ship.ShipStatePort;
+import dev.voidcraft.model.atmosphere.BulkheadOutcome;
+import dev.voidcraft.model.atmosphere.BulkheadStatus;
+import dev.voidcraft.model.atmosphere.AtmosphereShipView;
+import dev.voidcraft.model.atmosphere.CompartmentAtmosphereStatus;
+import dev.voidcraft.model.atmosphere.CompartmentConnection;
+import dev.voidcraft.model.atmosphere.CompartmentId;
+import dev.voidcraft.model.atmosphere.CompartmentPublishedView;
+import dev.voidcraft.model.atmosphere.ConnectionId;
+import dev.voidcraft.model.atmosphere.DamageControlTask;
+import dev.voidcraft.model.atmosphere.DamageControlTaskKind;
+import dev.voidcraft.model.atmosphere.DecompressionDegradeReason;
+import dev.voidcraft.model.atmosphere.DecompressionEntityEffect;
+import dev.voidcraft.model.atmosphere.DecompressionEntityKey;
+import dev.voidcraft.model.atmosphere.DecompressionEntitySnapshot;
+import dev.voidcraft.model.atmosphere.DecompressionShipView;
+import dev.voidcraft.model.atmosphere.DecompressionSource;
+import dev.voidcraft.model.atmosphere.DoorControlCommand;
+import dev.voidcraft.model.atmosphere.DoorControlMode;
+import dev.voidcraft.model.component.ComponentKey;
+import dev.voidcraft.model.component.ComponentOperatingState;
+import dev.voidcraft.model.component.ComponentRecord;
+import dev.voidcraft.model.component.ComponentRevision;
+import dev.voidcraft.model.component.ComponentResult;
+import dev.voidcraft.model.fault.ShipResult;
+import dev.voidcraft.model.power.PowerAllocationView;
+import dev.voidcraft.model.power.PowerConsumerShare;
+import dev.voidcraft.model.ship.ShipHandle;
+import dev.voidcraft.model.ship.ShipKey;
+import dev.voidcraft.model.ship.ShipLifecycleState;
+import dev.voidcraft.model.ship.ShipLifecycleTransition;
+import dev.voidcraft.model.space.BlockCell;
+import dev.voidcraft.model.space.BlockRegion;
+import dev.voidcraft.model.space.ModelPoint;
+import dev.voidcraft.model.space.ModelVector;
+import dev.voidcraft.model.space.ShipFrame;
+import dev.voidcraft.model.thread.CalledIn;
+import dev.voidcraft.model.thread.CalledOn;
+import dev.voidcraft.model.thread.ThreadRole;
+import dev.voidcraft.model.thread.TickPhase;
+import dev.voidcraft.model.time.TickStamp;
+import java.util.ArrayList;
+import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
+import java.util.List;
+import java.util.Map;
+import java.util.Objects;
+import java.util.Optional;
+import java.util.Set;
+
+/**
+ * Server-authoritative decompression effects and powered configurable automatic bulkheads.
+ *
+ * <p>P3 only stages crew requests and declares bounded motor demand. P6 reads the immutable P4
+ * topology, P5 power allocation, P1 ship frame, and Issue #29 gas result; it applies entity
+ * velocity changes through an engine-neutral adapter and stages door state. P8 alone mutates door
+ * components. No client decides a force or a closure.
+ */
+@CalledOn(ThreadRole.GAME)
+public final class DecompressionSystem
+        implements ShipLifecycleListener, DecompressionViewSource, DoorCommandPort {
+
+    private final ComponentRegistry components;
+    private final CompartmentTopologySource topology;
+    private final DoorMutationPort topologyMutations;
+    private final CompartmentAtmosphereSystem atmosphere;
+    private final PowerAllocationSystem allocation;
+    private final ShipStatePort shipState;
+    private final DecompressionEntityPort entities;
+    private final DecompressionTuning tuning;
+    private final Map<ShipKey, ShipWork> ships = new LinkedHashMap<>();
+
+    public DecompressionSystem(
+            ComponentRegistry components,
+            CompartmentTopologySource topology,
+            DoorMutationPort topologyMutations,
+            CompartmentAtmosphereSystem atmosphere,
+            PowerAllocationSystem allocation,
+            ShipStatePort shipState,
+            DecompressionEntityPort entities,
+            DecompressionTuning tuning) {
+        this.components = Objects.requireNonNull(components, "components");
+        this.topology = Objects.requireNonNull(topology, "topology");
+        this.topologyMutations = Objects.requireNonNull(topologyMutations, "topologyMutations");
+        this.atmosphere = Objects.requireNonNull(atmosphere, "atmosphere");
+        this.allocation = Objects.requireNonNull(allocation, "allocation");
+        this.shipState = Objects.requireNonNull(shipState, "shipState");
+        this.entities = Objects.requireNonNull(entities, "entities");
+        this.tuning = Objects.requireNonNull(tuning, "tuning");
+    }
+
+    public DecompressionTuning tuning() {
+        return tuning;
+    }
+
+    /** Stage a non-coalescing Damage Control station request. */
+    @CalledIn(TickPhase.P3_INGEST_COMMANDS)
+    @Override
+    public DoorRequestResult requestDoor(
+            ShipHandle ship, ComponentKey door, DoorControlCommand command, TickStamp tick) {
+        Objects.requireNonNull(ship, "ship");
+        Objects.requireNonNull(door, "door");
+        Objects.requireNonNull(command, "command");
+        Objects.requireNonNull(tick, "tick");
+        ShipWork work = ships.get(ship.ship());
+        if (work == null || work.handle == null) {
+            return DoorRequestResult.refused(DoorRequestFault.SHIP_UNKNOWN);
+        }
+        if (!work.handle.epoch().equals(ship.epoch())) {
+            return DoorRequestResult.refused(DoorRequestFault.EPOCH_SUPERSEDED);
+        }
+        if (work.lifecycle != ShipLifecycleState.ACTIVE) {
+            return DoorRequestResult.refused(DoorRequestFault.SHIP_NOT_ACTIVE);
+        }
+        ComponentResult<ComponentRecord> found = components.get(door, ship.ship());
+        if (!found.isAvailable()) {
+            return DoorRequestResult.refused(DoorRequestFault.COMPONENT_UNKNOWN);
+        }
+        ComponentRecord record = found.orElseThrow();
+        if (!AtmosphereTypes.DOOR.equals(record.typeId())) {
+            return DoorRequestResult.refused(DoorRequestFault.NOT_A_DOOR);
+        }
+        if (command == DoorControlCommand.AUTOMATIC) {
+            CompartmentPublishedView view = topology.published(ship.ship()).orElse(null);
+            if (!usable(view)) {
+                return DoorRequestResult.refused(DoorRequestFault.TOPOLOGY_UNAVAILABLE);
+            }
+            CompartmentConnection connection = connectionAt(view, record.placement().cell());
+            if (connection == null || !connection.bulkheadCapable()) {
+                return DoorRequestResult.refused(DoorRequestFault.AUTOMATIC_REQUIRES_BULKHEAD);
+            }
+        }
+        if (work.requests.size() >= tuning.maximumBulkheadActionsPerShip()) {
+            return DoorRequestResult.refused(DoorRequestFault.QUEUE_FULL);
+        }
+        work.requests.add(new DoorRequest(door, command, tick));
+        return DoorRequestResult.accepted();
+    }
+
+    /** Reserve this tick's motor watts for manual work and automatic retries. */
+    @CalledIn(TickPhase.P3_INGEST_COMMANDS)
+    public void declareBulkheadDemand(ShipHandle ship, TickStamp tick) {
+        Objects.requireNonNull(ship, "ship");
+        Objects.requireNonNull(tick, "tick");
+        ShipWork work = live(ship);
+        if (work == null || tick.equals(work.lastDeclared)) {
+            return;
+        }
+        work.lastDeclared = tick;
+        LinkedHashSet<ComponentKey> demand = new LinkedHashSet<>(work.motorDemand);
+        for (DoorRequest request : work.requests) {
+            if (request.command() != DoorControlCommand.AUTOMATIC) {
+                demand.add(request.door());
+            }
+        }
+        int count = 0;
+        for (ComponentKey door : demand) {
+            if (count++ >= tuning.maximumBulkheadActionsPerShip()) {
+                break;
+            }
+            allocation.reserveTransient(ship, door, tuning.bulkheadMotorWatts());
+        }
+    }
+
+    /** Derive sources, apply bounded entity effects, and stage bulkhead outcomes. */
+    @CalledIn(TickPhase.P6_SOLVE_SYSTEMS)
+    public Optional<DecompressionShipView> solve(ShipHandle ship, TickStamp tick) {
+        Objects.requireNonNull(ship, "ship");
+        Objects.requireNonNull(tick, "tick");
+        ShipWork work = live(ship);
+        if (work == null) {
+            return Optional.empty();
+        }
+        if (tick.equals(work.lastSolved) && work.last != null) {
+            return Optional.of(work.last);
+        }
+        work.lastSolved = tick;
+        work.staged.clear();
+        work.failedOriginals.clear();
+        CompartmentPublishedView view = topology.published(ship.ship()).orElse(null);
+        if (view == null) {
+            return Optional.of(degrade(work, tick, 0L, DecompressionDegradeReason.NO_TOPOLOGY));
+        }
+        if (!view.ownershipValid()) {
+            return Optional.of(degrade(
+                    work, tick, view.topologyVersion(), DecompressionDegradeReason.OWNERSHIP_INVALID));
+        }
+        if (view.dirty()) {
+            return Optional.of(degrade(
+                    work, tick, view.topologyVersion(), DecompressionDegradeReason.TOPOLOGY_DIRTY));
+        }
+        if (work.lastTopologyVersion >= 0L
+                && view.topologyVersion() < work.lastTopologyVersion) {
+            return Optional.of(degrade(
+                    work,
+                    tick,
+                    view.topologyVersion(),
+                    DecompressionDegradeReason.STALE_TOPOLOGY_VERSION));
+        }
+        ShipResult<ShipFrame> frameResult = shipState.frameOf(ship);
+        if (!frameResult.isAvailable()) {
+            return Optional.of(degrade(
+                    work, tick, view.topologyVersion(), DecompressionDegradeReason.FRAME_UNAVAILABLE));
+        }
+        ShipFrame frame = frameResult.orElseThrow();
+        AtmosphereShipView gasView = atmosphere.last(ship.ship()).orElse(null);
+        if (gasView == null) {
+            return Optional.of(degrade(
+                    work,
+                    tick,
+                    view.topologyVersion(),
+                    DecompressionDegradeReason.ATMOSPHERE_UNAVAILABLE));
+        }
+        if (!gasView.solvable()) {
+            return Optional.of(degrade(
+                    work,
+                    tick,
+                    view.topologyVersion(),
+                    DecompressionDegradeReason.ATMOSPHERE_DEGRADED));
+        }
+        if (gasView.topologyVersion() != view.topologyVersion()) {
+            return Optional.of(degrade(
+                    work,
+                    tick,
+                    view.topologyVersion(),
+                    DecompressionDegradeReason.STALE_ATMOSPHERE_VERSION));
+        }
+        work.lastTopologyVersion = view.topologyVersion();
+        SourceBatch sourceBatch = sources(view, work);
+        EffectBatch effectBatch = applyEffects(ship, frame, view, sourceBatch.sources());
+        BulkheadBatch bulkheadBatch = bulkheads(ship, frame, view, sourceBatch.sources(), work);
+        List<DamageControlTask> tasks = tasks(sourceBatch.sources(), bulkheadBatch.statuses());
+        publish(
+                work,
+                tick,
+                view.topologyVersion(),
+                DecompressionDegradeReason.NONE,
+                sourceBatch.sources(),
+                effectBatch.effects(),
+                bulkheadBatch.statuses(),
+                tasks,
+                effectBatch.candidatesExamined(),
+                sourceBatch.exhausted(),
+                effectBatch.exhausted(),
+                bulkheadBatch.exhausted());
+        return Optional.of(work.last);
+    }
+
+    /** Commit P6's final per-component door states through the topology-owned registry path. */
+    @CalledIn(TickPhase.P8_COMMIT)
+    public int commit(ShipHandle ship, TickStamp tick) {
+        Objects.requireNonNull(ship, "ship");
+        Objects.requireNonNull(tick, "tick");
+        ShipWork work = live(ship);
+        if (work == null || work.staged.isEmpty()) {
+            return 0;
+        }
+        int committed = 0;
+        Set<ComponentKey> failed = new LinkedHashSet<>();
+        work.failedOriginals.clear();
+        for (Map.Entry<ComponentKey, StagedDoor> entry : List.copyOf(work.staged.entrySet())) {
+            StagedDoor staged = entry.getValue();
+            if (topologyMutations.setDoorControl(
+                            ship,
+                            entry.getKey(),
+                            staged.expectedRevision(),
+                            staged.next(),
+                            tick)
+                    .isAvailable()) {
+                committed++;
+            } else {
+                failed.add(entry.getKey());
+                work.failedOriginals.put(entry.getKey(), staged.original());
+            }
+        }
+        work.staged.clear();
+        if (!failed.isEmpty()) {
+            reconcileCommitFailures(work, failed, tick);
+        }
+        return committed;
+    }
+
+    @Override
+    public Optional<DecompressionShipView> last(ShipKey ship) {
+        ShipWork work = ships.get(Objects.requireNonNull(ship, "ship"));
+        return work == null ? Optional.empty() : Optional.ofNullable(work.last);
+    }
+
+    @Override
+    public void onLifecycleTransition(ShipLifecycleTransition transition) {
+        Objects.requireNonNull(transition, "transition");
+        ShipKey ship = transition.after().ship();
+        if (transition.to() == ShipLifecycleState.RETIRED) {
+            ships.remove(ship);
+            return;
+        }
+        ShipWork work = ships.computeIfAbsent(ship, ignored -> new ShipWork());
+        work.handle = transition.after();
+        work.lifecycle = transition.to();
+        if (transition.runsLifecycleFence()) {
+            work.requests.clear();
+            work.staged.clear();
+            work.failedOriginals.clear();
+            work.motorDemand.clear();
+            work.lastDeclared = null;
+            work.lastSolved = null;
+            work.lastTopologyVersion = -1L;
+            work.sourceCursor = 0;
+            work.last = null;
+            work.material = null;
+        }
+    }
+
+    private SourceBatch sources(CompartmentPublishedView view, ShipWork work) {
+        CompartmentAtmosphereSystem.ActiveConnectionPage active =
+                atmosphere.activeConnectionPage(
+                        view.ship(), work.sourceCursor, tuning.maximumSourcesPerShip());
+        List<DecompressionSource> sources = new ArrayList<>();
+        if (active.ids().isEmpty()) {
+            work.sourceCursor = 0;
+            return new SourceBatch(List.of(), false);
+        }
+        work.sourceCursor = active.nextCursor();
+        for (ConnectionId id : active.ids()) {
+            CompartmentConnection connection = view.connections().get(id);
+            if (connection == null || !connection.open()) {
+                continue;
+            }
+            PressureSides sides = pressureSides(view.ship(), connection);
+            if (sides == null || sides.gradient() < tuning.minimumPressureGradientPascals()) {
+                continue;
+            }
+            double severity = Math.min(
+                    1.0,
+                    (sides.gradient() - tuning.minimumPressureGradientPascals())
+                            / (tuning.fullSeverityGradientPascals()
+                                    - tuning.minimumPressureGradientPascals()));
+            sources.add(new DecompressionSource(
+                    connection.id(),
+                    connection.kind(),
+                    centroid(connection.cells()),
+                    sides.high(),
+                    sides.low(),
+                    connection.vacuum(),
+                    connection.areaCells(),
+                    sides.gradient(),
+                    severity));
+        }
+        return new SourceBatch(List.copyOf(sources), active.moreAvailable());
+    }
+
+    private EffectBatch applyEffects(
+            ShipHandle ship,
+            ShipFrame frame,
+            CompartmentPublishedView view,
+            List<DecompressionSource> sources) {
+        Map<DecompressionEntityKey, AccumulatedEffect> accumulated = new LinkedHashMap<>();
+        int examined = 0;
+        boolean exhausted = false;
+        for (DecompressionSource source : sources) {
+            DecompressionCandidateBatch candidateBatch = entities.candidates(
+                    ship,
+                    frame,
+                    source.position(),
+                    tuning.effectRadiusMetres(),
+                    tuning.maximumCandidatesPerSource());
+            List<DecompressionEntitySnapshot> candidates = candidateBatch.candidates();
+            examined += candidates.size();
+            exhausted |= candidateBatch.budgetExhausted();
+            for (DecompressionEntitySnapshot candidate : candidates) {
+                Optional<CompartmentId> member;
+                try {
+                    member = view.lookup().compartmentAt(candidate.position().containingCell());
+                } catch (IllegalArgumentException outsideCellRange) {
+                    continue;
+                }
+                if (member.isEmpty() || !member.orElseThrow().equals(source.highPressureCompartment())) {
+                    continue;
+                }
+                Optional<ModelVector> velocity =
+                        DecompressionEffectMath.velocityChange(source, candidate, tuning);
+                if (velocity.isEmpty()) {
+                    continue;
+                }
+                AccumulatedEffect effect = accumulated.get(candidate.key());
+                if (effect == null) {
+                    if (accumulated.size() >= tuning.maximumEntityEffectsPerShip()) {
+                        exhausted = true;
+                        continue;
+                    }
+                    effect = new AccumulatedEffect(candidate);
+                    accumulated.put(candidate.key(), effect);
+                }
+                effect.add(velocity.orElseThrow(), candidate.position().minus(source.position()).length());
+            }
+        }
+        List<DecompressionEntityEffect> applied = new ArrayList<>();
+        for (AccumulatedEffect effect : accumulated.values()) {
+            ModelVector velocity = DecompressionEffectMath.clamp(
+                    effect.velocity, tuning.maximumAggregateVelocityChangeMetresPerSecond());
+            if (entities.applyVelocityChange(ship, frame, effect.entity.key(), velocity)) {
+                applied.add(new DecompressionEntityEffect(
+                        effect.entity.key(),
+                        effect.entity.category(),
+                        velocity,
+                        effect.nearest,
+                        effect.sources));
+            }
+        }
+        return new EffectBatch(List.copyOf(applied), examined, exhausted);
+    }
+
+    private BulkheadBatch bulkheads(
+            ShipHandle ship,
+            ShipFrame frame,
+            CompartmentPublishedView view,
+            List<DecompressionSource> sources,
+            ShipWork work) {
+        List<BulkheadStatus> statuses = new ArrayList<>();
+        LinkedHashSet<ComponentKey> nextDemand = new LinkedHashSet<>();
+        Map<ComponentKey, DoorExtension> working = new LinkedHashMap<>();
+        int actions = 0;
+        for (DoorRequest request : List.copyOf(work.requests)) {
+            if (actions >= tuning.maximumBulkheadActionsPerShip()) {
+                break;
+            }
+            actions++;
+            ComponentRecord record = door(ship.ship(), request.door());
+            if (record == null) {
+                continue;
+            }
+            DoorExtension before = extension(record, working);
+            DoorExtension desired = switch (request.command()) {
+                case OPEN -> before.withControlMode(DoorControlMode.MANUAL_OPEN);
+                case CLOSE -> before.withControlMode(DoorControlMode.MANUAL_CLOSED);
+                case AUTOMATIC -> before.withControlMode(DoorControlMode.AUTOMATIC);
+            };
+            BulkheadOutcome success = switch (request.command()) {
+                case OPEN -> BulkheadOutcome.MANUAL_OPEN;
+                case CLOSE -> BulkheadOutcome.MANUAL_CLOSED;
+                case AUTOMATIC -> BulkheadOutcome.AUTOMATIC_ARMED;
+            };
+            applyDoorDecision(
+                    ship, frame, view, record, before, desired, success,
+                    statuses, nextDemand, working, work);
+        }
+        work.requests.clear();
+
+        for (DecompressionSource source : sources) {
+            if (source.pressureGradientPascals() < tuning.bulkheadTriggerGradientPascals()) {
+                continue;
+            }
+            CompartmentConnection connection = view.connections().get(source.connection());
+            if (connection == null || !connection.bulkheadCapable() || !connection.open()) {
+                continue;
+            }
+            for (BlockCell cell : connection.cells()) {
+                if (actions >= tuning.maximumBulkheadActionsPerShip()) {
+                    work.motorDemand.clear();
+                    work.motorDemand.addAll(nextDemand);
+                    return new BulkheadBatch(List.copyOf(statuses), true);
+                }
+                ComponentRecord record = doorAt(ship.ship(), cell);
+                if (record == null) {
+                    continue;
+                }
+                DoorExtension before = extension(record, working);
+                if (before.controlMode() != DoorControlMode.AUTOMATIC || !before.open()) {
+                    continue;
+                }
+                actions++;
+                applyDoorDecision(
+                        ship,
+                        frame,
+                        view,
+                        record,
+                        before,
+                        before.withOpen(false),
+                        BulkheadOutcome.AUTOMATIC_CLOSED,
+                        statuses,
+                        nextDemand,
+                        working,
+                        work);
+            }
+        }
+        work.motorDemand.clear();
+        work.motorDemand.addAll(nextDemand);
+        return new BulkheadBatch(List.copyOf(statuses), false);
+    }
+
+    private void applyDoorDecision(
+            ShipHandle ship,
+            ShipFrame frame,
+            CompartmentPublishedView view,
+            ComponentRecord record,
+            DoorExtension before,
+            DoorExtension desired,
+            BulkheadOutcome success,
+            List<BulkheadStatus> statuses,
+            Set<ComponentKey> nextDemand,
+            Map<ComponentKey, DoorExtension> working,
+            ShipWork work) {
+        CompartmentConnection connection = connectionAt(view, record.placement().cell());
+        int demand = before.open() == desired.open() ? 0 : tuning.bulkheadMotorWatts();
+        int served = servedWatts(ship.ship(), record.key(), demand);
+        BulkheadOutcome outcome = success;
+        DoorExtension accepted = desired;
+        if (desired.controlMode() == DoorControlMode.AUTOMATIC
+                && (connection == null || !connection.bulkheadCapable())) {
+            accepted = before;
+            outcome = BulkheadOutcome.NOT_BULKHEAD;
+        } else if (demand > 0 && unavailable(record.operatingState())) {
+            accepted = before;
+            outcome = BulkheadOutcome.DAMAGED;
+        } else if (demand > 0 && served < demand) {
+            accepted = before;
+            outcome = BulkheadOutcome.UNPOWERED;
+            nextDemand.add(record.key());
+        } else if (demand > 0 && desired.open() == false
+                && entities.bulkheadObstructed(ship, frame, record.placement().cell())) {
+            accepted = before;
+            outcome = BulkheadOutcome.OBSTRUCTED;
+            nextDemand.add(record.key());
+        }
+        working.put(record.key(), accepted);
+        DoorExtension original = (DoorExtension) record.extension().orElseThrow();
+        if (!accepted.equals(original)) {
+            work.staged.put(
+                    record.key(), new StagedDoor(accepted, record.revision(), original));
+        } else {
+            work.staged.remove(record.key());
+        }
+        statuses.add(new BulkheadStatus(
+                record.key(),
+                record.placement().cell(),
+                accepted.controlMode(),
+                accepted.open(),
+                outcome,
+                Optional.ofNullable(connection).map(CompartmentConnection::id),
+                demand,
+                served));
+    }
+
+    private int servedWatts(ShipKey ship, ComponentKey door, int demand) {
+        if (demand == 0) {
+            return 0;
+        }
+        PowerAllocationView view = allocation.last(ship).orElse(null);
+        if (view == null) {
+            return 0;
+        }
+        PowerConsumerShare share = view.attached().get(door);
+        return share == null ? 0 : Math.min(demand, share.served());
+    }
+
+    private List<DamageControlTask> tasks(
+            List<DecompressionSource> sources, List<BulkheadStatus> bulkheads) {
+        List<DamageControlTask> tasks = new ArrayList<>();
+        for (DecompressionSource source : sources) {
+            if (tasks.size() >= tuning.maximumDamageControlTasksPerShip()) {
+                break;
+            }
+            tasks.add(new DamageControlTask(
+                    source.vacuum()
+                            ? DamageControlTaskKind.SEAL_BREACH
+                            : DamageControlTaskKind.ISOLATE_PRESSURE_PATH,
+                    source.position().containingCell(),
+                    Optional.of(source.connection()),
+                    Optional.empty(),
+                    source.severity()));
+        }
+        for (BulkheadStatus bulkhead : bulkheads) {
+            if (tasks.size() >= tuning.maximumDamageControlTasksPerShip()) {
+                break;
+            }
+            DamageControlTaskKind kind = switch (bulkhead.outcome()) {
+                case OBSTRUCTED -> DamageControlTaskKind.CLEAR_BULKHEAD;
+                case UNPOWERED -> DamageControlTaskKind.RESTORE_BULKHEAD_POWER;
+                case DAMAGED -> DamageControlTaskKind.REPAIR_BULKHEAD;
+                default -> null;
+            };
+            if (kind != null) {
+                tasks.add(new DamageControlTask(
+                        kind,
+                        bulkhead.cell(),
+                        bulkhead.connection(),
+                        Optional.of(bulkhead.component()),
+                        1.0));
+            }
+        }
+        return List.copyOf(tasks);
+    }
+
+    /**
+     * P9 and diagnostics read {@link #last}, after P8. A failed optimistic mutation therefore
+     * replaces P6's provisional success with the state that actually survived the commit race.
+     */
+    private void reconcileCommitFailures(
+            ShipWork work, Set<ComponentKey> failed, TickStamp tick) {
+        DecompressionShipView prior = work.last;
+        if (prior == null) {
+            return;
+        }
+        List<BulkheadStatus> corrected = new ArrayList<>(prior.bulkheads().size());
+        for (BulkheadStatus status : prior.bulkheads()) {
+            if (!failed.contains(status.component())) {
+                corrected.add(status);
+                continue;
+            }
+            ComponentResult<ComponentRecord> current =
+                    components.get(status.component(), prior.ship());
+            DoorExtension retained = work.failedOriginals.get(status.component());
+            BulkheadOutcome outcome = BulkheadOutcome.COMMIT_CONFLICT;
+            if (current.isAvailable()) {
+                ComponentRecord record = current.orElseThrow();
+                retained = (DoorExtension) record.extension().orElse(retained);
+                if (unavailable(record.operatingState())) {
+                    outcome = BulkheadOutcome.DAMAGED;
+                }
+            }
+            if (retained == null) {
+                retained = new DoorExtension(status.open(), status.controlMode());
+            }
+            corrected.add(new BulkheadStatus(
+                    status.component(),
+                    status.cell(),
+                    retained.controlMode(),
+                    retained.open(),
+                    outcome,
+                    status.connection(),
+                    status.demandWatts(),
+                    status.servedWatts()));
+        }
+        List<DamageControlTask> correctedTasks = tasks(prior.sources(), corrected);
+        publish(
+                work,
+                tick,
+                prior.topologyVersion(),
+                prior.degrade(),
+                prior.sources(),
+                prior.entityEffects(),
+                corrected,
+                correctedTasks,
+                prior.candidatesExamined(),
+                prior.sourceBudgetExhausted(),
+                prior.entityBudgetExhausted(),
+                prior.bulkheadBudgetExhausted());
+        work.failedOriginals.clear();
+    }
+
+    private PressureSides pressureSides(ShipKey ship, CompartmentConnection connection) {
+        CompartmentId high = null;
+        CompartmentId low = null;
+        double highPressure = -1.0;
+        double lowPressure = connection.vacuum() ? 0.0 : Double.POSITIVE_INFINITY;
+        for (CompartmentId endpoint : connection.endpoints()) {
+            Optional<CompartmentAtmosphereStatus> status = atmosphere.status(ship, endpoint);
+            if (status.isEmpty()) {
+                return null;
+            }
+            double pressure = status.orElseThrow().pressurePascals();
+            if (pressure > highPressure) {
+                highPressure = pressure;
+                high = endpoint;
+            }
+            if (!connection.vacuum() && pressure < lowPressure) {
+                lowPressure = pressure;
+                low = endpoint;
+            }
+        }
+        if (high == null) {
+            return null;
+        }
+        Optional<CompartmentId> lowEndpoint = connection.vacuum()
+                ? Optional.empty()
+                : Optional.ofNullable(low);
+        return new PressureSides(high, lowEndpoint, Math.max(0.0, highPressure - lowPressure));
+    }
+
+    private ComponentRecord door(ShipKey ship, ComponentKey key) {
+        ComponentResult<ComponentRecord> found = components.get(key, ship);
+        if (!found.isAvailable() || !AtmosphereTypes.DOOR.equals(found.orElseThrow().typeId())) {
+            return null;
+        }
+        return found.orElseThrow();
+    }
+
+    private ComponentRecord doorAt(ShipKey ship, BlockCell cell) {
+        ComponentResult<List<ComponentRecord>> found = components.inRegion(ship, BlockRegion.of(cell));
+        if (!found.isAvailable()) {
+            return null;
+        }
+        for (ComponentRecord record : found.orElseThrow()) {
+            if (AtmosphereTypes.DOOR.equals(record.typeId()) && record.placement().cell().equals(cell)) {
+                return record;
+            }
+        }
+        return null;
+    }
+
+    private static DoorExtension extension(
+            ComponentRecord record, Map<ComponentKey, DoorExtension> working) {
+        return working.getOrDefault(
+                record.key(), (DoorExtension) record.extension().orElseThrow());
+    }
+
+    private static boolean unavailable(ComponentOperatingState state) {
+        return state == ComponentOperatingState.INOPERATIVE
+                || state == ComponentOperatingState.DESTROYED;
+    }
+
+    private static boolean usable(CompartmentPublishedView view) {
+        return view != null && view.ownershipValid() && !view.dirty();
+    }
+
+    private static CompartmentConnection connectionAt(
+            CompartmentPublishedView view, BlockCell cell) {
+        if (view == null) {
+            return null;
+        }
+        for (CompartmentConnection connection : view.connections().values()) {
+            if (connection.cells().contains(cell)) {
+                return connection;
+            }
+        }
+        return null;
+    }
+
+    private static ModelPoint centroid(List<BlockCell> cells) {
+        double x = 0.0;
+        double y = 0.0;
+        double z = 0.0;
+        for (BlockCell cell : cells) {
+            x += cell.x() + 0.5;
+            y += cell.y() + 0.5;
+            z += cell.z() + 0.5;
+        }
+        return new ModelPoint(x / cells.size(), y / cells.size(), z / cells.size());
+    }
+
+    private ShipWork live(ShipHandle ship) {
+        ShipWork work = ships.get(ship.ship());
+        return work != null
+                        && work.handle != null
+                        && work.lifecycle == ShipLifecycleState.ACTIVE
+                        && work.handle.epoch().equals(ship.epoch())
+                ? work
+                : null;
+    }
+
+    private DecompressionShipView degrade(
+            ShipWork work,
+            TickStamp tick,
+            long topologyVersion,
+            DecompressionDegradeReason reason) {
+        work.requests.clear();
+        work.staged.clear();
+        work.failedOriginals.clear();
+        work.motorDemand.clear();
+        publish(
+                work,
+                tick,
+                topologyVersion,
+                reason,
+                List.of(),
+                List.of(),
+                List.of(),
+                List.of(),
+                0,
+                false,
+                false,
+                false);
+        return work.last;
+    }
+
+    private void publish(
+            ShipWork work,
+            TickStamp tick,
+            long topologyVersion,
+            DecompressionDegradeReason reason,
+            List<DecompressionSource> sources,
+            List<DecompressionEntityEffect> effects,
+            List<BulkheadStatus> bulkheads,
+            List<DamageControlTask> tasks,
+            int candidatesExamined,
+            boolean sourceBudgetExhausted,
+            boolean entityBudgetExhausted,
+            boolean bulkheadBudgetExhausted) {
+        MaterialState material = new MaterialState(
+                topologyVersion,
+                reason,
+                sources,
+                effects,
+                bulkheads,
+                tasks,
+                candidatesExamined,
+                sourceBudgetExhausted,
+                entityBudgetExhausted,
+                bulkheadBudgetExhausted);
+        if (!material.equals(work.material)) {
+            work.stateVersion++;
+            work.material = material;
+        }
+        work.last = new DecompressionShipView(
+                work.handle.ship(),
+                tick,
+                topologyVersion,
+                work.stateVersion,
+                reason,
+                sources,
+                effects,
+                bulkheads,
+                tasks,
+                candidatesExamined,
+                sourceBudgetExhausted,
+                entityBudgetExhausted,
+                bulkheadBudgetExhausted);
+    }
+
+    private record DoorRequest(ComponentKey door, DoorControlCommand command, TickStamp received) {
+    }
+
+    private record PressureSides(
+            CompartmentId high, Optional<CompartmentId> low, double gradient) {
+    }
+
+    private record SourceBatch(List<DecompressionSource> sources, boolean exhausted) {
+    }
+
+    private record EffectBatch(
+            List<DecompressionEntityEffect> effects, int candidatesExamined, boolean exhausted) {
+    }
+
+    private record BulkheadBatch(List<BulkheadStatus> statuses, boolean exhausted) {
+    }
+
+    private record StagedDoor(
+            DoorExtension next,
+            ComponentRevision expectedRevision,
+            DoorExtension original) {
+    }
+
+    private record MaterialState(
+            long topologyVersion,
+            DecompressionDegradeReason reason,
+            List<DecompressionSource> sources,
+            List<DecompressionEntityEffect> effects,
+            List<BulkheadStatus> bulkheads,
+            List<DamageControlTask> tasks,
+            int candidatesExamined,
+            boolean sourceBudgetExhausted,
+            boolean entityBudgetExhausted,
+            boolean bulkheadBudgetExhausted) {
+    }
+
+    private static final class AccumulatedEffect {
+        private final DecompressionEntitySnapshot entity;
+        private ModelVector velocity = ModelVector.ZERO;
+        private double nearest = Double.POSITIVE_INFINITY;
+        private int sources;
+
+        private AccumulatedEffect(DecompressionEntitySnapshot entity) {
+            this.entity = entity;
+        }
+
+        private void add(ModelVector contribution, double distance) {
+            velocity = velocity.plus(contribution);
+            nearest = Math.min(nearest, distance);
+            sources++;
+        }
+    }
+
+    private static final class ShipWork {
+        private ShipHandle handle;
+        private ShipLifecycleState lifecycle = ShipLifecycleState.UNTRACKED;
+        private final List<DoorRequest> requests = new ArrayList<>();
+        private final LinkedHashSet<ComponentKey> motorDemand = new LinkedHashSet<>();
+        private final LinkedHashMap<ComponentKey, StagedDoor> staged = new LinkedHashMap<>();
+        private final LinkedHashMap<ComponentKey, DoorExtension> failedOriginals =
+                new LinkedHashMap<>();
+        private TickStamp lastDeclared;
+        private TickStamp lastSolved;
+        private DecompressionShipView last;
+        private long lastTopologyVersion = -1L;
+        private int sourceCursor;
+        private long stateVersion;
+        private MaterialState material;
+    }
+}

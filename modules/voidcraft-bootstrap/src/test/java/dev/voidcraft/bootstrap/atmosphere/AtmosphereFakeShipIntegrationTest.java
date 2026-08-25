@@ -13,6 +13,10 @@ import dev.voidcraft.domain.atmosphere.CompartmentAtmosphereSystem;
 import dev.voidcraft.domain.atmosphere.CompartmentTopologyBudgets;
 import dev.voidcraft.domain.atmosphere.CompartmentTopologyScheduler;
 import dev.voidcraft.domain.atmosphere.CompartmentTopologySystem;
+import dev.voidcraft.domain.atmosphere.DecompressionCandidateBatch;
+import dev.voidcraft.domain.atmosphere.DecompressionEntityPort;
+import dev.voidcraft.domain.atmosphere.DecompressionSystem;
+import dev.voidcraft.domain.atmosphere.DecompressionTuning;
 import dev.voidcraft.domain.atmosphere.ProductionSealCatalog;
 import dev.voidcraft.domain.atmosphere.RegionGraphEngine;
 import dev.voidcraft.domain.component.ComponentDiscoveryCatalog;
@@ -26,11 +30,18 @@ import dev.voidcraft.domain.power.PowerTopologyBudgets;
 import dev.voidcraft.domain.power.PowerTopologyScheduler;
 import dev.voidcraft.domain.power.PowerTypes;
 import dev.voidcraft.domain.power.SpanningForestEngine;
+import dev.voidcraft.domain.station.AtmosphereDoorHandler;
+import dev.voidcraft.domain.station.StationCommandBus;
+import dev.voidcraft.domain.station.StationProtocol;
+import dev.voidcraft.domain.station.StationRegistry;
 import dev.voidcraft.model.atmosphere.AtmosphereTuning;
 import dev.voidcraft.model.atmosphere.CellSubstance;
 import dev.voidcraft.model.atmosphere.CompartmentConnection;
 import dev.voidcraft.model.atmosphere.CompartmentPublishedView;
 import dev.voidcraft.model.atmosphere.ConnectionKind;
+import dev.voidcraft.model.atmosphere.DecompressionEntityKey;
+import dev.voidcraft.model.atmosphere.DoorControlCommand;
+import dev.voidcraft.model.actor.ActorKey;
 import dev.voidcraft.model.block.BlockMutation;
 import dev.voidcraft.model.block.BlockTypeId;
 import dev.voidcraft.model.component.ComponentKey;
@@ -43,6 +54,19 @@ import dev.voidcraft.model.space.ModelPoint;
 import dev.voidcraft.model.space.Rotation;
 import dev.voidcraft.model.space.ShipFrame;
 import dev.voidcraft.model.space.WorldPoint;
+import dev.voidcraft.model.space.ModelVector;
+import dev.voidcraft.model.station.CommandEnvelope;
+import dev.voidcraft.model.station.CommandPayload;
+import dev.voidcraft.model.station.CommandStatus;
+import dev.voidcraft.model.station.CommandTarget;
+import dev.voidcraft.model.station.ControlSharing;
+import dev.voidcraft.model.station.SessionKey;
+import dev.voidcraft.model.station.StationAccessMode;
+import dev.voidcraft.model.station.StationCommandKinds;
+import dev.voidcraft.model.station.StationDescriptor;
+import dev.voidcraft.model.station.StationPermissions;
+import dev.voidcraft.model.station.StationPolicy;
+import dev.voidcraft.model.station.StationRoles;
 import dev.voidcraft.persistence.atmosphere.AtmosphereCodec;
 import dev.voidcraft.persistence.atmosphere.AtmospherePersister;
 import dev.voidcraft.persistence.atmosphere.FileAtmosphereStore;
@@ -72,6 +96,7 @@ class AtmosphereFakeShipIntegrationTest {
         private final CompartmentAtmosphereSystem gas;
         private final PowerNetworkSystem powerTopology;
         private final PowerAllocationSystem allocation;
+        private final DecompressionSystem decompression;
         private final ComponentTickDriver components;
         private final AtmosphereTickDriver driver;
         private final ShipKey ship;
@@ -115,6 +140,16 @@ class AtmosphereFakeShipIntegrationTest {
                     atmosphere, registry, allocation, AtmosphereTuning.defaults(),
                     Optional.empty());
             world.lifecycle().addLifecycleListener(gas);
+            decompression = new DecompressionSystem(
+                    registry,
+                    atmosphere,
+                    atmosphere,
+                    gas,
+                    allocation,
+                    world.state(),
+                    new NoEntities(),
+                    DecompressionTuning.defaults());
+            world.lifecycle().addLifecycleListener(decompression);
             components = new ComponentTickDriver(discovery, 4_096, 256);
             driver = new AtmosphereTickDriver(atmosphere, gas, 4_096);
             // The same epoch sequence every production listener sees: the ship leaves the loaded
@@ -147,10 +182,13 @@ class AtmosphereFakeShipIntegrationTest {
             components.applyStructureEvents(world.tick());
             driver.applyStructureEvents(world.tick());
             driver.declareLifeSupportDemand(handle(), world.tick());
+            decompression.declareBulkheadDemand(handle(), world.tick());
             driver.publishTopology();
             powerTopology.pumpTopology();
             allocation.solve(handle(), world.tick());
             driver.solveAtmosphere(handle(), world.tick());
+            decompression.solve(handle(), world.tick());
+            decompression.commit(handle(), world.tick());
             return !atmosphere.dirty(ship);
         }
 
@@ -211,6 +249,34 @@ class AtmosphereFakeShipIntegrationTest {
         }
     }
 
+    private static final class NoEntities implements DecompressionEntityPort {
+
+        @Override
+        public DecompressionCandidateBatch candidates(
+                ShipHandle ship,
+                ShipFrame frame,
+                ModelPoint source,
+                double radiusMetres,
+                int limit) {
+            return new DecompressionCandidateBatch(List.of(), false);
+        }
+
+        @Override
+        public boolean bulkheadObstructed(
+                ShipHandle ship, ShipFrame frame, BlockCell cell) {
+            return false;
+        }
+
+        @Override
+        public boolean applyVelocityChange(
+                ShipHandle ship,
+                ShipFrame frame,
+                DecompressionEntityKey entity,
+                ModelVector velocityChangeModel) {
+            return false;
+        }
+    }
+
     /** A 9x5x5 hull split by an internal wall, with one pressure door in it. */
     private static Map<BlockCell, BlockTypeId> hull() {
         Map<BlockCell, BlockTypeId> blocks = new LinkedHashMap<>();
@@ -256,6 +322,62 @@ class AtmosphereFakeShipIntegrationTest {
                 closed.compartments().keySet(),
                 opened.compartments().keySet(),
                 "a door cycle never moves membership");
+        assertTrue(opened.connections().values().iterator().next().open());
+    }
+
+    @Test
+    @DisplayName("a seated Damage Control lease opens a discovered door through the full bus")
+    void stationBusCommandsTheRealTopology() {
+        Harness harness = new Harness();
+        harness.settle();
+        harness.world.authorBlockChange(
+                harness.ship,
+                new BlockMutation.SetBlock(new BlockCell(4, 2, 1), PowerTypes.GENERATOR_BLOCK));
+        harness.settle();
+
+        ActorKey operator = new ActorKey(30L);
+        SessionKey session = new SessionKey(30L, 1L);
+        BlockCell console = new BlockCell(2, 2, 2);
+        harness.world.placeActor(harness.ship, operator, console);
+        StationRegistry stations = new StationRegistry();
+        StationProtocol protocol = new StationProtocol(
+                stations,
+                StationPolicy.standard(),
+                StationPermissions.standard(),
+                harness.world.proximity());
+        protocol.observe(harness.handle());
+        StationDescriptor station = stations.bind(
+                harness.ship,
+                StationRoles.DAMAGE_CONTROL,
+                console,
+                ControlSharing.EXCLUSIVE,
+                harness.world.tick());
+        protocol.openSession(
+                session,
+                operator,
+                harness.handle(),
+                station.id(),
+                StationAccessMode.PHYSICAL,
+                harness.world.tick()).orElseThrow();
+        protocol.acquire(session, harness.world.tick()).orElseThrow();
+        StationCommandBus bus = new StationCommandBus(
+                protocol, List.of(StationCommandKinds.ATMOSPHERE_REQUEST_DOOR));
+        bus.register(new AtmosphereDoorHandler(harness.registry, harness.decompression));
+        bus.start();
+        CommandEnvelope command = new CommandEnvelope(
+                session,
+                1L,
+                StationCommandKinds.ATMOSPHERE_REQUEST_DOOR,
+                harness.handle(),
+                station.id(),
+                new CommandTarget.OnComponent(harness.doorKey()),
+                new CommandPayload.DoorControlPayload(DoorControlCommand.OPEN));
+
+        assertEquals(CommandStatus.ACCEPTED, bus.submit(command, harness.world.tick()).status());
+        assertEquals(CommandStatus.APPLIED,
+                bus.drain(harness.world.tick()).get(0).status());
+        CompartmentPublishedView opened = harness.settle();
+
         assertTrue(opened.connections().values().iterator().next().open());
     }
 

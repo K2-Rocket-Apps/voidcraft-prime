@@ -51,3 +51,9 @@ reads `BodyInertia.getInertiaTensor` on the game thread and the physics-thread
 result frames read `PhysShip.getMomentOfInertia`, both on the Issue #1
 approved surface, converted by `VsConversions.inertiaOf` with the same
 refuse-rather-than-throw boundary as every other conversion.
+
+Issue #30 adds the engine-neutral decompression entity port. Its implementation converts one
+ship-local aperture radius to a world AABB, uses an abortable indexed query capped at one overflow
+visit, raycasts obstruction, classifies bounded effective mass, and applies the final server
+velocity. No Minecraft entity type crosses into gameplay code. See
+[ADR-0035](../../docs/decisions/0035-decompression-effects-and-powered-automatic-bulkheads.md).
