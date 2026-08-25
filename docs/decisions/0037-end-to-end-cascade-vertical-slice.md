@@ -1,0 +1,127 @@
+# ADR-0037: The end-to-end cascade, and what a vertical slice is allowed to assume
+
+- **Status:** **Proposed** — Issue #31's scripted torpedo cascade, its seven variants, its
+  determinism, disclosure, and reload cases, and its instrument-mode measurements all run in the
+  normal Gradle test graph. Absolute ADR-0003 tick and bandwidth percentiles remain blocked because
+  no `ref-server` is registered, and the dedicated-server/two-client half of the acceptance run is
+  explicitly not claimed.
+- **Decision date:** 2026-08-25
+- **Owner:** [Issue #31](https://github.com/CrazyMan28/voidcraft-prime/issues/31)
+- **Prerequisites:** [ADR-0002](0002-boundaries-authority-tick-thread-model.md),
+  [ADR-0003](0003-scale-tiers-budgets-fixtures-replication-profiling.md),
+  [ADR-0013](0013-six-region-shield-classification.md),
+  [ADR-0014](0014-placement-aware-propulsion-and-control-allocation.md),
+  [ADR-0027](0027-authoritative-production-damage-engine.md),
+  [ADR-0033](0033-production-compartment-topology-wiring.md),
+  [ADR-0034](0034-compartment-atmosphere-pressure-oxygen-and-life-support.md),
+  [ADR-0035](0035-decompression-effects-and-powered-automatic-bulkheads.md), and
+  [ADR-0036](0036-guided-weapons-lock-contract-and-point-defense.md)
+
+## Context
+
+Every subsystem in the chain had been proved against its own fixtures. None of them had been proved
+against each other on the production path, and a chain of individually-correct links is exactly the
+shape of system that passes every test and does nothing when assembled. Issue #31 exists to remove
+that doubt, and its own non-goals name the failure it is most at risk of: a scenario tuned so
+narrowly that broken topology or authority behaviour still passes.
+
+This record is about what that scenario is allowed to assume, because the assumptions are where a
+vertical slice quietly stops being one.
+
+## Decision D1 — The slice substitutes exactly one collaborator, and it computes nothing
+
+The acceptance run composes the shipped launcher, projectile, shield, damage, discovery,
+compartment, gas, decompression, power, reactor, propulsion, Helm, and bridge-alert systems against
+the real Ship API fake, stepped in ADR-0002's phase order. The only substituted collaborator is
+`DecompressionEntityPort` — the Minecraft entity index and world-space velocity application
+ADR-0035 D2 places behind the adapter boundary, and the "external presentation capture tooling"
+Issue #31's non-goals permit.
+
+The substitute records; it does not simulate. The force law, the caps, the category rules, and the
+direction of the effect all remain in production code, and the test asserts the decisions the
+authoritative solve made rather than a re-derivation of them. A stand-in that computed any part of
+the outcome would make the assertion circular, which is the specific way this kind of harness fails.
+
+## Decision D2 — A vertical slice asserts transitions, not end states
+
+Most of Issue #31's criteria are about something changing: a version that advanced, a served share
+that fell, a compartment that stopped being sealed, a door that moved. `CascadeRun` therefore
+records the authoritative state on both sides of the shot and asserts the difference.
+
+This is not a stylistic preference. A test that reads only the end state cannot distinguish a
+working cascade from a fixture that was already in that state — a conduit that was never powered, a
+compartment that was never sealed, an allocator that never met the demand. Three of this issue's own
+fixture bugs presented exactly that way and were caught only because a "before" was recorded:
+a deck silently partitioned by a power run, a starboard half split by a distribution branch, and an
+undamaged ship whose allocator already reported `INFEASIBLE` because two thrusters above the centre
+of mass cannot answer a forward stick.
+
+## Decision D3 — The ship's geometry is load-bearing and is asserted separately
+
+`CascadeFixtureTest` pins what the hull must derive before any cascade assertion means anything:
+seven compartments, Deck 6 split in two by a closed blast door, no compartment open to vacuum, both
+halves pressurised, the critical conduit and both life-support units authored by discovery, and both
+thrusters served their declared watts.
+
+Two consequences of the geometry are recorded because they are not obvious and the scenario depends
+on them:
+
+- **The frame anchor is the firing bearing.** A guided round steers at its target's
+  `ShipFrame.worldAnchor` — production code, not a test knob — so the anchor decides which bearing a
+  torpedo runs in on. An issue whose subject is a Deck 6 port hit has to anchor the ship on Deck 6,
+  and a variant that needs a different bearing changes the anchor rather than the aim.
+- **A blast reaches through a one-cell deck floor.** The detonation opens Deck 5's flank as well as
+  Deck 6's, so the breach is a single connector cluster touching both rooms and the larger,
+  slower-venting Deck 5 is its high-pressure endpoint. Suction acts on the high side, so the crew
+  assertion stages someone on each side and asserts which one moves.
+
+## Decision D4 — Variants remove one link each, and the honest limit of each is stated
+
+The seven variants Issue #31 requires are the same shot against a ship changed in exactly one way.
+Two of them carry a stated limit rather than a stronger claim:
+
+- The frequency-matched round is **not** asserted to vent the compartment. Half its energy still
+  went into the region, so it opens the flank without cutting deep enough to reach vacuum. Claiming
+  the full cascade there would be claiming that frequency matching makes a shield weightless, and
+  the committed energy ledger does not say that.
+- The shield variants build their ship to a heavier emitter rather than wiring twenty-one of the
+  shipped ones. A single emitter holds 96 watt-ticks and can never absorb a 2 000 warhead; what
+  differs is the ship, not the shield code, and the recharge law, the frequency maths, and the
+  impact resolution are all the shipped ones.
+
+## Decision D5 — Two shipped defects are recorded, not worked around
+
+The slice surfaced two behaviours of production code. Neither is fixed here, because Issue #31's
+scope is the integration gate and its instruction is to file follow-up defects rather than weaken
+it. Both are recorded so the next contributor does not rediscover them:
+
+1. **`ProjectileSystem` tests the contact fuse against the round's end-of-tick position only.** A
+   torpedo at its 8 m/tick cruise steps clean over a hull three metres thick without ever sampling a
+   solid cell. The scenario stands its launch platform off by exactly the distance a round of that
+   tuning travels before its fuse arms — derived from `ProjectileTuning`, so it moves with the
+   tuning — rather than thickening the hull until the problem stops being visible. A swept
+   segment test is the real fix.
+2. **`ShieldFieldGeometry.standard()` misclassifies any ship not centred on model `(0, 0, 0)`.** The
+   default box is about the model origin; a hull whose coordinates are entirely positive normalises
+   against a box it is not centred in, and a port-flank hit classifies `DORSAL`.
+   `DevFixtureRig.fitShieldField` fits the box for the developer fixture and nothing fits it for a
+   ship built any other way — the same defect Issue #25's live run found on a real hull. The fitting
+   arithmetic wants to move out of the dev command suite and into whatever creates a shield bank.
+
+## Decision D6 — What this slice does not certify
+
+Recorded as a decision rather than a caveat, so a later record cannot cite this one for more than it
+proved:
+
+- **No dedicated-server, two-client run happened.** Role- and permission-scoped disclosure is proved
+  by execution against `DecompressionProjector`, including that an unauthorized observer receives no
+  version, aperture, cell, task, or affected-entity count. The wire and session halves — late join,
+  disconnect and reconnect, an observer's actual packets — are not exercised.
+- **No absolute budget verdict.** ADR-0003 D6 reserves those for a registered `ref-server`, which
+  remains unregistered. What is measured is this host's whole-slice tick cost and the bounded-work
+  claims that are checkable without reference hardware.
+- **No packet capture or allocation profile.** Bytes per client and allocation counts are unmeasured.
+- **One measured ratio is left open.** A single breach published 46 compartment topology versions
+  against 3 power graph versions for 45 breach cells — close to one version per breach cell. It is
+  bounded and it converges one tick after the hit, so this issue cannot call it a failure, but it is
+  the kind of ratio that matters at fleet scale and Issue #48's profiling campaign should look at it.

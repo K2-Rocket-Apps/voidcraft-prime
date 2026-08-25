@@ -72,6 +72,8 @@ final class CascadeRun {
     private long topologyVersionAfter;
     private long powerVersionAfter;
     private int detonationTick = -1;
+    private int convergedTick = -1;
+    private long peakPendingCells;
 
     private CascadeRun(
             CascadeHarness harness,
@@ -169,6 +171,13 @@ final class CascadeRun {
             if (detonationTick < 0 && !committedPlans.isEmpty()) {
                 detonationTick = i;
             }
+            if (detonationTick >= 0) {
+                long pending = harness.atmosphere.pendingCells(harness.ship);
+                peakPendingCells = Math.max(peakPendingCells, pending);
+                if (convergedTick < 0 && pending == 0L && !harness.atmosphere.dirty(harness.ship)) {
+                    convergedTick = i;
+                }
+            }
             sampleCausalState();
         }
         topologyVersionAfter = harness.driver.published(harness.ship).orElseThrow().topologyVersion();
@@ -227,6 +236,24 @@ final class CascadeRun {
 
     int detonationTick() {
         return detonationTick;
+    }
+
+    /**
+     * Ticks between the detonation and the compartment topology going quiet again.
+     *
+     * <p>Measured against the authoritative backlog rather than a timer: what ADR-0032's bounded
+     * rebuild has to answer is how long a breach keeps producing classification work, and the
+     * honest answer is "until pendingCells reaches zero and the mirror is clean".
+     *
+     * @return the tick count, or -1 if it never converged during the run
+     */
+    int convergenceTicks() {
+        return convergedTick < 0 ? -1 : convergedTick - detonationTick;
+    }
+
+    /** The deepest the classification backlog got while the breach was being absorbed. */
+    long peakPendingCells() {
+        return peakPendingCells;
     }
 
     /** The committed energy ledger of the first detonation. */
