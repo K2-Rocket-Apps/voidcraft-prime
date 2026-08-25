@@ -3,7 +3,9 @@ package dev.voidcraft.bootstrap.cascade;
 import dev.voidcraft.domain.atmosphere.AtmosphereTypes;
 import dev.voidcraft.domain.damage.DamageCommitObserver;
 import dev.voidcraft.domain.shield.ShieldImpactEvent;
+import dev.voidcraft.model.atmosphere.BulkheadStatus;
 import dev.voidcraft.model.atmosphere.CompartmentId;
+import dev.voidcraft.model.atmosphere.DecompressionEntityKey;
 import dev.voidcraft.model.atmosphere.CompartmentPublishedView;
 import dev.voidcraft.model.atmosphere.DamageControlTaskKind;
 import dev.voidcraft.model.atmosphere.DecompressionShipView;
@@ -12,6 +14,8 @@ import dev.voidcraft.model.component.ComponentKey;
 import dev.voidcraft.model.component.ComponentRecord;
 import dev.voidcraft.model.damage.DamagePlan;
 import dev.voidcraft.model.damage.EnergyAccount;
+import dev.voidcraft.model.helm.ControlAuthoritySnapshot;
+import dev.voidcraft.model.propulsion.PropulsionSolution;
 import dev.voidcraft.model.space.BlockCell;
 import dev.voidcraft.model.time.TickStamp;
 import java.util.ArrayList;
@@ -45,18 +49,32 @@ final class CascadeRun {
     private final CompartmentId deck6Port;
     private final double portPressureBefore;
     private final boolean downstreamSharedTrunkBefore;
+    private final Optional<PropulsionSolution> solutionBefore;
+    private final boolean bulkheadOpenBefore;
+    private final Optional<ControlAuthoritySnapshot> authorityBefore;
+    private final DecompressionEntityKey highSideCrew;
+    private final DecompressionEntityKey lowSideCrew;
+    private final double lowerThrottleSpreadBefore;
 
     private boolean launched;
     private boolean decompressionSourceSeen;
     private boolean atmosphereAlertSeen;
     private boolean bulkheadDecisionSeen;
+    private boolean bulkheadClosedAfter;
+    private boolean entityPulledTowardBreach;
+    private BulkheadStatus closingStatus;
     private final Set<DamageControlTaskKind> taskKindsSeen = new LinkedHashSet<>();
     private long topologyVersionAfter;
     private long powerVersionAfter;
     private int detonationTick = -1;
 
-    private CascadeRun(CascadeHarness harness) {
+    private CascadeRun(
+            CascadeHarness harness,
+            DecompressionEntityKey highSideCrew,
+            DecompressionEntityKey lowSideCrew) {
         this.harness = harness;
+        this.highSideCrew = highSideCrew;
+        this.lowSideCrew = lowSideCrew;
         harness.damage.addCommitObserver(new PlanRecorder());
 
         this.deck6Port = harness.compartmentAt(CascadeShip.DECK_6_PORT_SAMPLE).orElseThrow();
@@ -67,6 +85,12 @@ final class CascadeRun {
         this.portPressureBefore = harness.pressureAt(CascadeShip.DECK_6_PORT_SAMPLE);
         this.downstreamSharedTrunkBefore = harness.networkOf(CascadeShip.DOWNSTREAM_CONDUIT_CELL)
                 .equals(harness.networkOf(CascadeShip.TRUNK_TOP_CELL));
+        this.solutionBefore = harness.solution();
+        this.bulkheadOpenBefore = harness.door().open();
+        this.authorityBefore = harness.authority();
+        this.lowerThrottleSpreadBefore = Math.abs(
+                harness.throttleOf(harness.lowerPortThruster)
+                        - harness.throttleOf(harness.lowerStarboardThruster));
     }
 
     /** Builds the ship, stands the boat off its port beam, fires one torpedo, and lets it land. */
@@ -77,10 +101,22 @@ final class CascadeRun {
         harness.installMounts();
         harness.settle();
         harness.run(4);
+        // The bulkhead is opened and armed before the shot, through the same P3 door-command path
+        // a Damage Control station uses. Left closed it would isolate the halves for free and the
+        // "the bulkhead reacted" criterion would be met by a door that never moved.
+        harness.armBulkhead();
+        // Two crew, on opposite sides of the same aperture. The blast opens the Deck 5 flank as
+        // well as Deck 6's, so the breach is one connector cluster touching both rooms, and the
+        // larger, slower-venting Deck 5 is the high-pressure endpoint. Suction acts on the high
+        // side only, so staging both is what turns "an entity moved" into "the right entity moved".
+        DecompressionEntityKey highSide = harness.stageCrewman(CascadeShip.DECK_5_SAMPLE, 1L);
+        DecompressionEntityKey lowSide = harness.stageCrewman(CascadeShip.DECK_6_PORT_SAMPLE, 2L);
+        harness.flyForward();
+        harness.run(8);
         harness.positionTorpedoBoat(CascadeShip.IMPACT_ARMOUR_CELL);
         harness.settle();
 
-        CascadeRun run = new CascadeRun(harness);
+        CascadeRun run = new CascadeRun(harness, highSide, lowSide);
         run.launched = harness.fireTorpedo(1L).isAvailable();
         run.fly();
         return run;
@@ -115,6 +151,19 @@ final class CascadeRun {
             }
             if (!current.bulkheads().isEmpty()) {
                 bulkheadDecisionSeen = true;
+            }
+            current.bulkheads().stream()
+                    .filter(status -> status.cell().equals(CascadeShip.BULKHEAD_CELL))
+                    .filter(status -> !status.open())
+                    .findFirst()
+                    .ifPresent(status -> {
+                        bulkheadClosedAfter = true;
+                        if (closingStatus == null) {
+                            closingStatus = status;
+                        }
+                    });
+            if (!current.entityEffects().isEmpty()) {
+                entityPulledTowardBreach = true;
             }
             current.tasks().forEach(task -> taskKindsSeen.add(task.kind()));
         });
@@ -188,6 +237,51 @@ final class CascadeRun {
     /** Whether the aft Deck 6 port run shared the trunk's network before the hit. */
     boolean downstreamSharedTrunkBefore() {
         return downstreamSharedTrunkBefore;
+    }
+
+    /** The propulsion solution the allocator produced on the tick before the shot landed. */
+    PropulsionSolution solutionBefore() {
+        return solutionBefore.orElseThrow();
+    }
+
+    /** What Helm reported about the ship's authority on the tick before the shot landed. */
+    ControlAuthoritySnapshot authorityBefore() {
+        return authorityBefore.orElseThrow();
+    }
+
+    /** How far apart the mirrored lower pair's throttles were before the hit. */
+    double lowerThrottleSpreadBefore() {
+        return lowerThrottleSpreadBefore;
+    }
+
+    /** Whether the armed blast door was standing open before the hit. */
+    boolean bulkheadOpenBefore() {
+        return bulkheadOpenBefore;
+    }
+
+    /** Whether the armed blast door was ever seen closed after the hit. */
+    boolean bulkheadClosedAfter() {
+        return bulkheadClosedAfter;
+    }
+
+    /** The crewman standing on the breach's high-pressure side. */
+    DecompressionEntityKey highSideCrew() {
+        return highSideCrew;
+    }
+
+    /** The crewman standing on its low-pressure side. */
+    DecompressionEntityKey lowSideCrew() {
+        return lowSideCrew;
+    }
+
+    /** The first published status of the blast door after it closed itself. */
+    Optional<BulkheadStatus> closingStatus() {
+        return Optional.ofNullable(closingStatus);
+    }
+
+    /** Whether an entity effect was applied toward the breach by the authoritative solve. */
+    boolean entityPulledTowardBreach() {
+        return entityPulledTowardBreach;
     }
 
     Optional<ComponentRecord> conduitBefore() {

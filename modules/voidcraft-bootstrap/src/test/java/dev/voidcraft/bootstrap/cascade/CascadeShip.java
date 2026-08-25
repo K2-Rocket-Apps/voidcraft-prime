@@ -130,6 +130,22 @@ final class CascadeShip {
     /** The starboard maneuvering thruster, on the other trunk, and the asymmetry's other half. */
     static final BlockCell STARBOARD_THRUSTER_CELL = new BlockCell(10, DECK_6_Y, 7);
 
+    /**
+     * The lower maneuvering pair, on Deck 1 and fed straight off the plant.
+     *
+     * <p>Four thrusters, not two, because two are not enough to fly straight. The Deck 6 pair sits
+     * five metres above the hull's centre of mass, so a pure forward stick answered by that pair
+     * alone is answered with a pitching moment the allocator cannot cancel — it reports
+     * {@code INFEASIBLE} on an undamaged ship, and the cascade would then be asserting a change
+     * against a baseline that was already broken. The Deck 1 pair mirrors them five metres below,
+     * so the intact ship's pitch cancels exactly and the demand is met in full. Losing one of the
+     * four then leaves a real, measurable pitch <em>and</em> yaw asymmetry.
+     */
+    static final BlockCell LOWER_PORT_THRUSTER_CELL = new BlockCell(2, 1, 3);
+
+    /** The lower starboard maneuvering thruster, mirroring {@link #LOWER_PORT_THRUSTER_CELL}. */
+    static final BlockCell LOWER_STARBOARD_THRUSTER_CELL = new BlockCell(10, 1, 3);
+
     /** Life support serving Deck 6 port, also downstream of the critical conduit. */
     static final BlockCell PORT_LIFE_SUPPORT_CELL = new BlockCell(3, DECK_6_Y, 6);
 
@@ -147,6 +163,15 @@ final class CascadeShip {
 
     /** A sample cell well inside Deck 6 starboard. */
     static final BlockCell DECK_6_STARBOARD_SAMPLE = new BlockCell(8, DECK_6_Y, 6);
+
+    /**
+     * A sample cell on Deck 5, the deck below the breach.
+     *
+     * <p>Deck 6's floor is one cell below its air, and a torpedo's blast radius reaches through it,
+     * so the same detonation opens Deck 5's flank too. That is a fact about the ship, not a flaw in
+     * the scenario, and the cascade asserts against it rather than around it.
+     */
+    static final BlockCell DECK_5_SAMPLE = new BlockCell(5, 9, 6);
 
     /** A sample cell on Deck 1, which the breach must never reach. */
     static final BlockCell DECK_1_SAMPLE = new BlockCell(5, 1, 5);
@@ -226,6 +251,8 @@ final class CascadeShip {
         blocks.put(new BlockCell(9, 1, 2), PowerTypes.GENERATOR_BLOCK);
         blocks.put(new BlockCell(4, 1, 2), PowerTypes.STORAGE_BLOCK);
         blocks.put(new BlockCell(8, 1, 2), PowerTypes.STORAGE_BLOCK);
+        blocks.put(LOWER_PORT_THRUSTER_CELL, THRUSTER_BLOCK);
+        blocks.put(LOWER_STARBOARD_THRUSTER_CELL, THRUSTER_BLOCK);
     }
 
     /** Two vertical trunks, deliberately not cross-linked above Deck 1. */
@@ -239,6 +266,18 @@ final class CascadeShip {
         }
         // Deck 5's branch to the port shield emitter's mount.
         blocks.put(new BlockCell(3, 9, 2), PowerTypes.CONDUIT_BLOCK);
+        // The bulkhead's own feed, deliberately routed up from Deck 5 rather than across Deck 6.
+        // A blast door fed from inside the compartment it exists to seal loses its motor to the
+        // same hit that breaches the room, and can never close — a real failure mode, but not the
+        // one this scenario is about. Running it off the trunk one deck down keeps the door powered
+        // when Deck 6 port is not, which is what makes "the bulkhead reacted" a fact about the door
+        // rather than an accident of where the blast stopped. The branch stops short of Deck 5's
+        // starboard half so it does not partition that deck the way an earlier draft's did.
+        for (int x = 2; x <= PARTITION_X; x++) {
+            blocks.put(new BlockCell(x, 9, 3), PowerTypes.CONDUIT_BLOCK);
+        }
+        blocks.put(new BlockCell(PARTITION_X, 9, APPROACH_Z), PowerTypes.CONDUIT_BLOCK);
+        blocks.put(new BlockCell(PARTITION_X, 10, APPROACH_Z), PowerTypes.CONDUIT_BLOCK);
     }
 
     /** Deck 6's two independent distribution runs. */

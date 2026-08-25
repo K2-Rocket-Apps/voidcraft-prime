@@ -8,11 +8,20 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import dev.voidcraft.model.atmosphere.CompartmentConnection;
 import dev.voidcraft.model.atmosphere.CompartmentId;
 import dev.voidcraft.model.atmosphere.CompartmentPublishedView;
+import dev.voidcraft.model.atmosphere.DamageControlTaskKind;
+import dev.voidcraft.model.atmosphere.DoorControlMode;
 import dev.voidcraft.model.component.ComponentKey;
+import dev.voidcraft.model.helm.ControlAuthoritySnapshot;
 import dev.voidcraft.model.component.ComponentOperatingState;
 import dev.voidcraft.model.component.ComponentRecord;
 import dev.voidcraft.model.damage.EnergyAccount;
+import dev.voidcraft.model.propulsion.ActuatorExclusionReason;
+import dev.voidcraft.model.propulsion.AllocationOutcome;
+import dev.voidcraft.model.propulsion.AllocationResult;
 import dev.voidcraft.model.shield.ShieldRegion;
+import dev.voidcraft.model.atmosphere.DecompressionEntityKey;
+import dev.voidcraft.model.space.ModelVector;
+import java.util.Map;
 import java.util.Optional;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -178,6 +187,92 @@ class TorpedoCascadeIntegrationTest {
                 "a venting room must give its life-support unit real work to do");
         assertEquals(0, run.harness.deliveredWatts(unit),
                 "but the severed conduit must leave that demand unserved");
+    }
+
+    @Test
+    @DisplayName("the allocator drops the depowered thruster and the achieved wrench changes with it")
+    void theFlightEnvelopeActuallyChanges() {
+        AllocationResult before = run.solutionBefore().allocation();
+        assertEquals(AllocationOutcome.ACHIEVED, before.outcome(),
+                "before the hit both thrusters must have answered the stick in full");
+        assertTrue(run.solutionBefore().feasibility().exclusions().isEmpty(),
+                "and no actuator should have been excluded: "
+                        + run.solutionBefore().feasibility().exclusions());
+
+        assertEquals(ActuatorExclusionReason.POWER_STARVED,
+                run.harness.exclusionOf(run.harness.portThruster).orElse(null),
+                "the severed conduit must take the port thruster out of the allocator's feasible set");
+        AllocationResult after = run.harness.solution().orElseThrow().allocation();
+        assertNotEquals(before.achieved(), after.achieved(),
+                "the wrench the ship can actually produce must change: "
+                        + before.achieved() + " -> " + after.achieved());
+    }
+
+    @Test
+    @DisplayName("Helm is left with asymmetric authority, not merely less of it")
+    void helmReportsAsymmetricAuthority() {
+        assertEquals(4, run.authorityBefore().feasibleCount(),
+                "all four thrusters must have been feasible before the hit");
+        assertEquals(0, run.authorityBefore().excludedCount());
+
+        ControlAuthoritySnapshot after = run.harness.authority().orElseThrow();
+        assertEquals(3, after.feasibleCount(),
+                "Helm must report one fewer usable actuator");
+        assertEquals(1, after.excludedCount(),
+                "and must report exactly why it lost it");
+
+        // Reduced is not the whole story, and the difference matters to a pilot: the ship can still
+        // fly straight, but only by flying lopsided. The lower pair is mirrored about the centre of
+        // mass, so an intact ship answers a forward stick with equal throttles on both. With the
+        // upper port thruster gone, the allocator has to break that symmetry to keep the torques
+        // cancelling — which is exactly the asymmetric handling Issue #13 built the allocator for.
+        assertEquals(0.0, run.lowerThrottleSpreadBefore(), 1.0e-9,
+                "an intact ship must answer a pure forward stick symmetrically");
+        assertTrue(Math.abs(run.harness.throttleOf(run.harness.lowerPortThruster)
+                        - run.harness.throttleOf(run.harness.lowerStarboardThruster)) > 1.0e-6,
+                "after the hit the mirrored pair must be driven asymmetrically; port="
+                        + run.harness.throttleOf(run.harness.lowerPortThruster) + " starboard="
+                        + run.harness.throttleOf(run.harness.lowerStarboardThruster));
+    }
+
+    @Test
+    @DisplayName("the armed blast door closes itself and re-seals the starboard half")
+    void theArmedBulkheadClosesOnTheBreach() {
+        assertTrue(run.bulkheadOpenBefore(),
+                "the fixture must have armed the door while it was standing open");
+
+        assertTrue(run.bulkheadClosedAfter(),
+                "an armed bulkhead must close itself when a pressure path opens across it");
+        assertFalse(run.harness.door().open(),
+                "and the door's own committed extension must record it as closed");
+        assertEquals(DoorControlMode.AUTOMATIC, run.harness.door().controlMode(),
+                "still in automatic control, not manually forced shut");
+        assertTrue(run.closingStatus().orElseThrow().servedWatts() > 0,
+                "the close must have been paid for with real delivered watts, was "
+                        + run.closingStatus().orElseThrow());
+    }
+
+    @Test
+    @DisplayName("crew see the breach as damage-control work, not just an alarm")
+    void damageControlWorkIsRaisedForTheRealCells() {
+        assertTrue(run.taskKindsSeen().contains(DamageControlTaskKind.SEAL_BREACH),
+                "sealing the breach must be raised as work; kinds seen were " + run.taskKindsSeen());
+    }
+
+    @Test
+    @DisplayName("suction pulls the crewman on the breach's high-pressure side, and only that one")
+    void entitiesOnTheHighPressureSideAreMoved() {
+        assertTrue(run.entityPulledTowardBreach(),
+                "the authoritative solve must have applied a velocity change to a staged crewman");
+
+        Map<DecompressionEntityKey, ModelVector> applied = run.harness.entities.applied();
+        assertTrue(applied.containsKey(run.highSideCrew()),
+                "the crewman on the high-pressure side must be pulled toward the aperture");
+        assertFalse(applied.containsKey(run.lowSideCrew()),
+                "and the one on the low-pressure side must not be: suction has a direction, and a "
+                        + "test that only asked whether anything moved would not notice if it lost it");
+        assertTrue(applied.get(run.highSideCrew()).length() > 0.0,
+                "the applied change must be a real velocity, not a zero vector");
     }
 
     @Test

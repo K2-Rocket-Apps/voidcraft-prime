@@ -12,6 +12,8 @@ import dev.voidcraft.domain.atmosphere.CompartmentTopologyScheduler;
 import dev.voidcraft.domain.atmosphere.CompartmentTopologySystem;
 import dev.voidcraft.domain.atmosphere.DecompressionSystem;
 import dev.voidcraft.domain.atmosphere.DecompressionTuning;
+import dev.voidcraft.domain.atmosphere.DoorExtension;
+import dev.voidcraft.domain.atmosphere.DoorRequestResult;
 import dev.voidcraft.domain.atmosphere.ProductionSealCatalog;
 import dev.voidcraft.domain.atmosphere.RegionGraphEngine;
 import dev.voidcraft.domain.bridge.BridgeAlertSystem;
@@ -60,20 +62,30 @@ import dev.voidcraft.model.component.ComponentOperatingState;
 import dev.voidcraft.model.component.ComponentPlacement;
 import dev.voidcraft.model.component.ComponentRecord;
 import dev.voidcraft.model.component.ComponentTypeId;
+import dev.voidcraft.model.actor.ActorKey;
 import dev.voidcraft.model.atmosphere.AtmosphereTuning;
+import dev.voidcraft.model.atmosphere.BulkheadStatus;
 import dev.voidcraft.model.atmosphere.CompartmentAtmosphereStatus;
+import dev.voidcraft.model.atmosphere.DecompressionEntityCategory;
+import dev.voidcraft.model.atmosphere.DecompressionEntityKey;
+import dev.voidcraft.model.atmosphere.DecompressionEntitySnapshot;
+import dev.voidcraft.model.atmosphere.DoorControlCommand;
 import dev.voidcraft.model.atmosphere.CompartmentId;
 import dev.voidcraft.model.atmosphere.CompartmentPublishedView;
 import dev.voidcraft.model.damage.DamageConfig;
 import dev.voidcraft.model.damage.DamageRuntimeConfig;
 import dev.voidcraft.model.damage.DamageTier;
 import dev.voidcraft.model.damage.ProtectionPolicy;
+import dev.voidcraft.model.helm.AssistFlags;
 import dev.voidcraft.model.helm.AssistGains;
 import dev.voidcraft.model.launcher.LauncherExtension;
 import dev.voidcraft.model.launcher.LauncherResult;
 import dev.voidcraft.model.launcher.LauncherState;
 import dev.voidcraft.model.launcher.MagazineExtension;
 import dev.voidcraft.model.launcher.MagazineState;
+import dev.voidcraft.model.helm.ControlAuthoritySnapshot;
+import dev.voidcraft.model.helm.ControlToken;
+import dev.voidcraft.model.helm.HelmIntent;
 import dev.voidcraft.model.lock.LockQuality;
 import dev.voidcraft.model.lock.LockQualityView;
 import dev.voidcraft.model.lock.TargetRef;
@@ -86,7 +98,10 @@ import dev.voidcraft.model.power.ReactorTuning;
 import dev.voidcraft.model.projectile.MunitionKind;
 import dev.voidcraft.model.power.ThermalAlarmLevel;
 import dev.voidcraft.model.projectile.ProjectileTuning;
+import dev.voidcraft.model.propulsion.ActuatorCommand;
 import dev.voidcraft.model.propulsion.ActuatorControlState;
+import dev.voidcraft.model.propulsion.ActuatorExclusionReason;
+import dev.voidcraft.model.propulsion.PropulsionSolution;
 import dev.voidcraft.model.shield.ShieldFieldGeometry;
 import dev.voidcraft.model.shield.ShieldFrequencyTuning;
 import dev.voidcraft.model.shield.ShieldRegion;
@@ -131,6 +146,12 @@ final class CascadeHarness {
 
     private static final ModelVector UP = new ModelVector(0, 1, 0);
 
+    /** The pilot holding the stick for the duration of the run. */
+    private static final ActorKey PILOT = new ActorKey(31L);
+
+    /** Forward on this hull is {@code +Z}, matching {@code ActuatorDescriptor}'s convention. */
+    private static final ModelVector FORWARD = new ModelVector(0, 0, 1);
+
     /** The torpedo boat's firing bearing: straight at the target's port flank. */
     private static final ModelVector STARBOARD = new ModelVector(1, 0, 0);
 
@@ -167,8 +188,13 @@ final class CascadeHarness {
     final BoundedCausalJournal journal = new BoundedCausalJournal(CausalJournalLimits.patrol());
     final RecordingEntityPort entities = new RecordingEntityPort();
 
+    private boolean flying;
+    private long intentSequence = 1L;
+
     ComponentKey portThruster;
     ComponentKey starboardThruster;
+    ComponentKey lowerPortThruster;
+    ComponentKey lowerStarboardThruster;
     ComponentKey portEmitter;
 
     ShipKey attacker;
@@ -274,6 +300,103 @@ final class CascadeHarness {
     }
 
     /**
+     * Holds a forward stick every tick, so the allocator is answering a real demand when the port
+     * thruster stops being served.
+     *
+     * <p>Without a standing demand the propulsion solve has nothing to reduce and "the envelope
+     * changed" would be unobservable — not because the ship is undamaged but because nobody asked
+     * it to move. The grant and the intent both go through {@code HelmCommands}, the same path a
+     * seated pilot's console uses.
+     */
+    private void submitFlightIntent(TickStamp tick) {
+        if (!flying) {
+            return;
+        }
+        ControlToken token = helm.tokenOf(ship).orElseGet(() -> helmCommands
+                .grant(HelmCommandOrigin.SERVER, handle(), PILOT, 1L, tick).orElseThrow());
+        helmCommands.submitIntent(
+                HelmCommandOrigin.CLIENT, handle(), PILOT, token.id(), intentSequence++,
+                new HelmIntent(FORWARD, ModelVector.ZERO, Optional.empty(), Optional.empty(),
+                        1.0, AssistFlags.NONE, false),
+                tick);
+    }
+
+    /** Starts holding a forward stick from the next tick on. */
+    void flyForward() {
+        flying = true;
+    }
+
+    /** This tick's committed propulsion solution, when the solve produced one. */
+    Optional<PropulsionSolution> solution() {
+        return propulsion.solutionOf(ship);
+    }
+
+    /** What Helm currently reports about the ship's control authority. */
+    Optional<ControlAuthoritySnapshot> authority() {
+        return helm.authorityOf(ship);
+    }
+
+    /** The throttle the allocator commanded for one actuator this tick, or zero if it commanded none. */
+    double throttleOf(ComponentKey actuator) {
+        return solution().stream()
+                .flatMap(current -> current.allocation().commands().stream())
+                .filter(command -> command.key().equals(actuator))
+                .mapToDouble(ActuatorCommand::throttle)
+                .findFirst()
+                .orElse(0.0);
+    }
+
+    /** Why the allocator left an actuator out of this tick's solution, if it did. */
+    Optional<ActuatorExclusionReason> exclusionOf(ComponentKey actuator) {
+        return solution().map(current -> current.feasibility().exclusions().get(actuator));
+    }
+
+    /** Opens the Deck 6 blast door and arms it, through the production door-command path. */
+    void armBulkhead() {
+        ComponentKey door = componentAt(AtmosphereTypes.DOOR, CascadeShip.BULKHEAD_CELL).orElseThrow();
+        DoorRequestResult opened =
+                decompression.requestDoor(handle(), door, DoorControlCommand.OPEN, world.tick());
+        if (!opened.isAccepted()) {
+            throw new IllegalStateException("the blast door refused to open: " + opened.fault());
+        }
+        settle();
+        DoorRequestResult armed =
+                decompression.requestDoor(handle(), door, DoorControlCommand.AUTOMATIC, world.tick());
+        if (!armed.isAccepted()) {
+            throw new IllegalStateException("the blast door refused to arm: " + armed.fault());
+        }
+        settle();
+    }
+
+    /** The blast door's own committed extension, which is where its position and policy live. */
+    DoorExtension door() {
+        ComponentKey key = componentAt(AtmosphereTypes.DOOR, CascadeShip.BULKHEAD_CELL).orElseThrow();
+        return (DoorExtension) registry.get(key, ship).orElseThrow().extension().orElseThrow();
+    }
+
+    /**
+     * Puts one crewman in a cell, for the decompression adapter to report as a candidate.
+     *
+     * @param cell the ship-local cell to stand them in
+     * @param id a distinct id, so several crew can be told apart in the applied effects
+     * @return the key the effects will be recorded under
+     */
+    DecompressionEntityKey stageCrewman(BlockCell cell, long id) {
+        DecompressionEntityKey key = new DecompressionEntityKey(0xC5EEL, id);
+        entities.stage(new DecompressionEntitySnapshot(
+                key, DecompressionEntityCategory.PLAYER, cell.centreInModel(), 80.0, false));
+        return key;
+    }
+
+    /** The authoritative status of the Deck 6 blast door in this tick's decompression view. */
+    Optional<BulkheadStatus> bulkhead() {
+        return decompression.last(ship).stream()
+                .flatMap(view -> view.bulkheads().stream())
+                .filter(status -> status.cell().equals(CascadeShip.BULKHEAD_CELL))
+                .findFirst();
+    }
+
+    /**
      * Stands a torpedo boat off the target's port beam, on the exact bearing of one hull cell.
      *
      * <p>The launcher's mount is the projectile's spawn point and the requested aim is its heading
@@ -346,6 +469,8 @@ final class CascadeHarness {
     void installMounts() {
         portThruster = registerThruster(CascadeShip.PORT_THRUSTER_CELL);
         starboardThruster = registerThruster(CascadeShip.STARBOARD_THRUSTER_CELL);
+        lowerPortThruster = registerThruster(CascadeShip.LOWER_PORT_THRUSTER_CELL);
+        lowerStarboardThruster = registerThruster(CascadeShip.LOWER_STARBOARD_THRUSTER_CELL);
         portEmitter = register(
                 ShieldEmitterTypes.EMITTER, CascadeShip.PORT_EMITTER_CELL, UP, Optional.empty());
         fitShieldField();
@@ -416,6 +541,7 @@ final class CascadeHarness {
         // P3: transient reservations, declared before the solve decides whether they arrive.
         helm.bindActiveShips(world.directory(), world.state());
         propulsion.bindActiveShips(world.directory(), world.state());
+        submitFlightIntent(tick);
         shieldDriver.declareDemand(handle(), tick);
         driver.declareLifeSupportDemand(handle(), tick);
         decompression.declareBulkheadDemand(handle(), tick);
