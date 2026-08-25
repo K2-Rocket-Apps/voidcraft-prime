@@ -15,6 +15,7 @@ import dev.voidcraft.application.station.StationTickDriver;
 import dev.voidcraft.bootstrap.bridge.BridgeStatusSourceImpl;
 import dev.voidcraft.bootstrap.bridge.StationCommandDiagnostics;
 import dev.voidcraft.bootstrap.atmosphere.DecompressionReplicationHook;
+import dev.voidcraft.bootstrap.projectile.ProjectileBroadcastHook;
 import dev.voidcraft.bootstrap.shield.ShieldImpactBroadcastHook;
 import dev.voidcraft.bootstrap.weapon.WeaponFireBroadcastHook;
 import dev.voidcraft.adapter.fabric.devcommand.DevCommandBridge;
@@ -52,6 +53,11 @@ import dev.voidcraft.domain.damage.ProductionMaterialCatalog;
 import dev.voidcraft.domain.helm.HelmCommands;
 import dev.voidcraft.domain.helm.HelmSystem;
 import dev.voidcraft.domain.helm.PhysicsResultIngestor;
+import dev.voidcraft.domain.launcher.LauncherSystem;
+import dev.voidcraft.domain.launcher.LauncherTypes;
+import dev.voidcraft.domain.lock.DefaultLockQualityProvider;
+import dev.voidcraft.domain.pointdefense.PointDefenseSystem;
+import dev.voidcraft.domain.pointdefense.PointDefenseTypes;
 import dev.voidcraft.domain.power.PowerAllocationCommands;
 import dev.voidcraft.domain.power.PowerAllocationSystem;
 import dev.voidcraft.domain.power.PowerCommands;
@@ -64,6 +70,8 @@ import dev.voidcraft.domain.power.ReactorCommands;
 import dev.voidcraft.domain.power.ReactorThermalSystem;
 import dev.voidcraft.domain.power.SpanningForestEngine;
 import dev.voidcraft.domain.power.ThreadPoolJobExecutor;
+import dev.voidcraft.domain.projectile.ProjectileRegistry;
+import dev.voidcraft.domain.projectile.ProjectileSystem;
 import dev.voidcraft.domain.propulsion.PropulsionCommands;
 import dev.voidcraft.domain.propulsion.PropulsionSystem;
 import dev.voidcraft.domain.propulsion.ThrusterTypes;
@@ -85,6 +93,8 @@ import dev.voidcraft.model.damage.DamageTier;
 import dev.voidcraft.domain.station.HelmIntentHandler;
 import dev.voidcraft.domain.station.AtmosphereDoorHandler;
 import dev.voidcraft.domain.station.HelmLeaseBridge;
+import dev.voidcraft.domain.station.LauncherFireHandler;
+import dev.voidcraft.domain.station.PointDefenseModeHandler;
 import dev.voidcraft.domain.station.PowerBreakerHandler;
 import dev.voidcraft.domain.station.PowerPriorityHandler;
 import dev.voidcraft.domain.station.ReactorFlushCoolantHandler;
@@ -101,6 +111,7 @@ import dev.voidcraft.domain.weapon.WeaponSystem;
 import dev.voidcraft.domain.weapon.WeaponTypes;
 import dev.voidcraft.model.actor.ActorKeys;
 import dev.voidcraft.model.atmosphere.AtmosphereTuning;
+import dev.voidcraft.model.space.DimensionKey;
 import dev.voidcraft.model.station.StationCommandKinds;
 import dev.voidcraft.model.station.StationPermissions;
 import dev.voidcraft.model.station.StationPolicy;
@@ -135,7 +146,9 @@ import net.fabricmc.fabric.api.command.v2.CommandRegistrationCallback;
 import net.fabricmc.fabric.api.event.lifecycle.v1.ServerLifecycleEvents;
 import net.fabricmc.fabric.api.event.lifecycle.v1.ServerTickEvents;
 import net.fabricmc.fabric.api.networking.v1.ServerPlayConnectionEvents;
+import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.MinecraftServer;
+import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.level.storage.LevelResource;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -184,6 +197,23 @@ public final class VoidcraftBootstrap implements ModInitializer {
     private static final int ATMOSPHERE_CELL_BUDGET = 4_096;
 
     /**
+     * The range beyond which {@link DefaultLockQualityProvider} reports zero lock quality for a
+     * guided round's guidance query.
+     *
+     * <p>Issue #26's plan left this constant's value to this task. Chosen as 2000 metres — the
+     * longest {@code PropulsionSpec.maxRangeMetres} among this issue's two munition kinds (the
+     * torpedo's own 2000 m; the missile's is 800 m) — rather than an arbitrary smaller round number,
+     * so that a torpedo's own designed flight envelope is not clipped by an unrelated, shorter
+     * bootstrap-wiring constant partway through its run: a guided round that lost lock purely because
+     * this number was picked too small would fail in a way no single-issue test could distinguish
+     * from a real guidance defect. This is deliberately not tuned for gameplay balance — {@code
+     * DefaultLockQualityProvider}'s own javadoc says as much ("this is deliberately not omniscient
+     * ... but it is also deliberately not real sensors") — and Issue #34's EWAR/sensor work is the
+     * named future owner of a real range/detection model.
+     */
+    private static final int LOCK_QUALITY_MAX_RANGE_METRES = 2000;
+
+    /**
      * Enables the {@code /voidcraftdev} developer-only command suite. Off by default, exactly like
      * {@code VsShipAdapter}'s {@code voidcraft.force.diagnostic} measurement gate: a server that
      * never sets this never registers the command tree at all, so there is no way to reach it as an
@@ -229,6 +259,8 @@ public final class VoidcraftBootstrap implements ModInitializer {
         PowerTypes.registerInto(componentTypes);
         WeaponTypes.registerInto(componentTypes);
         AtmosphereTypes.registerInto(componentTypes);
+        LauncherTypes.registerInto(componentTypes);
+        PointDefenseTypes.registerInto(componentTypes);
         ComponentRegistry registry = new ComponentRegistry(componentTypes);
         PropulsionSystem propulsion = new PropulsionSystem(registry);
         PropulsionCommands propulsionCommands = new PropulsionCommands(propulsion, registry);
@@ -340,6 +372,35 @@ public final class VoidcraftBootstrap implements ModInitializer {
         WeaponSystem weapons = new WeaponSystem(
                 registry, allocation, damage, ships.state(), ships.blocks(),
                 Optional.of(new WeaponFireBroadcastHook(server, ships)));
+        // Issue #26 composes launchers, world-space projectiles, and point defense as three more
+        // consumers of the same registry/allocation/damage collaborators WeaponSystem already uses;
+        // see the constructors of LauncherSystem (Task 8), ProjectileSystem (Task 9), and
+        // PointDefenseSystem (Task 11) for why each needs exactly these dependencies and no others.
+        ProjectileRegistry projectileRegistry = new ProjectileRegistry();
+        DefaultLockQualityProvider lockQuality = new DefaultLockQualityProvider(
+                ships.state(), ships.directory(), LOCK_QUALITY_MAX_RANGE_METRES);
+        LauncherSystem launchers = new LauncherSystem(registry, allocation, projectileRegistry, ships.state());
+        ProjectileSystem projectiles = new ProjectileSystem(
+                projectileRegistry, lockQuality, ships.state(), ships.locator(), ships.blocks(), damage,
+                ships.directory());
+        PointDefenseSystem pointDefense =
+                new PointDefenseSystem(registry, allocation, projectileRegistry, ships.state());
+        // ProjectileSystem implements ShipLifecycleListener, and onLifecycleTransition is the only
+        // thing that removes a retired ship's already-launched munitions (ADR-0036 Decision 5).
+        // Without this registration that method is never invoked in production, exactly as the
+        // neighbouring damage engine's own registration above would be.
+        ships.lifecycle().addLifecycleListener(projectiles);
+        // The one presentation hook every guided-weapon causal event funnels through, exactly like
+        // ShieldImpactBroadcastHook above: composition-root code that reads committed domain events
+        // and hands plain values to the Fabric transport module. Unlike ShieldPowerSystem's
+        // constructor-Optional hook, Tasks 8/9/11's own constructors were already committed and
+        // reviewed without a hook parameter, so registration happens here via each system's own
+        // addEffectHook, added by this task — see ProjectileBroadcastHook's own javadoc for why no
+        // ship-frame conversion (and therefore no VsShipAdapter dependency) is needed here.
+        ProjectileBroadcastHook projectileBroadcast = new ProjectileBroadcastHook(server);
+        launchers.addEffectHook(projectileBroadcast);
+        projectiles.addEffectHook(projectileBroadcast);
+        pointDefense.addEffectHook(projectileBroadcast);
         PowerTickDriver powerDriver = new PowerTickDriver(power, allocation, reactors);
         registry.addListener(power);
         registry.addListener(allocation);
@@ -375,6 +436,8 @@ public final class VoidcraftBootstrap implements ModInitializer {
         stationBus.register(new ShieldFrequencyHandler(shieldPower));
         stationBus.register(new ShieldReinforcementHandler(shieldPower));
         stationBus.register(new WeaponFireHandler(registry, weapons));
+        stationBus.register(new LauncherFireHandler(registry, launchers));
+        stationBus.register(new PointDefenseModeHandler(registry, pointDefense));
         stationBus.start();
         StationTickDriver stationDriver = new StationTickDriver(stationProtocol, stationBus);
         ships.lifecycle().addLifecycleListener(stationDriver);
@@ -496,7 +559,8 @@ public final class VoidcraftBootstrap implements ModInitializer {
                 damageDriver, damagePersistence, stationDriver, stationGateway,
                 new StationCommandDiagnostics(), weapons, atmosphere, atmosphereGas,
                 atmosphereDriver, decompression, decompressionReplication,
-                atmospherePersister, compartmentExecutor);
+                atmospherePersister, compartmentExecutor,
+                launchers, projectiles, pointDefense);
 
         if (Boolean.getBoolean(DEV_COMMANDS_PROPERTY)) {
             devContext = new DevCommandContext(
@@ -572,6 +636,8 @@ public final class VoidcraftBootstrap implements ModInitializer {
             // whether they arrive. Declaring after the solve would read last tick's answer.
             active.atmosphereDriver().declareLifeSupportDemand(ship, active.ships().tick());
             active.decompression().declareBulkheadDemand(ship, active.ships().tick());
+            active.launchers().declareDemand(ship, active.ships().tick());
+            active.pointDefense().declareDemand(ship, active.ships().tick());
         }
         active.flight().bind(active.ships().directory(), active.ships().state());
     }
@@ -592,10 +658,27 @@ public final class VoidcraftBootstrap implements ModInitializer {
             // of the ship against the watts life support actually received.
             active.atmosphereDriver().solveAtmosphere(ship, active.ships().tick());
             active.decompression().solve(ship, active.ships().tick());
+            active.launchers().solve(ship, active.ships().tick());
+            active.pointDefense().solve(ship, active.ships().tick());
         }
         active.flight().solve(active.ships().directory(), active.ships().tick());
         for (var ship : active.ships().directory().activeShips()) {
             active.weapons().resolveFire(ship, active.ships().tick());
+            active.launchers().resolveLaunches(ship, active.ships().tick());
+        }
+        // Dimension-scoped, not ship-scoped, and once per tick: ProjectileRegistry's own javadoc is
+        // explicit that a live projectile carries no owning ship's frame to key off, so every loaded
+        // dimension is advanced exactly once regardless of how many ships are active in it. Mirrors
+        // VsShipAdapter.dimensionKeyOf's own server.getAllLevels() enumeration (the only existing
+        // per-dimension iteration in this codebase) rather than inventing a second one.
+        for (ServerLevel level : server.getAllLevels()) {
+            active.projectiles().tick(dimensionKeyOf(level), active.ships().tick());
+        }
+        // Point defense's own engage() javadoc requires this to run after the dimension-wide
+        // projectile tick above, so a mount's target selection reads this tick's current projectile
+        // positions rather than last tick's stale ones.
+        for (var ship : active.ships().directory().activeShips()) {
+            active.pointDefense().engage(ship, active.ships().tick());
         }
         active.damageDriver().resolve();
         active.damageDriver().commit();
@@ -683,6 +766,19 @@ public final class VoidcraftBootstrap implements ModInitializer {
         }
     }
 
+    /**
+     * A loaded level's dimension identity, translated to Voidcraft's own {@link DimensionKey}.
+     *
+     * <p>Mirrors {@code VsShipAdapter.dimensionKeyOf}'s identical {@code ResourceLocation} read;
+     * that method is private to a different module and this one has no ship to look an engine
+     * dimension id up against in the first place — {@link ProjectileSystem#tick} needs every loaded
+     * dimension, not one ship's dimension, so it reads {@link ServerLevel#dimension()} directly.
+     */
+    private static DimensionKey dimensionKeyOf(ServerLevel level) {
+        ResourceLocation location = level.dimension().location();
+        return new DimensionKey(location.getNamespace(), location.getPath());
+    }
+
     private record RuntimeState(
             MinecraftServer server,
             VsShipAdapter ships,
@@ -715,6 +811,9 @@ public final class VoidcraftBootstrap implements ModInitializer {
             DecompressionSystem decompression,
             DecompressionReplicationHook decompressionReplication,
             AtmospherePersister atmospherePersister,
-            ThreadPoolCompartmentJobExecutor compartmentExecutor) {
+            ThreadPoolCompartmentJobExecutor compartmentExecutor,
+            LauncherSystem launchers,
+            ProjectileSystem projectiles,
+            PointDefenseSystem pointDefense) {
     }
 }

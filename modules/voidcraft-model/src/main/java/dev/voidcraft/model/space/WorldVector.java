@@ -67,4 +67,24 @@ public record WorldVector(double x, double y, double z) implements SpatialValue 
                 z * other.x - x * other.z,
                 x * other.y - y * other.x);
     }
+
+    /**
+     * The difference of this vector and another on the same axes.
+     *
+     * @param other the vector to subtract
+     * @return this minus other
+     */
+    public WorldVector minus(WorldVector other) {
+        return new WorldVector(x - other.x, y - other.y, z - other.z);
+    }
+
+    /**
+     * The dot product of this vector with another on the same axes.
+     *
+     * @param other the other operand
+     * @return the dot product
+     */
+    public double dot(WorldVector other) {
+        return x * other.x + y * other.y + z * other.z;
+    }
 }

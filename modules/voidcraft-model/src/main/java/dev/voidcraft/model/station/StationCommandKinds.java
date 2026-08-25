@@ -91,6 +91,22 @@ public final class StationCommandKinds {
     public static final StationCommandKind WEAPON_REQUEST_FIRE = new StationCommandKind(
             "voidcraft", "weapon.request_fire", CommandDomain.WEAPONS, CommandDisposition.ACTION);
 
+    /**
+     * A launcher mount's launch request. Tactical's WEAPONS-domain action, alongside weapon fire:
+     * losing one of two launch requests is not the same as losing one of two throttle settings.
+     */
+    public static final StationCommandKind LAUNCHER_REQUEST_LAUNCH = new StationCommandKind(
+            "voidcraft", "launcher.request_launch", CommandDomain.WEAPONS, CommandDisposition.ACTION);
+
+    /**
+     * A point-defense mount's commanded engagement mode. Desired state, not an action: a mode is
+     * a persistent setting, and a newer mode command supersedes an undrained older one exactly
+     * like {@link #POWER_SET_PRIORITY} does for a shedding band.
+     */
+    public static final StationCommandKind POINT_DEFENSE_SET_MODE = new StationCommandKind(
+            "voidcraft", "pointdefense.set_mode", CommandDomain.WEAPONS,
+            CommandDisposition.DESIRED_STATE);
+
     private StationCommandKinds() {
     }
 
@@ -114,6 +130,8 @@ public final class StationCommandKinds {
                 SHIELD_SET_OVERCHARGE,
                 SHIELD_SET_FREQUENCY,
                 SHIELD_SET_REINFORCEMENT,
-                WEAPON_REQUEST_FIRE);
+                WEAPON_REQUEST_FIRE,
+                LAUNCHER_REQUEST_LAUNCH,
+                POINT_DEFENSE_SET_MODE);
     }
 }

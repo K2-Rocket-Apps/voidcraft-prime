@@ -4,6 +4,8 @@ import dev.voidcraft.domain.atmosphere.AtmosphereTypes;
 import dev.voidcraft.domain.component.BoundedCausalJournal;
 import dev.voidcraft.domain.component.ComponentListener;
 import dev.voidcraft.domain.component.ComponentRegistry;
+import dev.voidcraft.domain.launcher.LauncherTypes;
+import dev.voidcraft.domain.pointdefense.PointDefenseTypes;
 import dev.voidcraft.domain.propulsion.ThrusterExtension;
 import dev.voidcraft.domain.propulsion.ThrusterTypes;
 import dev.voidcraft.domain.shield.ShieldEmitterTypes;
@@ -479,6 +481,49 @@ public final class PowerAllocationSystem implements ComponentListener, ShipLifec
                     demand,
                     ranks.getOrDefault(node, PowerPriority.CRITICAL)));
         }
+        // Point-defense mounts draw only what Issue #26 reserved this tick for a non-OFF mode, the
+        // same-tick transient idiom weapon mounts and shield emitters use: an OFF mount is not
+        // a load and does not churn generation. Recognizing PointDefenseTypes.MOUNT here (and in
+        // isLoad/defaultPriority below) is Issue #26's own addition: without it,
+        // PointDefenseSystem.engage's per-engagement power check could never observe a nonzero
+        // delivered share in practice, and every mount would be permanently power-starved
+        // regardless of how much generation the ship has.
+        for (ComponentRecord record : components.byCapability(ship, PointDefenseTypes.CAPABILITY)) {
+            if (record.operatingState() == ComponentOperatingState.INOPERATIVE
+                    || record.operatingState() == ComponentOperatingState.DESTROYED) {
+                continue;
+            }
+            PowerNodeId node = PowerNodeId.ofComponent(record.key());
+            int demand = extra.getOrDefault(node, 0);
+            if (demand == 0) {
+                continue;
+            }
+            loads.add(new PowerAttachedLoad(
+                    record.key(),
+                    record.placement().cell(),
+                    demand,
+                    ranks.getOrDefault(node, PowerPriority.HIGH)));
+        }
+        // Launcher mounts draw only what Issue #26 reserved this tick, the same-tick transient
+        // idiom weapon mounts, shield emitters, and point-defense mounts use: a launcher with no
+        // reserved demand this tick is not a load and does not churn generation.
+        for (ComponentRecord record
+                : components.byCapability(ship, LauncherTypes.LAUNCHER_CAPABILITY)) {
+            if (record.operatingState() == ComponentOperatingState.INOPERATIVE
+                    || record.operatingState() == ComponentOperatingState.DESTROYED) {
+                continue;
+            }
+            PowerNodeId node = PowerNodeId.ofComponent(record.key());
+            int demand = extra.getOrDefault(node, 0);
+            if (demand == 0) {
+                continue;
+            }
+            loads.add(new PowerAttachedLoad(
+                    record.key(),
+                    record.placement().cell(),
+                    demand,
+                    ranks.getOrDefault(node, PowerPriority.HIGH)));
+        }
         return loads;
     }
 
@@ -638,14 +683,18 @@ public final class PowerAllocationSystem implements ComponentListener, ShipLifec
                 || record.typeId().equals(WeaponTypes.BEAM_MOUNT)
                 || record.typeId().equals(WeaponTypes.SPINAL_MOUNT)
                 || record.typeId().equals(AtmosphereTypes.LIFE_SUPPORT)
-                || record.typeId().equals(AtmosphereTypes.DOOR);
+                || record.typeId().equals(AtmosphereTypes.DOOR)
+                || record.typeId().equals(PointDefenseTypes.MOUNT)
+                || record.typeId().equals(LauncherTypes.LAUNCHER_MOUNT);
     }
 
     private static PowerPriority defaultPriority(ComponentRecord record) {
         if (record.typeId().equals(ThrusterTypes.MANEUVERING_THRUSTER)
                 || record.typeId().equals(ThrusterTypes.MAIN_ENGINE)
                 || record.typeId().equals(WeaponTypes.BEAM_MOUNT)
-                || record.typeId().equals(WeaponTypes.SPINAL_MOUNT)) {
+                || record.typeId().equals(WeaponTypes.SPINAL_MOUNT)
+                || record.typeId().equals(PointDefenseTypes.MOUNT)
+                || record.typeId().equals(LauncherTypes.LAUNCHER_MOUNT)) {
             return PowerPriority.HIGH;
         }
         if (record.typeId().equals(AtmosphereTypes.LIFE_SUPPORT)

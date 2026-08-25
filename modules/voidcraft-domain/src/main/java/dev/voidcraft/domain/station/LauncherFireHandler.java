@@ -1,0 +1,81 @@
+package dev.voidcraft.domain.station;
+
+import dev.voidcraft.domain.component.ComponentRegistry;
+import dev.voidcraft.domain.launcher.LauncherCommandOrigin;
+import dev.voidcraft.domain.launcher.LauncherSystem;
+import dev.voidcraft.model.component.ComponentKey;
+import dev.voidcraft.model.launcher.LauncherResult;
+import dev.voidcraft.model.station.CommandPayload;
+import dev.voidcraft.model.station.CommandTarget;
+import dev.voidcraft.model.station.StationCommandKind;
+import dev.voidcraft.model.station.StationCommandKinds;
+import dev.voidcraft.model.station.StationFault;
+import dev.voidcraft.model.station.StationFaultCode;
+import dev.voidcraft.model.thread.CalledOn;
+import dev.voidcraft.model.thread.ThreadRole;
+import java.util.Objects;
+import java.util.Optional;
+
+/**
+ * Applies {@code voidcraft:launcher.request_launch}. Validates and commits the launch's resource
+ * cost synchronously; the actual projectile spawn happens later this tick in
+ * {@link LauncherSystem#resolveLaunches}, using the freshest ship frame.
+ *
+ * <p>Mirrors {@link WeaponFireHandler} exactly: stage 9 resolves the mount against the registry
+ * the same way, and stage 10 lets {@link LauncherSystem} decide whether that mount can actually
+ * launch.
+ */
+@CalledOn(ThreadRole.GAME)
+public final class LauncherFireHandler implements StationCommandHandler {
+
+    private final ComponentRegistry components;
+    private final LauncherSystem launchers;
+
+    /**
+     * @param components the registry stage 9 resolves against
+     * @param launchers the authoritative launcher system
+     */
+    public LauncherFireHandler(ComponentRegistry components, LauncherSystem launchers) {
+        this.components = Objects.requireNonNull(components, "components");
+        this.launchers = Objects.requireNonNull(launchers, "launchers");
+    }
+
+    @Override
+    public StationCommandKind kind() {
+        return StationCommandKinds.LAUNCHER_REQUEST_LAUNCH;
+    }
+
+    @Override
+    public boolean accepts(CommandPayload payload, CommandTarget target) {
+        return payload instanceof CommandPayload.LauncherFireRequestPayload
+                && target instanceof CommandTarget.OnComponent;
+    }
+
+    @Override
+    public Optional<StationFault> resolveTarget(AdmittedCommand command) {
+        ComponentKey launcher = ((CommandTarget.OnComponent) command.envelope().target()).component();
+        return components.get(launcher, command.session().ship()).isAvailable()
+                ? Optional.empty()
+                : Optional.of(StationFault.of(
+                        StationFaultCode.TARGET_UNAVAILABLE,
+                        command.session().ship(),
+                        command.session().station()));
+    }
+
+    @Override
+    public Optional<StationFault> apply(AdmittedCommand command) {
+        ComponentKey launcher = ((CommandTarget.OnComponent) command.envelope().target()).component();
+        var payload = (CommandPayload.LauncherFireRequestPayload) command.envelope().payload();
+        LauncherResult<Void> result = launchers.requestLaunch(
+                LauncherCommandOrigin.SERVER, command.envelope().ship(), launcher,
+                payload.target(), payload.aimDirectionModel(), command.envelope().sequence(),
+                command.tick());
+        if (result.isAvailable()) {
+            return Optional.empty();
+        }
+        return Optional.of(StationFault.of(
+                LauncherFaultTranslation.translate(result.fault().orElseThrow().code()),
+                command.session().ship(),
+                command.session().station()));
+    }
+}

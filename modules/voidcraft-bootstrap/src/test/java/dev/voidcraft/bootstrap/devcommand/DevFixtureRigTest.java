@@ -20,8 +20,9 @@ class DevFixtureRigTest {
 
     /**
      * Generator, storage, consumer, breaker and every trunk and riser conduit, plus every
-     * thruster and one emitter per shield region. Spelled out as a sum rather than as a literal
-     * so a layout change has to say which part of the rig grew — the conduit term reads
+     * thruster, one emitter per shield region, and Issue #26's launcher/magazine/point-defense
+     * ordnance fixture. Spelled out as a sum rather than as a literal so a layout change has to say
+     * which part of the rig grew — the conduit term reads
      * {@link DevFixtureRig#totalConduitCountFor} rather than {@code TRUNK_CONDUIT_COUNT} alone
      * because the vertical and lateral banks' risers are hull-dependent, not a fixed constant;
      * see that method's Javadoc.
@@ -30,7 +31,8 @@ class DevFixtureRigTest {
         return 4
                 + DevFixtureRig.totalConduitCountFor(harness.context(), harness.ship())
                 + DevFixtureRig.THRUSTER_COUNT
-                + ShieldRegion.values().length;
+                + ShieldRegion.values().length
+                + DevFixtureRig.ORDNANCE_FIXTURE_COMPONENT_COUNT;
     }
 
     @Test

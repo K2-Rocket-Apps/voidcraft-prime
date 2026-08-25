@@ -109,6 +109,11 @@ def scannedPaths = [
     // rejects the machine that produced it.
     "verification/issue-19-bridge-vertical-slice/physical-binding/README.md",
     "verification/issue-19-bridge-vertical-slice/physical-binding/review",
+    // Issue #26, on the current (Issue #12-onward) shape: no separate nested
+    // Gradle harness and no machine-written evidence/ corpus, so the whole
+    // directory is prose and a script this repository authors and is scanned.
+    "verification/issue-26-guided-weapons-point-defense/README.md",
+    "verification/issue-26-guided-weapons-point-defense/scripts",
     "verification/issue-5-vs-lifecycle/build.gradle",
     "verification/issue-5-vs-lifecycle/settings.gradle",
     "verification/issue-5-vs-lifecycle/gradle.properties",
