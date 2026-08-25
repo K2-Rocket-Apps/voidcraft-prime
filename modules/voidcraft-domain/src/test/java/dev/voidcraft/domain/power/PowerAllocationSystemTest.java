@@ -8,6 +8,7 @@ import dev.voidcraft.domain.component.BoundedCausalJournal;
 import dev.voidcraft.domain.component.CausalJournalLimits;
 import dev.voidcraft.domain.component.ComponentRegistry;
 import dev.voidcraft.domain.component.ComponentTypeCatalog;
+import dev.voidcraft.domain.launcher.LauncherTypes;
 import dev.voidcraft.domain.propulsion.ThrusterExtension;
 import dev.voidcraft.domain.propulsion.ThrusterTypes;
 import dev.voidcraft.model.actor.ActorKey;
@@ -18,6 +19,8 @@ import dev.voidcraft.model.component.ComponentOperatingState;
 import dev.voidcraft.model.component.ComponentPlacement;
 import dev.voidcraft.model.component.ComponentRecord;
 import dev.voidcraft.model.component.ComponentTypeId;
+import dev.voidcraft.model.launcher.LauncherExtension;
+import dev.voidcraft.model.launcher.LauncherState;
 import dev.voidcraft.model.power.PowerAllocationView;
 import dev.voidcraft.model.power.PowerFaultCode;
 import dev.voidcraft.model.power.PowerNetworkFlow;
@@ -25,6 +28,7 @@ import dev.voidcraft.model.power.PowerPriority;
 import dev.voidcraft.model.power.PowerPublishedView;
 import dev.voidcraft.model.power.PowerResult;
 import dev.voidcraft.model.power.PowerShedReason;
+import dev.voidcraft.model.projectile.MunitionKind;
 import dev.voidcraft.model.propulsion.ActuatorControlState;
 import dev.voidcraft.model.ship.LifecycleReason;
 import dev.voidcraft.model.ship.ShipEpoch;
@@ -62,6 +66,7 @@ class PowerAllocationSystemTest {
         ComponentTypeCatalog catalog = new ComponentTypeCatalog();
         PowerTypes.registerInto(catalog);
         ThrusterTypes.registerInto(catalog);
+        LauncherTypes.registerInto(catalog);
         registry = new ComponentRegistry(catalog);
         topology = new PowerNetworkSystem(
                 registry, new PowerTopologyScheduler(
@@ -357,6 +362,36 @@ class PowerAllocationSystemTest {
         PowerAllocationView view = allocation.solve(handle(ship), stamp()).orElseThrow();
         assertFalse(view.attached().containsKey(thruster.key()));
         assertEquals(0.0, fractionOf(ship, thruster.key()));
+    }
+
+    @Test
+    @DisplayName("a launcher mount with transient demand appears as an attached load")
+    void launcherMountWithTransientDemandIsAttached() {
+        ShipKey ship = admit(16);
+        register(ship, PowerTypes.GENERATOR, cell(0), 64, 16);
+        ComponentRecord launcher = registerLauncher(ship, cell(1));
+        drain(ship);
+        allocation.reserveTransient(handle(ship), launcher.key(), 12).orElseThrow();
+
+        PowerAllocationView view = allocation.solve(handle(ship), stamp()).orElseThrow();
+
+        assertTrue(view.attached().containsKey(launcher.key()),
+                "a launcher mount with non-zero transient demand this tick must appear as an "
+                        + "attached load");
+    }
+
+    private ComponentRecord registerLauncher(ShipKey ship, BlockCell cell) {
+        LauncherExtension extension = new LauncherExtension(
+                LauncherTypes.LAUNCHER_MOUNT, MunitionKind.MISSILE, LauncherState.initial());
+        return registry.register(
+                ship,
+                LauncherTypes.LAUNCHER_MOUNT,
+                new ComponentPlacement(cell, UP),
+                new ComponentHealth(100, 100),
+                ComponentOperatingState.OPERATIONAL,
+                Optional.of(extension),
+                ComponentCause.FIXTURE,
+                stamp()).orElseThrow();
     }
 
     private double fractionOf(ShipKey ship, ComponentKey actuator) {

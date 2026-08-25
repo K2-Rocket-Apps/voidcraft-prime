@@ -96,6 +96,10 @@ def scannedPaths = [
     "verification/issue-37-space-architecture/review",
     "verification/issue-34-sensor-knowledge/README.md",
     "verification/issue-34-sensor-knowledge/review",
+    // Issue #31's vertical slice: its README is this repository's own prose and carries no
+    // machine-written capture at all, because every figure in it is printed by a test that runs on
+    // every build rather than pasted from a run someone has to be trusted about.
+    "verification/issue-31-vertical-slice/README.md",
     // Issue #27, on the same split: README and review prose are scanned; evidence/ is the
     // committed instrument-run capture and is not.
     "verification/issue-27-compartment-topology/README.md",
@@ -109,6 +113,11 @@ def scannedPaths = [
     // rejects the machine that produced it.
     "verification/issue-19-bridge-vertical-slice/physical-binding/README.md",
     "verification/issue-19-bridge-vertical-slice/physical-binding/review",
+    // Issue #26, on the current (Issue #12-onward) shape: no separate nested
+    // Gradle harness and no machine-written evidence/ corpus, so the whole
+    // directory is prose and a script this repository authors and is scanned.
+    "verification/issue-26-guided-weapons-point-defense/README.md",
+    "verification/issue-26-guided-weapons-point-defense/scripts",
     "verification/issue-5-vs-lifecycle/build.gradle",
     "verification/issue-5-vs-lifecycle/settings.gradle",
     "verification/issue-5-vs-lifecycle/gradle.properties",

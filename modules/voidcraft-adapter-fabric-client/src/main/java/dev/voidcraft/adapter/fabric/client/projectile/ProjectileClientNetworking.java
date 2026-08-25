@@ -1,0 +1,56 @@
+package dev.voidcraft.adapter.fabric.client.projectile;
+
+import dev.voidcraft.adapter.fabric.projectile.ProjectileEventPacket;
+import dev.voidcraft.adapter.fabric.projectile.ProjectileSnapshotPacket;
+import net.fabricmc.fabric.api.client.networking.v1.ClientPlayConnectionEvents;
+import net.fabricmc.fabric.api.client.networking.v1.ClientPlayNetworking;
+
+/**
+ * Receives Issue #26's two guided-weapon presentation channels and hands each decoded payload to
+ * {@link ProjectileClientState}.
+ *
+ * <p><b>Why this class is load-bearing rather than optional.</b> {@code ProjectileBroadcast} gates
+ * every send on {@code ServerPlayNetworking.canSend(player, CHANNEL)}, which is true only for a
+ * client that has declared a receiver on that channel. Without the registration below, every
+ * launch, impact, miss, intercept, and periodic snapshot the server commits is dropped before it
+ * leaves the server — the entire presentation chain would be inert at runtime while every one of
+ * its own tests still passed. This is the client half of the ADR-0022/0023 shield-impact pipeline
+ * ADR-0036 Decision 1 says the projectile pipeline mirrors, and it is registered from {@code
+ * VoidcraftClientBootstrap} beside {@code ShieldImpactClientNetworking.registerAll()}.
+ *
+ * <p><b>What it deliberately does not do.</b> It draws nothing. There is no projectile renderer, no
+ * model, and no HUD in this branch; a visual for a guided round is named follow-up work in ADR-0036
+ * Decision 1, not a silent omission. What is real here is that the data genuinely reaches the
+ * client and is genuinely held, bounded, on the client thread.
+ *
+ * <p>Nothing here decides an outcome. Positions, velocities, and event kinds are all
+ * server-committed values, handed to the presentation store unchanged.
+ */
+public final class ProjectileClientNetworking {
+
+    private ProjectileClientNetworking() {
+    }
+
+    /** Registers both receivers and the connection-lifetime resets. Called once at start. */
+    public static void registerAll() {
+        ClientPlayNetworking.registerGlobalReceiver(
+                ProjectileSnapshotPacket.CHANNEL,
+                (client, handler, buf, responseSender) -> {
+                    ProjectileSnapshotPacket.Payload payload = ProjectileSnapshotPacket.read(buf);
+                    client.execute(() -> ProjectileClientState.acceptSnapshot(payload));
+                });
+        ClientPlayNetworking.registerGlobalReceiver(
+                ProjectileEventPacket.CHANNEL,
+                (client, handler, buf, responseSender) -> {
+                    ProjectileEventPacket.Payload payload = ProjectileEventPacket.read(buf);
+                    client.execute(() -> ProjectileClientState.acceptEvent(payload));
+                });
+        // Both resets are handed to the client thread rather than run inline, for the same reason
+        // ShieldImpactClientNetworking hands its own over: DISCONNECT can fire from the network
+        // thread, and the store is documented as client-thread confined.
+        ClientPlayConnectionEvents.JOIN.register(
+                (handler, sender, client) -> client.execute(ProjectileClientState::reset));
+        ClientPlayConnectionEvents.DISCONNECT.register(
+                (handler, client) -> client.execute(ProjectileClientState::reset));
+    }
+}
