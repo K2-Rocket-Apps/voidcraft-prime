@@ -4,7 +4,14 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import dev.voidcraft.domain.component.ComponentRegistry;
+import dev.voidcraft.domain.component.fixture.ProbeTypes;
 import dev.voidcraft.model.atmosphere.DamageControlTaskKind;
+import dev.voidcraft.model.component.ComponentCause;
+import dev.voidcraft.model.component.ComponentHealth;
+import dev.voidcraft.model.component.ComponentOperatingState;
+import dev.voidcraft.model.component.ComponentPlacement;
+import dev.voidcraft.model.component.ComponentRecord;
 import dev.voidcraft.model.damage.DamageKind;
 import dev.voidcraft.model.damage.DamagePlan;
 import dev.voidcraft.model.damage.EnergyAccount;
@@ -19,8 +26,12 @@ import dev.voidcraft.model.ship.ShipKey;
 import dev.voidcraft.model.ship.ShipLifecycleState;
 import dev.voidcraft.model.ship.ShipLifecycleTransition;
 import dev.voidcraft.model.space.BlockCell;
+import dev.voidcraft.model.space.ModelVector;
 import dev.voidcraft.model.time.TickStamp;
 import java.util.List;
+import java.util.Optional;
+import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.stream.IntStream;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
@@ -74,12 +85,16 @@ class HazardSystemTest {
     @Test
     @DisplayName("vacuum extinguishes faster and only the server suppression hook closes its task")
     void vacuumAndSuppressionCloseTheTask() {
+        AtomicBoolean vacuum = new AtomicBoolean();
         HazardSystem hazards = active(
                 new HazardTuning(4, 2, 0.1, 0.3, 0.12, 20_000.0),
-                (ship, cell) -> new CombustionConditions(true, 0.0, 0.0));
+                (ship, cell) -> vacuum.get()
+                        ? new CombustionConditions(true, 0.0, 0.0)
+                        : new CombustionConditions(true, 0.21, 101_325.0));
         BlockCell cell = new BlockCell(2, 3, 4);
         hazards.onDamageCommitted(plan(DamageKind.BLAST, List.of(cell)), new TickStamp(3L));
 
+        vacuum.set(true);
         hazards.solve(SHIP, new TickStamp(4L));
         assertEquals(0.6, hazards.last(SHIP).orElseThrow().hazards().get(0).severity(), 1.0e-9);
 
@@ -87,6 +102,74 @@ class HazardSystemTest {
         assertFalse(hazards.suppress(SHIP, cell));
         hazards.solve(SHIP, new TickStamp(5L));
         assertTrue(hazards.last(SHIP).orElseThrow().tasks().isEmpty());
+    }
+
+    @Test
+    @DisplayName("vacuum and a rejected configured material cannot ignite a new fire")
+    void ignitionRequiresAtmosphereAndConfiguredFuel() {
+        BlockCell cell = new BlockCell(2, 3, 4);
+        HazardSystem vacuum = active(
+                new HazardTuning(4, 2, 0.1),
+                (ship, ignored) -> new CombustionConditions(true, 0.0, 0.0),
+                (ship, ignored, limit) -> List.of());
+        vacuum.onDamageCommitted(plan(DamageKind.BLAST, List.of(cell)), new TickStamp(3L));
+        vacuum.solve(SHIP, new TickStamp(4L));
+        assertTrue(vacuum.last(SHIP).orElseThrow().hazards().isEmpty());
+
+        HazardSpreadPort nonFuel = new HazardSpreadPort() {
+            @Override
+            public List<BlockCell> targets(ShipHandle ship, BlockCell source, int limit) {
+                return List.of();
+            }
+
+            @Override
+            public boolean ignitable(ShipHandle ship, BlockCell ignored) {
+                return false;
+            }
+        };
+        HazardSystem unfuelled = active(new HazardTuning(4, 2, 0.1),
+                (ship, ignored) -> new CombustionConditions(true, 0.21, 101_325.0), nonFuel);
+        unfuelled.onDamageCommitted(plan(DamageKind.BLAST, List.of(cell)), new TickStamp(5L));
+        unfuelled.solve(SHIP, new TickStamp(6L));
+        assertTrue(unfuelled.last(SHIP).orElseThrow().hazards().isEmpty());
+    }
+
+    @Test
+    @DisplayName("a dense committed event retains only the configured fire budget")
+    void denseIgnitionIsBounded() {
+        HazardSystem hazards = active(new HazardTuning(64, 64, 0.01));
+        List<BlockCell> cells = IntStream.range(0, 256)
+                .mapToObj(index -> new BlockCell(index, 0, 0))
+                .toList();
+
+        long started = System.nanoTime();
+        hazards.onDamageCommitted(plan(DamageKind.BLAST, cells), new TickStamp(3L));
+        hazards.solve(SHIP, new TickStamp(4L));
+        long elapsed = System.nanoTime() - started;
+
+        assertEquals(64, hazards.last(SHIP).orElseThrow().hazards().size());
+        System.out.println("issue-32 hazard-density submitted=256 retained=64 elapsedNs=" + elapsed);
+    }
+
+    @Test
+    @DisplayName("same-cell tasks coalesce, close on suppression, and reopen only on a new committed cause")
+    void taskLifecycleIsCausal() {
+        HazardSystem hazards = active(new HazardTuning(4, 4, 0.1));
+        BlockCell cell = new BlockCell(7, 8, 9);
+        hazards.onDamageCommitted(plan(DamageKind.RAY, List.of(cell)), new TickStamp(3L));
+        hazards.onDamageCommitted(plan(DamageKind.RAY, List.of(cell)), new TickStamp(4L));
+        hazards.solve(SHIP, new TickStamp(5L));
+
+        assertEquals(1, hazards.last(SHIP).orElseThrow().tasks().size());
+        assertEquals("weapon:impact:7", hazards.last(SHIP).orElseThrow().tasks().get(0).context().causeRef());
+        assertTrue(hazards.suppress(SHIP, cell));
+        hazards.solve(SHIP, new TickStamp(6L));
+        assertTrue(hazards.last(SHIP).orElseThrow().tasks().isEmpty());
+
+        hazards.onDamageCommitted(plan(DamageKind.BLAST, List.of(cell)), new TickStamp(7L));
+        hazards.solve(SHIP, new TickStamp(8L));
+        assertEquals(1, hazards.last(SHIP).orElseThrow().tasks().size());
+        assertEquals("weapon:impact:7", hazards.last(SHIP).orElseThrow().tasks().get(0).context().causeRef());
     }
 
     @Test
@@ -109,6 +192,42 @@ class HazardSystemTest {
         assertEquals(0.25, view.hazards().get(1).severity(), 1.0e-9);
     }
 
+    @Test
+    @DisplayName("a severe fire stages bounded component damage for P8 and refuses stale revisions")
+    void fireStagesComponentDamageAtP8() {
+        ComponentRegistry registry = new ComponentRegistry(ProbeTypes.catalog());
+        BlockCell cell = new BlockCell(3, 4, 5);
+        ComponentRecord component = registry.register(
+                SHIP,
+                ProbeTypes.MARKER,
+                new ComponentPlacement(cell, new ModelVector(0, 1, 0)),
+                new ComponentHealth(2, 2),
+                ComponentOperatingState.OPERATIONAL,
+                Optional.empty(),
+                ComponentCause.FIXTURE,
+                new TickStamp(2L)).orElseThrow();
+        HazardSystem hazards = active(
+                new HazardTuning(4, 2, 0.1, 0.2, 0.12, 20_000.0, 0, 0.25, 0.6, 1),
+                (ship, ignored) -> new CombustionConditions(true, 0.21, 101_325.0),
+                (ship, ignored, limit) -> List.of(),
+                registry);
+        hazards.onDamageCommitted(plan(DamageKind.BLAST, List.of(cell)), new TickStamp(3L));
+
+        hazards.solve(SHIP, new TickStamp(4L));
+        registry.update(
+                component.key(), SHIP, component.revision(), component.health(),
+                ComponentOperatingState.DEGRADED, component.extension(), ComponentCause.FIXTURE,
+                new TickStamp(5L)).orElseThrow();
+        assertEquals(0, hazards.commitComponentDamage(SHIP, new TickStamp(5L)),
+                "the revision observed in P6 must not overwrite an intervening mutation");
+
+        hazards.solve(SHIP, new TickStamp(6L));
+        assertEquals(1, hazards.commitComponentDamage(SHIP, new TickStamp(7L)));
+        ComponentRecord damaged = registry.get(component.key()).orElseThrow();
+        assertEquals(1, damaged.health().current());
+        assertEquals(ComponentOperatingState.DEGRADED, damaged.operatingState());
+    }
+
     private static HazardSystem active(HazardTuning tuning) {
         return active(tuning, (ship, cell) -> new CombustionConditions(true, 1.0, 100_000.0));
     }
@@ -119,7 +238,16 @@ class HazardSystemTest {
 
     private static HazardSystem active(
             HazardTuning tuning, HazardEnvironment environment, HazardSpreadPort spread) {
-        HazardSystem hazards = new HazardSystem(tuning, environment, spread);
+        return active(tuning, environment, spread, null);
+    }
+
+    private static HazardSystem active(
+            HazardTuning tuning,
+            HazardEnvironment environment,
+            HazardSpreadPort spread,
+            ComponentRegistry registry) {
+        HazardSystem hazards = new HazardSystem(
+                tuning, environment, spread, Optional.ofNullable(registry));
         hazards.onLifecycleTransition(new ShipLifecycleTransition(
                 new ShipHandle(SHIP, ShipEpoch.INITIAL),
                 HANDLE,

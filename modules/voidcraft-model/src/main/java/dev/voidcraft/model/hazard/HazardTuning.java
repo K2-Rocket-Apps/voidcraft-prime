@@ -10,7 +10,8 @@ public record HazardTuning(
         double minimumPressurePascals,
         int maximumSpreadsPerTick,
         double spreadIgnitionSeverity,
-        double minimumSpreadSeverity) {
+        double minimumSpreadSeverity,
+        int maximumComponentDamagesPerTick) {
 
     public HazardTuning {
         if (maxActivePerShip <= 0 || maxIgnitionsPerCommit <= 0) {
@@ -32,11 +33,14 @@ public record HazardTuning(
                 || minimumSpreadSeverity > 1.0) {
             throw new IllegalArgumentException("spread limits and severities are invalid");
         }
+        if (maximumComponentDamagesPerTick < 0) {
+            throw new IllegalArgumentException("maximum component damages must be non-negative");
+        }
     }
 
     /** Compatibility constructor for callers that use the default combustion thresholds. */
     public HazardTuning(int maxActivePerShip, int maxIgnitionsPerCommit, double decayPerTick) {
-        this(maxActivePerShip, maxIgnitionsPerCommit, decayPerTick, 0.2, 0.12, 20_000.0, 4, 0.25, 0.6);
+        this(maxActivePerShip, maxIgnitionsPerCommit, decayPerTick, 0.2, 0.12, 20_000.0, 4, 0.25, 0.6, 16);
     }
 
     /** Compatibility constructor for custom atmosphere thresholds with default spread limits. */
@@ -56,10 +60,35 @@ public record HazardTuning(
                 minimumPressurePascals,
                 4,
                 0.25,
-                0.6);
+                0.6,
+                16);
+    }
+
+    /** Compatibility constructor for explicit spread settings with the standard damage budget. */
+    public HazardTuning(
+            int maxActivePerShip,
+            int maxIgnitionsPerCommit,
+            double decayPerTick,
+            double oxygenStarvedDecayPerTick,
+            double minimumOxygenFraction,
+            double minimumPressurePascals,
+            int maximumSpreadsPerTick,
+            double spreadIgnitionSeverity,
+            double minimumSpreadSeverity) {
+        this(
+                maxActivePerShip,
+                maxIgnitionsPerCommit,
+                decayPerTick,
+                oxygenStarvedDecayPerTick,
+                minimumOxygenFraction,
+                minimumPressurePascals,
+                maximumSpreadsPerTick,
+                spreadIgnitionSeverity,
+                minimumSpreadSeverity,
+                16);
     }
 
     public static HazardTuning defaults() {
-        return new HazardTuning(64, 8, 0.02, 0.2, 0.12, 20_000.0, 4, 0.25, 0.6);
+        return new HazardTuning(64, 8, 0.02, 0.2, 0.12, 20_000.0, 4, 0.25, 0.6, 16);
     }
 }

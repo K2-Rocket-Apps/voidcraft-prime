@@ -14,6 +14,8 @@ import dev.voidcraft.model.atmosphere.CompartmentId;
 import dev.voidcraft.model.atmosphere.ConnectionId;
 import dev.voidcraft.model.atmosphere.ConnectionKind;
 import dev.voidcraft.model.atmosphere.DamageControlTask;
+import dev.voidcraft.model.atmosphere.DamageControlTaskAccessibility;
+import dev.voidcraft.model.atmosphere.DamageControlTaskContext;
 import dev.voidcraft.model.atmosphere.DamageControlTaskKind;
 import dev.voidcraft.model.atmosphere.DecompressionDegradeReason;
 import dev.voidcraft.model.atmosphere.DecompressionEntityCategory;
@@ -54,6 +56,8 @@ class DecompressionProjectorTest {
         assertEquals("BREACH", projection.sources().get(0).kind());
         assertEquals("OBSTRUCTED", projection.bulkheads().get(0).outcome());
         assertEquals("CLEAR_BULKHEAD", projection.tasks().get(0).kind());
+        assertEquals("atmosphere:bulkhead:obstructed", projection.tasks().get(0).causeRef());
+        assertEquals("BLOCKED", projection.tasks().get(0).accessibility());
     }
 
     @Test
@@ -157,7 +161,14 @@ class DecompressionProjectorTest {
                 new BlockCell(4, 5, 6),
                 Optional.of(CONNECTION),
                 Optional.of(DOOR),
-                1.0);
+                1.0,
+                new DamageControlTaskContext(
+                        "atmosphere:bulkhead:obstructed",
+                        List.of("bulkhead"),
+                        List.of("clear obstruction"),
+                        List.of("voidcraft:cutting_tool"),
+                        DamageControlTaskAccessibility.BLOCKED,
+                        "clear_bulkhead"));
         DecompressionEntityEffect effect = new DecompressionEntityEffect(
                 new DecompressionEntityKey(1L, 2L),
                 DecompressionEntityCategory.PLAYER,

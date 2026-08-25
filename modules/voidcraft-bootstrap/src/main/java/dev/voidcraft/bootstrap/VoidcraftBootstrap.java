@@ -25,6 +25,7 @@ import dev.voidcraft.bootstrap.devcommand.DevCommandGatewayImpl;
 import dev.voidcraft.diagnostics.atmosphere.CompartmentInspector;
 import dev.voidcraft.diagnostics.component.ComponentInspector;
 import dev.voidcraft.diagnostics.helm.HelmInspector;
+import dev.voidcraft.diagnostics.hazard.HazardInspector;
 import dev.voidcraft.diagnostics.power.PowerInspector;
 import dev.voidcraft.diagnostics.power.ReactorInspector;
 import dev.voidcraft.diagnostics.propulsion.PropulsionInspector;
@@ -380,7 +381,8 @@ public final class VoidcraftBootstrap implements ModInitializer {
         HazardSystem hazards = new HazardSystem(
                 HazardTuning.defaults(),
                 new CompartmentHazardEnvironment(atmosphere, atmosphereGas),
-                new ShipBlockHazardSpreadPort(ships.blocks(), HazardFuelCatalog.defaults()));
+                new ShipBlockHazardSpreadPort(ships.blocks(), HazardFuelCatalog.defaults()),
+                Optional.of(registry));
         ships.lifecycle().addLifecycleListener(hazards);
         damage.addCommitObserver(hazards);
         registry.addListener(hazards);
@@ -596,6 +598,7 @@ public final class VoidcraftBootstrap implements ModInitializer {
                     new ComponentCommands(registry),
                     new ComponentInspector(registry),
                     new CompartmentInspector(atmosphere, atmosphereGas),
+                    new HazardInspector(hazards),
                     ships.directory(),
                     ships.locator(),
                     ships.state(),
@@ -714,6 +717,7 @@ public final class VoidcraftBootstrap implements ModInitializer {
         active.damageDriver().commit();
         for (var ship : active.ships().directory().activeShips()) {
             active.decompression().commit(ship, active.ships().tick());
+            active.hazards().commitComponentDamage(ship.ship(), active.ships().tick());
         }
         // P8, after the commit: a breach reaches the mirror on the tick it was blown rather than
         // the next one, so P4 publishes a vented room one tick sooner.

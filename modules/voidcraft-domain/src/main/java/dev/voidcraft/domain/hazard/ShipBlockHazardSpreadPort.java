@@ -50,4 +50,13 @@ public final class ShipBlockHazardSpreadPort implements HazardSpreadPort {
                 .thenComparingInt(BlockCell::z));
         return List.copyOf(targets);
     }
+
+    @Override
+    public boolean ignitable(ShipHandle ship, BlockCell cell) {
+        var sampled = blocks.sample(Objects.requireNonNull(ship, "ship"),
+                Objects.requireNonNull(cell, "cell"));
+        return sampled.isAvailable()
+                && sampled.orElseThrow().solid()
+                && fuel.contains(sampled.orElseThrow().type());
+    }
 }

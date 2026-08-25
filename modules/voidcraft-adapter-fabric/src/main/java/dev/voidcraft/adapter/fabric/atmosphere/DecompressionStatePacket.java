@@ -71,6 +71,12 @@ public final class DecompressionStatePacket {
             buf.writeByte(ordinal(DamageControlTaskKind.class, task.kind()));
             writeCell(buf, task.cellX(), task.cellY(), task.cellZ());
             buf.writeFloat((float) task.severity());
+            buf.writeUtf(task.causeRef(), 128);
+            buf.writeByte(task.affectedSystemCount());
+            buf.writeByte(task.prerequisiteCount());
+            buf.writeByte(task.equipmentCount());
+            buf.writeUtf(task.accessibility(), 32);
+            buf.writeUtf(task.recommendedAction(), 128);
         }
         buf.writeInt(projection.affectedEntityCount());
         buf.writeInt(projection.omittedSourceCount());
@@ -132,7 +138,17 @@ public final class DecompressionStatePacket {
         for (int index = 0; index < taskCount; index++) {
             String kind = value(DamageControlTaskKind.values(), buf.readUnsignedByte()).name();
             tasks.add(new DamageControlTaskProjection(
-                    kind, buf.readInt(), buf.readInt(), buf.readInt(), buf.readFloat()));
+                    kind,
+                    buf.readInt(),
+                    buf.readInt(),
+                    buf.readInt(),
+                    buf.readFloat(),
+                    buf.readUtf(128),
+                    buf.readUnsignedByte(),
+                    buf.readUnsignedByte(),
+                    buf.readUnsignedByte(),
+                    buf.readUtf(32),
+                    buf.readUtf(128)));
         }
         DecompressionShipProjection projection = new DecompressionShipProjection(
                 true,

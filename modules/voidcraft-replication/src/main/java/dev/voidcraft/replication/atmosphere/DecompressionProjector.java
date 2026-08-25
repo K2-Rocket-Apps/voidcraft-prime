@@ -75,7 +75,13 @@ public final class DecompressionProjector {
                     task.cell().x(),
                     task.cell().y(),
                     task.cell().z(),
-                    task.severity()));
+                    task.severity(),
+                    task.context().causeRef(),
+                    task.context().affectedSystems().size(),
+                    task.context().prerequisites().size(),
+                    task.context().equipment().size(),
+                    task.context().accessibility().name(),
+                    task.context().recommendedAction()));
         }
         boolean degraded = view.degrade() != DecompressionDegradeReason.NONE;
         return new DecompressionShipProjection(

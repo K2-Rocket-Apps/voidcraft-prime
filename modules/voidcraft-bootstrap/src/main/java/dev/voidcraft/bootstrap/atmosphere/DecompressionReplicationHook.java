@@ -7,6 +7,7 @@ import dev.voidcraft.contract.component.ObserverRelation;
 import dev.voidcraft.domain.atmosphere.DecompressionViewSource;
 import dev.voidcraft.domain.hazard.HazardViewSource;
 import dev.voidcraft.model.atmosphere.DecompressionShipView;
+import dev.voidcraft.model.atmosphere.DecompressionDegradeReason;
 import dev.voidcraft.model.atmosphere.DamageControlTask;
 import dev.voidcraft.model.hazard.HazardShipView;
 import dev.voidcraft.domain.station.StationProtocol;
@@ -19,6 +20,7 @@ import dev.voidcraft.model.station.SessionState;
 import dev.voidcraft.model.station.StationSession;
 import dev.voidcraft.replication.atmosphere.DecompressionReplicationCoordinator;
 import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
@@ -102,16 +104,48 @@ public final class DecompressionReplicationHook {
      * any omission.
      */
     private java.util.Optional<DecompressionShipView> mergedView(ShipKey ship) {
-        java.util.Optional<DecompressionShipView> decompressionView = decompression.last(ship);
-        java.util.Optional<HazardShipView> hazardView = hazards.last(ship);
-        if (decompressionView.isEmpty() || hazardView.isEmpty()) {
-            return decompressionView;
+        return merge(decompression.last(ship), hazards.last(ship));
+    }
+
+    static java.util.Optional<DecompressionShipView> merge(
+            java.util.Optional<DecompressionShipView> decompressionView,
+            java.util.Optional<HazardShipView> hazardView) {
+        Objects.requireNonNull(decompressionView, "decompressionView");
+        Objects.requireNonNull(hazardView, "hazardView");
+        if (decompressionView.isEmpty() && hazardView.isEmpty()) {
+            return java.util.Optional.empty();
+        }
+        if (decompressionView.isEmpty()) {
+            HazardShipView activeHazards = hazardView.orElseThrow();
+            return java.util.Optional.of(new DecompressionShipView(
+                    activeHazards.ship(),
+                    activeHazards.tick(),
+                    0L,
+                    compositeVersion(0L, activeHazards.stateVersion()),
+                    DecompressionDegradeReason.NONE,
+                    List.of(),
+                    List.of(),
+                    List.of(),
+                    activeHazards.tasks(),
+                    0,
+                    false,
+                    false,
+                    activeHazards.activeBudgetExhausted()));
         }
         DecompressionShipView base = decompressionView.orElseThrow();
-        HazardShipView activeHazards = hazardView.orElseThrow();
+        HazardShipView activeHazards = hazardView.orElse(null);
         List<DamageControlTask> tasks = new ArrayList<>(base.tasks());
-        tasks.addAll(activeHazards.tasks());
-        long version = compositeVersion(base.stateVersion(), activeHazards.stateVersion());
+        if (activeHazards != null) {
+            tasks.addAll(activeHazards.tasks());
+        }
+        tasks.sort(Comparator.comparingDouble(DamageControlTask::severity)
+                .reversed()
+                .thenComparing(task -> task.kind().name())
+                .thenComparingInt(task -> task.cell().x())
+                .thenComparingInt(task -> task.cell().y())
+                .thenComparingInt(task -> task.cell().z()));
+        long version = compositeVersion(base.stateVersion(),
+                activeHazards == null ? 0L : activeHazards.stateVersion());
         return java.util.Optional.of(new DecompressionShipView(
                 base.ship(),
                 base.tick(),
@@ -125,7 +159,8 @@ public final class DecompressionReplicationHook {
                 base.candidatesExamined(),
                 base.sourceBudgetExhausted(),
                 base.entityBudgetExhausted(),
-                base.bulkheadBudgetExhausted() || activeHazards.activeBudgetExhausted()));
+                base.bulkheadBudgetExhausted()
+                        || (activeHazards != null && activeHazards.activeBudgetExhausted())));
     }
 
     private static long compositeVersion(long decompressionVersion, long hazardVersion) {
