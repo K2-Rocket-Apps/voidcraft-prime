@@ -1,0 +1,109 @@
+package dev.voidcraft.bootstrap.cascade;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNotEquals;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
+import dev.voidcraft.domain.atmosphere.AtmosphereTypes;
+import dev.voidcraft.model.atmosphere.CompartmentAtmosphereStatus;
+import dev.voidcraft.model.atmosphere.CompartmentId;
+import dev.voidcraft.model.atmosphere.CompartmentPublishedView;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Test;
+
+/**
+ * The canonical cascade ship's own preconditions.
+ *
+ * <p>Issue #31's explicit non-goal is a scenario "tuned so narrowly that broken topology/authority
+ * behaviour still passes". Every assertion the cascade makes later is only meaningful if the
+ * fixture starts in the state it claims to: six decks as separate compartments, Deck 6 split in
+ * two, both halves pressurised, and the port half fed through exactly one conduit. This suite is
+ * what fails first if the geometry drifts, so a cascade failure is never ambiguous about whether
+ * the ship or the chain was wrong.
+ */
+class CascadeFixtureTest {
+
+    private CascadeHarness harness;
+
+    @BeforeEach
+    void setUp() {
+        harness = new CascadeHarness();
+        harness.settle();
+        harness.widenDiscoveredConduits();
+        harness.installMounts();
+        harness.settle();
+    }
+
+    @Test
+    @DisplayName("the hull derives six decks, with Deck 6 split into a port and a starboard room")
+    void theHullDerivesSixDecksAndSevenCompartments() {
+        CompartmentPublishedView view = harness.driver.published(harness.ship).orElseThrow();
+
+        assertEquals(7, view.compartments().size(),
+                "five whole decks plus Deck 6's two halves; got " + view.compartments().keySet());
+        CompartmentId port = harness.compartmentAt(CascadeShip.DECK_6_PORT_SAMPLE).orElseThrow();
+        CompartmentId starboard =
+                harness.compartmentAt(CascadeShip.DECK_6_STARBOARD_SAMPLE).orElseThrow();
+        assertNotEquals(port, starboard,
+                "the closed blast door must leave Deck 6's halves as two compartments");
+        assertNotEquals(port, harness.compartmentAt(CascadeShip.DECK_1_SAMPLE).orElseThrow(),
+                "a floor must separate Deck 6 from Deck 1");
+    }
+
+    @Test
+    @DisplayName("no compartment starts open to vacuum")
+    void noCompartmentStartsBreached() {
+        CompartmentPublishedView view = harness.driver.published(harness.ship).orElseThrow();
+
+        assertTrue(view.connections().values().stream().noneMatch(connection -> connection.vacuum()),
+                "an intact hull must publish no vacuum connection: " + view.connections().values());
+        assertEquals(0, harness.atmosphere.breachCells(harness.ship).size());
+    }
+
+    @Test
+    @DisplayName("both halves of Deck 6 start pressurised and breathable")
+    void bothHalvesOfDeckSixStartPressurised() {
+        assertTrue(harness.pressureAt(CascadeShip.DECK_6_PORT_SAMPLE) > 90_000.0,
+                "Deck 6 port should hold about an atmosphere, got "
+                        + harness.pressureAt(CascadeShip.DECK_6_PORT_SAMPLE));
+        assertTrue(harness.pressureAt(CascadeShip.DECK_6_STARBOARD_SAMPLE) > 90_000.0,
+                "Deck 6 starboard should hold about an atmosphere, got "
+                        + harness.pressureAt(CascadeShip.DECK_6_STARBOARD_SAMPLE));
+    }
+
+    @Test
+    @DisplayName("discovery authors the critical conduit, both life-support units, and the blast door")
+    void discoveryAuthorsTheComponentsTheCascadeDependsOn() {
+        assertTrue(harness.powerComponentAt(CascadeShip.CRITICAL_CONDUIT_CELL).isPresent(),
+                "the single Deck 6 port feed must be a discovered conduit component");
+        assertTrue(harness.componentAt(AtmosphereTypes.LIFE_SUPPORT, CascadeShip.PORT_LIFE_SUPPORT_CELL)
+                        .isPresent(),
+                "Deck 6 port's life-support unit must be discovered from its block");
+        assertTrue(harness.componentAt(AtmosphereTypes.DOOR, CascadeShip.BULKHEAD_CELL).isPresent(),
+                "the blast door must be discovered from its block");
+    }
+
+    @Test
+    @DisplayName("both thrusters draw and receive their watts, and a nominal room asks life support for none")
+    void everyConsumerIsPoweredBeforeTheHit() {
+        harness.run(8);
+
+        assertEquals(8, harness.demandedWatts(harness.portThruster),
+                "the port thruster must declare a real transient demand");
+        assertEquals(8, harness.deliveredWatts(harness.portThruster),
+                "and the trunk must actually deliver it before the breach");
+        assertEquals(8, harness.deliveredWatts(harness.starboardThruster),
+                "the starboard thruster is served from the other trunk");
+
+        // A sealed, fully pressurised, fully oxygenated room gives life support nothing to do, so
+        // ADR-0034 D3's watts-are-the-whole-gate rule means it draws nothing. That is the honest
+        // precondition: the port unit's starvation after the breach is caused by the severed
+        // conduit, and is only visible because the unit has real work to do by then.
+        CompartmentId port = harness.compartmentAt(CascadeShip.DECK_6_PORT_SAMPLE).orElseThrow();
+        CompartmentAtmosphereStatus status = harness.gas.statuses(harness.ship).get(port);
+        assertEquals(1, status.lifeSupportUnits(), "Deck 6 port must be served by exactly one unit");
+        assertEquals(0, status.lifeSupportDemandWatts(),
+                "an intact room must not burn watts keeping air it has not lost");
+    }
+}
