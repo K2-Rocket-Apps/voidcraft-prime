@@ -3,6 +3,7 @@ package dev.voidcraft.bootstrap.devcommand;
 import dev.voidcraft.diagnostics.atmosphere.CompartmentInspector;
 import dev.voidcraft.diagnostics.component.ComponentInspector;
 import dev.voidcraft.diagnostics.helm.HelmInspector;
+import dev.voidcraft.diagnostics.hazard.HazardInspector;
 import dev.voidcraft.diagnostics.power.PowerInspector;
 import dev.voidcraft.diagnostics.power.ReactorInspector;
 import dev.voidcraft.diagnostics.propulsion.PropulsionInspector;
@@ -44,6 +45,11 @@ final class DevInspections {
      */
     static List<String> atmosphere(DevCommandContext ctx, ShipKey ship) {
         return ctx.compartmentInspector().describe(ship);
+    }
+
+    /** Retained authoritative fires, their causal source, and the derived control tasks. */
+    static List<String> hazard(DevCommandContext ctx, ShipKey ship) {
+        return ctx.hazardInspector().describe(ship);
     }
 
     static List<String> ship(DevCommandContext ctx, ShipHandle handle) {

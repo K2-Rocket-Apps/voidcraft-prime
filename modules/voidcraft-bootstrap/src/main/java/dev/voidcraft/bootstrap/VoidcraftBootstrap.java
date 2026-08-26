@@ -25,6 +25,7 @@ import dev.voidcraft.bootstrap.devcommand.DevCommandGatewayImpl;
 import dev.voidcraft.diagnostics.atmosphere.CompartmentInspector;
 import dev.voidcraft.diagnostics.component.ComponentInspector;
 import dev.voidcraft.diagnostics.helm.HelmInspector;
+import dev.voidcraft.diagnostics.hazard.HazardInspector;
 import dev.voidcraft.diagnostics.power.PowerInspector;
 import dev.voidcraft.diagnostics.power.ReactorInspector;
 import dev.voidcraft.diagnostics.propulsion.PropulsionInspector;
@@ -42,6 +43,11 @@ import dev.voidcraft.domain.atmosphere.ProductionSealCatalog;
 import dev.voidcraft.domain.atmosphere.RegionGraphEngine;
 import dev.voidcraft.domain.atmosphere.ThreadPoolCompartmentJobExecutor;
 import dev.voidcraft.domain.bridge.BridgeAlertSystem;
+import dev.voidcraft.domain.hazard.CompartmentHazardEnvironment;
+import dev.voidcraft.domain.hazard.HazardFuelCatalog;
+import dev.voidcraft.domain.hazard.ShipBlockHazardBlockDamagePort;
+import dev.voidcraft.domain.hazard.HazardSystem;
+import dev.voidcraft.domain.hazard.ShipBlockHazardSpreadPort;
 import dev.voidcraft.domain.component.ComponentCommands;
 import dev.voidcraft.domain.component.ComponentDiscoveryCatalog;
 import dev.voidcraft.domain.component.ComponentRegistry;
@@ -111,6 +117,7 @@ import dev.voidcraft.domain.weapon.WeaponSystem;
 import dev.voidcraft.domain.weapon.WeaponTypes;
 import dev.voidcraft.model.actor.ActorKeys;
 import dev.voidcraft.model.atmosphere.AtmosphereTuning;
+import dev.voidcraft.model.hazard.HazardTuning;
 import dev.voidcraft.model.space.DimensionKey;
 import dev.voidcraft.model.station.StationCommandKinds;
 import dev.voidcraft.model.station.StationPermissions;
@@ -120,6 +127,9 @@ import dev.voidcraft.model.time.TickStamp;
 import dev.voidcraft.persistence.atmosphere.AtmosphereCodec;
 import dev.voidcraft.persistence.atmosphere.AtmospherePersister;
 import dev.voidcraft.persistence.atmosphere.FileAtmosphereStore;
+import dev.voidcraft.persistence.hazard.FileHazardStore;
+import dev.voidcraft.persistence.hazard.HazardCodec;
+import dev.voidcraft.persistence.hazard.HazardPersister;
 import dev.voidcraft.persistence.component.AsyncComponentPersistence;
 import dev.voidcraft.persistence.component.ComponentCodec;
 import dev.voidcraft.persistence.component.FileComponentStore;
@@ -369,6 +379,16 @@ public final class VoidcraftBootstrap implements ModInitializer {
                 ships.entityEffects(),
                 DecompressionTuning.defaults());
         ships.lifecycle().addLifecycleListener(decompression);
+        HazardSystem hazards = new HazardSystem(
+                HazardTuning.defaults(),
+                new CompartmentHazardEnvironment(atmosphere, atmosphereGas),
+                new ShipBlockHazardSpreadPort(ships.blocks(), HazardFuelCatalog.defaults()),
+                Optional.of(registry),
+                Optional.of(new ShipBlockHazardBlockDamagePort(
+                        ships.blocks(), HazardFuelCatalog.defaults(), damage::nextBlockPlanId)));
+        ships.lifecycle().addLifecycleListener(hazards);
+        damage.addCommitObserver(hazards);
+        registry.addListener(hazards);
         WeaponSystem weapons = new WeaponSystem(
                 registry, allocation, damage, ships.state(), ships.blocks(),
                 Optional.of(new WeaponFireBroadcastHook(server, ships)));
@@ -444,11 +464,11 @@ public final class VoidcraftBootstrap implements ModInitializer {
         StationGateway stationGateway = new StationGateway(
                 stations, stationProtocol, stationBus, ships.locator(), ships.state());
         BridgeAlertSystem bridgeAlerts = new BridgeAlertSystem(
-                reactors, Optional.of(shieldPower), Optional.of(decompression));
+                reactors, Optional.of(shieldPower), Optional.of(decompression), Optional.of(hazards));
         BridgeStationBridge.install(
                 stationGateway, new BridgeStatusSourceImpl(reactors, helm, registry, bridgeAlerts));
         DecompressionReplicationHook decompressionReplication =
-                new DecompressionReplicationHook(server, ships, stationProtocol, decompression);
+                new DecompressionReplicationHook(server, ships, stationProtocol, decompression, hazards);
 
         ships.setIndexPublicationGate(discovery::readyForActivation);
         ComponentTickDriver tickDriver = new ComponentTickDriver(
@@ -549,8 +569,21 @@ public final class VoidcraftBootstrap implements ModInitializer {
             LOGGER.error(
                     "Voidcraft atmosphere state in {} could not be listed; the files were left "
                             + "in place",
-                    atmosphereDirectory,
-                    unreadableDirectory);
+                atmosphereDirectory,
+                unreadableDirectory);
+        }
+        Path hazardDirectory = server.getWorldPath(LevelResource.ROOT)
+                .resolve("voidcraft")
+                .resolve("hazards");
+        HazardPersister hazardPersister = new HazardPersister(
+                new FileHazardStore(hazardDirectory, new HazardCodec()));
+        try {
+            hazardPersister.loadAll((file, failure) -> LOGGER.error(
+                    "Voidcraft hazard file {} in {} could not be read; it was left in place",
+                    file, hazardDirectory, failure));
+        } catch (RuntimeException unreadableDirectory) {
+            LOGGER.error("Voidcraft hazard state in {} could not be listed; files were left in place",
+                    hazardDirectory, unreadableDirectory);
         }
         runtime = new RuntimeState(
                 server, ships, registry, shields, shieldDriver, propulsion, flight, discovery,
@@ -558,8 +591,8 @@ public final class VoidcraftBootstrap implements ModInitializer {
                 allocation, allocationPersister, reactors, reactorPersister, powerExecutor,
                 damageDriver, damagePersistence, stationDriver, stationGateway,
                 new StationCommandDiagnostics(), weapons, atmosphere, atmosphereGas,
-                atmosphereDriver, decompression, decompressionReplication,
-                atmospherePersister, compartmentExecutor,
+                atmosphereDriver, decompression, hazards, decompressionReplication,
+                atmospherePersister, hazardPersister, compartmentExecutor,
                 launchers, projectiles, pointDefense);
 
         if (Boolean.getBoolean(DEV_COMMANDS_PROPERTY)) {
@@ -568,6 +601,7 @@ public final class VoidcraftBootstrap implements ModInitializer {
                     new ComponentCommands(registry),
                     new ComponentInspector(registry),
                     new CompartmentInspector(atmosphere, atmosphereGas),
+                    new HazardInspector(hazards),
                     ships.directory(),
                     ships.locator(),
                     ships.state(),
@@ -619,6 +653,7 @@ public final class VoidcraftBootstrap implements ModInitializer {
         // P2: the compartment mirror catches up with the blocks discovery just observed, and
         // persisted breaches are staged onto whichever ships have become tracked since.
         active.atmospherePersister().installPending(active.atmosphere(), active.atmosphereGas());
+        active.hazardPersister().installPending(active.hazards());
         active.atmosphereDriver().applyStructureEvents(active.ships().tick());
         active.stationDriver().bind(active.ships().directory());
         // The drain stage's own answers. Stages 5 to 10 — identity, lease, context, and the
@@ -658,6 +693,7 @@ public final class VoidcraftBootstrap implements ModInitializer {
             // of the ship against the watts life support actually received.
             active.atmosphereDriver().solveAtmosphere(ship, active.ships().tick());
             active.decompression().solve(ship, active.ships().tick());
+            active.hazards().solve(ship.ship(), active.ships().tick());
             active.launchers().solve(ship, active.ships().tick());
             active.pointDefense().solve(ship, active.ships().tick());
         }
@@ -684,6 +720,8 @@ public final class VoidcraftBootstrap implements ModInitializer {
         active.damageDriver().commit();
         for (var ship : active.ships().directory().activeShips()) {
             active.decompression().commit(ship, active.ships().tick());
+            active.hazards().commitComponentDamage(ship.ship(), active.ships().tick());
+            active.hazards().commitBlockDamage(ship.ship());
         }
         // P8, after the commit: a breach reaches the mirror on the tick it was blown rather than
         // the next one, so P4 publishes a vented room one tick sooner.
@@ -701,6 +739,7 @@ public final class VoidcraftBootstrap implements ModInitializer {
         active.allocationPersister().saveDirty(active.allocation());
         active.reactorPersister().saveDirty(active.reactors());
         active.atmospherePersister().saveDirty(active.atmosphere(), active.atmosphereGas());
+        active.hazardPersister().saveDirty(active.hazards());
         active.decompressionReplication().publish(active.ships().directory().activeShips());
         active.flight().publish(
                 active.ships().physics(), active.ships().directory(), active.ships().tick());
@@ -737,6 +776,11 @@ public final class VoidcraftBootstrap implements ModInitializer {
             } catch (RuntimeException failure) {
                 LOGGER.error(
                         "Voidcraft atmosphere persistence did not flush during shutdown", failure);
+            }
+            try {
+                active.hazardPersister().saveDirty(active.hazards());
+            } catch (RuntimeException failure) {
+                LOGGER.error("Voidcraft hazard persistence did not flush during shutdown", failure);
             }
             try {
                 // Damage must still get its bounded final flush when an unrelated store above is
@@ -809,8 +853,10 @@ public final class VoidcraftBootstrap implements ModInitializer {
             CompartmentAtmosphereSystem atmosphereGas,
             AtmosphereTickDriver atmosphereDriver,
             DecompressionSystem decompression,
+            HazardSystem hazards,
             DecompressionReplicationHook decompressionReplication,
             AtmospherePersister atmospherePersister,
+            HazardPersister hazardPersister,
             ThreadPoolCompartmentJobExecutor compartmentExecutor,
             LauncherSystem launchers,
             ProjectileSystem projectiles,

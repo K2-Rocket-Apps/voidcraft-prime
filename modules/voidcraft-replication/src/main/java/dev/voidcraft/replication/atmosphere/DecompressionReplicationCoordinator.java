@@ -23,7 +23,7 @@ import java.util.Set;
 public final class DecompressionReplicationCoordinator {
 
     private final DecompressionProjector projector = new DecompressionProjector();
-    private final Map<ObserverShip, Long> delivered = new LinkedHashMap<>();
+    private final Map<ObserverShip, Delivered> delivered = new LinkedHashMap<>();
 
     /** Publish one complete P9 entitlement frame. */
     public void publish(
@@ -47,10 +47,14 @@ public final class DecompressionReplicationCoordinator {
                     continue;
                 }
                 retained.add(key);
-                long previous = delivered.getOrDefault(key, 0L);
-                if (projection.stateVersion() > previous
-                        && sink.send(observer.id(), ship, projection)) {
-                    delivered.put(key, projection.stateVersion());
+                Delivered previous = delivered.get(key);
+                if (previous != null && sameContent(previous.projection(), projection)) {
+                    continue;
+                }
+                long transportVersion = previous == null ? 1L : Math.incrementExact(previous.version());
+                DecompressionShipProjection versioned = withTransportVersion(projection, transportVersion);
+                if (sink.send(observer.id(), ship, versioned)) {
+                    delivered.put(key, new Delivered(transportVersion, projection));
                 }
             }
         }
@@ -83,6 +87,31 @@ public final class DecompressionReplicationCoordinator {
         return List.copyOf(byId.values());
     }
 
+    private static boolean sameContent(
+            DecompressionShipProjection previous, DecompressionShipProjection next) {
+        return previous.topologyVersion() == next.topologyVersion()
+                && previous.degraded() == next.degraded()
+                && previous.degradeReason().equals(next.degradeReason())
+                && previous.sources().equals(next.sources())
+                && previous.bulkheads().equals(next.bulkheads())
+                && previous.tasks().equals(next.tasks())
+                && previous.affectedEntityCount() == next.affectedEntityCount()
+                && previous.omittedSourceCount() == next.omittedSourceCount()
+                && previous.omittedBulkheadCount() == next.omittedBulkheadCount()
+                && previous.omittedTaskCount() == next.omittedTaskCount()
+                && previous.workBudgetExhausted() == next.workBudgetExhausted();
+    }
+
+    private static DecompressionShipProjection withTransportVersion(
+            DecompressionShipProjection projection, long version) {
+        return new DecompressionShipProjection(
+                true, version, projection.topologyVersion(), projection.degraded(),
+                projection.degradeReason(), projection.sources(), projection.bulkheads(),
+                projection.tasks(), projection.affectedEntityCount(), projection.omittedSourceCount(),
+                projection.omittedBulkheadCount(), projection.omittedTaskCount(),
+                projection.workBudgetExhausted());
+    }
+
     /** One authenticated online observer and the role scope derived for this ship. */
     public record Observer(
             long id, ObserverRelation relation, boolean damageControlPermitted) {
@@ -104,5 +133,8 @@ public final class DecompressionReplicationCoordinator {
     }
 
     private record ObserverShip(long observerId, ShipKey ship) {
+    }
+
+    private record Delivered(long version, DecompressionShipProjection projection) {
     }
 }

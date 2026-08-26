@@ -180,6 +180,7 @@ public final class DevCommands {
                 .then(inspectNode("ship"))
                 .then(inspectNode("component"))
                 .then(inspectNode("atmosphere"))
+                .then(inspectNode("hazard"))
                 .then(inspectNode("power"))
                 .then(inspectNode("reactor"))
                 .then(inspectNode("shield"))

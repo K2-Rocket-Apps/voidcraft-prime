@@ -65,6 +65,18 @@ class DecompressionReplicationCoordinatorTest {
         assertEquals(0, coordinator.retainedPairs());
     }
 
+    @Test
+    void changedContentGetsAMonotonicTransportVersionEvenWhenSourceVersionRegresses() {
+        coordinator.publish(source, entitled(1L), sink);
+        source.views.put(SHIP, view(1L, DecompressionDegradeReason.TOPOLOGY_DIRTY));
+
+        coordinator.publish(source, entitled(1L), sink);
+
+        assertEquals(2, sink.sent.size());
+        assertEquals(1L, sink.sent.get(0).projection().stateVersion());
+        assertEquals(2L, sink.sent.get(1).projection().stateVersion());
+    }
+
     private static Map<ShipKey, List<DecompressionReplicationCoordinator.Observer>> entitled(
             long... ids) {
         List<DecompressionReplicationCoordinator.Observer> observers = new ArrayList<>();
@@ -76,12 +88,17 @@ class DecompressionReplicationCoordinatorTest {
     }
 
     private static DecompressionShipView view(long stateVersion) {
+        return view(stateVersion, DecompressionDegradeReason.NONE);
+    }
+
+    private static DecompressionShipView view(
+            long stateVersion, DecompressionDegradeReason degrade) {
         return new DecompressionShipView(
                 SHIP,
                 new TickStamp(stateVersion),
                 2L,
                 stateVersion,
-                DecompressionDegradeReason.NONE,
+                degrade,
                 List.of(),
                 List.of(),
                 List.of(),

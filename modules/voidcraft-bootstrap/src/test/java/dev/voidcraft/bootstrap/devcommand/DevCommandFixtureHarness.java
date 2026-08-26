@@ -4,6 +4,7 @@ import dev.voidcraft.adapter.fake.FakeShipWorld;
 import dev.voidcraft.diagnostics.atmosphere.CompartmentInspector;
 import dev.voidcraft.diagnostics.component.ComponentInspector;
 import dev.voidcraft.diagnostics.helm.HelmInspector;
+import dev.voidcraft.diagnostics.hazard.HazardInspector;
 import dev.voidcraft.diagnostics.power.PowerInspector;
 import dev.voidcraft.diagnostics.power.ReactorInspector;
 import dev.voidcraft.diagnostics.propulsion.PropulsionInspector;
@@ -178,6 +179,7 @@ final class DevCommandFixtureHarness {
                 componentCommands,
                 new ComponentInspector(registry),
                 new CompartmentInspector(atmosphere),
+                new HazardInspector(ignored -> Optional.empty()),
                 ships.directory(),
                 ships.locator(),
                 ships.state(),
