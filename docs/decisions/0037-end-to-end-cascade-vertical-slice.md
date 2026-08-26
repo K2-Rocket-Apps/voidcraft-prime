@@ -99,20 +99,22 @@ Two of them carry a stated limit rather than a stronger claim:
 
 The slice surfaced two behaviours of production code. Neither is fixed here, because Issue #31's
 scope is the integration gate and its instruction is to file follow-up defects rather than weaken
-it. Both are recorded so the next contributor does not rediscover them:
+it. Both are recorded here and both are filed, so the next contributor neither rediscovers them nor
+has to guess whether anyone acted on them:
 
 1. **`ProjectileSystem` tests the contact fuse against the round's end-of-tick position only.** A
    torpedo at its 8 m/tick cruise steps clean over a hull three metres thick without ever sampling a
    solid cell. The scenario stands its launch platform off by exactly the distance a round of that
    tuning travels before its fuse arms — derived from `ProjectileTuning`, so it moves with the
    tuning — rather than thickening the hull until the problem stops being visible. A swept
-   segment test is the real fix.
+   segment test is the real fix. Filed as Issue #108.
 2. **`ShieldFieldGeometry.standard()` misclassifies any ship not centred on model `(0, 0, 0)`.** The
    default box is about the model origin; a hull whose coordinates are entirely positive normalises
    against a box it is not centred in, and a port-flank hit classifies `DORSAL`.
    `DevFixtureRig.fitShieldField` fits the box for the developer fixture and nothing fits it for a
    ship built any other way — the same defect Issue #25's live run found on a real hull. The fitting
    arithmetic wants to move out of the dev command suite and into whatever creates a shield bank.
+   Filed as Issue #109.
 
 ## Decision D6 — The client half rides the production hooks, and the wire lives in the transport module
 

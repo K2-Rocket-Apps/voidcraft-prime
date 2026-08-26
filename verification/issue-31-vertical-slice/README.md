@@ -301,7 +301,8 @@ named rather than absorbed:
    launchers of Issue #26, whose own smoke script says so in its header. Driving
    this cascade live also needs an equivalent of `CascadeShip`'s multi-deck hull
    with its conduit runs and blast door, which the developer fixture rig does not
-   build. Both are production tooling and both want their own issue.
+   build. Both are production tooling, and both are now
+   [Issue #107](https://github.com/CrazyMan28/voidcraft-prime/issues/107).
 2. **No rendered frame or played sample.** The flash intensity, alarm volume,
    status key, and colour a viewer experiences are all captured, from the shipped
    presentation code, driven by bytes off the shipped codec. What is not captured
@@ -315,7 +316,9 @@ named rather than absorbed:
    shipped encoder that fills those arrays. The bridge *alert list* is weaker
    again — `BridgeAlertProjector` has no production caller anywhere, so its role
    scoping is asserted at a projector's return value and nothing more. Giving
-   those two a wire is a follow-up, not something this issue quietly did.
+   those two a wire is
+   [Issue #110](https://github.com/CrazyMan28/voidcraft-prime/issues/110), not
+   something this issue quietly did.
 4. **No absolute budget verdict.** `ref-server` remains unregistered, so ADR-0003 D6
    reserves absolute tick, memory, and network budgets. Bytes per client are now
    counted rather than estimated, and they are checked against the ceilings the
@@ -336,7 +339,7 @@ weaken the gate:
    the distance a round of that tuning travels before its fuse arms, so the first
    legally armed sample lands on the aimed-at cell — derived from
    `ProjectileTuning`, not tuned by hand. The underlying limitation is real and a
-   swept test is the fix.
+   swept test is the fix. Filed as Issue #108.
 2. **A shield field box left at `ShieldFieldGeometry.standard()` misclassifies.**
    The default box is about model `(0, 0, 0)`; a hull whose model coordinates are
    entirely positive normalises against a box it is not centred in, and a
@@ -344,8 +347,8 @@ weaken the gate:
    fixes this for the developer fixture; nothing fits it for a ship built any
    other way, which is the same defect Issue #25's live run found on a real hull.
 
-Both are behaviours of shipped code, not of this issue's tests, and both are
-recorded in ADR-0037.
+Both are behaviours of shipped code, not of this issue's tests. Both are recorded
+in ADR-0037 D5 and both are now filed: Issue #108 and Issue #109.
 
 ## Findings against this issue's own fixture
 
