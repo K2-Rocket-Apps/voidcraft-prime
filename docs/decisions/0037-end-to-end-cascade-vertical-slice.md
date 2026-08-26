@@ -35,13 +35,23 @@ The acceptance run composes the shipped launcher, projectile, shield, damage, di
 compartment, gas, decompression, power, reactor, propulsion, Helm, and bridge-alert systems against
 the real Ship API fake, stepped in ADR-0002's phase order.
 
-The simulation half substitutes exactly one collaborator: `DecompressionEntityPort` — the Minecraft
-entity index and world-space velocity application ADR-0035 D2 places behind the adapter boundary,
-and the "external presentation capture tooling" Issue #31's non-goals permit. **The client half
-added by D6 substitutes three more** — the Valkyrien Skies engine id, the Ship API proximity port,
-and the two delivery loops — each named in that decision and in the verification record. The rule
-below governs all four, and it is the rule that matters: a stand-in records or routes, and decides
-nothing.
+**There are five stand-ins, and they are enumerated rather than counted loosely.** An earlier
+revision of this record said "four", reached by bundling two of them together; the count is the
+point of the section, so here is the list:
+
+1. `DecompressionEntityPort` — the Minecraft entity index and world-space velocity application
+   ADR-0035 D2 places behind the adapter boundary, and the "external presentation capture tooling"
+   Issue #31's non-goals permit. This is the simulation half's only substitution.
+2. The Valkyrien Skies engine id, which `VsShipAdapter` mints and a fake-backed harness has no
+   engine to ask; the ship's own `ShipKey` value stands in.
+3. The Ship API proximity port, which answers `WITHIN` for every station query, so no seat is
+   refused for being out of arm's reach of its console.
+4. The P9 delivery loop — `DecompressionReplicationHook.FabricSink` and `DecompressionStateSend`.
+5. The P8 delivery loop — `ShieldImpactBroadcast.broadcast`'s player loop, whose dimension test and
+   `withinInterest` sphere the stand-in applies but whose `canSend` check it cannot.
+
+The rule below governs all five, and it is the rule that matters: a stand-in records or routes, and
+decides nothing.
 
 The substitute records; it does not simulate. The force law, the caps, the category rules, and the
 direction of the effect all remain in production code, and the test asserts the decisions the
@@ -133,8 +143,8 @@ Two consequences are load-bearing and are recorded rather than left in the test:
 - **The encoding cannot live beside the cascade.** ADR-0002 forbids `voidcraft-bootstrap` the
   `net.minecraft.network` package outright, and `checkArchitectureSources` refused the first draft
   of this rig for exactly that. The codec bridge sits in the test tree of
-  `voidcraft-adapter-fabric` ΓÇö the module that owns both `DecompressionStatePacket` and
-  `ShieldImpactPacket` ΓÇö and returns `byte[]`. It defines no format: every method delegates to the
+  `voidcraft-adapter-fabric` — the module that owns both `DecompressionStatePacket` and
+  `ShieldImpactPacket` — and returns `byte[]`. It defines no format: every method delegates to the
   shipped packet, so a field added to one changes the measured byte counts without the bridge
   changing.
 
@@ -159,8 +169,14 @@ proved:
 - **No live Minecraft client process.** Sessions, entitlement, encoding, decoding, and the client
   stores are the shipped ones, and late join, disconnect, reconnect, and an unauthorized observer are
   exercised through them — in one JVM, against the fake Ship API backend. What that leaves unproven
-  is narrow and is named exactly: Fabric's channel registration and its `canSend` refusal, the real
-  `ClientPlayConnectionEvents` firing order, and anything a GPU does.
+  is named exactly: Fabric's channel registration and its `canSend` refusal, the real
+  `ClientPlayConnectionEvents` firing order, the custom-payload envelope the byte counts exclude,
+  and anything a GPU does.
+- **Two of criterion 6's surfaces have no wire at all.** The shield impact and the decompression
+  summary are proved end to end. Helm's and Engineering's console readouts are asserted at
+  `BridgeStatusSourceImpl`, the shipped encoder that fills their vanilla `ContainerData` arrays, and
+  the bridge alert list at `BridgeAlertProjector`, which has no production caller anywhere in the
+  repository. Giving those a path that runs is Issue #110.
 - **No rendered frame or played sample.** Flash intensity, alarm volume, status key, and colour are
   captured from the shipped presentation code, driven by bytes off the shipped codec. A screenshot
   and an audio buffer are not, because `voidcraft-adapter-vs-client` is still unpopulated and a
@@ -168,7 +184,7 @@ proved:
 - **No absolute budget verdict.** ADR-0003 D6 reserves those for a registered `ref-server`, which
   remains unregistered. Bytes per client are now counted rather than estimated, and are checked
   against the ceilings the packets declare for themselves — a contract claim, not a budget verdict.
-- **No allocation profile.** AC 8 and Issue #31 ┬º9 both name allocations; allocation counts remain
+- **No allocation profile.** AC 8 and Issue #31 section 9 both name allocations; allocation counts remain
   unmeasured. AC 8 is closer than it was and is not fully met.
 - **Two measured ratios are left open.** A single breach published 46 compartment topology versions
   against 3 power graph versions for 45 breach cells — close to one version per breach cell. And the

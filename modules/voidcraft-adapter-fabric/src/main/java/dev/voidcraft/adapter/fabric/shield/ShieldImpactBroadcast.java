@@ -47,10 +47,9 @@ public final class ShieldImpactBroadcast {
      * Whether a viewer at one world point is close enough to an impact to be told about it.
      *
      * <p>The interest rule itself, separated from the loop that applies it, because the loop needs
-     * a running {@code MinecraftServer} and the rule does not. Issue #31's acceptance run decides
-     * its impact audience through this method, so what it measures per client is the shipped rule
-     * rather than a restatement of it — and a viewer it places outside the radius is refused for
-     * the same arithmetic a live server would refuse them for.
+     * a running {@code MinecraftServer} and the rule does not. Splitting them means the audience
+     * for an impact can be decided — and asserted — without standing up a server, which is the
+     * difference between a disclosure rule that is tested and one that is only described.
      *
      * <p>Dimension equality is the caller's half of the test, because a dimension is compared as an
      * identifier rather than as a distance.

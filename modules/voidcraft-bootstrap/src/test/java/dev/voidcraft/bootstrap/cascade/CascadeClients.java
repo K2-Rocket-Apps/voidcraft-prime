@@ -265,11 +265,6 @@ final class CascadeClients implements Consumer<CascadeHarness> {
         return breachTick;
     }
 
-    /** The label a client holds for the struck ship; see the class note on what it substitutes. */
-    long renderId() {
-        return renderId;
-    }
-
     /**
      * Drops one client's connection, exactly as a dedicated server does.
      *
@@ -439,8 +434,6 @@ final class CascadeClients implements Consumer<CascadeHarness> {
             }
             if (engineeringConsole != null && client.isSeatedAt(StationRoles.ENGINEERING)) {
                 client.engineeringConsole = engineeringConsole.clone();
-                client.engineeringConsoleAlertSeen.add(
-                        engineeringConsole[BridgeStationBlockEntity.ENG_IDX_SHIP_ALERT]);
             }
             ObserverRelation relation = client.station == null
                     ? ObserverRelation.UNAUTHORIZED
@@ -452,10 +445,6 @@ final class CascadeClients implements Consumer<CascadeHarness> {
             client.alertReadout = alertProjector.project(
                     harness.alerts, harness.ship, relation,
                     client.powerPermitted, client.damageControlPermitted);
-            if (client.helmReadout.present()) {
-                client.helmFeasibleSeen.add(client.helmReadout.authority().feasibleCount());
-                client.helmExcludedSeen.add(client.helmReadout.authority().excludedCount());
-            }
             if (client.alertReadout.available()) {
                 client.alertLevelsSeen.add(client.alertReadout.shipLevel().ordinal());
                 client.alertReadout.entries()
@@ -514,7 +503,11 @@ final class CascadeClients implements Consumer<CascadeHarness> {
             // the shipped hook has none either.
             ShipFrame frame = harness.world.frameOf(event.ship());
             WorldPoint at = frame.toWorld(event.anchor().point());
-            broadcast(frame, at, event.anchor(), event.severity(), event.collapsed());
+            // The id follows the struck ship rather than assuming the defender, because the filter
+            // that used to guarantee they were the same is gone.
+            broadcast(
+                    event.ship().value(), frame, at,
+                    event.anchor(), event.severity(), event.collapsed());
         }
 
         @Override
@@ -526,13 +519,15 @@ final class CascadeClients implements Consumer<CascadeHarness> {
         }
 
         private void broadcast(
+                long struckShipId,
                 ShipFrame frame,
                 WorldPoint at,
                 ShieldSurfaceAnchor anchor,
                 ShieldImpactSeverity severity,
                 boolean collapsed) {
             byte[] wire = CascadeWire.encodeImpact(
-                    ShieldImpactBroadcastHook.payloadFor(renderId, anchor, severity, collapsed));
+                    ShieldImpactBroadcastHook.payloadFor(
+                            struckShipId, anchor, severity, collapsed));
             for (Client client : clients.values()) {
                 if (!client.online || !client.dimension.equals(frame.dimension())) {
                     continue;
@@ -567,14 +562,11 @@ final class CascadeClients implements Consumer<CascadeHarness> {
         private final ShieldImpactEffects effects = new ShieldImpactEffects();
         private final List<Frame> decompressionFrames = new ArrayList<>();
         private final List<ShieldImpactEffects.ImpactCue> impactCues = new ArrayList<>();
-        private final Set<Integer> helmFeasibleSeen = new LinkedHashSet<>();
-        private final Set<Integer> helmExcludedSeen = new LinkedHashSet<>();
         private final Set<Integer> alertLevelsSeen = new LinkedHashSet<>();
         private final Set<AlertSource> alertSourcesSeen = new LinkedHashSet<>();
         private final Set<Integer> helmConsoleFeasibleSeen = new LinkedHashSet<>();
         private final Set<Integer> helmConsoleExcludedSeen = new LinkedHashSet<>();
         private final Set<Integer> helmConsoleAlertSeen = new LinkedHashSet<>();
-        private final Set<Integer> engineeringConsoleAlertSeen = new LinkedHashSet<>();
 
         private DimensionKey dimension;
         private WorldPoint at;
@@ -615,10 +607,6 @@ final class CascadeClients implements Consumer<CascadeHarness> {
 
         String name() {
             return name;
-        }
-
-        boolean online() {
-            return online;
         }
 
         int decompressionPacketsReceived() {
@@ -704,15 +692,6 @@ final class CascadeClients implements Consumer<CascadeHarness> {
             return alertReadout;
         }
 
-        /** Distinct feasible-actuator counts this client's Helm readout showed, in first-seen order. */
-        Set<Integer> helmFeasibleSeen() {
-            return Set.copyOf(helmFeasibleSeen);
-        }
-
-        Set<Integer> helmExcludedSeen() {
-            return Set.copyOf(helmExcludedSeen);
-        }
-
         Set<Integer> alertLevelsSeen() {
             return Set.copyOf(alertLevelsSeen);
         }
@@ -766,11 +745,6 @@ final class CascadeClients implements Consumer<CascadeHarness> {
         /** Distinct ship alert levels this client's real Helm console showed. */
         Set<Integer> helmConsoleAlertSeen() {
             return Set.copyOf(helmConsoleAlertSeen);
-        }
-
-        /** Distinct ship alert levels this client's real Engineering console showed. */
-        Set<Integer> engineeringConsoleAlertSeen() {
-            return Set.copyOf(engineeringConsoleAlertSeen);
         }
 
         AccessibilityConfig accessibility() {

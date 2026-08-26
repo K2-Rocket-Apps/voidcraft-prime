@@ -20,7 +20,7 @@ system.
 | `.../cascade/CascadeVariantsTest.java` | The seven required variants |
 | `.../cascade/CascadeAuthorityTest.java` | Determinism, disclosure, save/reload (5 cases) |
 | `.../cascade/CascadeBudgetBenchmarkTest.java` | Instrument-mode measurements (3 cases) |
-| `.../cascade/RecordingEntityPort.java` | One of four substituted collaborators; see below |
+| `.../cascade/RecordingEntityPort.java` | One of five substituted collaborators; see below |
 | `.../cascade/CascadeClients.java` | Six connected clients, their sessions, and their wire |
 | `.../cascade/CascadeClientPresentationTest.java` | What each client renders (8 cases) |
 | `.../cascade/CascadeReconnectTest.java` | Late join, disconnect, reconnect (5 cases) |
@@ -52,7 +52,7 @@ JAVA_HOME=/usr/lib/jvm/java-17-openjdk-amd64 \
 | `CascadeNetworkBudgetTest` | 4 |
 | **Total** | **53**, 0 failures, 0 errors |
 
-## What is not mocked, and the four things that are
+## What is not mocked, and the five things that are
 
 Not mocked: the launcher, the magazine, the projectile registry and its guidance
 and fuse, the shield classifier and frequency resolution, the damage engine and
@@ -155,7 +155,8 @@ the same class of claim this whole exercise exists to stop making silently.
 
 ADR-0002 forbids `voidcraft-bootstrap` the `net.minecraft.network` package outright: the one module
 that can reach the domain must not also speak the wire. The cascade needs real encoded bytes, so
-the encoding sits in `voidcraft-adapter-fabric-client`'s test tree as `CascadeWire` and hands back
+the encoding sits in `voidcraft-adapter-fabric`'s test tree as `CascadeWire` ΓÇö the module that
+owns both codecs it wraps ΓÇö and hands back
 `byte[]`. It defines no format of its own — every method delegates to the shipped codec, so a field
 added to a packet changes these byte counts without anything in `CascadeWire` changing.
 
@@ -167,10 +168,10 @@ This was not a design preference. The first version of the rig encoded in place 
 | Criterion | Asserted against |
 |---|---|
 | Lighting | `BridgeFeedback.flashIntensity`, undamped for a default viewer and damped — never zero — for the reduced-flash chief |
-| Audio | `ImpactCue.audioVolume > 0` on every client that was connected when the round landed |
-| Status | `ImpactCue.statusKey` equals `ShieldImpactPresentation.statusKey(committedSeverity)` |
+| Audio | `ImpactCue.audioVolume == 1.0`, the value a `COLLAPSE` earns, on every client connected when the round landed |
+| Status | `ImpactCue.statusKey == "voidcraft:shields.impact.collapse"`, written out rather than re-derived through the code that produced it |
 | Damage report | The decoded projection's `SEAL_BREACH` tasks, at the real cells, on the Damage Control clients only |
-| Control readouts | Helm's own feasible-actuator count moving 4 → 3 and its excluded count reaching 1 |
+| Control readouts | The real Helm console array from `BridgeStatusSourceImpl`: feasible actuators moving 4 → 3, excluded reaching 1, and the alert lamp changing |
 | Alarms | An `ATMOSPHERE`-sourced alert reaching Damage Control and reaching neither Helm nor Engineering, while the ship-wide level reaches all crew |
 | Disclosure | The observer's entire share of the cascade is 47 bytes — one impact packet — and no version, aperture, cell, task, or entity count |
 
@@ -225,13 +226,23 @@ and divides by its length, so these are percentiles of per-delivery *averages*. 
 delivery costs on average; they say nothing about the tail of any individual one.
 
 Read as: a settled thirteen-by-thirteen-by-nine hull with seven compartments,
-flying under a held stick, costs about 250 µs of whole-slice work per tick at p50
-on this host, with no classification backlog at all. The breach is absorbed one
-tick after it lands and never builds a backlog, because ADR-0033's same-tick P8
-classification path takes the committed mutations directly rather than waiting for
-the next P2. After the cascade the ship is about 2.4× more expensive per tick and
-then stops changing: two hundred idle ticks publish no further topology or power
-version.
+flying under a held stick, costs a few hundred microseconds of whole-slice work
+per tick at p50 on this host, with no classification backlog at all. The breach is
+absorbed one tick after it lands and never builds a backlog, because ADR-0033's
+same-tick P8 classification path takes the committed mutations directly rather
+than waiting for the next P2. After the cascade the ship is roughly twice as
+expensive per tick and then stops changing: two hundred idle ticks publish no
+further topology or power version.
+
+**Only the counts above are deterministic; the timings are not, and the ratio
+between them least of all.** The byte, version, backlog, and convergence figures
+reproduce identically run to run. The `p50ns` figures do not: independent re-runs
+on this same host have produced idle p50 anywhere from 250 µs to 310 µs and a
+post-cascade ratio anywhere from about 1.7× to about 2.4×. An earlier revision of
+this file quoted the single committed run's 2.4× as though it were a result. It is
+one sample from an unpinned four-vCPU container, and the honest reading of the
+whole timing block is "same order of magnitude, roughly double afterwards" —
+which is all an instrument-mode measurement without a `ref-server` can support.
 
 Read the network lines as: an entitled Damage Control seat costs about 19 KB of
 payload across the whole cascade, in 145 packets, none larger than 298 bytes against
