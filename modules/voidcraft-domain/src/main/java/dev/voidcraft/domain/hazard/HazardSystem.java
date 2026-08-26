@@ -64,6 +64,7 @@ public final class HazardSystem implements
     private final HazardEnvironment environment;
     private final HazardSpreadPort spread;
     private final Optional<ComponentRegistry> components;
+    private final Optional<HazardBlockDamagePort> blockDamage;
     private final Map<ShipKey, ShipWork> ships = new LinkedHashMap<>();
     private final Set<ShipKey> dirty = new LinkedHashSet<>();
     private final Set<ShipKey> retired = new LinkedHashSet<>();
@@ -72,16 +73,16 @@ public final class HazardSystem implements
         this(
                 tuning,
                 (ship, cell) -> new CombustionConditions(true, 1.0, Double.MAX_VALUE),
-                (ship, cell, limit) -> List.of(), Optional.empty());
+                (ship, cell, limit) -> List.of(), Optional.empty(), Optional.empty());
     }
 
     public HazardSystem(HazardTuning tuning, HazardEnvironment environment) {
-        this(tuning, environment, (ship, cell, limit) -> List.of(), Optional.empty());
+        this(tuning, environment, (ship, cell, limit) -> List.of(), Optional.empty(), Optional.empty());
     }
 
     public HazardSystem(
             HazardTuning tuning, HazardEnvironment environment, HazardSpreadPort spread) {
-        this(tuning, environment, spread, Optional.empty());
+        this(tuning, environment, spread, Optional.empty(), Optional.empty());
     }
 
     public HazardSystem(
@@ -89,10 +90,20 @@ public final class HazardSystem implements
             HazardEnvironment environment,
             HazardSpreadPort spread,
             Optional<ComponentRegistry> components) {
+        this(tuning, environment, spread, components, Optional.empty());
+    }
+
+    public HazardSystem(
+            HazardTuning tuning,
+            HazardEnvironment environment,
+            HazardSpreadPort spread,
+            Optional<ComponentRegistry> components,
+            Optional<HazardBlockDamagePort> blockDamage) {
         this.tuning = Objects.requireNonNull(tuning, "tuning");
         this.environment = Objects.requireNonNull(environment, "environment");
         this.spread = Objects.requireNonNull(spread, "spread");
         this.components = Objects.requireNonNull(components, "components");
+        this.blockDamage = Objects.requireNonNull(blockDamage, "blockDamage");
     }
 
     @Override
@@ -172,6 +183,7 @@ public final class HazardSystem implements
         extinguished.forEach(work.fires::remove);
         spread(work, ship, tick);
         stageComponentDamage(work, ship);
+        stageBlockDamage(work);
         List<HazardState> hazards = List.copyOf(work.fires.values());
         List<DamageControlTask> tasks = hazards.stream()
                 .sorted(Comparator.comparingDouble(HazardState::severity)
@@ -245,6 +257,19 @@ public final class HazardSystem implements
         return committed;
     }
 
+    /** P8 applies bounded, revalidated configured fuel-block burns. */
+    @CalledIn(TickPhase.P8_COMMIT)
+    public int commitBlockDamage(ShipKey ship) {
+        ShipWork work = ships.get(Objects.requireNonNull(ship, "ship"));
+        if (work == null || work.lifecycle != ShipLifecycleState.ACTIVE || work.handle == null
+                || blockDamage.isEmpty() || work.blockDamage.isEmpty()) {
+            return 0;
+        }
+        List<BlockCell> staged = List.copyOf(work.blockDamage);
+        work.blockDamage.clear();
+        return blockDamage.orElseThrow().damage(work.handle, staged);
+    }
+
     @Override
     public Optional<HazardShipView> last(ShipKey ship) {
         ShipWork work = ships.get(Objects.requireNonNull(ship, "ship"));
@@ -256,7 +281,7 @@ public final class HazardSystem implements
         List<HazardShipSnapshot> snapshots = new ArrayList<>();
         for (ShipKey ship : dirty) {
             ShipWork work = ships.get(ship);
-            if (work != null && work.lifecycle == ShipLifecycleState.ACTIVE) {
+            if (work != null && work.lifecycle != ShipLifecycleState.RETIRED) {
                 snapshots.add(new HazardShipSnapshot(ship, List.copyOf(work.fires.values())));
             }
         }
@@ -309,15 +334,14 @@ public final class HazardSystem implements
         ShipWork work = ships.computeIfAbsent(transition.after().ship(), ignored -> new ShipWork());
         work.lifecycle = transition.to();
         work.handle = transition.to() == ShipLifecycleState.ACTIVE ? transition.after() : null;
-        if (transition.to() != ShipLifecycleState.ACTIVE) {
+        if (transition.to() == ShipLifecycleState.RETIRED) {
             work.fires.clear();
             work.last = null;
             work.material = null;
             work.componentDamage.clear();
+            work.blockDamage.clear();
             dirty.remove(transition.after().ship());
-            if (transition.to() == ShipLifecycleState.RETIRED) {
-                retired.add(transition.after().ship());
-            }
+            retired.add(transition.after().ship());
         }
     }
 
@@ -408,6 +432,20 @@ public final class HazardSystem implements
         }
     }
 
+    private void stageBlockDamage(ShipWork work) {
+        if (blockDamage.isEmpty()) {
+            return;
+        }
+        for (HazardState hazard : work.fires.values()) {
+            if (work.blockDamage.size() >= tuning.maximumComponentDamagesPerTick()) {
+                return;
+            }
+            if (hazard.severity() >= tuning.minimumSpreadSeverity()) {
+                work.blockDamage.add(hazard.cell());
+            }
+        }
+    }
+
     private record StagedComponentDamage(
             ComponentRecord record, ComponentHealth health, ComponentOperatingState state) {
     }
@@ -418,6 +456,7 @@ public final class HazardSystem implements
         private final LinkedHashMap<BlockCell, HazardState> fires = new LinkedHashMap<>();
         private final LinkedHashMap<ComponentKey, StagedComponentDamage> componentDamage =
                 new LinkedHashMap<>();
+        private final LinkedHashSet<BlockCell> blockDamage = new LinkedHashSet<>();
         private HazardShipView last;
         private MaterialState material;
         private long version;

@@ -41,7 +41,10 @@ public final class HazardCodec {
                 out.writeInt(hazard.cell().z());
                 out.writeDouble(hazard.severity());
                 out.writeLong(hazard.changedAt().tick());
-                byte[] cause = hazard.causeRef().getBytes(StandardCharsets.UTF_8);
+            byte[] cause = hazard.causeRef().getBytes(StandardCharsets.UTF_8);
+            if (cause.length > MAX_CAUSE_BYTES) {
+                throw new IllegalArgumentException("hazard cause exceeds " + MAX_CAUSE_BYTES + " UTF-8 bytes");
+            }
                 out.writeInt(cause.length);
                 out.write(cause);
             }

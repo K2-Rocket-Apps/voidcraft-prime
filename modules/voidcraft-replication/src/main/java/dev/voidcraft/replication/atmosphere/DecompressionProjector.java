@@ -77,9 +77,9 @@ public final class DecompressionProjector {
                     task.cell().z(),
                     task.severity(),
                     task.context().causeRef(),
-                    task.context().affectedSystems().size(),
-                    task.context().prerequisites().size(),
-                    task.context().equipment().size(),
+                    task.context().affectedSystems(),
+                    task.context().prerequisites(),
+                    task.context().equipment(),
                     task.context().accessibility().name(),
                     task.context().recommendedAction()));
         }

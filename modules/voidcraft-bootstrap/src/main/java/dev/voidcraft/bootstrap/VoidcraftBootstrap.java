@@ -45,6 +45,7 @@ import dev.voidcraft.domain.atmosphere.ThreadPoolCompartmentJobExecutor;
 import dev.voidcraft.domain.bridge.BridgeAlertSystem;
 import dev.voidcraft.domain.hazard.CompartmentHazardEnvironment;
 import dev.voidcraft.domain.hazard.HazardFuelCatalog;
+import dev.voidcraft.domain.hazard.ShipBlockHazardBlockDamagePort;
 import dev.voidcraft.domain.hazard.HazardSystem;
 import dev.voidcraft.domain.hazard.ShipBlockHazardSpreadPort;
 import dev.voidcraft.domain.component.ComponentCommands;
@@ -382,7 +383,9 @@ public final class VoidcraftBootstrap implements ModInitializer {
                 HazardTuning.defaults(),
                 new CompartmentHazardEnvironment(atmosphere, atmosphereGas),
                 new ShipBlockHazardSpreadPort(ships.blocks(), HazardFuelCatalog.defaults()),
-                Optional.of(registry));
+                Optional.of(registry),
+                Optional.of(new ShipBlockHazardBlockDamagePort(
+                        ships.blocks(), HazardFuelCatalog.defaults(), damage::nextBlockPlanId)));
         ships.lifecycle().addLifecycleListener(hazards);
         damage.addCommitObserver(hazards);
         registry.addListener(hazards);
@@ -718,6 +721,7 @@ public final class VoidcraftBootstrap implements ModInitializer {
         for (var ship : active.ships().directory().activeShips()) {
             active.decompression().commit(ship, active.ships().tick());
             active.hazards().commitComponentDamage(ship.ship(), active.ships().tick());
+            active.hazards().commitBlockDamage(ship.ship());
         }
         // P8, after the commit: a breach reaches the mirror on the tick it was blown rather than
         // the next one, so P4 publishes a vented room one tick sooner.

@@ -796,7 +796,9 @@ public final class DamageEngine implements ShipLifecycleListener {
         ring.addLast(trace);
     }
 
-    private long nextBlockPlanId() {
+    /** Shared P8 block-plan identity source for damage-derived hull consequences. */
+    @CalledIn(TickPhase.P8_COMMIT)
+    public long nextBlockPlanId() {
         if (nextBlockPlanId == Long.MAX_VALUE) {
             throw new IllegalStateException("damage block-plan identity exhausted");
         }

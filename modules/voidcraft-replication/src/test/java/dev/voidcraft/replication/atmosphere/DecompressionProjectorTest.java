@@ -57,6 +57,9 @@ class DecompressionProjectorTest {
         assertEquals("OBSTRUCTED", projection.bulkheads().get(0).outcome());
         assertEquals("CLEAR_BULKHEAD", projection.tasks().get(0).kind());
         assertEquals("atmosphere:bulkhead:obstructed", projection.tasks().get(0).causeRef());
+        assertEquals(List.of("bulkhead"), projection.tasks().get(0).affectedSystems());
+        assertEquals(List.of("clear obstruction"), projection.tasks().get(0).prerequisites());
+        assertEquals(List.of("voidcraft:cutting_tool"), projection.tasks().get(0).equipment());
         assertEquals("BLOCKED", projection.tasks().get(0).accessibility());
     }
 

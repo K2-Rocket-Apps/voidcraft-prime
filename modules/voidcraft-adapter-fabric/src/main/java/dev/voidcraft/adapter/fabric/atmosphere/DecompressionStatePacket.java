@@ -71,12 +71,12 @@ public final class DecompressionStatePacket {
             buf.writeByte(ordinal(DamageControlTaskKind.class, task.kind()));
             writeCell(buf, task.cellX(), task.cellY(), task.cellZ());
             buf.writeFloat((float) task.severity());
-            buf.writeUtf(task.causeRef(), 128);
-            buf.writeByte(task.affectedSystemCount());
-            buf.writeByte(task.prerequisiteCount());
-            buf.writeByte(task.equipmentCount());
+            buf.writeUtf(task.causeRef(), 32);
+            writeStrings(buf, task.affectedSystems());
+            writeStrings(buf, task.prerequisites());
+            writeStrings(buf, task.equipment());
             buf.writeUtf(task.accessibility(), 32);
-            buf.writeUtf(task.recommendedAction(), 128);
+            buf.writeUtf(task.recommendedAction(), 32);
         }
         buf.writeInt(projection.affectedEntityCount());
         buf.writeInt(projection.omittedSourceCount());
@@ -143,12 +143,12 @@ public final class DecompressionStatePacket {
                     buf.readInt(),
                     buf.readInt(),
                     buf.readFloat(),
-                    buf.readUtf(128),
-                    buf.readUnsignedByte(),
-                    buf.readUnsignedByte(),
-                    buf.readUnsignedByte(),
                     buf.readUtf(32),
-                    buf.readUtf(128)));
+                    readStrings(buf),
+                    readStrings(buf),
+                    readStrings(buf),
+                    buf.readUtf(32),
+                    buf.readUtf(32)));
         }
         DecompressionShipProjection projection = new DecompressionShipProjection(
                 true,
@@ -165,6 +165,25 @@ public final class DecompressionStatePacket {
                 buf.readInt(),
                 buf.readBoolean());
         return Payload.state(shipId, projection);
+    }
+
+    private static void writeStrings(FriendlyByteBuf buf, List<String> values) {
+        if (values.size() > 1) {
+            throw new IllegalArgumentException("task context list exceeds its wire bound");
+        }
+        buf.writeByte(values.size());
+        for (String value : values) {
+            buf.writeUtf(value, 32);
+        }
+    }
+
+    private static List<String> readStrings(FriendlyByteBuf buf) {
+        int count = boundedCount(buf, 1);
+        List<String> values = new ArrayList<>(count);
+        for (int index = 0; index < count; index++) {
+            values.add(buf.readUtf(32));
+        }
+        return List.copyOf(values);
     }
 
     private static void requireBounded(DecompressionShipProjection projection) {

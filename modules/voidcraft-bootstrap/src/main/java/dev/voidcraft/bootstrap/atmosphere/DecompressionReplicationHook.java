@@ -121,7 +121,7 @@ public final class DecompressionReplicationHook {
                     activeHazards.ship(),
                     activeHazards.tick(),
                     0L,
-                    compositeVersion(0L, activeHazards.stateVersion()),
+                    activeHazards.stateVersion(),
                     DecompressionDegradeReason.NONE,
                     List.of(),
                     List.of(),
@@ -144,7 +144,7 @@ public final class DecompressionReplicationHook {
                 .thenComparingInt(task -> task.cell().x())
                 .thenComparingInt(task -> task.cell().y())
                 .thenComparingInt(task -> task.cell().z()));
-        long version = compositeVersion(base.stateVersion(),
+        long version = Math.max(base.stateVersion(),
                 activeHazards == null ? 0L : activeHazards.stateVersion());
         return java.util.Optional.of(new DecompressionShipView(
                 base.ship(),
@@ -161,13 +161,6 @@ public final class DecompressionReplicationHook {
                 base.entityBudgetExhausted(),
                 base.bulkheadBudgetExhausted()
                         || (activeHazards != null && activeHazards.activeBudgetExhausted())));
-    }
-
-    private static long compositeVersion(long decompressionVersion, long hazardVersion) {
-        if (decompressionVersion < 0L || hazardVersion < 0L) {
-            throw new IllegalArgumentException("authoritative state versions must not be negative");
-        }
-        return Math.addExact(Math.multiplyExact(decompressionVersion, 65L), hazardVersion);
     }
 
     private final class FabricSink implements DecompressionReplicationCoordinator.Sink {

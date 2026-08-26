@@ -12,8 +12,8 @@ public record DamageControlTaskContext(
         DamageControlTaskAccessibility accessibility,
         String recommendedAction) {
 
-    private static final int MAX_ITEMS = 8;
-    private static final int MAX_TEXT = 128;
+    private static final int MAX_ITEMS = 1;
+    private static final int MAX_TEXT = 32;
 
     public DamageControlTaskContext {
         causeRef = requireText(causeRef, "cause ref");

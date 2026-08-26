@@ -41,6 +41,20 @@ class HazardPersistenceTest {
         HazardSystem original = active();
         original.onDamageCommitted(plan(), new TickStamp(3L));
         original.solve(SHIP, new TickStamp(4L));
+        original.onLifecycleTransition(new ShipLifecycleTransition(
+                HANDLE,
+                new ShipHandle(SHIP, new ShipEpoch(3L)),
+                ShipLifecycleState.ACTIVE,
+                ShipLifecycleState.QUIESCING,
+                LifecycleReason.ABSENT_FROM_LOADED_SET,
+                new TickStamp(5L)));
+        original.onLifecycleTransition(new ShipLifecycleTransition(
+                new ShipHandle(SHIP, new ShipEpoch(3L)),
+                new ShipHandle(SHIP, new ShipEpoch(4L)),
+                ShipLifecycleState.QUIESCING,
+                ShipLifecycleState.SUSPENDED,
+                LifecycleReason.SHUTDOWN,
+                new TickStamp(6L)));
 
         assertEquals(1, writer.saveDirty(original));
         assertTrue(Files.exists(directory.resolve("ship-32.dat")));

@@ -10,9 +10,9 @@ public record DamageControlTaskProjection(
         int cellZ,
         double severity,
         String causeRef,
-        int affectedSystemCount,
-        int prerequisiteCount,
-        int equipmentCount,
+        java.util.List<String> affectedSystems,
+        java.util.List<String> prerequisites,
+        java.util.List<String> equipment,
         String accessibility,
         String recommendedAction) {
 
@@ -24,20 +24,30 @@ public record DamageControlTaskProjection(
         if (!Double.isFinite(severity) || severity < 0.0 || severity > 1.0) {
             throw new IllegalArgumentException("task severity must be in [0, 1]");
         }
-        if (affectedSystemCount < 0 || prerequisiteCount < 0 || equipmentCount < 0) {
-            throw new IllegalArgumentException("task context counts must be non-negative");
-        }
+        affectedSystems = bounded(affectedSystems, "affected systems");
+        prerequisites = bounded(prerequisites, "prerequisites");
+        equipment = bounded(equipment, "equipment");
     }
 
     /** Compatibility constructor used by producers that do not retain richer task context yet. */
     public DamageControlTaskProjection(String kind, int cellX, int cellY, int cellZ, double severity) {
-        this(kind, cellX, cellY, cellZ, severity, "unspecified", 0, 0, 0, "UNKNOWN", "inspect");
+        this(kind, cellX, cellY, cellZ, severity, "unspecified", java.util.List.of(),
+                java.util.List.of(), java.util.List.of(), "UNKNOWN", "inspect");
     }
 
     private static void requireText(String value, String name) {
         Objects.requireNonNull(value, name);
-        if (value.isBlank() || value.length() > 128) {
-            throw new IllegalArgumentException(name + " must be nonblank and at most 128 characters");
+        if (value.isBlank() || value.length() > 32) {
+            throw new IllegalArgumentException(name + " must be nonblank and at most 32 characters");
         }
+    }
+
+    private static java.util.List<String> bounded(java.util.List<String> values, String name) {
+        Objects.requireNonNull(values, name);
+        if (values.size() > 1) {
+            throw new IllegalArgumentException(name + " exceeds its wire bound");
+        }
+        values.forEach(value -> requireText(value, name));
+        return java.util.List.copyOf(values);
     }
 }

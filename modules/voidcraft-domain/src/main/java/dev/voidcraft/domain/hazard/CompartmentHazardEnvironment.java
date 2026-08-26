@@ -34,7 +34,7 @@ public final class CompartmentHazardEnvironment implements HazardEnvironment {
             return new CombustionConditions(false, 0.0, 0.0);
         }
         double oxygen = 0.0;
-        double pressure = 0.0;
+        double pressure = -1.0;
         boolean known = false;
         for (int[] offset : new int[][] {{1, 0, 0}, {-1, 0, 0}, {0, 1, 0}, {0, -1, 0}, {0, 0, 1}, {0, 0, -1}}) {
             var compartment = view.lookup().compartmentAt(cell.offset(offset[0], offset[1], offset[2]));
@@ -46,10 +46,14 @@ public final class CompartmentHazardEnvironment implements HazardEnvironment {
                 continue;
             }
             CompartmentAtmosphereStatus active = status.orElseThrow();
-            known = true;
-            oxygen = Math.max(oxygen, active.oxygenFraction());
-            pressure = Math.max(pressure, active.pressurePascals());
+            if (!known || active.pressurePascals() > pressure
+                    || (active.pressurePascals() == pressure
+                    && active.oxygenFraction() > oxygen)) {
+                known = true;
+                oxygen = active.oxygenFraction();
+                pressure = active.pressurePascals();
+            }
         }
-        return new CombustionConditions(known, oxygen, pressure);
+        return new CombustionConditions(known, oxygen, known ? pressure : 0.0);
     }
 }

@@ -57,7 +57,7 @@ class HazardSystemTest {
     }
 
     @Test
-    @DisplayName("repeated ignition is capped and inactive ships never retain fire")
+    @DisplayName("repeated ignition is capped and inactive ships retain but cannot gain fire")
     void repeatedIgnitionCapsAndLifecycleFenceClears() {
         HazardSystem hazards = active(new HazardTuning(1, 8, 0.1));
         hazards.onDamageCommitted(plan(DamageKind.RAY, List.of(new BlockCell(1, 1, 1))), new TickStamp(3L));
@@ -79,7 +79,10 @@ class HazardSystemTest {
                 new TickStamp(7L)));
         hazards.onDamageCommitted(plan(DamageKind.BLAST, List.of(new BlockCell(9, 9, 9))), new TickStamp(8L));
 
-        assertFalse(hazards.last(SHIP).isPresent());
+        assertTrue(hazards.last(SHIP).isPresent());
+        assertEquals(1, hazards.last(SHIP).orElseThrow().hazards().size());
+        assertFalse(hazards.last(SHIP).orElseThrow().hazards().stream()
+                .anyMatch(hazard -> hazard.cell().equals(new BlockCell(9, 9, 9))));
     }
 
     @Test
@@ -226,6 +229,32 @@ class HazardSystemTest {
         ComponentRecord damaged = registry.get(component.key()).orElseThrow();
         assertEquals(1, damaged.health().current());
         assertEquals(ComponentOperatingState.DEGRADED, damaged.operatingState());
+    }
+
+    @Test
+    @DisplayName("severe fire stages only bounded hull consequences for P8")
+    void fireStagesBlockDamageAtP8() {
+        java.util.concurrent.atomic.AtomicReference<List<BlockCell>> burned =
+                new java.util.concurrent.atomic.AtomicReference<>(List.of());
+        HazardSystem hazards = new HazardSystem(
+                new HazardTuning(4, 2, 0.1, 0.2, 0.12, 20_000.0, 0, 0.25, 0.6, 1),
+                (ship, ignored) -> new CombustionConditions(true, 0.21, 101_325.0),
+                (ship, ignored, limit) -> List.of(),
+                Optional.empty(),
+                Optional.of((handle, cells) -> {
+                    burned.set(List.copyOf(cells));
+                    return cells.size();
+                }));
+        hazards.onLifecycleTransition(new ShipLifecycleTransition(
+                new ShipHandle(SHIP, ShipEpoch.INITIAL), HANDLE,
+                ShipLifecycleState.DISCOVERED, ShipLifecycleState.ACTIVE,
+                LifecycleReason.INDEX_BUILD_PUBLISHED, new TickStamp(1L)));
+        BlockCell cell = new BlockCell(3, 4, 5);
+        hazards.onDamageCommitted(plan(DamageKind.BLAST, List.of(cell)), new TickStamp(3L));
+
+        hazards.solve(SHIP, new TickStamp(4L));
+        assertEquals(1, hazards.commitBlockDamage(SHIP));
+        assertEquals(List.of(cell), burned.get());
     }
 
     private static HazardSystem active(HazardTuning tuning) {

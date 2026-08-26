@@ -13,9 +13,12 @@ public record HazardTuning(
         double minimumSpreadSeverity,
         int maximumComponentDamagesPerTick) {
 
+    public static final int MAX_PERSISTED_HAZARDS = 64;
+
     public HazardTuning {
-        if (maxActivePerShip <= 0 || maxIgnitionsPerCommit <= 0) {
-            throw new IllegalArgumentException("hazard limits must be positive");
+        if (maxActivePerShip <= 0 || maxActivePerShip > MAX_PERSISTED_HAZARDS
+                || maxIgnitionsPerCommit <= 0) {
+            throw new IllegalArgumentException("hazard limits must be positive and persistable");
         }
         if (!Double.isFinite(decayPerTick) || !Double.isFinite(oxygenStarvedDecayPerTick)
                 || decayPerTick <= 0.0 || decayPerTick >= 1.0
