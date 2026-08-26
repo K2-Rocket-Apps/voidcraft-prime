@@ -1,10 +1,11 @@
 # ADR-0037: The end-to-end cascade, and what a vertical slice is allowed to assume
 
 - **Status:** **Proposed** — Issue #31's scripted torpedo cascade, its seven variants, its
-  determinism, disclosure, and reload cases, and its instrument-mode measurements all run in the
-  normal Gradle test graph. Absolute ADR-0003 tick and bandwidth percentiles remain blocked because
-  no `ref-server` is registered, and the dedicated-server/two-client half of the acceptance run is
-  explicitly not claimed.
+  determinism, disclosure, reload, and reconnect cases, its client-presentation capture, and its
+  instrument-mode and per-client byte measurements all run in the normal Gradle test graph.
+  Absolute ADR-0003 tick and bandwidth percentiles remain blocked because no `ref-server` is
+  registered, and no live Minecraft client process takes part; D7 records exactly what that leaves
+  unproven.
 - **Decision date:** 2026-08-25
 - **Owner:** [Issue #31](https://github.com/CrazyMan28/voidcraft-prime/issues/31)
 - **Prerequisites:** [ADR-0002](0002-boundaries-authority-tick-thread-model.md),
@@ -108,20 +109,54 @@ it. Both are recorded so the next contributor does not rediscover them:
    ship built any other way — the same defect Issue #25's live run found on a real hull. The fitting
    arithmetic wants to move out of the dev command suite and into whatever creates a shield bank.
 
-## Decision D6 — What this slice does not certify
+## Decision D6 — The client half rides the production hooks, and the wire lives in the transport module
+
+A projection nobody encodes, sends, decodes, or turns into a cue is a claim about the server, not
+about feedback. The slice therefore carries six connected clients through the two phases the
+dedicated server uses — `ShieldFailureEffectHook` at P8 and `DecompressionReplicationCoordinator` at
+P9 — into the shipped codecs and the shipped client stores.
+
+Two consequences are load-bearing and are recorded rather than left in the test:
+
+- **The entitlement rule moved out of the composition root.** "Which seated crew member may be told
+  a compartment is venting" was expressible only inside a class needing a live `MinecraftServer`.
+  It is now `DecompressionEntitlements`, a pure function of the station sessions and who is online,
+  which both the dedicated-server hook and the cascade call. A rule the acceptance run restates is
+  a rule the acceptance run does not test.
+- **The encoding cannot live beside the cascade.** ADR-0002 forbids `voidcraft-bootstrap` the
+  `net.minecraft.network` package outright, and `checkArchitectureSources` refused the first draft
+  of this rig for exactly that. The codec bridge sits in `voidcraft-adapter-fabric-client`'s test
+  tree and returns `byte[]`. It defines no format: every method delegates to the shipped packet, so
+  a field added to one changes the measured byte counts without the bridge changing.
+
+The role table decides the outcome, and the outcome is worth stating because it is not the one the
+issue's prose implies. `StationPermissions.standard()` grants `voidcraft:engineering` the POWER
+domain only, so **Engineering receives no compartment interior** — that disclosure belongs to
+`voidcraft:damage_control`. Issue #31 asks for Helm and Engineering to receive role-scoped state;
+this is what role-scoped turns out to mean, and the slice asserts it rather than working around it.
+
+## Decision D7 — What this slice does not certify
 
 Recorded as a decision rather than a caveat, so a later record cannot cite this one for more than it
 proved:
 
-- **No dedicated-server, two-client run happened.** Role- and permission-scoped disclosure is proved
-  by execution against `DecompressionProjector`, including that an unauthorized observer receives no
-  version, aperture, cell, task, or affected-entity count. The wire and session halves — late join,
-  disconnect and reconnect, an observer's actual packets — are not exercised.
+- **No live Minecraft client process.** Sessions, entitlement, encoding, decoding, and the client
+  stores are the shipped ones, and late join, disconnect, reconnect, and an unauthorized observer are
+  exercised through them — in one JVM, against the fake Ship API backend. What that leaves unproven
+  is narrow and is named exactly: Fabric's channel registration and its `canSend` refusal, the real
+  `ClientPlayConnectionEvents` firing order, and anything a GPU does.
+- **No rendered frame or played sample.** Flash intensity, alarm volume, status key, and colour are
+  captured from the shipped presentation code, driven by bytes off the shipped codec. A screenshot
+  and an audio buffer are not, because `voidcraft-adapter-vs-client` is still unpopulated and a
+  rendered exterior effect remains the documented absence Issue #22 recorded.
 - **No absolute budget verdict.** ADR-0003 D6 reserves those for a registered `ref-server`, which
-  remains unregistered. What is measured is this host's whole-slice tick cost and the bounded-work
-  claims that are checkable without reference hardware.
-- **No packet capture or allocation profile.** Bytes per client and allocation counts are unmeasured.
-- **One measured ratio is left open.** A single breach published 46 compartment topology versions
-  against 3 power graph versions for 45 breach cells — close to one version per breach cell. It is
-  bounded and it converges one tick after the hit, so this issue cannot call it a failure, but it is
-  the kind of ratio that matters at fleet scale and Issue #48's profiling campaign should look at it.
+  remains unregistered. Bytes per client are now counted rather than estimated, and are checked
+  against the ceilings the packets declare for themselves — a contract claim, not a budget verdict.
+- **No allocation profile.** Allocation counts remain unmeasured.
+- **Two measured ratios are left open.** A single breach published 46 compartment topology versions
+  against 3 power graph versions for 45 breach cells — close to one version per breach cell. And the
+  decompression channel sends one packet per entitled client per tick for as long as a compartment
+  is venting, because the projected pressure gradient is a double that genuinely changes every tick;
+  145 of 242 ticks carried traffic. Both are bounded and both converge — the channel is silent forty
+  ticks after the ship settles — so this issue cannot call either a failure, but both are the kind of
+  ratio that matters at fleet scale and Issue #48's profiling campaign should look at them.

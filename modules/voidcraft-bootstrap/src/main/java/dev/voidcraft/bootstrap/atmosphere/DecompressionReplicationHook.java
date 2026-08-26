@@ -3,7 +3,6 @@ package dev.voidcraft.bootstrap.atmosphere;
 import dev.voidcraft.adapter.fabric.atmosphere.DecompressionStateSend;
 import dev.voidcraft.adapter.vs.VsShipAdapter;
 import dev.voidcraft.contract.atmosphere.DecompressionShipProjection;
-import dev.voidcraft.contract.component.ObserverRelation;
 import dev.voidcraft.domain.atmosphere.DecompressionViewSource;
 import dev.voidcraft.domain.hazard.HazardViewSource;
 import dev.voidcraft.model.atmosphere.DecompressionShipView;
@@ -15,9 +14,7 @@ import dev.voidcraft.model.actor.ActorKey;
 import dev.voidcraft.model.actor.ActorKeys;
 import dev.voidcraft.model.ship.ShipHandle;
 import dev.voidcraft.model.ship.ShipKey;
-import dev.voidcraft.model.station.CommandDomain;
-import dev.voidcraft.model.station.SessionState;
-import dev.voidcraft.model.station.StationSession;
+import dev.voidcraft.replication.atmosphere.DecompressionEntitlements;
 import dev.voidcraft.replication.atmosphere.DecompressionReplicationCoordinator;
 import java.util.ArrayList;
 import java.util.Comparator;
@@ -71,18 +68,8 @@ public final class DecompressionReplicationHook {
             ShipKey ship = handle.ship();
             active.add(ship);
             ships.engineIdFor(ship).ifPresent(id -> engineIds.put(ship, id));
-            List<DecompressionReplicationCoordinator.Observer> observers = new ArrayList<>();
-            for (StationSession session : stations.sessionsOf(ship)) {
-                if (session.state() != SessionState.OPEN
-                        || !stations.permissions().allows(
-                                session.role(), CommandDomain.DAMAGE_CONTROL)
-                        || !players.containsKey(session.actor().value())) {
-                    continue;
-                }
-                observers.add(new DecompressionReplicationCoordinator.Observer(
-                        session.actor().value(), ObserverRelation.OWNER, true));
-            }
-            frame.put(ship, observers);
+            frame.put(ship, DecompressionEntitlements.observersOf(
+                    stations, ship, players::containsKey));
         }
         coordinator.publish(this::mergedView, frame, new FabricSink());
         engineIds.keySet().removeIf(ship -> !active.contains(ship));

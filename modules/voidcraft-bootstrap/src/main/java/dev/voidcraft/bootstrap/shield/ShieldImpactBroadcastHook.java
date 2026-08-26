@@ -84,8 +84,43 @@ public final class ShieldImpactBroadcastHook implements ShieldFailureEffectHook 
      * @param severity the committed severity
      * @return true when clients may be told
      */
-    static boolean broadcasts(ShieldImpactSeverity severity) {
+    public static boolean broadcasts(ShieldImpactSeverity severity) {
         return severity != ShieldImpactSeverity.NONE;
+    }
+
+    /**
+     * The wire form of one committed impact.
+     *
+     * <p>Separate from {@link #send} because the mapping is a pure function of already-committed
+     * values and {@code send} is not: {@code send} needs a live adapter to resolve the engine id and
+     * the frame. Issue #31's cascade encodes the impact its own shot committed through this method,
+     * so what it measures on the wire is the layout the dedicated server produces rather than a
+     * restatement of it.
+     *
+     * @param engineId the Valkyrien Skies id the receiving client already holds for the struck ship
+     * @param anchor the server-computed ship-local face anchor
+     * @param severity the committed severity
+     * @param collapsed whether this impact collapsed the region
+     * @return the payload, ready to encode
+     */
+    public static ShieldImpactPacket.Payload payloadFor(
+            long engineId,
+            ShieldSurfaceAnchor anchor,
+            ShieldImpactSeverity severity,
+            boolean collapsed) {
+        Objects.requireNonNull(anchor, "anchor");
+        Objects.requireNonNull(severity, "severity");
+        return new ShieldImpactPacket.Payload(
+                engineId,
+                anchor.region().ordinal(),
+                severity.ordinal(),
+                collapsed,
+                anchor.point().x(),
+                anchor.point().y(),
+                anchor.point().z(),
+                anchor.rippleRadiusCapMetres(),
+                anchor.halfExtentU(),
+                anchor.halfExtentV());
     }
 
     @Override
@@ -139,16 +174,6 @@ public final class ShieldImpactBroadcastHook implements ShieldFailureEffectHook 
                 world.x(),
                 world.y(),
                 world.z(),
-                new ShieldImpactPacket.Payload(
-                        engineId.get(),
-                        anchor.region().ordinal(),
-                        severity.ordinal(),
-                        collapsed,
-                        anchor.point().x(),
-                        anchor.point().y(),
-                        anchor.point().z(),
-                        anchor.rippleRadiusCapMetres(),
-                        anchor.halfExtentU(),
-                        anchor.halfExtentV()));
+                payloadFor(engineId.get(), anchor, severity, collapsed));
     }
 }

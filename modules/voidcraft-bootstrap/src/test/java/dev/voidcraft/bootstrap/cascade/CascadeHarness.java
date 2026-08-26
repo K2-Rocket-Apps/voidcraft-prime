@@ -52,6 +52,9 @@ import dev.voidcraft.domain.propulsion.ThrusterTypes;
 import dev.voidcraft.domain.shield.ShieldCommandOrigin;
 import dev.voidcraft.domain.shield.ShieldCommands;
 import dev.voidcraft.domain.shield.ShieldEmitterTypes;
+import dev.voidcraft.domain.shield.ShieldFailureEffectHook;
+import dev.voidcraft.domain.shield.ShieldFailureEvent;
+import dev.voidcraft.domain.shield.ShieldImpactEvent;
 import dev.voidcraft.domain.shield.ShieldPowerSystem;
 import dev.voidcraft.domain.shield.ShieldSystem;
 import dev.voidcraft.model.block.BlockMutation;
@@ -121,9 +124,11 @@ import dev.voidcraft.model.space.Rotation;
 import dev.voidcraft.model.space.ShipFrame;
 import dev.voidcraft.model.space.WorldPoint;
 import dev.voidcraft.model.time.TickStamp;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.function.Consumer;
 
 /**
  * The production composition Issue #31's cascade runs inside: every system {@code
@@ -192,6 +197,27 @@ final class CascadeHarness {
     final BoundedCausalJournal journal = new BoundedCausalJournal(CausalJournalLimits.patrol());
     final RecordingEntityPort entities = new RecordingEntityPort();
 
+    /**
+     * P9 publishers, run once per tick after every commit and before the physics frame.
+     *
+     * <p>Replication is a phase of the production tick, not an afterthought a test bolts on at the
+     * end of a run: a projection built from whatever state survived to tick 240 would say nothing
+     * about what a client was actually told while the ship was venting. {@link CascadeClients}
+     * registers here so its packets are produced on the same ticks the server would produce them.
+     */
+    private final List<Consumer<TickStamp>> replicationHooks = new ArrayList<>();
+
+    /**
+     * The presentation hooks {@code ShieldPowerSystem} calls in P8, after the consequence committed.
+     *
+     * <p>Production registers exactly one — {@code ShieldImpactBroadcastHook}, which needs a running
+     * {@code MinecraftServer}. The list exists because the hook has to be handed to the constructor
+     * while the thing that wants to subscribe ({@link CascadeClients}) needs a built harness first.
+     * What rides it is the real {@link ShieldFailureEffectHook} interface at the real phase, so a
+     * subscriber sees exactly the events, in exactly the order, the shipped hook sees.
+     */
+    private final List<ShieldFailureEffectHook> shieldEffectHooks = new ArrayList<>();
+
     private boolean flying;
     private long intentSequence = 1L;
 
@@ -250,7 +276,8 @@ final class CascadeHarness {
         shields = new ShieldSystem(registry, Optional.of(journal));
         shieldPower = new ShieldPowerSystem(
                 registry, shields, allocation, power, shieldTuning,
-                ShieldFrequencyTuning.defaults(), Optional.of(journal), Optional.empty());
+                ShieldFrequencyTuning.defaults(), Optional.of(journal),
+                Optional.of(new ShieldEffectFanout()));
         damage = new DamageEngine(
                 world.directory(), world.state(), world.blocks(), registry, shields, shieldPower,
                 ProductionMaterialCatalog.create(), DamageConfig.defaults(DamageTier.S),
@@ -306,6 +333,24 @@ final class CascadeHarness {
 
     ShipHandle handle() {
         return world.handleOf(ship);
+    }
+
+    /**
+     * Registers a P9 publisher.
+     *
+     * @param hook run once per tick, after every commit and before the physics frame
+     */
+    void addReplicationHook(Consumer<TickStamp> hook) {
+        replicationHooks.add(hook);
+    }
+
+    /**
+     * Subscribes to committed shield consequences, at the phase the shipped broadcast hook runs.
+     *
+     * @param hook called in P8 once per committed impact or failure
+     */
+    void addShieldEffectHook(ShieldFailureEffectHook hook) {
+        shieldEffectHooks.add(hook);
     }
 
     ShipHandle attackerHandle() {
@@ -643,6 +688,10 @@ final class CascadeHarness {
         // P8 again: classify cells the commits above dirtied, so a breach reaches the same tick's
         // topology rather than waiting a tick for the next P2.
         driver.applyCommittedMutations(tick);
+        // P9: replicate the committed frame to whoever is entitled to it this tick.
+        for (Consumer<TickStamp> hook : replicationHooks) {
+            hook.accept(tick);
+        }
         // P10: publish the physics command frame.
         propulsion.publish(world.physics(), world.directory(), tick);
         world.advanceTick();
@@ -800,5 +849,23 @@ final class CascadeHarness {
 
     static LockQualityProvider fullLockProvider() {
         return CascadeHarness::fullLock;
+    }
+
+    /** Delivers each committed shield consequence to every registered hook, in registration order. */
+    private final class ShieldEffectFanout implements ShieldFailureEffectHook {
+
+        @Override
+        public void onShieldImpact(ShieldImpactEvent event) {
+            for (ShieldFailureEffectHook hook : shieldEffectHooks) {
+                hook.onShieldImpact(event);
+            }
+        }
+
+        @Override
+        public void onShieldFailure(ShieldFailureEvent event) {
+            for (ShieldFailureEffectHook hook : shieldEffectHooks) {
+                hook.onShieldFailure(event);
+            }
+        }
     }
 }
