@@ -53,7 +53,7 @@ class HazardPersistenceTest {
                 new ShipHandle(SHIP, new ShipEpoch(4L)),
                 ShipLifecycleState.QUIESCING,
                 ShipLifecycleState.SUSPENDED,
-                LifecycleReason.SHUTDOWN,
+                LifecycleReason.ABSENT_FROM_LOADED_SET,
                 new TickStamp(6L)));
 
         assertEquals(1, writer.saveDirty(original));
