@@ -25,6 +25,7 @@ system.
 | `.../cascade/CascadeClientPresentationTest.java` | What each client renders (8 cases) |
 | `.../cascade/CascadeReconnectTest.java` | Late join, disconnect, reconnect (5 cases) |
 | `.../cascade/CascadeNetworkBudgetTest.java` | Bytes per client and client decode cost (4 cases) |
+| `.../cascade/CascadeAllocationBenchmarkTest.java` | Allocation per tick and per delivery (3 cases) |
 | `modules/voidcraft-adapter-fabric/src/test/java/.../cascade/CascadeWire.java` | The codec bridge; see "Where the wire lives" |
 
 ## The exact commands
@@ -34,7 +35,7 @@ JAVA_HOME=/usr/lib/jvm/java-17-openjdk-amd64 \
   ./gradlew build checkFormat checkArchitectureSources checkArchitectureBytecode
 ```
 
-`BUILD SUCCESSFUL`. The cascade's own 53 cases:
+`BUILD SUCCESSFUL`. The cascade's own 56 cases:
 
 ```
 ./gradlew :test --tests '*cascade*'
@@ -50,7 +51,8 @@ JAVA_HOME=/usr/lib/jvm/java-17-openjdk-amd64 \
 | `CascadeClientPresentationTest` | 8 |
 | `CascadeReconnectTest` | 5 |
 | `CascadeNetworkBudgetTest` | 4 |
-| **Total** | **53**, 0 failures, 0 errors |
+| `CascadeAllocationBenchmarkTest` | 3 |
+| **Total** | **56**, 0 failures, 0 errors |
 
 ## What is not mocked, and the five things that are
 
@@ -204,15 +206,34 @@ The `late-joiner` client prints no row in that run: it is never brought online b
 recording "0 is under the ceiling" as a budget result. It is brought online in
 `CascadeReconnectTest`, which is where its late join is actually exercised.
 
-Every byte figure above is **deterministic** — three consecutive `--rerun-tasks` runs produced
-identical numbers. The timing figures are not, and are quoted as a range across those same three
-runs rather than as a single line:
+Every byte figure in the network block above is **deterministic** — three consecutive
+`--rerun-tasks` runs produced identical numbers.
+
+**Nothing below this line is.** The timing and allocation figures vary run to run, so they are
+quoted as ranges across three consecutive `--rerun-tasks` runs rather than as a single line. An
+earlier revision of this file quoted one run of each as though it were a result; for the
+allocation block that single line turned out to sit below every subsequent run.
 
 ```
 issue-31 client-presentation replays=200 packets=144
   run 1  perDeliveryMeanP50ns=4007  P95ns=9100   P99ns=9444   MaxNs=9720
   run 2  perDeliveryMeanP50ns=8981  P95ns=14646  P99ns=19746  MaxNs=47319
   run 3  perDeliveryMeanP50ns=3343  P95ns=6302   P99ns=7552   MaxNs=18812
+
+issue-31 allocation idle-slice windowTicks=200 separationTicks=2000
+  run 1  earlyBytes=8258008  lateBytes=7283424  perTickBytes=36417  growthRatio=0.882
+  run 2  earlyBytes=8256640  lateBytes=7102880  perTickBytes=35514  growthRatio=0.860
+  run 3  earlyBytes=8257720  lateBytes=7607280  perTickBytes=38036  growthRatio=0.921
+
+issue-31 allocation breached-vs-intact windowTicks=200 breachCells=45
+  run 1  intactPerTick=35505  breachedPerTick=46361  ratio=1.306
+  run 2  intactPerTick=35348  breachedPerTick=46087  ratio=1.304
+  run 3  intactPerTick=37129  breachedPerTick=46693  ratio=1.258
+
+issue-31 allocation client-delivery replays=20 packets=144 meanPacketBytes=134
+  run 1  totalBytes=2955984  perDeliveryBytes=1026
+  run 2  totalBytes=2955760  perDeliveryBytes=1026
+  run 3  totalBytes=2957176  perDeliveryBytes=1026
 ```
 
 **These are payload bytes, not wire bytes.** A real `ServerPlayNetworking.send` wraps each of these
@@ -224,6 +245,35 @@ named below, but the comparison is optimistic by that margin and should be read 
 **`perDeliveryMean` means what it says.** Each sample times one whole replay of a client's stream
 and divides by its length, so these are percentiles of per-delivery *averages*. They say what a
 delivery costs on average; they say nothing about the tail of any individual one.
+
+Read the allocation lines as: a settled ship allocates roughly 35–38 KB per tick on the thread
+that runs it, and — the claim that matters — **its rate does not grow**. Two windows two thousand
+ticks apart give ratios of 0.86 to 0.92, so the later window allocates slightly *less*, which is
+what continued JIT compilation looks like. A ship that has finished venting allocates about
+1.26–1.31× an intact one's rate, measured against an intact fixture in the same run rather than
+against a number from another test class. One client delivery costs about 1 026 bytes to decode
+against a 134-byte mean packet.
+
+**The separation between those two windows is load-bearing, and an earlier version of this
+measurement was wrong without it.** Sampling two *adjacent* windows cannot detect linear growth at
+any severity: for a per-tick cost of `b + c·n`, the ratio between ticks 400–599 and 200–399 tends
+to 1.668 as `c` grows without bound, so no threshold above that can ever fail and any threshold
+below it fails on noise. The first version of this test used adjacent windows, a threshold of 2.0,
+and a comment claiming it caught accumulation. It could not have. Two thousand ticks of separation
+move the same limit to about 8.3.
+
+**An allocation rate is not a leak check, and this file does not claim it is.** It catches work
+that grows — a solve walking an ever-longer list, a projection rebuilt from an index nothing
+prunes. It does not catch retention: a leak that appends one object per tick to a collection
+nothing drains allocates a constant number of bytes per tick forever, so its rate is flat while
+its heap is not. Retained heap is a different measurement and is not made here.
+
+Measured with `com.sun.management.ThreadMXBean`'s per-thread allocation counter rather than a
+profiler, because the question is what one server tick allocates on the thread that runs it and
+that counter answers exactly that. The whole cascade composition is synchronous — both topology
+schedulers run on inline executors and no persistence is wired in — so the calling thread really
+is the only one working inside the measured window. That also means the figure does not
+generalise to production, where ADR-0003 D7 puts persistence off the tick thread.
 
 Read as: a settled thirteen-by-thirteen-by-nine hull with seven compartments,
 flying under a held stick, costs a few hundred microseconds of whole-slice work
@@ -335,9 +385,14 @@ named rather than absorbed:
    counted rather than estimated, and they are checked against the ceilings the
    packets declare for themselves — which is a contract claim, not a budget verdict.
    They are also *payload* bytes; see the note above the measurements.
-5. **No allocation profile.** AC 8 and §9 both name allocations, and allocation
-   counts remain unmeasured. Bytes per client no longer are. AC 8 is therefore
-   closer than it was and is still not fully met.
+5. **Several of §9's named measurements are still not taken.** Acceptance criterion
+   8's six nouns are all measured now, allocation included. The issue's performance
+   section asks for more than the criterion does, and four of its items remain
+   absent: **p50/p95/p99 tick *phases*** — what is measured is whole-tick cost, not
+   a breakdown by ADR-0002 phase — **graph work**, **atmosphere active set**, and
+   **physics command latency**. None is hard; none was done. Recorded here rather
+   than allowed to disappear behind "criterion 8's measurements exist", which is
+   true and is a narrower statement than §9 asks for.
 
 ## Defects this work found
 

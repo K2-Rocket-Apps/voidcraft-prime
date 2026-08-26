@@ -2,8 +2,8 @@
 
 - **Status:** **Proposed** — Issue #31's scripted torpedo cascade, its seven variants, its
   determinism, disclosure, reload, and reconnect cases, its client-presentation capture, and its
-  instrument-mode and per-client byte measurements all run in the normal Gradle test graph.
-  Absolute ADR-0003 tick and bandwidth percentiles remain blocked because no `ref-server` is
+  instrument-mode, per-client byte, and allocation measurements all run in the normal Gradle test
+  graph. Absolute ADR-0003 tick and bandwidth percentiles remain blocked because no `ref-server` is
   registered, and no live Minecraft client process takes part; D7 records exactly what that leaves
   unproven.
 - **Decision date:** 2026-08-25
@@ -184,8 +184,15 @@ proved:
 - **No absolute budget verdict.** ADR-0003 D6 reserves those for a registered `ref-server`, which
   remains unregistered. Bytes per client are now counted rather than estimated, and are checked
   against the ceilings the packets declare for themselves — a contract claim, not a budget verdict.
-- **No allocation profile.** AC 8 and Issue #31 section 9 both name allocations; allocation counts remain
-  unmeasured. AC 8 is closer than it was and is not fully met.
+- **Criterion 8's measurements exist; four of section 9's do not.** Allocation was the last of
+  criterion 8's six nouns to be taken: a settled ship allocates roughly 35-38 KB per tick, its rate
+  does not grow across windows two thousand ticks apart, a breached ship runs about 1.26-1.31x an
+  intact one's rate, and one client delivery costs about 1 026 bytes to decode. Issue #31's
+  performance section asks for more than the criterion does, and per-phase tick percentiles, graph
+  work, the atmosphere active set, and physics command latency are all still unmeasured.
+- **An allocation rate is not a leak check.** It catches work that grows; it does not catch
+  retention, because a leak that appends one object per tick at a constant rate has a flat
+  allocation rate and an unbounded heap. Retained heap is not measured here.
 - **Two measured ratios are left open.** A single breach published 46 compartment topology versions
   against 3 power graph versions for 45 breach cells — close to one version per breach cell. And the
   decompression channel sends one packet per entitled client per tick for as long as a compartment
