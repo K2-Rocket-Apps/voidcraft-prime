@@ -68,7 +68,7 @@ class DecompressionReplicationCoordinatorTest {
     @Test
     void changedContentGetsAMonotonicTransportVersionEvenWhenSourceVersionRegresses() {
         coordinator.publish(source, entitled(1L), sink);
-        source.views.put(SHIP, view(1L));
+        source.views.put(SHIP, view(1L, DecompressionDegradeReason.TOPOLOGY_DIRTY));
 
         coordinator.publish(source, entitled(1L), sink);
 
@@ -88,12 +88,17 @@ class DecompressionReplicationCoordinatorTest {
     }
 
     private static DecompressionShipView view(long stateVersion) {
+        return view(stateVersion, DecompressionDegradeReason.NONE);
+    }
+
+    private static DecompressionShipView view(
+            long stateVersion, DecompressionDegradeReason degrade) {
         return new DecompressionShipView(
                 SHIP,
                 new TickStamp(stateVersion),
                 2L,
                 stateVersion,
-                DecompressionDegradeReason.NONE,
+                degrade,
                 List.of(),
                 List.of(),
                 List.of(),
