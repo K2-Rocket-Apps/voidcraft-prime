@@ -45,9 +45,10 @@ so outcomes are deterministic.
 No visuals, client request, or block scan creates an outcome. Fires cause bounded component
 integrity loss at their own cells. P6 only stages the mutation against the observed component
 revision; P8 makes the registry update with `ComponentCause.DAMAGE`. A same-tick modification
-therefore refuses rather than overwriting a newer outcome. Block mutation effects remain owned by
-the production damage path and a later physical-repair/fire-suppression issue rather than bypassing
-its admission, rollback, and topology invalidation gates.
+therefore refuses rather than overwriting a newer outcome. The same P8 pass revalidates only
+configured fuel cells and removes them through one Ship API `BlockMutationPlan`, using the
+production damage engine's shared plan-id source. Its ordinary structural notification dirties the
+existing topology path; no fire reaches around the block transaction boundary.
 
 ## Decision D3 — Tasks, alerts, diagnostics, persistence, and replication derive from retained state
 
@@ -79,5 +80,4 @@ allocation, or sustained multi-client bandwidth. Those percentiles require ADR-0
 | Detailed combustion chemistry, smoke, coolant leaks, and non-fire hazard kinds | Follow-up issue consuming `HazardKind` |
 | Physical player repair/suppression interaction, tool inventory cost, and cabling | Issue #33 |
 | NPC task execution | Later crew issue using the same task record |
-| Direct burn-through block mutations outside the damage transaction | Later issue that preserves ADR-0027 admission/rollback/topology rules |
 | Absolute timing, allocation, and bandwidth percentiles | ADR-0003 reference-host evidence |
