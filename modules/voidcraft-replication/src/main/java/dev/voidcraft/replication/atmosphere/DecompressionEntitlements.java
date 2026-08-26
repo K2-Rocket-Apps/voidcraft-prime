@@ -21,9 +21,10 @@ import java.util.function.LongPredicate;
  * for a player who is no longer there to receive it.
  *
  * <p>This lives here rather than in the composition root because the rule is a pure function of
- * authoritative state and the root's version of it could only be exercised with a running
- * {@code MinecraftServer}. Both the dedicated-server hook and Issue #31's cascade call this, so
- * neither restates it.
+ * authoritative state, and the root's version of it could only be exercised with a running
+ * {@code MinecraftServer}. A disclosure rule that can only be reached through a live server is a
+ * disclosure rule nothing tests directly; every caller now shares this one rather than restating
+ * it.
  */
 public final class DecompressionEntitlements {
 

@@ -44,6 +44,40 @@ public final class ShieldImpactBroadcast {
     }
 
     /**
+     * Whether a viewer at one world point is close enough to an impact to be told about it.
+     *
+     * <p>The interest rule itself, separated from the loop that applies it, because the loop needs
+     * a running {@code MinecraftServer} and the rule does not. Issue #31's acceptance run decides
+     * its impact audience through this method, so what it measures per client is the shipped rule
+     * rather than a restatement of it — and a viewer it places outside the radius is refused for
+     * the same arithmetic a live server would refuse them for.
+     *
+     * <p>Dimension equality is the caller's half of the test, because a dimension is compared as an
+     * identifier rather than as a distance.
+     *
+     * @param worldX the impact's world x
+     * @param worldY the impact's world y
+     * @param worldZ the impact's world z
+     * @param viewerX the viewer's world x
+     * @param viewerY the viewer's world y
+     * @param viewerZ the viewer's world z
+     * @return true when the viewer is within {@link #INTEREST_RADIUS_METRES}
+     */
+    public static boolean withinInterest(
+            double worldX,
+            double worldY,
+            double worldZ,
+            double viewerX,
+            double viewerY,
+            double viewerZ) {
+        double dx = viewerX - worldX;
+        double dy = viewerY - worldY;
+        double dz = viewerZ - worldZ;
+        return dx * dx + dy * dy + dz * dz
+                <= INTEREST_RADIUS_METRES * INTEREST_RADIUS_METRES;
+    }
+
+    /**
      * Sends one impact to every player within {@link #INTEREST_RADIUS_METRES} of it in the given
      * dimension.
      *
@@ -74,13 +108,13 @@ public final class ShieldImpactBroadcast {
         } catch (ResourceLocationException malformed) {
             return 0;
         }
-        double radiusSquared = INTEREST_RADIUS_METRES * INTEREST_RADIUS_METRES;
         int sent = 0;
         for (ServerPlayer player : server.getPlayerList().getPlayers()) {
             if (!dimension.equals(player.level().dimension().location())) {
                 continue;
             }
-            if (player.distanceToSqr(worldX, worldY, worldZ) > radiusSquared) {
+            if (!withinInterest(
+                    worldX, worldY, worldZ, player.getX(), player.getY(), player.getZ())) {
                 continue;
             }
             if (!ServerPlayNetworking.canSend(player, ShieldImpactPacket.CHANNEL)) {

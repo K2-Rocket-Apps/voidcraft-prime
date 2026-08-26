@@ -59,12 +59,20 @@ class CascadeReconnectTest {
         clients.afterBreach(6, rig -> rig.reconnect(CascadeClients.DAMAGE_CONTROL_ACTOR));
         CascadeRun.armed(CascadeShip.IMPACT_ARMOUR_CELL, clients);
 
-        CascadeClients.Replay replay = clients.damageControl().decompressionReplay();
+        CascadeClients.Client chief = clients.damageControl();
+        assertTrue(clients.breachTick() >= 0,
+                "the schedule is anchored on the breach; without one nothing was ever scheduled");
+        assertEquals(2, chief.connections(),
+                "and this case is about a reconnect, so one must have happened");
+
+        CascadeClients.Replay replay = chief.decompressionReplay();
         assertTrue(replay.accepted() > 0, "the client must have applied something");
+        assertTrue(replay.accepted() > chief.packetsInTickRange(-1, clients.breachTick()),
+                "including deliveries from after it came back, not only the ones before it left");
         assertEquals(0, replay.rejected(),
                 "and must never have been queued a version it had already applied");
         assertEquals(
-                clients.damageControl().decompressionPacketsReceived(),
+                chief.decompressionPacketsReceived(),
                 replay.accepted() + replay.rejected() + replay.cleared(),
                 "every queued packet must be accounted for on the client");
     }
@@ -79,16 +87,25 @@ class CascadeReconnectTest {
 
         CascadeClients.Client returned = clients.damageControl();
         assertEquals(2, returned.connections(), "the chief must have held exactly two connections");
-        assertEquals(
-                0,
-                returned.packetsInTickRange(clients.breachTick(), clients.breachTick() + 6),
-                "a disconnected client must be queued nothing at all while it is away");
+        int from = clients.breachTick();
+        int to = clients.breachTick() + 6;
+        assertTrue(
+                clients.client(CascadeClients.RELIEF_ACTOR).packetsInTickRange(from, to) > 0,
+                "the window must be one in which the ship was actually changing, or 'queued"
+                        + " nothing while away' is a claim about a quiet ship");
+        assertEquals(0, returned.packetsInTickRange(from, to),
+                "and across that same busy window the disconnected client is queued nothing");
 
         DecompressionShipProjection firstBack = returned.firstStateOnConnection(1).orElseThrow();
         assertEquals(1L, firstBack.stateVersion(),
                 "the first thing it is sent back must be a fresh cursor, not a delta");
-        assertTrue(firstBack.topologyVersion() > 0L,
-                "carrying the authoritative topology it missed rather than an empty frame");
+        assertEquals(
+                clients.client(CascadeClients.RELIEF_ACTOR)
+                        .decompressionStateAt(returned.firstArrivalOnConnection(1))
+                        .orElseThrow()
+                        .topologyVersion(),
+                firstBack.topologyVersion(),
+                "carrying the topology the ship was actually on, not merely some positive version");
         assertEquals(
                 clients.client(CascadeClients.RELIEF_ACTOR)
                         .decompressionStateAt(returned.firstArrivalOnConnection(1))
@@ -143,8 +160,13 @@ class CascadeReconnectTest {
 
         DecompressionShipProjection first = late.decodedStates().get(0);
         assertEquals(1L, first.stateVersion(), "its cursor starts at one, like any new observer");
-        assertTrue(first.topologyVersion() > 0L,
-                "and its very first frame already describes the ship as it is now");
+        assertEquals(
+                stayed.decompressionStateAt(late.firstArrivalOnConnection(0))
+                        .orElseThrow()
+                        .topologyVersion(),
+                first.topologyVersion(),
+                "and its very first frame already carries the topology the ship is on right now,"
+                        + " which is the whole difference between a resync and a replay of history");
         assertEquals(
                 contentOf(stayed.decompressionState().orElseThrow()),
                 contentOf(late.decompressionState().orElseThrow()),

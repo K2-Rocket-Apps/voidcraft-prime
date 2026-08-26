@@ -29,14 +29,19 @@ narrowly that broken topology or authority behaviour still passes.
 This record is about what that scenario is allowed to assume, because the assumptions are where a
 vertical slice quietly stops being one.
 
-## Decision D1 — The slice substitutes exactly one collaborator, and it computes nothing
+## Decision D1 — Every substituted collaborator is named, and none of them computes an outcome
 
 The acceptance run composes the shipped launcher, projectile, shield, damage, discovery,
 compartment, gas, decompression, power, reactor, propulsion, Helm, and bridge-alert systems against
-the real Ship API fake, stepped in ADR-0002's phase order. The only substituted collaborator is
-`DecompressionEntityPort` — the Minecraft entity index and world-space velocity application
-ADR-0035 D2 places behind the adapter boundary, and the "external presentation capture tooling"
-Issue #31's non-goals permit.
+the real Ship API fake, stepped in ADR-0002's phase order.
+
+The simulation half substitutes exactly one collaborator: `DecompressionEntityPort` — the Minecraft
+entity index and world-space velocity application ADR-0035 D2 places behind the adapter boundary,
+and the "external presentation capture tooling" Issue #31's non-goals permit. **The client half
+added by D6 substitutes three more** — the Valkyrien Skies engine id, the Ship API proximity port,
+and the two delivery loops — each named in that decision and in the verification record. The rule
+below governs all four, and it is the rule that matters: a stand-in records or routes, and decides
+nothing.
 
 The substitute records; it does not simulate. The force law, the caps, the category rules, and the
 direction of the effect all remain in production code, and the test asserts the decisions the
@@ -125,9 +130,18 @@ Two consequences are load-bearing and are recorded rather than left in the test:
   a rule the acceptance run does not test.
 - **The encoding cannot live beside the cascade.** ADR-0002 forbids `voidcraft-bootstrap` the
   `net.minecraft.network` package outright, and `checkArchitectureSources` refused the first draft
-  of this rig for exactly that. The codec bridge sits in `voidcraft-adapter-fabric-client`'s test
-  tree and returns `byte[]`. It defines no format: every method delegates to the shipped packet, so
-  a field added to one changes the measured byte counts without the bridge changing.
+  of this rig for exactly that. The codec bridge sits in the test tree of
+  `voidcraft-adapter-fabric` ΓÇö the module that owns both `DecompressionStatePacket` and
+  `ShieldImpactPacket` ΓÇö and returns `byte[]`. It defines no format: every method delegates to the
+  shipped packet, so a field added to one changes the measured byte counts without the bridge
+  changing.
+
+One thing this decision does **not** cover is the two surfaces that have no wire at all. Helm's and
+Engineering's console readouts reach a client through vanilla `ContainerData`, so the slice asserts
+them against `BridgeStatusSourceImpl`, the shipped encoder that fills those arrays. The bridge alert
+list is weaker again: `BridgeAlertProjector` has no production caller anywhere in the repository, so
+its role scoping is asserted at a projector's return value. Both are recorded in D7 as gaps rather
+than counted as client capture.
 
 The role table decides the outcome, and the outcome is worth stating because it is not the one the
 issue's prose implies. `StationPermissions.standard()` grants `voidcraft:engineering` the POWER
@@ -152,7 +166,8 @@ proved:
 - **No absolute budget verdict.** ADR-0003 D6 reserves those for a registered `ref-server`, which
   remains unregistered. Bytes per client are now counted rather than estimated, and are checked
   against the ceilings the packets declare for themselves — a contract claim, not a budget verdict.
-- **No allocation profile.** Allocation counts remain unmeasured.
+- **No allocation profile.** AC 8 and Issue #31 ┬º9 both name allocations; allocation counts remain
+  unmeasured. AC 8 is closer than it was and is not fully met.
 - **Two measured ratios are left open.** A single breach published 46 compartment topology versions
   against 3 power graph versions for 45 breach cells — close to one version per breach cell. And the
   decompression channel sends one packet per entitled client per tick for as long as a compartment

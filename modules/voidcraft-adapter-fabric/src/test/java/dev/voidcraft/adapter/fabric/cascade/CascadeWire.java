@@ -1,4 +1,4 @@
-package dev.voidcraft.adapter.fabric.client.cascade;
+package dev.voidcraft.adapter.fabric.cascade;
 
 import dev.voidcraft.adapter.fabric.atmosphere.DecompressionStatePacket;
 import dev.voidcraft.adapter.fabric.shield.ShieldImpactPacket;

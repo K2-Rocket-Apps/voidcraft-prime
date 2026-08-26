@@ -1,9 +1,12 @@
 package dev.voidcraft.bootstrap.cascade;
 
 import dev.voidcraft.adapter.fabric.atmosphere.DecompressionStatePacket;
+import dev.voidcraft.adapter.fabric.bridge.BridgeStationBlockEntity;
 import dev.voidcraft.adapter.fabric.client.atmosphere.DecompressionClientState;
-import dev.voidcraft.adapter.fabric.client.cascade.CascadeWire;
+import dev.voidcraft.adapter.fabric.cascade.CascadeWire;
+import dev.voidcraft.adapter.fabric.shield.ShieldImpactBroadcast;
 import dev.voidcraft.adapter.fabric.shield.ShieldImpactPacket;
+import dev.voidcraft.bootstrap.bridge.BridgeStatusSourceImpl;
 import dev.voidcraft.bootstrap.shield.ShieldImpactBroadcastHook;
 import dev.voidcraft.client.bridge.AccessibilityConfig;
 import dev.voidcraft.client.shield.ShieldImpactAnchors;
@@ -27,6 +30,9 @@ import dev.voidcraft.model.shield.ShieldImpactSeverity;
 import dev.voidcraft.model.shield.ShieldSurfaceAnchor;
 import dev.voidcraft.model.ship.ShipKey;
 import dev.voidcraft.model.space.BlockCell;
+import dev.voidcraft.model.space.DimensionKey;
+import dev.voidcraft.model.space.ShipFrame;
+import dev.voidcraft.model.space.WorldPoint;
 import dev.voidcraft.model.station.CommandDomain;
 import dev.voidcraft.model.station.ControlSharing;
 import dev.voidcraft.model.station.SessionKey;
@@ -52,7 +58,7 @@ import java.util.Set;
 import java.util.function.Consumer;
 
 /**
- * The client-facing half of Issue #31's slice: four connected clients, the real station sessions
+ * The client-facing half of Issue #31's slice: six connected clients, the real station sessions
  * that scope what each of them may be told, the real P9 coordinator, the real packet codecs, and
  * the real client-side stores that turn arriving bytes into feedback.
  *
@@ -60,26 +66,46 @@ import java.util.function.Consumer;
  * the shot, then rides two production hooks for the rest of the run:
  *
  * <ul>
- *   <li><b>P8</b>, {@link ShieldFailureEffectHook} — the interface {@code ShieldImpactBroadcastHook}
- *       implements. A committed impact is filtered by the shipped disclosure rule
- *       ({@link ShieldImpactBroadcastHook#broadcasts}), encoded through the shipped mapping
- *       ({@link ShieldImpactBroadcastHook#payloadFor}) and the shipped codec, and delivered to
- *       everyone connected, because an exterior shield flash is a thing you can see by looking.
+ *   <li><b>P8</b>, {@link ShieldFailureEffectHook} — the interface
+ *       {@code ShieldImpactBroadcastHook} implements. That class itself needs a running
+ *       {@code MinecraftServer} and does not run here; what does run is its disclosure rule
+ *       ({@link ShieldImpactBroadcastHook#broadcasts}), its wire mapping
+ *       ({@link ShieldImpactBroadcastHook#payloadFor}), the shipped codec, and the shipped
+ *       interest rule ({@link ShieldImpactBroadcast#withinInterest}) — a 192 m sphere in the
+ *       struck ship's own dimension, which is what decides the audience for an exterior flash.
  *   <li><b>P9</b>, {@link DecompressionReplicationCoordinator} — the same change-only coordinator
  *       the dedicated server publishes through, fed the same entitlement frame by the same
  *       {@link DecompressionEntitlements} rule, encoded with the same
  *       {@link DecompressionStatePacket}.
  * </ul>
  *
- * <p><b>What is substituted, and it is one thing.</b> The Valkyrien Skies engine id a client holds
- * for a ship is minted by {@code VsShipAdapter}, which this fake-backed harness has no engine to
- * ask. The ship's own {@code ShipKey} value stands in as that label. It decides nothing: it is
- * carried opaquely from encoder to decoder and every assertion below is about the fields beside it.
+ * <p><b>What is substituted, and there are four of them.</b> Counting them honestly matters more
+ * than the count being small:
  *
- * <p><b>What is not simulated.</b> Helm's and Engineering's own console readouts have no wire form
- * in this repository yet — the consoles are screens fed from a menu, not a Voidcraft channel — so
- * those two are captured at the projector boundary, which is as far as the shipped code goes.
- * Their byte counts are therefore zero and are not claimed to be a measurement of anything.
+ * <ol>
+ *   <li><b>The engine id.</b> The Valkyrien Skies id a client holds for a ship is minted by
+ *       {@code VsShipAdapter}, which this fake-backed harness has no engine to ask. The ship's own
+ *       {@code ShipKey} value stands in. It decides nothing — it is carried opaquely from encoder
+ *       to decoder and every assertion is about the fields beside it.
+ *   <li><b>The proximity port.</b> {@code everyoneIsInReach} answers {@code WITHIN} for every
+ *       station query, so no seat is refused for being out of arm's reach of its console. Seat
+ *       reach is Issue #18's contract and has its own tests; it is not what this run is about.
+ *   <li><b>The P9 sink.</b> {@code RecordingSink} stands where
+ *       {@code DecompressionReplicationHook.FabricSink} and {@code DecompressionStateSend} would
+ *       be. It encodes with the shipped codec and records; it makes no delivery decision.
+ *   <li><b>The P8 delivery loop.</b> {@code ImpactBroadcast} stands where
+ *       {@code ShieldImpactBroadcast.broadcast}'s player loop would be. It applies that class's
+ *       own dimension test and {@link ShieldImpactBroadcast#withinInterest} sphere; what it cannot
+ *       apply is Fabric's {@code canSend} check, which needs a real connection.
+ * </ol>
+ *
+ * <p><b>What has no wire at all, and is therefore not proved end to end.</b> Helm's and
+ * Engineering's console readouts reach a real client through vanilla {@code ContainerData} rather
+ * than a Voidcraft channel, so they are captured from {@code BridgeStatusSourceImpl} — the shipped
+ * encoder that fills those arrays — and not from bytes. The bridge <em>alert list</em> is weaker
+ * still: {@code BridgeAlertProjector} has no production caller anywhere, so its role scoping is
+ * asserted at a projector return value and nothing more. Both are recorded in the verification
+ * record as gaps rather than counted as client capture.
  */
 final class CascadeClients implements Consumer<CascadeHarness> {
 
@@ -92,7 +118,7 @@ final class CascadeClients implements Consumer<CascadeHarness> {
     /** The seated damage-control chief, the one role the interior is disclosed to. */
     static final long DAMAGE_CONTROL_ACTOR = 103L;
 
-    /** Connected and in visual range, seated nowhere, entitled to nothing but what it can see. */
+    /** Connected and inside the impact's interest sphere, seated nowhere, entitled to nothing more. */
     static final long OBSERVER_ACTOR = 104L;
 
     /**
@@ -127,8 +153,10 @@ final class CascadeClients implements Consumer<CascadeHarness> {
     private final Map<Long, Client> clients = new LinkedHashMap<>();
 
     private final List<ScheduledAction> scheduled = new ArrayList<>();
+    private final Map<Long, WorldPoint> placements = new LinkedHashMap<>();
 
     private CascadeHarness harness;
+    private BridgeStatusSourceImpl consoles;
     private StationProtocol protocol;
     private long renderId;
     private long nextSession = 1L;
@@ -136,10 +164,26 @@ final class CascadeClients implements Consumer<CascadeHarness> {
     private int currentPublishedTick = -1;
     private int breachTick = -1;
 
+    /**
+     * Stands one client at a world point before the run starts.
+     *
+     * <p>Only the impact channel consults it: the shipped interest rule is a 192 m sphere in the
+     * struck ship's dimension, so where a client is standing decides whether it is told about an
+     * exterior flash at all. Clients not placed here default to the ship's own world position.
+     *
+     * @param actor the client
+     * @param at where its player is standing
+     */
+    void placeClient(long actor, WorldPoint at) {
+        placements.put(actor, at);
+    }
+
     @Override
     public void accept(CascadeHarness attachTo) {
         this.harness = attachTo;
         this.renderId = attachTo.ship.value();
+        this.consoles = new BridgeStatusSourceImpl(
+                attachTo.reactors, attachTo.helm, attachTo.registry, attachTo.alerts);
         this.protocol = new StationProtocol(
                 registry,
                 StationPolicy.standard(),
@@ -164,7 +208,7 @@ final class CascadeClients implements Consumer<CascadeHarness> {
         attachTo.addReplicationHook(this::publish);
     }
 
-    /** The four clients, in connection order. */
+    /** The six clients, in connection order. */
     List<Client> all() {
         return List.copyOf(clients.values());
     }
@@ -270,6 +314,7 @@ final class CascadeClients implements Consumer<CascadeHarness> {
         StationDescriptor descriptor =
                 registry.bind(harness.ship, role, cell, ControlSharing.EXCLUSIVE, harness.tick());
         Client client = new Client(actor, name, config, renderId);
+        place(client);
         client.station = descriptor;
         client.flightPermitted =
                 protocol.permissions().allows(role, CommandDomain.FLIGHT);
@@ -285,8 +330,22 @@ final class CascadeClients implements Consumer<CascadeHarness> {
 
     private void connectUnseated(long actor, String name) {
         Client client = new Client(actor, name, AccessibilityConfig.defaults(), renderId);
+        place(client);
         client.beginConnection();
         clients.put(actor, client);
+    }
+
+    /**
+     * Stands a client where the impact interest rule will find it.
+     *
+     * <p>The default is the ship's own world position, which is where a crew member aboard it
+     * stands. A test that wants to prove the 192 m sphere refuses someone overrides it through
+     * {@link #placeClient}.
+     */
+    private void place(Client client) {
+        ShipFrame frame = harness.world.frameOf(harness.ship);
+        client.dimension = frame.dimension();
+        client.at = placements.getOrDefault(client.actor, frame.worldAnchor());
     }
 
     private void openSession(Client client) {
@@ -349,14 +408,39 @@ final class CascadeClients implements Consumer<CascadeHarness> {
     /**
      * Records what each client's console would be showing this tick.
      *
-     * <p>Read through the shipped projectors with the permission flags the shipped role table
-     * actually grants that seat, so "Helm sees its own authority and not Engineering's networks" is
-     * a consequence of {@link StationPermissions#standard()} rather than of this rig's opinion.
+     * <p>Two different strengths of evidence, deliberately kept apart.
+     *
+     * <p>The <b>console arrays</b> come from {@link BridgeStatusSourceImpl}, which is the shipped
+     * encoder: a real Helm console's screen reads exactly these integers out of vanilla
+     * {@code ContainerData}. They carry no role scoping, because in production the console block
+     * itself is the scoping — you have to be standing at it.
+     *
+     * <p>The <b>projections</b> come from the three station projectors with the permission flags
+     * the shipped role table grants that seat. Those projectors have no production caller today,
+     * so this is a projector-boundary reading and is recorded as such rather than as client
+     * capture. What is genuinely shipped about it is
+     * {@link StationPermissions#standard()}'s answer, which is what decides the flags.
      */
     private void captureStationReadouts() {
+        int[] helmConsole = consoles.helmStatus(harness.ship).orElse(null);
+        int[] engineeringConsole = consoles.engineeringStatus(harness.ship).orElse(null);
         for (Client client : clients.values()) {
             if (!client.online) {
                 continue;
+            }
+            if (helmConsole != null && client.isSeatedAt(StationRoles.HELM)) {
+                client.helmConsole = helmConsole.clone();
+                client.helmConsoleFeasibleSeen.add(
+                        helmConsole[BridgeStationBlockEntity.HELM_IDX_FEASIBLE]);
+                client.helmConsoleExcludedSeen.add(
+                        helmConsole[BridgeStationBlockEntity.HELM_IDX_EXCLUDED]);
+                client.helmConsoleAlertSeen.add(
+                        helmConsole[BridgeStationBlockEntity.HELM_IDX_SHIP_ALERT]);
+            }
+            if (engineeringConsole != null && client.isSeatedAt(StationRoles.ENGINEERING)) {
+                client.engineeringConsole = engineeringConsole.clone();
+                client.engineeringConsoleAlertSeen.add(
+                        engineeringConsole[BridgeStationBlockEntity.ENG_IDX_SHIP_ALERT]);
             }
             ObserverRelation relation = client.station == null
                     ? ObserverRelation.UNAUTHORIZED
@@ -416,16 +500,21 @@ final class CascadeClients implements Consumer<CascadeHarness> {
         }
     }
 
-    /** The shipped impact-disclosure rule and wire mapping, delivered to everyone who can see it. */
+    /** The shipped impact-disclosure rule, wire mapping, and interest rule. */
     private final class ImpactBroadcast implements ShieldFailureEffectHook {
 
         @Override
         public void onShieldImpact(ShieldImpactEvent event) {
-            if (!event.ship().equals(harness.ship)
-                    || !ShieldImpactBroadcastHook.broadcasts(event.severity())) {
+            if (!ShieldImpactBroadcastHook.broadcasts(event.severity())) {
                 return;
             }
-            broadcast(event.anchor(), event.severity(), event.collapsed());
+            // The same three steps ShieldImpactBroadcastHook.send makes: resolve the struck ship's
+            // frame, convert the ship-local anchor into the world point the interest test needs,
+            // and hand the mapping to the transport. No filter on which ship was struck, because
+            // the shipped hook has none either.
+            ShipFrame frame = harness.world.frameOf(event.ship());
+            WorldPoint at = frame.toWorld(event.anchor().point());
+            broadcast(frame, at, event.anchor(), event.severity(), event.collapsed());
         }
 
         @Override
@@ -437,13 +526,25 @@ final class CascadeClients implements Consumer<CascadeHarness> {
         }
 
         private void broadcast(
-                ShieldSurfaceAnchor anchor, ShieldImpactSeverity severity, boolean collapsed) {
+                ShipFrame frame,
+                WorldPoint at,
+                ShieldSurfaceAnchor anchor,
+                ShieldImpactSeverity severity,
+                boolean collapsed) {
             byte[] wire = CascadeWire.encodeImpact(
                     ShieldImpactBroadcastHook.payloadFor(renderId, anchor, severity, collapsed));
             for (Client client : clients.values()) {
-                if (client.online) {
-                    client.receiveShieldImpact(wire);
+                if (!client.online || !client.dimension.equals(frame.dimension())) {
+                    continue;
                 }
+                if (!ShieldImpactBroadcast.withinInterest(
+                        at.x(), at.y(), at.z(),
+                        client.at.x(), client.at.y(), client.at.z())) {
+                    continue;
+                }
+                // P8 runs before this tick's P9, so the tick this byte belongs to is the one
+                // publish() is about to open rather than the one it last opened.
+                client.receiveShieldImpact(publishedTicks, harness.tick().tick(), wire);
             }
         }
     }
@@ -453,7 +554,7 @@ final class CascadeClients implements Consumer<CascadeHarness> {
      *
      * <p>A client is modelled as its own wire stream because that is what a dedicated server
      * actually produces — one queue per player — and because the shipped decompression store is a
-     * per-JVM singleton, which is correct for a real client and unusable for four of them at once.
+     * per-JVM singleton, which is correct for a real client and unusable for six of them at once.
      * {@link #decompressionReplay()} replays this client's own stream through that real store, in
      * order, which is exactly what would have happened on its own machine.
      */
@@ -470,7 +571,13 @@ final class CascadeClients implements Consumer<CascadeHarness> {
         private final Set<Integer> helmExcludedSeen = new LinkedHashSet<>();
         private final Set<Integer> alertLevelsSeen = new LinkedHashSet<>();
         private final Set<AlertSource> alertSourcesSeen = new LinkedHashSet<>();
+        private final Set<Integer> helmConsoleFeasibleSeen = new LinkedHashSet<>();
+        private final Set<Integer> helmConsoleExcludedSeen = new LinkedHashSet<>();
+        private final Set<Integer> helmConsoleAlertSeen = new LinkedHashSet<>();
+        private final Set<Integer> engineeringConsoleAlertSeen = new LinkedHashSet<>();
 
+        private DimensionKey dimension;
+        private WorldPoint at;
         private StationDescriptor station;
         private long sessionId;
         private long incarnation;
@@ -486,10 +593,11 @@ final class CascadeClients implements Consumer<CascadeHarness> {
         private long decompressionBytes;
         private long shieldBytes;
         private int shieldPackets;
-        private long tickBytes;
         private long peakTickBytes;
 
         private ShieldImpactEffects.BridgeFeedback feedbackAtImpact;
+        private int[] helmConsole;
+        private int[] engineeringConsole;
         private HelmStationProjection helmReadout = HelmStationProjection.omitted();
         private EngineeringStationProjection engineeringReadout = EngineeringStationProjection.omitted();
         private BridgeAlertProjection alertReadout = BridgeAlertProjection.omitted();
@@ -571,11 +679,6 @@ final class CascadeClients implements Consumer<CascadeHarness> {
             return List.copyOf(impactCues);
         }
 
-        /** The interior feedback this client would be applying now, from its own store. */
-        Optional<ShieldImpactEffects.BridgeFeedback> bridgeFeedback() {
-            return effects.bridgeFeedback(renderId, clientTick);
-        }
-
         /**
          * The interior feedback this client was applying on the tick the impact arrived.
          *
@@ -627,6 +730,49 @@ final class CascadeClients implements Consumer<CascadeHarness> {
             return Set.copyOf(alertSourcesSeen);
         }
 
+        /** Whether this client is seated at a station of the given role. */
+        boolean isSeatedAt(StationRole role) {
+            return station != null && station.role().equals(role);
+        }
+
+        /**
+         * The integers a real Helm console would be showing, from the shipped encoder.
+         *
+         * @return the array, empty when this client is not seated at Helm or nothing was published
+         */
+        Optional<int[]> helmConsole() {
+            return Optional.ofNullable(helmConsole).map(int[]::clone);
+        }
+
+        /**
+         * The integers a real Engineering console would be showing, from the shipped encoder.
+         *
+         * @return the array, empty when this client is not seated at Engineering
+         */
+        Optional<int[]> engineeringConsole() {
+            return Optional.ofNullable(engineeringConsole).map(int[]::clone);
+        }
+
+        /** Distinct feasible-actuator counts this client's real Helm console showed. */
+        Set<Integer> helmConsoleFeasibleSeen() {
+            return Set.copyOf(helmConsoleFeasibleSeen);
+        }
+
+        /** Distinct excluded-actuator counts this client's real Helm console showed. */
+        Set<Integer> helmConsoleExcludedSeen() {
+            return Set.copyOf(helmConsoleExcludedSeen);
+        }
+
+        /** Distinct ship alert levels this client's real Helm console showed. */
+        Set<Integer> helmConsoleAlertSeen() {
+            return Set.copyOf(helmConsoleAlertSeen);
+        }
+
+        /** Distinct ship alert levels this client's real Engineering console showed. */
+        Set<Integer> engineeringConsoleAlertSeen() {
+            return Set.copyOf(engineeringConsoleAlertSeen);
+        }
+
         AccessibilityConfig accessibility() {
             return accessibility;
         }
@@ -660,18 +806,6 @@ final class CascadeClients implements Consumer<CascadeHarness> {
         /** How many separate connections this client held during the run. */
         int connections() {
             return connection + 1;
-        }
-
-        /**
-         * How many packets were queued to one of this client's connections.
-         *
-         * @param index zero is the connection it started the run on
-         * @return the packet count, zero when it was away for that whole connection
-         */
-        int packetsOnConnection(int index) {
-            return (int) decompressionFrames.stream()
-                    .filter(frame -> frame.connection() == index)
-                    .count();
         }
 
         /**
@@ -764,6 +898,17 @@ final class CascadeClients implements Consumer<CascadeHarness> {
         }
 
         private Replay replay(boolean resetOnConnectionBoundary, int throughPublishedTick) {
+            try {
+                return replayInto(resetOnConnectionBoundary, throughPublishedTick);
+            } finally {
+                // The shipped store is a per-JVM singleton shared with every other test in this
+                // source set. Leaving one client's ship in it because a decode threw would make
+                // the next test's failure someone else's to debug.
+                DecompressionClientState.reset();
+            }
+        }
+
+        private Replay replayInto(boolean resetOnConnectionBoundary, int throughPublishedTick) {
             DecompressionClientState.reset();
             int accepted = 0;
             int rejected = 0;
@@ -791,15 +936,13 @@ final class CascadeClients implements Consumer<CascadeHarness> {
                     cleared++;
                 }
             }
-            Optional<DecompressionShipProjection> state = DecompressionClientState.state(renderId);
-            DecompressionClientState.reset();
-            return new Replay(state, accepted, rejected, cleared);
+            return new Replay(
+                    DecompressionClientState.state(renderId), accepted, rejected, cleared);
         }
 
         private void beginTick(long serverTick, int publishedTick) {
             clientTick = serverTick;
             currentPublishedTick = publishedTick;
-            tickBytes = 0L;
         }
 
         /**
@@ -827,10 +970,11 @@ final class CascadeClients implements Consumer<CascadeHarness> {
             account(wire.length);
         }
 
-        private void receiveShieldImpact(byte[] wire) {
+        private void receiveShieldImpact(int publishedTick, long serverTick, byte[] wire) {
             shieldBytes += wire.length;
             shieldPackets++;
-            account(wire.length);
+            clientTick = serverTick;
+            accountAt(publishedTick, wire.length);
             ShieldImpactPacket.Payload payload = CascadeWire.decodeImpact(wire);
             Optional<ShieldSurfaceAnchor> anchor = ShieldImpactAnchors.rebuild(
                     payload.regionOrdinal(),
@@ -858,9 +1002,12 @@ final class CascadeClients implements Consumer<CascadeHarness> {
         }
 
         private void account(int bytes) {
-            tickBytes += bytes;
-            peakTickBytes = Math.max(peakTickBytes, tickBytes);
-            bytesByTick.merge(currentPublishedTick, (long) bytes, Long::sum);
+            accountAt(currentPublishedTick, bytes);
+        }
+
+        private void accountAt(int publishedTick, int bytes) {
+            long total = bytesByTick.merge(publishedTick, (long) bytes, Long::sum);
+            peakTickBytes = Math.max(peakTickBytes, total);
         }
     }
 

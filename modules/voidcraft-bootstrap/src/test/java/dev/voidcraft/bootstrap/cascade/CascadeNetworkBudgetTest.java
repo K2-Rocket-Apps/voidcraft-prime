@@ -21,11 +21,20 @@ import org.junit.jupiter.api.Test;
  * client's share is decided by what it is entitled to rather than by how much is happening.
  *
  * <p>Every byte counted is a byte the shipped codec produced. Nothing here models a packet.
+ *
+ * <p><b>These are payload bytes.</b> A real {@code ServerPlayNetworking.send} wraps each of them in
+ * a vanilla custom-payload frame carrying the channel name, which adds roughly 25 bytes for
+ * {@code voidcraft:shield_impact} and 31 for {@code voidcraft:decompression_state}. What is counted
+ * below is what Voidcraft's own codecs produced; it is not a whole-wire measurement, and the
+ * comparison against ADR-0003's per-observer ceilings is correspondingly optimistic by that margin.
  */
 class CascadeNetworkBudgetTest {
 
-    /** Replays used to measure per-packet client decode-and-apply cost. */
+    /** Replays used to measure client decode-and-apply cost. */
     private static final int PRESENTATION_REPLAYS = 200;
+
+    /** Replays run before measurement starts, so the figures describe compiled code. */
+    private static final int PRESENTATION_WARMUPS = 50;
 
     /** Ticks at the end of the run, long after the ship settled, that must carry no traffic. */
     private static final int QUIET_TAIL_TICKS = 40;
@@ -39,6 +48,11 @@ class CascadeNetworkBudgetTest {
 
         int ticks = clients.publishedTicks();
         for (CascadeClients.Client client : clients.all()) {
+            if (client.actor() == CascadeClients.LATE_ACTOR) {
+                // Never brought online in this run, so its row is a row of zeroes. Printed for the
+                // record below, but skipped here: "0 is under the ceiling" is not a budget result.
+                continue;
+            }
             Percentiles perTick = Percentiles.of(client.bytesPerTick(ticks));
             System.out.println(String.format(
                     Locale.ROOT,
@@ -50,6 +64,8 @@ class CascadeNetworkBudgetTest {
                     client.decompressionPacketsReceived() + client.shieldPacketsReceived(),
                     perTick.p50, perTick.p95, perTick.p99, client.peakTickBytes()));
 
+            assertTrue(client.totalBytes() > 0L,
+                    client.name() + " is connected, so it must have been queued something");
             assertTrue(client.peakTickBytes() < 16 * 1024,
                     client.name() + " must stay inside the smallest per-observer tick ceiling any"
                             + " ADR-0003 tier names, and used " + client.peakTickBytes());
@@ -79,6 +95,8 @@ class CascadeNetworkBudgetTest {
         assertTrue(largest > 0, "the chief must have been sent something to measure");
         assertTrue(largest <= DecompressionStatePacket.MAX_ENCODED_BYTES,
                 "a real cascade must fit the packet's own declared ceiling; largest was " + largest);
+        assertEquals(1, clients.helm().shieldPacketsReceived(),
+                "the pilot must have been queued the one impact, or the next line is 0 == 0");
         assertEquals(
                 ShieldImpactPacket.ENCODED_BYTES * clients.helm().shieldPacketsReceived(),
                 clients.helm().shieldBytes(),
@@ -92,6 +110,8 @@ class CascadeNetworkBudgetTest {
         CascadeRun.armed(CascadeShip.IMPACT_ARMOUR_CELL, clients);
 
         int ticks = clients.publishedTicks();
+        assertTrue(clients.damageControl().decompressionPacketsReceived() > 0,
+                "a channel that never spoke is trivially quiet; there must be traffic to go quiet");
         long[] series = clients.damageControl().bytesPerTick(ticks);
         long silentTicks = Arrays.stream(series).filter(bytes -> bytes == 0L).count();
         long tailBytes = 0L;
@@ -118,7 +138,7 @@ class CascadeNetworkBudgetTest {
     }
 
     @Test
-    @DisplayName("decoding and applying one delivery costs a client a bounded, measured amount")
+    @DisplayName("decoding and applying one delivery costs a client a measured, bounded amount")
     void clientPresentationCostIsMeasured() {
         CascadeClients clients = new CascadeClients();
         CascadeRun.armed(CascadeShip.IMPACT_ARMOUR_CELL, clients);
@@ -126,6 +146,12 @@ class CascadeNetworkBudgetTest {
         CascadeClients.Client chief = clients.damageControl();
         int packets = chief.decompressionPacketsReceived();
         assertTrue(packets > 0, "there must be deliveries to decode");
+
+        // Warm up first. Without this the first replays run interpreted and land in the tail,
+        // which makes the recorded maximum a property of JIT rather than of the decode.
+        for (int warmup = 0; warmup < PRESENTATION_WARMUPS; warmup++) {
+            chief.decompressionReplay();
+        }
 
         long[] nanos = new long[PRESENTATION_REPLAYS];
         for (int replay = 0; replay < PRESENTATION_REPLAYS; replay++) {
@@ -135,15 +161,24 @@ class CascadeNetworkBudgetTest {
         }
         Percentiles cost = Percentiles.of(nanos);
 
+        // Named for what it is. Each sample times one whole replay of the client's stream and
+        // divides by its length, so these are percentiles of per-delivery *means*, not of
+        // individual deliveries: they say what a delivery costs on average, and say nothing about
+        // the tail of any single one.
         System.out.println(String.format(
                 Locale.ROOT,
-                "issue-31 client-presentation replays=%d packets=%d perPacketP50ns=%d "
-                        + "perPacketP95ns=%d perPacketP99ns=%d perPacketMaxNs=%d",
+                "issue-31 client-presentation replays=%d packets=%d perDeliveryMeanP50ns=%d "
+                        + "perDeliveryMeanP95ns=%d perDeliveryMeanP99ns=%d perDeliveryMeanMaxNs=%d",
                 PRESENTATION_REPLAYS, packets, cost.p50, cost.p95, cost.p99, cost.max));
 
-        assertTrue(cost.p99 < cost.p50 * 50 + 1_000_000L,
-                "client decode must not have a pathological tail: p50=" + cost.p50
-                        + " p99=" + cost.p99);
+        // A bound worth having on an unpinned four-vCPU container: a delivery is a bounded decode
+        // of a packet the contract caps at 8 KiB, so it must cost microseconds rather than
+        // milliseconds. A previous form of this assertion carried an additive one-millisecond
+        // slack that made it unfalsifiable; this one is an absolute ceiling two orders of
+        // magnitude above the measured p50 and would catch an accidental O(n^2) or an allocation
+        // storm, which is what it is for.
+        assertTrue(cost.p50 < 500_000L,
+                "one delivery must decode in microseconds, not milliseconds; p50=" + cost.p50);
     }
 
     /** Sorted percentile view of a sample set, in the shape Issue #27's benchmarks print. */

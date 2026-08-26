@@ -92,10 +92,10 @@ public final class ShieldImpactBroadcastHook implements ShieldFailureEffectHook 
      * The wire form of one committed impact.
      *
      * <p>Separate from {@link #send} because the mapping is a pure function of already-committed
-     * values and {@code send} is not: {@code send} needs a live adapter to resolve the engine id and
-     * the frame. Issue #31's cascade encodes the impact its own shot committed through this method,
-     * so what it measures on the wire is the layout the dedicated server produces rather than a
-     * restatement of it.
+     * values and {@code send} is not: {@code send} needs a live adapter to resolve the engine id
+     * and the frame. Splitting them means the layout can be exercised — and its byte cost
+     * measured — without standing up a server, which is the difference between a wire format that
+     * is tested and one that is only described.
      *
      * @param engineId the Valkyrien Skies id the receiving client already holds for the struck ship
      * @param anchor the server-computed ship-local face anchor
