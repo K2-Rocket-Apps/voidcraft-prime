@@ -1,10 +1,11 @@
 # ADR-0037: The end-to-end cascade, and what a vertical slice is allowed to assume
 
 - **Status:** **Proposed** — Issue #31's scripted torpedo cascade, its seven variants, its
-  determinism, disclosure, and reload cases, and its instrument-mode measurements all run in the
-  normal Gradle test graph. Absolute ADR-0003 tick and bandwidth percentiles remain blocked because
-  no `ref-server` is registered, and the dedicated-server/two-client half of the acceptance run is
-  explicitly not claimed.
+  determinism, disclosure, reload, and reconnect cases, its client-presentation capture, and its
+  instrument-mode and per-client byte measurements all run in the normal Gradle test graph.
+  Absolute ADR-0003 tick and bandwidth percentiles remain blocked because no `ref-server` is
+  registered, and no live Minecraft client process takes part; D7 records exactly what that leaves
+  unproven.
 - **Decision date:** 2026-08-25
 - **Owner:** [Issue #31](https://github.com/CrazyMan28/voidcraft-prime/issues/31)
 - **Prerequisites:** [ADR-0002](0002-boundaries-authority-tick-thread-model.md),
@@ -28,14 +29,29 @@ narrowly that broken topology or authority behaviour still passes.
 This record is about what that scenario is allowed to assume, because the assumptions are where a
 vertical slice quietly stops being one.
 
-## Decision D1 — The slice substitutes exactly one collaborator, and it computes nothing
+## Decision D1 — Every substituted collaborator is named, and none of them computes an outcome
 
 The acceptance run composes the shipped launcher, projectile, shield, damage, discovery,
 compartment, gas, decompression, power, reactor, propulsion, Helm, and bridge-alert systems against
-the real Ship API fake, stepped in ADR-0002's phase order. The only substituted collaborator is
-`DecompressionEntityPort` — the Minecraft entity index and world-space velocity application
-ADR-0035 D2 places behind the adapter boundary, and the "external presentation capture tooling"
-Issue #31's non-goals permit.
+the real Ship API fake, stepped in ADR-0002's phase order.
+
+**There are five stand-ins, and they are enumerated rather than counted loosely.** An earlier
+revision of this record said "four", reached by bundling two of them together; the count is the
+point of the section, so here is the list:
+
+1. `DecompressionEntityPort` — the Minecraft entity index and world-space velocity application
+   ADR-0035 D2 places behind the adapter boundary, and the "external presentation capture tooling"
+   Issue #31's non-goals permit. This is the simulation half's only substitution.
+2. The Valkyrien Skies engine id, which `VsShipAdapter` mints and a fake-backed harness has no
+   engine to ask; the ship's own `ShipKey` value stands in.
+3. The Ship API proximity port, which answers `WITHIN` for every station query, so no seat is
+   refused for being out of arm's reach of its console.
+4. The P9 delivery loop — `DecompressionReplicationHook.FabricSink` and `DecompressionStateSend`.
+5. The P8 delivery loop — `ShieldImpactBroadcast.broadcast`'s player loop, whose dimension test and
+   `withinInterest` sphere the stand-in applies but whose `canSend` check it cannot.
+
+The rule below governs all five, and it is the rule that matters: a stand-in records or routes, and
+decides nothing.
 
 The substitute records; it does not simulate. The force law, the caps, the category rules, and the
 direction of the effect all remain in production code, and the test asserts the decisions the
@@ -93,35 +109,87 @@ Two of them carry a stated limit rather than a stronger claim:
 
 The slice surfaced two behaviours of production code. Neither is fixed here, because Issue #31's
 scope is the integration gate and its instruction is to file follow-up defects rather than weaken
-it. Both are recorded so the next contributor does not rediscover them:
+it. Both are recorded here and both are filed, so the next contributor neither rediscovers them nor
+has to guess whether anyone acted on them:
 
 1. **`ProjectileSystem` tests the contact fuse against the round's end-of-tick position only.** A
    torpedo at its 8 m/tick cruise steps clean over a hull three metres thick without ever sampling a
    solid cell. The scenario stands its launch platform off by exactly the distance a round of that
    tuning travels before its fuse arms — derived from `ProjectileTuning`, so it moves with the
    tuning — rather than thickening the hull until the problem stops being visible. A swept
-   segment test is the real fix.
+   segment test is the real fix. Filed as Issue #108.
 2. **`ShieldFieldGeometry.standard()` misclassifies any ship not centred on model `(0, 0, 0)`.** The
    default box is about the model origin; a hull whose coordinates are entirely positive normalises
    against a box it is not centred in, and a port-flank hit classifies `DORSAL`.
    `DevFixtureRig.fitShieldField` fits the box for the developer fixture and nothing fits it for a
    ship built any other way — the same defect Issue #25's live run found on a real hull. The fitting
    arithmetic wants to move out of the dev command suite and into whatever creates a shield bank.
+   Filed as Issue #109.
 
-## Decision D6 — What this slice does not certify
+## Decision D6 — The client half rides the production hooks, and the wire lives in the transport module
+
+A projection nobody encodes, sends, decodes, or turns into a cue is a claim about the server, not
+about feedback. The slice therefore carries six connected clients through the two phases the
+dedicated server uses — `ShieldFailureEffectHook` at P8 and `DecompressionReplicationCoordinator` at
+P9 — into the shipped codecs and the shipped client stores.
+
+Two consequences are load-bearing and are recorded rather than left in the test:
+
+- **The entitlement rule moved out of the composition root.** "Which seated crew member may be told
+  a compartment is venting" was expressible only inside a class needing a live `MinecraftServer`.
+  It is now `DecompressionEntitlements`, a pure function of the station sessions and who is online,
+  which both the dedicated-server hook and the cascade call. A rule the acceptance run restates is
+  a rule the acceptance run does not test.
+- **The encoding cannot live beside the cascade.** ADR-0002 forbids `voidcraft-bootstrap` the
+  `net.minecraft.network` package outright, and `checkArchitectureSources` refused the first draft
+  of this rig for exactly that. The codec bridge sits in the test tree of
+  `voidcraft-adapter-fabric` — the module that owns both `DecompressionStatePacket` and
+  `ShieldImpactPacket` — and returns `byte[]`. It defines no format: every method delegates to the
+  shipped packet, so a field added to one changes the measured byte counts without the bridge
+  changing.
+
+One thing this decision does **not** cover is the two surfaces that have no wire at all. Helm's and
+Engineering's console readouts reach a client through vanilla `ContainerData`, so the slice asserts
+them against `BridgeStatusSourceImpl`, the shipped encoder that fills those arrays. The bridge alert
+list is weaker again: `BridgeAlertProjector` has no production caller anywhere in the repository, so
+its role scoping is asserted at a projector's return value. Both are recorded in D7 as gaps rather
+than counted as client capture.
+
+The role table decides the outcome, and the outcome is worth stating because it is not the one the
+issue's prose implies. `StationPermissions.standard()` grants `voidcraft:engineering` the POWER
+domain only, so **Engineering receives no compartment interior** — that disclosure belongs to
+`voidcraft:damage_control`. Issue #31 asks for Helm and Engineering to receive role-scoped state;
+this is what role-scoped turns out to mean, and the slice asserts it rather than working around it.
+
+## Decision D7 — What this slice does not certify
 
 Recorded as a decision rather than a caveat, so a later record cannot cite this one for more than it
 proved:
 
-- **No dedicated-server, two-client run happened.** Role- and permission-scoped disclosure is proved
-  by execution against `DecompressionProjector`, including that an unauthorized observer receives no
-  version, aperture, cell, task, or affected-entity count. The wire and session halves — late join,
-  disconnect and reconnect, an observer's actual packets — are not exercised.
+- **No live Minecraft client process.** Sessions, entitlement, encoding, decoding, and the client
+  stores are the shipped ones, and late join, disconnect, reconnect, and an unauthorized observer are
+  exercised through them — in one JVM, against the fake Ship API backend. What that leaves unproven
+  is named exactly: Fabric's channel registration and its `canSend` refusal, the real
+  `ClientPlayConnectionEvents` firing order, the custom-payload envelope the byte counts exclude,
+  and anything a GPU does.
+- **Two of criterion 6's surfaces have no wire at all.** The shield impact and the decompression
+  summary are proved end to end. Helm's and Engineering's console readouts are asserted at
+  `BridgeStatusSourceImpl`, the shipped encoder that fills their vanilla `ContainerData` arrays, and
+  the bridge alert list at `BridgeAlertProjector`, which has no production caller anywhere in the
+  repository. Giving those a path that runs is Issue #110.
+- **No rendered frame or played sample.** Flash intensity, alarm volume, status key, and colour are
+  captured from the shipped presentation code, driven by bytes off the shipped codec. A screenshot
+  and an audio buffer are not, because `voidcraft-adapter-vs-client` is still unpopulated and a
+  rendered exterior effect remains the documented absence Issue #22 recorded.
 - **No absolute budget verdict.** ADR-0003 D6 reserves those for a registered `ref-server`, which
-  remains unregistered. What is measured is this host's whole-slice tick cost and the bounded-work
-  claims that are checkable without reference hardware.
-- **No packet capture or allocation profile.** Bytes per client and allocation counts are unmeasured.
-- **One measured ratio is left open.** A single breach published 46 compartment topology versions
-  against 3 power graph versions for 45 breach cells — close to one version per breach cell. It is
-  bounded and it converges one tick after the hit, so this issue cannot call it a failure, but it is
-  the kind of ratio that matters at fleet scale and Issue #48's profiling campaign should look at it.
+  remains unregistered. Bytes per client are now counted rather than estimated, and are checked
+  against the ceilings the packets declare for themselves — a contract claim, not a budget verdict.
+- **No allocation profile.** AC 8 and Issue #31 section 9 both name allocations; allocation counts remain
+  unmeasured. AC 8 is closer than it was and is not fully met.
+- **Two measured ratios are left open.** A single breach published 46 compartment topology versions
+  against 3 power graph versions for 45 breach cells — close to one version per breach cell. And the
+  decompression channel sends one packet per entitled client per tick for as long as a compartment
+  is venting, because the projected pressure gradient is a double that genuinely changes every tick;
+  145 of 242 ticks carried traffic. Both are bounded and both converge — the channel is silent forty
+  ticks after the ship settles — so this issue cannot call either a failure, but both are the kind of
+  ratio that matters at fleet scale and Issue #48's profiling campaign should look at them.

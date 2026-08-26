@@ -20,7 +20,12 @@ system.
 | `.../cascade/CascadeVariantsTest.java` | The seven required variants |
 | `.../cascade/CascadeAuthorityTest.java` | Determinism, disclosure, save/reload (5 cases) |
 | `.../cascade/CascadeBudgetBenchmarkTest.java` | Instrument-mode measurements (3 cases) |
-| `.../cascade/RecordingEntityPort.java` | The one substituted collaborator; see below |
+| `.../cascade/RecordingEntityPort.java` | One of five substituted collaborators; see below |
+| `.../cascade/CascadeClients.java` | Six connected clients, their sessions, and their wire |
+| `.../cascade/CascadeClientPresentationTest.java` | What each client renders (8 cases) |
+| `.../cascade/CascadeReconnectTest.java` | Late join, disconnect, reconnect (5 cases) |
+| `.../cascade/CascadeNetworkBudgetTest.java` | Bytes per client and client decode cost (4 cases) |
+| `modules/voidcraft-adapter-fabric/src/test/java/.../cascade/CascadeWire.java` | The codec bridge; see "Where the wire lives" |
 
 ## The exact commands
 
@@ -29,7 +34,7 @@ JAVA_HOME=/usr/lib/jvm/java-17-openjdk-amd64 \
   ./gradlew build checkFormat checkArchitectureSources checkArchitectureBytecode
 ```
 
-`BUILD SUCCESSFUL`. The cascade's own 36 cases:
+`BUILD SUCCESSFUL`. The cascade's own 53 cases:
 
 ```
 ./gradlew :test --tests '*cascade*'
@@ -42,9 +47,12 @@ JAVA_HOME=/usr/lib/jvm/java-17-openjdk-amd64 \
 | `CascadeVariantsTest` | 7 |
 | `CascadeAuthorityTest` | 5 |
 | `CascadeBudgetBenchmarkTest` | 3 |
-| **Total** | **36**, 0 failures, 0 errors |
+| `CascadeClientPresentationTest` | 8 |
+| `CascadeReconnectTest` | 5 |
+| `CascadeNetworkBudgetTest` | 4 |
+| **Total** | **53**, 0 failures, 0 errors |
 
-## What is not mocked, and the one thing that is
+## What is not mocked, and the five things that are
 
 Not mocked: the launcher, the magazine, the projectile registry and its guidance
 and fuse, the shield classifier and frequency resolution, the damage engine and
@@ -54,13 +62,29 @@ the reactor, propulsion, Helm, and the bridge alert system. Discovery authors th
 conduits, doors, and life-support units from the same blocks the damage engine
 mutates. The ship is a real Ship API ship, driven through real lifecycle epochs.
 
-Mocked: `RecordingEntityPort`, which stands in for the Minecraft entity index and
-world-space velocity application that ADR-0035 Decision D2 puts behind the Ship
-API adapter. It computes no decompression physics — the force law, the caps, the
-category rules, and the direction all stay in production code, and it records the
-authoritative decisions verbatim so the test asserts them rather than a
-re-derivation. This is the "external presentation capture tooling" Issue #31's
-non-goals permit.
+Mocked, and counted honestly because the count is the point:
+
+1. **`RecordingEntityPort`** stands in for the Minecraft entity index and
+   world-space velocity application that ADR-0035 Decision D2 puts behind the
+   Ship API adapter. It computes no decompression physics — the force law, the
+   caps, the category rules, and the direction all stay in production code, and
+   it records the authoritative decisions verbatim so the test asserts them
+   rather than a re-derivation. This is the "external presentation capture
+   tooling" Issue #31's non-goals permit.
+2. **The Valkyrien Skies engine id.** A client's label for a ship is minted by
+   `VsShipAdapter`, and a fake-backed harness has no engine to ask; the ship's
+   own `ShipKey` value stands in. It decides nothing and is carried opaquely
+   from encoder to decoder.
+3. **The Ship API proximity port.** `CascadeClients` answers `WITHIN` for every
+   station query, so no seat is refused for being out of arm's reach of its
+   console. Seat reach is Issue #18's contract and has its own tests.
+4. **The two delivery loops.** `RecordingSink` stands where
+   `DecompressionReplicationHook.FabricSink` would be, and `ImpactBroadcast`
+   stands where `ShieldImpactBroadcast.broadcast`'s player loop would be. Both
+   encode with the shipped codecs and apply the shipped rules — including the
+   192 m interest sphere and dimension check, which is why a viewer placed
+   outside it is told nothing. What neither can apply is Fabric's `canSend`,
+   which needs a real connection.
 
 ## The chain, and what proves each link
 
@@ -82,6 +106,75 @@ non-goals permit.
 | Bulkhead | The armed door's committed extension goes open → closed, still `AUTOMATIC`, paid for with non-zero served watts |
 | Bridge | An `ATMOSPHERE`-sourced alert is raised; `SEAL_BREACH` damage-control work is raised for the real cells |
 
+## The client half
+
+Six clients are connected to the run, seated through the real `StationProtocol` at stations bound
+on Deck 1, and what each of them may be told is decided by `StationPermissions.standard()` rather
+than by this rig:
+
+| Client | Seat | What the shipped role table grants it |
+|---|---|---|
+| helm | `voidcraft:helm` | FLIGHT, NAVIGATION — its own authority readout, no compartment interior |
+| engineering | `voidcraft:engineering` | POWER — reactors and networks, no compartment interior |
+| damage-control | `voidcraft:damage_control` | DAMAGE_CONTROL — the venting ship; runs with flash reduced |
+| relief | `voidcraft:damage_control` | the same, and never disconnects, so it is the control group |
+| late-joiner | `voidcraft:damage_control` | the same, but its player is offline until partway through |
+| observer | none | nothing but what it can see from outside |
+
+**Engineering does not see the breach, and that is the shipped rule rather than a choice made here.**
+`StationPermissions.standard()` grants `voidcraft:engineering` the POWER domain and no other, so
+compartment interior is Damage Control's disclosure. The issue's own multiplayer note asks for Helm
+and Engineering to receive *role-scoped* state, and this is what role-scoped turns out to mean.
+
+Two production hooks carry the traffic, at the two phases the dedicated server uses:
+
+- **P8** — `ShieldFailureEffectHook`, the interface `ShieldImpactBroadcastHook` implements. That
+  class needs a running `MinecraftServer` and does not run here; what does run is its disclosure
+  rule (`broadcasts`), its wire mapping (`payloadFor`), the shipped codec, and the shipped interest
+  rule — `ShieldImpactBroadcast.withinInterest`, a 192 m sphere in the struck ship's own dimension.
+  A client placed outside that sphere receives nothing, which is asserted rather than assumed.
+- **P9** — `DecompressionReplicationCoordinator`, fed by `DecompressionEntitlements`, encoded by
+  `DecompressionStatePacket`. The entitlement rule is now a pure function extracted from the
+  composition root, so the cascade applies the same rule the dedicated server applies rather than a
+  restatement of it.
+
+On the far side, arriving bytes drive the shipped client stores: `DecompressionClientState` for the
+topology summary and `ShieldImpactEffects` for the impact. Nothing is re-derived — the flash
+intensity, alarm volume, status key, and colour a viewer experiences all come out of
+`ShieldImpactPresentation` exactly as they do in a real client.
+
+**Two surfaces on this page are weaker than that, and are marked where they appear.** Helm's and
+Engineering's console readouts have no Voidcraft wire form at all: a real console is a screen fed
+from vanilla `ContainerData`, so they are read from `BridgeStatusSourceImpl` — the shipped encoder
+that fills those integer arrays — and not from bytes. The bridge *alert list* is weaker still.
+`BridgeAlertProjector` has no production caller anywhere in the repository; the consoles do not use
+it. Its role scoping is therefore asserted at a projector's return value and nowhere else, which is
+the same class of claim this whole exercise exists to stop making silently.
+
+### Where the wire lives, and why it is not next to the cascade
+
+ADR-0002 forbids `voidcraft-bootstrap` the `net.minecraft.network` package outright: the one module
+that can reach the domain must not also speak the wire. The cascade needs real encoded bytes, so
+the encoding sits in `voidcraft-adapter-fabric`'s test tree as `CascadeWire` ΓÇö the module that
+owns both codecs it wraps ΓÇö and hands back
+`byte[]`. It defines no format of its own — every method delegates to the shipped codec, so a field
+added to a packet changes these byte counts without anything in `CascadeWire` changing.
+
+This was not a design preference. The first version of the rig encoded in place and
+`checkArchitectureSources` refused it, which is the gate doing exactly what it exists for.
+
+### What each client ends up holding
+
+| Criterion | Asserted against |
+|---|---|
+| Lighting | `BridgeFeedback.flashIntensity`, undamped for a default viewer and damped — never zero — for the reduced-flash chief |
+| Audio | `ImpactCue.audioVolume == 1.0`, the value a `COLLAPSE` earns, on every client connected when the round landed |
+| Status | `ImpactCue.statusKey == "voidcraft:shields.impact.collapse"`, written out rather than re-derived through the code that produced it |
+| Damage report | The decoded projection's `SEAL_BREACH` tasks, at the real cells, on the Damage Control clients only |
+| Control readouts | The real Helm console array from `BridgeStatusSourceImpl`: feasible actuators moving 4 → 3, excluded reaching 1, and the alert lamp changing |
+| Alarms | An `ATMOSPHERE`-sourced alert reaching Damage Control and reaching neither Helm nor Engineering, while the ship-wide level reaches all crew |
+| Disclosure | The observer's entire share of the cascade is 47 bytes — one impact packet — and no version, aperture, cell, task, or entity count |
+
 ## Measurements
 
 Instrument mode, on this host — a four-vCPU container, JDK 17.0.19, single-ship
@@ -96,16 +189,79 @@ issue-31 cascade detonationTick=20 convergenceTicks=1 peakPendingCells=0 breachC
          topologyVersions=46 powerVersions=3
          afterP50ns=611341 afterP95ns=804619 afterP99ns=902591
 issue-31 quiescence idleTicks=200 topologyVersionDrift=0 powerVersionDrift=0
+
+issue-31 network client=helm ticks=242 totalBytes=47 decompressionBytes=0 shieldBytes=47 packets=1 perTickP50Bytes=0 perTickP95Bytes=0 perTickP99Bytes=0 peakTickBytes=47
+issue-31 network client=engineering ticks=242 totalBytes=47 decompressionBytes=0 shieldBytes=47 packets=1 perTickP50Bytes=0 perTickP95Bytes=0 perTickP99Bytes=0 peakTickBytes=47
+issue-31 network client=damage-control ticks=242 totalBytes=19395 decompressionBytes=19348 shieldBytes=47 packets=145 perTickP50Bytes=133 perTickP95Bytes=133 perTickP99Bytes=219 peakTickBytes=298
+issue-31 network client=relief ticks=242 totalBytes=19395 decompressionBytes=19348 shieldBytes=47 packets=145 perTickP50Bytes=133 perTickP95Bytes=133 perTickP99Bytes=219 peakTickBytes=298
+issue-31 network client=observer ticks=242 totalBytes=47 decompressionBytes=0 shieldBytes=47 packets=1 perTickP50Bytes=0 perTickP95Bytes=0 perTickP99Bytes=0 peakTickBytes=47
+issue-31 network changeOnly ticks=242 silentTicks=97 busiestTickBytes=298 tailTicks=40 tailBytes=0
+issue-31 network largestDecompressionPacketBytes=298 contractMax=8192 impactBytes=47
 ```
 
+The `late-joiner` client prints no row in that run: it is never brought online by
+`CascadeNetworkBudgetTest` and its figures would all be zero, so the case skips it rather than
+recording "0 is under the ceiling" as a budget result. It is brought online in
+`CascadeReconnectTest`, which is where its late join is actually exercised.
+
+Every byte figure above is **deterministic** — three consecutive `--rerun-tasks` runs produced
+identical numbers. The timing figures are not, and are quoted as a range across those same three
+runs rather than as a single line:
+
+```
+issue-31 client-presentation replays=200 packets=144
+  run 1  perDeliveryMeanP50ns=4007  P95ns=9100   P99ns=9444   MaxNs=9720
+  run 2  perDeliveryMeanP50ns=8981  P95ns=14646  P99ns=19746  MaxNs=47319
+  run 3  perDeliveryMeanP50ns=3343  P95ns=6302   P99ns=7552   MaxNs=18812
+```
+
+**These are payload bytes, not wire bytes.** A real `ServerPlayNetworking.send` wraps each of these
+in a vanilla custom-payload frame carrying the channel name, which adds roughly 25 bytes for
+`voidcraft:shield_impact` and 31 for `voidcraft:decompression_state`. The observer's 47 becomes
+about 72 on the wire and the entitled seat's 19 395 becomes about 24 KB. Neither crosses a ceiling
+named below, but the comparison is optimistic by that margin and should be read that way.
+
+**`perDeliveryMean` means what it says.** Each sample times one whole replay of a client's stream
+and divides by its length, so these are percentiles of per-delivery *averages*. They say what a
+delivery costs on average; they say nothing about the tail of any individual one.
+
 Read as: a settled thirteen-by-thirteen-by-nine hull with seven compartments,
-flying under a held stick, costs about 250 µs of whole-slice work per tick at p50
-on this host, with no classification backlog at all. The breach is absorbed one
-tick after it lands and never builds a backlog, because ADR-0033's same-tick P8
-classification path takes the committed mutations directly rather than waiting for
-the next P2. After the cascade the ship is about 2.4× more expensive per tick and
-then stops changing: two hundred idle ticks publish no further topology or power
-version.
+flying under a held stick, costs a few hundred microseconds of whole-slice work
+per tick at p50 on this host, with no classification backlog at all. The breach is
+absorbed one tick after it lands and never builds a backlog, because ADR-0033's
+same-tick P8 classification path takes the committed mutations directly rather
+than waiting for the next P2. After the cascade the ship is roughly twice as
+expensive per tick and then stops changing: two hundred idle ticks publish no
+further topology or power version.
+
+**Only the counts above are deterministic; the timings are not, and the ratio
+between them least of all.** The byte, version, backlog, and convergence figures
+reproduce identically run to run. The `p50ns` figures do not: independent re-runs
+on this same host have produced idle p50 anywhere from 250 µs to 310 µs and a
+post-cascade ratio anywhere from about 1.7× to about 2.4×. An earlier revision of
+this file quoted the single committed run's 2.4× as though it were a result. It is
+one sample from an unpinned four-vCPU container, and the honest reading of the
+whole timing block is "same order of magnitude, roughly double afterwards" —
+which is all an instrument-mode measurement without a `ref-server` can support.
+
+Read the network lines as: an entitled Damage Control seat costs about 19 KB of
+payload across the whole cascade, in 145 packets, none larger than 298 bytes against
+a declared per-packet ceiling of 8 KiB and a per-observer tick ceiling of 16 KiB. An
+unentitled observer's whole share is one 47-byte impact packet, and a viewer standing
+outside the 192 m interest sphere gets nothing at all. Decoding and applying one
+delivery costs a client between about 3 µs and 9 µs at p50 on this host, depending
+on the run.
+
+**A second figure deserves to be read as a question rather than a result.** The
+decompression channel is silent on 97 of 242 ticks, which means it sent something on
+145 of them. That is not a change-only channel misbehaving: the room really is
+venting, and `DecompressionSourceProjection` carries `pressureGradientPascals` as a
+double that genuinely differs every tick while it does. But it means a venting
+compartment costs one packet per entitled client per tick for as long as it vents,
+which is the same shape of question at fleet scale as the version ratio below. The
+bounded-work claim that *is* asserted is the one a broken channel would fail: forty
+ticks after the ship settles, an entitled client is sent nothing at all. Recorded
+here rather than asserted away.
 
 **One figure deserves to be read as a question rather than a result.** A single
 breach published 46 compartment topology versions against 3 power graph versions,
@@ -141,26 +297,47 @@ is not evidence.
 Stated plainly, because the issue's definition of done asks for material gaps to be
 named rather than absorbed:
 
-1. **No dedicated-server, two-client run.** Issue #31 asks for a live server with
-   Helm and Engineering clients, late join, disconnect/reconnect, and an
-   unauthorized observer. What is proved by execution is the server-side authority
-   those cases exist to protect: role- and permission-scoped projection, including
-   that an unauthorized observer receives no version, no aperture, no cell, no
-   task, and not even an affected-entity count. The wire and session halves are
-   not exercised, and the blocker is concrete rather than a matter of effort: **no developer
-   command fires any weapon on a live server**, for any weapon system in this repository — not
-   the beam and spinal mounts of Issue #25, and not the launchers of Issue #26, whose own smoke
-   script says so in its header. Driving this cascade live needs that command, plus a live
-   equivalent of `CascadeShip`'s multi-deck hull with its conduit runs and blast door, which the
-   developer fixture rig does not build. Both are production tooling, and both are outside what
-   Issue #31 authorises itself to add. A follow-up issue should own them.
-2. **No client-presentation capture.** "Lighting/audio/status and control
-   readouts" are asserted at the authoritative source — the alert list, the
-   damage-control task kinds, the door's committed state — not at a renderer.
-3. **No absolute budget verdict.** See above; `ref-server` remains unregistered.
-4. **No packet capture or allocation profile.** Bytes per client and allocation
-   counts are not measured. The bounded-work claims that *are* checkable without
-   reference hardware are the ones asserted.
+1. **No live Minecraft client process.** Sessions, entitlement, encoding, decoding,
+   and the client stores are all the shipped ones, and late join, disconnect,
+   reconnect, and an unauthorized observer are all exercised through them — but in
+   one JVM, against the fake Ship API backend, with no `MinecraftServer` and no
+   rendering client process. What that leaves unproven is narrow and worth naming
+   exactly: Fabric's channel registration and its `canSend` refusal, the real
+   `ClientPlayConnectionEvents` firing order, and anything a GPU does. The
+   simulation, disclosure, and byte-level halves are not among them.
+
+   The blocker on going further is concrete rather than a matter of effort: **no
+   developer command fires any weapon on a live server**, for any weapon system in
+   this repository — not the beam and spinal mounts of Issue #25, and not the
+   launchers of Issue #26, whose own smoke script says so in its header. Driving
+   this cascade live also needs an equivalent of `CascadeShip`'s multi-deck hull
+   with its conduit runs and blast door, which the developer fixture rig does not
+   build. Both are production tooling, and both are now
+   [Issue #107](https://github.com/CrazyMan28/voidcraft-prime/issues/107).
+2. **No rendered frame or played sample.** The flash intensity, alarm volume,
+   status key, and colour a viewer experiences are all captured, from the shipped
+   presentation code, driven by bytes off the shipped codec. What is not captured
+   is a screenshot or an audio buffer: `voidcraft-adapter-vs-client` is still
+   unpopulated, so a rendered exterior effect remains the documented absence
+   Issue #22 recorded, and this issue does not change that.
+3. **Two of AC 6's surfaces have no wire at all, and are therefore not proved end
+   to end.** The shield impact and the decompression summary are. Helm's and
+   Engineering's *console readouts* are not: a console is a screen fed from vanilla
+   `ContainerData`, so they are asserted against `BridgeStatusSourceImpl`, the
+   shipped encoder that fills those arrays. The bridge *alert list* is weaker
+   again — `BridgeAlertProjector` has no production caller anywhere, so its role
+   scoping is asserted at a projector's return value and nothing more. Giving
+   those two a wire is
+   [Issue #110](https://github.com/CrazyMan28/voidcraft-prime/issues/110), not
+   something this issue quietly did.
+4. **No absolute budget verdict.** `ref-server` remains unregistered, so ADR-0003 D6
+   reserves absolute tick, memory, and network budgets. Bytes per client are now
+   counted rather than estimated, and they are checked against the ceilings the
+   packets declare for themselves — which is a contract claim, not a budget verdict.
+   They are also *payload* bytes; see the note above the measurements.
+5. **No allocation profile.** AC 8 and §9 both name allocations, and allocation
+   counts remain unmeasured. Bytes per client no longer are. AC 8 is therefore
+   closer than it was and is still not fully met.
 
 ## Defects this work found
 
@@ -173,7 +350,7 @@ weaken the gate:
    the distance a round of that tuning travels before its fuse arms, so the first
    legally armed sample lands on the aimed-at cell — derived from
    `ProjectileTuning`, not tuned by hand. The underlying limitation is real and a
-   swept test is the fix.
+   swept test is the fix. Filed as Issue #108.
 2. **A shield field box left at `ShieldFieldGeometry.standard()` misclassifies.**
    The default box is about model `(0, 0, 0)`; a hull whose model coordinates are
    entirely positive normalises against a box it is not centred in, and a
@@ -181,8 +358,8 @@ weaken the gate:
    fixes this for the developer fixture; nothing fits it for a ship built any
    other way, which is the same defect Issue #25's live run found on a real hull.
 
-Both are behaviours of shipped code, not of this issue's tests, and both are
-recorded in ADR-0037.
+Both are behaviours of shipped code, not of this issue's tests. Both are recorded
+in ADR-0037 D5 and both are now filed: Issue #108 and Issue #109.
 
 ## Findings against this issue's own fixture
 
