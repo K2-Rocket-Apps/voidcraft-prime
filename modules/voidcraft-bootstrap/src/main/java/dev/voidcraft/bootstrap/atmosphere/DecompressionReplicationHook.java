@@ -5,6 +5,7 @@ import dev.voidcraft.adapter.vs.VsShipAdapter;
 import dev.voidcraft.contract.atmosphere.DecompressionShipProjection;
 import dev.voidcraft.domain.atmosphere.DecompressionViewSource;
 import dev.voidcraft.domain.hazard.HazardViewSource;
+import dev.voidcraft.domain.repair.RepairTaskSource;
 import dev.voidcraft.model.atmosphere.DecompressionShipView;
 import dev.voidcraft.model.atmosphere.DecompressionDegradeReason;
 import dev.voidcraft.model.atmosphere.DamageControlTask;
@@ -23,6 +24,7 @@ import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Optional;
 import java.util.Set;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerPlayer;
@@ -35,6 +37,7 @@ public final class DecompressionReplicationHook {
     private final StationProtocol stations;
     private final DecompressionViewSource decompression;
     private final HazardViewSource hazards;
+    private final Optional<RepairTaskSource> repairs;
     private final DecompressionReplicationCoordinator coordinator =
             new DecompressionReplicationCoordinator();
     private final Map<ShipKey, Long> engineIds = new LinkedHashMap<>();
@@ -46,11 +49,22 @@ public final class DecompressionReplicationHook {
             StationProtocol stations,
             DecompressionViewSource decompression,
             HazardViewSource hazards) {
+        this(server, ships, stations, decompression, hazards, Optional.empty());
+    }
+
+    public DecompressionReplicationHook(
+            MinecraftServer server,
+            VsShipAdapter ships,
+            StationProtocol stations,
+            DecompressionViewSource decompression,
+            HazardViewSource hazards,
+            Optional<RepairTaskSource> repairs) {
         this.server = Objects.requireNonNull(server, "server");
         this.ships = Objects.requireNonNull(ships, "ships");
         this.stations = Objects.requireNonNull(stations, "stations");
         this.decompression = Objects.requireNonNull(decompression, "decompression");
         this.hazards = Objects.requireNonNull(hazards, "hazards");
+        this.repairs = Objects.requireNonNull(repairs, "repairs");
     }
 
     /** Build the complete current role frame and deliver change-only projections after P8. */
@@ -91,14 +105,30 @@ public final class DecompressionReplicationHook {
      * any omission.
      */
     private java.util.Optional<DecompressionShipView> mergedView(ShipKey ship) {
-        return merge(decompression.last(ship), hazards.last(ship));
+        return merge(
+                decompression.last(ship),
+                hazards.last(ship),
+                repairs.map(source -> source.damageControlTasks(ship)).orElse(List.of()),
+                repairs.map(source -> source.taskVersion(ship)).orElse(0L));
     }
 
     static java.util.Optional<DecompressionShipView> merge(
             java.util.Optional<DecompressionShipView> decompressionView,
             java.util.Optional<HazardShipView> hazardView) {
+        return merge(decompressionView, hazardView, List.of(), 0L);
+    }
+
+    static java.util.Optional<DecompressionShipView> merge(
+            java.util.Optional<DecompressionShipView> decompressionView,
+            java.util.Optional<HazardShipView> hazardView,
+            List<DamageControlTask> repairTasks,
+            long repairTaskVersion) {
         Objects.requireNonNull(decompressionView, "decompressionView");
         Objects.requireNonNull(hazardView, "hazardView");
+        repairTasks = List.copyOf(Objects.requireNonNull(repairTasks, "repairTasks"));
+        if (repairTaskVersion < 0L) {
+            throw new IllegalArgumentException("repair task version must not be negative");
+        }
         if (decompressionView.isEmpty() && hazardView.isEmpty()) {
             return java.util.Optional.empty();
         }
@@ -108,12 +138,12 @@ public final class DecompressionReplicationHook {
                     activeHazards.ship(),
                     activeHazards.tick(),
                     0L,
-                    activeHazards.stateVersion(),
+                    Math.max(activeHazards.stateVersion(), repairTaskVersion),
                     DecompressionDegradeReason.NONE,
                     List.of(),
                     List.of(),
                     List.of(),
-                    activeHazards.tasks(),
+                    mergeTasks(activeHazards.tasks(), repairTasks),
                     0,
                     false,
                     false,
@@ -125,14 +155,10 @@ public final class DecompressionReplicationHook {
         if (activeHazards != null) {
             tasks.addAll(activeHazards.tasks());
         }
-        tasks.sort(Comparator.comparingDouble(DamageControlTask::severity)
-                .reversed()
-                .thenComparing(task -> task.kind().name())
-                .thenComparingInt(task -> task.cell().x())
-                .thenComparingInt(task -> task.cell().y())
-                .thenComparingInt(task -> task.cell().z()));
+        tasks.addAll(repairTasks);
+        tasks = mergeTasks(tasks, List.of());
         long version = Math.max(base.stateVersion(),
-                activeHazards == null ? 0L : activeHazards.stateVersion());
+                Math.max(activeHazards == null ? 0L : activeHazards.stateVersion(), repairTaskVersion));
         return java.util.Optional.of(new DecompressionShipView(
                 base.ship(),
                 base.tick(),
@@ -148,6 +174,19 @@ public final class DecompressionReplicationHook {
                 base.entityBudgetExhausted(),
                 base.bulkheadBudgetExhausted()
                         || (activeHazards != null && activeHazards.activeBudgetExhausted())));
+    }
+
+    private static List<DamageControlTask> mergeTasks(
+            List<DamageControlTask> first, List<DamageControlTask> second) {
+        List<DamageControlTask> tasks = new ArrayList<>(first);
+        tasks.addAll(second);
+        tasks.sort(Comparator.comparingDouble(DamageControlTask::severity)
+                .reversed()
+                .thenComparing(task -> task.kind().name())
+                .thenComparingInt(task -> task.cell().x())
+                .thenComparingInt(task -> task.cell().y())
+                .thenComparingInt(task -> task.cell().z()));
+        return List.copyOf(tasks);
     }
 
     private final class FabricSink implements DecompressionReplicationCoordinator.Sink {

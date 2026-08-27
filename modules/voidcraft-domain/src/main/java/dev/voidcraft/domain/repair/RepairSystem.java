@@ -1,0 +1,787 @@
+package dev.voidcraft.domain.repair;
+
+import dev.voidcraft.domain.component.ComponentRegistry;
+import dev.voidcraft.domain.damage.DamageCommitObserver;
+import dev.voidcraft.domain.power.PowerTypes;
+import dev.voidcraft.domain.ship.ShipBlockPort;
+import dev.voidcraft.domain.ship.ShipLifecycleListener;
+import dev.voidcraft.model.actor.ActorKey;
+import dev.voidcraft.model.atmosphere.DamageControlTask;
+import dev.voidcraft.model.atmosphere.DamageControlTaskAccessibility;
+import dev.voidcraft.model.atmosphere.DamageControlTaskContext;
+import dev.voidcraft.model.atmosphere.DamageControlTaskKind;
+import dev.voidcraft.model.block.BlockMutation;
+import dev.voidcraft.model.block.BlockMutationPlan;
+import dev.voidcraft.model.block.BlockTypeId;
+import dev.voidcraft.model.block.PlanId;
+import dev.voidcraft.model.component.ComponentCause;
+import dev.voidcraft.model.component.ComponentHealth;
+import dev.voidcraft.model.component.ComponentOperatingState;
+import dev.voidcraft.model.component.ComponentRecord;
+import dev.voidcraft.model.damage.BlockIntegrityChange;
+import dev.voidcraft.model.damage.ComponentStrike;
+import dev.voidcraft.model.damage.DamagePlan;
+import dev.voidcraft.model.repair.RepairActionKey;
+import dev.voidcraft.model.repair.RepairFaultCode;
+import dev.voidcraft.model.repair.RepairKind;
+import dev.voidcraft.model.repair.RepairRecipe;
+import dev.voidcraft.model.repair.RepairRequest;
+import dev.voidcraft.model.repair.RepairReservation;
+import dev.voidcraft.model.repair.RepairResult;
+import dev.voidcraft.model.repair.RepairStatus;
+import dev.voidcraft.model.repair.RepairTarget;
+import dev.voidcraft.model.repair.RepairTask;
+import dev.voidcraft.model.repair.RepairTaskId;
+import dev.voidcraft.model.repair.RepairTaskPersistEntry;
+import dev.voidcraft.model.repair.RepairShipSnapshot;
+import dev.voidcraft.model.ship.ShipHandle;
+import dev.voidcraft.model.ship.ShipKey;
+import dev.voidcraft.model.ship.ShipLifecycleState;
+import dev.voidcraft.model.ship.ShipLifecycleTransition;
+import dev.voidcraft.model.space.BlockCell;
+import dev.voidcraft.model.thread.CalledIn;
+import dev.voidcraft.model.thread.CalledOn;
+import dev.voidcraft.model.thread.ThreadRole;
+import dev.voidcraft.model.thread.TickPhase;
+import dev.voidcraft.model.time.TickStamp;
+import java.util.ArrayList;
+import java.util.Comparator;
+import java.util.Deque;
+import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
+import java.util.List;
+import java.util.Map;
+import java.util.Objects;
+import java.util.Optional;
+import java.util.Set;
+import java.util.function.LongSupplier;
+
+/**
+ * Bounded server-authoritative physical repair work loop.
+ *
+ * <p>Damage creates tasks only after commit, an actor reserves material before work starts, and
+ * every completion rechecks access plus target state before committing in P8. The inventory port
+ * holds material in escrow, so a failed or interrupted action refunds exactly once and a committed
+ * block or component outcome never depends on an after-the-fact inventory mutation.
+ */
+@CalledOn(ThreadRole.GAME)
+public final class RepairSystem implements DamageCommitObserver, RepairTaskSource, ShipLifecycleListener {
+
+    private static final Comparator<RepairTask> TASK_ORDER = Comparator.comparingLong(task -> task.id().value());
+
+    private final RepairTuning tuning;
+    private final ShipBlockPort blocks;
+    private final ComponentRegistry components;
+    private final RepairAccessPort access;
+    private final RepairInventoryPort inventory;
+    private final Optional<RepairHazardPort> hazards;
+    private final Optional<EmergencyCableSystem> emergencyCables;
+    private final Optional<RepairCoolantPort> coolant;
+    private final LongSupplier planIds;
+    private final Map<RepairTaskId, RepairTask> tasks = new LinkedHashMap<>();
+    private final Map<ShipKey, LinkedHashSet<RepairTaskId>> taskIdsByShip = new LinkedHashMap<>();
+    private final Map<TaskFingerprint, RepairTaskId> taskByTarget = new LinkedHashMap<>();
+    private final Map<RepairActionKey, ActiveRepair> active = new LinkedHashMap<>();
+    private final Map<RepairTaskId, RepairActionKey> activeByTask = new LinkedHashMap<>();
+    private final LinkedHashMap<RepairActionKey, RepairResult> results = new LinkedHashMap<>();
+    private final Map<ShipKey, Long> taskVersions = new LinkedHashMap<>();
+    private final Set<ShipKey> dirtyShips = new LinkedHashSet<>();
+    private final Set<ShipKey> retiredShips = new LinkedHashSet<>();
+    private final Set<ShipKey> installedShips = new LinkedHashSet<>();
+    private long nextTaskId = 1L;
+    public RepairSystem(
+            RepairTuning tuning,
+            ShipBlockPort blocks,
+            ComponentRegistry components,
+            RepairAccessPort access,
+            RepairInventoryPort inventory,
+            Optional<RepairHazardPort> hazards,
+            Optional<EmergencyCableSystem> emergencyCables,
+            Optional<RepairCoolantPort> coolant,
+            LongSupplier planIds) {
+        this.tuning = Objects.requireNonNull(tuning, "tuning");
+        this.blocks = Objects.requireNonNull(blocks, "blocks");
+        this.components = Objects.requireNonNull(components, "components");
+        this.access = Objects.requireNonNull(access, "access");
+        this.inventory = Objects.requireNonNull(inventory, "inventory");
+        this.hazards = Objects.requireNonNull(hazards, "hazards");
+        this.emergencyCables = Objects.requireNonNull(emergencyCables, "emergencyCables");
+        this.coolant = Objects.requireNonNull(coolant, "coolant");
+        this.planIds = Objects.requireNonNull(planIds, "planIds");
+    }
+
+    /**
+     * Records a bounded server-issued work order. Repeated reports for the same physical target
+     * return its existing task instead of growing a queue or duplicating a repair outcome.
+     */
+    public Optional<RepairTaskId> report(
+            ShipHandle ship, RepairKind kind, RepairTarget target, String causeRef, TickStamp tick) {
+        return report(ship, kind, target, defaultReplacement(kind), causeRef, tick);
+    }
+
+    /**
+     * Records a bounded work order with the exact damaged block type the server observed.
+     *
+     * <p>Only damage and server-side placement code call this overload. A player request still
+     * names only a task, so it cannot turn a hull breach into a different block or a console into
+     * another role.
+     */
+    public Optional<RepairTaskId> report(
+            ShipHandle ship,
+            RepairKind kind,
+            RepairTarget target,
+            BlockTypeId replacement,
+            String causeRef,
+            TickStamp tick) {
+        Objects.requireNonNull(ship, "ship");
+        Objects.requireNonNull(kind, "kind");
+        Objects.requireNonNull(target, "target");
+        Objects.requireNonNull(replacement, "replacement");
+        Objects.requireNonNull(causeRef, "causeRef");
+        Objects.requireNonNull(tick, "tick");
+        if (!compatible(kind, target)) {
+            throw new IllegalArgumentException(kind + " cannot repair " + target.getClass().getSimpleName());
+        }
+        TaskFingerprint fingerprint = TaskFingerprint.of(ship.ship(), kind, target);
+        RepairTaskId existing = taskByTarget.get(fingerprint);
+        if (existing != null) {
+            return Optional.of(existing);
+        }
+        LinkedHashSet<RepairTaskId> ids = taskIdsByShip.computeIfAbsent(ship.ship(), ignored -> new LinkedHashSet<>());
+        if (ids.size() >= tuning.maxTasksPerShip()) {
+            return Optional.empty();
+        }
+        RepairTaskId id = new RepairTaskId(nextTaskId);
+        nextTaskId = Math.addExact(nextTaskId, 1L);
+        RepairTask task = new RepairTask(id, ship, kind, target, tuning.recipes().get(kind), replacement, causeRef);
+        tasks.put(id, task);
+        ids.add(id);
+        taskByTarget.put(fingerprint, id);
+        bumpTaskVersion(ship.ship());
+        return Optional.of(id);
+    }
+
+    /** Starts one idempotent repair action after access and resource escrow validation. */
+    public RepairResult start(RepairRequest request, TickStamp tick) {
+        Objects.requireNonNull(request, "request");
+        Objects.requireNonNull(tick, "tick");
+        RepairResult prior = results.get(request.key());
+        if (prior != null) {
+            return prior;
+        }
+        ActiveRepair inFlight = active.get(request.key());
+        if (inFlight != null) {
+            return inFlight.status();
+        }
+        RepairTask task = tasks.get(request.task());
+        if (task == null) {
+            return remember(RepairResult.refused(request.key(), request.task(), RepairFaultCode.UNKNOWN_TASK));
+        }
+        if (!task.target().equals(request.target())) {
+            return remember(RepairResult.refused(request.key(), task.id(), RepairFaultCode.TASK_TARGET_MISMATCH));
+        }
+        if (active.size() >= tuning.maxActiveActions() || activeByTask.containsKey(task.id())) {
+            return remember(RepairResult.refused(request.key(), task.id(), RepairFaultCode.TASK_BUSY));
+        }
+        Optional<RepairFaultCode> accessFault = access.validate(request.key(), task);
+        if (accessFault.isPresent()) {
+            return remember(RepairResult.refused(request.key(), task.id(), accessFault.get()));
+        }
+        Optional<RepairFaultCode> targetFault = targetFault(task);
+        if (targetFault.isPresent()) {
+            return remember(RepairResult.refused(request.key(), task.id(), targetFault.get()));
+        }
+        Optional<RepairReservation> reservation =
+                inventory.reserve(request.key(), task.recipe().tool(), task.recipe().material());
+        if (reservation.isEmpty()) {
+            return remember(RepairResult.refused(request.key(), task.id(), RepairFaultCode.MATERIAL_MISSING));
+        }
+        RepairResult status = RepairResult.started(request.key(), task.id());
+        active.put(request.key(), new ActiveRepair(task, reservation.get(), 0, tick.tick(), status));
+        activeByTask.put(task.id(), request.key());
+        return status;
+    }
+
+    /**
+     * Starts a crew-requested temporary cable placement or maintenance action.
+     *
+     * <p>Unlike damage-derived work, an emergency connection has no preceding damage plan to mint
+     * its task. This method derives the task from the authoritative cell sample, immediately runs
+     * the ordinary access and escrow gate, and drops a newly created task again when admission
+     * refuses it. A failed cable click therefore cannot fill a ship's durable damage-control queue.
+     */
+    public Optional<RepairResult> startEmergencyCable(
+            RepairActionKey action, ShipHandle ship, BlockCell cell, String causeRef, TickStamp tick) {
+        Objects.requireNonNull(action, "action");
+        Objects.requireNonNull(ship, "ship");
+        Objects.requireNonNull(cell, "cell");
+        Objects.requireNonNull(causeRef, "causeRef");
+        Objects.requireNonNull(tick, "tick");
+        if (emergencyCables.isEmpty()) {
+            return Optional.empty();
+        }
+        var sampled = blocks.sample(ship, cell);
+        if (!sampled.isAvailable()) {
+            return Optional.empty();
+        }
+        RepairKind kind;
+        if (sampled.orElseThrow().type().equals(PowerTypes.EMERGENCY_CABLE_BLOCK)
+                && emergencyCables.orElseThrow().contains(ship, cell)) {
+            kind = RepairKind.MAINTAIN_EMERGENCY_CABLE;
+        } else if (sampled.orElseThrow().type().equals(BlockTypeId.AIR)) {
+            kind = RepairKind.EMERGENCY_CABLE;
+        } else {
+            return Optional.empty();
+        }
+        RepairTarget target = new RepairTarget.Block(cell);
+        TaskFingerprint fingerprint = TaskFingerprint.of(ship.ship(), kind, target);
+        boolean created = !taskByTarget.containsKey(fingerprint);
+        Optional<RepairTaskId> task = report(ship, kind, target, causeRef, tick);
+        if (task.isEmpty()) {
+            return Optional.empty();
+        }
+        RepairResult result = start(new RepairRequest(action, task.orElseThrow(), target), tick);
+        if (created && result.status() == RepairStatus.REFUSED) {
+            discard(task.orElseThrow());
+        }
+        return Optional.of(result);
+    }
+
+    /** Advances bounded active work and refunds any action whose server-side access is interrupted. */
+    public void advance(TickStamp tick) {
+        Objects.requireNonNull(tick, "tick");
+        for (RepairActionKey key : List.copyOf(active.keySet())) {
+            ActiveRepair work = active.get(key);
+            if (work == null) {
+                continue;
+            }
+            Optional<RepairFaultCode> accessFault = access.validate(key, work.task());
+            if (accessFault.isPresent()) {
+                interrupt(key, work, accessFault.get());
+                continue;
+            }
+            if (work.status().status() == RepairStatus.READY_TO_COMMIT) {
+                active.put(key, new ActiveRepair(
+                        work.task(), work.reservation(), work.progressTicks(), tick.tick(), work.status()));
+                continue;
+            }
+            int progress = work.progressTicks() + 1;
+            RepairResult status = progress >= work.task().recipe().requiredTicks()
+                    ? RepairResult.ready(key, work.task().id())
+                    : RepairResult.started(key, work.task().id());
+            active.put(key, new ActiveRepair(work.task(), work.reservation(), progress, tick.tick(), status));
+        }
+    }
+
+    /** Commits ready repairs through normal block, component, and hazard paths in P8. */
+    @CalledIn(TickPhase.P8_COMMIT)
+    public int commit(TickStamp tick) {
+        Objects.requireNonNull(tick, "tick");
+        int committed = 0;
+        for (RepairActionKey key : List.copyOf(active.keySet())) {
+            if (committed >= tuning.maxCommitsPerTick()) {
+                break;
+            }
+            ActiveRepair work = active.get(key);
+            if (work == null || work.status().status() != RepairStatus.READY_TO_COMMIT) {
+                continue;
+            }
+            Optional<RepairFaultCode> targetFault = work.lastValidatedTick() == tick.tick()
+                    ? targetFault(work.task())
+                    : Optional.of(RepairFaultCode.INTERRUPTED);
+            if (targetFault.isPresent()) {
+                interrupt(key, work, targetFault.get());
+                continue;
+            }
+            if (!commitPhysical(work.task(), tick)) {
+                interrupt(key, work, RepairFaultCode.COMMIT_REFUSED);
+                continue;
+            }
+            inventory.consume(work.reservation());
+            complete(key, work.task());
+            committed++;
+        }
+        return committed;
+    }
+
+    /** Removes due temporary cables through their normal physical topology path. */
+    @CalledIn(TickPhase.P8_COMMIT)
+    public int expireEmergencyCables(TickStamp tick) {
+        Objects.requireNonNull(tick, "tick");
+        return emergencyCables.map(system -> system.expire(tick)).orElse(0);
+    }
+
+    /** The current bounded work orders for one ship, suitable for tasks and station reports. */
+    public List<RepairTask> tasks(ShipHandle ship) {
+        Objects.requireNonNull(ship, "ship");
+        return taskIdsByShip.getOrDefault(ship.ship(), new LinkedHashSet<>()).stream()
+                .map(tasks::get)
+                .filter(Objects::nonNull)
+                .sorted(TASK_ORDER)
+                .toList();
+    }
+
+    /** Finds the server-issued task at one physical cell for the currently equipped tool. */
+    public Optional<RepairTask> taskAt(
+            ShipHandle ship, BlockCell cell, dev.voidcraft.model.repair.RepairToolId tool) {
+        Objects.requireNonNull(ship, "ship");
+        Objects.requireNonNull(cell, "cell");
+        Objects.requireNonNull(tool, "tool");
+        return tasks(ship).stream()
+                .filter(task -> task.recipe().tool().equals(tool))
+                .filter(task -> cellOf(task.target()).equals(cell))
+                .findFirst();
+    }
+
+    /** Interrupts all active actions of a disconnected or otherwise unavailable actor. */
+    public int interruptActor(ActorKey actor, RepairFaultCode fault) {
+        Objects.requireNonNull(actor, "actor");
+        Objects.requireNonNull(fault, "fault");
+        int interrupted = 0;
+        for (RepairActionKey key : List.copyOf(active.keySet())) {
+            if (!key.actor().equals(actor)) {
+                continue;
+            }
+            ActiveRepair work = active.get(key);
+            if (work != null) {
+                interrupt(key, work, fault);
+                interrupted++;
+            }
+        }
+        return interrupted;
+    }
+
+    /** Interrupts all active actions before a server runtime stops. */
+    public int interruptAll(RepairFaultCode fault) {
+        Objects.requireNonNull(fault, "fault");
+        int interrupted = 0;
+        for (RepairActionKey key : List.copyOf(active.keySet())) {
+            ActiveRepair work = active.get(key);
+            if (work != null) {
+                interrupt(key, work, fault);
+                interrupted++;
+            }
+        }
+        return interrupted;
+    }
+
+    /** Maps retained server work orders onto the existing bounded damage-control task surface. */
+    @Override
+    public List<DamageControlTask> damageControlTasks(ShipKey ship) {
+        Objects.requireNonNull(ship, "ship");
+        return taskIdsByShip.getOrDefault(ship, new LinkedHashSet<>()).stream()
+                .map(tasks::get)
+                .filter(Objects::nonNull)
+                .sorted(TASK_ORDER)
+                .map(this::toDamageControlTask)
+                .toList();
+    }
+
+    @Override
+    public long taskVersion(ShipKey ship) {
+        return taskVersions.getOrDefault(Objects.requireNonNull(ship, "ship"), 0L);
+    }
+
+    /** Returns dirty immutable snapshots for persistence after P10. */
+    public List<RepairShipSnapshot> snapshotDirty() {
+        return dirtyShips.stream().sorted(Comparator.comparingLong(ShipKey::value)).map(this::snapshot).toList();
+    }
+
+    /** Acknowledges only snapshots that still describe the current durable repair state. */
+    public void acknowledge(List<RepairShipSnapshot> snapshots) {
+        Objects.requireNonNull(snapshots, "snapshots");
+        for (RepairShipSnapshot snapshot : snapshots) {
+            if (snapshot.equals(snapshot(snapshot.ship()))) {
+                dirtyShips.remove(snapshot.ship());
+            }
+        }
+    }
+
+    /** Returns retired logical ships whose retained repair files must be deleted. */
+    public Set<ShipKey> retiredShips() {
+        return Set.copyOf(retiredShips);
+    }
+
+    /** Acknowledges deletion of retained repair state for retired ships. */
+    public void acknowledgeRetired(Set<ShipKey> retired) {
+        Objects.requireNonNull(retired, "retired");
+        retiredShips.removeAll(retired);
+    }
+
+    /** Reserves restored task identities before this runtime can issue a new work order. */
+    public void reserveTaskIdsThrough(RepairTaskId lastIssued) {
+        Objects.requireNonNull(lastIssued, "lastIssued");
+        nextTaskId = Math.max(nextTaskId, Math.addExact(lastIssued.value(), 1L));
+    }
+
+    /** Restores one logical ship's work orders against its current active incarnation. */
+    public void installSnapshot(ShipHandle ship, RepairShipSnapshot snapshot) {
+        Objects.requireNonNull(ship, "ship");
+        Objects.requireNonNull(snapshot, "snapshot");
+        if (!snapshot.ship().equals(ship.ship())) {
+            throw new IllegalArgumentException("repair snapshot ship does not match active handle");
+        }
+        if (installedShips.contains(ship.ship()) || taskIdsByShip.containsKey(ship.ship())) {
+            throw new IllegalStateException("repair tasks already installed for ship " + ship.ship());
+        }
+        if (snapshot.tasks().size() > tuning.maxTasksPerShip()) {
+            throw new IllegalArgumentException("repair snapshot exceeds configured task limit");
+        }
+        Map<TaskFingerprint, RepairTaskPersistEntry> uniqueTargets = new LinkedHashMap<>();
+        long restoredNextTaskId = nextTaskId;
+        for (RepairTaskPersistEntry entry : snapshot.tasks()) {
+            if (!compatible(entry.kind(), entry.target())) {
+                throw new IllegalArgumentException("repair snapshot contains an incompatible target");
+            }
+            if (tasks.containsKey(entry.id())) {
+                throw new IllegalArgumentException("repair snapshot reuses task id " + entry.id());
+            }
+            if (uniqueTargets.put(TaskFingerprint.of(ship.ship(), entry.kind(), entry.target()), entry) != null) {
+                throw new IllegalArgumentException("repair snapshot contains duplicate task target");
+            }
+            restoredNextTaskId = Math.max(restoredNextTaskId, Math.addExact(entry.id().value(), 1L));
+        }
+        LinkedHashSet<RepairTaskId> ids = new LinkedHashSet<>();
+        for (RepairTaskPersistEntry entry : snapshot.tasks()) {
+            RepairTask task = new RepairTask(
+                    entry.id(),
+                    ship,
+                    entry.kind(),
+                    entry.target(),
+                    entry.recipe(),
+                    entry.replacement(),
+                    entry.causeRef());
+            tasks.put(task.id(), task);
+            ids.add(task.id());
+            taskByTarget.put(TaskFingerprint.of(ship.ship(), task.kind(), task.target()), task.id());
+        }
+        if (!ids.isEmpty()) {
+            taskIdsByShip.put(ship.ship(), ids);
+        }
+        nextTaskId = restoredNextTaskId;
+        taskVersions.put(ship.ship(), snapshot.version());
+        dirtyShips.remove(ship.ship());
+        retiredShips.remove(ship.ship());
+        installedShips.add(ship.ship());
+    }
+
+    /** The current immutable result for a replayed, completed, or interrupted action. */
+    public Optional<RepairResult> resultOf(RepairActionKey key) {
+        Objects.requireNonNull(key, "key");
+        ActiveRepair work = active.get(key);
+        return work == null ? Optional.ofNullable(results.get(key)) : Optional.of(work.status());
+    }
+
+    /** Schedules repair work from a completed damage transaction; it performs no mutation here. */
+    @Override
+    public void onDamageCommitted(DamagePlan plan, TickStamp tick) {
+        Objects.requireNonNull(plan, "plan");
+        Objects.requireNonNull(tick, "tick");
+        Set<BlockCell> destroyed = plan.integrityChanges().stream()
+                .filter(BlockIntegrityChange::destroyed)
+                .map(BlockIntegrityChange::cell)
+                .collect(java.util.stream.Collectors.toUnmodifiableSet());
+        for (BlockIntegrityChange change : plan.integrityChanges()) {
+            if (change.destroyed()) {
+                report(
+                        plan.ship(),
+                        kindFor(change.type()),
+                        new RepairTarget.Block(change.cell()),
+                        change.type(),
+                        plan.causeRef(),
+                        tick);
+            }
+        }
+        for (ComponentStrike strike : plan.componentStrikes()) {
+            if (!destroyed.contains(strike.cell())
+                    && strike.healthAfter().current() < strike.healthBefore().current()) {
+                components.get(strike.key(), plan.ship().ship()).value().ifPresent(record -> report(
+                        plan.ship(),
+                        RepairKind.COMPONENT,
+                        new RepairTarget.Component(record.key(), record.revision(), record.placement().cell()),
+                        plan.causeRef(),
+                        tick));
+                if (coolant.filter(port -> port.needsRepair(plan.ship(), strike.key())).isPresent()) {
+                    components.get(strike.key(), plan.ship().ship()).value().ifPresent(record -> report(
+                            plan.ship(),
+                            RepairKind.COOLANT_PATH,
+                            new RepairTarget.Component(record.key(), record.revision(), record.placement().cell()),
+                            plan.causeRef(),
+                            tick));
+                }
+            }
+        }
+    }
+
+    @Override
+    public void onLifecycleTransition(ShipLifecycleTransition transition) {
+        Objects.requireNonNull(transition, "transition");
+        ShipKey ship = transition.after().ship();
+        for (RepairActionKey action : List.copyOf(active.keySet())) {
+            ActiveRepair work = active.get(action);
+            if (work != null && work.task().ship().ship().equals(ship)) {
+                interrupt(action, work, RepairFaultCode.SHIP_UNAVAILABLE);
+            }
+        }
+        if (transition.to() != ShipLifecycleState.RETIRED) {
+            for (RepairTaskId id : taskIdsByShip.getOrDefault(ship, new LinkedHashSet<>())) {
+                RepairTask task = tasks.get(id);
+                if (task != null) {
+                    tasks.put(
+                            id,
+                            new RepairTask(
+                                    task.id(),
+                                    transition.after(),
+                                    task.kind(),
+                                    task.target(),
+                                    task.recipe(),
+                                    task.replacement(),
+                                    task.causeRef()));
+                }
+            }
+            return;
+        }
+        for (RepairTaskId id : List.copyOf(taskIdsByShip.getOrDefault(ship, new LinkedHashSet<>()))) {
+            discard(id);
+        }
+        taskVersions.remove(ship);
+        dirtyShips.remove(ship);
+        retiredShips.add(ship);
+    }
+
+    private Optional<RepairFaultCode> targetFault(RepairTask task) {
+        if (task.target() instanceof RepairTarget.Block block) {
+            if (task.kind() == RepairKind.SUPPRESS_HAZARD) {
+                return hazards.filter(port -> port.activeAt(task.ship().ship(), block.cell()))
+                        .isPresent() ? Optional.empty() : Optional.of(RepairFaultCode.TARGET_NOT_REPAIRABLE);
+            }
+            var sampled = blocks.sample(task.ship(), block.cell());
+            if (!sampled.isAvailable()) {
+                return Optional.of(RepairFaultCode.SHIP_UNAVAILABLE);
+            }
+            if (task.kind() == RepairKind.MAINTAIN_EMERGENCY_CABLE) {
+                return emergencyCables.filter(system -> system.contains(task.ship(), block.cell())).isPresent()
+                                && sampled.orElseThrow().type().equals(new BlockTypeId("voidcraft", "emergency_cable"))
+                        ? Optional.empty()
+                        : Optional.of(RepairFaultCode.STALE_TARGET);
+            }
+            if (task.kind() == RepairKind.EMERGENCY_CABLE && emergencyCables.isEmpty()) {
+                return Optional.of(RepairFaultCode.TARGET_NOT_REPAIRABLE);
+            }
+            if (task.kind() == RepairKind.EMERGENCY_CABLE
+                    && !emergencyCables.orElseThrow().canInstall(task.ship(), block.cell())) {
+                return Optional.of(RepairFaultCode.TARGET_NOT_REPAIRABLE);
+            }
+            return sampled.orElseThrow().type().equals(BlockTypeId.AIR)
+                    ? Optional.empty()
+                    : Optional.of(RepairFaultCode.STALE_TARGET);
+        }
+        RepairTarget.Component target = (RepairTarget.Component) task.target();
+        Optional<ComponentRecord> record = components.get(target.key(), task.ship().ship()).value();
+        if (record.isEmpty()) {
+            return Optional.of(RepairFaultCode.STALE_TARGET);
+        }
+        ComponentRecord current = record.get();
+        if (!current.revision().equals(target.revision()) || !current.placement().cell().equals(target.cell())) {
+            return Optional.of(RepairFaultCode.STALE_TARGET);
+        }
+        if (task.kind() == RepairKind.COOLANT_PATH) {
+            return coolant.filter(port -> port.needsRepair(task.ship(), current.key())).isPresent()
+                    ? Optional.empty()
+                    : Optional.of(RepairFaultCode.TARGET_NOT_REPAIRABLE);
+        }
+        return current.health().current() < current.health().maximum()
+                        || current.operatingState() != ComponentOperatingState.OPERATIONAL
+                ? Optional.empty()
+                : Optional.of(RepairFaultCode.TARGET_NOT_REPAIRABLE);
+    }
+
+    private boolean commitPhysical(RepairTask task, TickStamp tick) {
+        if (task.target() instanceof RepairTarget.Block block) {
+            if (task.kind() == RepairKind.SUPPRESS_HAZARD) {
+                return hazards.map(port -> port.suppress(task.ship().ship(), block.cell())).orElse(false);
+            }
+            if (task.kind() == RepairKind.MAINTAIN_EMERGENCY_CABLE) {
+                return emergencyCables.map(system -> system.maintain(task.ship(), block.cell(), tick)).orElse(false);
+            }
+            BlockMutationPlan plan = new BlockMutationPlan(
+                    task.ship(),
+                    nextPlanId(),
+                    List.of(new BlockMutation.SetBlock(block.cell(), task.replacement())));
+            if (!blocks.commit(plan).isAvailable()) {
+                return false;
+            }
+            return task.kind() != RepairKind.EMERGENCY_CABLE
+                    || emergencyCables.map(system -> system.install(task.ship(), block.cell(), tick)).orElse(false);
+        }
+        RepairTarget.Component target = (RepairTarget.Component) task.target();
+        Optional<ComponentRecord> record = components.get(target.key(), task.ship().ship()).value();
+        if (record.isEmpty()) {
+            return false;
+        }
+        ComponentRecord current = record.get();
+        if (task.kind() == RepairKind.COOLANT_PATH) {
+            return coolant.map(port -> port.repair(task.ship(), current.key(), tick)).orElse(false);
+        }
+        ComponentHealth restored = current.health().withCurrent(current.health().maximum());
+        return components.update(
+                        current.key(),
+                        task.ship().ship(),
+                        current.revision(),
+                        restored,
+                        ComponentOperatingState.OPERATIONAL,
+                        current.extension(),
+                        ComponentCause.REPAIR,
+                        tick)
+                .isAvailable();
+    }
+
+    private void interrupt(RepairActionKey key, ActiveRepair work, RepairFaultCode fault) {
+        inventory.refund(work.reservation());
+        active.remove(key);
+        activeByTask.remove(work.task().id());
+        remember(RepairResult.interrupted(key, work.task().id(), fault));
+    }
+
+    private void complete(RepairActionKey key, RepairTask task) {
+        active.remove(key);
+        activeByTask.remove(task.id());
+        tasks.remove(task.id());
+        taskIdsByShip.computeIfPresent(task.ship().ship(), (ship, ids) -> {
+            ids.remove(task.id());
+            return ids.isEmpty() ? null : ids;
+        });
+        taskByTarget.remove(TaskFingerprint.of(task.ship().ship(), task.kind(), task.target()));
+        bumpTaskVersion(task.ship().ship());
+        remember(RepairResult.completed(key, task.id()));
+    }
+
+    private void discard(RepairTaskId id) {
+        RepairTask task = tasks.remove(id);
+        if (task == null) {
+            return;
+        }
+        taskIdsByShip.computeIfPresent(task.ship().ship(), (ship, ids) -> {
+            ids.remove(task.id());
+            return ids.isEmpty() ? null : ids;
+        });
+        taskByTarget.remove(TaskFingerprint.of(task.ship().ship(), task.kind(), task.target()));
+        bumpTaskVersion(task.ship().ship());
+    }
+
+    private RepairResult remember(RepairResult result) {
+        results.put(result.key(), result);
+        while (results.size() > tuning.retainedResults()) {
+            RepairActionKey oldest = results.keySet().iterator().next();
+            results.remove(oldest);
+        }
+        return result;
+    }
+
+    private static boolean compatible(RepairKind kind, RepairTarget target) {
+        boolean component = target instanceof RepairTarget.Component;
+        return switch (kind) {
+            case COMPONENT -> component;
+            case COOLANT_PATH -> true;
+            case HULL_SEAL, CONDUIT, CONSOLE, SUPPRESS_HAZARD, EMERGENCY_CABLE,
+                    MAINTAIN_EMERGENCY_CABLE -> !component;
+        };
+    }
+
+    private static RepairKind kindFor(BlockTypeId type) {
+        return switch (type.path()) {
+            case "power_conduit" -> RepairKind.CONDUIT;
+            case "emergency_cable" -> RepairKind.EMERGENCY_CABLE;
+            case "coolant_conduit" -> RepairKind.COOLANT_PATH;
+            case "helm_console", "engineering_console" -> RepairKind.CONSOLE;
+            default -> RepairKind.HULL_SEAL;
+        };
+    }
+
+    private PlanId nextPlanId() {
+        long value = planIds.getAsLong();
+        if (value <= 0L) {
+            throw new IllegalStateException("repair plan-id source must stay positive");
+        }
+        return new PlanId(value);
+    }
+
+    private BlockTypeId defaultReplacement(RepairKind kind) {
+        return tuning.recipes().get(kind).replacement();
+    }
+
+    private DamageControlTask toDamageControlTask(RepairTask task) {
+        BlockCell cell = cellOf(task.target());
+        Optional<dev.voidcraft.model.component.ComponentKey> component =
+                task.target() instanceof RepairTarget.Component value
+                ? Optional.of(value.key())
+                : Optional.empty();
+        return new DamageControlTask(
+                taskKind(task.kind()),
+                cell,
+                Optional.empty(),
+                component,
+                1.0,
+                new DamageControlTaskContext(
+                        task.causeRef(),
+                        List.of("repair:" + task.kind().name().toLowerCase(java.util.Locale.ROOT)),
+                        List.of("physical:reach"),
+                        List.of(task.recipe().tool().toString()),
+                        DamageControlTaskAccessibility.UNKNOWN,
+                        "repair"));
+    }
+
+    private static DamageControlTaskKind taskKind(RepairKind kind) {
+        return switch (kind) {
+            case HULL_SEAL -> DamageControlTaskKind.REPAIR_HULL;
+            case CONDUIT -> DamageControlTaskKind.REPAIR_CONDUIT;
+            case COMPONENT -> DamageControlTaskKind.REPAIR_COMPONENT;
+            case CONSOLE -> DamageControlTaskKind.REPAIR_CONSOLE;
+            case COOLANT_PATH -> DamageControlTaskKind.REPAIR_COOLANT_PATH;
+            case SUPPRESS_HAZARD -> DamageControlTaskKind.SUPPRESS_HAZARD;
+            case EMERGENCY_CABLE, MAINTAIN_EMERGENCY_CABLE ->
+                    DamageControlTaskKind.MAINTAIN_EMERGENCY_CABLE;
+        };
+    }
+
+    private void bumpTaskVersion(ShipKey ship) {
+        taskVersions.merge(ship, 1L, Math::addExact);
+        dirtyShips.add(ship);
+    }
+
+    private RepairShipSnapshot snapshot(ShipKey ship) {
+        List<RepairTaskPersistEntry> entries = taskIdsByShip.getOrDefault(ship, new LinkedHashSet<>()).stream()
+                .map(tasks::get)
+                .filter(Objects::nonNull)
+                .sorted(TASK_ORDER)
+                .map(task -> new RepairTaskPersistEntry(
+                        task.id(), task.kind(), task.target(), task.recipe(), task.replacement(), task.causeRef()))
+                .toList();
+        return new RepairShipSnapshot(ship, taskVersions.getOrDefault(ship, 0L), entries);
+    }
+
+    private static BlockCell cellOf(RepairTarget target) {
+        return target instanceof RepairTarget.Block block
+                ? block.cell()
+                : ((RepairTarget.Component) target).cell();
+    }
+
+    private record ActiveRepair(
+            RepairTask task,
+            RepairReservation reservation,
+            int progressTicks,
+            long lastValidatedTick,
+            RepairResult status) {
+    }
+
+    private record TaskFingerprint(ShipKey ship, RepairKind kind, BlockCell cell, long componentKey) {
+
+        private static TaskFingerprint of(ShipKey ship, RepairKind kind, RepairTarget target) {
+            if (target instanceof RepairTarget.Block block) {
+                return new TaskFingerprint(ship, kind, block.cell(), 0L);
+            }
+            RepairTarget.Component component = (RepairTarget.Component) target;
+            return new TaskFingerprint(ship, kind, component.cell(), component.key().value());
+        }
+    }
+}

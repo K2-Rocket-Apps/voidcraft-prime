@@ -50,6 +50,9 @@ public final class PowerTypes {
     /** The block that authors a conduit component. */
     public static final BlockTypeId CONDUIT_BLOCK = new BlockTypeId("voidcraft", "power_conduit");
 
+    /** A visible, temporary, low-capacity conduit authored by the repair system. */
+    public static final BlockTypeId EMERGENCY_CABLE_BLOCK = new BlockTypeId("voidcraft", "emergency_cable");
+
     /** The block that authors a breaker component. */
     public static final BlockTypeId BREAKER_BLOCK = new BlockTypeId("voidcraft", "power_breaker");
 

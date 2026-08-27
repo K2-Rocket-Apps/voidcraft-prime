@@ -385,7 +385,7 @@ public final class ReactorThermalSystem
      * @param permille 0 intact through 1000 severed
      * @return the new mode, or a named fault
      */
-    @CalledIn(TickPhase.P3_INGEST_COMMANDS)
+    @CalledIn({TickPhase.P3_INGEST_COMMANDS, TickPhase.P8_COMMIT})
     public PowerResult<ReactorMode> injectCoolingDamage(
             ShipHandle ship, ComponentKey reactor, int permille) {
         if (permille < 0 || permille > 1000) {
@@ -394,6 +394,33 @@ public final class ReactorThermalSystem
         }
         return mutateReactor(ship, reactor, (state, profile) ->
                 PowerResult.of(state.withCoolingDamage(permille)));
+    }
+
+    /** Raises cooling-path damage from an authoritative combat outcome without healing old damage. */
+    @CalledIn(TickPhase.P8_COMMIT)
+    public PowerResult<ReactorMode> damageCooling(
+            ShipHandle ship, ComponentKey reactor, int permille) {
+        if (permille < 0 || permille > 1000) {
+            throw new IllegalArgumentException(
+                    "cooling damage must be in [0, 1000], got " + permille);
+        }
+        return mutateReactor(ship, reactor, (state, profile) ->
+                PowerResult.of(state.withCoolingDamage(Math.max(state.coolingDamagePermille(), permille))));
+    }
+
+    /** Whether a reactor's retained cooling-path fault still needs physical repair. */
+    public boolean coolingDamaged(ShipHandle ship, ComponentKey reactor) {
+        Objects.requireNonNull(ship, "ship");
+        Objects.requireNonNull(reactor, "reactor");
+        ReactorState state = reactors.getOrDefault(ship.ship(), Map.of())
+                .get(PowerNodeId.ofComponent(reactor));
+        return state != null && state.coolingDamagePermille() > 0;
+    }
+
+    /** Clears cooling-path damage in P8; normal P5 thermal solve publishes the restored outcome. */
+    @CalledIn(TickPhase.P8_COMMIT)
+    public PowerResult<ReactorMode> repairCooling(ShipHandle ship, ComponentKey reactor) {
+        return injectCoolingDamage(ship, reactor, 0);
     }
 
     /**

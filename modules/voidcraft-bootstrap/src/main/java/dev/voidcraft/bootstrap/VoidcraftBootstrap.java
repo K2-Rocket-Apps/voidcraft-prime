@@ -2,6 +2,11 @@ package dev.voidcraft.bootstrap;
 
 import dev.voidcraft.adapter.fabric.bridge.BridgeRegistrations;
 import dev.voidcraft.adapter.fabric.bridge.BridgeStationBridge;
+import dev.voidcraft.adapter.fabric.repair.FabricRepairAccess;
+import dev.voidcraft.adapter.fabric.repair.FabricRepairGateway;
+import dev.voidcraft.adapter.fabric.repair.FabricRepairInventory;
+import dev.voidcraft.adapter.fabric.repair.RepairInteractionBridge;
+import dev.voidcraft.adapter.fabric.repair.RepairRegistrations;
 import dev.voidcraft.adapter.vs.VsShipAdapter;
 import dev.voidcraft.adapter.vs.VsTestShipFixture;
 import dev.voidcraft.application.atmosphere.AtmosphereTickDriver;
@@ -10,6 +15,9 @@ import dev.voidcraft.application.damage.DamageTickDriver;
 import dev.voidcraft.application.damage.DamageProtectionPolicies;
 import dev.voidcraft.application.helm.FlightTickDriver;
 import dev.voidcraft.application.power.PowerTickDriver;
+import dev.voidcraft.application.repair.RepairActionGateway;
+import dev.voidcraft.application.repair.RepairLocationGateway;
+import dev.voidcraft.application.repair.RepairTickDriver;
 import dev.voidcraft.application.station.StationGateway;
 import dev.voidcraft.application.station.StationTickDriver;
 import dev.voidcraft.bootstrap.bridge.BridgeStatusSourceImpl;
@@ -73,11 +81,19 @@ import dev.voidcraft.domain.power.PowerTopologyBudgets;
 import dev.voidcraft.domain.power.PowerTopologyScheduler;
 import dev.voidcraft.domain.power.PowerTypes;
 import dev.voidcraft.domain.power.ReactorCommands;
+import dev.voidcraft.domain.power.ReactorCoolingDamageObserver;
 import dev.voidcraft.domain.power.ReactorThermalSystem;
 import dev.voidcraft.domain.power.SpanningForestEngine;
 import dev.voidcraft.domain.power.ThreadPoolJobExecutor;
 import dev.voidcraft.domain.projectile.ProjectileRegistry;
 import dev.voidcraft.domain.projectile.ProjectileSystem;
+import dev.voidcraft.domain.repair.EmergencyCableSystem;
+import dev.voidcraft.domain.repair.EmergencyCableTuning;
+import dev.voidcraft.domain.repair.RepairCoolantPort;
+import dev.voidcraft.domain.repair.RepairHazardPort;
+import dev.voidcraft.domain.repair.RepairInventoryPort;
+import dev.voidcraft.domain.repair.RepairSystem;
+import dev.voidcraft.domain.repair.RepairTuning;
 import dev.voidcraft.domain.propulsion.PropulsionCommands;
 import dev.voidcraft.domain.propulsion.PropulsionSystem;
 import dev.voidcraft.domain.propulsion.ThrusterTypes;
@@ -96,6 +112,10 @@ import dev.voidcraft.model.shield.ShieldTuning;
 import dev.voidcraft.model.damage.DamageConfig;
 import dev.voidcraft.model.damage.DamageRuntimeConfig;
 import dev.voidcraft.model.damage.DamageTier;
+import dev.voidcraft.model.repair.RepairActionKey;
+import dev.voidcraft.model.repair.RepairMaterial;
+import dev.voidcraft.model.repair.RepairReservation;
+import dev.voidcraft.model.repair.RepairToolId;
 import dev.voidcraft.domain.station.HelmIntentHandler;
 import dev.voidcraft.domain.station.AtmosphereDoorHandler;
 import dev.voidcraft.domain.station.HelmLeaseBridge;
@@ -118,6 +138,7 @@ import dev.voidcraft.domain.weapon.WeaponTypes;
 import dev.voidcraft.model.actor.ActorKeys;
 import dev.voidcraft.model.atmosphere.AtmosphereTuning;
 import dev.voidcraft.model.hazard.HazardTuning;
+import dev.voidcraft.model.repair.RepairFaultCode;
 import dev.voidcraft.model.space.DimensionKey;
 import dev.voidcraft.model.station.StationCommandKinds;
 import dev.voidcraft.model.station.StationPermissions;
@@ -130,6 +151,12 @@ import dev.voidcraft.persistence.atmosphere.FileAtmosphereStore;
 import dev.voidcraft.persistence.hazard.FileHazardStore;
 import dev.voidcraft.persistence.hazard.HazardCodec;
 import dev.voidcraft.persistence.hazard.HazardPersister;
+import dev.voidcraft.persistence.repair.EmergencyCableCodec;
+import dev.voidcraft.persistence.repair.EmergencyCablePersister;
+import dev.voidcraft.persistence.repair.FileEmergencyCableStore;
+import dev.voidcraft.persistence.repair.FileRepairTaskStore;
+import dev.voidcraft.persistence.repair.RepairTaskCodec;
+import dev.voidcraft.persistence.repair.RepairTaskPersister;
 import dev.voidcraft.persistence.component.AsyncComponentPersistence;
 import dev.voidcraft.persistence.component.ComponentCodec;
 import dev.voidcraft.persistence.component.FileComponentStore;
@@ -151,6 +178,7 @@ import dev.voidcraft.persistence.shield.ShieldCodec;
 import dev.voidcraft.persistence.shield.ShieldPersister;
 import java.nio.file.Path;
 import java.util.Optional;
+import java.util.Objects;
 import net.fabricmc.api.ModInitializer;
 import net.fabricmc.fabric.api.command.v2.CommandRegistrationCallback;
 import net.fabricmc.fabric.api.event.lifecycle.v1.ServerLifecycleEvents;
@@ -237,6 +265,7 @@ public final class VoidcraftBootstrap implements ModInitializer {
     @Override
     public void onInitialize() {
         BridgeRegistrations.registerAll();
+        RepairRegistrations.registerAll();
         ServerLifecycleEvents.SERVER_STARTED.register(this::startRuntime);
         ServerLifecycleEvents.SERVER_STOPPING.register(this::stopRuntime);
         ServerTickEvents.START_SERVER_TICK.register(this::startTick);
@@ -244,11 +273,18 @@ public final class VoidcraftBootstrap implements ModInitializer {
         ServerPlayConnectionEvents.DISCONNECT.register((handler, server) -> {
             RuntimeState active = runtime;
             if (active != null && active.server() == server) {
+                active.repairGateway().disconnect(handler.getPlayer());
                 active.stationGateway().disconnect(
                         ActorKeys.fromUuid(handler.getPlayer().getUUID()),
                         new TickStamp(Math.max(1L, server.getTickCount())));
                 active.decompressionReplication().disconnect(
                         ActorKeys.fromUuid(handler.getPlayer().getUUID()));
+            }
+        });
+        ServerPlayConnectionEvents.JOIN.register((handler, sender, server) -> {
+            RuntimeState active = runtime;
+            if (active != null && active.server() == server) {
+                active.repairInventory().deliverPending(handler.getPlayer());
             }
         });
         if (Boolean.getBoolean(DEV_COMMANDS_PROPERTY)) {
@@ -389,6 +425,57 @@ public final class VoidcraftBootstrap implements ModInitializer {
         ships.lifecycle().addLifecycleListener(hazards);
         damage.addCommitObserver(hazards);
         registry.addListener(hazards);
+        EmergencyCableSystem emergencyCables = new EmergencyCableSystem(
+                EmergencyCableTuning.defaults(), ships.blocks(), damage::nextBlockPlanId);
+        ships.lifecycle().addLifecycleListener(emergencyCables);
+        RepairLocationGateway repairLocations = new RepairLocationGateway(
+                ships.locator(), ships.proximity(), ships.state());
+        FabricRepairAccess repairAccess = new FabricRepairAccess(server, repairLocations);
+        FabricRepairInventory repairInventory = new FabricRepairInventory(server);
+        damage.addCommitObserver(new ReactorCoolingDamageObserver(registry, reactors));
+        RepairSystem repairs = new RepairSystem(
+                RepairTuning.defaults(),
+                ships.blocks(),
+                registry,
+                repairAccess::validate,
+                inventoryPort(repairInventory),
+                Optional.of(new RepairHazardPort() {
+                    @Override
+                    public boolean activeAt(dev.voidcraft.model.ship.ShipKey ship,
+                            dev.voidcraft.model.space.BlockCell cell) {
+                        return hazards.activeAt(ship, cell);
+                    }
+
+                    @Override
+                    public boolean suppress(dev.voidcraft.model.ship.ShipKey ship,
+                            dev.voidcraft.model.space.BlockCell cell) {
+                        return hazards.suppress(ship, cell);
+                    }
+                }),
+                Optional.of(emergencyCables),
+                Optional.of(new RepairCoolantPort() {
+                    @Override
+                    public boolean needsRepair(
+                            dev.voidcraft.model.ship.ShipHandle ship,
+                            dev.voidcraft.model.component.ComponentKey component) {
+                        return reactors.coolingDamaged(ship, component);
+                    }
+
+                    @Override
+                    public boolean repair(
+                            dev.voidcraft.model.ship.ShipHandle ship,
+                            dev.voidcraft.model.component.ComponentKey component,
+                            dev.voidcraft.model.time.TickStamp tick) {
+                        return reactors.repairCooling(ship, component).isAvailable();
+                    }
+                }),
+                damage::nextBlockPlanId);
+        RepairTickDriver repairDriver = new RepairTickDriver(repairs);
+        RepairActionGateway repairActions = new RepairActionGateway(repairs, repairLocations);
+        FabricRepairGateway repairGateway = new FabricRepairGateway(server, repairActions);
+        RepairInteractionBridge.install(repairGateway);
+        damage.addCommitObserver(repairs);
+        ships.lifecycle().addLifecycleListener(repairs);
         WeaponSystem weapons = new WeaponSystem(
                 registry, allocation, damage, ships.state(), ships.blocks(),
                 Optional.of(new WeaponFireBroadcastHook(server, ships)));
@@ -468,7 +555,8 @@ public final class VoidcraftBootstrap implements ModInitializer {
         BridgeStationBridge.install(
                 stationGateway, new BridgeStatusSourceImpl(reactors, helm, registry, bridgeAlerts));
         DecompressionReplicationHook decompressionReplication =
-                new DecompressionReplicationHook(server, ships, stationProtocol, decompression, hazards);
+                new DecompressionReplicationHook(
+                        server, ships, stationProtocol, decompression, hazards, Optional.of(repairs));
 
         ships.setIndexPublicationGate(discovery::readyForActivation);
         ComponentTickDriver tickDriver = new ComponentTickDriver(
@@ -585,6 +673,33 @@ public final class VoidcraftBootstrap implements ModInitializer {
             LOGGER.error("Voidcraft hazard state in {} could not be listed; files were left in place",
                     hazardDirectory, unreadableDirectory);
         }
+        Path emergencyCableDirectory = server.getWorldPath(LevelResource.ROOT)
+                .resolve("voidcraft")
+                .resolve("emergency-cables");
+        EmergencyCablePersister emergencyCablePersister = new EmergencyCablePersister(
+                new FileEmergencyCableStore(emergencyCableDirectory, new EmergencyCableCodec()));
+        try {
+            emergencyCablePersister.loadAll((file, failure) -> LOGGER.error(
+                    "Voidcraft emergency cable file {} in {} could not be read; it was left in place",
+                    file, emergencyCableDirectory, failure));
+        } catch (RuntimeException unreadableDirectory) {
+            LOGGER.error("Voidcraft emergency cable state in {} could not be listed; files were left in place",
+                    emergencyCableDirectory, unreadableDirectory);
+        }
+        Path repairTaskDirectory = server.getWorldPath(LevelResource.ROOT)
+                .resolve("voidcraft")
+                .resolve("repair-tasks");
+        RepairTaskPersister repairTaskPersister = new RepairTaskPersister(
+                new FileRepairTaskStore(repairTaskDirectory, new RepairTaskCodec()));
+        try {
+            repairTaskPersister.loadAll((file, failure) -> LOGGER.error(
+                    "Voidcraft repair task file {} in {} could not be read; it was left in place",
+                    file, repairTaskDirectory, failure));
+            repairTaskPersister.reservePendingTaskIds(repairs);
+        } catch (RuntimeException unreadableDirectory) {
+            LOGGER.error("Voidcraft repair task state in {} could not be listed; files were left in place",
+                    repairTaskDirectory, unreadableDirectory);
+        }
         runtime = new RuntimeState(
                 server, ships, registry, shields, shieldDriver, propulsion, flight, discovery,
                 tickDriver, persistence, shieldPersister, power, powerDriver, powerPersister,
@@ -593,7 +708,8 @@ public final class VoidcraftBootstrap implements ModInitializer {
                 new StationCommandDiagnostics(), weapons, atmosphere, atmosphereGas,
                 atmosphereDriver, decompression, hazards, decompressionReplication,
                 atmospherePersister, hazardPersister, compartmentExecutor,
-                launchers, projectiles, pointDefense);
+                launchers, projectiles, pointDefense, repairs, repairDriver, repairGateway, repairInventory,
+                emergencyCables, emergencyCablePersister, repairTaskPersister);
 
         if (Boolean.getBoolean(DEV_COMMANDS_PROPERTY)) {
             devContext = new DevCommandContext(
@@ -654,6 +770,9 @@ public final class VoidcraftBootstrap implements ModInitializer {
         // persisted breaches are staged onto whichever ships have become tracked since.
         active.atmospherePersister().installPending(active.atmosphere(), active.atmosphereGas());
         active.hazardPersister().installPending(active.hazards());
+        active.emergencyCablePersister().installPending(
+                active.emergencyCables(), active.ships().directory().activeShips(), active.ships().tick());
+        active.repairTaskPersister().installPending(active.repairs(), active.ships().directory().activeShips());
         active.atmosphereDriver().applyStructureEvents(active.ships().tick());
         active.stationDriver().bind(active.ships().directory());
         // The drain stage's own answers. Stages 5 to 10 — identity, lease, context, and the
@@ -661,6 +780,8 @@ public final class VoidcraftBootstrap implements ModInitializer {
         // acknowledgement, so this list is the only place those refusals exist at all.
         active.stationCommandDiagnostics().report(
                 active.stationDriver().ingest(active.ships().tick()));
+        active.repairGateway().drain(active.ships().tick());
+        active.repairDriver().advance(active.ships().tick());
         active.shields().bindActiveFrames(
                 active.ships().directory(), active.ships().state(), active.ships().tick());
         active.damageDriver().begin(active.ships().tick());
@@ -723,6 +844,8 @@ public final class VoidcraftBootstrap implements ModInitializer {
             active.hazards().commitComponentDamage(ship.ship(), active.ships().tick());
             active.hazards().commitBlockDamage(ship.ship());
         }
+        active.repairDriver().commit(active.ships().tick());
+        active.repairDriver().expireEmergencyCables(active.ships().tick());
         // P8, after the commit: a breach reaches the mirror on the tick it was blown rather than
         // the next one, so P4 publishes a vented room one tick sooner.
         active.atmosphereDriver().applyCommittedMutations(active.ships().tick());
@@ -740,6 +863,8 @@ public final class VoidcraftBootstrap implements ModInitializer {
         active.reactorPersister().saveDirty(active.reactors());
         active.atmospherePersister().saveDirty(active.atmosphere(), active.atmosphereGas());
         active.hazardPersister().saveDirty(active.hazards());
+        active.emergencyCablePersister().saveDirty(active.emergencyCables(), active.ships().tick());
+        active.repairTaskPersister().saveDirty(active.repairs());
         active.decompressionReplication().publish(active.ships().directory().activeShips());
         active.flight().publish(
                 active.ships().physics(), active.ships().directory(), active.ships().tick());
@@ -753,11 +878,13 @@ public final class VoidcraftBootstrap implements ModInitializer {
             // well as below is what stops world two's consoles binding into world one's registry.
             DevCommandBridge.uninstall();
             BridgeStationBridge.uninstall();
+            RepairInteractionBridge.uninstall();
             return;
         }
         try {
             devContext = null;
             DevCommandBridge.uninstall();
+            active.repairs().interruptAll(RepairFaultCode.INTERRUPTED);
             active.flight().beginQuiesce();
             active.persistence().flush(active.registry(), failure ->
                     LOGGER.error("Voidcraft component persistence did not flush during shutdown", failure));
@@ -765,6 +892,7 @@ public final class VoidcraftBootstrap implements ModInitializer {
             active.powerPersister().saveDirty(active.power());
             active.allocationPersister().saveDirty(active.allocation());
             active.reactorPersister().saveDirty(active.reactors());
+            active.emergencyCablePersister().saveDirty(active.emergencyCables(), active.ships().tick());
         } finally {
             try {
                 // In the finally, and for the same reason damage is: ADR-0033 D4 makes breach
@@ -781,6 +909,11 @@ public final class VoidcraftBootstrap implements ModInitializer {
                 active.hazardPersister().saveDirty(active.hazards());
             } catch (RuntimeException failure) {
                 LOGGER.error("Voidcraft hazard persistence did not flush during shutdown", failure);
+            }
+            try {
+                active.repairTaskPersister().saveDirty(active.repairs());
+            } catch (RuntimeException failure) {
+                LOGGER.error("Voidcraft repair task persistence did not flush during shutdown", failure);
             }
             try {
                 // Damage must still get its bounded final flush when an unrelated store above is
@@ -806,6 +939,7 @@ public final class VoidcraftBootstrap implements ModInitializer {
             // read-only would otherwise throw past this line and leave a dead StationGateway
             // installed as a static for the rest of the JVM's life.
             BridgeStationBridge.uninstall();
+            RepairInteractionBridge.uninstall();
             runtime = null;
         }
     }
@@ -821,6 +955,27 @@ public final class VoidcraftBootstrap implements ModInitializer {
     private static DimensionKey dimensionKeyOf(ServerLevel level) {
         ResourceLocation location = level.dimension().location();
         return new DimensionKey(location.getNamespace(), location.getPath());
+    }
+
+    private static RepairInventoryPort inventoryPort(FabricRepairInventory inventory) {
+        FabricRepairInventory source = Objects.requireNonNull(inventory, "inventory");
+        return new RepairInventoryPort() {
+            @Override
+            public Optional<RepairReservation> reserve(
+                    RepairActionKey action, RepairToolId tool, RepairMaterial material) {
+                return source.reserve(action, tool, material);
+            }
+
+            @Override
+            public void consume(RepairReservation reservation) {
+                source.consume(reservation);
+            }
+
+            @Override
+            public void refund(RepairReservation reservation) {
+                source.refund(reservation);
+            }
+        };
     }
 
     private record RuntimeState(
@@ -860,6 +1015,13 @@ public final class VoidcraftBootstrap implements ModInitializer {
             ThreadPoolCompartmentJobExecutor compartmentExecutor,
             LauncherSystem launchers,
             ProjectileSystem projectiles,
-            PointDefenseSystem pointDefense) {
+            PointDefenseSystem pointDefense,
+            RepairSystem repairs,
+            RepairTickDriver repairDriver,
+            FabricRepairGateway repairGateway,
+            FabricRepairInventory repairInventory,
+            EmergencyCableSystem emergencyCables,
+            EmergencyCablePersister emergencyCablePersister,
+            RepairTaskPersister repairTaskPersister) {
     }
 }

@@ -7,6 +7,12 @@ public enum DamageControlTaskKind {
     CLEAR_BULKHEAD,
     RESTORE_BULKHEAD_POWER,
     REPAIR_BULKHEAD,
+    REPAIR_HULL,
+    REPAIR_CONDUIT,
+    REPAIR_COMPONENT,
+    REPAIR_CONSOLE,
+    REPAIR_COOLANT_PATH,
+    MAINTAIN_EMERGENCY_CABLE,
 
     /** Extinguish or otherwise suppress a retained localized secondary hazard. */
     SUPPRESS_HAZARD
