@@ -29,6 +29,9 @@ public final class PowerDiscoveryRules {
     /** Link rating every freshly placed power block starts with, in abstract units. */
     public static final int DEFAULT_LINK_CAPACITY = 16;
 
+    /** Emergency cable links deliberately carry less than a normal installed conduit. */
+    public static final int EMERGENCY_CABLE_LINK_CAPACITY = 4;
+
     /** Declared generation a freshly placed generator starts with, in watts. */
     public static final int DEFAULT_GENERATION_CAPACITY = 64;
 
@@ -54,6 +57,8 @@ public final class PowerDiscoveryRules {
      */
     public static void registerInto(ComponentDiscoveryCatalog catalog) {
         register(catalog, PowerTypes.CONDUIT_BLOCK, PowerTypes.CONDUIT, 0);
+        register(catalog, PowerTypes.EMERGENCY_CABLE_BLOCK, PowerTypes.CONDUIT, 0,
+                EMERGENCY_CABLE_LINK_CAPACITY);
         register(catalog, PowerTypes.BREAKER_BLOCK, PowerTypes.BREAKER, 0);
         register(catalog, PowerTypes.GENERATOR_BLOCK, PowerTypes.GENERATOR,
                 DEFAULT_GENERATION_CAPACITY);
@@ -89,5 +94,19 @@ public final class PowerDiscoveryRules {
                 ComponentOperatingState.OPERATIONAL,
                 Optional.of(new PowerLinkExtension(
                         type, declaredCapacity, DEFAULT_LINK_CAPACITY, true))));
+    }
+
+    private static void register(
+            ComponentDiscoveryCatalog catalog,
+            BlockTypeId block,
+            ComponentTypeId type,
+            int declaredCapacity,
+            int linkCapacity) {
+        catalog.register(block, type, TOPICS, sample -> new DiscoveredComponent(
+                type,
+                new ComponentPlacement(sample.cell(), DEFAULT_FORWARD),
+                DEFAULT_HEALTH,
+                ComponentOperatingState.OPERATIONAL,
+                Optional.of(new PowerLinkExtension(type, declaredCapacity, linkCapacity, true))));
     }
 }

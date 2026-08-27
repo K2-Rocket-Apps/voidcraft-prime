@@ -181,6 +181,25 @@ class ReactorThermalSystemTest {
     }
 
     @Test
+    @DisplayName("combat cooling damage never heals a worse existing fault and physical repair clears it")
+    void combatCoolingDamageAndRepairAreMonotonicUntilRepair() {
+        ShipKey ship = admit(41);
+        ComponentRecord reactor = register(ship, PowerTypes.GENERATOR, cell(0), 64, 16);
+        drain(ship);
+
+        thermal.injectCoolingDamage(handle(ship), reactor.key(), 800).orElseThrow();
+        thermal.damageCooling(handle(ship), reactor.key(), 500).orElseThrow();
+
+        assertTrue(thermal.coolingDamaged(handle(ship), reactor.key()));
+        assertEquals(800, tickShip(ship).reactors()
+                .get(PowerNodeId.ofComponent(reactor.key())).state().coolingDamagePermille());
+        thermal.repairCooling(handle(ship), reactor.key()).orElseThrow();
+        assertFalse(thermal.coolingDamaged(handle(ship), reactor.key()));
+        assertEquals(0, tickShip(ship).reactors()
+                .get(PowerNodeId.ofComponent(reactor.key())).state().coolingDamagePermille());
+    }
+
+    @Test
     @DisplayName("a coolant flush removes a burst of heat and consumes coolant")
     void flushRemovesHeatAndConsumesCoolant() {
         ShipKey ship = admit(5);

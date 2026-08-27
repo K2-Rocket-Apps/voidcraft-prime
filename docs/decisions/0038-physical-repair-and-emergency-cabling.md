@@ -1,0 +1,104 @@
+# ADR-0038: Physical repair actions and bounded emergency cabling
+
+- **Status:** **Proposed** — Issue #33's repair contract and production composition are implemented;
+  end-to-end combat-created work remains fail-closed until damage receives an authoritative
+  ownership/protection provider.
+- **Decision date:** 2026-08-27
+- **Owner:** [Issue #33](https://github.com/CrazyMan28/voidcraft-prime/issues/33)
+- **Prerequisites:** [ADR-0002](0002-boundaries-authority-tick-thread-model.md),
+  [ADR-0010](0010-incremental-component-discovery-causal-topology.md),
+  [ADR-0012](0012-incremental-power-network-topology.md),
+  [ADR-0017](0017-reactor-heat-coolant-overload.md),
+  [ADR-0027](0027-authoritative-production-damage-engine.md), and
+  [ADR-0036](0036-authoritative-fire-hazards-and-damage-control.md)
+
+## Context
+
+Damage control is gameplay only when a crew can reach a retained physical failure with the right
+tool and material, perform bounded work, and observe the normal topology systems recover. A repair
+must therefore never set a graph, pressure, power allocation, or aggregate component state directly.
+It must mutate the physical block, component, or retained fault that caused that outcome.
+
+## Decision D1 — The server owns one idempotent repair action contract
+
+`RepairSystem` creates bounded `RepairTask` records from committed damage or from the emergency
+cable placement path. The task owns its target, expected component revision, replacement block,
+recipe, and cause reference; a caller supplies only an `RepairActionKey` and the target it was
+issued. One task permits one active action, and completed/refused/interrupted actions retain their
+immutable result by action key. A second actor cannot reserve or commit the same work.
+
+P3 validates actor/context, tool, physical range, protection, target state, and hazards. It then
+escrows the exact material with `RepairInventoryPort`. P3 rechecks active work every tick. P8 accepts
+only work freshly validated during that tick, rechecks the target, commits its physical outcome, and
+only then consumes escrow. Any refusal, disconnect, lifecycle retirement, stale revision, tool loss,
+or protection/range change refunds the held material exactly once.
+
+`RepairAccessPort` and `RepairInventoryPort` are the future drone/NPC extension seam. Humans and
+automation submit the same action and receive the same validation, escrow, timing, and outcome;
+there is no remote or AI-only repair mutation.
+
+Outstanding tasks persist as versioned, checksummed, per-ship snapshots. A restart binds each
+snapshot to the ship's new active `ShipHandle`, preserving the server-issued task id, physical
+target, issued recipe, replacement block, and provenance without reviving a transient inventory
+reservation or active action. A retired ship deletes its retained task file; unreadable or
+unknown-schema files
+remain in place rather than being overwritten with guessed state.
+
+## Decision D2 — Repairs change the originating physical cause
+
+Hull, conduit, console, coolant-conduit, and emergency-cable tasks commit a normal
+`ShipBlockPort` mutation plan. The existing structure listeners then dirty compartment, discovery,
+and power topology in their ordinary bounded paths. Component and console repair restores the exact
+registered component through its revision-fenced registry update. Hazard suppression uses
+`RepairHazardPort`, which removes retained hazard state at the real cell.
+
+ADR-0017 deliberately represented damaged cooling paths as retained reactor cooling damage until
+this issue supplied a physical repair contract. A committed generator strike now raises that fault
+without reducing an existing worse value; a `COOLANT_PATH` task repairs the named reactor fault in
+P8. Destroyed `coolant_conduit` blocks use the same coolant tool and physically restore their exact
+block type. Neither path patches allocation or thermal views: P5 and normal topology publication
+produce the recovered behavior.
+
+## Decision D3 — Emergency cabling is a physical low-capacity conduit with bounded lifetime
+
+`voidcraft:emergency_cable` is a placed block discovered as the existing conduit component type,
+not a parallel power graph. Its link rating is 4, compared with a normal conduit rating of 16, so
+existing topology, allocation, overload, isolation, and component removal rules supply the risk and
+cleanup. The repair system tracks only cable lifetime and maintenance against the exact ship
+incarnation and cell.
+
+The default policy permits 64 cables per ship, 512 server-wide, a 1,200-tick lifetime, and at most
+16 expiry removals in one P8. Installation and expiry use ordinary block mutation plans. The durable
+snapshot stores remaining lifetime, validates unique cells, and restores only when the matching
+temporary block still exists after a restart. Retiring a ship deletes its pending cable state.
+
+## Decision D4 — Fabric ingress is authoritative and protection-aware
+
+The Fabric adapter accepts an actual server-side repair-tool block use, resolves the owning
+ship/local cell through the Ship API, and queues it for P3. At every start and progress step it
+requires a live build-capable level-two operator, the exact server-registered tool in the main hand,
+six-metre ship proximity, vanilla interaction permission, and vanilla spawn protection approval.
+The client receives feedback only from the recorded server result.
+
+A faction or claim integration must replace the composed access port with its own authoritative
+verdict. It must not be approximated in item code, and this record does not authorize bypassing
+server protection.
+
+## Decision D5 — Combat damage remains fail-closed until it can prove protection ownership
+
+The production damage engine still composes `DamageProtectionPolicies.productionDefault()`, which
+denies combat damage with `PROTECTION_UNCONFIGURED`. `DamageRequest` currently lacks an attacker
+identity and the repository has no authoritative claim provider, so allowing external combat damage
+would bypass the invariant this issue must preserve. This is an explicit integration blocker for
+live combat-to-repair verification, not a reason to claim the repair loop is complete. A follow-up
+must carry authoritative attacker provenance through damage admission and compose a real policy
+before enabling that path.
+
+## What this record does not decide
+
+| Deliberately out | Where it belongs |
+|---|---|
+| Claim/faction ownership and attacker provenance for combat admission | Damage-protection follow-up; production stays fail-closed |
+| Autonomous drones, NPC pathfinding, or remote repair | Later crew issue using `RepairActionKey` and repair ports |
+| Crafting, progression, or cosmetic repair effects | Content/progression issue |
+| Absolute two-client latency, allocation, and bandwidth percentiles | ADR-0003 reference-host evidence |

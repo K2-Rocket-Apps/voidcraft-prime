@@ -1,5 +1,7 @@
 package dev.voidcraft.adapter.fabric.bridge;
 
+import dev.voidcraft.adapter.fabric.repair.RepairInteractionBridge;
+import dev.voidcraft.adapter.fabric.repair.RepairToolItem;
 import dev.voidcraft.model.station.ControlSharing;
 import dev.voidcraft.model.station.StationRole;
 import dev.voidcraft.model.station.StationRoles;
@@ -131,6 +133,14 @@ public final class BridgeStationBlock extends BaseEntityBlock {
             BlockHitResult hit) {
         if (level.isClientSide) {
             return InteractionResult.SUCCESS;
+        }
+        if (player instanceof net.minecraft.server.level.ServerPlayer serverPlayer) {
+            java.util.Optional<dev.voidcraft.model.repair.RepairToolId> repairTool =
+                    RepairToolItem.toolOf(player.getItemInHand(hand));
+            if (repairTool.isPresent() && RepairInteractionBridge.submit(
+                    serverPlayer, pos, hit.getDirection(), repairTool.orElseThrow())) {
+                return InteractionResult.CONSUME;
+            }
         }
         BlockEntity entity = level.getBlockEntity(pos);
         if (entity instanceof BridgeStationBlockEntity station) {

@@ -217,6 +217,17 @@ public final class HazardSystem implements
      * Server-only suppression hook for future repair equipment. It can only remove retained state;
      * it cannot create, intensify, or nominate a client-owned outcome.
      */
+    public boolean activeAt(ShipKey ship, BlockCell cell) {
+        Objects.requireNonNull(ship, "ship");
+        Objects.requireNonNull(cell, "cell");
+        ShipWork work = ships.get(ship);
+        return work != null && work.lifecycle == ShipLifecycleState.ACTIVE && work.fires.containsKey(cell);
+    }
+
+    /**
+     * Server-only suppression hook for future repair equipment. It can only remove retained state;
+     * it cannot create, intensify, or nominate a client-owned outcome.
+     */
     public boolean suppress(ShipKey ship, BlockCell cell) {
         Objects.requireNonNull(ship, "ship");
         Objects.requireNonNull(cell, "cell");
