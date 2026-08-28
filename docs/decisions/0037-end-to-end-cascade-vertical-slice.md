@@ -2,10 +2,10 @@
 
 - **Status:** **Proposed** — Issue #31's scripted torpedo cascade, its seven variants, its
   determinism, disclosure, reload, and reconnect cases, its client-presentation capture, and its
-  instrument-mode, per-client byte, and allocation measurements all run in the normal Gradle test
-  graph. Absolute ADR-0003 tick and bandwidth percentiles remain blocked because no `ref-server` is
-  registered, and no live Minecraft client process takes part; D7 records exactly what that leaves
-  unproven.
+  instrument-mode, per-phase, graph-work, atmosphere-active-set, physics-command, per-client byte,
+  and allocation measurements all run in the normal Gradle test graph. Absolute ADR-0003 tick and
+  bandwidth percentiles remain blocked because no `ref-server` is registered, and no live Minecraft
+  client process takes part; D7 records exactly what that leaves unproven.
 - **Decision date:** 2026-08-25
 - **Owner:** [Issue #31](https://github.com/CrazyMan28/voidcraft-prime/issues/31)
 - **Prerequisites:** [ADR-0002](0002-boundaries-authority-tick-thread-model.md),
@@ -184,12 +184,14 @@ proved:
 - **No absolute budget verdict.** ADR-0003 D6 reserves those for a registered `ref-server`, which
   remains unregistered. Bytes per client are now counted rather than estimated, and are checked
   against the ceilings the packets declare for themselves — a contract claim, not a budget verdict.
-- **Criterion 8's measurements exist; four of section 9's do not.** Allocation was the last of
-  criterion 8's six nouns to be taken: a settled ship allocates roughly 35-38 KB per tick, its rate
-  does not grow across windows two thousand ticks apart, a breached ship runs about 1.26-1.31x an
-  intact one's rate, and one client delivery costs about 1 026 bytes to decode. Issue #31's
-  performance section asks for more than the criterion does, and per-phase tick percentiles, graph
-  work, the atmosphere active set, and physics command latency are all still unmeasured.
+- **Criterion 8 and section 9's measurement lists are both taken.** Allocation was the last of
+  criterion 8's six nouns: a settled ship allocates roughly 35-38 KB per tick, its rate does not grow
+  across windows two thousand ticks apart, a breached ship runs about 1.26-1.31x an intact one's
+  rate, and one client delivery costs about 1 026 bytes to decode. The longer section 9 list now has
+  all eleven ADR-0002 phase percentiles, 188 compartment and 52 power topology visits for the
+  cascade, a gas active-set peak of three compartments and two connections, and P3-to-fake-physics
+  latency measured across the whole 240-tick six-client flight. They remain instrument-mode
+  observations rather than absolute budget verdicts while no `ref-server` is registered.
 - **An allocation rate is not a leak check.** It catches work that grows; it does not catch
   retention, because a leak that appends one object per tick at a constant rate has a flat
   allocation rate and an unbounded heap. Retained heap is not measured here.

@@ -3,9 +3,11 @@ package dev.voidcraft.bootstrap.cascade;
 import dev.voidcraft.adapter.fake.FakeShipWorld;
 import dev.voidcraft.application.atmosphere.AtmosphereTickDriver;
 import dev.voidcraft.application.component.ComponentTickDriver;
+import dev.voidcraft.application.helm.FlightTickDriver;
 import dev.voidcraft.application.shield.ShieldTickDriver;
 import dev.voidcraft.domain.atmosphere.AtmosphereDiscoveryRules;
 import dev.voidcraft.domain.atmosphere.AtmosphereTypes;
+import dev.voidcraft.domain.atmosphere.CompartmentTickResult;
 import dev.voidcraft.domain.atmosphere.CompartmentAtmosphereSystem;
 import dev.voidcraft.domain.atmosphere.CompartmentTopologyBudgets;
 import dev.voidcraft.domain.atmosphere.CompartmentTopologyScheduler;
@@ -30,6 +32,7 @@ import dev.voidcraft.domain.damage.ProductionMaterialCatalog;
 import dev.voidcraft.domain.helm.HelmCommandOrigin;
 import dev.voidcraft.domain.helm.HelmCommands;
 import dev.voidcraft.domain.helm.HelmSystem;
+import dev.voidcraft.domain.helm.PhysicsResultIngestor;
 import dev.voidcraft.domain.launcher.LauncherCommandOrigin;
 import dev.voidcraft.domain.launcher.LauncherSystem;
 import dev.voidcraft.domain.launcher.LauncherTypes;
@@ -40,6 +43,7 @@ import dev.voidcraft.domain.power.PowerLinkExtension;
 import dev.voidcraft.domain.power.PowerNetworkSystem;
 import dev.voidcraft.domain.power.PowerTopologyBudgets;
 import dev.voidcraft.domain.power.PowerTopologyScheduler;
+import dev.voidcraft.domain.power.PowerTickResult;
 import dev.voidcraft.domain.power.PowerTypes;
 import dev.voidcraft.domain.power.ReactorThermalSystem;
 import dev.voidcraft.domain.power.SpanningForestEngine;
@@ -57,6 +61,9 @@ import dev.voidcraft.domain.shield.ShieldFailureEvent;
 import dev.voidcraft.domain.shield.ShieldImpactEvent;
 import dev.voidcraft.domain.shield.ShieldPowerSystem;
 import dev.voidcraft.domain.shield.ShieldSystem;
+import dev.voidcraft.domain.ship.PhysicsDrainSummary;
+import dev.voidcraft.domain.ship.PhysicsResultConsumer;
+import dev.voidcraft.domain.ship.ShipPhysicsPort;
 import dev.voidcraft.model.block.BlockMutation;
 import dev.voidcraft.model.block.BlockTypeId;
 import dev.voidcraft.model.component.ComponentCause;
@@ -69,6 +76,7 @@ import dev.voidcraft.model.component.ComponentRecord;
 import dev.voidcraft.model.component.ComponentTypeId;
 import dev.voidcraft.model.actor.ActorKey;
 import dev.voidcraft.model.atmosphere.AtmosphereTuning;
+import dev.voidcraft.model.atmosphere.AtmosphereShipView;
 import dev.voidcraft.model.atmosphere.BulkheadStatus;
 import dev.voidcraft.model.atmosphere.CompartmentAtmosphereStatus;
 import dev.voidcraft.model.atmosphere.DecompressionEntityCategory;
@@ -91,6 +99,7 @@ import dev.voidcraft.model.launcher.MagazineState;
 import dev.voidcraft.model.helm.ControlAuthoritySnapshot;
 import dev.voidcraft.model.helm.ControlToken;
 import dev.voidcraft.model.helm.HelmIntent;
+import dev.voidcraft.model.helm.PhysicsIngestSummary;
 import dev.voidcraft.model.lock.LockQuality;
 import dev.voidcraft.model.lock.LockQualityView;
 import dev.voidcraft.model.lock.TargetRef;
@@ -103,6 +112,7 @@ import dev.voidcraft.model.power.ReactorTuning;
 import dev.voidcraft.model.projectile.MunitionKind;
 import dev.voidcraft.model.power.ThermalAlarmLevel;
 import dev.voidcraft.model.projectile.ProjectileTuning;
+import dev.voidcraft.model.physics.ActuatorFrame;
 import dev.voidcraft.model.propulsion.ActuatorCommand;
 import dev.voidcraft.model.propulsion.ActuatorControlState;
 import dev.voidcraft.model.propulsion.ActuatorExclusionReason;
@@ -124,7 +134,9 @@ import dev.voidcraft.model.space.Rotation;
 import dev.voidcraft.model.space.ShipFrame;
 import dev.voidcraft.model.space.WorldPoint;
 import dev.voidcraft.model.time.TickStamp;
+import dev.voidcraft.model.thread.TickPhase;
 import java.util.ArrayList;
+import java.util.EnumMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -187,6 +199,7 @@ final class CascadeHarness {
     final PropulsionSystem propulsion;
     final HelmSystem helm;
     final HelmCommands helmCommands;
+    final FlightTickDriver flight;
     final BridgeAlertSystem alerts;
     final ProjectileRegistry projectiles;
     final LauncherSystem launchers;
@@ -217,6 +230,7 @@ final class CascadeHarness {
      * subscriber sees exactly the events, in exactly the order, the shipped hook sees.
      */
     private final List<ShieldFailureEffectHook> shieldEffectHooks = new ArrayList<>();
+    private final ProfiledPhysicsPort profiledPhysics = new ProfiledPhysicsPort();
 
     private boolean flying;
     private long intentSequence = 1L;
@@ -289,6 +303,7 @@ final class CascadeHarness {
         propulsion = new PropulsionSystem(registry, Optional.of(journal));
         helm = new HelmSystem(propulsion, new PropulsionCommands(propulsion, registry));
         helmCommands = new HelmCommands(helm);
+        flight = new FlightTickDriver(helm, propulsion, new PhysicsResultIngestor(propulsion));
         alerts = new BridgeAlertSystem(reactors, Optional.of(shieldPower), Optional.of(decompression));
         projectiles = new ProjectileRegistry();
         launchers = new LauncherSystem(registry, allocation, projectiles, world.state());
@@ -321,6 +336,7 @@ final class CascadeHarness {
         world.lifecycle().addLifecycleListener(decompression);
         world.lifecycle().addLifecycleListener(propulsion);
         world.lifecycle().addLifecycleListener(helm);
+        world.lifecycle().addLifecycleListener(flight);
         world.lifecycle().addLifecycleListener(projectileSystem);
 
         helm.setGains(ship, new AssistGains(0.05, 0.4, 0.0, 0.0, 0.0, 0.0, 0.0));
@@ -639,12 +655,57 @@ final class CascadeHarness {
      * @param tick the stamp this tick runs under
      */
     void step(TickStamp tick) {
+        step(tick, false);
+    }
+
+    /**
+     * One whole server tick with the work and timing evidence Issue #31 section 9 names.
+     *
+     * @param tick the stamp this tick runs under
+     * @return per-phase timing and bounded-work counters from this exact pass
+     */
+    CascadeTickProfile profileStep(TickStamp tick) {
+        return step(tick, true);
+    }
+
+    private CascadeTickProfile step(TickStamp tick, boolean profiled) {
+        EnumMap<TickPhase, Long> phaseNanos = profiled
+                ? new EnumMap<>(TickPhase.class)
+                : null;
+
+        long phaseStart = phaseStart(profiled);
+        // P0: reconcile the loaded set before any system reads it.
+        if (profiled) {
+            world.reconcileLifecycle();
+        }
+        recordPhase(phaseNanos, TickPhase.P0_RECONCILE_LIFECYCLE, phaseStart);
+
+        phaseStart = phaseStart(profiled);
+        // P1: consume the physics result produced after the previous tick's P10 publication.
+        if (profiled) {
+            profiledPhysics.expectTarget(propulsion.lastPublishedFrame(ship));
+        }
+        PhysicsIngestSummary physicsIngest = profiled
+                ? flight.ingestPhysics(world.directory(), profiledPhysics)
+                : PhysicsIngestSummary.EMPTY;
+        recordPhase(phaseNanos, TickPhase.P1_INGEST_PHYSICS_RESULTS, phaseStart);
+
+        phaseStart = phaseStart(profiled);
         // P2: block notifications reach discovery and the compartment mirror.
         components.applyStructureEvents(tick);
         driver.applyStructureEvents(tick);
+        if (profiled) {
+            flight.bind(world.directory(), world.state());
+        }
+        recordPhase(phaseNanos, TickPhase.P2_APPLY_STRUCTURE_EVENTS, phaseStart);
+
+        phaseStart = phaseStart(profiled);
         // P3: transient reservations, declared before the solve decides whether they arrive.
-        helm.bindActiveShips(world.directory(), world.state());
-        propulsion.bindActiveShips(world.directory(), world.state());
+        long commandStart = profiled && flying ? System.nanoTime() : 0L;
+        if (!profiled) {
+            helm.bindActiveShips(world.directory(), world.state());
+            propulsion.bindActiveShips(world.directory(), world.state());
+        }
         submitFlightIntent(tick);
         shieldDriver.declareDemand(handle(), tick);
         driver.declareLifeSupportDemand(handle(), tick);
@@ -653,23 +714,39 @@ final class CascadeHarness {
         if (attacker != null) {
             launchers.declareDemand(attackerHandle(), tick);
         }
+        recordPhase(phaseNanos, TickPhase.P3_INGEST_COMMANDS, phaseStart);
+
+        phaseStart = phaseStart(profiled);
         // P4: publish completed bounded topology jobs.
-        driver.publishTopology();
-        power.pumpTopology();
+        CompartmentTickResult compartmentGraph = driver.publishTopology();
+        PowerTickResult powerGraph = power.pumpTopology();
+        recordPhase(phaseNanos, TickPhase.P4_PUBLISH_TOPOLOGY, phaseStart);
+
+        phaseStart = phaseStart(profiled);
         // P5: generation, routing, allocation, heat.
         allocation.solve(handle(), tick);
         reactors.step(handle(), tick);
         shieldDriver.step(handle(), tick);
+        recordPhase(phaseNanos, TickPhase.P5_SOLVE_POWER, phaseStart);
+
+        phaseStart = phaseStart(profiled);
         // P6: systems, against the watts they actually received.
         shields.bindActiveFrames(world.directory(), world.state(), tick);
-        driver.solveAtmosphere(handle(), tick);
+        AtmosphereShipView atmosphereView = driver.solveAtmosphere(handle(), tick).orElseThrow();
         decompression.solve(handle(), tick);
         launchers.solve(handle(), tick);
         if (attacker != null) {
             launchers.solve(attackerHandle(), tick);
         }
-        helm.solve(world.directory(), tick);
-        propulsion.solve(world.directory(), tick);
+        if (profiled) {
+            flight.solve(world.directory(), tick);
+        } else {
+            helm.solve(world.directory(), tick);
+            propulsion.solve(world.directory(), tick);
+        }
+        recordPhase(phaseNanos, TickPhase.P6_SOLVE_SYSTEMS, phaseStart);
+
+        phaseStart = phaseStart(profiled);
         // P7: resolve interactions into plans, committing nothing.
         damage.beginTick(tick);
         launchers.resolveLaunches(handle(), tick);
@@ -678,23 +755,83 @@ final class CascadeHarness {
         }
         projectileSystem.tick(FakeShipWorld.OVERWORLD, tick);
         damage.resolveQueued();
+        recordPhase(phaseNanos, TickPhase.P7_RESOLVE_INTERACTIONS, phaseStart);
+
+        phaseStart = phaseStart(profiled);
         // P8: commit.
         damage.commitResolved();
         decompression.commit(handle(), tick);
         shieldDriver.commit(handle(), tick);
         reactors.commitQueued(handle(), tick);
-        propulsion.commitDemands(tick);
-        helm.commitAuthority(world.directory(), tick);
+        if (profiled) {
+            flight.commit(world.directory(), tick);
+        } else {
+            propulsion.commitDemands(tick);
+            helm.commitAuthority(world.directory(), tick);
+        }
         // P8 again: classify cells the commits above dirtied, so a breach reaches the same tick's
         // topology rather than waiting a tick for the next P2.
         driver.applyCommittedMutations(tick);
+        recordPhase(phaseNanos, TickPhase.P8_COMMIT, phaseStart);
+
+        phaseStart = phaseStart(profiled);
         // P9: replicate the committed frame to whoever is entitled to it this tick.
         for (Consumer<TickStamp> hook : replicationHooks) {
             hook.accept(tick);
         }
+        recordPhase(phaseNanos, TickPhase.P9_DERIVE_REPLICATION, phaseStart);
+
+        phaseStart = phaseStart(profiled);
         // P10: publish the physics command frame.
-        propulsion.publish(world.physics(), world.directory(), tick);
+        if (profiled) {
+            flight.publish(profiledPhysics, world.directory(), tick);
+        } else {
+            propulsion.publish(world.physics(), world.directory(), tick);
+        }
+        recordPhase(phaseNanos, TickPhase.P10_PERSIST_AND_PUBLISH, phaseStart);
+
+        long frameAgeTicks = 0L;
+        if (profiled && flying) {
+            TickStamp sourceTick = propulsion.lastPublishedFrame(ship).orElseThrow().sourceTick();
+            frameAgeTicks = Math.subtractExact(tick.tick(), sourceTick.tick());
+        }
+        // This is the fake adapter's deterministic counterpart of the independently-running VS
+        // physics step. It reads the P10 mailbox now and leaves a result for the next tick's P1.
+        if (profiled) {
+            for (ShipHandle active : world.directory().activeShips()) {
+                world.simulatePhysicsTick(active.ship());
+            }
+        }
+        long commandToPhysicsNanos = profiled && flying
+                ? System.nanoTime() - commandStart
+                : 0L;
         world.advanceTick();
+
+        if (!profiled) {
+            return null;
+        }
+        return new CascadeTickProfile(
+                tick,
+                phaseNanos,
+                compartmentGraph.syncVisits(),
+                powerGraph.syncVisits(),
+                atmosphereView.activeCompartments(),
+                atmosphereView.activeConnections(),
+                physicsIngest.delivered(),
+                profiledPhysics.targetRoundTrips(),
+                commandToPhysicsNanos,
+                frameAgeTicks);
+    }
+
+    private static long phaseStart(boolean profiled) {
+        return profiled ? System.nanoTime() : 0L;
+    }
+
+    private static void recordPhase(
+            EnumMap<TickPhase, Long> phaseNanos, TickPhase phase, long phaseStart) {
+        if (phaseNanos != null) {
+            phaseNanos.put(phase, System.nanoTime() - phaseStart);
+        }
     }
 
     /** Steps until the compartment topology and the power graph have both converged. */
@@ -849,6 +986,39 @@ final class CascadeHarness {
 
     static LockQualityProvider fullLockProvider() {
         return CascadeHarness::fullLock;
+    }
+
+    /** Records whether P1 returned the exact target frame P10 published on the previous tick. */
+    private final class ProfiledPhysicsPort implements ShipPhysicsPort {
+
+        private long expectedTargetVersion = -1L;
+        private int targetRoundTrips;
+
+        void expectTarget(Optional<ActuatorFrame> expected) {
+            expectedTargetVersion = expected.map(ActuatorFrame::frameVersion).orElse(-1L);
+            targetRoundTrips = 0;
+        }
+
+        int targetRoundTrips() {
+            return targetRoundTrips;
+        }
+
+        @Override
+        public void publish(ActuatorFrame frame) {
+            world.physics().publish(frame);
+        }
+
+        @Override
+        public PhysicsDrainSummary drainResults(
+                ShipHandle handle, PhysicsResultConsumer consumer) {
+            return world.physics().drainResults(handle, frame -> {
+                if (handle.ship().equals(ship)
+                        && frame.frameVersion() == expectedTargetVersion) {
+                    targetRoundTrips++;
+                }
+                consumer.accept(frame);
+            });
+        }
     }
 
     /** Delivers each committed shield consequence to every registered hook, in registration order. */
