@@ -40,7 +40,14 @@ import java.util.function.Consumer;
 final class CascadeRun {
 
     /** Ticks allowed for the round to fly, detonate, and for every consequence to converge. */
-    private static final int FLIGHT_TICKS = 240;
+    /**
+     * Ticks stepped after the shot, and therefore the length of the run's flight window.
+     *
+     * <p>Package-visible because a case that traces the run needs to know where the flight starts:
+     * the ticks before it include the torpedo boat's own arrival, and work done for the boat is not
+     * work done by the breach.
+     */
+    static final int FLIGHT_TICKS = 240;
 
     final CascadeHarness harness;
     final List<DamagePlan> committedPlans = new ArrayList<>();

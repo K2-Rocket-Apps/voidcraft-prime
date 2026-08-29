@@ -4,7 +4,6 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import dev.voidcraft.model.time.TickStamp;
-import java.util.Arrays;
 import java.util.Locale;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -39,21 +38,21 @@ class CascadeBudgetBenchmarkTest {
             nanos[sample] = System.nanoTime() - start;
         }
 
-        Percentiles idle = Percentiles.of(nanos);
+        CascadePercentiles idle = CascadePercentiles.of(nanos);
         System.out.println(String.format(
                 Locale.ROOT,
                 "issue-31 idle-slice ticks=%d p50ns=%d p95ns=%d p99ns=%d maxns=%d "
-                        + "pendingCells=%d compartments=%d activeConnections=%d",
-                IDLE_SAMPLES, idle.p50, idle.p95, idle.p99, idle.max,
+                        + "pendingCells=%d compartments=%d gasCompartments=%d",
+                IDLE_SAMPLES, idle.p50(), idle.p95(), idle.p99(), idle.max(),
                 harness.atmosphere.pendingCells(harness.ship),
                 harness.driver.published(harness.ship).orElseThrow().compartments().size(),
                 harness.gas.statuses(harness.ship).size()));
 
         assertEquals(0L, harness.atmosphere.pendingCells(harness.ship),
                 "a settled ship must have no classification backlog at all");
-        assertTrue(idle.p99 < idle.p50 * 50 + 1_000_000L,
-                "an idle tick must not have a pathological tail: p50=" + idle.p50
-                        + " p99=" + idle.p99);
+        assertTrue(idle.p99() < idle.p50() * 50 + 1_000_000L,
+                "an idle tick must not have a pathological tail: p50=" + idle.p50()
+                        + " p99=" + idle.p99());
     }
 
     @Test
@@ -69,7 +68,7 @@ class CascadeBudgetBenchmarkTest {
             run.harness.step(tick);
             nanos[sample] = System.nanoTime() - start;
         }
-        Percentiles after = Percentiles.of(nanos);
+        CascadePercentiles after = CascadePercentiles.of(nanos);
 
         System.out.println(String.format(
                 Locale.ROOT,
@@ -80,7 +79,7 @@ class CascadeBudgetBenchmarkTest {
                 run.harness.atmosphere.breachCells(run.harness.ship).size(),
                 run.topologyVersionAfter() - run.topologyVersionBefore(),
                 run.powerVersionAfter() - run.powerVersionBefore(),
-                after.p50, after.p95, after.p99));
+                after.p50(), after.p95(), after.p99()));
 
         assertTrue(convergenceTicks >= 0,
                 "the breach must stop producing classification work within the run");
@@ -125,21 +124,5 @@ class CascadeBudgetBenchmarkTest {
         harness.flyForward();
         harness.run(20);
         return harness;
-    }
-
-    /** Sorted percentile view of a sample set, in the shape Issue #27's benchmarks print. */
-    private record Percentiles(long p50, long p95, long p99, long max) {
-
-        static Percentiles of(long[] samples) {
-            long[] sorted = Arrays.copyOf(samples, samples.length);
-            Arrays.sort(sorted);
-            return new Percentiles(
-                    at(sorted, 0.50), at(sorted, 0.95), at(sorted, 0.99), sorted[sorted.length - 1]);
-        }
-
-        private static long at(long[] sorted, double quantile) {
-            int index = (int) Math.min(sorted.length - 1L, Math.round(quantile * (sorted.length - 1)));
-            return sorted[index];
-        }
     }
 }
