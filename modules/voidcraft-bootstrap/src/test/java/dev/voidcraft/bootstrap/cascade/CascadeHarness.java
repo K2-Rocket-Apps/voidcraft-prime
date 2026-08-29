@@ -7,6 +7,7 @@ import dev.voidcraft.application.shield.ShieldTickDriver;
 import dev.voidcraft.domain.atmosphere.AtmosphereDiscoveryRules;
 import dev.voidcraft.domain.atmosphere.AtmosphereTypes;
 import dev.voidcraft.domain.atmosphere.CompartmentAtmosphereSystem;
+import dev.voidcraft.domain.atmosphere.CompartmentTickResult;
 import dev.voidcraft.domain.atmosphere.CompartmentTopologyBudgets;
 import dev.voidcraft.domain.atmosphere.CompartmentTopologyScheduler;
 import dev.voidcraft.domain.atmosphere.CompartmentTopologySystem;
@@ -38,6 +39,7 @@ import dev.voidcraft.domain.power.PowerAllocationSystem;
 import dev.voidcraft.domain.power.PowerDiscoveryRules;
 import dev.voidcraft.domain.power.PowerLinkExtension;
 import dev.voidcraft.domain.power.PowerNetworkSystem;
+import dev.voidcraft.domain.power.PowerTickResult;
 import dev.voidcraft.domain.power.PowerTopologyBudgets;
 import dev.voidcraft.domain.power.PowerTopologyScheduler;
 import dev.voidcraft.domain.power.PowerTypes;
@@ -68,6 +70,7 @@ import dev.voidcraft.model.component.ComponentPlacement;
 import dev.voidcraft.model.component.ComponentRecord;
 import dev.voidcraft.model.component.ComponentTypeId;
 import dev.voidcraft.model.actor.ActorKey;
+import dev.voidcraft.model.atmosphere.AtmosphereShipView;
 import dev.voidcraft.model.atmosphere.AtmosphereTuning;
 import dev.voidcraft.model.atmosphere.BulkheadStatus;
 import dev.voidcraft.model.atmosphere.CompartmentAtmosphereStatus;
@@ -94,6 +97,7 @@ import dev.voidcraft.model.helm.HelmIntent;
 import dev.voidcraft.model.lock.LockQuality;
 import dev.voidcraft.model.lock.LockQualityView;
 import dev.voidcraft.model.lock.TargetRef;
+import dev.voidcraft.model.physics.ActuatorFrame;
 import dev.voidcraft.model.power.PowerAllocationView;
 import dev.voidcraft.model.power.PowerConsumerShare;
 import dev.voidcraft.model.power.PowerNetworkId;
@@ -128,6 +132,7 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.OptionalLong;
 import java.util.function.Consumer;
 
 /**
@@ -220,6 +225,40 @@ final class CascadeHarness {
 
     private boolean flying;
     private long intentSequence = 1L;
+
+    /**
+     * Issue #31 §9's instrumentation, all of it off unless a benchmark turns it on.
+     *
+     * <p>Every field below is written by {@link #step} and read by {@link
+     * CascadeProfileBenchmarkTest}. None of them decides anything: the phase profiler is null until
+     * a case attaches one, the graph-work counters accumulate what the two schedulers already
+     * return from their own pumps, and the atmosphere view is the one the solve produced.
+     *
+     * <p><b>A tick allocates nothing for any of it.</b> The counters are primitive fields and a
+     * {@link GraphWork} is built only when an accessor is called, which happens once per measured
+     * window rather than once per tick; the profiler and the observer are null while detached. An
+     * earlier revision accumulated through immutable records instead, and an A/B against {@code
+     * origin/main} measured that at 223 bytes a tick — small against a tick {@link
+     * CascadeAllocationBenchmarkTest} measures in the tens of thousands, and cleanly separable in
+     * its deterministic early window, so it is removed rather than documented.
+     */
+    private CascadePhaseProfiler profiler;
+
+    private Consumer<TickStamp> tickObserver;
+
+    private long compartmentPumps;
+    private long compartmentSyncVisits;
+    private long compartmentPublished;
+    private long lastCompartmentSyncVisits;
+    private long lastCompartmentPublished;
+    private long powerPumps;
+    private long powerSyncVisits;
+    private long powerPublished;
+    private long lastPowerSyncVisits;
+    private long lastPowerPublished;
+    private AtmosphereShipView lastAtmosphereView;
+    private long intentSubmittedNanos = -1L;
+    private long commandToFrameNanos = -1L;
 
     ComponentKey portThruster;
     ComponentKey starboardThruster;
@@ -372,11 +411,17 @@ final class CascadeHarness {
         }
         ControlToken token = helm.tokenOf(ship).orElseGet(() -> helmCommands
                 .grant(HelmCommandOrigin.SERVER, handle(), PILOT, 1L, tick).orElseThrow());
-        helmCommands.submitIntent(
+        boolean accepted = helmCommands.submitIntent(
                 HelmCommandOrigin.CLIENT, handle(), PILOT, token.id(), intentSequence++,
                 new HelmIntent(FORWARD, ModelVector.ZERO, Optional.empty(), Optional.empty(),
                         1.0, AssistFlags.NONE, false),
-                tick);
+                tick).isAvailable();
+        // Stamped after the intent is accepted rather than before the call, so the span measured is
+        // command-to-frame and not command-plus-its-own-validation-to-frame -- and only when it was
+        // accepted, so a refused command cannot contribute a latency for a frame it never reached.
+        if (accepted) {
+            intentSubmittedNanos = System.nanoTime();
+        }
     }
 
     /** Starts holding a forward stick from the next tick on. */
@@ -639,10 +684,17 @@ final class CascadeHarness {
      * @param tick the stamp this tick runs under
      */
     void step(TickStamp tick) {
+        intentSubmittedNanos = -1L;
+        commandToFrameNanos = -1L;
+        if (profiler != null) {
+            profiler.startTick();
+        }
         // P2: block notifications reach discovery and the compartment mirror.
+        enterPhase(CascadePhase.P2_STRUCTURE);
         components.applyStructureEvents(tick);
         driver.applyStructureEvents(tick);
         // P3: transient reservations, declared before the solve decides whether they arrive.
+        enterPhase(CascadePhase.P3_DEMAND);
         helm.bindActiveShips(world.directory(), world.state());
         propulsion.bindActiveShips(world.directory(), world.state());
         submitFlightIntent(tick);
@@ -654,15 +706,18 @@ final class CascadeHarness {
             launchers.declareDemand(attackerHandle(), tick);
         }
         // P4: publish completed bounded topology jobs.
-        driver.publishTopology();
-        power.pumpTopology();
+        enterPhase(CascadePhase.P4_TOPOLOGY);
+        recordCompartmentPump(driver.publishTopology());
+        recordPowerPump(power.pumpTopology());
         // P5: generation, routing, allocation, heat.
+        enterPhase(CascadePhase.P5_POWER);
         allocation.solve(handle(), tick);
         reactors.step(handle(), tick);
         shieldDriver.step(handle(), tick);
         // P6: systems, against the watts they actually received.
+        enterPhase(CascadePhase.P6_SYSTEMS);
         shields.bindActiveFrames(world.directory(), world.state(), tick);
-        driver.solveAtmosphere(handle(), tick);
+        lastAtmosphereView = driver.solveAtmosphere(handle(), tick).orElse(null);
         decompression.solve(handle(), tick);
         launchers.solve(handle(), tick);
         if (attacker != null) {
@@ -671,6 +726,7 @@ final class CascadeHarness {
         helm.solve(world.directory(), tick);
         propulsion.solve(world.directory(), tick);
         // P7: resolve interactions into plans, committing nothing.
+        enterPhase(CascadePhase.P7_RESOLVE);
         damage.beginTick(tick);
         launchers.resolveLaunches(handle(), tick);
         if (attacker != null) {
@@ -679,6 +735,7 @@ final class CascadeHarness {
         projectileSystem.tick(FakeShipWorld.OVERWORLD, tick);
         damage.resolveQueued();
         // P8: commit.
+        enterPhase(CascadePhase.P8_COMMIT);
         damage.commitResolved();
         decompression.commit(handle(), tick);
         shieldDriver.commit(handle(), tick);
@@ -689,12 +746,47 @@ final class CascadeHarness {
         // topology rather than waiting a tick for the next P2.
         driver.applyCommittedMutations(tick);
         // P9: replicate the committed frame to whoever is entitled to it this tick.
+        enterPhase(CascadePhase.P9_REPLICATE);
         for (Consumer<TickStamp> hook : replicationHooks) {
             hook.accept(tick);
         }
         // P10: publish the physics command frame.
+        enterPhase(CascadePhase.P10_PUBLISH);
         propulsion.publish(world.physics(), world.directory(), tick);
+        if (intentSubmittedNanos >= 0L) {
+            commandToFrameNanos = System.nanoTime() - intentSubmittedNanos;
+        }
         world.advanceTick();
+        // Outside the last phase's span on purpose: an observer's own cost belongs to the case
+        // that attached it, not to P10.
+        if (profiler != null) {
+            profiler.endTick();
+        }
+        if (tickObserver != null) {
+            tickObserver.accept(tick);
+        }
+    }
+
+    private void enterPhase(CascadePhase phase) {
+        if (profiler != null) {
+            profiler.enter(phase);
+        }
+    }
+
+    private void recordCompartmentPump(CompartmentTickResult result) {
+        lastCompartmentSyncVisits = result.syncVisits();
+        lastCompartmentPublished = result.published();
+        compartmentPumps++;
+        compartmentSyncVisits += lastCompartmentSyncVisits;
+        compartmentPublished += lastCompartmentPublished;
+    }
+
+    private void recordPowerPump(PowerTickResult result) {
+        lastPowerSyncVisits = result.syncVisits();
+        lastPowerPublished = result.published();
+        powerPumps++;
+        powerSyncVisits += lastPowerSyncVisits;
+        powerPublished += lastPowerPublished;
     }
 
     /** Steps until the compartment topology and the power graph have both converged. */
@@ -717,6 +809,157 @@ final class CascadeHarness {
     void run(int ticks) {
         for (int i = 0; i < ticks; i++) {
             step(world.tick());
+        }
+    }
+
+    // -----------------------------------------------------------------
+    // Issue #31 §9 instrumentation
+    // -----------------------------------------------------------------
+
+    /**
+     * Attaches a phase profiler, or detaches the current one when {@code next} is null.
+     *
+     * @param next the profiler to charge each phase to
+     * @throws IllegalStateException when one is already attached, because a silent replacement
+     *     would leave the displaced profiler reporting a tick count that looks like a short run
+     */
+    void profile(CascadePhaseProfiler next) {
+        if (next != null && profiler != null) {
+            throw new IllegalStateException("a phase profiler is already attached");
+        }
+        this.profiler = next;
+    }
+
+    /**
+     * Attaches an end-of-tick observer, or detaches the current one when {@code next} is null.
+     *
+     * <p>Runs after the tick is complete and outside every phase span, so a case can read whatever
+     * the tick produced without charging its own cost to a phase. One observer at a time: a case
+     * that wants two should compose them, so the order they run in is written down where it is
+     * decided rather than implied by registration order — and attaching a second is refused rather
+     * than silently dropping the first.
+     *
+     * @param next the observer, called with the stamp of the tick that just finished
+     * @throws IllegalStateException when one is already attached
+     */
+    void observeEachTick(Consumer<TickStamp> next) {
+        if (next != null && tickObserver != null) {
+            throw new IllegalStateException("a tick observer is already attached");
+        }
+        this.tickObserver = next;
+    }
+
+    /** Compartment topology graph work since this harness was constructed. */
+    GraphWork compartmentGraphWork() {
+        return new GraphWork(compartmentPumps, compartmentSyncVisits, compartmentPublished);
+    }
+
+    /** Power graph work since this harness was constructed. */
+    GraphWork powerGraphWork() {
+        return new GraphWork(powerPumps, powerSyncVisits, powerPublished);
+    }
+
+    /** Compartment topology graph visits on the most recent tick's P4 pump. */
+    long lastCompartmentSyncVisits() {
+        return lastCompartmentSyncVisits;
+    }
+
+    /** Compartment views published by the most recent tick's P4 pump. */
+    long lastCompartmentPublished() {
+        return lastCompartmentPublished;
+    }
+
+    /** Power graph visits on the most recent tick's P4 pump. */
+    long lastPowerSyncVisits() {
+        return lastPowerSyncVisits;
+    }
+
+    /** Power views published by the most recent tick's P4 pump. */
+    long lastPowerPublished() {
+        return lastPowerPublished;
+    }
+
+    /**
+     * The most recent tick's atmosphere solve, which may be one that refused to run.
+     *
+     * <p>Assigned every tick, including the ticks where the solve degraded, so this is <i>this</i>
+     * tick's result rather than the last one that did any work. That distinction matters and is
+     * easy to miss: with a gas system attached the solve never returns empty — a refusal comes back
+     * as {@code AtmosphereShipView.degraded}, which reports {@code activeCompartments} and {@code
+     * activeConnections} of zero and is indistinguishable from a quiet ship on those two fields
+     * alone. A caller reading the active set must filter on {@link AtmosphereShipView#solvable()},
+     * or it will read refusals as calm.
+     *
+     * @return the view, empty only when no solve ran at all
+     */
+    Optional<AtmosphereShipView> lastAtmosphereView() {
+        return Optional.ofNullable(lastAtmosphereView);
+    }
+
+    /** The actuator frame P10 last published for this ship. */
+    Optional<ActuatorFrame> lastPublishedFrame() {
+        return propulsion.lastPublishedFrame(ship);
+    }
+
+    /**
+     * Nanoseconds from the accepted P3 helm intent to the published P10 frame, on the tick that
+     * just ran.
+     *
+     * <p>Accepted is meant literally: the stamp is taken only when {@code submitIntent} returns an
+     * available result, so a refused intent leaves the tick unsampled rather than contributing a
+     * span from a command that never entered the pipeline.
+     *
+     * <p>This is the game thread's half of ADR-0002's physics bridge and all a single-process
+     * harness can honestly answer. What happens after {@code port.publish} — Valkyrien Skies
+     * reading the command slot on its own thread and integrating the wrench — is on the far side of
+     * a boundary this composition does not have, and is not included in the figure.
+     *
+     * @return the span, empty when the tick submitted no intent or the intent was refused
+     */
+    OptionalLong lastCommandToFrameNanos() {
+        return commandToFrameNanos < 0L ? OptionalLong.empty() : OptionalLong.of(commandToFrameNanos);
+    }
+
+    /**
+     * P4 pump work, summed over however many pumps the figure covers.
+     *
+     * <p>{@code syncVisits} is the one that answers Issue #31 §9's "graph work": it is the count of
+     * game-thread graph visits the scheduler's own budget metered out, so a settled ship reporting
+     * anything but zero would mean a connectivity walk is running against a graph nothing dirtied.
+     * {@code pumps} is carried so a visit count can be read per pump rather than only per window.
+     *
+     * <p>Built on demand from the harness's primitive counters. The other fields {@code
+     * CompartmentTickResult} and {@code PowerTickResult} carry — examined, submitted, stale,
+     * cancelled — are deliberately not mirrored here: nothing reads them, and a record component
+     * documented as evidence that no case ever looks at is the kind of thing this repository's
+     * verification records are supposed to be free of.
+     *
+     * @param pumps how many P4 pumps this covers
+     * @param syncVisits game-thread graph visits the pumps consumed
+     * @param published views committed to readers
+     */
+    record GraphWork(long pumps, long syncVisits, long published) {
+
+        /**
+         * This total less an earlier one, which is how a window is measured from two snapshots.
+         *
+         * @param earlier a snapshot taken before the window opened
+         * @return the work done inside the window
+         * @throws IllegalArgumentException when any component would go negative, which means the
+         *     two snapshots were passed the wrong way round — a mistake that would otherwise print
+         *     a negative graph-visit count into the verification record
+         */
+        GraphWork since(GraphWork earlier) {
+            GraphWork window = new GraphWork(
+                    pumps - earlier.pumps,
+                    syncVisits - earlier.syncVisits,
+                    published - earlier.published);
+            if (window.pumps < 0L || window.syncVisits < 0L || window.published < 0L) {
+                throw new IllegalArgumentException(
+                        "graph work went backwards from " + earlier + " to " + this
+                                + "; the snapshots are the wrong way round");
+            }
+            return window;
         }
     }
 

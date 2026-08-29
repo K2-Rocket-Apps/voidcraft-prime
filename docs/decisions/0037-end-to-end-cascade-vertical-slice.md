@@ -184,12 +184,13 @@ proved:
 - **No absolute budget verdict.** ADR-0003 D6 reserves those for a registered `ref-server`, which
   remains unregistered. Bytes per client are now counted rather than estimated, and are checked
   against the ceilings the packets declare for themselves — a contract claim, not a budget verdict.
-- **Criterion 8's measurements exist; four of section 9's do not.** Allocation was the last of
-  criterion 8's six nouns to be taken: a settled ship allocates roughly 35-38 KB per tick, its rate
-  does not grow across windows two thousand ticks apart, a breached ship runs about 1.26-1.31x an
-  intact one's rate, and one client delivery costs about 1 026 bytes to decode. Issue #31's
-  performance section asks for more than the criterion does, and per-phase tick percentiles, graph
-  work, the atmosphere active set, and physics command latency are all still unmeasured.
+- **Every measurement criterion 8 and section 9 name is taken; three of them are host figures, not
+  verdicts.** Allocation completed criterion 8's six nouns: a settled ship allocates roughly
+  35-38 KB per tick, its rate does not grow across windows two thousand ticks apart, a breached ship
+  runs about 1.26-1.31x an intact one's rate, and one client delivery costs about 1 026 bytes to
+  decode. Section 9's four remaining items are Decision D8. What none of them establishes is an
+  absolute budget: `ref-server` is unregistered, so "P5 is half the tick" says which phase to profile
+  first and says nothing about whether it fits.
 - **An allocation rate is not a leak check.** It catches work that grows; it does not catch
   retention, because a leak that appends one object per tick at a constant rate has a flat
   allocation rate and an unbounded heap. Retained heap is not measured here.
@@ -200,3 +201,59 @@ proved:
   145 of 242 ticks carried traffic. Both are bounded and both converge — the channel is silent forty
   ticks after the ship settles — so this issue cannot call either a failure, but both are the kind of
   ratio that matters at fleet scale and Issue #48's profiling campaign should look at them.
+
+## Decision D8 — Section 9's four remaining measurements, and which of them are assertions
+
+Issue #31's performance section asks for more than its acceptance criterion does. Four of its named
+measurements had none: per-phase tick percentiles, graph work, the atmosphere active set, and
+physics command latency. They are taken in `CascadeProfileBenchmarkTest`, and the decision recorded
+here is *which of them are claims the suite can enforce* rather than figures it can only print.
+
+**Two are enforced, because they restate an architectural rule rather than a budget.**
+
+- **Graph work is the "never add an all-block-per-tick scan" invariant as a number.** A settled,
+  undamaged ship consumes zero graph visits across 400 ticks, and a ship that has finished venting
+  returns to zero. The breach's own 188 compartment and 52 power visits land on two flight ticks of
+  240. A per-tick scan would show a floor that never reaches zero, and no timing threshold is needed
+  to see it. The window is scoped to the flight deliberately: the 516 visits before it are the
+  torpedo boat's index build, because the harness registers both topology systems as lifecycle
+  listeners for every ship. Totalling the whole trace, as the first revision did, reported those as
+  the breach's and overstated it by nearly four times.
+- **Physics command latency is ADR-0002 expectation C5 as a number, asserted against P10's payload
+  rather than its stamp.** `ActuatorFrame.sourceTick` is the tick argument `PropulsionSystem.publish`
+  was handed, so checking it against the tick the harness passed to `step` compares a value with
+  itself and would pass even if P10 published `Wrench.ZERO` for a ship P6 had solved. What is checked
+  instead is that the frame carries the wrench P6 solved and P8 committed for that tick and advances
+  the frame version by exactly one. A held stick reaches the bridge on the tick it was submitted. The
+  nanosecond span is P3's accepted intent to P10's published frame — about 94% of the tick it rides
+  in, because the tick *is* the pipeline. It is not a queueing delay and must not be read as one.
+
+**Two are reported, because without a registered `ref-server` there is nothing to judge them
+against.** The breakdown shows P5 — generation, routing, allocation, heat — taking a little under
+half the tick, and P5 with P6 taking about two-thirds to three-quarters of it; an independent review
+on a second container put P5 outside the range three runs on the first one produced, which is what a
+nine-way split of a 40-60 microsecond tick is worth. The atmosphere active set peaks at two
+connections across three compartments and settles on a floor of one.
+
+**The breakdown's coverage is a structural claim, not a timing one.** The spans are contiguous, so
+deleting a phase boundary moves its time into the phase before rather than out of the total, and the
+summed figure is unchanged — comparing the sum against the whole tick cannot detect an unwrapped
+phase, though the first revision of this work claimed it could. What detects it is asserting that
+every phase was *opened* once per tick, with a second check that the charged nanoseconds cover at
+least 99% of the profiled window to catch work running outside every span. Both are exact and
+neither depends on the host's clock. The summed p50 runs 93-95% of the whole-tick p50, and that gap
+is arithmetic — medians do not add — rather than anything unmeasured.
+
+That floor is the finding worth carrying forward. **A breached ship never returns to an empty awake
+set, and a test asserting that it did would be asserting a bug.**
+`CompartmentAtmosphereSystem.movedGas` keeps a vacuum connection awake while its room still holds
+gas, and life support keeps feeding a compartment that is open to space, so the connection is awake
+because it is still working. The property that matters is that the floor is a constant bounded by
+the ship's apertures rather than by the 45 cells the warhead removed, and that is what is asserted.
+
+**The phase division is the harness's nine, not `TickPhase`'s eleven.** This composition reconciles
+no lifecycle transitions in a phase of its own, ingests no physics results, and persists nothing, so
+naming P0, P1, and P9's save half would have reported columns of zeros as though they had been
+measured. P8 is one phase although the harness commits
+twice — the commits, then the classification of the cells they dirtied — because both are P8 work
+and splitting them would invent a phase the architecture does not have.

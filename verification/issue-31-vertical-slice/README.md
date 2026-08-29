@@ -26,6 +26,10 @@ system.
 | `.../cascade/CascadeReconnectTest.java` | Late join, disconnect, reconnect (5 cases) |
 | `.../cascade/CascadeNetworkBudgetTest.java` | Bytes per client and client decode cost (4 cases) |
 | `.../cascade/CascadeAllocationBenchmarkTest.java` | Allocation per tick and per delivery (3 cases) |
+| `.../cascade/CascadeProfileBenchmarkTest.java` | Section 9's four remaining measurements (4 cases) |
+| `.../cascade/CascadePhaseProfiler.java` | Per-phase timing for `CascadeHarness.step` |
+| `.../cascade/CascadePhase.java` | The ADR-0002 phases the harness drives |
+| `.../cascade/CascadePercentiles.java` | The percentile view every instrument case prints |
 | `modules/voidcraft-adapter-fabric/src/test/java/.../cascade/CascadeWire.java` | The codec bridge; see "Where the wire lives" |
 
 ## The exact commands
@@ -35,7 +39,7 @@ JAVA_HOME=/usr/lib/jvm/java-17-openjdk-amd64 \
   ./gradlew build checkFormat checkArchitectureSources checkArchitectureBytecode
 ```
 
-`BUILD SUCCESSFUL`. The cascade's own 56 cases:
+`BUILD SUCCESSFUL`. The cascade's own 60 cases:
 
 ```
 ./gradlew :test --tests '*cascade*'
@@ -52,7 +56,8 @@ JAVA_HOME=/usr/lib/jvm/java-17-openjdk-amd64 \
 | `CascadeReconnectTest` | 5 |
 | `CascadeNetworkBudgetTest` | 4 |
 | `CascadeAllocationBenchmarkTest` | 3 |
-| **Total** | **56**, 0 failures, 0 errors |
+| `CascadeProfileBenchmarkTest` | 4 |
+| **Total** | **60**, 0 failures, 0 errors |
 
 ## What is not mocked, and the five things that are
 
@@ -186,7 +191,7 @@ registered; that blocker is unchanged by this issue.
 
 ```
 issue-31 idle-slice ticks=400 p50ns=250594 p95ns=413971 p99ns=642067 maxns=1257884
-         pendingCells=0 compartments=7 activeConnections=7
+         pendingCells=0 compartments=7 gasCompartments=7
 issue-31 cascade detonationTick=20 convergenceTicks=1 peakPendingCells=0 breachCells=45
          topologyVersions=46 powerVersions=3
          afterP50ns=611341 afterP95ns=804619 afterP99ns=902591
@@ -235,6 +240,152 @@ issue-31 allocation client-delivery replays=20 packets=144 meanPacketBytes=134
   run 2  totalBytes=2955760  perDeliveryBytes=1026
   run 3  totalBytes=2957176  perDeliveryBytes=1026
 ```
+
+### Section 9's four remaining measurements
+
+Acceptance criterion 8 names six things to measure and section 9 names more. These four were the
+ones section 9 asked for and nothing measured; `CascadeProfileBenchmarkTest` takes them.
+
+**The counts below are deterministic** — identical across three consecutive `--rerun-tasks` runs.
+Only the nanosecond figures move, and those are quoted as ranges across the same three runs.
+
+```
+issue-31 graph-work breachCells=45 traceTicks=242 flightTicks=240
+  idle-slice   ticks=400 compartmentVisits=0 powerVisits=0 compartmentPublished=0 powerPublished=0
+  pre-shot     ticks=2   compartmentVisits=516 powerVisits=0
+  flight       compartmentVisits=188 powerVisits=52 ticksDoingWork=2 peakFlightTickVisits=235
+  quiet-tail   ticks=100 compartmentVisits=0 powerVisits=0
+
+issue-31 atmosphere-active-set compartments=7 breachCells=45
+  intact-settled ticks=400 peakCompartments=0 peakConnections=0
+  cascade        traceTicks=242 peakCompartments=3 peakConnections=2 peakTick=24
+  cascade        settledConnections=0 tailFloorLow=1 tailFloorHigh=1 ticksAtPeak=2 degradedSolves=0
+
+issue-31 physics-command-latency ticks=400 sampled=400 warmupTicks=20 ticksToFirstThrust=0
+  run 1  p50ns=118985  p95ns=217904  p99ns=295619  maxns=329420   shareOfTickP50=0.942
+  run 2  p50ns=135293  p95ns=229844  p99ns=279003  maxns=341501   shareOfTickP50=0.944
+  run 3  p50ns=127954  p95ns=266051  p99ns=353248  maxns=6398286  shareOfTickP50=0.932
+
+issue-31 tick-phases ticks=400
+  run 1  wholeTickP50ns=60558  summedPhaseP50ns=56378  charged/window >= 99%
+  run 2  wholeTickP50ns=64379  summedPhaseP50ns=61364  charged/window >= 99%
+  run 3  wholeTickP50ns=41846  summedPhaseP50ns=39170  charged/window >= 99%
+```
+
+Per-phase p50 share of the summed breakdown, across the same three runs:
+
+| Phase | p50 share | p50 (ns) |
+|---|---|---|
+| P5 power | 0.436 – 0.502 | 17 083 – 30 780 |
+| P6 systems | 0.191 – 0.231 | 9 042 – 11 728 |
+| P3 demand | 0.098 – 0.101 | 3 937 – 6 073 |
+| P8 commit | 0.093 – 0.105 | 3 922 – 5 903 |
+| P7 resolve | 0.071 – 0.079 | 3 104 – 4 489 |
+| P10 publish | 0.019 – 0.023 | 886 – 1 268 |
+| P4 topology | 0.016 – 0.022 | 867 – 967 |
+| P2 structure | 0.004 – 0.007 | 243 – 260 |
+| P9 replicate | 0.001 – 0.002 | 68 – 82 |
+
+**Read the shares as approximate, and the absolute times as belonging to this container only.** An
+independent review of this work, run on a different container in the same session, measured P5 at
+0.468 and P6 at 0.233 — inside the P6 range above and below the P5 one. The ordering is stable and
+the leading term is not in doubt; the third decimal place is noise, and a table of three runs is not
+a distribution.
+
+**Graph work is one of the two of the four that are asserted rather than reported,** because it is
+the architectural invariant "never add an all-block-per-tick scan" written as a number. A settled,
+undamaged ship consumes **zero** graph visits across 400 ticks — not few, none. A ship that has
+finished venting goes back to zero across the last 100 ticks. And the breach's own cost is **188
+compartment visits and 52 power visits, landing on 2 flight ticks of 240**. A per-tick scan of a
+thirteen-by-thirteen-by-nine hull could not produce that shape: it would show a per-tick floor that
+never reaches zero, whatever the wall clock said.
+
+**The 516 pre-shot visits are the torpedo boat's, not the breach's, and the distinction is not
+cosmetic.** The trace opens before the boat is positioned, and creating that second ship dirties
+both graphs — the harness registers the topology systems as lifecycle listeners for every ship, not
+only for the target. An earlier revision of this measurement totalled the whole trace and reported
+704 compartment visits as the breach's cost. That was wrong by a factor of nearly four, and it also
+left "the breach cost graph work" passing on a hypothetical run where the warhead did nothing at
+all, because the boat's index build alone would have satisfied it. Independent review caught it; the
+window is now scoped to the flight and the boat's share is printed separately rather than folded in.
+
+**The atmosphere active set does not return to zero, and asserting that it did would be asserting a
+bug.** An intact settled ship solves no connection at all — and the case checks that all 400 of its
+solves actually *ran*, because a solve that refuses comes back as a degraded view reporting the same
+zeros a calm ship does. The breach wakes a peak of two connections across three compartments at
+trace tick 24, holds it for two ticks, then settles on a floor of **one**, not zero.
+`CompartmentAtmosphereSystem.movedGas` keeps a vacuum connection awake for as long as its room still
+holds gas, and the breached room never empties: life support keeps pushing gas into a compartment
+that is open to space, so that connection is awake because it is genuinely still venting.
+
+What the case asserts about that floor is its *shape*, not its value: that it is a constant rather
+than a drift, that it is below the peak the breach woke, and that it is bounded by the ship's
+apertures rather than by the 45 cells the warhead removed. The value 1 is printed, not pinned — it
+is not derived from anything the test knows, and a second aperture or a different aim cell would
+move it. Pinning it would report a fixture change as a regression in the atmosphere solver.
+
+**Physics command latency is ADR-0002 expectation C5 as a number.** A held stick reaches the physics
+bridge on the tick it was submitted — `ticksToFirstThrust=0`, counted by stepping until thrust
+appears rather than by testing one tick. On each of the 400 sampled ticks the published frame is
+checked to carry the wrench P6 solved and P8 committed *for that tick*, and to advance the bridge's
+frame version by exactly one.
+
+That last part is the assertion, and the obvious one is not: `ActuatorFrame.sourceTick` is the tick
+argument `PropulsionSystem.publish` was handed, so comparing it against the tick the harness passed
+to `step` compares a value with itself. An earlier revision did exactly that and presented it as the
+C5 evidence. It would have passed unchanged had P10 published `Wrench.ZERO` for a ship P6 had just
+solved — which is the precise violation it claimed to rule out. Independent review caught it; the
+check is now against the payload.
+
+The nanosecond figure is the span from the accepted intent in P3 to the published frame in P10 —
+about 94% of the tick that carries it. **It is not a queueing delay,** and reading it as one would be
+reading it backwards: there is no queue, the frame is computed and published inside the tick the
+command arrived on. Accepted is literal — the stamp is taken only when `submitIntent` returns an
+available result, so a refused command cannot contribute a span. The whole-tick figure printed
+beside it is measured over the *same* ticks, which is the only comparison the two are good for; the
+tick figures here and in the `tick-phases` block come from different fixtures at different points in
+one JVM's life and are not comparable with each other.
+
+**The phase breakdown's coverage is checked structurally, not from the clock.** The spans are
+contiguous — each boundary closes the previous span and opens the next at the same instant — so
+deleting a boundary does not remove its time from the total, it moves that time into the phase
+before, and the summed figure is unchanged. Comparing the sum against the whole tick therefore
+cannot detect a phase nobody wrapped, and an earlier revision of this file claimed it could. What
+does detect it: every phase is asserted to have been *opened* exactly once per tick, which a deleted
+boundary takes to zero, and the charged nanoseconds are asserted to be at least 99% of the profiled
+window, which catches the other failure — work inside the tick but outside every span. Neither
+depends on the host's clock granularity, which matters here: P9 iterates an empty hook list and its
+span is two `nanoTime` calls wide, so a "must be greater than zero" check on it would have been
+measuring the clock.
+
+`summedPhaseP50ns` runs 93–95% of the whole-tick p50. **That gap is arithmetic, not a gap in
+coverage:** medians do not add, so a sum of nine per-phase medians sits systematically below the
+median of the summed tick whenever the phases are skewed and imperfectly correlated. `advanceTick`
+is *inside* the P10 span, not outside it, and the profiler's own boundary calls are inside the spans
+they delimit; neither is the explanation, and an earlier revision of this file said they were.
+
+The shape it reveals: **P5 — generation, routing, allocation, and heat — is a little under half the
+tick**, and P5 with P6 is about two-thirds to three-quarters of it. Damage, replication, and topology
+are not where this slice's time goes on a settled ship; the power solve is. That is a fact about an
+idle ship under a held stick on this host, not a budget verdict, and Issue #48's profiling campaign
+is where it should be taken seriously.
+
+**The allocation figures above were taken on a JDK 17.0.19 host and do not reproduce exactly on a
+different one.** Re-measured on a JDK 17.0.20 container while adding §9's four measurements, the
+idle slice comes out at 39 424-41 279 bytes per tick rather than 35 514-38 036. That is the host,
+not the instrumentation: `origin/main` measured on the same container in the same session gives
+39 384 and 40 856, which is the same population. §9's counters accumulate into primitive fields and
+build a record only when an accessor is called — once per measured window, not once per tick — so a
+tick allocates nothing for them.
+
+**That was not true of the first revision, and the difference was measurable.** It accumulated
+through immutable records instead: four per tick, 224 bytes. Independent review A/B'd it against
+`origin/main` on one container using the benchmark's *early* window — the deterministic one, spread
+±0.02% — and resolved it cleanly at 223 bytes per tick, with the two populations disjoint by
+13.7× their own spread. It broke no threshold, because both windows shift by the same constant and
+the ratios move toward 1. It was removed anyway: the `perTickBytes` figure this file quotes comes
+from the *late* window, whose 5-7% run-to-run spread hides a 0.6% effect, and "our benchmark cannot
+see it" is not the same claim as "it is not there".
 
 **These are payload bytes, not wire bytes.** A real `ServerPlayNetworking.send` wraps each of these
 in a vanilla custom-payload frame carrying the channel name, which adds roughly 25 bytes for
@@ -385,14 +536,23 @@ named rather than absorbed:
    counted rather than estimated, and they are checked against the ceilings the
    packets declare for themselves — which is a contract claim, not a budget verdict.
    They are also *payload* bytes; see the note above the measurements.
-5. **Several of §9's named measurements are still not taken.** Acceptance criterion
-   8's six nouns are all measured now, allocation included. The issue's performance
-   section asks for more than the criterion does, and four of its items remain
-   absent: **p50/p95/p99 tick *phases*** — what is measured is whole-tick cost, not
-   a breakdown by ADR-0002 phase — **graph work**, **atmosphere active set**, and
-   **physics command latency**. None is hard; none was done. Recorded here rather
-   than allowed to disappear behind "criterion 8's measurements exist", which is
-   true and is a narrower statement than §9 asks for.
+5. **§9's measurements are all taken now, and three of them are host figures
+   rather than verdicts.** Acceptance criterion 8's six nouns were completed by the
+   allocation profile; §9 asks for more than the criterion does, and its four
+   remaining items — p50/p95/p99 tick *phases*, graph work, the atmosphere active
+   set, and physics command latency — are the block above. What that does *not*
+   settle: **graph work and command latency are assertions**, because "no
+   all-block-per-tick scan" and ADR-0002 C5 are checkable without reference
+   hardware; **the phase breakdown and the active-set sizes are measurements on
+   this host and nothing more.** Knowing that P5 is a little under half the tick
+   here says which phase to profile first, not whether it fits a budget, and it
+   cannot: `ref-server` is still unregistered. Independent review on a second
+   container put P5 outside the range three runs on this one produced, which is
+   about what a nine-way split of a 40-60 µs tick is worth. The phase division is
+   also the harness's nine, not `TickPhase`'s eleven — this composition reconciles
+   no lifecycle transitions in a phase of its own, ingests no physics results, and
+   persists nothing, so P0, P1, and P9's save half would have been columns of zeros
+   reported as though they had been measured.
 
 ## Defects this work found
 
@@ -434,3 +594,47 @@ Kept because they are the reason the assertions are worth anything:
 - The stand-off derived over `armDelayTicks` steps rather than `armDelayTicks + 1`
   put the round on the armour exactly one tick before its fuse was legal: it
   sampled the cell, was refused for being unarmed, and flew on through the ship.
+
+## What independent review found in §9's measurements
+
+Two reviewers in separate agent contexts, given deliberately different briefs — one on measurement
+rigour, one on design and regression risk — as AGENTS.md asks. Both found real defects, and the
+first three below are the kind that make a suite worse than useless, because a measurement nobody
+can trust is still quoted as though it could be.
+
+1. **The ADR-0002 C5 assertion compared a value with itself.** It checked
+   `frame.sourceTick()` against the tick the harness had just passed to `step` — and
+   `PropulsionSystem.publish` builds the frame from that same argument. It would have passed
+   unchanged with `publish` rewritten to emit `Wrench.ZERO` for a ship P6 had just solved, which
+   is exactly the violation it named. Replaced with a check against the committed wrench and the
+   frame version.
+2. **The check labelled "the load-bearing one" could not detect the failure it named.** The phase
+   spans are contiguous, so deleting a phase boundary moves its time into the neighbouring phase
+   rather than out of the total; the summed figure does not move, and comparing it against the
+   whole tick proves nothing about coverage. Replaced with an exact per-phase entry count and a
+   charged-versus-window check, neither of which depends on the host's clock.
+3. **The graph-work figure credited the torpedo boat to the warhead.** The trace opened before the
+   boat was positioned, and creating that ship dirties both graphs, so 516 of the 704 compartment
+   visits reported as the breach's were the attacker's own index build. The window is now scoped to
+   the flight; the breach costs 188.
+4. **The idle atmosphere check passed on a solver that never solved.** A refused solve returns a
+   degraded view reporting the same zeros a calm ship does, so a fixture whose topology never
+   settled would have printed an identical evidence line. The case now asserts every solve ran.
+5. **A hardcoded floor of 1 pinned fixture geometry as a requirement.** Deterministic, but not
+   derived from anything the test knows: a second aperture would have reported a fixture change as
+   a regression in the atmosphere solver. The floor's shape is asserted and its value printed.
+6. **The instrumentation allocated 223 bytes a tick**, measured by A/B against `origin/main` on the
+   benchmark's deterministic early window — small, breaking no threshold, and cleanly separable
+   despite a claim in an earlier draft of this file that it was not. Removed rather than documented.
+7. **Smaller things, all fixed:** a `max() > 0` check on P9 that was really measuring clock
+   granularity; three write-only fields on the graph-work record; an unguarded subtraction that
+   could print negative graph visits; `profile`/`observeEachTick` silently dropping an existing
+   attachment; a profiler span that survived an exception and charged the gap to the wrong phase;
+   `CascadePercentiles` claiming a deduplication that had not happened, and calling its own quantile
+   rule "nearest-rank" when it is a rounded R-7 index; a phase count of ten where `TickPhase`
+   declares eleven; and an evidence line that broke the `key=value` shape every other one uses.
+
+Two claims in this file were wrong and are corrected above rather than quietly edited: that the
+8-11% gap between the summed phase medians and the whole tick was `advanceTick` and profiler
+overhead sitting outside the spans — `advanceTick` is inside P10, and the gap is that medians do not
+add — and that the per-tick allocation could not be separated from zero.
