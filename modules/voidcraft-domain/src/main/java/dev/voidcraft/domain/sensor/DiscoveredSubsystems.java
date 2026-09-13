@@ -30,7 +30,14 @@ import java.util.Optional;
  * <p>The store is bounded per observer by the same deep-contact cap ADR-0031 Decision D11 gives
  * the knowledge budget, and evicts the oldest discovery when it is full. Without that, an observer
  * sweeping past a fleet would accumulate one mapping per hull it ever analysed, which is an
- * unbounded server-side store keyed by something a player controls.
+ * unbounded server-side store keyed by something a player controls. {@link #forgetObserver} is the
+ * other half, and the sweep's observer reconciliation calls it whenever a seat is given up.
+ *
+ * <p>A mapping is deliberately <em>not</em> dropped when the contact behind it decays. It does not
+ * need to be: {@code TargetSolutionService} resolves the contact first and refuses before it ever
+ * reaches this store, so a mapping whose contact is gone is unreachable rather than dangerous, and
+ * it is still bounded by the per-observer cap. Dropping it eagerly would mean this store subscribing
+ * to ledger lifecycle events for no gain.
  */
 public final class DiscoveredSubsystems {
 
@@ -116,23 +123,6 @@ public final class DiscoveredSubsystems {
         Objects.requireNonNull(target, "target");
         Map<ShipKey, Discovery> targets = byObserver.get(observer);
         return targets == null ? Optional.empty() : Optional.ofNullable(targets.get(target));
-    }
-
-    /**
-     * Drops one observer's analysis of one target.
-     *
-     * <p>Called when the contact itself is lost or the observer's entitlement changes, so a
-     * mapping never outlives the knowledge that justified it.
-     *
-     * @param observer the observer
-     * @param target the target
-     * @return true when something was dropped
-     */
-    public boolean forget(ObserverId observer, ShipKey target) {
-        Objects.requireNonNull(observer, "observer");
-        Objects.requireNonNull(target, "target");
-        Map<ShipKey, Discovery> targets = byObserver.get(observer);
-        return targets != null && targets.remove(target) != null;
     }
 
     /**

@@ -47,17 +47,29 @@ public final class SensorTypes {
      * The search array: 1,200 m over a 240 degree cone, a fast revisit, and no analysis at all.
      * It is the cheap hull-wide picture, and it is deliberately incapable of a deep scan — a ship
      * that wants intelligence has to fit the instrument for it.
+     *
+     * <p>Its cooling rate, like the survey array's, is set against its hottest mode rather than its
+     * nominal one: {@code FOCUSED} sweeps every 7 ticks and makes 26 heat, so 5 per tick is what
+     * closes the duty cycle. {@code SensorSweepTest} asserts that for every mode of every shipped
+     * type, because a mode that diverges switches its array off permanently and reads as balance.
      */
     public static final SensorArrayTuning SEARCH_TUNING = new SensorArrayTuning(
-            1200, 240, ScanTier.BETTER, 10, 6, 400, 20, 3, 300, 60, 200);
+            1200, 240, ScanTier.BETTER, 10, 6, 400, 20, 5, 300, 60, 200);
 
     /**
      * The survey array: 3,200 m over a 70 degree cone, a slow revisit, and the only hardware on
      * the ship that can produce an analysis. It runs hot, which is what makes a deep scan a
      * commitment the target's own sensors may well hear.
+     *
+     * <p>Its cooling rate is set against the hottest mode it can be run in rather than against its
+     * nominal one. {@code FOCUSED} sweeps every 21 ticks and makes 78 heat doing it; four per tick
+     * sheds 80 over the 20 idle ticks between sweeps, so the duty cycle closes and the array stays
+     * usable. A rate chosen against {@code ACTIVE} alone leaves {@code FOCUSED} diverging, which
+     * switches off the one instrument on the ship that can produce an analysis — a tuning defect
+     * that reads as a balance choice and is not one.
      */
     public static final SensorArrayTuning SURVEY_TUNING = new SensorArrayTuning(
-            3200, 70, ScanTier.DEEP, 30, 2, 240, 60, 3, 360, 180, 300);
+            3200, 70, ScanTier.DEEP, 30, 2, 240, 60, 4, 360, 180, 300);
 
     private static final Map<ComponentTypeId, SensorArrayTuning> TUNINGS = Map.of(
             SEARCH_ARRAY, SEARCH_TUNING,

@@ -31,12 +31,16 @@ import java.util.OptionalInt;
  * the standing selection a weapon reads is one the crew actually holds knowledge for.
  *
  * <p>Stage 9 answers "does the target exist and has the actor earned knowledge of it", which is
- * exactly the question {@code StationCommandHandler} documents it for. Both halves collapse into
- * {@link StationFaultCode#TARGET_UNAVAILABLE} for the contact, on the handler contract's own
- * reasoning: a distinct "no such contact" would be a sensor oracle. A subsystem the observer's
- * role does not disclose is reported as {@link StationFaultCode#NO_PERMISSION} instead, because
- * that is a fact about the asker's own entitlement — they can see which cells they hold — and
- * telling them saves an operator from silently aiming at the hull when they asked for an engine.
+ * exactly the question {@code StationCommandHandler} documents it for. Every failure collapses into
+ * {@link StationFaultCode#TARGET_UNAVAILABLE}, on the handler contract's own reasoning: a distinct
+ * "no such contact" would be a sensor oracle, and so — less obviously, and this was wrong once — is
+ * a distinct "that subsystem is not yours". The latter reads as a courtesy to the operator and is
+ * a probe: walking the index space with it counts the target's subsystems, which is an
+ * analysis-tier, {@code SENSORS}-gated quantity that Tactical never earns.
+ *
+ * <p>The observer is resolved from the session, not from the actor and ship. One player may hold
+ * two seats; resolving by the pair evaluated a Tactical command against whichever of their seats
+ * the ledger iterated first.
  */
 @CalledOn(ThreadRole.GAME)
 public final class TargetSelectionHandler implements StationCommandHandler {
@@ -89,8 +93,7 @@ public final class TargetSelectionHandler implements StationCommandHandler {
 
     @Override
     public Optional<StationFault> apply(AdmittedCommand command) {
-        Optional<ObserverContext> observer = observers.observerFor(
-                command.session().actor(), command.session().ship());
+        Optional<ObserverContext> observer = observers.observerFor(command.session());
         if (observer.isEmpty()) {
             return Optional.of(unavailable(command));
         }
@@ -104,7 +107,7 @@ public final class TargetSelectionHandler implements StationCommandHandler {
     }
 
     private Optional<TargetSelection> solve(AdmittedCommand command) {
-        return observers.observerFor(command.session().actor(), command.session().ship())
+        return observers.observerFor(command.session())
                 .map(observer -> solutions.solve(observer, designationOf(command), command.tick()));
     }
 
@@ -119,11 +122,14 @@ public final class TargetSelectionHandler implements StationCommandHandler {
     }
 
     private StationFault faultFor(AdmittedCommand command, TargetRefusal refusal) {
-        StationFaultCode code = switch (refusal) {
-            case SUBSYSTEM_NOT_ENTITLED -> StationFaultCode.NO_PERMISSION;
-            default -> StationFaultCode.TARGET_UNAVAILABLE;
-        };
-        return StationFault.of(code, command.session().ship(), command.session().station());
+        // Every refusal reports the same code. An operator loses the distinction between "not
+        // yours" and "not there", and that is the price: a distinguishable entitlement refusal is
+        // a probe an observer can walk the index space with, and what it counts is a quantity the
+        // disclosure matrix gates behind an analysis and a role.
+        return StationFault.of(
+                StationFaultCode.TARGET_UNAVAILABLE,
+                command.session().ship(),
+                command.session().station());
     }
 
     private StationFault unavailable(AdmittedCommand command) {

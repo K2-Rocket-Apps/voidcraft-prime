@@ -78,8 +78,7 @@ class TargetSolutionServiceTest {
         fixture.ledger.register(observer);
         fixture.run(10L, 400);
         return new Scene(fixture, observer, new TargetSolutionService(
-                fixture.ledger, fixture.discovered, fixture.registry,
-                TargetSolutionTuning.DEFAULT));
+                fixture.ledger, fixture.discovered, TargetSolutionTuning.DEFAULT));
     }
 
     @Nested
@@ -146,11 +145,55 @@ class TargetSolutionServiceTest {
         }
 
         @Test
-        void tacticalMayNotNameAComponentWhoseCellItWasNeverGiven() {
+        void tacticalMayNotNameAComponentNoFieldOfItsDisclosed() {
             Scene scene = analysedBy(2L, SweepFixtures.tactical());
             TargetSelection selection = scene.subsystem(scene.indexOf(SubsystemClass.SENSOR));
-            assertEquals(TargetRefusal.SUBSYSTEM_NOT_ENTITLED, selection.refusal().orElseThrow(),
+            assertEquals(TargetRefusal.SUBSYSTEM_UNAVAILABLE, selection.refusal().orElseThrow(),
                     "a sensor array is neither a mount nor a weak point");
+        }
+
+        /**
+         * The defect this replaced: entitlement used to be decided by matching the subsystem's
+         * ship-local cell against the cells the observer held, and the component registry does not
+         * enforce one component per cell. A generator sharing a cell with a weapon mount was
+         * therefore authorised by the mount's disclosure, and Tactical could aim at — and be told
+         * the class of — a reactor it had never been told existed.
+         */
+        @Test
+        void aComponentSharingAMountsCellIsStillNotTacticals() {
+            Scene scene = analysedBy(2L, SweepFixtures.tactical());
+            ComponentRecord mount = mountOf(scene.fixture.registry);
+            scene.fixture.registry.register(
+                    SweepFixtures.TARGET_SHIP,
+                    dev.voidcraft.domain.power.PowerTypes.GENERATOR,
+                    new dev.voidcraft.model.component.ComponentPlacement(
+                            mount.placement().cell(),
+                            new dev.voidcraft.model.space.ModelVector(0, 1, 0)),
+                    new ComponentHealth(100, 100),
+                    ComponentOperatingState.OPERATIONAL,
+                    java.util.Optional.of(new dev.voidcraft.domain.power.PowerLinkExtension(
+                            dev.voidcraft.domain.power.PowerTypes.GENERATOR, 1000, 1000, true)),
+                    ComponentCause.EXPLICIT_MUTATION,
+                    new TickStamp(405L)).orElseThrow();
+            scene.fixture.run(410L, 400);
+
+            int colocated = scene.fixture.discovered
+                    .discoveryOf(scene.observer.id(), SweepFixtures.TARGET_SHIP).orElseThrow()
+                    .subsystems().stream()
+                    .filter(identity -> identity.subsystemClass() == SubsystemClass.POWER
+                            && identity.cell().equals(mount.placement().cell()))
+                    .findFirst()
+                    .orElseThrow()
+                    .index();
+            TickStamp now = new TickStamp(820L);
+            TargetSelection selection = scene.service.solve(scene.observer,
+                    TargetDesignation.ofSubsystem(
+                            scene.fixture.ledger.knowledgeOf(scene.observer.id()).orElseThrow()
+                                    .of(SweepFixtures.TARGET_SHIP).orElseThrow().token(),
+                            colocated, now),
+                    now);
+            assertEquals(TargetRefusal.SUBSYSTEM_UNAVAILABLE, selection.refusal().orElseThrow(),
+                    "sharing a cell with a mount must not authorise a generator");
         }
 
         @Test
@@ -159,66 +202,88 @@ class TargetSolutionServiceTest {
             assertTrue(scene.fixture.discovered
                             .discoveryOf(scene.observer.id(), SweepFixtures.TARGET_SHIP).isPresent(),
                     "the ship's sweep analysed the target for the whole crew");
-            assertEquals(TargetRefusal.SUBSYSTEM_NOT_ENTITLED,
+            assertEquals(TargetRefusal.SUBSYSTEM_UNAVAILABLE,
                     scene.subsystem(0).refusal().orElseThrow());
         }
 
         @Test
         void anIndexOutsideTheAnalysisResolvesToNothing() {
             Scene scene = analysedBy(1L, SweepFixtures.science());
-            assertEquals(TargetRefusal.SUBSYSTEM_NOT_DISCOVERED,
+            assertEquals(TargetRefusal.SUBSYSTEM_UNAVAILABLE,
                     scene.subsystem(99).refusal().orElseThrow());
         }
     }
 
     @Nested
-    @DisplayName("identity is versioned, so an analysis can go out of date")
+    @DisplayName("an analysis goes out of date on the observer's own clock, not on the target's")
     class Freshness {
 
         @Test
-        void aRepairedComponentMakesTheSolutionStaleRatherThanWrong() {
+        void aFreshAnalysisIsNotStale() {
             Scene scene = analysedBy(1L, SweepFixtures.science());
-            int index = scene.indexOf(SubsystemClass.WEAPON);
+            int index = scene.indexOf(SubsystemClass.PROPULSION);
             assertFalse(scene.subsystem(index).solution().orElseThrow()
-                    .subsystem().orElseThrow().stale());
-
-            ComponentRecord mount = mountOf(scene.fixture.registry);
-            scene.fixture.registry.update(
-                    mount.key(), SweepFixtures.TARGET_SHIP, mount.revision(),
-                    new ComponentHealth(100, 100), ComponentOperatingState.OPERATIONAL,
-                    mount.extension(), ComponentCause.REPAIR, new TickStamp(405L)).orElseThrow();
-
-            TargetSolution solution = scene.subsystem(index).solution().orElseThrow();
-            assertTrue(solution.subsystem().orElseThrow().stale());
+                    .subsystem().orElseThrow()
+                    .stale(TargetSolutionTuning.DEFAULT.analysisFreshTicks()));
         }
 
         @Test
-        void aStaleSubsystemCostsQuality() {
+        void anAgeingAnalysisBecomesStaleAndCostsQuality() {
             Scene scene = analysedBy(1L, SweepFixtures.science());
-            int index = scene.indexOf(SubsystemClass.WEAPON);
+            int index = scene.indexOf(SubsystemClass.PROPULSION);
             int fresh = scene.subsystem(index).solution().orElseThrow()
                     .quality().partsPerThousand();
 
-            ComponentRecord mount = mountOf(scene.fixture.registry);
-            scene.fixture.registry.update(
-                    mount.key(), SweepFixtures.TARGET_SHIP, mount.revision(),
-                    new ComponentHealth(100, 100), ComponentOperatingState.OPERATIONAL,
-                    mount.extension(), ComponentCause.REPAIR, new TickStamp(405L)).orElseThrow();
-
-            int stale = scene.subsystem(index).solution().orElseThrow()
-                    .quality().partsPerThousand();
-            assertTrue(stale < fresh, stale + " should be worse than " + fresh);
+            TickStamp later = new TickStamp(
+                    SCAN_END.tick() + TargetSolutionTuning.DEFAULT.analysisFreshTicks() + 1L);
+            TargetSelection aged = scene.service.solve(scene.observer,
+                    TargetDesignation.ofSubsystem(scene.contact().token(), index, later), later);
+            TargetSolution solution = aged.solution().orElseThrow();
+            assertTrue(solution.subsystem().orElseThrow()
+                    .stale(TargetSolutionTuning.DEFAULT.analysisFreshTicks()));
+            assertTrue(solution.quality().partsPerThousand() < fresh);
         }
 
+        /**
+         * The defect this replaced: reading the target's live registry to decide staleness made the
+         * solution a per-component destruction and repair oracle that an observer could poll for
+         * free and that never decayed. Removing the component must therefore change nothing about
+         * the answer.
+         */
         @Test
-        void aComponentThatIsGoneRefusesRatherThanAimingAtEmptySpace() {
+        void destroyingTheComponentTellsTheObserverNothing() {
             Scene scene = analysedBy(1L, SweepFixtures.science());
             int index = scene.indexOf(SubsystemClass.WEAPON);
+            TargetSolution before = scene.subsystem(index).solution().orElseThrow();
+
             ComponentRecord mount = mountOf(scene.fixture.registry);
             scene.fixture.registry.remove(
                     mount.key(), SweepFixtures.TARGET_SHIP, mount.revision(),
                     ComponentCause.DAMAGE, new TickStamp(405L)).orElseThrow();
-            assertEquals(TargetRefusal.SUBSYSTEM_GONE, scene.subsystem(index).refusal().orElseThrow());
+
+            TargetSelection after = scene.subsystem(index);
+            assertTrue(after.resolved(), "the designation must still resolve");
+            TargetSolution solution = after.solution().orElseThrow();
+            assertEquals(before.quality(), solution.quality(),
+                    "a destroyed component must not move the solution's quality");
+            assertEquals(before.subsystem().orElseThrow().ageTicks(),
+                    solution.subsystem().orElseThrow().ageTicks());
+        }
+
+        @Test
+        void repairingTheComponentTellsTheObserverNothingEither() {
+            Scene scene = analysedBy(1L, SweepFixtures.science());
+            int index = scene.indexOf(SubsystemClass.WEAPON);
+            TargetSolution before = scene.subsystem(index).solution().orElseThrow();
+
+            ComponentRecord mount = mountOf(scene.fixture.registry);
+            scene.fixture.registry.update(
+                    mount.key(), SweepFixtures.TARGET_SHIP, mount.revision(),
+                    new ComponentHealth(100, 100), ComponentOperatingState.OPERATIONAL,
+                    mount.extension(), ComponentCause.REPAIR, new TickStamp(405L)).orElseThrow();
+
+            assertEquals(before.quality(),
+                    scene.subsystem(index).solution().orElseThrow().quality());
         }
     }
 
@@ -249,11 +314,12 @@ class TargetSolutionServiceTest {
             ContactRecord record = fixture.ledger.knowledgeOf(observer.id()).orElseThrow()
                     .of(SweepFixtures.TARGET_SHIP).orElseThrow();
             assertEquals(ScanTier.BASIC, record.tier());
-            assertTrue(record.confidence().permille() > 900,
-                    "a hull at fifty metres is a very strong return");
+            assertEquals(
+                    dev.voidcraft.model.sensor.ScanProgression.disclosedConfidence(ScanTier.BASIC),
+                    record.confidence(),
+                    "confidence is the tier, not the strength of the return");
             TargetSolutionService service = new TargetSolutionService(
-                    fixture.ledger, fixture.discovered, fixture.registry,
-                    TargetSolutionTuning.DEFAULT);
+                    fixture.ledger, fixture.discovered, TargetSolutionTuning.DEFAULT);
             TargetSelection selection = service.solve(observer,
                     TargetDesignation.ofHull(record.token(), new TickStamp(10L)),
                     new TickStamp(10L));
@@ -270,6 +336,71 @@ class TargetSolutionServiceTest {
                     TargetDesignation.ofHull(scene.contact().token(), new TickStamp(430L)),
                     new TickStamp(430L));
             assertTrue(later.solution().orElseThrow().quality().partsPerThousand() < fresh);
+        }
+    }
+
+    @Nested
+    @DisplayName("Science and Tactical work the same contact from the same sweep")
+    class Collaboration {
+
+        /**
+         * The issue's two-client case, end to end on one bridge: one ship's arrays sweep once, both
+         * seats end up holding the same contact, each holds what its own role earns, and Tactical
+         * turns its half into a firing solution. Nothing is shared between the seats to make this
+         * work — the ship swept for its whole crew, which is the shape ADR-0039 D3 chose.
+         */
+        @Test
+        void oneSweepGivesScienceTheIntelligenceAndTacticalTheAimPoint() {
+            SweepFixtures.World fixture = new SweepFixtures.World();
+            SweepFixtures.surveyArray(
+                    fixture.registry, SweepFixtures.OBSERVER_SHIP, SensorMode.ACTIVE);
+            SweepFixtures.equipTarget(fixture.registry, SweepFixtures.TARGET_SHIP);
+            fixture.shields.put(
+                    SweepFixtures.TARGET_SHIP, SweepFixtures.shields(SweepFixtures.TARGET_SHIP));
+            fixture.world.at(SweepFixtures.OBSERVER_SHIP, ORIGIN);
+            fixture.world.present(SweepFixtures.candidate(SweepFixtures.TARGET_SHIP,
+                    new WorldPoint(0, 64, -200), EmissionProfile.SILENT));
+            ObserverContext science = SweepFixtures.observer(
+                    1L, SweepFixtures.OBSERVER_SHIP, SweepFixtures.science());
+            ObserverContext tactical = SweepFixtures.observer(
+                    2L, SweepFixtures.OBSERVER_SHIP, SweepFixtures.tactical());
+            fixture.ledger.register(science);
+            fixture.ledger.register(tactical);
+            fixture.run(10L, 400);
+
+            ContactRecord scienceContact = fixture.ledger.knowledgeOf(science.id()).orElseThrow()
+                    .of(SweepFixtures.TARGET_SHIP).orElseThrow();
+            ContactRecord tacticalContact = fixture.ledger.knowledgeOf(tactical.id()).orElseThrow()
+                    .of(SweepFixtures.TARGET_SHIP).orElseThrow();
+            assertEquals(ScanTier.DEEP, scienceContact.tier());
+            assertEquals(ScanTier.DEEP, tacticalContact.tier());
+            assertTrue(holds(scienceContact,
+                    dev.voidcraft.model.sensor.KnowledgeField.SHIELD_FREQUENCY_EXACT));
+            assertFalse(holds(tacticalContact,
+                    dev.voidcraft.model.sensor.KnowledgeField.SHIELD_FREQUENCY_EXACT));
+            assertTrue(holds(tacticalContact,
+                    dev.voidcraft.model.sensor.KnowledgeField.WEAPON_MOUNT_CELLS));
+            assertFalse(holds(scienceContact,
+                    dev.voidcraft.model.sensor.KnowledgeField.WEAPON_MOUNT_CELLS));
+
+            TargetSolutionService service = new TargetSolutionService(
+                    fixture.ledger, fixture.discovered, TargetSolutionTuning.DEFAULT);
+            int mount = fixture.discovered
+                    .discoveryOf(tactical.id(), SweepFixtures.TARGET_SHIP).orElseThrow()
+                    .subsystems().stream()
+                    .filter(identity -> identity.subsystemClass() == SubsystemClass.WEAPON)
+                    .findFirst().orElseThrow().index();
+            TargetSelection selection = service.solve(tactical,
+                    TargetDesignation.ofSubsystem(tacticalContact.token(), mount, SCAN_END),
+                    SCAN_END);
+            assertTrue(selection.resolved(), "Tactical should be able to aim at a mount it holds");
+            assertEquals(SubsystemClass.WEAPON,
+                    selection.solution().orElseThrow().subsystem().orElseThrow().subsystemClass());
+        }
+
+        private boolean holds(
+                ContactRecord record, dev.voidcraft.model.sensor.KnowledgeField field) {
+            return record.believed().stream().anyMatch(believed -> believed.field() == field);
         }
     }
 

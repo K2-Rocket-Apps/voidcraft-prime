@@ -123,9 +123,10 @@ public final class ScienceProjector {
      * The Tactical summary of one server-side solution.
      *
      * @param solution the server's solution
+     * @param analysisFreshTicks how long an analysis stays fresh enough to aim with, positive
      * @return what its owner may be shown
      */
-    public TargetSolutionProjection solution(TargetSolution solution) {
+    public TargetSolutionProjection solution(TargetSolution solution, int analysisFreshTicks) {
         Objects.requireNonNull(solution, "solution");
         Optional<SubsystemAimPoint> aim = solution.subsystem();
         return new TargetSolutionProjection(
@@ -135,6 +136,6 @@ public final class ScienceProjector {
                 solution.ageTicks(),
                 aim.map(point -> OptionalInt.of(point.index())).orElseGet(OptionalInt::empty),
                 aim.map(SubsystemAimPoint::subsystemClass),
-                aim.map(SubsystemAimPoint::stale).orElse(false));
+                aim.map(point -> point.stale(analysisFreshTicks)).orElse(false));
     }
 }

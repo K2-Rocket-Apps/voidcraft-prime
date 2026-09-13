@@ -133,8 +133,7 @@ public final class SensorSuiteMath {
         return Optional.of(new SuiteAssessment(
                 new SensorCapability(rangeMetres, arcDegrees, bestTier, revisit, targets, analysisTicks),
                 quality,
-                contributing,
-                contributions.size()));
+                contributing));
     }
 
     private static int coolingPermille(SensorContribution contribution) {

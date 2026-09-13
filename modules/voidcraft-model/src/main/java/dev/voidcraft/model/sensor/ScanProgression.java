@@ -13,6 +13,10 @@ import java.util.Optional;
  * a sweep cannot see further because of something about the ship it is sweeping, and two candidates
  * that present identical geometry are indistinguishable to it.
  *
+ * <p>What it returns is deliberately asymmetric. The tier and the disclosed confidence are what an
+ * observer may be told; the signal that produced them is not, because it is an equation whose only
+ * unknowns are the target's range and emission. See {@link #disclosedConfidence(ScanTier)}.
+ *
  * <p>Depth is bought twice over, with signal and with time, and neither substitutes for the other.
  * A frigate parked alongside is a bright return and still only a detection until the suite has held
  * it; a faint contact held for an hour never becomes an analysis. That is what makes a deep scan a
@@ -20,7 +24,58 @@ import java.util.Optional;
  */
 public final class ScanProgression {
 
+    /**
+     * The confidence each earned tier is disclosed at, before ageing.
+     *
+     * <p>Confidence is a function of the tier and nothing else, and that is a confidentiality
+     * decision rather than a modelling one. The obvious implementation — disclose the signal that
+     * earned the tier — is a leak twice over, and both halves were live before this was changed.
+     *
+     * <p>The signal is {@code suiteQuality × rangeFalloff × (1 − attenuation) × aspectFalloff ×
+     * emissionGain}. Every term but two is a fact about the observer's own ship, which they know.
+     * So a disclosed signal is an equation whose remaining unknowns are the target's range and the
+     * target's emission — and confidence is not a {@code KnowledgeField}, so it passes
+     * {@link DisclosureMatrix}, {@code TruthReduction} and the projection's own validator without
+     * ever being checked. A bare detection would have carried a metre-accurate range where
+     * {@code RANGE_BAND} grants a one-kilometre bucket, and a continuous read-out of whether the
+     * target had raised shields, spun its reactor up, or started moving — three things the matrix
+     * gates behind a classification and an analysis.
+     *
+     * <p>Deriving it from the tier alone makes both impossible rather than merely harder, because
+     * the tier is already disclosed: the observer learns nothing from confidence they were not
+     * already told. What is lost is the ability to distinguish a strong return from a marginal one
+     * within a tier, and that is the right thing to lose — ADR-0031 defines confidence as "how far
+     * the observer's believed values may have drifted", which is a statement about staleness, and
+     * the projector's own ageing is what supplies it.
+     *
+     * <p>The exact signal is still computed and still decides which tier is earned. It stays on
+     * {@link ScanReturn#signalPermille()}, which no projection carries and no codec can encode.
+     */
+    private static final int BASIC_CONFIDENCE_PERMILLE = 400;
+
+    /** The confidence a classification is disclosed at. See {@link #BASIC_CONFIDENCE_PERMILLE}. */
+    private static final int BETTER_CONFIDENCE_PERMILLE = 700;
+
+    /** The confidence an analysis is disclosed at. See {@link #BASIC_CONFIDENCE_PERMILLE}. */
+    private static final int DEEP_CONFIDENCE_PERMILLE = 1000;
+
     private ScanProgression() {
+    }
+
+    /**
+     * The confidence a contact at this tier is disclosed at, before the projector ages it.
+     *
+     * @param tier the depth earned
+     * @return the disclosable confidence, which depends on nothing but the tier
+     */
+    public static Confidence disclosedConfidence(ScanTier tier) {
+        Objects.requireNonNull(tier, "tier");
+        return new Confidence(switch (tier) {
+            case NONE -> 0;
+            case BASIC -> BASIC_CONFIDENCE_PERMILLE;
+            case BETTER -> BETTER_CONFIDENCE_PERMILLE;
+            case DEEP -> DEEP_CONFIDENCE_PERMILLE;
+        });
     }
 
     /**
@@ -90,7 +145,7 @@ public final class ScanProgression {
         }
         ScanTier attainable = capability.attainableTier(heldTicks);
         ScanTier tier = earned.atLeast(attainable) ? attainable : earned;
-        return Optional.of(new ScanReturn(tier, new Confidence(signalPermille), signalPermille));
+        return Optional.of(new ScanReturn(tier, disclosedConfidence(tier), signalPermille));
     }
 
     /**

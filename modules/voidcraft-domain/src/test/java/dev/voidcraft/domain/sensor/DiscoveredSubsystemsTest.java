@@ -1,7 +1,6 @@
 package dev.voidcraft.domain.sensor;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
-import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -29,9 +28,9 @@ class DiscoveredSubsystemsTest {
     private static List<SubsystemIdentity> twoSubsystems() {
         return List.of(
                 new SubsystemIdentity(0, new ComponentKey(10L), new ComponentRevision(3L),
-                        SubsystemClass.WEAPON, new BlockCell(1, 2, 3)),
+                        SubsystemClass.WEAPON, new BlockCell(1, 2, 3), true, false),
                 new SubsystemIdentity(1, new ComponentKey(11L), new ComponentRevision(1L),
-                        SubsystemClass.PROPULSION, new BlockCell(4, 5, 6)));
+                        SubsystemClass.PROPULSION, new BlockCell(4, 5, 6), false, false));
     }
 
     @Test
@@ -85,16 +84,6 @@ class DiscoveredSubsystemsTest {
                 "the first analysis should have been evicted");
         assertTrue(discovered.discoveryOf(ALICE, new ShipKey(604L)).isPresent(),
                 "the newest should survive");
-    }
-
-    @Test
-    @DisplayName("forgetting a contact forgets its analysis, so a mapping never outlives its contact")
-    void forgettingDropsTheMapping() {
-        DiscoveredSubsystems discovered = new DiscoveredSubsystems(4);
-        discovered.record(ALICE, TARGET, twoSubsystems(), NOW);
-        assertTrue(discovered.forget(ALICE, TARGET));
-        assertFalse(discovered.forget(ALICE, TARGET));
-        assertTrue(discovered.resolve(ALICE, TARGET, 0).isEmpty());
     }
 
     @Test

@@ -23,7 +23,9 @@ import dev.voidcraft.model.sensor.DecayPolicy;
 import dev.voidcraft.model.sensor.EmissionProfile;
 import dev.voidcraft.model.sensor.KnowledgeBudget;
 import dev.voidcraft.model.sensor.ObserverId;
+import dev.voidcraft.model.sensor.ScanTier;
 import dev.voidcraft.model.sensor.ScanThresholds;
+import dev.voidcraft.model.sensor.SensorArrayTuning;
 import dev.voidcraft.model.sensor.SensorExtension;
 import dev.voidcraft.model.sensor.SensorMode;
 import dev.voidcraft.model.sensor.SharePolicy;
@@ -119,6 +121,14 @@ public final class SweepFixtures {
                 ComponentCause.EXPLICIT_MUTATION,
                 new TickStamp(1L)).orElseThrow();
     }
+
+    /**
+     * A tuning that deliberately diverges: 200 heat a sweep against 1 per tick of cooling over a
+     * 10-tick interval. Nothing shipped is tuned this way — {@code SensorSweepTest} asserts that —
+     * and it exists so the heat ceiling itself can be exercised rather than argued about.
+     */
+    public static final SensorArrayTuning RUNAWAY_TUNING = new SensorArrayTuning(
+            2000, 180, ScanTier.DEEP, 10, 2, 100, 200, 1, 400, 100, 200);
 
     /** One survey array looking dead ahead, undamaged, in the given mode. */
     public static ComponentRecord surveyArray(ComponentRegistry registry, ShipKey ship, SensorMode mode) {
@@ -228,6 +238,11 @@ public final class SweepFixtures {
             return this;
         }
 
+        public ScriptedWorld reveal(ShipKey ship) {
+            hidden.remove(ship);
+            return this;
+        }
+
         public ScriptedWorld present(SensorCandidate candidate) {
             candidates.add(candidate);
             return this;
@@ -296,7 +311,16 @@ public final class SweepFixtures {
                 new DiscoveredSubsystems(SensorSweepBudget.DEFAULT.analysedTargetsPerObserver());
         public final SpoofOverlay spoof = new SpoofOverlay();
         public final Map<ShipKey, ShieldBankSnapshot> shields = new HashMap<>();
-        public final SensorSuiteIndex suites = new SensorSuiteIndex(registry, power);
+        /**
+         * The tuning every survey array in this world is resolved with. A test that wants hardware
+         * the shipped catalog does not contain sets this before installing its arrays.
+         */
+        public SensorArrayTuning surveyTuning = SensorTypes.SURVEY_TUNING;
+
+        public final SensorSuiteIndex suites = new SensorSuiteIndex(registry, power,
+                typeId -> typeId.equals(SensorTypes.SURVEY_ARRAY)
+                        ? Optional.of(surveyTuning)
+                        : SensorTypes.tuningOf(typeId));
         public final ComponentTruthContributor components =
                 new ComponentTruthContributor(registry, SubsystemCatalog.builtIn());
         public final SensorSweep sweep;

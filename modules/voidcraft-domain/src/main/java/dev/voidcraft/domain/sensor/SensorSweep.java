@@ -1,5 +1,6 @@
 package dev.voidcraft.domain.sensor;
 
+import dev.voidcraft.model.component.ComponentKey;
 import dev.voidcraft.model.sensor.Confidence;
 import dev.voidcraft.model.sensor.ContactEstimate;
 import dev.voidcraft.model.sensor.EmissionMath;
@@ -23,11 +24,14 @@ import dev.voidcraft.model.space.WorldPoint;
 import dev.voidcraft.model.space.WorldVector;
 import dev.voidcraft.model.time.TickStamp;
 import java.util.ArrayList;
+import java.util.HashSet;
 import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.Set;
 
 /**
  * The authoritative sensor sweep: the thing that turns installed hardware into contacts.
@@ -149,13 +153,13 @@ public final class SensorSweep {
      * silently reshuffling whose turn it is to sweep.
      */
     private List<ShipKey> crewedShips() {
-        List<ShipKey> ships = new ArrayList<>();
+        // A set rather than a list scan: this runs every tick, and a contains() over a growing list
+        // would make the cheapest part of the sweep quadratic in the number of crewed hulls.
+        Set<ShipKey> distinct = new LinkedHashSet<>();
         for (ObserverKnowledge knowledge : ledger.all()) {
-            ShipKey ship = knowledge.context().ship();
-            if (!ships.contains(ship)) {
-                ships.add(ship);
-            }
+            distinct.add(knowledge.context().ship());
         }
+        List<ShipKey> ships = new ArrayList<>(distinct);
         ships.sort((left, right) -> Long.compare(left.value(), right.value()));
         return ships;
     }
@@ -166,13 +170,18 @@ public final class SensorSweep {
             return;
         }
         Optional<SuiteAssessment> assessed = SensorSuiteMath.assess(contributions);
-        List<SensorContribution> ready = readyArrays(contributions);
-        advanceArrays(contributions, ready, assessed);
-        if (assessed.isEmpty() || ready.isEmpty()) {
-            return;
-        }
+        // Everything that decides whether a sweep can happen at all is settled before any array
+        // state is advanced. An array must not pay heat and reset its revisit countdown for a sweep
+        // that never ran — which is what happened when the frame was resolved after this point: a
+        // ship whose frame was briefly unresolvable came back with hot arrays and no contacts, and
+        // a sustained failure would have held its whole suite permanently off-cadence.
         Optional<ShipFrame> frame = world.frameOf(ship);
-        if (frame.isEmpty()) {
+        List<SensorContribution> ready = assessed.isEmpty() || frame.isEmpty()
+                ? List.of()
+                : readyArrays(contributions);
+        advanceArrays(contributions, ready);
+        runtime.retainOnly(ship, liveKeys(contributions));
+        if (ready.isEmpty()) {
             return;
         }
         tally.shipsSwept++;
@@ -275,6 +284,18 @@ public final class SensorSweep {
             TickStamp now,
             Tally tally) {
         ScanReturn returned = best.returned();
+        Optional<ContactRecord> held = knowledge.of(candidate.ship());
+        if (held.isPresent() && held.get().tier().atLeast(returned.tier())
+                && held.get().tier() != returned.tier()) {
+            // A shallower look adds nothing to knowledge the observer already holds more deeply,
+            // and submitting it would replace the deeper reading: the ledger takes the observation's
+            // tier as the contact's tier. On a hull carrying both instruments the fast search array
+            // is ready roughly three times in every survey interval, so without this the survey
+            // array's analysis survived exactly one tick in thirty. Depth is shed by decay, on its
+            // own schedule, which is the mechanism ADR-0031 gave it.
+            tally.observationsSkipped++;
+            return;
+        }
         ContactEstimate estimate =
                 estimateOf(candidate, best.array().rangeMetres(), returned.confidence());
         ObservationGeometry geometry = new ObservationGeometry(
@@ -368,12 +389,24 @@ public final class SensorSweep {
     }
 
     /**
-     * The believed kinematics of a contact.
+     * The believed kinematics of a contact — believed, and actually lossy.
      *
-     * <p>The uncertainty grows with distance and falls with the strength of the return, which is
-     * what makes a faint contact at the edge of the envelope a region rather than a point. Both
-     * sigmas stay server-side: ADR-0031's matrix has no field for them, and disclosing a
-     * metre-valued uncertainty derived from range would hand a client back the exact range that
+     * <p>The uncertainty grows with distance and falls with the tier, which is what makes a faint
+     * contact at the edge of the envelope a region rather than a point. It is then <em>applied</em>,
+     * by snapping the believed position and velocity onto a grid that coarse. That step is the
+     * difference between an estimate and truth wearing a nicer name, and leaving it out was a real
+     * defect: the sigma was computed, carried, and never spent, so a marginal contact at three
+     * kilometres plotted to the centimetre exactly like one alongside, and {@code ESTIMATED_POSITION}
+     * at {@code DEEP} handed back the exact transform the whole subsystem exists to withhold.
+     *
+     * <p>Snapping rather than perturbing, and no randomness anywhere. A deterministic reduction is
+     * reproducible on a restart, identical for two observers who earned the same tier, and free of
+     * the frame-to-frame jitter a per-tick random offset would put on a client's plot — and it
+     * cannot be averaged away by watching a stationary contact for long enough, which is exactly
+     * what repeated random error can.
+     *
+     * <p>Both sigmas stay server-side regardless. ADR-0031's matrix has no field for them, and a
+     * metre-valued uncertainty derived from range would hand back the range that
      * {@code RANGE_BAND} exists to withhold.
      */
     private static ContactEstimate estimateOf(
@@ -381,11 +414,30 @@ public final class SensorSweep {
         double uncertainty = Math.max(1.0, rangeMetres / 100.0)
                 * (1.0 + (1000 - confidence.permille()) / 250.0);
         return new ContactEstimate(
-                candidate.position(),
-                candidate.velocity(),
+                snap(candidate.position(), uncertainty),
+                snap(candidate.velocity(), uncertainty / 4.0),
                 uncertainty,
                 uncertainty / 4.0,
                 candidate.sizeMetres());
+    }
+
+    private static WorldPoint snap(WorldPoint point, double quantumMetres) {
+        return new WorldPoint(
+                snap(point.x(), quantumMetres),
+                snap(point.y(), quantumMetres),
+                snap(point.z(), quantumMetres));
+    }
+
+    private static WorldVector snap(WorldVector vector, double quantumMetres) {
+        return new WorldVector(
+                snap(vector.x(), quantumMetres),
+                snap(vector.y(), quantumMetres),
+                snap(vector.z(), quantumMetres));
+    }
+
+    private static double snap(double value, double quantumMetres) {
+        double quantum = Math.max(1.0e-3, quantumMetres);
+        return Math.floor(value / quantum) * quantum;
     }
 
     private static boolean underWay(SensorCandidate candidate) {
@@ -399,6 +451,19 @@ public final class SensorSweep {
                 array.placement().cell().z() + 0.5);
     }
 
+    /**
+     * The arrays that currently exist on this ship, so the live runtime can forget the ones that
+     * do not. Without this the runtime grows by one entry every time a dish is destroyed and
+     * rebuilt, which is a server-side store a player can grow by playing.
+     */
+    private static Set<ComponentKey> liveKeys(List<SensorContribution> contributions) {
+        Set<ComponentKey> keys = new HashSet<>();
+        for (SensorContribution contribution : contributions) {
+            keys.add(contribution.key());
+        }
+        return keys;
+    }
+
     private static List<SensorContribution> readyArrays(List<SensorContribution> contributions) {
         List<SensorContribution> ready = new ArrayList<>();
         for (SensorContribution contribution : contributions) {
@@ -410,23 +475,41 @@ public final class SensorSweep {
     }
 
     /**
-     * Arrays that swept take their heat and their revisit countdown; every other array cools,
-     * whether or not it was able to contribute. An array that shut down on heat has to cool down
-     * to come back, which is the whole point of the limit.
+     * Arrays that swept take their own heat and their own revisit countdown; every other array
+     * cools, whether or not it was able to contribute. An array that shut down on heat has to cool
+     * down to come back, which is the whole point of the limit.
+     *
+     * <p>"Their own" is load-bearing and was wrong once. The suite's assessed revisit interval is
+     * the <em>minimum</em> across contributing arrays, so handing it to every array made the
+     * slowest array inherit the fastest one's cadence — and fitting a fast search array beside a
+     * slow survey array drove the survey array at roughly three times its tuned rate until it cooked
+     * itself and the crew could never earn an analysis again. Owning both instruments was strictly
+     * worse than owning one, which inverts the whole point of having two types.
      */
     private void advanceArrays(
-            List<SensorContribution> contributions,
-            List<SensorContribution> ready,
-            Optional<SuiteAssessment> assessed) {
-        int revisit = assessed
-                .map(assessment -> assessment.capability().revisitIntervalTicks())
-                .orElse(1);
-        for (SensorContribution contribution : contributions) {
-            SensorArrayState next = ready.contains(contribution)
-                    ? contribution.state().swept(contribution.tuning(), revisit)
-                    : contribution.state().cooled(contribution.tuning());
-            runtime.put(contribution.key(), next);
+            List<SensorContribution> contributions, List<SensorContribution> ready) {
+        Set<ComponentKey> swept = new HashSet<>();
+        for (SensorContribution contribution : ready) {
+            swept.add(contribution.key());
         }
+        for (SensorContribution contribution : contributions) {
+            SensorArrayState next = swept.contains(contribution.key())
+                    ? contribution.state().swept(contribution.tuning(), revisitOf(contribution))
+                    : contribution.state().cooled(contribution.tuning());
+            runtime.put(contribution.ship(), contribution.key(), next);
+        }
+    }
+
+    /**
+     * One array's own revisit interval, after its damage, heat, and mode.
+     *
+     * @param contribution the array, which has just swept and is therefore contributing
+     * @return the interval, saturating at one tick for an array whose envelope cannot be computed
+     */
+    private static int revisitOf(SensorContribution contribution) {
+        return SensorSuiteMath.arrayCapability(contribution)
+                .map(SensorCapability::revisitIntervalTicks)
+                .orElse(1);
     }
 
     private List<ObserverKnowledge> crewOf(ShipKey ship) {
@@ -457,11 +540,13 @@ public final class SensorSweep {
         private int returnsProduced;
         private int observationsApplied;
         private int observationsRefused;
+        private int observationsSkipped;
         private int analysesRecorded;
 
         private SensorSweepResult toResult() {
             return new SensorSweepResult(shipsSwept, arraysSwept, candidatesConsidered,
-                    returnsProduced, observationsApplied, observationsRefused, analysesRecorded);
+                    returnsProduced, observationsApplied, observationsRefused, observationsSkipped,
+                    analysesRecorded);
         }
     }
 }

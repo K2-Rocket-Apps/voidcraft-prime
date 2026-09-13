@@ -158,8 +158,23 @@ final class SweepWorld {
         };
     }
 
-    /** An observing ship with one active survey array, a shielded, equipped target ahead of it. */
+    /** An observing ship with one active survey array, a shielded, equipped target 200 m ahead. */
     static SweepWorld engagement() {
+        return engagementAt(200.0);
+    }
+
+    /** The same engagement with the target running as loudly as a ship can run. */
+    static SweepWorld loudEngagement() {
+        return engagementAt(200.0, new EmissionProfile(true, 1000, 1000, 1000));
+    }
+
+    /** The same engagement with the target at a chosen range dead ahead. */
+    static SweepWorld engagementAt(double rangeMetres) {
+        return engagementAt(rangeMetres, EmissionProfile.SILENT);
+    }
+
+    /** The same engagement with a chosen range and a chosen emission. */
+    static SweepWorld engagementAt(double rangeMetres, EmissionProfile emission) {
         SweepWorld world = new SweepWorld();
         world.install(OBSERVER_SHIP, SensorTypes.SURVEY_ARRAY, new BlockCell(0, 0, 4),
                 new ComponentHealth(100, 100),
@@ -167,8 +182,8 @@ final class SweepWorld {
         world.equipTarget();
         world.shields.put(TARGET_SHIP, shieldsOf(TARGET_SHIP));
         world.frames.put(OBSERVER_SHIP, frameAt(new WorldPoint(0, 64, 0)));
-        world.candidates.add(new SensorCandidate(TARGET_SHIP, new WorldPoint(0, 64, -200),
-                WorldVector.ZERO, 48.0, EmissionProfile.SILENT));
+        world.candidates.add(new SensorCandidate(TARGET_SHIP, new WorldPoint(0, 64, -rangeMetres),
+                WorldVector.ZERO, 48.0, emission));
         return world;
     }
 

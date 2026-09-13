@@ -3,6 +3,7 @@ package dev.voidcraft.model.sensor;
 import dev.voidcraft.model.component.ComponentKey;
 import dev.voidcraft.model.component.ComponentOperatingState;
 import dev.voidcraft.model.component.ComponentPlacement;
+import dev.voidcraft.model.ship.ShipKey;
 import java.util.Objects;
 
 /**
@@ -14,6 +15,7 @@ import java.util.Objects;
  * sweep rather than once per candidate is what keeps the scanner's cost proportional to arrays
  * rather than to arrays times contacts.
  *
+ * @param ship the hull the array is installed on
  * @param key the array's stable component identity
  * @param placement where the array sits and which way it looks, in ship-local space
  * @param tuning the array's configured capability
@@ -23,6 +25,7 @@ import java.util.Objects;
  * @param operatingState whether the component itself can function
  */
 public record SensorContribution(
+        ShipKey ship,
         ComponentKey key,
         ComponentPlacement placement,
         SensorArrayTuning tuning,
@@ -32,6 +35,7 @@ public record SensorContribution(
         ComponentOperatingState operatingState) {
 
     public SensorContribution {
+        Objects.requireNonNull(ship, "ship");
         Objects.requireNonNull(key, "key");
         Objects.requireNonNull(placement, "placement");
         Objects.requireNonNull(tuning, "tuning");

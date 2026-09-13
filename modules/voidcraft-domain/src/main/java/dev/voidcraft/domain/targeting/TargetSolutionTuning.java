@@ -13,17 +13,19 @@ package dev.voidcraft.domain.targeting;
  * @param deepCeilingPermille the most an analysis can produce, at least the classification ceiling
  * @param freshnessDecayPerTick how much quality one tick of age costs, non-negative
  * @param stalenessPenaltyPermille the fraction of quality that survives a stale subsystem, 0 to 1000
+ * @param analysisFreshTicks how long an analysis stays fresh enough to aim with, positive
  */
 public record TargetSolutionTuning(
         int basicCeilingPermille,
         int betterCeilingPermille,
         int deepCeilingPermille,
         int freshnessDecayPerTick,
-        int stalenessPenaltyPermille) {
+        int stalenessPenaltyPermille,
+        int analysisFreshTicks) {
 
-    /** The balance this issue ships. */
+    /** The balance this issue ships: an analysis is worth aiming with for ten seconds. */
     public static final TargetSolutionTuning DEFAULT =
-            new TargetSolutionTuning(400, 750, 1000, 8, 500);
+            new TargetSolutionTuning(400, 750, 1000, 8, 500, 200);
 
     public TargetSolutionTuning {
         requirePermille(basicCeilingPermille, "basicCeilingPermille");
@@ -41,6 +43,10 @@ public record TargetSolutionTuning(
         if (freshnessDecayPerTick < 0) {
             throw new IllegalArgumentException(
                     "freshness decay must not be negative, got " + freshnessDecayPerTick);
+        }
+        if (analysisFreshTicks < 1) {
+            throw new IllegalArgumentException(
+                    "an analysis must stay fresh for at least a tick, got " + analysisFreshTicks);
         }
     }
 

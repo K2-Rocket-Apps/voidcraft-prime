@@ -8,6 +8,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import dev.voidcraft.model.component.ComponentKey;
 import dev.voidcraft.model.component.ComponentOperatingState;
 import dev.voidcraft.model.component.ComponentPlacement;
+import dev.voidcraft.model.ship.ShipKey;
 import dev.voidcraft.model.space.BlockCell;
 import dev.voidcraft.model.space.ModelVector;
 import java.util.List;
@@ -23,6 +24,8 @@ import org.junit.jupiter.api.Test;
  */
 class SensorSuiteMathTest {
 
+    private static final ShipKey SHIP = new ShipKey(1L);
+
     private static final SensorArrayTuning TUNING = new SensorArrayTuning(
             2000, 180, ScanTier.DEEP, 20, 4, 200, 40, 4, 400, 120, 250);
 
@@ -30,6 +33,7 @@ class SensorSuiteMathTest {
             long key, SensorMode mode, int heat, int healthPermille, boolean powered,
             ComponentOperatingState operatingState) {
         return new SensorContribution(
+                SHIP,
                 new ComponentKey(key),
                 new ComponentPlacement(new BlockCell(0, 0, 0), new ModelVector(0.0, 0.0, 1.0)),
                 TUNING,
@@ -139,6 +143,7 @@ class SensorSuiteMathTest {
             SensorArrayTuning wide = new SensorArrayTuning(
                     2000, 340, ScanTier.DEEP, 20, 4, 200, 40, 4, 400, 120, 250);
             SensorContribution contribution = new SensorContribution(
+                    SHIP,
                     new ComponentKey(1L),
                     new ComponentPlacement(new BlockCell(0, 0, 0), new ModelVector(0.0, 0.0, 1.0)),
                     wide,
@@ -190,13 +195,12 @@ class SensorSuiteMathTest {
         }
 
         @Test
-        void installedArraysAreCountedSeparatelyFromContributingOnes() {
+        void onlyArraysThatCanReturnSomethingAreCounted() {
             SuiteAssessment assessment = SensorSuiteMath.assess(List.of(
                     healthy(1L, SensorMode.ACTIVE),
                     array(2L, SensorMode.ACTIVE, 0, 1000, false, ComponentOperatingState.OPERATIONAL)))
                     .orElseThrow();
             assertEquals(1, assessment.contributingArrays());
-            assertEquals(2, assessment.installedArrays());
         }
 
         @Test

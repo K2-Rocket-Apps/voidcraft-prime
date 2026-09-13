@@ -14,6 +14,7 @@ package dev.voidcraft.domain.sensor;
  * @param returnsProduced how many candidate hulls produced a detection for at least one observer
  * @param observationsApplied how many observations the ledger accepted
  * @param observationsRefused how many the ledger refused, budget included
+ * @param observationsSkipped how many were shallower than the observer already held
  * @param analysesRecorded how many deep scans resolved a subsystem mapping
  */
 public record SensorSweepResult(
@@ -23,8 +24,9 @@ public record SensorSweepResult(
         int returnsProduced,
         int observationsApplied,
         int observationsRefused,
+        int observationsSkipped,
         int analysesRecorded) {
 
     /** A tick in which no ship was due to sweep. */
-    public static final SensorSweepResult IDLE = new SensorSweepResult(0, 0, 0, 0, 0, 0, 0);
+    public static final SensorSweepResult IDLE = new SensorSweepResult(0, 0, 0, 0, 0, 0, 0, 0);
 }

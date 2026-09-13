@@ -4,6 +4,7 @@ import dev.voidcraft.domain.component.ComponentRegistry;
 import dev.voidcraft.domain.power.PowerLinkExtension;
 import dev.voidcraft.domain.power.PowerTypes;
 import dev.voidcraft.model.component.ComponentExtension;
+import dev.voidcraft.model.component.ComponentOperatingState;
 import dev.voidcraft.model.component.ComponentRecord;
 import dev.voidcraft.model.sensor.EmissionProfile;
 import dev.voidcraft.model.sensor.SensorExtension;
@@ -99,14 +100,29 @@ public final class ShipEmissionSource {
     }
 
     /**
-     * The loudest array on the hull sets the illumination, not the average. One dish running at
-     * {@link SensorMode#FOCUSED} is a bright, narrow emission whether or not five others are silent,
-     * and averaging would let a crew hide a survey sweep behind a stack of passive receivers.
+     * How hard the ship's own sensors are illuminating, read from each mode's heat factor.
+     *
+     * <p>Heat is the right quantity because it has the same cause: an array is hot because it is
+     * radiating power, and the power it radiates is exactly what another ship's receiver hears.
+     * Giving {@link SensorMode} a second, independent "loudness" column would be two numbers for
+     * one physical fact, free to drift apart the first time somebody retuned only one of them.
+     *
+     * <p>The loudest array sets the figure, not the average. One dish at {@link SensorMode#FOCUSED}
+     * is a bright emission whether or not five others are silent, and averaging would let a crew
+     * hide a survey sweep behind a stack of passive receivers. The result is clamped because
+     * {@code FOCUSED} runs above the nominal heat factor and emission saturates at "as loud as a
+     * ship gets".
      */
     private int illuminationPermille(ShipKey ship) {
         List<ComponentRecord> arrays = registry.byCapability(ship, SensorTypes.SENSOR_ARRAY);
         int loudest = 0;
         for (ComponentRecord array : arrays) {
+            if (array.operatingState() == ComponentOperatingState.DESTROYED
+                    || array.operatingState() == ComponentOperatingState.INOPERATIVE) {
+                // A wrecked dish radiates nothing, whatever mode it was left in. Counting it would
+                // make a ship loudest at the moment its sensors were shot off.
+                continue;
+            }
             Optional<ComponentExtension> extension = array.extension();
             if (extension.isPresent() && extension.get() instanceof SensorExtension sensor) {
                 loudest = Math.max(loudest, sensor.mode().heatPermille());

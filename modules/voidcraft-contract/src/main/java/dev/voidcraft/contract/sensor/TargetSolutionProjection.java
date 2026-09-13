@@ -18,11 +18,12 @@ import java.util.OptionalInt;
  * lives in {@code voidcraft-domain}, which the wire codec beside this record cannot name, so there
  * is no path that ships one by accident.
  *
- * <p>{@code staleSubsystem} is a statement about the observer's own knowledge rather than about the
- * target: it says the analysis they are aiming with is out of date. A gunner who is told nothing
- * would fire at a component the scan found and the target has since rebuilt, and would have no way
- * to know why the shot went wide. Withholding it would protect nothing — they already earned the
- * subsystem disclosure — and would make the quality number beside it unexplainable.
+ * <p>{@code staleSubsystem} is a statement about the observer's own knowledge and nothing else: it
+ * says their analysis is older than the window an analysis stays useful for. It is deliberately not
+ * derived from the target's current state — a flag that flipped when the component was actually
+ * repaired or destroyed would be a live per-component feed of exactly the analysis-tier, role-gated
+ * data the scan is supposed to make perishable. Age is the observer's own clock, so telling them
+ * discloses nothing and makes the quality number beside it explainable.
  *
  * @param contact the observer's opaque handle on the designated contact
  * @param tier the depth of the knowledge behind the solution

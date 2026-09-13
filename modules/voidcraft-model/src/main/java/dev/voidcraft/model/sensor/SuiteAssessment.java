@@ -5,20 +5,19 @@ import java.util.Objects;
 /**
  * What one ship's whole sensor suite can currently do.
  *
- * <p>The installed count travels beside the contributing one because the difference is what a
- * Science station needs to show: "four arrays, one working" is a damage report, and a suite that
- * reported only its envelope would hide it.
+ * <p>The contributing count travels beside the envelope because the two answer different
+ * questions: the envelope is what the suite can reach, and the count is how much redundancy is left
+ * behind it. A suite reporting only its envelope looks identical whether it is one array from
+ * silence or five.
  *
  * @param capability the envelope the suite earns, in the terms Issue #34 declared
  * @param qualityPermille the best return the suite can produce before range and environment, 0..1000
  * @param contributingArrays how many arrays are powered, intact, and cool enough to return anything
- * @param installedArrays how many arrays are installed at all
  */
 public record SuiteAssessment(
         SensorCapability capability,
         int qualityPermille,
-        int contributingArrays,
-        int installedArrays) {
+        int contributingArrays) {
 
     public SuiteAssessment {
         Objects.requireNonNull(capability, "capability");
@@ -29,10 +28,6 @@ public record SuiteAssessment(
         if (contributingArrays < 1) {
             throw new IllegalArgumentException(
                     "a suite with no contributing array is not a suite, got " + contributingArrays);
-        }
-        if (installedArrays < contributingArrays) {
-            throw new IllegalArgumentException(
-                    "installed arrays " + installedArrays + " is below contributing " + contributingArrays);
         }
     }
 }

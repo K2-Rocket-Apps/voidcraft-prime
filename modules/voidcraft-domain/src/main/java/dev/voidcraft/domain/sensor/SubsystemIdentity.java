@@ -19,18 +19,29 @@ import java.util.Objects;
  * key, and a Tactical officer aiming at a three-second-old analysis should be told their solution
  * is stale rather than quietly aimed at whatever is there now.
  *
+ * <p>The two disclosure flags are what entitlement is decided on, and they are recorded here rather
+ * than re-derived because re-deriving it went wrong. Matching a designated subsystem's cell against
+ * the cells an observer holds looks equivalent and is not: the component registry does not enforce
+ * one component per cell, so a generator sharing a cell with a weapon mount was authorised by the
+ * mount's disclosure, and a Tactical officer could aim at a reactor whose existence they had never
+ * been told of. Recording which field actually carried each component removes the coincidence.
+ *
  * @param index the position of this subsystem in the disclosed lists, non-negative
  * @param component the target's component identity, never disclosed
  * @param revision the revision the component was at when it was discovered
  * @param subsystemClass what the observer was told this component is
  * @param cell the ship-local cell the observer was told it sits in
+ * @param disclosedAsMount whether this component's cell was carried by {@code WEAPON_MOUNT_CELLS}
+ * @param disclosedAsWeakness whether it was carried by {@code STRUCTURAL_WEAKNESS}
  */
 public record SubsystemIdentity(
         int index,
         ComponentKey component,
         ComponentRevision revision,
         SubsystemClass subsystemClass,
-        BlockCell cell) {
+        BlockCell cell,
+        boolean disclosedAsMount,
+        boolean disclosedAsWeakness) {
 
     public SubsystemIdentity {
         Objects.requireNonNull(component, "component");

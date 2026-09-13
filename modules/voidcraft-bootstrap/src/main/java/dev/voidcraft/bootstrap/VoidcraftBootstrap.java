@@ -549,13 +549,13 @@ public final class VoidcraftBootstrap implements ModInitializer {
                 EmissionTuning.DEFAULT);
         TargetDesignationRegistry targetDesignations = new TargetDesignationRegistry();
         TargetSolutionService targetSolutions = new TargetSolutionService(
-                knowledge, discoveredSubsystems, registry, TargetSolutionTuning.DEFAULT);
+                knowledge, discoveredSubsystems, TargetSolutionTuning.DEFAULT);
         // Issue #26's DefaultLockQualityProvider said in its own javadoc that it was "deliberately
         // not real sensors" and named this issue as what replaces it. It is replaced rather than
         // wrapped: a range falloff underneath knowledge would let a ship lock a hull nobody has
         // detected, which is the exact property the swap exists to remove.
         KnowledgeLockQualityProvider lockQuality =
-                new KnowledgeLockQualityProvider(knowledge, targetSolutions);
+                new KnowledgeLockQualityProvider(knowledge, targetSolutions, targetDesignations);
         LauncherSystem launchers = new LauncherSystem(registry, allocation, projectileRegistry, ships.state());
         ProjectileSystem projectiles = new ProjectileSystem(
                 projectileRegistry, lockQuality, ships.state(), ships.locator(), ships.blocks(), damage,

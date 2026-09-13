@@ -166,6 +166,44 @@ class SensorPayloadSecrecyTest {
                 "an analysis that has decayed must stop carrying the frequency it bought");
     }
 
+    /**
+     * The channel the sentinel sweep is structurally blind to, and which it therefore has to be
+     * asked about directly. Confidence is not a {@code KnowledgeField}, so it passes the disclosure
+     * matrix, the truth reduction and the projection's own validator unchecked — and it used to be
+     * the raw signal, which is a product of the target's range and of its raised shields, reactor
+     * output, speed and sensor mode. Two payloads that differ only in the target's behaviour must
+     * be identical in it.
+     */
+    @Test
+    @DisplayName("the payload does not change when the target's own behaviour does")
+    void behaviourDoesNotReachTheWireThroughConfidence() {
+        ContactProjection quiet = contactOf(SweepWorld.engagement(), StationRoles.HELM);
+        ContactProjection loud = contactOf(SweepWorld.loudEngagement(), StationRoles.HELM);
+        assertEquals(quiet.tier(), loud.tier(), "both reached the same depth");
+        assertEquals(quiet.confidence(), loud.confidence(),
+                "a Helm seat must not read the target's shields and reactor off its confidence");
+    }
+
+    @Test
+    @DisplayName("nor when the target's range does")
+    void rangeDoesNotReachTheWireThroughConfidence() {
+        ContactProjection near = contactOf(SweepWorld.engagementAt(100.0), StationRoles.HELM);
+        ContactProjection far = contactOf(SweepWorld.engagementAt(900.0), StationRoles.HELM);
+        assertEquals(near.tier(), far.tier());
+        assertEquals(near.confidence(), far.confidence(),
+                "confidence at full resolution inverts to a range RANGE_BAND withholds");
+    }
+
+    private ContactProjection contactOf(SweepWorld world, StationRole role) {
+        ObserverContext observer = world.seat(1L, role);
+        world.run(10L, 400);
+        return projector.project(
+                        world.ledger.knowledgeOf(observer.id()).orElseThrow(),
+                        new TickStamp(410L))
+                .contacts()
+                .get(0);
+    }
+
     @Test
     @DisplayName("a client that never detected the target receives nothing about it")
     void anObserverWhoNeverLookedReceivesNothing() {

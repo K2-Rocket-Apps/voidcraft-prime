@@ -350,7 +350,9 @@ A field-level matrix governs every planned datum: the tier that discloses it, th
 
 The projection type validates itself against that matrix, and the wire codec sits in `voidcraft-contract`, which the module graph gives no edge to `voidcraft-domain` — so the serializer cannot reach a truth object at all. Contacts have a state machine with named causes, decay that sheds scan depth before it loses the track, deadline-indexed ageing rather than a per-tick sweep, per-tier contact and byte budgets measured against the real payload format, and an electronic-warfare hook whose whole surface takes an observation and returns an observation, so a jammer can rewrite a belief and cannot touch truth.
 
-The sensors themselves are Issue #35's. This is the contract they implement against.
+The sensors themselves are Issue #35's, accepted as [ADR-0039](decisions/0039-physical-sensors-scan-progression-and-subsystem-targeting.md), and they implement against this contract rather than restating it: physical arrays whose power, damage, heat, and mode decide what a ship can see; depth bought with both signal and time; and discovery read from the live component registry and shield bank, so a mount that was destroyed stops appearing because the registry says so.
+
+Two additions to the boundary came with them. A disclosed subsystem is an index, and the join from that index to a real `ComponentKey` and the revision it was discovered at stays server-side, so a client never holds another ship's component identity and a repaired component makes a solution report itself stale rather than silently re-aim. And the target solution weapons consume lives in `voidcraft-domain` for exactly the reason the truth object does — it names the target and its components, so the module graph, not a review, is what keeps it off the wire. Guidance now derives from that solution rather than from raw distance, which means a ship nobody aboard has detected cannot be locked at any range.
 
 ## Test architecture
 

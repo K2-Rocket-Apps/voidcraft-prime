@@ -13,6 +13,16 @@ package dev.voidcraft.model.sensor;
  * suite that only listens cannot resolve a hull's internals, so a crew that wants an analysis has
  * to illuminate the target and accept being loud about it. Encoding the ceiling here rather than
  * in the sweep keeps "what can this mode ever earn" answerable without reading the scanner.
+ *
+ * <p><b>Heat is a rate, and the table has to be read as one.</b> A mode's heat multiplier is per
+ * <em>sweep</em>, and its revisit multiplier decides how often a sweep happens, so the quantity
+ * that matters is the product. {@link #FOCUSED} makes less heat per sweep than the raw multiplier
+ * suggests it should and is still much the hottest mode per second, because it sweeps half again as
+ * often. Getting this wrong is not a balance nudge: a mode whose per-sweep heat exceeds what its
+ * own interval can shed diverges, saturates, and switches its array off permanently, which is how
+ * an earlier table made {@code FOCUSED} incapable of ever producing the analysis it exists for.
+ * Every shipped mode is sustainable at its own cadence against its array's cooling rate, and
+ * {@code SensorSweepTest} holds that invariant for each of them.
  */
 public enum SensorMode {
 
@@ -23,7 +33,7 @@ public enum SensorMode {
     ACTIVE(1000, 1000, 1000, 1000, 1000, 1000, ScanTier.DEEP),
 
     /** Narrow and hot: reach and fast analysis, bought with most of the arc. */
-    FOCUSED(1700, 350, 1250, 700, 600, 1800, ScanTier.DEEP);
+    FOCUSED(1700, 350, 1250, 700, 600, 1300, ScanTier.DEEP);
 
     private final int rangePermille;
     private final int arcPermille;

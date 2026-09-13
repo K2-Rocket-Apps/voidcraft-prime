@@ -8,6 +8,7 @@ import dev.voidcraft.domain.propulsion.ThrusterTypes;
 import dev.voidcraft.domain.weapon.WeaponTypes;
 import dev.voidcraft.model.component.ComponentExtension;
 import dev.voidcraft.model.component.ComponentHealth;
+import dev.voidcraft.model.component.ComponentKey;
 import dev.voidcraft.model.component.ComponentRecord;
 import dev.voidcraft.model.sensor.DisclosureMatrix;
 import dev.voidcraft.model.sensor.KnowledgeField;
@@ -16,9 +17,11 @@ import dev.voidcraft.model.sensor.SubsystemClass;
 import dev.voidcraft.model.ship.ShipKey;
 import java.util.ArrayList;
 import java.util.Comparator;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.Set;
 
 /**
  * What a target's physical components tell a scan, read from the authoritative registry.
@@ -84,11 +87,6 @@ public final class ComponentTruthContributor implements ShipTruthContributor {
         this.scanLimit = scanLimit;
     }
 
-    /** @return how many components one scan reads */
-    public int scanLimit() {
-        return scanLimit;
-    }
-
     /**
      * The subsystems a deep scan of this ship resolves, in the order they are disclosed.
      *
@@ -102,6 +100,8 @@ public final class ComponentTruthContributor implements ShipTruthContributor {
     public List<SubsystemIdentity> subsystemsOf(ShipKey ship) {
         Objects.requireNonNull(ship, "ship");
         List<ComponentRecord> window = resolvedWindow(ship);
+        Set<ComponentKey> mounts = disclosedMounts(ship);
+        Set<ComponentKey> weakness = disclosedWeakness(window);
         List<SubsystemIdentity> identities = new ArrayList<>(window.size());
         for (int index = 0; index < window.size(); index++) {
             ComponentRecord record = window.get(index);
@@ -110,9 +110,70 @@ public final class ComponentTruthContributor implements ShipTruthContributor {
                     record.key(),
                     record.revision(),
                     catalog.classify(registry, record),
-                    record.placement().cell()));
+                    record.placement().cell(),
+                    mounts.contains(record.key()),
+                    weakness.contains(record.key())));
         }
         return List.copyOf(identities);
+    }
+
+    /**
+     * Exactly the mounts whose cells {@code WEAPON_MOUNT_CELLS} carries, in the same order and
+     * under the same cap {@link #contributeWeapons} uses. Derived from one place so the set an
+     * observer is entitled to aim at cannot drift from the set they were actually told about.
+     *
+     * @param ship the target
+     * @return the disclosed mounts
+     */
+    private Set<ComponentKey> disclosedMounts(ShipKey ship) {
+        int cap = DisclosureMatrix.INSTANCE.row(KnowledgeField.WEAPON_MOUNT_CELLS).maximumEntries();
+        Set<ComponentKey> disclosed = new LinkedHashSet<>();
+        for (ComponentRecord mount : orderedMounts(ship)) {
+            if (disclosed.size() >= cap) {
+                break;
+            }
+            disclosed.add(mount.key());
+        }
+        return disclosed;
+    }
+
+    /**
+     * Exactly the components whose cells {@code STRUCTURAL_WEAKNESS} carries, on the same ordering
+     * and cap {@link #contributeWeakness} uses.
+     *
+     * @param window the components this scan resolved
+     * @return the disclosed weak points
+     */
+    private static Set<ComponentKey> disclosedWeakness(List<ComponentRecord> window) {
+        int cap = DisclosureMatrix.INSTANCE.row(KnowledgeField.STRUCTURAL_WEAKNESS).maximumEntries();
+        Set<ComponentKey> disclosed = new LinkedHashSet<>();
+        for (ComponentRecord record : orderedWeakness(window)) {
+            if (disclosed.size() >= cap) {
+                break;
+            }
+            disclosed.add(record.key());
+        }
+        return disclosed;
+    }
+
+    private List<ComponentRecord> orderedMounts(ShipKey ship) {
+        List<ComponentRecord> mounts =
+                new ArrayList<>(bounded(registry.byCapability(ship, WeaponTypes.WEAPON_MOUNT)));
+        mounts.sort(Comparator.comparingLong(record -> record.key().value()));
+        return mounts;
+    }
+
+    private static List<ComponentRecord> orderedWeakness(List<ComponentRecord> window) {
+        List<ComponentRecord> damaged = new ArrayList<>();
+        for (ComponentRecord record : window) {
+            if (healthFraction(record.health()) < 1.0) {
+                damaged.add(record);
+            }
+        }
+        damaged.sort(Comparator
+                .<ComponentRecord>comparingDouble(record -> healthFraction(record.health()))
+                .thenComparingLong(record -> record.key().value()));
+        return damaged;
     }
 
     /**
@@ -134,7 +195,10 @@ public final class ComponentTruthContributor implements ShipTruthContributor {
         Objects.requireNonNull(ship, "ship");
         Objects.requireNonNull(deepest, "deepest");
         Objects.requireNonNull(builder, "builder");
-        if (deepest == ScanTier.NONE) {
+        if (!deepest.atLeast(ScanTier.BETTER)) {
+            // A bare detection is told which fields exist only from the geometry the sweep already
+            // measured. Nothing below this tier discloses a weapon or a drive, so reading them
+            // would be a capability query per candidate per sweep for output that is discarded.
             return;
         }
         contributeWeapons(ship, builder);
@@ -166,16 +230,14 @@ public final class ComponentTruthContributor implements ShipTruthContributor {
     }
 
     private void contributeWeapons(ShipKey ship, ShipTruth.Builder builder) {
-        List<ComponentRecord> mounts = registry.byCapability(ship, WeaponTypes.WEAPON_MOUNT);
-        if (mounts.isEmpty()) {
+        List<ComponentRecord> ordered = orderedMounts(ship);
+        if (ordered.isEmpty()) {
             return;
         }
         builder.scalar(KnowledgeField.WEAPON_PRESENCE, 1L, 1L);
         long classScale = SubsystemClass.values().length - 1L;
         int cellCap = DisclosureMatrix.INSTANCE.row(KnowledgeField.WEAPON_MOUNT_CELLS).maximumEntries();
         int classCap = DisclosureMatrix.INSTANCE.row(KnowledgeField.WEAPON_CLASS).maximumEntries();
-        List<ComponentRecord> ordered = new ArrayList<>(mounts);
-        ordered.sort(Comparator.comparingLong(record -> record.key().value()));
         for (int index = 0; index < ordered.size(); index++) {
             ComponentRecord mount = ordered.get(index);
             if (index < classCap) {
@@ -199,7 +261,7 @@ public final class ComponentTruthContributor implements ShipTruthContributor {
      */
     private void contributeEngines(ShipKey ship, ShipTruth.Builder builder) {
         List<ComponentRecord> actuators =
-                registry.byCapability(ship, ThrusterTypes.PROPULSION_ACTUATOR);
+                bounded(registry.byCapability(ship, ThrusterTypes.PROPULSION_ACTUATOR));
         if (actuators.isEmpty()) {
             return;
         }
@@ -222,7 +284,7 @@ public final class ComponentTruthContributor implements ShipTruthContributor {
      * see the plant they built, not the watts they are drawing this tick.
      */
     private void contributePower(ShipKey ship, ShipTruth.Builder builder) {
-        List<ComponentRecord> nodes = registry.byCapability(ship, PowerTypes.POWER_CONNECTABLE);
+        List<ComponentRecord> nodes = bounded(registry.byCapability(ship, PowerTypes.POWER_CONNECTABLE));
         if (nodes.isEmpty()) {
             return;
         }
@@ -233,7 +295,10 @@ public final class ComponentTruthContributor implements ShipTruthContributor {
             }
             Optional<ComponentExtension> extension = node.extension();
             if (extension.isPresent() && extension.get() instanceof PowerLinkExtension link) {
-                generation += Math.round(link.declaredCapacity() * healthFraction(node.health()));
+                // Declared capacity, not capacity scaled by health: a scan of somebody else's hull
+                // resolves the plant they built. Scaling it here would also have made this reading
+                // disagree with ShipEmissionSource's reading of the same quantity.
+                generation += link.declaredCapacity();
             }
         }
         if (generation > 0L) {
@@ -250,17 +315,9 @@ public final class ComponentTruthContributor implements ShipTruthContributor {
      * property of its design — and it is why the field is gated to {@code WEAPONS}: it is an
      * aiming instruction, not an intelligence datum.
      */
-    private void contributeWeakness(ShipTruth.Builder builder, List<ComponentRecord> window) {
+    private static void contributeWeakness(ShipTruth.Builder builder, List<ComponentRecord> window) {
         int cap = DisclosureMatrix.INSTANCE.row(KnowledgeField.STRUCTURAL_WEAKNESS).maximumEntries();
-        List<ComponentRecord> damaged = new ArrayList<>();
-        for (ComponentRecord record : window) {
-            if (healthFraction(record.health()) < 1.0) {
-                damaged.add(record);
-            }
-        }
-        damaged.sort(Comparator
-                .<ComponentRecord>comparingDouble(record -> healthFraction(record.health()))
-                .thenComparingLong(record -> record.key().value()));
+        List<ComponentRecord> damaged = orderedWeakness(window);
         for (int index = 0; index < damaged.size() && index < cap; index++) {
             ComponentRecord record = damaged.get(index);
             builder.vector(KnowledgeField.STRUCTURAL_WEAKNESS,
@@ -268,6 +325,14 @@ public final class ComponentTruthContributor implements ShipTruthContributor {
                     record.placement().cell().y(),
                     record.placement().cell().z());
         }
+    }
+
+    /**
+     * The first {@link #scanLimit} of a capability query, so every read this class performs costs
+     * the same on a hull with five hundred mounts as on one with five.
+     */
+    private List<ComponentRecord> bounded(List<ComponentRecord> records) {
+        return records.size() <= scanLimit ? records : List.copyOf(records.subList(0, scanLimit));
     }
 
     private static double healthFraction(ComponentHealth health) {

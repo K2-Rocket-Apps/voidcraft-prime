@@ -127,54 +127,109 @@ class ScanProgressionTest {
     class Signal {
 
         @Test
-        void confidenceFallsWithRange() {
-            int close = ScanProgression.evaluate(
-                    DEEP_SUITE, 1000, at(100, 0, 0, 0, 0), ScanThresholds.DEFAULT)
-                    .orElseThrow().confidence().permille();
-            int far = ScanProgression.evaluate(
-                    DEEP_SUITE, 1000, at(1500, 0, 0, 0, 0), ScanThresholds.DEFAULT)
-                    .orElseThrow().confidence().permille();
-            assertTrue(close > far, close + " should beat " + far);
+        void signalFallsWithRange() {
+            assertTrue(ScanProgression.signalPermille(
+                            DEEP_SUITE, 1000, at(100, 0, 0, 0, 0), ScanThresholds.DEFAULT)
+                    > ScanProgression.signalPermille(
+                            DEEP_SUITE, 1000, at(1500, 0, 0, 0, 0), ScanThresholds.DEFAULT));
         }
 
         @Test
-        void confidenceFallsWithInterference() {
-            int clear = ScanProgression.evaluate(
-                    DEEP_SUITE, 1000, at(100, 0, 0, 0, 0), ScanThresholds.DEFAULT)
-                    .orElseThrow().confidence().permille();
-            int noisy = ScanProgression.evaluate(
-                    DEEP_SUITE, 1000, at(100, 0, 500, 0, 0), ScanThresholds.DEFAULT)
-                    .orElseThrow().confidence().permille();
-            assertTrue(clear > noisy, clear + " should beat " + noisy);
+        void signalFallsWithInterference() {
+            assertTrue(ScanProgression.signalPermille(
+                            DEEP_SUITE, 1000, at(100, 0, 0, 0, 0), ScanThresholds.DEFAULT)
+                    > ScanProgression.signalPermille(
+                            DEEP_SUITE, 1000, at(100, 0, 500, 0, 0), ScanThresholds.DEFAULT));
         }
 
         @Test
-        void confidenceFallsOffBoresight() {
-            int ahead = ScanProgression.evaluate(
-                    DEEP_SUITE, 1000, at(100, 0, 0, 0, 0), ScanThresholds.DEFAULT)
-                    .orElseThrow().confidence().permille();
-            int edge = ScanProgression.evaluate(
-                    DEEP_SUITE, 1000, at(100, 89, 0, 0, 0), ScanThresholds.DEFAULT)
-                    .orElseThrow().confidence().permille();
-            assertTrue(ahead > edge, ahead + " should beat " + edge);
+        void signalFallsOffBoresight() {
+            assertTrue(ScanProgression.signalPermille(
+                            DEEP_SUITE, 1000, at(100, 0, 0, 0, 0), ScanThresholds.DEFAULT)
+                    > ScanProgression.signalPermille(
+                            DEEP_SUITE, 1000, at(100, 89, 0, 0, 0), ScanThresholds.DEFAULT));
         }
 
         @Test
         void aLoudTargetIsEasierToSeeThanAQuietOne() {
-            int quiet = ScanProgression.evaluate(
-                    DEEP_SUITE, 700, at(1200, 0, 0, 0, 0), ScanThresholds.DEFAULT)
-                    .orElseThrow().confidence().permille();
-            int loud = ScanProgression.evaluate(
-                    DEEP_SUITE, 700, at(1200, 0, 0, 1000, 0), ScanThresholds.DEFAULT)
-                    .orElseThrow().confidence().permille();
-            assertTrue(loud > quiet, loud + " should beat " + quiet);
+            assertTrue(ScanProgression.signalPermille(
+                            DEEP_SUITE, 700, at(1200, 0, 0, 1000, 0), ScanThresholds.DEFAULT)
+                    > ScanProgression.signalPermille(
+                            DEEP_SUITE, 700, at(1200, 0, 0, 0, 0), ScanThresholds.DEFAULT));
         }
 
         @Test
-        void confidenceNeverExceedsCertainty() {
-            ScanReturn returned = ScanProgression.evaluate(
-                    DEEP_SUITE, 1000, at(0, 0, 0, 1000, 0), ScanThresholds.DEFAULT).orElseThrow();
-            assertEquals(1000, returned.confidence().permille());
+        @DisplayName("range does not move the disclosed confidence at all, at any distance")
+        void confidenceIsIndependentOfRange() {
+            int reference = -1;
+            for (int metres = 1; metres < 1700; metres += 7) {
+                ScanReturn returned = ScanProgression.evaluate(
+                        DEEP_SUITE, 1000, at(metres, 0, 0, 0, 0), ScanThresholds.DEFAULT)
+                        .orElseThrow();
+                if (reference < 0) {
+                    reference = returned.confidence().permille();
+                }
+                assertEquals(reference, returned.confidence().permille(),
+                        "confidence moved at " + metres + " m, so it can be inverted to a range");
+            }
+        }
+
+        @Test
+        @DisplayName("the target's own emission does not move the disclosed confidence either")
+        void confidenceIsIndependentOfTheTargetsEmission() {
+            assertEquals(
+                    ScanProgression.evaluate(
+                            DEEP_SUITE, 1000, at(600, 0, 0, 0, 0), ScanThresholds.DEFAULT)
+                            .orElseThrow().confidence(),
+                    ScanProgression.evaluate(
+                            DEEP_SUITE, 1000, at(600, 0, 0, 1000, 0), ScanThresholds.DEFAULT)
+                            .orElseThrow().confidence(),
+                    "a loud target and a silent one must be indistinguishable by confidence");
+        }
+
+        @Test
+        @DisplayName("interference and aspect do not move it either")
+        void confidenceIsIndependentOfEveryOtherSignalTerm() {
+            Confidence clean = ScanProgression.evaluate(
+                    DEEP_SUITE, 1000, at(600, 0, 0, 0, 0), ScanThresholds.DEFAULT)
+                    .orElseThrow().confidence();
+            assertEquals(clean, ScanProgression.evaluate(
+                    DEEP_SUITE, 1000, at(600, 0, 400, 0, 0), ScanThresholds.DEFAULT)
+                    .orElseThrow().confidence());
+            assertEquals(clean, ScanProgression.evaluate(
+                    DEEP_SUITE, 1000, at(600, 80, 0, 0, 0), ScanThresholds.DEFAULT)
+                    .orElseThrow().confidence());
+            assertEquals(clean, ScanProgression.evaluate(
+                    DEEP_SUITE, 700, at(600, 0, 0, 0, 0), ScanThresholds.DEFAULT)
+                    .orElseThrow().confidence());
+        }
+
+        @Test
+        @DisplayName("confidence is exactly the earned tier, which the observer was told anyway")
+        void confidenceIsTheTier() {
+            assertEquals(ScanProgression.disclosedConfidence(ScanTier.BASIC),
+                    ScanProgression.evaluate(
+                            DEEP_SUITE, 1000, at(10, 0, 0, 0, 0), ScanThresholds.DEFAULT)
+                            .orElseThrow().confidence());
+            assertEquals(ScanProgression.disclosedConfidence(ScanTier.DEEP),
+                    ScanProgression.evaluate(
+                            DEEP_SUITE, 1000, at(10, 0, 0, 0, 200), ScanThresholds.DEFAULT)
+                            .orElseThrow().confidence());
+            assertTrue(ScanProgression.disclosedConfidence(ScanTier.DEEP).permille()
+                    > ScanProgression.disclosedConfidence(ScanTier.BASIC).permille());
+        }
+
+        @Test
+        @DisplayName("the exact signal survives server-side for the tier decision")
+        void theExactSignalIsKeptButNotDisclosed() {
+            ScanReturn near = ScanProgression.evaluate(
+                    DEEP_SUITE, 1000, at(100, 0, 0, 0, 0), ScanThresholds.DEFAULT).orElseThrow();
+            ScanReturn far = ScanProgression.evaluate(
+                    DEEP_SUITE, 1000, at(1400, 0, 0, 0, 0), ScanThresholds.DEFAULT).orElseThrow();
+            assertTrue(near.signalPermille() > far.signalPermille(),
+                    "the server still knows which return was stronger");
+            assertEquals(near.confidence(), far.confidence(),
+                    "and the observer still cannot tell");
         }
     }
 

@@ -21,12 +21,17 @@ public enum TargetRefusal {
     /** The contact is held but is not currently plotted, so there is nothing to aim at. */
     CONTACT_NOT_PLOTTED,
 
-    /** The observer has not analysed this target, so it has no subsystems to name. */
-    SUBSYSTEM_NOT_DISCOVERED,
-
-    /** The observer's role does not disclose a cell for that subsystem, so they cannot aim at it. */
-    SUBSYSTEM_NOT_ENTITLED,
-
-    /** The subsystem was discovered but no longer exists on the target. */
-    SUBSYSTEM_GONE
+    /**
+     * The named subsystem is not one this observer may aim at, for any reason.
+     *
+     * <p>Deliberately one constant where there were three. Separating "you never analysed this
+     * target", "that index is outside what your analysis resolved", and "your role does not
+     * disclose that subsystem" reads as helpful and is a probe: an observer walking the index space
+     * learns how many subsystems the target has and which of them exist but are not theirs.
+     * {@code SUBSYSTEM_INVENTORY} is analysis-tier and {@code SENSORS}-gated, so that is a count a
+     * Tactical officer is never entitled to — and it arrived through the refusal rather than
+     * through the matrix, which is exactly the shape ADR-0031 Decision D14 merged
+     * {@code CONTACT_UNAVAILABLE} to prevent.
+     */
+    SUBSYSTEM_UNAVAILABLE
 }

@@ -7,12 +7,14 @@ import dev.voidcraft.model.component.ComponentRecord;
 import dev.voidcraft.model.sensor.SensorArrayTuning;
 import dev.voidcraft.model.sensor.SensorContribution;
 import dev.voidcraft.model.sensor.SensorExtension;
+import dev.voidcraft.model.component.ComponentTypeId;
 import dev.voidcraft.model.ship.ShipKey;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.function.Function;
 
 /**
  * Resolves one ship's installed sensor arrays against the state that decides whether they work.
@@ -23,6 +25,11 @@ import java.util.Optional;
  * a dish that was shot off or shed this tick stops contributing without anything having to
  * invalidate a cache.
  *
+ * <p>The tuning lookup is a constructor parameter rather than a direct call to
+ * {@link SensorTypes#tuningOf}, so a test can drive hardware the shipped catalog does not
+ * contain — the heat ceiling, for instance, cannot be exercised by any tuning this issue ships,
+ * because every one of them is deliberately sustainable.
+ *
  * <p>An array whose type the catalog does not know, or whose extension is missing or of the wrong
  * shape, is skipped rather than given a default tuning. A silently defaulted array would be a ship
  * that appears to have a sensor it does not have, which is exactly the kind of phantom capability
@@ -32,14 +39,28 @@ public final class SensorSuiteIndex {
 
     private final ComponentRegistry registry;
     private final SensorPowerPort power;
+    private final Function<ComponentTypeId, Optional<SensorArrayTuning>> tunings;
 
     /**
      * @param registry the authoritative component registry
      * @param power whether an array is currently served
      */
     public SensorSuiteIndex(ComponentRegistry registry, SensorPowerPort power) {
+        this(registry, power, SensorTypes::tuningOf);
+    }
+
+    /**
+     * @param registry the authoritative component registry
+     * @param power whether an array is currently served
+     * @param tunings how an array type's configured capability is looked up
+     */
+    public SensorSuiteIndex(
+            ComponentRegistry registry,
+            SensorPowerPort power,
+            Function<ComponentTypeId, Optional<SensorArrayTuning>> tunings) {
         this.registry = Objects.requireNonNull(registry, "registry");
         this.power = Objects.requireNonNull(power, "power");
+        this.tunings = Objects.requireNonNull(tunings, "tunings");
     }
 
     /**
@@ -64,7 +85,7 @@ public final class SensorSuiteIndex {
 
     private Optional<SensorContribution> resolve(
             ShipKey ship, ComponentRecord array, SensorArrayRuntime runtime) {
-        Optional<SensorArrayTuning> tuning = SensorTypes.tuningOf(array.typeId());
+        Optional<SensorArrayTuning> tuning = tunings.apply(array.typeId());
         if (tuning.isEmpty()) {
             return Optional.empty();
         }
@@ -73,10 +94,11 @@ public final class SensorSuiteIndex {
             return Optional.empty();
         }
         return Optional.of(new SensorContribution(
+                ship,
                 array.key(),
                 array.placement(),
                 tuning.get(),
-                runtime.stateOf(array.key(), sensor.mode()),
+                runtime.stateOf(ship, array.key(), sensor.mode()),
                 healthPermille(array.health()),
                 power.powered(ship, array.key()),
                 array.operatingState()));

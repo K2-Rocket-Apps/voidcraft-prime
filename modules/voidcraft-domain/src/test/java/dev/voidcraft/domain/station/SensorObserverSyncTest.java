@@ -6,6 +6,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import dev.voidcraft.domain.sensor.KnowledgeLedger;
 import dev.voidcraft.domain.sensor.ObserverContext;
+import dev.voidcraft.domain.sensor.ObserverDirectory;
 import dev.voidcraft.domain.sensor.SensorObserverSync;
 import dev.voidcraft.model.actor.ActorKey;
 import dev.voidcraft.model.sensor.DecayPolicy;
@@ -24,6 +25,7 @@ import dev.voidcraft.model.station.StationDescriptor;
 import dev.voidcraft.model.station.StationPermissions;
 import dev.voidcraft.model.station.StationPolicy;
 import dev.voidcraft.model.station.StationRoles;
+import dev.voidcraft.model.station.StationSession;
 import dev.voidcraft.model.time.TickStamp;
 import java.util.ArrayList;
 import java.util.List;
@@ -132,6 +134,39 @@ class SensorObserverSyncTest {
         assertEquals(2, sync.sync(TICK));
         assertEquals(2, sync.size());
         assertEquals(2, ledger.all().size());
+    }
+
+    /**
+     * The defect this covers: the command path used to resolve an observer by actor and ship, and
+     * nothing stops one player holding two open sessions at two consoles within proximity. A
+     * Tactical command from a player also seated at Science therefore resolved to whichever seat
+     * the ledger iterated first — evaluated against the wrong seat's knowledge and entitlement, and
+     * filing its designation under an observer that standing up from Tactical would never retire.
+     */
+    @Test
+    @DisplayName("one player at two consoles is two seats, and a command resolves to the right one")
+    void aCommandResolvesToTheSeatItCameFrom() {
+        seat(1L, 7L, scienceStation);
+        seat(2L, 7L, tacticalStation);
+        sync.sync(TICK);
+        ObserverDirectory directory = ObserverDirectory.ofLedger(ledger);
+
+        StationSession atScience = protocol.session(new SessionKey(1L, 1L)).orElseThrow();
+        StationSession atTactical = protocol.session(new SessionKey(2L, 1L)).orElseThrow();
+        assertEquals(StationRoles.SCIENCE,
+                directory.observerFor(atScience).orElseThrow().role());
+        assertEquals(StationRoles.TACTICAL,
+                directory.observerFor(atTactical).orElseThrow().role());
+        assertEquals(new ObserverId(2L), directory.observerFor(atTactical).orElseThrow().id());
+    }
+
+    @Test
+    @DisplayName("a session whose seat the ledger does not know resolves to no observer")
+    void anUnregisteredSeatResolvesToNothing() {
+        seat(1L, 7L, scienceStation);
+        StationSession session = protocol.session(new SessionKey(1L, 1L)).orElseThrow();
+        assertTrue(ObserverDirectory.ofLedger(ledger).observerFor(session).isEmpty(),
+                "nothing is registered until the sync runs");
     }
 
     @Test

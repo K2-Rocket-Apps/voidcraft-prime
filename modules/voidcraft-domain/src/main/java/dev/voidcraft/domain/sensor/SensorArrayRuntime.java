@@ -3,6 +3,7 @@ package dev.voidcraft.domain.sensor;
 import dev.voidcraft.model.component.ComponentKey;
 import dev.voidcraft.model.sensor.SensorArrayState;
 import dev.voidcraft.model.sensor.SensorMode;
+import dev.voidcraft.model.ship.ShipKey;
 import java.util.LinkedHashMap;
 import java.util.Map;
 import java.util.Objects;
@@ -21,75 +22,98 @@ import java.util.Set;
  * {@link SensorMode#PASSIVE} and back must not be a way to dump heat, or the thermal budget
  * becomes a button-mashing exercise rather than a decision.
  *
- * <p>The map is bounded by {@link #retainOnly}: arrays that no longer exist are forgotten on the
- * sweep's own schedule, so a server that has destroyed and rebuilt a thousand dishes does not
- * accumulate a thousand dead entries.
+ * <p>The store is bounded by {@link #retainOnly}, which the sweep calls for every hull it visits
+ * with that hull's live array set. Without it the map grows by one entry every time a dish is
+ * destroyed and rebuilt — a server-side store a player can grow simply by playing. Scoping it by
+ * ship is what makes that retention safe: a sweep only ever sees one hull's arrays at a time, so a
+ * global retain would evict every other ship's state on every tick.
  */
 public final class SensorArrayRuntime {
 
-    private final Map<ComponentKey, SensorArrayState> states = new LinkedHashMap<>();
+    private final Map<ShipKey, Map<ComponentKey, SensorArrayState>> states = new LinkedHashMap<>();
 
     /**
      * The live state of one array, seeded cool and ready in its commanded mode when first seen.
      *
+     * @param ship the hull the array is installed on
      * @param array the array
      * @param commanded the mode its persisted extension carries
      * @return the live state
      */
-    public SensorArrayState stateOf(ComponentKey array, SensorMode commanded) {
+    public SensorArrayState stateOf(ShipKey ship, ComponentKey array, SensorMode commanded) {
+        Objects.requireNonNull(ship, "ship");
         Objects.requireNonNull(array, "array");
         Objects.requireNonNull(commanded, "commanded");
-        SensorArrayState held = states.get(array);
+        Map<ComponentKey, SensorArrayState> hull =
+                states.computeIfAbsent(ship, key -> new LinkedHashMap<>());
+        SensorArrayState held = hull.get(array);
         if (held == null) {
             SensorArrayState seeded = SensorArrayState.idle(commanded);
-            states.put(array, seeded);
+            hull.put(array, seeded);
             return seeded;
         }
         if (held.mode() == commanded) {
             return held;
         }
         SensorArrayState remoded = held.inMode(commanded);
-        states.put(array, remoded);
+        hull.put(array, remoded);
         return remoded;
     }
 
     /**
      * Replaces one array's live state.
      *
+     * @param ship the hull the array is installed on
      * @param array the array
      * @param state the new state
      */
-    public void put(ComponentKey array, SensorArrayState state) {
+    public void put(ShipKey ship, ComponentKey array, SensorArrayState state) {
+        Objects.requireNonNull(ship, "ship");
         Objects.requireNonNull(array, "array");
         Objects.requireNonNull(state, "state");
-        states.put(array, state);
+        states.computeIfAbsent(ship, key -> new LinkedHashMap<>()).put(array, state);
     }
 
     /**
-     * Drops every array that is not in the live set.
+     * Drops every array of one hull that is no longer installed on it.
      *
-     * @param live the arrays that still exist
+     * @param ship the hull the sweep has just resolved
+     * @param live the arrays that still exist on it
      * @return how many entries were dropped
      */
-    public int retainOnly(Set<ComponentKey> live) {
+    public int retainOnly(ShipKey ship, Set<ComponentKey> live) {
+        Objects.requireNonNull(ship, "ship");
         Objects.requireNonNull(live, "live");
-        int before = states.size();
-        states.keySet().retainAll(live);
-        return before - states.size();
+        Map<ComponentKey, SensorArrayState> hull = states.get(ship);
+        if (hull == null) {
+            return 0;
+        }
+        int before = hull.size();
+        hull.keySet().retainAll(live);
+        if (hull.isEmpty()) {
+            states.remove(ship);
+        }
+        return before - hull.size();
     }
 
     /**
-     * Forgets one array.
+     * Forgets a whole hull's arrays, for a ship that is no longer addressable at all.
      *
-     * @param array the array
+     * @param ship the hull
+     * @return how many entries were dropped
      */
-    public void forget(ComponentKey array) {
-        Objects.requireNonNull(array, "array");
-        states.remove(array);
+    public int forgetShip(ShipKey ship) {
+        Objects.requireNonNull(ship, "ship");
+        Map<ComponentKey, SensorArrayState> hull = states.remove(ship);
+        return hull == null ? 0 : hull.size();
     }
 
-    /** @return how many arrays are currently tracked */
+    /** @return how many arrays are currently tracked, across every hull */
     public int size() {
-        return states.size();
+        int size = 0;
+        for (Map<ComponentKey, SensorArrayState> hull : states.values()) {
+            size += hull.size();
+        }
+        return size;
     }
 }

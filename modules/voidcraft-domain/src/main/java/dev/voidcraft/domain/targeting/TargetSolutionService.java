@@ -1,27 +1,17 @@
 package dev.voidcraft.domain.targeting;
 
-import dev.voidcraft.domain.component.ComponentRegistry;
-import dev.voidcraft.domain.sensor.BelievedField;
 import dev.voidcraft.domain.sensor.ContactRecord;
 import dev.voidcraft.domain.sensor.DiscoveredSubsystems;
 import dev.voidcraft.domain.sensor.KnowledgeLedger;
 import dev.voidcraft.domain.sensor.ObserverContext;
 import dev.voidcraft.domain.sensor.SubsystemIdentity;
-import dev.voidcraft.model.component.ComponentRecord;
-import dev.voidcraft.model.component.ComponentResult;
 import dev.voidcraft.model.lock.LockQuality;
-import dev.voidcraft.model.sensor.DisclosedValue;
-import dev.voidcraft.model.sensor.DisclosureMatrix;
-import dev.voidcraft.model.sensor.KnowledgeField;
 import dev.voidcraft.model.sensor.ScanTier;
-import dev.voidcraft.model.space.BlockCell;
 import dev.voidcraft.model.station.CommandDomain;
 import dev.voidcraft.model.time.TickStamp;
-import java.util.EnumSet;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.OptionalInt;
-import java.util.Set;
 
 /**
  * Turns one observer's designation into the solution a weapon may act on.
@@ -44,31 +34,21 @@ import java.util.Set;
  */
 public final class TargetSolutionService {
 
-    /** The fields whose entries name a ship-local cell, and therefore something aimable. */
-    private static final Set<KnowledgeField> AIMABLE_CELL_FIELDS = EnumSet.of(
-            KnowledgeField.WEAPON_MOUNT_CELLS,
-            KnowledgeField.SUBSYSTEM_CELLS,
-            KnowledgeField.STRUCTURAL_WEAKNESS);
-
     private final KnowledgeLedger ledger;
     private final DiscoveredSubsystems discovered;
-    private final ComponentRegistry registry;
     private final TargetSolutionTuning tuning;
 
     /**
      * @param ledger the authoritative knowledge ledger
      * @param discovered what each observer's analyses resolved
-     * @param registry the authoritative component registry, for checking a subsystem is still there
      * @param tuning how knowledge becomes lock quality
      */
     public TargetSolutionService(
             KnowledgeLedger ledger,
             DiscoveredSubsystems discovered,
-            ComponentRegistry registry,
             TargetSolutionTuning tuning) {
         this.ledger = Objects.requireNonNull(ledger, "ledger");
         this.discovered = Objects.requireNonNull(discovered, "discovered");
-        this.registry = Objects.requireNonNull(registry, "registry");
         this.tuning = Objects.requireNonNull(tuning, "tuning");
     }
 
@@ -102,64 +82,58 @@ public final class TargetSolutionService {
 
     private TargetSelection subsystem(
             ObserverContext context, ContactRecord record, int index, TickStamp now) {
+        Optional<DiscoveredSubsystems.Discovery> discovery =
+                discovered.discoveryOf(context.id(), record.target());
         Optional<SubsystemIdentity> resolved =
                 discovered.resolve(context.id(), record.target(), index);
-        if (resolved.isEmpty()) {
-            return TargetSelection.refused(TargetRefusal.SUBSYSTEM_NOT_DISCOVERED);
+        if (discovery.isEmpty() || resolved.isEmpty() || !entitled(context, resolved.get())) {
+            // One refusal for all three. See TargetRefusal.SUBSYSTEM_UNAVAILABLE: telling them
+            // apart lets an observer walk the index space and count a target's subsystems, which
+            // is an analysis-tier, role-gated quantity arriving through the refusal channel.
+            return TargetSelection.refused(TargetRefusal.SUBSYSTEM_UNAVAILABLE);
         }
         SubsystemIdentity identity = resolved.get();
-        if (!entitled(record, context, identity.cell())) {
-            return TargetSelection.refused(TargetRefusal.SUBSYSTEM_NOT_ENTITLED);
-        }
-        ComponentResult<ComponentRecord> live = registry.get(identity.component(), record.target());
-        Optional<ComponentRecord> component = live.value();
-        if (component.isEmpty()) {
-            return TargetSelection.refused(TargetRefusal.SUBSYSTEM_GONE);
-        }
-        long current = component.get().revision().value();
+        int analysisAge = (int) Math.max(0L,
+                Math.min(Integer.MAX_VALUE, now.tick() - discovery.get().discoveredAt().tick()));
         SubsystemAimPoint aim = new SubsystemAimPoint(
                 index,
                 identity.component(),
                 identity.revision(),
-                component.get().revision(),
                 identity.subsystemClass(),
                 identity.cell(),
-                current != identity.revision().value());
+                analysisAge);
         return TargetSelection.of(solutionOf(record, Optional.of(aim), now));
     }
 
     /**
-     * Whether this observer holds a disclosed cell that matches the subsystem they are naming.
+     * Whether this observer's role earned the field that actually carried this subsystem.
      *
-     * <p>The check reads the observer's own believed values rather than the target's truth, which
-     * is what makes it safe: ADR-0031 Decision D3 guarantees the store holds nothing unearned, so a
-     * match here means the observer was genuinely told that cell, under a field their role allows.
+     * <p>The check is against the disclosure that happened, recorded on {@link SubsystemIdentity}
+     * at scan time, rather than against the subsystem's coordinates. Matching coordinates looks
+     * equivalent and is not: the component registry does not enforce one component per cell, so a
+     * generator sharing a cell with a weapon mount was authorised by the mount's disclosure, and a
+     * Tactical officer could aim at — and be told the class of — a reactor they were never told
+     * existed.
+     *
+     * <p>The split falls out of ADR-0031's matrix rather than restating it. {@code SENSORS} earns
+     * {@code SUBSYSTEM_CELLS}, which carries every component the analysis resolved, so Science may
+     * name any of them. {@code WEAPONS} earns {@code WEAPON_MOUNT_CELLS} and
+     * {@code STRUCTURAL_WEAKNESS}, so Tactical may name a mount or a weak point and nothing else.
+     * A role holding neither may name nothing.
      */
-    private static boolean entitled(ContactRecord record, ObserverContext context, BlockCell cell) {
-        for (BelievedField believed : record.believed()) {
-            if (!AIMABLE_CELL_FIELDS.contains(believed.field())) {
-                continue;
-            }
-            Optional<CommandDomain> required =
-                    DisclosureMatrix.INSTANCE.row(believed.field()).requiredDomain();
-            if (required.isPresent() && !context.grants().contains(required.get())) {
-                continue;
-            }
-            if (!(believed.value() instanceof DisclosedValue.Vector vector)) {
-                continue;
-            }
-            if (vector.x() == cell.x() && vector.y() == cell.y() && vector.z() == cell.z()) {
-                return true;
-            }
+    private static boolean entitled(ObserverContext context, SubsystemIdentity identity) {
+        if (context.grants().contains(CommandDomain.SENSORS)) {
+            return true;
         }
-        return false;
+        return context.grants().contains(CommandDomain.WEAPONS)
+                && (identity.disclosedAsMount() || identity.disclosedAsWeakness());
     }
 
     private TargetSolution solutionOf(
             ContactRecord record, Optional<SubsystemAimPoint> aim, TickStamp now) {
         int age = record.ageTicks(now);
         int quality = qualityPermille(record, age);
-        if (aim.isPresent() && aim.get().stale()) {
+        if (aim.isPresent() && aim.get().stale(tuning.analysisFreshTicks())) {
             quality = (int) ((long) quality * tuning.stalenessPenaltyPermille() / 1000L);
         }
         return new TargetSolution(

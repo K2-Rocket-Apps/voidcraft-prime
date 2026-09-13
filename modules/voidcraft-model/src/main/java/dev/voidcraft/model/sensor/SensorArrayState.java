@@ -5,10 +5,12 @@ import java.util.Objects;
 /**
  * The mutable state of one installed sensor array.
  *
- * <p>Mode is state rather than configuration because Science commands it: a station command
- * changes what this array is doing, and that change has to persist with the component and survive
- * a restart. Heat and the revisit countdown are here for the same reason — an array that was hot
- * when the server stopped is hot when it starts again.
+ * <p>Live state, not persisted state. Only the commanded mode survives a restart, on
+ * {@link SensorExtension}; heat and the revisit countdown are held in the sweep's own
+ * {@code SensorArrayRuntime} and start cold, because persisting a value that changes every tick
+ * would mean a component mutation — and a dirty ship — twenty times a second for every dish on
+ * every hull. The mode is carried here alongside them so that one value describes what an array is
+ * doing without the caller having to hold two.
  *
  * @param mode what the array is currently doing
  * @param heat accumulated heat, non-negative and compared against the tuning's limit

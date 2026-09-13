@@ -16,6 +16,7 @@ import dev.voidcraft.model.sensor.Confidence;
 import dev.voidcraft.model.sensor.ScanThresholds;
 import dev.voidcraft.model.sensor.ScanTier;
 import dev.voidcraft.model.sensor.SensorCapability;
+import dev.voidcraft.model.station.StationRole;
 import dev.voidcraft.model.station.StationRoles;
 import dev.voidcraft.model.time.TickStamp;
 import java.util.Optional;
@@ -40,6 +41,10 @@ class ScienceProjectorTest {
                 .of(SweepWorld.TARGET_SHIP).orElseThrow();
     }
 
+    private static ContactRecord sweptAt(SweepWorld world, StationRole role, int ticks) {
+        return sweptAt(world, world.seat(1L, role), ticks);
+    }
+
     @Nested
     @DisplayName("the uncertainty band carries no information the contact did not already carry")
     class Uncertainty {
@@ -59,14 +64,23 @@ class ScienceProjectorTest {
                     "the projector must introduce no term of its own");
         }
 
+        /**
+         * Two real contacts, swept at ranges an order of magnitude apart, projected through the
+         * real projector. This replaced a test that compared one call to
+         * {@code uncertaintyBandOf} against an identical second call — a tautology that could not
+         * fail, and which was cited as the evidence for the leak argument it was supposed to prove.
+         */
         @Test
         void twoContactsAtWildlyDifferentRangesBandIdenticallyWhenTheirKnowledgeMatches() {
-            assertEquals(
-                    ScanProgressProjection.uncertaintyBandOf(
-                            ScanTier.BETTER, new Confidence(600), 5),
-                    ScanProgressProjection.uncertaintyBandOf(
-                            ScanTier.BETTER, new Confidence(600), 5),
-                    "the band is a function of tier and confidence, and of nothing else");
+            ScanProgressProjection near = projector.progressOf(
+                    sweptAt(SweepWorld.engagementAt(100.0), StationRoles.SCIENCE, 400),
+                    Optional.of(SURVEY));
+            ScanProgressProjection far = projector.progressOf(
+                    sweptAt(SweepWorld.engagementAt(800.0), StationRoles.SCIENCE, 400),
+                    Optional.of(SURVEY));
+            assertEquals(near.tier(), far.tier(), "both contacts reached the same depth");
+            assertEquals(near.uncertaintyBand(), far.uncertaintyBand(),
+                    "an eightfold difference in range must not move the disclosed band");
         }
 
         @Test
@@ -161,14 +175,15 @@ class ScienceProjectorTest {
             ObserverContext tactical = world.seat(1L, StationRoles.TACTICAL);
             ContactRecord record = sweptAt(world, tactical, 400);
             TargetSolutionService service = new TargetSolutionService(
-                    world.ledger, world.discovered, world.registry, TargetSolutionTuning.DEFAULT);
+                    world.ledger, world.discovered, TargetSolutionTuning.DEFAULT);
             TargetSolution solution = service.solve(tactical,
                             TargetDesignation.ofHull(record.token(), new TickStamp(410L)),
                             new TickStamp(410L))
                     .solution()
                     .orElseThrow();
 
-            TargetSolutionProjection projection = projector.solution(solution);
+            TargetSolutionProjection projection = projector.solution(
+                    solution, TargetSolutionTuning.DEFAULT.analysisFreshTicks());
             assertEquals(record.token(), projection.contact());
             assertEquals(solution.tier(), projection.tier());
             assertEquals(solution.quality().partsPerThousand(), projection.qualityPermille());
@@ -183,7 +198,7 @@ class ScienceProjectorTest {
             ObserverContext tactical = world.seat(1L, StationRoles.TACTICAL);
             ContactRecord record = sweptAt(world, tactical, 400);
             TargetSolutionService service = new TargetSolutionService(
-                    world.ledger, world.discovered, world.registry, TargetSolutionTuning.DEFAULT);
+                    world.ledger, world.discovered, TargetSolutionTuning.DEFAULT);
             int index = world.discovered
                     .discoveryOf(tactical.id(), SweepWorld.TARGET_SHIP)
                     .orElseThrow()
@@ -200,7 +215,8 @@ class ScienceProjectorTest {
                     .solution()
                     .orElseThrow();
 
-            TargetSolutionProjection projection = projector.solution(solution);
+            TargetSolutionProjection projection = projector.solution(
+                    solution, TargetSolutionTuning.DEFAULT.analysisFreshTicks());
             assertEquals(index, projection.subsystemIndex().orElseThrow());
             assertEquals(dev.voidcraft.model.sensor.SubsystemClass.WEAPON,
                     projection.subsystemClass().orElseThrow());

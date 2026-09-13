@@ -30,7 +30,7 @@ Every command below was run from the repository root on the branch this evidence
 
 | Command | Result |
 |---|---|
-| `./gradlew build` | **BUILD SUCCESSFUL** — 2,779 tests, 0 failures across all ten source sets |
+| `./gradlew build` | **BUILD SUCCESSFUL** — 2,797 tests, 0 failures across all ten source sets |
 | `./gradlew checkFormat` | **BUILD SUCCESSFUL** — `findings: 0`, `CLEAN: no formatting findings.` |
 | `./gradlew checkArchitectureSources` | **BUILD SUCCESSFUL** — `violations: 0`, `CLEAN: no module boundary violations.` |
 | `./gradlew checkArchitectureBytecode` | **BUILD SUCCESSFUL** (also runs inside `build`) |
@@ -39,9 +39,9 @@ Every command below was run from the repository root on the branch this evidence
 | `./gradlew checkForceEvidence` | **BUILD SUCCESSFUL** |
 | `scripts/dedicated-server-smoke.sh` | **PASS: dedicated server booted and shut down cleanly** |
 
-Per-source-set test counts from `build/.../test-results`: model 701, domain 994, contract 15,
-application 51, persistence 170, replication 124, diagnostics 40, adapter-fake 159, build-tools 240,
-root platform 285 — 2,779 total, 0 failures.
+Per-source-set test counts from `build/.../test-results`: model 705, domain 1,006, contract 15,
+application 51, persistence 170, replication 126, diagnostics 40, adapter-fake 159, build-tools 240,
+root platform 285 — 2,797 total, 0 failures.
 
 ### One environmental caveat, stated plainly
 
@@ -67,7 +67,7 @@ and has to pass on CI or the real runner**, and that the drift needs its own iss
 | Powered, healthy sensor components acquire basic contacts at configured quality/range/cadence | `SensorSweepTest.Acquisition` (7 cases: no arrays, unpowered, destroyed, out of envelope, self, unresolvable frame), `SensorSweepTest.Cadence`, `SensorSuiteMathTest` (17 cases) |
 | Scan progression reveals only fields #34 allows and consumes real capability/power/time | `ScanProgressionTest` (20 cases), `SensorSweepTest.Progression`, `PhysicalDiscoveryTest.Shallow`, `SensorPayloadSecrecyTest` |
 | Deep scans map permitted subsystem targets to physical component identities with uncertainty | `PhysicalDiscoveryTest` (13 cases), `DiscoveredSubsystemsTest` (8 cases), `TargetSolutionServiceTest.Freshness` |
-| Science UI shows confidence, freshness, scan progress, discovered facts, uncertainty; Tactical selects only entitled targets | `ScienceProjectorTest` (12 cases), `TargetSolutionServiceTest.Entitlement`, `SensorStationHandlersTest` (11 cases) |
+| Science UI shows confidence, freshness, scan progress, discovered facts, uncertainty; Tactical selects only entitled targets | **Partly met.** Tactical's half is proved by `TargetSolutionServiceTest.Entitlement` and `SensorStationHandlersTest`. The Science half is defined and unit-tested by `ScienceProjectorTest`, and **not published** — see "What this issue deliberately did not do" |
 | Weapons receive a server-owned target-solution contract, not raw hidden state | `KnowledgeLockQualityProviderTest` (6 cases), `ScienceProjectorTest.Solution`, `TargetSolution` living in `voidcraft-domain` where the wire codec cannot name it |
 | Damage, sensor loss, range/environment, decay, reconnect, target destruction update knowledge correctly | `SensorSweepTest.Lifecycle`, `SensorSweepTest.Acquisition`, `SensorObserverSyncTest` (6 cases), `SensorPayloadSecrecyTest.decayDropsTheFrequency` |
 | Fleet/observer tick, memory, network, and payload secrecy tests pass | `SensorScaleTest` (6 cases), `SensorPayloadSecrecyTest` (7 cases) |
@@ -77,6 +77,7 @@ and has to pass on CI or the real runner**, and that the drift needs its own iss
 | Required | Where |
 |---|---|
 | Basic/better/deep progression; range, quality, power, health, environment variations | `ScanProgressionTest`, `SensorSuiteMathTest`, `SensorSweepTest` |
+| Every shipped mode is sustainable at its own cadence, and the heat ceiling actually silences an array that is not | `SensorSweepTest.Cadence` |
 | Physical subsystem and frequency discovery; stale and uncertain target behaviour | `PhysicalDiscoveryTest`, `TargetSolutionServiceTest.Freshness` |
 | Damage, move, out-of-range, lost, reacquired contact; persistence and reconnect | `SensorSweepTest.Lifecycle`, `SensorObserverSyncTest`, `SensorExtensionCodecTest` |
 | Unauthorized queries, spoofed target IDs, role changes, serialized hidden-field inspection | `TargetSolutionServiceTest`, `SensorStationHandlersTest`, `SensorPayloadSecrecyTest` |
@@ -125,8 +126,10 @@ What the suite asserts, which is the part that matters:
   cliff.
 - An analysis of a 514-component hull resolves at most the disclosure matrix's sixteen-entry
   inventory cap, so a deep contact's wire cost stays inside what `KnowledgeBudget` declares.
-- Resolving a ship's suite costs the same with 1 component as with 512: arrays are found by
-  capability index, not by scanning the hull.
+- A ship's suite resolves to the same number of arrays with 1 component installed as with 512,
+  because arrays are found by capability index rather than by scanning the hull. This is an
+  assertion about the *result*, not a measurement of cost — an earlier version of this line claimed
+  the cost was measured and it was not.
 - The live array runtime holds one entry per installed array and no more.
 
 `analyses=0` in that line is correct behaviour rather than a gap: the fleet fixture parks its ships
@@ -134,6 +137,30 @@ abeam of one another, and a survey array's 70-degree cone does not cover a conta
 off the boresight, so only the search arrays — which can never earn `DEEP` — see them. The deep path
 is exercised at close quarters in `PhysicalDiscoveryTest`, `TargetSolutionServiceTest`, and
 `SensorPayloadSecrecyTest`.
+
+## What independent review found, and what changed
+
+Two reviewers ran against the first implementation with deliberately different briefs, on the
+ADR-0002 D8 bar. Both found real defects; all are fixed, each with a regression test named for the
+defect it closes. ADR-0039's "What independent review found" section lists them. The short form:
+
+| Finding | Fix |
+|---|---|
+| Disclosed confidence was the raw signal — invertible to a metre-accurate range and to the target's shields, reactor and speed | Confidence is now a function of the earned tier alone |
+| Subsystem entitlement matched on the cell, so a component sharing a cell with a weapon mount inherited its disclosure | Entitlement is now the disclosure that actually happened, recorded at scan time |
+| Three distinguishable subsystem refusals let an observer count a target's subsystems by probing | One refusal for all of them |
+| Staleness was read from the live component registry — a free, non-decaying per-component destruction and repair feed | Freshness is the age of the observer's own analysis; the service never reads the registry |
+| The "estimate" was the target's exact transform with an unused sigma beside it | The believed position is snapped onto a grid as coarse as the uncertainty it reports |
+| `SensorArrayRuntime` grew by one entry per destroyed-and-rebuilt dish | Bounded per hull and retained on every sweep |
+| Commands resolved an observer by actor and ship, so one player at two consoles got whichever seat the ledger iterated first | Observers resolve by session — the seat the command came from |
+| Every array was handed the suite's *fastest* revisit interval, so a search array beside a survey array cooked it | Each array keeps its own cadence |
+| `SensorMode.FOCUSED` made more heat per sweep than its interval could shed, so it could never produce the analysis it exists for | Retuned; the sustainability invariant is now asserted for every mode of every type |
+| A heat test asserted the array *did* sweep; a band test compared one call to an identical one | Both replaced with tests that can fail |
+
+Three claims in an earlier version of this file overstated what was proved, and are corrected above
+and below: a work-count assertion described as a cost measurement, a signature-enforced property
+described as a test assertion, and the Science presentation described as "renderer pending" when
+nothing computes or transmits it.
 
 ## What this issue deliberately did not do
 
@@ -149,11 +176,24 @@ would call silently reduced.
   `PermissionedCompartmentInspector`, which ADR-0034 put there precisely because interior layout is
   what an enemy must not be able to ask for. Reaching around that gate from the sensor package would
   be the widening it exists to prevent; these have to arrive through it.
-- **No client renderer.** The server-authoritative projections and their disclosure rules are here;
-  the Science and Tactical console rendering is the follow-up, on the same split Issue #22 used for
-  shield feedback.
+- **The Science and Tactical presentation is defined and tested, and nothing publishes it.** This
+  is the one place where the issue's acceptance criteria are not met, and the honest statement is
+  stronger than "the renderer is pending". `ScanProgressProjection` and `TargetSolutionProjection`
+  exist, carry exactly what their observers have earned, and are unit-tested — but `ScienceProjector`
+  has no production caller, neither projection has a codec, and there is no packet. So acceptance
+  criterion 4's first half ("Science UI shows contact confidence, freshness, scan progress,
+  discovered facts, and uncertainty") is **not satisfied**: nothing computes these per tick and
+  nothing could carry them if it did. The server-authoritative half that *is* wired — sweep,
+  knowledge, entitlement, targeting, and guidance — is live and proven by the dedicated-server
+  smoke. The publication path and the console rendering are outstanding work, and #35 should stay
+  open for them.
 - **Hull size falls back to a configured constant** for a ship with no shield bank to measure it
   from, so the size band such a ship is disclosed at is a property of server configuration. That is
   documented at `HullExtentSource` and at the bootstrap constant rather than hidden.
 - **The dependency-pin drift above is not fixed here**, for the reason given: it is unrelated to
-  this issue and `AGENTS.md` forbids the flag that would fix it outside its own flow.
+  this issue and `AGENTS.md` forbids the flag that would fix it outside its own flow. It needs its
+  own issue.
+- **`SUBSYSTEM_INVENTORY` is capped at sixteen and the scan window at sixty-four components**, which
+  has a consequence worth stating: on a hull larger than the window, `STRUCTURAL_WEAKNESS` reports
+  the worst-hurt components *of that window* rather than of the hull. That is the honest cost of a
+  bounded scan, and it is why the field is a scan result rather than an oracle.

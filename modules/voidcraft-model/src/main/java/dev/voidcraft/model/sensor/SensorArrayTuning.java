@@ -7,9 +7,11 @@ package dev.voidcraft.model.sensor;
  * sensors without touching the scanner: {@link SensorSuiteMath} reads this record and
  * {@link SensorMode}, and holds no numbers of its own.
  *
- * <p>Heat is carried in the same units as {@link #heatLimit} rather than as a fraction, because an
- * array's heat is persisted state that has to survive a restart unchanged; a fraction of a limit
- * that a later retune changes would silently re-scale every saved array.
+ * <p>Heat is carried in the same units as {@link #heatLimit} rather than as a fraction, so that
+ * "how much heat does a sweep make" and "how much can this array hold" are comparable without a
+ * conversion. The two numbers are read together constantly — a mode is sustainable exactly when its
+ * per-sweep heat is no more than {@link #coolingPerTick} times the interval between its sweeps —
+ * and a fraction of a limit would hide that relationship behind arithmetic.
  *
  * @param baseRangeMetres how far an undamaged, cool, {@link SensorMode#ACTIVE} array reaches
  * @param baseArcDegrees the full cone an undamaged array covers, 1 to 360

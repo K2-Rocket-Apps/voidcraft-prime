@@ -70,7 +70,7 @@ arc, and depth are the best single array's, because two mediocre dishes do not s
 good one; cadence is the fastest array's, because the ship re-observes as often as any one array
 can; and simultaneous targets add up, because each array tracks its own.
 
-### D2 — Depth is bought twice, with signal and with time, and neither substitutes for the other
+### D2 — Depth is bought twice, with signal and with time; the signal never leaves the server
 
 `ScanProgression` turns an `ObservationInput` and a `SensorCapability` into a tier and a confidence.
 Signal falls linearly to nothing at the stated range, falls off the boresight to a configured floor
@@ -81,10 +81,28 @@ A frigate parked alongside is a bright return and still only a detection until t
 it; a faint contact held for an hour never becomes an analysis. That is what makes a deep scan a
 commitment rather than a consequence of being close.
 
-Nothing in this function can see the target. `ShipTruth` is not a parameter, and
-`ScanProgressionTest` asserts directly that two candidates presenting identical geometry are
-indistinguishable to it. A sweep cannot see further because of something about the ship it is
-sweeping.
+**The disclosed confidence is a function of the earned tier and nothing else**, and that is a
+confidentiality decision rather than a modelling one. The obvious implementation — disclose the
+signal that earned the tier — shipped first and was a leak twice over. The signal is
+`suiteQuality × rangeFalloff × (1 − attenuation) × aspectFalloff × emissionGain`, and every term but
+range and emission is a fact about the observer's own ship. Confidence is not a `KnowledgeField`, so
+it passes `DisclosureMatrix`, `TruthReduction` and `ContactProjection`'s own validator entirely
+unchecked. A bare detection therefore carried a metre-accurate range where `RANGE_BAND` grants a
+one-kilometre bucket, and a live read-out of whether the target had raised shields, spun its reactor
+up, or started moving — three things the matrix gates behind a classification and an analysis. An
+independent adversarial review demonstrated both against the real wire payload.
+
+Deriving confidence from the tier makes both impossible rather than merely harder, because the tier
+is already disclosed: the observer learns nothing from confidence they were not already told. What
+is lost is distinguishing a strong return from a marginal one within a tier, and that is the right
+thing to lose — ADR-0031 defines confidence as "how far the observer's believed values may have
+drifted", which is a statement about staleness, and the projector's ageing is what supplies it. The
+exact signal is still computed, still decides the tier, and lives on `ScanReturn.signalPermille`,
+which no projection carries and no codec can encode.
+
+Nothing in this function can see the target. `ShipTruth` is not a parameter — the property is
+enforced by the signature rather than by a test, which is worth saying plainly because an earlier
+draft of this record claimed a test asserted it and the test could not have failed.
 
 ### D3 — The ship sweeps; the crew observes
 
@@ -112,6 +130,11 @@ the only thing that decides what reaches whom, and a contributor that ignored th
 would be slower but equally safe. Saying so in the contributor's own javadoc matters: a reader who
 believed the tier parameter was a disclosure gate would eventually "optimise" it into one, and a
 confidentiality property that depends on a performance hint is a property waiting to be lost.
+
+An adversarial review confirmed this the hard way: the contributors *do* emit above the budget —
+`WEAPON_MOUNT_CELLS` is populated at a bare detection — and nothing escapes, because
+`TruthReduction` gates every field on the matrix before constructing it and the record and the
+projection both re-check. The budget is a hint, and the hint being wrong is harmless.
 
 ### D5 — Physical state is read from the registry and the shield bank, and nothing is invented
 
@@ -152,32 +175,46 @@ A client therefore never holds another ship's component identity, and could not 
 forged it: the mapping is per observer and `resolve` is scoped by observer, so a borrowed index
 behaves exactly like an invented one — the same property ADR-0031 Decision D9 gave contact tokens.
 
-The revision is what makes the reference *versioned* rather than merely stable. A component that
-has been repaired, moved, or replaced since the scan is a different thing at the same key. Rather
-than silently re-aiming at whatever is there now, or refusing outright, the solution reports itself
-stale and pays for it in quality. A component that has gone entirely is a refusal, because a
-solution aimed at empty space is worse than no solution.
+The revision is what makes the reference *versioned* rather than merely stable — but **freshness is
+the age of the analysis, not a comparison against the target's live state.** Comparing the
+discovered revision against the component's current one is the obvious way to decide whether a scan
+is out of date, and it shipped first. It is a live per-component feed: an observer holding a stale
+analysis could poll it, learn the exact moment a named component was repaired or destroyed, and do
+so without rescanning and without the reading ever decaying — while `SUBSYSTEM_HEALTH` is
+analysis-tier and role-gated precisely so that knowledge is earned and perishable. A review
+demonstrated both the destruction and the repair edge.
 
-### D7 — Entitlement is checked against what the observer holds, not against their role
+So `TargetSolutionService` never reads the component registry at all. The solution says how old the
+analysis behind it is, which is a fact about the observer's own knowledge, and an analysis past its
+freshness window pays for it in quality. A weapon aimed at a component that has since been destroyed
+simply misses, which is the correct outcome and tells the shooter nothing in advance.
 
-A subsystem is selectable only if the observer actually holds a disclosed cell matching it, under a
-field their grants allow. This is deliberately *not* a role table: ADR-0031's disclosure matrix
-already decides who is told which cells, and `TargetSolutionService` reads the observer's own
-contact record — which Decision D3 of that record guarantees holds nothing unearned.
+### D7 — Entitlement is the disclosure that happened, and every refusal looks the same
 
-The consequence falls straight out of the matrix rather than being designed on top of it. Tactical
-holds `WEAPON_MOUNT_CELLS` and `STRUCTURAL_WEAKNESS`, so Tactical can aim at a mount or at a weak
-point. Science holds `SUBSYSTEM_CELLS`, so Science can name any component the analysis resolved.
-Helm holds neither and can aim at nothing. Neither table is written twice, so neither can drift —
-and `TargetSolutionServiceTest` asserts each of those three outcomes separately, including that
-Tactical is refused a sensor array it can see exists but was never given a cell for.
+A subsystem is selectable only if the observer's role earned the field that actually carried it.
+`SubsystemIdentity` records, at scan time, whether each component's cell went out under
+`WEAPON_MOUNT_CELLS` or `STRUCTURAL_WEAKNESS`, and `TargetSolutionService` decides on that. The
+consequence falls straight out of ADR-0031's matrix rather than being designed on top of it:
+`SENSORS` earns `SUBSYSTEM_CELLS`, which carries every component the analysis resolved, so Science
+may name any of them; `WEAPONS` earns mount cells and weak points, so Tactical may name a mount or a
+weak point and nothing else; Helm earns neither and may name nothing.
 
-`SUBSYSTEM_NOT_ENTITLED` is a distinct refusal while every contact-side failure collapses into
-`CONTACT_UNAVAILABLE`, and the asymmetry is on purpose. Entitlement is a fact about the asker's own
-role and their own disclosed knowledge — they can see which cells they hold — so naming it discloses
-nothing about the target and saves an operator from silently aiming at the hull when they asked for
-an engine. Distinguishing "no such contact" from "not yours" would be a sensor oracle, and is not
-offered.
+The first implementation matched the designated subsystem's *cell* against the cells the observer
+held, which looks equivalent and is not. The component registry does not enforce one component per
+cell, so a generator sharing a cell with a weapon mount was authorised by the mount's disclosure — a
+review demonstrated Tactical aiming at, and being told the class of, a reactor it had never been
+told existed. Recording which field carried each component removes the coincidence, and removes the
+unit question a coordinate comparison also had (a banded cell vector would have been compared
+against raw cell coordinates with no check on the quantum).
+
+**Every subsystem failure returns one refusal.** The obvious design distinguishes "you never
+analysed this target", "that index is outside your analysis", and "your role does not disclose that
+subsystem", and telling an operator which reads as a courtesy. It is a probe: an observer walking
+the index space learns how many subsystems the target has and which of them exist but are not
+theirs, and `SUBSYSTEM_INVENTORY` is analysis-tier and `SENSORS`-gated, so that count is a quantity
+Tactical never earns. It arrived through the refusal channel rather than through the matrix, which
+is precisely the shape ADR-0031 Decision D14 merged `CONTACT_UNAVAILABLE` to prevent. The operator
+loses the distinction; that is the price, and it is the right way round.
 
 ### D8 — Weapons consume a solution, and guidance steers by knowledge
 
@@ -191,6 +228,12 @@ subsystem's own disclosed index and class, and nothing that identifies the targe
 Quality is confidence, aged, then capped by tier. The cap is the gameplay claim: no amount of
 confidence in a bare detection produces the solution a classification does, so a ship that shoots at
 things it has not looked at shoots badly however recently it saw them.
+
+A seat's standing designation is what makes subsystem targeting consequential rather than
+decorative, and it is read here: where a seat has designated this target, the quality is the one
+that designation solves to, so aiming with an analysis that has gone stale degrades the ship's lock
+and re-scanning restores it. Without that read the designation was stored and never looked at, and
+selecting a subsystem changed nothing any weapon could observe.
 
 `KnowledgeLockQualityProvider` replaces `DefaultLockQualityProvider` rather than wrapping it, and
 the difference is the point. Under the range falloff, every hull inside the envelope was lockable,
@@ -220,6 +263,13 @@ refused designation does not become one.
 
 ### D10 — Knowledge belongs to a seat, and the seat set is the session set
 
+An observer is resolved **from the session**, not from the actor and ship. Nothing stops one player
+holding two open sessions at two consoles within proximity, and resolving by the pair evaluated a
+Tactical command against whichever of their seats the ledger iterated first — the wrong seat's
+knowledge, the wrong seat's entitlement, and a designation filed under an observer that standing up
+from the Tactical console would never retire. ADR-0031's "knowledge belongs to a seat" holds only if
+the lookup is by seat.
+
 `SensorObserverSync` reconciles observers against open station sessions every tick rather than
 subscribing to session events. A missed event leaves a phantom observer accumulating another crew's
 intelligence forever; a reconciliation that runs every tick is self-correcting by construction, and
@@ -247,15 +297,24 @@ outcome the simulation produces rather than one the fiction describes. Putting a
 band as the guns would make a brown-out silently blind a crew at the moment they most need the
 picture.
 
+The believed position is also genuinely believed: the sweep snaps it onto a grid as coarse as the
+uncertainty it reports. The sigma was computed, carried, and never spent in the first
+implementation, so a marginal contact three kilometres out plotted to the centimetre exactly like
+one alongside — truth wearing the word "estimate", and at `DEEP` an exact transform. Snapping rather
+than perturbing, and no randomness: a deterministic reduction survives a restart, is identical for
+two observers who earned the same tier, and cannot be averaged away by watching a stationary contact
+long enough, which repeated random error can.
+
 `ScanProgressProjection` gives Science its scan progress and an uncertainty *band*, and
 deliberately does not give it a metre-valued position sigma. The server's own sigma grows with
 range, so a client handed it could invert it and recover the exact distance to the target — which is
 precisely what `RANGE_BAND` exists to withhold, arriving through the field meant to express humility
 about the estimate. Banding a range-derived sigma narrows that leak rather than closing it, because
 the band still moves when range moves. The band is instead a pure function of the tier and
-confidence *already disclosed on the contact*, which makes the leak structurally impossible: it
-carries no information the observer was not already given, and `ScienceProjectorTest` asserts the
-projector introduces no term of its own. Progress and the deepest reachable tier are likewise the
+confidence *already disclosed on the contact* — and now that confidence is itself a function of the
+tier (D2), the band carries no range term at any remove. `ScienceProjectorTest` asserts that the
+projector introduces no term of its own, and separately that two contacts swept at ranges eight
+times apart band identically. Progress and the deepest reachable tier are likewise the
 observer's own clock and their own hardware.
 
 ### D12 — Every stage is bounded, and the world view is a domain composition
@@ -283,6 +342,38 @@ dirty ship — twenty times a second for every dish on every hull. A restart sta
 ready, which is cheap and physically sensible: a server that was down is a server whose dishes
 cooled. The commanded mode does persist, because an operator decided it.
 
+## What independent review found
+
+Two reviewers ran against the first implementation with deliberately different briefs — one
+adversarial on confidentiality, one on correctness, scope, and the honesty of the evidence — on the
+ADR-0002 D8 bar this repository applies. Both found real defects, every one of them is fixed above,
+and each fix carries a regression test naming the defect it closes. That is the point of recording
+them rather than quietly correcting them: several were mistakes a careful reader could make again.
+
+**The confidentiality reviewer found four leaks and two unbounded stores.** Disclosed confidence was
+the raw signal, inverting to a metre-accurate range and to the target's shields, reactor and speed
+(D2). Subsystem entitlement matched on the cell alone, so a component sharing a cell with a weapon
+mount inherited the mount's disclosure (D7). Three distinguishable subsystem refusals let an
+observer count a target's subsystems by probing indices (D7). Staleness was computed against the
+live registry, which is a free, non-decaying, per-component destruction and repair feed (D6). The
+"estimate" was the target's exact transform with an unused sigma beside it (D11). And
+`SensorArrayRuntime` grew by one entry every time a dish was destroyed and rebuilt, its own
+documented bound being dead code (D12).
+
+**The correctness reviewer found two blockers in the tuning.** Every array was handed the suite's
+*fastest* revisit interval, so fitting a search array beside a survey array drove the survey array
+at roughly three times its tuned rate until it cooked itself — owning both instruments was strictly
+worse than owning one, inverting D1's whole claim. And `SensorMode.FOCUSED` made more heat per sweep
+than its own interval could shed, so the mode that exists for fast analysis could not produce one at
+any range, which left exactly one configuration in the build able to reach `DEEP`. Both are fixed,
+and `SensorSweepTest` now asserts the sustainability invariant for every mode of every shipped type
+rather than leaving it to arithmetic nobody re-does.
+
+Both reviewers also found tests that could not fail — a heat test asserting the array *did* sweep, a
+band test comparing one function call to an identical one — and overstatements in this record and in
+the verification README. Those are corrected rather than defended; where a claim was true only
+because a signature made it true, it now says so.
+
 ## Threat model and evidence
 
 `SensorPayloadSecrecyTest` is this issue's half of ADR-0031's sweep, and it tests what that issue
@@ -297,6 +388,13 @@ everyone else; the reactor output, absent for Tactical at a confirmed `DEEP` tie
 a role gate rather than a depth one; the cell-bearing fields against the matrix's own role split;
 an analysis that decays and stops carrying the frequency it bought; and an observer who never
 detected the target receiving nothing at all.
+
+The sentinel method is structurally blind to one class of leak and the suite now asks about it
+directly. A secret carried in a *derived* field — confidence is sixteen bits computed from the
+signal, not a 64-bit value copied from truth — cannot be found by scanning for needles, which is why
+the confidence leak survived the original sweep untouched. Two cases now compare whole payloads that
+differ only in the target's range, and only in the target's behaviour, and require them to be
+identical in the field that carried both.
 
 One detail is worth recording because it is a trap the method sets for itself. The fixture mints
 component keys from a distinctive high value on purpose: a key of 1 is seven zero bytes and a small

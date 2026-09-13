@@ -40,9 +40,22 @@ class KnowledgeLockQualityProviderTest {
     }
 
     private static KnowledgeLockQualityProvider providerFor(SweepFixtures.World fixture) {
-        return new KnowledgeLockQualityProvider(fixture.ledger, new TargetSolutionService(
-                fixture.ledger, fixture.discovered, fixture.registry,
-                TargetSolutionTuning.DEFAULT));
+        return providerFor(fixture, new TargetDesignationRegistry());
+    }
+
+    private static KnowledgeLockQualityProvider providerFor(
+            SweepFixtures.World fixture, TargetDesignationRegistry designations) {
+        return providerFor(fixture, designations, TargetSolutionTuning.DEFAULT);
+    }
+
+    private static KnowledgeLockQualityProvider providerFor(
+            SweepFixtures.World fixture,
+            TargetDesignationRegistry designations,
+            TargetSolutionTuning tuning) {
+        return new KnowledgeLockQualityProvider(
+                fixture.ledger,
+                new TargetSolutionService(fixture.ledger, fixture.discovered, tuning),
+                designations);
     }
 
     @Test
@@ -113,6 +126,49 @@ class KnowledgeLockQualityProviderTest {
         ShipHandle other = new ShipHandle(SweepFixtures.ALLY_SHIP, ShipEpoch.INITIAL);
         assertEquals(LockQuality.NONE,
                 providerFor(fixture).query(other, TARGET, new TickStamp(10L)).quality());
+    }
+
+    /**
+     * Designating a subsystem has to change something a weapon can observe, or the whole targeting
+     * path is decorative. An analysis that has aged past its freshness window degrades the lock the
+     * ship can take with it.
+     */
+    @Test
+    @DisplayName("a standing designation on a stale analysis degrades the ship's lock")
+    void aStaleDesignationDegradesTheLock() {
+        SweepFixtures.World fixture = armed();
+        SweepFixtures.equipTarget(fixture.registry, SweepFixtures.TARGET_SHIP);
+        ObserverContext tactical = SweepFixtures.observer(
+                1L, SweepFixtures.OBSERVER_SHIP, SweepFixtures.tactical());
+        fixture.ledger.register(tactical);
+        fixture.run(10L, 400);
+
+        // A short freshness window rather than a long wait: the contact itself must still be fresh,
+        // because the property under test is that the *analysis* ageing costs the lock, not that
+        // the track did. In play the two come apart whenever the survey array stops looking while a
+        // search array keeps the track.
+        TargetSolutionTuning brief = new TargetSolutionTuning(400, 750, 1000, 8, 500, 5);
+        TickStamp later = new TickStamp(412L);
+        int undesignated = providerFor(fixture, new TargetDesignationRegistry(), brief)
+                .query(FIRING_SHIP, TARGET, later).quality().partsPerThousand();
+        assertTrue(undesignated > 0, "the contact itself is still fresh");
+
+        TargetDesignationRegistry designations = new TargetDesignationRegistry();
+        int mount = fixture.discovered
+                .discoveryOf(tactical.id(), SweepFixtures.TARGET_SHIP).orElseThrow()
+                .subsystems().stream()
+                .filter(identity -> identity.disclosedAsMount())
+                .findFirst().orElseThrow().index();
+        designations.designate(tactical.id(), TargetDesignation.ofSubsystem(
+                fixture.ledger.knowledgeOf(tactical.id()).orElseThrow()
+                        .of(SweepFixtures.TARGET_SHIP).orElseThrow().token(),
+                mount, later));
+        int designated = providerFor(fixture, designations, brief)
+                .query(FIRING_SHIP, TARGET, later).quality().partsPerThousand();
+
+        assertTrue(designated < undesignated,
+                "aiming at a stale analysis should cost the ship lock quality: "
+                        + designated + " vs " + undesignated);
     }
 
     @Test

@@ -50,7 +50,7 @@ import org.junit.jupiter.api.Test;
 class SensorStationHandlersTest {
 
     private static final TickStamp TICK = new TickStamp(410L);
-    private static final SessionKey SESSION = new SessionKey(7L, 1L);
+
     private static final StationId STATION = new StationId(3L);
     private static final WorldPoint ORIGIN = new WorldPoint(0, 64, 0);
 
@@ -75,14 +75,18 @@ class SensorStationHandlersTest {
             CommandTarget target,
             CommandPayload payload) {
         ActorKey actor = new ActorKey(actorId);
+        // The observer's identity is its session's, so a command from the seat that holds the
+        // knowledge carries that seat's session id. A command built with any other id resolves to
+        // no observer, which is the behaviour anActorWhoHoldsNoKnowledgeDesignatesNothing covers.
+        SessionKey session0 = new SessionKey(actorId, 1L);
         StationSession session = new StationSession(
-                SESSION, actor, SweepFixtures.OBSERVER_SHIP, STATION, role,
+                session0, actor, SweepFixtures.OBSERVER_SHIP, STATION, role,
                 StationAccessMode.PHYSICAL, SessionState.OPEN, 1L, TICK.tick());
         ControlLease lease = new ControlLease(
-                1L, SweepFixtures.OBSERVER_SHIP, STATION, role, SESSION, actor,
+                1L, SweepFixtures.OBSERVER_SHIP, STATION, role, session0, actor,
                 ControlSharing.EXCLUSIVE, 1L, 1000L);
         CommandEnvelope envelope = new CommandEnvelope(
-                SESSION, 1L, kind,
+                session0, 1L, kind,
                 new ShipHandle(SweepFixtures.OBSERVER_SHIP, ShipEpoch.INITIAL),
                 STATION, target, payload);
         return new AdmittedCommand(envelope, session, lease, TICK);
@@ -183,8 +187,8 @@ class SensorStationHandlersTest {
                 SweepFixtures.World fixture, TargetDesignationRegistry designations) {
             return new TargetSelectionHandler(
                     ObserverDirectory.ofLedger(fixture.ledger),
-                    new TargetSolutionService(fixture.ledger, fixture.discovered, fixture.registry,
-                            TargetSolutionTuning.DEFAULT),
+                    new TargetSolutionService(
+                    fixture.ledger, fixture.discovered, TargetSolutionTuning.DEFAULT),
                     designations);
         }
 
@@ -222,11 +226,11 @@ class SensorStationHandlersTest {
         }
 
         @Test
-        void designatingASubsystemTacticalNeverSawIsRefusedAndStoresNothing() {
+        void designatingASubsystemTacticalNeverSawIsRefusedIndistinguishablyAndStoresNothing() {
             SweepFixtures.World fixture = analysed(1L, StationRoles.TACTICAL);
             TargetDesignationRegistry designations = new TargetDesignationRegistry();
             int index = indexOf(fixture, 1L, SubsystemClass.SENSOR);
-            assertEquals(StationFaultCode.NO_PERMISSION,
+            assertEquals(StationFaultCode.TARGET_UNAVAILABLE,
                     handlerFor(fixture, designations).apply(command(1L, StationRoles.TACTICAL,
                                     StationCommandKinds.TARGETING_SELECT,
                                     new CommandTarget.None(),
