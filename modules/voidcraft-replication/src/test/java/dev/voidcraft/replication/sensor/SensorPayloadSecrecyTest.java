@@ -1,0 +1,188 @@
+package dev.voidcraft.replication.sensor;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
+import dev.voidcraft.contract.sensor.ContactPayloadCodec;
+import dev.voidcraft.contract.sensor.ContactProjection;
+import dev.voidcraft.contract.sensor.KnowledgeProjection;
+import dev.voidcraft.domain.sensor.ObserverContext;
+import dev.voidcraft.domain.sensor.SubsystemIdentity;
+import dev.voidcraft.model.sensor.DecayPolicy;
+import dev.voidcraft.model.sensor.KnowledgeField;
+import dev.voidcraft.model.sensor.ScanTier;
+import dev.voidcraft.model.station.StationRole;
+import dev.voidcraft.model.station.StationRoles;
+import dev.voidcraft.model.time.TickStamp;
+import java.util.List;
+import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Test;
+
+/**
+ * Issue #35's payload threat model, run against the real sweep rather than a hand-built ledger.
+ *
+ * <p>{@code KnowledgeLeakTest} proved the ledger and the codec keep a hand-assembled truth object
+ * off the wire. This proves what that issue could not: that the <em>scanner</em> — which reads live
+ * shield banks and a live component registry, and which now holds real component identities per
+ * observer — does not put any of it on the wire either. The method is the same and deliberately
+ * crude: every secret is a distinctive 64-bit value, the real payload is encoded, and the bytes are
+ * scanned for it at every alignment.
+ *
+ * <p>The secrets this issue adds are worth naming. The target's {@code ShipKey}. Its components'
+ * {@code ComponentKey}s, which a client that held one could use to ask the component registry about
+ * a hull it has never seen. And its exact shield frequency, which is the single number that makes a
+ * shield bypassable.
+ */
+class SensorPayloadSecrecyTest {
+
+    private static final long SECRET_FREQUENCY_DECI_GHZ =
+            Math.round(SweepWorld.SECRET_FREQUENCY_GHZ * 10.0);
+
+    private final ContactPayloadCodec codec = new ContactPayloadCodec();
+    private final ContactProjector projector = new ContactProjector(DecayPolicy.DEFAULT);
+
+    /** Whether an eight-byte value appears anywhere in a payload, at any alignment. */
+    private static boolean contains(byte[] payload, long secret) {
+        byte[] needle = new byte[Long.BYTES];
+        for (int index = 0; index < Long.BYTES; index++) {
+            needle[index] = (byte) (secret >>> (56 - 8 * index));
+        }
+        outer:
+        for (int start = 0; start + needle.length <= payload.length; start++) {
+            for (int index = 0; index < needle.length; index++) {
+                if (payload[start + index] != needle[index]) {
+                    continue outer;
+                }
+            }
+            return true;
+        }
+        return false;
+    }
+
+    private record Swept(SweepWorld world, ObserverContext observer, byte[] payload) {
+
+        ContactProjection contact() {
+            KnowledgeProjection projection = new ContactProjector(DecayPolicy.DEFAULT).project(
+                    world.ledger.knowledgeOf(observer.id()).orElseThrow(), new TickStamp(410L));
+            return projection.contacts().get(0);
+        }
+    }
+
+    private Swept sweptFor(StationRole role) {
+        SweepWorld world = SweepWorld.engagement();
+        ObserverContext observer = world.seat(1L, role);
+        world.run(10L, 400);
+        KnowledgeProjection projection = projector.project(
+                world.ledger.knowledgeOf(observer.id()).orElseThrow(), new TickStamp(410L));
+        return new Swept(world, observer, codec.encode(projection));
+    }
+
+    @Test
+    @DisplayName("the target's own identity never reaches any client, at any role")
+    void theTargetsShipKeyNeverReachesTheWire() {
+        for (StationRole role : StationRoles.builtIn()) {
+            assertFalse(contains(sweptFor(role).payload(), SweepWorld.TARGET_SHIP.value()),
+                    role + " received the target's ship key");
+        }
+    }
+
+    @Test
+    @DisplayName("no component identity reaches the wire, even for the role that named it")
+    void componentKeysNeverReachTheWire() {
+        Swept swept = sweptFor(StationRoles.SCIENCE);
+        List<SubsystemIdentity> resolved = swept.world().discovered
+                .discoveryOf(swept.observer().id(), SweepWorld.TARGET_SHIP)
+                .orElseThrow()
+                .subsystems();
+        assertFalse(resolved.isEmpty(), "the fixture should have resolved some subsystems");
+        for (SubsystemIdentity identity : resolved) {
+            assertFalse(contains(swept.payload(), identity.component().value()),
+                    identity.subsystemClass() + "'s component key reached the wire");
+        }
+    }
+
+    @Test
+    @DisplayName("Science earns the exact frequency; nobody else receives it")
+    void onlyScienceCarriesTheFrequency() {
+        assertTrue(contains(sweptFor(StationRoles.SCIENCE).payload(), SECRET_FREQUENCY_DECI_GHZ),
+                "Science analysed the target and should hold the frequency");
+        for (StationRole role : StationRoles.builtIn()) {
+            if (role.equals(StationRoles.SCIENCE)) {
+                continue;
+            }
+            assertFalse(contains(sweptFor(role).payload(), SECRET_FREQUENCY_DECI_GHZ),
+                    role + " received an exact shield frequency it never earned");
+        }
+    }
+
+    @Test
+    @DisplayName("Tactical never receives the reactor output, however deep its scan went")
+    void tacticalNeverCarriesTheReactorOutput() {
+        Swept tactical = sweptFor(StationRoles.TACTICAL);
+        assertEquals(ScanTier.DEEP, tactical.world().ledger
+                        .knowledgeOf(tactical.observer().id()).orElseThrow()
+                        .of(SweepWorld.TARGET_SHIP).orElseThrow().tier(),
+                "the scan did reach analysis depth, so this is a role gate and not a depth one");
+        assertFalse(contains(tactical.payload(), SweepWorld.SECRET_GENERATION));
+    }
+
+    @Test
+    @DisplayName("cell-bearing fields reach exactly the roles the matrix grants them to")
+    void cellsFollowTheMatrix() {
+        ContactProjection science = sweptFor(StationRoles.SCIENCE).contact();
+        assertTrue(science.carries(KnowledgeField.SUBSYSTEM_CELLS));
+        assertFalse(science.carries(KnowledgeField.WEAPON_MOUNT_CELLS),
+                "mount cells are Tactical's, not Science's");
+
+        ContactProjection tactical = sweptFor(StationRoles.TACTICAL).contact();
+        assertTrue(tactical.carries(KnowledgeField.WEAPON_MOUNT_CELLS));
+        assertTrue(tactical.carries(KnowledgeField.STRUCTURAL_WEAKNESS));
+        assertFalse(tactical.carries(KnowledgeField.SUBSYSTEM_CELLS));
+
+        ContactProjection helm = sweptFor(StationRoles.HELM).contact();
+        assertFalse(helm.carries(KnowledgeField.SUBSYSTEM_CELLS));
+        assertFalse(helm.carries(KnowledgeField.WEAPON_MOUNT_CELLS));
+        assertFalse(helm.carries(KnowledgeField.STRUCTURAL_WEAKNESS));
+    }
+
+    @Test
+    @DisplayName("a decayed analysis stops carrying what its depth no longer grants")
+    void decayDropsTheFrequency() {
+        SweepWorld world = SweepWorld.engagement();
+        ObserverContext science = world.seat(1L, StationRoles.SCIENCE);
+        world.run(10L, 400);
+        assertTrue(contains(codec.encode(projector.project(
+                        world.ledger.knowledgeOf(science.id()).orElseThrow(),
+                        new TickStamp(410L))),
+                SECRET_FREQUENCY_DECI_GHZ));
+
+        world.candidates.clear();
+        world.runAndAge(410L, 200);
+        assertFalse(contains(codec.encode(projector.project(
+                        world.ledger.knowledgeOf(science.id()).orElseThrow(),
+                        new TickStamp(610L))),
+                SECRET_FREQUENCY_DECI_GHZ),
+                "an analysis that has decayed must stop carrying the frequency it bought");
+    }
+
+    @Test
+    @DisplayName("a client that never detected the target receives nothing about it")
+    void anObserverWhoNeverLookedReceivesNothing() {
+        Swept swept = sweptFor(StationRoles.SCIENCE);
+        ObserverContext stranger = ObserverContext.seated(
+                new dev.voidcraft.model.sensor.ObserverId(99L),
+                new dev.voidcraft.model.actor.ActorKey(99L),
+                SweepWorld.ALLY_SHIP,
+                StationRoles.SCIENCE,
+                0L,
+                dev.voidcraft.model.station.StationPermissions.standard(),
+                dev.voidcraft.model.sensor.SharePolicy.CREW);
+        swept.world().ledger.register(stranger);
+        byte[] payload = codec.encode(projector.project(
+                swept.world().ledger.knowledgeOf(stranger.id()).orElseThrow(),
+                new TickStamp(410L)));
+        assertFalse(contains(payload, SweepWorld.TARGET_SHIP.value()));
+        assertFalse(contains(payload, SECRET_FREQUENCY_DECI_GHZ));
+    }
+}

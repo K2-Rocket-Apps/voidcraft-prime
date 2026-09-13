@@ -1,0 +1,121 @@
+package dev.voidcraft.domain.sensor;
+
+import dev.voidcraft.domain.component.ComponentTypeCatalog;
+import dev.voidcraft.domain.component.ComponentTypeDescriptor;
+import dev.voidcraft.model.component.CapabilityId;
+import dev.voidcraft.model.component.ComponentTypeId;
+import dev.voidcraft.model.sensor.ScanTier;
+import dev.voidcraft.model.sensor.SensorArrayTuning;
+import java.util.Map;
+import java.util.Objects;
+import java.util.Optional;
+import java.util.Set;
+
+/**
+ * The two sensor array types Issue #35 registers, and the tuning each is configured with.
+ *
+ * <p>Two types rather than one because the trade a hull makes between reach and coverage is a
+ * building decision before it is a mode decision: a survey array is a long, narrow instrument and
+ * a search array is a short, wide one, and a crew that owns both can do something a crew that owns
+ * two of either cannot. {@link dev.voidcraft.model.sensor.SensorMode} then trades within whichever
+ * array is installed.
+ *
+ * <p>Both declare one capability, so {@link dev.voidcraft.domain.component.ComponentRegistry}
+ * finds every array on a hull with a single indexed query rather than a scan — the same shape
+ * {@code WeaponTypes} and {@code ShieldEmitterTypes} use, and the reason the sweep's cost is
+ * proportional to installed arrays rather than to installed components.
+ *
+ * <p>The tuning lives beside the type rather than inside the extension so that retuning sensors is
+ * a catalog edit rather than a migration over every saved array. That is also why
+ * {@link #tuningOf(ComponentTypeId)} returns an optional: a type this catalog does not know is a
+ * refusal, not a default set of numbers quietly applied to somebody's hardware.
+ */
+public final class SensorTypes {
+
+    /** A wide, short-ranged array: the one that finds things. */
+    public static final ComponentTypeId SEARCH_ARRAY =
+            new ComponentTypeId("voidcraft", "sensor/search_array");
+
+    /** A narrow, long-ranged array: the one that resolves them. */
+    public static final ComponentTypeId SURVEY_ARRAY =
+            new ComponentTypeId("voidcraft", "sensor/survey_array");
+
+    /** Declared by both array types; the sweep's capability query. */
+    public static final CapabilityId SENSOR_ARRAY = new CapabilityId("voidcraft", "sensor/array");
+
+    /**
+     * The search array: 1,200 m over a 240 degree cone, a fast revisit, and no analysis at all.
+     * It is the cheap hull-wide picture, and it is deliberately incapable of a deep scan — a ship
+     * that wants intelligence has to fit the instrument for it.
+     */
+    public static final SensorArrayTuning SEARCH_TUNING = new SensorArrayTuning(
+            1200, 240, ScanTier.BETTER, 10, 6, 400, 20, 3, 300, 60, 200);
+
+    /**
+     * The survey array: 3,200 m over a 70 degree cone, a slow revisit, and the only hardware on
+     * the ship that can produce an analysis. It runs hot, which is what makes a deep scan a
+     * commitment the target's own sensors may well hear.
+     */
+    public static final SensorArrayTuning SURVEY_TUNING = new SensorArrayTuning(
+            3200, 70, ScanTier.DEEP, 30, 2, 240, 60, 3, 360, 180, 300);
+
+    private static final Map<ComponentTypeId, SensorArrayTuning> TUNINGS = Map.of(
+            SEARCH_ARRAY, SEARCH_TUNING,
+            SURVEY_ARRAY, SURVEY_TUNING);
+
+    private SensorTypes() {
+    }
+
+    /**
+     * The tuning a registered array type is configured with.
+     *
+     * @param typeId the component type
+     * @return the tuning, empty when the type is not a sensor array
+     */
+    public static Optional<SensorArrayTuning> tuningOf(ComponentTypeId typeId) {
+        Objects.requireNonNull(typeId, "typeId");
+        return Optional.ofNullable(TUNINGS.get(typeId));
+    }
+
+    /**
+     * The search array's descriptor.
+     *
+     * @return the descriptor
+     */
+    public static ComponentTypeDescriptor searchDescriptor() {
+        return ComponentTypeDescriptor.withRequiredExtension(
+                SEARCH_ARRAY, Set.of(SENSOR_ARRAY), new SensorExtensionCodec(SEARCH_ARRAY));
+    }
+
+    /**
+     * The survey array's descriptor.
+     *
+     * @return the descriptor
+     */
+    public static ComponentTypeDescriptor surveyDescriptor() {
+        return ComponentTypeDescriptor.withRequiredExtension(
+                SURVEY_ARRAY, Set.of(SENSOR_ARRAY), new SensorExtensionCodec(SURVEY_ARRAY));
+    }
+
+    /**
+     * A catalog containing both array types.
+     *
+     * @return a new catalog
+     */
+    public static ComponentTypeCatalog catalog() {
+        ComponentTypeCatalog catalog = new ComponentTypeCatalog();
+        registerInto(catalog);
+        return catalog;
+    }
+
+    /**
+     * Registers both array types into an existing catalog.
+     *
+     * @param catalog the catalog
+     */
+    public static void registerInto(ComponentTypeCatalog catalog) {
+        Objects.requireNonNull(catalog, "catalog");
+        catalog.register(searchDescriptor());
+        catalog.register(surveyDescriptor());
+    }
+}

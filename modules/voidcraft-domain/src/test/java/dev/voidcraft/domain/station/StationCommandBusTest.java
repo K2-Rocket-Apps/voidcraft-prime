@@ -119,6 +119,8 @@ class StationCommandBusTest {
         // above.
         bus.register(new RecordingHandler(StationCommandKinds.LAUNCHER_REQUEST_LAUNCH));
         bus.register(new RecordingHandler(StationCommandKinds.POINT_DEFENSE_SET_MODE));
+        bus.register(new RecordingHandler(StationCommandKinds.SENSOR_SET_MODE));
+        bus.register(new RecordingHandler(StationCommandKinds.TARGETING_SELECT));
         bus.start();
         seat(PILOT_SESSION, PILOT, helmStation);
         seat(CHIEF_SESSION, CHIEF, engineering);
@@ -374,6 +376,8 @@ class StationCommandBusTest {
             narrowBus.register(new RecordingHandler(StationCommandKinds.ATMOSPHERE_REQUEST_DOOR));
             narrowBus.register(new RecordingHandler(StationCommandKinds.LAUNCHER_REQUEST_LAUNCH));
             narrowBus.register(new RecordingHandler(StationCommandKinds.POINT_DEFENSE_SET_MODE));
+            narrowBus.register(new RecordingHandler(StationCommandKinds.SENSOR_SET_MODE));
+            narrowBus.register(new RecordingHandler(StationCommandKinds.TARGETING_SELECT));
             narrowBus.start();
             for (long sequence = 1; sequence <= 6; sequence++) {
                 narrowBus.submit(helmEnvelope(PILOT_SESSION, sequence), tick);

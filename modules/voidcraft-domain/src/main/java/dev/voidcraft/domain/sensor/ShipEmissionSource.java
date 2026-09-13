@@ -1,0 +1,117 @@
+package dev.voidcraft.domain.sensor;
+
+import dev.voidcraft.domain.component.ComponentRegistry;
+import dev.voidcraft.domain.power.PowerLinkExtension;
+import dev.voidcraft.domain.power.PowerTypes;
+import dev.voidcraft.model.component.ComponentExtension;
+import dev.voidcraft.model.component.ComponentRecord;
+import dev.voidcraft.model.sensor.EmissionProfile;
+import dev.voidcraft.model.sensor.SensorExtension;
+import dev.voidcraft.model.sensor.SensorMode;
+import dev.voidcraft.model.shield.ShieldRegionState;
+import dev.voidcraft.model.ship.ShipKey;
+import dev.voidcraft.model.space.WorldVector;
+import java.util.List;
+import java.util.Objects;
+import java.util.Optional;
+
+/**
+ * How loudly a ship is advertising itself, assembled from what it is actually doing.
+ *
+ * <p>Each term reads a subsystem that already holds the answer: shields from the live bank,
+ * generation from the physical power nodes, speed from the kinematics the sweep already measured,
+ * and illumination from the ship's own commanded sensor modes. Nothing here is a stat somebody
+ * assigned to a hull, which is what makes running quiet a decision a crew makes rather than a
+ * property they have.
+ *
+ * <p>The illumination term is the one that closes the loop, and it is the reason
+ * {@link SensorMode#PASSIVE} is worth its cost: a ship that is sweeping actively is easier for
+ * everyone else to find, so the crew that wants an analysis has to accept being seen taking it.
+ */
+public final class ShipEmissionSource {
+
+    /** The speed, in metres per second, at which the speed term saturates. */
+    public static final double SPEED_SCALE_METRES_PER_SECOND = 80.0;
+
+    /** The declared generation, in capacity units, at which the reactor term saturates. */
+    public static final long GENERATION_SCALE = 50_000L;
+
+    private final ComponentRegistry registry;
+    private final ShieldSnapshotSource shields;
+
+    /**
+     * @param registry the authoritative component registry
+     * @param shields read-only access to shield banks
+     */
+    public ShipEmissionSource(ComponentRegistry registry, ShieldSnapshotSource shields) {
+        this.registry = Objects.requireNonNull(registry, "registry");
+        this.shields = Objects.requireNonNull(shields, "shields");
+    }
+
+    /**
+     * What one ship is doing that a sensor can hear.
+     *
+     * @param ship the ship
+     * @param velocity its world velocity, which the caller has already read
+     * @return its emission profile
+     */
+    public EmissionProfile profileOf(ShipKey ship, WorldVector velocity) {
+        Objects.requireNonNull(ship, "ship");
+        Objects.requireNonNull(velocity, "velocity");
+        return new EmissionProfile(
+                shieldsRaised(ship),
+                generationPermille(ship),
+                speedPermille(velocity),
+                illuminationPermille(ship));
+    }
+
+    private boolean shieldsRaised(ShipKey ship) {
+        return shields.snapshotOf(ship)
+                .map(snapshot -> snapshot.regions().values().stream()
+                        .anyMatch(ShipEmissionSource::isRaised))
+                .orElse(false);
+    }
+
+    private static boolean isRaised(ShieldRegionState state) {
+        return state.enabled() && !state.collapsed() && state.charge() > 0.0;
+    }
+
+    private int generationPermille(ShipKey ship) {
+        long generation = 0L;
+        for (ComponentRecord node : registry.byCapability(ship, PowerTypes.POWER_CONNECTABLE)) {
+            if (!node.typeId().equals(PowerTypes.GENERATOR)) {
+                continue;
+            }
+            Optional<ComponentExtension> extension = node.extension();
+            if (extension.isPresent() && extension.get() instanceof PowerLinkExtension link) {
+                generation += link.declaredCapacity();
+            }
+        }
+        return (int) Math.min(1000L, generation * 1000L / GENERATION_SCALE);
+    }
+
+    private static int speedPermille(WorldVector velocity) {
+        double speed = velocity.length();
+        if (!Double.isFinite(speed) || speed <= 0.0) {
+            return 0;
+        }
+        return (int) Math.min(1000L, Math.round(speed / SPEED_SCALE_METRES_PER_SECOND * 1000.0));
+    }
+
+    /**
+     * The loudest array on the hull sets the illumination, not the average. One dish running at
+     * {@link SensorMode#FOCUSED} is a bright, narrow emission whether or not five others are silent,
+     * and averaging would let a crew hide a survey sweep behind a stack of passive receivers.
+     */
+    private int illuminationPermille(ShipKey ship) {
+        List<ComponentRecord> arrays = registry.byCapability(ship, SensorTypes.SENSOR_ARRAY);
+        int loudest = 0;
+        for (ComponentRecord array : arrays) {
+            Optional<ComponentExtension> extension = array.extension();
+            if (extension.isPresent() && extension.get() instanceof SensorExtension sensor) {
+                loudest = Math.max(loudest, sensor.mode().heatPermille());
+            }
+        }
+        return Math.min(1000, loudest);
+    }
+}

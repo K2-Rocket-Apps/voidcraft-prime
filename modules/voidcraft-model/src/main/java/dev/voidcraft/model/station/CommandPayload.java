@@ -203,6 +203,48 @@ public sealed interface CommandPayload {
     }
 
     /**
+     * One sensor array's commanded mode. The array is named by the envelope's target, not here,
+     * matching every other component-targeted payload.
+     *
+     * @param mode the commanded mode
+     */
+    record SensorModePayload(dev.voidcraft.model.sensor.SensorMode mode) implements CommandPayload {
+        public SensorModePayload {
+            Objects.requireNonNull(mode, "mode");
+        }
+    }
+
+    /**
+     * Tactical's designated contact and, optionally, one subsystem of it.
+     *
+     * <p>The contact is named by the raw value of the observer's own opaque {@code ContactToken}
+     * rather than by the token type, because a payload is a wire shape and a client holds nothing
+     * but that number. The handler resolves it against the submitting observer, so a token
+     * belonging to somebody else resolves to nothing rather than to somebody else's contact.
+     *
+     * <p>The shape bound here is sanity, not entitlement: a non-positive token and a negative
+     * subsystem index cannot be built at all, and whether this observer has earned the named
+     * subsystem is stage 9's question.
+     *
+     * @param contactToken the observer's own contact token value, positive
+     * @param subsystemIndex the disclosed subsystem index, empty to designate the whole hull
+     */
+    record TargetSelectionPayload(long contactToken, java.util.OptionalInt subsystemIndex)
+            implements CommandPayload {
+        public TargetSelectionPayload {
+            Objects.requireNonNull(subsystemIndex, "subsystemIndex");
+            if (contactToken <= 0L) {
+                throw new IllegalArgumentException(
+                        "contact token must be positive, got " + contactToken);
+            }
+            if (subsystemIndex.isPresent() && subsystemIndex.getAsInt() < 0) {
+                throw new IllegalArgumentException(
+                        "subsystem index must not be negative, got " + subsystemIndex.getAsInt());
+            }
+        }
+    }
+
+    /**
      * A point-defense mount's commanded engagement mode. The mount is named by the envelope's
      * target, not here, matching every other component-targeted payload.
      *

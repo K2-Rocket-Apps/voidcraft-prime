@@ -1,0 +1,290 @@
+package dev.voidcraft.domain.station;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
+import dev.voidcraft.domain.component.ComponentCommands;
+import dev.voidcraft.domain.sensor.ContactRecord;
+import dev.voidcraft.domain.sensor.ObserverDirectory;
+import dev.voidcraft.domain.sensor.SensorTypes;
+import dev.voidcraft.domain.sensor.SubsystemIdentity;
+import dev.voidcraft.domain.sensor.SweepFixtures;
+import dev.voidcraft.domain.targeting.TargetDesignationRegistry;
+import dev.voidcraft.domain.targeting.TargetSolutionService;
+import dev.voidcraft.domain.targeting.TargetSolutionTuning;
+import dev.voidcraft.model.actor.ActorKey;
+import dev.voidcraft.model.component.ComponentKey;
+import dev.voidcraft.model.component.ComponentRecord;
+import dev.voidcraft.model.sensor.EmissionProfile;
+import dev.voidcraft.model.sensor.SensorExtension;
+import dev.voidcraft.model.sensor.SensorMode;
+import dev.voidcraft.model.sensor.SubsystemClass;
+import dev.voidcraft.model.ship.ShipEpoch;
+import dev.voidcraft.model.ship.ShipHandle;
+import dev.voidcraft.model.space.WorldPoint;
+import dev.voidcraft.model.station.CommandEnvelope;
+import dev.voidcraft.model.station.CommandPayload;
+import dev.voidcraft.model.station.CommandTarget;
+import dev.voidcraft.model.station.ControlLease;
+import dev.voidcraft.model.station.ControlSharing;
+import dev.voidcraft.model.station.SessionKey;
+import dev.voidcraft.model.station.SessionState;
+import dev.voidcraft.model.station.StationAccessMode;
+import dev.voidcraft.model.station.StationCommandKind;
+import dev.voidcraft.model.station.StationCommandKinds;
+import dev.voidcraft.model.station.StationFaultCode;
+import dev.voidcraft.model.station.StationId;
+import dev.voidcraft.model.station.StationRole;
+import dev.voidcraft.model.station.StationRoles;
+import dev.voidcraft.model.station.StationSession;
+import dev.voidcraft.model.time.TickStamp;
+import java.util.OptionalInt;
+import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Nested;
+import org.junit.jupiter.api.Test;
+
+/**
+ * Issue #35's two station commands: Science running the arrays, and Tactical designating a target.
+ */
+class SensorStationHandlersTest {
+
+    private static final TickStamp TICK = new TickStamp(410L);
+    private static final SessionKey SESSION = new SessionKey(7L, 1L);
+    private static final StationId STATION = new StationId(3L);
+    private static final WorldPoint ORIGIN = new WorldPoint(0, 64, 0);
+
+    private static SweepFixtures.World analysed(long id, StationRole role) {
+        SweepFixtures.World fixture = new SweepFixtures.World();
+        SweepFixtures.surveyArray(fixture.registry, SweepFixtures.OBSERVER_SHIP, SensorMode.ACTIVE);
+        SweepFixtures.equipTarget(fixture.registry, SweepFixtures.TARGET_SHIP);
+        fixture.shields.put(
+                SweepFixtures.TARGET_SHIP, SweepFixtures.shields(SweepFixtures.TARGET_SHIP));
+        fixture.world.at(SweepFixtures.OBSERVER_SHIP, ORIGIN);
+        fixture.world.present(SweepFixtures.candidate(
+                SweepFixtures.TARGET_SHIP, new WorldPoint(0, 64, -200), EmissionProfile.SILENT));
+        fixture.ledger.register(SweepFixtures.observer(id, SweepFixtures.OBSERVER_SHIP, role));
+        fixture.run(10L, 400);
+        return fixture;
+    }
+
+    private static AdmittedCommand command(
+            long actorId,
+            StationRole role,
+            StationCommandKind kind,
+            CommandTarget target,
+            CommandPayload payload) {
+        ActorKey actor = new ActorKey(actorId);
+        StationSession session = new StationSession(
+                SESSION, actor, SweepFixtures.OBSERVER_SHIP, STATION, role,
+                StationAccessMode.PHYSICAL, SessionState.OPEN, 1L, TICK.tick());
+        ControlLease lease = new ControlLease(
+                1L, SweepFixtures.OBSERVER_SHIP, STATION, role, SESSION, actor,
+                ControlSharing.EXCLUSIVE, 1L, 1000L);
+        CommandEnvelope envelope = new CommandEnvelope(
+                SESSION, 1L, kind,
+                new ShipHandle(SweepFixtures.OBSERVER_SHIP, ShipEpoch.INITIAL),
+                STATION, target, payload);
+        return new AdmittedCommand(envelope, session, lease, TICK);
+    }
+
+    @Nested
+    @DisplayName("Science commands an array's mode")
+    class Mode {
+
+        @Test
+        void aCommandedModeReachesTheComponentAndPersistsThere() {
+            SweepFixtures.World fixture = analysed(1L, StationRoles.SCIENCE);
+            SensorModeHandler handler =
+                    new SensorModeHandler(fixture.registry, new ComponentCommands(fixture.registry));
+            ComponentKey array = fixture.registry
+                    .byCapability(SweepFixtures.OBSERVER_SHIP, SensorTypes.SENSOR_ARRAY)
+                    .get(0).key();
+            assertTrue(handler.apply(command(1L, StationRoles.SCIENCE,
+                            StationCommandKinds.SENSOR_SET_MODE,
+                            new CommandTarget.OnComponent(array),
+                            new CommandPayload.SensorModePayload(SensorMode.PASSIVE)))
+                    .isEmpty());
+            ComponentRecord updated =
+                    fixture.registry.get(array, SweepFixtures.OBSERVER_SHIP).orElseThrow();
+            assertEquals(SensorMode.PASSIVE,
+                    ((SensorExtension) updated.extension().orElseThrow()).mode());
+        }
+
+        @Test
+        void commandingTheModeAnArrayIsAlreadyInChangesNothingAndRefusesNothing() {
+            SweepFixtures.World fixture = analysed(1L, StationRoles.SCIENCE);
+            SensorModeHandler handler =
+                    new SensorModeHandler(fixture.registry, new ComponentCommands(fixture.registry));
+            ComponentRecord array = fixture.registry
+                    .byCapability(SweepFixtures.OBSERVER_SHIP, SensorTypes.SENSOR_ARRAY).get(0);
+            assertTrue(handler.apply(command(1L, StationRoles.SCIENCE,
+                            StationCommandKinds.SENSOR_SET_MODE,
+                            new CommandTarget.OnComponent(array.key()),
+                            new CommandPayload.SensorModePayload(SensorMode.ACTIVE)))
+                    .isEmpty());
+            assertEquals(array.revision(), fixture.registry
+                    .get(array.key(), SweepFixtures.OBSERVER_SHIP).orElseThrow().revision(),
+                    "a no-op command must not dirty the ship");
+        }
+
+        @Test
+        void aComponentThatIsNotASensorIsRefusedExactlyLikeAComponentThatIsNotThere() {
+            SweepFixtures.World fixture = analysed(1L, StationRoles.SCIENCE);
+            SensorModeHandler handler =
+                    new SensorModeHandler(fixture.registry, new ComponentCommands(fixture.registry));
+            ComponentKey absent = new ComponentKey(999_999L);
+            assertEquals(StationFaultCode.TARGET_UNAVAILABLE,
+                    handler.resolveTarget(command(1L, StationRoles.SCIENCE,
+                                    StationCommandKinds.SENSOR_SET_MODE,
+                                    new CommandTarget.OnComponent(absent),
+                                    new CommandPayload.SensorModePayload(SensorMode.PASSIVE)))
+                            .orElseThrow().code());
+        }
+
+        @Test
+        void anArrayOnAnotherShipIsNotAddressable() {
+            SweepFixtures.World fixture = analysed(1L, StationRoles.SCIENCE);
+            SensorModeHandler handler =
+                    new SensorModeHandler(fixture.registry, new ComponentCommands(fixture.registry));
+            ComponentKey theirs = fixture.registry
+                    .byCapability(SweepFixtures.TARGET_SHIP, SensorTypes.SENSOR_ARRAY)
+                    .get(0).key();
+            assertEquals(StationFaultCode.TARGET_UNAVAILABLE,
+                    handler.resolveTarget(command(1L, StationRoles.SCIENCE,
+                                    StationCommandKinds.SENSOR_SET_MODE,
+                                    new CommandTarget.OnComponent(theirs),
+                                    new CommandPayload.SensorModePayload(SensorMode.PASSIVE)))
+                            .orElseThrow().code());
+        }
+
+        @Test
+        void theHandlerOnlyAcceptsItsOwnPayloadAndTargetShape() {
+            SweepFixtures.World fixture = analysed(1L, StationRoles.SCIENCE);
+            SensorModeHandler handler =
+                    new SensorModeHandler(fixture.registry, new ComponentCommands(fixture.registry));
+            assertTrue(handler.accepts(
+                    new CommandPayload.SensorModePayload(SensorMode.ACTIVE),
+                    new CommandTarget.OnComponent(new ComponentKey(1L))));
+            assertFalse(handler.accepts(
+                    new CommandPayload.SensorModePayload(SensorMode.ACTIVE),
+                    new CommandTarget.None()));
+            assertFalse(handler.accepts(
+                    new CommandPayload.BreakerPayload(true),
+                    new CommandTarget.OnComponent(new ComponentKey(1L))));
+        }
+    }
+
+    @Nested
+    @DisplayName("Tactical designates a contact and, when entitled, a subsystem")
+    class Designation {
+
+        private TargetSelectionHandler handlerFor(
+                SweepFixtures.World fixture, TargetDesignationRegistry designations) {
+            return new TargetSelectionHandler(
+                    ObserverDirectory.ofLedger(fixture.ledger),
+                    new TargetSolutionService(fixture.ledger, fixture.discovered, fixture.registry,
+                            TargetSolutionTuning.DEFAULT),
+                    designations);
+        }
+
+        private ContactRecord contact(SweepFixtures.World fixture, long observerId) {
+            return fixture.ledger
+                    .knowledgeOf(new dev.voidcraft.model.sensor.ObserverId(observerId)).orElseThrow()
+                    .of(SweepFixtures.TARGET_SHIP).orElseThrow();
+        }
+
+        @Test
+        void designatingAHullStoresTheStandingSelection() {
+            SweepFixtures.World fixture = analysed(1L, StationRoles.TACTICAL);
+            TargetDesignationRegistry designations = new TargetDesignationRegistry();
+            TargetSelectionHandler handler = handlerFor(fixture, designations);
+            assertTrue(handler.apply(command(1L, StationRoles.TACTICAL,
+                            StationCommandKinds.TARGETING_SELECT,
+                            new CommandTarget.None(),
+                            new CommandPayload.TargetSelectionPayload(
+                                    contact(fixture, 1L).token().value(), OptionalInt.empty())))
+                    .isEmpty());
+            assertEquals(1, designations.size());
+        }
+
+        @Test
+        void designatingAWeaponMountIsAdmittedForTactical() {
+            SweepFixtures.World fixture = analysed(1L, StationRoles.TACTICAL);
+            TargetDesignationRegistry designations = new TargetDesignationRegistry();
+            int index = indexOf(fixture, 1L, SubsystemClass.WEAPON);
+            assertTrue(handlerFor(fixture, designations).apply(command(1L, StationRoles.TACTICAL,
+                            StationCommandKinds.TARGETING_SELECT,
+                            new CommandTarget.None(),
+                            new CommandPayload.TargetSelectionPayload(
+                                    contact(fixture, 1L).token().value(), OptionalInt.of(index))))
+                    .isEmpty());
+        }
+
+        @Test
+        void designatingASubsystemTacticalNeverSawIsRefusedAndStoresNothing() {
+            SweepFixtures.World fixture = analysed(1L, StationRoles.TACTICAL);
+            TargetDesignationRegistry designations = new TargetDesignationRegistry();
+            int index = indexOf(fixture, 1L, SubsystemClass.SENSOR);
+            assertEquals(StationFaultCode.NO_PERMISSION,
+                    handlerFor(fixture, designations).apply(command(1L, StationRoles.TACTICAL,
+                                    StationCommandKinds.TARGETING_SELECT,
+                                    new CommandTarget.None(),
+                                    new CommandPayload.TargetSelectionPayload(
+                                            contact(fixture, 1L).token().value(),
+                                            OptionalInt.of(index))))
+                            .orElseThrow().code());
+            assertEquals(0, designations.size(),
+                    "a refused designation must not become the standing selection");
+        }
+
+        @Test
+        void aForgedTokenIsRefusedWithoutSayingWhetherTheContactExists() {
+            SweepFixtures.World fixture = analysed(1L, StationRoles.TACTICAL);
+            assertEquals(StationFaultCode.TARGET_UNAVAILABLE,
+                    handlerFor(fixture, new TargetDesignationRegistry())
+                            .apply(command(1L, StationRoles.TACTICAL,
+                                    StationCommandKinds.TARGETING_SELECT,
+                                    new CommandTarget.None(),
+                                    new CommandPayload.TargetSelectionPayload(
+                                            123_456_789L, OptionalInt.empty())))
+                            .orElseThrow().code());
+        }
+
+        @Test
+        void anActorWhoHoldsNoKnowledgeDesignatesNothing() {
+            SweepFixtures.World fixture = analysed(1L, StationRoles.TACTICAL);
+            assertEquals(StationFaultCode.TARGET_UNAVAILABLE,
+                    handlerFor(fixture, new TargetDesignationRegistry())
+                            .apply(command(42L, StationRoles.TACTICAL,
+                                    StationCommandKinds.TARGETING_SELECT,
+                                    new CommandTarget.None(),
+                                    new CommandPayload.TargetSelectionPayload(
+                                            contact(fixture, 1L).token().value(),
+                                            OptionalInt.empty())))
+                            .orElseThrow().code());
+        }
+
+        @Test
+        void aMalformedDesignationCannotEvenBeBuilt() {
+            org.junit.jupiter.api.Assertions.assertThrows(IllegalArgumentException.class,
+                    () -> new CommandPayload.TargetSelectionPayload(0L, OptionalInt.empty()));
+            org.junit.jupiter.api.Assertions.assertThrows(IllegalArgumentException.class,
+                    () -> new CommandPayload.TargetSelectionPayload(1L, OptionalInt.of(-1)));
+        }
+
+        private int indexOf(
+                SweepFixtures.World fixture, long observerId, SubsystemClass subsystemClass) {
+            for (SubsystemIdentity identity : fixture.discovered
+                    .discoveryOf(new dev.voidcraft.model.sensor.ObserverId(observerId),
+                            SweepFixtures.TARGET_SHIP)
+                    .orElseThrow()
+                    .subsystems()) {
+                if (identity.subsystemClass() == subsystemClass) {
+                    return identity.index();
+                }
+            }
+            throw new IllegalStateException("no " + subsystemClass + " in the fixture");
+        }
+    }
+}
