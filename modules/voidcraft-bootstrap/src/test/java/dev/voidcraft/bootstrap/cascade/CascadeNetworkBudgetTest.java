@@ -53,7 +53,7 @@ class CascadeNetworkBudgetTest {
                 // record below, but skipped here: "0 is under the ceiling" is not a budget result.
                 continue;
             }
-            Percentiles perTick = Percentiles.of(client.bytesPerTick(ticks));
+            CascadePercentiles perTick = CascadePercentiles.of(client.bytesPerTick(ticks));
             System.out.println(String.format(
                     Locale.ROOT,
                     "issue-31 network client=%s ticks=%d totalBytes=%d decompressionBytes=%d "
@@ -62,7 +62,7 @@ class CascadeNetworkBudgetTest {
                     client.name(), ticks, client.totalBytes(), client.decompressionBytes(),
                     client.shieldBytes(),
                     client.decompressionPacketsReceived() + client.shieldPacketsReceived(),
-                    perTick.p50, perTick.p95, perTick.p99, client.peakTickBytes()));
+                    perTick.p50(), perTick.p95(), perTick.p99(), client.peakTickBytes()));
 
             assertTrue(client.totalBytes() > 0L,
                     client.name() + " is connected, so it must have been queued something");
@@ -159,7 +159,7 @@ class CascadeNetworkBudgetTest {
             chief.decompressionReplay();
             nanos[replay] = (System.nanoTime() - start) / packets;
         }
-        Percentiles cost = Percentiles.of(nanos);
+        CascadePercentiles cost = CascadePercentiles.of(nanos);
 
         // Named for what it is. Each sample times one whole replay of the client's stream and
         // divides by its length, so these are percentiles of per-delivery *means*, not of
@@ -169,7 +169,7 @@ class CascadeNetworkBudgetTest {
                 Locale.ROOT,
                 "issue-31 client-presentation replays=%d packets=%d perDeliveryMeanP50ns=%d "
                         + "perDeliveryMeanP95ns=%d perDeliveryMeanP99ns=%d perDeliveryMeanMaxNs=%d",
-                PRESENTATION_REPLAYS, packets, cost.p50, cost.p95, cost.p99, cost.max));
+                PRESENTATION_REPLAYS, packets, cost.p50(), cost.p95(), cost.p99(), cost.max()));
 
         // A bound worth having on an unpinned four-vCPU container: a delivery is a bounded decode
         // of a packet the contract caps at 8 KiB, so it must cost microseconds rather than
@@ -177,23 +177,7 @@ class CascadeNetworkBudgetTest {
         // slack that made it unfalsifiable; this one is an absolute ceiling two orders of
         // magnitude above the measured p50 and would catch an accidental O(n^2) or an allocation
         // storm, which is what it is for.
-        assertTrue(cost.p50 < 500_000L,
-                "one delivery must decode in microseconds, not milliseconds; p50=" + cost.p50);
-    }
-
-    /** Sorted percentile view of a sample set, in the shape Issue #27's benchmarks print. */
-    private record Percentiles(long p50, long p95, long p99, long max) {
-
-        static Percentiles of(long[] samples) {
-            long[] sorted = Arrays.copyOf(samples, samples.length);
-            Arrays.sort(sorted);
-            return new Percentiles(
-                    at(sorted, 0.50), at(sorted, 0.95), at(sorted, 0.99), sorted[sorted.length - 1]);
-        }
-
-        private static long at(long[] sorted, double quantile) {
-            int index = (int) Math.min(sorted.length - 1L, Math.round(quantile * (sorted.length - 1)));
-            return sorted[index];
-        }
+        assertTrue(cost.p50() < 500_000L,
+                "one delivery must decode in microseconds, not milliseconds; p50=" + cost.p50());
     }
 }

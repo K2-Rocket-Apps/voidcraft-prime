@@ -8,7 +8,6 @@ import dev.voidcraft.domain.power.PowerTopologyBudgets;
 import dev.voidcraft.model.thread.TickPhase;
 import dev.voidcraft.model.time.TickStamp;
 import java.util.ArrayList;
-import java.util.Arrays;
 import java.util.List;
 import java.util.Locale;
 import org.junit.jupiter.api.DisplayName;
@@ -44,21 +43,21 @@ class CascadeBudgetBenchmarkTest {
             nanos[sample] = System.nanoTime() - start;
         }
 
-        Percentiles idle = Percentiles.of(nanos);
+        CascadePercentiles idle = CascadePercentiles.of(nanos);
         System.out.println(String.format(
                 Locale.ROOT,
                 "issue-31 idle-slice ticks=%d p50ns=%d p95ns=%d p99ns=%d maxns=%d "
-                        + "pendingCells=%d compartments=%d activeConnections=%d",
-                IDLE_SAMPLES, idle.p50, idle.p95, idle.p99, idle.max,
+                        + "pendingCells=%d compartments=%d gasCompartments=%d",
+                IDLE_SAMPLES, idle.p50(), idle.p95(), idle.p99(), idle.max(),
                 harness.atmosphere.pendingCells(harness.ship),
                 harness.driver.published(harness.ship).orElseThrow().compartments().size(),
                 harness.gas.statuses(harness.ship).size()));
 
         assertEquals(0L, harness.atmosphere.pendingCells(harness.ship),
                 "a settled ship must have no classification backlog at all");
-        assertTrue(idle.p99 < idle.p50 * 50 + 1_000_000L,
-                "an idle tick must not have a pathological tail: p50=" + idle.p50
-                        + " p99=" + idle.p99);
+        assertTrue(idle.p99() < idle.p50() * 50 + 1_000_000L,
+                "an idle tick must not have a pathological tail: p50=" + idle.p50()
+                        + " p99=" + idle.p99());
     }
 
     @Test
@@ -74,7 +73,7 @@ class CascadeBudgetBenchmarkTest {
             run.harness.step(tick);
             nanos[sample] = System.nanoTime() - start;
         }
-        Percentiles after = Percentiles.of(nanos);
+        CascadePercentiles after = CascadePercentiles.of(nanos);
 
         System.out.println(String.format(
                 Locale.ROOT,
@@ -85,7 +84,7 @@ class CascadeBudgetBenchmarkTest {
                 run.harness.atmosphere.breachCells(run.harness.ship).size(),
                 run.topologyVersionAfter() - run.topologyVersionBefore(),
                 run.powerVersionAfter() - run.powerVersionBefore(),
-                after.p50, after.p95, after.p99));
+                after.p50(), after.p95(), after.p99()));
 
         assertTrue(convergenceTicks >= 0,
                 "the breach must stop producing classification work within the run");
@@ -130,19 +129,19 @@ class CascadeBudgetBenchmarkTest {
 
         assertEquals(240, profiles.size(), "the whole flight, not a favourable window, is measured");
         for (TickPhase phase : TickPhase.values()) {
-            Percentiles elapsed = Percentiles.of(phaseSamples(profiles, phase));
+            CascadePercentiles elapsed = CascadePercentiles.of(phaseSamples(profiles, phase));
             System.out.println(String.format(
                     Locale.ROOT,
                     "issue-31 phase phase=%s ticks=%d p50ns=%d p95ns=%d p99ns=%d maxns=%d",
                     phase,
                     profiles.size(),
-                    elapsed.p50,
-                    elapsed.p95,
-                    elapsed.p99,
-                    elapsed.max));
-            assertTrue(elapsed.p50 > 0L && elapsed.p50 <= elapsed.p95,
+                    elapsed.p50(),
+                    elapsed.p95(),
+                    elapsed.p99(),
+                    elapsed.max()));
+            assertTrue(elapsed.p50() > 0L && elapsed.p50() <= elapsed.p95(),
                     phase + " p50/p95 samples are malformed");
-            assertTrue(elapsed.p95 <= elapsed.p99 && elapsed.p99 <= elapsed.max,
+            assertTrue(elapsed.p95() <= elapsed.p99() && elapsed.p99() <= elapsed.max(),
                     phase + " p95/p99/max samples are malformed");
         }
 
@@ -206,7 +205,7 @@ class CascadeBudgetBenchmarkTest {
         assertTrue(peakActiveCompartments <= run.published().compartments().size(),
                 "the active set must not exceed the published ship");
 
-        Percentiles commandLatency = Percentiles.of(profiles.stream()
+        CascadePercentiles commandLatency = CascadePercentiles.of(profiles.stream()
                 .mapToLong(CascadeTickProfile::commandToPhysicsNanos)
                 .toArray());
         long acceptedPhysicsResults = profiles.stream()
@@ -227,17 +226,17 @@ class CascadeBudgetBenchmarkTest {
                 acceptedPhysicsResults,
                 targetPhysicsRoundTrips,
                 oldestFrameTicks,
-                commandLatency.p50,
-                commandLatency.p95,
-                commandLatency.p99,
-                commandLatency.max));
+                commandLatency.p50(),
+                commandLatency.p95(),
+                commandLatency.p99(),
+                commandLatency.max()));
         assertEquals((profiles.size() - 1L) * 2L, acceptedPhysicsResults,
                 "the target and attacker must both return every frame after the first profiled tick");
         assertEquals(profiles.size() - 1L, targetPhysicsRoundTrips,
                 "every target frame after the first profiled tick must round-trip through P1");
         assertEquals(0L, oldestFrameTicks,
                 "the fake physics step must read the command frame on its source server tick");
-        assertTrue(commandLatency.p50 > 0L,
+        assertTrue(commandLatency.p50() > 0L,
                 "the P3-to-physics-read path must be measured rather than recorded as zero");
     }
 
@@ -256,21 +255,5 @@ class CascadeBudgetBenchmarkTest {
         harness.flyForward();
         harness.run(20);
         return harness;
-    }
-
-    /** Sorted percentile view of a sample set, in the shape Issue #27's benchmarks print. */
-    private record Percentiles(long p50, long p95, long p99, long max) {
-
-        static Percentiles of(long[] samples) {
-            long[] sorted = Arrays.copyOf(samples, samples.length);
-            Arrays.sort(sorted);
-            return new Percentiles(
-                    at(sorted, 0.50), at(sorted, 0.95), at(sorted, 0.99), sorted[sorted.length - 1]);
-        }
-
-        private static long at(long[] sorted, double quantile) {
-            int index = (int) Math.min(sorted.length - 1L, Math.round(quantile * (sorted.length - 1)));
-            return sorted[index];
-        }
     }
 }
