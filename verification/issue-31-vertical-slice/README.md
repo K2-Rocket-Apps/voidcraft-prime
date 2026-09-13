@@ -19,7 +19,8 @@ system.
 | `.../cascade/TorpedoCascadeIntegrationTest.java` | The cascade itself (16 cases) |
 | `.../cascade/CascadeVariantsTest.java` | The seven required variants |
 | `.../cascade/CascadeAuthorityTest.java` | Determinism, disclosure, save/reload (5 cases) |
-| `.../cascade/CascadeBudgetBenchmarkTest.java` | Instrument-mode measurements (3 cases) |
+| `.../cascade/CascadeBudgetBenchmarkTest.java` | Instrument-mode measurements (4 cases) |
+| `.../cascade/CascadeTickProfile.java` | One P0-to-physics-read measurement frame |
 | `.../cascade/RecordingEntityPort.java` | One of five substituted collaborators; see below |
 | `.../cascade/CascadeClients.java` | Six connected clients, their sessions, and their wire |
 | `.../cascade/CascadeClientPresentationTest.java` | What each client renders (8 cases) |
@@ -39,7 +40,7 @@ JAVA_HOME=/usr/lib/jvm/java-17-openjdk-amd64 \
   ./gradlew build checkFormat checkArchitectureSources checkArchitectureBytecode
 ```
 
-`BUILD SUCCESSFUL`. The cascade's own 60 cases:
+`BUILD SUCCESSFUL`. The cascade's own 61 cases:
 
 ```
 ./gradlew :test --tests '*cascade*'
@@ -51,13 +52,13 @@ JAVA_HOME=/usr/lib/jvm/java-17-openjdk-amd64 \
 | `TorpedoCascadeIntegrationTest` | 16 |
 | `CascadeVariantsTest` | 7 |
 | `CascadeAuthorityTest` | 5 |
-| `CascadeBudgetBenchmarkTest` | 3 |
+| `CascadeBudgetBenchmarkTest` | 4 |
 | `CascadeClientPresentationTest` | 8 |
 | `CascadeReconnectTest` | 5 |
 | `CascadeNetworkBudgetTest` | 4 |
 | `CascadeAllocationBenchmarkTest` | 3 |
 | `CascadeProfileBenchmarkTest` | 4 |
-| **Total** | **60**, 0 failures, 0 errors |
+| **Total** | **61**, 0 failures, 0 errors |
 
 ## What is not mocked, and the five things that are
 
@@ -204,6 +205,13 @@ issue-31 network client=relief ticks=242 totalBytes=19395 decompressionBytes=193
 issue-31 network client=observer ticks=242 totalBytes=47 decompressionBytes=0 shieldBytes=47 packets=1 perTickP50Bytes=0 perTickP95Bytes=0 perTickP99Bytes=0 peakTickBytes=47
 issue-31 network changeOnly ticks=242 silentTicks=97 busiestTickBytes=298 tailTicks=40 tailBytes=0
 issue-31 network largestDecompressionPacketBytes=298 contractMax=8192 impactBytes=47
+
+issue-31 graph-work ticks=240 compartmentVisits=188 compartmentPeak=183
+         powerVisits=52 powerPeak=52
+issue-31 atmosphere-active-set ticks=240 activeTicks=219 peakCompartments=3
+         peakConnections=2 totalCompartments=7
+issue-31 physics-command ticks=240 acceptedResults=478 targetRoundTrips=239
+         frameAgeMaxTicks=0
 ```
 
 The `late-joiner` client prints no row in that run: it is never brought online by
@@ -218,6 +226,36 @@ Every byte figure in the network block above is **deterministic** — three cons
 quoted as ranges across three consecutive `--rerun-tasks` runs rather than as a single line. An
 earlier revision of this file quoted one run of each as though it were a result; for the
 allocation block that single line turned out to sit below every subsequent run.
+
+The phase figures below come from
+`CascadeBudgetBenchmarkTest.capturesEveryRemainingSectionNineMeasurement` by way of
+`CascadeHarness.profileStep`, and are nanoseconds across all 240 flight ticks with the six-client
+rig attached. They are a separate instrument from the nine-phase breakdown in "Section 9's four
+remaining measurements" further down, which profiles the plain `CascadeHarness.step`. P0 and P1 run
+the fake adapter's real lifecycle reconciliation and `PhysicsResultIngestor`; P9 includes the
+shipped entitlement, projection, codec, and client-store path. They are instrument-mode observations on this host, not ADR-0003 budget claims.
+
+| ADR-0002 phase | p50 range | p95 range | p99 range |
+|---|---:|---:|---:|
+| P0 reconcile lifecycle | 1,302–1,894 | 2,705–3,026 | 3,747–9,577 |
+| P1 ingest physics results | 24,837–37,069 | 61,875–74,328 | 89,907–370,930 |
+| P2 apply structure events | 5,160–7,053 | 17,182–21,720 | 34,985–58,528 |
+| P3 ingest commands | 13,705–18,284 | 30,547–38,862 | 48,360–54,631 |
+| P4 publish topology | 2,354–4,088 | 5,560–8,846 | 14,787–17,884 |
+| P5 solve power | 64,069–84,197 | 127,547–150,740 | 188,561–218,266 |
+| P6 solve systems | 108,091–145,311 | 244,975–298,825 | 363,055–431,452 |
+| P7 resolve interactions | 14,307–19,206 | 43,982–64,039 | 124,161–154,368 |
+| P8 commit | 21,230–28,353 | 48,741–58,479 | 133,107–164,155 |
+| P9 derive replication | 146,563–181,798 | 346,224–439,958 | 786,282–1,901,617 |
+| P10 persist and publish | 3,917–4,959 | 8,706–11,161 | 15,289–24,777 |
+
+The held Helm command's P3-to-fake-physics-read path measured p50 **393–516 µs**, p95
+**0.92–1.04 ms**, and p99 **2.34–2.87 ms** across those runs. Every published target and attacker
+frame after the first profiled tick returned through P1: 478 accepted results, exactly
+`2 × (240 - 1)`, including 239 target frames whose returned version exactly matched the prior P10
+frame. `frameAgeMaxTicks=0` proves the fake physics step read each actuator frame on its source server
+tick. This is the deterministic Ship API fake, not a claim about Valkyrien Skies' wall-clock
+scheduling; ADR-0011 owns the live backend cadence measurement.
 
 ```
 issue-31 client-presentation replays=200 packets=144
@@ -240,6 +278,14 @@ issue-31 allocation client-delivery replays=20 packets=144 meanPacketBytes=134
   run 2  totalBytes=2955760  perDeliveryBytes=1026
   run 3  totalBytes=2957176  perDeliveryBytes=1026
 ```
+
+The graph and active-set counts reproduce exactly across runs. The physical breach consumed 188
+compartment-topology visits in total, peaking at 183 in one P4 pass against the tier-S synchronous
+cap of 8,192. The conduit cut consumed 52 power-topology visits, all in its one connectivity pass,
+against the same cap. Gas work was active on 219 of 240 flight ticks and peaked at three of the
+ship's seven compartments plus two moving connections. Those are the work figures section 9 asked
+for: they come from the real `CompartmentTickResult`, `PowerTickResult`, and `AtmosphereShipView`
+returned by the participating systems, not from a second counter maintained by the test.
 
 ### Section 9's four remaining measurements
 
@@ -553,6 +599,16 @@ named rather than absorbed:
    no lifecycle transitions in a phase of its own, ingests no physics results, and
    persists nothing, so P0, P1, and P9's save half would have been columns of zeros
    reported as though they had been measured.
+
+Section 9's longer measurement list is taken a second way as well, by
+`CascadeBudgetBenchmarkTest.capturesEveryRemainingSectionNineMeasurement`, which drives the same
+240-tick six-client flight through `CascadeHarness.profileStep`: the eleven-row phase table above
+supplies p50/p95/p99 for every `TickPhase`, the two topology result types supply graph visits, the
+gas solve supplies its active set, and the P3-to-physics-read path supplies command latency. That
+composition runs P0 and P1 for real — the fake adapter's lifecycle reconciliation and
+`PhysicsResultIngestor`, driven through `FlightTickDriver` and a fake physics step — which is why
+those two columns carry figures there and are columns the nine-phase breakdown above does not have.
+The `ref-server` limitation applies to every absolute interpretation of either set of timings.
 
 ## Defects this work found
 

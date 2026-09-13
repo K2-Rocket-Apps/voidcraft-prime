@@ -39,7 +39,6 @@ import java.util.function.Consumer;
  */
 final class CascadeRun {
 
-    /** Ticks allowed for the round to fly, detonate, and for every consequence to converge. */
     /**
      * Ticks stepped after the shot, and therefore the length of the run's flight window.
      *
@@ -52,6 +51,7 @@ final class CascadeRun {
     final CascadeHarness harness;
     final List<DamagePlan> committedPlans = new ArrayList<>();
     final Set<CompartmentId> vacuumEndpointsSeen = new LinkedHashSet<>();
+    private final Consumer<CascadeTickProfile> tickProfileSink;
 
     private final long topologyVersionBefore;
     private final long powerVersionBefore;
@@ -85,10 +85,12 @@ final class CascadeRun {
     private CascadeRun(
             CascadeHarness harness,
             DecompressionEntityKey highSideCrew,
-            DecompressionEntityKey lowSideCrew) {
+            DecompressionEntityKey lowSideCrew,
+            Consumer<CascadeTickProfile> tickProfileSink) {
         this.harness = harness;
         this.highSideCrew = highSideCrew;
         this.lowSideCrew = lowSideCrew;
+        this.tickProfileSink = tickProfileSink;
         harness.damage.addCommitObserver(new PlanRecorder());
 
         this.deck6Port = harness.compartmentAt(CascadeShip.DECK_6_PORT_SAMPLE).orElseThrow();
@@ -109,7 +111,25 @@ final class CascadeRun {
 
     /** Builds the ship, stands the boat off its port beam, fires one torpedo, and lets it land. */
     static CascadeRun armed() {
-        return armed(CascadeShip.IMPACT_ARMOUR_CELL, harness -> { });
+        return armed(CascadeShip.IMPACT_ARMOUR_CELL, harness -> { }, null);
+    }
+
+    /**
+     * Runs the canonical shot while retaining one profile for every flight tick.
+     *
+     * @param prepare applied after the ship has settled and before the boat is positioned
+     * @param tickProfileSink receives the exact P0-to-physics-read profile for each flight tick
+     * @return the completed run
+     */
+    static CascadeRun profiled(
+            Consumer<CascadeHarness> prepare,
+            Consumer<CascadeTickProfile> tickProfileSink) {
+        return armed(
+                CascadeShip.FRAME_ANCHOR,
+                ShieldTuning.defaults(),
+                CascadeShip.IMPACT_ARMOUR_CELL,
+                prepare,
+                tickProfileSink);
     }
 
     /**
@@ -124,7 +144,19 @@ final class CascadeRun {
      * @return the completed run
      */
     static CascadeRun armed(BlockCell aimCell, Consumer<CascadeHarness> prepare) {
-        return armed(CascadeShip.FRAME_ANCHOR, ShieldTuning.defaults(), aimCell, prepare);
+        return armed(aimCell, prepare, null);
+    }
+
+    private static CascadeRun armed(
+            BlockCell aimCell,
+            Consumer<CascadeHarness> prepare,
+            Consumer<CascadeTickProfile> tickProfileSink) {
+        return armed(
+                CascadeShip.FRAME_ANCHOR,
+                ShieldTuning.defaults(),
+                aimCell,
+                prepare,
+                tickProfileSink);
     }
 
     /**
@@ -141,6 +173,15 @@ final class CascadeRun {
             ShieldTuning shieldTuning,
             BlockCell aimCell,
             Consumer<CascadeHarness> prepare) {
+        return armed(frameAnchor, shieldTuning, aimCell, prepare, null);
+    }
+
+    private static CascadeRun armed(
+            ModelPoint frameAnchor,
+            ShieldTuning shieldTuning,
+            BlockCell aimCell,
+            Consumer<CascadeHarness> prepare,
+            Consumer<CascadeTickProfile> tickProfileSink) {
         CascadeHarness harness = new CascadeHarness(frameAnchor, shieldTuning);
         harness.settle();
         harness.widenDiscoveredConduits();
@@ -164,7 +205,7 @@ final class CascadeRun {
         harness.positionTorpedoBoat(aimCell);
         harness.settle();
 
-        CascadeRun run = new CascadeRun(harness, highSide, lowSide);
+        CascadeRun run = new CascadeRun(harness, highSide, lowSide, tickProfileSink);
         run.launched = harness.fireTorpedo(1L).isAvailable();
         run.fly();
         return run;
@@ -174,7 +215,11 @@ final class CascadeRun {
     private void fly() {
         for (int i = 0; i < FLIGHT_TICKS; i++) {
             TickStamp tick = harness.tick();
-            harness.step(tick);
+            if (tickProfileSink == null) {
+                harness.step(tick);
+            } else {
+                tickProfileSink.accept(harness.profileStep(tick));
+            }
             if (detonationTick < 0 && !committedPlans.isEmpty()) {
                 detonationTick = i;
             }

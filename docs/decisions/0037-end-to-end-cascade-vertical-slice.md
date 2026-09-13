@@ -2,10 +2,10 @@
 
 - **Status:** **Proposed** — Issue #31's scripted torpedo cascade, its seven variants, its
   determinism, disclosure, reload, and reconnect cases, its client-presentation capture, and its
-  instrument-mode, per-client byte, and allocation measurements all run in the normal Gradle test
-  graph. Absolute ADR-0003 tick and bandwidth percentiles remain blocked because no `ref-server` is
-  registered, and no live Minecraft client process takes part; D7 records exactly what that leaves
-  unproven.
+  instrument-mode, per-phase, graph-work, atmosphere-active-set, physics-command, per-client byte,
+  and allocation measurements all run in the normal Gradle test graph. Absolute ADR-0003 tick and
+  bandwidth percentiles remain blocked because no `ref-server` is registered, and no live Minecraft
+  client process takes part; D7 records exactly what that leaves unproven.
 - **Decision date:** 2026-08-25
 - **Owner:** [Issue #31](https://github.com/CrazyMan28/voidcraft-prime/issues/31)
 - **Prerequisites:** [ADR-0002](0002-boundaries-authority-tick-thread-model.md),
@@ -191,6 +191,15 @@ proved:
   decode. Section 9's four remaining items are Decision D8. What none of them establishes is an
   absolute budget: `ref-server` is unregistered, so "P5 is half the tick" says which phase to profile
   first and says nothing about whether it fits.
+- **Section 9's list is taken a second way, across the whole flight.**
+  `CascadeBudgetBenchmarkTest.capturesEveryRemainingSectionNineMeasurement` profiles every one of the
+  240 six-client flight ticks through `CascadeHarness.profileStep`, which composes the tick through
+  `FlightTickDriver` and a fake physics step so that P0 and P1 do real work instead of reporting
+  zeros; it therefore has all eleven `TickPhase` columns rather than D8's nine, and it measures
+  P3-to-fake-physics latency on that step's own read. It reports the same 188 compartment and 52
+  power topology visits for the cascade, and the same gas active-set peak of three compartments and
+  two connections, that D8 records. Those figures are instrument-mode observations on this host too,
+  not absolute budget verdicts, for the same unregistered `ref-server` reason.
 - **An allocation rate is not a leak check.** It catches work that grows; it does not catch
   retention, because a leak that appends one object per tick at a constant rate has a flat
   allocation rate and an unbounded heap. Retained heap is not measured here.
@@ -251,9 +260,11 @@ gas, and life support keeps feeding a compartment that is open to space, so the 
 because it is still working. The property that matters is that the floor is a constant bounded by
 the ship's apertures rather than by the 45 cells the warhead removed, and that is what is asserted.
 
-**The phase division is the harness's nine, not `TickPhase`'s eleven.** This composition reconciles
-no lifecycle transitions in a phase of its own, ingests no physics results, and persists nothing, so
-naming P0, P1, and P9's save half would have reported columns of zeros as though they had been
-measured. P8 is one phase although the harness commits
+**This profiler's phase division is the harness's nine, not `TickPhase`'s eleven.** `CascadeHarness.step`
+reconciles no lifecycle transitions in a phase of its own, ingests no physics results, and persists
+nothing, so naming P0, P1, and P9's save half here would have reported columns of zeros as though
+they had been measured. `CascadeHarness.profileStep` is the other composition — it drives P0 and P1
+through `FlightTickDriver` and a fake physics step, so it names all eleven and its P0 and P1 columns
+carry work rather than zeros. P8 is one phase although the harness commits
 twice — the commits, then the classification of the cells they dirtied — because both are P8 work
 and splitting them would invent a phase the architecture does not have.
