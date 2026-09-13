@@ -69,7 +69,6 @@ import dev.voidcraft.domain.helm.HelmSystem;
 import dev.voidcraft.domain.helm.PhysicsResultIngestor;
 import dev.voidcraft.domain.launcher.LauncherSystem;
 import dev.voidcraft.domain.launcher.LauncherTypes;
-import dev.voidcraft.domain.lock.DefaultLockQualityProvider;
 import dev.voidcraft.domain.pointdefense.PointDefenseSystem;
 import dev.voidcraft.domain.pointdefense.PointDefenseTypes;
 import dev.voidcraft.domain.power.PowerAllocationCommands;
@@ -128,6 +127,37 @@ import dev.voidcraft.domain.station.ReactorRestartHandler;
 import dev.voidcraft.domain.station.ReactorScramHandler;
 import dev.voidcraft.domain.station.ReactorSetTargetHandler;
 import dev.voidcraft.domain.station.ReactorShutdownHandler;
+import dev.voidcraft.application.sensor.SensorTickDriver;
+import dev.voidcraft.domain.sensor.ComponentTruthContributor;
+import dev.voidcraft.domain.sensor.DiscoveredSubsystems;
+import dev.voidcraft.domain.sensor.HullExtentSource;
+import dev.voidcraft.domain.sensor.KnowledgeLedger;
+import dev.voidcraft.domain.sensor.ObserverDirectory;
+import dev.voidcraft.domain.sensor.PhysicalTruthAssembler;
+import dev.voidcraft.domain.sensor.SensorEnvironment;
+import dev.voidcraft.domain.sensor.SensorObserverSync;
+import dev.voidcraft.domain.sensor.SensorPowerPort;
+import dev.voidcraft.domain.sensor.SensorSuiteIndex;
+import dev.voidcraft.domain.sensor.SensorSweep;
+import dev.voidcraft.domain.sensor.SensorSweepBudget;
+import dev.voidcraft.domain.sensor.SensorTypes;
+import dev.voidcraft.domain.sensor.ShieldSnapshotSource;
+import dev.voidcraft.domain.sensor.ShieldTruthContributor;
+import dev.voidcraft.domain.sensor.ShipDirectorySensorWorldView;
+import dev.voidcraft.domain.sensor.ShipEmissionSource;
+import dev.voidcraft.domain.sensor.SpoofOverlay;
+import dev.voidcraft.domain.sensor.SubsystemCatalog;
+import dev.voidcraft.domain.station.SensorModeHandler;
+import dev.voidcraft.domain.station.TargetSelectionHandler;
+import dev.voidcraft.domain.targeting.KnowledgeLockQualityProvider;
+import dev.voidcraft.domain.targeting.TargetDesignationRegistry;
+import dev.voidcraft.domain.targeting.TargetSolutionService;
+import dev.voidcraft.domain.targeting.TargetSolutionTuning;
+import dev.voidcraft.model.sensor.DecayPolicy;
+import dev.voidcraft.model.sensor.EmissionTuning;
+import dev.voidcraft.model.sensor.KnowledgeBudget;
+import dev.voidcraft.model.sensor.ScanThresholds;
+import dev.voidcraft.model.sensor.SharePolicy;
 import dev.voidcraft.domain.station.StationCommandBus;
 import dev.voidcraft.domain.station.StationProtocol;
 import dev.voidcraft.domain.station.StationRegistry;
@@ -235,21 +265,26 @@ public final class VoidcraftBootstrap implements ModInitializer {
     private static final int ATMOSPHERE_CELL_BUDGET = 4_096;
 
     /**
-     * The range beyond which {@link DefaultLockQualityProvider} reports zero lock quality for a
-     * guided round's guidance query.
+     * The knowledge budget the sensor ledger is built against.
      *
-     * <p>Issue #26's plan left this constant's value to this task. Chosen as 2000 metres — the
-     * longest {@code PropulsionSpec.maxRangeMetres} among this issue's two munition kinds (the
-     * torpedo's own 2000 m; the missile's is 800 m) — rather than an arbitrary smaller round number,
-     * so that a torpedo's own designed flight envelope is not clipped by an unrelated, shorter
-     * bootstrap-wiring constant partway through its run: a guided round that lost lock purely because
-     * this number was picked too small would fail in a way no single-issue test could distinguish
-     * from a real guidance defect. This is deliberately not tuned for gameplay balance — {@code
-     * DefaultLockQualityProvider}'s own javadoc says as much ("this is deliberately not omniscient
-     * ... but it is also deliberately not real sensors") — and Issue #34's EWAR/sensor work is the
-     * named future owner of a real range/detection model.
+     * <p>ADR-0003's S tier, matching every other scale-sensitive budget this bootstrap installs.
+     * It caps how many contacts and how many analyses one observer may hold and, through
+     * {@code KnowledgeBudget}'s own constructor check, guarantees the set can be refreshed inside
+     * its own replication window.
      */
-    private static final int LOCK_QUALITY_MAX_RANGE_METRES = 2000;
+    private static final KnowledgeBudget SENSOR_BUDGET = KnowledgeBudget.PATROL;
+
+    /**
+     * The hull size a ship with no shield bank is disclosed at.
+     *
+     * <p>Voidcraft has no per-ship hull extent yet, so {@code HullExtentSource.ofShields} measures a
+     * hull from its shield field where it has one. A ship with no shield bank has nothing to
+     * measure, and this is the stated size it is treated as — which means the size band an observer
+     * sees for such a ship is a property of this constant rather than of the hull. That is worth
+     * knowing rather than hiding, which is why it is named here and documented on the source
+     * itself; a real hull-extent port is the follow-up that removes it.
+     */
+    private static final double NOMINAL_HULL_SIZE_METRES = 32.0;
 
     /**
      * Enables the {@code /voidcraftdev} developer-only command suite. Off by default, exactly like
@@ -307,6 +342,7 @@ public final class VoidcraftBootstrap implements ModInitializer {
         AtmosphereTypes.registerInto(componentTypes);
         LauncherTypes.registerInto(componentTypes);
         PointDefenseTypes.registerInto(componentTypes);
+        SensorTypes.registerInto(componentTypes);
         ComponentRegistry registry = new ComponentRegistry(componentTypes);
         PropulsionSystem propulsion = new PropulsionSystem(registry);
         PropulsionCommands propulsionCommands = new PropulsionCommands(propulsion, registry);
@@ -484,8 +520,42 @@ public final class VoidcraftBootstrap implements ModInitializer {
         // see the constructors of LauncherSystem (Task 8), ProjectileSystem (Task 9), and
         // PointDefenseSystem (Task 11) for why each needs exactly these dependencies and no others.
         ProjectileRegistry projectileRegistry = new ProjectileRegistry();
-        DefaultLockQualityProvider lockQuality = new DefaultLockQualityProvider(
-                ships.state(), ships.directory(), LOCK_QUALITY_MAX_RANGE_METRES);
+        // Issue #35 composes the sensor subsystem here, immediately before the guided-weapon
+        // systems, because the lock-quality provider below is the seam it replaces: guidance now
+        // steers by what the crew has earned rather than by how far away the target is.
+        ShieldSnapshotSource shieldSnapshots = ShieldSnapshotSource.of(shields);
+        KnowledgeLedger knowledge = new KnowledgeLedger(SENSOR_BUDGET, DecayPolicy.DEFAULT);
+        DiscoveredSubsystems discoveredSubsystems =
+                new DiscoveredSubsystems(SensorSweepBudget.DEFAULT.analysedTargetsPerObserver());
+        SpoofOverlay spoofOverlay = new SpoofOverlay();
+        ComponentTruthContributor componentTruth =
+                new ComponentTruthContributor(registry, SubsystemCatalog.builtIn());
+        SensorSweep sensorSweep = new SensorSweep(
+                knowledge,
+                new SensorSuiteIndex(registry, SensorPowerPort.ofAllocation(allocation)),
+                new ShipDirectorySensorWorldView(
+                        ships.directory(),
+                        ships.state(),
+                        new ShipEmissionSource(registry, shieldSnapshots),
+                        HullExtentSource.ofShields(shieldSnapshots, NOMINAL_HULL_SIZE_METRES)),
+                PhysicalTruthAssembler.of(
+                        componentTruth, new ShieldTruthContributor(shieldSnapshots)),
+                componentTruth,
+                discoveredSubsystems,
+                spoofOverlay,
+                SensorEnvironment.CLEAR,
+                SensorSweepBudget.DEFAULT,
+                ScanThresholds.DEFAULT,
+                EmissionTuning.DEFAULT);
+        TargetDesignationRegistry targetDesignations = new TargetDesignationRegistry();
+        TargetSolutionService targetSolutions = new TargetSolutionService(
+                knowledge, discoveredSubsystems, TargetSolutionTuning.DEFAULT);
+        // Issue #26's DefaultLockQualityProvider said in its own javadoc that it was "deliberately
+        // not real sensors" and named this issue as what replaces it. It is replaced rather than
+        // wrapped: a range falloff underneath knowledge would let a ship lock a hull nobody has
+        // detected, which is the exact property the swap exists to remove.
+        KnowledgeLockQualityProvider lockQuality =
+                new KnowledgeLockQualityProvider(knowledge, targetSolutions, targetDesignations);
         LauncherSystem launchers = new LauncherSystem(registry, allocation, projectileRegistry, ships.state());
         ProjectileSystem projectiles = new ProjectileSystem(
                 projectileRegistry, lockQuality, ships.state(), ships.locator(), ships.blocks(), damage,
@@ -545,7 +615,19 @@ public final class VoidcraftBootstrap implements ModInitializer {
         stationBus.register(new WeaponFireHandler(registry, weapons));
         stationBus.register(new LauncherFireHandler(registry, launchers));
         stationBus.register(new PointDefenseModeHandler(registry, pointDefense));
+        stationBus.register(new SensorModeHandler(registry, new ComponentCommands(registry)));
+        stationBus.register(new TargetSelectionHandler(
+                ObserverDirectory.ofLedger(knowledge), targetSolutions, targetDesignations));
         stationBus.start();
+        // Observers are reconciled against open station sessions every tick, and retiring one has
+        // to clear every store keyed by it — not only the ledger. Both of these are server-side
+        // stores whose growth a player controls by sitting down and standing up.
+        SensorObserverSync sensorObservers = new SensorObserverSync(
+                knowledge, stationProtocol, ships.directory(), SharePolicy.CREW);
+        sensorObservers.addRetirementHook(discoveredSubsystems::forgetObserver);
+        sensorObservers.addRetirementHook(targetDesignations::clear);
+        SensorTickDriver sensorDriver =
+                new SensorTickDriver(sensorObservers, spoofOverlay, sensorSweep, knowledge);
         StationTickDriver stationDriver = new StationTickDriver(stationProtocol, stationBus);
         ships.lifecycle().addLifecycleListener(stationDriver);
         StationGateway stationGateway = new StationGateway(
@@ -709,7 +791,8 @@ public final class VoidcraftBootstrap implements ModInitializer {
                 atmosphereDriver, decompression, hazards, decompressionReplication,
                 atmospherePersister, hazardPersister, compartmentExecutor,
                 launchers, projectiles, pointDefense, repairs, repairDriver, repairGateway, repairInventory,
-                emergencyCables, emergencyCablePersister, repairTaskPersister);
+                emergencyCables, emergencyCablePersister, repairTaskPersister,
+                sensorDriver, knowledge);
 
         if (Boolean.getBoolean(DEV_COMMANDS_PROPERTY)) {
             devContext = new DevCommandContext(
@@ -819,6 +902,11 @@ public final class VoidcraftBootstrap implements ModInitializer {
             active.pointDefense().solve(ship, active.ships().tick());
         }
         active.flight().solve(active.ships().directory(), active.ships().tick());
+        // P7, after allocation and shields have both settled this tick and before any guided round
+        // asks for a lock: an array's power is read from the allocation above, a target's shield
+        // state from the bank above, and the projectile loop below now steers by the knowledge this
+        // produces rather than by raw distance.
+        active.sensorDriver().tick(active.ships().tick());
         for (var ship : active.ships().directory().activeShips()) {
             active.weapons().resolveFire(ship, active.ships().tick());
             active.launchers().resolveLaunches(ship, active.ships().tick());
@@ -1022,6 +1110,8 @@ public final class VoidcraftBootstrap implements ModInitializer {
             FabricRepairInventory repairInventory,
             EmergencyCableSystem emergencyCables,
             EmergencyCablePersister emergencyCablePersister,
-            RepairTaskPersister repairTaskPersister) {
+            RepairTaskPersister repairTaskPersister,
+            SensorTickDriver sensorDriver,
+            KnowledgeLedger knowledge) {
     }
 }

@@ -173,6 +173,11 @@ class ShieldStationHandlersTest {
         bus.register(new WeaponFireHandler(components, weapons));
         bus.register(StationTestSupport.unexercised(
                 StationCommandKinds.ATMOSPHERE_REQUEST_DOOR));
+        // Nor a sensor or targeting command. Issue #35 registers both kinds with real handlers of
+        // their own; these stand in only to satisfy start()'s "every declared kind has a handler"
+        // invariant, exactly as the door handler above does.
+        bus.register(StationTestSupport.unexercised(StationCommandKinds.SENSOR_SET_MODE));
+        bus.register(StationTestSupport.unexercised(StationCommandKinds.TARGETING_SELECT));
         // This suite never submits a launcher or point-defense command either; both real handlers
         // exist only to satisfy start()'s "every declared kind has a handler" invariant now that
         // Issue #26 registers those two kinds too, exactly as the weapon handler above does for

@@ -174,6 +174,11 @@ class LauncherFireHandlerTest {
         // "every declared kind has a handler" invariant still needs one registered.
         bus.register(StationTestSupport.unexercised(
                 StationCommandKinds.ATMOSPHERE_REQUEST_DOOR));
+        // Nor a sensor or targeting command. Issue #35 registers both kinds with real handlers of
+        // their own; these stand in only to satisfy start()'s "every declared kind has a handler"
+        // invariant, exactly as the door handler above does.
+        bus.register(StationTestSupport.unexercised(StationCommandKinds.SENSOR_SET_MODE));
+        bus.register(StationTestSupport.unexercised(StationCommandKinds.TARGETING_SELECT));
         bus.start();
 
         protocol.observe(handle);

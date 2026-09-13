@@ -10,9 +10,11 @@ import java.util.List;
  * outright". Every kind below now arrives with its real handler and subsystem in the issue that
  * owns it.
  *
- * <p>The remaining operator surface — sensors, navigation, and Captain orders — arrives with its
- * own handler in its own issue, through {@link CommandDomain}'s declared extension points. A domain
- * with no kind registered grants nothing.
+ * <p>Issue #35 adds the first two SENSORS- and targeting-domain kinds, each with its real handler:
+ * Science commands an array's mode and Tactical designates a contact and subsystem. The remaining
+ * operator surface — navigation and Captain orders — arrives with its own handler in its own issue,
+ * through {@link CommandDomain}'s declared extension points. A domain with no kind registered
+ * grants nothing.
  */
 public final class StationCommandKinds {
 
@@ -107,6 +109,23 @@ public final class StationCommandKinds {
             "voidcraft", "pointdefense.set_mode", CommandDomain.WEAPONS,
             CommandDisposition.DESIRED_STATE);
 
+    /**
+     * One sensor array's commanded mode. Science's SENSORS-domain control, and desired state: a
+     * newer mode supersedes an undrained older one exactly as a shedding band does.
+     */
+    public static final StationCommandKind SENSOR_SET_MODE = new StationCommandKind(
+            "voidcraft", "sensor.set_mode", CommandDomain.SENSORS,
+            CommandDisposition.DESIRED_STATE);
+
+    /**
+     * Tactical's designated contact and optional subsystem. Desired state rather than an action:
+     * a designation is a standing selection, and losing one of two designations in a tick is
+     * losing an intermediate aim point, not losing a shot.
+     */
+    public static final StationCommandKind TARGETING_SELECT = new StationCommandKind(
+            "voidcraft", "targeting.select_target", CommandDomain.WEAPONS,
+            CommandDisposition.DESIRED_STATE);
+
     private StationCommandKinds() {
     }
 
@@ -132,6 +151,8 @@ public final class StationCommandKinds {
                 SHIELD_SET_REINFORCEMENT,
                 WEAPON_REQUEST_FIRE,
                 LAUNCHER_REQUEST_LAUNCH,
-                POINT_DEFENSE_SET_MODE);
+                POINT_DEFENSE_SET_MODE,
+                SENSOR_SET_MODE,
+                TARGETING_SELECT);
     }
 }

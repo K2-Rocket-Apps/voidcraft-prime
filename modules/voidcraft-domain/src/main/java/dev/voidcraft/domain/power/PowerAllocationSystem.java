@@ -6,6 +6,7 @@ import dev.voidcraft.domain.component.ComponentListener;
 import dev.voidcraft.domain.component.ComponentRegistry;
 import dev.voidcraft.domain.launcher.LauncherTypes;
 import dev.voidcraft.domain.pointdefense.PointDefenseTypes;
+import dev.voidcraft.domain.sensor.SensorTypes;
 import dev.voidcraft.domain.propulsion.ThrusterExtension;
 import dev.voidcraft.domain.propulsion.ThrusterTypes;
 import dev.voidcraft.domain.shield.ShieldEmitterTypes;
@@ -20,6 +21,7 @@ import dev.voidcraft.model.component.ComponentResult;
 import dev.voidcraft.model.power.PowerAllocationView;
 import dev.voidcraft.model.power.PowerAllocator;
 import dev.voidcraft.model.power.PowerAttachedLoad;
+import dev.voidcraft.model.sensor.SensorArrayTuning;
 import dev.voidcraft.model.power.PowerConsumerShare;
 import dev.voidcraft.model.power.PowerDegradeReason;
 import dev.voidcraft.model.power.PowerFault;
@@ -524,6 +526,27 @@ public final class PowerAllocationSystem implements ComponentListener, ShipLifec
                     demand,
                     ranks.getOrDefault(node, PowerPriority.HIGH)));
         }
+        // Sensor arrays draw continuously rather than in the same-tick transient idiom the mounts
+        // above use, because an array is not a thing a crew fires — it is a thing that is either
+        // running or not. Issue #35's suite maths treats an unpowered array as silent, so this is
+        // the load that makes "the reactor browned out and we went blind" a real outcome rather
+        // than a described one.
+        for (ComponentRecord record : components.byCapability(ship, SensorTypes.SENSOR_ARRAY)) {
+            if (record.operatingState() == ComponentOperatingState.INOPERATIVE
+                    || record.operatingState() == ComponentOperatingState.DESTROYED) {
+                continue;
+            }
+            Optional<SensorArrayTuning> tuning = SensorTypes.tuningOf(record.typeId());
+            if (tuning.isEmpty() || tuning.get().powerDrawWatts() == 0) {
+                continue;
+            }
+            PowerNodeId node = PowerNodeId.ofComponent(record.key());
+            loads.add(new PowerAttachedLoad(
+                    record.key(),
+                    record.placement().cell(),
+                    tuning.get().powerDrawWatts() + extra.getOrDefault(node, 0),
+                    ranks.getOrDefault(node, PowerPriority.NORMAL)));
+        }
         return loads;
     }
 
@@ -685,7 +708,8 @@ public final class PowerAllocationSystem implements ComponentListener, ShipLifec
                 || record.typeId().equals(AtmosphereTypes.LIFE_SUPPORT)
                 || record.typeId().equals(AtmosphereTypes.DOOR)
                 || record.typeId().equals(PointDefenseTypes.MOUNT)
-                || record.typeId().equals(LauncherTypes.LAUNCHER_MOUNT);
+                || record.typeId().equals(LauncherTypes.LAUNCHER_MOUNT)
+                || SensorTypes.tuningOf(record.typeId()).isPresent();
     }
 
     private static PowerPriority defaultPriority(ComponentRecord record) {
@@ -696,6 +720,13 @@ public final class PowerAllocationSystem implements ComponentListener, ShipLifec
                 || record.typeId().equals(PointDefenseTypes.MOUNT)
                 || record.typeId().equals(LauncherTypes.LAUNCHER_MOUNT)) {
             return PowerPriority.HIGH;
+        }
+        if (SensorTypes.tuningOf(record.typeId()).isPresent()) {
+            // A sensor array sheds before weapons and after life support. Issue #35's whole
+            // gameplay claim is that a ship which cannot power its sensors cannot see, so putting
+            // arrays in the same band as the guns would make a brown-out silently blind a crew at
+            // exactly the moment they most need the picture.
+            return PowerPriority.NORMAL;
         }
         if (record.typeId().equals(AtmosphereTypes.LIFE_SUPPORT)
                 || record.typeId().equals(AtmosphereTypes.DOOR)) {
