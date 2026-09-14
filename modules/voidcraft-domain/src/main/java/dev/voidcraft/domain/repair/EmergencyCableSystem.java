@@ -6,6 +6,8 @@ import dev.voidcraft.domain.ship.ShipLifecycleListener;
 import dev.voidcraft.model.block.BlockMutation;
 import dev.voidcraft.model.block.BlockMutationPlan;
 import dev.voidcraft.model.block.PlanId;
+import dev.voidcraft.model.power.PowerAllocationView;
+import dev.voidcraft.model.power.PowerLinkLoad;
 import dev.voidcraft.model.repair.EmergencyCable;
 import dev.voidcraft.model.repair.EmergencyCablePersistEntry;
 import dev.voidcraft.model.repair.EmergencyCableShipSnapshot;
@@ -33,8 +35,17 @@ import java.util.function.LongSupplier;
  * Retains only the expiry/maintenance state of physically authored emergency-cable blocks.
  *
  * <p>Power topology remains owned by {@code PowerNetworkSystem}: the cable is discovered as its
- * normal low-rating conduit component, so overload, breaker isolation, network publication, and
- * cleanup all travel through the already-authoritative topology path.
+ * normal low-rating conduit component, so breaker isolation, network publication, and cleanup all
+ * travel through the already-authoritative topology path.
+ *
+ * <p>Overload is the one risk this system does own, and it owns only the bookkeeping. P5 decides
+ * whether a cable's rating refused watts — that is an allocated outcome, not a guess — and
+ * {@link #observeOverload(PowerAllocationView)} counts the consecutive ticks it happened. A cable
+ * that stays overloaded past its budget is marked failed and burns out through exactly the same
+ * bounded P8 removal plan an expired one uses, so a temporary path carries visible risk rather
+ * than free capacity. A tick that does not overload a cable clears its count: the risk is
+ * sustained overload, not a spike. Counts are live risk rather than durable state and start again
+ * at zero after a restart, which is the same tick budget a freshly placed cable would get.
  */
 @CalledOn(ThreadRole.GAME)
 public final class EmergencyCableSystem implements ShipLifecycleListener {
@@ -50,6 +61,8 @@ public final class EmergencyCableSystem implements ShipLifecycleListener {
     private final ShipBlockPort blocks;
     private final LongSupplier planIds;
     private final Map<ShipKey, Map<BlockCell, EmergencyCable>> cables = new LinkedHashMap<>();
+    private final Map<ShipKey, Map<BlockCell, Integer>> overloadTicks = new LinkedHashMap<>();
+    private final Map<ShipKey, LinkedHashSet<BlockCell>> failed = new LinkedHashMap<>();
     private final Set<ShipKey> dirty = new LinkedHashSet<>();
     private final Set<ShipKey> retired = new LinkedHashSet<>();
 
@@ -69,6 +82,7 @@ public final class EmergencyCableSystem implements ShipLifecycleListener {
         }
         Map<BlockCell, EmergencyCable> byCell = cables.computeIfAbsent(ship.ship(), ignored -> new LinkedHashMap<>());
         byCell.put(cell, new EmergencyCable(ship, cell, Math.addExact(tick.tick(), tuning.durationTicks())));
+        clearRisk(ship.ship(), cell);
         dirty.add(ship.ship());
         return true;
     }
@@ -112,6 +126,75 @@ public final class EmergencyCableSystem implements ShipLifecycleListener {
         return cable != null && ship.equals(cable.ship());
     }
 
+    /**
+     * Counts one tick of allocated overload against every cable of one ship.
+     *
+     * <p>Reads a committed allocation and writes no blocks: a cable that runs out of overload
+     * budget here is only marked, and burns out in P8 with the rest of the due removals.
+     *
+     * @param allocation this tick's P5 result for one ship
+     * @return cables newly marked as burned out by this tick
+     */
+    @CalledIn(TickPhase.P5_SOLVE_POWER)
+    public int observeOverload(PowerAllocationView allocation) {
+        Objects.requireNonNull(allocation, "allocation");
+        if (!allocation.solvable()) {
+            // A degraded solve reports no link loads because it allocated nothing, not because
+            // the cables coped. Clearing the count here would let ordinary structure churn —
+            // exactly what surrounds a cable — defer the budget indefinitely. Hold it instead.
+            return 0;
+        }
+        ShipKey ship = allocation.ship();
+        Map<BlockCell, EmergencyCable> byCell = cables.get(ship);
+        if (byCell == null || byCell.isEmpty()) {
+            return 0;
+        }
+        List<PowerLinkLoad> overloaded = allocation.overloadedLinks();
+        int burned = 0;
+        for (BlockCell cell : List.copyOf(byCell.keySet())) {
+            if (!isOverloaded(overloaded, cell)) {
+                clearCount(ship, cell);
+                continue;
+            }
+            int ticks = overloadTicks
+                    .computeIfAbsent(ship, ignored -> new LinkedHashMap<>())
+                    .merge(cell, 1, Integer::sum);
+            if (ticks >= tuning.overloadTicksToFailure()
+                    && failed.computeIfAbsent(ship, ignored -> new LinkedHashSet<>()).add(cell)) {
+                burned++;
+            }
+        }
+        return burned;
+    }
+
+    /**
+     * Consecutive overloaded ticks one live cable has taken.
+     *
+     * @param ship the ship
+     * @param cell the cable's cell
+     * @return zero when the cable is keeping up, is unknown, or has already burned out
+     */
+    public int overloadTicks(ShipKey ship, BlockCell cell) {
+        Objects.requireNonNull(ship, "ship");
+        Objects.requireNonNull(cell, "cell");
+        return Optional.ofNullable(overloadTicks.get(ship)).map(byCell -> byCell.get(cell))
+                .orElse(0);
+    }
+
+    /**
+     * Whether a cable has spent its overload budget and is waiting for P8 to remove it.
+     *
+     * @param ship the ship
+     * @param cell the cable's cell
+     * @return true only between the failing tick and its committed removal
+     */
+    public boolean burnedOut(ShipKey ship, BlockCell cell) {
+        Objects.requireNonNull(ship, "ship");
+        Objects.requireNonNull(cell, "cell");
+        return Optional.ofNullable(failed.get(ship)).map(cells -> cells.contains(cell))
+                .orElse(false);
+    }
+
     /** Expiry is a bounded P8 removal plan, never an out-of-band topology edit. */
     @CalledIn(TickPhase.P8_COMMIT)
     public int expire(TickStamp tick) {
@@ -120,7 +203,8 @@ public final class EmergencyCableSystem implements ShipLifecycleListener {
         int examined = 0;
         List<EmergencyCable> due = cables.values().stream()
                 .flatMap(byCell -> byCell.values().stream())
-                .filter(cable -> cable.expiresAtTick() <= tick.tick())
+                .filter(cable -> cable.expiresAtTick() <= tick.tick()
+                        || burnedOut(cable.ship().ship(), cable.cell()))
                 .sorted(ORDER)
                 .toList();
         for (EmergencyCable cable : due) {
@@ -219,6 +303,8 @@ public final class EmergencyCableSystem implements ShipLifecycleListener {
         if (transition.to() == ShipLifecycleState.RETIRED) {
             ShipKey ship = transition.after().ship();
             cables.remove(ship);
+            overloadTicks.remove(ship);
+            failed.remove(ship);
             dirty.remove(ship);
             retired.add(ship);
         }
@@ -229,7 +315,32 @@ public final class EmergencyCableSystem implements ShipLifecycleListener {
             byCell.remove(cable.cell());
             return byCell.isEmpty() ? null : byCell;
         });
+        clearRisk(cable.ship().ship(), cable.cell());
         dirty.add(cable.ship().ship());
+    }
+
+    private static boolean isOverloaded(List<PowerLinkLoad> overloaded, BlockCell cell) {
+        for (PowerLinkLoad load : overloaded) {
+            if (load.touches(cell)) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    private void clearCount(ShipKey ship, BlockCell cell) {
+        overloadTicks.computeIfPresent(ship, (key, byCell) -> {
+            byCell.remove(cell);
+            return byCell.isEmpty() ? null : byCell;
+        });
+    }
+
+    private void clearRisk(ShipKey ship, BlockCell cell) {
+        clearCount(ship, cell);
+        failed.computeIfPresent(ship, (key, cells) -> {
+            cells.remove(cell);
+            return cells.isEmpty() ? null : cells;
+        });
     }
 
     private int cableCount() {

@@ -176,7 +176,8 @@ final class NetworkIndex {
                 memberLists,
                 aggregates,
                 isolated,
-                contributions);
+                contributions,
+                MeteredLinkDecomposition.of(graph, networkOf, members));
     }
 
     PowerChecksum checksum() {

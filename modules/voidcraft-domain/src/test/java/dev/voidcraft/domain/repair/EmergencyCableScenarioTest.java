@@ -6,6 +6,10 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import dev.voidcraft.domain.power.PowerTypes;
 import dev.voidcraft.model.block.BlockTypeId;
+import dev.voidcraft.model.power.PowerAllocationView;
+import dev.voidcraft.model.power.PowerDegradeReason;
+import dev.voidcraft.model.power.PowerEdgeId;
+import dev.voidcraft.model.power.PowerLinkLoad;
 import dev.voidcraft.model.repair.EmergencyCablePersistEntry;
 import dev.voidcraft.model.ship.LifecycleReason;
 import dev.voidcraft.model.ship.ShipEpoch;
@@ -16,6 +20,7 @@ import dev.voidcraft.model.ship.ShipLifecycleTransition;
 import dev.voidcraft.model.space.BlockCell;
 import dev.voidcraft.model.time.TickStamp;
 import java.util.List;
+import java.util.Map;
 import java.util.concurrent.atomic.AtomicLong;
 import org.junit.jupiter.api.Test;
 
@@ -29,11 +34,10 @@ import org.junit.jupiter.api.Test;
  * does own — which cells may carry a cable, for how long, and what survives a restart or a
  * retirement.
  *
- * <p>Overload is <b>not</b> covered, here or anywhere, because it does not yet exist: ADR-0012 D6
- * makes allocation a declared-capacity contract rather than a flow solver, so nothing reads an
- * edge's rating and a cable rated 4 carries whatever its network asks of it.
- * {@code theCablesLowerRatingCarriesNoThroughputConsequenceYet} pins that fact rather than
- * leaving the gap to be rediscovered.
+ * <p>Overload is the exception, and it is covered here: the rating is enforced by the allocator
+ * (ADR-0038 D3), so the one thing this system owns is what a cable that keeps being asked for
+ * more than it can carry eventually does about it. What P5 decided is the input; burning out is
+ * the outcome, and it leaves through the same bounded removal path an expiry does.
  */
 class EmergencyCableScenarioTest {
 
@@ -211,6 +215,176 @@ class EmergencyCableScenarioTest {
 
         assertFalse(fixture.cables().snapshotDirty(new TickStamp(11L)).isEmpty(),
                 "a stale acknowledgement must not clear a change it never saw");
+    }
+
+    @Test
+    void sustainedOverloadBurnsACableOutThroughTheOrdinaryRemovalPlan() {
+        Fixture fixture = fixture(new EmergencyCableTuning(1_200, 64, 512, 16, 3));
+        BlockCell cell = new BlockCell(12, 0, 0);
+        fixture.blocks().place(cell, CABLE);
+        fixture.cables().install(SHIP, cell, new TickStamp(1L));
+
+        assertEquals(0, fixture.cables().observeOverload(overloaded(cell)));
+        assertEquals(0, fixture.cables().observeOverload(overloaded(cell)));
+        assertEquals(1, fixture.cables().observeOverload(overloaded(cell)),
+                "the third consecutive overloaded tick spends the budget");
+        assertTrue(fixture.cables().burnedOut(SHIP.ship(), cell));
+        assertEquals(CABLE, fixture.blocks().typeAt(cell),
+                "and nothing is removed before P8 runs");
+
+        assertEquals(1, fixture.cables().expire(new TickStamp(2L)),
+                "a burned-out cable is removed long before its lifetime is up");
+        assertEquals(BlockTypeId.AIR, fixture.blocks().typeAt(cell));
+        assertTrue(fixture.cables().snapshot(SHIP.ship()).isEmpty());
+        assertFalse(fixture.cables().burnedOut(SHIP.ship(), cell));
+    }
+
+    @Test
+    void oneTickInsideTheRatingClearsTheOverloadCountRatherThanPausingIt() {
+        Fixture fixture = fixture(new EmergencyCableTuning(1_200, 64, 512, 16, 3));
+        BlockCell cell = new BlockCell(13, 0, 0);
+        fixture.blocks().place(cell, CABLE);
+        fixture.cables().install(SHIP, cell, new TickStamp(1L));
+
+        fixture.cables().observeOverload(overloaded(cell));
+        fixture.cables().observeOverload(overloaded(cell));
+        assertEquals(2, fixture.cables().overloadTicks(SHIP.ship(), cell));
+
+        fixture.cables().observeOverload(withinRating(cell));
+
+        assertEquals(0, fixture.cables().overloadTicks(SHIP.ship(), cell),
+                "the risk is sustained overload, so a tick inside the rating starts it again");
+        assertEquals(0, fixture.cables().observeOverload(overloaded(cell)));
+        assertFalse(fixture.cables().burnedOut(SHIP.ship(), cell));
+    }
+
+    @Test
+    void anOverloadElsewhereOnTheShipDoesNotCountAgainstThisCable() {
+        Fixture fixture = fixture(new EmergencyCableTuning(1_200, 64, 512, 16, 1));
+        BlockCell cell = new BlockCell(14, 0, 0);
+        fixture.blocks().place(cell, CABLE);
+        fixture.cables().install(SHIP, cell, new TickStamp(1L));
+
+        assertEquals(0, fixture.cables().observeOverload(overloaded(new BlockCell(90, 0, 0))));
+
+        assertEquals(0, fixture.cables().overloadTicks(SHIP.ship(), cell));
+        assertFalse(fixture.cables().burnedOut(SHIP.ship(), cell));
+    }
+
+    @Test
+    void anotherShipsAllocationNeverTouchesThisShipsCables() {
+        Fixture fixture = fixture(new EmergencyCableTuning(1_200, 64, 512, 16, 1));
+        BlockCell cell = new BlockCell(15, 0, 0);
+        fixture.blocks().place(cell, CABLE);
+        fixture.cables().install(SHIP, cell, new TickStamp(1L));
+
+        assertEquals(0, fixture.cables().observeOverload(
+                allocation(OTHER.ship(), cell, 4, 8)));
+
+        assertEquals(0, fixture.cables().overloadTicks(SHIP.ship(), cell));
+    }
+
+    @Test
+    void reinstallingAtTheSameCellStartsTheOverloadBudgetAgain() {
+        Fixture fixture = fixture(new EmergencyCableTuning(1_200, 64, 512, 16, 3));
+        BlockCell cell = new BlockCell(16, 0, 0);
+        fixture.blocks().place(cell, CABLE);
+        fixture.cables().install(SHIP, cell, new TickStamp(1L));
+        fixture.cables().observeOverload(overloaded(cell));
+        fixture.cables().observeOverload(overloaded(cell));
+
+        fixture.cables().expire(new TickStamp(2_000L));
+        fixture.blocks().place(cell, CABLE);
+        assertTrue(fixture.cables().install(SHIP, cell, new TickStamp(2_001L)));
+
+        assertEquals(0, fixture.cables().overloadTicks(SHIP.ship(), cell),
+                "a fresh cable gets a fresh budget, not the one its predecessor spent");
+    }
+
+    @Test
+    void aDegradedTickNeitherCountsNorClearsTheOverloadBudget() {
+        // A degraded solve allocated nothing, so it is evidence about neither coping nor failing.
+        // Clearing on it would matter: the structure churn that dirties a view is exactly the
+        // churn around a cable being fitted, so relief on every dirty tick would defer the
+        // budget forever.
+        Fixture fixture = fixture(new EmergencyCableTuning(1_200, 64, 512, 16, 3));
+        BlockCell cell = new BlockCell(17, 0, 0);
+        fixture.blocks().place(cell, CABLE);
+        fixture.cables().install(SHIP, cell, new TickStamp(1L));
+        fixture.cables().observeOverload(overloaded(cell));
+        fixture.cables().observeOverload(overloaded(cell));
+        assertEquals(2, fixture.cables().overloadTicks(SHIP.ship(), cell));
+
+        assertEquals(0, fixture.cables().observeOverload(degraded()));
+
+        assertEquals(2, fixture.cables().overloadTicks(SHIP.ship(), cell),
+                "a tick that allocated nothing is not a tick the cable coped with");
+        assertEquals(1, fixture.cables().observeOverload(overloaded(cell)),
+                "so the next overloaded tick is the third, and it burns out");
+        assertTrue(fixture.cables().burnedOut(SHIP.ship(), cell));
+    }
+
+    @Test
+    void aRestartRestoresTheCableWithAFreshOverloadBudget() {
+        Fixture before = fixture(new EmergencyCableTuning(1_200, 64, 512, 16, 3));
+        BlockCell cell = new BlockCell(18, 0, 0);
+        before.blocks().place(cell, CABLE);
+        before.cables().install(SHIP, cell, new TickStamp(1L));
+        before.cables().observeOverload(overloaded(cell));
+        before.cables().observeOverload(overloaded(cell));
+        assertEquals(2, before.cables().overloadTicks(SHIP.ship(), cell));
+        var saved = before.cables().snapshotDirty(new TickStamp(2L));
+
+        Fixture after = fixture(new EmergencyCableTuning(1_200, 64, 512, 16, 3));
+        after.blocks().place(cell, CABLE);
+        after.cables().installSnapshot(SHIP, saved.get(0).cables(), new TickStamp(900L));
+
+        assertTrue(after.cables().contains(SHIP, cell), "the cable itself survives the restart");
+        assertEquals(0, after.cables().overloadTicks(SHIP.ship(), cell),
+                "its accumulated risk does not: a restored cable gets the budget a new one gets");
+        assertFalse(after.cables().burnedOut(SHIP.ship(), cell));
+    }
+
+    private static PowerAllocationView degraded() {
+        return new PowerAllocationView(
+                SHIP.ship(),
+                1L,
+                PowerDegradeReason.DIRTY,
+                Map.of(),
+                Map.of(),
+                Map.of(),
+                Map.of(),
+                0,
+                Map.of());
+    }
+
+    private static PowerAllocationView overloaded(BlockCell cell) {
+        return allocation(SHIP.ship(), cell, 4, 8);
+    }
+
+    private static PowerAllocationView withinRating(BlockCell cell) {
+        return allocation(SHIP.ship(), cell, 4, 4);
+    }
+
+    private static PowerAllocationView allocation(
+            ShipKey ship, BlockCell cell, int capacity, int required) {
+        PowerEdgeId link = new PowerEdgeId(1L);
+        return new PowerAllocationView(
+                ship,
+                1L,
+                PowerDegradeReason.NONE,
+                Map.of(),
+                Map.of(),
+                Map.of(),
+                Map.of(),
+                0,
+                Map.of(link, new PowerLinkLoad(
+                        link,
+                        cell,
+                        new BlockCell(cell.x() + 1, cell.y(), cell.z()),
+                        capacity,
+                        Math.min(capacity, required),
+                        required)));
     }
 
     private static Fixture fixture(EmergencyCableTuning tuning) {

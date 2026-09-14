@@ -4,8 +4,11 @@
   implemented and now proved against the shipped systems rather than against a fixture: a repair
   commits a block and the real power allocation still reports zero on that tick, recovering only
   after ordinary topology and solve passes, and an emergency cable is discovered as the normal
-  conduit component at a lower rating and carries real watts through the existing graph. Evidence
-  is in [`verification/issue-33-physical-repair`](../../verification/issue-33-physical-repair).
+  conduit component at a lower rating and carries real watts through the existing graph — and,
+  since the follow-up work recorded in D3, carries **only** its rating: the cable throttles, the
+  load it refused is shed as `LINK_LIMITED` with the overloaded link naming the cable's own cells,
+  and a cable held above its rating burns out. Evidence is in
+  [`verification/issue-33-physical-repair`](../../verification/issue-33-physical-repair).
   D5 is unchanged and still open: end-to-end **combat-created** work remains fail-closed until
   damage admission receives an authoritative ownership/protection provider.
 - **Decision date:** 2026-08-27
@@ -84,14 +87,65 @@ not a parallel power graph. Its link rating is 4, compared with a normal conduit
 existing topology, isolation, and component removal rules supply the cleanup. The repair system
 tracks only cable lifetime and maintenance against the exact ship incarnation and cell.
 
-**The rating carries no throughput consequence yet, and this record no longer claims otherwise.**
-ADR-0012 D6 makes allocation a declared-capacity contract rather than a flow solver:
-`PowerAllocationSystem` never reads an edge's rating, so a link rated 4 carries whatever its
-network asks of it — measured, a consumer demanding 8 W is served 8 W over the cable, the same
-figure the 16-rated conduit delivered. Issue #33's "capacity-limited path with visible risk" is
-therefore half delivered: the lower rating is real, discovered, and asserted; the throttling does
-not exist. `theCablesLowerRatingCarriesNoThroughputConsequenceYet` pins the measured behaviour and
-must be rewritten rather than deleted when edge-limited flow lands, which is ADR-0012's subject.
+**The rating is enforced. A link rated below a standard installation is metered.** This is the
+narrow qualification of ADR-0012 D6 that criterion 4 needs, and it is deliberately narrow:
+
+- A conducting link whose rating is below `PowerRating.STANDARD_LINK_CAPACITY` (16, the rating
+  every normal power block links at) is **metered**. Ordinary infrastructure is unchanged —
+  D6's declared-capacity contract still describes every link at or above the standard rating,
+  and a ship that carries no under-rated link is not decomposed at all.
+- A metered link is enforced only where it is a **cut link**: the sole route between the two
+  halves it joins. With an alternate route, deciding how much travels down each path is the flow
+  solver ADR-0012 rejected, so a redundant cable is published as no limit rather than as a
+  guess. `MeteredLinkDecompositionTest` asserts both halves of that, including that cutting the
+  alternate route turns the same cable into an enforced limit.
+- P4 publishes the decomposition with the view it was computed from: each affected network's
+  segments and the rated links joining them (`PowerDeliveryLimits`). Because every published
+  link is a cut link, the segments form a tree, so the watts that must cross each link are
+  determined rather than searched for, and P5 serves a demand by walking that tree — never the
+  graph. A load refused because every route to supply is saturated is shed as
+  `LINK_LIMITED`, which is distinct from running out of watts.
+- Two different quantities bound two different costs, and saying "it tracks rated links" would
+  conflate them. **Publishing** the decomposition is one bridge search and one segment walk over
+  each affected network, so it is proportional to that network: measured at 375 and 1,500 nodes,
+  p50 ≈ 1.0 ms and ≈ 3.8 ms. What the rated-link count bounds is the number of **segments** — one
+  cable in a 1,500-link chain yields two, though every link in a chain is a bridge — and that is
+  what bounds the allocator's per-demand walk. Against an undecomposed run of the same size,
+  publishing costs roughly 1.6–2.6× (p50 1.1–1.2 ms against 1.9–2.7 ms) and solving 749 consumers
+  roughly 2× (p50 ≈ 1.0 ms against ≈ 2.0 ms). Absolute figures move by up to a factor of two
+  between runs on this container, so the ratios and the segment count are the claims;
+  `MeteredLinkBenchmarkTest` prints all of them and asserts the shape, not the milliseconds.
+
+**What is still not modelled, stated precisely:** parallel metered links are not enforced *at
+all*. Two cables side by side are not throttled to their combined rating, or to anything — neither
+is a cut link, so neither is published as a limit and the pair carries whatever the network asks,
+exactly as before this record. Nothing prevents that placement: `canInstall` refuses a second
+cable at the same cell and enforces per-ship and server-wide counts, and nothing else. A crew that
+bridges a severed two-wide run with two cables gets the old unthrottled behaviour.
+`parallelCablesAreNotThrottledAtAll` asserts that measured outcome rather than leaving it in
+prose, and should be rewritten rather than deleted if edge-limited flow ever covers parallel
+routes. Choosing how much travels down each of several paths is the solver ADR-0012 D2's
+rejected-options table refuses; the single-cable case this issue is about is the cut-link case.
+
+**Overload is the risk half, and it is an outcome rather than a warning.** P5 reports what each
+rated link was asked to carry (`PowerLinkLoad.requiredWatts`, the deficit of whichever side must
+import — measured on **both** sides, because which end holds the generation is a property of the
+ship and not of the walk) against what it carried. `EmergencyCableSystem` counts consecutive
+overloaded ticks per cable; a cable that spends its budget (`overloadTicksToFailure`, default 100
+ticks) is marked failed and burns out through exactly the same bounded P8 removal plan an expiry
+uses. A *solved* tick inside the rating clears the count — the risk is sustained overload, not a
+spike — while a **degraded** tick clears nothing and counts nothing, because it allocated no watts
+and is evidence about neither. That distinction matters: the structure churn that dirties a view
+is the same churn that surrounds a cable being fitted, so treating it as relief would let the
+budget be deferred indefinitely. The count is live risk rather than durable state and starts again
+at zero after a restart, which is the same budget a freshly placed cable gets.
+
+**Where this is visible.** `PowerInspector` — the server-side surface that answers "why is this
+consumer dark?" — now prints one line per rated cut link: its cells, its rating, what it carried,
+what was needed across it, whether it is overloaded, and how many loads its rating refused this
+tick. Without it the inspector reported a thin link's presence and the consumer's non-isolation
+and connected neither to the other. This is a developer surface; no client projection carries the
+decomposition, and a player learns about the cable the physical way, when it burns out.
 
 The default policy permits 64 cables per ship, 512 server-wide, a 1,200-tick lifetime, and at most
 16 expiry removals in one P8. Installation and expiry use ordinary block mutation plans. The durable

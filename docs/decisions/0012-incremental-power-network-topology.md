@@ -155,6 +155,20 @@ solver must refuse `ownershipValid == false` or `dirty == true`.
 `PowerIsolationCause` is the topology provenance for a node omitted from the
 published assignment.
 
+**Amended by [ADR-0038](0038-physical-repair-and-emergency-cabling.md) D3
+(Issue #33), narrowly.** This decision still describes every link at or above
+`PowerRating.STANDARD_LINK_CAPACITY`, which is every link ordinary
+infrastructure builds. A link deliberately rated *below* a standard
+installation — today only an emergency cable — is **metered**, and where such a
+link is also a cut link, P4 publishes it in `PowerDeliveryLimits` and the
+allocator delivers no more than its rating across it. This is not the flow
+solver the rejected-options table below refuses: the published segments of one
+network form a tree, so each link's flow is determined rather than searched
+for, no min cut of parallel links is computed, and a ship with no under-rated
+link is not decomposed at all and pays nothing. The conservation identity above
+is unchanged; watts that cannot reach a load become `unused` rather than
+`consumption`.
+
 ## Decision D7 — Persist nodes and edges; rebuild derived state
 
 Schema version 1 (`VCPW`) writes ship key, topology version, mint counters,

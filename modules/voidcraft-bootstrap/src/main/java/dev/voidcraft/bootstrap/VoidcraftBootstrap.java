@@ -889,7 +889,11 @@ public final class VoidcraftBootstrap implements ModInitializer {
         active.powerDriver().publishTopology();
         active.atmosphereDriver().publishTopology();
         for (var ship : active.ships().directory().activeShips()) {
-            active.powerDriver().solvePower(ship, active.ships().tick());
+            // P5, then the one consequence a committed allocation has for physical repair work:
+            // a temporary cable that spends its overload budget is marked here and burns out in
+            // P8 beside the expiring ones.
+            active.powerDriver().solvePower(ship, active.ships().tick())
+                    .ifPresent(allocation -> active.repairDriver().observePowerOverload(allocation));
             active.powerDriver().solveThermal(ship, active.ships().tick());
             active.shieldDriver().step(ship, active.ships().tick());
             active.weapons().solve(ship, active.ships().tick());

@@ -82,6 +82,46 @@ class PowerInspectorTest {
     }
 
     @Test
+    @DisplayName("a consumer starved by a cable's rating is explained, not merely counted")
+    void aRatedLinkExplainsTheLoadItRefused() {
+        // Without this line the inspector says a thin link exists (bottleneck=4) and that the
+        // consumer is not isolated, and nothing connects the two. This is the answer to "why is
+        // this consumer dark?" when the answer is the emergency cable someone ran an hour ago.
+        ShipKey ship = admit(7);
+        register(ship, PowerTypes.GENERATOR, new BlockCell(0, 0, 0), 64, 16);
+        register(ship, PowerTypes.CONDUIT, new BlockCell(1, 0, 0), 16);
+        register(ship, PowerTypes.CONDUIT, new BlockCell(2, 0, 0), 4);
+        register(ship, PowerTypes.CONDUIT, new BlockCell(3, 0, 0), 16);
+        register(ship, PowerTypes.CONSUMER, new BlockCell(4, 0, 0), 8, 16);
+        drain(ship);
+        allocation.solve(handle(ship), stamp()).orElseThrow();
+
+        PowerInspector.ShipPowerInspection inspection = inspector.inspect(ship).orElseThrow();
+
+        assertEquals(2, inspection.ratedLinkLines().size(),
+                "both of the cable's own links are rated, and both are cut links");
+        String line = inspection.ratedLinkLines().get(0);
+        assertTrue(line.contains("rated=4"), line);
+        assertTrue(line.contains("carried=4"), line);
+        assertTrue(line.contains("needed=8"), line);
+        assertTrue(line.contains("overloaded=true"), line);
+        assertTrue(line.contains("linkLimitedLoads=1"), line);
+    }
+
+    @Test
+    @DisplayName("a ship with no under-rated link reports no rated-link lines at all")
+    void anUnmeteredShipReportsNoRatedLinkLines() {
+        ShipKey ship = admit(8);
+        register(ship, PowerTypes.GENERATOR, new BlockCell(0, 0, 0), 64, 16);
+        register(ship, PowerTypes.CONDUIT, new BlockCell(1, 0, 0), 16);
+        register(ship, PowerTypes.CONSUMER, new BlockCell(2, 0, 0), 8, 16);
+        drain(ship);
+        allocation.solve(handle(ship), stamp()).orElseThrow();
+
+        assertTrue(inspector.inspect(ship).orElseThrow().ratedLinkLines().isEmpty());
+    }
+
+    @Test
     @DisplayName("a damaged component shows up as an isolation line with its exact cause")
     void damagedComponentIsExplained() {
         ShipKey ship = admit(2);
