@@ -39,6 +39,7 @@ import dev.voidcraft.model.ship.ShipKey;
 import dev.voidcraft.model.ship.ShipLifecycleState;
 import dev.voidcraft.model.ship.ShipLifecycleTransition;
 import dev.voidcraft.model.space.BlockCell;
+import dev.voidcraft.model.space.BlockRegion;
 import dev.voidcraft.model.thread.CalledIn;
 import dev.voidcraft.model.thread.CalledOn;
 import dev.voidcraft.model.thread.ThreadRole;
@@ -611,6 +612,7 @@ public final class RepairSystem implements DamageCommitObserver, RepairTaskSourc
             if (!blocks.commit(plan).isAvailable()) {
                 return false;
             }
+            clearDestroyedComponentAt(task, block.cell(), tick);
             return task.kind() != RepairKind.EMERGENCY_CABLE
                     || emergencyCables.map(system -> system.install(task.ship(), block.cell(), tick)).orElse(false);
         }
@@ -634,6 +636,40 @@ public final class RepairSystem implements DamageCommitObserver, RepairTaskSourc
                         ComponentCause.REPAIR,
                         tick)
                 .isAvailable();
+    }
+
+    /**
+     * Drops the destroyed component a committed hit left standing at a cell this repair refilled.
+     *
+     * <p>A destroyed block and its component part company on the way in: {@code DamageEngine}
+     * commits the block through {@code commitWithoutStructureNotification} — deliberately, so a
+     * transaction that may still roll back never publishes blocks it is about to restore — and
+     * marks the component {@code DESTROYED} through a revision-fenced update rather than removing
+     * it. Discovery therefore never hears that the cell emptied, and the record survives the hit.
+     *
+     * <p>Putting the block back is then not enough on its own. The stale record still occupies the
+     * cell, so discovery has nothing to author and the restored block conducts nothing: before this
+     * ran, a severed conduit repaired through the production path left its consumer dark forever.
+     * Removing the destroyed record hands the cell back to the ordinary discovery path, which
+     * re-authors it from the block that is now really there — which also means a cell refilled with
+     * a <em>different</em> block, an emergency cable over a lost conduit, is authored as what it
+     * now is rather than as what it used to be.
+     *
+     * <p>Only a {@code DESTROYED} record is touched. A merely damaged component is the
+     * {@code COMPONENT} family's work and keeps its identity, its extension, and its history.
+     */
+    private void clearDestroyedComponentAt(RepairTask task, BlockCell cell, TickStamp tick) {
+        var found = components.inRegion(task.ship().ship(), BlockRegion.of(cell));
+        if (!found.isAvailable()) {
+            return;
+        }
+        for (ComponentRecord record : found.orElseThrow()) {
+            if (record.placement().cell().equals(cell)
+                    && record.operatingState() == ComponentOperatingState.DESTROYED) {
+                components.remove(record.key(), task.ship().ship(), record.revision(),
+                        ComponentCause.REPAIR, tick);
+            }
+        }
     }
 
     private void interrupt(RepairActionKey key, ActiveRepair work, RepairFaultCode fault) {

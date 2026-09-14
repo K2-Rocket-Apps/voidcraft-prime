@@ -1,8 +1,13 @@
 # ADR-0038: Physical repair actions and bounded emergency cabling
 
-- **Status:** **Proposed** — Issue #33's repair contract and production composition are implemented;
-  end-to-end combat-created work remains fail-closed until damage receives an authoritative
-  ownership/protection provider.
+- **Status:** **Accepted** by Issue #33. The repair contract and its production composition are
+  implemented and now proved against the shipped systems rather than against a fixture: a repair
+  commits a block and the real power allocation still reports zero on that tick, recovering only
+  after ordinary topology and solve passes, and an emergency cable is discovered as the normal
+  conduit component at a lower rating and carries real watts through the existing graph. Evidence
+  is in [`verification/issue-33-physical-repair`](../../verification/issue-33-physical-repair).
+  D5 is unchanged and still open: end-to-end **combat-created** work remains fail-closed until
+  damage admission receives an authoritative ownership/protection provider.
 - **Decision date:** 2026-08-27
 - **Owner:** [Issue #33](https://github.com/CrazyMan28/voidcraft-prime/issues/33)
 - **Prerequisites:** [ADR-0002](0002-boundaries-authority-tick-thread-model.md),
@@ -52,6 +57,19 @@ and power topology in their ordinary bounded paths. Component and console repair
 registered component through its revision-fenced registry update. Hazard suppression uses
 `RepairHazardPort`, which removes retained hazard state at the real cell.
 
+A destroyed block and its component part company on the way in, and D2 was incomplete about the way
+back. `DamageEngine` commits a destroyed block through `commitWithoutStructureNotification` —
+deliberately, so a transaction that may still roll back never publishes blocks it is about to
+restore — and marks the component `DESTROYED` through a revision-fenced update rather than removing
+it, so discovery never hears the cell emptied. Restoring the block alone therefore left the stale
+record occupying the cell and the restored block conducted nothing: a conduit severed by real
+damage and repaired through the production path stayed dark. A committed block repair now drops a
+`DESTROYED` component at its cell (`RepairSystem.clearDestroyedComponentAt`) and the ordinary
+discovery path re-authors it from the block that is now really there — which also means a cell
+refilled with a different block, an emergency cable over a lost conduit, is authored as what it now
+is. Only a `DESTROYED` record is touched; a merely damaged component remains the `COMPONENT`
+family's work and keeps its identity, extension, and history.
+
 ADR-0017 deliberately represented damaged cooling paths as retained reactor cooling damage until
 this issue supplied a physical repair contract. A committed generator strike now raises that fault
 without reducing an existing worse value; a `COOLANT_PATH` task repairs the named reactor fault in
@@ -63,9 +81,17 @@ produce the recovered behavior.
 
 `voidcraft:emergency_cable` is a placed block discovered as the existing conduit component type,
 not a parallel power graph. Its link rating is 4, compared with a normal conduit rating of 16, so
-existing topology, allocation, overload, isolation, and component removal rules supply the risk and
-cleanup. The repair system tracks only cable lifetime and maintenance against the exact ship
-incarnation and cell.
+existing topology, isolation, and component removal rules supply the cleanup. The repair system
+tracks only cable lifetime and maintenance against the exact ship incarnation and cell.
+
+**The rating carries no throughput consequence yet, and this record no longer claims otherwise.**
+ADR-0012 D6 makes allocation a declared-capacity contract rather than a flow solver:
+`PowerAllocationSystem` never reads an edge's rating, so a link rated 4 carries whatever its
+network asks of it — measured, a consumer demanding 8 W is served 8 W over the cable, the same
+figure the 16-rated conduit delivered. Issue #33's "capacity-limited path with visible risk" is
+therefore half delivered: the lower rating is real, discovered, and asserted; the throttling does
+not exist. `theCablesLowerRatingCarriesNoThroughputConsequenceYet` pins the measured behaviour and
+must be rewritten rather than deleted when edge-limited flow lands, which is ADR-0012's subject.
 
 The default policy permits 64 cables per ship, 512 server-wide, a 1,200-tick lifetime, and at most
 16 expiry removals in one P8. Installation and expiry use ordinary block mutation plans. The durable
