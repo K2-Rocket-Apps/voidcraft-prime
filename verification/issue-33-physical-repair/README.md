@@ -6,15 +6,26 @@ record is
 
 ## What this pass changed
 
-The repair contract itself — `RepairSystem`, `EmergencyCableSystem`, their model values,
-persistence, application gateways, and Fabric ingress — landed earlier and is unchanged here. What
-Issue #33 was still missing was the evidence its own section 7 and section 8 ask for: most of the
-scoped repair families were never driven through a refusal, the emergency cable was never shown
-carrying real watts, and nothing anywhere proved the criterion the whole issue turns on — that a
-repair restores behaviour by changing the physical cause rather than by writing the derived state.
+The repair contract — `RepairSystem`, `EmergencyCableSystem`, their model values, persistence,
+application gateways, and Fabric ingress — landed earlier. What Issue #33 was still missing was the
+evidence its own section 7 and section 8 ask for: most of the scoped repair families were never
+driven through a refusal, the emergency cable was never shown carrying real watts, and nothing
+anywhere proved the criterion the whole issue turns on — that a repair restores behaviour by
+changing the physical cause rather than by writing the derived state.
 
-This pass supplies that. Fifty-seven executed cases were added across six new test classes and one
-new integration harness; no production class changed.
+Seventy-three executed cases are added across seven new test classes and one new integration
+harness, bringing the repair suites to 86.
+
+**One production defect was found and fixed on the way.** Building the evidence honestly — firing a
+real hit through `DamageEngine` rather than editing a block and hand-writing a work order — showed
+that a conduit severed by committed damage and then repaired through the production path never
+came back. `DamageEngine` commits blocks with `commitWithoutStructureNotification` and marks the
+component `DESTROYED` rather than removing it, so discovery never learned the cell had emptied;
+restoring the block left the stale destroyed record occupying the cell and the restored block
+conducted nothing. Acceptance criterion 3 did not hold against real damage at all — only against a
+hand-mined block. `RepairSystem.clearDestroyedComponentAt` is the fix: a committed block repair
+drops a `DESTROYED` component at that cell so the ordinary discovery path re-authors it from the
+block that is now really there. It is the only production change in this pass.
 
 ## The criterion that needed a composition, not a unit test
 
@@ -103,24 +114,24 @@ No claim below rests on a command that did not run.
 
 | Acceptance criterion | Executed evidence |
 |---|---|
-| Repair validates actor, role/context, location/range, tool, materials, target version/state, protection, hazard, interruption | `RepairFamilyScenarioTest.aNamedAccessRefusalAtStartSpendsNothingAndIsRepeatableForTheSameActionKey` drives `PROTECTION_DENIED`, `OUT_OF_RANGE`, `TOOL_MISSING`, `ACTOR_UNAUTHORIZED`, `CONTEXT_REFUSED`; `protectionWithdrawnMidWorkRefundsTheEscrowAndLeavesTheBreachOpen`, `anEmptyInventoryRefusesTheStartAndTheSameCrewSucceedsOnceRestocked`, `componentRepairRefusesAStaleRevisionWithoutSpendingTheCrewsMaterial`, `hazardSuppressionRemovesTheRetainedHazardAndRefusesWhenNothingIsBurning`, `eachFamilyEscrowsExactlyTheToolAndMaterialItsServerRecipeNames`, and `workIsRevalidatedEveryTickRatherThanOnlyAtStartAndCommit` |
-| Hull sealing changes real blocks/seals and allows atmosphere restoration through normal topology/flow | `RepairRestorationIntegrationTest.sealingTheHullLetsTheVentedRoomRepressurise` opens a real wall cell, watches the published compartment vent to near vacuum, seals it through a committed P8 mutation, and watches the same room repressurise through `CompartmentAtmosphereSystem`; `lifeSupportDrawsRealWattsWhileRepressurising` proves the unit is actually drawing allocated power to do it |
+| Repair validates actor, role/context, location/range, tool, materials, target version/state, protection, hazard, interruption | `RepairLocationGatewayTest` covers the real reach mapping — all four `ProximityVerdict` branches, the unavailable-ship branch, the exact query it asks, and the ship-local-to-world conversion. `RepairFamilyScenarioTest.aNamedAccessRefusalAtStartSpendsNothingAndIsRepeatableForTheSameActionKey` drives `PROTECTION_DENIED`, `OUT_OF_RANGE`, `TOOL_MISSING`, `ACTOR_UNAUTHORIZED`, `CONTEXT_REFUSED`; `protectionWithdrawnMidWorkRefundsTheEscrowAndLeavesTheBreachOpen`, `anEmptyInventoryRefusesTheStartAndTheSameCrewSucceedsOnceRestocked`, `componentRepairRefusesAStaleRevisionWithoutSpendingTheCrewsMaterial`, `hazardSuppressionRemovesTheRetainedHazardAndRefusesWhenNothingIsBurning`, `eachFamilyEscrowsExactlyTheToolAndMaterialItsServerRecipeNames`, and `workIsRevalidatedEveryTickRatherThanOnlyAtStartAndCommit` |
+| Hull sealing changes real blocks/seals and allows atmosphere restoration through normal topology/flow | `RepairRestorationIntegrationTest.sealingARealBreachLetsTheVentedRoomRepressurise` opens a wall with a committed hit — so the cell is a real durable breach minted by `CompartmentTopologySystem.onDamageCommitted`, not a plain hole — watches the published compartment fall below 30% of sea level, seals it through a committed P8 mutation, and watches the same room climb back above 70%. `anUnsealedBreachKeepsVenting` proves the seal is what the recovery depends on, and `lifeSupportDrawsRealWattsWhileRepressurising` proves the unit is drawing allocated power to do it |
 | Conduit/component/console/coolant repairs change physical component state and restore downstream behaviour only after topology/system updates | `RepairRestorationIntegrationTest.aSeveredConduitIsRestoredAndDownstreamPowerReturns` and `theBlockLandsBeforeThePowerDoes` (see above); `RepairFamilyScenarioTest.everyPhysicalBlockFamilyRestoresItsOwnBlockTypeThroughAP8MutationPlan`, `componentRepairRestoresTheRegisteredComponentThroughItsRevisionFencedUpdate`, and `coolantPathRepairClearsTheRetainedReactorFaultRatherThanAThermalView` |
-| Emergency cable creates a real capacity-limited temporary path with visible risk and clean removal/expiry | `RepairRestorationIntegrationTest.anEmergencyCableReconnectsTheRunAsAWeakerConduit` asserts the placed block is discovered as the ordinary `PowerTypes.CONDUIT` at link rating 4 against a normal conduit's 16, and that the isolated consumer is genuinely served again; `anExpiredEmergencyCableIsRemovedAndTheRunIsIsolatedAgain` and `aPermanentRepairAfterTheCableExpiresLeavesNoTemporaryStateBehind` cover removal and cleanup |
+| Emergency cable creates a real capacity-limited temporary path with visible risk and clean removal/expiry | **Partly met; see "The one criterion this pass does not close" below.** `anEmergencyCableReconnectsTheRunAsARealConduitAtALowerRating` asserts the placed block is discovered as the ordinary `PowerTypes.CONDUIT` at link rating 4 against a normal conduit's 16 and that the isolated consumer is genuinely served again; `maintainingACableExtendsItsLifetimeThroughTheSameActionContract`, `anExpiredEmergencyCableIsRemovedAndTheRunIsIsolatedAgain`, and `aPermanentRepairAfterTheCableExpiresLeavesNoTemporaryStateBehind` cover maintenance, removal, and cleanup. The rating is real and discovered; the **throttling is not implemented** |
 | Inventory/material consumption is atomic/idempotent and refunds/rolls back on defined failures | `RepairInventoryTransactionTest` records the exact ordered sequence of `reserve`/`consume`/`refund` calls the system makes and asserts it for a success, for six distinct failure modes, for a refused start, for five repeated starts of one action key, for a replay after completion, and for a shutdown after an interruption |
-| Damage-control tasks update/resolve from committed repair outcomes and reports explain restored/degraded state | `RepairRestorationIntegrationTest.aDamageControlTaskResolvesFromTheCommittedRepair` proves the task appears from the cut, that `taskVersion` moves with it, that the committed repair clears it, and that the version moves again |
-| Two-client contention, persistence/restart, abuse, and performance tests pass | `RepairContentionTest` (11 cases, below); `RepairSystemTest` restart cases, unchanged; `RepairBurstBenchmarkTest` (5 cases, below) |
+| Damage-control tasks update/resolve from committed repair outcomes and reports explain restored/degraded state | `theDamageControlTaskNamesTheCellTheToolAndTheReachPrerequisite` asserts the report carries the cell, the required tool, the `physical:reach` prerequisite, and the hit's own provenance token; `aCommittedRepairResolvesItsOwnTaskAndMovesTheReportVersion` proves the committed repair clears it and moves `taskVersion` again |
+| Two-client contention, persistence/restart, abuse, and performance tests pass | `RepairContentionTest` (11 cases, below); `RepairSystemTest`'s restart cases, unchanged; `RepairBurstBenchmarkTest` (6 cases, below) |
 
 ## Required-test map
 
 | Required scenario (section 8) | Evidence |
 |---|---|
-| Each repair family success/failure/interruption/resource/protection/range/version | `RepairFamilyScenarioTest` — 11 cases covering `HULL_SEAL`, `CONDUIT`, `CONSOLE`, `COOLANT_PATH` (block and component forms), `COMPONENT`, and `SUPPRESS_HAZARD` |
-| Real power/atmosphere/component restoration after topology convergence | `RepairRestorationIntegrationTest` — 11 cases on the production composition |
-| Emergency cable capacity, overload, duplicate route, damage, expiry, unload/restart, cleanup | `EmergencyCableScenarioTest` — 11 cases, plus the three integration cases above for capacity and real reconnection |
+| Each repair family success/failure/interruption/resource/protection/range/version | `RepairFamilyScenarioTest` — 11 cases covering `HULL_SEAL`, `CONDUIT`, `CONSOLE`, `COOLANT_PATH` (block and component forms), `COMPONENT`, and `SUPPRESS_HAZARD`; the two emergency-cable kinds are reached through `startEmergencyCable` in the integration suite instead, because `report` plus `start` cannot mint them |
+| Real power/atmosphere/component restoration after topology convergence | `RepairRestorationIntegrationTest` — 18 cases on the production composition, every one of them driven by a real committed hit |
+| Emergency cable capacity, overload, duplicate route, damage, expiry, unload/restart, cleanup | `EmergencyCableScenarioTest` — 11 cases, plus four integration cases for rating, reconnection, maintenance, and expiry. **Overload is not covered because it does not exist**; see below |
 | Two actors on one target, disconnect/death, replay, stale task | `RepairContentionTest` — contention and hand-over, a same-tick race that commits once, `interruptActor`, `interruptAll`, replay of a settled key, a completed task named again, and a target/task mismatch |
 | Inventory transaction/idempotence and rollback | `RepairInventoryTransactionTest` — 8 ordered-ledger cases |
-| Repair burst/topology/event/network benchmarks | `RepairBurstBenchmarkTest` — 5 cases: a burst drains at exactly its configured budget, an idle tick over a full backlog performs zero per-task validation, per-tick cost is equal for equal active actions regardless of backlog size, a flooded ingress stays inside its retained bounds, and the settled-result window is bounded |
+| Repair burst/topology/event/network benchmarks | `RepairBurstBenchmarkTest` — 6 cases: a burst drains at exactly its configured budget, an idle tick over a full backlog performs zero per-task validation, per-tick cost is equal for equal active actions regardless of backlog size, a flooded work-order ingress sits exactly on its bound, a flooded action ingress admits exactly `maxActiveActions` and refuses the rest by name, and the settled-result window is bounded |
 
 ## What the benchmarks do and do not claim
 
@@ -135,6 +146,23 @@ that repairs are event-driven and that nothing polls all damaged blocks.
 wildly different backlogs and asserts their validation counts are equal. A per-damaged-block scan
 fails both.
 
+## The one criterion this pass does not close
+
+Acceptance criterion 4 asks for a "capacity-limited temporary path with visible risk", and section 8
+asks for emergency-cable **overload**. Half of that is delivered and half of it does not exist.
+
+The cable is genuinely discovered as an ordinary conduit component at link rating 4 against a normal
+conduit's 16, and that is asserted. But ADR-0012 D6 makes allocation a *declared-capacity contract*
+rather than a flow solver: `PowerAllocationSystem` never reads an edge's rating, so a link rated 4
+carries whatever its network asks of it. Measured on the fixture, a consumer demanding 8 W is served
+8 W over the cable — the same figure the 16-rated conduit delivered.
+
+`theCablesLowerRatingCarriesNoThroughputConsequenceYet` pins that measured fact and says in its own
+comment that it must be **rewritten, not deleted**, when edge-limited flow lands. A first draft of
+this record claimed overload was proved in the integration harness; an independent reviewer
+measured it and found no such case existed. Closing criterion 4 needs edge-limited flow in the
+allocator, which is ADR-0012's subject and not this issue's.
+
 ## Honest gaps
 
 - **No live dedicated-server or two-process client run.** Blocked by the LWJGL conflict above, not
@@ -145,7 +173,14 @@ fails both.
   `FabricRepairInventory` need a live `MinecraftServer`. The integration harness substitutes the
   `RepairAccessPort` and `RepairInventoryPort` seams — which ADR-0038 D1 names as the drone and NPC
   extension point — so what is proved is the repair system's *use* of an authoritative verdict and
-  an escrow, not those two adapters' own logic.
+  an escrow, not those two adapters' own logic. The escrow stub does model the two refusals the
+  real port makes (empty stores, and re-reserving after a consume), so `MATERIAL_MISSING` is
+  reachable at the integration level. The reach half of the access port is covered directly by
+  `RepairLocationGatewayTest`, which names no Minecraft type.
+- **`HazardSystem` is not composed in the integration harness**, so `SUPPRESS_HAZARD` is covered
+  against the port rather than end to end. That family is currently minted by no production code at
+  all — `HazardSystem` raises a `DamageControlTaskKind`, never a `RepairKind` — so there is nothing
+  end to end to drive yet.
 - **ADR-0038 D5 stands unchanged.** Production combat damage is still fail-closed as
   `PROTECTION_UNCONFIGURED` because `DamageRequest` carries no attacker identity and no claim
   provider exists. That is ADR-0027's recorded decision and a separate issue's work; Issue #33's

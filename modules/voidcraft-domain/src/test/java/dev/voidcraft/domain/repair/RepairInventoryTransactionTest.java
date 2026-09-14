@@ -75,15 +75,21 @@ class RepairInventoryTransactionTest {
 
     @Test
     void everyDefinedFailureRefundsExactlyOnceAndConsumesNothing() {
-        record Case(String name, java.util.function.Consumer<RepairFixtures> fail) {
+        record Case(String name, RepairFaultCode expected, java.util.function.Consumer<RepairFixtures> fail) {
         }
         List<Case> cases = List.of(
-                new Case("protection", fixtures -> fixtures.access().refuse(RepairFaultCode.PROTECTION_DENIED)),
-                new Case("range", fixtures -> fixtures.access().refuse(RepairFaultCode.OUT_OF_RANGE)),
-                new Case("tool", fixtures -> fixtures.access().refuse(RepairFaultCode.TOOL_MISSING)),
-                new Case("interruption", fixtures -> fixtures.access().interrupt()),
-                new Case("stale target", fixtures -> fixtures.blocks().place(CELL, HULL)),
-                new Case("refused commit", fixtures -> fixtures.blocks().refuseCommits()));
+                new Case("protection", RepairFaultCode.PROTECTION_DENIED,
+                        fixtures -> fixtures.access().refuse(RepairFaultCode.PROTECTION_DENIED)),
+                new Case("range", RepairFaultCode.OUT_OF_RANGE,
+                        fixtures -> fixtures.access().refuse(RepairFaultCode.OUT_OF_RANGE)),
+                new Case("tool", RepairFaultCode.TOOL_MISSING,
+                        fixtures -> fixtures.access().refuse(RepairFaultCode.TOOL_MISSING)),
+                new Case("interruption", RepairFaultCode.INTERRUPTED,
+                        fixtures -> fixtures.access().interrupt()),
+                new Case("stale target", RepairFaultCode.STALE_TARGET,
+                        fixtures -> fixtures.blocks().place(CELL, HULL)),
+                new Case("refused commit", RepairFaultCode.COMMIT_REFUSED,
+                        fixtures -> fixtures.blocks().refuseCommits()));
 
         for (Case scenario : cases) {
             Ledger ledger = new Ledger();
@@ -103,6 +109,9 @@ class RepairInventoryTransactionTest {
                     scenario.name() + " must refund the held material exactly once");
             assertEquals(RepairStatus.INTERRUPTED,
                     fixtures.repairs().resultOf(action).orElseThrow().status(), scenario.name());
+            assertEquals(scenario.expected(),
+                    fixtures.repairs().resultOf(action).orElseThrow().fault().orElseThrow(),
+                    scenario.name() + " must keep its own name rather than collapsing into one");
         }
     }
 
@@ -117,7 +126,8 @@ class RepairInventoryTransactionTest {
                 new RepairRequest(new RepairActionKey(CREW, 3L), task, target()), new TickStamp(2L));
 
         assertTrue(ledger.calls().isEmpty(),
-                "a refusal decided before escrow must not touch the crew's inventory at all");
+                "a refusal decided before escrow must not touch the crew's inventory at all, was "
+                        + ledger.calls());
     }
 
     @Test
@@ -213,9 +223,10 @@ class RepairInventoryTransactionTest {
         @Override
         public Optional<RepairReservation> reserve(RepairActionKey action, RepairToolId tool, RepairMaterial material) {
             Optional<RepairReservation> reservation = delegate.reserve(action, tool, material);
-            if (reservation.isPresent()) {
-                calls.add("reserve");
-            }
+            // Recorded either way. A ledger that logged only successful reservations could not
+            // tell "the server never asked" from "the server asked and the stores were empty",
+            // which is the whole point of the refused-start case below.
+            calls.add(reservation.isPresent() ? "reserve" : "reserve-refused");
             return reservation;
         }
 

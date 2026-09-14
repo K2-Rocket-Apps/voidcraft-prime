@@ -7,7 +7,9 @@ import dev.voidcraft.model.actor.ActorKey;
 import dev.voidcraft.model.block.BlockTypeId;
 import dev.voidcraft.model.repair.RepairActionKey;
 import dev.voidcraft.model.repair.RepairKind;
+import dev.voidcraft.model.repair.RepairFaultCode;
 import dev.voidcraft.model.repair.RepairRequest;
+import dev.voidcraft.model.repair.RepairResult;
 import dev.voidcraft.model.repair.RepairStatus;
 import dev.voidcraft.model.repair.RepairTarget;
 import dev.voidcraft.model.repair.RepairTaskId;
@@ -104,7 +106,9 @@ class RepairBurstBenchmarkTest {
         RepairFixtures small = fixtures();
         List<RepairActionKey> smallKeys = startMany(small, active);
         RepairFixtures large = fixtures();
-        for (int index = active; index < RepairTuning.defaults().maxTasksPerShip(); index++) {
+        // Fill every slot the active actions below will not need, so the backlog is as large as
+        // the bound allows and startMany still finds headroom for its own cells.
+        for (int index = 0; index < RepairTuning.defaults().maxTasksPerShip() - active; index++) {
             report(large, new BlockCell(index, 0, 0));
         }
         List<RepairActionKey> largeKeys = startMany(large, active);
@@ -124,32 +128,59 @@ class RepairBurstBenchmarkTest {
     }
 
     @Test
-    @DisplayName("hammering the ingress cannot grow retained state past its configured bounds")
-    void aFloodedIngressStaysWithinItsRetainedBounds() {
+    @DisplayName("hammering the work-order ingress cannot grow retained state past its bound")
+    void aFloodedTaskIngressStaysWithinItsRetainedBound() {
         RepairTuning tuning = RepairTuning.defaults();
         RepairFixtures fixtures = fixtures();
+        int minted = 0;
         for (int round = 0; round < 4; round++) {
-            for (int index = 0; index < tuning.maxTasksPerShip() * 2; index++) {
-                report(fixtures, new BlockCell(index, 1, round));
+            for (int index = 0; index < tuning.maxTasksPerShip(); index++) {
+                if (report(fixtures, new BlockCell(index, 1, round)) != null) {
+                    minted++;
+                }
             }
         }
 
-        assertTrue(fixtures.repairs().tasks(SHIP).size() <= tuning.maxTasksPerShip(),
-                "retained work orders must stay inside the per-ship bound under flood");
+        assertEquals(tuning.maxTasksPerShip(), minted,
+                "exactly the bound may be minted, however many distinct cells are reported");
+        assertEquals(tuning.maxTasksPerShip(), fixtures.repairs().tasks(SHIP).size(),
+                "retained work orders must sit exactly on the per-ship bound under flood");
+    }
 
-        for (int index = 0; index < tuning.maxActiveActions() * 3; index++) {
-            RepairTaskId task = report(fixtures, new BlockCell(index, 2, 0));
-            if (task == null) {
-                continue;
-            }
-            fixtures.repairs().start(
+    @Test
+    @DisplayName("hammering the action ingress cannot escrow past the active-action bound")
+    void aFloodedActionIngressStaysWithinItsEscrowBound() {
+        RepairTuning tuning = RepairTuning.defaults();
+        int attempts = tuning.maxActiveActions() * 2;
+        // Deliberately sized so every attempt has a real task to name: a flood that runs out of
+        // work orders first would exercise the task cap again and say nothing about escrow.
+        assertTrue(attempts <= tuning.maxTasksPerShip(),
+                "this case needs more task headroom than actions it intends to start");
+        RepairFixtures fixtures = fixtures();
+        int started = 0;
+        int refused = 0;
+        for (int index = 0; index < attempts; index++) {
+            BlockCell cell = new BlockCell(index, 2, 0);
+            RepairTaskId task = report(fixtures, cell);
+            assertTrue(task != null, "the fixture must still have task headroom at " + index);
+            RepairResult result = fixtures.repairs().start(
                     new RepairRequest(new RepairActionKey(CREW, 5_000L + index), task,
-                            new RepairTarget.Block(new BlockCell(index, 2, 0))),
+                            new RepairTarget.Block(cell)),
                     new TickStamp(2L));
+            if (result.status() == RepairStatus.REFUSED) {
+                assertEquals(RepairFaultCode.TASK_BUSY, result.fault().orElseThrow(),
+                        "the bound must refuse by name rather than by silence");
+                refused++;
+            } else {
+                started++;
+            }
         }
 
-        assertTrue(fixtures.inventory().reservationCount() <= tuning.maxActiveActions(),
-                "concurrent escrow must stay inside the active-action bound under flood");
+        assertEquals(tuning.maxActiveActions(), started,
+                "exactly the bound may be admitted concurrently");
+        assertEquals(attempts - tuning.maxActiveActions(), refused);
+        assertEquals(tuning.maxActiveActions(), fixtures.inventory().reservationCount(),
+                "and escrow must be held for exactly those, not for the refused ones");
     }
 
     @Test
@@ -197,6 +228,10 @@ class RepairBurstBenchmarkTest {
         for (int index = 0; index < count; index++) {
             BlockCell cell = new BlockCell(index, 9, 0);
             RepairTaskId task = report(fixtures, cell);
+            if (task == null) {
+                throw new AssertionError(
+                        "the fixture ran out of task headroom at " + index + " of " + count);
+            }
             RepairActionKey key = new RepairActionKey(CREW, 100_000L + index);
             fixtures.repairs().start(
                     new RepairRequest(key, task, new RepairTarget.Block(cell)), new TickStamp(2L));

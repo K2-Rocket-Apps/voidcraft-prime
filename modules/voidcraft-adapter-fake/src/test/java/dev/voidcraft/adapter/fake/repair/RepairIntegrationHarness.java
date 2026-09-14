@@ -12,32 +12,48 @@ import dev.voidcraft.domain.atmosphere.RegionGraphEngine;
 import dev.voidcraft.domain.component.ComponentDiscoveryCatalog;
 import dev.voidcraft.domain.component.ComponentRegistry;
 import dev.voidcraft.domain.component.ComponentTypeCatalog;
+import dev.voidcraft.domain.component.BoundedInvalidationQueue;
 import dev.voidcraft.domain.component.IncrementalComponentDiscovery;
+import dev.voidcraft.domain.damage.DamageEngine;
+import dev.voidcraft.domain.damage.DamageState;
+import dev.voidcraft.domain.damage.ProductionMaterialCatalog;
 import dev.voidcraft.domain.power.PowerAllocationSystem;
 import dev.voidcraft.domain.power.PowerDiscoveryRules;
 import dev.voidcraft.domain.power.PowerNetworkSystem;
 import dev.voidcraft.domain.power.PowerTopologyBudgets;
 import dev.voidcraft.domain.power.PowerTopologyScheduler;
 import dev.voidcraft.domain.power.PowerTypes;
+import dev.voidcraft.domain.power.ReactorThermalSystem;
 import dev.voidcraft.domain.power.SpanningForestEngine;
 import dev.voidcraft.domain.repair.EmergencyCableSystem;
 import dev.voidcraft.domain.repair.EmergencyCableTuning;
 import dev.voidcraft.domain.repair.RepairAccessPort;
+import dev.voidcraft.domain.repair.RepairCoolantPort;
 import dev.voidcraft.domain.repair.RepairInventoryPort;
 import dev.voidcraft.domain.repair.RepairSystem;
 import dev.voidcraft.domain.repair.RepairTuning;
+import dev.voidcraft.domain.shield.ShieldPowerSystem;
+import dev.voidcraft.domain.shield.ShieldSystem;
 import dev.voidcraft.model.actor.ActorKey;
 import dev.voidcraft.model.atmosphere.AtmosphereTuning;
 import dev.voidcraft.model.atmosphere.CompartmentAtmosphereStatus;
 import dev.voidcraft.model.atmosphere.CompartmentId;
 import dev.voidcraft.model.atmosphere.CompartmentPublishedView;
 import dev.voidcraft.model.atmosphere.DamageControlTask;
-import dev.voidcraft.model.block.BlockMutation;
 import dev.voidcraft.model.block.BlockTypeId;
 import dev.voidcraft.model.component.ComponentKey;
 import dev.voidcraft.model.component.ComponentRecord;
+import dev.voidcraft.model.damage.DamageConfig;
+import dev.voidcraft.model.damage.DamageIngress;
+import dev.voidcraft.model.damage.DamageKind;
+import dev.voidcraft.model.damage.DamageOrigin;
+import dev.voidcraft.model.damage.DamageRequest;
+import dev.voidcraft.model.damage.DamageRuntimeConfig;
+import dev.voidcraft.model.damage.DamageTier;
+import dev.voidcraft.model.damage.ProtectionPolicy;
 import dev.voidcraft.model.power.PowerConsumerShare;
 import dev.voidcraft.model.power.PowerNodeId;
+import dev.voidcraft.model.power.ReactorTuning;
 import dev.voidcraft.model.repair.EmergencyCable;
 import dev.voidcraft.model.repair.RepairActionKey;
 import dev.voidcraft.model.repair.RepairFaultCode;
@@ -50,14 +66,17 @@ import dev.voidcraft.model.repair.RepairStatus;
 import dev.voidcraft.model.repair.RepairTarget;
 import dev.voidcraft.model.repair.RepairTask;
 import dev.voidcraft.model.repair.RepairToolId;
+import dev.voidcraft.model.shield.ShieldFrequencyTuning;
+import dev.voidcraft.model.shield.ShieldTuning;
 import dev.voidcraft.model.ship.MassProperties;
 import dev.voidcraft.model.ship.ShipHandle;
 import dev.voidcraft.model.ship.ShipKey;
 import dev.voidcraft.model.space.BlockCell;
 import dev.voidcraft.model.space.ModelPoint;
-import dev.voidcraft.model.space.ShipFrame;
 import dev.voidcraft.model.space.Rotation;
+import dev.voidcraft.model.space.ShipFrame;
 import dev.voidcraft.model.space.WorldPoint;
+import dev.voidcraft.model.space.WorldVector;
 import dev.voidcraft.model.time.TickStamp;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -80,11 +99,37 @@ import java.util.concurrent.atomic.AtomicLong;
  * FabricRepairInventory} — are represented here by the ports ADR-0038 D1 names as the drone and
  * NPC extension point. What a case exercises is therefore the repair system's <em>use</em> of an
  * authoritative verdict and an escrow, not any particular way of computing one.
+ *
+ * <p>What this composition deliberately leaves out, so nothing here reads as an accidental
+ * omission: {@code DecompressionSystem} and {@code HazardSystem} are not composed, shields are
+ * constructed only because {@code DamageEngine} requires them and are never driven, and
+ * replication, persistence, and the station surfaces have no phase. The protection policy is
+ * {@code ALLOW_ALL} rather than production's fail-closed default, because ADR-0038 D5's admission
+ * blocker is a separate issue's subject and these cases need a committed plan to exist at all.
  */
 final class RepairIntegrationHarness {
 
-    /** Authoritative block samples one P2 classification pass may read. */
-    private static final int CELL_BUDGET = 8_192;
+    /** Authoritative block samples one discovery pass may read; {@code VoidcraftBootstrap}'s value. */
+    private static final int DISCOVERY_CELL_BUDGET = 4_096;
+
+    /** Authoritative block samples one compartment classification pass may read; the same value. */
+    private static final int ATMOSPHERE_CELL_BUDGET = 4_096;
+
+    /** Components one ownership pass may migrate; the same value. */
+    private static final int OWNERSHIP_COMPONENT_BUDGET = 256;
+
+    /**
+     * Energy for the one-cell hits these cases fire.
+     *
+     * <p>Large enough to destroy the toughest block in {@link RepairShip} outright, because what
+     * every case needs is a <em>destroyed</em> cell — a partially damaged one mints no block task.
+     */
+    private static final int BLAST_ENERGY = 4_096;
+
+    /** The midpoint of the legal shield band; unread on the internal-secondary ingress. */
+    private static final int NEUTRAL_FREQUENCY_DECI_GHZ =
+            (ShieldFrequencyTuning.MIN_FREQUENCY_DECI_GHZ
+                    + ShieldFrequencyTuning.MAX_FREQUENCY_DECI_GHZ) / 2;
 
     /** The one crew member every case works as. */
     private static final ActorKey CREW = new ActorKey(4_100L);
@@ -93,15 +138,43 @@ final class RepairIntegrationHarness {
     private final ShipKey ship;
     private final AtomicLong planIds = new AtomicLong(1L);
 
+    /** The registry every discovered component lives in. */
     final ComponentRegistry registry;
+
+    /** Authors components from authoritative blocks. */
     final IncrementalComponentDiscovery discovery;
+
+    /** Derives compartments from the same blocks; this is topology, not gas. */
     final CompartmentTopologySystem atmosphere;
-    final CompartmentAtmosphereSystem gas;
+
+    /** Moves gas over the published compartment topology; this is gas, not topology. */
+    final CompartmentAtmosphereSystem atmosphereGas;
+
+    /** Derives power networks from discovered power nodes. */
     final PowerNetworkSystem power;
+
+    /** Solves served watts against the published network. */
     final PowerAllocationSystem allocation;
+
+    /** Supplies ADR-0017's generation ceilings and the retained reactor cooling faults. */
+    final ReactorThermalSystem reactors;
+
+    /** Bound only so {@code DamageEngine} can read a frame version; never charged or driven. */
+    final ShieldSystem shields;
+
+    /** The authoritative damage pipeline; the only thing that mints repair work here. */
+    final DamageEngine damage;
+
+    /** The bounded repair work loop under test. */
     final RepairSystem repairs;
+
+    /** Temporary cable lifetimes; the power graph owns everything else about a cable. */
     final EmergencyCableSystem emergencyCables;
+
+    /** Stands in for {@code FabricRepairAccess} at the port ADR-0038 D1 names. */
     final ScriptedAccess access = new ScriptedAccess();
+
+    /** Stands in for {@code FabricRepairInventory} at the port ADR-0038 D1 names. */
     final CountingInventory inventory = new CountingInventory();
 
     private RepairIntegrationHarness() {
@@ -136,30 +209,84 @@ final class RepairIntegrationHarness {
         power = new PowerNetworkSystem(
                 registry, new PowerTopologyScheduler(PowerTopologyBudgets.tierS(), SpanningForestEngine::new));
         allocation = new PowerAllocationSystem(registry, power, Optional.empty());
-        gas = new CompartmentAtmosphereSystem(
+        reactors = new ReactorThermalSystem(
+                registry, power, allocation, ReactorTuning.defaults(), Optional.empty());
+        allocation.governGeneration(reactors);
+        atmosphereGas = new CompartmentAtmosphereSystem(
                 atmosphere, registry, allocation, AtmosphereTuning.defaults(), Optional.empty());
 
+        // Shields exist only because DamageEngine requires them. Every hit this harness fires uses
+        // the internal-secondary ingress, which ADR-0027 routes past the bank because its source
+        // cell is already inside the field, so no case depends on a shield's charge.
+        shields = new ShieldSystem(registry, Optional.empty());
+        ShieldPowerSystem shieldPower = new ShieldPowerSystem(
+                registry, shields, allocation, power, ShieldTuning.defaults(),
+                ShieldFrequencyTuning.defaults(), Optional.empty(), Optional.empty());
+        damage = new DamageEngine(
+                world.directory(),
+                world.state(),
+                world.blocks(),
+                registry,
+                shields,
+                shieldPower,
+                ProductionMaterialCatalog.create(),
+                DamageConfig.defaults(DamageTier.S),
+                // Production composes DamageProtectionPolicies.productionDefault(), which fails
+                // closed because no claim provider exists yet (ADR-0038 D5). Admission is not this
+                // issue's subject: what these cases need is a committed plan to exist at all, so
+                // they admit one the way every other damage test in this module does.
+                ProtectionPolicy.ALLOW_ALL,
+                new DamageState(DamageRuntimeConfig.defaults()),
+                discovery.invalidations(),
+                Optional.empty());
+
         emergencyCables = new EmergencyCableSystem(
-                EmergencyCableTuning.defaults(), world.blocks(), planIds::getAndIncrement);
+                EmergencyCableTuning.defaults(), world.blocks(), damage::nextBlockPlanId);
         repairs = new RepairSystem(
                 RepairTuning.defaults(),
                 world.blocks(),
                 registry,
                 access,
                 inventory,
+                // Hazards are deliberately absent, and it is not an oversight worth hiding: no
+                // production code path mints a SUPPRESS_HAZARD task at all today (HazardSystem
+                // raises a DamageControlTaskKind, never a RepairKind), so composing HazardSystem
+                // here would add a collaborator no case could reach through the repair loop.
+                // RepairFamilyScenarioTest covers that family against the port directly.
                 Optional.empty(),
                 Optional.of(emergencyCables),
-                Optional.empty(),
-                planIds::getAndIncrement);
+                Optional.of(new RepairCoolantPort() {
+                    @Override
+                    public boolean needsRepair(ShipHandle ship, ComponentKey component) {
+                        return reactors.coolingDamaged(ship, component);
+                    }
 
+                    @Override
+                    public boolean repair(ShipHandle ship, ComponentKey component, TickStamp tick) {
+                        return reactors.repairCooling(ship, component).isAvailable();
+                    }
+                }),
+                damage::nextBlockPlanId);
+
+        // The listener graph VoidcraftBootstrap builds, in its order. A committed damage plan is
+        // the only thing that tells atmosphere a hull opened and the only thing that tells the
+        // repair system there is work, because damage commits its blocks without publishing a
+        // structure event.
         world.blocks().addStructureListener(atmosphere);
         registry.addListener(atmosphere);
         registry.addListener(power);
         registry.addListener(allocation);
+        registry.addListener(reactors);
+        damage.addCommitObserver(atmosphere);
+        damage.addCommitObserver(repairs);
         world.lifecycle().addLifecycleListener(atmosphere);
         world.lifecycle().addLifecycleListener(power);
         world.lifecycle().addLifecycleListener(allocation);
-        world.lifecycle().addLifecycleListener(gas);
+        world.lifecycle().addLifecycleListener(reactors);
+        world.lifecycle().addLifecycleListener(atmosphereGas);
+        world.lifecycle().addLifecycleListener(shields);
+        world.lifecycle().addLifecycleListener(shieldPower);
+        world.lifecycle().addLifecycleListener(damage);
         world.lifecycle().addLifecycleListener(emergencyCables);
         world.lifecycle().addLifecycleListener(repairs);
 
@@ -180,42 +307,79 @@ final class RepairIntegrationHarness {
         return harness;
     }
 
+    /** The ship's current incarnation, which changes epoch across a lifecycle transition. */
     ShipHandle handle() {
         return world.handleOf(ship);
     }
 
+    /** The ship's stable logical identity. */
     ShipKey shipKey() {
         return ship;
     }
 
-    /** One whole server tick, in {@code VoidcraftBootstrap}'s phase order. */
+    /** The ship's current world frame, for diagnostics. */
+    Object frameOfShip() {
+        return world.frameOf(ship);
+    }
+
+    /** Where a ship-local cell's centre sits in world space, for diagnostics. */
+    Object impactPointOf(BlockCell cell) {
+        return world.frameOf(ship).toWorld(cell.centreInModel());
+    }
+
+    /**
+     * One whole server tick, in {@code VoidcraftBootstrap}'s phase order.
+     *
+     * <p>Deliberately absent, so that nothing here reads as an accidental omission: shields are
+     * constructed but never driven (no case fires an external hit), {@code DecompressionSystem}
+     * and {@code HazardSystem} are not composed, and replication and persistence have no phase.
+     * Everything Issue #33's criteria actually name — discovery, compartment topology, gas, power
+     * routing, allocation, reactor heat, damage, and repair — is present and in production's
+     * order.
+     */
     void step() {
         TickStamp tick = world.tick();
 
+        // P0: reconcile the loaded set before any system reads it.
+        world.reconcileLifecycle();
+
         // P2: block notifications reach discovery and the compartment mirror.
-        discovery.processDiscovery(tick, CELL_BUDGET);
-        atmosphere.applyStructureEvents(tick, CELL_BUDGET);
+        discovery.processDiscovery(tick, DISCOVERY_CELL_BUDGET);
+        atmosphere.applyStructureEvents(tick, ATMOSPHERE_CELL_BUDGET);
 
         // P3: transient reservations and bounded repair progress, before the solve decides.
+        // Production's order exactly: repair advances, shields bind their frame, damage binds to
+        // that same frame version, then the loads declare what they want.
         repairs.advance(tick);
-        gas.declareDemand(handle(), tick);
+        shields.bindActiveFrames(world.directory(), world.state(), tick);
+        damage.beginTick(tick);
+        atmosphereGas.declareDemand(handle(), tick);
 
-        // P4: publish completed bounded topology jobs.
-        atmosphere.pumpTopology();
+        // P4: publish completed bounded topology jobs. Power first, as production publishes it.
         power.pumpTopology();
+        atmosphere.pumpTopology();
 
-        // P5: routing and allocation.
+        // P5: routing, allocation, heat.
         allocation.solve(handle(), tick);
+        reactors.step(handle(), tick);
 
         // P6: systems, against the watts they actually received.
-        gas.solve(handle(), tick);
+        atmosphereGas.solve(handle(), tick);
 
-        // P8: commit. Repairs land here, then the sweep classifies what they dirtied so a sealed
-        // or opened cell reaches this same tick's mirror rather than waiting for the next P2.
+        // P7: resolve queued hits into plans, committing nothing.
+        damage.resolveQueued();
+
+        // P8: commit. Damage commits first and its observers — the compartment mirror and the
+        // repair system — learn about it there; repairs commit after, so a repair can never land
+        // on the same tick as the hit that caused it.
+        damage.commitResolved();
         repairs.commit(tick);
         repairs.expireEmergencyCables(tick);
-        discovery.processOwnership(tick, 512);
-        atmosphere.applyStructureEvents(tick, CELL_BUDGET);
+        reactors.commitQueued(handle(), tick);
+        // P8 again: classify cells the commits above dirtied, so a breach or a seal reaches this
+        // same tick's mirror rather than waiting a tick for the next P2.
+        atmosphere.applyStructureEvents(tick, ATMOSPHERE_CELL_BUDGET);
+        discovery.processOwnership(tick, OWNERSHIP_COMPONENT_BUDGET);
 
         world.advanceTick();
     }
@@ -252,29 +416,73 @@ final class RepairIntegrationHarness {
     }
 
     /**
-     * Cuts one block out of the world and records the work order damage would have recorded.
+     * Destroys one cell with a real committed hit, through the production damage ingress.
      *
-     * <p>{@code authorBlockChange} is the ordinary structure path — discovery drops the component
-     * and both topology schedulers rebuild from it — and {@code RepairSystem.report} is the exact
-     * call {@code onDamageCommitted} makes when a committed plan destroys a cell. Splitting the
-     * two apart is what lets a case name one cell precisely instead of accepting whatever a blast
-     * radius happened to take with it.
+     * <p>This is deliberately not a block edit plus a hand-written work order. The repair task,
+     * its family, its replacement block, and its cause reference are all derived by
+     * {@code RepairSystem.onDamageCommitted} from the committed {@code DamagePlan} — which is the
+     * only way production ever mints one — and the compartment mirror learns about the hole from
+     * the same plan through its own commit observer, so a hull case is sealing a real breach cell
+     * rather than a plain hole.
      *
-     * @param cell the ship-local cell to cut out
-     * @param kind the repair family the server would have minted
-     * @param restored the exact block type the server observed being destroyed
+     * <p>The hit is a one-cell ray rather than a blast so a case can name exactly the cell it
+     * means, with no collateral to reason about. It carries the external ingress because that is
+     * the only one {@code DamageEngine.submit} accepts — an internal secondary is minted by the
+     * pipeline itself from a destroyed volatile cell and cannot be authored from outside. The
+     * fixture registers no shield emitter, so the bank holds no charge and the ray reaches the
+     * hull; that is a property of the fixture, not a bypass.
+     *
+     * @param cell the ship-local cell at the centre of the blast
+     * @param sequence a distinct request sequence
      */
-    void cutAndReport(BlockCell cell, RepairKind kind, BlockTypeId restored) {
-        world.authorBlockChange(ship, new BlockMutation.RemoveBlock(cell));
-        repairs.report(handle(), kind, new RepairTarget.Block(cell), restored, "test:cut", world.tick());
+    void destroy(BlockCell cell, long sequence) {
+        destroyWithEnergy(cell, BLAST_ENERGY, sequence);
+    }
+
+    /** Destroys a cell with a named energy, for a case that needs to bound the collateral. */
+    void destroyWithEnergy(BlockCell cell, int energy, long sequence) {
+        long version = damage.boundFrameVersion(handle()).orElseThrow();
+        damage.submit(DamageOrigin.SERVER, new DamageRequest(
+                handle(),
+                version,
+                world.frameOf(ship).toWorld(cell.centreInModel()),
+                Optional.of(new WorldVector(1, 0, 0)),
+                energy,
+                NEUTRAL_FREQUENCY_DECI_GHZ,
+                DamageKind.RAY,
+                DamageIngress.EXTERNAL,
+                0,
+                1,
+                "test:hit:" + sequence,
+                sequence)).orElseThrow();
         settle();
     }
 
-    /** The server-issued work order standing at one cell, if there is one. */
-    Optional<RepairTask> repairTaskAt(BlockCell cell) {
+    /**
+     * The server-issued work order standing at one cell, resolved the way a click resolves it.
+     *
+     * <p>Production reaches a task through {@code RepairSystem.taskAt}, which filters by cell
+     * <em>and</em> by the tool the actor is holding. Going through the same selector is what keeps
+     * the tool-to-family binding ADR-0038 D2 relies on exercised at this level.
+     *
+     * @param cell the ship-local cell
+     * @param kind the family whose tool the crew is carrying
+     * @return the task, empty when that tool matches nothing there
+     */
+    Optional<RepairTask> repairTaskAt(BlockCell cell, RepairKind kind) {
+        return repairs.taskAt(handle(), cell, toolFor(kind));
+    }
+
+    /** Any server-issued work order standing at one cell, whatever tool it needs. */
+    Optional<RepairTask> anyRepairTaskAt(BlockCell cell) {
         return repairs.tasks(handle()).stream()
                 .filter(task -> task.target() instanceof RepairTarget.Block block && block.cell().equals(cell))
                 .findFirst();
+    }
+
+    /** The server-registered tool one repair family's recipe names. */
+    static RepairToolId toolFor(RepairKind kind) {
+        return RepairTuning.defaults().recipes().get(kind).tool();
     }
 
     /**
@@ -284,9 +492,9 @@ final class RepairIntegrationHarness {
      * @param actionId a distinct action id for this crew member's click
      * @return the settled result
      */
-    RepairResult repairAt(BlockCell cell, long actionId) {
-        RepairTask task = repairTaskAt(cell).orElseThrow(
-                () -> new IllegalStateException("no repair task stands at " + cell));
+    RepairResult repairAt(BlockCell cell, RepairKind kind, long actionId) {
+        RepairTask task = repairTaskAt(cell, kind).orElseThrow(
+                () -> new IllegalStateException("no " + kind + " task stands at " + cell));
         RepairActionKey action = new RepairActionKey(CREW, actionId);
         RepairResult started = repairs.start(
                 new RepairRequest(action, task.id(), task.target()), world.tick());
@@ -303,9 +511,9 @@ final class RepairIntegrationHarness {
      * @param actionId a distinct action id
      * @return the start result
      */
-    RepairResult beginRepairAt(BlockCell cell, long actionId) {
-        RepairTask task = repairTaskAt(cell).orElseThrow(
-                () -> new IllegalStateException("no repair task stands at " + cell));
+    RepairResult beginRepairAt(BlockCell cell, RepairKind kind, long actionId) {
+        RepairTask task = repairTaskAt(cell, kind).orElseThrow(
+                () -> new IllegalStateException("no " + kind + " task stands at " + cell));
         return repairs.start(
                 new RepairRequest(new RepairActionKey(CREW, actionId), task.id(), task.target()),
                 world.tick());
@@ -325,11 +533,15 @@ final class RepairIntegrationHarness {
      * @param load the downstream component to read
      * @return served watts as of the tick the physical commit happened on
      */
-    int repairAndReadWattsOnCommitTick(BlockCell cell, long actionId, ComponentKey load) {
-        RepairTask task = repairTaskAt(cell).orElseThrow(
-                () -> new IllegalStateException("no repair task stands at " + cell));
+    int repairAndReadWattsOnCommitTick(BlockCell cell, RepairKind kind, long actionId, ComponentKey load) {
+        RepairTask task = repairTaskAt(cell, kind).orElseThrow(
+                () -> new IllegalStateException("no " + kind + " task stands at " + cell));
         RepairActionKey action = new RepairActionKey(CREW, actionId);
-        repairs.start(new RepairRequest(action, task.id(), task.target()), world.tick());
+        RepairResult started = repairs.start(
+                new RepairRequest(action, task.id(), task.target()), world.tick());
+        if (started.status() == RepairStatus.REFUSED) {
+            throw new IllegalStateException("the repair at " + cell + " was refused: " + started.fault());
+        }
         for (int pass = 0; pass < 128; pass++) {
             boolean wasAir = blockAt(cell).equals(BlockTypeId.AIR);
             step();
@@ -435,7 +647,7 @@ final class RepairIntegrationHarness {
 
     /** Pressure in the compartment containing one cell, or zero when it has none. */
     double pressureAt(BlockCell cell) {
-        Map<CompartmentId, CompartmentAtmosphereStatus> statuses = gas.statuses(ship);
+        Map<CompartmentId, CompartmentAtmosphereStatus> statuses = atmosphereGas.statuses(ship);
         return atmosphere.published(ship)
                 .flatMap(view -> view.lookup().compartmentAt(cell))
                 .map(statuses::get)
@@ -483,15 +695,29 @@ final class RepairIntegrationHarness {
         private int reserved;
         private int consumed;
         private int refunded;
+        private boolean stocked = true;
 
+        /** Empties the crew's stores, the way an offline player or a missing item does. */
+        void exhaust() {
+            stocked = false;
+        }
+
+        /** Restocks, so a case can prove the same action succeeds once the material exists. */
+        void restock() {
+            stocked = true;
+        }
+
+        /** How many distinct actions have had material escrowed. */
         int reservedCount() {
             return reserved;
         }
 
+        /** How many escrows were spent on a committed physical outcome. */
         int consumedCount() {
             return consumed;
         }
 
+        /** How many escrows were returned to the crew. */
         int refundedCount() {
             return refunded;
         }
@@ -499,10 +725,18 @@ final class RepairIntegrationHarness {
         @Override
         public Optional<RepairReservation> reserve(
                 RepairActionKey action, RepairToolId tool, RepairMaterial material) {
-            if (held.putIfAbsent(action, Boolean.TRUE) == null) {
-                reserved++;
+            if (!stocked) {
+                return Optional.empty();
             }
-            return Optional.of(new RepairReservation(action));
+            // FabricRepairInventory refuses unless this action's escrow is either absent or still
+            // held; granting a second reservation after a consume would let a replayed action key
+            // spend material twice, which is exactly the regression this stub must not hide.
+            Boolean prior = held.putIfAbsent(action, Boolean.TRUE);
+            if (prior == null) {
+                reserved++;
+                return Optional.of(new RepairReservation(action));
+            }
+            return Boolean.TRUE.equals(prior) ? Optional.of(new RepairReservation(action)) : Optional.empty();
         }
 
         @Override

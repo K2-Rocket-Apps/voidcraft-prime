@@ -23,10 +23,17 @@ import org.junit.jupiter.api.Test;
  * Issue #33 section 8's third required family: emergency-cable capacity, duplicate routes, damage,
  * expiry, unload/restart, and cleanup.
  *
- * <p>The cable deliberately owns almost nothing. Its carrying capacity is a property of the
- * discovered conduit component, so overload and isolation are proved against the real power
- * topology in the integration harness; what this class pins is the part the repair system does
- * own — which cells may exist, for how long, and what survives a restart or a retirement.
+ * <p>The cable deliberately owns almost nothing: its rating is a property of the discovered
+ * conduit component and its connectivity is the ordinary power graph's, both covered in
+ * {@code RepairRestorationIntegrationTest}. What this class pins is the part the repair system
+ * does own — which cells may carry a cable, for how long, and what survives a restart or a
+ * retirement.
+ *
+ * <p>Overload is <b>not</b> covered, here or anywhere, because it does not yet exist: ADR-0012 D6
+ * makes allocation a declared-capacity contract rather than a flow solver, so nothing reads an
+ * edge's rating and a cable rated 4 carries whatever its network asks of it.
+ * {@code theCablesLowerRatingCarriesNoThroughputConsequenceYet} pins that fact rather than
+ * leaving the gap to be rediscovered.
  */
 class EmergencyCableScenarioTest {
 

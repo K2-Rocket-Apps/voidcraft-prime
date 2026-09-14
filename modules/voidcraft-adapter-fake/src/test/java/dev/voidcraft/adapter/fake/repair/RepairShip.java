@@ -66,9 +66,6 @@ final class RepairShip {
      */
     static final BlockCell BREACH_WALL = new BlockCell(6, 1, 0);
 
-    /** An empty interior cell an emergency cable can be run through. */
-    static final BlockCell SPARE_INTERIOR = new BlockCell(6, 1, 2);
-
     /** A sample cell well inside the room, used to read its gas. */
     static final BlockCell ROOM_SAMPLE = new BlockCell(6, 1, 1);
 

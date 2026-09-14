@@ -11,6 +11,7 @@ import dev.voidcraft.domain.power.PowerDiscoveryRules;
 import dev.voidcraft.domain.power.PowerLinkExtension;
 import dev.voidcraft.domain.power.PowerTypes;
 import dev.voidcraft.model.actor.ActorKey;
+import dev.voidcraft.model.block.BlockMutation;
 import dev.voidcraft.model.block.BlockTypeId;
 import dev.voidcraft.model.component.ComponentCause;
 import dev.voidcraft.model.component.ComponentHealth;
@@ -32,13 +33,22 @@ import dev.voidcraft.model.ship.ShipKey;
 import dev.voidcraft.model.space.BlockCell;
 import dev.voidcraft.model.space.ModelVector;
 import dev.voidcraft.model.time.TickStamp;
+import java.util.List;
 import java.util.Optional;
 import java.util.concurrent.atomic.AtomicLong;
 import org.junit.jupiter.api.Test;
 
 /**
- * Issue #33 section 8's first required family: every scoped repair kind driven through success,
+ * Issue #33 section 8's first required family: the scoped repair kinds driven through success,
  * refusal, interruption, resource exhaustion, protection, range, and stale-version scenarios.
+ *
+ * <p>Six of the eight {@code RepairKind} values are covered here — {@code HULL_SEAL},
+ * {@code CONDUIT}, {@code CONSOLE}, {@code COOLANT_PATH} in both its block and component forms,
+ * {@code COMPONENT}, and {@code SUPPRESS_HAZARD}. The two emergency-cable kinds are not, because
+ * neither can be reached through {@code report} plus {@code start}: they are minted by
+ * {@code startEmergencyCable} from a sampled cell. {@code EmergencyCableScenarioTest} covers the
+ * lifetime rules and {@code RepairRestorationIntegrationTest} covers placement and maintenance
+ * through the real action path.
  *
  * <p>Each case drives the authoritative loop rather than a helper: {@code report} mints the
  * server-issued work order, {@code start} escrows, {@code advance} performs the configured work
@@ -81,6 +91,12 @@ class RepairFamilyScenarioTest {
             assertEquals(RepairStatus.COMPLETED, result.status(), family.kind() + " should complete");
             assertEquals(family.restored(), fixtures.blocks().typeAt(family.cell()),
                     family.kind() + " must restore its own block type");
+            assertEquals(1, fixtures.blocks().committed().size(),
+                    family.kind() + " must reach the world through exactly one mutation plan");
+            assertEquals(
+                    List.of(new BlockMutation.SetBlock(family.cell(), family.restored())),
+                    fixtures.blocks().committed().get(0).mutations(),
+                    family.kind() + " must set its own cell and nothing else");
             assertTrue(fixtures.inventory().consumed(action), family.kind() + " must spend its escrow");
             assertTrue(fixtures.repairs().tasks(SHIP).isEmpty(), family.kind() + " must clear its work order");
         }

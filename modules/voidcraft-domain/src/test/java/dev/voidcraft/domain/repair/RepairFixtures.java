@@ -94,8 +94,11 @@ final class RepairFixtures {
                 Optional.empty(),
                 Optional.empty(),
                 planIds::getAndIncrement);
-        TestInventory observed = inventory instanceof TestInventory typed ? typed : new TestInventory();
-        return new RepairFixtures(repairs, blocks, observed, access, registry, hazards, coolant);
+        // The caller owns this port, so this fixture has nothing to report about it. Handing back
+        // a fresh recorder the system never touches would make `inventory().consumedCount() == 0`
+        // pass for the wrong reason; null makes the accessor say so instead.
+        TestInventory observed = inventory instanceof TestInventory typed ? typed : null;
+        return new RepairFixtures(repairs, blocks, observed, access, registry, null, null);
     }
 
     static RepairFixtures with(TestBlocks blocks, EmergencyCableSystem cables) {
@@ -141,7 +144,14 @@ final class RepairFixtures {
                 Optional.ofNullable(cables),
                 optionalPorts ? Optional.of(coolant) : Optional.empty(),
                 planIds);
-        return new RepairFixtures(repairs, blocks, inventory, access, registry, hazards, coolant);
+        return new RepairFixtures(
+                repairs,
+                blocks,
+                inventory,
+                access,
+                registry,
+                optionalPorts ? hazards : null,
+                optionalPorts ? coolant : null);
     }
 
     RepairSystem repairs() {
@@ -153,7 +163,7 @@ final class RepairFixtures {
     }
 
     TestInventory inventory() {
-        return inventory;
+        return require(inventory, "inventory", "this fixture's escrow port is caller-owned");
     }
 
     MutableAccess access() {
@@ -165,11 +175,24 @@ final class RepairFixtures {
     }
 
     TestHazards hazards() {
-        return hazards;
+        return require(hazards, "hazard port", "build it with full(...) to wire one");
     }
 
     TestCoolant coolant() {
-        return coolant;
+        return require(coolant, "coolant port", "build it with full(...) to wire one");
+    }
+
+    /**
+     * Refuses a collaborator this fixture never wired into the system under test.
+     *
+     * <p>Returning a disconnected stub instead would let a case assert on an object the repair
+     * system cannot see, and pass for a reason that has nothing to do with the behaviour it names.
+     */
+    private static <T> T require(T value, String name, String remedy) {
+        if (value == null) {
+            throw new IllegalStateException("this fixture wires no " + name + "; " + remedy);
+        }
+        return value;
     }
 
     static final class MutableAccess implements RepairAccessPort {
