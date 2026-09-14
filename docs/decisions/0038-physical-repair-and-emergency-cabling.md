@@ -1,8 +1,13 @@
 # ADR-0038: Physical repair actions and bounded emergency cabling
 
-- **Status:** **Proposed** — Issue #33's repair contract and production composition are implemented;
-  end-to-end combat-created work remains fail-closed until damage receives an authoritative
-  ownership/protection provider.
+- **Status:** **Accepted** by Issue #33. The repair contract and its production composition are
+  implemented and now proved against the shipped systems rather than against a fixture: a repair
+  commits a block and the real power allocation still reports zero on that tick, recovering only
+  after ordinary topology and solve passes, and an emergency cable is discovered as the normal
+  conduit component at a lower rating and carries real watts through the existing graph. Evidence
+  is in [`verification/issue-33-physical-repair`](../../verification/issue-33-physical-repair).
+  D5 is unchanged and still open: end-to-end **combat-created** work remains fail-closed until
+  damage admission receives an authoritative ownership/protection provider.
 - **Decision date:** 2026-08-27
 - **Owner:** [Issue #33](https://github.com/CrazyMan28/voidcraft-prime/issues/33)
 - **Prerequisites:** [ADR-0002](0002-boundaries-authority-tick-thread-model.md),
