@@ -7,15 +7,19 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import dev.voidcraft.domain.power.PowerDiscoveryRules;
 import dev.voidcraft.domain.power.PowerLinkExtension;
 import dev.voidcraft.domain.power.PowerTypes;
+import dev.voidcraft.domain.repair.EmergencyCableTuning;
 import dev.voidcraft.model.atmosphere.DamageControlTask;
 import dev.voidcraft.model.block.BlockTypeId;
 import dev.voidcraft.model.component.ComponentKey;
 import dev.voidcraft.model.component.ComponentOperatingState;
 import dev.voidcraft.model.component.ComponentRecord;
+import dev.voidcraft.model.power.PowerLinkLoad;
+import dev.voidcraft.model.power.PowerShedReason;
 import dev.voidcraft.model.repair.RepairFaultCode;
 import dev.voidcraft.model.repair.RepairKind;
 import dev.voidcraft.model.repair.RepairStatus;
 import dev.voidcraft.model.repair.RepairTools;
+import java.util.List;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
@@ -203,14 +207,12 @@ class RepairRestorationIntegrationTest {
     }
 
     @Test
-    @DisplayName("the cable's lower rating carries no throughput consequence yet; this pins that")
-    void theCablesLowerRatingCarriesNoThroughputConsequenceYet() {
-        // ADR-0012 D6 makes allocation a declared-capacity contract rather than a flow solver:
-        // PowerAllocationSystem never reads an edge's rating, so a link rated 4 carries a demand
-        // of 8 in full. Issue #33's "capacity-limited path with visible risk" is therefore only
-        // half delivered — the rating is real and discovered, the throttling does not exist — and
-        // this case exists to hold that fact still rather than let a stronger claim drift in. It
-        // must be rewritten, not deleted, when edge-limited flow lands.
+    @DisplayName("the cable's lower rating throttles the load behind it to exactly that rating")
+    void theCablesLowerRatingThrottlesWhatItCarries() {
+        // This case used to pin the opposite: that the rating was discovered and then ignored,
+        // because ADR-0012 D6 allocated against declared capacities and never read an edge. It is
+        // rewritten rather than deleted, as it said it should be, now that ADR-0038 D3's metered
+        // cut links land the throttling half of criterion 4.
         RepairIntegrationHarness ship = RepairIntegrationHarness.settledShip();
         ComponentKey consumer = ship.keyAt(RepairShip.CONSUMER);
         int baseline = ship.deliveredWatts(consumer);
@@ -218,13 +220,64 @@ class RepairRestorationIntegrationTest {
         ship.destroy(RepairShip.CRITICAL_CONDUIT, 70L);
         ship.installEmergencyCable(RepairShip.CRITICAL_CONDUIT, 71L).orElseThrow();
 
-        int overCable = ship.deliveredWatts(ship.keyAt(RepairShip.CONSUMER));
+        ComponentKey afterCable = ship.keyAt(RepairShip.CONSUMER);
+        int overCable = ship.deliveredWatts(afterCable);
 
         assertTrue(demand > PowerDiscoveryRules.EMERGENCY_CABLE_LINK_CAPACITY,
                 "the fixture must demand more than the cable is rated for, or this proves nothing");
-        assertEquals(baseline, overCable,
-                "today the cable serves the full demand; when edge-limited flow lands this becomes "
-                        + "a throttling assertion instead");
+        assertEquals(demand, baseline, "the conduit it replaced served the whole demand");
+        assertEquals(PowerDiscoveryRules.EMERGENCY_CABLE_LINK_CAPACITY, overCable,
+                "the cable carries its rating and the rest of the demand is refused");
+        assertEquals(PowerShedReason.LINK_LIMITED, ship.shedReason(afterCable),
+                "and the refusal names the cable, not a shortage of generation");
+        List<PowerLinkLoad> overloaded = ship.overloadedLinks();
+        assertFalse(overloaded.isEmpty(), "a rating that refuses watts is an overloaded link");
+        PowerLinkLoad load = overloaded.get(0);
+        assertTrue(load.touches(RepairShip.CRITICAL_CONDUIT),
+                "the overloaded link must be the one the cable runs through");
+        assertEquals(PowerDiscoveryRules.EMERGENCY_CABLE_LINK_CAPACITY, load.flowWatts());
+        assertEquals(demand - PowerDiscoveryRules.EMERGENCY_CABLE_LINK_CAPACITY,
+                load.throttledWatts());
+    }
+
+    @Test
+    @DisplayName("a cable held at its limit burns out through the ordinary removal path")
+    void aSustainedOverloadBurnsTheCableOut() {
+        RepairIntegrationHarness ship = RepairIntegrationHarness.settledShip();
+        ship.destroy(RepairShip.CRITICAL_CONDUIT, 100L);
+        ship.installEmergencyCable(RepairShip.CRITICAL_CONDUIT, 101L).orElseThrow();
+        assertEquals(PowerTypes.EMERGENCY_CABLE_BLOCK, ship.blockAt(RepairShip.CRITICAL_CONDUIT));
+        assertTrue(ship.cableOverloadTicks(RepairShip.CRITICAL_CONDUIT) > 0,
+                "the overload must already be accumulating while the cable still stands");
+
+        ship.run(EmergencyCableTuning.defaults().overloadTicksToFailure() + 2);
+
+        assertEquals(BlockTypeId.AIR, ship.blockAt(RepairShip.CRITICAL_CONDUIT),
+                "a cable asked for more than its rating for its whole budget must fail");
+        assertTrue(ship.componentAt(RepairShip.CRITICAL_CONDUIT).isEmpty(),
+                "and the component goes with it through ordinary discovery");
+        assertTrue(ship.cablesOnShip().isEmpty(), "the lease is released with the block");
+        assertEquals(0, ship.deliveredWatts(ship.keyAt(RepairShip.CONSUMER)),
+                "the run is isolated again, exactly as it was before the cable");
+    }
+
+    @Test
+    @DisplayName("a cable inside its rating is never burned out by the overload budget")
+    void aCableWithinItsRatingSurvivesItsWholeLifetime() {
+        RepairIntegrationHarness ship = RepairIntegrationHarness.settledShip();
+        ship.setConsumerDemand(RepairShip.CONSUMER, PowerDiscoveryRules.EMERGENCY_CABLE_LINK_CAPACITY);
+        ship.destroy(RepairShip.CRITICAL_CONDUIT, 110L);
+        ship.installEmergencyCable(RepairShip.CRITICAL_CONDUIT, 111L).orElseThrow();
+
+        ship.run(EmergencyCableTuning.defaults().overloadTicksToFailure() * 2);
+
+        assertEquals(0, ship.cableOverloadTicks(RepairShip.CRITICAL_CONDUIT),
+                "a cable carrying what it is rated for takes no overload at all");
+        assertEquals(PowerTypes.EMERGENCY_CABLE_BLOCK, ship.blockAt(RepairShip.CRITICAL_CONDUIT));
+        assertEquals(PowerDiscoveryRules.EMERGENCY_CABLE_LINK_CAPACITY,
+                ship.deliveredWatts(ship.keyAt(RepairShip.CONSUMER)),
+                "and it serves the whole demand, because the demand fits");
+        assertTrue(ship.overloadedLinks().isEmpty());
     }
 
     @Test

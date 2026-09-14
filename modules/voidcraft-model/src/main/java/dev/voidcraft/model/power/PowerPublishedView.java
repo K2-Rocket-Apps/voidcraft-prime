@@ -2,6 +2,7 @@ package dev.voidcraft.model.power;
 
 import dev.voidcraft.model.ship.ShipKey;
 import java.util.HashSet;
+import java.util.LinkedHashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -25,6 +26,7 @@ import java.util.Set;
  * @param aggregates per-network declared capacities
  * @param isolated why a known node is absent from {@link #networkOf}
  * @param contributions role, declared watts, and cell of every known node, including isolated
+ * @param delivery metered cut links and the segments they join, empty when no link is metered
  */
 public record PowerPublishedView(
         ShipKey ship,
@@ -35,7 +37,8 @@ public record PowerPublishedView(
         Map<PowerNetworkId, List<PowerNodeId>> members,
         Map<PowerNetworkId, PowerNetworkAggregates> aggregates,
         Map<PowerNodeId, PowerIsolationCause> isolated,
-        Map<PowerNodeId, PowerNodeContribution> contributions) {
+        Map<PowerNodeId, PowerNodeContribution> contributions,
+        PowerDeliveryLimits delivery) {
 
     public PowerPublishedView {
         Objects.requireNonNull(ship, "ship");
@@ -44,6 +47,7 @@ public record PowerPublishedView(
         Objects.requireNonNull(aggregates, "aggregates");
         Objects.requireNonNull(isolated, "isolated");
         Objects.requireNonNull(contributions, "contributions");
+        Objects.requireNonNull(delivery, "delivery");
         if (topologyVersion < 0L) {
             throw new IllegalArgumentException(
                     "topology version must not be negative, got " + topologyVersion);
@@ -91,6 +95,66 @@ public record PowerPublishedView(
                         "isolated node " + node + " has no contribution");
             }
         }
+        for (PowerNodeId node : delivery.segmentOf().keySet()) {
+            if (!networkOf.containsKey(node)) {
+                throw new IllegalArgumentException(
+                        "node " + node + " has a delivery segment but does not conduct");
+            }
+        }
+        Set<PowerNetworkId> decomposed = new LinkedHashSet<>();
+        for (PowerCutLink link : delivery.links()) {
+            PowerNetworkId network = networkOf.get(link.a());
+            if (network == null || !network.equals(networkOf.get(link.b()))) {
+                throw new IllegalArgumentException(
+                        "cut link " + link.link() + " does not join one published network");
+            }
+            decomposed.add(network);
+        }
+        for (PowerNetworkId network : decomposed) {
+            for (PowerNodeId node : members.getOrDefault(network, List.of())) {
+                if (!delivery.segmentOf().containsKey(node)) {
+                    throw new IllegalArgumentException(
+                            "decomposed network " + network + " leaves " + node
+                                    + " without a delivery segment");
+                }
+            }
+        }
+    }
+
+    /**
+     * A view whose links are all unmetered, for every caller that predates delivery limits.
+     *
+     * @param ship the ship this view describes
+     * @param topologyVersion graph version the view was computed from
+     * @param ownershipValid false while split/merge ownership is unassigned
+     * @param dirty true when the live graph is ahead of this view
+     * @param networkOf conducting node to network
+     * @param members network to conducting members
+     * @param aggregates per-network declared capacities
+     * @param isolated why a known node is absent from {@code networkOf}
+     * @param contributions role, declared watts, and cell of every known node
+     */
+    public PowerPublishedView(
+            ShipKey ship,
+            long topologyVersion,
+            boolean ownershipValid,
+            boolean dirty,
+            Map<PowerNodeId, PowerNetworkId> networkOf,
+            Map<PowerNetworkId, List<PowerNodeId>> members,
+            Map<PowerNetworkId, PowerNetworkAggregates> aggregates,
+            Map<PowerNodeId, PowerIsolationCause> isolated,
+            Map<PowerNodeId, PowerNodeContribution> contributions) {
+        this(
+                ship,
+                topologyVersion,
+                ownershipValid,
+                dirty,
+                networkOf,
+                members,
+                aggregates,
+                isolated,
+                contributions,
+                PowerDeliveryLimits.none());
     }
 
     /** Empty current view for a ship that has no conducting nodes. */
@@ -104,7 +168,8 @@ public record PowerPublishedView(
                 Map.of(),
                 Map.of(),
                 Map.of(),
-                Map.of());
+                Map.of(),
+                PowerDeliveryLimits.none());
     }
 
     /**

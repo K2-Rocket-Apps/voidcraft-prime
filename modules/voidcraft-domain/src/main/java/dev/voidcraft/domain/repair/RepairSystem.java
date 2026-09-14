@@ -21,6 +21,7 @@ import dev.voidcraft.model.component.ComponentRecord;
 import dev.voidcraft.model.damage.BlockIntegrityChange;
 import dev.voidcraft.model.damage.ComponentStrike;
 import dev.voidcraft.model.damage.DamagePlan;
+import dev.voidcraft.model.power.PowerAllocationView;
 import dev.voidcraft.model.repair.RepairActionKey;
 import dev.voidcraft.model.repair.RepairFaultCode;
 import dev.voidcraft.model.repair.RepairKind;
@@ -303,6 +304,18 @@ public final class RepairSystem implements DamageCommitObserver, RepairTaskSourc
             committed++;
         }
         return committed;
+    }
+
+    /**
+     * Counts this tick's allocated cable overload, so a saturated temporary path can fail.
+     *
+     * @param allocation one ship's committed P5 allocation
+     * @return cables newly marked as burned out
+     */
+    @CalledIn(TickPhase.P5_SOLVE_POWER)
+    public int observePowerOverload(PowerAllocationView allocation) {
+        Objects.requireNonNull(allocation, "allocation");
+        return emergencyCables.map(system -> system.observeOverload(allocation)).orElse(0);
     }
 
     /** Removes due temporary cables through their normal physical topology path. */

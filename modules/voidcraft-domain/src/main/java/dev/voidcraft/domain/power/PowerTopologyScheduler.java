@@ -372,7 +372,8 @@ public final class PowerTopologyScheduler implements PowerAllocationContract {
                 view.members(),
                 view.aggregates(),
                 view.isolated(),
-                view.contributions());
+                view.contributions(),
+                view.delivery());
     }
 
     private static PowerPublishedView withDirty(PowerPublishedView view, boolean dirty) {
@@ -388,7 +389,8 @@ public final class PowerTopologyScheduler implements PowerAllocationContract {
                 view.members(),
                 view.aggregates(),
                 view.isolated(),
-                view.contributions());
+                view.contributions(),
+                view.delivery());
     }
 
     private static final class ShipPower {

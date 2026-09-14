@@ -19,6 +19,7 @@ import dev.voidcraft.domain.damage.DamageState;
 import dev.voidcraft.domain.damage.ProductionMaterialCatalog;
 import dev.voidcraft.domain.power.PowerAllocationSystem;
 import dev.voidcraft.domain.power.PowerDiscoveryRules;
+import dev.voidcraft.domain.power.PowerLinkExtension;
 import dev.voidcraft.domain.power.PowerNetworkSystem;
 import dev.voidcraft.domain.power.PowerTopologyBudgets;
 import dev.voidcraft.domain.power.PowerTopologyScheduler;
@@ -42,6 +43,7 @@ import dev.voidcraft.model.atmosphere.CompartmentPublishedView;
 import dev.voidcraft.model.atmosphere.DamageControlTask;
 import dev.voidcraft.model.block.BlockTypeId;
 import dev.voidcraft.model.component.ComponentKey;
+import dev.voidcraft.model.component.ComponentCause;
 import dev.voidcraft.model.component.ComponentRecord;
 import dev.voidcraft.model.damage.DamageConfig;
 import dev.voidcraft.model.damage.DamageIngress;
@@ -51,8 +53,11 @@ import dev.voidcraft.model.damage.DamageRequest;
 import dev.voidcraft.model.damage.DamageRuntimeConfig;
 import dev.voidcraft.model.damage.DamageTier;
 import dev.voidcraft.model.damage.ProtectionPolicy;
+import dev.voidcraft.model.power.PowerAllocationView;
 import dev.voidcraft.model.power.PowerConsumerShare;
+import dev.voidcraft.model.power.PowerLinkLoad;
 import dev.voidcraft.model.power.PowerNodeId;
+import dev.voidcraft.model.power.PowerShedReason;
 import dev.voidcraft.model.power.ReactorTuning;
 import dev.voidcraft.model.repair.EmergencyCable;
 import dev.voidcraft.model.repair.RepairActionKey;
@@ -359,8 +364,10 @@ final class RepairIntegrationHarness {
         power.pumpTopology();
         atmosphere.pumpTopology();
 
-        // P5: routing, allocation, heat.
-        allocation.solve(handle(), tick);
+        // P5: routing, allocation, heat. The allocation is handed straight to the repair system,
+        // exactly as VoidcraftBootstrap hands it over, so a cable that spends its overload budget
+        // burns out in this tick loop rather than only in a unit test's.
+        allocation.solve(handle(), tick).ifPresent(repairs::observePowerOverload);
         reactors.step(handle(), tick);
 
         // P6: systems, against the watts they actually received.
@@ -601,6 +608,60 @@ final class RepairIntegrationHarness {
      * @param component the component to read
      * @return served watts
      */
+    /**
+     * Why a load received less than it asked for, according to the last committed allocation.
+     *
+     * @param component the load
+     * @return the shed reason, {@link PowerShedReason#NONE} when it was fully served or unknown
+     */
+    PowerShedReason shedReason(ComponentKey component) {
+        return allocation.last(ship)
+                .map(view -> {
+                    PowerConsumerShare attached = view.attached().get(component);
+                    if (attached != null) {
+                        return attached.reason();
+                    }
+                    PowerConsumerShare node = view.consumers().get(PowerNodeId.ofComponent(component));
+                    return node == null ? PowerShedReason.NONE : node.reason();
+                })
+                .orElse(PowerShedReason.NONE);
+    }
+
+    /**
+     * Rewrites one power consumer's declared demand through the ordinary registry update.
+     *
+     * <p>Used to put a load <em>inside</em> a cable's rating, so the overload cases can be
+     * compared against a cable that is genuinely not overloaded rather than against nothing.
+     *
+     * @param cell the consumer's cell
+     * @param watts the new declared demand
+     */
+    void setConsumerDemand(BlockCell cell, int watts) {
+        ComponentRecord record = componentAt(cell).orElseThrow();
+        PowerLinkExtension link = (PowerLinkExtension) record.extension().orElseThrow();
+        registry.update(
+                record.key(),
+                ship,
+                record.revision(),
+                record.health(),
+                record.operatingState(),
+                Optional.of(new PowerLinkExtension(
+                        link.typeId(), watts, link.linkCapacity(), link.closed())),
+                ComponentCause.FIXTURE,
+                world.tick());
+        settle();
+    }
+
+    /** Rated links the last allocation was asked for more watts than they can carry. */
+    List<PowerLinkLoad> overloadedLinks() {
+        return allocation.last(ship).map(PowerAllocationView::overloadedLinks).orElse(List.of());
+    }
+
+    /** Consecutive overloaded ticks the cable at one cell has taken. */
+    int cableOverloadTicks(BlockCell cell) {
+        return emergencyCables.overloadTicks(ship, cell);
+    }
+
     int deliveredWatts(ComponentKey component) {
         return allocation.last(ship)
                 .map(view -> {

@@ -3,6 +3,7 @@ package dev.voidcraft.model.power;
 import dev.voidcraft.model.component.ComponentKey;
 import dev.voidcraft.model.space.BlockCell;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.Comparator;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -18,6 +19,15 @@ import java.util.Objects;
  * into deficit; attached loads join a pool by face adjacency. Cost is {@code O(nodes + attached)}
  * with no search and no per-tick graph walk.
  *
+ * <p>One thing is more than a pool. A network that carries a {@link PowerRating#metered(int)
+ * metered} cut link is published already decomposed into segments joined by rated links
+ * ({@link PowerDeliveryLimits}), and watts crossing such a link are capped at its rating. Because
+ * every listed link is a cut link, the segments form a tree and the flow across each one is
+ * determined rather than searched for: serving one demand walks the segment tree, not the graph,
+ * and the whole extra cost is bounded by the number of deliberately under-rated links a ship
+ * carries. A load that could have been served by supply it cannot reach through a saturated link
+ * is shed as {@link PowerShedReason#LINK_LIMITED}, which is distinct from running out of watts.
+ *
  * <p>A dirty or ownership-invalid view degrades: generation is zero, storage is frozen, and every
  * load is isolated. The same inputs produce the same outputs; visit order is network id, then
  * priority, then component/node id.
@@ -27,6 +37,10 @@ public final class PowerAllocator {
     private static final int[][] FACES = {
         {1, 0, 0}, {-1, 0, 0}, {0, 1, 0}, {0, -1, 0}, {0, 0, 1}, {0, 0, -1}
     };
+
+    private static final Comparator<Demand> DEMAND_ORDER = Comparator
+            .comparingInt((Demand demand) -> demand.priority.ordinal())
+            .thenComparingLong(demand -> demand.sortId);
 
     private PowerAllocator() {
     }
@@ -140,6 +154,9 @@ public final class PowerAllocator {
             List<PowerAttachedLoad> attached,
             Map<PowerNodeId, Integer> generationCeiling) {
         Map<BlockCell, PowerNetworkId> cellNetwork = cellIndex(view);
+        PowerDeliveryLimits limits = view.delivery();
+        Map<PowerNetworkId, List<PowerCutLink>> cutLinks = limits.byNetwork(view.networkOf());
+        Map<BlockCell, PowerNodeId> cellNode = cutLinks.isEmpty() ? Map.of() : nodeIndex(view);
         Map<PowerNetworkId, List<Demand>> demands = new LinkedHashMap<>();
         List<PowerNetworkId> networks = new ArrayList<>(view.members().keySet());
         networks.sort(Comparator.comparingLong(PowerNetworkId::value));
@@ -163,7 +180,9 @@ public final class PowerAllocator {
                         new PowerConsumerShare(demand, 0, priority, PowerShedReason.ISOLATED));
                 isolated = Math.addExact(isolated, demand);
             } else {
-                demands.get(network).add(Demand.graph(entry.getKey(), demand, priority));
+                Demand graphDemand = Demand.graph(entry.getKey(), demand, priority);
+                graphDemand.segment = limits.segmentOf().get(entry.getKey());
+                demands.get(network).add(graphDemand);
             }
         }
         for (PowerAttachedLoad load : attached) {
@@ -178,15 +197,28 @@ public final class PowerAllocator {
                                 PowerShedReason.ISOLATED));
                 isolated = Math.addExact(isolated, load.demandWatts());
             } else {
-                demands.get(network).add(Demand.attached(load));
+                Demand attachedDemand = Demand.attached(load);
+                attachedDemand.segment =
+                        attachSegment(load.cell(), network, cellNode, view, limits);
+                demands.get(network).add(attachedDemand);
             }
         }
 
         Map<PowerNetworkId, PowerNetworkFlow> flows = new LinkedHashMap<>();
         Map<PowerNodeId, Integer> nextStored = new LinkedHashMap<>(stored);
+        Map<PowerEdgeId, PowerLinkLoad> linkLoads = new LinkedHashMap<>();
         for (PowerNetworkId network : networks) {
-            NetworkSolve solved = solveNetwork(
-                    view, network, stored, demands.get(network), generationCeiling);
+            List<PowerCutLink> rated = cutLinks.getOrDefault(network, List.of());
+            NetworkSolve solved = rated.isEmpty()
+                    ? solveNetwork(view, network, stored, demands.get(network), generationCeiling)
+                    : solveSegmented(
+                            view,
+                            network,
+                            stored,
+                            demands.get(network),
+                            generationCeiling,
+                            rated,
+                            linkLoads);
             flows.put(network, solved.flow);
             nextStored.putAll(solved.stored);
             for (Demand demand : demands.get(network)) {
@@ -207,7 +239,8 @@ public final class PowerAllocator {
                 consumers,
                 attachedShares,
                 nextStored,
-                isolated);
+                isolated,
+                linkLoads);
     }
 
     private static NetworkSolve solveNetwork(
@@ -242,9 +275,7 @@ public final class PowerAllocator {
                 }
             }
         }
-        demands.sort(Comparator
-                .comparingInt((Demand demand) -> demand.priority.ordinal())
-                .thenComparingLong(demand -> demand.sortId));
+        demands.sort(DEMAND_ORDER);
         int remaining = Math.addExact(generationCap, available);
         int consumption = 0;
         for (Demand demand : demands) {
@@ -272,6 +303,123 @@ public final class PowerAllocator {
                 new PowerNetworkFlow(
                         network, generationCap, discharge, consumption, charge, unused, 0),
                 nextStored);
+    }
+
+    /**
+     * Allocates one network whose published segments are joined by rated cut links.
+     *
+     * <p>Identical to {@link #solveNetwork} in every term it reports, and identical in result
+     * whenever no rated link actually binds; what it adds is that a demand is served only from
+     * supply it can reach without exceeding a link's rating, and that storage charges only from
+     * surplus that can reach it. Demands are still served in priority order, so a saturated cable
+     * refuses the least important load behind it rather than an arbitrary one.
+     */
+    private static NetworkSolve solveSegmented(
+            PowerPublishedView view,
+            PowerNetworkId network,
+            Map<PowerNodeId, Integer> stored,
+            List<Demand> demands,
+            Map<PowerNodeId, Integer> generationCeiling,
+            List<PowerCutLink> cutLinks,
+            Map<PowerEdgeId, PowerLinkLoad> linkLoads) {
+        SegmentTree tree =
+                SegmentTree.of(view, network, stored, generationCeiling, cutLinks);
+        demands.sort(DEMAND_ORDER);
+        int[] segmentDemand = new int[tree.size()];
+        for (Demand demand : demands) {
+            demand.segmentAt = tree.indexOf(demand.segment);
+            if (demand.segmentAt >= 0) {
+                segmentDemand[demand.segmentAt] =
+                        Math.addExact(segmentDemand[demand.segmentAt], demand.watts);
+            }
+        }
+        int[] required = tree.requiredImports(segmentDemand);
+        int generationCap = tree.generationCapacity();
+        int consumption = 0;
+        int discharge = 0;
+        for (Demand demand : demands) {
+            int segment = demand.segmentAt;
+            int served = 0;
+            if (segment >= 0) {
+                served = tree.pull(segment, demand.watts, true);
+                int fromStorage = tree.pull(segment, demand.watts - served, false);
+                served = Math.addExact(served, fromStorage);
+                discharge = Math.addExact(discharge, fromStorage);
+            }
+            demand.served = served;
+            demand.reason = shedReason(tree, segment, served, demand.watts);
+            consumption = Math.addExact(consumption, served);
+        }
+        int charge = tree.chargeFromSurplus();
+        int unused = generationCap - (consumption - discharge) - charge;
+        tree.reportLinks(view, required, linkLoads);
+        return new NetworkSolve(
+                new PowerNetworkFlow(
+                        network, generationCap, discharge, consumption, charge, unused, 0),
+                tree.storedEnergy());
+    }
+
+    private static PowerShedReason shedReason(
+            SegmentTree tree, int segment, int served, int demanded) {
+        if (served >= demanded) {
+            return PowerShedReason.NONE;
+        }
+        if (segment < 0) {
+            return PowerShedReason.ISOLATED;
+        }
+        return tree.supplyRemaining() > 0
+                ? PowerShedReason.LINK_LIMITED
+                : PowerShedReason.PRIORITY;
+    }
+
+    private static Map<BlockCell, PowerNodeId> nodeIndex(PowerPublishedView view) {
+        Map<BlockCell, PowerNodeId> index = new LinkedHashMap<>();
+        for (PowerNodeId node : view.networkOf().keySet()) {
+            PowerNodeContribution contribution = view.contributions().get(node);
+            if (contribution == null) {
+                continue;
+            }
+            PowerNodeId existing = index.get(contribution.cell());
+            if (existing == null || node.value() < existing.value()) {
+                index.put(contribution.cell(), node);
+            }
+        }
+        return index;
+    }
+
+    private static PowerSegmentId attachSegment(
+            BlockCell cell,
+            PowerNetworkId network,
+            Map<BlockCell, PowerNodeId> cellNode,
+            PowerPublishedView view,
+            PowerDeliveryLimits limits) {
+        if (cellNode.isEmpty()) {
+            return null;
+        }
+        PowerSegmentId found = segmentAt(cell, network, cellNode, view, limits, null);
+        for (int[] face : FACES) {
+            found = segmentAt(
+                    cell.offset(face[0], face[1], face[2]), network, cellNode, view, limits, found);
+        }
+        return found;
+    }
+
+    private static PowerSegmentId segmentAt(
+            BlockCell cell,
+            PowerNetworkId network,
+            Map<BlockCell, PowerNodeId> cellNode,
+            PowerPublishedView view,
+            PowerDeliveryLimits limits,
+            PowerSegmentId found) {
+        PowerNodeId node = cellNode.get(cell);
+        if (node == null || !network.equals(view.networkOf().get(node))) {
+            return found;
+        }
+        PowerSegmentId segment = limits.segmentOf().get(node);
+        if (segment == null) {
+            return found;
+        }
+        return found == null || segment.value() < found.value() ? segment : found;
     }
 
     private static Map<PowerNodeId, Integer> applyStorage(
@@ -380,6 +528,8 @@ public final class PowerAllocator {
         private final long sortId;
         private int served;
         private PowerShedReason reason = PowerShedReason.NONE;
+        private PowerSegmentId segment;
+        private int segmentAt = -1;
 
         private Demand(
                 PowerNodeId node, ComponentKey key, int watts, PowerPriority priority, long sortId) {
@@ -397,6 +547,380 @@ public final class PowerAllocator {
         static Demand attached(PowerAttachedLoad load) {
             return new Demand(
                     null, load.key(), load.demandWatts(), load.priority(), load.key().value());
+        }
+    }
+
+    /**
+     * One network's published segments, the rated links joining them, and the flow over both.
+     *
+     * <p>The structure is a tree — every link here is a cut link — so the watts that must cross
+     * each link are determined by what hangs below it, and taking watts out of the network for one
+     * demand is a single bounded walk of that tree rather than a search. Nothing here reads the
+     * power graph: it is built from the published view and the published decomposition.
+     */
+    private static final class SegmentTree {
+
+        private final List<PowerSegmentId> segments;
+        private final Map<PowerSegmentId, Integer> index;
+        private final List<PowerCutLink> links;
+        private final int[][] adjacency;
+        private final List<List<Battery>> batteries;
+        private final int[] linkA;
+        private final int[] linkB;
+        private final int[] capacity;
+        private final int[] residual;
+        private final int[] generationRemaining;
+        private final int[] initialSupply;
+        private final int[] visitMark;
+        private final int[] stackSegment;
+        private final int[] stackBudget;
+        private final int[] stackCursor;
+        private final int[] stackLink;
+        private final int[] stackTaken;
+        private final int generationCapacity;
+        private int visitEpoch;
+
+        private SegmentTree(
+                List<PowerSegmentId> segments,
+                Map<PowerSegmentId, Integer> index,
+                List<PowerCutLink> links,
+                int[][] adjacency,
+                List<List<Battery>> batteries,
+                int[] linkA,
+                int[] linkB,
+                int[] capacity,
+                int[] generationRemaining,
+                int[] initialSupply,
+                int generationCapacity) {
+            this.segments = segments;
+            this.index = index;
+            this.links = links;
+            this.adjacency = adjacency;
+            this.batteries = batteries;
+            this.linkA = linkA;
+            this.linkB = linkB;
+            this.capacity = capacity;
+            this.residual = capacity.clone();
+            this.generationRemaining = generationRemaining;
+            this.initialSupply = initialSupply;
+            this.generationCapacity = generationCapacity;
+            int size = Math.max(1, segments.size());
+            this.visitMark = new int[size];
+            this.stackSegment = new int[size];
+            this.stackBudget = new int[size];
+            this.stackCursor = new int[size];
+            this.stackLink = new int[size];
+            this.stackTaken = new int[size];
+        }
+
+        static SegmentTree of(
+                PowerPublishedView view,
+                PowerNetworkId network,
+                Map<PowerNodeId, Integer> stored,
+                Map<PowerNodeId, Integer> generationCeiling,
+                List<PowerCutLink> cutLinks) {
+            Map<PowerNodeId, PowerSegmentId> segmentOf = view.delivery().segmentOf();
+            List<PowerNodeId> members =
+                    new ArrayList<>(view.members().getOrDefault(network, List.of()));
+            members.sort(Comparator.comparingLong(PowerNodeId::value));
+            Map<PowerSegmentId, Integer> index = new LinkedHashMap<>();
+            List<PowerSegmentId> segments = new ArrayList<>();
+            for (PowerNodeId member : members) {
+                PowerSegmentId segment = segmentOf.get(member);
+                if (segment != null && !index.containsKey(segment)) {
+                    index.put(segment, segments.size());
+                    segments.add(segment);
+                }
+            }
+            int size = segments.size();
+            int[] generationRemaining = new int[size];
+            int[] initialSupply = new int[size];
+            List<List<Battery>> batteries = new ArrayList<>(size);
+            List<List<Integer>> incidence = new ArrayList<>(size);
+            for (int segment = 0; segment < size; segment++) {
+                batteries.add(new ArrayList<>());
+                incidence.add(new ArrayList<>());
+            }
+            int generationCapacity = 0;
+            for (PowerNodeId member : members) {
+                PowerNodeContribution contribution = view.contributions().get(member);
+                PowerSegmentId segment = segmentOf.get(member);
+                if (contribution == null || segment == null) {
+                    continue;
+                }
+                int at = index.get(segment);
+                switch (contribution.role()) {
+                    case GENERATOR -> {
+                        int watts = effectiveGeneration(member, contribution, generationCeiling);
+                        generationRemaining[at] = Math.addExact(generationRemaining[at], watts);
+                        initialSupply[at] = Math.addExact(initialSupply[at], watts);
+                        generationCapacity = Math.addExact(generationCapacity, watts);
+                    }
+                    case STORAGE -> {
+                        int energy = stored.getOrDefault(member, 0);
+                        batteries.get(at).add(
+                                new Battery(member, energy, contribution.declaredCapacity()));
+                        initialSupply[at] = Math.addExact(initialSupply[at], energy);
+                    }
+                    default -> {
+                    }
+                }
+            }
+            List<PowerCutLink> links = new ArrayList<>();
+            int[] linkA = new int[cutLinks.size()];
+            int[] linkB = new int[cutLinks.size()];
+            int[] capacity = new int[cutLinks.size()];
+            for (PowerCutLink link : cutLinks) {
+                Integer a = index.get(link.segmentA());
+                Integer b = index.get(link.segmentB());
+                if (a == null || b == null) {
+                    continue;
+                }
+                int at = links.size();
+                links.add(link);
+                linkA[at] = a;
+                linkB[at] = b;
+                capacity[at] = link.capacity();
+                incidence.get(a).add(at);
+                incidence.get(b).add(at);
+            }
+            int[][] adjacency = new int[size][];
+            for (int segment = 0; segment < size; segment++) {
+                List<Integer> incident = incidence.get(segment);
+                int[] row = new int[incident.size()];
+                for (int slot = 0; slot < row.length; slot++) {
+                    row[slot] = incident.get(slot);
+                }
+                adjacency[segment] = row;
+            }
+            return new SegmentTree(
+                    segments,
+                    index,
+                    links,
+                    adjacency,
+                    batteries,
+                    Arrays.copyOf(linkA, links.size()),
+                    Arrays.copyOf(linkB, links.size()),
+                    Arrays.copyOf(capacity, links.size()),
+                    generationRemaining,
+                    initialSupply,
+                    generationCapacity);
+        }
+
+        int size() {
+            return segments.size();
+        }
+
+        int generationCapacity() {
+            return generationCapacity;
+        }
+
+        int indexOf(PowerSegmentId segment) {
+            if (segment == null) {
+                return -1;
+            }
+            Integer at = index.get(segment);
+            return at == null ? -1 : at;
+        }
+
+        int supplyRemaining() {
+            int remaining = 0;
+            for (int watts : generationRemaining) {
+                remaining = Math.addExact(remaining, watts);
+            }
+            for (List<Battery> group : batteries) {
+                for (Battery battery : group) {
+                    remaining = Math.addExact(remaining, battery.energy);
+                }
+            }
+            return remaining;
+        }
+
+        /**
+         * Takes up to {@code want} watts into one segment from anywhere the rated links can still
+         * carry them, consuming both the supply taken and the link capacity used.
+         */
+        int pull(int start, int want, boolean generation) {
+            if (start < 0 || want <= 0 || segments.isEmpty()) {
+                return 0;
+            }
+            visitEpoch++;
+            visitMark[start] = visitEpoch;
+            int top = 0;
+            stackSegment[0] = start;
+            stackBudget[0] = want;
+            stackCursor[0] = 0;
+            stackLink[0] = -1;
+            stackTaken[0] = take(start, want, generation);
+            while (true) {
+                int segment = stackSegment[top];
+                int room = stackBudget[top] - stackTaken[top];
+                int[] incident = adjacency[segment];
+                if (room <= 0 || stackCursor[top] >= incident.length) {
+                    int taken = stackTaken[top];
+                    if (top == 0) {
+                        return taken;
+                    }
+                    residual[stackLink[top]] -= taken;
+                    top--;
+                    stackTaken[top] = Math.addExact(stackTaken[top], taken);
+                    continue;
+                }
+                int link = incident[stackCursor[top]++];
+                int next = linkA[link] == segment ? linkB[link] : linkA[link];
+                if (visitMark[next] == visitEpoch) {
+                    continue;
+                }
+                int budget = Math.min(residual[link], room);
+                if (budget <= 0) {
+                    continue;
+                }
+                visitMark[next] = visitEpoch;
+                top++;
+                stackSegment[top] = next;
+                stackBudget[top] = budget;
+                stackCursor[top] = 0;
+                stackLink[top] = link;
+                stackTaken[top] = take(next, budget, generation);
+            }
+        }
+
+        /** Charges every battery from generation that can still reach it. */
+        int chargeFromSurplus() {
+            int charged = 0;
+            for (int segment = 0; segment < batteries.size(); segment++) {
+                for (Battery battery : batteries.get(segment)) {
+                    int room = battery.capacity - battery.energy;
+                    if (room <= 0) {
+                        continue;
+                    }
+                    int given = pull(segment, room, true);
+                    battery.energy = Math.addExact(battery.energy, given);
+                    charged = Math.addExact(charged, given);
+                }
+            }
+            return charged;
+        }
+
+        /**
+         * Watts each link must carry for the side hanging below it to serve all of its demand.
+         *
+         * <p>Determined by the tree, not by the order demands were served in: it is the deficit of
+         * one side, so a link whose requirement exceeds its rating is overloaded no matter which
+         * consumer happened to ask first.
+         */
+        int[] requiredImports(int[] segmentDemand) {
+            int[] required = new int[links.size()];
+            if (segments.isEmpty() || links.isEmpty()) {
+                return required;
+            }
+            int[] order = new int[segments.size()];
+            int[] parentLink = new int[segments.size()];
+            Arrays.fill(parentLink, -1);
+            int[] stack = new int[segments.size()];
+            visitEpoch++;
+            visitMark[0] = visitEpoch;
+            stack[0] = 0;
+            int top = 0;
+            int count = 0;
+            while (top >= 0) {
+                int segment = stack[top--];
+                order[count++] = segment;
+                for (int link : adjacency[segment]) {
+                    int next = linkA[link] == segment ? linkB[link] : linkA[link];
+                    if (visitMark[next] == visitEpoch) {
+                        continue;
+                    }
+                    visitMark[next] = visitEpoch;
+                    parentLink[next] = link;
+                    stack[++top] = next;
+                }
+            }
+            long[] demandBelow = new long[segments.size()];
+            long[] supplyBelow = new long[segments.size()];
+            for (int segment = 0; segment < segments.size(); segment++) {
+                demandBelow[segment] = segmentDemand[segment];
+                supplyBelow[segment] = initialSupply[segment];
+            }
+            for (int at = count - 1; at >= 1; at--) {
+                int segment = order[at];
+                int link = parentLink[segment];
+                if (link < 0) {
+                    continue;
+                }
+                int parent = linkA[link] == segment ? linkB[link] : linkA[link];
+                long deficit = demandBelow[segment] - supplyBelow[segment];
+                required[link] = (int) Math.max(0L, Math.min(Integer.MAX_VALUE, deficit));
+                demandBelow[parent] += demandBelow[segment];
+                supplyBelow[parent] += supplyBelow[segment];
+            }
+            return required;
+        }
+
+        /** Publishes what each rated link was asked for and what it carried. */
+        void reportLinks(
+                PowerPublishedView view, int[] required, Map<PowerEdgeId, PowerLinkLoad> out) {
+            for (int at = 0; at < links.size(); at++) {
+                PowerCutLink link = links.get(at);
+                PowerNodeContribution a = view.contributions().get(link.a());
+                PowerNodeContribution b = view.contributions().get(link.b());
+                if (a == null || b == null) {
+                    continue;
+                }
+                out.put(
+                        link.link(),
+                        new PowerLinkLoad(
+                                link.link(),
+                                a.cell(),
+                                b.cell(),
+                                capacity[at],
+                                capacity[at] - residual[at],
+                                required[at]));
+            }
+        }
+
+        Map<PowerNodeId, Integer> storedEnergy() {
+            Map<PowerNodeId, Integer> next = new LinkedHashMap<>();
+            for (List<Battery> group : batteries) {
+                for (Battery battery : group) {
+                    next.put(battery.node, battery.energy);
+                }
+            }
+            return next;
+        }
+
+        private int take(int segment, int want, boolean generation) {
+            if (want <= 0) {
+                return 0;
+            }
+            if (generation) {
+                int taken = Math.min(want, generationRemaining[segment]);
+                generationRemaining[segment] -= taken;
+                return taken;
+            }
+            int taken = 0;
+            for (Battery battery : batteries.get(segment)) {
+                if (taken >= want) {
+                    break;
+                }
+                int from = Math.min(battery.energy, want - taken);
+                battery.energy -= from;
+                taken = Math.addExact(taken, from);
+            }
+            return taken;
+        }
+    }
+
+    /** One storage node's live energy while a segmented network is being solved. */
+    private static final class Battery {
+        private final PowerNodeId node;
+        private final int capacity;
+        private int energy;
+
+        private Battery(PowerNodeId node, int energy, int capacity) {
+            this.node = node;
+            this.energy = energy;
+            this.capacity = capacity;
         }
     }
 

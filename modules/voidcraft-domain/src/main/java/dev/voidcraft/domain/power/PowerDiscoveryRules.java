@@ -7,6 +7,7 @@ import dev.voidcraft.model.component.ComponentHealth;
 import dev.voidcraft.model.component.ComponentOperatingState;
 import dev.voidcraft.model.component.ComponentPlacement;
 import dev.voidcraft.model.component.ComponentTypeId;
+import dev.voidcraft.model.power.PowerRating;
 import dev.voidcraft.model.space.ModelVector;
 import dev.voidcraft.model.topology.InvalidationTopic;
 import java.util.Optional;
@@ -27,9 +28,15 @@ import java.util.Set;
 public final class PowerDiscoveryRules {
 
     /** Link rating every freshly placed power block starts with, in abstract units. */
-    public static final int DEFAULT_LINK_CAPACITY = 16;
+    public static final int DEFAULT_LINK_CAPACITY = PowerRating.STANDARD_LINK_CAPACITY;
 
-    /** Emergency cable links deliberately carry less than a normal installed conduit. */
+    /**
+     * Emergency cable links deliberately carry less than a normal installed conduit.
+     *
+     * <p>Below {@link PowerRating#STANDARD_LINK_CAPACITY} is what makes the rating
+     * {@link PowerRating#metered(int) metered}, so this is a throughput limit the allocator
+     * enforces rather than a number only the inspector ever reads.
+     */
     public static final int EMERGENCY_CABLE_LINK_CAPACITY = 4;
 
     /** Declared generation a freshly placed generator starts with, in watts. */

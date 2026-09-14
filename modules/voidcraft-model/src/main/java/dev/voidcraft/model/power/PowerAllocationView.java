@@ -2,7 +2,9 @@ package dev.voidcraft.model.power;
 
 import dev.voidcraft.model.component.ComponentKey;
 import dev.voidcraft.model.ship.ShipKey;
+import java.util.ArrayList;
 import java.util.LinkedHashMap;
+import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
@@ -23,6 +25,7 @@ import java.util.Optional;
  * @param attached attached-load shares, keyed by component
  * @param storedEnergy post-tick stored watt-ticks, keyed by storage node
  * @param isolatedDemand ship-level unserved isolated watts
+ * @param linkLoads what each rated cut link was asked to carry and what it carried, by edge
  */
 public record PowerAllocationView(
         ShipKey ship,
@@ -32,7 +35,8 @@ public record PowerAllocationView(
         Map<PowerNodeId, PowerConsumerShare> consumers,
         Map<ComponentKey, PowerConsumerShare> attached,
         Map<PowerNodeId, Integer> storedEnergy,
-        int isolatedDemand) {
+        int isolatedDemand,
+        Map<PowerEdgeId, PowerLinkLoad> linkLoads) {
 
     public PowerAllocationView {
         Objects.requireNonNull(ship, "ship");
@@ -41,6 +45,7 @@ public record PowerAllocationView(
         Objects.requireNonNull(consumers, "consumers");
         Objects.requireNonNull(attached, "attached");
         Objects.requireNonNull(storedEnergy, "storedEnergy");
+        Objects.requireNonNull(linkLoads, "linkLoads");
         if (topologyVersion < 0L) {
             throw new IllegalArgumentException(
                     "topology version must not be negative, got " + topologyVersion);
@@ -60,12 +65,61 @@ public record PowerAllocationView(
             copiedStored.put(entry.getKey(), entry.getValue());
         }
         storedEnergy = Map.copyOf(copiedStored);
+        linkLoads = Map.copyOf(linkLoads);
         for (PowerNetworkFlow flow : flows.values()) {
             if (!flow.conserves()) {
                 throw new IllegalArgumentException(
                         "network " + flow.network() + " violates conservation");
             }
         }
+    }
+
+    /**
+     * An allocation over a ship with no rated cut link.
+     *
+     * @param ship the ship
+     * @param topologyVersion the published view this solve read
+     * @param degrade why the solver refused, or {@link PowerDegradeReason#NONE}
+     * @param flows per-network allocated watts
+     * @param consumers graph-node consumer shares
+     * @param attached attached-load shares
+     * @param storedEnergy post-tick stored watt-ticks
+     * @param isolatedDemand ship-level unserved isolated watts
+     */
+    public PowerAllocationView(
+            ShipKey ship,
+            long topologyVersion,
+            PowerDegradeReason degrade,
+            Map<PowerNetworkId, PowerNetworkFlow> flows,
+            Map<PowerNodeId, PowerConsumerShare> consumers,
+            Map<ComponentKey, PowerConsumerShare> attached,
+            Map<PowerNodeId, Integer> storedEnergy,
+            int isolatedDemand) {
+        this(
+                ship,
+                topologyVersion,
+                degrade,
+                flows,
+                consumers,
+                attached,
+                storedEnergy,
+                isolatedDemand,
+                Map.of());
+    }
+
+    /**
+     * The rated cut links that were asked for more than their rating this tick.
+     *
+     * @return the overloaded loads in edge order; empty when every link kept up
+     */
+    public List<PowerLinkLoad> overloadedLinks() {
+        List<PowerLinkLoad> overloaded = new ArrayList<>();
+        for (PowerLinkLoad load : linkLoads.values()) {
+            if (load.overloaded()) {
+                overloaded.add(load);
+            }
+        }
+        return List.copyOf(overloaded);
     }
 
     /**
