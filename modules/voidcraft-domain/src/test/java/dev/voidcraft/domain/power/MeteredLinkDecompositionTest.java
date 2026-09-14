@@ -10,6 +10,8 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import dev.voidcraft.model.power.PowerAllocationView;
+import dev.voidcraft.model.power.PowerAllocator;
 import dev.voidcraft.model.power.PowerCutLink;
 import dev.voidcraft.model.power.PowerDeliveryLimits;
 import dev.voidcraft.model.power.PowerEdge;
@@ -18,7 +20,9 @@ import dev.voidcraft.model.power.PowerNodeId;
 import dev.voidcraft.model.power.PowerNodeRole;
 import dev.voidcraft.model.power.PowerPublishedView;
 import dev.voidcraft.model.power.PowerRating;
+import dev.voidcraft.model.power.PowerShedReason;
 import java.util.List;
+import java.util.Map;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
@@ -151,6 +155,38 @@ class MeteredLinkDecompositionTest {
 
         assertTrue(engine.view().delivery().isEmpty(),
                 "a link that conducts nothing cannot be a route anything is limited by");
+    }
+
+    @Test
+    @DisplayName("two cables side by side are not throttled at all, and this is what that costs")
+    void parallelCablesAreNotThrottledAtAll() {
+        // The disclosed limit of ADR-0038 D3, asserted rather than left in prose. Nothing stops a
+        // crew running two cables across one severed run, and neither is a cut link, so the pair
+        // carries the full demand — not 8, not 4, but everything. If edge-limited flow ever
+        // covers parallel routes, this case should start failing and be rewritten, not deleted.
+        PowerGraph graph = graph();
+        SpanningForestEngine engine = new SpanningForestEngine();
+        engine.attach(graph);
+        addNode(graph, engine, node(1L, 0, PowerNodeRole.GENERATOR, 64));
+        addNode(graph, engine, node(2L, 1, PowerNodeRole.CONDUIT, 0));
+        addNode(graph, engine, node(3L, 2, PowerNodeRole.CONDUIT, 0));
+        addNode(graph, engine, node(4L, 3, PowerNodeRole.CONSUMER, 40));
+        addEdge(graph, engine, rated(1L, 1L, 2L, PowerRating.STANDARD_LINK_CAPACITY));
+        addEdge(graph, engine, rated(2L, 2L, 3L, 4));
+        addEdge(graph, engine, rated(3L, 2L, 3L, 4));
+        addEdge(graph, engine, rated(4L, 3L, 4L, PowerRating.STANDARD_LINK_CAPACITY));
+        drain(engine);
+        PowerPublishedView view = engine.view();
+        assertTrue(view.delivery().isEmpty(), "neither cable is a cut link, so neither is a limit");
+
+        PowerAllocationView allocated =
+                PowerAllocator.allocate(view, Map.of(), Map.of(), Map.of(), List.of());
+
+        assertEquals(40, allocated.consumers().get(new PowerNodeId(4L)).served(),
+                "two links rated 4 carry 40 W between them: the rating is not enforced here");
+        assertEquals(PowerShedReason.NONE,
+                allocated.consumers().get(new PowerNodeId(4L)).reason());
+        assertTrue(allocated.linkLoads().isEmpty(), "and nothing is reported as carrying it");
     }
 
     /** A generator and conduit, a cable rated 4, then a conduit and a consumer beyond it. */

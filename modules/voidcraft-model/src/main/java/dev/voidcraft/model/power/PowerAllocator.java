@@ -325,12 +325,14 @@ public final class PowerAllocator {
         SegmentTree tree =
                 SegmentTree.of(view, network, stored, generationCeiling, cutLinks);
         demands.sort(DEMAND_ORDER);
-        int[] segmentDemand = new int[tree.size()];
+        // Long, unlike every other accumulator here: this one sums raw declared demand before
+        // any supply bounds it, so a fixture that would merely starve on the pooled path must not
+        // become an arithmetic failure on this one.
+        long[] segmentDemand = new long[tree.size()];
         for (Demand demand : demands) {
             demand.segmentAt = tree.indexOf(demand.segment);
             if (demand.segmentAt >= 0) {
-                segmentDemand[demand.segmentAt] =
-                        Math.addExact(segmentDemand[demand.segmentAt], demand.watts);
+                segmentDemand[demand.segmentAt] += demand.watts;
             }
         }
         int[] required = tree.requiredImports(segmentDemand);
@@ -568,7 +570,7 @@ public final class PowerAllocator {
         private final int[] linkA;
         private final int[] linkB;
         private final int[] capacity;
-        private final int[] residual;
+        private final int[] net;
         private final int[] generationRemaining;
         private final int[] initialSupply;
         private final int[] visitMark;
@@ -600,7 +602,7 @@ public final class PowerAllocator {
             this.linkA = linkA;
             this.linkB = linkB;
             this.capacity = capacity;
-            this.residual = capacity.clone();
+            this.net = new int[capacity.length];
             this.generationRemaining = generationRemaining;
             this.initialSupply = initialSupply;
             this.generationCapacity = generationCapacity;
@@ -738,7 +740,12 @@ public final class PowerAllocator {
 
         /**
          * Takes up to {@code want} watts into one segment from anywhere the rated links can still
-         * carry them, consuming both the supply taken and the link capacity used.
+         * carry them, consuming the supply taken and the link headroom used.
+         *
+         * <p>A link's state is its <em>net</em> flow, not a one-way residual: watts pulled one way
+         * and watts pulled the other way cancel, because that is what a tick of steady flow across
+         * an undirected link actually is. Booking them as separate withdrawals would saturate a
+         * cable that is really carrying their difference, and would refuse load a rating covers.
          */
         int pull(int start, int want, boolean generation) {
             if (start < 0 || want <= 0 || segments.isEmpty()) {
@@ -761,7 +768,7 @@ public final class PowerAllocator {
                     if (top == 0) {
                         return taken;
                     }
-                    residual[stackLink[top]] -= taken;
+                    carry(stackLink[top], segment, taken);
                     top--;
                     stackTaken[top] = Math.addExact(stackTaken[top], taken);
                     continue;
@@ -771,7 +778,7 @@ public final class PowerAllocator {
                 if (visitMark[next] == visitEpoch) {
                     continue;
                 }
-                int budget = Math.min(residual[link], room);
+                int budget = Math.min(capacity[link] - flowing(link, next), room);
                 if (budget <= 0) {
                     continue;
                 }
@@ -803,13 +810,16 @@ public final class PowerAllocator {
         }
 
         /**
-         * Watts each link must carry for the side hanging below it to serve all of its demand.
+         * Watts each link must carry for the side that needs to import to serve all of its demand.
          *
-         * <p>Determined by the tree, not by the order demands were served in: it is the deficit of
-         * one side, so a link whose requirement exceeds its rating is overloaded no matter which
-         * consumer happened to ask first.
+         * <p>Determined by the tree, not by the order demands were served in, so a link whose
+         * requirement exceeds its rating is overloaded no matter which consumer happened to ask
+         * first. <b>Both</b> sides are measured: which end of a link holds the generation is a
+         * property of the ship, not of the walk, and rooting the walk at one segment and reading
+         * only the far side's deficit would report zero for every cable whose supply happens to
+         * sit on the rooted side — which segment that is comes down to node-id order.
          */
-        int[] requiredImports(int[] segmentDemand) {
+        int[] requiredImports(long[] segmentDemand) {
             int[] required = new int[links.size()];
             if (segments.isEmpty() || links.isEmpty()) {
                 return required;
@@ -838,9 +848,13 @@ public final class PowerAllocator {
             }
             long[] demandBelow = new long[segments.size()];
             long[] supplyBelow = new long[segments.size()];
+            long totalDemand = 0L;
+            long totalSupply = 0L;
             for (int segment = 0; segment < segments.size(); segment++) {
                 demandBelow[segment] = segmentDemand[segment];
                 supplyBelow[segment] = initialSupply[segment];
+                totalDemand += demandBelow[segment];
+                totalSupply += supplyBelow[segment];
             }
             for (int at = count - 1; at >= 1; at--) {
                 int segment = order[at];
@@ -849,7 +863,10 @@ public final class PowerAllocator {
                     continue;
                 }
                 int parent = linkA[link] == segment ? linkB[link] : linkA[link];
-                long deficit = demandBelow[segment] - supplyBelow[segment];
+                long below = demandBelow[segment] - supplyBelow[segment];
+                long above = (totalDemand - demandBelow[segment])
+                        - (totalSupply - supplyBelow[segment]);
+                long deficit = Math.max(below, above);
                 required[link] = (int) Math.max(0L, Math.min(Integer.MAX_VALUE, deficit));
                 demandBelow[parent] += demandBelow[segment];
                 supplyBelow[parent] += supplyBelow[segment];
@@ -874,7 +891,7 @@ public final class PowerAllocator {
                                 a.cell(),
                                 b.cell(),
                                 capacity[at],
-                                capacity[at] - residual[at],
+                                Math.abs(net[at]),
                                 required[at]));
             }
         }
@@ -887,6 +904,24 @@ public final class PowerAllocator {
                 }
             }
             return next;
+        }
+
+        /**
+         * Watts already moving across one link in the direction that would feed {@code from}'s
+         * neighbour — negative when the link is currently carrying the other way, which is
+         * exactly the headroom a reversing pull gets to reclaim.
+         */
+        private int flowing(int link, int from) {
+            return from == linkA[link] ? net[link] : -net[link];
+        }
+
+        /** Books watts leaving {@code from} across one link toward its other endpoint. */
+        private void carry(int link, int from, int watts) {
+            if (from == linkA[link]) {
+                net[link] += watts;
+            } else {
+                net[link] -= watts;
+            }
         }
 
         private int take(int segment, int want, boolean generation) {

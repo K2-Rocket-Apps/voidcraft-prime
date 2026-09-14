@@ -138,6 +138,12 @@ public final class EmergencyCableSystem implements ShipLifecycleListener {
     @CalledIn(TickPhase.P5_SOLVE_POWER)
     public int observeOverload(PowerAllocationView allocation) {
         Objects.requireNonNull(allocation, "allocation");
+        if (!allocation.solvable()) {
+            // A degraded solve reports no link loads because it allocated nothing, not because
+            // the cables coped. Clearing the count here would let ordinary structure churn —
+            // exactly what surrounds a cable — defer the budget indefinitely. Hold it instead.
+            return 0;
+        }
         ShipKey ship = allocation.ship();
         Map<BlockCell, EmergencyCable> byCell = cables.get(ship);
         if (byCell == null || byCell.isEmpty()) {

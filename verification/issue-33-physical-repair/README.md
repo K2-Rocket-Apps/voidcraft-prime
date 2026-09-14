@@ -19,9 +19,13 @@ harness, bringing the repair suites to 86.
 **A second pass then closed the one criterion the first left open.** The emergency cable's rating
 was real and discovered but throttled nothing, and that was recorded here rather than claimed as
 met. Metered cut links (ADR-0038 D3, amending ADR-0012 D6) now enforce it: the cable carries its
-rating and no more, the refusal names the cable, and a cable held above its rating burns out.
-Twenty-seven further cases cover it, across three new test classes and three new integration cases;
-see **Closing criterion 4** below.
+rating and no more, the load it refuses is shed as `LINK_LIMITED` with the overloaded link naming
+the cable's own cells, and a cable held above its rating burns out. **Forty further cases** cover
+it — 19 in `PowerLinkLimitedAllocationTest`, 7 in `MeteredLinkDecompositionTest`, 3 in
+`MeteredLinkBenchmarkTest`, 7 more in `EmergencyCableScenarioTest`, 2 more in
+`RepairRestorationIntegrationTest` (plus one rewritten in place), and 2 in `PowerInspectorTest`
+— taking the suite from 2,345 to **2,385**. Two of them exist because independent review found
+two real defects in the first draft of this work; see **What review found** below.
 
 **One production defect was found and fixed on the way.** Building the evidence honestly — firing a
 real hit through `DamageEngine` rather than editing a block and hand-writing a work order — showed
@@ -77,7 +81,7 @@ java -jar junit-platform-console-standalone-1.10.2.jar execute \
 ```
 
 ```text
-2372 tests found, 2372 successful, 0 failed        (2345 before this pass)
+2385 tests found, 2385 successful, 0 failed        (2345 before this pass)
 ```
 
 The authoritative gates — `./gradlew build`, `checkFormat`, `checkArchitectureSources`,
@@ -168,8 +172,8 @@ No claim below rests on a command that did not run.
 | Required scenario (section 8) | Evidence |
 |---|---|
 | Each repair family success/failure/interruption/resource/protection/range/version | `RepairFamilyScenarioTest` — 11 cases covering `HULL_SEAL`, `CONDUIT`, `CONSOLE`, `COOLANT_PATH` (block and component forms), `COMPONENT`, and `SUPPRESS_HAZARD`; the two emergency-cable kinds are reached through `startEmergencyCable` in the integration suite instead, because `report` plus `start` cannot mint them |
-| Real power/atmosphere/component restoration after topology convergence | `RepairRestorationIntegrationTest` — 18 cases on the production composition, every one of them driven by a real committed hit |
-| Emergency cable capacity, overload, duplicate route, damage, expiry, unload/restart, cleanup | `EmergencyCableScenarioTest` — 16 cases, now including the five overload ones: a burn-out at the budget through the ordinary removal plan, a tick inside the rating clearing the count, an overload elsewhere on the ship not counting, another ship's allocation not touching these cables, and a reinstalled cable getting a fresh budget. Capacity itself is enforced by the allocator and covered by `PowerLinkLimitedAllocationTest` (12 cases) and `MeteredLinkDecompositionTest` (6 cases); the whole chain from a real cut conduit to a throttled consumer to a burned-out cable is in `RepairRestorationIntegrationTest` (3 cases) |
+| Real power/atmosphere/component restoration after topology convergence | `RepairRestorationIntegrationTest` — 20 cases on the production composition, every one of them driven by a real committed hit |
+| Emergency cable capacity, overload, duplicate route, damage, expiry, unload/restart, cleanup | `EmergencyCableScenarioTest` — 18 cases, now including the seven overload ones: a burn-out at the budget through the ordinary removal plan, a tick inside the rating clearing the count, an overload elsewhere on the ship not counting, another ship's allocation not touching these cables, and a reinstalled cable getting a fresh budget, a degraded tick neither counting nor clearing, and a restart starting the budget again. Capacity itself is enforced by the allocator and covered by `PowerLinkLimitedAllocationTest` (19 cases) and `MeteredLinkDecompositionTest` (7 cases); the whole chain from a real cut conduit to a throttled consumer to a burned-out cable is in `RepairRestorationIntegrationTest` (3 cases) |
 | Two actors on one target, disconnect/death, replay, stale task | `RepairContentionTest` — contention and hand-over, a same-tick race that commits once, `interruptActor`, `interruptAll`, replay of a settled key, a completed task named again, and a target/task mismatch |
 | Inventory transaction/idempotence and rollback | `RepairInventoryTransactionTest` — 8 ordered-ledger cases |
 | Repair burst/topology/event/network benchmarks | `RepairBurstBenchmarkTest` — 6 cases: a burst drains at exactly its configured budget, an idle tick over a full backlog performs zero per-task validation, per-tick cost is equal for equal active actions regardless of backlog size, a flooded work-order ingress sits exactly on its bound, a flooded action ingress admits exactly `maxActiveActions` and refuses the rest by name, and the settled-result window is bounded |
@@ -218,23 +222,67 @@ shed reason           = LINK_LIMITED
 link load             = capacity 4, flow 4, required 8, throttled 4
 ```
 
-**What it costs, on this host.** Publishing a 1,500-node run: p50 **0.75 ms** with no metered link
-and p50 **2.10 ms** with one cable in it, nearest-rank over 31 repeats after 20 warm-ups, both
-measured in the same method so the comparison is not of JIT states. Solving 749 consumers: p50
-**0.84 ms** pooled, p50 **1.97 ms** across the cable's two segments. One under-rated link in a
-1,500-link chain yields **two** segments, not 1,500 — every link in a chain is a bridge, but only
-metered ones split it — so the cost tracks rated links rather than ship size, and a ship carrying
-no under-rated link is not decomposed at all (`MeteredLinkBenchmarkTest`). These are instrument-mode
-figures on this container and are not ADR-0003 budget results; ADR-0003 still registers no
-reference host.
+**What it costs, and which quantity bounds which cost.** Two claims live here and conflating them
+would overstate the result, so they are separated.
 
-**What is deliberately still not modelled, stated precisely.** A min cut of several *parallel*
-metered links is not enforced: two cables rated 4 side by side carry 8, not 4, because neither is a
-cut link and splitting flow between parallel paths is the solver ADR-0012 D2's rejected-options
-table refuses. No emergency cable placement produces that shape — a cable bridges a severed run,
-which is exactly the cut-link case — and `aRedundantCableIsNotACutLink` asserts the behaviour
-rather than leaving it to be discovered. The overload count is live risk rather than durable state
-and restarts at zero, which is the same budget a freshly placed cable gets.
+*Publishing* the decomposition is one bridge search and one segment walk over each affected
+network, so it is proportional to **that network**, not to the rated-link count: measured at two
+chain lengths, p50 ≈ 1.0 ms at 375 nodes and ≈ 3.8 ms at 1,500. What the rated-link count bounds
+is the number of **segments** — one cable in a 1,500-link chain yields **two**, though every link
+in a chain is a bridge — and that is what bounds the allocator's per-demand walk, whatever the
+run's length.
+
+Against an undecomposed run of the same size: publishing costs roughly **1.6–2.6×** (p50 1.1–1.2 ms
+against 1.9–2.7 ms) and solving 749 consumers roughly **2×** (p50 ≈ 1.0 ms against ≈ 2.0 ms), each
+nearest-rank over 31 repeats after 20 warm-ups, metered and unmetered measured in the same method
+so the comparison is not of JIT states. **Absolute figures move by up to a factor of two between
+runs on this container**, so the ratios and the segment count are the claims and the milliseconds
+are context; `MeteredLinkBenchmarkTest` prints all of them and asserts the shape rather than a
+time. A ship carrying no under-rated link is not decomposed at all — it pays one scan of the
+retained edge list and walks no connectivity. These are instrument-mode figures and are not
+ADR-0003 budget results; ADR-0003 still registers no reference host.
+
+**What is deliberately still not modelled, stated precisely.** Parallel metered links are not
+enforced *at all* — not to their combined rating, not to anything. Two cables side by side are
+neither of them a cut link, so neither is published as a limit and the pair carries whatever the
+network asks, exactly as before this pass. **Nothing prevents that placement**: `canInstall`
+refuses a second cable at the same cell and enforces per-ship and server-wide counts, and nothing
+else, so a crew bridging a severed two-wide run with two cables gets the old unthrottled
+behaviour. `parallelCablesAreNotThrottledAtAll` drives that case through the real engine and
+allocator and asserts the measured outcome — 40 W across two links rated 4, shed reason `NONE`,
+nothing reported as carrying it — so the gap is pinned by execution rather than described.
+Splitting flow between parallel paths is the solver ADR-0012 D2's rejected-options table refuses;
+the single-cable case this issue is about is the cut-link case.
+
+**Where the risk is visible, and to whom.** `PowerInspector` — the server-side surface that
+answers "why is this consumer dark?" — prints one line per rated cut link: cells, rating, watts
+carried, watts needed, whether it is overloaded, and how many loads its rating refused this tick.
+Before that it reported a thin link's presence and the consumer's non-isolation and connected
+neither to the other. This is a developer surface: **no client projection carries the
+decomposition**, and a player learns about the cable the physical way, when it burns out. The
+overload count is live risk rather than durable state and restarts at zero, which is the same
+budget a freshly placed cable gets (`aRestartRestoresTheCableWithAFreshOverloadBudget`); a
+degraded tick neither counts nor clears it, because it allocated no watts
+(`aDegradedTickNeitherCountsNorClearsTheOverloadBudget`).
+
+## What review found
+
+Two independent reviewers in separate contexts, with deliberately different briefs, read this
+pass. Both found real defects, and both classes of defect are now covered by cases that were
+executed against the broken code first and fail on it:
+
+| Found | Effect | Fix | Case that would have caught it |
+|---|---|---|---|
+| `requiredImports` measured only the side of each link away from the tree's root | A cable throttling a real load reported `requiredWatts = 0` and never burned out, decided by which end held the lower node ids — roughly half of placements | Both sides are measured | `overloadIsReportedWhicheverSideTheGeneratorIsNumberedOn`, and a 400-fixture differential against the two-sided deficit |
+| Opposite-direction pulls were both charged to one undirected residual | A cable carrying a *net* 2 W reported itself saturated at 6 W and refused load its rating covered; the segmented solve served less than the unsegmented pool would have | A link's state is its signed net flow, so the two cancel | `oppositeFlowsCancelInsteadOfSaturatingTheLink`, plus a 600-fixture check that a cable with headroom serves exactly what the pool does |
+| A degraded tick cleared the overload budget | The structure churn that surrounds fitting a cable would have deferred burnout indefinitely | A degraded tick counts nothing and clears nothing | `aDegradedTickNeitherCountsNorClearsTheOverloadBudget` |
+| `overloadedLinks()` claimed edge order from a `Map.copyOf` | Unspecified, per-run-salted iteration order behind two `get(0)` callers | Sorted by edge id | the claim now matches the code |
+| An `int` accumulator of raw declared demand | A fixture that merely starves on the pooled path threw on this one | Widened to `long` | `absurdDemandStarvesRatherThanThrowing` |
+
+The remaining findings were about claims rather than code — the cost claim above conflated two
+quantities, "no cable placement produces that shape" was false, "the refusal names the cable"
+overstated what `LINK_LIMITED` carries, and the millisecond figures were not reproducible. Each is
+corrected in place above rather than footnoted.
 
 ## Honest gaps
 

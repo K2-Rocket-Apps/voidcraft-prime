@@ -21,12 +21,15 @@ import org.junit.jupiter.api.Test;
 /**
  * Issue #33 section 9: the rated-link work is proportional to rated links, not to the ship.
  *
- * <p>Two properties are what keep criterion 4 affordable, and both are measured rather than
- * asserted in prose. A ship with no under-rated link pays nothing at all — the decomposition
- * returns {@link PowerDeliveryLimits#none()} before it walks anything. A ship with one cable in a
- * 1,500-node run is decomposed into two segments, not 1,500, because only metered cut links split
- * it, so the allocator's extra walk per demand is over a handful of segments whatever the run's
- * length.
+ * <p>Two different things are bounded by two different quantities, and conflating them would
+ * overstate this. <b>Publishing</b> the decomposition is one bridge search and one segment walk
+ * over each affected network: proportional to that network, the same order as building the view
+ * that carries it, and measured at two chain lengths below so the reader can see it grow. What is
+ * bounded by the number of rated links is the number of <b>segments</b> — one cable in a
+ * 1,500-link chain yields two, though every link in a chain is a bridge — and that is what bounds
+ * the allocator's per-demand walk, whatever the run's length. A ship with no under-rated link is
+ * not decomposed at all: the edge scan finds nothing metered and returns
+ * {@link PowerDeliveryLimits#none()} without walking connectivity.
  *
  * <p>Wall-clock here is instrument mode on whatever host runs the suite and is reported, not
  * asserted against an ADR-0003 budget; the ceiling is only a stall guard. Every timing is a
@@ -47,7 +50,36 @@ class MeteredLinkBenchmarkTest {
     private static final int WARMUP = 20;
 
     @Test
-    @DisplayName("publishing a 1,500-node run costs the same with and without one cable in it")
+    @DisplayName("publishing the decomposition grows with the network it decomposes")
+    void publishingTheDecompositionGrowsWithTheNetwork() {
+        Harness small = chain(RUN / 4, RUN / 8);
+        Harness large = chain(RUN, RUN / 2);
+        for (int repeat = 0; repeat < WARMUP; repeat++) {
+            small.engine.view();
+            large.engine.view();
+        }
+        long[] smallNs = new long[SAMPLES];
+        long[] largeNs = new long[SAMPLES];
+        for (int repeat = 0; repeat < SAMPLES; repeat++) {
+            smallNs[repeat] = measure(small);
+            largeNs[repeat] = measure(large);
+        }
+
+        System.out.println("issue-33 publish-scaling"
+                + " nodes=" + (RUN / 4) + " p50Ns=" + percentile(smallNs, 50)
+                + " nodes=" + RUN + " p50Ns=" + percentile(largeNs, 50));
+
+        assertEquals(1, small.engine.view().delivery().links().size());
+        assertEquals(1, large.engine.view().delivery().links().size(),
+                "the same single rated link at both sizes; what differs is the network walked");
+        assertEquals(
+                2L,
+                large.engine.view().delivery().segmentOf().values().stream().distinct().count(),
+                "the segment count is what the rated-link budget bounds, and it does not grow");
+    }
+
+    @Test
+    @DisplayName("a 1,500-node run with one cable costs more to publish than one without")
     void theDecompositionIsProportionalToRatedLinksNotToTheShip() {
         Harness unmetered = chain(RUN, -1);
         Harness metered = chain(RUN, RUN / 2);

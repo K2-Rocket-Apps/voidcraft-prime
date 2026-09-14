@@ -27,11 +27,13 @@ import java.util.Map;
  *
  * <h2>Cost</h2>
  *
- * <p>Nothing runs at all unless a ship carries a conducting metered link, which today means an
- * emergency cable and nothing else. When one exists, the bridge search and the segment walk are
- * each one pass over the affected networks only — the same order as building the published view
- * that carries them, and never a whole-ship or per-tick scan: this runs where the view is built,
- * which is P4's already-bounded publication path.
+ * <p>A ship with no conducting metered link — which today means every ship carrying no emergency
+ * cable — pays one scan of the retained edge list and stops there, walking no connectivity. When
+ * one does exist, the bridge search and the segment walk are each one pass over the affected
+ * networks only: proportional to those networks, the same order as building the published view
+ * that carries them, and never a whole-ship or per-tick scan, because this runs where the view is
+ * built, which is P4's already-bounded publication path. What the rated-link count bounds is the
+ * number of segments produced, and therefore the allocator's per-demand walk — not this.
  */
 final class MeteredLinkDecomposition {
 

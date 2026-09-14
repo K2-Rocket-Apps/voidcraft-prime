@@ -356,6 +356,288 @@ class PowerLinkLimitedAllocationTest {
         }
     }
 
+    @Test
+    @DisplayName("the overload is reported whichever side of the cable the node ids put the plant")
+    void overloadIsReportedWhicheverSideTheGeneratorIsNumberedOn() {
+        // The segment tree has to be rooted somewhere, and it is rooted at the lowest-numbered
+        // member. Reading only the far side's deficit would therefore report zero for every cable
+        // whose supply sits on the rooted side — a real cable that throttles a real load while
+        // reporting itself healthy, and never burning out, decided by block placement order.
+        PowerNodeId consumer = new PowerNodeId(1L);
+        PowerNodeId farConduit = new PowerNodeId(2L);
+        PowerNodeId nearConduit = new PowerNodeId(3L);
+        PowerNodeId generator = new PowerNodeId(4L);
+        Map<PowerNodeId, PowerNodeContribution> contributions = new LinkedHashMap<>();
+        contributions.put(consumer, contrib(PowerNodeRole.CONSUMER, 8, 4));
+        contributions.put(farConduit, contrib(PowerNodeRole.CONDUIT, 0, 3));
+        contributions.put(nearConduit, contrib(PowerNodeRole.CONDUIT, 0, 1));
+        contributions.put(generator, contrib(PowerNodeRole.GENERATOR, 64, 0));
+        Map<PowerNodeId, PowerSegmentId> segments = new LinkedHashMap<>();
+        segments.put(consumer, FAR);
+        segments.put(farConduit, FAR);
+        segments.put(nearConduit, NEAR);
+        segments.put(generator, NEAR);
+        PowerDeliveryLimits limits = new PowerDeliveryLimits(
+                segments,
+                List.of(new PowerCutLink(CABLE, nearConduit, farConduit, NEAR, FAR, 4)));
+
+        PowerAllocationView view = PowerAllocator.allocate(
+                published(contributions, List.copyOf(contributions.keySet()), limits),
+                Map.of(),
+                Map.of(),
+                Map.of(),
+                List.of());
+
+        assertEquals(4, view.consumers().get(consumer).served());
+        PowerLinkLoad load = view.linkLoads().get(CABLE);
+        assertEquals(8, load.requiredWatts(),
+                "the importing side is the one with the deficit, whichever end it is numbered at");
+        assertEquals(4, load.flowWatts());
+        assertTrue(load.overloaded());
+        assertEquals(List.of(load), view.overloadedLinks());
+    }
+
+    @Test
+    @DisplayName("watts pulled each way across one cable cancel rather than both spending it")
+    void oppositeFlowsCancelInsteadOfSaturatingTheLink() {
+        // Each side holds supply the other side's load reaches for. Booking the two pulls as
+        // separate withdrawals saturates a cable that is really carrying their difference, and
+        // refuses load the rating covers: the net crossing here is 2 W over a link rated 6.
+        PowerNodeId nearConsumer = new PowerNodeId(1L);
+        PowerNodeId nearConduit = new PowerNodeId(2L);
+        PowerNodeId battery = new PowerNodeId(3L);
+        PowerNodeId farConduit = new PowerNodeId(4L);
+        PowerNodeId generator = new PowerNodeId(5L);
+        PowerNodeId farConsumer = new PowerNodeId(6L);
+        Map<PowerNodeId, PowerNodeContribution> contributions = new LinkedHashMap<>();
+        contributions.put(nearConsumer, contrib(PowerNodeRole.CONSUMER, 5, 0));
+        contributions.put(nearConduit, contrib(PowerNodeRole.CONDUIT, 0, 1));
+        contributions.put(battery, contrib(PowerNodeRole.STORAGE, 10, 2));
+        contributions.put(farConduit, contrib(PowerNodeRole.CONDUIT, 0, 4));
+        contributions.put(generator, contrib(PowerNodeRole.GENERATOR, 6, 5));
+        contributions.put(farConsumer, contrib(PowerNodeRole.CONSUMER, 8, 6));
+        Map<PowerNodeId, PowerSegmentId> segments = new LinkedHashMap<>();
+        segments.put(nearConsumer, NEAR);
+        segments.put(nearConduit, NEAR);
+        segments.put(battery, NEAR);
+        segments.put(farConduit, FAR);
+        segments.put(generator, FAR);
+        segments.put(farConsumer, FAR);
+        PowerDeliveryLimits limits = new PowerDeliveryLimits(
+                segments,
+                List.of(new PowerCutLink(CABLE, nearConduit, farConduit, NEAR, FAR, 6)));
+
+        PowerAllocationView view = PowerAllocator.allocate(
+                published(contributions, List.copyOf(contributions.keySet()), limits),
+                Map.of(battery, 10),
+                Map.of(),
+                Map.of(),
+                List.of());
+
+        assertTrue(view.conserves());
+        assertEquals(5, view.consumers().get(nearConsumer).served());
+        assertEquals(8, view.consumers().get(farConsumer).served(),
+                "the whole demand fits: 6 W generated on its own side, 2 W imported over a 6 W link");
+        assertEquals(13, view.flow(NET).orElseThrow().consumption());
+        PowerLinkLoad load = view.linkLoads().get(CABLE);
+        assertEquals(2, load.flowWatts(), "the link carries the net, not the sum of both pulls");
+        assertEquals(2, load.requiredWatts());
+        assertFalse(load.overloaded());
+    }
+
+    @Test
+    @DisplayName("an absurd declared demand behind a cable starves rather than overflowing")
+    void absurdDemandStarvesRatherThanThrowing() {
+        PowerNodeId second = new PowerNodeId(9L);
+        Map<PowerNodeId, PowerNodeContribution> contributions = new LinkedHashMap<>();
+        contributions.put(GENERATOR, contrib(PowerNodeRole.GENERATOR, 64, 0));
+        contributions.put(NEAR_CONDUIT, contrib(PowerNodeRole.CONDUIT, 0, 1));
+        contributions.put(FAR_CONDUIT, contrib(PowerNodeRole.CONDUIT, 0, 3));
+        contributions.put(FAR_CONSUMER, contrib(PowerNodeRole.CONSUMER, 2_000_000_000, 4));
+        contributions.put(second, contrib(PowerNodeRole.CONSUMER, 2_000_000_000, 5));
+        Map<PowerNodeId, PowerSegmentId> segments = new LinkedHashMap<>();
+        segments.put(GENERATOR, NEAR);
+        segments.put(NEAR_CONDUIT, NEAR);
+        segments.put(FAR_CONDUIT, FAR);
+        segments.put(FAR_CONSUMER, FAR);
+        segments.put(second, FAR);
+        PowerDeliveryLimits limits = new PowerDeliveryLimits(
+                segments,
+                List.of(new PowerCutLink(CABLE, NEAR_CONDUIT, FAR_CONDUIT, NEAR, FAR, 4)));
+
+        List<PowerNodeId> members = List.copyOf(contributions.keySet());
+        // The aggregate is topology's declared summary, which the allocator never reads; it is
+        // saturated by hand here because an int summary cannot hold what this fixture declares.
+        PowerPublishedView published = new PowerPublishedView(
+                SHIP,
+                1L,
+                true,
+                false,
+                members.stream().collect(java.util.stream.Collectors.toMap(
+                        node -> node, node -> NET, (left, right) -> left, LinkedHashMap::new)),
+                Map.of(NET, members),
+                Map.of(NET, new PowerNetworkAggregates(
+                        NET, 64, 0, Integer.MAX_VALUE, 2, 0, members.size())),
+                Map.of(),
+                contributions,
+                limits);
+
+        PowerAllocationView view = PowerAllocator.allocate(
+                published, Map.of(), Map.of(), Map.of(), List.of());
+
+        assertTrue(view.conserves());
+        assertEquals(4, view.flow(NET).orElseThrow().consumption(),
+                "the cable's rating is still the answer, not an arithmetic failure");
+        assertEquals(Integer.MAX_VALUE, view.linkLoads().get(CABLE).requiredWatts(),
+                "a requirement past the int range is clamped, not wrapped");
+    }
+
+    @Test
+    @DisplayName("an actuator touching both sides draws from the side it touches, uncabled")
+    void aStraddlingActuatorDrawsFromTheSideItTouches() {
+        // Worth pinning rather than discovering: a load face-adjacent to conducting cells on both
+        // sides of a cut link is not behind the cable at all — it is bolted to the supply side —
+        // so the rating neither limits it nor sees it. The tie-break is the lowest segment id,
+        // which is deterministic and always a segment the load genuinely touches.
+        ComponentKey thruster = new ComponentKey(22L);
+        PowerAttachedLoad load =
+                new PowerAttachedLoad(thruster, new BlockCell(2, 0, 0), 32, PowerPriority.HIGH);
+
+        PowerAllocationView view = PowerAllocator.allocate(
+                acrossACable(4, 64, 0), Map.of(), Map.of(), Map.of(), List.of(load));
+
+        assertEquals(32, view.attached().get(thruster).served(),
+                "it is fed by the conduit it is bolted to, not through the cable");
+        assertEquals(PowerShedReason.NONE, view.attached().get(thruster).reason());
+        assertEquals(0, view.linkLoads().get(CABLE).flowWatts());
+    }
+
+    @Test
+    @DisplayName("a cable with headroom to spare serves exactly what the unsegmented pool would")
+    void aSlackCableChangesNothingAboutWhatIsServed() {
+        Random random = new Random(331L);
+        for (int i = 0; i < 600; i++) {
+            int generation = random.nextInt(40);
+            int nearDemand = random.nextInt(20);
+            int farDemand = random.nextInt(20);
+            int storageCap = random.nextInt(16);
+            int stored = storageCap == 0 ? 0 : random.nextInt(storageCap + 1);
+            boolean generatorNear = random.nextBoolean();
+            boolean batteryNear = random.nextBoolean();
+            PowerNodeId battery = new PowerNodeId(9L);
+            PowerNodeId nearConsumer = new PowerNodeId(6L);
+            Map<PowerNodeId, PowerNodeContribution> contributions = new LinkedHashMap<>();
+            contributions.put(GENERATOR, contrib(PowerNodeRole.GENERATOR, generation, 0));
+            contributions.put(NEAR_CONDUIT, contrib(PowerNodeRole.CONDUIT, 0, 1));
+            contributions.put(FAR_CONDUIT, contrib(PowerNodeRole.CONDUIT, 0, 3));
+            contributions.put(FAR_CONSUMER, contrib(PowerNodeRole.CONSUMER, farDemand, 4));
+            contributions.put(nearConsumer, contrib(PowerNodeRole.CONSUMER, nearDemand, 6));
+            Map<PowerNodeId, PowerSegmentId> segments = new LinkedHashMap<>();
+            segments.put(GENERATOR, generatorNear ? NEAR : FAR);
+            segments.put(NEAR_CONDUIT, NEAR);
+            segments.put(FAR_CONDUIT, FAR);
+            segments.put(FAR_CONSUMER, FAR);
+            segments.put(nearConsumer, NEAR);
+            Map<PowerNodeId, Integer> storedMap = new LinkedHashMap<>();
+            if (storageCap > 0) {
+                contributions.put(battery, contrib(PowerNodeRole.STORAGE, storageCap, 5));
+                segments.put(battery, batteryNear ? NEAR : FAR);
+                storedMap.put(battery, stored);
+            }
+            List<PowerNodeId> members = List.copyOf(contributions.keySet());
+            // Rated at everything this fixture could ever ask to cross, so the limit cannot bind
+            // and the segmented answer must match the pool's exactly. Deliberately not an
+            // enormous number: a rating of a thousand would hide a solver that spends the same
+            // link twice, and spending it twice is exactly what this is here to catch.
+            int slack = 1 + nearDemand + farDemand + storageCap;
+            PowerDeliveryLimits limits = new PowerDeliveryLimits(
+                    segments,
+                    List.of(new PowerCutLink(
+                            CABLE, NEAR_CONDUIT, FAR_CONDUIT, NEAR, FAR, slack)));
+
+            PowerAllocationView segmented = PowerAllocator.allocate(
+                    published(contributions, members, limits),
+                    storedMap, Map.of(), Map.of(), List.of());
+            PowerAllocationView pooled = PowerAllocator.allocate(
+                    published(contributions, members, PowerDeliveryLimits.none()),
+                    storedMap, Map.of(), Map.of(), List.of());
+
+            assertTrue(segmented.conserves(), "iteration " + i + " violated conservation");
+            assertEquals(
+                    pooled.flow(NET).orElseThrow().consumption(),
+                    segmented.flow(NET).orElseThrow().consumption(),
+                    "iteration " + i + ": a cable with headroom refused load the pool served");
+            assertEquals(
+                    pooled.flow(NET).orElseThrow().storageCharge(),
+                    segmented.flow(NET).orElseThrow().storageCharge(),
+                    "iteration " + i + ": a cable with headroom changed what storage took");
+        }
+    }
+
+    @Test
+    @DisplayName("what a link reports as required is the deficit of whichever side is importing")
+    void requiredWattsMatchesTheImportingSideOnRandomFixtures() {
+        Random random = new Random(34L);
+        for (int i = 0; i < 400; i++) {
+            int rating = 1 + random.nextInt(12);
+            int nearGeneration = random.nextInt(24);
+            int farGeneration = random.nextInt(24);
+            int nearDemand = random.nextInt(24);
+            int farDemand = random.nextInt(24);
+            PowerNodeId nearGen = new PowerNodeId(5L);
+            PowerNodeId farGen = new PowerNodeId(6L);
+            PowerNodeId nearConsumer = new PowerNodeId(7L);
+            Map<PowerNodeId, PowerNodeContribution> contributions = new LinkedHashMap<>();
+            contributions.put(NEAR_CONDUIT, contrib(PowerNodeRole.CONDUIT, 0, 1));
+            contributions.put(FAR_CONDUIT, contrib(PowerNodeRole.CONDUIT, 0, 3));
+            contributions.put(nearGen, contrib(PowerNodeRole.GENERATOR, nearGeneration, 0));
+            contributions.put(farGen, contrib(PowerNodeRole.GENERATOR, farGeneration, 6));
+            contributions.put(nearConsumer, contrib(PowerNodeRole.CONSUMER, nearDemand, 7));
+            contributions.put(FAR_CONSUMER, contrib(PowerNodeRole.CONSUMER, farDemand, 4));
+            Map<PowerNodeId, PowerSegmentId> segments = new LinkedHashMap<>();
+            segments.put(NEAR_CONDUIT, NEAR);
+            segments.put(FAR_CONDUIT, FAR);
+            segments.put(nearGen, NEAR);
+            segments.put(farGen, FAR);
+            segments.put(nearConsumer, NEAR);
+            segments.put(FAR_CONSUMER, FAR);
+            PowerDeliveryLimits limits = new PowerDeliveryLimits(
+                    segments,
+                    List.of(new PowerCutLink(
+                            CABLE, NEAR_CONDUIT, FAR_CONDUIT, NEAR, FAR, rating)));
+
+            PowerAllocationView view = PowerAllocator.allocate(
+                    published(contributions, List.copyOf(contributions.keySet()), limits),
+                    Map.of(), Map.of(), Map.of(), List.of());
+
+            int expected = Math.max(
+                    0,
+                    Math.max(farDemand - farGeneration, nearDemand - nearGeneration));
+            PowerLinkLoad load = view.linkLoads().get(CABLE);
+            assertEquals(expected, load.requiredWatts(), "iteration " + i);
+            assertEquals(expected > rating, load.overloaded(), "iteration " + i);
+            // Not an equality: what actually crosses is also bounded by whether the exporting
+            // side still has anything left once its own loads have been served in priority order.
+            assertTrue(load.flowWatts() <= Math.min(expected, rating), "iteration " + i);
+        }
+    }
+
+    @Test
+    @DisplayName("shed-reason order is severity order, because a consumer compares it by ordinal")
+    void shedReasonOrderIsSeverityOrder() {
+        // ShieldPowerSystem reports the worst reason among a quadrant's emitters by comparing
+        // ordinals, so this declaration order is behaviour, not presentation. LINK_LIMITED sits
+        // between them deliberately: reached-but-throttled is worse than outbid for watts and
+        // better than unreachable. Nothing persists or transmits the ordinal, so it may be
+        // reordered — but only on purpose, and this case is what makes that a decision.
+        assertEquals(0, PowerShedReason.NONE.ordinal());
+        assertEquals(1, PowerShedReason.PRIORITY.ordinal());
+        assertEquals(2, PowerShedReason.LINK_LIMITED.ordinal());
+        assertEquals(3, PowerShedReason.ISOLATED.ordinal());
+        assertEquals(4, PowerShedReason.DEGRADED.ordinal());
+        assertEquals(5, PowerShedReason.values().length);
+    }
+
     private static PowerPublishedView acrossACable(int rating, int generation, int demand) {
         Map<PowerNodeId, PowerNodeContribution> contributions = new LinkedHashMap<>();
         contributions.put(GENERATOR, contrib(PowerNodeRole.GENERATOR, generation, 0));

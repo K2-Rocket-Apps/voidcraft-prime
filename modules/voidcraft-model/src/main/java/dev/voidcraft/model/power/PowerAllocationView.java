@@ -3,6 +3,7 @@ package dev.voidcraft.model.power;
 import dev.voidcraft.model.component.ComponentKey;
 import dev.voidcraft.model.ship.ShipKey;
 import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -110,7 +111,11 @@ public record PowerAllocationView(
     /**
      * The rated cut links that were asked for more than their rating this tick.
      *
-     * @return the overloaded loads in edge order; empty when every link kept up
+     * <p>Sorted by edge id rather than served in map order: {@code linkLoads} is a
+     * {@link Map#copyOf} whose iteration order is unspecified and salted per run, and a caller
+     * that reads the first element must not get a different cable on a different boot.
+     *
+     * @return the overloaded loads, ordered by edge id; empty when every link kept up
      */
     public List<PowerLinkLoad> overloadedLinks() {
         List<PowerLinkLoad> overloaded = new ArrayList<>();
@@ -119,6 +124,7 @@ public record PowerAllocationView(
                 overloaded.add(load);
             }
         }
+        overloaded.sort(Comparator.comparingLong(load -> load.link().value()));
         return List.copyOf(overloaded);
     }
 

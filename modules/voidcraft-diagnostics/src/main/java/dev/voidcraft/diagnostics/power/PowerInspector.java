@@ -5,12 +5,17 @@ import dev.voidcraft.domain.power.PowerGraph;
 import dev.voidcraft.domain.power.PowerNetworkSystem;
 import dev.voidcraft.domain.power.PowerTickResult;
 import dev.voidcraft.model.power.PowerEdge;
+import dev.voidcraft.model.power.PowerAllocationView;
+import dev.voidcraft.model.power.PowerConsumerShare;
+import dev.voidcraft.model.power.PowerCutLink;
 import dev.voidcraft.model.power.PowerIsolationCause;
+import dev.voidcraft.model.power.PowerLinkLoad;
 import dev.voidcraft.model.power.PowerNetworkAggregates;
 import dev.voidcraft.model.power.PowerNetworkFlow;
 import dev.voidcraft.model.power.PowerNetworkId;
 import dev.voidcraft.model.power.PowerNodeId;
 import dev.voidcraft.model.power.PowerPublishedView;
+import dev.voidcraft.model.power.PowerShedReason;
 import dev.voidcraft.model.ship.ShipKey;
 import dev.voidcraft.model.thread.CalledOn;
 import dev.voidcraft.model.thread.ThreadRole;
@@ -27,7 +32,10 @@ import java.util.Optional;
  *
  * <p>This is the surface that answers "why is this consumer dark?": which networks exist and how
  * much they declare, which nodes are isolated and the exact {@link PowerIsolationCause} for each,
- * where each network's capacity bottleneck sits, and how far behind the published view is. Lines
+ * where each network's capacity bottleneck sits, which rated links are carrying or refusing watts
+ * and which loads they refused, and how far behind the published view is. A dark consumer behind
+ * an emergency cable is the case the rated-link lines exist for: without them the bottleneck
+ * figure says a thin link is present and nothing says it is the reason. Lines
  * are diagnostic phrases derived from retained authoritative state — the published view and the
  * live graph's edge list — never a fresh traversal, and every list is capped so a mega-ship
  * cannot turn one inspection into an unbounded payload. This is a server-side developer surface;
@@ -147,6 +155,7 @@ public final class PowerInspector {
             }
             isolationLines.add(isolated.getKey() + ":isolated=" + isolated.getValue());
         }
+        List<String> ratedLinkLines = ratedLinkLines(ship, view);
         PowerTickResult last = system.lastTickResult();
         String backlog = String.format(Locale.ROOT,
                 "dirty=%s:remaining=%d:examined=%d:published=%d:stale=%d:cancelled=%d:rejected=%d",
@@ -166,7 +175,62 @@ public final class PowerInspector {
                 view.isolated().size(),
                 networkLines,
                 isolationLines,
+                ratedLinkLines,
                 backlog));
+    }
+
+    /**
+     * One phrase per rated cut link: what it is rated for, what it carried, what was needed
+     * across it, and how many loads its rating refused this tick.
+     *
+     * <p>Derived from the published decomposition and the last committed allocation, both already
+     * retained; nothing is recomputed and nothing is walked. Capped like every other list here.
+     */
+    private List<String> ratedLinkLines(ShipKey ship, PowerPublishedView view) {
+        List<String> lines = new ArrayList<>();
+        if (view.delivery().isEmpty()) {
+            return lines;
+        }
+        Optional<PowerAllocationView> allocated = allocation.flatMap(solver -> solver.last(ship));
+        int limited = 0;
+        if (allocated.isPresent()) {
+            for (PowerConsumerShare share : allocated.get().consumers().values()) {
+                if (share.reason() == PowerShedReason.LINK_LIMITED) {
+                    limited++;
+                }
+            }
+            for (PowerConsumerShare share : allocated.get().attached().values()) {
+                if (share.reason() == PowerShedReason.LINK_LIMITED) {
+                    limited++;
+                }
+            }
+        }
+        for (PowerCutLink link : view.delivery().links()) {
+            if (lines.size() == lineLimit) {
+                break;
+            }
+            PowerLinkLoad load = allocated
+                    .map(PowerAllocationView::linkLoads)
+                    .map(loads -> loads.get(link.link()))
+                    .orElse(null);
+            String line = String.format(Locale.ROOT,
+                    "%s:cells=%s-%s:rated=%d",
+                    link.link(),
+                    link.a(),
+                    link.b(),
+                    link.capacity());
+            if (load != null) {
+                line = String.format(Locale.ROOT,
+                        "%s:carried=%d:needed=%d:overloaded=%s:linkLimitedLoads=%d",
+                        line,
+                        load.flowWatts(),
+                        load.requiredWatts(),
+                        load.overloaded(),
+                        limited);
+            }
+            lines.add(line);
+        }
+        return lines;
     }
 
     /**
@@ -206,6 +270,7 @@ public final class PowerInspector {
      * @param isolatedCount every isolated node, including ones beyond the line cap
      * @param networkLines bounded per-network aggregate and bottleneck phrases
      * @param isolationLines bounded per-node isolation causes
+     * @param ratedLinkLines bounded per-rated-link load phrases; empty when no link is metered
      * @param backlog update backlog and last-pump counters as one phrase
      */
     public record ShipPowerInspection(
@@ -217,15 +282,18 @@ public final class PowerInspector {
             int isolatedCount,
             List<String> networkLines,
             List<String> isolationLines,
+            List<String> ratedLinkLines,
             String backlog) {
 
         public ShipPowerInspection {
             Objects.requireNonNull(ship, "ship");
             Objects.requireNonNull(networkLines, "networkLines");
             Objects.requireNonNull(isolationLines, "isolationLines");
+            Objects.requireNonNull(ratedLinkLines, "ratedLinkLines");
             Objects.requireNonNull(backlog, "backlog");
             networkLines = List.copyOf(networkLines);
             isolationLines = List.copyOf(isolationLines);
+            ratedLinkLines = List.copyOf(ratedLinkLines);
         }
     }
 }
