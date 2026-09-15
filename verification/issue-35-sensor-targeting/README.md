@@ -21,6 +21,7 @@ and a guided round steers by what a crew has earned rather than by how far away 
 | Guidance driven by knowledge | `KnowledgeLockQualityProvider`, replacing `DefaultLockQualityProvider` in the bootstrap |
 | Science and Tactical station commands | `SensorModeHandler`, `TargetSelectionHandler` |
 | Science and Tactical presentation | `ScanProgressProjection`, `TargetSolutionProjection`, `ScienceProjector` |
+| Science publication path: production caller, codec, packet, console | `ScienceReplicationHook`, `ScienceProjectionCodec`, `ScienceReportPacket`, `ScienceReportSend`, `ScienceClientNetworking`, `ScienceClientState`, `ScienceHud`, `ScienceHudPresentation` |
 | Observers reconciled against seated crew | `SensorObserverSync`, `SensorTickDriver` |
 | Sensors as a real power load | `PowerAllocationSystem` attached loads, `SensorPowerPort.ofAllocation` |
 
@@ -30,7 +31,7 @@ Every command below was run from the repository root on the branch this evidence
 
 | Command | Result |
 |---|---|
-| `./gradlew build` | **BUILD SUCCESSFUL** — 2,797 tests, 0 failures across all ten source sets |
+| `./gradlew build` | **BUILD SUCCESSFUL** — 2,930 tests, 0 failures across all ten source sets |
 | `./gradlew checkFormat` | **BUILD SUCCESSFUL** — `findings: 0`, `CLEAN: no formatting findings.` |
 | `./gradlew checkArchitectureSources` | **BUILD SUCCESSFUL** — `violations: 0`, `CLEAN: no module boundary violations.` |
 | `./gradlew checkArchitectureBytecode` | **BUILD SUCCESSFUL** (also runs inside `build`) |
@@ -39,9 +40,13 @@ Every command below was run from the repository root on the branch this evidence
 | `./gradlew checkForceEvidence` | **BUILD SUCCESSFUL** |
 | `scripts/dedicated-server-smoke.sh` | **PASS: dedicated server booted and shut down cleanly** |
 
-Per-source-set test counts from `build/.../test-results`: model 705, domain 1,006, contract 15,
-application 51, persistence 170, replication 126, diagnostics 40, adapter-fake 159, build-tools 240,
-root platform 285 — 2,797 total, 0 failures.
+Per-source-set test counts from `build/.../test-results`: model 724, domain 1,070, contract 23,
+application 59, persistence 170, replication 126, diagnostics 42, adapter-fake 179, build-tools 240,
+root platform 297 — 2,930 total, 0 failures. The Science publication path this reopen closes added
+`ScienceProjectionCodecTest` (contract), `ScienceReportPacketTest` (root platform, adapter-fabric
+client), `ScienceReplicationHookTest` (root platform, bootstrap), and `ScienceHudPresentationTest`
+(root platform, client) — 19 new test methods; the remaining growth over the count this evidence
+previously recorded is from Issue #33 work landed on `main` between the two.
 
 ### One environmental caveat, stated plainly
 
@@ -67,7 +72,7 @@ and has to pass on CI or the real runner**, and that the drift needs its own iss
 | Powered, healthy sensor components acquire basic contacts at configured quality/range/cadence | `SensorSweepTest.Acquisition` (7 cases: no arrays, unpowered, destroyed, out of envelope, self, unresolvable frame), `SensorSweepTest.Cadence`, `SensorSuiteMathTest` (17 cases) |
 | Scan progression reveals only fields #34 allows and consumes real capability/power/time | `ScanProgressionTest` (20 cases), `SensorSweepTest.Progression`, `PhysicalDiscoveryTest.Shallow`, `SensorPayloadSecrecyTest` |
 | Deep scans map permitted subsystem targets to physical component identities with uncertainty | `PhysicalDiscoveryTest` (13 cases), `DiscoveredSubsystemsTest` (8 cases), `TargetSolutionServiceTest.Freshness` |
-| Science UI shows confidence, freshness, scan progress, discovered facts, uncertainty; Tactical selects only entitled targets | **Partly met.** Tactical's half is proved by `TargetSolutionServiceTest.Entitlement` and `SensorStationHandlersTest`. The Science half is defined and unit-tested by `ScienceProjectorTest`, and **not published** — see "What this issue deliberately did not do" |
+| Science UI shows confidence, freshness, scan progress, discovered facts, uncertainty; Tactical selects only entitled targets | **Met.** Tactical's half is proved by `TargetSolutionServiceTest.Entitlement` and `SensorStationHandlersTest`. The Science half is defined and unit-tested by `ScienceProjectorTest` and `ContactProjector`'s own tests, and now published end to end: `ScienceReplicationHookTest` proves the per-observer computation, `ScienceProjectionCodecTest` and `ScienceReportPacketTest` prove the wire path round-trips and stays bounded, and `ScienceHudPresentationTest` proves the console's join logic. See ADR-0039 D13 |
 | Weapons receive a server-owned target-solution contract, not raw hidden state | `KnowledgeLockQualityProviderTest` (6 cases), `ScienceProjectorTest.Solution`, `TargetSolution` living in `voidcraft-domain` where the wire codec cannot name it |
 | Damage, sensor loss, range/environment, decay, reconnect, target destruction update knowledge correctly | `SensorSweepTest.Lifecycle`, `SensorSweepTest.Acquisition`, `SensorObserverSyncTest` (6 cases), `SensorPayloadSecrecyTest.decayDropsTheFrequency` |
 | Fleet/observer tick, memory, network, and payload secrecy tests pass | `SensorScaleTest` (6 cases), `SensorPayloadSecrecyTest` (7 cases) |
@@ -176,17 +181,14 @@ would call silently reduced.
   `PermissionedCompartmentInspector`, which ADR-0034 put there precisely because interior layout is
   what an enemy must not be able to ask for. Reaching around that gate from the sensor package would
   be the widening it exists to prevent; these have to arrive through it.
-- **The Science and Tactical presentation is defined and tested, and nothing publishes it.** This
-  is the one place where the issue's acceptance criteria are not met, and the honest statement is
-  stronger than "the renderer is pending". `ScanProgressProjection` and `TargetSolutionProjection`
-  exist, carry exactly what their observers have earned, and are unit-tested — but `ScienceProjector`
-  has no production caller, neither projection has a codec, and there is no packet. So acceptance
-  criterion 4's first half ("Science UI shows contact confidence, freshness, scan progress,
-  discovered facts, and uncertainty") is **not satisfied**: nothing computes these per tick and
-  nothing could carry them if it did. The server-authoritative half that *is* wired — sweep,
-  knowledge, entitlement, targeting, and guidance — is live and proven by the dedicated-server
-  smoke. The publication path and the console rendering are outstanding work, and #35 should stay
-  open for them.
+- **The Science publication path, previously outstanding, is now built.** This reopen's own scope
+  was a production caller for `ScienceProjector`, wire codecs for both new projections, a packet,
+  and a console — `ScienceReplicationHook`, `ScienceProjectionCodec`, `ScienceReportPacket`, and
+  `ScienceHud` are that path, described in ADR-0039 D13. Auditing the gap also found that the
+  pre-existing Issue #34 `ContactProjection` pipeline (confidence, freshness, discovered facts —
+  the rest of acceptance criterion 4's first half) had never been wired into production either, so
+  `ScienceReplicationHook` publishes it alongside the two new projections in one bundled report
+  rather than leaving that half of the criterion unmet by a different omission.
 - **Hull size falls back to a configured constant** for a ship with no shield bank to measure it
   from, so the size band such a ship is disclosed at is a property of server configuration. That is
   documented at `HullExtentSource` and at the bootstrap constant rather than hidden.

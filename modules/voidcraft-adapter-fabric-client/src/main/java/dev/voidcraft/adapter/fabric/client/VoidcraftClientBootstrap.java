@@ -4,6 +4,8 @@ import dev.voidcraft.adapter.fabric.client.atmosphere.DecompressionClientNetwork
 import dev.voidcraft.adapter.fabric.client.bridge.AccessibilityHolder;
 import dev.voidcraft.adapter.fabric.client.bridge.BridgeClientRegistrations;
 import dev.voidcraft.adapter.fabric.client.projectile.ProjectileClientNetworking;
+import dev.voidcraft.adapter.fabric.client.sensor.ScienceClientNetworking;
+import dev.voidcraft.adapter.fabric.client.sensor.ScienceHud;
 import dev.voidcraft.adapter.fabric.client.shield.ShieldFieldRenderer;
 import dev.voidcraft.adapter.fabric.client.shield.ShieldImpactClientNetworking;
 import dev.voidcraft.adapter.fabric.client.shield.ShieldImpactClientState;
@@ -49,12 +51,18 @@ public final class VoidcraftClientBootstrap implements ClientModInitializer {
         // anybody at all. It holds decoded state; it deliberately draws nothing yet — see
         // ProjectileClientNetworking's own javadoc and ADR-0036 Decision 1.
         ProjectileClientNetworking.registerAll();
+        // Issue #35's Science publication path: the receiver holds this player's own last-received
+        // picture and the HUD only formats it, mirroring ShieldImpactClientNetworking/ShieldImpactHud's
+        // own split between decoding and presentation.
+        ScienceClientNetworking.registerAll();
+        ScienceHud.registerAll();
         ClientTickEvents.END_CLIENT_TICK.register(client -> {
             ShieldImpactClientState.advanceTick();
             WeaponFireClientState.advanceTick();
         });
         LOGGER.info("Voidcraft Prime baseline initialised on the client entry point. "
                 + "Bridge console screens, the shield impact renderer, the weapon beam renderer, "
-                + "and the guided-weapon presentation receivers are registered.");
+                + "the Science console readout, and the guided-weapon presentation receivers are "
+                + "registered.");
     }
 }

@@ -73,5 +73,11 @@
   "voidcraft:shields.impact.weak": "SHIELD IMPACT: light",
   "voidcraft:shields.impact.heavy": "SHIELD IMPACT: heavy",
   "voidcraft:shields.impact.overload": "SHIELD OVERLOAD",
-  "voidcraft:shields.impact.collapse": "SHIELD COLLAPSE"
+  "voidcraft:shields.impact.collapse": "SHIELD COLLAPSE",
+
+  "voidcraft.science.contact": "Contact %s — conf %s%% age %st %s/%s prog %s%% unc %s/%s fact %s",
+  "voidcraft.science.solution": "Solution — quality %s%% age %st %s",
+  "voidcraft.science.solution.subsystem": "subsystem",
+  "voidcraft.science.solution.subsystem_stale": "subsystem (stale)",
+  "voidcraft.science.solution.whole_hull": "whole hull"
 }
