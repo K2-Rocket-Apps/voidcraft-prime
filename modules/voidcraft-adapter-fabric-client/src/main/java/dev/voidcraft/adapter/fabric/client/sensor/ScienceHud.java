@@ -10,8 +10,8 @@ import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.network.chat.Component;
 
 /**
- * The Science and Tactical corner readout: contact confidence, freshness, scan progress, disclosed
- * fact count, and uncertainty for every contact this player holds, plus their own designated
+ * The Science and Tactical corner readout: contact confidence, freshness, scan progress, every
+ * disclosed fact, and uncertainty for every contact this player holds, plus their own designated
  * solution when they hold one.
  *
  * <p>Every value drawn here is one this player's own client already received in {@link
@@ -68,7 +68,7 @@ public final class ScienceHud {
                 permillePercent(row.progressPermille()),
                 row.uncertaintyBand() + 1,
                 row.uncertaintyBandCount(),
-                row.factCount());
+                String.join(", ", row.facts()));
     }
 
     private static Component solutionLine(ScienceHudPresentation.SolutionRow row) {
