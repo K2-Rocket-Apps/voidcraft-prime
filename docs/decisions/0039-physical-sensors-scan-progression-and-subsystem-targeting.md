@@ -399,6 +399,14 @@ writing, with a regression test. And `ScienceHud` rendered its two lines with `C
 rather than `Component.translatable`, inconsistent with `ShieldImpactHud`'s own convention this
 section claims to follow; it now uses translatable keys under `voidcraft.science.*`.
 
+A closer re-reading of acceptance criterion 4's own wording after that review round found a third
+gap neither reviewer's brief was scoped to catch: "discovered facts" is plural and means the facts
+themselves, and the first cut of `ScienceHudPresentation.ContactRow` carried only `fields().size()`
+— a count, not a description. `ContactRow` now carries `facts()`, one short string per disclosed
+field describing exactly the shape `DisclosedValue` already carries (a bucket index and its bucket
+count, an exact value, or a quantised vector) and nothing finer, so the description can never
+disclose more than the wire value the client already held.
+
 ## What independent review found
 
 Two reviewers ran against the first implementation with deliberately different briefs — one

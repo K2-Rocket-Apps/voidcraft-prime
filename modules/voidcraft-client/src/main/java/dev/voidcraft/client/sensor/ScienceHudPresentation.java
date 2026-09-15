@@ -4,6 +4,8 @@ import dev.voidcraft.contract.sensor.ContactProjection;
 import dev.voidcraft.contract.sensor.ScanProgressProjection;
 import dev.voidcraft.contract.sensor.ScienceProjection;
 import dev.voidcraft.model.sensor.ContactToken;
+import dev.voidcraft.model.sensor.DisclosedField;
+import dev.voidcraft.model.sensor.DisclosedValue;
 import dev.voidcraft.model.sensor.ScanTier;
 import java.util.ArrayList;
 import java.util.List;
@@ -26,7 +28,7 @@ public final class ScienceHudPresentation {
      * @param token the observer's opaque handle on the contact
      * @param confidencePermille how far the disclosed values may have drifted
      * @param ageTicks ticks since the observation these values came from
-     * @param factCount how many facts are disclosed about this contact
+     * @param facts a short, human-readable description of every fact disclosed about this contact
      * @param tier the depth currently held
      * @param deepestReachable the deepest tier this observer's own arrays can ever earn
      * @param progressPermille how far towards the next tier this observer is, 0 to 1000
@@ -37,7 +39,7 @@ public final class ScienceHudPresentation {
             ContactToken token,
             int confidencePermille,
             int ageTicks,
-            int factCount,
+            List<String> facts,
             ScanTier tier,
             ScanTier deepestReachable,
             int progressPermille,
@@ -75,7 +77,7 @@ public final class ScienceHudPresentation {
                     contact.token(),
                     contact.confidence().permille(),
                     contact.ageTicks(),
-                    contact.fields().size(),
+                    factsOf(contact),
                     progress.tier(),
                     progress.deepestReachable(),
                     progress.progressPermille(),
@@ -83,6 +85,40 @@ public final class ScienceHudPresentation {
                     progress.uncertaintyBandCount())));
         }
         return List.copyOf(rows);
+    }
+
+    /**
+     * A short, human-readable description of every fact this contact discloses.
+     *
+     * <p>Each shape {@link DisclosedValue} may take carries exactly the resolution the observer
+     * earned and nothing finer — a bucket stays an index out of a bucket count, never the value it
+     * stands for — so describing a fact here can never disclose more than the wire value already
+     * did.
+     */
+    private static List<String> factsOf(ContactProjection contact) {
+        List<String> facts = new ArrayList<>(contact.fields().size());
+        for (DisclosedField field : contact.fields()) {
+            facts.add(describe(field));
+        }
+        return List.copyOf(facts);
+    }
+
+    private static String describe(DisclosedField field) {
+        String name = field.field().name();
+        DisclosedValue value = field.value();
+        if (value instanceof DisclosedValue.Existence) {
+            return name;
+        } else if (value instanceof DisclosedValue.Bucket bucket) {
+            return name + "=" + bucket.index() + "/" + bucket.bucketCount();
+        } else if (value instanceof DisclosedValue.Exact exact) {
+            return name + "=" + exact.value();
+        } else if (value instanceof DisclosedValue.Vector vector) {
+            return name + "=(" + vector.x() + "," + vector.y() + "," + vector.z() + ")";
+        }
+        // Sealed to exactly these four shapes today. A fifth shape must be described here
+        // deliberately rather than silently rendering as if it carried no value at all.
+        throw new IllegalArgumentException(
+                "unrenderable disclosed value shape: " + value.getClass().getSimpleName());
     }
 
     /**
