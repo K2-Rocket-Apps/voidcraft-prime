@@ -150,6 +150,17 @@ class ScienceProjectionCodecTest {
     }
 
     @Test
+    @DisplayName("an uncertainty band count too wide for its wire byte is refused rather than truncated")
+    void anUncertaintyBandCountBeyondByteRangeIsRefused() {
+        ScanProgressProjection tooWide = new ScanProgressProjection(
+                new ContactToken(1L), ScanTier.BASIC, ScanTier.DEEP, 0, 0,
+                ScienceProjectionCodec.MAXIMUM_UNCERTAINTY_BAND + 1);
+        ScienceProjection report = new ScienceProjection(
+                KnowledgeProjection.empty(), List.of(tooWide), Optional.empty());
+        assertThrows(IllegalArgumentException.class, () -> codec.encode(report));
+    }
+
+    @Test
     @DisplayName("a modest report stays well inside a single-tick network budget")
     void reportFitsAReasonableByteBudget() {
         byte[] encoded = codec.encode(new ScienceProjection(

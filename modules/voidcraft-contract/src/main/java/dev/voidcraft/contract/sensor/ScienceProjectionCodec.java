@@ -43,6 +43,14 @@ public final class ScienceProjectionCodec {
      */
     public static final int MAXIMUM_KNOWLEDGE_BYTES = 64 * 1024;
 
+    /**
+     * The largest uncertainty band or band count one progress entry may carry: the ceiling an
+     * unsigned byte can hold. {@link ScanProgressProjection}'s own constructor only enforces a
+     * positive band count, so this codec — not that record — is where a value too wide for its
+     * wire width is refused before it silently truncates.
+     */
+    public static final int MAXIMUM_UNCERTAINTY_BAND = 255;
+
     private final ContactPayloadCodec knowledgeCodec = new ContactPayloadCodec();
 
     /**
@@ -103,6 +111,8 @@ public final class ScienceProjectionCodec {
             out.writeByte(entry.tier().ordinal());
             out.writeByte(entry.deepestReachable().ordinal());
             out.writeShort(entry.progressPermille());
+            requireCount(entry.uncertaintyBandCount(), MAXIMUM_UNCERTAINTY_BAND, "uncertaintyBandCount");
+            requireCount(entry.uncertaintyBand(), MAXIMUM_UNCERTAINTY_BAND, "uncertaintyBand");
             out.writeByte(entry.uncertaintyBand());
             out.writeByte(entry.uncertaintyBandCount());
         }

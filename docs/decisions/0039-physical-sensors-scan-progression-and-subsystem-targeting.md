@@ -385,6 +385,20 @@ own progress entry and a read of the observer's own solution, engine-agnostic an
 same way `ShieldImpactPresentation` is, and `ScienceHud` only formats what the client already
 received. Nothing here computes a fact; the wire payload already carries everything shown.
 
+Two reviewers ran against this addition with different briefs — one on confidentiality and the
+ADR-0002 module boundary, one on correctness, dedup logic, and test/style consistency. The
+confidentiality reviewer found no leak and confirmed `checkArchitectureSources`/
+`checkArchitectureBytecode` pass with zero violations over the new files. The correctness reviewer
+found the dedup and reconnect logic sound (traced through `SensorObserverSync`'s session-tied
+retirement rather than assumed) but caught two real, minor issues, both fixed: `ScienceProjectionCodec`
+wrote a `ScanProgressProjection`'s uncertainty band and band count via a raw `writeByte` with no upper
+bound, which `ScanProgressProjection`'s own constructor does not cap either — a band count above 255
+would have silently truncated instead of being refused, latent rather than live since the only
+production caller uses the five-band default; it now rejects anything wider than a wire byte before
+writing, with a regression test. And `ScienceHud` rendered its two lines with `Component.literal`
+rather than `Component.translatable`, inconsistent with `ShieldImpactHud`'s own convention this
+section claims to follow; it now uses translatable keys under `voidcraft.science.*`.
+
 ## What independent review found
 
 Two reviewers ran against the first implementation with deliberately different briefs — one

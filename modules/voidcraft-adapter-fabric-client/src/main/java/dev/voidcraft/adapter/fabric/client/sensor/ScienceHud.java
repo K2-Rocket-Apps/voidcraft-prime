@@ -58,26 +58,28 @@ public final class ScienceHud {
     }
 
     private static Component contactLine(ScienceHudPresentation.ContactRow row) {
-        return Component.literal(String.format(
-                "Contact %s — conf %d%% age %dt %s/%s prog %d%% unc %d/%d fact %d",
-                row.token(),
+        return Component.translatable(
+                "voidcraft.science.contact",
+                row.token().value(),
                 permillePercent(row.confidencePermille()),
                 row.ageTicks(),
-                row.tier(),
-                row.deepestReachable(),
+                row.tier().name(),
+                row.deepestReachable().name(),
                 permillePercent(row.progressPermille()),
                 row.uncertaintyBand() + 1,
                 row.uncertaintyBandCount(),
-                row.factCount()));
+                row.factCount());
     }
 
     private static Component solutionLine(ScienceHudPresentation.SolutionRow row) {
-        String subsystem = row.hasSubsystem()
-                ? (row.staleSubsystem() ? "subsystem (stale)" : "subsystem")
-                : "whole hull";
-        return Component.literal(String.format(
-                "Solution — quality %d%% age %dt %s",
-                permillePercent(row.qualityPermille()), row.ageTicks(), subsystem));
+        Component subsystem = row.hasSubsystem()
+                ? Component.translatable(row.staleSubsystem()
+                        ? "voidcraft.science.solution.subsystem_stale"
+                        : "voidcraft.science.solution.subsystem")
+                : Component.translatable("voidcraft.science.solution.whole_hull");
+        return Component.translatable(
+                "voidcraft.science.solution",
+                permillePercent(row.qualityPermille()), row.ageTicks(), subsystem);
     }
 
     private static int permillePercent(int permille) {
