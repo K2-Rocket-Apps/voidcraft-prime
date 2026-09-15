@@ -1,0 +1,192 @@
+package dev.voidcraft.contract.sensor;
+
+import dev.voidcraft.model.sensor.ContactToken;
+import dev.voidcraft.model.sensor.ScanTier;
+import dev.voidcraft.model.sensor.SubsystemClass;
+import java.io.ByteArrayInputStream;
+import java.io.ByteArrayOutputStream;
+import java.io.DataInputStream;
+import java.io.DataOutputStream;
+import java.io.IOException;
+import java.io.UncheckedIOException;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Objects;
+import java.util.Optional;
+import java.util.OptionalInt;
+
+/**
+ * The Science-picture wire format: {@link ScienceProjection} to bytes and back.
+ *
+ * <p>The disclosed-contact section is not reserialized here — it is {@link ContactPayloadCodec}'s
+ * own encoding, embedded length-prefixed, so the one place that already enforces the
+ * {@code DisclosureMatrix} boundary for contacts stays the only place that does. This codec adds
+ * only the two projections {@code ScienceProjector} produces, which carry no field the matrix
+ * governs: a scan-progress band is a pure function of an already-disclosed tier and confidence, and
+ * a solution summary is validated by {@link TargetSolutionProjection}'s own constructor.
+ *
+ * <p>Decoding is strict and bounded before it is trusting, exactly like {@link ContactPayloadCodec}:
+ * every count is checked against a cap before anything is allocated, every enum arrives as a
+ * range-checked ordinal, and a crafted value is rejected by the target record's own constructor
+ * rather than by this class.
+ */
+public final class ScienceProjectionCodec {
+
+    /** The format version this build writes, and the only one it reads. */
+    public static final int VERSION = 1;
+
+    /**
+     * The largest embedded {@link ContactPayloadCodec} section one report may carry.
+     *
+     * <p>A format headroom constant checked before the section is allocated, well above what a
+     * {@code KnowledgeBudget}-capped contact set could ever encode to.
+     */
+    public static final int MAXIMUM_KNOWLEDGE_BYTES = 64 * 1024;
+
+    private final ContactPayloadCodec knowledgeCodec = new ContactPayloadCodec();
+
+    /**
+     * Encodes one observer's whole Science picture.
+     *
+     * @param report the picture
+     * @return the bytes
+     */
+    public byte[] encode(ScienceProjection report) {
+        Objects.requireNonNull(report, "report");
+        ByteArrayOutputStream bytes = new ByteArrayOutputStream();
+        try (DataOutputStream out = new DataOutputStream(bytes)) {
+            out.writeInt(VERSION);
+            byte[] knowledge = knowledgeCodec.encode(report.knowledge());
+            requireCount(knowledge.length, MAXIMUM_KNOWLEDGE_BYTES, "knowledge bytes");
+            out.writeInt(knowledge.length);
+            out.write(knowledge);
+            writeProgress(out, report.progress());
+            writeSolution(out, report.solution());
+        } catch (IOException cannotHappen) {
+            throw new UncheckedIOException(cannotHappen);
+        }
+        return bytes.toByteArray();
+    }
+
+    /**
+     * Decodes one observer's whole Science picture.
+     *
+     * @param data bytes from {@link #encode(ScienceProjection)}
+     * @return the picture
+     * @throws MalformedScienceProjectionException the bytes are not a valid report
+     */
+    public ScienceProjection decode(byte[] data) {
+        Objects.requireNonNull(data, "data");
+        try (DataInputStream in = new DataInputStream(new ByteArrayInputStream(data))) {
+            requireVersion(in.readInt());
+            int knowledgeLength = requireCount(in.readInt(), MAXIMUM_KNOWLEDGE_BYTES, "knowledge bytes");
+            byte[] knowledgeBytes = in.readNBytes(knowledgeLength);
+            if (knowledgeBytes.length != knowledgeLength) {
+                throw new IllegalArgumentException("knowledge section is shorter than declared");
+            }
+            KnowledgeProjection knowledge = knowledgeCodec.decode(knowledgeBytes);
+            List<ScanProgressProjection> progress = readProgress(in);
+            Optional<TargetSolutionProjection> solution = readSolution(in);
+            requireExhausted(in);
+            return new ScienceProjection(knowledge, progress, solution);
+        } catch (IOException | IllegalArgumentException | MalformedContactPayloadException failure) {
+            throw new MalformedScienceProjectionException("science report is not decodable", failure);
+        }
+    }
+
+    private void writeProgress(DataOutputStream out, List<ScanProgressProjection> progress)
+            throws IOException {
+        requireCount(progress.size(), ContactPayloadCodec.MAXIMUM_CONTACTS, "progress");
+        out.writeInt(progress.size());
+        for (ScanProgressProjection entry : progress) {
+            out.writeLong(entry.contact().value());
+            out.writeByte(entry.tier().ordinal());
+            out.writeByte(entry.deepestReachable().ordinal());
+            out.writeShort(entry.progressPermille());
+            out.writeByte(entry.uncertaintyBand());
+            out.writeByte(entry.uncertaintyBandCount());
+        }
+    }
+
+    private List<ScanProgressProjection> readProgress(DataInputStream in) throws IOException {
+        int count = requireCount(in.readInt(), ContactPayloadCodec.MAXIMUM_CONTACTS, "progress");
+        List<ScanProgressProjection> progress = new ArrayList<>(count);
+        for (int index = 0; index < count; index++) {
+            ContactToken token = new ContactToken(in.readLong());
+            ScanTier tier = constant(ScanTier.values(), in.readUnsignedByte(), "tier");
+            ScanTier deepestReachable = constant(ScanTier.values(), in.readUnsignedByte(), "deepestReachable");
+            int progressPermille = in.readUnsignedShort();
+            int uncertaintyBand = in.readUnsignedByte();
+            int uncertaintyBandCount = in.readUnsignedByte();
+            progress.add(new ScanProgressProjection(
+                    token, tier, deepestReachable, progressPermille, uncertaintyBand, uncertaintyBandCount));
+        }
+        return progress;
+    }
+
+    private void writeSolution(DataOutputStream out, Optional<TargetSolutionProjection> solution)
+            throws IOException {
+        out.writeBoolean(solution.isPresent());
+        if (solution.isEmpty()) {
+            return;
+        }
+        TargetSolutionProjection value = solution.get();
+        out.writeLong(value.contact().value());
+        out.writeByte(value.tier().ordinal());
+        out.writeShort(value.qualityPermille());
+        out.writeInt(value.ageTicks());
+        out.writeBoolean(value.subsystemIndex().isPresent());
+        if (value.subsystemIndex().isPresent()) {
+            out.writeInt(value.subsystemIndex().getAsInt());
+            out.writeByte(value.subsystemClass().orElseThrow().ordinal());
+        }
+        out.writeBoolean(value.staleSubsystem());
+    }
+
+    private Optional<TargetSolutionProjection> readSolution(DataInputStream in) throws IOException {
+        if (!in.readBoolean()) {
+            return Optional.empty();
+        }
+        ContactToken token = new ContactToken(in.readLong());
+        ScanTier tier = constant(ScanTier.values(), in.readUnsignedByte(), "tier");
+        int qualityPermille = in.readUnsignedShort();
+        int ageTicks = in.readInt();
+        boolean hasSubsystem = in.readBoolean();
+        OptionalInt subsystemIndex = OptionalInt.empty();
+        Optional<SubsystemClass> subsystemClass = Optional.empty();
+        if (hasSubsystem) {
+            subsystemIndex = OptionalInt.of(in.readInt());
+            subsystemClass =
+                    Optional.of(constant(SubsystemClass.values(), in.readUnsignedByte(), "subsystemClass"));
+        }
+        boolean staleSubsystem = in.readBoolean();
+        return Optional.of(new TargetSolutionProjection(
+                token, tier, qualityPermille, ageTicks, subsystemIndex, subsystemClass, staleSubsystem));
+    }
+
+    private static void requireVersion(int version) {
+        if (version != VERSION) {
+            throw new IllegalArgumentException("unsupported payload version");
+        }
+    }
+
+    private static int requireCount(int count, int cap, String what) {
+        if (count < 0 || count > cap) {
+            throw new IllegalArgumentException(what + " count is outside the permitted range");
+        }
+        return count;
+    }
+
+    private static <T> T constant(T[] values, int ordinal, String what) {
+        if (ordinal < 0 || ordinal >= values.length) {
+            throw new IllegalArgumentException("unknown " + what + " ordinal");
+        }
+        return values[ordinal];
+    }
+
+    private static void requireExhausted(DataInputStream in) throws IOException {
+        if (in.read() != -1) {
+            throw new IllegalArgumentException("payload carries trailing bytes");
+        }
+    }
+}

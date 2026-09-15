@@ -14,7 +14,8 @@
   `EmissionMathTest`, `SensorSweepTest`, `PhysicalDiscoveryTest`, `DiscoveredSubsystemsTest`,
   `SensorExtensionCodecTest`, `SensorObserverSyncTest`, `SensorStationHandlersTest`,
   `TargetSolutionServiceTest`, `KnowledgeLockQualityProviderTest`, `ScienceProjectorTest`,
-  `SensorPayloadSecrecyTest`, `SensorScaleTest`, and
+  `SensorPayloadSecrecyTest`, `SensorScaleTest`, `ScienceProjectionCodecTest`,
+  `ScienceReportPacketTest`, `ScienceReplicationHookTest`, `ScienceHudPresentationTest`, and
   [`verification/issue-35-sensor-targeting`](../../verification/issue-35-sensor-targeting/README.md)
 
 ## Context
@@ -342,6 +343,48 @@ dirty ship — twenty times a second for every dish on every hull. A restart sta
 ready, which is cheap and physically sensible: a server that was down is a server whose dishes
 cooled. The commanded mode does persist, because an operator decided it.
 
+### D13 — The Science publication path: one bundled report, sent only when it changes
+
+The first accepted version of this record shipped `ScienceProjector` and `ContactProjector` fully
+unit-tested and called by nothing. The reopened issue's own scope was exact about what was missing:
+a production caller, a wire codec for each new projection, a packet, and a console that renders
+contact confidence, freshness, scan progress, discovered facts, and uncertainty. Auditing the gap
+turned up a second one the reopen text did not name: the pre-existing Issue #34 `ContactProjection`
+pipeline — the disclosed confidence, freshness, and fact set the acceptance criterion also names —
+had exactly the same problem. Nothing called `ContactProjector` in production either, and no Science
+console existed to render any of it. Shipping only the two new projections would have left the
+criterion's first three clauses unmet by construction, so `ScienceReplicationHook` publishes all
+three together.
+
+`ScienceProjection` bundles `ContactProjector`'s `KnowledgeProjection`, `ScienceProjector`'s
+`List<ScanProgressProjection>`, and — only for the observer who actually holds one —
+`ScienceProjector`'s `TargetSolutionProjection`. They are bundled rather than sent as three
+independent streams because a console reading them apart could disagree with itself about which
+tick each part described; a single report cannot.
+
+The knowledge section is not reserialized by the new codec. `ScienceProjectionCodec` embeds
+`ContactPayloadCodec`'s own output length-prefixed, so the one place that already enforces
+`DisclosureMatrix` over a contact set stays the only place that does, and the new codec adds only the
+two fields the matrix does not govern: a scan-progress band, which is a pure function of an
+already-disclosed tier and confidence (D11), and a solution summary, validated by
+`TargetSolutionProjection`'s own constructor.
+
+Unlike `DecompressionReplicationHook`, this hook needs no per-ship fan-out coordinator. A knowledge
+holder is already resolved one-to-one with an observer by `KnowledgeLedger.all()` — Science and
+Tactical knowledge is per seat, not per ship shared by several viewers — so the only bandwidth
+discipline worth having is not resending a report that has not changed, which the hook does with a
+plain equality check against the last one queued for that observer's actor. The solution section is
+computed by calling `TargetSolutionService.solve` a third time — after `TargetSelectionHandler` and
+`KnowledgeLockQualityProvider` — on the same standing designation, which is consistent with both
+existing call sites' own reasoning that a cached solution would be a second source of truth for
+something a cheap function already answers.
+
+The console itself is a HUD overlay, not a new console block or screen, on the same split D9's
+sibling issue used for shield feedback: `ScienceHudPresentation` is a pure join of a contact with its
+own progress entry and a read of the observer's own solution, engine-agnostic and unit-tested the
+same way `ShieldImpactPresentation` is, and `ScienceHud` only formats what the client already
+received. Nothing here computes a fact; the wire payload already carries everything shown.
+
 ## What independent review found
 
 Two reviewers ran against the first implementation with deliberately different briefs — one
@@ -429,9 +472,10 @@ waiting to happen.
   Each needs a contributor, and each contributor needs an authoritative source that either does not
   exist yet or sits behind a permission boundary this issue must not reach around. Adding one is
   adding a `ShipTruthContributor`.
-- The Science and Tactical consoles render `ScanProgressProjection` and `TargetSolutionProjection`;
-  this issue ships the server-authoritative projections and the disclosure rules they follow, and
-  the client-side renderer is the follow-up, on the same split Issue #22's shield feedback used.
+- The Science and Tactical consoles now render `ScanProgressProjection` and
+  `TargetSolutionProjection` alongside the pre-existing `ContactProjection` picture: D13 closes the
+  publication path with `ScienceReplicationHook`, `ScienceProjectionCodec`, `ScienceReportPacket`,
+  and `ScienceHud`.
 - Hull size is measured from a ship's shield field where it has one and falls back to a stated
   nominal constant where it does not. A real hull-extent port is the follow-up that removes the
   constant; until then the size band for an unshielded ship is a property of server configuration,

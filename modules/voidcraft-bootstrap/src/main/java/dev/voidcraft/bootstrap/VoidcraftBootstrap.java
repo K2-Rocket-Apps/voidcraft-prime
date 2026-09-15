@@ -24,6 +24,7 @@ import dev.voidcraft.bootstrap.bridge.BridgeStatusSourceImpl;
 import dev.voidcraft.bootstrap.bridge.StationCommandDiagnostics;
 import dev.voidcraft.bootstrap.atmosphere.DecompressionReplicationHook;
 import dev.voidcraft.bootstrap.projectile.ProjectileBroadcastHook;
+import dev.voidcraft.bootstrap.sensor.ScienceReplicationHook;
 import dev.voidcraft.bootstrap.shield.ShieldImpactBroadcastHook;
 import dev.voidcraft.bootstrap.weapon.WeaponFireBroadcastHook;
 import dev.voidcraft.adapter.fabric.devcommand.DevCommandBridge;
@@ -157,7 +158,13 @@ import dev.voidcraft.model.sensor.DecayPolicy;
 import dev.voidcraft.model.sensor.EmissionTuning;
 import dev.voidcraft.model.sensor.KnowledgeBudget;
 import dev.voidcraft.model.sensor.ScanThresholds;
+import dev.voidcraft.model.sensor.SensorCapability;
+import dev.voidcraft.model.sensor.SensorSuiteMath;
 import dev.voidcraft.model.sensor.SharePolicy;
+import dev.voidcraft.model.sensor.SuiteAssessment;
+import dev.voidcraft.model.ship.ShipKey;
+import dev.voidcraft.replication.sensor.ContactProjector;
+import dev.voidcraft.replication.sensor.ScienceProjector;
 import dev.voidcraft.domain.station.StationCommandBus;
 import dev.voidcraft.domain.station.StationProtocol;
 import dev.voidcraft.domain.station.StationRegistry;
@@ -208,6 +215,7 @@ import dev.voidcraft.persistence.shield.ShieldCodec;
 import dev.voidcraft.persistence.shield.ShieldPersister;
 import java.nio.file.Path;
 import java.util.Optional;
+import java.util.function.Function;
 import java.util.Objects;
 import net.fabricmc.api.ModInitializer;
 import net.fabricmc.fabric.api.command.v2.CommandRegistrationCallback;
@@ -530,9 +538,11 @@ public final class VoidcraftBootstrap implements ModInitializer {
         SpoofOverlay spoofOverlay = new SpoofOverlay();
         ComponentTruthContributor componentTruth =
                 new ComponentTruthContributor(registry, SubsystemCatalog.builtIn());
+        SensorSuiteIndex sensorSuites =
+                new SensorSuiteIndex(registry, SensorPowerPort.ofAllocation(allocation));
         SensorSweep sensorSweep = new SensorSweep(
                 knowledge,
-                new SensorSuiteIndex(registry, SensorPowerPort.ofAllocation(allocation)),
+                sensorSuites,
                 new ShipDirectorySensorWorldView(
                         ships.directory(),
                         ships.state(),
@@ -639,6 +649,23 @@ public final class VoidcraftBootstrap implements ModInitializer {
         DecompressionReplicationHook decompressionReplication =
                 new DecompressionReplicationHook(
                         server, ships, stationProtocol, decompression, hazards, Optional.of(repairs));
+
+        // Issue #35's outstanding gap: ScienceProjector and ContactProjector were built and
+        // unit-tested with no production caller. This is that caller. The capability lookup reuses
+        // SensorSuiteIndex/SensorSweep's own runtime rather than reading the registry a second time,
+        // so a ship's reported "reachable tier" is the identical envelope its own sweep just used.
+        Function<ShipKey, Optional<SensorCapability>> sensorEnvelopeOf = ship -> SensorSuiteMath
+                .assess(sensorSuites.contributionsOf(ship, sensorSweep.runtime()))
+                .map(SuiteAssessment::capability);
+        ScienceReplicationHook scienceReplication = new ScienceReplicationHook(
+                server,
+                knowledge,
+                targetDesignations,
+                targetSolutions,
+                sensorEnvelopeOf,
+                new ContactProjector(DecayPolicy.DEFAULT),
+                new ScienceProjector(ScanThresholds.DEFAULT),
+                TargetSolutionTuning.DEFAULT.analysisFreshTicks());
 
         ships.setIndexPublicationGate(discovery::readyForActivation);
         ComponentTickDriver tickDriver = new ComponentTickDriver(
@@ -792,7 +819,7 @@ public final class VoidcraftBootstrap implements ModInitializer {
                 atmospherePersister, hazardPersister, compartmentExecutor,
                 launchers, projectiles, pointDefense, repairs, repairDriver, repairGateway, repairInventory,
                 emergencyCables, emergencyCablePersister, repairTaskPersister,
-                sensorDriver, knowledge);
+                sensorDriver, knowledge, scienceReplication);
 
         if (Boolean.getBoolean(DEV_COMMANDS_PROPERTY)) {
             devContext = new DevCommandContext(
@@ -958,6 +985,7 @@ public final class VoidcraftBootstrap implements ModInitializer {
         active.emergencyCablePersister().saveDirty(active.emergencyCables(), active.ships().tick());
         active.repairTaskPersister().saveDirty(active.repairs());
         active.decompressionReplication().publish(active.ships().directory().activeShips());
+        active.scienceReplication().publish(active.ships().tick());
         active.flight().publish(
                 active.ships().physics(), active.ships().directory(), active.ships().tick());
     }
@@ -1116,6 +1144,7 @@ public final class VoidcraftBootstrap implements ModInitializer {
             EmergencyCablePersister emergencyCablePersister,
             RepairTaskPersister repairTaskPersister,
             SensorTickDriver sensorDriver,
-            KnowledgeLedger knowledge) {
+            KnowledgeLedger knowledge,
+            ScienceReplicationHook scienceReplication) {
     }
 }
