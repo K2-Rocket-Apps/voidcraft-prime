@@ -62,12 +62,43 @@ class ScienceHudPresentationTest {
         assertEquals(new ContactToken(1L), row.token());
         assertEquals(700, row.confidencePermille());
         assertEquals(40, row.ageTicks());
-        assertEquals(2, row.factCount());
+        assertEquals(List.of("PRESENCE", "BEARING=2/4"), row.facts());
         assertEquals(ScanTier.BASIC, row.tier());
         assertEquals(ScanTier.DEEP, row.deepestReachable());
         assertEquals(250, row.progressPermille());
         assertEquals(3, row.uncertaintyBand());
         assertEquals(5, row.uncertaintyBandCount());
+    }
+
+    @Test
+    @DisplayName("every disclosed value shape gets a readable description, not just a count")
+    void everyDisclosedValueShapeIsDescribed() {
+        ContactProjection contact = new ContactProjection(
+                new ContactToken(2L),
+                ContactState.TRACKED,
+                ScanTier.DEEP,
+                new Confidence(900),
+                5,
+                Provenance.OWN_SENSORS,
+                Set.of(CommandDomain.SENSORS),
+                List.of(
+                        new DisclosedField(KnowledgeField.PRESENCE, DisclosedValue.Existence.PRESENT),
+                        new DisclosedField(KnowledgeField.BEARING, new DisclosedValue.Bucket(1, 16)),
+                        new DisclosedField(KnowledgeField.SHIELD_FREQUENCY_EXACT, new DisclosedValue.Exact(937L)),
+                        new DisclosedField(
+                                KnowledgeField.ESTIMATED_POSITION, new DisclosedValue.Vector(1200L, -400L, 900L, 1))));
+        ScanProgressProjection progress =
+                new ScanProgressProjection(new ContactToken(2L), ScanTier.DEEP, ScanTier.DEEP, 1000, 0, 5);
+        ScienceProjection report = new ScienceProjection(
+                new KnowledgeProjection(1L, List.of(contact)), List.of(progress), Optional.empty());
+
+        List<String> facts = ScienceHudPresentation.rowsOf(report).get(0).facts();
+
+        assertEquals(List.of(
+                "PRESENCE",
+                "BEARING=1/16",
+                "SHIELD_FREQUENCY_EXACT=937",
+                "ESTIMATED_POSITION=(1200,-400,900)"), facts);
     }
 
     @Test
