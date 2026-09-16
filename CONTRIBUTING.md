@@ -38,7 +38,7 @@ and runs all of the checks below. CI runs exactly this and nothing more.
 |---|---|
 | `./gradlew build` | everything below, plus compilation and the mod jar |
 | `./gradlew check` | every verification task without producing artifacts |
-| `./gradlew test` | unit tests |
+| `./gradlew test` | unit tests, including `ClientAssetCompletenessTest`: every `voidcraft:` block/item actually registered has a resolvable blockstate/model and lang key |
 | `./gradlew checkFormat` | no CRLF, trailing whitespace, tab indentation, BOM, missing final newline, or code line over 120 columns |
 | `./gradlew checkArchitectureSources` | ADR-0002 boundary rules over source (fast, gives `file:line`) |
 | `./gradlew checkArchitectureBytecode` | ADR-0002 boundary rules over compiled classes (authoritative) |
@@ -107,14 +107,19 @@ inward module reaching an adapter module, client-only classes reaching the
 server, a corrupted dependency checksum, an unapproved version change,
 committed Issue #5 evidence that no longer shows a clean shutdown, committed
 Issue #8 evidence whose post-restart ShipKey no longer matches its pre-restart
-one, and committed Issue #11 evidence whose through-CoM force added yaw — and
-requires each gate to fail for the right reason. Sixteen experiments;
-the three Ship API ones were added by Issue #6 and are described in
+one, committed Issue #11 evidence whose through-CoM force added yaw, committed
+Issue #25 evidence whose refused fire attempt was edited to accepted, and a
+`voidcraft:` block missing its blockstate (Issue #126) — and requires each gate
+to fail for the right reason. Eighteen experiments; the three Ship API ones
+were added by Issue #6 and are described in
 [`verification/issue-6-ship-api/README.md`](verification/issue-6-ship-api/README.md),
 the identity persistence one was added by Issue #8 and is described in
 [`verification/issue-8-ship-identity/README.md`](verification/issue-8-ship-identity/README.md),
-and the force-evidence one was added by Issue #11 and is described in
-[`verification/issue-11-force-backends/README.md`](verification/issue-11-force-backends/README.md).
+the force-evidence one was added by Issue #11 and is described in
+[`verification/issue-11-force-backends/README.md`](verification/issue-11-force-backends/README.md),
+and the client asset-completeness one was added by Issue #126 and asserts
+`ClientAssetCompletenessTest` (`./gradlew test`) fails when a registered
+block's blockstate goes missing.
 It works on a throwaway copy of the tree, so your working directory is
 never modified. Run it after changing a gate.
 
@@ -190,6 +195,23 @@ ADR-0002 anticipated it when it made the rule engine authoritative.
 Adding a module means editing `module-rules.txt`, `settings.gradle` or the root
 source sets, and creating `modules/<id>/`. The CI job `repository-integrity` fails
 if the directories on disk and the declared module set ever disagree.
+
+### Where client asset files live
+
+Every Minecraft client resource file for `voidcraft:` content — blockstates,
+block and item models, textures, and `lang/en_us.json` — lives under
+`modules/voidcraft-client/src/main/resources/assets/voidcraft/`, regardless of
+which module actually registers the corresponding block or item in code. Issue
+#19's console blocks are registered from `voidcraft-adapter-fabric` and Issue
+#33/#126's repair blocks and items are too, yet both sets of assets live in
+`voidcraft-client`. This is deliberate, not an accident of where Issue #19
+happened to start: `voidcraft-client` is the one module ADR-0002 D1 keeps off
+the dedicated server's classpath (`server-type-forbidden`), so putting every
+client resource there — rather than splitting them across whichever module
+registered the content — keeps "client assets are client-only" a property of
+one directory instead of something every future content issue has to
+re-derive. `ClientAssetCompletenessTest` (see the command table above) enforces
+that every registered `voidcraft:` id actually has its assets there.
 
 ## Changing dependencies
 
