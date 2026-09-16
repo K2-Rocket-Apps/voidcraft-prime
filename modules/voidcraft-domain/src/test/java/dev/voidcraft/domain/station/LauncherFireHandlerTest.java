@@ -30,6 +30,7 @@ import dev.voidcraft.model.component.ComponentPlacement;
 import dev.voidcraft.model.component.ComponentRecord;
 import dev.voidcraft.model.damage.DamageConfig;
 import dev.voidcraft.model.damage.DamageRuntimeConfig;
+import dev.voidcraft.model.damage.DamageProvenance;
 import dev.voidcraft.model.damage.DamageTier;
 import dev.voidcraft.model.damage.MaterialCatalog;
 import dev.voidcraft.model.damage.ProtectionPolicy;
@@ -89,6 +90,7 @@ class LauncherFireHandlerTest {
 
     private ComponentRegistry components;
     private LauncherSystem launchers;
+    private ProjectileRegistry projectiles;
     private StationRegistry stations;
     private StationProtocol protocol;
     private StationCommandBus bus;
@@ -119,7 +121,7 @@ class LauncherFireHandlerTest {
         ShipHandle handle = handle();
         ShipFrame frame = new ShipFrame(OVERWORLD, ModelPoint.ORIGIN, WorldPoint.ORIGIN, Rotation.IDENTITY, 1.0);
         StationTestSupport.SingleShipPorts ports = new StationTestSupport.SingleShipPorts(handle, frame);
-        ProjectileRegistry projectiles = new ProjectileRegistry();
+        projectiles = new ProjectileRegistry();
         launchers = new LauncherSystem(components, allocation, projectiles, ports);
 
         crew = new StationTestSupport.MovableCrew();
@@ -204,6 +206,9 @@ class LauncherFireHandlerTest {
                         now)
                         .status());
         assertEquals(CommandStatus.APPLIED, bus.drain(now).get(0).status());
+        launchers.resolveLaunches(handle(), now);
+        assertEquals(DamageProvenance.station(GUNNER, ship, GUNNER_SESSION),
+                projectiles.ownedByShip(ship).get(0).provenance().orElseThrow());
     }
 
     @Test

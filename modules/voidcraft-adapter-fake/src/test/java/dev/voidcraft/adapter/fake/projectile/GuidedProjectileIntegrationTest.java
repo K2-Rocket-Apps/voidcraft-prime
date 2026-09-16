@@ -39,6 +39,9 @@ import dev.voidcraft.model.projectile.GuidanceMode;
 import dev.voidcraft.model.projectile.ProjectileKey;
 import dev.voidcraft.model.projectile.ProjectilePhase;
 import dev.voidcraft.model.projectile.ProjectileState;
+import dev.voidcraft.model.damage.DamageProvenance;
+import dev.voidcraft.model.damage.ProtectionVerdict;
+import dev.voidcraft.model.actor.ActorKey;
 import dev.voidcraft.model.projectile.ProjectileTuning;
 import dev.voidcraft.model.projectile.PropulsionSpec;
 import dev.voidcraft.model.projectile.WarheadSpec;
@@ -121,6 +124,29 @@ class GuidedProjectileIntegrationTest {
     private static final BlockTypeId STONE = FakeShipWorld.STONE;
     private static final WorldPoint OWNER_AT = WorldPoint.ORIGIN;
     private static final WorldPoint TARGET_AT = new WorldPoint(300, 0, 0);
+
+    @Test
+    void delayedProjectileDetonationRetainsItsOriginalAttacker() {
+        ActorKey actor = new ActorKey(71L);
+        Fixture fixture = fixture(true, hit -> hit.provenance().isPresent()
+                && hit.provenance().orElseThrow().actor().equals(actor)
+                ? ProtectionVerdict.ALLOW : ProtectionVerdict.deny("ATTACKER_UNKNOWN"));
+        ProjectileSystem system = fixture.newSystem(
+                new DefaultLockQualityProvider(fixture.world.state(), fixture.world.directory(), 2000));
+        ProjectileState original = torpedo(
+                1L, Optional.of(fixture.target()), WorldPoint.ORIGIN, WorldVector.ZERO);
+        fixture.spawn(new ProjectileState(original.key(), original.ownerShip(),
+                original.sourceLauncher(), original.tuning(), original.target(),
+                original.position(), original.velocity(), original.travelledMetres(),
+                original.lastQuality(), original.phase(), original.spawnedAt(), original.sequence(),
+                Optional.of(DamageProvenance.automation(actor, fixture.ownerShip()))));
+
+        for (long tick = 1; tick <= 70; tick++) {
+            fixture.tickAll(system, new TickStamp(tick));
+        }
+
+        assertTrue(fixture.anyTargetCellCleared());
+    }
 
     @Test
     @DisplayName("a guided torpedo against a stationary target detonates and mutates a real Ship API cell")
@@ -297,6 +323,10 @@ class GuidedProjectileIntegrationTest {
     }
 
     private static Fixture fixture(boolean solidTarget) {
+        return fixture(solidTarget, ProtectionPolicy.ALLOW_ALL);
+    }
+
+    private static Fixture fixture(boolean solidTarget, ProtectionPolicy protection) {
         FakeShipWorld world = new FakeShipWorld();
         ShipFrame ownerFrame = new ShipFrame(
                 FakeShipWorld.OVERWORLD, ModelPoint.ORIGIN, OWNER_AT, Rotation.IDENTITY, 1.0);
@@ -332,7 +362,7 @@ class GuidedProjectileIntegrationTest {
                 ShieldFrequencyTuning.defaults(), Optional.empty(), Optional.empty());
         DamageEngine damage = new DamageEngine(
                 world.directory(), world.state(), world.blocks(), registry, shields, shieldPower,
-                ProductionMaterialCatalog.create(), DamageConfig.defaults(DamageTier.S), ProtectionPolicy.ALLOW_ALL,
+                ProductionMaterialCatalog.create(), DamageConfig.defaults(DamageTier.S), protection,
                 new DamageState(DamageRuntimeConfig.defaults()), new BoundedInvalidationQueue(64), Optional.empty());
         ProjectileRegistry projectiles = new ProjectileRegistry();
 

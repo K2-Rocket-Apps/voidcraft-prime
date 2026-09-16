@@ -1,6 +1,7 @@
 package dev.voidcraft.model.projectile;
 
 import dev.voidcraft.model.component.ComponentKey;
+import dev.voidcraft.model.damage.DamageProvenance;
 import dev.voidcraft.model.lock.LockQuality;
 import dev.voidcraft.model.lock.TargetRef;
 import dev.voidcraft.model.ship.ShipKey;
@@ -39,7 +40,8 @@ public record ProjectileState(
         LockQuality lastQuality,
         ProjectilePhase phase,
         TickStamp spawnedAt,
-        long sequence) {
+        long sequence,
+        Optional<DamageProvenance> provenance) {
 
     public ProjectileState {
         Objects.requireNonNull(key, "key");
@@ -52,6 +54,7 @@ public record ProjectileState(
         Objects.requireNonNull(lastQuality, "lastQuality");
         Objects.requireNonNull(phase, "phase");
         Objects.requireNonNull(spawnedAt, "spawnedAt");
+        Objects.requireNonNull(provenance, "provenance");
         if (travelledMetres < 0) {
             throw new IllegalArgumentException("travelledMetres must not be negative");
         }
@@ -63,18 +66,30 @@ public record ProjectileState(
         }
     }
 
+    /** Earlier test fixtures have no resolved attacker and stay unclassifiable. */
+    public ProjectileState(
+            ProjectileKey key, ShipKey ownerShip, ComponentKey sourceLauncher,
+            ProjectileTuning tuning, Optional<TargetRef> target, WorldPoint position,
+            WorldVector velocity, int travelledMetres, LockQuality lastQuality,
+            ProjectilePhase phase, TickStamp spawnedAt, long sequence) {
+        this(key, ownerShip, sourceLauncher, tuning, target, position, velocity,
+                travelledMetres, lastQuality, phase, spawnedAt, sequence, Optional.empty());
+    }
+
     public ProjectileState withMotion(WorldPoint newPosition, WorldVector newVelocity, int newTravelledMetres) {
         return new ProjectileState(key, ownerShip, sourceLauncher, tuning, target,
-                newPosition, newVelocity, newTravelledMetres, lastQuality, phase, spawnedAt, sequence);
+                newPosition, newVelocity, newTravelledMetres, lastQuality, phase, spawnedAt,
+                sequence, provenance);
     }
 
     public ProjectileState withQuality(LockQuality quality) {
         return new ProjectileState(key, ownerShip, sourceLauncher, tuning, target,
-                position, velocity, travelledMetres, quality, phase, spawnedAt, sequence);
+                position, velocity, travelledMetres, quality, phase, spawnedAt, sequence, provenance);
     }
 
     public ProjectileState withPhase(ProjectilePhase newPhase) {
         return new ProjectileState(key, ownerShip, sourceLauncher, tuning, target,
-                position, velocity, travelledMetres, lastQuality, newPhase, spawnedAt, sequence);
+                position, velocity, travelledMetres, lastQuality, newPhase, spawnedAt,
+                sequence, provenance);
     }
 }

@@ -8,6 +8,10 @@ import dev.voidcraft.domain.component.BoundedCausalJournal;
 import dev.voidcraft.domain.component.CausalJournalLimits;
 import dev.voidcraft.model.damage.DamageOrigin;
 import dev.voidcraft.model.damage.DamagePlan;
+import dev.voidcraft.model.damage.DamageHit;
+import dev.voidcraft.model.damage.DamageProvenance;
+import dev.voidcraft.model.actor.ActorKey;
+import dev.voidcraft.model.ship.ShipKey;
 import dev.voidcraft.model.damage.PartitionVerdict;
 import dev.voidcraft.model.space.BlockCell;
 import dev.voidcraft.model.space.BlockRegion;
@@ -32,6 +36,31 @@ import org.junit.jupiter.api.Test;
 class DamageCausalTest {
 
     private static final WorldPoint CENTRE = new WorldPoint(0.5, 0.5, 0.5);
+
+    @Test
+    void committedJournalOutcomesRetainTypedAttackerWithoutPublishingADenial() {
+        BoundedCausalJournal journal = new BoundedCausalJournal(CausalJournalLimits.patrol());
+        DamageFixture.Fixture fx = DamageFixture.withJournal(journal);
+        fx.hull().put(new BlockCell(0, 0, 0), DamageFixture.THIN);
+        DamageHit basic = DamageFixture.ray(
+                fx.handle(), 1L, CENTRE, new WorldVector(1, 0, 0), 1);
+        DamageProvenance provenance = DamageProvenance.automation(
+                new ActorKey(41L), new ShipKey(42L));
+        DamageHit attributed = new DamageHit(basic.ship(), basic.frameVersion(),
+                basic.impact(), basic.incoming(), basic.energy(), basic.shieldAbsorbCap(),
+                basic.bypassPermille(), basic.kind(), basic.blastRadiusCells(),
+                basic.maxTravelCells(), basic.causeRef(), basic.sequence(),
+                Optional.of(provenance));
+
+        DamagePlan plan = fx.commands().resolve(DamageOrigin.SERVER, attributed).orElseThrow();
+        fx.commands().commit(DamageOrigin.SERVER, plan, new TickStamp(4L)).orElseThrow();
+
+        List<CausalEntry> entries = journal.details(fx.handle().ship());
+        assertEquals(Optional.of(provenance),
+                ((CausalOutcome.WeaponHit) entries.get(0).outcome()).provenance());
+        assertEquals(Optional.of(provenance),
+                ((CausalOutcome.DamageCommit) entries.get(1).outcome()).provenance());
+    }
 
     @Test
     @DisplayName("a commit writes WEAPON_HIT then DAMAGE_COMMIT, carrying the hit's own cause")

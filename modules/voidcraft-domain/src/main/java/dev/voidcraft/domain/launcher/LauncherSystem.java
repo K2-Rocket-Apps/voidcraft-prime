@@ -9,6 +9,9 @@ import dev.voidcraft.domain.projectile.ProjectileRegistryResult;
 import dev.voidcraft.domain.ship.ShipStatePort;
 import dev.voidcraft.model.component.ComponentCause;
 import dev.voidcraft.model.component.ComponentKey;
+import dev.voidcraft.model.damage.DamageProvenance;
+import dev.voidcraft.domain.damage.ServerAutomationActors;
+import dev.voidcraft.domain.station.StationAttackPrincipal;
 import dev.voidcraft.model.component.ComponentOperatingState;
 import dev.voidcraft.model.component.ComponentRecord;
 import dev.voidcraft.model.component.ComponentResult;
@@ -78,6 +81,7 @@ public final class LauncherSystem {
     private final PowerAllocationSystem allocation;
     private final ProjectileRegistry projectiles;
     private final ShipStatePort shipState;
+    private final ServerAutomationActors automationActors;
     private final Map<ShipKey, List<PendingLaunch>> pendingLaunches = new LinkedHashMap<>();
     private long nextProjectileKeyValue = 1L;
     private Optional<ProjectileEffectHook> effectHook = Optional.empty();
@@ -88,10 +92,18 @@ public final class LauncherSystem {
             PowerAllocationSystem allocation,
             ProjectileRegistry projectiles,
             ShipStatePort shipState) {
+        this(components, allocation, projectiles, shipState, new ServerAutomationActors());
+    }
+
+    public LauncherSystem(
+            ComponentRegistry components, PowerAllocationSystem allocation,
+            ProjectileRegistry projectiles, ShipStatePort shipState,
+            ServerAutomationActors automationActors) {
         this.components = Objects.requireNonNull(components, "components");
         this.allocation = Objects.requireNonNull(allocation, "allocation");
         this.projectiles = Objects.requireNonNull(projectiles, "projectiles");
         this.shipState = Objects.requireNonNull(shipState, "shipState");
+        this.automationActors = Objects.requireNonNull(automationActors, "automationActors");
     }
 
     /**
@@ -210,15 +222,54 @@ public final class LauncherSystem {
     public LauncherResult<Void> requestLaunch(
             LauncherCommandOrigin origin, ShipHandle ship, ComponentKey launcher, Optional<TargetRef> target,
             ModelVector aimDirectionModel, long sequence, TickStamp tick) {
+        return requestLaunch(origin, ship, launcher, target, aimDirectionModel,
+                Optional.empty(), sequence, tick);
+    }
+
+    /** Captures a server-resolved principal before the round leaves the launcher. */
+    public LauncherResult<Void> requestLaunch(
+            LauncherCommandOrigin origin, ShipHandle ship, ComponentKey launcher, Optional<TargetRef> target,
+            ModelVector aimDirectionModel, StationAttackPrincipal principal,
+            long sequence, TickStamp tick) {
+        DamageProvenance provenance = Objects.requireNonNull(principal, "principal").provenance();
+        return requestLaunch(origin, ship, launcher, target, aimDirectionModel,
+                Optional.of(provenance), sequence, tick);
+    }
+
+    /** Resolves the automation actor from server-owned state before consuming a round. */
+    public LauncherResult<Void> requestLaunchAutomation(
+            LauncherCommandOrigin origin, ShipHandle ship, ComponentKey launcher, Optional<TargetRef> target,
+            ModelVector aimDirectionModel, long sequence, TickStamp tick) {
+        if (origin != LauncherCommandOrigin.SERVER) {
+            return LauncherResult.unavailable(new LauncherFault(
+                    LauncherFaultCode.LAUNCHER_UNKNOWN, "client origin refused"));
+        }
+        Optional<DamageProvenance> actor = automationActors.provenanceFor(ship);
+        if (actor.isEmpty()) {
+            return LauncherResult.unavailable(new LauncherFault(
+                    LauncherFaultCode.LAUNCHER_UNKNOWN, "ATTACKER_UNKNOWN"));
+        }
+        return requestLaunch(origin, ship, launcher, target, aimDirectionModel, actor, sequence, tick);
+    }
+
+    private LauncherResult<Void> requestLaunch(
+            LauncherCommandOrigin origin, ShipHandle ship, ComponentKey launcher, Optional<TargetRef> target,
+            ModelVector aimDirectionModel, Optional<DamageProvenance> provenance,
+            long sequence, TickStamp tick) {
         Objects.requireNonNull(origin, "origin");
         Objects.requireNonNull(ship, "ship");
         Objects.requireNonNull(launcher, "launcher");
         Objects.requireNonNull(target, "target");
         Objects.requireNonNull(aimDirectionModel, "aimDirectionModel");
         Objects.requireNonNull(tick, "tick");
+        Objects.requireNonNull(provenance, "provenance");
         if (origin != LauncherCommandOrigin.SERVER) {
             return LauncherResult.unavailable(
                     new LauncherFault(LauncherFaultCode.LAUNCHER_UNKNOWN, "client origin refused"));
+        }
+        if (provenance.isPresent() && !provenance.orElseThrow().sourceShip().equals(ship.ship())) {
+            return LauncherResult.unavailable(new LauncherFault(
+                    LauncherFaultCode.LAUNCHER_UNKNOWN, "attacker source ship mismatch"));
         }
         ComponentResult<ComponentRecord> lookup = components.get(launcher, ship.ship());
         if (!lookup.isAvailable()) {
@@ -291,8 +342,8 @@ public final class LauncherSystem {
                 projectileTuning.guidanceMode() == GuidanceMode.LOCK_FOLLOWING ? target : Optional.empty();
         pendingLaunches.computeIfAbsent(ship.ship(), ignored -> new ArrayList<>())
                 .add(new PendingLaunch(
-                        launcher, aimDirectionModel, magazineExtension.loadedKind(), projectileTuning,
-                        committedTarget, sequence));
+                        ship, launcher, aimDirectionModel, magazineExtension.loadedKind(), projectileTuning,
+                        committedTarget, sequence, provenance));
         return LauncherResult.available(null);
     }
 
@@ -319,6 +370,9 @@ public final class LauncherSystem {
         ShipFrame liveFrame = frame.orElseThrow();
         List<ProjectileRegistryResult<ProjectileState>> spawned = new ArrayList<>();
         for (PendingLaunch launch : queued) {
+            if (!launch.source().equals(ship)) {
+                continue;
+            }
             ComponentResult<ComponentRecord> lookup = components.get(launch.launcher(), ship.ship());
             if (!lookup.isAvailable()) {
                 continue;
@@ -337,7 +391,7 @@ public final class LauncherSystem {
             ProjectileState state = new ProjectileState(
                     mintProjectileKey(), ship.ship(), launch.launcher(), launch.tuning(), launch.target(),
                     spawnPosition, initialVelocity, 0, LockQuality.NONE, ProjectilePhase.IN_FLIGHT,
-                    tick, launch.sequence());
+                    tick, launch.sequence(), launch.provenance());
             ProjectileRegistryResult<ProjectileState> result = projectiles.spawn(liveFrame.dimension(), state);
             spawned.add(result);
             if (result.isAvailable()) {
@@ -470,7 +524,8 @@ public final class LauncherSystem {
     }
 
     private record PendingLaunch(
-            ComponentKey launcher, ModelVector aimDirectionModel, MunitionKind kind, ProjectileTuning tuning,
-            Optional<TargetRef> target, long sequence) {
+            ShipHandle source, ComponentKey launcher, ModelVector aimDirectionModel,
+            MunitionKind kind, ProjectileTuning tuning,
+            Optional<TargetRef> target, long sequence, Optional<DamageProvenance> provenance) {
     }
 }

@@ -48,6 +48,7 @@ import dev.voidcraft.model.thread.TickPhase;
 import dev.voidcraft.model.time.TickStamp;
 import dev.voidcraft.model.topology.InvalidationTopic;
 import java.util.ArrayList;
+import java.util.IdentityHashMap;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
@@ -96,6 +97,11 @@ public final class DamagePipeline {
     private final Map<BlockCell, Integer> pendingIntegrity = new LinkedHashMap<>();
     /** What each staged plan overwrote in the overlay, so a plan that dies can be unstaged. */
     private final Map<Long, List<Undo>> stagedUndo = new LinkedHashMap<>();
+    private final Map<Long, DamagePlan> stagedPlans = new LinkedHashMap<>();
+    /** Later plans that must be resolved again after an earlier staged plan was refused. */
+    private final Set<Long> invalidatedHitIds = new LinkedHashSet<>();
+    /** Exact tick-local hits behind admitted plans; never sourced from a P8 caller's plan copy. */
+    private final Map<DamagePlan, DamageHit> admittedHits = new IdentityHashMap<>();
     private Optional<BoundView> bound = Optional.empty();
     private Optional<DamageCommit> lastCommit = Optional.empty();
     private long invalidationVersion;
@@ -223,6 +229,9 @@ public final class DamagePipeline {
         pendingHealth.clear();
         pendingIntegrity.clear();
         stagedUndo.clear();
+        stagedPlans.clear();
+        invalidatedHitIds.clear();
+        admittedHits.clear();
     }
 
     /**
@@ -299,6 +308,7 @@ public final class DamagePipeline {
                 admission.countTruncated();
             }
             stage(admitted.orElseThrow());
+            admittedHits.put(admitted.orElseThrow(), hit);
         }
         return admitted;
     }
@@ -320,6 +330,9 @@ public final class DamagePipeline {
             return DamageResult.unavailable(
                     DamageFault.of(DamageFaultCode.UNAUTHORIZED_ORIGIN, plan.ship()));
         }
+        if (invalidatedHitIds.contains(plan.hitId())) {
+            return DamageResult.unavailable(DamageFault.of(DamageFaultCode.BUDGET_DEFERRED, plan.ship()));
+        }
         if (!hull.loaded()) {
             return DamageResult.unavailable(DamageFault.of(DamageFaultCode.SHIP_NOT_LOADED, plan.ship()));
         }
@@ -337,7 +350,7 @@ public final class DamagePipeline {
         long shipId = plan.ship().ship().value();
         long lastCommitted = lastCommittedSequence.getOrDefault(shipId, 0L);
         if (plan.sequence() <= lastCommitted) {
-            unstage(plan.hitId());
+            invalidateFrom(plan);
             return DamageResult.unavailable(DamageFault.of(DamageFaultCode.STALE_SEQUENCE, plan.ship()));
         }
         // Admission order is the commit order (D5). Committing a later plan first would leave the
@@ -345,6 +358,16 @@ public final class DamagePipeline {
         // charged and its removals staged, so the out-of-order plan is refused instead.
         if (!admission.isNextToCommit(plan)) {
             return DamageResult.unavailable(DamageFault.of(DamageFaultCode.BUDGET_DEFERRED, plan.ship()));
+        }
+        DamageHit admittedHit = admittedHits.get(plan);
+        if (admittedHit == null) {
+            return DamageResult.unavailable(DamageFault.of(DamageFaultCode.INVALID_HIT, plan.ship()));
+        }
+        ProtectionVerdict currentProtection = protection.evaluate(admittedHit);
+        if (!currentProtection.allowed()) {
+            invalidateFrom(plan);
+            return DamageResult.unavailable(DamageFault.of(
+                    DamageFaultCode.PROTECTED, plan.ship(), "CLAIM_CHANGED"));
         }
         Optional<DamageCommit> previousCommit = lastCommit;
         long previousVersion = invalidationVersion;
@@ -358,9 +381,9 @@ public final class DamagePipeline {
             lastCommit = Optional.of(committed);
             admission.markCommitted(plan);
             stagedUndo.remove(plan.hitId());
+            stagedPlans.remove(plan.hitId());
         } catch (LiveDamageHull.CommitRefused refused) {
-            unstage(plan.hitId());
-            admission.markDiscarded(plan);
+            invalidateFrom(plan);
             lastCommittedSequence.put(shipId, lastCommitted);
             lastCommit = previousCommit;
             invalidationVersion = previousVersion;
@@ -370,6 +393,7 @@ public final class DamagePipeline {
             // rollback never costs a copy of the ship, and every published field is restored too —
             // an escape that left lastCommit advanced would report a commit that did not happen.
             rollback(undo, tick);
+            invalidateAfter(plan);
             unstage(plan.hitId());
             lastCommittedSequence.put(shipId, lastCommitted);
             lastCommit = previousCommit;
@@ -379,8 +403,14 @@ public final class DamagePipeline {
         // Publication follows the authoritative commit and cannot turn it back into a refusal.
         // A bounded journal failure is visible degradation, never a phantom event for rolled-back
         // state and never a reason to apply the physical mutation twice on restart.
-        journal(committed, tick);
+        journal(committed, tick, admittedHit);
+        admittedHits.remove(plan);
         return DamageResult.of(committed);
+    }
+
+    /** Prevents a dependent P7 plan from touching shield state after an earlier P8 refusal. */
+    boolean invalidated(DamagePlan plan) {
+        return invalidatedHitIds.contains(Objects.requireNonNull(plan, "plan").hitId());
     }
 
     /** Releases a P7 plan that cannot reserve its exact P8 topology obligation this tick. */
@@ -389,8 +419,7 @@ public final class DamagePipeline {
         if (!admission.isAdmitted(plan)) {
             throw new IllegalArgumentException("only an admitted damage plan can be abandoned");
         }
-        unstage(plan.hitId());
-        admission.markDiscarded(plan);
+        invalidateFrom(plan);
     }
 
     /**
@@ -636,6 +665,41 @@ public final class DamagePipeline {
             pendingIntegrity.put(change.cell(), change.after());
         }
         stagedUndo.put(plan.hitId(), undo);
+        stagedPlans.put(plan.hitId(), plan);
+    }
+
+    /** Reverse the dependent overlay and retry later work from the authoritative hull next tick. */
+    private void invalidateFrom(DamagePlan refused) {
+        invalidateSuffix(refused, true);
+    }
+
+    /** A thrown commit keeps its own admission retryable but invalidates plans based on it. */
+    private void invalidateAfter(DamagePlan refused) {
+        invalidateSuffix(refused, false);
+    }
+
+    private void invalidateSuffix(DamagePlan refused, boolean includeRefused) {
+        List<DamagePlan> staged = new ArrayList<>(stagedPlans.values());
+        int first = -1;
+        for (int index = 0; index < staged.size(); index++) {
+            if (staged.get(index) == refused) {
+                first = index;
+                break;
+            }
+        }
+        if (first < 0) {
+            return;
+        }
+        int last = includeRefused ? first : first + 1;
+        for (int index = staged.size() - 1; index >= last; index--) {
+            DamagePlan affected = staged.get(index);
+            unstage(affected.hitId());
+            admission.markDiscarded(affected);
+            admittedHits.remove(affected);
+            if (index > first) {
+                invalidatedHitIds.add(affected.hitId());
+            }
+        }
     }
 
     /**
@@ -648,6 +712,7 @@ public final class DamagePipeline {
      */
     private void unstage(long hitId) {
         List<Undo> undo = stagedUndo.remove(hitId);
+        stagedPlans.remove(hitId);
         if (undo == null) {
             return;
         }
@@ -744,7 +809,7 @@ public final class DamagePipeline {
                 hull.handle().ship(), cell, type, profile.integrity());
     }
 
-    private void journal(DamageCommit committed, TickStamp tick) {
+    private void journal(DamageCommit committed, TickStamp tick, DamageHit admittedHit) {
         if (journal.isEmpty()) {
             return;
         }
@@ -765,7 +830,8 @@ public final class DamagePipeline {
                             plan.sequence(),
                             plan.energy().incoming(),
                             plan.energy().residual(),
-                            plan.kind()),
+                            plan.kind(),
+                            admittedHit.provenance()),
                     JOURNAL_CONSUMERS,
                     CausalSeverity.INFO));
             journal.get().append(new BoundedCausalJournal.Draft(
@@ -783,7 +849,8 @@ public final class DamagePipeline {
                             plan.sequence(),
                             plan.mutationUnits(),
                             plan.partition(),
-                            plan.dirtyCells().size()),
+                            plan.dirtyCells().size(),
+                            admittedHit.provenance()),
                     JOURNAL_CONSUMERS,
                     plan.partition() == PartitionVerdict.CONNECTED
                             ? CausalSeverity.INFO

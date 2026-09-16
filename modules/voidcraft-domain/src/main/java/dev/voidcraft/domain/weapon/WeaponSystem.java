@@ -2,6 +2,8 @@ package dev.voidcraft.domain.weapon;
 
 import dev.voidcraft.domain.component.ComponentRegistry;
 import dev.voidcraft.domain.damage.DamageEngine;
+import dev.voidcraft.domain.damage.ServerAutomationActors;
+import dev.voidcraft.domain.station.StationAttackPrincipal;
 import dev.voidcraft.domain.power.PowerAllocationSystem;
 import dev.voidcraft.domain.ship.ShipBlockPort;
 import dev.voidcraft.domain.ship.ShipStatePort;
@@ -15,6 +17,7 @@ import dev.voidcraft.model.damage.DamageIngress;
 import dev.voidcraft.model.damage.DamageKind;
 import dev.voidcraft.model.damage.DamageOrigin;
 import dev.voidcraft.model.damage.DamageRequest;
+import dev.voidcraft.model.damage.DamageProvenance;
 import dev.voidcraft.model.damage.DamageResult;
 import dev.voidcraft.model.damage.QueuedDamage;
 import dev.voidcraft.model.fault.ShipResult;
@@ -69,6 +72,7 @@ public final class WeaponSystem {
     private final ShipStatePort shipState;
     private final ShipBlockPort blocks;
     private final Optional<WeaponFireEffectHook> hook;
+    private final ServerAutomationActors automationActors;
     private final Map<ShipKey, List<PendingFire>> pendingFires = new LinkedHashMap<>();
     private long fireHookFailures;
 
@@ -79,12 +83,21 @@ public final class WeaponSystem {
             ShipStatePort shipState,
             ShipBlockPort blocks,
             Optional<WeaponFireEffectHook> hook) {
+        this(components, allocation, damage, shipState, blocks, hook,
+                new ServerAutomationActors());
+    }
+
+    public WeaponSystem(
+            ComponentRegistry components, PowerAllocationSystem allocation,
+            DamageEngine damage, ShipStatePort shipState, ShipBlockPort blocks,
+            Optional<WeaponFireEffectHook> hook, ServerAutomationActors automationActors) {
         this.components = Objects.requireNonNull(components, "components");
         this.allocation = Objects.requireNonNull(allocation, "allocation");
         this.damage = Objects.requireNonNull(damage, "damage");
         this.shipState = Objects.requireNonNull(shipState, "shipState");
         this.blocks = Objects.requireNonNull(blocks, "blocks");
         this.hook = Objects.requireNonNull(hook, "hook");
+        this.automationActors = Objects.requireNonNull(automationActors, "automationActors");
     }
 
     @CalledIn(TickPhase.P3_INGEST_COMMANDS)
@@ -145,14 +158,53 @@ public final class WeaponSystem {
     public WeaponResult<Void> requestFire(
             WeaponCommandOrigin origin, ShipHandle ship, ComponentKey weapon,
             ModelVector aimDirectionModel, long sequence, TickStamp tick) {
+        return requestFire(origin, ship, weapon, aimDirectionModel,
+                Optional.empty(), sequence, tick);
+    }
+
+    /** Captures an already-resolved server actor with the shot before P7 raycast. */
+    public WeaponResult<Void> requestFire(
+            WeaponCommandOrigin origin, ShipHandle ship, ComponentKey weapon,
+            ModelVector aimDirectionModel, StationAttackPrincipal principal,
+            long sequence, TickStamp tick) {
+        DamageProvenance provenance = Objects.requireNonNull(principal, "principal").provenance();
+        return requestFire(origin, ship, weapon, aimDirectionModel,
+                Optional.of(provenance), sequence, tick);
+    }
+
+    /** Resolves an automation actor from server-owned state, with no actor in the fire request. */
+    public WeaponResult<Void> requestFireAutomation(
+            WeaponCommandOrigin origin, ShipHandle ship, ComponentKey weapon,
+            ModelVector aimDirectionModel, long sequence, TickStamp tick) {
+        if (origin != WeaponCommandOrigin.SERVER) {
+            return WeaponResult.unavailable(new WeaponFault(
+                    WeaponFaultCode.WEAPON_UNKNOWN, "client origin refused"));
+        }
+        Optional<DamageProvenance> actor = automationActors.provenanceFor(ship);
+        if (actor.isEmpty()) {
+            return WeaponResult.unavailable(new WeaponFault(
+                    WeaponFaultCode.WEAPON_UNKNOWN, "ATTACKER_UNKNOWN"));
+        }
+        return requestFire(origin, ship, weapon, aimDirectionModel, actor, sequence, tick);
+    }
+
+    private WeaponResult<Void> requestFire(
+            WeaponCommandOrigin origin, ShipHandle ship, ComponentKey weapon,
+            ModelVector aimDirectionModel, Optional<DamageProvenance> provenance,
+            long sequence, TickStamp tick) {
         Objects.requireNonNull(origin, "origin");
         Objects.requireNonNull(ship, "ship");
         Objects.requireNonNull(weapon, "weapon");
         Objects.requireNonNull(aimDirectionModel, "aimDirectionModel");
         Objects.requireNonNull(tick, "tick");
+        Objects.requireNonNull(provenance, "provenance");
         if (origin != WeaponCommandOrigin.SERVER) {
             return WeaponResult.unavailable(
                     new WeaponFault(WeaponFaultCode.WEAPON_UNKNOWN, "client origin refused"));
+        }
+        if (provenance.isPresent() && !provenance.orElseThrow().sourceShip().equals(ship.ship())) {
+            return WeaponResult.unavailable(new WeaponFault(
+                    WeaponFaultCode.WEAPON_UNKNOWN, "attacker source ship mismatch"));
         }
         ComponentResult<ComponentRecord> lookup = components.get(weapon, ship.ship());
         if (!lookup.isAvailable()) {
@@ -179,8 +231,9 @@ public final class WeaponSystem {
                 record.key(), ship.ship(), record.revision(), record.health(), record.operatingState(),
                 Optional.of(extension.withState(fired.orElseThrow())), ComponentCause.EXPLICIT_MUTATION, tick);
         pendingFires.computeIfAbsent(ship.ship(), ignored -> new ArrayList<>())
-                .add(new PendingFire(weapon, aimDirectionModel, tuning.maxRangeCells(),
-                        extension.frequencyDeciGhz(), tuning.shotEnergyCost(), sequence));
+                .add(new PendingFire(ship, weapon, aimDirectionModel, tuning.maxRangeCells(),
+                        extension.frequencyDeciGhz(), tuning.shotEnergyCost(), sequence,
+                        provenance));
         return WeaponResult.available(null);
     }
 
@@ -210,6 +263,9 @@ public final class WeaponSystem {
         }
         List<DamageResult<QueuedDamage>> submitted = new ArrayList<>();
         for (PendingFire fire : queued) {
+            if (!fire.source().equals(ship)) {
+                continue;
+            }
             ComponentResult<ComponentRecord> lookup = components.get(fire.weapon(), ship.ship());
             if (!lookup.isAvailable()) {
                 continue;
@@ -240,7 +296,8 @@ public final class WeaponSystem {
                     ship, frameVersion.orElseThrow(), resolved.worldImpact(),
                     Optional.of(frame.orElseThrow().toWorld(fire.aimDirectionModel())),
                     fire.shotEnergyCost(), fire.frequencyDeciGhz(), DamageKind.RAY, DamageIngress.EXTERNAL,
-                    0, fire.maxRangeCells(), "weapon:" + fire.weapon(), fire.sequence());
+                    0, fire.maxRangeCells(), "weapon:" + fire.weapon(), fire.sequence(),
+                    fire.provenance());
             submitted.add(damage.submit(DamageOrigin.SERVER, request));
         }
         return submitted;
@@ -310,7 +367,8 @@ public final class WeaponSystem {
     }
 
     private record PendingFire(
-            ComponentKey weapon, ModelVector aimDirectionModel, int maxRangeCells,
-            int frequencyDeciGhz, int shotEnergyCost, long sequence) {
+            ShipHandle source, ComponentKey weapon, ModelVector aimDirectionModel, int maxRangeCells,
+            int frequencyDeciGhz, int shotEnergyCost, long sequence,
+            Optional<DamageProvenance> provenance) {
     }
 }

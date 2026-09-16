@@ -5,6 +5,9 @@ import dev.voidcraft.model.damage.DamageIngress;
 import dev.voidcraft.model.damage.DamageIntegrityEntry;
 import dev.voidcraft.model.damage.DamageKind;
 import dev.voidcraft.model.damage.DamageRequest;
+import dev.voidcraft.model.damage.DamageProvenance;
+import dev.voidcraft.model.actor.ActorKey;
+import dev.voidcraft.model.station.SessionKey;
 import dev.voidcraft.model.damage.DamageStateSnapshot;
 import dev.voidcraft.model.damage.QueuedDamage;
 import dev.voidcraft.model.ship.ShipEpoch;
@@ -29,7 +32,7 @@ import java.util.zip.CRC32;
 /** Checksummed, bounded schema for partial integrity and queued authoritative interactions. */
 public final class DamageCodec {
 
-    static final int CURRENT_VERSION = 1;
+    static final int CURRENT_VERSION = 2;
     static final int MAX_INTEGRITY_ENTRIES = DamageStateSnapshot.MAX_INTEGRITY_ENTRIES;
     static final int MAX_QUEUE_ENTRIES = 4_096;
     static final int MAX_FILE_BYTES = 256 * 1024 * 1024;
@@ -55,13 +58,13 @@ public final class DamageCodec {
 
     public DamageStateSnapshot decode(byte[] bytes) {
         Decoded decoded = decodeFrame(bytes);
-        if (decoded.version() != CURRENT_VERSION) {
+        if (decoded.version() != 1 && decoded.version() != CURRENT_VERSION) {
             throw new UnsupportedDamageSchemaException(
                     "unsupported damage schema " + decoded.version());
         }
         try {
             DataInputStream in = new DataInputStream(new ByteArrayInputStream(decoded.body()));
-            DamageStateSnapshot snapshot = readSnapshot(in);
+            DamageStateSnapshot snapshot = readSnapshot(in, decoded.version());
             if (in.available() != 0) {
                 throw new CorruptDamageDataException("damage body has trailing bytes");
             }
@@ -117,7 +120,8 @@ public final class DamageCodec {
         }
     }
 
-    private static DamageStateSnapshot readSnapshot(DataInputStream in) throws IOException {
+    private static DamageStateSnapshot readSnapshot(DataInputStream in, int version)
+            throws IOException {
         ShipKey ship = new ShipKey(in.readLong());
         long generation = in.readLong();
         long nextQueueId = in.readLong();
@@ -134,7 +138,7 @@ public final class DamageCodec {
         int queueCount = boundedCount(in.readInt(), MAX_QUEUE_ENTRIES, "queue entry");
         List<QueuedDamage> queue = new ArrayList<>(queueCount);
         for (int i = 0; i < queueCount; i++) {
-            queue.add(readQueued(in));
+            queue.add(readQueued(in, version));
         }
         return new DamageStateSnapshot(
                 DamageStateSnapshot.SCHEMA_VERSION,
@@ -161,9 +165,9 @@ public final class DamageCodec {
         out.writeInt(queued.attempts());
     }
 
-    private static QueuedDamage readQueued(DataInputStream in) throws IOException {
+    private static QueuedDamage readQueued(DataInputStream in, int version) throws IOException {
         long id = in.readLong();
-        DamageRequest request = readRequest(in);
+        DamageRequest request = readRequest(in, version);
         ModelPoint localImpact = readModelPoint(in);
         Optional<ModelVector> localIncoming = readOptionalModelVector(in);
         Optional<BlockCell> internalCell = in.readBoolean()
@@ -199,9 +203,21 @@ public final class DamageCodec {
         out.writeInt(request.maxTravelCells());
         out.writeUTF(request.causeRef());
         out.writeLong(request.sequence());
+        out.writeBoolean(request.provenance().isPresent());
+        if (request.provenance().isPresent()) {
+            DamageProvenance provenance = request.provenance().orElseThrow();
+            out.writeLong(provenance.actor().value());
+            out.writeLong(provenance.sourceShip().value());
+            out.writeBoolean(provenance.stationSession().isPresent());
+            if (provenance.stationSession().isPresent()) {
+                SessionKey session = provenance.stationSession().orElseThrow();
+                out.writeLong(session.session());
+                out.writeLong(session.incarnation());
+            }
+        }
     }
 
-    private static DamageRequest readRequest(DataInputStream in) throws IOException {
+    private static DamageRequest readRequest(DataInputStream in, int version) throws IOException {
         ShipHandle ship = new ShipHandle(
                 new ShipKey(in.readLong()), new ShipEpoch(in.readLong()));
         long frameVersion = in.readLong();
@@ -217,6 +233,15 @@ public final class DamageCodec {
         int range = in.readInt();
         String cause = in.readUTF();
         long sequence = in.readLong();
+        Optional<DamageProvenance> provenance = Optional.empty();
+        if (version >= 2 && in.readBoolean()) {
+            ActorKey actor = new ActorKey(in.readLong());
+            ShipKey sourceShip = new ShipKey(in.readLong());
+            Optional<SessionKey> station = in.readBoolean()
+                    ? Optional.of(new SessionKey(in.readLong(), in.readLong()))
+                    : Optional.empty();
+            provenance = Optional.of(new DamageProvenance(actor, sourceShip, station));
+        }
         return new DamageRequest(
                 ship,
                 frameVersion,
@@ -229,7 +254,8 @@ public final class DamageCodec {
                 radius,
                 range,
                 cause,
-                sequence);
+                sequence,
+                provenance);
     }
 
     private static void writeBlockType(DataOutputStream out, BlockTypeId type) throws IOException {

@@ -56,6 +56,24 @@ class TorpedoCascadeIntegrationTest {
     }
 
     @Test
+    void claimReloadDeniesTheSameRealTorpedoWithoutAPhantomShieldOrHullImpact() {
+        CascadeRun denied = CascadeRun.armed(CascadeShip.IMPACT_ARMOUR_CELL, harness -> {
+            try {
+                java.nio.file.Files.writeString(harness.protection.file(),
+                        "ship." + harness.ship.value() + "=actor:72\n");
+            } catch (java.io.IOException failed) {
+                throw new AssertionError(failed);
+            }
+            assertTrue(harness.protection.reload());
+        });
+        assertTrue(denied.launched());
+        assertEquals(0, denied.harness.projectiles.size());
+        assertFalse(denied.detonated(), "a denied hit cannot produce a committed damage plan");
+        assertTrue(denied.solid(CascadeShip.IMPACT_ARMOUR_CELL));
+        assertTrue(denied.impact().isEmpty());
+    }
+
+    @Test
     @DisplayName("the authoritative shield logs the impact against the port region and passes energy on")
     void theShieldAbsorbsWhatItCanAndPassesTheRestOn() {
         assertTrue(run.impact().isPresent(), "the shield must have recorded a real impact");

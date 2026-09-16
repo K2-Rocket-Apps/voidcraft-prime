@@ -39,6 +39,10 @@ import dev.voidcraft.model.damage.DamageIngress;
 import dev.voidcraft.model.damage.DamageKind;
 import dev.voidcraft.model.damage.DamageOrigin;
 import dev.voidcraft.model.damage.DamageRequest;
+import dev.voidcraft.model.damage.DamageProvenance;
+import dev.voidcraft.model.damage.ProtectionVerdict;
+import dev.voidcraft.model.actor.ActorKey;
+import dev.voidcraft.model.station.SessionKey;
 import dev.voidcraft.model.damage.DamageRuntimeConfig;
 import dev.voidcraft.model.damage.DamageStage;
 import dev.voidcraft.model.damage.DamageStageStatus;
@@ -64,6 +68,7 @@ import java.util.OptionalLong;
 import java.util.Set;
 import java.lang.management.ManagementFactory;
 import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.concurrent.atomic.AtomicReference;
 import org.junit.jupiter.api.Test;
 
 /** Production composition against the real Ship API fake, including real block/component writes. */
@@ -72,6 +77,97 @@ class DamageEngineIntegrationTest {
     private static final BlockCell TARGET = new BlockCell(0, 8, 0);
     private static final int BENCHMARK_WARMUP = 50;
     private static final int BENCHMARK_MEASURED = 500;
+
+    @Test
+    void durableRequestPresentsItsServerResolvedAttackerToProtection() {
+        DamageProvenance attacker = DamageProvenance.station(
+                new ActorKey(91L), new ShipKey(42L), new SessionKey(3L, 1L));
+        AtomicReference<DamageProvenance> evaluated = new AtomicReference<>();
+        Fixture fixture = fixture(hit -> {
+            evaluated.set(hit.provenance().orElse(null));
+            return hit.provenance().isPresent()
+                    ? ProtectionVerdict.ALLOW : ProtectionVerdict.deny("ATTACKER_UNKNOWN");
+        });
+        DamageRequest request = withAttacker(fixture.request(20, DamageKind.RAY, 0, 1L), attacker);
+
+        fixture.engine().submit(DamageOrigin.SERVER, request).orElseThrow();
+        fixture.resolveAndCommit();
+
+        assertEquals(attacker, evaluated.get());
+        assertFalse(fixture.sampleTarget().solid());
+    }
+
+    @Test
+    void clientNominatedAttackerCannotEnterTheServerDamageQueue() {
+        AtomicBoolean evaluated = new AtomicBoolean();
+        Fixture fixture = fixture(hit -> {
+            evaluated.set(true);
+            return ProtectionVerdict.ALLOW;
+        });
+        DamageRequest spoofed = withAttacker(fixture.request(20, DamageKind.RAY, 0, 1L),
+                DamageProvenance.automation(new ActorKey(91L), new ShipKey(42L)));
+
+        assertEquals(DamageFaultCode.UNAUTHORIZED_ORIGIN,
+                fixture.engine().submit(DamageOrigin.CLIENT, spoofed)
+                        .fault().orElseThrow().code());
+        assertEquals(0, fixture.engine().state().queuedCount(fixture.ship()));
+        assertFalse(evaluated.get());
+        assertTrue(fixture.sampleTarget().solid());
+    }
+
+    @Test
+    void claimRevokedBetweenResolveAndCommitRefusesWithoutShieldOrHullPublication() {
+        ActorKey attacker = new ActorKey(91L);
+        AtomicReference<ActorKey> entitled = new AtomicReference<>(attacker);
+        Fixture fixture = fixture(hit -> hit.provenance().isPresent()
+                && entitled.get().equals(hit.provenance().orElseThrow().actor())
+                ? ProtectionVerdict.ALLOW : ProtectionVerdict.deny("CLAIM_DENIED"));
+        double chargeBefore = fixture.totalShieldCharge();
+        int journalBefore = fixture.journal().details(fixture.ship()).size();
+        DamageRequest request = withAttacker(fixture.request(20, DamageKind.RAY, 0, 1L),
+                DamageProvenance.automation(attacker, new ShipKey(42L)));
+
+        fixture.engine().submit(DamageOrigin.SERVER, request).orElseThrow();
+        fixture.engine().resolveQueued();
+        entitled.set(new ActorKey(92L));
+        fixture.engine().commitResolved();
+
+        assertTrue(fixture.sampleTarget().solid());
+        assertEquals(chargeBefore, fixture.totalShieldCharge());
+        assertEquals(journalBefore, fixture.journal().details(fixture.ship()).size());
+        assertTrue(fixture.engine().traces(fixture.ship()).stream().anyMatch(trace ->
+                trace.terminalFault().orElse(null) == DamageFaultCode.PROTECTED
+                && trace.stages().stream().anyMatch(stage ->
+                        stage.detail().contains("reason=CLAIM_CHANGED"))));
+    }
+
+    @Test
+    void providerRemovedBetweenResolveAndCommitIsReportedAsChangedClaimState() {
+        ActorKey attacker = new ActorKey(91L);
+        AtomicReference<ProtectionVerdict> verdict = new AtomicReference<>(ProtectionVerdict.ALLOW);
+        Fixture fixture = fixture(hit -> verdict.get());
+        DamageRequest request = withAttacker(fixture.request(20, DamageKind.RAY, 0, 1L),
+                DamageProvenance.automation(attacker, new ShipKey(42L)));
+
+        fixture.engine().submit(DamageOrigin.SERVER, request).orElseThrow();
+        fixture.engine().resolveQueued();
+        verdict.set(ProtectionVerdict.deny("PROTECTION_UNCONFIGURED"));
+        fixture.engine().commitResolved();
+
+        assertTrue(fixture.sampleTarget().solid());
+        assertTrue(fixture.engine().traces(fixture.ship()).stream().anyMatch(trace ->
+                trace.terminalFault().orElse(null) == DamageFaultCode.PROTECTED
+                && trace.stages().stream().anyMatch(stage ->
+                        stage.detail().contains("reason=CLAIM_CHANGED"))));
+    }
+
+    private static DamageRequest withAttacker(DamageRequest request, DamageProvenance attacker) {
+        return new DamageRequest(request.ship(), request.frameVersion(), request.impact(),
+                request.incoming(), request.energy(), request.attackerFrequencyDeciGhz(),
+                request.kind(), request.ingress(), request.blastRadiusCells(),
+                request.maxTravelCells(), request.causeRef(), request.sequence(),
+                Optional.of(attacker));
+    }
 
     @Test
     void committedHitDrainsTheRealShieldAndMutatesBlockComponentAndExactTopology() {
@@ -423,7 +519,10 @@ class DamageEngineIntegrationTest {
 
     @Test
     void livePipelineReportsCommitCpuAllocationAndShipApiReadBounds() {
-        Fixture fixture = fixture(ProtectionPolicy.ALLOW_ALL);
+        ActorKey benchmarkActor = new ActorKey(91L);
+        Fixture fixture = fixture(hit -> hit.provenance().isPresent()
+                && benchmarkActor.equals(hit.provenance().orElseThrow().actor())
+                ? ProtectionVerdict.ALLOW : ProtectionVerdict.deny("CLAIM_DENIED"));
         var baselineRegions = fixture.shields().snapshot(fixture.ship())
                 .orElseThrow().regions();
         long[] nanos = new long[BENCHMARK_MEASURED];
@@ -442,7 +541,10 @@ class DamageEngineIntegrationTest {
                     .orElseThrow().hull().sampleCount();
             long allocationBefore = allocatedBytes();
             long start = System.nanoTime();
-            fixture.submit(20, DamageKind.RAY, 0, iteration + 1L).orElseThrow();
+            fixture.engine().submit(DamageOrigin.SERVER,
+                    withAttacker(fixture.request(20, DamageKind.RAY, 0, iteration + 1L),
+                            DamageProvenance.automation(benchmarkActor, new ShipKey(42L))))
+                    .orElseThrow();
             fixture.resolveAndCommit();
             long elapsed = System.nanoTime() - start;
             long allocationAfter = allocatedBytes();
@@ -461,7 +563,7 @@ class DamageEngineIntegrationTest {
         java.util.Arrays.sort(allocated);
         assertTrue(maximumSamples <= DamageConfig.defaults(DamageTier.S).maxScanCellsPerHit() + 4,
                 "live damage exceeded its ray reads plus bounded P8 revalidation");
-        System.out.println("issue-24-live-benchmark host=" + System.getProperty("os.name")
+        System.out.println("issue-120-claimed-queue-benchmark host=" + System.getProperty("os.name")
                 + " jvm=" + System.getProperty("java.version")
                 + " warmup=" + BENCHMARK_WARMUP
                 + " measured=" + BENCHMARK_MEASURED

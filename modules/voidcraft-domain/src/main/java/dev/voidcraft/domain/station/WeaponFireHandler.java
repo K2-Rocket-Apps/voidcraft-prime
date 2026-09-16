@@ -68,6 +68,7 @@ public final class WeaponFireHandler implements StationCommandHandler {
         var aim = ((CommandPayload.WeaponFireRequestPayload) command.envelope().payload()).aimDirectionModel();
         WeaponResult<Void> result = weapons.requestFire(
                 WeaponCommandOrigin.SERVER, command.envelope().ship(), weapon, aim,
+                StationAttackPrincipal.from(command),
                 command.envelope().sequence(), command.tick());
         if (result.isAvailable()) {
             return Optional.empty();

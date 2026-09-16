@@ -38,7 +38,8 @@ public record DamageHit(
         int blastRadiusCells,
         int maxTravelCells,
         String causeRef,
-        long sequence) {
+        long sequence,
+        Optional<DamageProvenance> provenance) {
 
     public DamageHit {
         Objects.requireNonNull(ship, "ship");
@@ -46,6 +47,7 @@ public record DamageHit(
         Objects.requireNonNull(incoming, "incoming");
         Objects.requireNonNull(kind, "kind");
         Objects.requireNonNull(causeRef, "causeRef");
+        Objects.requireNonNull(provenance, "provenance");
         if (frameVersion <= 0L) {
             throw new IllegalArgumentException("frame version must be positive, got " + frameVersion);
         }
@@ -87,6 +89,15 @@ public record DamageHit(
         }
     }
 
+    /** Earlier fixture shape has no authoritative attacker and remains unknown to production. */
+    public DamageHit(
+            ShipHandle ship, long frameVersion, WorldPoint impact, Optional<WorldVector> incoming,
+            int energy, int shieldAbsorbCap, int bypassPermille, DamageKind kind,
+            int blastRadiusCells, int maxTravelCells, String causeRef, long sequence) {
+        this(ship, frameVersion, impact, incoming, energy, shieldAbsorbCap, bypassPermille,
+                kind, blastRadiusCells, maxTravelCells, causeRef, sequence, Optional.empty());
+    }
+
     /** Schema-1 constructor: preserves the old scan-limited, effectively unbounded ray. */
     public DamageHit(
             ShipHandle ship,
@@ -112,6 +123,7 @@ public record DamageHit(
                 blastRadiusCells,
                 kind.enumeratesVolume() ? 0 : DamageConfig.SCAN_CEILING,
                 causeRef,
-                sequence);
+                sequence,
+                Optional.empty());
     }
 }

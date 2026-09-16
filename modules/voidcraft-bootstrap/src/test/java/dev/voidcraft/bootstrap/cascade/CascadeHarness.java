@@ -88,7 +88,8 @@ import dev.voidcraft.model.atmosphere.CompartmentPublishedView;
 import dev.voidcraft.model.damage.DamageConfig;
 import dev.voidcraft.model.damage.DamageRuntimeConfig;
 import dev.voidcraft.model.damage.DamageTier;
-import dev.voidcraft.model.damage.ProtectionPolicy;
+import dev.voidcraft.domain.damage.ServerAutomationActors;
+import dev.voidcraft.application.damage.DamageProtectionRuntime;
 import dev.voidcraft.model.helm.AssistFlags;
 import dev.voidcraft.model.helm.AssistGains;
 import dev.voidcraft.model.launcher.LauncherExtension;
@@ -170,6 +171,7 @@ final class CascadeHarness {
 
     /** The pilot holding the stick for the duration of the run. */
     private static final ActorKey PILOT = new ActorKey(31L);
+    private static final ActorKey TORPEDO_ACTOR = new ActorKey(71L);
 
     /** Forward on this hull is {@code +Z}, matching {@code ActuatorDescriptor}'s convention. */
     private static final ModelVector FORWARD = new ModelVector(0, 0, 1);
@@ -204,6 +206,8 @@ final class CascadeHarness {
     final BridgeAlertSystem alerts;
     final ProjectileRegistry projectiles;
     final LauncherSystem launchers;
+    final ServerAutomationActors automationActors;
+    final DamageProtectionRuntime protection;
     final ProjectileSystem projectileSystem;
     final ComponentTickDriver components;
     final AtmosphereTickDriver driver;
@@ -327,10 +331,22 @@ final class CascadeHarness {
                 registry, shields, allocation, power, shieldTuning,
                 ShieldFrequencyTuning.defaults(), Optional.of(journal),
                 Optional.of(new ShieldEffectFanout()));
+        try {
+            java.nio.file.Path claims = java.nio.file.Files.createTempFile(
+                    "voidcraft-cascade-claims-", ".txt");
+            claims.toFile().deleteOnExit();
+            java.nio.file.Files.writeString(claims,
+                    "ship." + ship.value() + "=actor:" + TORPEDO_ACTOR.value() + "\n");
+            protection = new DamageProtectionRuntime(claims);
+            protection.reload();
+        } catch (java.io.IOException failed) {
+            throw new AssertionError("could not prepare server claim fixture", failed);
+        }
         damage = new DamageEngine(
                 world.directory(), world.state(), world.blocks(), registry, shields, shieldPower,
                 ProductionMaterialCatalog.create(), DamageConfig.defaults(DamageTier.S),
-                ProtectionPolicy.ALLOW_ALL, new DamageState(DamageRuntimeConfig.defaults()),
+                protection.policy(),
+                new DamageState(DamageRuntimeConfig.defaults()),
                 new BoundedInvalidationQueue(256), Optional.of(journal));
         decompression = new DecompressionSystem(
                 registry, atmosphere, atmosphere, gas, allocation, world.state(), entities,
@@ -341,7 +357,10 @@ final class CascadeHarness {
         flight = new FlightTickDriver(helm, propulsion, new PhysicsResultIngestor(propulsion));
         alerts = new BridgeAlertSystem(reactors, Optional.of(shieldPower), Optional.of(decompression));
         projectiles = new ProjectileRegistry();
-        launchers = new LauncherSystem(registry, allocation, projectiles, world.state());
+        automationActors = new ServerAutomationActors(world.directory());
+        world.lifecycle().addLifecycleListener(automationActors);
+        launchers = new LauncherSystem(
+                registry, allocation, projectiles, world.state(), automationActors);
         projectileSystem = new ProjectileSystem(
                 projectiles, CascadeHarness::fullLock, world.state(), world.locator(),
                 world.blocks(), damage, world.directory());
@@ -592,6 +611,7 @@ final class CascadeHarness {
                 Map.of(MAGAZINE_CELL, CascadeShip.PLATING));
         world.suspend(attacker);
         world.reload(attacker);
+        automationActors.register(attackerHandle(), TORPEDO_ACTOR);
         torpedoLauncher = registry.register(
                 attacker, LauncherTypes.LAUNCHER_MOUNT,
                 new ComponentPlacement(LAUNCHER_CELL, STARBOARD),
@@ -617,7 +637,7 @@ final class CascadeHarness {
      * @return the launcher's own verdict, so a refusal is visible rather than silent
      */
     LauncherResult<Void> fireTorpedo(long sequence) {
-        return launchers.requestLaunch(
+        return launchers.requestLaunchAutomation(
                 LauncherCommandOrigin.SERVER, attackerHandle(), torpedoLauncher,
                 Optional.of(new TargetRef(ship)), STARBOARD, sequence, world.tick());
     }

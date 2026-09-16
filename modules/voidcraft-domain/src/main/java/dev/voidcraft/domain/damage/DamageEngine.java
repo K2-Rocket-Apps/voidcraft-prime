@@ -301,6 +301,11 @@ public final class DamageEngine implements ShipLifecycleListener {
                         DamageStage.MUTATION_COMMIT);
                 continue;
             }
+            if (pipeline.invalidated(value.plan())) {
+                traceFault(value.queued(), DamageFaultCode.BUDGET_DEFERRED,
+                        DamageStage.MUTATION_COMMIT);
+                continue;
+            }
             Optional<DamageFault> shieldPreflight = preflightShield(value);
             if (shieldPreflight.isPresent()) {
                 pipeline.abandon(value.plan());
@@ -568,7 +573,8 @@ public final class DamageEngine implements ShipLifecycleListener {
                 queued.request().blastRadiusCells(),
                 queued.request().maxTravelCells(),
                 queued.request().causeRef(),
-                attemptSequence);
+                attemptSequence,
+                queued.request().provenance());
         DamageResult<DamagePlan> planned = pipeline.resolve(DamageOrigin.SERVER, hit);
         if (!planned.isAvailable()) {
             return DamageResult.unavailable(planned.fault().orElseThrow());
@@ -598,7 +604,8 @@ public final class DamageEngine implements ShipLifecycleListener {
                     proposal.blast().radiusCells(),
                     0,
                     secondaryCause(proposal.causeRef(), committed.plan().sequence(), ordinal),
-                    Math.max(1L, committed.plan().sequence()));
+                    Math.max(1L, committed.plan().sequence()),
+                    value.queued().request().provenance());
             DamageResult<QueuedDamage> offered = state.enqueueSecondary(
                     request,
                     local,

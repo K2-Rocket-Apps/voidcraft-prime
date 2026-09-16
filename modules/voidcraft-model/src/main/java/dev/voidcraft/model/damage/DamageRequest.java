@@ -26,7 +26,8 @@ public record DamageRequest(
         int blastRadiusCells,
         int maxTravelCells,
         String causeRef,
-        long sequence) {
+        long sequence,
+        Optional<DamageProvenance> provenance) {
 
     public DamageRequest {
         Objects.requireNonNull(ship, "ship");
@@ -35,6 +36,7 @@ public record DamageRequest(
         Objects.requireNonNull(kind, "kind");
         Objects.requireNonNull(ingress, "ingress");
         Objects.requireNonNull(causeRef, "causeRef");
+        Objects.requireNonNull(provenance, "provenance");
         if (frameVersion <= 0L) {
             throw new IllegalArgumentException("frame version must be positive");
         }
@@ -72,5 +74,15 @@ public record DamageRequest(
         if (sequence <= 0L) {
             throw new IllegalArgumentException("request sequence must be positive");
         }
+    }
+
+    /** Earlier saved and fixture requests have no proven attacker. */
+    public DamageRequest(
+            ShipHandle ship, long frameVersion, WorldPoint impact, Optional<WorldVector> incoming,
+            int energy, int attackerFrequencyDeciGhz, DamageKind kind, DamageIngress ingress,
+            int blastRadiusCells, int maxTravelCells, String causeRef, long sequence) {
+        this(ship, frameVersion, impact, incoming, energy, attackerFrequencyDeciGhz,
+                kind, ingress, blastRadiusCells, maxTravelCells, causeRef, sequence,
+                Optional.empty());
     }
 }
