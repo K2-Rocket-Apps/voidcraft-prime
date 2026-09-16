@@ -9,8 +9,9 @@
   load it refused is shed as `LINK_LIMITED` with the overloaded link naming the cable's own cells,
   and a cable held above its rating burns out. Evidence is in
   [`verification/issue-33-physical-repair`](../../verification/issue-33-physical-repair).
-  D5 is unchanged and still open: end-to-end **combat-created** work remains fail-closed until
-  damage admission receives an authoritative ownership/protection provider.
+  Issue #120 adds a server-owned, reloadable ship-claim provider and durable attacker provenance
+  to damage admission. D5's live combat-to-repair verification remains open until dedicated-server
+  evidence demonstrates that path without a bypass fixture.
 - **Decision date:** 2026-08-27
 - **Owner:** [Issue #33](https://github.com/CrazyMan28/voidcraft-prime/issues/33)
 - **Prerequisites:** [ADR-0002](0002-boundaries-authority-tick-thread-model.md),
@@ -166,19 +167,18 @@ server protection.
 
 ## Decision D5 — Combat damage remains fail-closed until it can prove protection ownership
 
-The production damage engine still composes `DamageProtectionPolicies.productionDefault()`, which
-denies combat damage with `PROTECTION_UNCONFIGURED`. `DamageRequest` currently lacks an attacker
-identity and the repository has no authoritative claim provider, so allowing external combat damage
-would bypass the invariant this issue must preserve. This is an explicit integration blocker for
-live combat-to-repair verification, not a reason to claim the repair loop is complete. A follow-up
-must carry authoritative attacker provenance through damage admission and compose a real policy
-before enabling that path.
+The production damage engine composes the server-owned claim snapshot described in
+[`damage-protection.md`](../damage-protection.md). Requests retain attacker provenance through
+weapons, projectiles, queue persistence, and secondary effects. Admission and commit both query
+the current snapshot; a missing provider, unknown attacker, unknown claim, or denied claim refuses
+damage. This removes the composition blocker, but D5's combat-created repair path needs live
+dedicated-server verification before it may be marked complete.
 
 ## What this record does not decide
 
 | Deliberately out | Where it belongs |
 |---|---|
-| Claim/faction ownership and attacker provenance for combat admission | Damage-protection follow-up; production stays fail-closed |
+| Faction integration beyond the world-local ship claims | A future claim-provider adapter |
 | Autonomous drones, NPC pathfinding, or remote repair | Later crew issue using `RepairActionKey` and repair ports |
 | Crafting, progression, or cosmetic repair effects | Content/progression issue |
 | Absolute two-client latency, allocation, and bandwidth percentiles | ADR-0003 reference-host evidence |

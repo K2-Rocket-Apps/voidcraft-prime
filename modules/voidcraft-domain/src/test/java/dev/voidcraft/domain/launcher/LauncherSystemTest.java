@@ -13,14 +13,19 @@ import dev.voidcraft.domain.power.PowerTopologyScheduler;
 import dev.voidcraft.domain.power.SpanningForestEngine;
 import dev.voidcraft.domain.projectile.ProjectileRegistry;
 import dev.voidcraft.domain.projectile.ProjectileRegistryResult;
+import dev.voidcraft.domain.damage.ServerAutomationActors;
 import dev.voidcraft.domain.ship.ShipStatePort;
+import dev.voidcraft.domain.ship.ShipDirectory;
+import dev.voidcraft.model.fault.ShipResult;
+import dev.voidcraft.model.ship.ShipLifecycleState;
 import dev.voidcraft.model.component.ComponentCause;
 import dev.voidcraft.model.component.ComponentHealth;
 import dev.voidcraft.model.component.ComponentKey;
 import dev.voidcraft.model.component.ComponentOperatingState;
 import dev.voidcraft.model.component.ComponentPlacement;
 import dev.voidcraft.model.component.ComponentRecord;
-import dev.voidcraft.model.fault.ShipResult;
+import dev.voidcraft.model.damage.DamageProvenance;
+import dev.voidcraft.model.actor.ActorKey;
 import dev.voidcraft.model.launcher.LauncherExtension;
 import dev.voidcraft.model.launcher.LauncherFaultCode;
 import dev.voidcraft.model.launcher.LauncherResult;
@@ -46,6 +51,7 @@ import dev.voidcraft.model.space.WorldPoint;
 import dev.voidcraft.model.time.TickStamp;
 import java.util.List;
 import java.util.Optional;
+import java.util.Set;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -67,6 +73,7 @@ class LauncherSystemTest {
     private ProjectileRegistry projectiles;
     private ShipStatePort shipState;
     private LauncherSystem launchers;
+    private ServerAutomationActors automationActors;
     private ShipKey ship;
     private ShipHandle handle;
 
@@ -87,7 +94,24 @@ class LauncherSystemTest {
         handle = new ShipHandle(ship, ShipEpoch.INITIAL);
         shipState = new FakeShipStatePort(frame);
 
-        launchers = new LauncherSystem(registry, allocation, projectiles, shipState);
+        automationActors = new ServerAutomationActors(new ShipDirectory() {
+            @Override
+            public ShipResult<ShipHandle> resolve(ShipKey key) {
+                return ShipResult.of(handle);
+            }
+
+            @Override
+            public ShipResult<ShipLifecycleState> stateOf(ShipKey key) {
+                return ShipResult.of(ShipLifecycleState.ACTIVE);
+            }
+
+            @Override
+            public Set<ShipHandle> activeShips() {
+                return Set.of(handle);
+            }
+        });
+        launchers = new LauncherSystem(
+                registry, allocation, projectiles, shipState, automationActors);
     }
 
     @Test
@@ -196,6 +220,43 @@ class LauncherSystemTest {
         assertEquals(launcher.key(), state.sourceLauncher());
         assertEquals(7L, state.sequence());
         assertTrue(state.velocity().length() > 0.0, "a projectile must leave the tube already moving");
+    }
+
+    @Test
+    void launchedProjectileRetainsTheResolvedPrincipalUntilImpact() {
+        ComponentRecord launcher = registerLauncher(MunitionKind.MISSILE, readyState());
+        registerMagazine(launcher.key(), MunitionKind.MISSILE,
+                new MagazineState(3, 0, MunitionKind.MISSILE));
+        DamageProvenance provenance = DamageProvenance.automation(new ActorKey(71L), ship);
+
+        assertEquals(LauncherFaultCode.LAUNCHER_UNKNOWN,
+                launchers.requestLaunchAutomation(LauncherCommandOrigin.SERVER, handle, launcher.key(),
+                        Optional.of(target()), FORWARD, 7L, stamp())
+                        .fault().orElseThrow().code());
+        automationActors.register(handle, new ActorKey(71L));
+        launchers.requestLaunchAutomation(LauncherCommandOrigin.SERVER, handle, launcher.key(),
+                Optional.of(target()), FORWARD, 7L, stamp()).orElseThrow();
+        ProjectileState state = launchers.resolveLaunches(handle, stamp()).get(0).orElseThrow();
+
+        assertEquals(Optional.of(provenance), state.provenance());
+        assertEquals(Optional.of(provenance), state.withMotion(
+                new WorldPoint(10, 0, 0), state.velocity(), 10).provenance());
+    }
+
+    @Test
+    void resolveLaunchesDiscardsRoundFromRetiredShipIncarnation() {
+        ComponentRecord launcher = registerLauncher(MunitionKind.MISSILE, readyState());
+        registerMagazine(launcher.key(), MunitionKind.MISSILE,
+                new MagazineState(3, 0, MunitionKind.MISSILE));
+        launchers.requestLaunch(LauncherCommandOrigin.SERVER, handle, launcher.key(),
+                Optional.of(target()), FORWARD, 7L, stamp()).orElseThrow();
+        ShipHandle successor = new ShipHandle(ship, handle.epoch().next());
+
+        List<ProjectileRegistryResult<ProjectileState>> spawned =
+                launchers.resolveLaunches(successor, stamp());
+
+        assertTrue(spawned.isEmpty(), "a successor incarnation must not launch its predecessor's round");
+        assertEquals(0, projectiles.size());
     }
 
     private ComponentRecord registerLauncher(MunitionKind chamberedKind, LauncherState state) {

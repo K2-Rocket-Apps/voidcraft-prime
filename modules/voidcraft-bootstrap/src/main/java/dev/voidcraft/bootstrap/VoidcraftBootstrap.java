@@ -7,12 +7,14 @@ import dev.voidcraft.adapter.fabric.repair.FabricRepairGateway;
 import dev.voidcraft.adapter.fabric.repair.FabricRepairInventory;
 import dev.voidcraft.adapter.fabric.repair.RepairInteractionBridge;
 import dev.voidcraft.adapter.fabric.repair.RepairRegistrations;
+import dev.voidcraft.adapter.fabric.protection.ProtectionCommands;
 import dev.voidcraft.adapter.vs.VsShipAdapter;
 import dev.voidcraft.adapter.vs.VsTestShipFixture;
 import dev.voidcraft.application.atmosphere.AtmosphereTickDriver;
 import dev.voidcraft.application.component.ComponentTickDriver;
 import dev.voidcraft.application.damage.DamageTickDriver;
-import dev.voidcraft.application.damage.DamageProtectionPolicies;
+import dev.voidcraft.application.damage.DamageProtectionRuntime;
+import dev.voidcraft.domain.damage.ServerAutomationActors;
 import dev.voidcraft.application.helm.FlightTickDriver;
 import dev.voidcraft.application.power.PowerTickDriver;
 import dev.voidcraft.application.repair.RepairActionGateway;
@@ -330,6 +332,23 @@ public final class VoidcraftBootstrap implements ModInitializer {
                 active.repairInventory().deliverPending(handler.getPlayer());
             }
         });
+        CommandRegistrationCallback.EVENT.register((dispatcher, registryAccess, environment) ->
+                ProtectionCommands.register(dispatcher, commandServer -> {
+                    RuntimeState active = runtime;
+                    if (active == null || active.server() != commandServer) {
+                        return new ProtectionCommands.Result(false, "Voidcraft runtime is unavailable");
+                    }
+                    try {
+                        boolean loaded = active.protection().reload();
+                        return new ProtectionCommands.Result(true, loaded
+                                ? "Damage claims reloaded from " + active.protection().file()
+                                : "Damage claims missing; damage protection is unconfigured");
+                    } catch (IllegalArgumentException invalid) {
+                        LOGGER.error("Damage claim reload refused; prior policy retained", invalid);
+                        return new ProtectionCommands.Result(false,
+                                "Damage claims invalid; prior policy retained: " + invalid.getMessage());
+                    }
+                }));
         if (Boolean.getBoolean(DEV_COMMANDS_PROPERTY)) {
             CommandRegistrationCallback.EVENT.register((dispatcher, registryAccess, environment) ->
                     DevCommands.register(dispatcher));
@@ -398,6 +417,13 @@ public final class VoidcraftBootstrap implements ModInitializer {
         ships.lifecycle().addLifecycleListener(shieldPower);
         ShieldTickDriver shieldDriver = new ShieldTickDriver(shieldPower);
         DamageState damageState = new DamageState(DamageRuntimeConfig.defaults());
+        DamageProtectionRuntime protection = new DamageProtectionRuntime(
+                server.getWorldPath(LevelResource.ROOT).resolve("voidcraft/damage-claims.txt"));
+        try {
+            protection.reload();
+        } catch (IllegalArgumentException invalid) {
+            LOGGER.error("Damage claims invalid at startup; damage remains protected", invalid);
+        }
         DamageEngine damage = new DamageEngine(
                 ships.directory(),
                 ships.state(),
@@ -407,9 +433,7 @@ public final class VoidcraftBootstrap implements ModInitializer {
                 shieldPower,
                 ProductionMaterialCatalog.create(),
                 DamageConfig.defaults(DamageTier.S),
-                // No authoritative claim/protection provider is registered yet. Fail closed so
-                // production can never mistake an absent integration for permission to grief.
-                DamageProtectionPolicies.productionDefault(),
+                protection.policy(),
                 damageState,
                 discovery.invalidations(),
                 Optional.of(discovery.journal()));
@@ -520,9 +544,12 @@ public final class VoidcraftBootstrap implements ModInitializer {
         RepairInteractionBridge.install(repairGateway);
         damage.addCommitObserver(repairs);
         ships.lifecycle().addLifecycleListener(repairs);
+        // No automation principal is registered until trusted server automation state exists.
+        ServerAutomationActors automationActors = new ServerAutomationActors(ships.directory());
+        ships.lifecycle().addLifecycleListener(automationActors);
         WeaponSystem weapons = new WeaponSystem(
                 registry, allocation, damage, ships.state(), ships.blocks(),
-                Optional.of(new WeaponFireBroadcastHook(server, ships)));
+                Optional.of(new WeaponFireBroadcastHook(server, ships)), automationActors);
         // Issue #26 composes launchers, world-space projectiles, and point defense as three more
         // consumers of the same registry/allocation/damage collaborators WeaponSystem already uses;
         // see the constructors of LauncherSystem (Task 8), ProjectileSystem (Task 9), and
@@ -566,7 +593,8 @@ public final class VoidcraftBootstrap implements ModInitializer {
         // detected, which is the exact property the swap exists to remove.
         KnowledgeLockQualityProvider lockQuality =
                 new KnowledgeLockQualityProvider(knowledge, targetSolutions, targetDesignations);
-        LauncherSystem launchers = new LauncherSystem(registry, allocation, projectileRegistry, ships.state());
+        LauncherSystem launchers = new LauncherSystem(
+                registry, allocation, projectileRegistry, ships.state(), automationActors);
         ProjectileSystem projectiles = new ProjectileSystem(
                 projectileRegistry, lockQuality, ships.state(), ships.locator(), ships.blocks(), damage,
                 ships.directory());
@@ -819,7 +847,7 @@ public final class VoidcraftBootstrap implements ModInitializer {
                 atmospherePersister, hazardPersister, compartmentExecutor,
                 launchers, projectiles, pointDefense, repairs, repairDriver, repairGateway, repairInventory,
                 emergencyCables, emergencyCablePersister, repairTaskPersister,
-                sensorDriver, knowledge, scienceReplication);
+                sensorDriver, knowledge, scienceReplication, protection);
 
         if (Boolean.getBoolean(DEV_COMMANDS_PROPERTY)) {
             devContext = new DevCommandContext(
@@ -1145,6 +1173,7 @@ public final class VoidcraftBootstrap implements ModInitializer {
             RepairTaskPersister repairTaskPersister,
             SensorTickDriver sensorDriver,
             KnowledgeLedger knowledge,
-            ScienceReplicationHook scienceReplication) {
+            ScienceReplicationHook scienceReplication,
+            DamageProtectionRuntime protection) {
     }
 }

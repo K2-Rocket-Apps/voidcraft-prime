@@ -68,7 +68,9 @@ public final class LauncherFireHandler implements StationCommandHandler {
         var payload = (CommandPayload.LauncherFireRequestPayload) command.envelope().payload();
         LauncherResult<Void> result = launchers.requestLaunch(
                 LauncherCommandOrigin.SERVER, command.envelope().ship(), launcher,
-                payload.target(), payload.aimDirectionModel(), command.envelope().sequence(),
+                payload.target(), payload.aimDirectionModel(),
+                StationAttackPrincipal.from(command),
+                command.envelope().sequence(),
                 command.tick());
         if (result.isAvailable()) {
             return Optional.empty();

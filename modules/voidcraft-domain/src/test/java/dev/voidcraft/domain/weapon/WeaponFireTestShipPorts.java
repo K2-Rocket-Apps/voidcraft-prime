@@ -19,12 +19,19 @@ import java.util.Set;
  */
 final class WeaponFireTestShipPorts implements ShipDirectory, ShipStatePort {
 
-    private final ShipHandle handle;
+    private ShipHandle handle;
     private final ShipFrame frame;
 
     WeaponFireTestShipPorts(ShipHandle handle, ShipFrame frame) {
         this.handle = handle;
         this.frame = frame;
+    }
+
+    void advanceTo(ShipHandle successor) {
+        if (!successor.ship().equals(handle.ship()) || !successor.epoch().isAfter(handle.epoch())) {
+            throw new IllegalArgumentException("successor must advance this ship's epoch");
+        }
+        handle = successor;
     }
 
     @Override

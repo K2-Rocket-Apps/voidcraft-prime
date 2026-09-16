@@ -17,6 +17,9 @@ import dev.voidcraft.model.damage.DamageHit;
 import dev.voidcraft.model.damage.DamageIntegrityEntry;
 import dev.voidcraft.model.damage.DamageKind;
 import dev.voidcraft.model.damage.DamageRequest;
+import dev.voidcraft.model.damage.DamageProvenance;
+import dev.voidcraft.model.actor.ActorKey;
+import dev.voidcraft.model.station.SessionKey;
 import dev.voidcraft.model.damage.DamageRuntimeConfig;
 import dev.voidcraft.model.damage.DamageStateSnapshot;
 import dev.voidcraft.model.damage.DamageOrigin;
@@ -25,6 +28,7 @@ import dev.voidcraft.model.damage.MaterialCatalog;
 import dev.voidcraft.model.damage.MaterialId;
 import dev.voidcraft.model.damage.MaterialProfile;
 import dev.voidcraft.model.damage.ProtectionPolicy;
+import dev.voidcraft.model.damage.ProtectionVerdict;
 import dev.voidcraft.model.damage.QueuedDamage;
 import dev.voidcraft.model.ship.ShipEpoch;
 import dev.voidcraft.model.ship.ShipHandle;
@@ -39,6 +43,9 @@ import dev.voidcraft.model.space.WorldPoint;
 import dev.voidcraft.model.space.WorldVector;
 import dev.voidcraft.model.time.TickStamp;
 import java.nio.file.Path;
+import java.io.ByteArrayOutputStream;
+import java.io.DataOutputStream;
+import java.io.IOException;
 import java.util.List;
 import java.util.Optional;
 import org.junit.jupiter.api.Test;
@@ -62,6 +69,41 @@ class DamagePersistenceTest {
 
         assertEquals(snapshot, restored);
         assertArrayEquals(first, codec.encode(restored));
+    }
+
+    @Test
+    void versionOneQueuedShotMigratesAsUnknownAttackerRatherThanInventingPermission()
+            throws IOException {
+        ByteArrayOutputStream body = new ByteArrayOutputStream();
+        try (DataOutputStream out = new DataOutputStream(body)) {
+            out.writeLong(SHIP.value());
+            out.writeLong(7L); // generation
+            out.writeLong(2L); // next queue id
+            out.writeLong(2L); // next attempt
+            out.writeLong(1L); // last accepted
+            out.writeLong(0L); // last committed
+            out.writeInt(0); // integrity
+            out.writeInt(1); // queue
+            out.writeLong(1L); // queue id
+            out.writeLong(SHIP.value());
+            out.writeLong(HANDLE.epoch().value());
+            out.writeLong(13L); // frame
+            out.writeDouble(10); out.writeDouble(20); out.writeDouble(30); // impact
+            out.writeBoolean(false); // incoming
+            out.writeInt(25); out.writeInt(400); // energy, frequency
+            out.writeInt(DamageKind.RAY.ordinal());
+            out.writeInt(DamageIngress.EXTERNAL.ordinal());
+            out.writeInt(0); out.writeInt(12); // radius, range
+            out.writeUTF("weapon:legacy");
+            out.writeLong(1L); // sequence; v1 ends request here
+            out.writeDouble(1.5); out.writeDouble(2.5); out.writeDouble(3.5);
+            out.writeBoolean(false); // local incoming
+            out.writeBoolean(false); // internal cell
+            out.writeLong(1L); // eligible tick
+            out.writeInt(0); // attempts
+        }
+        DamageStateSnapshot migrated = new DamageCodec().decode(DamageCodec.frame(1, body.toByteArray()));
+        assertTrue(migrated.queued().get(0).request().provenance().isEmpty());
     }
 
     @Test
@@ -104,6 +146,7 @@ class DamagePersistenceTest {
         DamageState restarted = new DamageState(config);
         assertEquals(1, persister.loadAll(restarted, new TickStamp(3L)));
         QueuedDamage head = restarted.nextEligible(SHIP, new TickStamp(3L)).orElseThrow();
+        assertEquals(request.provenance(), head.request().provenance());
         assertEquals(1, restarted.markAttempt(SHIP, head.id()).attempts());
         DamageHull hull = new DamageHull(HANDLE);
         BlockCell target = new BlockCell(10, 20, 30);
@@ -113,11 +156,14 @@ class DamagePersistenceTest {
         materials.register(stone, new MaterialProfile(
                 new MaterialId("voidcraft", "test_stone"), 1, 1, 0, BlockTypeId.AIR));
         DamageConfig damageConfig = DamageConfig.defaults(DamageTier.S);
+        ActorKey entitled = request.provenance().orElseThrow().actor();
         DamagePipeline pipeline = new DamagePipeline(
                 hull,
                 materials,
                 damageConfig,
-                ProtectionPolicy.ALLOW_ALL,
+                hit -> hit.provenance().isPresent()
+                        && entitled.equals(hit.provenance().orElseThrow().actor())
+                        ? ProtectionVerdict.ALLOW : ProtectionVerdict.deny("CLAIM_DENIED"),
                 new DamageWorkBudget(damageConfig),
                 Optional.empty(),
                 restarted);
@@ -142,7 +188,8 @@ class DamagePersistenceTest {
                         0,
                         head.request().maxTravelCells(),
                         head.request().causeRef(),
-                        restarted.nextAttemptSequence(SHIP)))
+                        restarted.nextAttemptSequence(SHIP),
+                        head.request().provenance()))
                 .orElseThrow();
         pipeline.commit(DamageOrigin.SERVER, plan, new TickStamp(3L)).orElseThrow();
         restarted.committed(SHIP, head.id());
@@ -239,6 +286,8 @@ class DamagePersistenceTest {
                 0,
                 12,
                 "weapon:" + sequence,
-                sequence);
+                sequence,
+                Optional.of(DamageProvenance.station(
+                        new ActorKey(91L), new ShipKey(42L), new SessionKey(3L, 1L))));
     }
 }

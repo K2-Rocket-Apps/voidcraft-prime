@@ -349,7 +349,8 @@ public final class ProjectileSystem implements ShipLifecycleListener {
                 warhead.blastRadiusCells(),
                 0,
                 "projectile:" + movedState.key(),
-                movedState.sequence());
+                movedState.sequence(),
+                movedState.provenance());
         results.add(damage.submit(DamageOrigin.SERVER, request));
         projectiles.remove(movedState.key());
         notifyImpact(new ProjectileImpactEvent(movedState.key(), dimension, movedState.position(), tick));

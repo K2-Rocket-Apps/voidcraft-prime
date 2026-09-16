@@ -10,6 +10,7 @@ import dev.voidcraft.domain.component.CausalJournalLimits;
 import dev.voidcraft.domain.component.ComponentRegistry;
 import dev.voidcraft.domain.component.ComponentTypeCatalog;
 import dev.voidcraft.domain.damage.DamageEngine;
+import dev.voidcraft.domain.damage.ServerAutomationActors;
 import dev.voidcraft.domain.damage.DamageState;
 import dev.voidcraft.domain.damage.ProductionMaterialCatalog;
 import dev.voidcraft.domain.power.PowerAllocationSystem;
@@ -35,6 +36,8 @@ import dev.voidcraft.model.component.ComponentPlacement;
 import dev.voidcraft.model.component.ComponentRecord;
 import dev.voidcraft.model.component.ComponentTypeId;
 import dev.voidcraft.model.damage.DamageConfig;
+import dev.voidcraft.model.damage.ProtectionVerdict;
+import dev.voidcraft.model.actor.ActorKey;
 import dev.voidcraft.model.damage.DamageRuntimeConfig;
 import dev.voidcraft.model.damage.DamageTier;
 import dev.voidcraft.model.damage.ProtectionPolicy;
@@ -66,6 +69,26 @@ class WeaponFireIntegrationTest {
 
     private static final BlockCell TARGET = new BlockCell(0, 8, 0);
     private static final ModelVector TOWARD_TARGET = new ModelVector(1, 0, 0);
+
+    @Test
+    void serverAutomationShotCarriesItsActorIntoProductionStyleProtection() {
+        ActorKey actor = new ActorKey(81L);
+        Fixture fixture = fixture(Optional.empty(), hit -> hit.provenance().isPresent()
+                && hit.provenance().orElseThrow().actor().equals(actor)
+                ? ProtectionVerdict.ALLOW : ProtectionVerdict.deny("ATTACKER_UNKNOWN"));
+        BlockCell mount = new BlockCell(-10, 8, 0);
+        ComponentRecord weapon = fixture.registerWeapon(
+                mount, WeaponTypes.BEAM_MOUNT, WeaponKind.BEAM, TOWARD_TARGET);
+        fixture.registerPower(mount.offset(0, 1, 0), 4000);
+        fixture.chargeUntilReady(weapon.key(), WeaponTuning.beamDefaults());
+
+        assertFalse(fixture.requestFireAutomation(weapon.key(), TOWARD_TARGET).isAvailable());
+        fixture.automationActors().register(fixture.handle(), actor);
+        fixture.requestFireAutomation(weapon.key(), TOWARD_TARGET).orElseThrow();
+        fixture.resolveFireAndCommit();
+
+        assertFalse(fixture.sampleTarget().solid());
+    }
 
     @Test
     void chargedBeamHittingThePlateDamagesTheHullThroughTheRealPipeline() {
@@ -182,6 +205,11 @@ class WeaponFireIntegrationTest {
     }
 
     private static Fixture fixture(Optional<ShieldFailureEffectHook> shieldHook) {
+        return fixture(shieldHook, ProtectionPolicy.ALLOW_ALL);
+    }
+
+    private static Fixture fixture(
+            Optional<ShieldFailureEffectHook> shieldHook, ProtectionPolicy protection) {
         FakeShipWorld world = FakeShipWorld.withOnePlateShip();
         ShipKey ship = world.directory().activeShips().iterator().next().ship();
         ComponentTypeCatalog types = new ComponentTypeCatalog();
@@ -199,11 +227,13 @@ class WeaponFireIntegrationTest {
         BoundedInvalidationQueue invalidations = new BoundedInvalidationQueue(32);
         DamageEngine engine = new DamageEngine(
                 world.directory(), world.state(), world.blocks(), registry, shields, shieldPower,
-                ProductionMaterialCatalog.create(), DamageConfig.defaults(DamageTier.S), ProtectionPolicy.ALLOW_ALL,
+                ProductionMaterialCatalog.create(), DamageConfig.defaults(DamageTier.S), protection,
                 new DamageState(new DamageRuntimeConfig(8, 16, 8, 7, 32, 1, 1_000_000)),
                 invalidations, Optional.of(journal));
+        ServerAutomationActors automationActors = new ServerAutomationActors(world.directory());
         WeaponSystem weapons = new WeaponSystem(
-                registry, allocation, engine, world.state(), world.blocks(), Optional.empty());
+                registry, allocation, engine, world.state(), world.blocks(),
+                Optional.empty(), automationActors);
         registry.addListener(topology);
         registry.addListener(allocation);
         world.lifecycle().addLifecycleListener(topology);
@@ -211,10 +241,13 @@ class WeaponFireIntegrationTest {
         world.lifecycle().addLifecycleListener(shields);
         world.lifecycle().addLifecycleListener(shieldPower);
         world.lifecycle().addLifecycleListener(engine);
+        world.lifecycle().addLifecycleListener(automationActors);
         world.suspend(ship);
         world.reload(ship);
 
-        Fixture fixture = new Fixture(world, ship, registry, topology, allocation, shields, engine, weapons);
+        Fixture fixture = new Fixture(
+                world, ship, registry, topology, allocation, shields, engine, weapons,
+                automationActors);
         fixture.bindTick();
         return fixture;
     }
@@ -227,7 +260,8 @@ class WeaponFireIntegrationTest {
             PowerAllocationSystem allocation,
             ShieldSystem shields,
             DamageEngine engine,
-            WeaponSystem weapons) {
+            WeaponSystem weapons,
+            ServerAutomationActors automationActors) {
 
         ShipHandle handle() {
             return world.handleOf(ship);
@@ -279,6 +313,11 @@ class WeaponFireIntegrationTest {
 
         WeaponResult<Void> requestFire(ComponentKey weapon, ModelVector aim) {
             return weapons.requestFire(
+                    WeaponCommandOrigin.SERVER, handle(), weapon, aim, 1L, world.tick());
+        }
+
+        WeaponResult<Void> requestFireAutomation(ComponentKey weapon, ModelVector aim) {
+            return weapons.requestFireAutomation(
                     WeaponCommandOrigin.SERVER, handle(), weapon, aim, 1L, world.tick());
         }
 

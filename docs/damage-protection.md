@@ -1,0 +1,74 @@
+# Server damage claims
+
+Voidcraft reads `voidcraft/damage-claims.txt` under the server world's root at startup. Only a
+permission-level-4 operator may reload it with `/voidcraft protection reload`. The file is server
+owned; client packets cannot supply claims, attacker identities, or protection verdicts.
+
+Each non-comment line grants damage permission for one target ship:
+
+```text
+ship.12=550e8400-e29b-41d4-a716-446655440000
+ship.13=550e8400-e29b-41d4-a716-446655440000,actor:71
+```
+
+The first principal is the owner; comma-separated principals are allies. Player UUIDs map to the
+same stable actor key used by station sessions. `actor:<positive-id>` names a server automation
+principal. Operators must obtain current `ShipKey` values from their server's authoritative ship
+identity records; ship epochs are checked separately during damage admission. A claim for ship 12
+does not authorize damage to any other ship. Adding a claim is an explicit grant; omitting a ship
+denies all damage to it.
+
+The file is capped at 1 MiB, 4096 ships, and 64 allies per ship. Duplicate or malformed entries
+refuse the entire reload and retain the prior snapshot. Removing the file disables the provider;
+`PROTECTION_UNCONFIGURED` then denies every hit. A configured file with no target entry returns
+`CLAIM_UNKNOWN`. A hit without server-resolved provenance returns `ATTACKER_UNKNOWN`. A known but
+unentitled attacker returns `CLAIM_DENIED`. Claims are evaluated when damage resolves and again
+immediately before the P8 physical commit. If a previously admitted claim changed, the commit
+refuses with `CLAIM_CHANGED` and leaves hull, shield, journal, invalidation, and replication
+unchanged. Durable pre-v2 queued damage migrates with unknown provenance and is denied until
+replaced by an attributed server request.
+
+Station shots use the actor and session from the validated live station lease. Automation shots
+resolve their actor from `ServerAutomationActors`, bound to the source ship's exact incarnation
+by trusted server automation state; the fire/launch request has no actor field. The production
+registry starts empty, so automation fire is refused as `ATTACKER_UNKNOWN` until a server system
+registers a principal. No public fire or launch overload accepts raw automation provenance.
+Launched projectiles retain the resolved principal through flight and detonation. The
+protection decision is never persisted as an
+approval; retries, restarts, and delayed effects check the current claim.
+
+## Live verification
+
+On a qualified Linux host with the repository's pinned JDK 17, run `./gradlew build`,
+`scripts/dedicated-server-smoke.sh`, and `scripts/client-smoke.sh`. These check packaging,
+server-only class loading, shutdown, and the client entry point. They do not by themselves
+exercise an authorized combat hit. For that, run a dedicated server with the actual Voidcraft mod,
+the Valkyrien Skies pin, and two clients. Before starting, put a claim for the intended target's
+current `ShipKey` in the server world's `voidcraft/damage-claims.txt`; after any edit, issue
+`/voidcraft protection reload` from the server console or a level-4 operator. Keep developer
+commands disabled for this run.
+
+Record the following from authoritative server state, including the claim-file revision, actor UUID,
+source and target ship keys and epochs, queue IDs, policy reason, shield charge, block sample,
+component health, journal entries, and the two clients' visible impacts:
+
+1. Seat the entitled UUID at a real Tactical station, acquire its lease, fire at the claimed target,
+   and confirm one attributed queue entry and one P8 commit. Verify actual shield loss and/or hull
+   or component mutation and a matching committed causal outcome, with only entitled observers
+   receiving the role-scoped damage projection.
+2. Reload the same target claim with another UUID as owner and repeat the shot from the original
+   station. Confirm `CLAIM_DENIED` or `CLAIM_CHANGED`, no committed shield/hull/component/journal
+   effect, and no client impact packet. Also verify unknown actor, missing target claim, and missing
+   file fail closed with their distinct reason tokens.
+3. Queue a shot, delay its P8 commit, change the claim, and confirm the saved principal is rechecked.
+   Restart with an attributed queued shot and confirm its actor survives; replaying a pre-v2 queue
+   entry must remain `ATTACKER_UNKNOWN`. Launch a guided round before claim change and confirm its
+   delayed detonation retains the launch actor but obeys the current claim.
+4. Seed a protection denial into the #107 block-loss smoke scenario and confirm the smoke reports
+   failure while the block remains present. Remove the denial and rerun; the block must disappear
+   through the normal physical commit path. Capture both runs and the #31 torpedo cascade with the
+   configured provider, along with queue/commit CPU and allocation percentiles.
+
+The #31 cascade regression suite uses a real claim file and reloadable production policy; its
+denied variant asserts that the same launched round leaves no shield or hull impact. That fixture
+does not replace the dedicated-server evidence above.

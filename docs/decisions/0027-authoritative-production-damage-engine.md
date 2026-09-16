@@ -231,11 +231,12 @@ is claimed.
   persistence in P10, and flushes at shutdown.
 - Clean restart of queued damage rehydrates the head, commits the physical
   consequence once, removes it, and preserves the replay watermark.
-- The production protection policy is injected at composition. No authoritative
-  claim provider exists in the approved architecture, so the current bootstrap
-  fails closed with `PROTECTION_UNCONFIGURED`; it cannot mutate a production
-  hull until a server-owned provider replaces that policy. Tests inject
-  `ALLOW_ALL` only into explicit fixtures.
+- The production protection policy is injected at composition. Issue #120 adds
+  a world-local server claim snapshot and durable attacker provenance. The
+  bootstrap denies damage when the provider, attacker, or target claim is
+  missing, and rechecks current entitlement at P8 commit. See
+  [`damage-protection.md`](../damage-protection.md). Tests inject `ALLOW_ALL`
+  only into explicit fixtures.
 - Atmosphere, task, sensor, station, power, shield, and presentation systems
   receive obligations or causal outcomes, but this issue does not implement
   their later simulations.

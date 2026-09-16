@@ -231,6 +231,23 @@ class WeaponSystemFireTest {
     }
 
     @Test
+    @DisplayName("resolveFire discards a shot queued by a retired ship incarnation")
+    void resolveFireDiscardsShotFromRetiredShipIncarnation() {
+        blocks.placeSolid(new BlockCell(5, 0, 0));
+        ComponentRecord weapon = registerBeam(FORWARD, readyBeamState());
+        weapons.requestFire(WeaponCommandOrigin.SERVER, handle, weapon.key(), FORWARD, 1L, stamp())
+                .orElseThrow();
+        ShipHandle successor = new ShipHandle(handle.ship(), handle.epoch().next());
+        ports.advanceTo(successor);
+        shields.bindActiveFrames(ports, ports, stamp());
+        damage.beginTick(stamp());
+
+        List<DamageResult<QueuedDamage>> submitted = weapons.resolveFire(successor, stamp());
+
+        assertTrue(submitted.isEmpty(), "a successor incarnation must not resolve its predecessor's shot");
+    }
+
+    @Test
     @DisplayName("resolveFire submits nothing when nothing is in the weapon's path")
     void resolveFireSubmitsNothingOnMiss() {
         ComponentRecord weapon = registerBeam(FORWARD, readyBeamState());

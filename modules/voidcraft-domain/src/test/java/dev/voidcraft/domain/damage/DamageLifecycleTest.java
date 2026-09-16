@@ -224,6 +224,30 @@ class DamageLifecycleTest {
     }
 
     @Test
+    void rolledBackFirstPlanCanRetryButItsDependentPlanMustResolveAgain() {
+        InterruptibleDamageHull hull = new InterruptibleDamageHull(
+                new ShipHandle(new ShipKey(1L), ShipEpoch.INITIAL));
+        DamageFixture.Fixture fx = fixture(hull);
+        BlockCell cell = new BlockCell(0, 0, 0);
+        fx.hull().put(cell, DamageFixture.INNER);
+        DamagePlan first = fx.commands().resolve(DamageOrigin.SERVER,
+                DamageFixture.ray(fx.handle(), 1L, CENTRE, 2)).orElseThrow();
+        DamagePlan dependent = fx.commands().resolve(DamageOrigin.SERVER,
+                DamageFixture.ray(fx.handle(), 2L, CENTRE, 1)).orElseThrow();
+        assertEquals(0, dependent.mutationUnits());
+
+        hull.interruptAfter(0);
+        assertThrows(IllegalStateException.class, () ->
+                fx.commands().commit(DamageOrigin.SERVER, first, new TickStamp(1L)));
+        assertEquals(DamageFaultCode.BUDGET_DEFERRED,
+                fx.commands().commit(DamageOrigin.SERVER, dependent, new TickStamp(1L))
+                        .fault().orElseThrow().code());
+        assertEquals(DamageFixture.INNER, fx.hull().typeAt(cell));
+        fx.commands().commit(DamageOrigin.SERVER, first, new TickStamp(1L)).orElseThrow();
+        assertEquals(dev.voidcraft.model.block.BlockTypeId.AIR, fx.hull().typeAt(cell));
+    }
+
+    @Test
     @DisplayName("causal publication failure degrades a real commit instead of rolling it back")
     void causalPublicationFailureDoesNotCreateAReplayablePhysicalOutcome() {
         BoundedCausalJournal journal = new BoundedCausalJournal(CausalJournalLimits.patrol());
@@ -501,6 +525,37 @@ class DamageLifecycleTest {
         assertEquals(0, fx.hull().occupiedCount());
         // One block, one unit of energy spent on it, and one mutation unit charged.
         assertEquals(2, fx.pipeline().admission().metrics().unitsUsed());
+    }
+
+    @Test
+    void revokedFirstPlanDefersLaterPlansResolvedAgainstItsStagedView() {
+        java.util.concurrent.atomic.AtomicBoolean firstRevoked =
+                new java.util.concurrent.atomic.AtomicBoolean();
+        DamageFixture.Fixture fx = DamageFixture.withProtection(hit ->
+                firstRevoked.get() && hit.causeRef().equals("golden-1")
+                        ? dev.voidcraft.model.damage.ProtectionVerdict.deny("CLAIM_DENIED")
+                        : dev.voidcraft.model.damage.ProtectionVerdict.ALLOW);
+        BlockCell cell = new BlockCell(0, 0, 0);
+        fx.hull().put(cell, DamageFixture.INNER);
+        DamagePlan first = fx.commands().resolve(DamageOrigin.SERVER,
+                DamageFixture.ray(fx.handle(), 1L, CENTRE, 2)).orElseThrow();
+        DamagePlan dependent = fx.commands().resolve(DamageOrigin.SERVER,
+                DamageFixture.ray(fx.handle(), 2L, CENTRE, 1)).orElseThrow();
+        assertEquals(0, dependent.mutationUnits());
+
+        firstRevoked.set(true);
+        assertEquals(DamageFaultCode.PROTECTED,
+                fx.commands().commit(DamageOrigin.SERVER, first, new TickStamp(1L))
+                        .fault().orElseThrow().code());
+        assertEquals(DamageFaultCode.BUDGET_DEFERRED,
+                fx.commands().commit(DamageOrigin.SERVER, dependent, new TickStamp(1L))
+                        .fault().orElseThrow().code());
+        assertEquals(DamageFixture.INNER, fx.hull().typeAt(cell));
+
+        fx.pipeline().beginTick(new TickStamp(2L));
+        DamagePlan retried = fx.commands().resolve(DamageOrigin.SERVER,
+                DamageFixture.ray(fx.handle(), 3L, CENTRE, 1)).orElseThrow();
+        assertTrue(retried.mutationUnits() > 0);
     }
 
     @Test

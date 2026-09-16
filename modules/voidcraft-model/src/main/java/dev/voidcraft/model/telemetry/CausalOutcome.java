@@ -5,6 +5,7 @@ import dev.voidcraft.model.component.ComponentCause;
 import dev.voidcraft.model.component.ComponentHealth;
 import dev.voidcraft.model.component.ComponentOperatingState;
 import dev.voidcraft.model.damage.DamageKind;
+import dev.voidcraft.model.damage.DamageProvenance;
 import dev.voidcraft.model.damage.PartitionVerdict;
 import dev.voidcraft.model.helm.HelmStatus;
 import dev.voidcraft.model.power.ReactorAlarmCause;
@@ -373,10 +374,12 @@ public sealed interface CausalOutcome {
             long sequence,
             int incoming,
             int residual,
-            DamageKind kind)
+            DamageKind kind,
+            Optional<DamageProvenance> provenance)
             implements CausalOutcome {
         public WeaponHit {
             Objects.requireNonNull(kind, "kind");
+            Objects.requireNonNull(provenance, "provenance");
             if (hitId <= 0L || sequence <= 0L) {
                 throw new IllegalArgumentException("weapon hit id and sequence must be positive");
             }
@@ -387,6 +390,10 @@ public sealed interface CausalOutcome {
                 throw new IllegalArgumentException(
                         "residual " + residual + " exceeds incoming " + incoming);
             }
+        }
+
+        public WeaponHit(long hitId, long sequence, int incoming, int residual, DamageKind kind) {
+            this(hitId, sequence, incoming, residual, kind, Optional.empty());
         }
     }
 
@@ -400,16 +407,24 @@ public sealed interface CausalOutcome {
             long sequence,
             int mutationUnits,
             PartitionVerdict partition,
-            int dirtyCells)
+            int dirtyCells,
+            Optional<DamageProvenance> provenance)
             implements CausalOutcome {
         public DamageCommit {
             Objects.requireNonNull(partition, "partition");
+            Objects.requireNonNull(provenance, "provenance");
             if (hitId <= 0L || sequence <= 0L) {
                 throw new IllegalArgumentException("damage commit id and sequence must be positive");
             }
             if (mutationUnits < 0 || dirtyCells < 0) {
                 throw new IllegalArgumentException("damage commit counts must not be negative");
             }
+        }
+
+        public DamageCommit(
+                long hitId, long sequence, int mutationUnits,
+                PartitionVerdict partition, int dirtyCells) {
+            this(hitId, sequence, mutationUnits, partition, dirtyCells, Optional.empty());
         }
     }
 
