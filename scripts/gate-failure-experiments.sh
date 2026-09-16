@@ -518,13 +518,15 @@ run_gate "weapon-combat-evidence" fail "${copy}" "UNAUTHORIZED_FIRE_NOT_REFUSED"
 
 # ---------------------------------------------------------------------------
 # Issue #126's client asset-completeness gate. ClientAssetCompletenessTest
-# enumerates every `voidcraft:` id BridgeRegistrations and RepairRegistrations
-# actually put in BuiltInRegistries.BLOCK/ITEM and asserts each has a
-# resolvable blockstate/model/lang entry, rather than trusting a hand-written
-# id list that could drift from what is actually registered. Deleting one
-# committed blockstate here is the same shape of experiment as the lifecycle
-# and identity evidence gates above: the point is not that a file went
-# missing, it is that the gate actually notices when one does.
+# enumerates every `voidcraft:` id declared in BridgeIds/RepairIds (paired
+# with their *Registrations class by field name, via reflection metadata only
+# so it never constructs a real Block/Item outside Fabric Loader's launch) and
+# asserts each has a resolvable blockstate/model/lang entry, rather than
+# trusting a hand-written id list that could drift from what is actually
+# registered. Deleting one committed blockstate here is the same shape of
+# experiment as the lifecycle and identity evidence gates above: the point is
+# not that a file went missing, it is that the gate actually notices when one
+# does.
 # ---------------------------------------------------------------------------
 echo "==> 18/18 client asset-completeness gate"
 copy="${workspace}/asset-completeness"; fresh_copy "${copy}"
