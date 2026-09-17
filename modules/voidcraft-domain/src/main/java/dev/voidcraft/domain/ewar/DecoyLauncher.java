@@ -162,13 +162,15 @@ public final class DecoyLauncher {
             int suiteQuality = held.get().confidence().permille();
             if (store.admissionFor(knowledge.context().id(), ship, suiteQuality)
                     != SpoofProjectionStore.Admission.ACCEPTED) {
-                // Asked before anything is built, because minting the token would advance a counter
-                // the victim can read off their own next contact. A decoy nobody believes must cost
-                // its target nothing observable, or refusing one becomes a way of counting them.
+                // Asked before anything is built. Only an accepted projection is ever merged into
+                // the observer's contact stream, and merging is what mints the token that advances
+                // the counter they can read off their own next contact. A decoy nobody believes
+                // must cost its target nothing observable, or refusing one becomes a way of
+                // counting them.
                 continue;
             }
             SpoofProjection projection = SpoofProjection.launched(
-                    knowledge.mintToken(),
+                    store.mintPhantom(),
                     knowledge.context().id(),
                     ship,
                     decoyEstimate(held.get().estimate(), launcher, knowledge, now),

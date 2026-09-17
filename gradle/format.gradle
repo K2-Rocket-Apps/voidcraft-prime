@@ -102,6 +102,10 @@ def scannedPaths = [
     // Issue #36's evidence, same principle.
     "verification/issue-36-locks-ewar/README.md",
     "verification/issue-36-locks-ewar/review",
+    // Issue #144 and the Issue #36 follow-up, on the same rule as every evidence
+    // record above: prose this repository authors is scanned.
+    "verification/issue-144-fabric-pins/README.md",
+    "verification/issue-36-follow-up-decoys-and-jamming/README.md",
     // Issue #31's vertical slice: its README is this repository's own prose and carries no
     // machine-written capture at all, because every figure in it is printed by a test that runs on
     // every build rather than pasted from a run someone has to be trusted about.

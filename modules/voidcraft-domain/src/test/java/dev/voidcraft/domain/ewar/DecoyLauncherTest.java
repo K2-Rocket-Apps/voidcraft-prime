@@ -133,13 +133,15 @@ class DecoyLauncherTest {
     }
 
     @Test
-    @DisplayName("a decoy is never believed deeper than a bare detection, whatever the real track is")
+    @DisplayName("a decoy imitates a signal too weak to analyse, whatever the real track is")
     void aDecoyIsNeverAnAnalysis() {
         Scene scene = new Scene();
         scene.launch(400L);
         assertEquals(ScanTier.BETTER, scene.watcherContact().tier(),
                 "the fixture's real contact must be deeper than BASIC for this to mean anything");
-        assertEquals(ScanTier.BASIC, scene.store.of(scene.watcher.id()).get(0).tier());
+        assertTrue(scene.store.of(scene.watcher.id()).get(0).signalPermille()
+                        < dev.voidcraft.model.sensor.ScanThresholds.DEFAULT.deepFloorPermille(),
+                "an analysable decoy would have to report subsystems it does not have");
     }
 
     @Test

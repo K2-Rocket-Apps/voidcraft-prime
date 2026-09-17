@@ -201,14 +201,15 @@ class KnowledgeLeakTest {
     @DisplayName("an electronic-warfare effect changes the payload and discloses no deception")
     void spoofingIsNotDisclosed() {
         SpoofOverlay overlay = new SpoofOverlay();
-        overlay.apply(new SpoofEffect(KnowledgeFixtures.TARGET, ScanTier.BETTER, Optional.empty(),
+        overlay.apply(new SpoofEffect(KnowledgeFixtures.OWN_SHIP, KnowledgeFixtures.TARGET,
+                ScanTier.BETTER, Optional.empty(),
                 new Confidence(400), Set.of(KnowledgeField.ESTIMATED_VELOCITY),
                 new TickStamp(500L)));
         KnowledgeLedger ledger = new KnowledgeLedger(KnowledgeBudget.PATROL, POLICY);
         ObserverContext science = KnowledgeFixtures.science(1L);
         ObserverKnowledge knowledge = ledger.register(science);
         Observation distorted =
-                overlay.distort(KnowledgeFixtures.observation(science, ScanTier.DEEP, 1));
+                overlay.distort(KnowledgeFixtures.OWN_SHIP, KnowledgeFixtures.observation(science, ScanTier.DEEP, 1));
         ledger.observe(science.id(), distorted);
 
         assertTrue(knowledge.of(KnowledgeFixtures.TARGET).orElseThrow().spoofed());

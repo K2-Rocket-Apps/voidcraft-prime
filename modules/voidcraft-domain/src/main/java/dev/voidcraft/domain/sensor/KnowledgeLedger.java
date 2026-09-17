@@ -1,5 +1,6 @@
 package dev.voidcraft.domain.sensor;
 
+import dev.voidcraft.model.ewar.DecoyIdentity;
 import dev.voidcraft.model.sensor.ContactCause;
 import dev.voidcraft.model.sensor.ContactLifecycle;
 import dev.voidcraft.model.sensor.ContactState;
@@ -227,7 +228,18 @@ public final class KnowledgeLedger {
     }
 
     /**
-     * Only first-hand knowledge is shared onward.
+     * Only first-hand knowledge is shared onward, and never a decoy.
+     *
+     * <p>A decoy is deliberately indistinguishable from a real contact everywhere a crew can look,
+     * and sharing is the one place that has to know the difference. Every bound a decoy has —
+     * how many one emitter may place, how many one seat may hold, whether this particular operator
+     * was good enough to see through it — is per observer. Letting one fooled seat hand its decoy
+     * to the rest of the bridge would put the deception on seats that were never targeted, past
+     * caps that were never checked, and past a discrimination test they never had to pass. One
+     * emitter would fool a whole crew for the price of fooling its worst operator.
+     *
+     * <p>Refusing here is invisible: sharing is server-side, and a seat that does not receive a
+     * contact cannot tell a decoy that was not shared from a hull nobody else can see.
      *
      * <p>A contact an observer received from someone else is not re-shared. That is what makes one
      * share step terminate: without it, an alliance of three ships would pass the same contact
@@ -236,7 +248,8 @@ public final class KnowledgeLedger {
     private static boolean shareable(ContactRecord record) {
         return record.share() != SharePolicy.PRIVATE
                 && record.state().plotted()
-                && record.provenance() == Provenance.OWN_SENSORS;
+                && record.provenance() == Provenance.OWN_SENSORS
+                && !DecoyIdentity.isDecoy(record.target());
     }
 
     private static List<ObserverKnowledge> receivers(

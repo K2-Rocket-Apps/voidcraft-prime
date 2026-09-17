@@ -86,6 +86,9 @@ class LockEwarBootstrapWiringTest {
                 "without this no lock ever acquires, degrades or breaks in production");
         assertTrue(source.contains("locks.useEventHook(new LockChangeDiagnostics())"),
                 "without this the lock causal record has no consumer at all on the server");
+        assertTrue(source.contains("active.decoyContacts().merge("),
+                "without this a decoy launcher spends power, heat and a cooldown to fill a store "
+                        + "nothing reads, which is the gap Issue #36 shipped with");
 
         int publish = source.indexOf("active.interference().publish(");
         int install = source.indexOf("active.ewar().installSpoofEffects(");
@@ -95,6 +98,12 @@ class LockEwarBootstrapWiringTest {
         assertTrue(publish < sweep && install < sweep,
                 "the field and the spoof effects must be in place before the sweep reads them, or "
                         + "every effect lands a tick late");
+        int decoys = source.indexOf("active.decoyContacts().merge(");
+        assertTrue(sweep < decoys,
+                "a decoy is merged after the sweep, so it is observed against this tick's "
+                        + "knowledge and after the share pass the sweep runs");
+        assertTrue(decoys < locks,
+                "and before locks, so fire control can lock a decoy on the tick it appears");
         assertTrue(sweep < locks,
                 "locks must advance on the knowledge this tick's sweep produced");
         assertTrue(locks < launches,
@@ -115,6 +124,10 @@ class LockEwarBootstrapWiringTest {
                         + "several seconds later under the wrong cause");
         assertTrue(source.contains("ewar.forgetShip("),
                 "per-ship emitter heat and cooldown state must go when the hull does");
+        assertTrue(source.contains("spoofProjections.forgetEmitter("),
+                "a destroyed jammer's decoys must go with it; a merge refreshes a track rather "
+                        + "than letting it age, so without this the victim keeps a live plotted "
+                        + "contact placed by a ship that no longer exists");
     }
 
     @Test

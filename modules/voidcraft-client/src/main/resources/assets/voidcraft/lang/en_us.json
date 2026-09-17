@@ -86,6 +86,8 @@
   "block.voidcraft.power_conduit": "Power Conduit",
   "block.voidcraft.coolant_conduit": "Coolant Conduit",
   "block.voidcraft.emergency_cable": "Emergency Cable",
+  "block.voidcraft.jammer_array": "Jammer Array",
+  "block.voidcraft.decoy_launcher": "Decoy Launcher",
   "item.voidcraft.component_parts": "Component Parts",
   "item.voidcraft.console_parts": "Console Parts",
   "item.voidcraft.fire_suppressant": "Fire Suppressant",

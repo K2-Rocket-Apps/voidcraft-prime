@@ -6,6 +6,8 @@ import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
 import dev.voidcraft.adapter.fabric.bridge.BridgeIds;
 import dev.voidcraft.adapter.fabric.bridge.BridgeRegistrations;
+import dev.voidcraft.adapter.fabric.ewar.EwarIds;
+import dev.voidcraft.adapter.fabric.ewar.EwarRegistrations;
 import dev.voidcraft.adapter.fabric.repair.RepairIds;
 import dev.voidcraft.adapter.fabric.repair.RepairRegistrations;
 import java.io.IOException;
@@ -17,6 +19,9 @@ import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
+import java.net.URL;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -60,8 +65,10 @@ final class ClientAssetCompletenessTest {
     private static final String NAMESPACE = "voidcraft";
     private static final String BLOCK_FIELD_SUFFIX = "_BLOCK";
 
-    private static final Class<?>[] ID_CLASSES = {RepairIds.class, BridgeIds.class};
-    private static final Class<?>[] REGISTRATION_CLASSES = {RepairRegistrations.class, BridgeRegistrations.class};
+    private static final Class<?>[] ID_CLASSES =
+            {RepairIds.class, BridgeIds.class, EwarIds.class};
+    private static final Class<?>[] REGISTRATION_CLASSES =
+            {RepairRegistrations.class, BridgeRegistrations.class, EwarRegistrations.class};
 
     @Test
     void everyVoidcraftBlockAndItemHasCompleteClientAssets() {
@@ -79,6 +86,7 @@ final class ClientAssetCompletenessTest {
             if (isBlock) {
                 requireResource(failures, "blockstates/" + path + ".json", "blockstate for voidcraft:" + path);
                 requireResource(failures, "models/block/" + path + ".json", "block model for voidcraft:" + path);
+                requireModelTextures(failures, "models/block/" + path + ".json");
                 if (lang != null) {
                     requireLangKey(failures, lang, "block.voidcraft." + path, "lang key for voidcraft:" + path);
                 }
@@ -140,6 +148,43 @@ final class ClientAssetCompletenessTest {
             }
         }
         return names;
+    }
+
+    /**
+     * Every {@code voidcraft:} texture a model names must actually exist.
+     *
+     * <p>Without this the gate passed on a block whose texture had been deleted, and the block
+     * shipped as the purple-and-black missing-texture checkerboard. {@code scripts/client-smoke.sh}
+     * does catch it, and that script is in no CI workflow, so the only thing standing between a
+     * missing PNG and a release was somebody running it by hand.
+     *
+     * <p>Parsed by hand rather than with a JSON library: this module has none on its test
+     * classpath, the file shape is two or three fixed lines, and the assertion only needs the
+     * {@code voidcraft:}-namespaced values. A texture in another namespace belongs to Minecraft or
+     * to Valkyrien Skies and is not this repository's to guarantee.
+     */
+    private static void requireModelTextures(List<String> failures, String modelPath) {
+        URL model = ClientAssetCompletenessTest.class.getClassLoader()
+                .getResource("assets/" + NAMESPACE + "/" + modelPath);
+        if (model == null) {
+            // The missing model itself is already a failure; nothing further to say.
+            return;
+        }
+        String json;
+        try (InputStream in = model.openStream()) {
+            json = new String(in.readAllBytes(), StandardCharsets.UTF_8);
+        } catch (IOException e) {
+            failures.add("Unreadable model " + modelPath + ": " + e);
+            return;
+        }
+        Matcher textures = Pattern.compile("\"" + NAMESPACE + ":([A-Za-z0-9_/]+)\"").matcher(json);
+        while (textures.find()) {
+            String texture = textures.group(1);
+            if (texture.startsWith("block/") || texture.startsWith("item/")) {
+                requireResource(failures, "textures/" + texture + ".png",
+                        "texture " + NAMESPACE + ":" + texture + " named by " + modelPath);
+            }
+        }
     }
 
     private static void requireResource(List<String> failures, String resourcePath, String description) {

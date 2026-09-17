@@ -73,11 +73,11 @@ class PermissionedKnowledgeInspectorTest {
     void permittedInspection() {
         ObserverContext observer = science(1L);
         SpoofOverlay overlay = new SpoofOverlay();
-        overlay.apply(new SpoofEffect(TARGET, ScanTier.BETTER, Optional.empty(), Confidence.FULL,
+        overlay.apply(new SpoofEffect(OWN_SHIP, TARGET, ScanTier.BETTER, Optional.empty(), Confidence.FULL,
                 Set.of(), new TickStamp(100L)));
         KnowledgeLedger ledger = new KnowledgeLedger(KnowledgeBudget.PATROL, POLICY);
         ledger.register(observer);
-        ledger.observe(observer.id(), overlay.distort(observation(observer, 1)));
+        ledger.observe(observer.id(), overlay.distort(OWN_SHIP, observation(observer, 1)));
 
         PermissionedKnowledgeInspector inspector = new PermissionedKnowledgeInspector(
                 ledger, principal -> principal.equals(OPERATOR), 4, 4, 8);
@@ -148,6 +148,84 @@ class PermissionedKnowledgeInspectorTest {
                         .refusal().orElseThrow());
         inspector.release(OPERATOR);
         assertEquals(0, inspector.trackedPrincipals());
+    }
+
+    @Test
+    @DisplayName("replaying an earlier tick does not reopen an exhausted budget")
+    void aReplayedTickDoesNotReopenTheWindow() {
+        ObserverContext observer = science(1L);
+        KnowledgeLedger ledger = ledgerWithContact(observer);
+        PermissionedKnowledgeInspector inspector = new PermissionedKnowledgeInspector(
+                ledger, principal -> true, 1, 4, 64);
+
+        assertTrue(inspector.inspect(OPERATOR, observer.id(), new TickStamp(10))
+                .inspection().isPresent(), "the first read of tick ten is within budget");
+        assertEquals(KnowledgeRefusal.RATE_LIMITED,
+                inspector.inspect(OPERATOR, observer.id(), new TickStamp(10))
+                        .refusal().orElseThrow(),
+                "the second read of the same tick is over budget, as it always was");
+        assertEquals(KnowledgeRefusal.RATE_LIMITED,
+                inspector.inspect(OPERATOR, observer.id(), new TickStamp(9))
+                        .refusal().orElseThrow(),
+                "and so is a read that claims an earlier tick: the budget belongs to the "
+                        + "inspector, not to whichever tick the caller chooses to name");
+    }
+
+    @Test
+    @DisplayName("alternating between two ticks cannot outrun the budget")
+    void alternatingTicksCannotOutrunTheBudget() {
+        ObserverContext observer = science(1L);
+        KnowledgeLedger ledger = ledgerWithContact(observer);
+        PermissionedKnowledgeInspector inspector = new PermissionedKnowledgeInspector(
+                ledger, principal -> true, 1, 4, 256);
+
+        int admitted = 0;
+        for (int attempt = 0; attempt < 40; attempt++) {
+            long tick = attempt % 2 == 0 ? 100L : 101L;
+            if (inspector.inspect(OPERATOR, observer.id(), new TickStamp(tick))
+                    .inspection().isPresent()) {
+                admitted++;
+            }
+        }
+        assertEquals(2, admitted,
+                "forty attempts alternating between two ticks admitted " + admitted + " reads; "
+                        + "a budget of one per tick over two distinct ticks is two, and anything "
+                        + "more means the window reopens on replay");
+    }
+
+    @Test
+    @DisplayName("a forward tick still opens a fresh window, and a first read always may")
+    void aForwardTickStillOpensAFreshWindow() {
+        ObserverContext observer = science(1L);
+        KnowledgeLedger ledger = ledgerWithContact(observer);
+        PermissionedKnowledgeInspector inspector = new PermissionedKnowledgeInspector(
+                ledger, principal -> true, 1, 4, 64);
+
+        assertTrue(inspector.inspect(OPERATOR, observer.id(), new TickStamp(10))
+                .inspection().isPresent());
+        assertEquals(KnowledgeRefusal.RATE_LIMITED,
+                inspector.inspect(OPERATOR, observer.id(), new TickStamp(10))
+                        .refusal().orElseThrow());
+        assertTrue(inspector.inspect(OPERATOR, observer.id(), new TickStamp(11))
+                .inspection().isPresent(), "the next tick is a new budget, as it always was");
+        assertTrue(inspector.inspect("late-arrival", observer.id(), new TickStamp(5))
+                .inspection().isPresent(),
+                "a principal with no window yet is not replaying anything, so its first read "
+                        + "is admitted whatever tick it names");
+    }
+
+    @Test
+    @DisplayName("a refused replay is not an audited disclosure, because nothing was disclosed")
+    void aRefusedReplayIsNotAudited() {
+        ObserverContext observer = science(1L);
+        KnowledgeLedger ledger = ledgerWithContact(observer);
+        PermissionedKnowledgeInspector inspector = new PermissionedKnowledgeInspector(
+                ledger, principal -> true, 1, 4, 64);
+
+        inspector.inspect(OPERATOR, observer.id(), new TickStamp(10));
+        inspector.inspect(OPERATOR, observer.id(), new TickStamp(9));
+        assertEquals(1, inspector.audit().size(),
+                "the trail records what left the server, so a refusal adds no entry");
     }
 
     @Test

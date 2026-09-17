@@ -87,6 +87,9 @@ public final class EwarSystem {
     private final int affectedHullsPerEmitter;
     private final EwarEmitterRuntime runtime = new EwarEmitterRuntime();
     private final Map<ShipKey, List<Radiator>> radiating = new LinkedHashMap<>();
+    private final Map<SpoofEffect.Link, Integer> barrageLanded = new LinkedHashMap<>();
+    private Optional<TickStamp> measuredAt = Optional.empty();
+    private EwarField measuredField = EwarField.EMPTY;
     private final Map<ShipKey, Map<ComponentKey, Integer>> demand = new LinkedHashMap<>();
 
     private Optional<TickStamp> solvedAt = Optional.empty();
@@ -275,6 +278,11 @@ public final class EwarSystem {
             radiating.remove(ship);
         } else {
             radiating.put(ship, List.copyOf(radiators));
+            // A solve after this tick's measurement invalidates it. beginTick only clears across a
+            // tick boundary, so without this a hull solved after buildField ran would be a jammer
+            // that radiates and yet appears in neither the field nor the overlay for that tick —
+            // the same stale answer beginTick exists to prevent, arriving from the other side.
+            measuredAt = Optional.empty();
         }
         return radiators.size();
     }
@@ -288,21 +296,24 @@ public final class EwarSystem {
     public EwarField buildField(TickStamp now) {
         Objects.requireNonNull(now, "now");
         beginTick(now);
-        EwarField.Builder builder = EwarField.builder(now);
-        for (Map.Entry<ShipKey, List<Radiator>> entry : radiating.entrySet()) {
-            measureAgainstNeighbours(entry.getKey(), entry.getValue(), builder);
-        }
-        return builder.build();
+        measure(now);
+        return measuredField;
     }
 
     /**
      * Installs this tick's barrage jamming into the sensor overlay.
      *
      * <p>This is the hardware ADR-0031 D15 built {@link SpoofOverlay} for and never had. A hull
-     * running {@link EwarMode#BARRAGE} is harder to read <em>for everyone</em>, which is why the
-     * effect is keyed by the jamming hull rather than by an observer: the overlay describes a
-     * target's returns, and raising your own noise floor is a property of your hull rather than of
-     * whoever happens to be looking at it.
+     * running {@link EwarMode#BARRAGE} is harder to read, and how much harder depends on who is
+     * looking: jamming falls off with range and respects the emitter's arc, so an observer
+     * alongside and an observer at the edge of reach are not reading the same hull.
+     *
+     * <p>An earlier revision keyed the effect by the jamming hull alone and argued that raising
+     * your own noise floor is a property of your hull rather than of whoever is looking at it. That
+     * was wrong on its own terms: the same emitter's contribution to the interference field applied
+     * both falloffs, so one emitter degraded a distant scan fully while telling that observer's
+     * suite it was barely affected. Both halves now come from the one set of landed values {@link
+     * #measure} computes, so they cannot disagree.
      *
      * <p>Barrage jamming caps depth and confidence and suppresses no field. That is the honest
      * shape of noise: it makes every reading worse without deciding which fact to hide, and an
@@ -321,21 +332,36 @@ public final class EwarSystem {
         Objects.requireNonNull(overlay, "overlay");
         Objects.requireNonNull(now, "now");
         beginTick(now);
+        measure(now);
         overlay.expire(now);
         int installed = 0;
-        for (Map.Entry<ShipKey, List<Radiator>> entry : radiating.entrySet()) {
-            int strength = 0;
-            for (Radiator radiator : entry.getValue()) {
-                if (radiator.mode().degradesScans()) {
-                    strength = EwarMath.combine(strength, radiator.radiatedPermille());
-                }
+        for (Map.Entry<SpoofEffect.Link, Integer> entry : barrageLanded.entrySet()) {
+            if (entry.getValue() <= 0) {
+                continue;
             }
-            InterferenceBand band = InterferenceBand.of(strength);
+            // The *aggregate* band this observer's own suite already reports, not this emitter's
+            // landed permille. Which pairs get an effect is per emitter; how hard the effect bites
+            // is the one number the observer was being told anyway.
+            //
+            // An adversarial review showed why. A cap derived from one emitter's landed strength
+            // steps at a separation that is a strictly monotone function of that emitter's health,
+            // so a victim who manoeuvres and bisects the boundary recovers SUBSYSTEM_HEALTH — a
+            // DEEP, role-gated field — at BASIC with no grant, and the range to the emitter with
+            // it. ADR-0040 D7 forbids exactly that. Banding coarsens a single measurement and does
+            // nothing against a repeated one.
+            //
+            // Reading the aggregate closes it: the suite band is already on this observer's own
+            // ScienceProjection every tick, so the overlay now discloses what they already had and
+            // nothing further. It also makes the two halves of an emitter's effect agree by
+            // construction rather than by arithmetic that happens to match.
+            InterferenceBand band =
+                    measuredField.bandAgainstSuite(entry.getKey().observerShip(), now);
             if (band == InterferenceBand.NONE) {
                 continue;
             }
             overlay.apply(new SpoofEffect(
-                    entry.getKey(),
+                    entry.getKey().observerShip(),
+                    entry.getKey().target(),
                     tierCapFor(band),
                     Optional.empty(),
                     confidenceCapFor(band),
@@ -414,6 +440,9 @@ public final class EwarSystem {
             return;
         }
         radiating.clear();
+        barrageLanded.clear();
+        measuredAt = Optional.empty();
+        measuredField = EwarField.EMPTY;
         solvedAt = Optional.of(now);
     }
 
@@ -453,6 +482,34 @@ public final class EwarSystem {
         return Optional.of(new Radiator(record.placement(), tuning, commanded, radiated));
     }
 
+    /**
+     * Measures every radiating hull against its neighbours, once per tick.
+     *
+     * <p>One pass feeds both consumers. The interference field and the sensor overlay are two
+     * halves of the same emitter's effect, and they used to be computed separately: the field
+     * applied range and aspect falloff, the overlay used raw source strength. The same jammer
+     * therefore degraded a distant observer's scans exactly as much as an adjacent one's while
+     * telling that observer's suite it was barely being touched. Deriving both from this one set of
+     * landed values makes them agree by construction rather than by two call sites staying in step.
+     *
+     * <p>It also keeps the candidate query bounded at one per emitting hull per tick however many
+     * consumers ask, which is the property {@code EwarSystemTest.theCandidateQueryIsBounded} pins.
+     *
+     * @param now the tick being measured
+     */
+    private void measure(TickStamp now) {
+        if (measuredAt.isPresent() && measuredAt.get().equals(now)) {
+            return;
+        }
+        barrageLanded.clear();
+        EwarField.Builder builder = EwarField.builder(now);
+        for (Map.Entry<ShipKey, List<Radiator>> entry : radiating.entrySet()) {
+            measureAgainstNeighbours(entry.getKey(), entry.getValue(), builder);
+        }
+        measuredField = builder.build();
+        measuredAt = Optional.of(now);
+    }
+
     private void measureAgainstNeighbours(
             ShipKey emittingShip, List<Radiator> radiators, EwarField.Builder builder) {
         Optional<ShipFrame> frame = world.frameOf(emittingShip);
@@ -489,6 +546,11 @@ public final class EwarSystem {
             }
             if (barrage > 0) {
                 builder.barrage(hull.ship(), barrage);
+                // The same number the field just took, kept per (receiver, jammer) so the overlay
+                // can degrade this observer's reading of this hull by what actually reached them.
+                barrageLanded.merge(
+                        new SpoofEffect.Link(hull.ship(), emittingShip), barrage,
+                        EwarMath::combine);
             }
             if (targeted > 0) {
                 for (ObserverId seat : seatsAboard.apply(hull.ship())) {

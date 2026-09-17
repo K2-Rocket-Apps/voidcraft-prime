@@ -1,5 +1,6 @@
 package dev.voidcraft.domain.ewar;
 
+import dev.voidcraft.model.ewar.DecoyIdentity;
 import dev.voidcraft.model.ewar.SpoofTuning;
 import dev.voidcraft.model.sensor.ObserverId;
 import dev.voidcraft.model.ship.ShipKey;
@@ -42,6 +43,7 @@ public final class SpoofProjectionStore {
 
     private final SpoofTuning tuning;
     private final Map<ObserverId, List<SpoofProjection>> held = new LinkedHashMap<>();
+    private long nextDecoySequence;
 
     /**
      * @param tuning the configured bounds every projection lives inside
@@ -97,13 +99,16 @@ public final class SpoofProjectionStore {
      * or storing one.
      *
      * <p>A caller that asks this first spends nothing on a projection nobody will believe, and that
-     * matters for one specific reason: minting the projection's contact token advances the
-     * observer's own monotonic token counter, which is on the wire for every contact they hold.
-     * A launcher that minted a token and was then refused would let the victim count the decoys
-     * fired at them by sampling their own counter — an attacker-timed source count delivered to the
-     * one person this whole subsystem exists to keep in the dark. {@code accept} re-checks
-     * everything this answers, so asking first is an optimisation of disclosure, not a gate that
-     * can be skipped.
+     * matters because a decoy the observer never believes must cost them nothing they can observe.
+     * The observable resource is the contact token: the ledger mints one when a projection is
+     * merged into the observer's ordinary contact stream, it is on the wire for every contact they
+     * hold, and it comes from a monotonic per-observer counter. Only an accepted projection is ever
+     * merged, so a refused decoy skips no number and the victim cannot count the decoys fired at
+     * them by sampling their own counter — which would be an attacker-timed source count delivered
+     * to the one person this whole subsystem exists to keep in the dark. Asking first also spends
+     * no decoy key, though that counter is server-side and nobody can see it. {@code accept}
+     * re-checks everything this answers, so asking first is an optimisation of disclosure, not a
+     * gate that can be skipped.
      *
      * @param observer the seat that would believe it
      * @param emittingShip the hull that would launch it
@@ -134,6 +139,22 @@ public final class SpoofProjectionStore {
      * @param observer the seat
      * @return the projections, never null
      */
+    /**
+     * A decoy key nothing else will use.
+     *
+     * <p>One counter in launch order rather than a key derived from the observer, the emitter or
+     * the tick. A derived key is a key somebody could predict, and a decoy whose identity can be
+     * recomputed is a decoy that can be recognised. Launch order is already deterministic, so a
+     * replay hands out the same keys.
+     *
+     * @return the next reserved key
+     */
+    public ShipKey mintPhantom() {
+        ShipKey phantom = DecoyIdentity.ofSequence(nextDecoySequence);
+        nextDecoySequence = Math.addExact(nextDecoySequence, 1L);
+        return phantom;
+    }
+
     public List<SpoofProjection> of(ObserverId observer) {
         Objects.requireNonNull(observer, "observer");
         return List.copyOf(held.getOrDefault(observer, List.of()));
@@ -188,6 +209,29 @@ public final class SpoofProjectionStore {
      * @param observer the retired seat
      * @return how many projections were dropped
      */
+    /**
+     * Drops every projection an emitting hull put out, wherever it landed.
+     *
+     * <p>A jammer that has been shot off stops deceiving people immediately. Without this a
+     * destroyed hull's decoys kept being re-merged for the rest of their lifetime, and because a
+     * merge refreshes a contact rather than letting it age, the victim's console carried a live,
+     * freshly-observed, plotted track put there by a ship that no longer exists.
+     *
+     * @param emittingShip the hull that is gone
+     * @return how many projections were dropped
+     */
+    public int forgetEmitter(ShipKey emittingShip) {
+        Objects.requireNonNull(emittingShip, "emittingShip");
+        int dropped = 0;
+        for (List<SpoofProjection> observed : held.values()) {
+            int before = observed.size();
+            observed.removeIf(projection -> projection.emittingShip().equals(emittingShip));
+            dropped += before - observed.size();
+        }
+        held.entrySet().removeIf(entry -> entry.getValue().isEmpty());
+        return dropped;
+    }
+
     public int retire(ObserverId observer) {
         Objects.requireNonNull(observer, "observer");
         List<SpoofProjection> observed = held.remove(observer);

@@ -2,6 +2,7 @@ package dev.voidcraft.domain.ewar;
 
 import dev.voidcraft.domain.component.ComponentTypeCatalog;
 import dev.voidcraft.domain.component.ComponentTypeDescriptor;
+import dev.voidcraft.model.block.BlockTypeId;
 import dev.voidcraft.model.component.CapabilityId;
 import dev.voidcraft.model.component.ComponentTypeId;
 import dev.voidcraft.model.ewar.EwarEmitterTuning;
@@ -41,6 +42,14 @@ public final class EwarTypes {
     /** The projector that puts short-lived false contacts into somebody else's plot. */
     public static final ComponentTypeId DECOY_LAUNCHER =
             new ComponentTypeId("voidcraft", "ewar/decoy_launcher");
+
+    /** The block a jammer array is: place one on a hull and the discovery pass finds it. */
+    public static final BlockTypeId JAMMER_ARRAY_BLOCK =
+            new BlockTypeId("voidcraft", "jammer_array");
+
+    /** The block a decoy launcher is. */
+    public static final BlockTypeId DECOY_LAUNCHER_BLOCK =
+            new BlockTypeId("voidcraft", "decoy_launcher");
 
     /** Declared by jammer arrays; the field builder's capability query. */
     public static final CapabilityId EWAR_EMITTER = new CapabilityId("voidcraft", "ewar/emitter");
