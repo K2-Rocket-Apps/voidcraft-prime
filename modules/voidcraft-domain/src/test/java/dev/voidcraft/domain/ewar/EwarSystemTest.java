@@ -352,6 +352,38 @@ class EwarSystemTest {
                             + "a second scan of the neighbourhood crept back in");
         }
 
+        @Test
+        @DisplayName("the cap discloses the suite band the victim already had, and nothing further")
+        void theCapDisclosesNothingTheSuiteBandDidNot() {
+            for (int health = 100; health >= 40; health -= 5) {
+                for (double metres : new double[] {50.0, 200.0, 500.0, 900.0, 1300.0}) {
+                    EwarFixtures.World fixture = new EwarFixtures.World().laidOut(metres);
+                    EwarFixtures.jammer(fixture.registry, EwarFixtures.JAMMER_SHIP,
+                            EwarMode.BARRAGE,
+                            new dev.voidcraft.model.component.ComponentHealth(health, 100));
+                    fixture.system.solve(EwarFixtures.JAMMER_SHIP, TICK);
+                    SpoofOverlay overlay = new SpoofOverlay();
+                    fixture.system.installSpoofEffects(overlay, TICK);
+
+                    InterferenceBand suiteBand = fixture.system.buildField(TICK)
+                            .bandAgainstSuite(EwarFixtures.VICTIM_SHIP, TICK);
+                    InterferenceBand capBand = overlay
+                            .effectOn(EwarFixtures.VICTIM_SHIP, EwarFixtures.JAMMER_SHIP, TICK)
+                            .map(effect -> bandOfCap(effect.confidenceCap().permille()))
+                            .orElse(InterferenceBand.NONE);
+                    assertEquals(suiteBand, capBand,
+                            "at health " + health + " and " + metres + "m the victim's own suite "
+                                    + "reported " + suiteBand + " while the cap on their contact "
+                                    + "carried " + capBand + ". A cap derived from one emitter's "
+                                    + "landed strength steps at a separation that is a monotone "
+                                    + "function of that emitter's health, so a victim who "
+                                    + "manoeuvres and bisects the boundary recovers a DEEP, "
+                                    + "role-gated field at BASIC — which ADR-0040 D7 forbids. The "
+                                    + "cap must carry the aggregate the observer already had.");
+                }
+            }
+        }
+
         /** The confidence cap one victim reads at one separation, or 1000 when untouched. */
         private int capAt(double metres) {
             EwarFixtures.World fixture = new EwarFixtures.World().laidOut(metres);

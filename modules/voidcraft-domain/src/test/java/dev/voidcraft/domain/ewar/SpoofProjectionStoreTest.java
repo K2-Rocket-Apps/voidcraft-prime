@@ -1,6 +1,7 @@
 package dev.voidcraft.domain.ewar;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNotEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -9,6 +10,7 @@ import dev.voidcraft.model.sensor.Confidence;
 import dev.voidcraft.model.sensor.ContactEstimate;
 import dev.voidcraft.model.ewar.DecoyIdentity;
 import dev.voidcraft.model.sensor.ObserverId;
+import dev.voidcraft.model.sensor.ScanThresholds;
 import dev.voidcraft.model.sensor.ScanTier;
 import dev.voidcraft.model.ship.ShipKey;
 import dev.voidcraft.model.space.WorldPoint;
@@ -56,16 +58,28 @@ class SpoofProjectionStoreTest {
     class Boundedness {
 
         @Test
-        @DisplayName("a decoy is never believed deeper than a basic return")
-        void aDecoyNeverSurvivesAnAnalysis() {
-            assertEquals(ScanTier.BASIC, projection(SEAT, EMITTER, NOW).tier());
+        @DisplayName("a decoy imitates a signal that can be classified and never analysed")
+        void theSignalIsClassifiableAndNeverAnalysable() {
+            int signal = projection(SEAT, EMITTER, NOW).signalPermille();
+            assertTrue(signal >= ScanThresholds.DEFAULT.betterFloorPermille(),
+                    "a decoy below the classification floor could never be locked, so nobody "
+                            + "would ever have to answer one");
+            assertTrue(signal < ScanThresholds.DEFAULT.deepFloorPermille(),
+                    "a decoy at or above the analysis floor would have to report subsystems it "
+                            + "does not have");
         }
 
         @Test
-        @DisplayName("a decoy never carries more confidence than the tuning allows")
-        void confidenceIsCapped() {
-            assertEquals(TUNING.confidenceCapPermille(),
-                    projection(SEAT, EMITTER, NOW).confidence().permille());
+        @DisplayName("a decoy carries no confidence of its own, because that number would be a tell")
+        void aDecoyCarriesNoConfidenceOfItsOwn() {
+            for (RecordComponent component : SpoofProjection.class.getRecordComponents()) {
+                assertNotEquals(Confidence.class, component.getType(),
+                        "component '" + component.getName() + "' gives a decoy a confidence of its "
+                                + "own. Every honest contact's confidence comes from "
+                                + "ScanProgression.disclosedConfidence, so any other value is a "
+                                + "number no real contact can report and separates every decoy in "
+                                + "a plot with one integer comparison on the wire");
+            }
         }
 
         @Test
@@ -119,7 +133,7 @@ class SpoofProjectionStoreTest {
                     EMITTER,
                     new ContactEstimate(
                             new WorldPoint(0, 64, -400), WorldVector.ZERO, 40.0, 5.0, 48.0),
-                    new Confidence(TUNING.confidenceCapPermille()),
+                    TUNING.signalPermille(),
                     NOW,
                     NOW),
                     "a decoy wearing a hull's key would make every round aimed at it a round aimed "

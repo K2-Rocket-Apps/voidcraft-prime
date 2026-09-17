@@ -8,6 +8,12 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import dev.voidcraft.domain.sensor.ContactRecord;
 import dev.voidcraft.domain.sensor.ObserverContext;
 import dev.voidcraft.domain.sensor.SweepFixtures;
+import dev.voidcraft.domain.targeting.TargetDesignation;
+import dev.voidcraft.domain.targeting.TargetSolution;
+import dev.voidcraft.domain.targeting.TargetSolutionTuning;
+import dev.voidcraft.domain.targeting.TargetSelection;
+import dev.voidcraft.domain.targeting.TargetSolutionService;
+import dev.voidcraft.model.lock.LockTuning;
 import dev.voidcraft.model.component.ComponentRecord;
 import dev.voidcraft.model.ewar.DecoyIdentity;
 import dev.voidcraft.model.ewar.EwarMode;
@@ -15,13 +21,18 @@ import dev.voidcraft.model.ewar.SpoofTuning;
 import dev.voidcraft.model.sensor.ContactState;
 import dev.voidcraft.model.sensor.EmissionProfile;
 import dev.voidcraft.model.sensor.Provenance;
+import dev.voidcraft.model.sensor.ScanProgression;
+import dev.voidcraft.model.sensor.ScanThresholds;
 import dev.voidcraft.model.sensor.ScanTier;
 import dev.voidcraft.model.sensor.SensorMode;
 import dev.voidcraft.model.ship.ShipKey;
 import dev.voidcraft.model.space.WorldPoint;
 import dev.voidcraft.model.time.TickStamp;
+import java.util.HashSet;
+import java.util.Set;
 import java.util.List;
 import java.util.Optional;
+import java.util.OptionalInt;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
@@ -78,7 +89,8 @@ class DecoyContactMergeTest {
                     fixture.ledger,
                     EwarPowerPort.UNMETERED,
                     SpoofTuning.DEFAULT);
-            merge = new DecoyContactMerge(store, fixture.ledger, fixture.world);
+            merge = new DecoyContactMerge(store, fixture.ledger, fixture.world,
+                    fixture::capabilityOf, ScanThresholds.DEFAULT);
         }
 
         int launch(long tick) {
@@ -157,7 +169,7 @@ class DecoyContactMergeTest {
     class Indistinguishable {
 
         @Test
-        @DisplayName("it claims own sensors and a basic return, like any shallow real track")
+        @DisplayName("it claims own sensors and a shallow return, like any faint real track")
         void itLooksLikeARealShallowTrack() {
             Scene scene = new Scene();
             scene.launch(LAUNCH_TICK);
@@ -165,8 +177,79 @@ class DecoyContactMergeTest {
             ContactRecord decoy = scene.decoyContact().orElseThrow();
             assertEquals(Provenance.OWN_SENSORS, decoy.provenance(),
                     "a decoy reports the provenance it imitates; there is no spoofed provenance");
-            assertEquals(ScanTier.BASIC, decoy.tier());
+            assertEquals(ScanTier.BASIC, decoy.tier(),
+                    "a decoy the crew has only just noticed is a bare detection, like any other");
             assertTrue(decoy.state().plotted(), "a decoy the crew cannot plot is not a decoy");
+        }
+
+        @Test
+        @DisplayName("its confidence is a number an honest contact at that tier also reports")
+        void itsConfidenceIsOneAnHonestContactCanReport() {
+            Scene scene = new Scene();
+            scene.launch(LAUNCH_TICK);
+            scene.merge(LAUNCH_TICK);
+            ContactRecord decoy = scene.decoyContact().orElseThrow();
+
+            assertEquals(ScanProgression.disclosedConfidence(decoy.tier()).permille(),
+                    decoy.confidence().permille(),
+                    "a decoy carrying any other confidence carries a number no real contact can "
+                            + "report, and one integer comparison on a field already on the wire "
+                            + "separates every decoy in the plot from every real one");
+        }
+
+        @Test
+        @DisplayName("no decoy ever reports a confidence outside the honest set, at any age")
+        void noDecoyEverReportsAnImpossibleConfidence() {
+            Set<Integer> honest = new HashSet<>();
+            for (ScanTier tier : ScanTier.values()) {
+                if (tier != ScanTier.NONE) {
+                    honest.add(ScanProgression.disclosedConfidence(tier).permille());
+                }
+            }
+            Scene scene = new Scene();
+            scene.launch(LAUNCH_TICK);
+            Set<Integer> seen = new HashSet<>();
+            for (long tick = LAUNCH_TICK; tick < LAUNCH_TICK + 120L; tick++) {
+                scene.merge(tick);
+                scene.decoyContact().ifPresent(
+                        decoy -> seen.add(decoy.confidence().permille()));
+            }
+            assertTrue(!seen.isEmpty(), "the sweep of ticks must actually observe a decoy");
+            assertTrue(honest.containsAll(seen),
+                    "over a hundred and twenty ticks a decoy reported " + seen + ", and the only "
+                            + "confidences an honest contact can report are " + honest);
+        }
+
+        @Test
+        @DisplayName("a held decoy classifies, so its scan does not sit finished and shallow forever")
+        void aHeldDecoyClassifies() {
+            Scene scene = new Scene();
+            scene.launch(LAUNCH_TICK);
+            Set<ScanTier> tiers = new HashSet<>();
+            for (long tick = LAUNCH_TICK; tick < LAUNCH_TICK + 120L; tick++) {
+                scene.merge(tick);
+                scene.decoyContact().ifPresent(decoy -> tiers.add(decoy.tier()));
+            }
+            assertTrue(tiers.contains(ScanTier.BETTER),
+                    "a decoy held for two minutes never left " + tiers + ". A track pinned at one "
+                            + "tier while a real contact under the same suite promotes is a decoy "
+                            + "the crew can spot on the stock Science console");
+            assertTrue(!tiers.contains(ScanTier.DEEP),
+                    "a decoy reached " + tiers + "; an analysed decoy would have to report "
+                            + "subsystems it does not have");
+        }
+
+        @Test
+        @DisplayName("the server records it as a deception, for the one audited view that may say so")
+        void theServerRecordsTheDeception() {
+            Scene scene = new Scene();
+            scene.launch(LAUNCH_TICK);
+            scene.merge(LAUNCH_TICK);
+            assertTrue(scene.decoyContact().orElseThrow().spoofed(),
+                    "ADR-0031 D15 records a deception on ContactRecord.spoofed, and D16's "
+                            + "permissioned inspector is the one reader that may say so. A decoy "
+                            + "filed as a genuine return makes the strongest deception the system "
+                            + "can produce the one the audit trail calls honest");
         }
 
         @Test
@@ -196,6 +279,49 @@ class DecoyContactMergeTest {
             long decoy = scene.decoyContact().orElseThrow().token().value();
             assertNotEquals(real, decoy);
             assertTrue(decoy > 0L, "a token is positive whatever it names");
+        }
+    }
+
+    @Nested
+    @DisplayName("a decoy is something fire control has to answer")
+    class Actionable {
+
+        @Test
+        @DisplayName("a held decoy produces a firing solution good enough to lock")
+        void aHeldDecoyIsLockable() {
+            Scene scene = new Scene();
+            scene.launch(LAUNCH_TICK);
+            long tick = LAUNCH_TICK;
+            for (; tick < LAUNCH_TICK + 120L; tick++) {
+                scene.merge(tick);
+                if (scene.decoyContact().map(record -> record.tier() == ScanTier.BETTER)
+                        .orElse(false)) {
+                    break;
+                }
+            }
+            ContactRecord decoy = scene.decoyContact().orElseThrow();
+            assertEquals(ScanTier.BETTER, decoy.tier(),
+                    "the crew has to be able to classify a decoy, or fire control can never act "
+                            + "on one and nobody ever has to answer it");
+
+            TargetSolutionService solutions = new TargetSolutionService(
+                    scene.fixture.ledger, scene.fixture.discovered, TargetSolutionTuning.DEFAULT);
+            TargetSelection selection = solutions.solve(
+                    scene.watcher,
+                    new TargetDesignation(
+                            decoy.token(), OptionalInt.empty(), new TickStamp(tick)),
+                    new TickStamp(tick));
+
+            TargetSolution solution = selection.solution().orElseThrow(
+                    () -> new AssertionError("designating a decoy was refused: "
+                            + selection.refusal()));
+            assertTrue(solution.quality().partsPerThousand()
+                            >= LockTuning.DEFAULT.acquireThresholdPermille(),
+                    "a decoy solved to quality " + solution.quality().partsPerThousand()
+                            + " against an acquire threshold of "
+                            + LockTuning.DEFAULT.acquireThresholdPermille()
+                            + ". A decoy fire control can never lock is a decoy no round ever "
+                            + "follows, and the whole emitter buys nothing");
         }
     }
 

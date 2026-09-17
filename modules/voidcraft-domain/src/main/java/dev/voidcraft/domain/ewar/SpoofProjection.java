@@ -2,14 +2,18 @@ package dev.voidcraft.domain.ewar;
 
 import dev.voidcraft.model.ewar.DecoyIdentity;
 import dev.voidcraft.model.ewar.SpoofTuning;
-import dev.voidcraft.model.sensor.Confidence;
 import dev.voidcraft.model.sensor.ContactEstimate;
 import dev.voidcraft.model.sensor.ObserverId;
 import dev.voidcraft.model.sensor.Provenance;
+import dev.voidcraft.model.sensor.ScanProgression;
+import dev.voidcraft.model.sensor.ScanReturn;
+import dev.voidcraft.model.sensor.ScanThresholds;
+import dev.voidcraft.model.sensor.SensorCapability;
 import dev.voidcraft.model.sensor.ScanTier;
 import dev.voidcraft.model.ship.ShipKey;
 import dev.voidcraft.model.time.TickStamp;
 import java.util.Objects;
+import java.util.Optional;
 
 /**
  * One decoy, as one observer believes it: a contact that is not a ship.
@@ -35,17 +39,23 @@ import java.util.Objects;
  * it must never be used as the thing a weapon shoots at — that would be shooting at the jammer,
  * which is a genuine target the observer may or may not actually hold a contact on.
  *
- * <p>The tier is fixed at {@link ScanTier#BASIC}: a decoy never survives an analysis, because an
- * analysis reads subsystems and a projection has none to report. The confidence is capped by
- * {@link SpoofTuning#confidenceCapPermille()} for the same reason — a contact nobody can quite
- * firm up is what a decoy feels like, and a full-confidence decoy would be more believable than
- * the real ship beside it.
+ * <p><b>A decoy carries a signal, not a tier and not a confidence.</b> Its depth and the confidence
+ * a crew is shown are derived from that signal by {@link ScanProgression}, the same function every
+ * real return goes through, against the observer's own suite and how long they have held it. That
+ * is not tidiness: a decoy that carried a confidence of its own carried a number no honest contact
+ * can report, and an adversarial review recovered every decoy in a plot with one integer
+ * comparison on a field already on the wire.
+ *
+ * <p>The signal is tuned below the analysis floor, so a decoy is classifiable and never analysable.
+ * It has to be classifiable or fire control could never act on it, and a decoy nobody has to answer
+ * is not a decoy. It must never be analysable, because an analysis reads subsystems and a
+ * projection has none to report.
  *
  * @param phantom the reserved ship key this decoy wears, which resolves to no hull
  * @param observer the one seat that believes it
  * @param emittingShip the real hull that launched it, for server-side accounting only
  * @param believed where the observer thinks it is and how fast they think it is moving
- * @param confidence how firmly they believe it, already capped
+ * @param signalPermille how strong a return it imitates, 0 to 1000
  * @param createdAt the tick it was launched on
  * @param expiresAt the tick after which it is no longer believed
  */
@@ -54,12 +64,9 @@ public record SpoofProjection(
         ObserverId observer,
         ShipKey emittingShip,
         ContactEstimate believed,
-        Confidence confidence,
+        int signalPermille,
         TickStamp createdAt,
         TickStamp expiresAt) {
-
-    /** The deepest a decoy is ever believed at. */
-    public static final ScanTier TIER = ScanTier.BASIC;
 
     /** What a decoy claims to be: an ordinary return off the observer's own hardware. */
     public static final Provenance PROVENANCE = Provenance.OWN_SENSORS;
@@ -69,9 +76,12 @@ public record SpoofProjection(
         Objects.requireNonNull(observer, "observer");
         Objects.requireNonNull(emittingShip, "emittingShip");
         Objects.requireNonNull(believed, "believed");
-        Objects.requireNonNull(confidence, "confidence");
         Objects.requireNonNull(createdAt, "createdAt");
         Objects.requireNonNull(expiresAt, "expiresAt");
+        if (signalPermille < 0 || signalPermille > 1000) {
+            throw new IllegalArgumentException(
+                    "signal must be 0..1000 permille, got " + signalPermille);
+        }
         if (createdAt.isAfter(expiresAt)) {
             throw new IllegalArgumentException(
                     "a projection cannot expire before it was created");
@@ -90,11 +100,11 @@ public record SpoofProjection(
     }
 
     /**
-     * Builds a projection with its lifetime and confidence taken from the tuning.
+     * Builds a projection with its lifetime and signal taken from the tuning.
      *
-     * <p>A factory rather than a caller doing the arithmetic, because the confidence cap and the
-     * lifetime are the two bounds that make a decoy bounded, and a caller that computed either of
-     * them itself would be a caller that could get them wrong.
+     * <p>A factory rather than a caller doing the arithmetic, because the signal and the lifetime
+     * are the two bounds that make a decoy bounded, and a caller that computed either of them
+     * itself would be a caller that could get them wrong.
      *
      * @param phantom the reserved key this decoy will wear
      * @param observer the seat that will believe it
@@ -118,18 +128,27 @@ public record SpoofProjection(
                 observer,
                 emittingShip,
                 believed,
-                new Confidence(tuning.confidenceCapPermille()),
+                tuning.signalPermille(),
                 now,
                 new TickStamp(Math.addExact(now.tick(), tuning.lifetimeTicks())));
     }
 
     /**
-     * The tier this projection is believed at, which is always {@link #TIER}.
+     * What this decoy looks like to one observer right now.
      *
-     * @return {@link ScanTier#BASIC}
+     * <p>Run through {@link ScanProgression#tierFor} exactly as a real return is, so a decoy earns
+     * its depth and its disclosed confidence from the observer's own suite and how long they have
+     * held it. A decoy the crew has just noticed is shallow and uncertain; one they have held is
+     * classified and firm, and can be locked and fired at. Neither number is a decoy's own.
+     *
+     * @param capability the observer's suite envelope
+     * @param heldTicks how long this observer has held it, non-negative
+     * @param thresholds the configured scan floors
+     * @return the return, empty when the imitated signal is below the observer's detection floor
      */
-    public ScanTier tier() {
-        return TIER;
+    public Optional<ScanReturn> returnFor(
+            SensorCapability capability, int heldTicks, ScanThresholds thresholds) {
+        return ScanProgression.tierFor(capability, signalPermille, heldTicks, thresholds);
     }
 
     /**

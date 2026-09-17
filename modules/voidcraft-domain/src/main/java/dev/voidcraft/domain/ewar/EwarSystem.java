@@ -331,7 +331,26 @@ public final class EwarSystem {
         overlay.expire(now);
         int installed = 0;
         for (Map.Entry<SpoofEffect.Link, Integer> entry : barrageLanded.entrySet()) {
-            InterferenceBand band = InterferenceBand.of(entry.getValue());
+            if (entry.getValue() <= 0) {
+                continue;
+            }
+            // The *aggregate* band this observer's own suite already reports, not this emitter's
+            // landed permille. Which pairs get an effect is per emitter; how hard the effect bites
+            // is the one number the observer was being told anyway.
+            //
+            // An adversarial review showed why. A cap derived from one emitter's landed strength
+            // steps at a separation that is a strictly monotone function of that emitter's health,
+            // so a victim who manoeuvres and bisects the boundary recovers SUBSYSTEM_HEALTH — a
+            // DEEP, role-gated field — at BASIC with no grant, and the range to the emitter with
+            // it. ADR-0040 D7 forbids exactly that. Banding coarsens a single measurement and does
+            // nothing against a repeated one.
+            //
+            // Reading the aggregate closes it: the suite band is already on this observer's own
+            // ScienceProjection every tick, so the overlay now discloses what they already had and
+            // nothing further. It also makes the two halves of an emitter's effect agree by
+            // construction rather than by arithmetic that happens to match.
+            InterferenceBand band =
+                    measuredField.bandAgainstSuite(entry.getKey().observerShip(), now);
             if (band == InterferenceBand.NONE) {
                 continue;
             }

@@ -1,6 +1,7 @@
 package dev.voidcraft.domain.ewar;
 
 import dev.voidcraft.domain.sensor.BelievedField;
+import dev.voidcraft.domain.sensor.ContactRecord;
 import dev.voidcraft.domain.sensor.KnowledgeLedger;
 import dev.voidcraft.domain.sensor.Observation;
 import dev.voidcraft.domain.sensor.ObservationGeometry;
@@ -9,7 +10,11 @@ import dev.voidcraft.domain.sensor.SensorWorldView;
 import dev.voidcraft.domain.sensor.ShipTruth;
 import dev.voidcraft.domain.sensor.TruthReduction;
 import dev.voidcraft.model.sensor.ContactEstimate;
+import dev.voidcraft.model.sensor.ScanReturn;
+import dev.voidcraft.model.sensor.ScanThresholds;
+import dev.voidcraft.model.sensor.SensorCapability;
 import dev.voidcraft.model.sensor.SensorGeometry;
+import dev.voidcraft.model.ship.ShipKey;
 import dev.voidcraft.model.space.ModelPoint;
 import dev.voidcraft.model.space.ShipFrame;
 import dev.voidcraft.model.space.WorldPoint;
@@ -21,6 +26,7 @@ import dev.voidcraft.model.time.TickStamp;
 import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.function.Function;
 
 /**
  * Where a decoy stops being server bookkeeping and becomes something a crew believes.
@@ -47,10 +53,16 @@ import java.util.Optional;
  * dropped, on exactly the clock a real contact does when the hull behind it moves out of range. A
  * decoy that vanished the instant it expired would be a decoy you could recognise by how it left.
  *
- * <p>The believed fields are built by reducing a truth synthesised from the projection at {@link
- * SpoofProjection#TIER}, through {@link TruthReduction} — the same one-way function every real
- * observation goes through. Not a hand-assembled field list: a hand-assembled list is a list that
- * can disagree with what a real contact at that tier carries, and any disagreement is a tell.
+ * <p><b>Everything a crew is shown about a decoy is computed the way a real return's is.</b> The
+ * depth and the disclosed confidence come from {@code ScanProgression.tierFor} against the
+ * observer's own suite and how long they have held it; the believed fields come from {@link
+ * TruthReduction} over a truth synthesised from the projection. Nothing here is a constant of the
+ * decoy's own. An earlier revision pinned the confidence to a tuning value, and an adversarial
+ * review separated every decoy in a plot from every real contact with one integer comparison on a
+ * field already on the wire, because no honest contact can report that number.
+ *
+ * <p>The same reasoning rules out a hand-assembled field list, which could disagree with what a
+ * real contact at that tier carries, and any disagreement is a tell.
  */
 @CalledOn(ThreadRole.GAME)
 public final class DecoyContactMerge {
@@ -61,17 +73,27 @@ public final class DecoyContactMerge {
     private final SpoofProjectionStore store;
     private final KnowledgeLedger ledger;
     private final SensorWorldView world;
+    private final Function<ShipKey, Optional<SensorCapability>> suites;
+    private final ScanThresholds thresholds;
 
     /**
      * @param store the bounded projections a decoy launcher has placed
      * @param ledger the per-observer knowledge a decoy is merged into
      * @param world how an observer's hull is located, for the range and bearing a decoy reports
+     * @param suites the observer's own sensor envelope, which decides how deep a decoy can be read
+     * @param thresholds the configured scan floors, shared with the real sweep
      */
     public DecoyContactMerge(
-            SpoofProjectionStore store, KnowledgeLedger ledger, SensorWorldView world) {
+            SpoofProjectionStore store,
+            KnowledgeLedger ledger,
+            SensorWorldView world,
+            Function<ShipKey, Optional<SensorCapability>> suites,
+            ScanThresholds thresholds) {
         this.store = Objects.requireNonNull(store, "store");
         this.ledger = Objects.requireNonNull(ledger, "ledger");
         this.world = Objects.requireNonNull(world, "world");
+        this.suites = Objects.requireNonNull(suites, "suites");
+        this.thresholds = Objects.requireNonNull(thresholds, "thresholds");
     }
 
     /**
@@ -100,13 +122,18 @@ public final class DecoyContactMerge {
                 // the observing ship is between frames.
                 continue;
             }
+            Optional<SensorCapability> suite = suites.apply(knowledge.context().ship());
+            if (suite.isEmpty()) {
+                // A hull with no working sensors reads nothing at all, decoy or otherwise.
+                continue;
+            }
             WorldPoint anchor = frame.orElseThrow().toWorld(ModelPoint.ORIGIN);
             for (SpoofProjection projection : projections) {
                 if (!projection.activeAt(now)) {
                     // Not removed, merely not renewed. See the class note on expiry.
                     continue;
                 }
-                if (observe(knowledge, projection, anchor, now)) {
+                if (observe(knowledge, projection, suite.orElseThrow(), anchor, now)) {
                     merged++;
                 }
             }
@@ -117,8 +144,19 @@ public final class DecoyContactMerge {
     private boolean observe(
             ObserverKnowledge knowledge,
             SpoofProjection projection,
+            SensorCapability suite,
             WorldPoint anchor,
             TickStamp now) {
+        int heldTicks = knowledge.of(projection.phantom())
+                .map(ContactRecord::heldTicks)
+                .orElse(0);
+        Optional<ScanReturn> earned = projection.returnFor(suite, heldTicks, thresholds);
+        if (earned.isEmpty()) {
+            // Below this observer's detection floor, so there is no return to merge. A decoy the
+            // suite cannot hear is not a quiet contact; it is no contact.
+            return false;
+        }
+        ScanReturn returned = earned.orElseThrow();
         ContactEstimate estimate = projection.believed();
         ObservationGeometry geometry = new ObservationGeometry(
                 anchor.distanceTo(estimate.position()),
@@ -131,15 +169,21 @@ public final class DecoyContactMerge {
                         estimate.sizeMetres())
                 .build();
         List<BelievedField> believed = TruthReduction.reduce(
-                truth, estimate, geometry, projection.tier(), knowledge.context().grants());
-        Observation observation = Observation.genuine(
+                truth, estimate, geometry, returned.tier(), knowledge.context().grants());
+        // spoofed = true, not Observation.genuine. It is server-side only and never reaches a
+        // projection, and it is what PermissionedKnowledgeInspector reports to an audited operator
+        // asking why a contact is wrong. ADR-0031 D15 says the deception is recorded there; a decoy
+        // filed as a genuine return would make the strongest deception the system can produce the
+        // one the audit trail calls honest.
+        Observation observation = new Observation(
                 projection.phantom(),
-                projection.tier(),
-                projection.confidence(),
+                returned.tier(),
+                returned.confidence(),
                 estimate,
                 projection.provenance(),
                 believed,
-                now);
+                now,
+                true);
         return ledger.observe(knowledge.context().id(), observation).accepted();
     }
 }

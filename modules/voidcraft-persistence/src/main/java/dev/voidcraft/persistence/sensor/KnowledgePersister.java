@@ -2,6 +2,7 @@ package dev.voidcraft.persistence.sensor;
 
 import dev.voidcraft.domain.sensor.BelievedField;
 import dev.voidcraft.domain.sensor.ContactRecord;
+import dev.voidcraft.model.ewar.DecoyIdentity;
 import dev.voidcraft.domain.sensor.ContactValue;
 import dev.voidcraft.domain.sensor.ObserverContext;
 import dev.voidcraft.domain.sensor.ObserverKnowledge;
@@ -55,6 +56,15 @@ public final class KnowledgePersister {
         List<ContactRecord> contacts = new ArrayList<>(knowledge.size());
         List<Integer> ages = new ArrayList<>(knowledge.size());
         for (ContactRecord record : knowledge.contacts()) {
+            if (DecoyIdentity.isDecoy(record.target())) {
+                // A decoy is not saved. The projection behind it is server-side and is not
+                // persisted, so a restored decoy is a track nothing can ever renew, and its
+                // reserved key is one the store will hand out again after a restart — which would
+                // silently refresh the old record instead of acquiring, reusing its token and its
+                // accumulated hold time. Dropping it on save is also what the crew sees anyway: a
+                // contact that was there before the restart and has since gone stale.
+                continue;
+            }
             contacts.add(record);
             ages.add(record.ageTicks(now));
         }

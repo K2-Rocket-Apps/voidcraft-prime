@@ -18,7 +18,10 @@ package dev.voidcraft.model.ewar;
  * @param launchIntervalTicks the cooldown between launches from one emitter, positive
  * @param maxPerEmitter how many live projections one emitter may sustain, positive
  * @param maxPerObserver how many projections one observer may hold at once, positive
- * @param confidenceCapPermille the most confidence a projection may ever carry, 0 to 1000
+ * @param signalPermille how strong a return a decoy imitates, 0 to 1000. Not a confidence: the
+ *     confidence and the tier a crew sees are derived from this by the same {@code ScanProgression}
+ *     every real return goes through. A decoy that carried a confidence of its own would carry a
+ *     number no honest contact reports, which is a one-comparison tell on the wire
  * @param offsetMetres how far from the emitting hull a decoy is projected, positive
  * @param discriminationThresholdPermille the suite quality at or above which an observer stops
  *     accepting new projections, 0 to 1000
@@ -28,12 +31,21 @@ public record SpoofTuning(
         int launchIntervalTicks,
         int maxPerEmitter,
         int maxPerObserver,
-        int confidenceCapPermille,
+        int signalPermille,
         int offsetMetres,
         int discriminationThresholdPermille) {
 
-    /** The balance this issue ships: a decoy lives fifteen seconds and never survives a good suite. */
-    public static final SpoofTuning DEFAULT = new SpoofTuning(300, 60, 3, 6, 350, 400, 800);
+    /**
+     * The balance this issue ships: a decoy lives fifteen seconds and never survives a good suite.
+     *
+     * <p>The signal is 500 permille, chosen against {@code ScanThresholds.DEFAULT}: above the
+     * classification floor of 350, so a crew that holds a decoy long enough does classify it and
+     * can then lock and shoot at it; below the analysis floor of 650, so it can never be analysed.
+     * A decoy that could be analysed would have to report subsystems it does not have, and one that
+     * could never be classified would be a contact fire control could never act on, which is a
+     * decoy nobody has to answer.
+     */
+    public static final SpoofTuning DEFAULT = new SpoofTuning(300, 60, 3, 6, 500, 400, 800);
 
     public SpoofTuning {
         requirePositive(lifetimeTicks, "lifetimeTicks");
@@ -41,7 +53,7 @@ public record SpoofTuning(
         requirePositive(maxPerEmitter, "maxPerEmitter");
         requirePositive(maxPerObserver, "maxPerObserver");
         requirePositive(offsetMetres, "offsetMetres");
-        requirePermille(confidenceCapPermille, "confidenceCapPermille");
+        requirePermille(signalPermille, "signalPermille");
         requirePermille(discriminationThresholdPermille, "discriminationThresholdPermille");
         if (maxPerEmitter > maxPerObserver) {
             throw new IllegalArgumentException(

@@ -36,6 +36,22 @@ It has to be this way round. A decoy cannot travel as a section of its own, beca
 the decoys tells the observer which of their contacts are fake, which is the answer the subsystem
 exists to withhold. The merge therefore happens at the ingress and nowhere further down.
 
+**A decoy carries a signal, not a tier and not a confidence.** Its depth and the confidence a crew
+is shown come from `ScanProgression.tierFor` against the observer's own suite and how long they have
+held it — the same function every real return goes through. An earlier revision pinned the
+confidence to a tuning constant, and an adversarial review separated every decoy in a plot from
+every real contact with one integer comparison on a field already on the wire, because no honest
+contact can report that number. The same review found the matching tell in scan progress: a decoy
+re-observed at a fixed tier sat at "scan complete, still a bare detection" forever, which no real
+contact does. Deriving both from the progression closes both, and `ContactRecord.spoofed` is now set
+so ADR-0031 D16's audited inspector reports a decoy as the deception it is rather than as an honest
+return.
+
+The signal is tuned above the classification floor and below the analysis floor. Above, because a
+decoy fire control can never lock is a decoy nobody has to answer: at `BETTER` a decoy solves to a
+quality of 700 against an acquire threshold of 420, so it can be locked and shot at, which is the
+point. Below, because an analysis reads subsystems and a projection has none to report.
+
 **A decoy wears a real `ShipKey`, from `ShipKey.FIRST_RESERVED_VALUE`'s band.** Every store, index
 and comparator in the sensor stack is keyed on one, and a contact carried some other way would be a
 contact with a different shape: different code path, different fields, different bugs, and
@@ -59,6 +75,12 @@ refuses a projection wearing a real hull's key outright, so the unsafe object ca
 active it stops being re-observed, and the contact goes stale, then lost, then dropped, on exactly
 the clock a real contact follows when its hull moves out of range. A decoy that vanished the instant
 it expired would be a decoy you could recognise by how it left.
+
+**A decoy is not persisted.** `KnowledgePersister.capture` drops it. The projection behind it is
+server-side and is not saved, so a restored decoy would be a track nothing could ever renew, and its
+reserved key is one the store hands out again after a restart — which would refresh the old record
+instead of acquiring, reusing its token and its accumulated hold time. What the crew sees is
+unchanged: a contact that was there before the restart and has since gone stale.
 
 **Sharing is the one place that has to know the difference.** `KnowledgeLedger.shareable` refuses a
 decoy. Every bound a decoy has — how many one emitter may place, how many one seat may hold, whether
@@ -87,19 +109,27 @@ interference field and the overlay read its landed values, so they cannot drift 
 two call sites falling out of step. It also keeps the candidate query at one per emitting hull
 however many consumers ask, which is the bounded-work property `theCandidateQueryIsBounded` pins.
 
-**The confidence cap still carries the band and nothing finer, and that matters more than it did.**
-When the cap was a function of source strength alone, geometry could not appear in it. Now that
-degradation varies with range, a cap carrying either finely would be an oracle: on the jammer's
-health, or — ADR-0040 D7's objection — a range-finder on the emitter, which is what `RANGE_BAND`
-exists to withhold. Quantising the *landed* permille rather than the source strength is what keeps
-three hundred and fifty combinations of health and separation inside four buckets, and the
-regression test sweeps both dimensions and asserts most of them produced an effect, so the bound is
-not vacuously satisfied.
+**Which pairs get an effect is per emitter; how hard it bites is the observer's aggregate suite
+band.** That split is the whole confidentiality argument, and an adversarial review is why it exists.
 
-What an observer gains is a band that varies with their own geometry. That is not a new class of
-inference: the suite band on `ScienceProjection` already varied that way, because the field always
-applied the falloffs. Making the overlay agree with it removes an inconsistency rather than adding a
-channel.
+The first attempt derived the cap from the individual emitter's landed permille and banded it, on
+the reasoning that four buckets disclose nothing finer than a band. That reasoning is wrong, and the
+review demonstrated it. Banding coarsens a *single* measurement and does nothing against a repeated
+one: the separation at which a victim's cap steps from one band to the next is a strictly monotone
+function of that emitter's health, so a victim who edges in and out and bisects the boundary
+recovers `SUBSYSTEM_HEALTH` — a `DEEP`, role-gated field — at `BASIC`, with no grant and no scan,
+along with the range to the emitter. Seven healths produced seven distinct boundary ranges about
+thirty metres apart. ADR-0040 D7 forbids exactly this, in terms.
+
+So the effect's strength is `EwarField.bandAgainstSuite` for the observing hull: the aggregate their
+own suite already reports on their `ScienceProjection` every tick. The overlay now discloses
+something the observer already had and nothing further, and the two halves of an emitter's effect
+agree by construction rather than by two pieces of arithmetic that happen to match.
+
+An observer still learns *which* of their contacts are jamming them, because the pairs that get an
+effect are the ones an emitter actually reaches. That is unchanged from before this work — the
+overlay was always keyed by the jamming hull — and it is the intended gameplay: a jammer is
+something you can tell is jamming.
 
 ## Decision D3 — Both emitters are blocks, with the rule that makes them components
 

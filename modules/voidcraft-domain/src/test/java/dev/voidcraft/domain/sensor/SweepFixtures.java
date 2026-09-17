@@ -28,6 +28,9 @@ import dev.voidcraft.model.sensor.ScanTier;
 import dev.voidcraft.model.sensor.ScanThresholds;
 import dev.voidcraft.model.sensor.SensorArrayTuning;
 import dev.voidcraft.model.sensor.SensorExtension;
+import dev.voidcraft.model.sensor.SensorCapability;
+import dev.voidcraft.model.sensor.SensorSuiteMath;
+import dev.voidcraft.model.sensor.SuiteAssessment;
 import dev.voidcraft.model.sensor.SensorMode;
 import dev.voidcraft.model.sensor.SharePolicy;
 import dev.voidcraft.model.shield.ShieldBankSnapshot;
@@ -342,6 +345,20 @@ public final class SweepFixtures {
                     SensorSweepBudget.DEFAULT,
                     ScanThresholds.DEFAULT,
                     dev.voidcraft.model.sensor.EmissionTuning.DEFAULT);
+        }
+
+        /**
+         * The suite envelope a ship's own sweep just used, which is what production hands the
+         * decoy merge. Built from the same index and the same runtime rather than from a second
+         * reading of the registry, so a test cannot accidentally give a decoy a deeper suite than
+         * the sweep beside it had.
+         *
+         * @param ship the observing hull
+         * @return its envelope, empty when it has no working arrays
+         */
+        public Optional<SensorCapability> capabilityOf(ShipKey ship) {
+            return SensorSuiteMath.assess(suites.contributionsOf(ship, sweep.runtime()))
+                    .map(SuiteAssessment::capability);
         }
 
         public SensorSweepResult run(long tick, int ticks) {

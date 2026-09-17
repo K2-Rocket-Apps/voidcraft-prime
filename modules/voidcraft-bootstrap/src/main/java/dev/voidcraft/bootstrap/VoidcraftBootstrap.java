@@ -626,6 +626,9 @@ public final class VoidcraftBootstrap implements ModInitializer {
                 SensorSweepBudget.DEFAULT,
                 ScanThresholds.DEFAULT,
                 EmissionTuning.DEFAULT);
+        Function<ShipKey, Optional<SensorCapability>> sensorEnvelopeOf = ship -> SensorSuiteMath
+                .assess(sensorSuites.contributionsOf(ship, sensorSweep.runtime()))
+                .map(SuiteAssessment::capability);
         TargetDesignationRegistry targetDesignations = new TargetDesignationRegistry();
         TargetSolutionService targetSolutions = new TargetSolutionService(
                 knowledge, discoveredSubsystems, TargetSolutionTuning.DEFAULT);
@@ -655,8 +658,8 @@ public final class VoidcraftBootstrap implements ModInitializer {
                 SpoofTuning.DEFAULT);
         // The read half of the decoy. Without it a launcher spends power, heat and a cooldown to
         // put projections into a store nothing reads, which is what Issue #36 shipped and said so.
-        DecoyContactMerge decoyContacts =
-                new DecoyContactMerge(spoofProjections, knowledge, sensorWorld);
+        DecoyContactMerge decoyContacts = new DecoyContactMerge(
+                spoofProjections, knowledge, sensorWorld, sensorEnvelopeOf, ScanThresholds.DEFAULT);
         LockRegistry lockRegistry = new LockRegistry(LockTuning.DEFAULT);
         LockSystem locks = new LockSystem(
                 knowledge, targetDesignations, targetSolutions, lockRegistry, LockTuning.DEFAULT);
@@ -782,12 +785,11 @@ public final class VoidcraftBootstrap implements ModInitializer {
                         server, ships, stationProtocol, decompression, hazards, Optional.of(repairs));
 
         // Issue #35's outstanding gap: ScienceProjector and ContactProjector were built and
-        // unit-tested with no production caller. This is that caller. The capability lookup reuses
-        // SensorSuiteIndex/SensorSweep's own runtime rather than reading the registry a second time,
-        // so a ship's reported "reachable tier" is the identical envelope its own sweep just used.
-        Function<ShipKey, Optional<SensorCapability>> sensorEnvelopeOf = ship -> SensorSuiteMath
-                .assess(sensorSuites.contributionsOf(ship, sensorSweep.runtime()))
-                .map(SuiteAssessment::capability);
+        // unit-tested with no production caller. That caller is below; this lookup is hoisted here
+        // because the decoy merge needs the same envelope. It reuses SensorSuiteIndex/SensorSweep's
+        // own runtime rather than reading the registry a second time, so a ship's reported
+        // "reachable tier", the depth its sweep just earned, and the depth a decoy can reach in its
+        // plot are all the identical envelope.
         ScienceReplicationHook scienceReplication = new ScienceReplicationHook(
                 server,
                 knowledge,
