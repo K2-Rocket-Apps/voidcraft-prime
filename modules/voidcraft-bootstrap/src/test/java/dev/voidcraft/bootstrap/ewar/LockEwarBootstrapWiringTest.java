@@ -124,6 +124,10 @@ class LockEwarBootstrapWiringTest {
                         + "several seconds later under the wrong cause");
         assertTrue(source.contains("ewar.forgetShip("),
                 "per-ship emitter heat and cooldown state must go when the hull does");
+        assertTrue(source.contains("spoofProjections.forgetEmitter("),
+                "a destroyed jammer's decoys must go with it; a merge refreshes a track rather "
+                        + "than letting it age, so without this the victim keeps a live plotted "
+                        + "contact placed by a ship that no longer exists");
     }
 
     @Test

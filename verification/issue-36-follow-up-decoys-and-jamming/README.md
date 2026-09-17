@@ -111,6 +111,36 @@ Two deviations from what the issue asked for, both recorded rather than silently
 `PermissionedInspectorRateWindowTest` reads every `Permissioned*Inspector` in the module and requires
 the comparison, so a seventh written from the wrong sibling fails rather than becoming the new hole.
 
+## What two independent reviews found
+
+Two reviewers ran with deliberately different briefs, confidentiality and abuse against correctness
+and integration. Between them they found sixteen defects, two of which broke the headline claim
+outright. All are fixed, each with a regression test named for the defect it closes.
+
+| Finding | Fix |
+|---|---|
+| A decoy's confidence was pinned to a tuning constant of 350, a value no honest contact can report at any tier or age, so one integer comparison on the wire found every decoy in a plot | A decoy carries a signal; its tier and confidence come from `ScanProgression`, the same function every real return uses |
+| A decoy re-observed at a fixed tier reported "scan complete, still a bare detection" forever, which no real contact does — visible on the stock console with no modified client | It classifies like a faint real contact, and the tuned signal sits below the analysis floor so it can never be analysed |
+| At 350 confidence a decoy could never clear the 420 acquire threshold, so "a round follows a decoy" was reachable only through a hand-supplied stub | At the classified tier a decoy solves to 700 and is genuinely lockable, asserted through the real `TargetSolutionService` |
+| Per-emitter banded jamming caps stepped at a separation that is a monotone function of the jammer's health, so bisecting the boundary recovered a `DEEP` role-gated field at `BASIC`; seven healths gave seven boundaries thirty metres apart | The cap carries the aggregate suite band the observer's own projection already reports |
+| Decoy **contacts** were bounded by nothing: four hulls filled a patrol seat's whole twenty-contact budget with sixteen decoys against a projection cap of six | The merge caps decoy tracks at the same per-observer bound, dropping the oldest |
+| A placed jammer array could not jam anything at its own altitude, because the rule's upward boresight put a level hull on the edge of a 180 degree cone | Barrage takes any base cone to a full sphere, which is what that mode always claimed to be |
+| A destroyed jammer kept having its decoys re-merged for fifteen seconds, and a merge refreshes a track rather than ageing it, so a dead ship held a live plotted contact | `SpoofProjectionStore.forgetEmitter`, wired into the same lifecycle listener that already released locks |
+| A decoy was filed with `Observation.genuine`, so ADR-0031 D16's audited inspector called the strongest deception the system makes an honest return | The observation records the deception |
+| A decoy was persisted while its projection was not, so after a restart the store reissued the same reserved key and refreshed the stale record instead of acquiring | Decoys are not saved |
+| The expiry guard in the merge had no test: the test emptied the store first, so deleting the guard broke nothing | The test leaves the projection in the store, as production does |
+| No gate caught a missing block texture, and `client-smoke.sh` is in no CI workflow | The asset gate resolves every `voidcraft:` texture a model names |
+| Deleting one of two `registerBlock` calls left every test green and one block unplaceable | The registration body is asserted |
+| The field and the overlay still diverged with two jammers; the test that pinned agreement installed one | Reading the aggregate fixes it, and a two-jammer test pins it |
+| A `solve` after a `measure` in the same tick was silently invisible to both consumers | A solve invalidates the measurement |
+| The repinned checksums claimed "bytecode verified unchanged" on fifteen sources jars, which carry none | The two attestations are distinct |
+| `KnowledgeLedger.reseat` drops a contact set so intelligence cannot be laundered into a role that never earned it, but leaves the projections behind it | **Not fixed.** `reseat` has no production caller; the live path is `SensorObserverSync.retire`, which does release projections. Recorded here rather than closed, because fixing it means giving the ledger a dependency on the spoof store |
+
+One reviewer's claim that the overlay only degrades a victim's reading of the jamming hull, while the
+field says the whole suite is noisy, is correct and is **not** closed here. The scope mismatch
+predates this work — the overlay was always keyed by the target — and narrowing or widening it is a
+gameplay decision rather than a defect fix.
+
 ## What this deliberately did not do
 
 - **Contacts are still keyed by `ShipKey`, not by `ContactToken`.** Re-keying is the structurally

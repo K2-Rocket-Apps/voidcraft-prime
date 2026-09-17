@@ -9,6 +9,7 @@ import dev.voidcraft.domain.sensor.ObserverKnowledge;
 import dev.voidcraft.domain.sensor.SensorWorldView;
 import dev.voidcraft.domain.sensor.ShipTruth;
 import dev.voidcraft.domain.sensor.TruthReduction;
+import dev.voidcraft.model.ewar.DecoyIdentity;
 import dev.voidcraft.model.sensor.ContactEstimate;
 import dev.voidcraft.model.sensor.ScanReturn;
 import dev.voidcraft.model.sensor.ScanThresholds;
@@ -23,6 +24,8 @@ import dev.voidcraft.model.thread.CalledOn;
 import dev.voidcraft.model.thread.ThreadRole;
 import dev.voidcraft.model.thread.TickPhase;
 import dev.voidcraft.model.time.TickStamp;
+import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
@@ -137,8 +140,42 @@ public final class DecoyContactMerge {
                     merged++;
                 }
             }
+            enforceContactCap(knowledge, now);
         }
         return merged;
+    }
+
+    /**
+     * Keeps the decoy tracks a seat holds inside the same bound its projections are held to.
+     *
+     * <p>The store's caps bound live <em>projections</em>. They did not bound what the seat
+     * actually held, because a decoy contact outlives the projection behind it by design — it ages
+     * out rather than vanishing — while every new launch mints a fresh key and therefore a fresh
+     * track. An adversarial review measured four enemy hulls filling a patrol seat's entire
+     * twenty-contact budget with sixteen decoys against a per-observer projection cap of six, which
+     * collapsed the seat's real-contact capacity to four. A merged decoy at the shallowest tier also
+     * refuses eviction by a new detection at the same tier, so the budget stayed full.
+     *
+     * <p>So the oldest decoy tracks beyond the cap are dropped. They are the ones already decaying
+     * with no projection to renew them, which is what a crew sees anyway; what is removed is a
+     * track on its way out rather than one being watched.
+     */
+    private void enforceContactCap(ObserverKnowledge knowledge, TickStamp now) {
+        List<ContactRecord> decoys = new ArrayList<>();
+        for (ContactRecord record : knowledge.contacts()) {
+            if (DecoyIdentity.isDecoy(record.target())) {
+                decoys.add(record);
+            }
+        }
+        int over = decoys.size() - store.tuning().maxPerObserver();
+        if (over <= 0) {
+            return;
+        }
+        // Oldest first: the ones nothing has renewed for longest.
+        decoys.sort(Comparator.comparingLong(record -> record.lastObserved().tick()));
+        for (int index = 0; index < over; index++) {
+            knowledge.remove(decoys.get(index).target(), now);
+        }
     }
 
     private boolean observe(

@@ -19,8 +19,19 @@ public enum EwarMode {
     /** Powered down. No emission, no heat, and nothing for a counter-detection sweep to hear. */
     STANDBY(0, 0, 0, 0, false, false),
 
-    /** Wide-area noise against anybody scanning this hull. */
-    BARRAGE(600, 1000, 1000, 1000, true, false),
+    /**
+     * Wide-area noise against anybody scanning this hull.
+     *
+     * <p>The arc multiplier takes the emitter's base cone to a full sphere. This mode's own
+     * description is that it "is wide... and cares nothing about who is looking", and a noise floor
+     * that existed only in the hemisphere an emitter happened to be bolted facing is not that. It
+     * also made a placed jammer array useless in the commonest engagement there is: with the
+     * discovery rule's upward boresight and a 180 degree cone, a hull at the emitter's own altitude
+     * sat exactly on the arc edge and anything below it was outside the cone entirely, so a player
+     * who built one and fought level with somebody jammed nobody. {@link #TARGETED} keeps its beam,
+     * because a beam is supposed to be aimed.
+     */
+    BARRAGE(600, 1000, 2000, 1000, true, false),
 
     /** A narrow, strong beam against one contact's locks and the rounds guiding on them. */
     TARGETED(1000, 1400, 250, 1400, false, true);

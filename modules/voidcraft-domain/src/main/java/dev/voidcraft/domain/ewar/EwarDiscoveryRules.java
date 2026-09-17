@@ -45,6 +45,20 @@ public final class EwarDiscoveryRules {
     private static final ModelVector DEFAULT_FORWARD = new ModelVector(0, 1, 0);
 
     /**
+     * The boresight a placed emitter gets.
+     *
+     * <p>Exposed so a test can build the emitter a player would actually get rather than one aimed
+     * conveniently at the target. A review found that every existing test aimed the fixture's
+     * jammer straight at the victim, so none of them could see that a rule-authored emitter points
+     * somewhere else entirely.
+     *
+     * @return the forward vector
+     */
+    public static ModelVector placementForward() {
+        return DEFAULT_FORWARD;
+    }
+
+    /**
      * What a placed or broken emitter invalidates.
      *
      * <p>{@link InvalidationTopic#POWER_TOPOLOGY}, because an emitter is a power load and the

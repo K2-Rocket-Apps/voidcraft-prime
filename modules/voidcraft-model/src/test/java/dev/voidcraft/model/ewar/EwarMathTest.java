@@ -153,8 +153,13 @@ class EwarMathTest {
             assertEquals(0, TUNING.rangeMetresIn(EwarMode.STANDBY));
             assertEquals(1500, TUNING.rangeMetresIn(EwarMode.BARRAGE));
             assertEquals(2100, TUNING.rangeMetresIn(EwarMode.TARGETED));
-            assertEquals(200, TUNING.arcDegreesIn(EwarMode.BARRAGE));
-            assertEquals(50, TUNING.arcDegreesIn(EwarMode.TARGETED));
+            assertEquals(360, TUNING.arcDegreesIn(EwarMode.BARRAGE),
+                    "barrage is wide-area noise and takes any base cone to a full sphere; a noise "
+                            + "floor that existed only in the hemisphere an emitter happened to be "
+                            + "bolted facing is not wide-area noise, and it made a placed jammer "
+                            + "useless against anything at its own altitude");
+            assertEquals(50, TUNING.arcDegreesIn(EwarMode.TARGETED),
+                    "a beam is still a beam, and is still meant to be aimed");
             assertEquals(0, TUNING.heatPerTickIn(EwarMode.STANDBY));
         }
 

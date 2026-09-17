@@ -704,6 +704,12 @@ public final class VoidcraftBootstrap implements ModInitializer {
                 // retainOnly only ever visits hulls that are still being solved, so a retired hull
                 // would keep its entry forever.
                 ewar.forgetShip(transition.after().ship());
+                // And the deceptions it put into other crews' plots. Without this a jammer that
+                // has just been blown apart keeps having its decoys re-merged for the rest of
+                // their lifetime, and a merge refreshes a track rather than letting it age — so
+                // the victim's console carries a live, plotted contact placed there by a ship that
+                // no longer exists.
+                spoofProjections.forgetEmitter(transition.after().ship());
             }
         });
         // The one presentation hook every guided-weapon causal event funnels through, exactly like

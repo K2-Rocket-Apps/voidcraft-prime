@@ -278,6 +278,11 @@ public final class EwarSystem {
             radiating.remove(ship);
         } else {
             radiating.put(ship, List.copyOf(radiators));
+            // A solve after this tick's measurement invalidates it. beginTick only clears across a
+            // tick boundary, so without this a hull solved after buildField ran would be a jammer
+            // that radiates and yet appears in neither the field nor the overlay for that tick —
+            // the same stale answer beginTick exists to prevent, arriving from the other side.
+            measuredAt = Optional.empty();
         }
         return radiators.size();
     }

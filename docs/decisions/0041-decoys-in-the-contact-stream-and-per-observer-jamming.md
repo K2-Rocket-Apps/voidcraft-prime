@@ -71,6 +71,15 @@ space, finds no claimant, and flies on until it runs out of range. There is no h
 bypass, because the validation was never keyed on the target. `SpoofProjection`'s constructor
 refuses a projection wearing a real hull's key outright, so the unsafe object cannot be built.
 
+**What a seat holds is bounded, not only what the store holds.** The store's caps bound live
+projections. They did not bound the tracks, because a decoy contact outlives its projection by
+design and every launch mints a fresh key, so the two numbers diverge. A review measured four enemy
+hulls filling a patrol seat's entire twenty-contact budget with sixteen decoys against a
+per-observer projection cap of six, collapsing that seat's real-contact capacity to four — and a
+merged decoy at the shallowest tier refuses eviction by a new detection at the same tier, so the
+budget stayed full. The merge now drops the oldest decoy tracks beyond the same cap. Those are the
+ones already decaying with nothing to renew them, so what is removed is a track on its way out.
+
 **Expiry is the absence of a merge.** Nothing deletes a decoy contact. When a projection stops being
 active it stops being re-observed, and the contact goes stale, then lost, then dropped, on exactly
 the clock a real contact follows when its hull moves out of range. A decoy that vanished the instant
@@ -141,6 +150,15 @@ dangling entry the repository already has four of.
 Plain blocks rather than block entities, matching Issue #33's conduits. Mode, heat and cooldown
 already live in the component registry and the emitter runtime, and a block entity would be a second
 home for state that has one, and the first thing to disagree with it.
+
+**Barrage is omnidirectional.** A placed block has no facing state and the discovery rule gives it
+an upward boresight, so with the jammer array's 180 degree cone a hull at the emitter's own altitude
+sat exactly on the arc edge and anything below it was outside the cone entirely. A player who built
+one and fought level with somebody jammed nobody. `BARRAGE`'s arc multiplier now takes any base cone
+to a full sphere, which is also what that mode's own description always claimed — it "is wide... and
+cares nothing about who is looking", and a noise floor confined to the hemisphere an emitter happened
+to be bolted facing is not that. `TARGETED` keeps its beam, because a beam is meant to be aimed, and
+aiming one is the blocks epic's to make possible.
 
 Both start in `EwarMode.STANDBY`, the same choice the fixture rig made and for the reason
 `AtmosphereDiscoveryRules` gives for a closed door: the safe default is the one whose failure mode is

@@ -338,9 +338,16 @@ class DecoyContactMergeTest {
             ContactState fresh = scene.decoyContact().orElseThrow().state();
 
             long expired = LAUNCH_TICK + SpoofTuning.DEFAULT.lifetimeTicks() + 1L;
-            scene.store.expire(new TickStamp(expired));
+            // Deliberately NOT calling store.expire first. In production the merge runs before
+            // the sweep of expiries, so an expired projection is still in the store when the merge
+            // walks it, and the merge's own activeAt guard is the only thing that stops it being
+            // re-observed. Emptying the store here first made this assertion pass with the guard
+            // deleted, which is how a review found it untested.
+            assertEquals(1, scene.store.countOf(scene.watcher.id()),
+                    "the projection must still be in the store, or this tests nothing");
             assertEquals(0, scene.merge(expired),
-                    "an expired projection is no longer merged");
+                    "an expired projection is no longer merged, even though it is still held");
+            scene.store.expire(new TickStamp(expired));
             assertTrue(scene.decoyContact().isPresent(),
                     "but the contact is still held: a contact that vanished the instant its "
                             + "projection expired would be a decoy you could recognise by how it "
@@ -373,6 +380,48 @@ class DecoyContactMergeTest {
                     "sharing a decoy would put the deception on a seat that was never targeted, "
                             + "past a per-observer cap that was never checked and a discrimination "
                             + "test it never had to pass");
+        }
+    }
+
+    @Nested
+    @DisplayName("what a seat holds is bounded, not only what the store holds")
+    class BoundedInThePlot {
+
+        @Test
+        @DisplayName("a squadron of launchers cannot fill a seat's whole contact budget with decoys")
+        void decoyContactsStayInsideTheirCap() {
+            Scene scene = new Scene();
+            int worst = 0;
+            for (long tick = LAUNCH_TICK; tick < LAUNCH_TICK + 2000L; tick++) {
+                scene.launch(tick);
+                scene.merge(tick);
+                scene.fixture.ledger.tick(new TickStamp(tick));
+                scene.store.expire(new TickStamp(tick));
+                worst = Math.max(worst, (int) scene.watcherContacts().stream()
+                        .filter(record -> DecoyIdentity.isDecoy(record.target())).count());
+            }
+            assertTrue(worst <= SpoofTuning.DEFAULT.maxPerObserver(),
+                    "the seat held " + worst + " decoy contacts against a per-observer cap of "
+                            + SpoofTuning.DEFAULT.maxPerObserver() + ". The store's caps bound live "
+                            + "projections; a decoy contact outlives its projection by design and "
+                            + "every launch mints a fresh key, so without a cap on the tracks "
+                            + "themselves a squadron fills the seat's whole budget and its real "
+                            + "contact capacity collapses");
+        }
+
+        @Test
+        @DisplayName("a destroyed jammer stops refreshing the decoys it placed")
+        void aDestroyedEmitterStopsDeceiving() {
+            Scene scene = new Scene();
+            scene.launch(LAUNCH_TICK);
+            assertEquals(1, scene.merge(LAUNCH_TICK));
+
+            assertEquals(1, scene.store.forgetEmitter(SweepFixtures.TARGET_SHIP),
+                    "the emitter's projections should be dropped with it");
+            assertEquals(0, scene.merge(LAUNCH_TICK + 1L),
+                    "a merge refreshes a track rather than letting it age, so a destroyed hull "
+                            + "that kept being merged would keep a live plotted contact on the "
+                            + "victim's console for the rest of the decoy's lifetime");
         }
     }
 

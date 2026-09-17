@@ -12,6 +12,7 @@ import dev.voidcraft.model.component.ComponentCause;
 import dev.voidcraft.model.component.ComponentHealth;
 import dev.voidcraft.model.component.ComponentRecord;
 import dev.voidcraft.model.ewar.EwarExtension;
+import dev.voidcraft.model.space.BlockCell;
 import dev.voidcraft.model.ewar.EwarMode;
 import dev.voidcraft.model.ewar.InterferenceBand;
 import dev.voidcraft.model.sensor.ScanTier;
@@ -335,6 +336,57 @@ class EwarSystemTest {
                         "at " + metres + "m the suite was told band " + fromField + " while the "
                                 + "overlay degraded the same hull's returns as band " + fromOverlay
                                 + "; the two halves of one emitter's effect must not disagree");
+            }
+        }
+
+        @Test
+        @DisplayName("a jammer built by a player jams a hull at its own altitude")
+        void aPlacedJammerReachesALevelHull() {
+            // The forward vector EwarDiscoveryRules gives a placed block, not the fixture's own
+            // "facing dead ahead". Every other test in this file aims the jammer at the victim,
+            // so none of them could see that a rule-authored emitter points somewhere else.
+            EwarFixtures.World fixture = new EwarFixtures.World().laidOut(300.0);
+            EwarFixtures.install(fixture.registry, EwarFixtures.JAMMER_SHIP,
+                    EwarTypes.JAMMER_ARRAY, new BlockCell(0, 0, 0),
+                    EwarDiscoveryRules.placementForward(),
+                    new dev.voidcraft.model.component.ComponentHealth(100, 100),
+                    Optional.of(new EwarExtension(EwarTypes.JAMMER_ARRAY, EwarMode.BARRAGE)));
+            fixture.system.solve(EwarFixtures.JAMMER_SHIP, TICK);
+
+            SpoofOverlay overlay = new SpoofOverlay();
+            int installed = fixture.system.installSpoofEffects(overlay, TICK);
+            InterferenceBand band = fixture.system.buildField(TICK)
+                    .bandAgainstSuite(EwarFixtures.VICTIM_SHIP, TICK);
+            assertTrue(installed > 0 && band != InterferenceBand.NONE,
+                    "a jammer array a player actually built, 300m from a hull at its own altitude, "
+                            + "installed " + installed + " effects and landed band " + band
+                            + ". Barrage is wide-area noise and a player has no way to aim a "
+                            + "placed block, so a hull level with one must still be jammed");
+        }
+
+        @Test
+        @DisplayName("two jammers do not make the field and the overlay disagree")
+        void twoJammersStillAgree() {
+            for (double metres : new double[] {100.0, 400.0, 700.0, 1000.0}) {
+                EwarFixtures.World fixture = new EwarFixtures.World().laidOut(metres);
+                EwarFixtures.jammer(fixture.registry, EwarFixtures.JAMMER_SHIP, EwarMode.BARRAGE);
+                EwarFixtures.jammer(fixture.registry, EwarFixtures.JAMMER_SHIP, EwarMode.BARRAGE);
+                fixture.system.solve(EwarFixtures.JAMMER_SHIP, TICK);
+                SpoofOverlay overlay = new SpoofOverlay();
+                fixture.system.installSpoofEffects(overlay, TICK);
+
+                InterferenceBand suiteBand = fixture.system.buildField(TICK)
+                        .bandAgainstSuite(EwarFixtures.VICTIM_SHIP, TICK);
+                InterferenceBand capBand = overlay
+                        .effectOn(EwarFixtures.VICTIM_SHIP, EwarFixtures.JAMMER_SHIP, TICK)
+                        .map(effect -> bandOfCap(effect.confidenceCap().permille()))
+                        .orElse(InterferenceBand.NONE);
+                assertEquals(suiteBand, capBand,
+                        "at " + metres + "m with two emitters the suite was told " + suiteBand
+                                + " and the overlay applied " + capBand + ". The field combines "
+                                + "every emitter onto the victim; a cap derived from one emitter's "
+                                + "own landed strength diverges from it the moment there are two, "
+                                + "which is the disagreement this was supposed to close");
             }
         }
 

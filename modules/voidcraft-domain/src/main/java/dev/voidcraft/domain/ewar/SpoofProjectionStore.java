@@ -209,6 +209,29 @@ public final class SpoofProjectionStore {
      * @param observer the retired seat
      * @return how many projections were dropped
      */
+    /**
+     * Drops every projection an emitting hull put out, wherever it landed.
+     *
+     * <p>A jammer that has been shot off stops deceiving people immediately. Without this a
+     * destroyed hull's decoys kept being re-merged for the rest of their lifetime, and because a
+     * merge refreshes a contact rather than letting it age, the victim's console carried a live,
+     * freshly-observed, plotted track put there by a ship that no longer exists.
+     *
+     * @param emittingShip the hull that is gone
+     * @return how many projections were dropped
+     */
+    public int forgetEmitter(ShipKey emittingShip) {
+        Objects.requireNonNull(emittingShip, "emittingShip");
+        int dropped = 0;
+        for (List<SpoofProjection> observed : held.values()) {
+            int before = observed.size();
+            observed.removeIf(projection -> projection.emittingShip().equals(emittingShip));
+            dropped += before - observed.size();
+        }
+        held.entrySet().removeIf(entry -> entry.getValue().isEmpty());
+        return dropped;
+    }
+
     public int retire(ObserverId observer) {
         Objects.requireNonNull(observer, "observer");
         List<SpoofProjection> observed = held.remove(observer);

@@ -60,6 +60,18 @@ class EwarBlockRegistrationTest {
                 "without this a placed emitter is a decorative cube the domain never sees");
     }
 
+    @Test
+    @DisplayName("registerAll actually registers both blocks, not just one of them")
+    void bothBlocksAreActuallyRegistered() {
+        String source = sourceOf(
+                "modules", "voidcraft-adapter-fabric", "src", "main", "java",
+                "dev", "voidcraft", "adapter", "fabric", "ewar", "EwarRegistrations.java");
+        assertTrue(source.contains("registerBlock(EwarIds.JAMMER_ARRAY, JAMMER_ARRAY_BLOCK)"),
+                "no player could place a jammer array");
+        assertTrue(source.contains("registerBlock(EwarIds.DECOY_LAUNCHER, DECOY_LAUNCHER_BLOCK)"),
+                "no player could place a decoy launcher");
+    }
+
     private static void assertSamePath(ResourceLocation registered, BlockTypeId discovered) {
         assertEquals(registered.getNamespace(), discovered.namespace(),
                 "namespaces differ, so the discovery pass will never match a placed block");
@@ -78,10 +90,27 @@ class EwarBlockRegistrationTest {
     }
 
     private static String compositionRootSource() {
-        Path candidate = classRoot();
-        Path relative = Path.of(
+        return sourceOf(
                 "modules", "voidcraft-bootstrap", "src", "main", "java",
                 "dev", "voidcraft", "bootstrap", "VoidcraftBootstrap.java");
+    }
+
+    /**
+     * One source file, located from the compiled classes rather than a relative path.
+     *
+     * <p>Source text rather than reflection, and for a reason the review that asked for this made
+     * plain: {@code ClientAssetCompletenessTest} deliberately reads only field metadata and never
+     * {@code Field#get}, because constructing a real {@code Block} outside Fabric Loader's launch
+     * crashes. So nothing could reach the body of {@code registerAll}, and deleting one of its two
+     * registrations left every test in the repository green while making one of the blocks
+     * unplaceable.
+     *
+     * @param parts the path segments below the repository root
+     * @return the file's text
+     */
+    private static String sourceOf(String... parts) {
+        Path candidate = classRoot();
+        Path relative = Path.of(parts[0], java.util.Arrays.copyOfRange(parts, 1, parts.length));
         while (candidate != null) {
             Path source = candidate.resolve(relative);
             if (Files.isRegularFile(source)) {
