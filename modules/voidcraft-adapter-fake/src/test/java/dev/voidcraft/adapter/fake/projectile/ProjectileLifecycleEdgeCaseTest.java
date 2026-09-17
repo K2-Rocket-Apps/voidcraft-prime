@@ -210,7 +210,7 @@ class ProjectileLifecycleEdgeCaseTest {
                 new DamageState(DamageRuntimeConfig.defaults()), new BoundedInvalidationQueue(64), Optional.empty());
         ProjectileRegistry projectiles = new ProjectileRegistry();
         LockQualityProvider alwaysFull =
-                (observer, target, tick) -> new LockQualityView(target, LockQuality.FULL, tick);
+                (observer, target, tick) -> LockQualityView.of(target, LockQuality.FULL, tick);
         ProjectileSystem system = new ProjectileSystem(
                 projectiles, alwaysFull, world.state(), world.locator(), world.blocks(), damage, world.directory());
         world.lifecycle().addLifecycleListener(system);

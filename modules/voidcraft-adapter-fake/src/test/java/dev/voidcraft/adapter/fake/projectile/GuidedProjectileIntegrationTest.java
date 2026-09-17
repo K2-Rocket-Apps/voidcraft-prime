@@ -311,7 +311,7 @@ class GuidedProjectileIntegrationTest {
     }
 
     private static LockQualityView alwaysFull(ShipHandle observer, TargetRef target, TickStamp tick) {
-        return new LockQualityView(target, LockQuality.FULL, tick);
+        return LockQualityView.of(target, LockQuality.FULL, tick);
     }
 
     private static ProjectileState torpedo(

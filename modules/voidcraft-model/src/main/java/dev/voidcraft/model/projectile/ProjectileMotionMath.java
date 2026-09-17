@@ -13,8 +13,21 @@ public final class ProjectileMotionMath {
 
     /**
      * Advances one projectile by {@code deltaTicks}: turns toward {@code guidancePoint} (capped by
-     * the tuning's turn rate) or holds heading when absent, accelerates toward max speed, and
-     * advances position and cumulative travelled distance.
+     * the tuning's turn rate, itself scaled by the round's current lock quality) or holds heading
+     * when absent, accelerates toward max speed, and advances position and cumulative travelled
+     * distance.
+     *
+     * <p>Scaling the turn budget by quality is what makes a degraded lock cost something. Issue
+     * #26 carried a 0..1000 quality on every guided round and read exactly one bit of it — whether
+     * it was zero — so a lock at 1 permille flew the same perfect intercept as a lock at 1000.
+     * Electronic warfare had no lever short of severing guidance outright, which is a switch
+     * rather than a countermeasure. A round that cannot hold a turn still flies, still closes, and
+     * still detonates if it happens to arrive; it just loses the ability to follow a manoeuvring
+     * target, which is the consequence degradation should have.
+     *
+     * <p>The budget is scaled only while a guidance point is present. An unguided round and a
+     * coasting one both fly the heading they already have, so their turn budget is irrelevant and
+     * multiplying it by a quality they never earned would be arithmetic about nothing.
      *
      * @param state the state entering this tick
      * @param guidancePoint the point to steer toward this tick, empty to fly the current heading
@@ -42,8 +55,11 @@ public final class ProjectileMotionMath {
                 })
                 .orElse(currentDirection);
 
-        WorldVector nextDirection = rotateToward(
-                currentDirection, desiredDirection, propulsion.maxTurnMilliDegreesPerTick() * (long) deltaTicks);
+        long turnBudget = propulsion.maxTurnMilliDegreesPerTick() * (long) deltaTicks;
+        if (guidancePoint.isPresent()) {
+            turnBudget = turnBudget * state.lastQuality().partsPerThousand() / 1000L;
+        }
+        WorldVector nextDirection = rotateToward(currentDirection, desiredDirection, turnBudget);
 
         double nextSpeed = Math.min(propulsion.maxSpeedMetresPerTick(),
                 currentSpeed + (double) propulsion.accelerationMetresPerTick2() * deltaTicks);

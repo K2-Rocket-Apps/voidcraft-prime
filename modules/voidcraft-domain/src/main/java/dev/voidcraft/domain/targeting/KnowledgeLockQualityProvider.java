@@ -83,6 +83,6 @@ public final class KnowledgeLockQualityProvider implements LockQualityProvider {
             }
             best = Math.max(best, qualityFor(knowledge.context(), held.get(), tick));
         }
-        return new LockQualityView(target, new LockQuality(best), tick);
+        return LockQualityView.of(target, new LockQuality(best), tick);
     }
 }

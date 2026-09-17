@@ -43,6 +43,51 @@ class ProjectileMotionMathTest {
     }
 
     @Test
+    void aDegradedLockTurnsLessFarThanAFullOne() {
+        WorldPoint abeam = new WorldPoint(0, 1_000_000, 0);
+        ProjectileState full = freshMissile(WorldPoint.ORIGIN, new WorldVector(10, 0, 0))
+                .withQuality(LockQuality.FULL);
+        ProjectileState degraded = freshMissile(WorldPoint.ORIGIN, new WorldVector(10, 0, 0))
+                .withQuality(new LockQuality(300));
+
+        double fullTurn = ProjectileMotionMath.integrate(full, Optional.of(abeam), 1).velocity().y();
+        double degradedTurn =
+                ProjectileMotionMath.integrate(degraded, Optional.of(abeam), 1).velocity().y();
+
+        assertTrue(degradedTurn > 0, "a degraded lock still steers");
+        assertTrue(degradedTurn < fullTurn, "a degraded lock steers less than a full one");
+    }
+
+    @Test
+    void aBarelyHeldLockBuysATurnTooSmallToFollowAnything() {
+        WorldPoint abeam = new WorldPoint(0, 1_000_000, 0);
+        ProjectileState marginal = freshMissile(WorldPoint.ORIGIN, new WorldVector(10, 0, 0))
+                .withQuality(new LockQuality(1));
+        ProjectileState full = freshMissile(WorldPoint.ORIGIN, new WorldVector(10, 0, 0))
+                .withQuality(LockQuality.FULL);
+
+        double marginalTurn =
+                ProjectileMotionMath.integrate(marginal, Optional.of(abeam), 1).velocity().y();
+        double fullTurn = ProjectileMotionMath.integrate(full, Optional.of(abeam), 1).velocity().y();
+
+        assertTrue(marginalTurn > 0.0, "the turn is proportional, not switched off");
+        assertTrue(marginalTurn < fullTurn / 100.0,
+                "one permille of lock buys under a hundredth of the turn a full one does");
+    }
+
+    @Test
+    void anUnguidedRoundsHeadingDoesNotDependOnAQualityItNeverEarned() {
+        ProjectileState lost = freshMissile(WorldPoint.ORIGIN, new WorldVector(10, 0, 0))
+                .withQuality(LockQuality.NONE);
+
+        ProjectileState next = ProjectileMotionMath.integrate(lost, Optional.empty(), 1);
+
+        assertEquals(0.0, next.velocity().y(), 1e-9);
+        assertEquals(0.0, next.velocity().z(), 1e-9);
+        assertTrue(next.velocity().x() > 10.0, "it still accelerates while coasting");
+    }
+
+    @Test
     void hasExceededRangeIsTrueOnlyAtOrPastMaxRange() {
         ProjectileState state = freshMissile(WorldPoint.ORIGIN, WorldVector.ZERO);
         ProjectileState underRange = state.withMotion(state.position(), state.velocity(),

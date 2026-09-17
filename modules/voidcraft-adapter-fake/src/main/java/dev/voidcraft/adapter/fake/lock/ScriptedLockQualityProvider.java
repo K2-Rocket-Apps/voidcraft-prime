@@ -37,7 +37,7 @@ public final class ScriptedLockQualityProvider implements LockQualityProvider {
         LockQuality quality = staged.getOrDefault(
             new StagedKey(target, tick),
             defaults.getOrDefault(target, LockQuality.FULL));
-        return new LockQualityView(target, quality, tick);
+        return LockQualityView.of(target, quality, tick);
     }
 
     private record StagedKey(TargetRef target, TickStamp tick) {

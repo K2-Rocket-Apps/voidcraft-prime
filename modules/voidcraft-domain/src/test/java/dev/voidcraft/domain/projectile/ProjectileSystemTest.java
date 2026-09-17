@@ -72,7 +72,7 @@ class ProjectileSystemTest {
     private static final ShipKey OWNER_SHIP = new ShipKey(1L);
     private static final ShipKey TARGET_SHIP = new ShipKey(2L);
     private static final LockQualityProvider ALWAYS_FULL_QUALITY =
-            (observer, target, tick) -> new LockQualityView(target, LockQuality.FULL, tick);
+            (observer, target, tick) -> LockQualityView.of(target, LockQuality.FULL, tick);
 
     private ShieldSystem shields;
     private DamageEngine damage;
@@ -505,7 +505,7 @@ class ProjectileSystemTest {
         @Override
         public LockQualityView query(ShipHandle observer, TargetRef target, TickStamp tick) {
             LockQuality quality = tick.tick() <= fullUntilTick ? LockQuality.FULL : LockQuality.NONE;
-            return new LockQualityView(target, quality, tick);
+            return LockQualityView.of(target, quality, tick);
         }
     }
 }
