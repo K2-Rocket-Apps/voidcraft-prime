@@ -174,6 +174,8 @@ class PointDefenseModeHandlerTest {
         // invariant, exactly as the door handler above does.
         bus.register(StationTestSupport.unexercised(StationCommandKinds.SENSOR_SET_MODE));
         bus.register(StationTestSupport.unexercised(StationCommandKinds.TARGETING_SELECT));
+        bus.register(StationTestSupport.unexercised(StationCommandKinds.EWAR_SET_MODE));
+        bus.register(StationTestSupport.unexercised(StationCommandKinds.TARGETING_RELEASE));
         bus.start();
 
         protocol.observe(handle);

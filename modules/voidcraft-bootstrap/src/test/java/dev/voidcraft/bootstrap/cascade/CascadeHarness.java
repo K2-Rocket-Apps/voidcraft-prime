@@ -1239,7 +1239,7 @@ final class CascadeHarness {
     }
 
     private static LockQualityView fullLock(ShipHandle observer, TargetRef target, TickStamp tick) {
-        return new LockQualityView(target, LockQuality.FULL, tick);
+        return LockQualityView.of(target, LockQuality.FULL, tick);
     }
 
     HelmCommandOrigin serverOrigin() {

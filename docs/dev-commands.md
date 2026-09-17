@@ -150,6 +150,7 @@ each `component#N`.
 | `/voidcraftdev inspect helm <ship>` | Control token, the live stick, assists, and allocation outcome. |
 | `/voidcraftdev inspect flight <ship>` | **The whole flight chain on one screen**, in the order a Forward press travels it: the live Helm stick, the demanded acceleration, the allocation outcome, the achieved wrench, the actuator frame P10 published, what the physics thread consumed and applied, whether Valkyrien Skies has the body pinned static or asleep, the body's own speed either side of the step, and what `kinematicsOf` answers. Reach for this first when a ship will not move. |
 | `/voidcraftdev inspect station <ship>` | Bound stations, seats, sessions, and leases. |
+| `/voidcraftdev inspect lock <ship>` | Every target lock the crew of that hull hold: state, cause, delivered quality, acquisition progress, the grace and retention clocks, the interference against it, and the ship each one is on. |
 | `/voidcraftdev helm <ship> <maneuver>` | Takes the Helm stick with a server-origin grant and holds one full-deflection maneuver: `forward`, `back`, `up`, `down`, `port`, `starboard`, `yawleft`, `yawright`, `stop`, `estop`. The stick is held until another maneuver replaces it, exactly as a console key's is. **This bypasses the station lease a console would hold, and nothing else** — the token, sequence, and rate checks, `FlightController`, `ControlAllocator`, and P10 are all the production ones, and nothing here writes a velocity, a throttle, or a wrench. It exists because a dedicated server driven from its own terminal has no player to stand at a console, so without it there is no way to fly a ship headlessly; `scripts/helm-flight-smoke.sh` is its consumer. A grant takes the stick from whoever held it, which the reply says out loud. |
 | `/voidcraftdev power breaker <ship> <component> <true\|false>` | Opens/closes a breaker (`PowerCommands#setBreaker`, `SERVER` origin). |
 | `/voidcraftdev power priority <ship> <component> <CRITICAL\|HIGH\|NORMAL\|LOW\|SHED>` | Changes a consumer's load-shedding priority. |
@@ -423,6 +424,40 @@ cause value the component schema reserves for exactly this ("a non-gameplay fixt
 mutated a probe/marker component"). None of it corresponds to a placed block: reactor, power, and
 shield emitter block content do not exist in the game yet (a documented absence in `VISION.md`),
 so a dev fixture is a logical rig on top of a real hull, not a substitute for one.
+
+## Target locks (`inspect lock`)
+
+`/voidcraftdev inspect lock <ship>` is the one reader in the game that names which ship a lock is
+on, which is why it goes through `PermissionedLockInspector` rather than reading the registry: the
+capability is checked before any rate state is allocated and before any lookup, every admitted read
+costs an entry in a bounded audit ring, and a hull whose crew hold no locks is an empty answer
+rather than a refusal, so a refusal is always a fact about the caller and never about the ship.
+
+The developer suite holds the capability outright and supplies a fixed `server-console` principal,
+because the suite is already behind `-Dvoidcraft.devCommands=true` plus permission level 4 and the
+gateway carries no per-caller identity. The consequence is worth knowing when reading the trail: it
+records that the console looked, not which operator was sitting at it.
+
+Reading a row: `state` and `cause` together answer "why is fire control not holding this". A lock
+that keeps reaching `DEGRADED` with cause `INTERFERENCE` is being jammed; one reaching `BROKEN` with
+`SIGNAL_LOST` has lost the contact itself; one that never leaves `ACQUIRING` is being fed a solution
+below the acquisition threshold, which a bare unclassified detection always is. `jam` is the exact
+permille here and a coarse band everywhere else — inside this inspector the operator already holds
+the capability that the band exists to protect against.
+
+## Electronic-warfare emitters
+
+`/voidcraftdev fixture install` now also installs a `voidcraft:ewar/jammer_array` and a
+`voidcraft:ewar/decoy_launcher`, both in `STANDBY` so a fixture install does not silently jam every
+scan on the server. Their commanded mode is Science's to change, through
+`voidcraft:ewar.set_mode`; their live heat and launch cooldown are runtime state and show up in
+neither the component record nor a save, which is deliberate — see
+[ADR-0040](decisions/0040-target-locks-guidance-quality-ewar-and-bounded-spoofing.md) D5.
+
+An emitter is silent for four independent reasons, and all four are states the rest of the
+simulation can already put it in: standby, unpowered, damaged past its tuned floor, or saturated
+with heat. If a jammer appears to be doing nothing, `inspect component` and `inspect power` answer
+which of the four it is.
 
 ## Manual test walkthrough
 

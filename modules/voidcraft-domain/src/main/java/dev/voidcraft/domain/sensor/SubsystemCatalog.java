@@ -2,6 +2,7 @@ package dev.voidcraft.domain.sensor;
 
 import dev.voidcraft.domain.atmosphere.AtmosphereTypes;
 import dev.voidcraft.domain.component.ComponentRegistry;
+import dev.voidcraft.domain.ewar.EwarTypes;
 import dev.voidcraft.domain.launcher.LauncherTypes;
 import dev.voidcraft.domain.pointdefense.PointDefenseTypes;
 import dev.voidcraft.domain.power.PowerTypes;
@@ -92,6 +93,12 @@ public final class SubsystemCatalog {
         map.put(ShieldEmitterTypes.SHIELD_EMITTER, SubsystemClass.SHIELD_EMITTER);
         map.put(ThrusterTypes.PROPULSION_ACTUATOR, SubsystemClass.PROPULSION);
         map.put(SensorTypes.SENSOR_ARRAY, SubsystemClass.SENSOR);
+        // Both electronic-warfare capabilities read as one class. A scan that could tell a jammer
+        // array from a decoy launcher would be telling an observer which countermeasure the hull
+        // is fitted with, which is precisely the thing Issue #36 exists to withhold; "there is
+        // electronic-warfare hardware aboard" is the honest half of that and is worth disclosing.
+        map.put(EwarTypes.EWAR_EMITTER, SubsystemClass.EWAR);
+        map.put(EwarTypes.EWAR_DECOY, SubsystemClass.EWAR);
         map.put(AtmosphereTypes.LIFE_SUPPORT_UNIT, SubsystemClass.LIFE_SUPPORT);
         map.put(AtmosphereTypes.DOOR_CONTROLLABLE, SubsystemClass.DOOR);
         // Last: nearly every component on a warship is also a power node, so matching this first

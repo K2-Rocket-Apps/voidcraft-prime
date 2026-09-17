@@ -29,6 +29,7 @@ import dev.voidcraft.model.damage.ProtectionPolicy;
 import dev.voidcraft.model.damage.QueuedDamage;
 import dev.voidcraft.model.lock.LockQuality;
 import dev.voidcraft.model.lock.LockQualityView;
+import dev.voidcraft.model.lock.LockState;
 import dev.voidcraft.model.lock.TargetRef;
 import dev.voidcraft.model.projectile.GuidanceMode;
 import dev.voidcraft.model.projectile.ProjectileKey;
@@ -72,7 +73,7 @@ class ProjectileSystemTest {
     private static final ShipKey OWNER_SHIP = new ShipKey(1L);
     private static final ShipKey TARGET_SHIP = new ShipKey(2L);
     private static final LockQualityProvider ALWAYS_FULL_QUALITY =
-            (observer, target, tick) -> new LockQualityView(target, LockQuality.FULL, tick);
+            (observer, target, tick) -> LockQualityView.of(target, LockQuality.FULL, tick);
 
     private ShieldSystem shields;
     private DamageEngine damage;
@@ -439,6 +440,60 @@ class ProjectileSystemTest {
         return system;
     }
 
+    /**
+     * Issue #36's headline guidance claim, and the one an independent review proved nothing
+     * asserted: a round steers by what the firing crew <em>believes</em> about the target, not by
+     * where the target actually is. The reviewer reverted {@code believedGuidancePoint} to the old
+     * truth path and the whole suite still passed, because every projectile test used the
+     * no-belief factory and therefore exercised only the fallback.
+     *
+     * <p>The belief here is put a long way off the hull's real position and on the opposite side,
+     * so a round following truth and a round following belief separate immediately and
+     * unmistakably.
+     */
+    @Test
+    @DisplayName("a guided round flies at the believed position, not at where the target really is")
+    void guidanceFollowsBeliefRatherThanTruth() {
+        WorldPoint truth = new WorldPoint(300, 0, 0);
+        WorldPoint belief = new WorldPoint(300, 600, 0);
+        world.registerShip(TARGET_SHIP, truth, WorldVector.ZERO);
+        newSystem((observer, target, tick) -> LockQualityView.believing(
+                target, LockQuality.FULL, LockState.LOCKED, belief, WorldVector.ZERO, tick));
+        spawn(torpedo(1L, Optional.of(new TargetRef(TARGET_SHIP)), WorldPoint.ORIGIN,
+                new WorldVector(10, 0, 0)));
+
+        for (long tick = 1; tick <= 12; tick++) {
+            tickAll(new TickStamp(tick));
+        }
+
+        ProjectileState flown = projectiles.get(new ProjectileKey(1L)).orElseThrow();
+        assertTrue(flown.position().y() > 1.0,
+                "a round steering by the belief must climb toward it; it stayed at y="
+                        + flown.position().y() + ", which is where the truth is");
+        assertTrue(flown.velocity().y() > 0.0, "and it must still be turning that way");
+    }
+
+    /**
+     * The other half of the same claim: a lock that believes nothing steers by nothing new. This
+     * pins the fallback as a test-double path rather than a production one.
+     */
+    @Test
+    @DisplayName("a provider that models no knowledge falls back to the target's own kinematics")
+    void aBeliefFreeProviderStillGuides() {
+        world.registerShip(TARGET_SHIP, new WorldPoint(300, 600, 0), WorldVector.ZERO);
+        newSystem(ALWAYS_FULL_QUALITY);
+        spawn(torpedo(1L, Optional.of(new TargetRef(TARGET_SHIP)), WorldPoint.ORIGIN,
+                new WorldVector(10, 0, 0)));
+
+        for (long tick = 1; tick <= 12; tick++) {
+            tickAll(new TickStamp(tick));
+        }
+
+        ProjectileState flown = projectiles.get(new ProjectileKey(1L)).orElseThrow();
+        assertTrue(flown.position().y() > 1.0,
+                "with no belief supplied the round still steers, by the kinematics fallback");
+    }
+
     private void spawn(ProjectileState state) {
         projectiles.spawn(OVERWORLD, state).orElseThrow();
     }
@@ -505,7 +560,7 @@ class ProjectileSystemTest {
         @Override
         public LockQualityView query(ShipHandle observer, TargetRef target, TickStamp tick) {
             LockQuality quality = tick.tick() <= fullUntilTick ? LockQuality.FULL : LockQuality.NONE;
-            return new LockQualityView(target, quality, tick);
+            return LockQualityView.of(target, quality, tick);
         }
     }
 }

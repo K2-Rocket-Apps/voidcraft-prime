@@ -3,6 +3,7 @@ package dev.voidcraft.domain.sensor;
 import dev.voidcraft.domain.component.ComponentCommands;
 import dev.voidcraft.domain.component.ComponentRegistry;
 import dev.voidcraft.domain.component.ComponentTypeCatalog;
+import dev.voidcraft.domain.ewar.EwarTypes;
 import dev.voidcraft.domain.power.PowerLinkExtension;
 import dev.voidcraft.domain.power.PowerTypes;
 import dev.voidcraft.domain.propulsion.ThrusterExtension;
@@ -90,6 +91,7 @@ public final class SweepFixtures {
     public static ComponentTypeCatalog catalog() {
         ComponentTypeCatalog catalog = new ComponentTypeCatalog();
         SensorTypes.registerInto(catalog);
+        EwarTypes.registerInto(catalog);
         WeaponTypes.registerInto(catalog);
         ThrusterTypes.registerInto(catalog);
         PowerTypes.registerInto(catalog);

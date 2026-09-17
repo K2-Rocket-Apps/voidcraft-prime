@@ -106,6 +106,7 @@ public final class DevCommandGatewayImpl implements DevCommandGateway {
             case "helm" -> DevInspections.helm(ctx, ship.ship());
             case "flight" -> DevInspections.flight(ctx, ship);
             case "station" -> DevInspections.station(ctx, ship.ship());
+            case "lock" -> DevInspections.lock(ctx, ship.ship());
             default -> throw new DevCommandException("unknown inspection kind '" + kind + "'");
         });
     }

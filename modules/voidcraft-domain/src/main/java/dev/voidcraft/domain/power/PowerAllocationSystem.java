@@ -6,6 +6,7 @@ import dev.voidcraft.domain.component.ComponentListener;
 import dev.voidcraft.domain.component.ComponentRegistry;
 import dev.voidcraft.domain.launcher.LauncherTypes;
 import dev.voidcraft.domain.pointdefense.PointDefenseTypes;
+import dev.voidcraft.domain.ewar.EwarTypes;
 import dev.voidcraft.domain.sensor.SensorTypes;
 import dev.voidcraft.domain.propulsion.ThrusterExtension;
 import dev.voidcraft.domain.propulsion.ThrusterTypes;
@@ -15,12 +16,15 @@ import dev.voidcraft.domain.weapon.WeaponTypes;
 import dev.voidcraft.model.component.ComponentCause;
 import dev.voidcraft.model.component.ComponentEvent;
 import dev.voidcraft.model.component.ComponentKey;
+import dev.voidcraft.model.component.ComponentHealth;
 import dev.voidcraft.model.component.ComponentOperatingState;
 import dev.voidcraft.model.component.ComponentRecord;
 import dev.voidcraft.model.component.ComponentResult;
 import dev.voidcraft.model.power.PowerAllocationView;
 import dev.voidcraft.model.power.PowerAllocator;
 import dev.voidcraft.model.power.PowerAttachedLoad;
+import dev.voidcraft.model.ewar.EwarEmitterTuning;
+import dev.voidcraft.model.ewar.EwarExtension;
 import dev.voidcraft.model.sensor.SensorArrayTuning;
 import dev.voidcraft.model.power.PowerConsumerShare;
 import dev.voidcraft.model.power.PowerDegradeReason;
@@ -547,7 +551,69 @@ public final class PowerAllocationSystem implements ComponentListener, ShipLifec
                     tuning.get().powerDrawWatts() + extra.getOrDefault(node, 0),
                     ranks.getOrDefault(node, PowerPriority.NORMAL)));
         }
+        // Electronic-warfare emitters draw continuously for the same reason arrays do, and read
+        // the same way: EwarMath treats an emitter served fewer watts than its tuning asks for as
+        // silent, so without this branch every emitter on a live server would radiate nothing and
+        // the whole subsystem would be a described feature rather than a simulated one. Only the
+        // two capabilities, and only for emitters actually commanded to emit — an emitter in
+        // STANDBY is not trying to do anything and should not compete for watts.
+        for (ComponentRecord record : emitters(ship)) {
+            if (record.operatingState() == ComponentOperatingState.INOPERATIVE
+                    || record.operatingState() == ComponentOperatingState.DESTROYED) {
+                continue;
+            }
+            Optional<EwarEmitterTuning> tuning = EwarTypes.tuningOf(record.typeId());
+            if (tuning.isEmpty() || tuning.get().powerDrawWatts() == 0 || !commandedToEmit(record)
+                    || healthPermille(record.health()) < tuning.get().minimumHealthPermille()) {
+                // The health floor is checked here as well as in EwarSystem's own published
+                // demand, so the two agree about which emitters are loads. Heat is the one term
+                // they cannot agree on: it lives in the emitter runtime rather than on the
+                // component, and this allocator has no route to it. The consequence is bounded and
+                // worth stating — an emitter that saturates still draws its watts for the tick it
+                // trips on, and asks for nothing from the next one.
+                continue;
+            }
+            PowerNodeId node = PowerNodeId.ofComponent(record.key());
+            loads.add(new PowerAttachedLoad(
+                    record.key(),
+                    record.placement().cell(),
+                    tuning.get().powerDrawWatts() + extra.getOrDefault(node, 0),
+                    ranks.getOrDefault(node, PowerPriority.NORMAL)));
+        }
         return loads;
+    }
+
+    /**
+     * Every electronic-warfare emitter on a hull, keyed so a type declaring both capabilities is
+     * counted once rather than twice.
+     */
+    private List<ComponentRecord> emitters(ShipKey ship) {
+        Map<ComponentKey, ComponentRecord> found = new LinkedHashMap<>();
+        for (ComponentRecord record : components.byCapability(ship, EwarTypes.EWAR_EMITTER)) {
+            found.put(record.key(), record);
+        }
+        for (ComponentRecord record : components.byCapability(ship, EwarTypes.EWAR_DECOY)) {
+            found.put(record.key(), record);
+        }
+        return List.copyOf(found.values());
+    }
+
+    /** The same health-to-permille reduction every other consumer of a component applies. */
+    private static int healthPermille(ComponentHealth health) {
+        if (health.maximum() <= 0) {
+            return 0;
+        }
+        long permille = (long) health.current() * 1000L / health.maximum();
+        return (int) Math.max(0L, Math.min(1000L, permille));
+    }
+
+    /** Whether an emitter's commanded mode is actually asking it to radiate. */
+    private static boolean commandedToEmit(ComponentRecord record) {
+        return record.extension()
+                .filter(EwarExtension.class::isInstance)
+                .map(EwarExtension.class::cast)
+                .map(extension -> extension.mode().emitting())
+                .orElse(false);
     }
 
     /**
@@ -709,7 +775,8 @@ public final class PowerAllocationSystem implements ComponentListener, ShipLifec
                 || record.typeId().equals(AtmosphereTypes.DOOR)
                 || record.typeId().equals(PointDefenseTypes.MOUNT)
                 || record.typeId().equals(LauncherTypes.LAUNCHER_MOUNT)
-                || SensorTypes.tuningOf(record.typeId()).isPresent();
+                || SensorTypes.tuningOf(record.typeId()).isPresent()
+                || EwarTypes.tuningOf(record.typeId()).isPresent();
     }
 
     private static PowerPriority defaultPriority(ComponentRecord record) {
@@ -720,6 +787,13 @@ public final class PowerAllocationSystem implements ComponentListener, ShipLifec
                 || record.typeId().equals(PointDefenseTypes.MOUNT)
                 || record.typeId().equals(LauncherTypes.LAUNCHER_MOUNT)) {
             return PowerPriority.HIGH;
+        }
+        if (EwarTypes.tuningOf(record.typeId()).isPresent()) {
+            // An emitter sheds in the same band as the arrays it works alongside. It is a sensor
+            // decision in every respect but which direction it points, and a crew whose reactor is
+            // struggling should lose its jamming and its scanning together rather than discover
+            // that one of the two quietly outranked the guns.
+            return PowerPriority.NORMAL;
         }
         if (SensorTypes.tuningOf(record.typeId()).isPresent()) {
             // A sensor array sheds before weapons and after life support. Issue #35's whole

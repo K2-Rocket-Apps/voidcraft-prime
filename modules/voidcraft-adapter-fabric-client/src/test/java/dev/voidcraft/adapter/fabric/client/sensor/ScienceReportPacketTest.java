@@ -5,11 +5,15 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import dev.voidcraft.adapter.fabric.sensor.ScienceReportPacket;
+import dev.voidcraft.contract.lock.LockProjection;
 import dev.voidcraft.contract.sensor.ContactProjection;
 import dev.voidcraft.contract.sensor.KnowledgeProjection;
 import dev.voidcraft.contract.sensor.ScanProgressProjection;
 import dev.voidcraft.contract.sensor.ScienceProjection;
 import dev.voidcraft.contract.sensor.TargetSolutionProjection;
+import dev.voidcraft.model.ewar.InterferenceBand;
+import dev.voidcraft.model.lock.LockCause;
+import dev.voidcraft.model.lock.LockState;
 import dev.voidcraft.model.sensor.Confidence;
 import dev.voidcraft.model.sensor.ContactState;
 import dev.voidcraft.model.sensor.ContactToken;
@@ -31,14 +35,18 @@ import org.junit.jupiter.api.Test;
 class ScienceReportPacketTest {
 
     @Test
-    void aReportWithContactsProgressAndASolutionRoundTrips() {
+    void aReportWithContactsProgressASolutionAndALockRoundTrips() {
         ScienceProjection sent = new ScienceProjection(
                 new KnowledgeProjection(3L, List.of(contact(1L))),
                 List.of(new ScanProgressProjection(
                         new ContactToken(1L), ScanTier.BASIC, ScanTier.DEEP, 250, 3, 5)),
                 Optional.of(new TargetSolutionProjection(
                         new ContactToken(1L), ScanTier.DEEP, 880, 12,
-                        OptionalInt.of(2), Optional.of(SubsystemClass.WEAPON), false)));
+                        OptionalInt.of(2), Optional.of(SubsystemClass.WEAPON), false)),
+                List.of(new LockProjection(
+                        new ContactToken(1L), LockState.DEGRADED, LockCause.INTERFERENCE, 480, 1000,
+                        InterferenceBand.SEVERE)),
+                InterferenceBand.SEVERE);
         FriendlyByteBuf buf = new FriendlyByteBuf(Unpooled.buffer());
 
         ScienceReportPacket.write(buf, sent);
@@ -51,8 +59,9 @@ class ScienceReportPacketTest {
 
     @Test
     void anEmptyReportRoundTrips() {
-        ScienceProjection sent =
-                new ScienceProjection(KnowledgeProjection.empty(), List.of(), Optional.empty());
+        ScienceProjection sent = new ScienceProjection(
+                KnowledgeProjection.empty(), List.of(), Optional.empty(), List.of(),
+                InterferenceBand.NONE);
         FriendlyByteBuf buf = new FriendlyByteBuf(Unpooled.buffer());
 
         ScienceReportPacket.write(buf, sent);

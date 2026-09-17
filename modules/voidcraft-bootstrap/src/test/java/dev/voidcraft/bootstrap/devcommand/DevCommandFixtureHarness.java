@@ -3,6 +3,7 @@ package dev.voidcraft.bootstrap.devcommand;
 import dev.voidcraft.adapter.fake.FakeShipWorld;
 import dev.voidcraft.diagnostics.atmosphere.CompartmentInspector;
 import dev.voidcraft.diagnostics.component.ComponentInspector;
+import dev.voidcraft.diagnostics.lock.PermissionedLockInspector;
 import dev.voidcraft.diagnostics.helm.HelmInspector;
 import dev.voidcraft.diagnostics.hazard.HazardInspector;
 import dev.voidcraft.diagnostics.power.PowerInspector;
@@ -19,6 +20,9 @@ import dev.voidcraft.domain.atmosphere.RegionGraphEngine;
 import dev.voidcraft.domain.component.ComponentCommands;
 import dev.voidcraft.domain.component.ComponentRegistry;
 import dev.voidcraft.domain.component.ComponentTypeCatalog;
+import dev.voidcraft.domain.ewar.EwarTypes;
+import dev.voidcraft.domain.lock.LockRegistry;
+import dev.voidcraft.domain.sensor.SensorTypes;
 import dev.voidcraft.domain.helm.HelmCommandOrigin;
 import dev.voidcraft.domain.helm.HelmCommands;
 import dev.voidcraft.domain.helm.HelmSystem;
@@ -47,6 +51,7 @@ import dev.voidcraft.domain.station.StationRegistry;
 import dev.voidcraft.model.actor.ActorKey;
 import dev.voidcraft.model.helm.ControlToken;
 import dev.voidcraft.model.helm.HelmIntent;
+import dev.voidcraft.model.lock.LockTuning;
 import dev.voidcraft.model.power.ReactorTuning;
 import dev.voidcraft.model.shield.ShieldFrequencyTuning;
 import dev.voidcraft.model.shield.ShieldTuning;
@@ -118,6 +123,8 @@ final class DevCommandFixtureHarness {
         AtmosphereTypes.registerInto(types);
         LauncherTypes.registerInto(types);
         PointDefenseTypes.registerInto(types);
+        SensorTypes.registerInto(types);
+        EwarTypes.registerInto(types);
         registry = new ComponentRegistry(types);
 
         propulsion = new PropulsionSystem(registry);
@@ -201,6 +208,14 @@ final class DevCommandFixtureHarness {
                 stations,
                 stationProtocol,
                 new StationInspector(stationProtocol, stations),
+                new PermissionedLockInspector(
+                        new LockRegistry(LockTuning.DEFAULT),
+                        observer -> Optional.empty(),
+                        principal -> true,
+                        32,
+                        4,
+                        8,
+                        64),
                 this::currentTick,
                 shipSpawner,
                 flightProbes);

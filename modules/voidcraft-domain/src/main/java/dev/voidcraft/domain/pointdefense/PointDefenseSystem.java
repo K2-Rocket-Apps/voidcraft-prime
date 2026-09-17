@@ -1,5 +1,6 @@
 package dev.voidcraft.domain.pointdefense;
 
+import dev.voidcraft.domain.ewar.InterferenceIndex;
 import dev.voidcraft.domain.component.ComponentRegistry;
 import dev.voidcraft.domain.power.PowerAllocationSystem;
 import dev.voidcraft.domain.projectile.ProjectileEffectHook;
@@ -85,6 +86,7 @@ public final class PointDefenseSystem {
     private final ProjectileRegistry projectiles;
     private final ShipStatePort shipState;
     private Optional<ProjectileEffectHook> effectHook = Optional.empty();
+    private InterferenceIndex interference = InterferenceIndex.NONE;
     private long effectHookFailures;
 
     public PointDefenseSystem(
@@ -113,6 +115,36 @@ public final class PointDefenseSystem {
     /** How many times a registered hook threw and was swallowed. */
     public long effectHookFailures() {
         return effectHookFailures;
+    }
+
+    /**
+     * Supplies the electronic-warfare field this ship's mounts are degraded by.
+     *
+     * <p>Setter-style rather than a constructor parameter, for the same reason
+     * {@link #addEffectHook} is: it leaves this system's already-reviewed constructor and every
+     * existing call site unchanged, and a server with no emitters anywhere never calls it.
+     *
+     * @param index the field, {@link InterferenceIndex#NONE} for a server with no emitters
+     */
+    public void useInterference(InterferenceIndex index) {
+        this.interference = Objects.requireNonNull(index, "index");
+    }
+
+    /**
+     * How well this hull's own sensors are resolving the rounds coming at it.
+     *
+     * <p>The clean-signal fraction of the defending ship's suite: full on a ship nobody is jamming,
+     * and worse on one that is. It is deliberately not a per-contact lock — see the note at the
+     * engagement call site — and deliberately not a function of anything belonging to the ship that
+     * fired the round, which this system has no way to read.
+     *
+     * @param ship the defending hull
+     * @param tick the current tick
+     * @return the quality the intercept roll is scaled by
+     */
+    private LockQuality trackQuality(ShipKey ship, TickStamp tick) {
+        int jamming = interference.againstSuite(ship, tick);
+        return new LockQuality(Math.max(0, Math.min(1000, 1000 - jamming)));
     }
 
     /**
@@ -310,13 +342,18 @@ public final class PointDefenseSystem {
         components.update(
                 record.key(), ship.ship(), record.revision(), record.health(), record.operatingState(),
                 Optional.of(extension.withState(nextState)), ComponentCause.EXPLICIT_MUTATION, tick);
-        // Point defense has no LockQualityProvider dependency (unlike guided projectiles): it is a
-        // direct engagement, not a guided munition, so lock quality never gates it. LockQuality.FULL
-        // is passed unconditionally, making tuning.baseInterceptChancePermille() the sole determinant
-        // of hit chance; resolveIntercept's quality parameter is effectively unused by this caller.
-        // Task 10's resolveIntercept is already reviewed and committed and is not reopened here.
+        // Issue #26 passed LockQuality.FULL here unconditionally and recorded the reason in
+        // ADR-0036 Decision 2: a direct engagement against a visible incoming round is not a guided
+        // munition tracking a designated target over many ticks, so the lock contract had nothing
+        // to gate. That reasoning still holds and is why this reads a *suite* quality rather than a
+        // per-contact lock — but "nothing degrades it" does not, now that something can. A mount
+        // still has to see the round it is shooting at, and a ship whose sensors are being jammed
+        // sees it worse. The quality is therefore the defending hull's own clean-signal fraction,
+        // which is FULL on a ship nobody is jamming and so leaves every pre-existing engagement
+        // unchanged.
         long seed = deterministicSeed(ship.ship().value(), tick.tick(), record.key().value());
-        InterceptOutcome outcome = PointDefenseEngagementMath.resolveIntercept(TUNING, LockQuality.FULL, seed);
+        InterceptOutcome outcome =
+                PointDefenseEngagementMath.resolveIntercept(TUNING, trackQuality(ship.ship(), tick), seed);
         if (outcome == InterceptOutcome.HIT) {
             projectiles.remove(target);
             WorldPoint interceptPosition = positionOf(threats, target).orElse(mountPosition);

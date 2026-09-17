@@ -49,3 +49,15 @@ Issue #23 adds `DamageInspector`: last committed energy, mutation units,
 partition, truncation, secondary proposals, per-ship and server-wide admission
 metrics, and the split observation, as at most eight phrases. It never lists
 affected cells.
+
+Issue #36 adds `dev.voidcraft.diagnostics.lock`: `PermissionedLockInspector`,
+the only reader that answers which ship each seat aboard a hull is locked onto.
+It follows `PermissionedKnowledgeInspector` — permission checked before any rate
+state is allocated and before any lookup, rate limited per operator, a bounded
+principal map, and a bounded drop-oldest audit ring — because it is the second
+view in the stack that bypasses a projection rather than going through one. The
+lock list is capped and both the cap and the true count are reported, so an
+operator can tell a complete answer from a partial one; unlike `visualize`, the
+size of the answer is not something the caller chose, so a refusal would be
+unactionable. Interference is the exact permille here and an
+`InterferenceBand` everywhere else.

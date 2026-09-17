@@ -130,6 +130,16 @@ The GitHub issue is the unit of ownership. A valid implementation issue contains
   [`docs/dev-commands.md`](docs/dev-commands.md),
   [ADR-0033](docs/decisions/0033-production-compartment-topology-wiring.md), and
   [ADR-0034](docs/decisions/0034-compartment-atmosphere-pressure-oxygen-and-life-support.md).
+- `/voidcraftdev inspect lock <ship>` reports every target lock the crew of one hull are holding:
+  the lock's state and the cause that last moved it, what it delivers to guidance, how far an
+  acquisition has got, its grace and retention clocks, the interference against it, and the ship
+  each lock is on. It is the command to reach for when fire control will not hold a target: the
+  cause distinguishes being jammed from losing the contact from never having classified it in the
+  first place, and those three look identical on a console. It is the one reader that names a
+  lock's target, so unlike its neighbours it is permissioned, rate-limited and audited
+  (`PermissionedLockInspector`); the suite supplies a fixed `server-console` principal. See
+  [`docs/dev-commands.md`](docs/dev-commands.md) and
+  [ADR-0040](docs/decisions/0040-target-locks-guidance-quality-ewar-and-bounded-spoofing.md).
 - When you add developer-only tooling like this (diagnostic commands, fixture harnesses, debug
   flags), document it in `docs/` and add a short pointer here so the next contributor sees it
   exists without having to rediscover it from source.

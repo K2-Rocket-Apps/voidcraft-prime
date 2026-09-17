@@ -187,7 +187,8 @@ public final class DevCommands {
                 .then(inspectNode("propulsion"))
                 .then(inspectNode("helm"))
                 .then(inspectNode("flight"))
-                .then(inspectNode("station"));
+                .then(inspectNode("station"))
+                .then(inspectNode("lock"));
     }
 
     private static LiteralArgumentBuilder<CommandSourceStack> inspectNode(String kind) {

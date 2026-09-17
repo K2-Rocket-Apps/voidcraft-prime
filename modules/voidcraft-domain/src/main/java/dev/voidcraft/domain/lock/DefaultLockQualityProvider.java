@@ -45,21 +45,21 @@ public final class DefaultLockQualityProvider implements LockQualityProvider {
         Objects.requireNonNull(tick, "tick");
         ShipResult<ShipHandle> targetHandle = resolveLiveHandle(target);
         if (!targetHandle.isAvailable()) {
-            return new LockQualityView(target, LockQuality.NONE, tick);
+            return LockQualityView.of(target, LockQuality.NONE, tick);
         }
         ShipResult<ShipKinematics> observerView = shipState.kinematicsOf(observer);
         ShipResult<ShipKinematics> targetView = shipState.kinematicsOf(targetHandle.orElseThrow());
         if (!observerView.isAvailable() || !targetView.isAvailable()) {
-            return new LockQualityView(target, LockQuality.NONE, tick);
+            return LockQualityView.of(target, LockQuality.NONE, tick);
         }
         WorldPoint observerPosition = observerView.orElseThrow().frame().worldAnchor();
         WorldPoint targetPosition = targetView.orElseThrow().frame().worldAnchor();
         double distance = observerPosition.distanceTo(targetPosition);
         if (distance >= maxRangeMetres) {
-            return new LockQualityView(target, LockQuality.NONE, tick);
+            return LockQualityView.of(target, LockQuality.NONE, tick);
         }
         int quality = (int) Math.round(1000.0 * (1.0 - distance / maxRangeMetres));
-        return new LockQualityView(target, new LockQuality(Math.max(0, Math.min(1000, quality))), tick);
+        return LockQualityView.of(target, new LockQuality(Math.max(0, Math.min(1000, quality))), tick);
     }
 
     /**

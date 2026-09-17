@@ -215,6 +215,33 @@ public sealed interface CommandPayload {
     }
 
     /**
+     * One electronic-warfare emitter's commanded mode. The emitter is named by the envelope's
+     * target, not here, matching every other component-targeted payload.
+     *
+     * @param mode the commanded mode
+     */
+    record EwarModePayload(dev.voidcraft.model.ewar.EwarMode mode) implements CommandPayload {
+        public EwarModePayload {
+            Objects.requireNonNull(mode, "mode");
+        }
+    }
+
+    /**
+     * Tactical letting go of whatever it currently has designated.
+     *
+     * <p>A separate kind rather than a token of zero on {@link TargetSelectionPayload}, because a
+     * magic value in a validated payload is a validation hole waiting to be found, and because the
+     * two coalesce separately: a select and a release submitted in the same tick are two different
+     * desired states and both should be applied in sequence order, not collapsed into whichever
+     * arrived last under one key.
+     *
+     * <p>It carries nothing. What is being released is whatever this seat currently holds, and
+     * naming it would offer somewhere to put a claim about somebody else's designation.
+     */
+    record TargetReleasePayload() implements CommandPayload {
+    }
+
+    /**
      * Tactical's designated contact and, optionally, one subsystem of it.
      *
      * <p>The contact is named by the raw value of the observer's own opaque {@code ContactToken}

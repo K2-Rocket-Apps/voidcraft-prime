@@ -45,5 +45,8 @@ public enum SubsystemClass {
     LIFE_SUPPORT,
 
     /** A pressure or blast door. */
-    DOOR
+    DOOR,
+
+    /** An electronic-warfare emitter: a jammer array or a decoy launcher. */
+    EWAR
 }
