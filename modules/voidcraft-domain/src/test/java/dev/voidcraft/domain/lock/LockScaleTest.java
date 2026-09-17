@@ -138,7 +138,7 @@ class LockScaleTest {
         fleet.system().tick(new TickStamp(502L));
         assertTrue(fleet.locks().size() > 0, "the fixture must hold locks for this to mean anything");
         for (ObserverContext observer : fleet.crew()) {
-            fleet.system().retire(observer.id());
+            fleet.system().retire(observer.id(), new TickStamp(600L));
         }
         assertEquals(0, fleet.locks().size());
         assertEquals(0, fleet.locks().observers());

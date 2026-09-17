@@ -2,6 +2,7 @@ package dev.voidcraft.bootstrap.devcommand;
 
 import dev.voidcraft.bootstrap.devcommand.DevFixtureRegistry.DevFixtureRecord;
 import dev.voidcraft.domain.component.ComponentCommandOrigin;
+import dev.voidcraft.domain.ewar.EwarTypes;
 import dev.voidcraft.domain.launcher.LauncherTypes;
 import dev.voidcraft.domain.pointdefense.PointDefenseTypes;
 import dev.voidcraft.domain.power.PowerAllocationSystem;
@@ -14,6 +15,8 @@ import dev.voidcraft.domain.shield.ShieldCommandOrigin;
 import dev.voidcraft.domain.shield.ShieldEmitterTypes;
 import dev.voidcraft.model.component.ComponentCause;
 import dev.voidcraft.model.component.ComponentExtension;
+import dev.voidcraft.model.ewar.EwarExtension;
+import dev.voidcraft.model.ewar.EwarMode;
 import dev.voidcraft.model.component.ComponentHealth;
 import dev.voidcraft.model.component.ComponentKey;
 import dev.voidcraft.model.component.ComponentOperatingState;
@@ -72,7 +75,8 @@ import org.slf4j.LoggerFactory;
  * mounts, magazines, point-defense mounts, and bridge stations as it is built.
  *
  * <p><b>Issue #26's ordnance is registered, not wired into the power trunk.</b> A launcher mount,
- * a magazine feeding it, and a point-defense mount ({@link #ORDNANCE_FIXTURE_COMPONENT_COUNT})
+ * a magazine feeding it, a point-defense mount, and Issue #36's jammer array and decoy
+ * launcher ({@link #ORDNANCE_FIXTURE_COMPONENT_COUNT})
  * are installed at {@link Anchor#offset} cells clear of every other node, purely so a live
  * dedicated server can spawn a ship carrying real, correctly typed, inspectable instances of the
  * three new component types for {@code verification/issue-26-guided-weapons-point-defense}. They
@@ -176,7 +180,7 @@ final class DevFixtureRig {
      * mount. See the class-level note above for why these three are registered, real, and
      * inspectable, but deliberately not wired into the power trunk.
      */
-    static final int ORDNANCE_FIXTURE_COMPONENT_COUNT = 3;
+    static final int ORDNANCE_FIXTURE_COMPONENT_COUNT = 5;
 
     /**
      * Thrusters that answer any one Helm translation direction (a single mirrored pair), on every
@@ -379,6 +383,19 @@ final class DevFixtureRig {
                     anchor.offset(0, 5, 0),
                     new PointDefenseExtension(PointDefenseTypes.MOUNT, PointDefenseState.initial()),
                     tick);
+            // Issue #36's two emitters, installed for the same reason the ordnance above is: this
+            // rig is the only path by which any gameplay component reaches a live server, so a
+            // component type that is not here is a component type nobody can ever switch on. They
+            // are installed in STANDBY, because an emitter that started radiating the moment a
+            // developer installed a fixture would jam every scan on the test server by default.
+            ComponentKey jammer = registerOrdnance(ctx, record, ship, EwarTypes.JAMMER_ARRAY,
+                    anchor.offset(0, 6, 0),
+                    new EwarExtension(EwarTypes.JAMMER_ARRAY, EwarMode.STANDBY),
+                    tick);
+            ComponentKey decoyLauncher = registerOrdnance(ctx, record, ship, EwarTypes.DECOY_LAUNCHER,
+                    anchor.offset(0, 7, 0),
+                    new EwarExtension(EwarTypes.DECOY_LAUNCHER, EwarMode.STANDBY),
+                    tick);
 
             StationDescriptor engineering = ctx.stations().bind(
                     ship, StationRoles.ENGINEERING, anchor.offset(0, 2, 0), ControlSharing.EXCLUSIVE, tick);
@@ -397,6 +414,7 @@ final class DevFixtureRig {
                     + " field=" + fittedField
                     + " power=" + budget.describe()
                     + " launcher=" + launcher + " magazine=" + magazine + " pointDefense=" + pointDefense
+                    + " jammer=" + jammer + " decoyLauncher=" + decoyLauncher
                     + " stations=[engineering#" + engineering.id().value()
                     + ",helm#" + helm.id().value() + "]";
         } catch (RuntimeException failure) {

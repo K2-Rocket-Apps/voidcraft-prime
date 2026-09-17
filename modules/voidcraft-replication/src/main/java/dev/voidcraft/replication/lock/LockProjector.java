@@ -32,6 +32,18 @@ import java.util.Objects;
  */
 public final class LockProjector {
 
+    /**
+     * How coarsely a lock's delivered quality is disclosed.
+     *
+     * <p>A hundred permille, and the number is chosen rather than picked. An attacker recovering a
+     * jamming strength from the published quality gets a resolution of
+     * {@code 1000 × step / rawQuality}, and raw quality can never exceed 1000, so a step of 100
+     * bounds that resolution at no better than 100 permille for any solution at all — which is the
+     * width of the narrowest {@link InterferenceBand}. The division therefore cannot resolve
+     * anything finer than the band the observer was already told.
+     */
+    public static final int DISCLOSED_QUALITY_STEP_PERMILLE = 100;
+
     private static final Comparator<LockRecord> BY_VALUE_THEN_TOKEN =
             Comparator.comparing((LockRecord record) -> !record.guiding())
                     .thenComparingLong(record -> record.contact().value());
@@ -72,9 +84,36 @@ public final class LockProjector {
                 record.contact(),
                 record.cycle().state(),
                 record.lastCause(),
-                record.deliveredQualityPermille(),
+                quantise(record.deliveredQualityPermille()),
                 record.cycle().progressPermille(),
                 bandOf(record.interferencePermille()));
+    }
+
+    /**
+     * The delivered quality, coarsened to the resolution the interference band already discloses.
+     *
+     * <p>This is not decoration, and the exact number was a leak. A seat receives the lock's
+     * delivered quality and, in the same report on the same tick, the pre-interference quality of
+     * the solution that fed it. Delivered is derived from the two by
+     * {@code delivered = raw × (1000 − jamming) / 1000}, so one division recovers the jamming
+     * strength to a single permille — the absolute strength {@link InterferenceBand} exists to
+     * withhold, arriving through the field beside it. An adversarial review recovered it exactly at
+     * every point it tried.
+     *
+     * <p>Coarsening closes it by bounding what the division can resolve: see
+     * {@link #DISCLOSED_QUALITY_STEP_PERMILLE} for why a step of 100 makes the recovered resolution
+     * no finer than the narrowest band, whatever the solution quality. The cost is that a crew sees
+     * their lock quality in tenths rather than in single permille, which is not a number anybody
+     * was reading.
+     *
+     * @param permille the exact delivered quality
+     * @return the quality as it may be disclosed, 0 to 1000
+     */
+    public static int quantise(int permille) {
+        if (permille < 0 || permille > 1000) {
+            throw new IllegalArgumentException("permille must be 0..1000, got " + permille);
+        }
+        return permille / DISCLOSED_QUALITY_STEP_PERMILLE * DISCLOSED_QUALITY_STEP_PERMILLE;
     }
 
     /**

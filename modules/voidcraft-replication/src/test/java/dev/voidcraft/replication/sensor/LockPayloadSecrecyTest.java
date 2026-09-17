@@ -125,7 +125,7 @@ class LockPayloadSecrecyTest {
 
     private LockRegistry registryFor(ObserverContext observer) {
         LockRegistry registry =
-                new LockRegistry(new LockTuning(420, 300, 120, 30, 50, 40, 100, 600, 600, 8));
+                new LockRegistry(new LockTuning(420, 300, 120, 30, 50, 40, 100, 600, 600, 500, 8));
         for (int index = 0; index < HELD_STATES.length; index++) {
             registry.put(lockOn(
                     observer, SECRET_TARGETS[index], HELD_STATES[index], 5100L + index,
@@ -216,9 +216,9 @@ class LockPayloadSecrecyTest {
         SweepWorld world = SweepWorld.engagement();
         ObserverContext observer = world.seat(1L, StationRoles.TACTICAL);
         LockRegistry lighter =
-                new LockRegistry(new LockTuning(420, 300, 120, 30, 50, 40, 100, 600, 600, 8));
+                new LockRegistry(new LockTuning(420, 300, 120, 30, 50, 40, 100, 600, 600, 500, 8));
         LockRegistry heavier =
-                new LockRegistry(new LockTuning(420, 300, 120, 30, 50, 40, 100, 600, 600, 8));
+                new LockRegistry(new LockTuning(420, 300, 120, 30, 50, 40, 100, 600, 600, 500, 8));
         lighter.put(lockOn(observer, SECRET_TARGETS[0], LockState.LOCKED, 5100L, 720));
         heavier.put(lockOn(observer, SECRET_TARGETS[0], LockState.LOCKED, 5100L, 995));
 

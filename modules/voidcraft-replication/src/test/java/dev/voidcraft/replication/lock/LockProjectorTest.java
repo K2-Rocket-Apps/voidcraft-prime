@@ -1,5 +1,8 @@
 package dev.voidcraft.replication.lock;
 
+import java.util.Set;
+import java.util.HashSet;
+import dev.voidcraft.model.lock.LockProgression;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
@@ -51,7 +54,7 @@ class LockProjectorTest {
     }
 
     private static LockRegistry registryOf(int perObserver, LockRecord... records) {
-        LockTuning tuning = new LockTuning(420, 300, 120, 30, 50, 40, 100, 600, 600, perObserver);
+        LockTuning tuning = new LockTuning(420, 300, 120, 30, 50, 40, 100, 600, 600, 500, perObserver);
         LockRegistry registry = new LockRegistry(tuning);
         for (LockRecord record : records) {
             registry.put(record);
@@ -72,7 +75,9 @@ class LockProjectorTest {
         assertEquals(new ContactToken(11L), lock.contact());
         assertEquals(LockState.LOCKED, lock.state());
         assertEquals(LockCause.SUSTAINED, lock.cause());
-        assertEquals(820, lock.deliveredQualityPermille());
+        assertEquals(800, lock.deliveredQualityPermille(),
+                "the delivered quality is disclosed in hundredths, so 820 publishes as 800; the "
+                        + "exact number divided back into the jamming strength beside it");
         assertEquals(1000, lock.progressPermille());
         assertEquals(InterferenceBand.MODERATE, lock.interference());
     }
@@ -155,5 +160,37 @@ class LockProjectorTest {
         LockRegistry registry = registryOf(4);
         assertThrows(NullPointerException.class, () -> projector.project(null, SCIENCE));
         assertThrows(NullPointerException.class, () -> projector.project(registry, null));
+    }
+
+    /**
+     * Regression for the exact-recovery leak an adversarial review demonstrated: a seat receives a
+     * lock's delivered quality and, in the same report on the same tick, the pre-interference
+     * quality of the solution that fed it. One division recovered the jamming strength to a single
+     * permille — the absolute strength the band exists to withhold.
+     */
+    @Test
+    @DisplayName("the published quality is too coarse to divide back into a jamming strength")
+    void deliveredQualityCannotBeInvertedToAStrength() {
+        for (int raw = 100; raw <= 1000; raw += 20) {
+            Set<Integer> distinct = new HashSet<>();
+            for (int jamming = 0; jamming <= 1000; jamming++) {
+                distinct.add(LockProjector.quantise(
+                        LockProgression.effectiveQualityPermille(raw, jamming)));
+            }
+            assertTrue(distinct.size() <= 11,
+                    "raw " + raw + " left " + distinct.size() + " distinguishable qualities across "
+                            + "the whole jamming range; at most eleven buckets may survive");
+        }
+    }
+
+    @Test
+    @DisplayName("quantising collapses a band's worth of quality onto one published value")
+    void quantiseCollapses() {
+        assertEquals(600, LockProjector.quantise(600));
+        assertEquals(600, LockProjector.quantise(640));
+        assertEquals(600, LockProjector.quantise(699));
+        assertEquals(700, LockProjector.quantise(700));
+        assertEquals(0, LockProjector.quantise(0));
+        assertEquals(1000, LockProjector.quantise(1000));
     }
 }

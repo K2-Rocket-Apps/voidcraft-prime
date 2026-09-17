@@ -159,6 +159,14 @@ public final class DecoyLauncher {
                 continue;
             }
             launched = true;
+            int suiteQuality = held.get().confidence().permille();
+            if (store.admissionFor(knowledge.context().id(), ship, suiteQuality)
+                    != SpoofProjectionStore.Admission.ACCEPTED) {
+                // Asked before anything is built, because minting the token would advance a counter
+                // the victim can read off their own next contact. A decoy nobody believes must cost
+                // its target nothing observable, or refusing one becomes a way of counting them.
+                continue;
+            }
             SpoofProjection projection = SpoofProjection.launched(
                     knowledge.mintToken(),
                     knowledge.context().id(),
@@ -166,7 +174,7 @@ public final class DecoyLauncher {
                     decoyEstimate(held.get().estimate(), launcher, knowledge, now),
                     tuning,
                     now);
-            if (store.accept(projection, held.get().confidence().permille())
+            if (store.accept(projection, suiteQuality)
                     == SpoofProjectionStore.Admission.ACCEPTED) {
                 accepted++;
             }

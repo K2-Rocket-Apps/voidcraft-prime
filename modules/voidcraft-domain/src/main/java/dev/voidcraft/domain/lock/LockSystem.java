@@ -140,14 +140,17 @@ public final class LockSystem {
      * Releases every lock a retiring seat holds.
      *
      * @param observer the seat that has gone
+     * @param now the tick it went on, which is what the causal record reports rather than whenever
+     *     each lock last happened to change
      * @return how many locks were released
      */
-    public int retire(ObserverId observer) {
+    public int retire(ObserverId observer, TickStamp now) {
         Objects.requireNonNull(observer, "observer");
+        Objects.requireNonNull(now, "now");
         List<LockRecord> held = locks.retire(observer);
         for (LockRecord record : held) {
             notifyChanged(record, record.cycle().state(), LockState.RELEASED,
-                    LockCause.OBSERVER_RETIRED, 0, record.changedAt());
+                    LockCause.OBSERVER_RETIRED, 0, now);
         }
         return held.size();
     }
@@ -210,7 +213,12 @@ public final class LockSystem {
                 now,
                 now,
                 0L);
-        locks.put(record);
+        // A seat that is full gives one up, and the one it gives up ends the way every other lock
+        // ends: through the table, with a cause, and reported. Dropping it silently would be the
+        // one path by which a lock leaves a state without a transition.
+        locks.put(record).ifPresent(evicted -> notifyChanged(
+                evicted, evicted.cycle().state(), LockState.RELEASED,
+                LockCause.RELEASED_BY_CREW, 0, now));
         notifyChanged(record, LockState.UNLOCKED, step.cycle().state(), step.cause(), 0, now);
         return true;
     }
@@ -257,7 +265,7 @@ public final class LockSystem {
                 changed ? record.version() + 1L : record.version()));
         if (changed) {
             notifyChanged(record, from, to, step.cause(),
-                    step.cycle().guiding() ? delivered : 0, now);
+                    step.cycle().guiding() ? delivered : 0, now, jamming);
         }
     }
 
@@ -273,6 +281,25 @@ public final class LockSystem {
             LockCause cause,
             int delivered,
             TickStamp at) {
+        notifyChanged(record, from, to, cause, delivered, at, record.interferencePermille());
+    }
+
+    /**
+     * Reports a change with the interference measured for the tick that caused it.
+     *
+     * <p>The overload above reads the interference off the record, which is last tick's on the tick
+     * a lock first moves. That made the first jammed tick report cause {@code INTERFERENCE} beside
+     * band {@code NONE} — a causal record contradicting itself in the one place it exists to be
+     * read.
+     */
+    private void notifyChanged(
+            LockRecord record,
+            LockState from,
+            LockState to,
+            LockCause cause,
+            int delivered,
+            TickStamp at,
+            int interferencePermille) {
         if (eventHook.isEmpty() || from == to) {
             return;
         }
@@ -284,7 +311,7 @@ public final class LockSystem {
                 to,
                 cause,
                 delivered,
-                InterferenceBand.of(record.interferencePermille()),
+                InterferenceBand.of(interferencePermille),
                 at));
     }
 

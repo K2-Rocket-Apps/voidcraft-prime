@@ -78,6 +78,42 @@ public final class SpoofProjectionStore {
      */
     public Admission accept(SpoofProjection projection, int observerSuiteQualityPermille) {
         Objects.requireNonNull(projection, "projection");
+        Admission admissible = admissionFor(
+                projection.observer(), projection.emittingShip(), observerSuiteQualityPermille);
+        if (admissible != Admission.ACCEPTED) {
+            return admissible;
+        }
+        List<SpoofProjection> observed =
+                held.computeIfAbsent(projection.observer(), key -> new ArrayList<>());
+        while (observed.size() >= tuning.maxPerObserver()) {
+            observed.remove(0);
+        }
+        observed.add(projection);
+        return Admission.ACCEPTED;
+    }
+
+    /**
+     * Whether a projection from this emitter would be accepted by this observer, without building
+     * or storing one.
+     *
+     * <p>A caller that asks this first spends nothing on a projection nobody will believe, and that
+     * matters for one specific reason: minting the projection's contact token advances the
+     * observer's own monotonic token counter, which is on the wire for every contact they hold.
+     * A launcher that minted a token and was then refused would let the victim count the decoys
+     * fired at them by sampling their own counter — an attacker-timed source count delivered to the
+     * one person this whole subsystem exists to keep in the dark. {@code accept} re-checks
+     * everything this answers, so asking first is an optimisation of disclosure, not a gate that
+     * can be skipped.
+     *
+     * @param observer the seat that would believe it
+     * @param emittingShip the hull that would launch it
+     * @param observerSuiteQualityPermille how well the observer reads this emitter's returns
+     * @return what {@code accept} would answer for such a projection
+     */
+    public Admission admissionFor(
+            ObserverId observer, ShipKey emittingShip, int observerSuiteQualityPermille) {
+        Objects.requireNonNull(observer, "observer");
+        Objects.requireNonNull(emittingShip, "emittingShip");
         if (observerSuiteQualityPermille < 0 || observerSuiteQualityPermille > 1000) {
             throw new IllegalArgumentException(
                     "suite quality must be 0..1000 permille, got " + observerSuiteQualityPermille);
@@ -85,15 +121,10 @@ public final class SpoofProjectionStore {
         if (observerSuiteQualityPermille >= tuning.discriminationThresholdPermille()) {
             return Admission.DISCRIMINATED;
         }
-        List<SpoofProjection> observed =
-                held.computeIfAbsent(projection.observer(), key -> new ArrayList<>());
-        if (countFrom(observed, projection.emittingShip()) >= tuning.maxPerEmitter()) {
+        List<SpoofProjection> observed = held.get(observer);
+        if (observed != null && countFrom(observed, emittingShip) >= tuning.maxPerEmitter()) {
             return Admission.EMITTER_SATURATED;
         }
-        while (observed.size() >= tuning.maxPerObserver()) {
-            observed.remove(0);
-        }
-        observed.add(projection);
         return Admission.ACCEPTED;
     }
 

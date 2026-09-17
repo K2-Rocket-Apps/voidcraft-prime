@@ -137,8 +137,16 @@ public final class LockProgression {
 
     private static LockStep broken(
             LockCycle current, int effective, boolean plotted, LockTuning tuning) {
-        if (plotted && effective >= tuning.acquireThresholdPermille()) {
-            return step(LockState.BROKEN, LockCause.REACQUIRED, 0, tuning);
+        if (plotted && effective >= tuning.holdThresholdPermille()) {
+            // Reacquisition is cheaper than acquisition in both the ways it can be, and it has to
+            // be or retaining a broken lock would be worse than dropping it: it converts at the
+            // *hold* threshold rather than the harder acquire one, and it restarts with the tuned
+            // share of its progress rather than at nothing. A review measured the earlier version
+            // — acquire threshold, zero progress — holding a seat's slot for its whole retention
+            // window and then costing one extra tick to reach precisely the state a fresh
+            // designation reaches immediately.
+            return step(LockState.BROKEN, LockCause.REACQUIRED,
+                    tuning.reacquireProgressPermille(), tuning);
         }
         int retained = current.retentionTicksRemaining() - 1;
         if (retained <= 0) {

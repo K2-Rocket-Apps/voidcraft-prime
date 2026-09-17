@@ -13,6 +13,7 @@ import dev.voidcraft.model.component.ComponentHealth;
 import dev.voidcraft.model.component.ComponentRecord;
 import dev.voidcraft.model.ewar.EwarExtension;
 import dev.voidcraft.model.ewar.EwarMode;
+import dev.voidcraft.model.ewar.InterferenceBand;
 import dev.voidcraft.model.sensor.ScanTier;
 import dev.voidcraft.model.sensor.SensorExtension;
 import dev.voidcraft.model.sensor.SensorMode;
@@ -361,5 +362,33 @@ class EwarSystemTest {
             assertEquals(0, fixture.system.runtime().size());
             assertEquals(0, fixture.system.buildField(TICK).size());
         }
+    }
+
+    /**
+     * Regression for the leak an adversarial review demonstrated: the confidence cap was
+     * {@code 1000 − sourceStrength}, and {@code SpoofOverlay} pins a return's confidence to the cap,
+     * so anybody who scanned a jamming hull received an exact number that divided back into the
+     * jammer component's health — a deep, role-gated field, handed over at any tier with no role
+     * grant. The cap now carries the band and nothing finer.
+     */
+    @Test
+    @DisplayName("the confidence cap discloses the band, never the strength behind it")
+    void theConfidenceCapCarriesNoStrength() {
+        java.util.Set<Integer> caps = new java.util.HashSet<>();
+        for (int health = 100; health >= 31; health--) {
+            EwarFixtures.World fixture = new EwarFixtures.World().laidOut(400.0);
+            EwarFixtures.jammer(fixture.registry, EwarFixtures.JAMMER_SHIP, EwarMode.BARRAGE,
+                    new dev.voidcraft.model.component.ComponentHealth(health, 100));
+            SpoofOverlay overlay = new SpoofOverlay();
+            fixture.system.solve(EwarFixtures.JAMMER_SHIP, TICK);
+            if (fixture.system.installSpoofEffects(overlay, TICK) == 0) {
+                continue;
+            }
+            caps.add(overlay.effectOn(EwarFixtures.JAMMER_SHIP, TICK).orElseThrow()
+                    .confidenceCap().permille());
+        }
+        assertTrue(caps.size() <= InterferenceBand.BAND_COUNT,
+                "the cap took " + caps.size() + " distinct values across seventy jammer healths; "
+                        + "at most one per band may survive, or the cap is the strength in disguise");
     }
 }

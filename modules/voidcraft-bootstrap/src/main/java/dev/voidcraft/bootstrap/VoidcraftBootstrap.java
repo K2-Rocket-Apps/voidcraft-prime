@@ -681,6 +681,11 @@ public final class VoidcraftBootstrap implements ModInitializer {
         ships.lifecycle().addLifecycleListener(transition -> {
             if (transition.to() == ShipLifecycleState.RETIRED) {
                 locks.targetGone(transition.after().ship(), ships.tick());
+                // Per-ship emitter state is reclaimed for the same reason per-observer state is:
+                // the runtime keeps a heat and cooldown entry per hull that ever radiated, and
+                // retainOnly only ever visits hulls that are still being solved, so a retired hull
+                // would keep its entry forever.
+                ewar.forgetShip(transition.after().ship());
             }
         });
         // The one presentation hook every guided-weapon causal event funnels through, exactly like
@@ -745,7 +750,7 @@ public final class VoidcraftBootstrap implements ModInitializer {
                 knowledge, stationProtocol, ships.directory(), SharePolicy.CREW);
         sensorObservers.addRetirementHook(discoveredSubsystems::forgetObserver);
         sensorObservers.addRetirementHook(targetDesignations::clear);
-        sensorObservers.addRetirementHook(locks::retire);
+        sensorObservers.addRetirementHook(observer -> locks.retire(observer, ships.tick()));
         sensorObservers.addRetirementHook(spoofProjections::retire);
         SensorTickDriver sensorDriver =
                 new SensorTickDriver(sensorObservers, spoofOverlay, sensorSweep, knowledge);

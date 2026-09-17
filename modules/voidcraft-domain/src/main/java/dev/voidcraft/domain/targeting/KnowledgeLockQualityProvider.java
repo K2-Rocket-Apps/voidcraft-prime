@@ -8,6 +8,7 @@ import dev.voidcraft.domain.sensor.ContactRecord;
 import dev.voidcraft.domain.sensor.KnowledgeLedger;
 import dev.voidcraft.domain.sensor.ObserverContext;
 import dev.voidcraft.domain.sensor.ObserverKnowledge;
+import dev.voidcraft.model.ewar.EwarMath;
 import dev.voidcraft.model.lock.LockProgression;
 import dev.voidcraft.model.lock.LockQuality;
 import dev.voidcraft.model.lock.LockQualityView;
@@ -96,11 +97,22 @@ public final class KnowledgeLockQualityProvider implements LockQualityProvider {
         Objects.requireNonNull(observer, "observer");
         Objects.requireNonNull(target, "target");
         Objects.requireNonNull(tick, "tick");
+        LockQualityView unlocked = unlocked(observer, target, tick);
         Optional<LockRecord> locked = bestLock(observer, target);
-        if (locked.isPresent()) {
-            return fromLock(locked.get(), target, tick);
+        if (locked.isEmpty()) {
+            return unlocked;
         }
-        return unlocked(observer, target, tick);
+        LockQualityView held = fromLock(locked.get(), target, tick);
+        // The better of the two, and this is not belt and braces. A degraded lock delivers a tuned
+        // fraction of a quality already below the hold threshold, which can be worse than what the
+        // same crew would have got from the contact alone — so before this line, holding a lock
+        // under heavy jamming was strictly worse than not holding one, and releasing the
+        // designation was the correct response to being jammed. That is the same inversion D8 of
+        // the record describes, arriving by a second route. Fire control uses the best information
+        // available to it; it does not get worse for having tried to lock.
+        return held.quality().partsPerThousand() >= unlocked.quality().partsPerThousand()
+                ? held
+                : unlocked;
     }
 
     /** The best guiding lock any seat on this hull holds on this target. */
@@ -143,6 +155,7 @@ public final class KnowledgeLockQualityProvider implements LockQualityProvider {
      */
     private LockQualityView unlocked(ShipHandle observer, TargetRef target, TickStamp tick) {
         int best = 0;
+        int bestJamming = 0;
         Optional<ContactRecord> bestContact = Optional.empty();
         for (ObserverKnowledge knowledge : ledger.all()) {
             if (!knowledge.context().ship().equals(observer.ship())) {
@@ -152,15 +165,23 @@ public final class KnowledgeLockQualityProvider implements LockQualityProvider {
             if (held.isEmpty() || !held.get().state().plotted()) {
                 continue;
             }
+            // Both kinds of jamming, not just the wide one. Targeted jamming is emitted by the
+            // hull being shot at and contributes nothing to a suite measurement, so reading only
+            // the suite left an unlocked shot completely undegraded by the very countermeasure
+            // aimed at the shot — and therefore made declining to lock the correct answer to being
+            // jammed, which is exactly the hole this issue exists to close.
+            int jamming = EwarMath.combine(
+                    interference.againstSuite(observer.ship(), tick),
+                    interference.againstLock(knowledge.context().id(), target.ship(), tick));
             int quality = qualityFor(knowledge.context(), held.get(), tick);
             if (quality > best) {
                 best = quality;
+                bestJamming = jamming;
                 bestContact = held;
             }
         }
-        int jamming = interference.againstSuite(observer.ship(), tick);
         int capped = Math.min(
-                LockProgression.effectiveQualityPermille(best, jamming),
+                LockProgression.effectiveQualityPermille(best, bestJamming),
                 tuning.unlockedCeilingPermille());
         if (capped == 0 || bestContact.isEmpty()) {
             return LockQualityView.none(target, tick);

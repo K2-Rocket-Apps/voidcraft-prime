@@ -28,6 +28,8 @@ package dev.voidcraft.model.lock;
  *     0 to 1000
  * @param unlockedCeilingPermille the most guidance quality a ship can get without a lock at all,
  *     0 to 1000
+ * @param reacquireProgressPermille how much acquisition progress a retained lock keeps when it
+ *     reacquires, 0 to 1000
  * @param maxLocksPerObserver how many locks one seat may hold at once, positive
  */
 public record LockTuning(
@@ -40,6 +42,7 @@ public record LockTuning(
         int reacquireWindowTicks,
         int degradedQualityPermille,
         int unlockedCeilingPermille,
+        int reacquireProgressPermille,
         int maxLocksPerObserver) {
 
     /**
@@ -47,7 +50,7 @@ public record LockTuning(
      * survives two seconds of interference, and is worth reacquiring for five.
      */
     public static final LockTuning DEFAULT =
-            new LockTuning(420, 300, 120, 30, 50, 40, 100, 600, 600, 4);
+            new LockTuning(420, 300, 120, 30, 50, 40, 100, 600, 600, 500, 4);
 
     public LockTuning {
         requirePermille(acquireThresholdPermille, "acquireThresholdPermille");
@@ -55,6 +58,7 @@ public record LockTuning(
         requirePermille(breakThresholdPermille, "breakThresholdPermille");
         requirePermille(degradedQualityPermille, "degradedQualityPermille");
         requirePermille(unlockedCeilingPermille, "unlockedCeilingPermille");
+        requirePermille(reacquireProgressPermille, "reacquireProgressPermille");
         if (holdThresholdPermille > acquireThresholdPermille) {
             throw new IllegalArgumentException(
                     "a lock must not be harder to keep than to get");

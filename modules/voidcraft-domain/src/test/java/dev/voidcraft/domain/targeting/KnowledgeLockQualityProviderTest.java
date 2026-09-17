@@ -356,4 +356,64 @@ class KnowledgeLockQualityProviderTest {
                         .of(SweepFixtures.TARGET_SHIP).orElseThrow().estimate().position(),
                 view.believedPosition().orElseThrow());
     }
+
+    /**
+     * Regression for the inversion an independent review demonstrated. A targeted jammer is emitted
+     * by the hull being shot at and contributes nothing to a <em>suite</em> measurement, so a field
+     * that only answers {@code againstSuite} left the unlocked path undegraded — and a degraded
+     * lock, delivering a fraction of a quality already below the hold threshold, came out worse
+     * than no lock at all. Releasing the designation became the correct response to being jammed,
+     * which is the very hole this issue exists to close.
+     *
+     * <p>The field here is one a real emitter can produce: targeted jamming only, exactly as
+     * {@code EwarSystem} builds it. The earlier test hand-wrote a field answering 900 to both
+     * questions, which no single emitter can ever do, and that is why it passed.
+     */
+    private static dev.voidcraft.domain.ewar.InterferenceIndex targetedOnly(int permille) {
+        return new dev.voidcraft.domain.ewar.InterferenceIndex() {
+
+            @Override
+            public int againstLock(dev.voidcraft.model.sensor.ObserverId who,
+                    dev.voidcraft.model.ship.ShipKey target, TickStamp now) {
+                return permille;
+            }
+
+            @Override
+            public int againstSuite(dev.voidcraft.model.ship.ShipKey ship, TickStamp now) {
+                return 0;
+            }
+        };
+    }
+
+    @Test
+    @DisplayName("targeted jamming degrades an unlocked shot, so declining to lock dodges nothing")
+    void targetedJammingIsNotDodgedByNotLocking() {
+        Locked scene = new Locked();
+        int clean = scene.unlockedQuality();
+        scene.provider.useInterference(targetedOnly(900));
+        int jammed = scene.quality();
+        assertTrue(jammed < clean, jammed + " should be worse than the unjammed " + clean);
+    }
+
+    @Test
+    @DisplayName("holding a lock is never worse than not holding one, however hard the jamming")
+    void aLockIsNeverAPenalty() {
+        for (int jamming : new int[] {0, 200, 400, 600, 800, 1000}) {
+            Locked scene = new Locked();
+            scene.lockSystem.useInterference(targetedOnly(jamming));
+            scene.provider.useInterference(targetedOnly(jamming));
+            scene.designate().advance(LockTuning.DEFAULT.acquireTicks() + 4);
+            int withLock = scene.quality();
+
+            Locked bare = new Locked();
+            bare.provider.useInterference(targetedOnly(jamming));
+            bare.advance(LockTuning.DEFAULT.acquireTicks() + 4);
+            int withoutLock = bare.quality();
+
+            assertTrue(withLock >= withoutLock,
+                    "at " + jamming + " permille a lock gave " + withLock
+                            + " and no lock gave " + withoutLock
+                            + "; releasing the designation must never be the better play");
+        }
+    }
 }

@@ -201,7 +201,9 @@ class ScienceReplicationHookTest {
         LockProjection projected = report.locks().get(0);
         assertEquals(new ContactToken(41L), projected.contact());
         assertEquals(LockState.LOCKED, projected.state());
-        assertEquals(820, projected.deliveredQualityPermille());
+        assertEquals(800, projected.deliveredQualityPermille(),
+                "quality is published in hundredths: the exact number divided back into the "
+                        + "jamming strength beside it in the same report");
         assertEquals(InterferenceBand.MODERATE, report.interference());
     }
 

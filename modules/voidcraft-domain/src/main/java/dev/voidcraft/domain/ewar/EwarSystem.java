@@ -338,7 +338,7 @@ public final class EwarSystem {
                     entry.getKey(),
                     tierCapFor(band),
                     Optional.empty(),
-                    new Confidence(Math.max(0, 1000 - strength)),
+                    confidenceCapFor(band),
                     Set.of(),
                     now));
             installed++;
@@ -365,6 +365,33 @@ public final class EwarSystem {
      * <p>The bands rather than the permille, so the cut points a crew is told about and the cut
      * points the simulation uses are the same three numbers.
      */
+    /**
+     * The best confidence a return off a jammed hull may carry, as a function of the band alone.
+     *
+     * <p>Derived from the band and never from the strength, and that is a confidentiality decision
+     * rather than a modelling one. {@code SpoofOverlay} pins a return's confidence to this cap, and
+     * a contact's confidence is an exact number on the wire for every observer at every tier. A cap
+     * of {@code 1000 − strength} therefore published the emitter's source strength to anybody who
+     * scanned the hull, and since base strength and mode multiplier are fixed catalog constants,
+     * that strength divides out into the jammer component's exact health — a deep, role-gated
+     * field, handed over at any tier with no role grant and no range term. An adversarial review
+     * recovered it exactly.
+     *
+     * <p>Three values for three bands means the cap discloses the band and nothing else, and the
+     * band is what the jammed crew is told anyway.
+     *
+     * @param band the interference this hull is radiating
+     * @return the confidence ceiling a return off it may carry
+     */
+    private static Confidence confidenceCapFor(InterferenceBand band) {
+        return new Confidence(switch (band) {
+            case SEVERE -> 300;
+            case MODERATE -> 550;
+            case LIGHT -> 800;
+            case NONE -> 1000;
+        });
+    }
+
     private static ScanTier tierCapFor(InterferenceBand band) {
         return switch (band) {
             case SEVERE -> ScanTier.BASIC;

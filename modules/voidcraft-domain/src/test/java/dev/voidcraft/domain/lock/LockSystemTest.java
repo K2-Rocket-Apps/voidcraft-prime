@@ -267,7 +267,7 @@ class LockSystemTest {
         @DisplayName("a seat that ends takes its locks with it")
         void observerRetired() {
             Scene scene = new Scene().designate().advance(LockTuning.DEFAULT.acquireTicks() + 2);
-            assertEquals(1, scene.system.retire(scene.observer.id()));
+            assertEquals(1, scene.system.retire(scene.observer.id(), new TickStamp(scene.tick)));
             assertEquals(0, scene.locks.size());
             assertEquals(LockCause.OBSERVER_RETIRED,
                     scene.events.get(scene.events.size() - 1).cause());

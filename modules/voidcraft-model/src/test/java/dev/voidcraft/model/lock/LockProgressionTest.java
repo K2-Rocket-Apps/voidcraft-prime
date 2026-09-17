@@ -167,15 +167,42 @@ class LockProgressionTest {
         }
 
         @Test
-        @DisplayName("a returning target restarts the acquisition rather than restoring the lock")
-        void reacquiresFromScratch() {
+        @DisplayName("a returning target reacquires rather than being handed its lock back")
+        void reacquiresIntoAnAcquisition() {
             LockCycle broken =
                     LockProgression.advance(acquiredLock(), COLLAPSED, 0, true, TUNING).cycle();
             LockStep step = LockProgression.advance(broken, GOOD, 0, true, TUNING);
             assertEquals(LockCause.REACQUIRED, step.cause());
             assertEquals(LockState.ACQUIRING, step.cycle().state());
-            assertEquals(0, step.cycle().progressPermille());
-            assertFalse(step.cycle().guiding());
+            assertFalse(step.cycle().guiding(), "a reacquisition still guides nothing");
+        }
+
+        @Test
+        @DisplayName("reacquisition is cheaper than acquisition, or retaining a lock is worse than not")
+        void reacquisitionIsCheaperThanAcquisition() {
+            LockCycle broken =
+                    LockProgression.advance(acquiredLock(), COLLAPSED, 0, true, TUNING).cycle();
+            LockStep reacquired = LockProgression.advance(broken, GOOD, 0, true, TUNING);
+
+            assertTrue(reacquired.cycle().progressPermille()
+                            > LockProgression.begin(TUNING).cycle().progressPermille(),
+                    "a retained lock must keep something, or the window buys nothing");
+            assertEquals(TUNING.reacquireProgressPermille(),
+                    reacquired.cycle().progressPermille());
+        }
+
+        @Test
+        @DisplayName("reacquisition converts at the hold threshold, not the harder acquire one")
+        void reacquisitionConvertsAtTheHoldThreshold() {
+            LockCycle broken =
+                    LockProgression.advance(acquiredLock(), COLLAPSED, 0, true, TUNING).cycle();
+            int between = (TUNING.holdThresholdPermille() + TUNING.acquireThresholdPermille()) / 2;
+            assertTrue(between < TUNING.acquireThresholdPermille());
+
+            LockStep step = LockProgression.advance(broken, between, 0, true, TUNING);
+
+            assertEquals(LockCause.REACQUIRED, step.cause(),
+                    "a quality too weak to start a fresh acquisition still restarts a retained one");
         }
 
         @Test

@@ -6,6 +6,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import dev.voidcraft.domain.sensor.ContactRecord;
 import dev.voidcraft.domain.sensor.ObserverContext;
+import dev.voidcraft.domain.sensor.ObserverKnowledge;
 import dev.voidcraft.domain.sensor.SweepFixtures;
 import dev.voidcraft.model.component.ComponentRecord;
 import dev.voidcraft.model.ewar.EwarMode;
@@ -210,5 +211,28 @@ class DecoyLauncherTest {
         assertNotEquals(
                 scene.store.of(scene.watcher.id()).get(0).believed().position(),
                 scene.store.of(secondWatcher.id()).get(0).believed().position());
+    }
+
+    /**
+     * Regression for the side channel an adversarial review demonstrated: the launcher minted the
+     * projection's contact token before the store decided whether anybody would believe it, and the
+     * token counter is on the wire for every contact its owner holds. The victim could therefore
+     * count the decoys fired at them by sampling their own next token — an attacker-timed source
+     * count handed to the one crew the whole subsystem exists to keep in the dark.
+     */
+    @Test
+    @DisplayName("a decoy nobody believes costs its target nothing it can observe")
+    void adiscriminatedLaunchMintsNoToken() {
+        Scene scene = new Scene(400);
+        ObserverKnowledge victim =
+                scene.fixture.ledger.knowledgeOf(scene.watcher.id()).orElseThrow();
+        long before = victim.mintToken().value();
+        for (long tick = 600L; tick < 700L; tick++) {
+            scene.launch(tick);
+        }
+        assertEquals(0, scene.store.countOf(scene.watcher.id()),
+                "this scene's analysis discriminates every projection");
+        assertEquals(before + 1L, victim.mintToken().value(),
+                "only this test's own two samples may have moved the counter");
     }
 }
