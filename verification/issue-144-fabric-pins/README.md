@@ -79,9 +79,37 @@ sidecars.
 **Conclusion: Fabric rebuilt and republished the individual module jars. The code is unchanged and
 this is benign drift, not a compromise.**
 
+## Both checksums are trusted, not just the new one
+
+The first attempt replaced each stale value with the currently-served one, and CI went red on the
+same forty artifacts — the mirror image of the original failure. The shared runner's Gradle cache
+still holds the *original* files, so it checked those against the new pins and refused them. Neither
+checksum alone is right: upstream serves one file today and the runner holds the other, and both are
+authentic Fabric artifacts from different points in time.
+
+Gradle has a mechanism for exactly this. Each of the 55 entries now carries the republished
+checksum as its value and the original as an `<also-trust>`:
+
+```xml
+<artifact name="fabric-api-base-0.4.32+1802ada577.jar">
+   <sha256 value="e64f2139...02af" origin="Repinned for issue #144: upstream republish; ...">
+      <also-trust value="ea64ac4b...fb95"/>
+   </sha256>
+</artifact>
+```
+
+**Trusting two checksums is only defensible because of the bytecode comparison above.** The two
+files are the same code; what differs is packaging metadata. An `also-trust` added without that
+evidence would be a way of making a red build green, which is the thing this mechanism exists to
+prevent.
+
+Verified rather than assumed: inverting every pair, so the *original* checksum is the value and the
+republished one is the `also-trust`, still builds successfully in a container that holds only the
+republished files. Gradle accepts either, whichever way round they sit.
+
 ## What changed
 
-The 55 stale sha256 values, and nothing else. `--write-verification-metadata` was deliberately not
+The 55 sha256 values and an `<also-trust>` beside each, and nothing else. `--write-verification-metadata` was deliberately not
 used: no version changed, so the resolved graph and therefore the lock state are identical, and
 regenerating the whole file would have churned 271 components' worth of entries and risked dropping
 the four `trusted-artifacts` rules for locally generated archives. Editing exactly the drifted
@@ -95,6 +123,7 @@ unchanged"`, so the file itself says why those rows differ in provenance from ev
 | Command | Result |
 |---|---|
 | `./gradlew help` (verification **on**, no override flag) | **BUILD SUCCESSFUL** — resolves and verifies `:modImplementation` |
+| the same, with every pair inverted | **BUILD SUCCESSFUL** — proves `also-trust` is honoured and both files pass |
 | `./gradlew build` | **BUILD SUCCESSFUL** — see the issue-36 follow-up evidence for counts |
 | `./gradlew verifySelectedPins` | **BUILD SUCCESSFUL** |
 

@@ -202,6 +202,13 @@ geometry and hand the overlay a finished per-pair effect keeps that property int
 resolved graph and lock state are identical and only checksums moved. A full rewrite would churn 271
 components and risk dropping the four `trusted-artifacts` rules for locally generated archives.
 
+**Replacing each stale checksum rather than trusting both.** Tried first, and CI went red on the
+same forty artifacts — the mirror of the original failure, because the shared runner's cache holds
+the original files while upstream serves the republished ones. Both are authentic; neither alone is
+right. Each entry now carries the republished value with the original as an `<also-trust>`. That is
+defensible only because the two files were shown to be the same code, class for class; without that
+evidence an `also-trust` is just a way of making a red build green.
+
 **A distinct refusal reason for a replayed inspection tick (#145).** `KnowledgeRefusal` is in
 `voidcraft-contract`'s `ContactQueryResponse`, so a new constant widens a network contract to
 describe something only a server-side operator console can reach, and cuts against that enum's rule
