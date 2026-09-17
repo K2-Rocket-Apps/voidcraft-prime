@@ -132,16 +132,40 @@ public final class PermissionedKnowledgeInspector {
         audit.addLast(entry);
     }
 
+    /**
+     * Admits one read against this principal's budget, or says why not.
+     *
+     * <p>The window advances on a <em>later</em> tick and is refused on an earlier one. Resetting
+     * on any change, which is what this did, meant the budget held only for a caller that happened
+     * to pass a monotonic tick: alternating between two values made every call a fresh window, so
+     * an operator who chooses their own {@code TickStamp} had no limit at all. The class javadoc
+     * promises a compromised account cannot enumerate every observer's contacts in a tick, and that
+     * has to be a property of this method rather than of its callers' good manners.
+     *
+     * <p>{@code PermissionedCompartmentInspector} and {@code PermissionedLockInspector} already
+     * refuse a replayed tick; this surface has the most sensitive payload of the three and was the
+     * one that did not.
+     *
+     * <p>A replay is {@link KnowledgeRefusal#RATE_LIMITED} rather than a reason of its own, and
+     * that is deliberate. {@code KnowledgeRefusal} is in {@code voidcraft-contract}'s
+     * {@code ContactQueryResponse}, so a new constant would widen a network contract to describe a
+     * condition only a server-side operator console can reach. It would also cut against that
+     * enum's stated rule that every reason is uninformative. "Too many queries this tick" is in any
+     * case exactly what a replayed tick is.
+     */
     private KnowledgeRefusal admit(String principal, TickStamp now) {
         RateWindow window = windows.get(principal);
         if (window == null) {
             if (windows.size() >= maximumPrincipals) {
                 return KnowledgeRefusal.RATE_LIMITED;
             }
+            // A principal with no window is not replaying anything, so its first read is admitted
+            // whatever tick it names.
             window = new RateWindow(now.tick());
             windows.put(principal, window);
-        }
-        if (window.tick != now.tick()) {
+        } else if (now.tick() < window.tick) {
+            return KnowledgeRefusal.RATE_LIMITED;
+        } else if (now.tick() > window.tick) {
             window.tick = now.tick();
             window.used = 0;
         }

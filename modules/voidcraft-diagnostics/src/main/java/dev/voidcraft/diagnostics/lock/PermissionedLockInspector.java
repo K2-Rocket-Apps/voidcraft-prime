@@ -190,10 +190,13 @@ public final class PermissionedLockInspector {
      * Admits one read, or names why not.
      *
      * <p>A tick before the one this principal last used is {@link InspectionRefusal#STALE_TICK}
-     * rather than a fresh window. {@code PermissionedKnowledgeInspector} resets its counter on any
-     * tick change, which lets a caller that chooses its own {@code TickStamp} reopen the window by
-     * replaying an earlier tick; {@code PermissionedCompartmentInspector} already refuses that, and
-     * this surface follows the stricter of the two.
+     * rather than a fresh window, because a caller that chooses its own {@code TickStamp} would
+     * otherwise reopen an exhausted window by replaying an earlier tick.
+     *
+     * <p>This note used to record that {@code PermissionedKnowledgeInspector} was the one surface
+     * that did not refuse a replay. Issue #145 closed that, so every permissioned inspector in this
+     * module now agrees, and {@code PermissionedInspectorRateWindowTest} is what keeps the next one
+     * from being written the old way.
      */
     private InspectionRefusal admit(String principal, TickStamp now) {
         RateWindow existing = windows.get(principal);
