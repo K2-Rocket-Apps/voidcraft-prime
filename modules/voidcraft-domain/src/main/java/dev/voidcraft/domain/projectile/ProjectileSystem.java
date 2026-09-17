@@ -238,17 +238,28 @@ public final class ProjectileSystem implements ShipLifecycleListener {
         // never enters the block at all and also coasts on its current heading, unchanged.
         if (working.tuning().guidanceMode() == GuidanceMode.LOCK_FOLLOWING && working.target().isPresent()) {
             TargetRef target = working.target().orElseThrow();
-            working = working.withQuality(queryGuidanceQuality(working, target, tick));
+            LockQualityView view = queryGuidance(working, target, tick);
+            working = working.withQuality(view.quality());
             if (!ProjectileMotionMath.hasLostGuidance(working)) {
+                // Proximity fuses sense the hull, not the crew's opinion of where it is, so the
+                // threat point stays truth. Steering does not: a round follows the belief its
+                // firing ship's lock is aiming by, which is what makes a decoy or a stale estimate
+                // cost an intercept instead of being decoration.
                 Optional<ShipKinematics> targetKinematics = resolveTargetKinematics(target);
                 if (targetKinematics.isPresent()) {
-                    ShipKinematics kinematics = targetKinematics.orElseThrow();
-                    WorldPoint targetPosition = kinematics.frame().worldAnchor();
-                    proximityThreatPoint = Optional.of(targetPosition);
-                    guidancePoint = Optional.of(leadPredictedPoint(working, kinematics, targetPosition));
+                    proximityThreatPoint =
+                            Optional.of(targetKinematics.orElseThrow().frame().worldAnchor());
                 }
-                // else: target kinematics unavailable this tick (unresolvable, or its own physics
-                // view not yet published) -> coast, exactly like lost guidance.
+                Optional<WorldPoint> believed = believedGuidancePoint(working, view);
+                if (believed.isPresent()) {
+                    guidancePoint = believed;
+                } else if (targetKinematics.isPresent()) {
+                    ShipKinematics kinematics = targetKinematics.orElseThrow();
+                    guidancePoint = Optional.of(leadPredictedPoint(working,
+                            kinematics.linearVelocityMetresPerSecond(),
+                            kinematics.frame().worldAnchor()));
+                }
+                // else: no belief and no kinematics this tick -> coast, exactly like lost guidance.
             }
             // else: hasLostGuidance -> coast on the last heading (guidancePoint stays empty).
         }
@@ -420,15 +431,32 @@ public final class ProjectileSystem implements ShipLifecycleListener {
         }
     }
 
-    private LockQuality queryGuidanceQuality(ProjectileState state, TargetRef target, TickStamp tick) {
+    private LockQualityView queryGuidance(ProjectileState state, TargetRef target, TickStamp tick) {
         ShipResult<ShipHandle> observerHandle = ships.resolve(state.ownerShip());
         if (!observerHandle.isAvailable()) {
             // The launching ship is no longer live (retired, or never tracked under this key).
             // Treated identically to a failed lock query: no guidance input this tick.
-            return LockQuality.NONE;
+            return LockQualityView.none(target, tick);
         }
-        LockQualityView view = lockQuality.query(observerHandle.orElseThrow(), target, tick);
-        return view.quality();
+        return lockQuality.query(observerHandle.orElseThrow(), target, tick);
+    }
+
+    /**
+     * The point a round steers at when its firing ship's lock has a belief to offer.
+     *
+     * <p>Empty when the provider models no knowledge — the scripted double the guided-weapon tests
+     * use is deliberately one of those — in which case the caller falls back to the target's own
+     * kinematics, which is what Issue #26 did for every round. Production always supplies a belief
+     * while quality is non-zero, so the fallback is a test-double path rather than a live one.
+     */
+    private static Optional<WorldPoint> believedGuidancePoint(
+            ProjectileState state, LockQualityView view) {
+        if (view.believedPosition().isEmpty()) {
+            return Optional.empty();
+        }
+        WorldVector believedVelocity = view.believedVelocity().orElse(WorldVector.ZERO);
+        return Optional.of(leadPredictedPoint(
+                state, believedVelocity, view.believedPosition().orElseThrow()));
     }
 
     private Optional<ShipKinematics> resolveTargetKinematics(TargetRef target) {
@@ -441,8 +469,7 @@ public final class ProjectileSystem implements ShipLifecycleListener {
     }
 
     private static WorldPoint leadPredictedPoint(
-            ProjectileState state, ShipKinematics targetKinematics, WorldPoint targetPosition) {
-        WorldVector targetVelocity = targetKinematics.linearVelocityMetresPerSecond();
+            ProjectileState state, WorldVector targetVelocity, WorldPoint targetPosition) {
         double distance = state.position().distanceTo(targetPosition);
         double maxSpeed = Math.max(1, state.tuning().propulsion().maxSpeedMetresPerTick());
         double leadTicks = Math.min(MAX_LEAD_TICKS, distance / maxSpeed);

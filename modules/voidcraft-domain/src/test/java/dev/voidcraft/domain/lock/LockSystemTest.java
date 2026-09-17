@@ -1,0 +1,299 @@
+package dev.voidcraft.domain.lock;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
+import dev.voidcraft.domain.ewar.InterferenceIndex;
+import dev.voidcraft.domain.sensor.ContactRecord;
+import dev.voidcraft.domain.sensor.ObserverContext;
+import dev.voidcraft.domain.sensor.SweepFixtures;
+import dev.voidcraft.domain.targeting.TargetDesignation;
+import dev.voidcraft.domain.targeting.TargetDesignationRegistry;
+import dev.voidcraft.domain.targeting.TargetSolutionService;
+import dev.voidcraft.domain.targeting.TargetSolutionTuning;
+import dev.voidcraft.model.lock.LockCause;
+import dev.voidcraft.model.lock.LockState;
+import dev.voidcraft.model.lock.LockTuning;
+import dev.voidcraft.model.sensor.EmissionProfile;
+import dev.voidcraft.model.sensor.ObserverId;
+import dev.voidcraft.model.sensor.SensorMode;
+import dev.voidcraft.model.ship.ShipKey;
+import dev.voidcraft.model.space.WorldPoint;
+import dev.voidcraft.model.time.TickStamp;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Optional;
+import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Nested;
+import org.junit.jupiter.api.Test;
+
+/**
+ * Issue #36: a lock is earned over time from what the crew knows, held against conditions, and
+ * degraded before it is lost.
+ */
+class LockSystemTest {
+
+    private static final WorldPoint ORIGIN = new WorldPoint(0, 64, 0);
+    private static final long SWEEP_START = 10L;
+    private static final int SWEEP_TICKS = 400;
+
+    private static final class Scene {
+
+        final SweepFixtures.World fixture = new SweepFixtures.World();
+        final TargetDesignationRegistry designations = new TargetDesignationRegistry();
+        final LockRegistry locks = new LockRegistry(LockTuning.DEFAULT);
+        final List<LockChangeEvent> events = new ArrayList<>();
+        final ObserverContext observer;
+        final LockSystem system;
+        long tick = SWEEP_START + SWEEP_TICKS;
+
+        Scene() {
+            SweepFixtures.surveyArray(
+                    fixture.registry, SweepFixtures.OBSERVER_SHIP, SensorMode.ACTIVE);
+            SweepFixtures.equipTarget(fixture.registry, SweepFixtures.TARGET_SHIP);
+            fixture.shields.put(
+                    SweepFixtures.TARGET_SHIP, SweepFixtures.shields(SweepFixtures.TARGET_SHIP));
+            fixture.world.at(SweepFixtures.OBSERVER_SHIP, ORIGIN);
+            fixture.world.present(SweepFixtures.candidate(
+                    SweepFixtures.TARGET_SHIP, new WorldPoint(0, 64, -200), EmissionProfile.SILENT));
+            observer = SweepFixtures.observer(
+                    1L, SweepFixtures.OBSERVER_SHIP, SweepFixtures.tactical());
+            fixture.ledger.register(observer);
+            fixture.run(SWEEP_START, SWEEP_TICKS);
+            system = new LockSystem(
+                    fixture.ledger,
+                    designations,
+                    new TargetSolutionService(
+                            fixture.ledger, fixture.discovered, TargetSolutionTuning.DEFAULT),
+                    locks,
+                    LockTuning.DEFAULT);
+            system.useEventHook(new LockEventHook() {
+
+                @Override
+                public void onLockChanged(LockChangeEvent event) {
+                    events.add(event);
+                }
+            });
+        }
+
+        ContactRecord contact() {
+            return fixture.ledger.knowledgeOf(observer.id()).orElseThrow()
+                    .of(SweepFixtures.TARGET_SHIP).orElseThrow();
+        }
+
+        Scene designate() {
+            designations.designate(observer.id(),
+                    TargetDesignation.ofHull(contact().token(), new TickStamp(tick)));
+            return this;
+        }
+
+        Scene jamming(int permille) {
+            system.useInterference(new InterferenceIndex() {
+
+                @Override
+                public int againstLock(ObserverId who, ShipKey target, TickStamp now) {
+                    return permille;
+                }
+
+                @Override
+                public int againstSuite(ShipKey observerShip, TickStamp now) {
+                    return permille;
+                }
+            });
+            return this;
+        }
+
+        Scene advance(int ticks) {
+            for (int step = 0; step < ticks; step++) {
+                system.tick(new TickStamp(++tick));
+            }
+            return this;
+        }
+
+        Optional<LockRecord> lock() {
+            return locks.of(observer.id(), SweepFixtures.TARGET_SHIP);
+        }
+
+        LockState state() {
+            return lock().map(record -> record.cycle().state()).orElse(LockState.UNLOCKED);
+        }
+    }
+
+    @Nested
+    @DisplayName("a lock is a standing designation, advanced over time")
+    class Acquisition {
+
+        @Test
+        @DisplayName("no designation means no lock, however well the target is known")
+        void undesignated() {
+            Scene scene = new Scene().advance(200);
+            assertEquals(LockState.UNLOCKED, scene.state());
+            assertEquals(0, scene.locks.size());
+        }
+
+        @Test
+        @DisplayName("a designation opens an acquisition rather than a lock")
+        void designationOpensAnAcquisition() {
+            Scene scene = new Scene().designate().advance(1);
+            assertEquals(LockState.ACQUIRING, scene.state());
+            assertEquals(0, scene.lock().orElseThrow().deliveredQualityPermille(),
+                    "an acquisition guides nothing");
+        }
+
+        @Test
+        @DisplayName("holding the designation converts the acquisition into a lock")
+        void convertsAfterTheAcquisitionWindow() {
+            Scene scene = new Scene().designate().advance(LockTuning.DEFAULT.acquireTicks() + 2);
+            assertEquals(LockState.LOCKED, scene.state());
+            assertTrue(scene.lock().orElseThrow().deliveredQualityPermille() > 0);
+        }
+
+        @Test
+        @DisplayName("the opening tick is a step, not a free extra one")
+        void openingIsItsOwnStep() {
+            Scene scene = new Scene().designate().advance(1);
+            assertEquals(LockCause.DESIGNATED, scene.lock().orElseThrow().lastCause());
+            assertEquals(0, scene.lock().orElseThrow().cycle().progressPermille());
+        }
+
+        @Test
+        @DisplayName("opening a lock is reported as a change from no lock at all")
+        void openingIsReported() {
+            Scene scene = new Scene().designate().advance(1);
+            assertEquals(1, scene.events.size());
+            assertEquals(LockState.UNLOCKED, scene.events.get(0).from());
+            assertEquals(LockState.ACQUIRING, scene.events.get(0).to());
+        }
+    }
+
+    @Nested
+    @DisplayName("electronic warfare")
+    class Interference {
+
+        @Test
+        @DisplayName("heavy jamming degrades a held lock and names interference as the reason")
+        void jammingDegrades() {
+            Scene scene = new Scene().designate().advance(LockTuning.DEFAULT.acquireTicks() + 2);
+            assertEquals(LockState.LOCKED, scene.state());
+            scene.jamming(950).advance(1);
+            assertEquals(LockState.DEGRADED, scene.state());
+            assertEquals(LockCause.INTERFERENCE, scene.lock().orElseThrow().lastCause());
+        }
+
+        @Test
+        @DisplayName("sustained jamming loses the lock through the grace clock, not in one tick")
+        void sustainedJammingBreaksTheLock() {
+            Scene scene = new Scene().designate().advance(LockTuning.DEFAULT.acquireTicks() + 2);
+            scene.jamming(1000).advance(1);
+            assertEquals(LockState.DEGRADED, scene.state(), "never severed outright");
+            scene.advance(LockTuning.DEFAULT.graceTicks());
+            assertEquals(LockState.BROKEN, scene.state());
+        }
+
+        @Test
+        @DisplayName("a degraded lock delivers less quality than a held one")
+        void degradedDeliversLess() {
+            Scene scene = new Scene().designate().advance(LockTuning.DEFAULT.acquireTicks() + 2);
+            int held = scene.lock().orElseThrow().deliveredQualityPermille();
+            scene.jamming(700).advance(1);
+            assertTrue(scene.lock().orElseThrow().deliveredQualityPermille() < held);
+        }
+
+        @Test
+        @DisplayName("jamming stalls an acquisition instead of ending it")
+        void jammingStallsAcquisition() {
+            Scene scene = new Scene().designate().advance(3).jamming(1000).advance(5);
+            assertEquals(LockState.ACQUIRING, scene.state());
+        }
+
+        @Test
+        @DisplayName("interference the field does not report does not move the lock")
+        void noFieldMeansNoInterference() {
+            Scene scene = new Scene().designate().advance(LockTuning.DEFAULT.acquireTicks() + 20);
+            assertEquals(LockState.LOCKED, scene.state());
+            assertEquals(0, scene.lock().orElseThrow().interferencePermille());
+        }
+    }
+
+    @Nested
+    @DisplayName("letting go")
+    class Release {
+
+        @Test
+        @DisplayName("a designation moved away stops feeding the lock, which breaks and is retained")
+        void undesignatingBreaksTheLock() {
+            Scene scene = new Scene().designate().advance(LockTuning.DEFAULT.acquireTicks() + 2);
+            scene.designations.clear(scene.observer.id());
+            scene.advance(1);
+            assertEquals(LockState.BROKEN, scene.state());
+            assertEquals(LockCause.SIGNAL_LOST, scene.lock().orElseThrow().lastCause());
+        }
+
+        @Test
+        @DisplayName("a retained lock is released once its reacquisition window runs out")
+        void retentionExpires() {
+            Scene scene = new Scene().designate().advance(LockTuning.DEFAULT.acquireTicks() + 2);
+            scene.designations.clear(scene.observer.id());
+            scene.advance(LockTuning.DEFAULT.reacquireWindowTicks() + 2);
+            assertEquals(LockState.UNLOCKED, scene.state());
+            assertEquals(0, scene.locks.size());
+        }
+
+        @Test
+        @DisplayName("re-designating inside the window reacquires rather than starting over cold")
+        void reacquisitionIsCheaper() {
+            Scene scene = new Scene().designate().advance(LockTuning.DEFAULT.acquireTicks() + 2);
+            scene.designations.clear(scene.observer.id());
+            scene.advance(2);
+            assertEquals(LockState.BROKEN, scene.state());
+            scene.designate().advance(1);
+            assertEquals(LockState.ACQUIRING, scene.state());
+            assertEquals(LockCause.REACQUIRED, scene.lock().orElseThrow().lastCause());
+        }
+
+        @Test
+        @DisplayName("a target that goes releases every lock on it outright")
+        void targetGone() {
+            Scene scene = new Scene().designate().advance(LockTuning.DEFAULT.acquireTicks() + 2);
+            int released = scene.system.targetGone(SweepFixtures.TARGET_SHIP, new TickStamp(scene.tick));
+            assertEquals(1, released);
+            assertEquals(0, scene.locks.size());
+            assertEquals(LockCause.TARGET_GONE,
+                    scene.events.get(scene.events.size() - 1).cause());
+        }
+
+        @Test
+        @DisplayName("a seat that ends takes its locks with it")
+        void observerRetired() {
+            Scene scene = new Scene().designate().advance(LockTuning.DEFAULT.acquireTicks() + 2);
+            assertEquals(1, scene.system.retire(scene.observer.id()));
+            assertEquals(0, scene.locks.size());
+            assertEquals(LockCause.OBSERVER_RETIRED,
+                    scene.events.get(scene.events.size() - 1).cause());
+            assertFalse(scene.locks.of(scene.observer.id(), SweepFixtures.TARGET_SHIP).isPresent());
+        }
+    }
+
+    @Nested
+    @DisplayName("bookkeeping")
+    class Bookkeeping {
+
+        @Test
+        @DisplayName("a quiet tick does not bump the lock's version")
+        void quietTicksDoNotDirty() {
+            Scene scene = new Scene().designate().advance(LockTuning.DEFAULT.acquireTicks() + 5);
+            long version = scene.lock().orElseThrow().version();
+            scene.advance(5);
+            assertEquals(version, scene.lock().orElseThrow().version());
+        }
+
+        @Test
+        @DisplayName("per-tick work is bounded by seats, not by ships or contacts")
+        void workIsBoundedBySeats() {
+            Scene scene = new Scene().designate().advance(LockTuning.DEFAULT.acquireTicks() + 2);
+            assertTrue(scene.system.tick(new TickStamp(++scene.tick))
+                    <= LockTuning.DEFAULT.maxLocksPerObserver() * scene.fixture.ledger.all().size());
+        }
+    }
+}

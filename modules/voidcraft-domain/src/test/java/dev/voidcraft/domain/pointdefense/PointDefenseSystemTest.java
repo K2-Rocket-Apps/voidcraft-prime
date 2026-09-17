@@ -362,6 +362,59 @@ class PointDefenseSystemTest {
      * Forcing determinism this way avoids both a flaky probability-based retry loop and exposing the
      * production seed formula as public API just for this test.
      */
+    @Test
+    @DisplayName("a jammed ship intercepts a round its unjammed self would have stopped")
+    void jammingCostsAnIntercept() {
+        ShipKey ship = admit(31);
+        registerGenerator(ship, 1000);
+        ComponentRecord mount = registerMount(ship, cell(1), PointDefenseState.initial());
+        drain(ship);
+        spawnThreat(41L, new WorldPoint(0, 0, 10));
+        tickShip(ship);
+        long hitTick = forcedHitTick(ship.value(), mount.key().value());
+
+        // The same ship, the same mount, the same tick and therefore the same roll: the only thing
+        // that differs is that something is jamming the hull, and the roll it has to beat moves.
+        pointDefense.useInterference(new dev.voidcraft.domain.ewar.InterferenceIndex() {
+
+            @Override
+            public int againstLock(dev.voidcraft.model.sensor.ObserverId observer,
+                    ShipKey target, TickStamp now) {
+                return 1000;
+            }
+
+            @Override
+            public int againstSuite(ShipKey observerShip, TickStamp now) {
+                return 1000;
+            }
+        });
+
+        List<PointDefenseEngagementOutcome> outcomes =
+                pointDefense.engage(handle(ship), new TickStamp(hitTick));
+
+        assertEquals(1, outcomes.size());
+        assertEquals(Optional.of(InterceptOutcome.MISS), outcomes.get(0).outcome(),
+                "a totally blinded mount cannot hit what it would otherwise have hit");
+    }
+
+    @Test
+    @DisplayName("a ship nobody is jamming engages exactly as it always did")
+    void anUnjammedShipIsUnchanged() {
+        ShipKey ship = admit(32);
+        registerGenerator(ship, 1000);
+        ComponentRecord mount = registerMount(ship, cell(1), PointDefenseState.initial());
+        drain(ship);
+        ProjectileState threat = spawnThreat(42L, new WorldPoint(0, 0, 10));
+        tickShip(ship);
+        long hitTick = forcedHitTick(ship.value(), mount.key().value());
+
+        List<PointDefenseEngagementOutcome> outcomes =
+                pointDefense.engage(handle(ship), new TickStamp(hitTick));
+
+        assertEquals(Optional.of(InterceptOutcome.HIT), outcomes.get(0).outcome());
+        assertFalse(projectiles.get(threat.key()).isAvailable());
+    }
+
     private static long forcedHitTick(long shipValue, long mountValue) {
         for (long tick = 1; tick < 5000; tick++) {
             long seed = seedFor(shipValue, tick, mountValue);
