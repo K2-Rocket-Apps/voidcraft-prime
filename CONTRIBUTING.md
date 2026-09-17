@@ -213,6 +213,15 @@ one directory instead of something every future content issue has to
 re-derive. `ClientAssetCompletenessTest` (see the command table above) enforces
 that every registered `voidcraft:` id actually has its assets there.
 
+**That check enumerates ids via `RepairIds`/`BridgeIds` and `RepairRegistrations`/
+`BridgeRegistrations` by name, not by scanning the live block/item registries.**
+A future issue that adds a new registered-content class pair (a new `*Ids`/
+`*Registrations` class, not just new constants on an existing one) must add it
+to `ClientAssetCompletenessTest`'s `ID_CLASSES`/`REGISTRATION_CLASSES` arrays or
+its ids are silently excluded from the gate — a false-green result rather than
+a caught defect. See that class's javadoc for why it can't bootstrap the real
+registries instead.
+
 ## Changing dependencies
 
 Dependency upgrades are their own issue (ADR-0001 upgrade policy). No agent may

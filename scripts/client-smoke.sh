@@ -172,6 +172,14 @@ reject_line "no crash report" \
     "(Minecraft ran into a problem|A fatal error|Failed to create window|EXCEPTION_ACCESS_VIOLATION)"
 reject_line "no render thread exception" 'Exception in thread "Render thread"'
 
+# Issue #126: the startup resource reload logs "Missing textures in model
+# <id>..." for any block/item model whose texture reference doesn't resolve.
+# Valkyrien Skies ships its own test fixtures with expected missing textures
+# (they are not part of this mod's content), so this only rejects the pattern
+# scoped to the voidcraft: namespace rather than the line generically.
+reject_line "no missing-texture warning for a voidcraft: model" \
+    "Missing textures in model voidcraft:"
+
 # This VM has no sound card, so Minecraft cannot open an OpenAL device and
 # disables audio. That is an environment fact, not a defect in this build, and
 # Minecraft handles it by design ("Turning off sounds & music") and continues to

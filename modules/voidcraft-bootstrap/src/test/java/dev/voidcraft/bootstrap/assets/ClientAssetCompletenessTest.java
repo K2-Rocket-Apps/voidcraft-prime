@@ -29,9 +29,14 @@ import org.junit.jupiter.api.Test;
  * {@code dev.voidcraft.adapter.fabric} must have a resolvable blockstate/model and lang key, or it
  * renders as the missing-model checkerboard in game.
  *
- * <p>This lives in {@code voidcraft-bootstrap} because ADR-0002 D1 makes it the only module allowed
- * to depend on both the registration code ({@code voidcraft-adapter-fabric}) and the client asset
- * resources ({@code voidcraft-client}).
+ * <p>This lives in {@code voidcraft-bootstrap} rather than in {@code voidcraft-adapter-fabric-client}
+ * — the only other module ADR-0002 D1's {@code module-rules.txt} also grants edges to both the
+ * registration code ({@code voidcraft-adapter-fabric}) and the client asset resources ({@code
+ * voidcraft-client}) — because {@code voidcraft-bootstrap} is the composition root that actually
+ * calls every registration entry point ({@code RepairRegistrations#registerAll()}, {@code
+ * BridgeRegistrations#registerAll()}); {@code voidcraft-adapter-fabric-client} never does (it only
+ * wires {@code MenuScreens} in {@code BridgeClientRegistrations}), so it has no reason to see the
+ * server-side registration classes this check reads.
  *
  * <p>This deliberately does NOT bootstrap Minecraft's registries or construct a real {@link Block}/
  * item: outside Fabric Loader's Mixin-transformed launch (which a plain {@code ./gradlew test} JVM
