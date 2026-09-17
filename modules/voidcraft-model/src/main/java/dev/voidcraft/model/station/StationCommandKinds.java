@@ -126,6 +126,26 @@ public final class StationCommandKinds {
             "voidcraft", "targeting.select_target", CommandDomain.WEAPONS,
             CommandDisposition.DESIRED_STATE);
 
+    /**
+     * One electronic-warfare emitter's commanded mode. Science's second SENSORS-domain control:
+     * VISION.md puts electronic warfare on the Science console beside scanning, and a mode is a
+     * standing setting exactly as a sensor array's is.
+     */
+    public static final StationCommandKind EWAR_SET_MODE = new StationCommandKind(
+            "voidcraft", "ewar.set_mode", CommandDomain.SENSORS,
+            CommandDisposition.DESIRED_STATE);
+
+    /**
+     * Tactical letting go of its designation. Desired state, like the selection it undoes: losing
+     * one of two releases in a tick loses an intermediate state, not an action.
+     *
+     * <p>Until this existed a seat could designate and re-designate but never stop, so a crew that
+     * wanted to break a lock had to point their fire control at something else.
+     */
+    public static final StationCommandKind TARGETING_RELEASE = new StationCommandKind(
+            "voidcraft", "targeting.release_target", CommandDomain.WEAPONS,
+            CommandDisposition.DESIRED_STATE);
+
     private StationCommandKinds() {
     }
 
@@ -153,6 +173,8 @@ public final class StationCommandKinds {
                 LAUNCHER_REQUEST_LAUNCH,
                 POINT_DEFENSE_SET_MODE,
                 SENSOR_SET_MODE,
-                TARGETING_SELECT);
+                TARGETING_SELECT,
+                EWAR_SET_MODE,
+                TARGETING_RELEASE);
     }
 }

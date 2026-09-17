@@ -99,6 +99,9 @@ def scannedPaths = [
     // Issue #35's evidence, on the same principle as Issue #34's above: prose this repository
     // authors, so the whitespace and column rules apply to it.
     "verification/issue-35-sensor-targeting/README.md",
+    // Issue #36's evidence, same principle.
+    "verification/issue-36-locks-ewar/README.md",
+    "verification/issue-36-locks-ewar/review",
     // Issue #31's vertical slice: its README is this repository's own prose and carries no
     // machine-written capture at all, because every figure in it is printed by a test that runs on
     // every build rather than pasted from a run someone has to be trusted about.
