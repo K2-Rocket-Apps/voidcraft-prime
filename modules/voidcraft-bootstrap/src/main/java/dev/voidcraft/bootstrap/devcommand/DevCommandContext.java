@@ -4,6 +4,7 @@ import dev.voidcraft.diagnostics.atmosphere.CompartmentInspector;
 import dev.voidcraft.diagnostics.component.ComponentInspector;
 import dev.voidcraft.diagnostics.helm.HelmInspector;
 import dev.voidcraft.diagnostics.hazard.HazardInspector;
+import dev.voidcraft.diagnostics.lock.PermissionedLockInspector;
 import dev.voidcraft.domain.helm.HelmCommands;
 import dev.voidcraft.diagnostics.power.PowerInspector;
 import dev.voidcraft.diagnostics.power.ReactorInspector;
@@ -72,6 +73,7 @@ public final class DevCommandContext {
     private final StationRegistry stations;
     private final StationProtocol stationProtocol;
     private final StationInspector stationInspector;
+    private final PermissionedLockInspector lockInspector;
     private final Supplier<TickStamp> tickSupplier;
     private final DevShipSpawner shipSpawner;
     private final DevFlightProbeSource flightProbes;
@@ -104,6 +106,7 @@ public final class DevCommandContext {
             StationRegistry stations,
             StationProtocol stationProtocol,
             StationInspector stationInspector,
+            PermissionedLockInspector lockInspector,
             Supplier<TickStamp> tickSupplier,
             DevShipSpawner shipSpawner,
             DevFlightProbeSource flightProbes) {
@@ -134,6 +137,7 @@ public final class DevCommandContext {
         this.stations = Objects.requireNonNull(stations, "stations");
         this.stationProtocol = Objects.requireNonNull(stationProtocol, "stationProtocol");
         this.stationInspector = Objects.requireNonNull(stationInspector, "stationInspector");
+        this.lockInspector = Objects.requireNonNull(lockInspector, "lockInspector");
         this.tickSupplier = Objects.requireNonNull(tickSupplier, "tickSupplier");
         this.shipSpawner = Objects.requireNonNull(shipSpawner, "shipSpawner");
         this.flightProbes = Objects.requireNonNull(flightProbes, "flightProbes");
@@ -259,6 +263,19 @@ public final class DevCommandContext {
 
     public StationInspector stationInspector() {
         return stationInspector;
+    }
+
+    /**
+     * The gated reader for target locks.
+     *
+     * <p>Permissioned rather than plain, unlike most inspectors in this bundle, because a lock row
+     * names the ship a lock is on. The developer suite supplies a fixed principal; see
+     * {@code DevInspections#lock}.
+     *
+     * @return the lock inspector
+     */
+    public PermissionedLockInspector lockInspector() {
+        return lockInspector;
     }
 
     public DevFixtureRegistry fixtures() {

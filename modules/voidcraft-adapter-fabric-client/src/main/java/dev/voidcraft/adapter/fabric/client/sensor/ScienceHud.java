@@ -2,7 +2,9 @@ package dev.voidcraft.adapter.fabric.client.sensor;
 
 import dev.voidcraft.client.sensor.ScienceHudPresentation;
 import dev.voidcraft.contract.sensor.ScienceProjection;
+import dev.voidcraft.model.ewar.InterferenceBand;
 import java.util.List;
+import java.util.Locale;
 import java.util.Optional;
 import net.fabricmc.fabric.api.client.rendering.v1.HudRenderCallback;
 import net.minecraft.client.Minecraft;
@@ -12,7 +14,8 @@ import net.minecraft.network.chat.Component;
 /**
  * The Science and Tactical corner readout: contact confidence, freshness, scan progress, every
  * disclosed fact, and uncertainty for every contact this player holds, plus their own designated
- * solution when they hold one.
+ * solution when they hold one, their own locks, and their own suite's interference band when it
+ * has anything to say.
  *
  * <p>Every value drawn here is one this player's own client already received in {@link
  * ScienceClientState} — nothing is computed, only formatted, matching {@code ShieldImpactHud}'s own
@@ -43,7 +46,11 @@ public final class ScienceHud {
         List<ScienceHudPresentation.ContactRow> rows = ScienceHudPresentation.rowsOf(report.get());
         Optional<ScienceHudPresentation.SolutionRow> solution =
                 ScienceHudPresentation.solutionRowOf(report.get());
-        if (rows.isEmpty() && solution.isEmpty()) {
+        List<ScienceHudPresentation.LockRow> locks =
+                ScienceHudPresentation.lockRowsOf(report.get());
+        Optional<InterferenceBand> interference =
+                ScienceHudPresentation.interferenceRowOf(report.get());
+        if (rows.isEmpty() && solution.isEmpty() && locks.isEmpty() && interference.isEmpty()) {
             return;
         }
         int x = 6;
@@ -54,6 +61,15 @@ public final class ScienceHud {
         }
         if (solution.isPresent()) {
             graphics.drawString(client.font, solutionLine(solution.get()), x, y, LINE_COLOR, true);
+            y += LINE_HEIGHT;
+        }
+        for (ScienceHudPresentation.LockRow lock : locks) {
+            graphics.drawString(client.font, lockLine(lock), x, y, LINE_COLOR, true);
+            y += LINE_HEIGHT;
+        }
+        if (interference.isPresent()) {
+            graphics.drawString(
+                    client.font, interferenceLine(interference.get()), x, y, LINE_COLOR, true);
         }
     }
 
@@ -80,6 +96,34 @@ public final class ScienceHud {
         return Component.translatable(
                 "voidcraft.science.solution",
                 permillePercent(row.qualityPermille()), row.ageTicks(), subsystem);
+    }
+
+    private static Component lockLine(ScienceHudPresentation.LockRow row) {
+        return Component.translatable(
+                "voidcraft.lock.line",
+                row.contact().value(),
+                Component.translatable(keyOf("voidcraft.lock.state", row.state().name())),
+                row.cause().name(),
+                permillePercent(row.qualityPermille()),
+                permillePercent(row.progressPermille()),
+                Component.translatable(keyOf("voidcraft.ewar.band", row.interference().name())));
+    }
+
+    private static Component interferenceLine(InterferenceBand band) {
+        return Component.translatable(
+                "voidcraft.ewar.interference",
+                Component.translatable(keyOf("voidcraft.ewar.band", band.name())));
+    }
+
+    /**
+     * One translation key per enum constant, so a band or a lock state reads as a word rather than
+     * as a shouted identifier. The lock cause is deliberately not translated the same way: it is
+     * much the widest of these enumerations, and a key that went missing would render as the key
+     * itself rather than as the fact, which on the one line that explains why a lock failed is
+     * worse than the raw constant name.
+     */
+    private static String keyOf(String prefix, String constant) {
+        return prefix + "." + constant.toLowerCase(Locale.ROOT);
     }
 
     private static int permillePercent(int permille) {

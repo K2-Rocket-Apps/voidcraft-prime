@@ -1,13 +1,18 @@
 package dev.voidcraft.client.sensor;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import dev.voidcraft.contract.lock.LockProjection;
 import dev.voidcraft.contract.sensor.ContactProjection;
 import dev.voidcraft.contract.sensor.KnowledgeProjection;
 import dev.voidcraft.contract.sensor.ScanProgressProjection;
 import dev.voidcraft.contract.sensor.ScienceProjection;
 import dev.voidcraft.contract.sensor.TargetSolutionProjection;
+import dev.voidcraft.model.ewar.InterferenceBand;
+import dev.voidcraft.model.lock.LockCause;
+import dev.voidcraft.model.lock.LockState;
 import dev.voidcraft.model.sensor.Confidence;
 import dev.voidcraft.model.sensor.ContactState;
 import dev.voidcraft.model.sensor.ContactToken;
@@ -28,6 +33,11 @@ import org.junit.jupiter.api.Test;
 /**
  * Issue #35: the pure derivation behind the Science HUD — joining a contact with its own scan
  * progress and reading a designated solution, with nothing that touches rendering.
+ *
+ * <p>Issue #36 adds the two lines a crew gets about locks and about being jammed, and they are
+ * derivations too: the lock line is a straight read of what the seat already received, and the
+ * interference line is one presentation decision — a suite reporting nothing measurable is not
+ * worth a line.
  */
 class ScienceHudPresentationTest {
 
@@ -53,7 +63,9 @@ class ScienceHudPresentationTest {
         ScienceProjection report = new ScienceProjection(
                 new KnowledgeProjection(1L, List.of(contact(1L, 700, 40))),
                 List.of(progress),
-                Optional.empty());
+                Optional.empty(),
+                List.of(),
+                InterferenceBand.NONE);
 
         List<ScienceHudPresentation.ContactRow> rows = ScienceHudPresentation.rowsOf(report);
 
@@ -90,7 +102,8 @@ class ScienceHudPresentationTest {
         ScanProgressProjection progress =
                 new ScanProgressProjection(new ContactToken(2L), ScanTier.DEEP, ScanTier.DEEP, 1000, 0, 5);
         ScienceProjection report = new ScienceProjection(
-                new KnowledgeProjection(1L, List.of(contact)), List.of(progress), Optional.empty());
+                new KnowledgeProjection(1L, List.of(contact)), List.of(progress), Optional.empty(),
+                List.of(), InterferenceBand.NONE);
 
         List<String> facts = ScienceHudPresentation.rowsOf(report).get(0).facts();
 
@@ -107,7 +120,9 @@ class ScienceHudPresentationTest {
         ScienceProjection report = new ScienceProjection(
                 new KnowledgeProjection(1L, List.of(contact(1L, 700, 40))),
                 List.of(),
-                Optional.empty());
+                Optional.empty(),
+                List.of(),
+                InterferenceBand.NONE);
 
         assertTrue(ScienceHudPresentation.rowsOf(report).isEmpty());
     }
@@ -115,8 +130,9 @@ class ScienceHudPresentationTest {
     @Test
     @DisplayName("no held designation means no solution row")
     void noDesignationMeansNoSolutionRow() {
-        ScienceProjection report =
-                new ScienceProjection(KnowledgeProjection.empty(), List.of(), Optional.empty());
+        ScienceProjection report = new ScienceProjection(
+                KnowledgeProjection.empty(), List.of(), Optional.empty(), List.of(),
+                InterferenceBand.NONE);
         assertTrue(ScienceHudPresentation.solutionRowOf(report).isEmpty());
     }
 
@@ -128,7 +144,9 @@ class ScienceHudPresentationTest {
                 List.of(),
                 Optional.of(new TargetSolutionProjection(
                         new ContactToken(1L), ScanTier.DEEP, 880, 12,
-                        OptionalInt.of(2), Optional.of(SubsystemClass.WEAPON), true)));
+                        OptionalInt.of(2), Optional.of(SubsystemClass.WEAPON), true)),
+                List.of(),
+                InterferenceBand.NONE);
 
         ScienceHudPresentation.SolutionRow row =
                 ScienceHudPresentation.solutionRowOf(report).orElseThrow();
@@ -136,5 +154,64 @@ class ScienceHudPresentationTest {
         assertEquals(12, row.ageTicks());
         assertTrue(row.hasSubsystem());
         assertTrue(row.staleSubsystem());
+    }
+
+    private static ScienceProjection lockReport(
+            List<LockProjection> locks, InterferenceBand interference) {
+        return new ScienceProjection(
+                KnowledgeProjection.empty(), List.of(), Optional.empty(), locks, interference);
+    }
+
+    @Test
+    @DisplayName("each of the seat's own locks becomes one row, in the order the report carries them")
+    void locksBecomeRows() {
+        ScienceProjection report = lockReport(
+                List.of(
+                        new LockProjection(new ContactToken(4L), LockState.LOCKED,
+                                LockCause.SUSTAINED, 820, 1000, InterferenceBand.LIGHT),
+                        new LockProjection(new ContactToken(9L), LockState.ACQUIRING,
+                                LockCause.PROGRESS, 0, 340, InterferenceBand.NONE)),
+                InterferenceBand.LIGHT);
+
+        List<ScienceHudPresentation.LockRow> rows = ScienceHudPresentation.lockRowsOf(report);
+
+        assertEquals(2, rows.size());
+        ScienceHudPresentation.LockRow held = rows.get(0);
+        assertEquals(new ContactToken(4L), held.contact());
+        assertEquals(LockState.LOCKED, held.state());
+        assertEquals(LockCause.SUSTAINED, held.cause());
+        assertEquals(820, held.qualityPermille());
+        assertEquals(1000, held.progressPermille());
+        assertEquals(InterferenceBand.LIGHT, held.interference());
+        assertTrue(held.guiding());
+
+        ScienceHudPresentation.LockRow acquiring = rows.get(1);
+        assertEquals(new ContactToken(9L), acquiring.contact());
+        assertEquals(340, acquiring.progressPermille());
+        assertEquals(0, acquiring.qualityPermille());
+        assertFalse(acquiring.guiding(), "an acquisition in progress steers nothing yet");
+    }
+
+    @Test
+    @DisplayName("a seat holding no locks gets no lock rows")
+    void noLocksMeansNoRows() {
+        assertTrue(ScienceHudPresentation.lockRowsOf(
+                lockReport(List.of(), InterferenceBand.NONE)).isEmpty());
+    }
+
+    @Test
+    @DisplayName("a suite measuring nothing gets no interference line, and any band above it does")
+    void theInterferenceLineAppearsOnlyWhenThereIsSomethingToSay() {
+        assertTrue(ScienceHudPresentation.interferenceRowOf(
+                        lockReport(List.of(), InterferenceBand.NONE)).isEmpty(),
+                "a permanent NONE line is noise, not information");
+        assertEquals(Optional.of(InterferenceBand.LIGHT),
+                ScienceHudPresentation.interferenceRowOf(lockReport(List.of(), InterferenceBand.LIGHT)));
+        assertEquals(Optional.of(InterferenceBand.MODERATE),
+                ScienceHudPresentation.interferenceRowOf(
+                        lockReport(List.of(), InterferenceBand.MODERATE)));
+        assertEquals(Optional.of(InterferenceBand.SEVERE),
+                ScienceHudPresentation.interferenceRowOf(
+                        lockReport(List.of(), InterferenceBand.SEVERE)));
     }
 }

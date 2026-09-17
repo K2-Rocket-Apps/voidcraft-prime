@@ -24,6 +24,7 @@ import dev.voidcraft.application.station.StationGateway;
 import dev.voidcraft.application.station.StationTickDriver;
 import dev.voidcraft.bootstrap.bridge.BridgeStatusSourceImpl;
 import dev.voidcraft.bootstrap.bridge.StationCommandDiagnostics;
+import dev.voidcraft.bootstrap.ewar.LiveInterferenceIndex;
 import dev.voidcraft.bootstrap.atmosphere.DecompressionReplicationHook;
 import dev.voidcraft.bootstrap.projectile.ProjectileBroadcastHook;
 import dev.voidcraft.bootstrap.sensor.ScienceReplicationHook;
@@ -37,6 +38,7 @@ import dev.voidcraft.diagnostics.atmosphere.CompartmentInspector;
 import dev.voidcraft.diagnostics.component.ComponentInspector;
 import dev.voidcraft.diagnostics.helm.HelmInspector;
 import dev.voidcraft.diagnostics.hazard.HazardInspector;
+import dev.voidcraft.diagnostics.lock.PermissionedLockInspector;
 import dev.voidcraft.diagnostics.power.PowerInspector;
 import dev.voidcraft.diagnostics.power.ReactorInspector;
 import dev.voidcraft.diagnostics.propulsion.PropulsionInspector;
@@ -118,7 +120,9 @@ import dev.voidcraft.model.repair.RepairActionKey;
 import dev.voidcraft.model.repair.RepairMaterial;
 import dev.voidcraft.model.repair.RepairReservation;
 import dev.voidcraft.model.repair.RepairToolId;
+import dev.voidcraft.domain.station.EwarModeHandler;
 import dev.voidcraft.domain.station.HelmIntentHandler;
+import dev.voidcraft.domain.station.TargetReleaseHandler;
 import dev.voidcraft.domain.station.AtmosphereDoorHandler;
 import dev.voidcraft.domain.station.HelmLeaseBridge;
 import dev.voidcraft.domain.station.LauncherFireHandler;
@@ -143,6 +147,13 @@ import dev.voidcraft.domain.sensor.SensorPowerPort;
 import dev.voidcraft.domain.sensor.SensorSuiteIndex;
 import dev.voidcraft.domain.sensor.SensorSweep;
 import dev.voidcraft.domain.sensor.SensorSweepBudget;
+import dev.voidcraft.domain.ewar.DecoyLauncher;
+import dev.voidcraft.domain.ewar.EwarPowerPort;
+import dev.voidcraft.domain.ewar.EwarSystem;
+import dev.voidcraft.domain.ewar.EwarTypes;
+import dev.voidcraft.domain.ewar.SpoofProjectionStore;
+import dev.voidcraft.domain.lock.LockRegistry;
+import dev.voidcraft.domain.lock.LockSystem;
 import dev.voidcraft.domain.sensor.SensorTypes;
 import dev.voidcraft.domain.sensor.ShieldSnapshotSource;
 import dev.voidcraft.domain.sensor.ShieldTruthContributor;
@@ -165,6 +176,8 @@ import dev.voidcraft.model.sensor.SensorSuiteMath;
 import dev.voidcraft.model.sensor.SharePolicy;
 import dev.voidcraft.model.sensor.SuiteAssessment;
 import dev.voidcraft.model.ship.ShipKey;
+import dev.voidcraft.model.ship.ShipLifecycleState;
+import dev.voidcraft.replication.lock.LockProjector;
 import dev.voidcraft.replication.sensor.ContactProjector;
 import dev.voidcraft.replication.sensor.ScienceProjector;
 import dev.voidcraft.domain.station.StationCommandBus;
@@ -211,6 +224,8 @@ import dev.voidcraft.persistence.power.PowerCodec;
 import dev.voidcraft.persistence.power.PowerPersister;
 import dev.voidcraft.persistence.power.ReactorFrameCodec;
 import dev.voidcraft.persistence.power.ReactorPersister;
+import dev.voidcraft.model.ewar.SpoofTuning;
+import dev.voidcraft.model.lock.LockTuning;
 import dev.voidcraft.model.power.ReactorTuning;
 import dev.voidcraft.persistence.shield.FileShieldStore;
 import dev.voidcraft.persistence.shield.ShieldCodec;
@@ -302,6 +317,21 @@ public final class VoidcraftBootstrap implements ModInitializer {
      * never sets this never registers the command tree at all, so there is no way to reach it as an
      * ordinary player, or even see it exists, without an operator deliberately opting in.
      */
+    /**
+     * How many locks one developer-console read reports before it caps. Eight seated crew at
+     * {@code LockTuning.DEFAULT.maxLocksPerObserver()} apiece, so a fully crewed bridge fits.
+     */
+    private static final int LOCK_INSPECTION_LOCKS_PER_READ = 32;
+
+    /** How many lock reads one principal may make in a tick. */
+    private static final int LOCK_INSPECTION_READS_PER_TICK = 4;
+
+    /** How many principals may hold lock-inspection rate state at once. */
+    private static final int LOCK_INSPECTION_MAX_PRINCIPALS = 8;
+
+    /** How many admitted lock reads the bounded audit ring retains. */
+    private static final int LOCK_INSPECTION_AUDIT_CAPACITY = 64;
+
     private static final String DEV_COMMANDS_PROPERTY = "voidcraft.devCommands";
 
     private RuntimeState runtime;
@@ -370,6 +400,7 @@ public final class VoidcraftBootstrap implements ModInitializer {
         LauncherTypes.registerInto(componentTypes);
         PointDefenseTypes.registerInto(componentTypes);
         SensorTypes.registerInto(componentTypes);
+        EwarTypes.registerInto(componentTypes);
         ComponentRegistry registry = new ComponentRegistry(componentTypes);
         PropulsionSystem propulsion = new PropulsionSystem(registry);
         PropulsionCommands propulsionCommands = new PropulsionCommands(propulsion, registry);
@@ -591,8 +622,44 @@ public final class VoidcraftBootstrap implements ModInitializer {
         // not real sensors" and named this issue as what replaces it. It is replaced rather than
         // wrapped: a range falloff underneath knowledge would let a ship lock a hull nobody has
         // detected, which is the exact property the swap exists to remove.
-        KnowledgeLockQualityProvider lockQuality =
-                new KnowledgeLockQualityProvider(knowledge, targetSolutions, targetDesignations);
+        // Issue #36's electronic-warfare chain. The emitter runtime holds live heat and launch
+        // cooldowns off the component record, so a running jammer does not dirty its ship twenty
+        // times a second; the field is rebuilt each tick and is the only thing locks, guidance and
+        // point defense can ask about being jammed.
+        SpoofProjectionStore spoofProjections = new SpoofProjectionStore(SpoofTuning.DEFAULT);
+        EwarSystem ewar = new EwarSystem(
+                registry,
+                new ComponentCommands(registry),
+                EwarPowerPort.ofAllocation(allocation),
+                new ShipDirectorySensorWorldView(
+                        ships.directory(),
+                        ships.state(),
+                        new ShipEmissionSource(registry, shieldSnapshots),
+                        HullExtentSource.ofShields(shieldSnapshots, NOMINAL_HULL_SIZE_METRES)),
+                EwarSystem.seatsOfLedger(knowledge));
+        // The launcher shares the system's emitter runtime rather than owning a second one, so a
+        // launcher's heat and its launch cooldown are the same numbers the jamming solve advances.
+        DecoyLauncher decoyLaunchers = new DecoyLauncher(
+                registry,
+                ewar.runtime(),
+                spoofProjections,
+                knowledge,
+                EwarPowerPort.ofAllocation(allocation),
+                SpoofTuning.DEFAULT);
+        LockRegistry lockRegistry = new LockRegistry(LockTuning.DEFAULT);
+        LockSystem locks = new LockSystem(
+                knowledge, targetDesignations, targetSolutions, lockRegistry, LockTuning.DEFAULT);
+        // One field per tick, read by four consumers. See LiveInterferenceIndex for why they share
+        // an indirection rather than each holding the system or a field frozen at construction.
+        LiveInterferenceIndex interference = new LiveInterferenceIndex();
+        locks.useInterference(interference);
+        // Issue #26's DefaultLockQualityProvider said in its own javadoc that it was "deliberately
+        // not real sensors" and named this issue as what replaces it. It is replaced rather than
+        // wrapped: a range falloff underneath knowledge would let a ship lock a hull nobody has
+        // detected, which is the exact property the swap exists to remove.
+        KnowledgeLockQualityProvider lockQuality = new KnowledgeLockQualityProvider(
+                knowledge, targetSolutions, targetDesignations, lockRegistry, LockTuning.DEFAULT);
+        lockQuality.useInterference(interference);
         LauncherSystem launchers = new LauncherSystem(
                 registry, allocation, projectileRegistry, ships.state(), automationActors);
         ProjectileSystem projectiles = new ProjectileSystem(
@@ -600,11 +667,22 @@ public final class VoidcraftBootstrap implements ModInitializer {
                 ships.directory());
         PointDefenseSystem pointDefense =
                 new PointDefenseSystem(registry, allocation, projectileRegistry, ships.state());
+        pointDefense.useInterference(interference);
         // ProjectileSystem implements ShipLifecycleListener, and onLifecycleTransition is the only
         // thing that removes a retired ship's already-launched munitions (ADR-0036 Decision 5).
         // Without this registration that method is never invoked in production, exactly as the
         // neighbouring damage engine's own registration above would be.
         ships.lifecycle().addLifecycleListener(projectiles);
+        // A ship that has ceased to exist is not a lock that lost its signal: there is nothing left
+        // to reacquire, so every lock on it is released outright rather than retained for a window
+        // that can never pay off. Without this the locks would still go, but by decaying out
+        // through KNOWLEDGE_LOST several seconds later and under the wrong cause, which is the one
+        // thing a causal record exists to get right.
+        ships.lifecycle().addLifecycleListener(transition -> {
+            if (transition.to() == ShipLifecycleState.RETIRED) {
+                locks.targetGone(transition.after().ship(), ships.tick());
+            }
+        });
         // The one presentation hook every guided-weapon causal event funnels through, exactly like
         // ShieldImpactBroadcastHook above: composition-root code that reads committed domain events
         // and hands plain values to the Fabric transport module. Unlike ShieldPowerSystem's
@@ -656,6 +734,9 @@ public final class VoidcraftBootstrap implements ModInitializer {
         stationBus.register(new SensorModeHandler(registry, new ComponentCommands(registry)));
         stationBus.register(new TargetSelectionHandler(
                 ObserverDirectory.ofLedger(knowledge), targetSolutions, targetDesignations));
+        stationBus.register(new EwarModeHandler(registry, new ComponentCommands(registry)));
+        stationBus.register(new TargetReleaseHandler(
+                ObserverDirectory.ofLedger(knowledge), targetDesignations));
         stationBus.start();
         // Observers are reconciled against open station sessions every tick, and retiring one has
         // to clear every store keyed by it — not only the ledger. Both of these are server-side
@@ -664,6 +745,8 @@ public final class VoidcraftBootstrap implements ModInitializer {
                 knowledge, stationProtocol, ships.directory(), SharePolicy.CREW);
         sensorObservers.addRetirementHook(discoveredSubsystems::forgetObserver);
         sensorObservers.addRetirementHook(targetDesignations::clear);
+        sensorObservers.addRetirementHook(locks::retire);
+        sensorObservers.addRetirementHook(spoofProjections::retire);
         SensorTickDriver sensorDriver =
                 new SensorTickDriver(sensorObservers, spoofOverlay, sensorSweep, knowledge);
         StationTickDriver stationDriver = new StationTickDriver(stationProtocol, stationBus);
@@ -693,7 +776,13 @@ public final class VoidcraftBootstrap implements ModInitializer {
                 sensorEnvelopeOf,
                 new ContactProjector(DecayPolicy.DEFAULT),
                 new ScienceProjector(ScanThresholds.DEFAULT),
-                TargetSolutionTuning.DEFAULT.analysisFreshTicks());
+                TargetSolutionTuning.DEFAULT.analysisFreshTicks(),
+                new LockProjector(),
+                Optional.of(lockRegistry),
+                // The band a crew is shown is measured off their own hull's suite, never off the
+                // emitter. Reading the field rather than a stored number is what keeps the coarse
+                // view and the exact one from drifting apart.
+                ship -> interference.againstSuite(ship, ships.tick()));
 
         ships.setIndexPublicationGate(discovery::readyForActivation);
         ComponentTickDriver tickDriver = new ComponentTickDriver(
@@ -847,7 +936,8 @@ public final class VoidcraftBootstrap implements ModInitializer {
                 atmospherePersister, hazardPersister, compartmentExecutor,
                 launchers, projectiles, pointDefense, repairs, repairDriver, repairGateway, repairInventory,
                 emergencyCables, emergencyCablePersister, repairTaskPersister,
-                sensorDriver, knowledge, scienceReplication, protection);
+                sensorDriver, knowledge, scienceReplication, protection,
+                ewar, decoyLaunchers, interference, spoofOverlay, spoofProjections, locks);
 
         if (Boolean.getBoolean(DEV_COMMANDS_PROPERTY)) {
             devContext = new DevCommandContext(
@@ -877,6 +967,20 @@ public final class VoidcraftBootstrap implements ModInitializer {
                     stations,
                     stationProtocol,
                     new StationInspector(stationProtocol, stations),
+                    // Permissioned, unlike its neighbours: a lock row names the ship a lock is on.
+                    // The suite is already behind the dev-commands property plus permission level
+                    // 4, so it holds the capability outright; the per-read rate window and the
+                    // audit ring still apply. See DevInspections#lock for the fixed principal and
+                    // what it costs.
+                    new PermissionedLockInspector(
+                            lockRegistry,
+                            observer -> knowledge.knowledgeOf(observer)
+                                    .map(held -> held.context().ship()),
+                            principal -> true,
+                            LOCK_INSPECTION_LOCKS_PER_READ,
+                            LOCK_INSPECTION_READS_PER_TICK,
+                            LOCK_INSPECTION_MAX_PRINCIPALS,
+                            LOCK_INSPECTION_AUDIT_CAPACITY),
                     ships::tick,
                     // The only dev-suite collaborator that reaches the engine rather than a Voidcraft
                     // system. It creates a ship the supported way and then stops: the ship reaches
@@ -932,6 +1036,10 @@ public final class VoidcraftBootstrap implements ModInitializer {
             active.decompression().declareBulkheadDemand(ship, active.ships().tick());
             active.launchers().declareDemand(ship, active.ships().tick());
             active.pointDefense().declareDemand(ship, active.ships().tick());
+            // P3, before P5, for the reason life support declares here: an emitter that asked for
+            // watts after the allocation solve would be reading last tick's answer, and an emitter
+            // served fewer watts than its tuning asks for radiates nothing at all.
+            active.ewar().declareDemand(ship.ship(), active.ships().tick());
         }
         active.flight().bind(active.ships().directory(), active.ships().state());
     }
@@ -959,13 +1067,29 @@ public final class VoidcraftBootstrap implements ModInitializer {
             active.hazards().solve(ship.ship(), active.ships().tick());
             active.launchers().solve(ship, active.ships().tick());
             active.pointDefense().solve(ship, active.ships().tick());
+            // P6, after P5: an emitter's heat and its thermal trip are advanced against the watts
+            // it actually received, and a decoy launcher that is powered, cool and off cooldown
+            // puts its projections into the belief of whoever can see this hull.
+            active.ewar().solve(ship.ship(), active.ships().tick());
+            active.decoyLaunchers().launch(ship.ship(), active.ships().tick());
         }
         active.flight().solve(active.ships().directory(), active.ships().tick());
         // P7, after allocation and shields have both settled this tick and before any guided round
         // asks for a lock: an array's power is read from the allocation above, a target's shield
         // state from the bank above, and the projectile loop below now steers by the knowledge this
         // produces rather than by raw distance.
+        // P7, before the sweep: the field every consumer reads for the rest of this tick is
+        // published, and barrage jamming installs its effects into the overlay the sweep applies.
+        // Installing after the sweep would leave every effect a tick late, which on a contact that
+        // decays in seconds is the difference between jamming and nearly jamming.
+        active.interference().publish(active.ewar().buildField(active.ships().tick()));
+        active.ewar().installSpoofEffects(active.spoofOverlay(), active.ships().tick());
         active.sensorDriver().tick(active.ships().tick());
+        // P7, after the sweep and before any guided round asks for a lock: locks advance on the
+        // knowledge this tick produced and the interference published above, so a launcher
+        // resolving below and a projectile steering below both read the same tick's answer.
+        active.locks().tick(active.ships().tick());
+        active.spoofProjections().expire(active.ships().tick());
         for (var ship : active.ships().directory().activeShips()) {
             active.weapons().resolveFire(ship, active.ships().tick());
             active.launchers().resolveLaunches(ship, active.ships().tick());
@@ -1174,6 +1298,12 @@ public final class VoidcraftBootstrap implements ModInitializer {
             SensorTickDriver sensorDriver,
             KnowledgeLedger knowledge,
             ScienceReplicationHook scienceReplication,
-            DamageProtectionRuntime protection) {
+            DamageProtectionRuntime protection,
+            EwarSystem ewar,
+            DecoyLauncher decoyLaunchers,
+            LiveInterferenceIndex interference,
+            SpoofOverlay spoofOverlay,
+            SpoofProjectionStore spoofProjections,
+            LockSystem locks) {
     }
 }

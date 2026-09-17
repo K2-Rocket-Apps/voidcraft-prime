@@ -1,5 +1,9 @@
 package dev.voidcraft.contract.sensor;
 
+import dev.voidcraft.contract.lock.LockProjection;
+import dev.voidcraft.model.ewar.InterferenceBand;
+import dev.voidcraft.model.lock.LockCause;
+import dev.voidcraft.model.lock.LockState;
 import dev.voidcraft.model.sensor.ContactToken;
 import dev.voidcraft.model.sensor.ScanTier;
 import dev.voidcraft.model.sensor.SubsystemClass;
@@ -21,19 +25,32 @@ import java.util.OptionalInt;
  * <p>The disclosed-contact section is not reserialized here — it is {@link ContactPayloadCodec}'s
  * own encoding, embedded length-prefixed, so the one place that already enforces the
  * {@code DisclosureMatrix} boundary for contacts stays the only place that does. This codec adds
- * only the two projections {@code ScienceProjector} produces, which carry no field the matrix
- * governs: a scan-progress band is a pure function of an already-disclosed tier and confidence, and
- * a solution summary is validated by {@link TargetSolutionProjection}'s own constructor.
+ * only the sections the replication projectors produce, which carry no field the matrix governs: a
+ * scan-progress band is a pure function of an already-disclosed tier and confidence, a solution
+ * summary is validated by {@link TargetSolutionProjection}'s own constructor, and a lock is
+ * validated by {@link LockProjection}'s.
  *
  * <p>Decoding is strict and bounded before it is trusting, exactly like {@link ContactPayloadCodec}:
  * every count is checked against a cap before anything is allocated, every enum arrives as a
  * range-checked ordinal, and a crafted value is rejected by the target record's own constructor
  * rather than by this class.
+ *
+ * <p>Issue #36 appends two sections and bumps {@link #VERSION} for them: the observer's own locks,
+ * and their own suite's interference band. Both are counted and bounded the same way — the lock
+ * count is a bounded {@code int}, not a raw byte, because a count written as a byte with no upper
+ * bound silently truncates a list instead of refusing it, which is the review finding ADR-0039's
+ * Decision D13 records and the reason this codec writes no unbounded count anywhere.
  */
 public final class ScienceProjectionCodec {
 
-    /** The format version this build writes, and the only one it reads. */
-    public static final int VERSION = 1;
+    /**
+     * The format version this build writes, and the only one it reads.
+     *
+     * <p>Version 2 adds Issue #36's lock and interference sections. A version-1 payload is refused
+     * rather than read as a version-2 one with two sections missing, because a report that silently
+     * lost its locks would read on a console as a crew who had let go of their target.
+     */
+    public static final int VERSION = 2;
 
     /**
      * The largest embedded {@link ContactPayloadCodec} section one report may carry.
@@ -70,6 +87,8 @@ public final class ScienceProjectionCodec {
             out.write(knowledge);
             writeProgress(out, report.progress());
             writeSolution(out, report.solution());
+            writeLocks(out, report.locks());
+            out.writeByte(report.interference().ordinal());
         } catch (IOException cannotHappen) {
             throw new UncheckedIOException(cannotHappen);
         }
@@ -95,8 +114,11 @@ public final class ScienceProjectionCodec {
             KnowledgeProjection knowledge = knowledgeCodec.decode(knowledgeBytes);
             List<ScanProgressProjection> progress = readProgress(in);
             Optional<TargetSolutionProjection> solution = readSolution(in);
+            List<LockProjection> locks = readLocks(in);
+            InterferenceBand interference =
+                    constant(InterferenceBand.values(), in.readUnsignedByte(), "interference");
             requireExhausted(in);
-            return new ScienceProjection(knowledge, progress, solution);
+            return new ScienceProjection(knowledge, progress, solution, locks, interference);
         } catch (IOException | IllegalArgumentException | MalformedContactPayloadException failure) {
             throw new MalformedScienceProjectionException("science report is not decodable", failure);
         }
@@ -172,6 +194,36 @@ public final class ScienceProjectionCodec {
         boolean staleSubsystem = in.readBoolean();
         return Optional.of(new TargetSolutionProjection(
                 token, tier, qualityPermille, ageTicks, subsystemIndex, subsystemClass, staleSubsystem));
+    }
+
+    private void writeLocks(DataOutputStream out, List<LockProjection> locks) throws IOException {
+        requireCount(locks.size(), LockProjection.MAXIMUM_PER_OBSERVER, "locks");
+        out.writeInt(locks.size());
+        for (LockProjection lock : locks) {
+            out.writeLong(lock.contact().value());
+            out.writeByte(lock.state().ordinal());
+            out.writeByte(lock.cause().ordinal());
+            out.writeShort(lock.deliveredQualityPermille());
+            out.writeShort(lock.progressPermille());
+            out.writeByte(lock.interference().ordinal());
+        }
+    }
+
+    private List<LockProjection> readLocks(DataInputStream in) throws IOException {
+        int count = requireCount(in.readInt(), LockProjection.MAXIMUM_PER_OBSERVER, "locks");
+        List<LockProjection> locks = new ArrayList<>(count);
+        for (int index = 0; index < count; index++) {
+            ContactToken contact = new ContactToken(in.readLong());
+            LockState state = constant(LockState.values(), in.readUnsignedByte(), "lock state");
+            LockCause cause = constant(LockCause.values(), in.readUnsignedByte(), "lock cause");
+            int deliveredQualityPermille = in.readUnsignedShort();
+            int progressPermille = in.readUnsignedShort();
+            InterferenceBand interference = constant(
+                    InterferenceBand.values(), in.readUnsignedByte(), "lock interference");
+            locks.add(new LockProjection(
+                    contact, state, cause, deliveredQualityPermille, progressPermille, interference));
+        }
+        return locks;
     }
 
     private static void requireVersion(int version) {

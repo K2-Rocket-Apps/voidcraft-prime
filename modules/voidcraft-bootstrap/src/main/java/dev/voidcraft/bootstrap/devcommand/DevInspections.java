@@ -2,8 +2,10 @@ package dev.voidcraft.bootstrap.devcommand;
 
 import dev.voidcraft.diagnostics.atmosphere.CompartmentInspector;
 import dev.voidcraft.diagnostics.component.ComponentInspector;
+import dev.voidcraft.diagnostics.component.InspectionResponse;
 import dev.voidcraft.diagnostics.helm.HelmInspector;
 import dev.voidcraft.diagnostics.hazard.HazardInspector;
+import dev.voidcraft.diagnostics.lock.LockInspection;
 import dev.voidcraft.diagnostics.power.PowerInspector;
 import dev.voidcraft.diagnostics.power.ReactorInspector;
 import dev.voidcraft.diagnostics.propulsion.PropulsionInspector;
@@ -29,6 +31,15 @@ import java.util.Locale;
  * ports report — that would be worse than no view at all.
  */
 final class DevInspections {
+
+    /**
+     * The principal every developer-console inspection is recorded under.
+     *
+     * <p>The suite is already gated by {@code -Dvoidcraft.devCommands=true} and permission level
+     * 4, and {@code DevCommandGateway.inspect} carries no per-caller identity, so the audit trail
+     * records that the console looked rather than who was sitting at it.
+     */
+    private static final String DEV_CONSOLE_PRINCIPAL = "server-console";
 
     private DevInspections() {
     }
@@ -209,6 +220,49 @@ final class DevInspections {
                 + " holder=" + inspection.holderId() + " eStop=" + inspection.emergencyStop()
                 + " outcome=" + inspection.outcome() + " residual=" + inspection.residual()
                 + " saturated=" + inspection.saturated());
+    }
+
+    /**
+     * Every lock the crew of one ship are holding, and what each is on.
+     *
+     * <p>Reached through {@code PermissionedLockInspector} rather than through the registry
+     * directly, because a lock row names the target's {@code ShipKey} and that is exactly the
+     * disclosure the gate exists for. The developer command suite is already behind
+     * {@code -Dvoidcraft.devCommands=true} plus permission level 4, so it supplies a fixed
+     * {@code server-console} principal: {@code DevCommandGateway.inspect} carries no per-caller
+     * identity to thread through, and inventing one here would be a signature change in a
+     * different issue's surface. The consequence is stated rather than hidden — the inspector's
+     * audit trail records that the console looked, not which operator was sitting at it.
+     *
+     * @param ctx the developer command context
+     * @param ship the ship whose crew's locks are being inspected
+     * @return one line per lock, plus a header
+     */
+    static List<String> lock(DevCommandContext ctx, ShipKey ship) {
+        InspectionResponse<LockInspection> response =
+                ctx.lockInspector().inspect(DEV_CONSOLE_PRINCIPAL, ship, ctx.tick());
+        if (response.refusal().isPresent()) {
+            return List.of("locks: refused=" + response.refusal().orElseThrow());
+        }
+        LockInspection inspection = response.value().orElseThrow();
+        List<String> lines = new ArrayList<>();
+        lines.add("locks: held=" + inspection.heldLocks() + " shown=" + inspection.locks().size()
+                + " cap=" + inspection.cap() + " truncated=" + inspection.truncated());
+        for (LockInspection.LockRow row : inspection.locks()) {
+            lines.add("  seat=" + row.observer().value()
+                    + " target=" + row.target().value()
+                    + " contact=" + row.contact().value()
+                    + " state=" + row.state()
+                    + " cause=" + row.lastCause()
+                    + " guiding=" + row.guiding()
+                    + " quality=" + row.deliveredQualityPermille()
+                    + " progress=" + row.progressPermille()
+                    + " grace=" + row.graceTicksRemaining()
+                    + " retain=" + row.retentionTicksRemaining()
+                    + " jam=" + row.interferencePermille() + " (" + row.interferenceBand() + ")"
+                    + " open=" + row.openTicks());
+        }
+        return lines;
     }
 
     static List<String> station(DevCommandContext ctx, ShipKey ship) {

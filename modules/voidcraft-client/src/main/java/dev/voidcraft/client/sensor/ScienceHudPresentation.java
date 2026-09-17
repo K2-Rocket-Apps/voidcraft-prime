@@ -1,8 +1,12 @@
 package dev.voidcraft.client.sensor;
 
+import dev.voidcraft.contract.lock.LockProjection;
 import dev.voidcraft.contract.sensor.ContactProjection;
 import dev.voidcraft.contract.sensor.ScanProgressProjection;
 import dev.voidcraft.contract.sensor.ScienceProjection;
+import dev.voidcraft.model.ewar.InterferenceBand;
+import dev.voidcraft.model.lock.LockCause;
+import dev.voidcraft.model.lock.LockState;
 import dev.voidcraft.model.sensor.ContactToken;
 import dev.voidcraft.model.sensor.DisclosedField;
 import dev.voidcraft.model.sensor.DisclosedValue;
@@ -14,8 +18,9 @@ import java.util.Optional;
 
 /**
  * Pure derivation behind the Science HUD: joining one observer's disclosed contacts with their own
- * scan progress, and reading their own designated solution — nothing here touches rendering, so it
- * is exercised directly rather than through a real screen.
+ * scan progress, reading their own designated solution, and reading the locks and the interference
+ * band their own suite reported — nothing here touches rendering, so it is exercised directly
+ * rather than through a real screen.
  */
 public final class ScienceHudPresentation {
 
@@ -56,6 +61,38 @@ public final class ScienceHudPresentation {
      * @param staleSubsystem whether the designated subsystem's analysis has aged past its window
      */
     public record SolutionRow(int qualityPermille, int ageTicks, boolean hasSubsystem, boolean staleSubsystem) {
+    }
+
+    /**
+     * One of the observer's own locks.
+     *
+     * <p>Every field is one the seat already received, and the set is deliberately the whole of
+     * {@link LockProjection}: there is nothing on a lock a console may be shown that it may not be
+     * shown here, because the narrowing that matters already happened on the server.
+     *
+     * @param contact the observer's own opaque handle on the locked contact
+     * @param state where the lock sits in its lifecycle
+     * @param cause why it last moved, which is what tells a jammed crew apart from an unlucky one
+     * @param qualityPermille what this lock delivers to guidance, 0 to 1000
+     * @param progressPermille how far this acquisition has got, 0 to 1000
+     * @param interference how hard this observer's own suite is being interfered with on this lock
+     */
+    public record LockRow(
+            ContactToken contact,
+            LockState state,
+            LockCause cause,
+            int qualityPermille,
+            int progressPermille,
+            InterferenceBand interference) {
+
+        /**
+         * Whether this lock may steer a weapon.
+         *
+         * @return true when the state guides
+         */
+        public boolean guiding() {
+            return state.guiding();
+        }
     }
 
     /**
@@ -134,6 +171,50 @@ public final class ScienceHudPresentation {
                 solution.ageTicks(),
                 solution.subsystemIndex().isPresent(),
                 solution.staleSubsystem()));
+    }
+
+    /**
+     * Every lock this observer holds, in the order the report carries them.
+     *
+     * <p>The order is the server's, and deliberately so: {@code LockProjector} already sorts
+     * guiding locks first and then by the observer's own contact token, which is both what a
+     * console wants and what keeps the report equal to the last one when nothing changed. Re-sorting
+     * here would only make the two disagree.
+     *
+     * @param report the observer's whole Science picture
+     * @return one row per lock
+     */
+    public static List<LockRow> lockRowsOf(ScienceProjection report) {
+        Objects.requireNonNull(report, "report");
+        List<LockRow> rows = new ArrayList<>(report.locks().size());
+        for (LockProjection lock : report.locks()) {
+            rows.add(new LockRow(
+                    lock.contact(),
+                    lock.state(),
+                    lock.cause(),
+                    lock.deliveredQualityPermille(),
+                    lock.progressPermille(),
+                    lock.interference()));
+        }
+        return List.copyOf(rows);
+    }
+
+    /**
+     * The band this observer's own suite reports, when there is something to report.
+     *
+     * <p>{@link InterferenceBand#NONE} produces no line at all. A readout that permanently says
+     * "interference: none" is a readout a crew stops reading, and the whole value of this line is
+     * that its appearance is itself the information — the band above it is the honest
+     * self-observation a jammed suite is owed, and it says nothing about who is jamming.
+     *
+     * @param report the observer's whole Science picture
+     * @return the band, empty when the suite measured nothing
+     */
+    public static Optional<InterferenceBand> interferenceRowOf(ScienceProjection report) {
+        Objects.requireNonNull(report, "report");
+        return report.interference() == InterferenceBand.NONE
+                ? Optional.empty()
+                : Optional.of(report.interference());
     }
 
     private static Optional<ScanProgressProjection> progressFor(ScienceProjection report, ContactToken token) {
