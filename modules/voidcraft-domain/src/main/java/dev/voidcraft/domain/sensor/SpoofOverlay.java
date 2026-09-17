@@ -24,14 +24,15 @@ import java.util.Optional;
  * belief. A jammer cannot write to a ship, a decoy cannot move a hull, and a future spoof that
  * tried to would have nothing to write to.
  *
- * <p>Effects are keyed by target and bounded. A registration replaces the previous effect for that
- * target rather than stacking, because stacked caps and decoys compose into behaviour nobody can
+ * <p>Effects are keyed by the pair — who is reading, and what they are reading — and bounded. A
+ * registration replaces the previous effect for that pair rather than
+ * stacking, because stacked caps and decoys compose into behaviour nobody can
  * predict from any one effect — and an unbounded per-target list is a leak of a different kind.
  */
 @CalledOn(ThreadRole.GAME)
 public final class SpoofOverlay {
 
-    private final Map<ShipKey, SpoofEffect> effects = new LinkedHashMap<>();
+    private final Map<SpoofEffect.Link, SpoofEffect> effects = new LinkedHashMap<>();
 
     /**
      * Registers or replaces the effect on one target.
@@ -40,16 +41,16 @@ public final class SpoofOverlay {
      */
     public void apply(SpoofEffect effect) {
         Objects.requireNonNull(effect, "effect");
-        effects.put(effect.target(), effect);
+        effects.put(effect.link(), effect);
     }
 
     /**
-     * Removes any effect on one target.
+     * Removes any effect on one observer reading one target.
      *
-     * @param target the ship
+     * @param link the pair whose effect to drop
      */
-    public void clear(ShipKey target) {
-        effects.remove(Objects.requireNonNull(target, "target"));
+    public void clear(SpoofEffect.Link link) {
+        effects.remove(Objects.requireNonNull(link, "link"));
     }
 
     /**
@@ -60,10 +61,10 @@ public final class SpoofOverlay {
      */
     public int expire(TickStamp now) {
         Objects.requireNonNull(now, "now");
-        List<ShipKey> expired = new ArrayList<>();
-        effects.forEach((target, effect) -> {
+        List<SpoofEffect.Link> expired = new ArrayList<>();
+        effects.forEach((link, effect) -> {
             if (!effect.activeAt(now)) {
-                expired.add(target);
+                expired.add(link);
             }
         });
         expired.forEach(effects::remove);
@@ -71,29 +72,35 @@ public final class SpoofOverlay {
     }
 
     /**
-     * The effect in force on one target.
+     * The effect in force on one observer reading one target.
      *
-     * @param target the ship
+     * @param observerShip the hull doing the observing
+     * @param target the ship being observed
      * @param now the current tick
      * @return the effect, empty when none is in force
      */
-    public Optional<SpoofEffect> effectOn(ShipKey target, TickStamp now) {
+    public Optional<SpoofEffect> effectOn(ShipKey observerShip, ShipKey target, TickStamp now) {
+        Objects.requireNonNull(observerShip, "observerShip");
         Objects.requireNonNull(target, "target");
         Objects.requireNonNull(now, "now");
-        return Optional.ofNullable(effects.get(target)).filter(effect -> effect.activeAt(now));
+        return Optional.ofNullable(effects.get(new SpoofEffect.Link(observerShip, target)))
+                .filter(effect -> effect.activeAt(now));
     }
 
     /**
      * Rewrites one observation according to whatever is in force.
      *
+     * @param observerShip the hull that earned this return
      * @param observation the genuine return
      * @return the return the observer will actually get, marked spoofed whenever an effect was in
      *     force — including an effect that happened to change nothing, because "a jammer was
      *     running" is what a diagnostic needs to answer, not "the jammer succeeded"
      */
-    public Observation distort(Observation observation) {
+    public Observation distort(ShipKey observerShip, Observation observation) {
+        Objects.requireNonNull(observerShip, "observerShip");
         Objects.requireNonNull(observation, "observation");
-        Optional<SpoofEffect> held = effectOn(observation.target(), observation.at());
+        Optional<SpoofEffect> held =
+                effectOn(observerShip, observation.target(), observation.at());
         if (held.isEmpty()) {
             return observation;
         }

@@ -302,7 +302,7 @@ public final class SensorSweep {
                 best.array().rangeMetres(), best.array().bearingDegrees(), underWay(candidate));
         List<BelievedField> believed = TruthReduction.reduce(
                 assembled, estimate, geometry, returned.tier(), knowledge.context().grants());
-        Observation observation = spoof.distort(Observation.genuine(
+        Observation observation = spoof.distort(knowledge.context().ship(), Observation.genuine(
                 candidate.ship(),
                 returned.tier(),
                 returned.confidence(),

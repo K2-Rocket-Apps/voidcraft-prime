@@ -73,11 +73,11 @@ class PermissionedKnowledgeInspectorTest {
     void permittedInspection() {
         ObserverContext observer = science(1L);
         SpoofOverlay overlay = new SpoofOverlay();
-        overlay.apply(new SpoofEffect(TARGET, ScanTier.BETTER, Optional.empty(), Confidence.FULL,
+        overlay.apply(new SpoofEffect(OWN_SHIP, TARGET, ScanTier.BETTER, Optional.empty(), Confidence.FULL,
                 Set.of(), new TickStamp(100L)));
         KnowledgeLedger ledger = new KnowledgeLedger(KnowledgeBudget.PATROL, POLICY);
         ledger.register(observer);
-        ledger.observe(observer.id(), overlay.distort(observation(observer, 1)));
+        ledger.observe(observer.id(), overlay.distort(OWN_SHIP, observation(observer, 1)));
 
         PermissionedKnowledgeInspector inspector = new PermissionedKnowledgeInspector(
                 ledger, principal -> principal.equals(OPERATOR), 4, 4, 8);

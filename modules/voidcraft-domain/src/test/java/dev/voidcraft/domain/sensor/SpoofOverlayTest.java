@@ -45,6 +45,7 @@ class SpoofOverlayTest {
         ShipTruth before = SensorFixtures.truth();
         SpoofOverlay overlay = new SpoofOverlay();
         overlay.apply(new SpoofEffect(
+                SensorFixtures.OWN_SHIP,
                 SensorFixtures.TARGET,
                 ScanTier.BASIC,
                 Optional.of(new ContactEstimate(new WorldPoint(0.0, 0.0, 0.0),
@@ -53,7 +54,7 @@ class SpoofOverlayTest {
                 Set.of(KnowledgeField.SHIELD_FREQUENCY_EXACT),
                 new TickStamp(100L)));
 
-        Observation distorted = overlay.distort(genuine(ScanTier.DEEP, 1));
+        Observation distorted = overlay.distort(SensorFixtures.OWN_SHIP, genuine(ScanTier.DEEP, 1));
         assertEquals(ScanTier.BASIC, distorted.tier());
         assertTrue(distorted.spoofed());
         assertNotEquals(SensorFixtures.estimate(), distorted.estimate());
@@ -68,7 +69,7 @@ class SpoofOverlayTest {
     void noEffectIsNoChange() {
         SpoofOverlay overlay = new SpoofOverlay();
         Observation genuine = genuine(ScanTier.DEEP, 1);
-        assertSame(genuine, overlay.distort(genuine));
+        assertSame(genuine, overlay.distort(SensorFixtures.OWN_SHIP, genuine));
         assertFalse(genuine.spoofed());
     }
 
@@ -76,11 +77,11 @@ class SpoofOverlayTest {
     @DisplayName("an expired effect stops applying and can be swept")
     void effectsExpire() {
         SpoofOverlay overlay = new SpoofOverlay();
-        overlay.apply(new SpoofEffect(SensorFixtures.TARGET, ScanTier.BASIC, Optional.empty(),
+        overlay.apply(new SpoofEffect(SensorFixtures.OWN_SHIP, SensorFixtures.TARGET, ScanTier.BASIC, Optional.empty(),
                 Confidence.FULL, Set.of(), new TickStamp(10L)));
-        assertTrue(overlay.effectOn(SensorFixtures.TARGET, new TickStamp(10L)).isPresent());
-        assertTrue(overlay.effectOn(SensorFixtures.TARGET, new TickStamp(11L)).isEmpty());
-        assertEquals(ScanTier.DEEP, overlay.distort(genuine(ScanTier.DEEP, 11)).tier());
+        assertTrue(overlay.effectOn(SensorFixtures.OWN_SHIP, SensorFixtures.TARGET, new TickStamp(10L)).isPresent());
+        assertTrue(overlay.effectOn(SensorFixtures.OWN_SHIP, SensorFixtures.TARGET, new TickStamp(11L)).isEmpty());
+        assertEquals(ScanTier.DEEP, overlay.distort(SensorFixtures.OWN_SHIP, genuine(ScanTier.DEEP, 11)).tier());
         assertEquals(1, overlay.expire(new TickStamp(11L)));
         assertEquals(0, overlay.expire(new TickStamp(12L)));
     }
@@ -89,10 +90,10 @@ class SpoofOverlayTest {
     @DisplayName("a suppressed field is absent from the belief, not zeroed")
     void suppressionRemovesRatherThanZeroes() {
         SpoofOverlay overlay = new SpoofOverlay();
-        overlay.apply(new SpoofEffect(SensorFixtures.TARGET, ScanTier.DEEP, Optional.empty(),
+        overlay.apply(new SpoofEffect(SensorFixtures.OWN_SHIP, SensorFixtures.TARGET, ScanTier.DEEP, Optional.empty(),
                 Confidence.FULL, Set.of(KnowledgeField.SHIELD_FREQUENCY_EXACT,
                         KnowledgeField.CREW_COUNT), new TickStamp(100L)));
-        Observation distorted = overlay.distort(genuine(ScanTier.DEEP, 1));
+        Observation distorted = overlay.distort(SensorFixtures.OWN_SHIP, genuine(ScanTier.DEEP, 1));
         assertTrue(distorted.believed().stream()
                 .noneMatch(field -> field.field() == KnowledgeField.SHIELD_FREQUENCY_EXACT));
         assertTrue(distorted.believed().stream()
@@ -105,13 +106,13 @@ class SpoofOverlayTest {
     @DisplayName("the ledger marks a spoofed contact server-side, and the flag stays server-side")
     void ledgerRecordsTheDeception() {
         SpoofOverlay overlay = new SpoofOverlay();
-        overlay.apply(new SpoofEffect(SensorFixtures.TARGET, ScanTier.BASIC, Optional.empty(),
+        overlay.apply(new SpoofEffect(SensorFixtures.OWN_SHIP, SensorFixtures.TARGET, ScanTier.BASIC, Optional.empty(),
                 new Confidence(300), Set.of(), new TickStamp(100L)));
         KnowledgeLedger ledger = new KnowledgeLedger(KnowledgeBudget.PATROL, DecayPolicy.DEFAULT);
         ObserverContext observer = SensorFixtures.science(1L);
         ObserverKnowledge knowledge = ledger.register(observer);
 
-        ledger.observe(observer.id(), overlay.distort(genuine(ScanTier.DEEP, 1)));
+        ledger.observe(observer.id(), overlay.distort(SensorFixtures.OWN_SHIP, genuine(ScanTier.DEEP, 1)));
         ContactRecord record = knowledge.of(SensorFixtures.TARGET).orElseThrow();
         assertTrue(record.spoofed());
         assertEquals(ScanTier.BASIC, record.tier());
@@ -125,10 +126,10 @@ class SpoofOverlayTest {
         ContactEstimate decoy = new ContactEstimate(new WorldPoint(-5000.0, 200.0, 7000.0),
                 new WorldVector(-40.0, 0.0, 8.0), 300.0, 30.0, 96.0);
         SpoofOverlay overlay = new SpoofOverlay();
-        overlay.apply(new SpoofEffect(SensorFixtures.TARGET, ScanTier.DEEP, Optional.of(decoy),
+        overlay.apply(new SpoofEffect(SensorFixtures.OWN_SHIP, SensorFixtures.TARGET, ScanTier.DEEP, Optional.of(decoy),
                 Confidence.FULL, Set.of(), new TickStamp(100L)));
 
-        Observation distorted = overlay.distort(genuine(ScanTier.DEEP, 1));
+        Observation distorted = overlay.distort(SensorFixtures.OWN_SHIP, genuine(ScanTier.DEEP, 1));
         DisclosedValue.Vector position = (DisclosedValue.Vector) distorted.believed().stream()
                 .filter(field -> field.field() == KnowledgeField.ESTIMATED_POSITION)
                 .findFirst().orElseThrow().value();
@@ -150,9 +151,10 @@ class SpoofOverlayTest {
         ContactEstimate decoy = new ContactEstimate(new WorldPoint(-5000.0, 200.0, 7000.0),
                 new WorldVector(-40.0, 0.0, 8.0), 300.0, 30.0, 96.0);
         SpoofOverlay overlay = new SpoofOverlay();
-        overlay.apply(new SpoofEffect(SensorFixtures.TARGET, ScanTier.BETTER, Optional.of(decoy),
+        overlay.apply(new SpoofEffect(SensorFixtures.OWN_SHIP, SensorFixtures.TARGET,
+                ScanTier.BETTER, Optional.of(decoy),
                 Confidence.FULL, Set.of(), new TickStamp(100L)));
-        Observation distorted = overlay.distort(genuine(ScanTier.DEEP, 1));
+        Observation distorted = overlay.distort(SensorFixtures.OWN_SHIP, genuine(ScanTier.DEEP, 1));
         DisclosedValue.Vector position = (DisclosedValue.Vector) distorted.believed().stream()
                 .filter(field -> field.field() == KnowledgeField.ESTIMATED_POSITION)
                 .findFirst().orElseThrow().value();
@@ -164,7 +166,7 @@ class SpoofOverlayTest {
     @DisplayName("a total blackout is the absence of a return, not a return capped at nothing")
     void noneCapRefused() {
         assertThrows(IllegalArgumentException.class,
-                () -> new SpoofEffect(SensorFixtures.TARGET, ScanTier.NONE, Optional.empty(),
+                () -> new SpoofEffect(SensorFixtures.OWN_SHIP, SensorFixtures.TARGET, ScanTier.NONE, Optional.empty(),
                         Confidence.FULL, Set.of(), new TickStamp(100L)));
     }
 
@@ -172,13 +174,13 @@ class SpoofOverlayTest {
     @DisplayName("registering a second effect replaces the first rather than stacking")
     void effectsDoNotStack() {
         SpoofOverlay overlay = new SpoofOverlay();
-        overlay.apply(new SpoofEffect(SensorFixtures.TARGET, ScanTier.BASIC, Optional.empty(),
+        overlay.apply(new SpoofEffect(SensorFixtures.OWN_SHIP, SensorFixtures.TARGET, ScanTier.BASIC, Optional.empty(),
                 Confidence.FULL, Set.of(KnowledgeField.CREW_COUNT), new TickStamp(100L)));
-        overlay.apply(new SpoofEffect(SensorFixtures.TARGET, ScanTier.BETTER, Optional.empty(),
+        overlay.apply(new SpoofEffect(SensorFixtures.OWN_SHIP, SensorFixtures.TARGET, ScanTier.BETTER, Optional.empty(),
                 Confidence.FULL, Set.of(), new TickStamp(100L)));
-        Observation distorted = overlay.distort(genuine(ScanTier.DEEP, 1));
+        Observation distorted = overlay.distort(SensorFixtures.OWN_SHIP, genuine(ScanTier.DEEP, 1));
         assertEquals(ScanTier.BETTER, distorted.tier());
-        overlay.clear(SensorFixtures.TARGET);
-        assertEquals(ScanTier.DEEP, overlay.distort(genuine(ScanTier.DEEP, 2)).tier());
+        overlay.clear(new SpoofEffect.Link(SensorFixtures.OWN_SHIP, SensorFixtures.TARGET));
+        assertEquals(ScanTier.DEEP, overlay.distort(SensorFixtures.OWN_SHIP, genuine(ScanTier.DEEP, 2)).tier());
     }
 }

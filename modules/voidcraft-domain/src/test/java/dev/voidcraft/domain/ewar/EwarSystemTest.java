@@ -271,7 +271,7 @@ class EwarSystemTest {
             SpoofOverlay overlay = new SpoofOverlay();
             assertEquals(1, fixture.system.installSpoofEffects(overlay, TICK));
             SpoofEffect effect =
-                    overlay.effectOn(EwarFixtures.JAMMER_SHIP, TICK).orElseThrow();
+                    overlay.effectOn(EwarFixtures.VICTIM_SHIP, EwarFixtures.JAMMER_SHIP, TICK).orElseThrow();
             assertNotEquals(ScanTier.DEEP, effect.tierCap(),
                     "a hull under barrage must be harder to analyse than a quiet one");
             assertTrue(effect.confidenceCap().permille() < 1000);
@@ -289,7 +289,89 @@ class EwarSystemTest {
             fixture.system.solve(EwarFixtures.JAMMER_SHIP, TICK);
             SpoofOverlay overlay = new SpoofOverlay();
             fixture.system.installSpoofEffects(overlay, TICK);
-            assertTrue(overlay.effectOn(EwarFixtures.JAMMER_SHIP, TICK.next()).isEmpty());
+            assertTrue(overlay.effectOn(EwarFixtures.VICTIM_SHIP, EwarFixtures.JAMMER_SHIP, TICK.next()).isEmpty());
+        }
+
+        @Test
+        @DisplayName("barrage degradation falls off with range, like the field it comes from")
+        void degradationFallsOffWithRange() {
+            int near = capAt(100.0);
+            int far = capAt(2000.0);
+            assertTrue(near < far,
+                    "an observer alongside a jammer read a cap of " + near + " and one far away "
+                            + near + " as well; barrage that ignores range degrades a distant scan "
+                            + "exactly as much as an adjacent one, which is the defect this closes");
+        }
+
+        @Test
+        @DisplayName("a hull beyond the emitter's reach is not degraded at all")
+        void beyondReachIsUntouched() {
+            EwarFixtures.World fixture = new EwarFixtures.World().laidOut(100_000.0);
+            EwarFixtures.jammer(fixture.registry, EwarFixtures.JAMMER_SHIP, EwarMode.BARRAGE);
+            fixture.system.solve(EwarFixtures.JAMMER_SHIP, TICK);
+            SpoofOverlay overlay = new SpoofOverlay();
+            assertEquals(0, fixture.system.installSpoofEffects(overlay, TICK),
+                    "an emitter out of range is not a weak emitter, it is no emitter");
+            assertTrue(overlay
+                    .effectOn(EwarFixtures.VICTIM_SHIP, EwarFixtures.JAMMER_SHIP, TICK).isEmpty());
+        }
+
+        @Test
+        @DisplayName("the overlay and the interference field agree about one emitter's effect")
+        void theTwoHalvesOfOneEmitterAgree() {
+            for (double metres : new double[] {100.0, 400.0, 900.0}) {
+                EwarFixtures.World fixture = new EwarFixtures.World().laidOut(metres);
+                EwarFixtures.jammer(fixture.registry, EwarFixtures.JAMMER_SHIP, EwarMode.BARRAGE);
+                fixture.system.solve(EwarFixtures.JAMMER_SHIP, TICK);
+                SpoofOverlay overlay = new SpoofOverlay();
+                fixture.system.installSpoofEffects(overlay, TICK);
+                InterferenceBand fromField = fixture.system.buildField(TICK)
+                        .bandAgainstSuite(EwarFixtures.VICTIM_SHIP, TICK);
+                InterferenceBand fromOverlay = overlay
+                        .effectOn(EwarFixtures.VICTIM_SHIP, EwarFixtures.JAMMER_SHIP, TICK)
+                        .map(effect -> bandOfCap(effect.confidenceCap().permille()))
+                        .orElse(InterferenceBand.NONE);
+                assertEquals(fromField, fromOverlay,
+                        "at " + metres + "m the suite was told band " + fromField + " while the "
+                                + "overlay degraded the same hull's returns as band " + fromOverlay
+                                + "; the two halves of one emitter's effect must not disagree");
+            }
+        }
+
+        @Test
+        @DisplayName("the whole measurement is still one candidate query per emitting hull")
+        void bothConsumersShareOneQuery() {
+            EwarFixtures.World fixture = new EwarFixtures.World().laidOut(400.0);
+            EwarFixtures.jammer(fixture.registry, EwarFixtures.JAMMER_SHIP, EwarMode.BARRAGE);
+            fixture.system.solve(EwarFixtures.JAMMER_SHIP, TICK);
+            fixture.system.buildField(TICK);
+            fixture.system.installSpoofEffects(new SpoofOverlay(), TICK);
+            assertEquals(1, fixture.world.candidateQueries,
+                    "the field and the overlay are two readings of one measurement, not two "
+                            + "measurements; " + fixture.world.candidateQueries + " queries means "
+                            + "a second scan of the neighbourhood crept back in");
+        }
+
+        /** The confidence cap one victim reads at one separation, or 1000 when untouched. */
+        private int capAt(double metres) {
+            EwarFixtures.World fixture = new EwarFixtures.World().laidOut(metres);
+            EwarFixtures.jammer(fixture.registry, EwarFixtures.JAMMER_SHIP, EwarMode.BARRAGE);
+            fixture.system.solve(EwarFixtures.JAMMER_SHIP, TICK);
+            SpoofOverlay overlay = new SpoofOverlay();
+            fixture.system.installSpoofEffects(overlay, TICK);
+            return overlay.effectOn(EwarFixtures.VICTIM_SHIP, EwarFixtures.JAMMER_SHIP, TICK)
+                    .map(effect -> effect.confidenceCap().permille())
+                    .orElse(1000);
+        }
+
+        /** The band a cap was derived from, which is the only thing a cap is allowed to carry. */
+        private InterferenceBand bandOfCap(int permille) {
+            return switch (permille) {
+                case 300 -> InterferenceBand.SEVERE;
+                case 550 -> InterferenceBand.MODERATE;
+                case 800 -> InterferenceBand.LIGHT;
+                default -> InterferenceBand.NONE;
+            };
         }
 
         @Test
@@ -370,25 +452,43 @@ class EwarSystemTest {
      * so anybody who scanned a jamming hull received an exact number that divided back into the
      * jammer component's health — a deep, role-gated field, handed over at any tier with no role
      * grant. The cap now carries the band and nothing finer.
+     *
+     * <p>The sweep is over health <em>and</em> separation, which it did not used to be. When the
+     * cap was a function of source strength alone, geometry could not appear in it and there was
+     * nothing to sweep. Now that degradation falls off with range, the cap is a function of two
+     * things, and a cap that carried either finely would be an oracle: on the jammer's health, or —
+     * ADR-0040 D7's objection — on the range to the emitter, which is what {@code RANGE_BAND}
+     * exists to withhold. Quantising the <em>landed</em> permille rather than the source strength
+     * is what keeps both inside the same four buckets.
      */
     @Test
     @DisplayName("the confidence cap discloses the band, never the strength behind it")
     void theConfidenceCapCarriesNoStrength() {
         java.util.Set<Integer> caps = new java.util.HashSet<>();
+        int measured = 0;
         for (int health = 100; health >= 31; health--) {
-            EwarFixtures.World fixture = new EwarFixtures.World().laidOut(400.0);
-            EwarFixtures.jammer(fixture.registry, EwarFixtures.JAMMER_SHIP, EwarMode.BARRAGE,
-                    new dev.voidcraft.model.component.ComponentHealth(health, 100));
-            SpoofOverlay overlay = new SpoofOverlay();
-            fixture.system.solve(EwarFixtures.JAMMER_SHIP, TICK);
-            if (fixture.system.installSpoofEffects(overlay, TICK) == 0) {
-                continue;
+            for (double metres : new double[] {50.0, 150.0, 400.0, 700.0, 1100.0}) {
+                EwarFixtures.World fixture = new EwarFixtures.World().laidOut(metres);
+                EwarFixtures.jammer(fixture.registry, EwarFixtures.JAMMER_SHIP, EwarMode.BARRAGE,
+                        new dev.voidcraft.model.component.ComponentHealth(health, 100));
+                SpoofOverlay overlay = new SpoofOverlay();
+                fixture.system.solve(EwarFixtures.JAMMER_SHIP, TICK);
+                if (fixture.system.installSpoofEffects(overlay, TICK) == 0) {
+                    continue;
+                }
+                measured++;
+                caps.add(overlay
+                        .effectOn(EwarFixtures.VICTIM_SHIP, EwarFixtures.JAMMER_SHIP, TICK)
+                        .orElseThrow()
+                        .confidenceCap().permille());
             }
-            caps.add(overlay.effectOn(EwarFixtures.JAMMER_SHIP, TICK).orElseThrow()
-                    .confidenceCap().permille());
         }
+        assertTrue(measured > 100,
+                "only " + measured + " of the sweep's combinations produced an effect at all; the "
+                        + "assertion below is vacuous unless most of them do");
         assertTrue(caps.size() <= InterferenceBand.BAND_COUNT,
-                "the cap took " + caps.size() + " distinct values across seventy jammer healths; "
-                        + "at most one per band may survive, or the cap is the strength in disguise");
+                "the cap took " + caps.size() + " distinct values across seventy jammer healths at "
+                        + "five separations; at most one per band may survive, or the cap is the "
+                        + "strength and the range in disguise");
     }
 }
