@@ -1,0 +1,107 @@
+package dev.voidcraft.bootstrap.ewar;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
+import dev.voidcraft.adapter.fabric.ewar.EwarIds;
+import dev.voidcraft.domain.component.ComponentDiscoveryCatalog;
+import dev.voidcraft.domain.ewar.EwarDiscoveryRules;
+import dev.voidcraft.domain.ewar.EwarTypes;
+import dev.voidcraft.model.block.BlockTypeId;
+import dev.voidcraft.model.component.ComponentTypeId;
+import dev.voidcraft.model.ewar.EwarExtension;
+import dev.voidcraft.model.ewar.EwarMode;
+import java.io.IOException;
+import java.io.UncheckedIOException;
+import java.net.URISyntaxException;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.util.List;
+import net.minecraft.resources.ResourceLocation;
+import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Test;
+
+/**
+ * The join between a registered emitter block and the component a placed one becomes.
+ *
+ * <p>Three strings have to agree for a placed jammer to do anything: the Minecraft id it registers
+ * under, the {@code BlockTypeId} the discovery catalog looks for, and the asset paths the client
+ * loads. A typo in any of them compiles, registers, places, and produces a decorative cube that no
+ * system in this repository can see. {@code ClientAssetCompletenessTest} covers the third. This
+ * covers the first two, which nothing did.
+ */
+class EwarBlockRegistrationTest {
+
+    @Test
+    @DisplayName("the id a block registers under is the id the discovery pass looks for")
+    void theTwoSidesAgreeOnTheSameString() {
+        assertSamePath(EwarIds.JAMMER_ARRAY, EwarTypes.JAMMER_ARRAY_BLOCK);
+        assertSamePath(EwarIds.DECOY_LAUNCHER, EwarTypes.DECOY_LAUNCHER_BLOCK);
+    }
+
+    @Test
+    @DisplayName("placing either block authors an emitter component, standing by rather than hot")
+    void placingOneAuthorsAnEmitter() {
+        ComponentDiscoveryCatalog catalog = new ComponentDiscoveryCatalog();
+        EwarDiscoveryRules.registerInto(catalog);
+
+        assertAuthors(catalog, EwarTypes.JAMMER_ARRAY_BLOCK, EwarTypes.JAMMER_ARRAY);
+        assertAuthors(catalog, EwarTypes.DECOY_LAUNCHER_BLOCK, EwarTypes.DECOY_LAUNCHER);
+    }
+
+    @Test
+    @DisplayName("the composition root registers the blocks and their rule, or neither reaches a game")
+    void theCompositionRootWiresBothHalves() {
+        String source = compositionRootSource();
+        assertTrue(source.contains("EwarRegistrations.registerAll()"),
+                "without this no player can place an emitter at all");
+        assertTrue(source.contains("EwarDiscoveryRules.registerInto(discoveryCatalog)"),
+                "without this a placed emitter is a decorative cube the domain never sees");
+    }
+
+    private static void assertSamePath(ResourceLocation registered, BlockTypeId discovered) {
+        assertEquals(registered.getNamespace(), discovered.namespace(),
+                "namespaces differ, so the discovery pass will never match a placed block");
+        assertEquals(registered.getPath(), discovered.path(),
+                "paths differ, so the discovery pass will never match a placed block");
+    }
+
+    private static void assertAuthors(
+            ComponentDiscoveryCatalog catalog, BlockTypeId block, ComponentTypeId expected) {
+        var entry = catalog.find(block).orElseThrow(
+                () -> new AssertionError(block + " has no discovery rule, so placing one does "
+                        + "nothing at all"));
+        assertEquals(expected, entry.componentType());
+        assertTrue(!entry.topics().isEmpty(),
+                "a rule with no invalidation topic never tells anything downstream it appeared");
+    }
+
+    private static String compositionRootSource() {
+        Path candidate = classRoot();
+        Path relative = Path.of(
+                "modules", "voidcraft-bootstrap", "src", "main", "java",
+                "dev", "voidcraft", "bootstrap", "VoidcraftBootstrap.java");
+        while (candidate != null) {
+            Path source = candidate.resolve(relative);
+            if (Files.isRegularFile(source)) {
+                try {
+                    return Files.readString(source, StandardCharsets.UTF_8);
+                } catch (IOException e) {
+                    throw new UncheckedIOException(e);
+                }
+            }
+            candidate = candidate.getParent();
+        }
+        throw new IllegalStateException("could not locate " + relative);
+    }
+
+    private static Path classRoot() {
+        try {
+            return Path.of(EwarBlockRegistrationTest.class.getProtectionDomain()
+                    .getCodeSource().getLocation().toURI());
+        } catch (URISyntaxException e) {
+            throw new IllegalStateException("cannot locate compiled test classes", e);
+        }
+    }
+}

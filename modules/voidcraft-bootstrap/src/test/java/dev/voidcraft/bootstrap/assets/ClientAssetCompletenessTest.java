@@ -6,6 +6,8 @@ import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
 import dev.voidcraft.adapter.fabric.bridge.BridgeIds;
 import dev.voidcraft.adapter.fabric.bridge.BridgeRegistrations;
+import dev.voidcraft.adapter.fabric.ewar.EwarIds;
+import dev.voidcraft.adapter.fabric.ewar.EwarRegistrations;
 import dev.voidcraft.adapter.fabric.repair.RepairIds;
 import dev.voidcraft.adapter.fabric.repair.RepairRegistrations;
 import java.io.IOException;
@@ -60,8 +62,10 @@ final class ClientAssetCompletenessTest {
     private static final String NAMESPACE = "voidcraft";
     private static final String BLOCK_FIELD_SUFFIX = "_BLOCK";
 
-    private static final Class<?>[] ID_CLASSES = {RepairIds.class, BridgeIds.class};
-    private static final Class<?>[] REGISTRATION_CLASSES = {RepairRegistrations.class, BridgeRegistrations.class};
+    private static final Class<?>[] ID_CLASSES =
+            {RepairIds.class, BridgeIds.class, EwarIds.class};
+    private static final Class<?>[] REGISTRATION_CLASSES =
+            {RepairRegistrations.class, BridgeRegistrations.class, EwarRegistrations.class};
 
     @Test
     void everyVoidcraftBlockAndItemHasCompleteClientAssets() {

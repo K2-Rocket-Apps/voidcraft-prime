@@ -6,6 +6,7 @@ import dev.voidcraft.adapter.fabric.repair.FabricRepairAccess;
 import dev.voidcraft.adapter.fabric.repair.FabricRepairGateway;
 import dev.voidcraft.adapter.fabric.repair.FabricRepairInventory;
 import dev.voidcraft.adapter.fabric.repair.RepairInteractionBridge;
+import dev.voidcraft.adapter.fabric.ewar.EwarRegistrations;
 import dev.voidcraft.adapter.fabric.repair.RepairRegistrations;
 import dev.voidcraft.adapter.fabric.protection.ProtectionCommands;
 import dev.voidcraft.adapter.vs.VsShipAdapter;
@@ -150,6 +151,7 @@ import dev.voidcraft.domain.sensor.SensorSweep;
 import dev.voidcraft.domain.sensor.SensorSweepBudget;
 import dev.voidcraft.domain.ewar.DecoyContactMerge;
 import dev.voidcraft.domain.ewar.DecoyLauncher;
+import dev.voidcraft.domain.ewar.EwarDiscoveryRules;
 import dev.voidcraft.domain.ewar.EwarPowerPort;
 import dev.voidcraft.domain.ewar.EwarSystem;
 import dev.voidcraft.domain.ewar.EwarTypes;
@@ -344,6 +346,7 @@ public final class VoidcraftBootstrap implements ModInitializer {
     public void onInitialize() {
         BridgeRegistrations.registerAll();
         RepairRegistrations.registerAll();
+        EwarRegistrations.registerAll();
         ServerLifecycleEvents.SERVER_STARTED.register(this::startRuntime);
         ServerLifecycleEvents.SERVER_STOPPING.register(this::stopRuntime);
         ServerTickEvents.START_SERVER_TICK.register(this::startTick);
@@ -423,6 +426,7 @@ public final class VoidcraftBootstrap implements ModInitializer {
         ComponentDiscoveryCatalog discoveryCatalog = new ComponentDiscoveryCatalog();
         PowerDiscoveryRules.registerInto(discoveryCatalog);
         AtmosphereDiscoveryRules.registerInto(discoveryCatalog);
+        EwarDiscoveryRules.registerInto(discoveryCatalog);
         IncrementalComponentDiscovery discovery = new IncrementalComponentDiscovery(
                 registry,
                 discoveryCatalog,
