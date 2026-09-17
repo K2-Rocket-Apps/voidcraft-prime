@@ -382,6 +382,19 @@ however careless, can reach it.
 Effects are keyed by target and replace rather than stack, because stacked caps
 and decoys compose into behaviour nobody can predict from any one effect.
 
+**Amended by [ADR-0041](0041-decoys-in-the-contact-stream-and-per-observer-jamming.md)
+D2 (Issue #36 follow-up), narrowly: the key gains the observer.** An effect is
+keyed by the pair — who is reading, and what they are reading — rather than by
+the target alone. Everything else above is unchanged and still tested: the
+surface is still `Observation` to `Observation`, `ShipTruth` is still not an
+input, effects still replace rather than stack within a key, and the deception
+still has no wire representation. Only the key changed, because jamming is a
+relationship rather than a property of a hull: it falls off with range and
+respects the emitter's arc, and an effect keyed by the target alone had to use
+source strength, which degraded a distant observer's scans exactly as hard as an
+adjacent observer's while the interference field the same emitter fed applied
+both falloffs. The two halves of one emitter's effect disagreed.
+
 The deception is recorded server-side on `ContactRecord.spoofed` and has no wire
 representation at all. `Provenance` deliberately has no "spoofed" constant: a
 decoy reports the provenance it imitates. Handing the client a flag for

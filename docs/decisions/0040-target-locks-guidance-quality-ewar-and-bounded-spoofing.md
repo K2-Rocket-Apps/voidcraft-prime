@@ -125,6 +125,19 @@ ordinary contact stream — they cannot travel as a section of their own, becaus
 names the decoys is a section that tells the observer which contacts are fake — and that is
 follow-up work rather than a line this issue can honestly claim.
 
+**Superseded by [ADR-0041](0041-decoys-in-the-contact-stream-and-per-observer-jamming.md) D1: the
+follow-up work is done, and a decoy now moves exactly one belief.** Projections are merged into the
+observer's ordinary contact stream, by the route this paragraph names. The paragraph is kept as the
+record of what shipped first rather than edited away.
+
+The safety argument above changes shape rather than going away. It said a decoy could never become a
+missile's target because a `TargetRef` names a `ShipKey` and a projection had none. A decoy now
+wears one, from a reserved band no adapter mints, precisely so it *can* be plotted, designated,
+locked and fired at — which is what a decoy is for and what makes an emitter worth its power and
+heat. What keeps that safe is that a round damages whatever hull occupies the space it reaches
+rather than whatever it was aimed at, so a round following a decoy arrives at empty space and finds
+no claimant. The proximity fuse still reads truth, and still resolves nothing for a reserved key.
+
 ### D4 — Point defense gets the argument it always had
 
 `PointDefenseEngagementMath.resolveIntercept` has taken a `LockQuality` since Issue #26 and has been
@@ -173,6 +186,16 @@ server through that rig. They do not — Issue #35 registered the types and neve
 rig, so there is no way to install one today either. That is a pre-existing gap in #35 rather than
 this issue's to close, and it is named here because this record previously relied on it being
 untrue.
+
+**Superseded in part by [ADR-0041](0041-decoys-in-the-contact-stream-and-per-observer-jamming.md)
+D3 (Issue #36 follow-up): both emitters now have blocks.** The paragraph above rests on a claim that
+is false. `voidcraft:power_conduit` and `voidcraft:emergency_cable` are registered Minecraft blocks
+whose placement authors real power components through the production discovery catalog, so at least
+one gameplay component type did have a block when this was written. ADR-0010 D1 also anticipates
+this case in terms — "a later gameplay issue registers its block rule together with the real type it
+implements" — so deferring to the #127–#133 epic was deferring something that decision had already
+assigned. The rest of D5 stands: two types rather than more, modes rather than a type per behaviour,
+commanded mode persisted and live heat not, and both emitters still installable through the rig.
 
 ### D6 — Sources diminish rather than add
 

@@ -171,7 +171,7 @@ Commands are validated, systems simulate in a documented order, authoritative ch
 - [ ] Basic scans reveal position, velocity, and rough size; deeper scans reveal shields, weapons, engines, subsystems, frequencies, cargo/internal data where allowed, and weaknesses.
 - [ ] The server never sends undiscovered authoritative enemy state to an unentitled client (the boundary is structural as of [ADR-0031](docs/decisions/0031-per-observer-sensor-knowledge-and-disclosure.md) — the wire codec's module cannot name a truth type — and is swept by payload tests; the box stays unchecked until there is sensor state to send).
 - [x] Target-lock quality and guidance depend on sensor knowledge rather than perfect global information (a lock is server state with acquisition time, hysteresis and a published cause as of Issue #36, [ADR-0040](docs/decisions/0040-target-locks-guidance-quality-ewar-and-bounded-spoofing.md); guidance steers by the believed position and scales its turn rate by lock quality, so a stale solution costs accuracy rather than only confidence).
-- [ ] EWAR can degrade scans/locks, disrupt missile guidance, and later support carefully bounded spoofing (jammer arrays and decoy launchers are real components drawing real power and making real heat as of Issue #36, and barrage jamming degrades scans while targeted jamming degrades locks and the guidance reading them; the box stays unchecked because a decoy is created, bounded and counter-detected but is not yet merged into an observer's contact stream, so nothing sees one — see [ADR-0040](docs/decisions/0040-target-locks-guidance-quality-ewar-and-bounded-spoofing.md) D3).
+- [x] EWAR can degrade scans/locks, disrupt missile guidance, and support carefully bounded spoofing (jammer arrays and decoy launchers are placeable blocks drawing real power and making real heat; barrage jamming degrades scans and targeted jamming degrades locks and the guidance reading them, both falling off with range and respecting the emitter's arc; and a decoy is merged into the fooled seat's ordinary contact stream as of the Issue #36 follow-up, so a crew sees one and a round follows one while hit validation stays spatial and nothing at a decoy's position takes damage — see [ADR-0040](docs/decisions/0040-target-locks-guidance-quality-ewar-and-bounded-spoofing.md) and [ADR-0041](docs/decisions/0041-decoys-in-the-contact-stream-and-per-observer-jamming.md)).
 
 ### Space environments
 
@@ -288,7 +288,7 @@ The original Phase 3/4 order is intentionally reversed: the core component frame
 
 - [x] [#34 Define authoritative per-observer contacts, scan depth, confidence, and disclosure](https://github.com/CrazyMan28/voidcraft-prime/issues/34)
 - [ ] [#35 Implement scanning and physically discovered subsystem/frequency targeting](https://github.com/CrazyMan28/voidcraft-prime/issues/35)
-- [ ] [#36 Implement locks, guidance quality, EWAR degradation, and spoofing hooks](https://github.com/CrazyMan28/voidcraft-prime/issues/36)
+- [x] [#36 Implement locks, guidance quality, EWAR degradation, and spoofing hooks](https://github.com/CrazyMan28/voidcraft-prime/issues/36)
 
 ### Phase 12 — Space environment
 
