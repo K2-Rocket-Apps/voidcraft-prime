@@ -16,6 +16,7 @@ import dev.voidcraft.domain.weapon.WeaponTypes;
 import dev.voidcraft.model.component.ComponentCause;
 import dev.voidcraft.model.component.ComponentEvent;
 import dev.voidcraft.model.component.ComponentKey;
+import dev.voidcraft.model.component.ComponentHealth;
 import dev.voidcraft.model.component.ComponentOperatingState;
 import dev.voidcraft.model.component.ComponentRecord;
 import dev.voidcraft.model.component.ComponentResult;
@@ -562,7 +563,14 @@ public final class PowerAllocationSystem implements ComponentListener, ShipLifec
                 continue;
             }
             Optional<EwarEmitterTuning> tuning = EwarTypes.tuningOf(record.typeId());
-            if (tuning.isEmpty() || tuning.get().powerDrawWatts() == 0 || !commandedToEmit(record)) {
+            if (tuning.isEmpty() || tuning.get().powerDrawWatts() == 0 || !commandedToEmit(record)
+                    || healthPermille(record.health()) < tuning.get().minimumHealthPermille()) {
+                // The health floor is checked here as well as in EwarSystem's own published
+                // demand, so the two agree about which emitters are loads. Heat is the one term
+                // they cannot agree on: it lives in the emitter runtime rather than on the
+                // component, and this allocator has no route to it. The consequence is bounded and
+                // worth stating — an emitter that saturates still draws its watts for the tick it
+                // trips on, and asks for nothing from the next one.
                 continue;
             }
             PowerNodeId node = PowerNodeId.ofComponent(record.key());
@@ -588,6 +596,15 @@ public final class PowerAllocationSystem implements ComponentListener, ShipLifec
             found.put(record.key(), record);
         }
         return List.copyOf(found.values());
+    }
+
+    /** The same health-to-permille reduction every other consumer of a component applies. */
+    private static int healthPermille(ComponentHealth health) {
+        if (health.maximum() <= 0) {
+            return 0;
+        }
+        long permille = (long) health.current() * 1000L / health.maximum();
+        return (int) Math.max(0L, Math.min(1000L, permille));
     }
 
     /** Whether an emitter's commanded mode is actually asking it to radiate. */

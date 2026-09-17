@@ -165,44 +165,44 @@ without bound by sitting down and standing up.
 - [x] **T1 — `voidcraft-model/lock`: the state machine.** `LockState`, `LockCause`,
       `LockLifecycle`, `LockTuning`, `LockCycle`, `LockStep`, `LockProgression`.
       Tests: `LockLifecycleTest`, `LockProgressionTest`, `LockTuningTest`.
-- [ ] **T2 — `voidcraft-model/lock`: the guidance contract.** Extend `LockQualityView` with the
+- [x] **T2 — `voidcraft-model/lock`: the guidance contract.** Extend `LockQualityView` with the
       believed aim point, aim velocity and lock state. Extend `ProjectileMotionMath.integrate` to
       scale turn rate by quality. Tests: `LockQualityTest`, `ProjectileMotionMathTest`.
-- [ ] **T3 — `voidcraft-model/ewar`: emitter vocabulary.** `EwarMode`, `EwarEmitterTuning`,
+- [x] **T3 — `voidcraft-model/ewar`: emitter vocabulary.** `EwarMode`, `EwarEmitterTuning`,
       `EwarExtension`, `EwarMath`, `InterferenceBand`, `SpoofTuning`.
       Tests: `EwarMathTest`, `EwarModeTest`, `InterferenceBandTest`.
-- [ ] **T4 — `voidcraft-domain/lock`: the lock registry and system.** `LockRecord`, `LockRegistry`,
+- [x] **T4 — `voidcraft-domain/lock`: the lock registry and system.** `LockRecord`, `LockRegistry`,
       `LockSystem`, `LockEventHook`. Tests: `LockRegistryTest`, `LockSystemTest`.
-- [ ] **T5 — `voidcraft-domain/ewar`: components, field, runtime.** `EwarTypes`,
+- [x] **T5 — `voidcraft-domain/ewar`: components, field, runtime.** `EwarTypes`,
       `EwarExtensionCodec`, `EwarEmitterRuntime`, `EwarSystem`, `EwarField`, `EwarPowerPort`,
       `SpoofProjectionStore`, `SpoofProjection`. Append `SubsystemClass.EWAR` (at the end — the
       ordinal is a wire format) and map both capabilities in `SubsystemCatalog`.
       Tests: `EwarExtensionCodecTest`, `EwarSystemTest`, `EwarFieldTest`, `SpoofProjectionStoreTest`.
-- [ ] **T6 — Guidance, point defense, and the provider.** `KnowledgeLockQualityProvider` reads the
+- [x] **T6 — Guidance, point defense, and the provider.** `KnowledgeLockQualityProvider` reads the
       lock registry; `ProjectileSystem` steers by belief and degrades proportionally;
       `PointDefenseSystem` passes a real track quality. Tests: `KnowledgeLockQualityProviderTest`,
       `ProjectileSystemTest`, `PointDefenseSystemTest`.
-- [ ] **T7 — Station commands.** `voidcraft:ewar.set_mode` (SENSORS) and
+- [x] **T7 — Station commands.** `voidcraft:ewar.set_mode` (SENSORS) and
       `voidcraft:targeting.set_lock` (WEAPONS), both `DESIRED_STATE`, with handlers. Register in
       `StationCommandKinds.registered()`, in `VoidcraftBootstrap`, and in the six domain station
       test files whose bus would otherwise fail `start()`.
       Tests: `EwarStationHandlersTest`, `LockCommandHandlerTest`.
-- [ ] **T8 — Contract and replication.** `LockProjection`, `EwarExposureProjection`; extend
+- [x] **T8 — Contract and replication.** `LockProjection`, `EwarExposureProjection`; extend
       `ScienceProjection` and `ScienceProjectionCodec` (version bump); `LockProjector`.
       Tests: `LockProjectionTest`, `ScienceProjectionCodecTest`, `LockProjectorTest`.
-- [ ] **T9 — Client presentation.** Extend `ScienceHudPresentation`/`ScienceHud` with the lock line
+- [x] **T9 — Client presentation.** Extend `ScienceHudPresentation`/`ScienceHud` with the lock line
       and the interference band, with `voidcraft.lock.*` translatable keys.
       Tests: `ScienceHudPresentationTest`.
-- [ ] **T10 — Diagnostics.** `/voidcraftdev inspect lock <ship>` and `inspect ewar <ship>`, bounded
+- [x] **T10 — Diagnostics.** `/voidcraftdev inspect lock <ship>` and `inspect ewar <ship>`, bounded
       and permission-gated on the existing `PermissionedKnowledgeInspector` pattern.
       Tests: `LockInspectionTest`.
-- [ ] **T11 — Composition root.** Wire everything in `VoidcraftBootstrap`: component types, systems,
+- [x] **T11 — Composition root.** Wire everything in `VoidcraftBootstrap`: component types, systems,
       tick phases, retirement hooks, fixture rig. Tests: `EwarBootstrapWiringTest`,
       `LockTickPipelineWiringTest`.
-- [ ] **T12 — Threat and scale suites.** `LockEwarSecrecyTest` (payload sweep for lock, EWAR and
+- [x] **T12 — Threat and scale suites.** `LockEwarSecrecyTest` (payload sweep for lock, EWAR and
       spoof secrets, on `SensorPayloadSecrecyTest`'s method), `SpoofTruthSeparationTest`,
       `LockEwarScaleTest` (contacts × locks × projectiles).
-- [ ] **T13 — Evidence and records.** ADR-0040, `verification/issue-36-locks-ewar/README.md`,
+- [x] **T13 — Evidence and records.** ADR-0040, `verification/issue-36-locks-ewar/README.md`,
       register that README in `gradle/format.gradle` `scannedPaths`, update `VISION.md` only where
       merged work changes a milestone.
 
@@ -217,3 +217,23 @@ without bound by sitting down and standing up.
 | Spoof hooks bounded, cannot mutate truth, cannot bypass hit validation | T5, T12 — `SpoofProjectionStoreTest`, `SpoofTruthSeparationTest` |
 | Science/Tactical diagnostics explain known factors without revealing hidden truth | T8, T9, T10 — `LockProjectorTest`, `ScienceHudPresentationTest`, `LockInspectionTest` |
 | Multi-observer secrecy, combat-density performance, network tests | T12 — `LockEwarSecrecyTest`, `LockEwarScaleTest` |
+
+## What changed against this plan during implementation
+
+Recorded because a plan nobody corrects is a plan that lies about what was built.
+
+- **T8's `EwarExposureProjection` does not exist.** ADR-0040 D7 describes a band, not a projection,
+  so the EWAR half of the Science report is one `InterferenceBand` field. A richer exposure
+  projection would have carried more than the band, which is the thing D7 exists to prevent.
+- **T12 became `LockPayloadSecrecyTest` plus assertions inside the suites that own each subject**,
+  rather than a single `LockEwarSecrecyTest` re-implementing the same sentinel sweep in a second
+  place.
+- **T7 shipped one new SENSORS kind and one new WEAPONS kind**, not the two the plan sketched: the
+  lock is the standing designation's own lifecycle, so an explicit engage command would have
+  duplicated it. What was genuinely missing was a way to let go, which is what shipped.
+- **T10's `/voidcraftdev inspect ewar` was not built.** Only `inspect lock`. The emitter state a
+  developer would want is already visible through `inspect component`.
+- **T11 grew two integration gaps the plan did not anticipate**, both found by review and both
+  closed: the power allocator needed an emitter branch, and nothing created a decoy.
+- **The decoy read path was not built.** See ADR-0040 D3's closing note and the evidence file: a
+  decoy is created, bounded, counter-detected and stored, and nothing shows it to anybody.

@@ -25,6 +25,7 @@ import dev.voidcraft.application.station.StationTickDriver;
 import dev.voidcraft.bootstrap.bridge.BridgeStatusSourceImpl;
 import dev.voidcraft.bootstrap.bridge.StationCommandDiagnostics;
 import dev.voidcraft.bootstrap.ewar.LiveInterferenceIndex;
+import dev.voidcraft.bootstrap.ewar.LockChangeDiagnostics;
 import dev.voidcraft.bootstrap.atmosphere.DecompressionReplicationHook;
 import dev.voidcraft.bootstrap.projectile.ProjectileBroadcastHook;
 import dev.voidcraft.bootstrap.sensor.ScienceReplicationHook;
@@ -653,6 +654,10 @@ public final class VoidcraftBootstrap implements ModInitializer {
         // an indirection rather than each holding the system or a field frozen at construction.
         LiveInterferenceIndex interference = new LiveInterferenceIndex();
         locks.useInterference(interference);
+        // The server's side of the causal record. A crew already sees why their own lock moved,
+        // through the cause on their projection; this is the only place the target's identity
+        // appears beside the reason, which is why it is a log and not a packet.
+        locks.useEventHook(new LockChangeDiagnostics());
         // Issue #26's DefaultLockQualityProvider said in its own javadoc that it was "deliberately
         // not real sensors" and named this issue as what replaces it. It is replaced rather than
         // wrapped: a range falloff underneath knowledge would let a ship lock a hull nobody has
@@ -1041,9 +1046,11 @@ public final class VoidcraftBootstrap implements ModInitializer {
             active.decompression().declareBulkheadDemand(ship, active.ships().tick());
             active.launchers().declareDemand(ship, active.ships().tick());
             active.pointDefense().declareDemand(ship, active.ships().tick());
-            // P3, before P5, for the reason life support declares here: an emitter that asked for
-            // watts after the allocation solve would be reading last tick's answer, and an emitter
-            // served fewer watts than its tuning asks for radiates nothing at all.
+            // P3, and deliberately not the same thing the weapons above are doing. An emitter
+            // draws continuously like a sensor array, so PowerAllocationSystem derives its load
+            // from the type catalog itself rather than being pushed one; this publishes the
+            // per-emitter figure that derivation is checked against, and a diagnostic reads.
+            // Nothing downstream consumes the return value, which is why it is not assigned.
             active.ewar().declareDemand(ship.ship(), active.ships().tick());
         }
         active.flight().bind(active.ships().directory(), active.ships().state());

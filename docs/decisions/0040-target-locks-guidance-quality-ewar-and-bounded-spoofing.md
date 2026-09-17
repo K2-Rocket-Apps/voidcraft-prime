@@ -9,7 +9,14 @@
   [ADR-0031](0031-per-observer-sensor-knowledge-and-disclosure.md),
   [ADR-0036](0036-guided-weapons-lock-contract-and-point-defense.md), and
   [ADR-0039](0039-physical-sensors-scan-progression-and-subsystem-targeting.md)
-- **Verification:** see the suite list at the end of this record, and
+- **Verification:** `LockLifecycleTest`, `LockProgressionTest`, `LockTuningTest`, `EwarMathTest`,
+  `LockRegistryTest`, `LockSystemTest`, `LockScaleTest`, `EwarTypesTest`, `EwarExtensionCodecTest`,
+  `EwarFieldTest`, `EwarEmitterRuntimeTest`, `EwarSystemTest`, `SpoofProjectionStoreTest`,
+  `DecoyLauncherTest`, `KnowledgeLockQualityProviderTest`, `ProjectileMotionMathTest`,
+  `ProjectileSystemTest`, `PointDefenseSystemTest`, `EwarStationHandlersTest`, `LockProjectionTest`,
+  `LockProjectorTest`, `ScienceProjectionCodecTest`, `ScienceReplicationHookTest`,
+  `ScienceHudPresentationTest`, `ScienceReportPacketTest`, `LockPayloadSecrecyTest`,
+  `LockInspectionTest`, and `LockEwarBootstrapWiringTest` on every `./gradlew build`, plus
   [`verification/issue-36-locks-ewar`](../../verification/issue-36-locks-ewar/README.md)
 
 ## Context
@@ -88,9 +95,10 @@ jammed every time anybody anywhere runs a jammer.
 `LockQualityView` carries the believed aim point and velocity taken from the lock's own
 `TargetSolution`, and `ProjectileSystem` steers by that instead of by `ShipStatePort.kinematicsOf`.
 
-This is what makes a decoy something other than decoration: `SpoofOverlay.falseEstimate` already
-moves where a target *appears* to be, so a round now follows the deception with no new noise model
-anywhere. It is also what makes a stale solution cost accuracy rather than only quality.
+This is what makes a stale or displaced estimate cost accuracy rather than only quality, and it is
+the seam a decoy will eventually steer a round through: `SpoofOverlay.falseEstimate` moves where a
+target *appears* to be, and a round steering by belief follows whatever that says, with no new noise
+model anywhere. Nothing installs a false estimate today — see the note at the end of this decision.
 
 The proximity fuse deliberately keeps reading truth. A fuse senses the hull it is passing, not the
 crew's opinion of where that hull is, and routing it through belief would let a decoy detonate a
@@ -103,10 +111,19 @@ that steers perfectly right up until it stops steering at all. The binary cliff 
 underneath: `hasLostGuidance` still coasts.
 
 **Safety falls out of the types rather than out of a check.** A `TargetRef` names a `ShipKey`; a
-spoof projection has none and no way to produce one. A decoy can be seen, plotted and designated,
-and it can never become a `TargetSolution`, therefore never a lock, therefore never a missile's
-target. Detonation continues to resolve against real ship volumes through `ShipBlockPort.sample`, so
-a round steered at a decoy simply misses.
+spoof projection has none and no way to produce one, so it can never become a `TargetSolution`,
+therefore never a lock, therefore never a missile's target. Detonation continues to resolve against
+real ship volumes through `ShipBlockPort.sample`.
+
+**What a decoy does not yet do, stated plainly.** An earlier revision of this record said "a round
+now follows the deception" and "a decoy can be seen, plotted and designated". Neither is true of
+what shipped, and an independent review proved it: nothing reads `SpoofProjectionStore` outside its
+own bounds and expiry, and `SpoofEffect.falseEstimate` is empty at the only production call site. A
+decoy is therefore created, bounded, counter-detected, stored, expired and inspectable server-side,
+and it moves nobody's belief. Making it move one means merging projections into the observer's
+ordinary contact stream — they cannot travel as a section of their own, because a section that
+names the decoys is a section that tells the observer which contacts are fake — and that is
+follow-up work rather than a line this issue can honestly claim.
 
 ### D4 — Point defense gets the argument it always had
 
@@ -145,10 +162,17 @@ duty counters do not: they change every tick, and persisting them would mean a c
 and therefore a revision bump and a dirty ship — twenty times a second for every emitter on every
 hull.
 
-**No Minecraft block is registered.** No gameplay component type in this repository has one: weapons,
-launchers, point defense, shields, thrusters and sensor arrays are all installed through the
-`/voidcraftdev` fixture rig, and blocks are the open #127–#133 epic. Adding them here would be that
-epic's scope arriving in a sensor-warfare issue.
+**No Minecraft block is registered.** No gameplay component type in this repository has one, and
+blocks are the open #127–#133 epic; adding them here would be that epic's scope arriving in a
+sensor-warfare issue. The install path is instead the `/voidcraftdev` fixture rig, and **both
+emitter types are registered into it**, in `STANDBY` so a fixture install does not silently jam
+every scan on a test server.
+
+An earlier revision of this record justified shipping no block by saying sensor arrays reach a live
+server through that rig. They do not — Issue #35 registered the types and never added them to the
+rig, so there is no way to install one today either. That is a pre-existing gap in #35 rather than
+this issue's to close, and it is named here because this record previously relied on it being
+untrue.
 
 ### D6 — Sources diminish rather than add
 
@@ -185,10 +209,17 @@ quality is capped at an unlocked ceiling. Refusing outright was the alternative 
 a crew with the target plotted on every display cannot launch until a fire-control channel finishes
 converging. Capping makes a lock an upgrade a crew chooses to spend time on.
 
-The unlocked path is reduced by the suite interference too, and that is not symmetry for its own
-sake. It was missing for one commit during implementation, and the hole it left was exact: a crew
-could have shrugged off jamming by declining to lock, and firing without a lock would have become
-the correct response to being jammed.
+The unlocked path is reduced by the same interference the locked one is, and that took two goes to
+get right. It was missing entirely for one commit. Then it read only the *suite* measurement, which
+barrage jamming fills and targeted jamming does not — so a beam aimed at the very shot it was meant
+to spoil left an unlocked shot completely undisturbed, and declining to lock dodged it outright. It
+now reads both, and the test that was supposed to cover this hand-wrote a field answering the same
+number to both questions, which no single emitter can ever produce. That is why it passed.
+
+One more consequence of the same review: fire control takes the better of the locked and unlocked
+paths. A degraded lock delivers a tuned fraction of a quality already below the hold threshold, so
+without that a crew under heavy jamming was measurably better off releasing their designation —
+the same inversion by a second route.
 
 ### D9 — Scheduling by active relationship
 
@@ -207,5 +238,34 @@ down and standing up.
 
 ## Consequences
 
-*(Completed at merge: tick-phase ordering, the composition root's new wiring, the station command
-kinds registered, the suites added, and the measured scale figures.)*
+- `VoidcraftBootstrap.startTick`/`endTick` now also run, in order: `ewar().declareDemand` in the P3
+  demand loop; `ewar().solve` and `decoyLaunchers().launch` in the P6 per-ship loop after the power
+  solve; then, at the head of P7 and **before** `sensorDriver().tick`,
+  `interference().publish(ewar().buildField(...))` and `ewar().installSpoofEffects(...)`; then,
+  **after** the sweep and before `launchers().resolveLaunches` and `projectiles().tick`,
+  `locks().tick(...)` and `spoofProjections().expire(...)`. `LockEwarBootstrapWiringTest` pins every
+  call and every one of those orderings, because this repository's most-repeated review finding is a
+  system wired into tests and not into the composition root — and this issue produced three of them
+  before review caught them.
+- `PowerAllocationSystem.attachedLoads`/`isLoad`/`defaultPriority` gained a sixth hand-written
+  capability branch, for emitters, in the same `NORMAL` band as sensor arrays. A crew whose reactor
+  is struggling loses its jamming and its scanning together rather than discovering that one of the
+  two quietly outranked the guns. Without this branch `EwarPowerPort.ofAllocation` answers zero for
+  every emitter and nothing radiates on a live server, however green the tests are.
+- Two new `StationCommandKind`s: `voidcraft:ewar.set_mode` on `SENSORS` and
+  `voidcraft:targeting.release_target` on `WEAPONS`, both desired state. The second closes a gap
+  Issue #35 left: a seat could designate and re-designate and never stop.
+- `SubsystemClass` gained `EWAR`, appended, because the ordinal is a wire format. That moves the
+  quantisation denominator for subsystem-class disclosures from nine to ten.
+- `ScienceProjectionCodec`'s version goes to 2 and a version-1 payload is refused outright rather
+  than read short — reading one as a version-2 report with two missing sections would render on a
+  console as a crew who had let go of their target.
+- ADR-0036 Decision 2 is superseded in one respect only: point defense now reads a quality. Its
+  reasoning survives as the reason that quality is the defending hull's suite rather than a
+  per-contact lock.
+- The `/voidcraftdev` fixture rig installs both emitter types, in `STANDBY`, and
+  `/voidcraftdev inspect lock <ship>` reports every lock a hull's crew holds through a permissioned
+  reader. See `docs/dev-commands.md`.
+- Scale is asserted as work counts and stored sizes, never as timings: ADR-0003's `ref-server`
+  remains unregistered, so no absolute production budget is claimed and no performance improvement
+  is asserted.
