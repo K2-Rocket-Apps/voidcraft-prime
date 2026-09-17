@@ -228,6 +228,22 @@ class EwarSystemTest {
                     EwarFixtures.VICTIM_SHIP, next));
         }
 
+        /**
+         * A tick nobody solved is a tick nobody is jamming on. Answering it out of the previous
+         * tick's measurements would keep a jammer that has since been shot off running.
+         */
+        @Test
+        @DisplayName("a tick on which nothing was solved reports no interference")
+        void anUnsolvedTickIsQuiet() {
+            EwarFixtures.World fixture = new EwarFixtures.World().laidOut(400.0);
+            EwarFixtures.jammer(fixture.registry, EwarFixtures.JAMMER_SHIP, EwarMode.BARRAGE);
+            assertTrue(solveAndBuild(fixture, TICK)
+                    .againstSuite(EwarFixtures.VICTIM_SHIP, TICK) > 0);
+            TickStamp next = TICK.next();
+            assertEquals(0, fixture.system.buildField(next)
+                    .againstSuite(EwarFixtures.VICTIM_SHIP, next));
+        }
+
         @Test
         @DisplayName("the hulls one emitter is measured against come from a bounded query")
         void theCandidateQueryIsBounded() {

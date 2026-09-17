@@ -287,6 +287,7 @@ public final class EwarSystem {
      */
     public EwarField buildField(TickStamp now) {
         Objects.requireNonNull(now, "now");
+        beginTick(now);
         EwarField.Builder builder = EwarField.builder(now);
         for (Map.Entry<ShipKey, List<Radiator>> entry : radiating.entrySet()) {
             measureAgainstNeighbours(entry.getKey(), entry.getValue(), builder);
@@ -319,6 +320,7 @@ public final class EwarSystem {
     public int installSpoofEffects(SpoofOverlay overlay, TickStamp now) {
         Objects.requireNonNull(overlay, "overlay");
         Objects.requireNonNull(now, "now");
+        beginTick(now);
         overlay.expire(now);
         int installed = 0;
         for (Map.Entry<ShipKey, List<Radiator>> entry : radiating.entrySet()) {
@@ -375,7 +377,10 @@ public final class EwarSystem {
      * Drops last tick's measurements the first time a new tick asks for anything.
      *
      * <p>The field is rebuilt rather than updated, so carrying a radiator across a tick boundary
-     * would be carrying a jammer that has since been shot off.
+     * would be carrying a jammer that has since been shot off. Every entry point calls this, not
+     * just {@link #solve}: a tick on which nothing was solved is a tick on which nothing is
+     * radiating, and answering it out of last tick's measurements would be the same stale jammer
+     * by another route.
      */
     private void beginTick(TickStamp now) {
         if (solvedAt.isPresent() && solvedAt.get().equals(now)) {
@@ -474,11 +479,18 @@ public final class EwarSystem {
      * which is the whole reason the loop is written once.
      */
     private List<ComponentRecord> emittersOf(ShipKey ship) {
-        List<ComponentRecord> emitters =
-                new ArrayList<>(components.byCapability(ship, EwarTypes.EWAR_EMITTER));
-        emitters.addAll(components.byCapability(ship, EwarTypes.EWAR_DECOY));
-        emitters.sort(Comparator.comparingLong(record -> record.key().value()));
-        return emitters;
+        Map<ComponentKey, ComponentRecord> emitters = new LinkedHashMap<>();
+        for (ComponentRecord record : components.byCapability(ship, EwarTypes.EWAR_EMITTER)) {
+            emitters.put(record.key(), record);
+        }
+        // Keyed rather than concatenated: a future type that declared both capabilities would
+        // otherwise be advanced twice in one tick and make double the heat for one emitter.
+        for (ComponentRecord record : components.byCapability(ship, EwarTypes.EWAR_DECOY)) {
+            emitters.put(record.key(), record);
+        }
+        List<ComponentRecord> ordered = new ArrayList<>(emitters.values());
+        ordered.sort(Comparator.comparingLong(record -> record.key().value()));
+        return ordered;
     }
 
     /**
