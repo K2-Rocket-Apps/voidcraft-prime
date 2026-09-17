@@ -5,8 +5,9 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import dev.voidcraft.model.ewar.SpoofTuning;
+import dev.voidcraft.model.sensor.Confidence;
 import dev.voidcraft.model.sensor.ContactEstimate;
-import dev.voidcraft.model.sensor.ContactToken;
+import dev.voidcraft.model.ewar.DecoyIdentity;
 import dev.voidcraft.model.sensor.ObserverId;
 import dev.voidcraft.model.sensor.ScanTier;
 import dev.voidcraft.model.ship.ShipKey;
@@ -33,11 +34,11 @@ class SpoofProjectionStoreTest {
     private static final ShipKey OTHER_EMITTER = new ShipKey(101L);
     private static final TickStamp NOW = new TickStamp(40L);
 
-    private static long nextToken = 1L;
+    private static long nextPhantom;
 
     private static SpoofProjection projection(ObserverId observer, ShipKey emitter, TickStamp at) {
         return SpoofProjection.launched(
-                new ContactToken(nextToken++),
+                DecoyIdentity.ofSequence(nextPhantom++),
                 observer,
                 emitter,
                 new ContactEstimate(
@@ -76,23 +77,53 @@ class SpoofProjectionStoreTest {
         }
 
         /**
-         * The issue's central safety property, asserted structurally rather than argued. A weapon
-         * reaches a hull through a {@code TargetRef}, which names a {@code ShipKey}; the only ship
-         * key on a projection is the real hull that launched it, which is server-side accounting
-         * and not a thing at the projected position. If a future edit adds a second one, this
-         * fails — which is the point.
+         * The issue's central safety property, asserted structurally rather than argued.
+         *
+         * <p>An earlier revision asserted that a projection named no ship at all, and called that
+         * the safety property. It was one, and it also made a decoy something no crew could see,
+         * designate or waste a round on — which is to say, not a decoy. A decoy now wears a real
+         * key, so every store and index in the sensor stack handles it as a contact; what keeps it
+         * safe is that the key comes from a band no adapter mints, and that a round damages
+         * whatever hull occupies the space it reaches rather than whatever it was aimed at.
+         *
+         * <p>So the property to hold still is: every ship key a projection carries is either the
+         * real emitter, recorded for server-side accounting, or a reserved key that resolves to
+         * nothing. If a future edit adds a third, this fails — which is the point.
          */
         @Test
-        @DisplayName("a projection names no ship at the position it projects")
-        void aProjectionNamesNoTargetShip() {
+        @DisplayName("a projection names no ordinary hull except the emitter that launched it")
+        void aProjectionNamesNoOrdinaryHullButItsEmitter() {
             List<String> shipKeys = new ArrayList<>();
             for (RecordComponent component : SpoofProjection.class.getRecordComponents()) {
                 if (component.getType().equals(ShipKey.class)) {
                     shipKeys.add(component.getName());
                 }
             }
-            assertEquals(List.of("emittingShip"), shipKeys,
-                    "a decoy that named a ship could be locked, and therefore shot at");
+            assertEquals(List.of("phantom", "emittingShip"), shipKeys,
+                    "a decoy that named a third ship could put a round onto a hull nobody aimed at");
+
+            SpoofProjection decoy = projection(SEAT, EMITTER, NOW);
+            assertTrue(DecoyIdentity.isDecoy(decoy.phantom()),
+                    "the projected thing must be a reserved key, or it is a real hull and a round "
+                            + "following the decoy is a round following that hull");
+            assertTrue(!DecoyIdentity.isDecoy(decoy.emittingShip()),
+                    "and the emitter must be a real hull, because it is one");
+        }
+
+        @Test
+        @DisplayName("a projection wearing a real hull's key is refused at construction")
+        void aProjectionCannotWearARealHullsKey() {
+            assertThrows(IllegalArgumentException.class, () -> new SpoofProjection(
+                    EMITTER,
+                    SEAT,
+                    EMITTER,
+                    new ContactEstimate(
+                            new WorldPoint(0, 64, -400), WorldVector.ZERO, 40.0, 5.0, 48.0),
+                    new Confidence(TUNING.confidenceCapPermille()),
+                    NOW,
+                    NOW),
+                    "a decoy wearing a hull's key would make every round aimed at it a round aimed "
+                            + "at that hull, which is spoofing damaging a real ship");
         }
     }
 

@@ -20,6 +20,7 @@ import dev.voidcraft.domain.shield.ShieldEmitterTypes;
 import dev.voidcraft.domain.shield.ShieldPowerSystem;
 import dev.voidcraft.domain.shield.ShieldSystem;
 import dev.voidcraft.model.component.ComponentKey;
+import dev.voidcraft.model.ewar.DecoyIdentity;
 import dev.voidcraft.model.damage.DamageConfig;
 import dev.voidcraft.model.damage.DamageResult;
 import dev.voidcraft.model.damage.DamageRuntimeConfig;
@@ -492,6 +493,42 @@ class ProjectileSystemTest {
         ProjectileState flown = projectiles.get(new ProjectileKey(1L)).orElseThrow();
         assertTrue(flown.position().y() > 1.0,
                 "with no belief supplied the round still steers, by the kinematics fallback");
+    }
+
+    /**
+     * Issue #36's last criterion, from the weapon's end: a round fired at a decoy follows it, and
+     * arrives at nothing.
+     *
+     * <p>A decoy wears a reserved {@code ShipKey}, so it can be designated, locked and fired at
+     * exactly like a hull — that is the point of a decoy, and what makes an emitter worth its power
+     * and heat. Safety is not a check on the target; it is that a round damages whatever ship
+     * occupies the space it reaches, and no ship occupies a decoy's. The round flies the whole way
+     * and finds nobody home.
+     */
+    @Test
+    @DisplayName("a round fired at a decoy follows it, and damages nothing when it gets there")
+    void aRoundFollowsADecoyAndHitsNothing() {
+        WorldPoint decoyPosition = new WorldPoint(300, 600, 0);
+        ShipKey phantom = DecoyIdentity.ofSequence(0L);
+        assertTrue(phantom.reserved(), "the premise of this test is an unresolvable target");
+        // Deliberately not registered with the world: a decoy is a key no adapter ever minted.
+        newSystem((observer, target, tick) -> LockQualityView.believing(
+                target, LockQuality.FULL, LockState.LOCKED, decoyPosition, WorldVector.ZERO, tick));
+        spawn(torpedo(1L, Optional.of(new TargetRef(phantom)), WorldPoint.ORIGIN,
+                new WorldVector(10, 0, 0)));
+
+        List<DamageResult<QueuedDamage>> damage = new ArrayList<>();
+        for (long tick = 1; tick <= 12; tick++) {
+            damage.addAll(tickAll(new TickStamp(tick)));
+        }
+
+        ProjectileState flown = projectiles.get(new ProjectileKey(1L)).orElseThrow();
+        assertTrue(flown.position().y() > 1.0,
+                "the round must steer at the decoy it was fired at; it stayed at y="
+                        + flown.position().y());
+        assertTrue(damage.isEmpty(),
+                "a decoy must never author damage: hit validation is spatial, and there is no "
+                        + "hull at a decoy's position to claim the round");
     }
 
     private void spawn(ProjectileState state) {

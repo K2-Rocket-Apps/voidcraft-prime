@@ -1,0 +1,290 @@
+package dev.voidcraft.domain.ewar;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNotEquals;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
+import dev.voidcraft.domain.sensor.ContactRecord;
+import dev.voidcraft.domain.sensor.ObserverContext;
+import dev.voidcraft.domain.sensor.SweepFixtures;
+import dev.voidcraft.model.component.ComponentRecord;
+import dev.voidcraft.model.ewar.DecoyIdentity;
+import dev.voidcraft.model.ewar.EwarMode;
+import dev.voidcraft.model.ewar.SpoofTuning;
+import dev.voidcraft.model.sensor.ContactState;
+import dev.voidcraft.model.sensor.EmissionProfile;
+import dev.voidcraft.model.sensor.Provenance;
+import dev.voidcraft.model.sensor.ScanTier;
+import dev.voidcraft.model.sensor.SensorMode;
+import dev.voidcraft.model.ship.ShipKey;
+import dev.voidcraft.model.space.WorldPoint;
+import dev.voidcraft.model.time.TickStamp;
+import java.util.List;
+import java.util.Optional;
+import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Nested;
+import org.junit.jupiter.api.Test;
+
+/**
+ * Issue #36's last acceptance criterion: a decoy that somebody actually believes.
+ *
+ * <p>The write half shipped first — a launcher that draws power, makes heat, spends a cooldown and
+ * stores a bounded, counter-detected, expiring projection per fooled seat. Nothing read that store,
+ * so the honest summary at the time was that a decoy "is created, bounded, counter-detected,
+ * stored, expired and inspectable server-side, and it moves nobody's belief". These are the tests
+ * for moving one.
+ *
+ * <p>The scene is the sensor fixture rather than the electronic-warfare one, for the same reason
+ * {@code DecoyLauncherTest}'s is: the contacts a decoy is placed beside have to be earned by a real
+ * sweep, or the join under test is being assumed rather than exercised.
+ */
+class DecoyContactMergeTest {
+
+    private static final WorldPoint ORIGIN = new WorldPoint(0, 64, 0);
+    private static final long SWEEP_START = 10L;
+    private static final int SWEEP_TICKS = 200;
+    private static final long LAUNCH_TICK = 400L;
+
+    private static final class Scene {
+
+        final SweepFixtures.World fixture = new SweepFixtures.World();
+        final SpoofProjectionStore store = new SpoofProjectionStore(SpoofTuning.DEFAULT);
+        final EwarEmitterRuntime runtime = new EwarEmitterRuntime();
+        final ObserverContext watcher;
+        final ComponentRecord launcher;
+        final DecoyLauncher decoys;
+        final DecoyContactMerge merge;
+
+        Scene() {
+            SweepFixtures.surveyArray(
+                    fixture.registry, SweepFixtures.OBSERVER_SHIP, SensorMode.ACTIVE);
+            SweepFixtures.equipTarget(fixture.registry, SweepFixtures.TARGET_SHIP);
+            fixture.shields.put(
+                    SweepFixtures.TARGET_SHIP, SweepFixtures.shields(SweepFixtures.TARGET_SHIP));
+            fixture.world.at(SweepFixtures.OBSERVER_SHIP, ORIGIN);
+            fixture.world.present(SweepFixtures.candidate(
+                    SweepFixtures.TARGET_SHIP, new WorldPoint(0, 64, -200), EmissionProfile.SILENT));
+            watcher = SweepFixtures.observer(
+                    1L, SweepFixtures.OBSERVER_SHIP, SweepFixtures.tactical());
+            fixture.ledger.register(watcher);
+            fixture.run(SWEEP_START, SWEEP_TICKS);
+            launcher = EwarFixtures.decoyLauncher(
+                    fixture.registry, SweepFixtures.TARGET_SHIP, EwarMode.BARRAGE);
+            decoys = new DecoyLauncher(
+                    fixture.registry,
+                    runtime,
+                    store,
+                    fixture.ledger,
+                    EwarPowerPort.UNMETERED,
+                    SpoofTuning.DEFAULT);
+            merge = new DecoyContactMerge(store, fixture.ledger, fixture.world);
+        }
+
+        int launch(long tick) {
+            return decoys.launch(SweepFixtures.TARGET_SHIP, new TickStamp(tick));
+        }
+
+        int merge(long tick) {
+            return merge.merge(new TickStamp(tick));
+        }
+
+        List<ContactRecord> watcherContacts() {
+            return List.copyOf(
+                    fixture.ledger.knowledgeOf(watcher.id()).orElseThrow().contacts());
+        }
+
+        Optional<ContactRecord> decoyContact() {
+            return watcherContacts().stream()
+                    .filter(record -> DecoyIdentity.isDecoy(record.target()))
+                    .findFirst();
+        }
+
+        ContactRecord realContact() {
+            return fixture.ledger.knowledgeOf(watcher.id()).orElseThrow()
+                    .of(SweepFixtures.TARGET_SHIP).orElseThrow();
+        }
+    }
+
+    @Nested
+    @DisplayName("a decoy becomes a contact the crew holds")
+    class Believed {
+
+        @Test
+        @DisplayName("merging puts the decoy into the fooled seat's own contact list")
+        void theDecoyBecomesAContact() {
+            Scene scene = new Scene();
+            int before = scene.watcherContacts().size();
+            assertEquals(1, scene.launch(LAUNCH_TICK));
+            assertEquals(1, scene.merge(LAUNCH_TICK),
+                    "the live projection should have been merged exactly once");
+            assertEquals(before + 1, scene.watcherContacts().size(),
+                    "the fooled seat should now hold one more contact than the hull it can see");
+            assertTrue(scene.decoyContact().isPresent(),
+                    "and that contact should be the decoy");
+        }
+
+        @Test
+        @DisplayName("nothing reads the store until the merge runs, which was the whole gap")
+        void withoutTheMergeNobodyBelievesAnything() {
+            Scene scene = new Scene();
+            int before = scene.watcherContacts().size();
+            scene.launch(LAUNCH_TICK);
+            assertEquals(1, scene.store.countOf(scene.watcher.id()),
+                    "the projection exists in the store");
+            assertEquals(before, scene.watcherContacts().size(),
+                    "but until the merge runs it has moved nobody's belief, which is exactly what "
+                            + "Issue #36 shipped and said so");
+        }
+
+        @Test
+        @DisplayName("merging the same projection again keeps one contact, not a new one per tick")
+        void repeatedMergesDoNotMultiply() {
+            Scene scene = new Scene();
+            scene.launch(LAUNCH_TICK);
+            for (long tick = LAUNCH_TICK; tick < LAUNCH_TICK + 20L; tick++) {
+                scene.merge(tick);
+            }
+            assertEquals(1, scene.watcherContacts().stream()
+                            .filter(record -> DecoyIdentity.isDecoy(record.target())).count(),
+                    "a decoy re-observed every tick is one track being kept fresh, exactly as a "
+                            + "real hull swept every tick is");
+        }
+    }
+
+    @Nested
+    @DisplayName("a decoy contact is shaped like every other contact")
+    class Indistinguishable {
+
+        @Test
+        @DisplayName("it claims own sensors and a basic return, like any shallow real track")
+        void itLooksLikeARealShallowTrack() {
+            Scene scene = new Scene();
+            scene.launch(LAUNCH_TICK);
+            scene.merge(LAUNCH_TICK);
+            ContactRecord decoy = scene.decoyContact().orElseThrow();
+            assertEquals(Provenance.OWN_SENSORS, decoy.provenance(),
+                    "a decoy reports the provenance it imitates; there is no spoofed provenance");
+            assertEquals(ScanTier.BASIC, decoy.tier());
+            assertTrue(decoy.state().plotted(), "a decoy the crew cannot plot is not a decoy");
+        }
+
+        @Test
+        @DisplayName("it carries believed fields, because a contact carrying none is a tell")
+        void itCarriesTheFieldsItsTierGrants() {
+            Scene scene = new Scene();
+            scene.launch(LAUNCH_TICK);
+            scene.merge(LAUNCH_TICK);
+            ContactRecord decoy = scene.decoyContact().orElseThrow();
+            assertFalse(decoy.believed().isEmpty(),
+                    "an empty field list would single the decoy out without anybody looking at "
+                            + "what is in it");
+            for (var field : decoy.believed()) {
+                assertTrue(field.survivesAt(ScanTier.BASIC),
+                        field.field() + " does not survive at the tier the decoy claims, so the "
+                                + "decoy carries something a real contact at that tier could not");
+            }
+        }
+
+        @Test
+        @DisplayName("the token comes from the same counter every real contact's does")
+        void theTokenIsDrawnFromTheOrdinarySequence() {
+            Scene scene = new Scene();
+            scene.launch(LAUNCH_TICK);
+            scene.merge(LAUNCH_TICK);
+            long real = scene.realContact().token().value();
+            long decoy = scene.decoyContact().orElseThrow().token().value();
+            assertNotEquals(real, decoy);
+            assertTrue(decoy > 0L, "a token is positive whatever it names");
+        }
+    }
+
+    @Nested
+    @DisplayName("a decoy is bounded, and it leaves the way a real contact leaves")
+    class Bounded {
+
+        @Test
+        @DisplayName("an expired projection is not deleted; it goes stale like a lost track")
+        void anExpiredDecoyDecaysRatherThanVanishing() {
+            Scene scene = new Scene();
+            scene.launch(LAUNCH_TICK);
+            scene.merge(LAUNCH_TICK);
+            ContactState fresh = scene.decoyContact().orElseThrow().state();
+
+            long expired = LAUNCH_TICK + SpoofTuning.DEFAULT.lifetimeTicks() + 1L;
+            scene.store.expire(new TickStamp(expired));
+            assertEquals(0, scene.merge(expired),
+                    "an expired projection is no longer merged");
+            assertTrue(scene.decoyContact().isPresent(),
+                    "but the contact is still held: a contact that vanished the instant its "
+                            + "projection expired would be a decoy you could recognise by how it "
+                            + "left");
+            assertTrue(fresh.plotted(), "and it was a plotted track while it was being renewed");
+        }
+
+        @Test
+        @DisplayName("a decoy is never shared to a crewmate who was not fooled")
+        void aDecoyIsNeverShared() {
+            Scene scene = new Scene();
+            scene.launch(LAUNCH_TICK);
+            scene.merge(LAUNCH_TICK);
+
+            // Seated after the launch, so this crewmate was never a candidate for a decoy of their
+            // own. Anything they end up holding, they got from sharing.
+            ObserverContext crewmate = SweepFixtures.observer(
+                    3L, SweepFixtures.OBSERVER_SHIP, SweepFixtures.science());
+            scene.fixture.ledger.register(crewmate);
+            scene.fixture.ledger.share(new TickStamp(LAUNCH_TICK + 1L), 64);
+
+            List<ContactRecord> received = List.copyOf(
+                    scene.fixture.ledger.knowledgeOf(crewmate.id()).orElseThrow().contacts());
+            assertTrue(received.stream()
+                            .anyMatch(record -> record.target().equals(SweepFixtures.TARGET_SHIP)),
+                    "the real hull should have been shared, or this test proves nothing about "
+                            + "what was withheld");
+            assertFalse(received.stream()
+                            .anyMatch(record -> DecoyIdentity.isDecoy(record.target())),
+                    "sharing a decoy would put the deception on a seat that was never targeted, "
+                            + "past a per-observer cap that was never checked and a discrimination "
+                            + "test it never had to pass");
+        }
+    }
+
+    @Nested
+    @DisplayName("a decoy is not a ship, and nothing can make it one")
+    class NotAShip {
+
+        @Test
+        @DisplayName("the key a decoy wears is reserved, so no adapter will ever mint it")
+        void theKeyIsReserved() {
+            Scene scene = new Scene();
+            scene.launch(LAUNCH_TICK);
+            ShipKey phantom = scene.store.of(scene.watcher.id()).get(0).phantom();
+            assertTrue(phantom.reserved());
+            assertTrue(DecoyIdentity.isDecoy(phantom));
+            assertFalse(DecoyIdentity.isDecoy(SweepFixtures.TARGET_SHIP),
+                    "and a real hull is never mistaken for one");
+        }
+
+        @Test
+        @DisplayName("the decoy's key is never the emitter's, or a round at it would hit the jammer")
+        void theKeyIsNeverTheEmitters() {
+            Scene scene = new Scene();
+            scene.launch(LAUNCH_TICK);
+            SpoofProjection projection = scene.store.of(scene.watcher.id()).get(0);
+            assertNotEquals(projection.emittingShip(), projection.phantom());
+            assertEquals(SweepFixtures.TARGET_SHIP, projection.emittingShip(),
+                    "the emitter is recorded for server-side accounting, and it is a real hull");
+        }
+
+        @Test
+        @DisplayName("two decoys never wear the same key")
+        void keysAreUnique() {
+            Scene scene = new Scene();
+            ShipKey first = scene.store.mintPhantom();
+            ShipKey second = scene.store.mintPhantom();
+            assertNotEquals(first, second);
+            assertTrue(first.reserved() && second.reserved());
+        }
+    }
+}

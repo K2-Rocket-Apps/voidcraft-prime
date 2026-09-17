@@ -38,11 +38,25 @@ public final class ShipIdentityRegistry {
     /**
      * The key for an engine id, minting one if this is the first time it has been seen.
      *
+     * <p>Never mints into {@link ShipKey#FIRST_RESERVED_VALUE}'s band. Sensor knowledge puts
+     * contacts that are not ships in that band, and a hull that was handed a key from it would be a
+     * hull every consumer treated as a phantom — no truth, no components, and a round aimed at it
+     * passing straight through. The counter cannot reach the band by counting, so this is a
+     * statement of the invariant rather than a live risk, and it fails loudly rather than
+     * minting the one key that must not exist.
+     *
      * @param engineId the engine's own ship id
      * @return the existing key if one is already bound to this engine id, otherwise a newly minted one
+     * @throws IllegalStateException if the counter has somehow reached the reserved band
      */
     public ShipKey resolve(long engineId) {
-        return keysByEngineId.computeIfAbsent(engineId, ignored -> new ShipKey(nextKeyValue++));
+        return keysByEngineId.computeIfAbsent(engineId, ignored -> {
+            if (nextKeyValue >= ShipKey.FIRST_RESERVED_VALUE) {
+                throw new IllegalStateException(
+                        "ship key allocation reached the reserved band at " + nextKeyValue);
+            }
+            return new ShipKey(nextKeyValue++);
+        });
     }
 
     /**
