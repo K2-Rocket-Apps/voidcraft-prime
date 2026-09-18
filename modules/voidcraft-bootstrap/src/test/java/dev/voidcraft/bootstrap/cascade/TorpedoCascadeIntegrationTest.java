@@ -14,6 +14,7 @@ import dev.voidcraft.model.component.ComponentKey;
 import dev.voidcraft.model.helm.ControlAuthoritySnapshot;
 import dev.voidcraft.model.component.ComponentOperatingState;
 import dev.voidcraft.model.component.ComponentRecord;
+import dev.voidcraft.model.power.PowerNetworkId;
 import dev.voidcraft.model.damage.EnergyAccount;
 import dev.voidcraft.model.propulsion.ActuatorExclusionReason;
 import dev.voidcraft.model.propulsion.AllocationOutcome;
@@ -155,10 +156,19 @@ class TorpedoCascadeIntegrationTest {
 
         assertTrue(run.downstreamSharedTrunkBefore(),
                 "before the hit the aft run and the trunk must have been one network");
-        assertNotEquals(
-                run.harness.networkOf(CascadeShip.TRUNK_TOP_CELL),
-                run.harness.networkOf(CascadeShip.DOWNSTREAM_CONDUIT_CELL),
-                "losing the middle of the run must split the graph in two");
+        // Both sides have to be named before they can be compared. This assertion used to read
+        // TRUNK_TOP_CELL, which the blast did not reach until Issue #121 composed the production
+        // lock provider and the footprint moved one cell aft; after that it passed because one
+        // side had been blown up rather than because the graph split, which is the same green for
+        // the opposite reason. Deck 1's generation is five decks below any blast, and asserting
+        // both sides are present is what stops an absence standing in for a split.
+        Optional<PowerNetworkId> forward =
+                run.harness.networkOf(CascadeShip.DECK_1_GENERATOR_CELL);
+        Optional<PowerNetworkId> aft =
+                run.harness.networkOf(CascadeShip.DOWNSTREAM_CONDUIT_CELL);
+        assertTrue(forward.isPresent(), "the forward half must still be on a network");
+        assertTrue(aft.isPresent(), "and so must the aft half, or there is nothing to compare");
+        assertNotEquals(forward, aft, "losing the middle of the run must split the graph in two");
         assertEquals(0, run.harness.generationServing(CascadeShip.DOWNSTREAM_CONDUIT_CELL),
                 "and the aft half must be left with no generation at all");
     }

@@ -42,7 +42,9 @@ bridge-alert systems against the real Ship API fake, stepped in ADR-0002's phase
 found by review rather than by the suite.** An independent Codex review of the merged cascade found
 that `CascadeHarness` handed `DamageEngine` a `ProtectionPolicy.ALLOW_ALL` and `ProjectileSystem` a
 provider that answered `LockQuality.FULL` for every query, while `VoidcraftBootstrap` composed
-`DamageProtectionPolicies.productionDefault()` and `KnowledgeLockQualityProvider`. Each decided an
+`KnowledgeLockQualityProvider` and — at the time of that review — the fail-closed
+`DamageProtectionPolicies.productionDefault()`, which Issue #120 has since replaced with
+`DamageProtectionPolicies.configured`. Each decided an
 outcome — whether the server authorised the hit at all, and how far the round was allowed to turn —
 and neither appeared in the list below. Issue #120 replaced the first. Issue #121 replaced the
 second and added `CascadeCompositionTest`.
@@ -51,13 +53,17 @@ The fix is the smaller half of the record. **A list of stand-ins maintained by h
 because nothing fails when an entry goes missing**, which is how both of these survived a merge, a
 follow-up issue, and three rounds of independent review. What makes the rule enforceable is a case
 that asks the composed collaborator to do the one thing its lookalike cannot: refuse. The production
-lock provider answers `NONE` for a hull nobody has detected and the configured policy refuses an
-unclaimed hull, and `CascadeCompositionTest` asserts both against the seeded lookalike side by side
-on the same world and the same tick.
+lock provider answers `NONE` for a hull nobody has detected, and the configured policy refuses a
+hull claimed by somebody the attacker is not. `CascadeCompositionTest` puts the lock question to the
+production provider and to the seeded lookalike side by side, on the same world and the same tick;
+the protection half is asserted through the cascade itself rather than against a lookalike, because
+an allow-all policy is caught by the run committing where it should not.
 
-**There are six stand-ins, and they are enumerated rather than counted loosely.** An earlier
-revision of this record said "four", reached by bundling two of them together, and then "five"
-while two unlisted ones were live; the count is the point of the section, so here is the list:
+**There are six stand-ins, and two fixture-authored ratings that are not stand-ins, and all eight
+are enumerated rather than counted loosely.** An earlier revision of this record said "four",
+reached by bundling two of them together, and then "five" while two unlisted ones were live; the
+count is the point of the section, so here is the list, with the two that are arguments rather than
+substitutions marked as such:
 
 1. `DecompressionEntityPort` — the Minecraft entity index and world-space velocity application
    ADR-0035 D2 places behind the adapter boundary, and the "external presentation capture tooling"
@@ -75,12 +81,21 @@ while two unlisted ones were live; the count is the point of the section, so her
    identity and not an outcome: what the seat is told is decided by the sweep against
    `StationPermissions.standard()`, and every number the round is guided by — the contact, its
    confidence, the firing solution, the lock's progress and its delivered quality — is computed
-   downstream of it by production code. Everything else about the boat is real, including its own
-   search array, its generator, and the power network that has to serve the array before the sweep
-   returns anything at all.
+   downstream of it by production code. The same absence also means the station command pipeline is
+   bypassed on the way in: `acquireTorpedoLock` calls `TargetSolutionService.solve` and
+   `TargetDesignationRegistry.designate` directly, which is exactly what `TargetSelectionHandler`
+   does with an admitted command, but without the admission stages around it.
+7. Two declared capacities the fixture authors, because no placed block declares them:
+   `widenDiscoveredConduits` raises a discovered conduit's link rating, and `upratePlant` raises the
+   torpedo boat's discovered generator from `PowerDiscoveryRules.DEFAULT_GENERATION_CAPACITY` to
+   warp-core class. Neither records nor routes, so neither is a stand-in under the rule above — but
+   both are load-bearing, and `upratePlant` especially so: without it the boat's plant scrams, the
+   array goes silent, the contact decays and guidance falls to `NONE`. They are ratings on real
+   components rather than substitutes for them, and they are listed here because the difference is
+   an argument rather than something a reader should have to reconstruct.
 
-The rule below governs all six, and it is the rule that matters: a stand-in records or routes, and
-decides nothing.
+The rule below governs the six stand-ins, and it is the rule that matters: a stand-in records or
+routes, and decides nothing.
 
 The substitute records; it does not simulate. The force law, the caps, the category rules, and the
 direction of the effect all remain in production code, and the test asserts the decisions the
@@ -311,8 +326,9 @@ Issue #121, after an independent Codex review found the two unlisted stand-ins D
 **The lock is composed, not simulated.** `CascadeHarness` builds `KnowledgeLedger`, `SensorSuiteIndex`,
 `SensorSweep`, `TargetSolutionService`, `TargetDesignationRegistry`, `LockRegistry`, `LockSystem`,
 and `KnowledgeLockQualityProvider` with the tunings `VoidcraftBootstrap` composes, and drives them at
-the phase it drives them: P7, after P5 has settled every array's power and P6 every shield bank,
-before anything resolves a launch or steers a round. The torpedo boat carries its own search array on
+the phase it drives them: P7, after P5 has settled every array's power and every shield bank and P6
+has bound their frames, before anything resolves a launch or steers a round. The torpedo boat carries
+its own survey array on
 its own generator and conduit, so `SensorPowerPort.ofAllocation` has real delivered watts to read,
 and the boat's own tactical seat earns the shot through detection, a firing solution the production
 service resolves, a designation into the registry `TargetSelectionHandler` writes to, and
@@ -341,15 +357,39 @@ displaced in a direction that carries no information. At this stand-off the quan
 the boat, holding a full-confidence analysis, believes a hull at `(2000, 80, 2000)` is at
 `(1998.67, 79.50, 1998.67)`. The round it guides lands one cell aft of one guided by the truth, so
 the blast that used to be centred on `IMPACT_ARMOUR_CELL` is now centred one cell aft of it. Every
-assertion about the chain still holds — the warhead's blast radius is four cells — and exactly one
-existing case moved: the alternate-route variant asserted the aft run shared `TRUNK_TOP_CELL`'s
-network, and that cell survived the old footprint and not this one, so it now names Deck 1's
-generation instead. Filed as #174, the way D5 files #108 and #109; it compounds with #108, whose
+assertion about the chain still holds — the warhead's blast radius is four cells — and **two**
+existing cases moved, not the one a draft of this record claimed. `TRUNK_TOP_CELL` survived the old
+footprint and does not survive this one, and two cases named it: the alternate-route variant
+asserted the aft run shared its network, and `TorpedoCascadeIntegrationTest` asserted the aft run
+did *not*. The second is the one worth recording, because it stayed green: `networkOf` answers empty
+for a destroyed cell, so `assertNotEquals(empty, aft)` passed because one side had been blown up
+rather than because the graph had split — the same green for the opposite reason, and invisible to
+anything but a reader. Review found it. Both now name Deck 1's generation, five decks below any
+blast, and both assert that each side is on a network before comparing them, so an absence can no
+longer stand in for a split. Filed as #174, the way D5 files #108 and #109; it compounds with #108, whose
 point-sampled fuse is the reason the boat stands 159 m off and the quantum is 1.59 m at all.
+
+**And composing it found a second defect, this time in the fixture's own boat.** The harness stepped
+the boat's reactor in P5 but committed thermal for the target only, where production's P8 loop
+commits it for every active ship. `ReactorThermalSystem.step` clears its queued trips and damage at
+the top of each call, so everything the boat queued was discarded unexecuted. What it was queueing
+was unprotected-overload damage: `OverloadMath.networkRating` is `conduitCount * 32`, the boat's
+three conduits rated its run at 96 W, and its survey array draws 180, so the boat's own trunk was
+permanently overloaded on every tick of every cascade run. The plant had never been made adequate —
+`upratePlant` raises what the generator may produce and says nothing about what the trunk may carry
+— and the consequence was being dropped rather than met. Both halves are fixed: the commit is
+restored, and the boat's run is six conduits rather than three, which rates it at 192 W. Review
+found this by adding the missing commit and watching D8's bounded-work assertion go red, which is
+the sharpest available demonstration that the assertion is load-bearing.
 
 **The gate asserts the refusal, not the type.** `CascadeCompositionTest` asks the composed provider
 and the removed lookalike the same question about the same hull on the same tick and asserts they
-disagree; asks the configured policy to refuse an unclaimed hull, through the same server claim file
+disagree; asks the configured policy to refuse a hull claimed by somebody else, through the same
+server claim file
 a live operator reloads; and takes the boat's generator out of the world to show the sweep is reading
 delivered watts rather than assuming every array runs. A type check would pass the moment somebody
-writes a second lookalike. These do not.
+writes a second lookalike. These do not — and the lock question is put to the provider instance
+`ProjectileSystem` was constructed with rather than to a second reference that happens to agree with
+it, because a draft read the harness's own field and review showed that reinstating the stand-in in
+the constructor left four of the five cases green. Seeded today: the constant-quality stand-in fails
+four of five, and an allow-all policy fails the protection case.

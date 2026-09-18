@@ -51,6 +51,9 @@ import dev.voidcraft.domain.power.PowerTopologyScheduler;
 import dev.voidcraft.domain.power.PowerTypes;
 import dev.voidcraft.domain.power.ReactorThermalSystem;
 import dev.voidcraft.domain.power.SpanningForestEngine;
+import dev.voidcraft.domain.projectile.ProjectileEffectHook;
+import dev.voidcraft.domain.projectile.ProjectileImpactEvent;
+import dev.voidcraft.domain.projectile.ProjectileMissEvent;
 import dev.voidcraft.domain.projectile.ProjectileRegistry;
 import dev.voidcraft.domain.projectile.ProjectileSystem;
 import dev.voidcraft.domain.sensor.ContactRecord;
@@ -240,8 +243,22 @@ final class CascadeHarness {
      */
     private static final BlockCell BOAT_ARRAY_CELL = new BlockCell(0, 0, -1);
 
+    /**
+     * Six conduits, because `OverloadMath.networkRating` is a count and the array's draw is not.
+     *
+     * <p>A network's rating is `conduitCount * conduitRatingWatts + breakerCount *
+     * breakerRatingWatts`, which under `ReactorTuning.defaults()` is 32 W per conduit. Three
+     * conduits rate a run at 96 W, and a survey array draws 180, so the boat's own trunk was
+     * permanently overloaded on every tick of every cascade run — a fact the harness could not see,
+     * because it stepped the boat's reactor in P5 and then committed thermal for the target only,
+     * so the unprotected-overload damage the step queued was discarded on the next call. Review
+     * found it by adding the missing commit and watching a bounded-work assertion go red. Six
+     * conduits rate the run at 192 W, which is the smallest count that carries the instrument the
+     * boat is built around.
+     */
     private static final List<BlockCell> BOAT_CONDUIT_CELLS = List.of(
-            new BlockCell(0, -1, -1), new BlockCell(0, -2, -1), new BlockCell(0, -3, -1));
+            new BlockCell(0, -1, -1), new BlockCell(0, -2, -1), new BlockCell(0, -3, -1),
+            new BlockCell(0, -4, -1), new BlockCell(0, -5, -1), new BlockCell(0, -6, -1));
 
     /**
      * One generator, rated to carry a survey array rather than to trip trying.
@@ -251,16 +268,18 @@ final class CascadeHarness {
      * tops out at {@code ScanTier.BETTER}, which discloses at 700 permille confidence, which the
      * sweep turns into a 3.5 m position quantum — so a round guided by that solution arrives three
      * metres low and opens a different deck. An analysis discloses at 1000, the quantum falls to
-     * 1.5 m, and the round lands inside the cell it was aimed at. A crew that wants a torpedo
+     * 1.59 m, and the round lands inside the cell it was aimed at. A crew that wants a torpedo
      * through one frame scans the hull properly first; this is that, priced in watts.
      *
      * <p>A discovered generator block declares {@code PowerDiscoveryRules.DEFAULT_GENERATION_CAPACITY},
-     * which puts it on ADR-0024's auxiliary profile: 50 heat per hundred watts against 26 removed
-     * per tick, so it can hold about 50 W and scrams itself above that. Three of them ran a 180 W
-     * array for ninety seconds and then went dark one at a time and the contact decayed to LOST —
-     * the shipped consequence of an undersized plant, correctly simulated, and not something to
-     * paper over with more blocks. {@link #upratePlant} declares this one at warp-core class
-     * instead, which is the rating a hull carrying that instrument would be built with.
+     * which puts it on ADR-0024's auxiliary profile: 50 heat per hundred watts against 24 cooled
+     * plus 2 shed per tick, so it holds about 52 W sustained and climbs to its critical threshold
+     * above that. A 180 W array is therefore not something an auxiliary plant runs, whatever the
+     * block count — the allocator loads generators in order rather than sharing, so each loaded one
+     * reaches `criticalHeat` and scrams in turn. {@link #upratePlant} declares this one at
+     * warp-core class instead, which is the rating a hull carrying that instrument would be built
+     * with. The arithmetic above is from `ReactorTuning.defaults()`; the scram cascade was observed
+     * while building this fixture and no committed case reproduces it.
      */
     private static final List<BlockCell> BOAT_GENERATOR_CELLS = List.of(
             new BlockCell(1, -1, -1));
@@ -331,6 +350,19 @@ final class CascadeHarness {
 
     final LockSystem locks;
 
+    /**
+     * The provider {@link #projectileSystem} was actually constructed with.
+     *
+     * <p>Separate from {@link #lockQuality} on purpose, and read by {@link #torpedoGuidance}. An
+     * earlier revision of this harness queried the concrete field instead, which made every case
+     * in {@link CascadeCompositionTest} a statement about a provider the round need not be using:
+     * the constructor argument is a free variable, and reinstating the removed stand-in there left
+     * four of the five cases green. Review caught it by putting the stand-in back and watching the
+     * gate pass. This field is the argument, so a case that reads it is reading what the round is
+     * steered by.
+     */
+    final LockQualityProvider guidanceProvider;
+
     final KnowledgeLockQualityProvider lockQuality;
 
     final ProjectileSystem projectileSystem;
@@ -361,6 +393,18 @@ final class CascadeHarness {
      */
     private final List<ShieldFailureEffectHook> shieldEffectHooks = new ArrayList<>();
     private final ProfiledPhysicsPort profiledPhysics = new ProfiledPhysicsPort();
+
+    /**
+     * What the round itself did, off the production hook rather than inferred from its wake.
+     *
+     * <p>Review found two cases asserting that a round "flew past" and that a refused hit still
+     * "arrived", and neither was witnessed: both were reading {@code committedPlans}, which says
+     * only that nothing committed — a miss and a hit the server refused are the same absence.
+     * {@link ProjectileEffectHook} is the interface production registers its client effects on,
+     * and it separates them: {@code onImpact} fires where the round reached a hull, {@code onMiss}
+     * where it ran out of range without reaching one.
+     */
+    private final ProjectileEventRecorder projectileEvents = new ProjectileEventRecorder();
 
     private boolean flying;
     private long intentSequence = 1L;
@@ -532,9 +576,11 @@ final class CascadeHarness {
                 knowledge, targetDesignations, targetSolutions, lockRegistry, LockTuning.DEFAULT);
         lockQuality = new KnowledgeLockQualityProvider(
                 knowledge, targetSolutions, targetDesignations, lockRegistry, LockTuning.DEFAULT);
+        guidanceProvider = lockQuality;
         projectileSystem = new ProjectileSystem(
-                projectiles, lockQuality, world.state(), world.locator(),
+                projectiles, guidanceProvider, world.state(), world.locator(),
                 world.blocks(), damage, world.directory());
+        projectileSystem.addEffectHook(projectileEvents);
 
         components = new ComponentTickDriver(discovery, 8_192, 512);
         driver = new AtmosphereTickDriver(atmosphere, gas, 8_192);
@@ -804,6 +850,10 @@ final class CascadeHarness {
      * is what a real guided torpedo aimed at a hull does. Everything about the shot is the
      * production path — a real magazine round, a real launcher's heat and cooldown, a real lock, and
      * a real spawn into the real registry.
+     *
+     * <p>Note that this advances the world two ticks before returning: the boat's conduits and
+     * generator do not exist as components until discovery runs in P2, and they have to be rated
+     * before anything draws through them.
      *
      * @param aimCell the hull cell the torpedo is aimed at
      */
@@ -1130,6 +1180,12 @@ final class CascadeHarness {
         decompression.commit(handle(), tick);
         shieldDriver.commit(handle(), tick);
         reactors.commitQueued(handle(), tick);
+        // Production's P8 loop commits thermal for every active ship, and the boat is one. Without
+        // this its queued trips and overload damage were cleared unexecuted at the top of the next
+        // P5 step, which is what hid the undersized trunk BOAT_CONDUIT_CELLS describes.
+        if (attacker != null) {
+            reactors.commitQueued(attackerHandle(), tick);
+        }
         if (profiled) {
             flight.commit(world.directory(), tick);
         } else {
@@ -1575,8 +1631,11 @@ final class CascadeHarness {
      *
      * <p>This is what this harness used to hand {@code ProjectileSystem}, and it is what Issue
      * #121 exists to remove: it answers {@link LockQuality#FULL} for a target nobody has detected,
-     * on a ship with no crew, no array, and no power. Nothing in the cascade may compose it again,
-     * and the composition gate proves that by asserting the one thing this cannot do.
+     * on a ship with no crew, no array, and no power. Two cases stand between it and the fixture:
+     * {@code aConstantQualityLookalikeCannotPassThisGate} asks {@link #guidanceProvider} — the
+     * instance {@code ProjectileSystem} actually holds — for a hull nobody has detected, and
+     * {@code entitlementIsTheDifferenceBetweenAHitAndAMiss} fires a round that only a real lock
+     * can land.
      *
      * @param observer ignored
      * @param target the target it answers about regardless
@@ -1608,8 +1667,20 @@ final class CascadeHarness {
         }
     }
 
-    /** Sails the boat with nobody at its tactical console. Call before positioning it. */
+    /**
+     * Sails the boat with nobody at its tactical console.
+     *
+     * <p>Refuses once the boat exists, rather than quietly doing nothing: the flag is read inside
+     * {@link #positionTorpedoBoat}, so a caller that set it afterwards would get a crewed run and a
+     * green test asserting the opposite.
+     *
+     * @throws IllegalStateException if the boat has already been positioned
+     */
     void leaveTorpedoBoatUncrewed() {
+        if (attacker != null) {
+            throw new IllegalStateException(
+                    "the torpedo boat is already crewed and positioned; call this before it sails");
+        }
         crewTorpedoBoat = false;
     }
 
@@ -1632,7 +1703,22 @@ final class CascadeHarness {
      * @return the guidance view, whose quality is {@link LockQuality#NONE} with no knowledge
      */
     LockQualityView torpedoGuidance() {
-        return lockQuality.query(attackerHandle(), new TargetRef(ship), world.tick());
+        return guidanceProvider.query(attackerHandle(), new TargetRef(ship), world.tick());
+    }
+
+    /** How many rounds reached a hull, as the production effect hook saw it. */
+    int projectileImpacts() {
+        return projectileEvents.impacts();
+    }
+
+    /** How many rounds ran out of range without reaching one. */
+    int projectileMisses() {
+        return projectileEvents.misses();
+    }
+
+    /** Rounds still flying: neither arrived at a hull nor spent their range budget. */
+    int roundsStillInFlight() {
+        return projectiles.size();
     }
 
     /** The lock the boat's tactical seat holds on the target, if any. */
@@ -1702,6 +1788,31 @@ final class CascadeHarness {
 
     static LockQualityProvider fullLockProvider() {
         return CascadeHarness::fullLock;
+    }
+
+    /** Impacts and misses as the production effect hook sees them. */
+    static final class ProjectileEventRecorder implements ProjectileEffectHook {
+
+        private int impacts;
+        private int misses;
+
+        @Override
+        public void onImpact(ProjectileImpactEvent event) {
+            impacts++;
+        }
+
+        @Override
+        public void onMiss(ProjectileMissEvent event) {
+            misses++;
+        }
+
+        int impacts() {
+            return impacts;
+        }
+
+        int misses() {
+            return misses;
+        }
     }
 
     /** Records whether P1 returned the exact target frame P10 published on the previous tick. */

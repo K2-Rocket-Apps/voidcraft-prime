@@ -136,7 +136,12 @@ class CascadeVariantsTest {
         // Math.floor, so every estimate is biased toward the origin by up to one quantum, which at
         // this stand-off is 1.59 m. TRUNK_TOP_CELL survived the old footprint and does not survive
         // this one. Naming the generator instead says what this variant always meant — the aft run
-        // is still fed rather than isolated — and says it about a cell six decks from any blast.
+        // is still fed rather than isolated — and says it about a cell five decks from any blast.
+        // Presence first: networkOf answers empty both for a destroyed block and for a node the
+        // published view does not carry, so two empties would satisfy the equality below while
+        // proving nothing at all.
+        assertTrue(run.harness.networkOf(CascadeShip.DECK_1_GENERATOR_CELL).isPresent(),
+                "Deck 1's generation must be on a network");
         assertEquals(
                 run.harness.networkOf(CascadeShip.DECK_1_GENERATOR_CELL),
                 run.harness.networkOf(CascadeShip.DOWNSTREAM_CONDUIT_CELL),

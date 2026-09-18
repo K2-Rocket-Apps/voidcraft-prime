@@ -50,7 +50,7 @@ JAVA_HOME=/usr/lib/jvm/java-17-openjdk-amd64 \
 | Suite | Cases |
 |---|---|
 | `CascadeFixtureTest` | 5 |
-| `TorpedoCascadeIntegrationTest` | 16 |
+| `TorpedoCascadeIntegrationTest` | 17 |
 | `CascadeVariantsTest` | 7 |
 | `CascadeAuthorityTest` | 5 |
 | `CascadeBudgetBenchmarkTest` | 4 |
@@ -63,10 +63,11 @@ JAVA_HOME=/usr/lib/jvm/java-17-openjdk-amd64 \
 | **Total** | **67**, 0 failures, 0 errors |
 
 The 61 this table used to report was 61 when it was written and 62 by the time Issue #121 ran it:
-`TorpedoCascadeIntegrationTest` gained a case between. 62 existing plus Issue #121's 5 is the 67
-above. One of the 62 changed and none was removed — see "What Issue #121 found" below.
+`TorpedoCascadeIntegrationTest` gained a case between, and its row said 16 for as long. 62 existing
+plus Issue #121's 5 is the 67 above. Two of the 62 changed and none was removed — see "What Issue
+#121 found" below.
 
-## What is not mocked, and the five things that are
+## What is not mocked, the six things that are, and two ratings that are not
 
 Not mocked: the launcher, the magazine, the projectile registry and its guidance
 and fuse, the knowledge ledger, the sensor sweep, the target-solution service,
@@ -117,9 +118,17 @@ Mocked, and counted honestly because the count is the point:
    registered into the ledger directly. It is an identity, not an outcome: everything the seat
    knows is computed by the production sweep against `StationPermissions.standard()`, and the
    contact, the confidence, the firing solution, the lock's progress and its delivered quality are
-   all computed downstream of it. The rest of the boat is real — its own survey array, its own
-   generator, and the power network that has to serve the array before the sweep returns anything
-   at all.
+   all computed downstream of it. The same absence bypasses the station command pipeline on the way
+   in: `acquireTorpedoLock` calls `TargetSolutionService.solve` and
+   `TargetDesignationRegistry.designate` directly, which is what `TargetSelectionHandler` does with
+   an admitted command, without the admission stages around it. The rest of the boat is real — its
+   own survey array, its own generator, and the power network that has to serve the array before the
+   sweep returns anything at all.
+7. **Two declared capacities the fixture authors**, because no placed block declares them:
+   `widenDiscoveredConduits` raises a discovered conduit's link rating, and `upratePlant` raises the
+   boat's discovered generator to warp-core class. Neither records nor routes, so neither is a
+   stand-in under the rule above — but both are load-bearing, and `upratePlant` especially so, which
+   is why they are named rather than left for a reader to reconstruct.
 
 ## The chain, and what proves each link
 
@@ -733,7 +742,8 @@ protection policy. This is the lock half, and it turned out to be the more inter
 `CascadeHarness` now composes `KnowledgeLedger`, `SensorSuiteIndex`, `SensorSweep`,
 `TargetSolutionService`, `TargetDesignationRegistry`, `LockRegistry`, `LockSystem`, and
 `KnowledgeLockQualityProvider` with the tunings `VoidcraftBootstrap` composes, at the phase it
-composes them: P7, after P5 has settled every array's power and P6 every shield bank, before
+composes them: P7, after P5 has settled every array's power and every shield bank and P6 has
+bound their frames, before
 anything resolves a launch or steers a round.
 
 The torpedo boat carries a real survey array on a real generator through real conduit, and the
@@ -762,13 +772,25 @@ compartment topology where it was.
 
 ### Two things it found in shipped code
 
-**A survey array cannot be run by an auxiliary-class plant, and the failure is silent until the
-contact is gone.** A generator block declares `PowerDiscoveryRules.DEFAULT_GENERATION_CAPACITY`,
-which puts it on ADR-0024's auxiliary profile: 50 heat per hundred watts against 26 removed per
-tick, so it holds about 50 W. Three of them ran the array's 180 W for ninety seconds, scrammed one
-at a time, and the contact decayed through DEGRADED and STALE to LOST. That is the shipped
-consequence of an undersized plant, correctly simulated; the boat's plant is declared at warp-core
-class rather than papered over with more blocks.
+**An auxiliary-class plant cannot run a survey array, and neither can an underrated trunk.** Two
+separate limits, and the fixture met only the first at review time.
+
+A generator block declares `PowerDiscoveryRules.DEFAULT_GENERATION_CAPACITY`, which puts it on
+ADR-0024's auxiliary profile: 50 heat per hundred watts against 24 cooled plus 2 shed per tick, so
+it holds about 52 W sustained. The allocator loads generators in order rather than sharing, so a
+180 W array scrams them in turn whatever the block count. `upratePlant` declares the boat's
+generator at warp-core class instead. (The arithmetic is from `ReactorTuning.defaults()`; the scram
+cascade itself was observed while building this fixture and no committed case reproduces it.)
+
+That fixed what the plant may produce and said nothing about what the trunk may carry.
+`OverloadMath.networkRating` is `conduitCount * conduitRatingWatts`, 32 W a conduit, so the boat's
+three conduits rated its run at 96 W against a 180 W draw: **permanently overloaded on every tick of
+every cascade run.** It was invisible because the harness stepped the boat's reactor in P5 and then
+committed thermal for the target only, where production's P8 loop commits it for every active ship —
+and `ReactorThermalSystem.step` clears its queue at the top of each call, so the unprotected-overload
+damage was discarded unexecuted every tick. Review found it by adding the missing commit and watching
+D8's bounded-work assertion go red. Both halves are fixed: the commit is restored, and the run is six
+conduits, rating it at 192 W.
 
 **`SensorSweep.estimateOf` quantises a believed position with `Math.floor`, not by rounding, so
 every belief is biased toward the origin by up to one quantum.** At this stand-off the quantum is
@@ -780,12 +802,17 @@ one cell aft of one guided by the truth, and the blast that used to be centred o
 
 The chain is unchanged by it: the armour goes, the critical conduit goes, Deck 6 port opens to
 vacuum, and every one of the cascade's assertions about those cells still holds, because a
-2 000-energy warhead has a four-cell blast radius. One case moved. `CascadeVariantsTest`'s
-alternate-route variant asserted that the aft run still shared `TRUNK_TOP_CELL`'s network, and
-`TRUNK_TOP_CELL` survived the old footprint and does not survive this one; it now asserts the aft
-run shares the network Deck 1's generation sits on, which is what that variant always meant and is
-six decks from any blast. That is the only one of the 62 existing cases whose assertions changed,
-and nothing was removed.
+2 000-energy warhead has a four-cell blast radius.
+
+**Two existing cases moved, not the one a draft of this file claimed.** `TRUNK_TOP_CELL` survived
+the old footprint and does not survive this one, and two cases named it. `CascadeVariantsTest`'s
+alternate-route variant asserted the aft run still shared its network, and went red, which is how
+the shift was found at all. `TorpedoCascadeIntegrationTest`'s isolation case asserted the aft run
+did *not* share it — and stayed green, because `networkOf` answers empty for a destroyed cell and
+`assertNotEquals(empty, aft)` passes whether or not the graph split. That is the same green for the
+opposite reason, and nothing but a reader would have caught it; an independent review did. Both now
+name Deck 1's generation, five decks below any blast, and both assert each side is on a network
+before comparing them, so an absence cannot stand in for a split. Nothing was removed.
 
 The bias itself is recorded rather than fixed, the way ADR-0037 D5 records #108 and #109: a
 one-line change from `Math.floor` to a rounding quantiser affects every guided weapon, every
@@ -796,7 +823,10 @@ bias as a side effect.
 
 ### What this does not close
 
-Nothing in Issue #31's own list. The live dedicated-server run is still blocked on #107, there is
-still no registered `ref-server` for an absolute budget verdict, and `CascadeAuthorityTest` still
-reloads inside a live fake world rather than restarting a process at a queued mutation boundary —
-now recorded in ADR-0037 D7 rather than left implied.
+Nothing in Issue #31's own list. The live dedicated-server run is still blocked on #107; no client
+process takes part and no frame is rendered or sample played, so criterion 6's lighting and audio
+are still asserted at the shipped presentation code rather than at a renderer, and the two bridge
+surfaces with no wire at all are still #110; there is still no registered `ref-server` for an
+absolute budget verdict; and `CascadeAuthorityTest` still reloads inside a live fake world rather
+than restarting a process at a queued mutation boundary — now recorded in ADR-0037 D7 rather than
+left implied.

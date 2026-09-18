@@ -8,6 +8,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import dev.voidcraft.model.lock.LockQuality;
 import dev.voidcraft.model.lock.LockState;
 import dev.voidcraft.model.lock.TargetRef;
+import dev.voidcraft.model.space.WorldPoint;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
@@ -33,12 +34,18 @@ class CascadeCompositionTest {
     /**
      * The seeded defect, run side by side with the real thing on the same world and the same tick.
      *
-     * <p>This is the case that makes the rest of this class mean something. Both providers are
-     * asked the identical question about the identical ship: a hull a hundred and fifty metres
-     * away that nobody aboard the firing boat has ever detected. Production answers {@link
-     * LockQuality#NONE} — no crew, no contact, no solution, no lock, nothing to guide by. The
-     * stand-in Issue #121 removed answers {@link LockQuality#FULL}. Put the stand-in back and this
-     * case fails on its first assertion.
+     * <p>Both providers are asked the identical question about the identical ship: a hull a
+     * hundred and fifty metres away that nobody aboard the firing boat has ever detected.
+     * Production answers {@link LockQuality#NONE} — no crew, no contact, no solution, no lock,
+     * nothing to guide by. The stand-in Issue #121 removed answers {@link LockQuality#FULL}.
+     *
+     * <p>The question is put to {@link CascadeHarness#guidanceProvider}, which is the instance
+     * {@code ProjectileSystem} was constructed with rather than a second reference that happens to
+     * agree with it. A draft of this case read the harness's concrete {@code
+     * KnowledgeLockQualityProvider} field instead, and review found that reinstating the stand-in
+     * in the constructor call left this case green — it was asserting something true of a provider
+     * the round need not be using. Asking the argument is what makes "put the stand-in back and
+     * this fails" a fact rather than an intention.
      */
     @Test
     @DisplayName("the fixture refuses to guide a round at a hull nobody has detected")
@@ -93,8 +100,10 @@ class CascadeCompositionTest {
                 "and the seat must be holding a lock rather than still acquiring one");
         assertTrue(harness.torpedoGuidance().quality().partsPerThousand() > 0,
                 "so a round fired now has something to steer by");
-        assertTrue(harness.torpedoGuidance().believedPosition().isPresent(),
-                "and steers at what the crew believes rather than at the truth");
+        WorldPoint believed = harness.torpedoGuidance().believedPosition().orElseThrow();
+        WorldPoint truth = harness.world.frameOf(harness.ship).worldAnchor();
+        assertNotEquals(truth, believed,
+                "and steers at what the crew believes rather than at the truth: " + believed);
     }
 
     /**
@@ -106,11 +115,13 @@ class CascadeCompositionTest {
      * rather than assuming every array runs.
      *
      * <p>Losing the array does not erase what the crew already knew, and the case asserts the
-     * shape that actually is rather than the one that would be tidier: the contact is held, then
-     * ages out under {@code DecayPolicy.DEFAULT} without a sweep to refresh it, and guidance falls
-     * to {@link LockQuality#NONE} only when it does. An assertion that the quality went to zero on
-     * the tick the generator died would have been asserting a bug — a crew that has just lost its
-     * radar still knows where the enemy was a second ago.
+     * mechanism that actually runs rather than the one that reads more tidily. A draft of this
+     * javadoc said the contact "ages out"; review traced it and the contact is still held, at
+     * {@code BETTER}, when guidance reaches zero. What drives it there is the lock: with no sweep
+     * to refresh the solution, confidence decays and the cycle goes {@code LOCKED → DEGRADED →
+     * BROKEN}, and a broken lock guides nothing. Both halves are asserted, because "guidance went
+     * to NONE" on its own would also be satisfied by the observer being retired or the provider
+     * throwing.
      */
     @Test
     @DisplayName("an unpowered array stops refreshing the contact, and guidance ages out with it")
@@ -129,18 +140,27 @@ class CascadeCompositionTest {
 
         harness.killBoatGenerator();
         harness.run(64);
+        // Demand first: boatDeliveredWatts answers zero both for a shed array and for one the
+        // allocation view has stopped carrying at all, so without this the assertion below would
+        // be satisfied by the array simply vanishing.
+        assertTrue(harness.boatDemandedWatts(harness.boatArray) > 0,
+                "the array must still be asking for watts, or served=0 means nothing");
         assertEquals(0, harness.boatDeliveredWatts(harness.boatArray),
-                "the array must be served nothing once its generator is gone");
+                "and must be served none of them once its generator is gone");
 
-        boolean agedOut = false;
-        for (int pass = 0; pass < 64 && !agedOut; pass++) {
-            harness.run(64);
-            agedOut = harness.torpedoGuidance().quality().equals(LockQuality.NONE);
+        boolean guidanceLost = false;
+        for (int pass = 0; pass < 16 && !guidanceLost; pass++) {
+            harness.run(32);
+            guidanceLost = harness.torpedoGuidance().quality().equals(LockQuality.NONE);
         }
-        assertTrue(agedOut,
-                "a contact nothing refreshes must decay until a round has nothing to steer by, "
+        assertTrue(guidanceLost,
+                "a solution nothing refreshes must decay until a round has nothing to steer by, "
                         + "and guidance was still "
                         + harness.torpedoGuidance().quality().partsPerThousand());
+        assertEquals(LockState.BROKEN, harness.torpedoLock().orElseThrow().cycle().state(),
+                "and the lock, not the contact, is what got it there");
+        assertTrue(harness.torpedoContact().isPresent(),
+                "the crew still hold the contact they earned; losing the array is not amnesia");
     }
 
     /**
@@ -158,6 +178,13 @@ class CascadeCompositionTest {
         CascadeRun run = CascadeRun.unprotected();
 
         assertTrue(run.launched(), "the launcher must still accept the order");
+        // The positive control, and the case is worth little without it: every assertion below is
+        // an absence, and a round that never arrived would satisfy all of them. ProjectileSystem's
+        // own effect hook separates the two — onImpact fires where the round reached a hull, which
+        // is the moment the policy then refuses.
+        assertEquals(1, run.harness.projectileImpacts(),
+                "the round must have reached the hull for the refusal to be about the refusal");
+        assertEquals(0, run.harness.projectileMisses(), "and must not have missed instead");
         assertTrue(run.committedPlans.isEmpty(),
                 "but no damage plan may commit: " + run.committedPlans);
         assertTrue(run.impact().isEmpty(),
@@ -188,12 +215,23 @@ class CascadeCompositionTest {
     @DisplayName("off the bearing, only a crew that earned the lock lands the round")
     void entitlementIsTheDifferenceBetweenAHitAndAMiss() {
         CascadeRun guided = CascadeRun.offBearing(true);
-        assertTrue(guided.detonated(), "a round guided by a held lock must reach the hull");
+        assertEquals(1, guided.harness.projectileImpacts(),
+                "a round guided by a held lock must reach the hull");
         assertFalse(guided.committedPlans.isEmpty(), "and must commit its damage");
 
         CascadeRun unguided = CascadeRun.offBearing(false);
-        assertFalse(unguided.detonated(),
-                "the same round with nothing to steer by must fly past");
+        // The miss, witnessed rather than inferred. CascadeRun.detonated() is literally "a plan
+        // committed", so asserting it alongside committedPlans.isEmpty() would be the same fact
+        // twice and would not distinguish a round that flew past from one the server refused --
+        // a refused round still reaches the hull and still fires onImpact, as the case above
+        // asserts. It is still airborne rather than spent: a torpedo's range budget is 2 000 m and
+        // the flight window is 240 ticks at 8 m a tick, so a round that does not arrive is simply
+        // still going when the run ends.
+        assertEquals(0, unguided.harness.projectileImpacts(),
+                "the same round with nothing to steer by must reach no hull at all");
+        assertEquals(0, unguided.harness.projectileMisses(), "and must not have spent its range");
+        assertEquals(1, unguided.harness.roundsStillInFlight(),
+                "it is past the target and still flying");
         assertTrue(unguided.committedPlans.isEmpty(),
                 "so nothing commits: " + unguided.committedPlans);
         assertTrue(unguided.impact().isEmpty(), "no shield impact is published");
