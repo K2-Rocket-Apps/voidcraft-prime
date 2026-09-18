@@ -1,0 +1,190 @@
+package dev.voidcraft.adapter.fabric.client.propulsion;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
+import dev.voidcraft.adapter.fabric.propulsion.ThrusterPlumePacket;
+import dev.voidcraft.model.propulsion.ActuatorClass;
+import dev.voidcraft.model.propulsion.ActuatorPlumeSample;
+import dev.voidcraft.model.propulsion.ThrusterPlumeStyle;
+import dev.voidcraft.model.space.ModelPoint;
+import dev.voidcraft.model.space.ModelVector;
+import io.netty.buffer.Unpooled;
+import java.util.ArrayList;
+import java.util.List;
+import net.minecraft.network.FriendlyByteBuf;
+import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Test;
+
+class ThrusterPlumePacketTest {
+
+    private static FriendlyByteBuf buffer() {
+        return new FriendlyByteBuf(Unpooled.buffer());
+    }
+
+    private static ActuatorPlumeSample plume(
+            double x, ActuatorClass actuatorClass, double magnitude, boolean impaired) {
+        return ActuatorPlumeSample.of(
+                new ModelPoint(x, 1.5, -8.25), new ModelVector(0.0, 0.0, 1.0), actuatorClass,
+                magnitude, impaired);
+    }
+
+    @Test
+    @DisplayName("a set survives the wire: position, direction, family, magnitude, impaired bit")
+    void roundTripPreservesEveryField() {
+        ThrusterPlumePacket.Payload sent = new ThrusterPlumePacket.Payload(
+                4_812L,
+                List.of(
+                        plume(2.0, ActuatorClass.MAIN_ENGINE, 1.0, false),
+                        plume(-2.0, ActuatorClass.MANEUVERING_THRUSTER, 0.4, true)));
+
+        FriendlyByteBuf buf = buffer();
+        ThrusterPlumePacket.write(buf, sent);
+        ThrusterPlumePacket.Payload received = ThrusterPlumePacket.read(buf);
+
+        assertEquals(4_812L, received.shipId());
+        assertEquals(2, received.plumes().size());
+        ActuatorPlumeSample engine = received.plumes().get(0);
+        assertEquals(2.0, engine.position().x(), 1e-6);
+        assertEquals(1.5, engine.position().y(), 1e-6);
+        assertEquals(-8.25, engine.position().z(), 1e-6);
+        assertEquals(1.0, engine.thrustDirection().z(), 1e-6);
+        assertEquals(ActuatorClass.MAIN_ENGINE, engine.actuatorClass());
+        assertEquals(1.0, engine.magnitude(), 1e-6);
+        assertTrue(!engine.impaired());
+        ActuatorPlumeSample thruster = received.plumes().get(1);
+        assertEquals(ActuatorClass.MANEUVERING_THRUSTER, thruster.actuatorClass());
+        assertEquals(0.4, thruster.magnitude(), 1.0 / ActuatorPlumeSample.MAGNITUDE_STEPS);
+        assertTrue(thruster.impaired());
+    }
+
+    @Test
+    @DisplayName("an empty set is a legitimate payload: it is how a burn is cut")
+    void emptySetRoundTrips() {
+        FriendlyByteBuf buf = buffer();
+        ThrusterPlumePacket.write(buf, new ThrusterPlumePacket.Payload(9L, List.of()));
+
+        assertEquals(ThrusterPlumePacket.HEADER_BYTES, buf.readableBytes());
+
+        ThrusterPlumePacket.Payload received = ThrusterPlumePacket.read(buf);
+
+        assertEquals(9L, received.shipId());
+        assertTrue(received.plumes().isEmpty());
+    }
+
+    @Test
+    @DisplayName("the documented encoded size is the size the encoder actually produces")
+    void encodedSizeMatchesTheEncoder() {
+        for (int count = 0; count <= ThrusterPlumeStyle.MAX_PLUMES_PER_SHIP; count++) {
+            List<ActuatorPlumeSample> plumes = new ArrayList<>();
+            for (int index = 0; index < count; index++) {
+                plumes.add(plume(index, ActuatorClass.MAIN_ENGINE, 0.5, false));
+            }
+            FriendlyByteBuf buf = buffer();
+            ThrusterPlumePacket.write(buf, new ThrusterPlumePacket.Payload(1L, plumes));
+
+            assertEquals(
+                    ThrusterPlumePacket.encodedBytes(count), buf.readableBytes(),
+                    "a payload of " + count + " plumes");
+        }
+    }
+
+    @Test
+    @DisplayName("the worst case on this channel is the per-ship cap, and it is what is documented")
+    void worstCaseIsTheDocumentedOne() {
+        assertEquals(
+                ThrusterPlumePacket.encodedBytes(ThrusterPlumeStyle.MAX_PLUMES_PER_SHIP),
+                ThrusterPlumePacket.MAX_ENCODED_BYTES);
+        assertEquals(281, ThrusterPlumePacket.MAX_ENCODED_BYTES);
+    }
+
+    @Test
+    @DisplayName("a payload over the per-ship cap is refused before it can reach the wire")
+    void overCapPayloadIsRefused() {
+        List<ActuatorPlumeSample> tooMany = new ArrayList<>();
+        for (int index = 0; index <= ThrusterPlumeStyle.MAX_PLUMES_PER_SHIP; index++) {
+            tooMany.add(plume(index, ActuatorClass.MAIN_ENGINE, 0.5, false));
+        }
+
+        assertThrows(
+                IllegalArgumentException.class,
+                () -> new ThrusterPlumePacket.Payload(1L, tooMany));
+    }
+
+    @Test
+    @DisplayName("a count past the cap is clamped rather than read, and the buffer is drained")
+    void overCapCountIsClamped() {
+        FriendlyByteBuf buf = buffer();
+        buf.writeLong(5L);
+        buf.writeByte(255);
+        for (int index = 0; index < ThrusterPlumeStyle.MAX_PLUMES_PER_SHIP + 4; index++) {
+            writeRawPlume(buf, ActuatorClass.MAIN_ENGINE.ordinal());
+        }
+
+        ThrusterPlumePacket.Payload received = ThrusterPlumePacket.read(buf);
+
+        assertEquals(ThrusterPlumeStyle.MAX_PLUMES_PER_SHIP, received.plumes().size());
+        assertEquals(0, buf.readableBytes(), "a malformed payload does not leave trailing bytes");
+    }
+
+    @Test
+    @DisplayName("a truncated payload yields what was readable instead of throwing on the netty thread")
+    void truncatedPayloadIsSurvivable() {
+        FriendlyByteBuf buf = buffer();
+        buf.writeLong(5L);
+        buf.writeByte(3);
+        writeRawPlume(buf, ActuatorClass.MAIN_ENGINE.ordinal());
+        buf.writeByte(1);
+        buf.writeByte(2);
+
+        ThrusterPlumePacket.Payload received = ThrusterPlumePacket.read(buf);
+
+        assertEquals(1, received.plumes().size());
+        assertEquals(0, buf.readableBytes());
+    }
+
+    @Test
+    @DisplayName("an actuator family this build has never heard of is dropped, not drawn")
+    void unknownActuatorClassIsDropped() {
+        FriendlyByteBuf buf = buffer();
+        buf.writeLong(5L);
+        buf.writeByte(2);
+        writeRawPlume(buf, 7);
+        writeRawPlume(buf, ActuatorClass.MAIN_ENGINE.ordinal());
+
+        ThrusterPlumePacket.Payload received = ThrusterPlumePacket.read(buf);
+
+        assertEquals(1, received.plumes().size());
+        assertEquals(ActuatorClass.MAIN_ENGINE, received.plumes().get(0).actuatorClass());
+    }
+
+    @Test
+    @DisplayName("a direction that quantised to nothing is dropped rather than normalised to noise")
+    void zeroDirectionIsDropped() {
+        FriendlyByteBuf buf = buffer();
+        buf.writeLong(5L);
+        buf.writeByte(1);
+        buf.writeFloat(0.0f);
+        buf.writeFloat(0.0f);
+        buf.writeFloat(0.0f);
+        buf.writeByte(0);
+        buf.writeByte(0);
+        buf.writeByte(0);
+        buf.writeByte(ActuatorClass.MAIN_ENGINE.ordinal() << 1);
+        buf.writeByte(200);
+
+        assertTrue(ThrusterPlumePacket.read(buf).plumes().isEmpty());
+    }
+
+    private static void writeRawPlume(FriendlyByteBuf buf, int classOrdinal) {
+        buf.writeFloat(1.0f);
+        buf.writeFloat(2.0f);
+        buf.writeFloat(3.0f);
+        buf.writeByte(0);
+        buf.writeByte(0);
+        buf.writeByte(127);
+        buf.writeByte(classOrdinal << 1);
+        buf.writeByte(128);
+    }
+}
