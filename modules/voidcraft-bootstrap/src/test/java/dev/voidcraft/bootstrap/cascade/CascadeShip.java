@@ -139,8 +139,22 @@ final class CascadeShip {
     /** The Deck 5 cell that carries the bulkhead's motor feed; removing it unpowers the door. */
     static final BlockCell BULKHEAD_FEED_CELL = new BlockCell(PARTITION_X, 10, APPROACH_Z);
 
-    /** The top of the port trunk, forward of the blast and still fed by the Deck 1 plant. */
+    /**
+     * The top of the port trunk.
+     *
+     * <p>Forward of the blast until Issue #121 composed the production lock provider and the
+     * footprint moved one cell aft; it is inside the blast now, and destroyed by the canonical
+     * run. Kept because the fixture's own preconditions still name it.
+     */
     static final BlockCell TRUNK_TOP_CELL = new BlockCell(2, DECK_6_Y, 2);
+
+    /**
+     * One of Deck 1's four generators, and the far end of every powered run on this hull.
+     *
+     * <p>Five decks below the flank the torpedo opens, so it names "the network that has
+     * generation on it" without naming a cell any blast can reach.
+     */
+    static final BlockCell DECK_1_GENERATOR_CELL = new BlockCell(3, 1, 2);
 
     /**
      * The last conduit of the Deck 6 port run, aft of the blast and physically untouched by it.

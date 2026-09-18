@@ -4,6 +4,7 @@ import dev.voidcraft.adapter.fake.FakeShipWorld;
 import dev.voidcraft.application.atmosphere.AtmosphereTickDriver;
 import dev.voidcraft.application.component.ComponentTickDriver;
 import dev.voidcraft.application.helm.FlightTickDriver;
+import dev.voidcraft.application.sensor.SensorTickDriver;
 import dev.voidcraft.application.shield.ShieldTickDriver;
 import dev.voidcraft.domain.atmosphere.AtmosphereDiscoveryRules;
 import dev.voidcraft.domain.atmosphere.AtmosphereTypes;
@@ -36,7 +37,10 @@ import dev.voidcraft.domain.helm.PhysicsResultIngestor;
 import dev.voidcraft.domain.launcher.LauncherCommandOrigin;
 import dev.voidcraft.domain.launcher.LauncherSystem;
 import dev.voidcraft.domain.launcher.LauncherTypes;
+import dev.voidcraft.domain.lock.LockRecord;
 import dev.voidcraft.domain.lock.LockQualityProvider;
+import dev.voidcraft.domain.lock.LockRegistry;
+import dev.voidcraft.domain.lock.LockSystem;
 import dev.voidcraft.domain.power.PowerAllocationSystem;
 import dev.voidcraft.domain.power.PowerDiscoveryRules;
 import dev.voidcraft.domain.power.PowerLinkExtension;
@@ -47,8 +51,36 @@ import dev.voidcraft.domain.power.PowerTopologyScheduler;
 import dev.voidcraft.domain.power.PowerTypes;
 import dev.voidcraft.domain.power.ReactorThermalSystem;
 import dev.voidcraft.domain.power.SpanningForestEngine;
+import dev.voidcraft.domain.projectile.ProjectileEffectHook;
+import dev.voidcraft.domain.projectile.ProjectileImpactEvent;
+import dev.voidcraft.domain.projectile.ProjectileMissEvent;
 import dev.voidcraft.domain.projectile.ProjectileRegistry;
 import dev.voidcraft.domain.projectile.ProjectileSystem;
+import dev.voidcraft.domain.sensor.ContactRecord;
+import dev.voidcraft.domain.sensor.ComponentTruthContributor;
+import dev.voidcraft.domain.sensor.DiscoveredSubsystems;
+import dev.voidcraft.domain.sensor.HullExtentSource;
+import dev.voidcraft.domain.sensor.KnowledgeLedger;
+import dev.voidcraft.domain.sensor.ObserverContext;
+import dev.voidcraft.domain.sensor.PhysicalTruthAssembler;
+import dev.voidcraft.domain.sensor.SensorEnvironment;
+import dev.voidcraft.domain.sensor.SensorPowerPort;
+import dev.voidcraft.domain.sensor.SensorSuiteIndex;
+import dev.voidcraft.domain.sensor.SensorSweep;
+import dev.voidcraft.domain.sensor.SensorSweepBudget;
+import dev.voidcraft.domain.sensor.SensorTypes;
+import dev.voidcraft.domain.sensor.ShieldSnapshotSource;
+import dev.voidcraft.domain.sensor.ShieldTruthContributor;
+import dev.voidcraft.domain.sensor.ShipDirectorySensorWorldView;
+import dev.voidcraft.domain.sensor.ShipEmissionSource;
+import dev.voidcraft.domain.sensor.SpoofOverlay;
+import dev.voidcraft.domain.sensor.SubsystemCatalog;
+import dev.voidcraft.domain.targeting.KnowledgeLockQualityProvider;
+import dev.voidcraft.domain.targeting.TargetDesignation;
+import dev.voidcraft.domain.targeting.TargetDesignationRegistry;
+import dev.voidcraft.domain.targeting.TargetSelection;
+import dev.voidcraft.domain.targeting.TargetSolutionService;
+import dev.voidcraft.domain.targeting.TargetSolutionTuning;
 import dev.voidcraft.domain.propulsion.PropulsionCommands;
 import dev.voidcraft.domain.propulsion.PropulsionSystem;
 import dev.voidcraft.domain.propulsion.ThrusterExtension;
@@ -102,6 +134,8 @@ import dev.voidcraft.model.helm.ControlToken;
 import dev.voidcraft.model.helm.HelmIntent;
 import dev.voidcraft.model.helm.PhysicsIngestSummary;
 import dev.voidcraft.model.lock.LockQuality;
+import dev.voidcraft.model.lock.LockState;
+import dev.voidcraft.model.lock.LockTuning;
 import dev.voidcraft.model.lock.LockQualityView;
 import dev.voidcraft.model.lock.TargetRef;
 import dev.voidcraft.model.physics.ActuatorFrame;
@@ -111,6 +145,17 @@ import dev.voidcraft.model.power.PowerNetworkId;
 import dev.voidcraft.model.power.PowerNodeId;
 import dev.voidcraft.model.power.PowerPublishedView;
 import dev.voidcraft.model.power.ReactorTuning;
+import dev.voidcraft.model.sensor.DecayPolicy;
+import dev.voidcraft.model.sensor.EmissionTuning;
+import dev.voidcraft.model.sensor.KnowledgeBudget;
+import dev.voidcraft.model.sensor.ObserverId;
+import dev.voidcraft.model.sensor.ScanThresholds;
+import dev.voidcraft.model.sensor.ScanTier;
+import dev.voidcraft.model.sensor.SensorExtension;
+import dev.voidcraft.model.sensor.SensorMode;
+import dev.voidcraft.model.sensor.SharePolicy;
+import dev.voidcraft.model.station.StationPermissions;
+import dev.voidcraft.model.station.StationRoles;
 import dev.voidcraft.model.projectile.MunitionKind;
 import dev.voidcraft.model.power.ThermalAlarmLevel;
 import dev.voidcraft.model.projectile.ProjectileTuning;
@@ -138,6 +183,7 @@ import dev.voidcraft.model.time.TickStamp;
 import dev.voidcraft.model.thread.TickPhase;
 import java.util.ArrayList;
 import java.util.EnumMap;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -182,8 +228,73 @@ final class CascadeHarness {
     /** The torpedo boat's launcher mount. */
     private static final BlockCell LAUNCHER_CELL = new BlockCell(0, 0, 0);
 
-    /** The torpedo boat's magazine, and its only block. */
+    /** The torpedo boat's magazine. */
     private static final BlockCell MAGAZINE_CELL = new BlockCell(0, -1, 0);
+
+    /**
+     * The torpedo boat's own sensor array, generator, and the conduit that joins them.
+     *
+     * <p>The boat carries a real search array on a real power network because the round it fires
+     * steers by what this boat's own crew knows. An array nothing serves is silent — {@code
+     * SensorPowerPort.ofAllocation} reads the watts the allocator actually delivered — so the
+     * generator and the conduit are load-bearing rather than decoration: remove either and the
+     * sweep returns nothing, the contact never exists, and guidance falls to {@link
+     * LockQuality#NONE}.
+     */
+    private static final BlockCell BOAT_ARRAY_CELL = new BlockCell(0, 0, -1);
+
+    /**
+     * Six conduits, because `OverloadMath.networkRating` is a count and the array's draw is not.
+     *
+     * <p>A network's rating is `conduitCount * conduitRatingWatts + breakerCount *
+     * breakerRatingWatts`, which under `ReactorTuning.defaults()` is 32 W per conduit. Three
+     * conduits rate a run at 96 W, and a survey array draws 180, so the boat's own trunk was
+     * permanently overloaded on every tick of every cascade run — a fact the harness could not see,
+     * because it stepped the boat's reactor in P5 and then committed thermal for the target only,
+     * so the unprotected-overload damage the step queued was discarded on the next call. Review
+     * found it by adding the missing commit and watching a bounded-work assertion go red. Six
+     * conduits rate the run at 192 W, which is the smallest count that carries the instrument the
+     * boat is built around.
+     */
+    private static final List<BlockCell> BOAT_CONDUIT_CELLS = List.of(
+            new BlockCell(0, -1, -1), new BlockCell(0, -2, -1), new BlockCell(0, -3, -1),
+            new BlockCell(0, -4, -1), new BlockCell(0, -5, -1), new BlockCell(0, -6, -1));
+
+    /**
+     * One generator, rated to carry a survey array rather than to trip trying.
+     *
+     * <p>The array has to be the survey type rather than the cheap search type, and that is a
+     * consequence of what guidance does with a belief rather than a preference. A search array
+     * tops out at {@code ScanTier.BETTER}, which discloses at 700 permille confidence, which the
+     * sweep turns into a 3.5 m position quantum — so a round guided by that solution arrives three
+     * metres low and opens a different deck. An analysis discloses at 1000, the quantum falls to
+     * 1.59 m, and the round lands inside the cell it was aimed at. A crew that wants a torpedo
+     * through one frame scans the hull properly first; this is that, priced in watts.
+     *
+     * <p>A discovered generator block declares {@code PowerDiscoveryRules.DEFAULT_GENERATION_CAPACITY},
+     * which puts it on ADR-0024's auxiliary profile: 50 heat per hundred watts against 24 cooled
+     * plus 2 shed per tick, so it holds about 52 W sustained and climbs to its critical threshold
+     * above that. A 180 W array is therefore not something an auxiliary plant runs, whatever the
+     * block count — the allocator loads generators in order rather than sharing, so each loaded one
+     * reaches `criticalHeat` and scrams in turn. {@link #upratePlant} declares this one at
+     * warp-core class instead, which is the rating a hull carrying that instrument would be built
+     * with. The arithmetic above is from `ReactorTuning.defaults()`; the scram cascade was observed
+     * while building this fixture and no committed case reproduces it.
+     */
+    private static final List<BlockCell> BOAT_GENERATOR_CELLS = List.of(
+            new BlockCell(1, -1, -1));
+
+    /** Declared generation capacity for the boat's plant, above {@code warpCoreThresholdWatts}. */
+    private static final int BOAT_PLANT_CAPACITY_WATTS = 1_024;
+
+    /** The boat's tactical officer: the seat whose knowledge the torpedo is guided by. */
+    private static final ObserverId TORPEDO_OBSERVER = new ObserverId(71L);
+
+    /** The knowledge budget {@code VoidcraftBootstrap} composes the ledger with. */
+    private static final KnowledgeBudget SENSOR_BUDGET = KnowledgeBudget.PATROL;
+
+    /** The nominal hull size {@code VoidcraftBootstrap} hands the hull extent source. */
+    private static final double NOMINAL_HULL_SIZE_METRES = 32.0;
 
 
     final FakeShipWorld world = new FakeShipWorld();
@@ -208,6 +319,52 @@ final class CascadeHarness {
     final LauncherSystem launchers;
     final ServerAutomationActors automationActors;
     final DamageProtectionRuntime protection;
+
+    /**
+     * Issue #35 and #36's sensor, solution, and lock chain, composed exactly as {@code
+     * VoidcraftBootstrap} composes it.
+     *
+     * <p>These are here because of what {@link #projectileSystem} is constructed with. Until Issue
+     * #121 this harness handed {@code ProjectileSystem} a lambda that answered {@link
+     * LockQuality#FULL} for every query, which is an outcome-deciding stand-in: a round guided by
+     * a constant cannot tell a crew that has earned a firing solution from one that has not, so
+     * the acceptance gate would have passed a build in which knowledge, designation, and locks did
+     * nothing at all. The production provider is composed instead, and {@link
+     * CascadeCompositionTest} fails if a lookalike is ever put back.
+     */
+    final KnowledgeLedger knowledge;
+
+    final DiscoveredSubsystems discoveredSubsystems;
+
+    final SpoofOverlay spoofOverlay = new SpoofOverlay();
+
+    final SensorSuiteIndex sensorSuites;
+
+    final SensorSweep sensorSweep;
+
+    final TargetDesignationRegistry targetDesignations = new TargetDesignationRegistry();
+
+    final TargetSolutionService targetSolutions;
+
+    final LockRegistry lockRegistry = new LockRegistry(LockTuning.DEFAULT);
+
+    final LockSystem locks;
+
+    /**
+     * The provider {@link #projectileSystem} was actually constructed with.
+     *
+     * <p>Separate from {@link #lockQuality} on purpose, and read by {@link #torpedoGuidance}. An
+     * earlier revision of this harness queried the concrete field instead, which made every case
+     * in {@link CascadeCompositionTest} a statement about a provider the round need not be using:
+     * the constructor argument is a free variable, and reinstating the removed stand-in there left
+     * four of the five cases green. Review caught it by putting the stand-in back and watching the
+     * gate pass. This field is the argument, so a case that reads it is reading what the round is
+     * steered by.
+     */
+    final LockQualityProvider guidanceProvider;
+
+    final KnowledgeLockQualityProvider lockQuality;
+
     final ProjectileSystem projectileSystem;
     final ComponentTickDriver components;
     final AtmosphereTickDriver driver;
@@ -236,6 +393,18 @@ final class CascadeHarness {
      */
     private final List<ShieldFailureEffectHook> shieldEffectHooks = new ArrayList<>();
     private final ProfiledPhysicsPort profiledPhysics = new ProfiledPhysicsPort();
+
+    /**
+     * What the round itself did, off the production hook rather than inferred from its wake.
+     *
+     * <p>Review found two cases asserting that a round "flew past" and that a refused hit still
+     * "arrived", and neither was witnessed: both were reading {@code committedPlans}, which says
+     * only that nothing committed — a miss and a hit the server refused are the same absence.
+     * {@link ProjectileEffectHook} is the interface production registers its client effects on,
+     * and it separates them: {@code onImpact} fires where the round reached a hull, {@code onMiss}
+     * where it ran out of range without reaching one.
+     */
+    private final ProjectileEventRecorder projectileEvents = new ProjectileEventRecorder();
 
     private boolean flying;
     private long intentSequence = 1L;
@@ -283,6 +452,17 @@ final class CascadeHarness {
     ShipKey attacker;
     ComponentKey torpedoLauncher;
     ComponentKey torpedoMagazine;
+    ComponentKey boatArray;
+
+    /**
+     * Whether the boat sails with a tactical officer aboard.
+     *
+     * <p>False leaves the hull, the array, and the power exactly as they are and takes away only
+     * the seat, which is what makes the resulting refusal a fact about entitlement rather than
+     * about hardware: an array with nobody to read it produces no contact for anybody, so there is
+     * no solution to designate and no lock to hold.
+     */
+    private boolean crewTorpedoBoat = true;
 
     CascadeHarness() {
         this(CascadeShip.FRAME_ANCHOR, ShieldTuning.defaults());
@@ -305,6 +485,7 @@ final class CascadeHarness {
         PowerTypes.registerInto(types);
         ThrusterTypes.registerInto(types);
         LauncherTypes.registerInto(types);
+        SensorTypes.registerInto(types);
         types.register(ShieldEmitterTypes.emitterDescriptor());
         registry = new ComponentRegistry(types);
 
@@ -361,9 +542,45 @@ final class CascadeHarness {
         world.lifecycle().addLifecycleListener(automationActors);
         launchers = new LauncherSystem(
                 registry, allocation, projectiles, world.state(), automationActors);
+        // Issue #35 and #36's chain, in VoidcraftBootstrap's own order and with its own tunings.
+        // Nothing here is a fixture value: the budget, the decay policy, the sweep budget, the
+        // scan thresholds, the emission tuning, and the lock tuning are the ones the dedicated
+        // server composes.
+        ShieldSnapshotSource shieldSnapshots = ShieldSnapshotSource.of(shields);
+        knowledge = new KnowledgeLedger(SENSOR_BUDGET, DecayPolicy.DEFAULT);
+        discoveredSubsystems =
+                new DiscoveredSubsystems(SensorSweepBudget.DEFAULT.analysedTargetsPerObserver());
+        ComponentTruthContributor componentTruth =
+                new ComponentTruthContributor(registry, SubsystemCatalog.builtIn());
+        sensorSuites = new SensorSuiteIndex(registry, SensorPowerPort.ofAllocation(allocation));
+        sensorSweep = new SensorSweep(
+                knowledge,
+                sensorSuites,
+                new ShipDirectorySensorWorldView(
+                        world.directory(),
+                        world.state(),
+                        new ShipEmissionSource(registry, shieldSnapshots),
+                        HullExtentSource.ofShields(shieldSnapshots, NOMINAL_HULL_SIZE_METRES)),
+                PhysicalTruthAssembler.of(
+                        componentTruth, new ShieldTruthContributor(shieldSnapshots)),
+                componentTruth,
+                discoveredSubsystems,
+                spoofOverlay,
+                SensorEnvironment.CLEAR,
+                SensorSweepBudget.DEFAULT,
+                ScanThresholds.DEFAULT,
+                EmissionTuning.DEFAULT);
+        targetSolutions = new TargetSolutionService(
+                knowledge, discoveredSubsystems, TargetSolutionTuning.DEFAULT);
+        locks = new LockSystem(
+                knowledge, targetDesignations, targetSolutions, lockRegistry, LockTuning.DEFAULT);
+        lockQuality = new KnowledgeLockQualityProvider(
+                knowledge, targetSolutions, targetDesignations, lockRegistry, LockTuning.DEFAULT);
+        guidanceProvider = lockQuality;
         projectileSystem = new ProjectileSystem(
-                projectiles, CascadeHarness::fullLock, world.state(), world.locator(),
+                projectiles, guidanceProvider, world.state(), world.locator(),
                 world.blocks(), damage, world.directory());
+        projectileSystem.addEffectHook(projectileEvents);
 
         components = new ComponentTickDriver(discovery, 8_192, 512);
         driver = new AtmosphereTickDriver(atmosphere, gas, 8_192);
@@ -543,6 +760,50 @@ final class CascadeHarness {
         world.authorBlockChange(ship, new BlockMutation.RemoveBlock(cell));
     }
 
+    /**
+     * Takes the torpedo boat's generator out of the world.
+     *
+     * <p>Not a switch on the array: the block goes, discovery retires the generator component, the
+     * boat's power graph loses its only source, and the allocator stops serving the array — which
+     * is the chain {@code SensorPowerPort.ofAllocation} actually reads. Disabling the array
+     * directly would prove the sweep skips a disabled array and say nothing about power.
+     */
+    void killBoatGenerator() {
+        for (BlockCell cell : BOAT_GENERATOR_CELLS) {
+            world.authorBlockChange(attacker, new BlockMutation.RemoveBlock(cell));
+        }
+    }
+
+    /** The torpedo boat's hull: its magazine, its array's mount, and the power that feeds it. */
+    private static Map<BlockCell, BlockTypeId> boatBlocks() {
+        Map<BlockCell, BlockTypeId> blocks = new LinkedHashMap<>();
+        blocks.put(MAGAZINE_CELL, CascadeShip.PLATING);
+        blocks.put(BOAT_ARRAY_CELL, CascadeShip.PLATING);
+        for (BlockCell cell : BOAT_CONDUIT_CELLS) {
+            blocks.put(cell, PowerTypes.CONDUIT_BLOCK);
+        }
+        for (BlockCell cell : BOAT_GENERATOR_CELLS) {
+            blocks.put(cell, PowerTypes.GENERATOR_BLOCK);
+        }
+        return blocks;
+    }
+
+    /** Demanded watts for one component on the torpedo boat. */
+    int boatDemandedWatts(ComponentKey component) {
+        return allocation.last(attacker)
+                .map(view -> view.attached().get(component))
+                .map(PowerConsumerShare::demand)
+                .orElse(0);
+    }
+
+    /** Delivered watts for one component on the torpedo boat, or zero when it is served none. */
+    int boatDeliveredWatts(ComponentKey component) {
+        return allocation.last(attacker)
+                .map(view -> view.attached().get(component))
+                .map(PowerConsumerShare::served)
+                .orElse(0);
+    }
+
     /** Adds a block, so a variant can build the alternate route the baseline deliberately lacks. */
     void placeBlock(BlockCell cell, BlockTypeId type) {
         world.authorBlockChange(ship, new BlockMutation.SetBlock(cell, type));
@@ -590,15 +851,36 @@ final class CascadeHarness {
      * production path — a real magazine round, a real launcher's heat and cooldown, a real lock, and
      * a real spawn into the real registry.
      *
+     * <p>Note that this advances the world two ticks before returning: the boat's conduits and
+     * generator do not exist as components until discovery runs in P2, and they have to be rated
+     * before anything draws through them.
+     *
      * @param aimCell the hull cell the torpedo is aimed at
      */
     void positionTorpedoBoat(BlockCell aimCell) {
+        positionTorpedoBoat(aimCell, 0.0);
+    }
+
+    /**
+     * The same stand-off, displaced along the target's {@code z} axis.
+     *
+     * <p>A round fired from here flies a heading parallel to the bearing rather than down it, so
+     * it arrives {@code lateralOffsetMetres} off the aim cell and only guidance can put it back.
+     * That is what makes the lock load-bearing in a scenario where the boat is otherwise aimed so
+     * exactly that a round with no guidance at all coasts into the hull anyway — the shape the
+     * cascade had before Issue #121, and the reason a constant-quality stand-in could sit in it
+     * undetected.
+     *
+     * @param aimCell the hull cell the bearing is taken from
+     * @param lateralOffsetMetres metres to displace the boat along {@code +z}
+     */
+    void positionTorpedoBoat(BlockCell aimCell, double lateralOffsetMetres) {
         ShipFrame targetFrame = world.frameOf(ship);
         WorldPoint aimPoint = targetFrame.toWorld(aimCell.centreInModel());
         WorldPoint boatAt = new WorldPoint(
                 aimPoint.x() - armingRunMetres(ProjectileTuning.torpedoDefaults()),
                 aimPoint.y(),
-                aimPoint.z());
+                aimPoint.z() + lateralOffsetMetres);
         // The boat's own frame is anchored on its launcher's cell centre, so the mount — and
         // therefore the round's spawn point — is exactly on the bearing rather than half a cell off
         // it on all three axes. An earlier draft anchored at the model origin, and the resulting
@@ -608,10 +890,33 @@ final class CascadeHarness {
                 new ShipFrame(FakeShipWorld.OVERWORLD, LAUNCHER_CELL.centreInModel(), boatAt,
                         Rotation.IDENTITY, 1.0),
                 new MassProperties(500.0, ModelPoint.ORIGIN),
-                Map.of(MAGAZINE_CELL, CascadeShip.PLATING));
+                boatBlocks());
         world.suspend(attacker);
         world.reload(attacker);
         automationActors.register(attackerHandle(), TORPEDO_ACTOR);
+        boatArray = registry.register(
+                attacker, SensorTypes.SURVEY_ARRAY,
+                new ComponentPlacement(BOAT_ARRAY_CELL, STARBOARD),
+                new ComponentHealth(100, 100), ComponentOperatingState.OPERATIONAL,
+                Optional.of(new SensorExtension(SensorTypes.SURVEY_ARRAY, SensorMode.FOCUSED)),
+                ComponentCause.EXPLICIT_MUTATION, world.tick()).orElseThrow().key();
+        // The seat. An automation ship has no console to sit at, so the observer is registered
+        // into the ledger directly rather than reconciled out of a station session by
+        // SensorObserverSync. That is the one substitution in this chain and it is an identity,
+        // not an outcome: what this seat is told is decided by the sweep against
+        // StationPermissions.standard(), and every number the round is guided by is computed
+        // downstream of it by production code.
+        if (crewTorpedoBoat) {
+            knowledge.register(ObserverContext.seated(
+                    TORPEDO_OBSERVER, TORPEDO_ACTOR, attacker, StationRoles.TACTICAL, 0L,
+                    StationPermissions.standard(), SharePolicy.CREW));
+        }
+        // Discovery authors the boat's conduits on the next P2, and they arrive at the default
+        // link rating. Rate them before anything draws through them, for the reason
+        // widenDiscoveredConduits(ShipKey) gives.
+        run(2);
+        widenDiscoveredConduits(attacker);
+        upratePlant(attacker);
         torpedoLauncher = registry.register(
                 attacker, LauncherTypes.LAUNCHER_MOUNT,
                 new ComponentPlacement(LAUNCHER_CELL, STARBOARD),
@@ -628,6 +933,23 @@ final class CascadeHarness {
                         LauncherTypes.MAGAZINE, torpedoLauncher, MunitionKind.TORPEDO,
                         new MagazineState(4, 0, MunitionKind.TORPEDO))),
                 ComponentCause.EXPLICIT_MUTATION, world.tick()).orElseThrow().key();
+    }
+
+    /**
+     * The smallest displacement that puts an unguided round outside the target's shield field.
+     *
+     * <p>Derived from the hull the fixture actually built and the standoff {@link
+     * #fitShieldField} actually fitted, rather than chosen: a hard-coded number would be a
+     * fixture value tuned around whatever the ship happens to be, and would stop meaning "misses"
+     * the first time a deck is added. The extra metre is clearance, so the answer does not sit on
+     * the boundary the classifier is deciding.
+     *
+     * @param aimCell the cell the bearing is taken from
+     * @return metres along {@code +z} at which a straight round passes the whole field
+     */
+    double clearOfFieldOffsetMetres(BlockCell aimCell) {
+        BlockRegion extent = world.blocks().extentOf(handle()).orElseThrow();
+        return (extent.max().z() + 1 - aimCell.z()) + FIELD_STANDOFF_METRES + 1.0;
     }
 
     /**
@@ -798,6 +1120,14 @@ final class CascadeHarness {
         enterPhase(CascadePhase.P5_POWER);
         allocation.solve(handle(), tick);
         reactors.step(handle(), tick);
+        // Production's P5 loop runs over every active ship, and the boat is one. Without its own
+        // solve the allocator never publishes a view for it, SensorPowerPort reports its array
+        // unpowered, and the sweep below is silent — which is the correct behaviour for an array
+        // nothing is serving, and would be the wrong reason for this scenario to see nothing.
+        if (attacker != null) {
+            allocation.solve(attackerHandle(), tick);
+            reactors.step(attackerHandle(), tick);
+        }
         shieldDriver.step(handle(), tick);
         recordPhase(phaseNanos, TickPhase.P5_SOLVE_POWER, phaseStart);
 
@@ -823,6 +1153,18 @@ final class CascadeHarness {
         // P7: resolve interactions into plans, committing nothing.
         enterPhase(CascadePhase.P7_RESOLVE);
         damage.beginTick(tick);
+        // P7, in VoidcraftBootstrap's order: the sweep runs after P5 has settled every array's
+        // power and P6 every shield bank, then locks advance on the knowledge this tick produced,
+        // and only then does anything resolve a launch or steer a round. Both of the systems
+        // production interleaves here — the electronic-warfare field and the decoy merge — are
+        // Issue #36's and are absent from this ship, so their effect on the sweep is the identity;
+        // SpoofOverlay is still expired on the real schedule so that absence is a fact about the
+        // fixture rather than about the order.
+        spoofOverlay.expire(tick);
+        sensorSweep.tick(tick);
+        knowledge.share(tick, SensorTickDriver.DEFAULT_SHARE_BUDGET);
+        knowledge.tick(tick);
+        locks.tick(tick);
         launchers.resolveLaunches(handle(), tick);
         if (attacker != null) {
             launchers.resolveLaunches(attackerHandle(), tick);
@@ -838,6 +1180,12 @@ final class CascadeHarness {
         decompression.commit(handle(), tick);
         shieldDriver.commit(handle(), tick);
         reactors.commitQueued(handle(), tick);
+        // Production's P8 loop commits thermal for every active ship, and the boat is one. Without
+        // this its queued trips and overload damage were cleared unexecuted at the top of the next
+        // P5 step, which is what hid the undersized trunk BOAT_CONDUIT_CELLS describes.
+        if (attacker != null) {
+            reactors.commitQueued(attackerHandle(), tick);
+        }
         if (profiled) {
             flight.commit(world.directory(), tick);
         } else {
@@ -1191,14 +1539,53 @@ final class CascadeHarness {
      * is a real behaviour with its own tests but not the one this cascade is about.
      */
     void widenDiscoveredConduits() {
-        for (ComponentRecord record : List.copyOf(registry.recordsOf(ship))) {
+        widenDiscoveredConduits(ship);
+    }
+
+    /**
+     * Declares one hull's discovered generators at warp-core class.
+     *
+     * <p>Configuration, not a stand-in: it changes how many watts the boat's plant can hold, and
+     * nothing about what its sensors conclude or what its round is guided by. See
+     * {@link #BOAT_GENERATOR_CELLS} for why an auxiliary-class plant cannot run a survey array.
+     *
+     * @param hull the ship whose generators to uprate
+     */
+    void upratePlant(ShipKey hull) {
+        for (ComponentRecord record : List.copyOf(registry.recordsOf(hull))) {
+            if (!record.typeId().equals(PowerTypes.GENERATOR)
+                    || record.extension().isEmpty()
+                    || !(record.extension().orElseThrow() instanceof PowerLinkExtension link)) {
+                continue;
+            }
+            registry.update(
+                    record.key(), hull, record.revision(), record.health(), record.operatingState(),
+                    Optional.of(new PowerLinkExtension(
+                            link.typeId(), BOAT_PLANT_CAPACITY_WATTS, LINK_CAPACITY, link.closed())),
+                    ComponentCause.EXPLICIT_MUTATION, world.tick()).orElseThrow();
+        }
+    }
+
+    /**
+     * The same on any hull, because the torpedo boat's own run carries a survey array's draw.
+     *
+     * <p>A discovered conduit's default link rating is below what an array asks for, and an
+     * overloaded run trips its breakers rather than serving the load — which on the boat presents
+     * as generation collapsing to zero a few sweeps in and the contact decaying to LOST. That is
+     * the shipped behaviour of an underrated run, not a fixture defect, so the boat's cabling is
+     * rated for its own plant exactly as the target's is.
+     *
+     * @param hull the ship whose discovered links to rate
+     */
+    void widenDiscoveredConduits(ShipKey hull) {
+        for (ComponentRecord record : List.copyOf(registry.recordsOf(hull))) {
             if (record.extension().isEmpty()
                     || !(record.extension().orElseThrow() instanceof PowerLinkExtension link)
                     || link.linkCapacity() >= LINK_CAPACITY) {
                 continue;
             }
             registry.update(
-                    record.key(), ship, record.revision(), record.health(), record.operatingState(),
+                    record.key(), hull, record.revision(), record.health(), record.operatingState(),
                     Optional.of(new PowerLinkExtension(
                             link.typeId(), link.declaredCapacity(), LINK_CAPACITY, link.closed())),
                     ComponentCause.EXPLICIT_MUTATION, world.tick()).orElseThrow();
@@ -1238,8 +1625,161 @@ final class CascadeHarness {
         return travelled;
     }
 
+    /**
+     * A constant-quality provider, kept only so {@link CascadeCompositionTest} has the exact
+     * lookalike to reject.
+     *
+     * <p>This is what this harness used to hand {@code ProjectileSystem}, and it is what Issue
+     * #121 exists to remove: it answers {@link LockQuality#FULL} for a target nobody has detected,
+     * on a ship with no crew, no array, and no power. Two cases stand between it and the fixture:
+     * {@code aConstantQualityLookalikeCannotPassThisGate} asks {@link #guidanceProvider} — the
+     * instance {@code ProjectileSystem} actually holds — for a hull nobody has detected, and
+     * {@code entitlementIsTheDifferenceBetweenAHitAndAMiss} fires a round that only a real lock
+     * can land.
+     *
+     * @param observer ignored
+     * @param target the target it answers about regardless
+     * @param tick the tick
+     * @return a full lock, always
+     */
     private static LockQualityView fullLock(ShipHandle observer, TargetRef target, TickStamp tick) {
         return LockQualityView.of(target, LockQuality.FULL, tick);
+    }
+
+    /**
+     * Reassigns the target's claim to an actor the torpedo boat is not.
+     *
+     * <p>The same server-owned claim file {@code DamageProtectionRuntime} reads on a live server,
+     * rewritten and reloaded through the same entry point a server operator's reload uses. Nothing
+     * about the shot changes: the same boat fires the same round down the same bearing with the
+     * same lock. What changes is whether the server authorises the hit, and {@code
+     * DamageProtectionPolicies.configured} is the only thing that decides that.
+     */
+    void claimForSomebodyElse() {
+        try {
+            java.nio.file.Files.writeString(protection.file(),
+                    "ship." + ship.value() + "=actor:" + (TORPEDO_ACTOR.value() + 1) + "\n");
+        } catch (java.io.IOException failed) {
+            throw new AssertionError("could not rewrite the server claim fixture", failed);
+        }
+        if (!protection.reload()) {
+            throw new IllegalStateException("the server claim file did not reload");
+        }
+    }
+
+    /**
+     * Sails the boat with nobody at its tactical console.
+     *
+     * <p>Refuses once the boat exists, rather than quietly doing nothing: the flag is read inside
+     * {@link #positionTorpedoBoat}, so a caller that set it afterwards would get a crewed run and a
+     * green test asserting the opposite.
+     *
+     * @throws IllegalStateException if the boat has already been positioned
+     */
+    void leaveTorpedoBoatUncrewed() {
+        if (attacker != null) {
+            throw new IllegalStateException(
+                    "the torpedo boat is already crewed and positioned; call this before it sails");
+        }
+        crewTorpedoBoat = false;
+    }
+
+    /**
+     * The contact the boat's tactical seat currently holds on the target, if any.
+     *
+     * @return the contact record, empty while nobody aboard the boat has detected the target
+     */
+    Optional<ContactRecord> torpedoContact() {
+        return knowledge.knowledgeOf(TORPEDO_OBSERVER).flatMap(held -> held.of(ship));
+    }
+
+    /**
+     * What the boat's fire control would deliver to a round right now.
+     *
+     * <p>This is the same call {@code ProjectileSystem.queryGuidance} makes on every tick of
+     * flight, against the same provider instance, so a case that reads it is reading the number
+     * the round is actually steered by rather than a restatement of it.
+     *
+     * @return the guidance view, whose quality is {@link LockQuality#NONE} with no knowledge
+     */
+    LockQualityView torpedoGuidance() {
+        return guidanceProvider.query(attackerHandle(), new TargetRef(ship), world.tick());
+    }
+
+    /** How many rounds reached a hull, as the production effect hook saw it. */
+    int projectileImpacts() {
+        return projectileEvents.impacts();
+    }
+
+    /** How many rounds ran out of range without reaching one. */
+    int projectileMisses() {
+        return projectileEvents.misses();
+    }
+
+    /** Rounds still flying: neither arrived at a hull nor spent their range budget. */
+    int roundsStillInFlight() {
+        return projectiles.size();
+    }
+
+    /** The lock the boat's tactical seat holds on the target, if any. */
+    Optional<LockRecord> torpedoLock() {
+        return lockRegistry.of(TORPEDO_OBSERVER, ship);
+    }
+
+    /**
+     * Runs the boat's crew through the production acquisition path until they hold a lock.
+     *
+     * <p>Every stage is the shipped one: the sweep puts a contact in the ledger, {@link
+     * TargetSolutionService} decides whether that contact is good enough to designate — the same
+     * check {@code TargetSelectionHandler} stage 9 makes before it writes anything — the
+     * designation goes into the same registry that handler writes to, and {@link LockSystem}
+     * accumulates progress against {@code LockTuning.DEFAULT.acquireTicks()} exactly as it does
+     * for a seat on a real bridge.
+     *
+     * <p>Deliberately not a shortcut past any of that. Writing a {@code LockRecord} straight into
+     * the registry would leave the acceptance gate unable to tell an acquisition that converged
+     * from one that never ran, which is the class of defect Issue #121 was filed for.
+     *
+     * @throws IllegalStateException if the boat never detects the target, the solution is refused,
+     *     or the lock does not reach {@link LockState#LOCKED}
+     */
+    void acquireTorpedoLock() {
+        // Scanned to an analysis, not merely to a contact. A survey array's deep scan takes
+        // SURVEY_TUNING.deepScanTicks() to complete, and what it buys is the confidence the
+        // estimate's position quantum is derived from: see BOAT_GENERATOR_CELLS for why a round
+        // guided by a mere classification arrives on the wrong deck.
+        int scanBudget = 4 * SensorTypes.SURVEY_TUNING.deepScanTicks();
+        for (int pass = 0; pass < scanBudget && !analysed(torpedoContact()); pass++) {
+            step(world.tick());
+        }
+        ContactRecord contact = torpedoContact().orElseThrow(() -> new IllegalStateException(
+                "the torpedo boat's survey array never detected the target"));
+        if (!analysed(Optional.of(contact))) {
+            throw new IllegalStateException(
+                    "the boat's scan never reached an analysis, stalled at " + contact.tier());
+        }
+        ObserverContext seat =
+                knowledge.knowledgeOf(TORPEDO_OBSERVER).orElseThrow().context();
+        TargetDesignation designation = TargetDesignation.ofHull(contact.token(), world.tick());
+        TargetSelection selection = targetSolutions.solve(seat, designation, world.tick());
+        if (!selection.resolved()) {
+            throw new IllegalStateException(
+                    "the boat's firing solution was refused: " + selection.refusal().orElseThrow());
+        }
+        targetDesignations.designate(TORPEDO_OBSERVER, designation);
+        for (int pass = 0; pass < 256; pass++) {
+            step(world.tick());
+            if (torpedoLock().map(held -> held.cycle().state() == LockState.LOCKED).orElse(false)) {
+                return;
+            }
+        }
+        throw new IllegalStateException(
+                "the boat's lock never reached LOCKED, last state "
+                        + torpedoLock().map(held -> held.cycle().state().name()).orElse("UNLOCKED"));
+    }
+
+    private static boolean analysed(Optional<ContactRecord> contact) {
+        return contact.map(held -> held.tier() == ScanTier.DEEP).orElse(false);
     }
 
     HelmCommandOrigin serverOrigin() {
@@ -1248,6 +1788,31 @@ final class CascadeHarness {
 
     static LockQualityProvider fullLockProvider() {
         return CascadeHarness::fullLock;
+    }
+
+    /** Impacts and misses as the production effect hook sees them. */
+    static final class ProjectileEventRecorder implements ProjectileEffectHook {
+
+        private int impacts;
+        private int misses;
+
+        @Override
+        public void onImpact(ProjectileImpactEvent event) {
+            impacts++;
+        }
+
+        @Override
+        public void onMiss(ProjectileMissEvent event) {
+            misses++;
+        }
+
+        int impacts() {
+            return impacts;
+        }
+
+        int misses() {
+            return misses;
+        }
     }
 
     /** Records whether P1 returned the exact target frame P10 published on the previous tick. */
