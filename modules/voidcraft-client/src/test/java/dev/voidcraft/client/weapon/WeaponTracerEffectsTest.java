@@ -107,11 +107,13 @@ class WeaponTracerEffectsTest {
             effects.accept(shot % 7, ORIGIN, ENDPOINT, shot % 2 == 0, shot % 2, 500L);
         }
 
+        // The quad side of this bound is asserted against real geometry, from a real saturated
+        // store, in WeaponBeamHeadroomTest; multiplying by the constant here would only restate
+        // the constant's own definition.
         assertEquals(WeaponTracerStyle.MAX_ACTIVE_TRACERS, effects.activeCount(500L));
-        assertTrue(
-                effects.tracers(500L).size() * WeaponTracerStyle.QUADS_PER_TRACER
-                        <= WeaponTracerStyle.MAX_QUADS_PER_FRAME,
-                "per-frame quad work must stay inside the budget no matter the fire rate");
+        assertEquals(
+                WeaponTracerStyle.MAX_ACTIVE_TRACERS, effects.tracers(500L).size(),
+                "the live list and the count must agree after a storm of fire");
     }
 
     @Test

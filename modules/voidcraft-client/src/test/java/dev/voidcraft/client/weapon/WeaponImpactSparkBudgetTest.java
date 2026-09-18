@@ -100,4 +100,36 @@ class WeaponImpactSparkBudgetTest {
     void perImpactCapAboveTheTickCapIsRefused() {
         assertThrows(IllegalArgumentException.class, () -> new WeaponImpactSparkBudget(25, 24));
     }
+
+    @Test
+    @DisplayName("a miss is granted nothing at all")
+    void aMissIsGrantedNothing() {
+        WeaponImpactSparkBudget budget = new WeaponImpactSparkBudget(8, 24);
+
+        assertEquals(0, budget.grantForImpact(false, 8, 100L));
+    }
+
+    @Test
+    @DisplayName("a miss does not spend the tick's allowance, so it cannot starve the hits near it")
+    void aMissSpendsNothing() {
+        WeaponImpactSparkBudget budget = new WeaponImpactSparkBudget(8, 16);
+
+        for (int miss = 0; miss < 100; miss++) {
+            budget.grantForImpact(false, 8, 100L);
+        }
+
+        assertEquals(8, budget.grantForImpact(true, 8, 100L));
+        assertEquals(8, budget.grantForImpact(true, 8, 100L));
+    }
+
+    @Test
+    @DisplayName("a hit goes through the same two caps as a direct grant")
+    void aHitIsMeteredLikeAnyOtherBurst() {
+        WeaponImpactSparkBudget budget = new WeaponImpactSparkBudget(8, 12);
+
+        assertEquals(8, budget.grantForImpact(true, 1_000, 100L), "clamped per impact");
+        assertEquals(4, budget.grantForImpact(true, 8, 100L), "clamped by what the tick has left");
+        assertEquals(0, budget.grantForImpact(true, 8, 100L));
+        assertEquals(8, budget.grantForImpact(true, 8, 101L), "the next tick refreshes");
+    }
 }

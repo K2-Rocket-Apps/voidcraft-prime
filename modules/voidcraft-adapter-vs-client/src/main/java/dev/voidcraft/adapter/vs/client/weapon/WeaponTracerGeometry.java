@@ -3,7 +3,6 @@ package dev.voidcraft.adapter.vs.client.weapon;
 import dev.voidcraft.model.space.ModelPoint;
 import dev.voidcraft.model.weapon.WeaponBeamDetail;
 import dev.voidcraft.model.weapon.WeaponTracerStyle;
-import java.util.ArrayList;
 import java.util.List;
 import java.util.Objects;
 import org.joml.Matrix4dc;
@@ -51,54 +50,12 @@ public final class WeaponTracerGeometry {
     }
 
     /**
-     * Builds the world-space ribbon for one tracer, in absolute world coordinates.
+     * Builds the whole layered discharge for one tracer: an outer glow, the hot core inside it, the
+     * single ribbon the far-field fallback draws, and a camera-facing flash at each end.
      *
-     * @param shipToWorld the ship's model-to-world transform for this frame
-     * @param originModel the shot's ship-local firing point
-     * @param endpointModel the shot's ship-local terminus
-     * @param halfWidthMetres half the ribbon's width, positive
-     * @return the ribbon
-     */
-    public static Tracer build(
-            Matrix4dc shipToWorld, ModelPoint originModel, ModelPoint endpointModel,
-            double halfWidthMetres) {
-        return build(shipToWorld, originModel, endpointModel, halfWidthMetres, ORIGIN);
-    }
-
-    /**
-     * Builds the ribbon relative to a viewpoint, which is how a renderer should call it.
-     *
-     * @param shipToWorld the ship's model-to-world transform for this frame
-     * @param originModel the shot's ship-local firing point
-     * @param endpointModel the shot's ship-local terminus
-     * @param halfWidthMetres half the ribbon's width, positive
-     * @param viewpoint the world point every returned coordinate is measured from
-     * @return the ribbon, relative to {@code viewpoint}
-     */
-    public static Tracer build(
-            Matrix4dc shipToWorld, ModelPoint originModel, ModelPoint endpointModel,
-            double halfWidthMetres, Vector3dc viewpoint) {
-        Objects.requireNonNull(shipToWorld, "shipToWorld");
-        Objects.requireNonNull(originModel, "originModel");
-        Objects.requireNonNull(endpointModel, "endpointModel");
-        Objects.requireNonNull(viewpoint, "viewpoint");
-        if (!Double.isFinite(halfWidthMetres) || halfWidthMetres <= 0.0) {
-            throw new IllegalArgumentException(
-                    "half width must be finite and positive, got " + halfWidthMetres);
-        }
-        Vector3d origin = position(shipToWorld, originModel).sub(viewpoint);
-        Vector3d endpoint = position(shipToWorld, endpointModel).sub(viewpoint);
-        Vector3d unitRight = unitPerpendicular(origin, endpoint);
-        return new Tracer(origin, endpoint, unitRight.mul(halfWidthMetres));
-    }
-
-    /**
-     * Builds the whole layered discharge for one tracer: an outer glow, the hot core inside it, and
-     * a camera-facing flash at each end.
-     *
-     * <p>Both ribbons share one centreline and one perpendicular — they are computed once and
-     * scaled, not built twice — so the core cannot drift out of the glow it is meant to sit inside
-     * at any transform.
+     * <p>All three ribbons share one centreline and one perpendicular — computed once and scaled,
+     * not built three times — so the core cannot drift out of the glow it is meant to sit inside at
+     * any transform.
      *
      * @param shipToWorld the ship's model-to-world transform for this frame
      * @param originModel the mount's ship-local firing point
@@ -119,17 +76,20 @@ public final class WeaponTracerGeometry {
         Vector3d origin = position(shipToWorld, originModel).sub(viewpoint);
         Vector3d endpoint = position(shipToWorld, endpointModel).sub(viewpoint);
         Vector3d unitRight = unitPerpendicular(origin, endpoint);
-        Tracer core = new Tracer(
-                new Vector3d(origin),
-                new Vector3d(endpoint),
-                new Vector3d(unitRight).mul(style.coreHalfWidthMetres()));
-        Tracer glow = new Tracer(
-                new Vector3d(origin),
-                new Vector3d(endpoint),
-                new Vector3d(unitRight).mul(style.glowHalfWidthMetres()));
+        Tracer core = ribbonAt(origin, endpoint, unitRight, style.coreHalfWidthMetres());
+        Tracer glow = ribbonAt(origin, endpoint, unitRight, style.glowHalfWidthMetres());
+        Tracer distant = ribbonAt(origin, endpoint, unitRight, style.distantHalfWidthMetres());
         Billboard muzzle = billboard(origin, style.muzzleFlashHalfSizeMetres());
         Billboard impact = billboard(endpoint, style.impactFlashHalfSizeMetres());
-        return new Layered(core, glow, muzzle, impact);
+        return new Layered(core, glow, distant, muzzle, impact);
+    }
+
+    private static Tracer ribbonAt(
+            Vector3dc origin, Vector3dc endpoint, Vector3dc unitRight, double halfWidthMetres) {
+        return new Tracer(
+                new Vector3d(origin),
+                new Vector3d(endpoint),
+                new Vector3d(unitRight).mul(halfWidthMetres));
     }
 
     private static Vector3d position(Matrix4dc shipToWorld, ModelPoint point) {
@@ -181,9 +141,17 @@ public final class WeaponTracerGeometry {
 
     /** Which layer of the discharge a quad belongs to, and therefore how it is coloured. */
     public enum Layer {
-        /** The wide, dim, coloured outer ribbon. Drawn first, so the core sits over it. */
+        /**
+         * The wide, dim, coloured outer ribbon. Emitted first only so a reader meets the layers in
+         * the order they are conceived; the renderer's additive blend is order-independent, so
+         * nothing depends on it.
+         */
         GLOW,
-        /** The narrow, bright, near-white inner ribbon. */
+        /**
+         * The bright, near-white inner ribbon. Narrow at {@link WeaponBeamDetail#FULL}; at
+         * {@link WeaponBeamDetail#CORE_ONLY} this same layer carries the wider far-field ribbon,
+         * because a 6cm filament at 48m is about one pixel.
+         */
         CORE,
         /** The flash at the mount. */
         MUZZLE_FLASH,
@@ -255,42 +223,59 @@ public final class WeaponTracerGeometry {
      * @param muzzleFlash the flash at the mount
      * @param impactFlash the flash at the terminus
      */
-    public record Layered(Tracer core, Tracer glow, Billboard muzzleFlash, Billboard impactFlash) {
+    public record Layered(
+            Tracer core, Tracer glow, Tracer distant, Billboard muzzleFlash,
+            Billboard impactFlash) {
 
         public Layered {
             Objects.requireNonNull(core, "core");
             Objects.requireNonNull(glow, "glow");
+            Objects.requireNonNull(distant, "distant");
             Objects.requireNonNull(muzzleFlash, "muzzleFlash");
             Objects.requireNonNull(impactFlash, "impactFlash");
         }
 
         /**
-         * Every quad this discharge contributes at one detail level, back to front.
+         * Every quad this discharge contributes at one detail level.
          *
          * <p>This is the one place the per-frame cost of the effect is decided, which is why the
          * headroom test can assert a bound on it without a client running: at
-         * {@link WeaponBeamDetail#FULL} it is exactly
+         * {@link WeaponBeamDetail#FULL} it is at most
          * {@link WeaponTracerStyle#QUADS_PER_TRACER} quads, at
          * {@link WeaponBeamDetail#CORE_ONLY} one, and at {@link WeaponBeamDetail#CULLED} none.
          *
+         * <p><b>Why {@code hit} is a parameter.</b> An impact flash on a shot that hit nothing is a
+         * bright bloom hanging in vacuum that looks exactly like a hull strike, and this project's
+         * rule is that visual feedback derives from authoritative outcomes. The flag arrives on the
+         * wire already committed by the server; dropping the quad here rather than fading it in the
+         * renderer makes the miss case structurally unable to draw one. A miss is therefore three
+         * quads at {@code FULL}, not four.
+         *
          * @param detail how much of the effect to draw
+         * @param hit whether the server resolved this shot as finding a solid cell
          * @return the quads, in draw order
          */
-        public List<Quad> quads(WeaponBeamDetail detail) {
+        public List<Quad> quads(WeaponBeamDetail detail, boolean hit) {
             Objects.requireNonNull(detail, "detail");
             if (!detail.drawsCore()) {
                 return List.of();
             }
-            List<Quad> quads = new ArrayList<>(WeaponTracerStyle.QUADS_PER_TRACER);
-            if (detail.drawsGlowAndFlashes()) {
-                quads.add(ribbon(Layer.GLOW, glow));
+            if (!detail.drawsGlowAndFlashes()) {
+                // The far-field fallback is the pre-layering ribbon, not the bare core: see
+                // WeaponTracerStyle#distantHalfWidthMetres.
+                return List.of(ribbon(Layer.CORE, distant));
             }
-            quads.add(ribbon(Layer.CORE, core));
-            if (detail.drawsGlowAndFlashes()) {
-                quads.add(billboardQuad(Layer.MUZZLE_FLASH, muzzleFlash));
-                quads.add(billboardQuad(Layer.IMPACT_FLASH, impactFlash));
+            if (!hit) {
+                return List.of(
+                        ribbon(Layer.GLOW, glow),
+                        ribbon(Layer.CORE, core),
+                        billboardQuad(Layer.MUZZLE_FLASH, muzzleFlash));
             }
-            return List.copyOf(quads);
+            return List.of(
+                    ribbon(Layer.GLOW, glow),
+                    ribbon(Layer.CORE, core),
+                    billboardQuad(Layer.MUZZLE_FLASH, muzzleFlash),
+                    billboardQuad(Layer.IMPACT_FLASH, impactFlash));
         }
 
         private static Quad ribbon(Layer layer, Tracer tracer) {
@@ -302,13 +287,21 @@ public final class WeaponTracerGeometry {
                     tracer.endpointLeft());
         }
 
+        /**
+         * A flash's quad, wound so its face points at the viewer.
+         *
+         * <p>{@code right} and {@code up} form a left-handed pair about the line of sight — their
+         * cross product points away from the camera — so the corners are walked up-edge first.
+         * Culling is disabled for this pass either way, but a quad whose only face points backwards
+         * is a trap for whoever next turns culling on.
+         */
         private static Quad billboardQuad(Layer layer, Billboard flash) {
             return new Quad(
                     layer,
                     flash.bottomLeft(),
-                    flash.bottomRight(),
+                    flash.topLeft(),
                     flash.topRight(),
-                    flash.topLeft());
+                    flash.bottomRight());
         }
     }
 

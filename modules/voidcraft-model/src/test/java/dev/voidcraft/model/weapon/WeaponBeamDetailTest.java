@@ -1,7 +1,9 @@
 package dev.voidcraft.model.weapon;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -81,11 +83,78 @@ class WeaponBeamDetailTest {
     @Test
     @DisplayName("FULL is the only level that draws the outer glow and the flashes")
     void onlyFullDrawsEveryLayer() {
-        assertEquals(true, WeaponBeamDetail.FULL.drawsCore());
-        assertEquals(true, WeaponBeamDetail.FULL.drawsGlowAndFlashes());
-        assertEquals(true, WeaponBeamDetail.CORE_ONLY.drawsCore());
-        assertEquals(false, WeaponBeamDetail.CORE_ONLY.drawsGlowAndFlashes());
-        assertEquals(false, WeaponBeamDetail.CULLED.drawsCore());
-        assertEquals(false, WeaponBeamDetail.CULLED.drawsGlowAndFlashes());
+        assertTrue(WeaponBeamDetail.FULL.drawsCore());
+        assertTrue(WeaponBeamDetail.FULL.drawsGlowAndFlashes());
+        assertTrue(WeaponBeamDetail.CORE_ONLY.drawsCore());
+        assertFalse(WeaponBeamDetail.CORE_ONLY.drawsGlowAndFlashes());
+        assertFalse(WeaponBeamDetail.CULLED.drawsCore());
+        assertFalse(WeaponBeamDetail.CULLED.drawsGlowAndFlashes());
+    }
+
+    @Test
+    @DisplayName("a span selects on its nearer end, so a long shot landing at your feet reads full")
+    void spanSelectsOnTheNearerEnd() {
+        assertEquals(
+                WeaponBeamDetail.FULL,
+                WeaponBeamDetail.selectForSpan(2.0, 150.0, CORE_ONLY_BEYOND, CULL_BEYOND));
+        assertEquals(
+                WeaponBeamDetail.FULL,
+                WeaponBeamDetail.selectForSpan(150.0, 2.0, CORE_ONLY_BEYOND, CULL_BEYOND));
+    }
+
+    @Test
+    @DisplayName("a span whose far end is beyond the drawable range is culled, near end or not")
+    void spanWithAnUndrawableFarEndIsCulled() {
+        // The bug this closes: selecting on the nearer end alone means the far end is never
+        // range-checked, and a finite-but-absurd coordinate becomes Infinity at the float cast.
+        double absurd = WeaponBeamDetail.MAX_DRAWABLE_RANGE_METRES + 1.0;
+
+        assertEquals(
+                WeaponBeamDetail.CULLED,
+                WeaponBeamDetail.selectForSpan(2.0, absurd, CORE_ONLY_BEYOND, CULL_BEYOND));
+        assertEquals(
+                WeaponBeamDetail.CULLED,
+                WeaponBeamDetail.selectForSpan(2.0, 1.0e39, CORE_ONLY_BEYOND, CULL_BEYOND));
+        assertEquals(
+                WeaponBeamDetail.CULLED,
+                WeaponBeamDetail.selectForSpan(absurd, 2.0, CORE_ONLY_BEYOND, CULL_BEYOND));
+    }
+
+    @Test
+    @DisplayName("a span with a non-finite end at either end is culled")
+    void spanWithANonFiniteEndIsCulled() {
+        for (double bad : new double[] {
+                Double.NaN, Double.POSITIVE_INFINITY, Double.NEGATIVE_INFINITY}) {
+            assertEquals(
+                    WeaponBeamDetail.CULLED,
+                    WeaponBeamDetail.selectForSpan(2.0, bad, CORE_ONLY_BEYOND, CULL_BEYOND));
+            assertEquals(
+                    WeaponBeamDetail.CULLED,
+                    WeaponBeamDetail.selectForSpan(bad, 2.0, CORE_ONLY_BEYOND, CULL_BEYOND));
+        }
+    }
+
+    @Test
+    @DisplayName("the drawable bound clears the interest radius plus the longest shot a mount makes")
+    void theDrawableBoundClearsEveryLegitimateShot() {
+        double longestShotMetres = Math.max(
+                WeaponTuning.beamDefaults().maxRangeCells(),
+                WeaponTuning.spinalDefaults().maxRangeCells());
+
+        assertTrue(
+                WeaponBeamDetail.MAX_DRAWABLE_RANGE_METRES
+                        > WeaponTracerStyle.MAX_LOD_CORE_ONLY_METRES + longestShotMetres,
+                "the bound must never refuse a shot this game's weapons can actually make");
+    }
+
+    @Test
+    @DisplayName("a span still degrades and culls on range once both ends are drawable")
+    void spanStillAppliesTheRangeThresholds() {
+        assertEquals(
+                WeaponBeamDetail.CORE_ONLY,
+                WeaponBeamDetail.selectForSpan(60.0, 70.0, CORE_ONLY_BEYOND, CULL_BEYOND));
+        assertEquals(
+                WeaponBeamDetail.CULLED,
+                WeaponBeamDetail.selectForSpan(500.0, 600.0, CORE_ONLY_BEYOND, CULL_BEYOND));
     }
 }

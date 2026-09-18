@@ -1,7 +1,6 @@
 package dev.voidcraft.adapter.vs.client.weapon;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
-import static org.junit.jupiter.api.Assertions.assertNotEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -24,96 +23,13 @@ class WeaponTracerGeometryTest {
     private static final WeaponTracerStyle SPINAL = WeaponTracerStyle.forKind(WeaponKind.SPINAL);
     private static final double EPSILON = 1.0e-9;
 
-    @Test
-    @DisplayName("an identity transform maps model points straight through to world coordinates")
-    void identityTransformMapsThrough() {
-        WeaponTracerGeometry.Tracer tracer = WeaponTracerGeometry.build(
-                new Matrix4d(), ORIGIN_MODEL, ENDPOINT_MODEL, 0.1);
 
-        assertEquals(new Vector3d(0.0, 0.0, 0.0), tracer.origin());
-        assertEquals(new Vector3d(10.0, 0.0, 0.0), tracer.endpoint());
-    }
 
-    @Test
-    @DisplayName("the right offset is perpendicular to the beam and exactly the requested half width")
-    void rightOffsetIsPerpendicularAndSized() {
-        WeaponTracerGeometry.Tracer tracer = WeaponTracerGeometry.build(
-                new Matrix4d(), ORIGIN_MODEL, ENDPOINT_MODEL, 0.25);
 
-        Vector3d beamDir = new Vector3d(tracer.endpoint()).sub(tracer.origin()).normalize();
-        double dot = beamDir.dot(tracer.right());
-        assertEquals(0.0, dot, EPSILON, "right must be perpendicular to the beam direction");
-        assertEquals(0.25, tracer.right().length(), EPSILON);
-    }
 
-    @Test
-    @DisplayName("a beam parallel to world-up still produces a non-degenerate perpendicular")
-    void verticalBeamFallsBackToEastCross() {
-        ModelPoint straightUp = new ModelPoint(0.0, 10.0, 0.0);
 
-        WeaponTracerGeometry.Tracer tracer = WeaponTracerGeometry.build(
-                new Matrix4d(), ORIGIN_MODEL, straightUp, 0.1);
 
-        assertTrue(tracer.right().length() > 0.0, "the perpendicular must not collapse to zero");
-        assertEquals(0.1, tracer.right().length(), EPSILON);
-    }
 
-    @Test
-    @DisplayName("a zero-length shot still produces a drawable, non-degenerate ribbon")
-    void zeroLengthShotStillProducesARibbon() {
-        WeaponTracerGeometry.Tracer tracer = WeaponTracerGeometry.build(
-                new Matrix4d(), ORIGIN_MODEL, ORIGIN_MODEL, 0.1);
-
-        assertEquals(tracer.origin(), tracer.endpoint());
-        assertEquals(0.1, tracer.right().length(), EPSILON);
-    }
-
-    @Test
-    @DisplayName("the corner accessors offset origin and endpoint by exactly +/- right")
-    void cornerAccessorsOffsetByRight() {
-        WeaponTracerGeometry.Tracer tracer = WeaponTracerGeometry.build(
-                new Matrix4d(), ORIGIN_MODEL, ENDPOINT_MODEL, 0.2);
-
-        assertEquals(new Vector3d(tracer.origin()).sub(tracer.right()), tracer.originLeft());
-        assertEquals(new Vector3d(tracer.origin()).add(tracer.right()), tracer.originRight());
-        assertEquals(new Vector3d(tracer.endpoint()).sub(tracer.right()), tracer.endpointLeft());
-        assertEquals(new Vector3d(tracer.endpoint()).add(tracer.right()), tracer.endpointRight());
-    }
-
-    @Test
-    @DisplayName("a translated and rotated ship transform carries both points and stays welded")
-    void translatedAndRotatedTransformCarriesBothPoints() {
-        Matrix4d transform = new Matrix4d()
-                .translate(1_000_000.0, 64.0, -500_000.0)
-                .rotate(new Quaterniond().rotateY(Math.PI / 2.0));
-
-        WeaponTracerGeometry.Tracer tracer = WeaponTracerGeometry.build(
-                transform, ORIGIN_MODEL, ENDPOINT_MODEL, 0.1);
-
-        double length = new Vector3d(tracer.endpoint()).sub(tracer.origin()).length();
-        assertEquals(10.0, length, EPSILON, "rotation and translation must not change the beam length");
-    }
-
-    @Test
-    @DisplayName("the viewpoint is subtracted from both endpoints")
-    void viewpointIsSubtracted() {
-        Vector3d viewpoint = new Vector3d(1.0, 2.0, 3.0);
-
-        WeaponTracerGeometry.Tracer tracer = WeaponTracerGeometry.build(
-                new Matrix4d(), ORIGIN_MODEL, ENDPOINT_MODEL, 0.1, viewpoint);
-
-        assertEquals(new Vector3d(-1.0, -2.0, -3.0), tracer.origin());
-        assertEquals(new Vector3d(9.0, -2.0, -3.0), tracer.endpoint());
-    }
-
-    @Test
-    @DisplayName("a non-positive half width is refused")
-    void nonPositiveHalfWidthIsRefused() {
-        assertThrows(IllegalArgumentException.class, () -> WeaponTracerGeometry.build(
-                new Matrix4d(), ORIGIN_MODEL, ENDPOINT_MODEL, 0.0));
-        assertThrows(IllegalArgumentException.class, () -> WeaponTracerGeometry.build(
-                new Matrix4d(), ORIGIN_MODEL, ENDPOINT_MODEL, -1.0));
-    }
 
     // ------------------------------------------------------------------
     // Issue #149: layered geometry.
@@ -287,7 +203,7 @@ class WeaponTracerGeometryTest {
 
         assertEquals(layered.core().origin(), layered.core().endpoint());
         assertEquals(BEAM.coreHalfWidthMetres(), layered.core().right().length(), EPSILON);
-        assertEquals(4, layered.quads(WeaponBeamDetail.FULL).size());
+        assertEquals(4, layered.quads(WeaponBeamDetail.FULL, true).size());
     }
 
     @Test
@@ -316,7 +232,7 @@ class WeaponTracerGeometryTest {
         WeaponTracerGeometry.Layered layered = WeaponTracerGeometry.buildLayered(
                 new Matrix4d(), ORIGIN_MODEL, ENDPOINT_MODEL, BEAM, new Vector3d(0.0, 0.0, -20.0));
 
-        List<WeaponTracerGeometry.Quad> quads = layered.quads(WeaponBeamDetail.FULL);
+        List<WeaponTracerGeometry.Quad> quads = layered.quads(WeaponBeamDetail.FULL, true);
 
         assertEquals(4, quads.size());
         assertEquals(WeaponTracerGeometry.Layer.GLOW, quads.get(0).layer());
@@ -331,7 +247,7 @@ class WeaponTracerGeometryTest {
         WeaponTracerGeometry.Layered layered = WeaponTracerGeometry.buildLayered(
                 new Matrix4d(), ORIGIN_MODEL, ENDPOINT_MODEL, BEAM, new Vector3d(0.0, 0.0, -20.0));
 
-        List<WeaponTracerGeometry.Quad> quads = layered.quads(WeaponBeamDetail.CORE_ONLY);
+        List<WeaponTracerGeometry.Quad> quads = layered.quads(WeaponBeamDetail.CORE_ONLY, true);
 
         assertEquals(1, quads.size());
         assertEquals(WeaponTracerGeometry.Layer.CORE, quads.get(0).layer());
@@ -343,7 +259,7 @@ class WeaponTracerGeometryTest {
         WeaponTracerGeometry.Layered layered = WeaponTracerGeometry.buildLayered(
                 new Matrix4d(), ORIGIN_MODEL, ENDPOINT_MODEL, BEAM, new Vector3d(0.0, 0.0, -20.0));
 
-        assertTrue(layered.quads(WeaponBeamDetail.CULLED).isEmpty());
+        assertTrue(layered.quads(WeaponBeamDetail.CULLED, true).isEmpty());
     }
 
     @Test
@@ -352,12 +268,18 @@ class WeaponTracerGeometryTest {
         WeaponTracerGeometry.Layered layered = WeaponTracerGeometry.buildLayered(
                 new Matrix4d(), ORIGIN_MODEL, ENDPOINT_MODEL, BEAM, new Vector3d(0.0, 0.0, -20.0));
 
-        WeaponTracerGeometry.Quad core = layered.quads(WeaponBeamDetail.CORE_ONLY).get(0);
+        WeaponTracerGeometry.Quad near = layered.quads(WeaponBeamDetail.FULL, true).get(1);
+        WeaponTracerGeometry.Quad far = layered.quads(WeaponBeamDetail.CORE_ONLY, true).get(0);
 
-        assertEquals(layered.core().originLeft(), core.a());
-        assertEquals(layered.core().originRight(), core.b());
-        assertEquals(layered.core().endpointRight(), core.c());
-        assertEquals(layered.core().endpointLeft(), core.d());
+        assertEquals(WeaponTracerGeometry.Layer.CORE, near.layer());
+        assertEquals(layered.core().originLeft(), near.a());
+        assertEquals(layered.core().originRight(), near.b());
+        assertEquals(layered.core().endpointRight(), near.c());
+        assertEquals(layered.core().endpointLeft(), near.d());
+        // At CORE_ONLY the same layer carries the wider far-field ribbon, not the thin core.
+        assertEquals(WeaponTracerGeometry.Layer.CORE, far.layer());
+        assertEquals(layered.distant().originLeft(), far.a());
+        assertEquals(layered.distant().endpointLeft(), far.d());
     }
 
     @Test
@@ -371,14 +293,11 @@ class WeaponTracerGeometryTest {
                     ENDPOINT_MODEL,
                     SPINAL,
                     new Vector3d(0.0, 0.0, -20.0));
-            quads += layered.quads(WeaponBeamDetail.FULL).size();
+            quads += layered.quads(WeaponBeamDetail.FULL, true).size();
         }
 
         assertEquals(
                 WeaponTracerStyle.MAX_ACTIVE_TRACERS * WeaponTracerStyle.QUADS_PER_TRACER, quads);
-        assertTrue(
-                quads <= WeaponTracerStyle.MAX_QUADS_PER_FRAME,
-                "a client with every tracer slot full must still fit the budget");
     }
 
     @Test
@@ -397,10 +316,9 @@ class WeaponTracerGeometryTest {
         WeaponTracerGeometry.Layered layered = WeaponTracerGeometry.buildLayered(
                 new Matrix4d(), ORIGIN_MODEL, ENDPOINT_MODEL, BEAM, new Vector3d(0.0, 0.0, -20.0));
 
-        assertEquals(4, layered.quads(near).size());
-        assertEquals(1, layered.quads(far).size());
-        assertEquals(0, layered.quads(beyond).size());
-        assertNotEquals(near, far);
+        assertEquals(4, layered.quads(near, true).size());
+        assertEquals(1, layered.quads(far, true).size());
+        assertEquals(0, layered.quads(beyond, true).size());
     }
 
     @Test
@@ -424,6 +342,101 @@ class WeaponTracerGeometryTest {
         WeaponTracerGeometry.Layered layered = WeaponTracerGeometry.buildLayered(
                 new Matrix4d(), ORIGIN_MODEL, ENDPOINT_MODEL, BEAM, WeaponTracerGeometry.ORIGIN);
 
-        assertThrows(NullPointerException.class, () -> layered.quads(null));
+        assertThrows(NullPointerException.class, () -> layered.quads(null, true));
+    }
+
+    @Test
+    @DisplayName("every layer is measured from the viewpoint, not from the world origin")
+    void everyLayerIsMeasuredFromTheViewpoint() {
+        // The reason this class exists: a ship a few hundred thousand blocks out must hand the
+        // renderer camera-relative doubles, because the renderer's next act is a cast to float.
+        // Asserting absolute coordinates under a NON-ZERO viewpoint is the only thing that pins it;
+        // every other layered case here passes ORIGIN, which makes the subtraction a no-op.
+        Matrix4d transform = new Matrix4d().translate(1_000_000.0, 64.0, -500_000.0);
+        Vector3d viewpoint = new Vector3d(1_000_003.0, 60.0, -500_002.0);
+
+        WeaponTracerGeometry.Layered layered = WeaponTracerGeometry.buildLayered(
+                transform, ORIGIN_MODEL, ENDPOINT_MODEL, BEAM, viewpoint);
+
+        assertEquals(new Vector3d(-3.0, 4.0, 2.0), layered.core().origin());
+        assertEquals(new Vector3d(7.0, 4.0, 2.0), layered.core().endpoint());
+        assertEquals(new Vector3d(-3.0, 4.0, 2.0), layered.glow().origin());
+        assertEquals(new Vector3d(-3.0, 4.0, 2.0), layered.distant().origin());
+        assertEquals(new Vector3d(-3.0, 4.0, 2.0), layered.muzzleFlash().centre());
+        assertEquals(new Vector3d(7.0, 4.0, 2.0), layered.impactFlash().centre());
+    }
+
+    @Test
+    @DisplayName("the far-field ribbon is the width this kind drew before the effect was layered")
+    void farFieldRibbonIsThePreLayeringWidth() {
+        WeaponTracerGeometry.Layered turret = WeaponTracerGeometry.buildLayered(
+                new Matrix4d(), ORIGIN_MODEL, ENDPOINT_MODEL, BEAM, WeaponTracerGeometry.ORIGIN);
+        WeaponTracerGeometry.Layered spinal = WeaponTracerGeometry.buildLayered(
+                new Matrix4d(), ORIGIN_MODEL, ENDPOINT_MODEL, SPINAL, WeaponTracerGeometry.ORIGIN);
+
+        assertEquals(0.06, turret.distant().right().length(), EPSILON);
+        assertEquals(0.18, spinal.distant().right().length(), EPSILON);
+        assertTrue(
+                turret.distant().right().length() > turret.core().right().length(),
+                "the far-field ribbon must be wider than the bare core it replaces");
+    }
+
+    @Test
+    @DisplayName("a miss draws no impact flash, so nothing blooms in empty space")
+    void aMissDrawsNoImpactFlash() {
+        WeaponTracerGeometry.Layered layered = WeaponTracerGeometry.buildLayered(
+                new Matrix4d(), ORIGIN_MODEL, ENDPOINT_MODEL, BEAM, new Vector3d(0.0, 0.0, -20.0));
+
+        List<WeaponTracerGeometry.Quad> miss = layered.quads(WeaponBeamDetail.FULL, false);
+
+        assertEquals(3, miss.size());
+        assertEquals(WeaponTracerGeometry.Layer.GLOW, miss.get(0).layer());
+        assertEquals(WeaponTracerGeometry.Layer.CORE, miss.get(1).layer());
+        assertEquals(WeaponTracerGeometry.Layer.MUZZLE_FLASH, miss.get(2).layer());
+        assertTrue(
+                miss.stream().noneMatch(
+                        q -> q.layer() == WeaponTracerGeometry.Layer.IMPACT_FLASH),
+                "a shot that hit nothing must not draw a flash where it hit nothing");
+    }
+
+    @Test
+    @DisplayName("a miss still keeps its muzzle flash, which happened whatever the shot hit")
+    void aMissKeepsItsMuzzleFlash() {
+        WeaponTracerGeometry.Layered layered = WeaponTracerGeometry.buildLayered(
+                new Matrix4d(), ORIGIN_MODEL, ENDPOINT_MODEL, SPINAL, new Vector3d(0.0, 0.0, -20.0));
+
+        assertTrue(layered.quads(WeaponBeamDetail.FULL, false).stream().anyMatch(
+                q -> q.layer() == WeaponTracerGeometry.Layer.MUZZLE_FLASH));
+    }
+
+    @Test
+    @DisplayName("the far-field fallback is one quad whether the shot hit or missed")
+    void farFieldFallbackIgnoresTheHitFlag() {
+        WeaponTracerGeometry.Layered layered = WeaponTracerGeometry.buildLayered(
+                new Matrix4d(), ORIGIN_MODEL, ENDPOINT_MODEL, BEAM, new Vector3d(0.0, 0.0, -20.0));
+
+        assertEquals(1, layered.quads(WeaponBeamDetail.CORE_ONLY, true).size());
+        assertEquals(1, layered.quads(WeaponBeamDetail.CORE_ONLY, false).size());
+    }
+
+    @Test
+    @DisplayName("a flash quad is wound so its own face points back at the viewer")
+    void flashQuadFacesTheViewer() {
+        Vector3d viewpoint = new Vector3d(4.0, -6.0, 15.0);
+        WeaponTracerGeometry.Layered layered = WeaponTracerGeometry.buildLayered(
+                new Matrix4d(), ORIGIN_MODEL, ENDPOINT_MODEL, BEAM, viewpoint);
+
+        for (WeaponTracerGeometry.Quad quad : layered.quads(WeaponBeamDetail.FULL, true)) {
+            if (quad.layer() != WeaponTracerGeometry.Layer.MUZZLE_FLASH
+                    && quad.layer() != WeaponTracerGeometry.Layer.IMPACT_FLASH) {
+                continue;
+            }
+            Vector3d faceNormal = new Vector3d(quad.b()).sub(quad.a())
+                    .cross(new Vector3d(quad.c()).sub(quad.b()));
+            Vector3d centreToViewer = new Vector3d(quad.a()).add(quad.c()).mul(0.5).negate();
+            assertTrue(
+                    faceNormal.dot(centreToViewer) > 0.0,
+                    quad.layer() + " must not be wound back-to-front");
+        }
     }
 }

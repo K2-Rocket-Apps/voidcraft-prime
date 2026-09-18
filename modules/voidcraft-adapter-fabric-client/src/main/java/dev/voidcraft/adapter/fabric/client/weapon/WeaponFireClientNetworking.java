@@ -28,9 +28,11 @@ import org.joml.Vector3d;
  * <p><b>Why the sparks are emitted here rather than in the renderer.</b> A spark burst is a
  * one-shot event, not a thing with a lifetime the renderer has to keep re-drawing: vanilla's
  * particle engine owns each particle once it is spawned, and drops them all when the level goes.
- * Spawning at the moment the packet arrives is also what makes the {@code hit == false} case
- * impossible to get wrong — a miss never reaches the emitting branch at all, so there is no
- * client-side re-decision of whether a shot connected, which the architecture forbids.
+ * The {@code hit} flag is passed straight through to
+ * {@link dev.voidcraft.client.weapon.WeaponImpactSparkBudget#grantForImpact}, which is where the
+ * miss is refused; nothing on this path re-decides whether a shot connected, which the architecture
+ * forbids. The other half of that rule lives in the geometry: an impact <i>flash</i> is dropped on
+ * a miss too, so all three impact cues — sound, flash, sparks — follow the one authoritative flag.
  */
 public final class WeaponFireClientNetworking {
 
@@ -89,9 +91,7 @@ public final class WeaponFireClientNetworking {
                 payload.hit() ? 0.6f : 0.4f,
                 payload.hit() ? 0.9f : 1.3f,
                 false);
-        if (payload.hit()) {
-            emitImpactSparks(client, endpoint, WeaponTracerStyle.forKind(kind));
-        }
+        emitImpactSparks(client, endpoint, WeaponTracerStyle.forKind(kind), payload.hit());
     }
 
     /**
@@ -104,9 +104,9 @@ public final class WeaponFireClientNetworking {
      * what keeps this off the per-frame budget entirely.
      */
     private static void emitImpactSparks(
-            Minecraft client, Vector3d endpoint, WeaponTracerStyle style) {
+            Minecraft client, Vector3d endpoint, WeaponTracerStyle style, boolean hit) {
         int granted = WeaponFireClientState.sparkBudget()
-                .grant(style.impactSparkCount(), WeaponFireClientState.tick());
+                .grantForImpact(hit, style.impactSparkCount(), WeaponFireClientState.tick());
         if (granted <= 0) {
             return;
         }

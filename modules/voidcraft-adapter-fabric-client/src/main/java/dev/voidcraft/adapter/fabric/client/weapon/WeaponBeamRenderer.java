@@ -26,9 +26,14 @@ import org.joml.Vector3d;
 
 /**
  * Draws every live beam discharge a client can currently see, mirroring {@code ShieldFieldRenderer}'s
- * technique: bounded per-frame work, geometry resolved before any buffer begins so a ship absent for
- * one frame simply contributes nothing rather than an empty {@code begin()}/{@code end()}, and depth
- * writes disabled so an effect blends over the hull it crosses without ordering artefacts.
+ * technique: bounded per-frame work, geometry resolved before any buffer begins, and depth writes
+ * disabled so an effect blends over the hull it crosses without ordering artefacts.
+ *
+ * <p>Resolving first is for clarity and for the early return, not for safety. On 1.20.1 a
+ * zero-vertex {@code begin()}/{@code end()} is a clean no-op — {@code BufferBuilder.end} refuses
+ * only when nothing is building, and {@code BufferUploader} releases an empty buffer and returns
+ * without a draw — so, contrary to what {@code ShieldFieldRenderer}'s own comment says of it, an
+ * empty pair throws nothing. Nothing below depends on the buffer being non-empty.
  *
  * <p>Issue #149 took a discharge from one flat quad to a layered effect — a coloured outer glow, a
  * near-white core inside it, and a camera-facing flash at each end — and switched the blend to
@@ -86,15 +91,19 @@ public final class WeaponBeamRenderer {
             WeaponTracerStyle style = WeaponTracerStyle.forOrdinal(tracer.weaponKindOrdinal());
             WeaponTracerGeometry.Layered geometry = WeaponTracerGeometry.buildLayered(
                     shipToWorld.get(), tracer.origin(), tracer.endpoint(), style, viewpoint);
-            WeaponBeamDetail detail = WeaponBeamDetail.select(
-                    viewerDistanceMetres(geometry),
+            // Both ends, not the nearer one: the level of detail follows the nearer end, but a
+            // coordinate that cannot be drawn is usually the far one, and selectForSpan is what
+            // stops it reaching the float cast below as an infinity.
+            WeaponBeamDetail detail = WeaponBeamDetail.selectForSpan(
+                    geometry.core().origin().length(),
+                    geometry.core().endpoint().length(),
                     style.lodCoreOnlyMetres(),
                     WeaponFireBroadcast.INTEREST_RADIUS_METRES);
             if (!detail.drawsCore()) {
                 continue;
             }
             prepared.add(new Prepared(
-                    geometry, detail, style, beamAlpha,
+                    geometry, detail, style, tracer.hit(), beamAlpha,
                     tracer.flashRemainingFraction(tick, partialTick)));
         }
         if (prepared.isEmpty()) {
@@ -133,28 +142,19 @@ public final class WeaponBeamRenderer {
         }
     }
 
-    /**
-     * How far the nearer end of a discharge is from the viewer.
-     *
-     * <p>The nearer of the two ends rather than the mount or the midpoint, because a long shot can
-     * land at a viewer's feet from a ship well past the cull radius, and that impact is exactly the
-     * one they should see at full detail.
-     */
-    private static double viewerDistanceMetres(WeaponTracerGeometry.Layered geometry) {
-        // Both coordinates are already measured from the camera, so their lengths are the ranges.
-        return Math.min(geometry.core().origin().length(), geometry.core().endpoint().length());
-    }
-
     private record Prepared(
             WeaponTracerGeometry.Layered geometry,
             WeaponBeamDetail detail,
             WeaponTracerStyle style,
+            boolean hit,
             double beamAlpha,
             double flashAlpha) {
     }
 
     private static void appendDischarge(BufferBuilder buffer, Matrix4f pose, Prepared discharge) {
-        for (WeaponTracerGeometry.Quad quad : discharge.geometry().quads(discharge.detail())) {
+        List<WeaponTracerGeometry.Quad> quads =
+                discharge.geometry().quads(discharge.detail(), discharge.hit());
+        for (WeaponTracerGeometry.Quad quad : quads) {
             int argb = colorArgbFor(quad.layer(), discharge.style());
             double alphaScale = alphaScaleFor(quad.layer(), discharge);
             if (alphaScale <= 0.0) {

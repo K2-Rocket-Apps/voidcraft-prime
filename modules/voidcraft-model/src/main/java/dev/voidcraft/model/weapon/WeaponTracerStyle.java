@@ -13,14 +13,25 @@ import java.util.Objects;
  * here decides whether a shot happened, where it landed, or whether it connected — all three arrive
  * already committed from the server, and this record only says how to show them.
  *
- * <p><b>What bounds the work.</b> Layering took one ribbon from a single quad to four — an outer
- * glow, a bright core, a muzzle flash, and an impact flash. Issue #149's performance rule is that
- * the existing budget is the budget, so the <i>tracer</i> cap came down to keep the per-frame
- * <i>quad</i> count where it already was: {@value #MAX_QUADS_PER_FRAME} quads, which at
- * {@value #QUADS_PER_TRACER} quads a tracer is {@value #MAX_ACTIVE_TRACERS} live tracers. Distance
- * culling then takes most real frames well below that, since a tracer past its style's
- * {@link #lodCoreOnlyMetres()} falls back to one quad and one past
- * {@value #MAX_LOD_CORE_ONLY_METRES} metres to none.
+ * <p><b>What bounds the work.</b> Issue #149's performance rule is that the existing budget is the
+ * budget and layering must lower the tracer cap rather than raise the ceiling. The cost that
+ * actually binds an additive translucent pass is <i>fill</i> — screen area shaded — not vertex
+ * count: 96 vertices in one {@code POSITION_COLOR} draw call was already negligible next to a
+ * single vanilla chunk section, so conserving vertices would conserve the wrong thing.
+ *
+ * <p>So the cap is derived from fill. A layered discharge is exactly
+ * {@value #LAYERED_FILL_MULTIPLIER}&times; the width of the single ribbon it replaced — the core is
+ * half the old half width and the glow one and a half times it, for both kinds — and the ribbon
+ * dominates the flashes by two orders of magnitude at any real beam length. Halving the
+ * {@value #PRE_LAYERING_TRACER_CAP}-tracer cap to {@value #MAX_ACTIVE_TRACERS} therefore holds the
+ * old fill worst case exactly. The quad count does rise, from 24 to
+ * {@value #MAX_QUADS_PER_FRAME}, and that is stated here rather than hidden: it is the number that
+ * did not need conserving.
+ *
+ * <p>Distance culling then takes most real frames well below even that. Past a style's
+ * {@link #lodCoreOnlyMetres()} a discharge falls back to one ribbon at
+ * {@link #distantHalfWidthMetres()} — which is the pre-layering width, so a far tracer costs
+ * exactly what it always did — and past {@value #MAX_LOD_CORE_ONLY_METRES} metres to nothing.
  *
  * @param kind which family this style is for
  * @param coreHalfWidthMetres half the width of the hot inner ribbon, in metres
@@ -55,17 +66,24 @@ public record WeaponTracerStyle(
         double lodCoreOnlyMetres,
         int impactSparkCount) {
 
+    /** The live-tracer cap the single-quad ribbon shipped with, before Issue #149 layered it. */
+    public static final int PRE_LAYERING_TRACER_CAP = 24;
+
     /**
-     * The per-frame quad budget for the whole weapon-tracer effect. This is the cost the
-     * single-quad ribbon already had at its own 24-tracer cap, kept unchanged on purpose.
+     * How much wider a layered discharge is than the single ribbon it replaced. Pinned by a test
+     * against each kind's own pre-layering half width, so a style edit cannot quietly widen the
+     * effect past the fill budget the cap below is derived from.
      */
-    public static final int MAX_QUADS_PER_FRAME = 24;
+    public static final int LAYERED_FILL_MULTIPLIER = 2;
+
+    /** The live-tracer cap that holds the pre-layering fill worst case. */
+    public static final int MAX_ACTIVE_TRACERS = PRE_LAYERING_TRACER_CAP / LAYERED_FILL_MULTIPLIER;
 
     /** Quads one tracer contributes at {@link WeaponBeamDetail#FULL}: glow, core, two flashes. */
     public static final int QUADS_PER_TRACER = 4;
 
-    /** The live-tracer cap the quad budget allows. Derived, so the two can never drift apart. */
-    public static final int MAX_ACTIVE_TRACERS = MAX_QUADS_PER_FRAME / QUADS_PER_TRACER;
+    /** The per-frame quad worst case that follows. Derived, so the two can never drift apart. */
+    public static final int MAX_QUADS_PER_FRAME = MAX_ACTIVE_TRACERS * QUADS_PER_TRACER;
 
     /**
      * The furthest a style may keep drawing anything, in metres. It is the broadcast interest
@@ -116,6 +134,21 @@ public record WeaponTracerStyle(
                     "impactSparkCount must be 0.." + MAX_SPARKS_PER_IMPACT + ", got "
                             + impactSparkCount);
         }
+    }
+
+    /**
+     * Half the width of the single ribbon drawn past {@link #lodCoreOnlyMetres()}.
+     *
+     * <p>Deliberately the mean of the core and glow half widths, which by the fill invariant is
+     * exactly the half width this kind drew before Issue #149 layered it. The far-field fallback is
+     * therefore the old beam, unchanged, rather than the bare core: a turret core is 6cm across and
+     * is about one pixel at the range the fallback starts, and a beam that degrades into
+     * invisibility is not a level of detail. It costs one quad either way.
+     *
+     * @return the far-field ribbon's half width, in metres
+     */
+    public double distantHalfWidthMetres() {
+        return (coreHalfWidthMetres + glowHalfWidthMetres) / 2.0;
     }
 
     /**

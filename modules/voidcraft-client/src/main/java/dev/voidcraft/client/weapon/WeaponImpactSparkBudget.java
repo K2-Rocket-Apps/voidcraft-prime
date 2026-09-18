@@ -64,6 +64,27 @@ public final class WeaponImpactSparkBudget {
     }
 
     /**
+     * Asks for one resolved shot's spark burst, and grants nothing at all if the shot missed.
+     *
+     * <p>This is the only entry point a caller should use, and it exists so the {@code hit} gate
+     * lives in tested, engine-agnostic code rather than in an {@code if} inside a class that needs
+     * a running Minecraft to exercise. {@code hit} arrives on the wire already committed by the
+     * server; nothing here re-decides it. A miss does not touch the tick's allowance, so it cannot
+     * starve the hits around it.
+     *
+     * @param hit whether the server resolved this shot as finding a solid cell
+     * @param requested how many sparks the impact would like
+     * @param nowTick the current client tick
+     * @return how many sparks the caller may emit, always {@code 0} for a miss
+     */
+    public int grantForImpact(boolean hit, int requested, long nowTick) {
+        if (!hit) {
+            return 0;
+        }
+        return grant(requested, nowTick);
+    }
+
+    /**
      * Asks for one impact's spark burst and spends what it grants.
      *
      * @param requested how many sparks the impact would like; zero or negative asks for nothing and

@@ -27,6 +27,51 @@ public enum WeaponBeamDetail {
     CULLED;
 
     /**
+     * The furthest any coordinate of a legitimate discharge can be from a viewer, in metres.
+     *
+     * <p>A client is only told about a shot inside {@code WeaponFireBroadcast}'s 192m interest
+     * radius, and the longest shot any mount can make is {@code WeaponTuning}'s 256-cell spinal
+     * range, so 448m bounds every real discharge and this leaves better than twice that in hand —
+     * no legitimate shot is ever refused by it.
+     *
+     * <p>It exists because {@code ModelPoint} only requires a coordinate to be <i>finite</i>, and
+     * finite is not the same as drawable: a wire value of {@code 1e39} survives every check on the
+     * way in and then becomes {@code Infinity} the moment a renderer casts it to {@code float} for
+     * a vertex buffer. Beyond this bound a discharge is refused rather than drawn.
+     */
+    public static final double MAX_DRAWABLE_RANGE_METRES = 1024.0;
+
+    /**
+     * Picks the detail level for one discharge from <i>both</i> of its ends.
+     *
+     * <p>This is the entry point a renderer should use. Selecting on the nearer end alone is right
+     * for the level of detail — a long shot landing at a viewer's feet from a distant ship is
+     * exactly the one they should see in full — but it means the far end is never examined, and
+     * the far end is the one that carries a bad coordinate into the vertex buffer. Both ends are
+     * range-checked here first, and either one failing culls the whole discharge.
+     *
+     * @param originRangeMetres how far the mount is from the viewer
+     * @param endpointRangeMetres how far the shot's terminus is from the viewer
+     * @param coreOnlyBeyondMetres the range at or past which the glow and flashes are dropped
+     * @param cullBeyondMetres the range at or past which nothing is drawn
+     * @return the level to draw at
+     */
+    public static WeaponBeamDetail selectForSpan(
+            double originRangeMetres, double endpointRangeMetres, double coreOnlyBeyondMetres,
+            double cullBeyondMetres) {
+        if (!isDrawableRange(originRangeMetres) || !isDrawableRange(endpointRangeMetres)) {
+            return CULLED;
+        }
+        return select(
+                Math.min(originRangeMetres, endpointRangeMetres), coreOnlyBeyondMetres,
+                cullBeyondMetres);
+    }
+
+    private static boolean isDrawableRange(double metres) {
+        return Double.isFinite(metres) && metres >= 0.0 && metres <= MAX_DRAWABLE_RANGE_METRES;
+    }
+
+    /**
      * Picks the detail level for one tracer.
      *
      * @param distanceMetres how far the effect is from the viewer; a negative value is treated as

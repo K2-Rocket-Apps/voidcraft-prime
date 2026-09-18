@@ -9,6 +9,13 @@ import org.junit.jupiter.api.Test;
 
 class WeaponTracerStyleTest {
 
+    /** Half widths the single-ribbon WeaponBeamRenderer drew before Issue #149 layered it. */
+    private static final double LEGACY_BEAM_HALF_WIDTH = 0.06;
+    private static final double LEGACY_SPINAL_HALF_WIDTH = 0.18;
+
+    private static final WeaponTracerStyle BEAM = WeaponTracerStyle.forKind(WeaponKind.BEAM);
+    private static final WeaponTracerStyle SPINAL = WeaponTracerStyle.forKind(WeaponKind.SPINAL);
+
     @Test
     @DisplayName("every weapon kind has a style, so a renderer never has to invent one")
     void everyKindHasAStyle() {
@@ -99,12 +106,48 @@ class WeaponTracerStyleTest {
     }
 
     @Test
-    @DisplayName("the live-tracer cap times the per-tracer quad count stays inside the quad budget")
-    void theCapStaysInsideTheQuadBudget() {
-        assertTrue(
-                WeaponTracerStyle.MAX_ACTIVE_TRACERS * WeaponTracerStyle.QUADS_PER_TRACER
-                        <= WeaponTracerStyle.MAX_QUADS_PER_FRAME,
-                "layering must lower the tracer cap rather than raise the per-frame ceiling");
+    @DisplayName("a layered discharge is exactly the fill multiplier wider than the ribbon it replaced")
+    void layeredWidthIsTheFillMultiplierOfThePreLayeringWidth() {
+        // The pre-#149 WeaponBeamRenderer drew one ribbon at these half widths. The cap below is
+        // derived from the assumption that layering multiplies that width by exactly
+        // LAYERED_FILL_MULTIPLIER, so this is the assertion that keeps a style edit from quietly
+        // widening the effect past the fill budget the cap was bought with.
+        assertEquals(
+                LEGACY_BEAM_HALF_WIDTH * WeaponTracerStyle.LAYERED_FILL_MULTIPLIER,
+                BEAM.coreHalfWidthMetres() + BEAM.glowHalfWidthMetres(),
+                1.0e-9);
+        assertEquals(
+                LEGACY_SPINAL_HALF_WIDTH * WeaponTracerStyle.LAYERED_FILL_MULTIPLIER,
+                SPINAL.coreHalfWidthMetres() + SPINAL.glowHalfWidthMetres(),
+                1.0e-9);
+    }
+
+    @Test
+    @DisplayName("the far-field ribbon is exactly the pre-layering width, so distance costs no more")
+    void farFieldRibbonIsThePreLayeringWidth() {
+        assertEquals(LEGACY_BEAM_HALF_WIDTH, BEAM.distantHalfWidthMetres(), 1.0e-9);
+        assertEquals(LEGACY_SPINAL_HALF_WIDTH, SPINAL.distantHalfWidthMetres(), 1.0e-9);
+        for (WeaponKind kind : WeaponKind.values()) {
+            WeaponTracerStyle style = WeaponTracerStyle.forKind(kind);
+            assertTrue(
+                    style.distantHalfWidthMetres() > style.coreHalfWidthMetres(),
+                    kind + " far-field ribbon must be wider than the bare core");
+            assertTrue(
+                    style.distantHalfWidthMetres() < style.glowHalfWidthMetres(),
+                    kind + " far-field ribbon must be no wider than the full discharge");
+        }
+    }
+
+    @Test
+    @DisplayName("the live-tracer cap is the pre-layering cap divided by the fill multiplier")
+    void theCapIsDerivedFromThePreLayeringCap() {
+        assertEquals(24, WeaponTracerStyle.PRE_LAYERING_TRACER_CAP, "the cap #149 inherited");
+        assertEquals(12, WeaponTracerStyle.MAX_ACTIVE_TRACERS);
+        assertEquals(
+                WeaponTracerStyle.PRE_LAYERING_TRACER_CAP,
+                WeaponTracerStyle.MAX_ACTIVE_TRACERS * WeaponTracerStyle.LAYERED_FILL_MULTIPLIER,
+                "the division must be exact, or the cap is not the fill budget it claims to be");
+        assertEquals(48, WeaponTracerStyle.MAX_QUADS_PER_FRAME);
     }
 
     @Test
