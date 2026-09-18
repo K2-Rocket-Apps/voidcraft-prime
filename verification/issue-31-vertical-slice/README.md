@@ -16,6 +16,7 @@ system.
 | `.../cascade/CascadeHarness.java` | The production composition, in ADR-0002's phase order |
 | `.../cascade/CascadeRun.java` | One scripted shot, with the authoritative state recorded either side of it |
 | `.../cascade/CascadeFixtureTest.java` | The fixture's own preconditions (5 cases) |
+| `.../cascade/CascadeCompositionTest.java` | Issue #121's gate: the fixture composes production, and is asked to prove it (5 cases) |
 | `.../cascade/TorpedoCascadeIntegrationTest.java` | The cascade itself (16 cases) |
 | `.../cascade/CascadeVariantsTest.java` | The seven required variants |
 | `.../cascade/CascadeAuthorityTest.java` | Determinism, disclosure, save/reload (5 cases) |
@@ -58,17 +59,35 @@ JAVA_HOME=/usr/lib/jvm/java-17-openjdk-amd64 \
 | `CascadeNetworkBudgetTest` | 4 |
 | `CascadeAllocationBenchmarkTest` | 3 |
 | `CascadeProfileBenchmarkTest` | 4 |
-| **Total** | **61**, 0 failures, 0 errors |
+| `CascadeCompositionTest` | 5 |
+| **Total** | **67**, 0 failures, 0 errors |
+
+The 61 this table used to report was 61 when it was written and 62 by the time Issue #121 ran it:
+`TorpedoCascadeIntegrationTest` gained a case between. 62 existing plus Issue #121's 5 is the 67
+above. One of the 62 changed and none was removed — see "What Issue #121 found" below.
 
 ## What is not mocked, and the five things that are
 
 Not mocked: the launcher, the magazine, the projectile registry and its guidance
-and fuse, the shield classifier and frequency resolution, the damage engine and
+and fuse, the knowledge ledger, the sensor sweep, the target-solution service,
+the designation registry and the lock system that guidance reads, the
+server-configured protection policy that authorises the hit at all, the shield
+classifier and frequency resolution, the damage engine and
 its material catalog, incremental component discovery, the compartment topology
 engine, the gas solve, the decompression solve, the power graph and allocator,
 the reactor, propulsion, Helm, and the bridge alert system. Discovery authors the
 conduits, doors, and life-support units from the same blocks the damage engine
 mutates. The ship is a real Ship API ship, driven through real lifecycle epochs.
+
+**Two of those were mocked until Issue #121, and this record did not say so.** The fixture
+handed `DamageEngine` a `ProtectionPolicy.ALLOW_ALL` and `ProjectileSystem` a provider that
+answered `LockQuality.FULL` for every query, while the dedicated server composes
+`DamageProtectionPolicies.configured` and `KnowledgeLockQualityProvider`. Each decided an
+outcome — whether the server authorised the hit at all, and how far the round was allowed to
+turn — so each broke the rule this section states, and neither appeared in the list below. An
+independent Codex review found them; Issue #120 replaced the first and Issue #121 the second.
+`CascadeCompositionTest` now asks the composed collaborator to do the one thing its lookalike
+cannot, so the list below is enforced rather than merely maintained.
 
 Mocked, and counted honestly because the count is the point:
 
@@ -93,6 +112,14 @@ Mocked, and counted honestly because the count is the point:
    192 m interest sphere and dimension check, which is why a viewer placed
    outside it is told nothing. What neither can apply is Fabric's `canSend`,
    which needs a real connection.
+6. **The torpedo boat's tactical seat.** `SensorObserverSync` reconciles observers against open
+   station sessions, and a server-automation hull has no console to sit at, so the boat's seat is
+   registered into the ledger directly. It is an identity, not an outcome: everything the seat
+   knows is computed by the production sweep against `StationPermissions.standard()`, and the
+   contact, the confidence, the firing solution, the lock's progress and its delivered quality are
+   all computed downstream of it. The rest of the boat is real — its own survey array, its own
+   generator, and the power network that has to serve the array before the sweep returns anything
+   at all.
 
 ## The chain, and what proves each link
 
@@ -694,3 +721,82 @@ Two claims in this file were wrong and are corrected above rather than quietly e
 8-11% gap between the summed phase medians and the whole tick was `advanceTick` and profiler
 overhead sitting outside the spans — `advanceTick` is inside P10, and the gap is that medians do not
 add — and that the per-tick allocation could not be separated from zero.
+
+## What Issue #121 changed, and what it found
+
+Issue #121 is the follow-up an independent Codex review of the merged cascade produced: two
+outcome-deciding stand-ins that D1 forbade and this record did not list. Issue #120 replaced the
+protection policy. This is the lock half, and it turned out to be the more interesting of the two.
+
+### The boat earns its shot
+
+`CascadeHarness` now composes `KnowledgeLedger`, `SensorSuiteIndex`, `SensorSweep`,
+`TargetSolutionService`, `TargetDesignationRegistry`, `LockRegistry`, `LockSystem`, and
+`KnowledgeLockQualityProvider` with the tunings `VoidcraftBootstrap` composes, at the phase it
+composes them: P7, after P5 has settled every array's power and P6 every shield bank, before
+anything resolves a launch or steers a round.
+
+The torpedo boat carries a real survey array on a real generator through real conduit, and the
+chain is load-bearing at every link — `SensorPowerPort.ofAllocation` reads delivered watts, so an
+unserved array is silent, and `CascadeCompositionTest` proves that by taking the generator out of
+the world. Its tactical officer detects the target, waits out a deep scan, gets a firing solution
+the production service is willing to resolve, designates it into the registry
+`TargetSelectionHandler` writes to, and holds a lock to `LockState.LOCKED` before a torpedo leaves
+the tube.
+
+### The geometry had been hiding the substitution
+
+The canonical run stands the boat on the exact bearing of the aim cell. That was always
+deliberate, and its consequence had not been drawn: `ProjectileMotionMath.integrate` scales the
+turn budget by lock quality, so a round at `LockQuality.NONE` cannot turn — and **a round that
+does not need to turn arrives anyway**. The constant-quality stand-in and the production provider
+therefore produced the same impact cell, which is why sixty-one cases and three rounds of
+independent review did not notice one had replaced the other.
+
+So the entitlement case is fired from off the bearing, displaced by
+`CascadeHarness.clearOfFieldOffsetMetres` — derived from the hull the fixture built and the
+standoff `fitShieldField` fitted rather than picked, so it keeps meaning "clear of the field" when
+a deck is added. A crewed boat's round turns onto the hull. The identical shot from a boat with
+nobody at its console flies past, commits nothing, publishes no shield impact, and leaves the
+compartment topology where it was.
+
+### Two things it found in shipped code
+
+**A survey array cannot be run by an auxiliary-class plant, and the failure is silent until the
+contact is gone.** A generator block declares `PowerDiscoveryRules.DEFAULT_GENERATION_CAPACITY`,
+which puts it on ADR-0024's auxiliary profile: 50 heat per hundred watts against 26 removed per
+tick, so it holds about 50 W. Three of them ran the array's 180 W for ninety seconds, scrammed one
+at a time, and the contact decayed through DEGRADED and STALE to LOST. That is the shipped
+consequence of an undersized plant, correctly simulated; the boat's plant is declared at warp-core
+class rather than papered over with more blocks.
+
+**`SensorSweep.estimateOf` quantises a believed position with `Math.floor`, not by rounding, so
+every belief is biased toward the origin by up to one quantum.** At this stand-off the quantum is
+1.59 m — the range is 159 m and an analysis discloses at full confidence — and the bias is
+systematic rather than symmetric: the boat believes a hull at world `(2000, 80, 2000)` is at
+`(1998.67, 79.50, 1998.67)`, short in all three axes at once. A round guided by that belief lands
+one cell aft of one guided by the truth, and the blast that used to be centred on
+`IMPACT_ARMOUR_CELL` at `(0, 11, 4)` is now centred at `(0, 11, 3)`.
+
+The chain is unchanged by it: the armour goes, the critical conduit goes, Deck 6 port opens to
+vacuum, and every one of the cascade's assertions about those cells still holds, because a
+2 000-energy warhead has a four-cell blast radius. One case moved. `CascadeVariantsTest`'s
+alternate-route variant asserted that the aft run still shared `TRUNK_TOP_CELL`'s network, and
+`TRUNK_TOP_CELL` survived the old footprint and does not survive this one; it now asserts the aft
+run shares the network Deck 1's generation sits on, which is what that variant always meant and is
+six decks from any blast. That is the only one of the 62 existing cases whose assertions changed,
+and nothing was removed.
+
+The bias itself is recorded rather than fixed, the way ADR-0037 D5 records #108 and #109: a
+one-line change from `Math.floor` to a rounding quantiser affects every guided weapon, every
+client plot, and every stored contact in the game, and it belongs in an issue of its own with its
+own tests. Filed as **#174**. It compounds with #108 — the point-sampled contact fuse is the reason the boat stands
+159 m off at all, and the quantum is one hundredth of that range, so fixing #108 would shrink this
+bias as a side effect.
+
+### What this does not close
+
+Nothing in Issue #31's own list. The live dedicated-server run is still blocked on #107, there is
+still no registered `ref-server` for an absolute budget verdict, and `CascadeAuthorityTest` still
+reloads inside a live fake world rather than restarting a process at a queued mutation boundary —
+now recorded in ADR-0037 D7 rather than left implied.

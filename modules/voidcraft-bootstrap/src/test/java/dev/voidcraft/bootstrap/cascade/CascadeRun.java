@@ -176,12 +176,71 @@ final class CascadeRun {
         return armed(frameAnchor, shieldTuning, aimCell, prepare, null);
     }
 
+    /**
+     * The same shot fired from off the bearing, so that only guidance can bring it home.
+     *
+     * <p>Issue #121's first case. The canonical run stands the boat on the exact bearing of the
+     * aim cell, which means a round with no guidance at all coasts into the hull — the reason a
+     * constant-quality lock could sit in this fixture and decide an outcome without the fixture
+     * noticing. Displaced clear of the shield field, the round arrives only if the boat's crew
+     * earned a firing solution, so the entitlement is the difference between a hit and a miss
+     * rather than a number nothing reads.
+     *
+     * @param crewed whether the boat sails with a tactical officer aboard
+     * @return the completed run
+     */
+    static CascadeRun offBearing(boolean crewed) {
+        return armed(
+                CascadeShip.FRAME_ANCHOR,
+                ShieldTuning.defaults(),
+                CascadeShip.IMPACT_ARMOUR_CELL,
+                harness -> { },
+                null,
+                true,
+                crewed,
+                harness -> { });
+    }
+
+    /**
+     * The canonical shot against a server that does not authorise it.
+     *
+     * <p>Issue #121's second case. The claim file names an actor the boat is not, so the
+     * configured production policy refuses the hit at admission — before any shield accounting,
+     * any block mutation, or any published effect.
+     *
+     * @return the completed run
+     */
+    static CascadeRun unprotected() {
+        return armed(
+                CascadeShip.FRAME_ANCHOR,
+                ShieldTuning.defaults(),
+                CascadeShip.IMPACT_ARMOUR_CELL,
+                harness -> { },
+                null,
+                false,
+                true,
+                CascadeHarness::claimForSomebodyElse);
+    }
+
     private static CascadeRun armed(
             ModelPoint frameAnchor,
             ShieldTuning shieldTuning,
             BlockCell aimCell,
             Consumer<CascadeHarness> prepare,
             Consumer<CascadeTickProfile> tickProfileSink) {
+        return armed(frameAnchor, shieldTuning, aimCell, prepare, tickProfileSink,
+                false, true, harness -> { });
+    }
+
+    private static CascadeRun armed(
+            ModelPoint frameAnchor,
+            ShieldTuning shieldTuning,
+            BlockCell aimCell,
+            Consumer<CascadeHarness> prepare,
+            Consumer<CascadeTickProfile> tickProfileSink,
+            boolean offBearing,
+            boolean crewed,
+            Consumer<CascadeHarness> beforeLaunch) {
         CascadeHarness harness = new CascadeHarness(frameAnchor, shieldTuning);
         harness.settle();
         harness.widenDiscoveredConduits();
@@ -202,7 +261,19 @@ final class CascadeRun {
         harness.run(8);
         prepare.accept(harness);
         harness.settle();
-        harness.positionTorpedoBoat(aimCell);
+        if (!crewed) {
+            harness.leaveTorpedoBoatUncrewed();
+        }
+        harness.positionTorpedoBoat(
+                aimCell, offBearing ? harness.clearOfFieldOffsetMetres(aimCell) : 0.0);
+        harness.settle();
+        // The crew earn the shot. Detect, solve, designate, and hold the lock through the shipped
+        // path before anything is fired — an uncrewed boat gets none of it and fires anyway, which
+        // is the point of the case that does.
+        if (crewed) {
+            harness.acquireTorpedoLock();
+        }
+        beforeLaunch.accept(harness);
         harness.settle();
 
         CascadeRun run = new CascadeRun(harness, highSide, lowSide, tickProfileSink);

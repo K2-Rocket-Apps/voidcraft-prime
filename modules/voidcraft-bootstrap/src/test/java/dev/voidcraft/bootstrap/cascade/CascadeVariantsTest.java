@@ -129,10 +129,18 @@ class CascadeVariantsTest {
                 "the same conduit must still be destroyed");
         assertEquals(8, run.harness.deliveredWatts(run.harness.portThruster),
                 "but a second path must keep the thruster served");
+        // Against Deck 1's generation rather than against the top of the port trunk, which this
+        // blast now reaches. Issue #121 composed the production lock provider in place of a
+        // constant-quality stand-in, and a round guided by a crew's believed position lands one
+        // cell aft of one guided by the truth: SensorSweep.estimateOf quantises a belief with
+        // Math.floor, so every estimate is biased toward the origin by up to one quantum, which at
+        // this stand-off is 1.59 m. TRUNK_TOP_CELL survived the old footprint and does not survive
+        // this one. Naming the generator instead says what this variant always meant — the aft run
+        // is still fed rather than isolated — and says it about a cell six decks from any blast.
         assertEquals(
-                run.harness.networkOf(CascadeShip.TRUNK_TOP_CELL),
+                run.harness.networkOf(CascadeShip.DECK_1_GENERATOR_CELL),
                 run.harness.networkOf(CascadeShip.DOWNSTREAM_CONDUIT_CELL),
-                "and the aft run must still share the trunk's network");
+                "and the aft run must still share the network its generation sits on");
         assertTrue(run.harness.exclusionOf(run.harness.portThruster).isEmpty(),
                 "so the allocator must not exclude the thruster at all");
     }

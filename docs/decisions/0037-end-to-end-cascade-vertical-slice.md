@@ -5,7 +5,10 @@
   instrument-mode, per-phase, graph-work, atmosphere-active-set, physics-command, per-client byte,
   and allocation measurements all run in the normal Gradle test graph. Absolute ADR-0003 tick and
   bandwidth percentiles remain blocked because no `ref-server` is registered, and no live Minecraft
-  client process takes part; D7 records exactly what that leaves unproven.
+  client process takes part; D7 records exactly what that leaves unproven. Issue #121 replaced the
+  last outcome-deciding stand-in in the fixture — the guided round now steers by a lock the boat's
+  own crew earned through the production sensor, solution, and lock chain — and D9 records what
+  composing it found.
 - **Decision date:** 2026-08-25
 - **Owner:** [Issue #31](https://github.com/CrazyMan28/voidcraft-prime/issues/31)
 - **Prerequisites:** [ADR-0002](0002-boundaries-authority-tick-thread-model.md),
@@ -32,12 +35,29 @@ vertical slice quietly stops being one.
 ## Decision D1 — Every substituted collaborator is named, and none of them computes an outcome
 
 The acceptance run composes the shipped launcher, projectile, shield, damage, discovery,
-compartment, gas, decompression, power, reactor, propulsion, Helm, and bridge-alert systems against
-the real Ship API fake, stepped in ADR-0002's phase order.
+compartment, gas, decompression, power, reactor, propulsion, Helm, sensor, targeting, lock, and
+bridge-alert systems against the real Ship API fake, stepped in ADR-0002's phase order.
 
-**There are five stand-ins, and they are enumerated rather than counted loosely.** An earlier
-revision of this record said "four", reached by bundling two of them together; the count is the
-point of the section, so here is the list:
+**This decision's own rule was broken twice by the fixture that states it, and both breaches were
+found by review rather than by the suite.** An independent Codex review of the merged cascade found
+that `CascadeHarness` handed `DamageEngine` a `ProtectionPolicy.ALLOW_ALL` and `ProjectileSystem` a
+provider that answered `LockQuality.FULL` for every query, while `VoidcraftBootstrap` composed
+`DamageProtectionPolicies.productionDefault()` and `KnowledgeLockQualityProvider`. Each decided an
+outcome — whether the server authorised the hit at all, and how far the round was allowed to turn —
+and neither appeared in the list below. Issue #120 replaced the first. Issue #121 replaced the
+second and added `CascadeCompositionTest`.
+
+The fix is the smaller half of the record. **A list of stand-ins maintained by hand drifts silently,
+because nothing fails when an entry goes missing**, which is how both of these survived a merge, a
+follow-up issue, and three rounds of independent review. What makes the rule enforceable is a case
+that asks the composed collaborator to do the one thing its lookalike cannot: refuse. The production
+lock provider answers `NONE` for a hull nobody has detected and the configured policy refuses an
+unclaimed hull, and `CascadeCompositionTest` asserts both against the seeded lookalike side by side
+on the same world and the same tick.
+
+**There are six stand-ins, and they are enumerated rather than counted loosely.** An earlier
+revision of this record said "four", reached by bundling two of them together, and then "five"
+while two unlisted ones were live; the count is the point of the section, so here is the list:
 
 1. `DecompressionEntityPort` — the Minecraft entity index and world-space velocity application
    ADR-0035 D2 places behind the adapter boundary, and the "external presentation capture tooling"
@@ -49,8 +69,17 @@ point of the section, so here is the list:
 4. The P9 delivery loop — `DecompressionReplicationHook.FabricSink` and `DecompressionStateSend`.
 5. The P8 delivery loop — `ShieldImpactBroadcast.broadcast`'s player loop, whose dimension test and
    `withinInterest` sphere the stand-in applies but whose `canSend` check it cannot.
+6. The torpedo boat's tactical seat, registered into the knowledge ledger directly rather than
+   reconciled out of an open station session by `SensorObserverSync`. The boat is a server-automation
+   hull with no console to sit at, so there is no session for that reconciliation to read. It is an
+   identity and not an outcome: what the seat is told is decided by the sweep against
+   `StationPermissions.standard()`, and every number the round is guided by — the contact, its
+   confidence, the firing solution, the lock's progress and its delivered quality — is computed
+   downstream of it by production code. Everything else about the boat is real, including its own
+   search array, its generator, and the power network that has to serve the array before the sweep
+   returns anything at all.
 
-The rule below governs all five, and it is the rule that matters: a stand-in records or routes, and
+The rule below governs all six, and it is the rule that matters: a stand-in records or routes, and
 decides nothing.
 
 The substitute records; it does not simulate. The force law, the caps, the category rules, and the
@@ -200,6 +229,12 @@ proved:
   power topology visits for the cascade, and the same gas active-set peak of three compartments and
   two connections, that D8 records. Those figures are instrument-mode observations on this host too,
   not absolute budget verdicts, for the same unregistered `ref-server` reason.
+- **The reload case is a reload, not a restart.** `CascadeAuthorityTest` writes the gas records out
+  after the 240-tick run has finished and reinstalls them into the same live fake world. That proves
+  the persistence round trip is idempotent and that nothing is applied twice. It does not restart a
+  process, and it does not save at a queued-damage or queued-topology boundary, which is what
+  section 8 asks for and what an interrupted mutation would actually exercise. A Codex review of the
+  merged work found this described as more than it is; it is recorded here rather than left implied.
 - **An allocation rate is not a leak check.** It catches work that grows; it does not catch
   retention, because a leak that appends one object per tick at a constant rate has a flat
   allocation rate and an unbounded heap. Retained heap is not measured here.
@@ -268,3 +303,53 @@ through `FlightTickDriver` and a fake physics step, so it names all eleven and i
 carry work rather than zeros. P8 is one phase although the harness commits
 twice — the commits, then the classification of the cells they dirtied — because both are P8 work
 and splitting them would invent a phase the architecture does not have.
+
+## Decision D9 — The acceptance gate exercises the decisions production makes, and proves it
+
+Issue #121, after an independent Codex review found the two unlisted stand-ins D1 now records.
+
+**The lock is composed, not simulated.** `CascadeHarness` builds `KnowledgeLedger`, `SensorSuiteIndex`,
+`SensorSweep`, `TargetSolutionService`, `TargetDesignationRegistry`, `LockRegistry`, `LockSystem`,
+and `KnowledgeLockQualityProvider` with the tunings `VoidcraftBootstrap` composes, and drives them at
+the phase it drives them: P7, after P5 has settled every array's power and P6 every shield bank,
+before anything resolves a launch or steers a round. The torpedo boat carries its own search array on
+its own generator and conduit, so `SensorPowerPort.ofAllocation` has real delivered watts to read,
+and the boat's own tactical seat earns the shot through detection, a firing solution the production
+service resolves, a designation into the registry `TargetSelectionHandler` writes to, and
+acquisition against `LockTuning.DEFAULT`.
+
+**The geometry had been hiding the substitution, and that is the part worth recording.** The canonical
+run stands the boat on the exact bearing of the aim cell, which the record has always said was
+deliberate — a round that coasts still flies a straight line into the flank. The consequence nobody
+had drawn is that *guidance decided nothing in the canonical shot*: with the turn budget scaled by
+quality, a round at `LockQuality.NONE` cannot turn, and a round that need not turn arrives anyway. A
+constant-quality stand-in and the production provider therefore produced the identical impact cell,
+which is exactly why sixty-one cases and three rounds of review did not notice one had been
+substituted for the other.
+
+So the entitlement case is fired from off the bearing, displaced by
+`CascadeHarness.clearOfFieldOffsetMetres` — derived from the hull the fixture built and the standoff
+`fitShieldField` fitted, rather than chosen, so it keeps meaning "outside the field" when a deck is
+added. A crewed boat's round turns onto the hull; the identical shot from a boat with nobody at its
+console flies past and commits nothing. The canonical run keeps its bearing and its assertions, and
+now also earns its lock before firing.
+
+**And composing it found a defect in shipped sensor code, recorded rather than worked around.**
+`SensorSweep.estimateOf` quantises a believed position with `Math.floor` rather than by rounding,
+so every belief is short on every axis at once — biased toward the world origin rather than
+displaced in a direction that carries no information. At this stand-off the quantum is 1.59 m and
+the boat, holding a full-confidence analysis, believes a hull at `(2000, 80, 2000)` is at
+`(1998.67, 79.50, 1998.67)`. The round it guides lands one cell aft of one guided by the truth, so
+the blast that used to be centred on `IMPACT_ARMOUR_CELL` is now centred one cell aft of it. Every
+assertion about the chain still holds — the warhead's blast radius is four cells — and exactly one
+existing case moved: the alternate-route variant asserted the aft run shared `TRUNK_TOP_CELL`'s
+network, and that cell survived the old footprint and not this one, so it now names Deck 1's
+generation instead. Filed as #174, the way D5 files #108 and #109; it compounds with #108, whose
+point-sampled fuse is the reason the boat stands 159 m off and the quantum is 1.59 m at all.
+
+**The gate asserts the refusal, not the type.** `CascadeCompositionTest` asks the composed provider
+and the removed lookalike the same question about the same hull on the same tick and asserts they
+disagree; asks the configured policy to refuse an unclaimed hull, through the same server claim file
+a live operator reloads; and takes the boat's generator out of the world to show the sweep is reading
+delivered watts rather than assuming every array runs. A type check would pass the moment somebody
+writes a second lookalike. These do not.

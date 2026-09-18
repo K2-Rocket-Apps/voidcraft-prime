@@ -143,6 +143,14 @@ final class CascadeShip {
     static final BlockCell TRUNK_TOP_CELL = new BlockCell(2, DECK_6_Y, 2);
 
     /**
+     * One of Deck 1's four generators, and the far end of every powered run on this hull.
+     *
+     * <p>Six decks below the flank the torpedo opens, so it names "the network that has
+     * generation on it" without naming a cell any blast can reach.
+     */
+    static final BlockCell DECK_1_GENERATOR_CELL = new BlockCell(3, 1, 2);
+
+    /**
      * The last conduit of the Deck 6 port run, aft of the blast and physically untouched by it.
      * What isolates this cell is the power graph rebuilding, not damage reaching it.
      */
