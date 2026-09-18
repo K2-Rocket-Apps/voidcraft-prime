@@ -5,23 +5,39 @@ import dev.voidcraft.adapter.vs.client.shield.VsClientShipTransforms;
 import dev.voidcraft.client.weapon.WeaponTracerEffects;
 import dev.voidcraft.model.space.ModelPoint;
 import dev.voidcraft.model.weapon.WeaponKind;
+import dev.voidcraft.model.weapon.WeaponTracerStyle;
 import java.util.Optional;
 import net.fabricmc.fabric.api.client.networking.v1.ClientPlayConnectionEvents;
 import net.fabricmc.fabric.api.client.networking.v1.ClientPlayNetworking;
 import net.minecraft.client.Minecraft;
+import net.minecraft.core.particles.ParticleTypes;
 import net.minecraft.sounds.SoundEvents;
 import net.minecraft.sounds.SoundSource;
+import net.minecraft.util.RandomSource;
 import org.joml.Matrix4dc;
 import org.joml.Vector3d;
 
 /**
  * Receives resolved fire attempts and turns each into the client-side feedback a viewer actually
- * experiences: a tracer stored for {@code WeaponBeamRenderer} to draw, and a one-shot discharge or
- * impact sound. Mirrors {@code ShieldImpactClientNetworking} exactly, including its defensive
- * decode discipline: an unrecognized weapon-kind ordinal from a newer server is dropped rather than
- * thrown out of the network thread.
+ * experiences: a tracer stored for {@code WeaponBeamRenderer} to draw, a one-shot discharge or
+ * impact sound, and — for a hit, and only for a hit — a bounded burst of sparks at the cell it
+ * landed on. Mirrors {@code ShieldImpactClientNetworking} exactly, including its defensive decode
+ * discipline: an unrecognized weapon-kind ordinal from a newer server is dropped rather than thrown
+ * out of the network thread.
+ *
+ * <p><b>Why the sparks are emitted here rather than in the renderer.</b> A spark burst is a
+ * one-shot event, not a thing with a lifetime the renderer has to keep re-drawing: vanilla's
+ * particle engine owns each particle once it is spawned, and drops them all when the level goes.
+ * The {@code hit} flag is passed straight through to
+ * {@link dev.voidcraft.client.weapon.WeaponImpactSparkBudget#grantForImpact}, which is where the
+ * miss is refused; nothing on this path re-decides whether a shot connected, which the architecture
+ * forbids. The other half of that rule lives in the geometry: an impact <i>flash</i> is dropped on
+ * a miss too, so all three impact cues — sound, flash, sparks — follow the one authoritative flag.
  */
 public final class WeaponFireClientNetworking {
+
+    /** How fast a spark leaves the impact cell, in blocks per tick, on each axis. */
+    private static final double SPARK_SPEED_BLOCKS_PER_TICK = 0.12;
 
     private WeaponFireClientNetworking() {
     }
@@ -56,10 +72,11 @@ public final class WeaponFireClientNetworking {
                 payload.hit(),
                 kind.get().ordinal(),
                 WeaponFireClientState.tick());
-        announce(client, payload);
+        announce(client, payload, kind.get());
     }
 
-    private static void announce(Minecraft client, WeaponFirePacket.Payload payload) {
+    private static void announce(
+            Minecraft client, WeaponFirePacket.Payload payload, WeaponKind kind) {
         Optional<Matrix4dc> transform =
                 VsClientShipTransforms.renderShipToWorld(client.level, payload.shipId());
         if (transform.isEmpty() || client.level == null) {
@@ -74,6 +91,38 @@ public final class WeaponFireClientNetworking {
                 payload.hit() ? 0.6f : 0.4f,
                 payload.hit() ? 0.9f : 1.3f,
                 false);
+        emitImpactSparks(client, endpoint, WeaponTracerStyle.forKind(kind), payload.hit());
+    }
+
+    /**
+     * Spawns up to one impact's worth of sparks, whatever the budget is still willing to pay for.
+     *
+     * <p>The world position is computed from the ship transform the same way the sound's is, so the
+     * burst lands on the cell the server said was struck rather than on a stale ship-local guess.
+     * The burst is a single one-shot spawn: it is not re-anchored per frame, because at a flash's
+     * timescale a hull cannot move far enough for the difference to read, and a bounded one-shot is
+     * what keeps this off the per-frame budget entirely.
+     */
+    private static void emitImpactSparks(
+            Minecraft client, Vector3d endpoint, WeaponTracerStyle style, boolean hit) {
+        int granted = WeaponFireClientState.sparkBudget()
+                .grantForImpact(hit, style.impactSparkCount(), WeaponFireClientState.tick());
+        if (granted <= 0) {
+            return;
+        }
+        RandomSource random = client.level.getRandom();
+        for (int spark = 0; spark < granted; spark++) {
+            client.level.addParticle(
+                    ParticleTypes.ELECTRIC_SPARK,
+                    endpoint.x, endpoint.y, endpoint.z,
+                    signedUnit(random) * SPARK_SPEED_BLOCKS_PER_TICK,
+                    signedUnit(random) * SPARK_SPEED_BLOCKS_PER_TICK,
+                    signedUnit(random) * SPARK_SPEED_BLOCKS_PER_TICK);
+        }
+    }
+
+    private static double signedUnit(RandomSource random) {
+        return random.nextDouble() * 2.0 - 1.0;
     }
 
     private static Optional<WeaponKind> weaponKind(int ordinal) {
