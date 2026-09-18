@@ -1,0 +1,189 @@
+package dev.voidcraft.model.weapon;
+
+import java.util.Objects;
+
+/**
+ * Fixed per-{@link WeaponKind} presentation constants for one beam discharge: how wide its core and
+ * glow are, how long it and its flashes live, what colour each layer is, how far out it degrades,
+ * and how dense its impact spark burst may be.
+ *
+ * <p>This is the weapon-side twin of {@code ShieldFeedbackTuning}: a purely presentational record
+ * that lives in the model so the store that times an effect, the geometry that shapes it, and the
+ * renderer that draws it all read one table instead of each carrying its own magic numbers. Nothing
+ * here decides whether a shot happened, where it landed, or whether it connected — all three arrive
+ * already committed from the server, and this record only says how to show them.
+ *
+ * <p><b>What bounds the work.</b> Layering took one ribbon from a single quad to four — an outer
+ * glow, a bright core, a muzzle flash, and an impact flash. Issue #149's performance rule is that
+ * the existing budget is the budget, so the <i>tracer</i> cap came down to keep the per-frame
+ * <i>quad</i> count where it already was: {@value #MAX_QUADS_PER_FRAME} quads, which at
+ * {@value #QUADS_PER_TRACER} quads a tracer is {@value #MAX_ACTIVE_TRACERS} live tracers. Distance
+ * culling then takes most real frames well below that, since a tracer past its style's
+ * {@link #lodCoreOnlyMetres()} falls back to one quad and one past
+ * {@value #MAX_LOD_CORE_ONLY_METRES} metres to none.
+ *
+ * @param kind which family this style is for
+ * @param coreHalfWidthMetres half the width of the hot inner ribbon, in metres
+ * @param glowHalfWidthMetres half the width of the coloured outer ribbon, in metres; wider than
+ *     the core, which is what makes the core read as sitting inside a glow
+ * @param muzzleFlashHalfSizeMetres half the muzzle flash billboard's edge, in metres
+ * @param impactFlashHalfSizeMetres half the impact flash billboard's edge, in metres
+ * @param lifetimeTicks how many client ticks the beam stays visible
+ * @param flashLifetimeTicks how many client ticks the two flashes stay visible; strictly shorter
+ *     than the beam, so a discharge reads as a flash followed by a fading beam rather than as one
+ *     block of light that ends all at once
+ * @param coreColorArgb packed ARGB for the core; near-white, because a weapon core reads as hot
+ * @param glowColorArgb packed ARGB for the glow; this is where the kind's colour lives
+ * @param coreAlphaScale the core's share of the tracer's fade, in {@code (0, 1]}
+ * @param glowAlphaScale the glow's share of the tracer's fade, in {@code (0, 1]}; below the core's,
+ *     so the glow stays the dimmer layer at every point in the fade
+ * @param lodCoreOnlyMetres the range at or past which only the core is drawn
+ * @param impactSparkCount how many spark particles one confirmed hit may ask for
+ */
+public record WeaponTracerStyle(
+        WeaponKind kind,
+        double coreHalfWidthMetres,
+        double glowHalfWidthMetres,
+        double muzzleFlashHalfSizeMetres,
+        double impactFlashHalfSizeMetres,
+        long lifetimeTicks,
+        long flashLifetimeTicks,
+        int coreColorArgb,
+        int glowColorArgb,
+        double coreAlphaScale,
+        double glowAlphaScale,
+        double lodCoreOnlyMetres,
+        int impactSparkCount) {
+
+    /**
+     * The per-frame quad budget for the whole weapon-tracer effect. This is the cost the
+     * single-quad ribbon already had at its own 24-tracer cap, kept unchanged on purpose.
+     */
+    public static final int MAX_QUADS_PER_FRAME = 24;
+
+    /** Quads one tracer contributes at {@link WeaponBeamDetail#FULL}: glow, core, two flashes. */
+    public static final int QUADS_PER_TRACER = 4;
+
+    /** The live-tracer cap the quad budget allows. Derived, so the two can never drift apart. */
+    public static final int MAX_ACTIVE_TRACERS = MAX_QUADS_PER_FRAME / QUADS_PER_TRACER;
+
+    /**
+     * The furthest a style may keep drawing anything, in metres. It is the broadcast interest
+     * radius: past it a server never told this client about the shot, so drawing one would be
+     * inventing a discharge. {@code WeaponBeamRenderer} passes the transport's own constant rather
+     * than this one — the model may not name a transport module — and a test there pins the two
+     * together.
+     */
+    public static final double MAX_LOD_CORE_ONLY_METRES = 192.0;
+
+    /** The most sparks any one impact may ask for, whatever a style says. */
+    public static final int MAX_SPARKS_PER_IMPACT = 12;
+
+    public WeaponTracerStyle {
+        Objects.requireNonNull(kind, "kind");
+        requirePositive(coreHalfWidthMetres, "coreHalfWidthMetres");
+        requirePositive(glowHalfWidthMetres, "glowHalfWidthMetres");
+        requirePositive(muzzleFlashHalfSizeMetres, "muzzleFlashHalfSizeMetres");
+        requirePositive(impactFlashHalfSizeMetres, "impactFlashHalfSizeMetres");
+        if (coreHalfWidthMetres >= glowHalfWidthMetres) {
+            throw new IllegalArgumentException(
+                    "the core must be narrower than the glow it sits inside, got "
+                            + coreHalfWidthMetres + " and " + glowHalfWidthMetres);
+        }
+        if (lifetimeTicks <= 0) {
+            throw new IllegalArgumentException("lifetimeTicks must be positive, got " + lifetimeTicks);
+        }
+        if (flashLifetimeTicks <= 0 || flashLifetimeTicks >= lifetimeTicks) {
+            throw new IllegalArgumentException(
+                    "flashLifetimeTicks must be positive and shorter than lifetimeTicks, got "
+                            + flashLifetimeTicks + " against " + lifetimeTicks);
+        }
+        requireUnitFraction(coreAlphaScale, "coreAlphaScale");
+        requireUnitFraction(glowAlphaScale, "glowAlphaScale");
+        if (glowAlphaScale >= coreAlphaScale) {
+            throw new IllegalArgumentException(
+                    "the glow must be dimmer than the core, got " + glowAlphaScale + " against "
+                            + coreAlphaScale);
+        }
+        requirePositive(lodCoreOnlyMetres, "lodCoreOnlyMetres");
+        if (lodCoreOnlyMetres >= MAX_LOD_CORE_ONLY_METRES) {
+            throw new IllegalArgumentException(
+                    "lodCoreOnlyMetres must stay inside the interest radius, got "
+                            + lodCoreOnlyMetres);
+        }
+        if (impactSparkCount < 0 || impactSparkCount > MAX_SPARKS_PER_IMPACT) {
+            throw new IllegalArgumentException(
+                    "impactSparkCount must be 0.." + MAX_SPARKS_PER_IMPACT + ", got "
+                            + impactSparkCount);
+        }
+    }
+
+    /**
+     * The style for one weapon kind.
+     *
+     * @param kind the mount's family
+     * @return that family's style
+     */
+    public static WeaponTracerStyle forKind(WeaponKind kind) {
+        Objects.requireNonNull(kind, "kind");
+        return switch (kind) {
+            case BEAM -> beamDefaults();
+            case SPINAL -> spinalDefaults();
+        };
+    }
+
+    /**
+     * The style for a weapon-kind ordinal straight off the wire.
+     *
+     * <p>An ordinal a newer server minted and this client has never heard of falls back to the
+     * turret style rather than throwing: the packet decoder already drops unknown kinds, so this is
+     * the second of two guards, and a beam drawn slightly wrong beats a render thread that threw.
+     *
+     * @param ordinal the wire ordinal
+     * @return that ordinal's style, or the turret style if the ordinal is not one this build knows
+     */
+    public static WeaponTracerStyle forOrdinal(int ordinal) {
+        WeaponKind[] values = WeaponKind.values();
+        if (ordinal < 0 || ordinal >= values.length) {
+            return beamDefaults();
+        }
+        return forKind(values[ordinal]);
+    }
+
+    /**
+     * A turreted beam: a thin near-white core inside a narrow cyan glow, gone in six ticks.
+     *
+     * @return the turret style
+     */
+    public static WeaponTracerStyle beamDefaults() {
+        return new WeaponTracerStyle(
+                WeaponKind.BEAM, 0.03, 0.09, 0.22, 0.30, 6L, 3L,
+                0xFFFFFFFF, 0xFFAEEFFF, 1.0, 0.45, 48.0, 6);
+    }
+
+    /**
+     * A fixed spinal mount: every dimension three times the turret's, a longer-burning beam, a
+     * heavier flash, and a denser spark burst, so the two are unmistakable side by side. The
+     * three-to-one width ratio is the one the single-ribbon renderer already shipped (0.18 against
+     * 0.06); the glow keeps it and the core inherits it.
+     *
+     * @return the spinal style
+     */
+    public static WeaponTracerStyle spinalDefaults() {
+        return new WeaponTracerStyle(
+                WeaponKind.SPINAL, 0.09, 0.27, 0.55, 0.70, 10L, 5L,
+                0xFFFFF4E6, 0xFFFFA23C, 1.0, 0.50, 96.0, 10);
+    }
+
+    private static void requirePositive(double value, String name) {
+        if (!Double.isFinite(value) || value <= 0.0) {
+            throw new IllegalArgumentException(name + " must be finite and positive, got " + value);
+        }
+    }
+
+    private static void requireUnitFraction(double value, String name) {
+        if (!Double.isFinite(value) || value <= 0.0 || value > 1.0) {
+            throw new IllegalArgumentException(name + " must be in (0, 1], got " + value);
+        }
+    }
+}
