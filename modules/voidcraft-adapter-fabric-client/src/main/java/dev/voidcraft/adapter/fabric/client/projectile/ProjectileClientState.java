@@ -6,14 +6,16 @@ import dev.voidcraft.adapter.fabric.projectile.ProjectileSnapshotPacket;
 import dev.voidcraft.client.projectile.ProjectileTracks;
 
 /**
- * The client's one live {@link ProjectileTracks} store, and the only place a wire event-kind
- * ordinal becomes a decision about that store.
+ * The client's one live {@link ProjectileTracks} store, its own tick clock, and the only place a
+ * wire event-kind ordinal becomes a decision about that store.
  *
  * <p>Mirrors {@code ShieldImpactClientState}'s shape exactly: a single static store the receiver
- * hands decoded payloads to, plus a reset for the connection lifetime. There is no tick clock here,
- * unlike the shield equivalent — a shield ripple has a presentation lifetime that must age out even
- * in a frozen world, whereas a projectile track is dropped by the causal event that ends the
- * round's flight, and otherwise bounded by {@link ProjectileTracks#MAX_TRACKS}.
+ * hands decoded payloads to, a private tick counter, and a reset for the connection lifetime. The
+ * clock is a private counter rather than {@code Level#getGameTime} for the same reason the shield
+ * and weapon equivalents keep one: interpolation and its bounded extrapolation are presentation
+ * concerns, and a world whose game time is frozen — {@code /tick freeze}, a paused singleplayer
+ * world — must still age a round's correction out and still stop a silent round. Every snapshot is
+ * stamped with this clock on arrival, and a renderer samples against it.
  *
  * <p>Client-thread confined. The network receiver hands its work over with {@code
  * Minecraft#execute} rather than touching the store from the netty thread.
@@ -21,6 +23,8 @@ import dev.voidcraft.client.projectile.ProjectileTracks;
 public final class ProjectileClientState {
 
     private static final ProjectileTracks TRACKS = new ProjectileTracks();
+
+    private static long clientTick;
 
     private ProjectileClientState() {
     }
@@ -35,7 +39,25 @@ public final class ProjectileClientState {
     }
 
     /**
-     * Applies one decoded trajectory snapshot.
+     * The current client tick: the clock snapshots are stamped with and tracks are sampled against.
+     *
+     * @return a monotonically increasing count of client ticks since launch
+     */
+    public static long tick() {
+        return clientTick;
+    }
+
+    /**
+     * Advances the clock and drops every track whose sender has been silent for {@link
+     * ProjectileTracks#STALE_AFTER_TICKS}. Called once per client tick.
+     */
+    public static void advanceTick() {
+        clientTick++;
+        TRACKS.expire(clientTick);
+    }
+
+    /**
+     * Applies one decoded trajectory snapshot, stamped with the current client tick.
      *
      * @param payload the snapshot
      */
@@ -50,11 +72,19 @@ public final class ProjectileClientState {
                 payload.worldZ(),
                 payload.velocityX(),
                 payload.velocityY(),
-                payload.velocityZ());
+                payload.velocityZ(),
+                clientTick);
     }
 
     /**
      * Applies one decoded causal event, dropping the round's track when the event ended its flight.
+     *
+     * <p>Issue #152's terminal-event contract: the remembered causal moment carries the exact
+     * authoritative position an explosion is drawn at, and there is no longer a track to draw a
+     * ghost from, so nothing interpolated survives a terminal event. The store is asked to record
+     * the moment before the round is forgotten so that a payload the store refuses (a non-finite
+     * coordinate) forgets nothing: a malformed packet leaves the live track alone rather than
+     * silently deleting a round the server is still flying.
      *
      * <p>The decode is deliberately defensive, for the same reason {@code
      * ShieldImpactClientNetworking}'s is: the kind arrives as an ordinal, so a payload from a newer
@@ -85,7 +115,9 @@ public final class ProjectileClientState {
      *
      * <p>Called on disconnect and on joining a world, exactly as {@code
      * ShieldImpactClientState.reset} is: a reconnecting client must not keep a trajectory anchored
-     * to a projectile id the server may have re-minted while it was away.
+     * to a projectile id the server may have re-minted while it was away. The clock is left alone,
+     * as the shield and weapon clocks are: it is monotonic for the client's lifetime, and the
+     * store it stamps is now empty.
      */
     public static void reset() {
         TRACKS.clear();

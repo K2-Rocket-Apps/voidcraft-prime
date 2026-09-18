@@ -7,33 +7,80 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.function.Consumer;
 
 /**
  * The client's bounded record of what the server has said about guided weapons: each in-flight
- * round's latest known world position and velocity, plus the most recent causal moments (launch,
- * impact, miss, intercept) it was told about.
+ * round's two most recent authoritative samples, and the most recent causal moments (launch,
+ * impact, miss, intercept) it was told about — plus the one policy that turns those samples into
+ * a smooth drawn position between them.
  *
  * <p>Pure and engine-agnostic on purpose — it names no Minecraft and no Fabric type — exactly like
  * {@code ShieldImpactEffects}, the ADR-0022/0023 precedent Issue #26's presentation pipeline
- * mirrors. That keeps the whole bounding policy unit-testable with no game running.
+ * mirrors. That keeps the whole bounding and interpolation policy unit-testable with no game
+ * running.
  *
- * <p><b>What this deliberately is not.</b> There is no renderer, no 3D model, and no HUD here, and
- * none is wired anywhere else either: a visual for a guided round is deferred follow-up work, named
- * in ADR-0036 Decision 1 rather than silently skipped. What this type exists for is the half that
- * cannot be deferred without making the server half vacuous — {@code
- * ServerPlayNetworking.canSend(player, CHANNEL)} is true only for a client that has declared a
- * receiver on that channel, so without a real client-side receiver holding real decoded state,
- * every launch, impact, miss, intercept, and snapshot broadcast reaches nobody at all.
+ * <p><b>Why interpolate at all.</b> {@code ProjectileSystem.SNAPSHOT_INTERVAL_TICKS} snapshots each
+ * round every {@link #EXPECTED_CADENCE_TICKS} ticks, phase-staggered per round, so drawn raw a
+ * torpedo would hop 200 ms of travel at a time. Issue #152 makes the client draw a smooth curve
+ * between authoritative samples without ever inventing one: a round is drawn one cadence
+ * <em>behind</em> its latest sample, moving from the previous sample toward the latest over exactly
+ * the cadence the server sends at, so that when the next snapshot lands on time the drawn position
+ * has just reached the sample it now continues from.
+ *
+ * <p><b>The policy, in full.</b> With {@code age} the client ticks (plus partial tick) since the
+ * latest sample arrived:
+ *
+ * <ul>
+ *   <li><b>Interpolating</b> ({@code age < EXPECTED_CADENCE_TICKS}, two samples held): the drawn
+ *       position moves linearly from the previous sample to the latest; the heading turns from the
+ *       previous velocity to the latest.
+ *   <li><b>Extrapolating</b> (past the expected next arrival, for at most
+ *       {@link #MAX_EXTRAPOLATION_TICKS}): the drawn position continues from the latest sample
+ *       along its own velocity. A late snapshot is the normal reason to be here.
+ *   <li><b>Holding</b> (beyond that): the drawn position stops. A round whose sender has gone
+ *       silent — it left {@code ProjectileBroadcast.INTEREST_RADIUS_METRES}, or the connection
+ *       stalled — stops rather than flying on forever, holds for {@link #HOLD_TICKS}, and is then
+ *       dropped by {@link #expire} as stale ({@link #STALE_AFTER_TICKS} after its latest sample),
+ *       so nothing is drawn frozen in the sky indefinitely.
+ *   <li><b>One sample only</b> (a round that entered interest mid-flight): there is nothing to
+ *       interpolate between, so the round is drawn from velocity extrapolation alone — starting one
+ *       cadence behind the sample along its own velocity, exactly where a previous sample would
+ *       have put it, so the second sample continues the motion without a stall or a hop — and holds
+ *       at the same bound.
+ *   <li><b>Correcting</b>: whenever a new sample lands somewhere other than where the round was
+ *       being drawn at that moment (an early or late arrival, a guidance turn while extrapolating),
+ *       the difference is carried as a correction that decays linearly to zero over
+ *       {@link #CORRECTION_WINDOW_TICKS} — stretched, up to {@link #MAX_CORRECTION_TICKS}, when
+ *       the round had been drawn further ahead than the new segment reaches, so that it holds
+ *       still until the segment catches up rather than flying backwards. The drawn position is
+ *       therefore continuous across every arrival and converges onto the authoritative segment
+ *       within a bounded window. Two things are snaps, deliberately: a sample that lands after
+ *       the round was already held silent (the previous sample can no longer describe one
+ *       cadence of flight, so it is dropped and the round resumes from the new sample), and a
+ *       disagreement wider than {@link #SNAP_CORRECTION_CADENCES} cadences of travel.
+ *   <li><b>Pinned</b>: a committed causal moment ({@link #observeEvent}) pins the track exactly to
+ *       where the server said the moment happened, and the clock no longer matters. An explosion
+ *       happens where the server says it happened; the module that knows the moment was terminal
+ *       then calls {@link #forget}.
+ * </ul>
+ *
+ * <p><b>What this deliberately is not.</b> The client never simulates a projectile. There is no
+ * collision, no fusing, no guidance, and no intercept decision here: every position that is not a
+ * straight blend of two server samples is a bounded, visibly conservative continuation of the last
+ * one, and a committed event's position wins over any of it. Nor is there a renderer: this type
+ * answers "where should it be drawn", and the projectile body issue draws it.
  *
  * <p><b>What bounds the work.</b> Tracks are keyed by the projectile's visual id and capped at
- * {@link #MAX_TRACKS}; when the cap is reached the least recently updated track is dropped, so a
- * client watching a large engagement holds a bounded set rather than one entry per round ever seen.
- * Causal events are a fixed-length ring of {@link #MAX_RECENT_EVENTS}. Neither bound depends on how
- * long a round stays in flight or on how many ships are fighting.
- *
- * <p><b>What it may not do.</b> Nothing here decides whether a launch, impact, miss, or intercept
- * happened, or where: all of it arrives already committed by the server. This type only remembers
- * what it was told, and forgets in a bounded way.
+ * {@link #MAX_TRACKS}; when the cap is reached the least recently <em>updated</em> track is
+ * dropped — updated by a snapshot or an event, not by being drawn — so a client watching a large
+ * engagement holds a bounded set rather than one entry per round ever seen. Each track holds
+ * exactly two samples and one correction: no history buffer, no growth with flight duration.
+ * Sampling is O(1) per track and writes into a caller-owned {@link ProjectilePose}; the
+ * allocation-free per-frame path is {@link #forEachTrack} with {@link Track#sample} — one map
+ * iterator per frame, nothing per track — because {@link #sample(long, long, double,
+ * ProjectilePose)} looks its round up by a boxed key. Causal events are a fixed-length ring of
+ * {@link #MAX_RECENT_EVENTS}.
  *
  * <p>Single-threaded by contract, exactly like {@code ShieldImpactEffects}: the client thread owns
  * an instance. It is not synchronized, and a caller on another thread must hand the work over
@@ -55,20 +102,96 @@ public final class ProjectileTracks {
     public static final int MAX_RECENT_EVENTS = 64;
 
     /**
-     * Access-ordered so the eviction below drops the least recently updated track rather than the
-     * one that happened to be created first — a round still being snapshotted every few ticks must
-     * not be evicted ahead of one whose sender went silent.
+     * How many client ticks apart one round's snapshots are expected to land.
+     *
+     * <p>Mirrors {@code ProjectileSystem.SNAPSHOT_INTERVAL_TICKS}, which this module cannot see:
+     * {@code voidcraft-client} depends on nothing in {@code voidcraft-domain}. {@code
+     * ProjectileSnapshotCadenceWiringTest} in {@code voidcraft-bootstrap}, the one module allowed to
+     * see both, pins the two to each other. It is the presentation delay — a
+     * round is drawn this far behind its latest sample — and the length of every interpolated
+     * segment, so a drift between the two would show as a torpedo drawn slightly too slow or too
+     * fast, never as a hop.
      */
-    private final Map<Long, Track> tracks = new LinkedHashMap<>(16, 0.75f, true);
+    public static final long EXPECTED_CADENCE_TICKS = 4;
+
+    /**
+     * How many ticks past the expected next arrival a round keeps moving on its last velocity
+     * before it holds position.
+     *
+     * <p>Two missed cadences. Long enough that one late snapshot never shows as a stutter; short
+     * enough — 400 ms — that a round whose sender has gone silent visibly stops rather than
+     * drifting across the sky.
+     */
+    public static final long MAX_EXTRAPOLATION_TICKS = 2 * EXPECTED_CADENCE_TICKS;
+
+    /**
+     * The fewest ticks a disagreement between the drawn position and a newly arrived sample takes
+     * to converge to zero.
+     *
+     * <p>One cadence: an ordinary correction is fully absorbed by the time the next snapshot is
+     * due, so corrections never stack, and a guidance turn reads as a turn rather than a slide. A
+     * correction that would otherwise make the round move backwards along its own segment (a
+     * snapshot more than one cadence late, after the round was extrapolated past where the next
+     * segment can take it) is stretched to as many ticks as it needs to hold still instead, up to
+     * {@link #MAX_CORRECTION_TICKS}.
+     */
+    public static final long CORRECTION_WINDOW_TICKS = EXPECTED_CADENCE_TICKS;
+
+    /**
+     * The most ticks any correction may take. The extrapolation bound above caps how far ahead of
+     * the next segment a round can have been drawn, so this is the longest hold that bound can
+     * ever demand; anything that would need more is not a correction but a snap.
+     */
+    public static final long MAX_CORRECTION_TICKS = EXPECTED_CADENCE_TICKS + MAX_EXTRAPOLATION_TICKS;
+
+    /**
+     * How many cadences of travel a correction may span before the round snaps to the new sample
+     * instead of converging.
+     *
+     * <p>Three: a late or turning arrival never disagrees by more than two cadences of travel (the
+     * extrapolation bound), so every ordinary jitter converges. A disagreement larger than this —
+     * a lag spike that delivers a whole burst of snapshots at once, or a sample that lands after
+     * the round was already held silent — would converge only as a slide many times faster than
+     * the round itself, which is a snap wearing a costume. The honest presentation is the snap.
+     */
+    public static final int SNAP_CORRECTION_CADENCES = 3;
+
+    /**
+     * How many ticks a held round stays drawable before it is dropped.
+     *
+     * <p>A round whose sender goes silent has usually left {@code
+     * ProjectileBroadcast.INTEREST_RADIUS_METRES} mid-flight, and no terminal event will ever
+     * arrive for it. It stops, holds for one second, and is then forgotten rather than drawn
+     * frozen in the sky until {@link #MAX_TRACKS} pressure happens to evict it.
+     */
+    public static final long HOLD_TICKS = 20;
+
+    /**
+     * Ticks after a round's latest sample at which its track is stale and dropped: the cadence,
+     * the extrapolation bound, and the hold.
+     */
+    public static final long STALE_AFTER_TICKS = EXPECTED_CADENCE_TICKS + MAX_EXTRAPOLATION_TICKS + HOLD_TICKS;
+
+    /**
+     * Insertion-ordered, and a snapshot re-inserts its track at the tail, so iteration from the head
+     * is least-recently-updated first — the order {@link #MAX_TRACKS} eviction consumes. Not
+     * access-ordered: a renderer drawing every track every frame must not be what decides which
+     * silent round is dropped.
+     */
+    private final Map<Long, Track> tracks = new LinkedHashMap<>();
 
     private final Deque<CausalEvent> recentEvents = new ArrayDeque<>();
 
     /**
-     * Records one periodic in-flight trajectory update.
+     * Records one periodic in-flight trajectory update, stamped with the client tick it arrived on.
      *
      * <p>Non-finite coordinates are dropped rather than stored. The decode this feeds is defensive
      * by design (see {@code ProjectileClientNetworking}), and a client that quietly draws nothing is
      * a far better failure than one that poisons its own state from a malformed payload.
+     *
+     * <p>A sample stamped earlier than the round's latest one is out of order and is ignored: the
+     * latest authoritative word stays the latest. Two samples on the same tick are both applied,
+     * in order; the second simply becomes the latest and the first the previous.
      *
      * @param projectileVisualId the projectile's server-minted visual id
      * @param worldX the world-space x
@@ -77,6 +200,7 @@ public final class ProjectileTracks {
      * @param velocityX the world-space velocity x, in metres per tick
      * @param velocityY the world-space velocity y, in metres per tick
      * @param velocityZ the world-space velocity z, in metres per tick
+     * @param arrivalTick the client tick the sample arrived on
      * @return true when the update was stored
      */
     public boolean observeSnapshot(
@@ -86,24 +210,39 @@ public final class ProjectileTracks {
             double worldZ,
             float velocityX,
             float velocityY,
-            float velocityZ) {
+            float velocityZ,
+            long arrivalTick) {
         if (!finite(worldX, worldY, worldZ) || !finite(velocityX, velocityY, velocityZ)) {
             return false;
         }
-        tracks.put(projectileVisualId, new Track(
-                projectileVisualId, worldX, worldY, worldZ, velocityX, velocityY, velocityZ));
+        Sample sample = new Sample(worldX, worldY, worldZ, velocityX, velocityY, velocityZ, arrivalTick);
+        Track existing = tracks.get(projectileVisualId);
+        Track updated;
+        if (existing == null) {
+            updated = Track.fresh(projectileVisualId, sample);
+        } else {
+            if (arrivalTick < existing.latest().arrivalTick()) {
+                return false;
+            }
+            updated = existing.continuedBy(sample);
+            // Re-insert at the tail: this round was just updated, so it is the last to be evicted.
+            tracks.remove(projectileVisualId);
+        }
+        tracks.put(projectileVisualId, updated);
         enforceTrackCap();
         return true;
     }
 
     /**
-     * Records one committed causal moment, and moves the named round's track to where the moment
+     * Records one committed causal moment, and pins the named round's track to where the moment
      * happened.
      *
      * <p>Whether the moment <em>ends</em> a flight is deliberately not decided here: the event kind
      * arrives as a raw wire ordinal (the same way {@code ShieldImpactPacket} carries region and
      * severity ordinals), and the module that owns that wire enum is the one that knows which of
-     * its members are terminal. That module calls {@link #forget} for those.
+     * its members are terminal. That module calls {@link #forget} for those. Until it does, and for
+     * a moment that is not terminal, the track samples at exactly the moment's position: a
+     * committed position always wins over an interpolated one.
      *
      * @param projectileVisualId the projectile's server-minted visual id
      * @param eventKindOrdinal the committed wire event kind's ordinal, stored verbatim
@@ -123,9 +262,8 @@ public final class ProjectileTracks {
         }
         Track existing = tracks.get(projectileVisualId);
         if (existing != null) {
-            tracks.put(projectileVisualId, new Track(
-                    projectileVisualId, worldX, worldY, worldZ,
-                    existing.velocityX(), existing.velocityY(), existing.velocityZ()));
+            tracks.remove(projectileVisualId);
+            tracks.put(projectileVisualId, existing.pinnedAt(worldX, worldY, worldZ));
         }
         return true;
     }
@@ -140,7 +278,47 @@ public final class ProjectileTracks {
     }
 
     /**
-     * One round's latest known position and velocity.
+     * Where one round should be drawn this frame.
+     *
+     * <p>O(1): the answer is written into {@code out}. The one allocation on this path is the boxed
+     * map key; a renderer drawing every track every frame uses {@link #forEachTrack} and
+     * {@link Track#sample} instead. When nothing is known about the round, or its track has gone
+     * stale (see {@link #STALE_AFTER_TICKS}), {@code out} is left untouched and false is returned.
+     *
+     * @param projectileVisualId the projectile's server-minted visual id
+     * @param clientTick the current client tick
+     * @param partialTick the fraction of the current tick already elapsed, {@code [0, 1]}
+     * @param out the pose to write into
+     * @return true when the round is known and {@code out} now holds its pose
+     * @throws IllegalArgumentException when the partial tick is outside {@code [0, 1]}
+     */
+    public boolean sample(long projectileVisualId, long clientTick, double partialTick, ProjectilePose out) {
+        Track.requireValidPartialTick(partialTick);
+        Track track = tracks.get(projectileVisualId);
+        if (track == null || track.expired(clientTick)) {
+            return false;
+        }
+        track.sample(clientTick, partialTick, out);
+        return true;
+    }
+
+    /**
+     * Drops every track whose sender has been silent for {@link #STALE_AFTER_TICKS}.
+     *
+     * <p>Called once per client tick by the module that owns the tick clock. O(live tracks), never
+     * more than {@link #MAX_TRACKS}, once per tick rather than per frame. A stale track that has
+     * not yet been pruned is refused by {@link #sample(long, long, double, ProjectilePose)} in the
+     * meantime, and {@link Track#expired} is public so a caller on the {@link #forEachTrack} path
+     * can refuse it too.
+     *
+     * @param clientTick the current client tick
+     */
+    public void expire(long clientTick) {
+        tracks.values().removeIf(track -> track.expired(clientTick));
+    }
+
+    /**
+     * One round's two most recent samples and correction state.
      *
      * @param projectileVisualId the projectile's server-minted visual id
      * @return the track, empty when nothing is known about that round
@@ -150,13 +328,34 @@ public final class ProjectileTracks {
     }
 
     /**
-     * Every round a position is currently known for, least recently touched first — the same order
+     * Every round a position is currently known for, least recently updated first — the same order
      * {@link #MAX_TRACKS} eviction consumes.
+     *
+     * <p>Copies. A renderer visiting every track every frame should use {@link #forEachTrack}
+     * instead.
      *
      * @return the live tracks, never null
      */
     public List<Track> tracks() {
         return List.copyOf(tracks.values());
+    }
+
+    /**
+     * Visits every track in place, least recently updated first, without copying.
+     *
+     * <p>This is the renderer's seam: Issue #152 forbids allocation per frame per track in the
+     * sampling path, and {@link #tracks()} copies a list per call, so a renderer that draws every
+     * round every frame visits here and calls {@link Track#sample} on each — one map iterator per
+     * frame, nothing per track. A track {@link #expire} has not yet pruned is still visited;
+     * {@link Track#expired} says whether to draw it. The visitor must not observe a snapshot, an
+     * event, or forget a track while visiting.
+     *
+     * @param visitor called once per track
+     */
+    public void forEachTrack(Consumer<? super Track> visitor) {
+        for (Track track : tracks.values()) {
+            visitor.accept(track);
+        }
     }
 
     /**
@@ -202,24 +401,326 @@ public final class ProjectileTracks {
     }
 
     /**
-     * One round's latest known trajectory.
+     * One authoritative trajectory sample and the client tick it arrived on.
      *
-     * @param projectileVisualId the projectile's server-minted visual id
      * @param worldX the world-space x
      * @param worldY the world-space y
      * @param worldZ the world-space z
      * @param velocityX the world-space velocity x, in metres per tick
      * @param velocityY the world-space velocity y, in metres per tick
      * @param velocityZ the world-space velocity z, in metres per tick
+     * @param arrivalTick the client tick the sample arrived on
      */
-    public record Track(
-            long projectileVisualId,
+    public record Sample(
             double worldX,
             double worldY,
             double worldZ,
             float velocityX,
             float velocityY,
-            float velocityZ) {
+            float velocityZ,
+            long arrivalTick) {
+    }
+
+    /**
+     * One round's two most recent authoritative samples, plus the correction being absorbed.
+     *
+     * <p>Immutable: an arrival replaces the whole track (once per snapshot, never per frame). The
+     * convenience accessors {@link #worldX()} and friends read the latest sample, so a caller that
+     * only wants the last authoritative word need not know there are two. The correction and
+     * heading components are diagnostic: they exist so the policy can be inspected and tested, and
+     * nothing outside this type should couple to them.
+     *
+     * @param projectileVisualId the projectile's server-minted visual id
+     * @param latest the most recent sample
+     * @param previous the sample before it, empty until a second one has arrived
+     * @param correctionX the x the drawn position was ahead of the new segment's start by, at arrival
+     * @param correctionY the y the drawn position was ahead of the new segment's start by, at arrival
+     * @param correctionZ the z the drawn position was ahead of the new segment's start by, at arrival
+     * @param correctionTicks the ticks the correction takes to decay to zero
+     * @param headingX the x of the last unit heading this round was known to have
+     * @param headingY the y of the last unit heading this round was known to have
+     * @param headingZ the z of the last unit heading this round was known to have
+     * @param pinned whether a committed causal moment has fixed the round at {@code latest}
+     */
+    public record Track(
+            long projectileVisualId,
+            Sample latest,
+            Optional<Sample> previous,
+            double correctionX,
+            double correctionY,
+            double correctionZ,
+            double correctionTicks,
+            double headingX,
+            double headingY,
+            double headingZ,
+            boolean pinned) {
+
+        /**
+         * A blended heading shorter than this fraction of the longer velocity is treated as having
+         * cancelled: two near-opposite velocities blend through zero, and the chord between the
+         * samples is the direction the round is actually being drawn as moving.
+         */
+        private static final double CANCELLED_HEADING_FRACTION = 0.25;
+
+        /**
+         * The latest sample's world-space x.
+         *
+         * @return the world-space x
+         */
+        public double worldX() {
+            return latest.worldX();
+        }
+
+        /**
+         * The latest sample's world-space y.
+         *
+         * @return the world-space y
+         */
+        public double worldY() {
+            return latest.worldY();
+        }
+
+        /**
+         * The latest sample's world-space z.
+         *
+         * @return the world-space z
+         */
+        public double worldZ() {
+            return latest.worldZ();
+        }
+
+        /**
+         * The latest sample's velocity x, in metres per tick.
+         *
+         * @return the velocity x
+         */
+        public float velocityX() {
+            return latest.velocityX();
+        }
+
+        /**
+         * The latest sample's velocity y, in metres per tick.
+         *
+         * @return the velocity y
+         */
+        public float velocityY() {
+            return latest.velocityY();
+        }
+
+        /**
+         * The latest sample's velocity z, in metres per tick.
+         *
+         * @return the velocity z
+         */
+        public float velocityZ() {
+            return latest.velocityZ();
+        }
+
+        /**
+         * Whether this round's sender has been silent for {@link #STALE_AFTER_TICKS}: it has
+         * stopped, held, and should no longer be drawn.
+         *
+         * @param clientTick the current client tick
+         * @return true when the track is stale
+         */
+        public boolean expired(long clientTick) {
+            return clientTick - latest.arrivalTick() >= STALE_AFTER_TICKS;
+        }
+
+        /**
+         * Where this round should be drawn at the given moment. O(1); allocates nothing.
+         *
+         * <p>Always writes both a position and a unit heading: a round with no velocity of its own
+         * is drawn pointing the way it last pointed, never the way whatever round was sampled into
+         * {@code out} before it happened to point.
+         *
+         * @param clientTick the current client tick
+         * @param partialTick the fraction of the current tick already elapsed, {@code [0, 1]}
+         * @param out the pose to write into
+         * @throws IllegalArgumentException when the partial tick is outside {@code [0, 1]}
+         */
+        public void sample(long clientTick, double partialTick, ProjectilePose out) {
+            requireValidPartialTick(partialTick);
+            if (pinned) {
+                out.setPosition(latest.worldX(), latest.worldY(), latest.worldZ());
+                if (!out.setHeading(latest.velocityX(), latest.velocityY(), latest.velocityZ())) {
+                    out.setHeading(headingX, headingY, headingZ);
+                }
+                return;
+            }
+            double age = Math.max(0.0, (clientTick - latest.arrivalTick()) + partialTick);
+            double x;
+            double y;
+            double z;
+            if (previous.isPresent() && age < EXPECTED_CADENCE_TICKS) {
+                Sample from = previous.orElseThrow();
+                double fraction = age / EXPECTED_CADENCE_TICKS;
+                x = from.worldX() + (latest.worldX() - from.worldX()) * fraction;
+                y = from.worldY() + (latest.worldY() - from.worldY()) * fraction;
+                z = from.worldZ() + (latest.worldZ() - from.worldZ()) * fraction;
+                blendedHeading(from, fraction, out);
+            } else {
+                // Past the expected next arrival with two samples, or a lone sample drawn one cadence
+                // behind: either way, continue from the latest sample along its own velocity, for a
+                // bounded number of ticks past the expected next arrival, then hold.
+                double elapsed = Math.min(age, EXPECTED_CADENCE_TICKS + MAX_EXTRAPOLATION_TICKS)
+                        - EXPECTED_CADENCE_TICKS;
+                x = latest.worldX() + latest.velocityX() * elapsed;
+                y = latest.worldY() + latest.velocityY() * elapsed;
+                z = latest.worldZ() + latest.velocityZ() * elapsed;
+                if (!out.setHeading(latest.velocityX(), latest.velocityY(), latest.velocityZ())) {
+                    out.setHeading(headingX, headingY, headingZ);
+                }
+            }
+            if (age < correctionTicks) {
+                double remaining = 1.0 - age / correctionTicks;
+                x += correctionX * remaining;
+                y += correctionY * remaining;
+                z += correctionZ * remaining;
+            }
+            out.setPosition(x, y, z);
+        }
+
+        /**
+         * The heading part way from the previous velocity to the latest. A blend of two
+         * near-opposite velocities passes through zero, where its direction means nothing; there
+         * the chord between the samples is used, and if the samples share a position, the last
+         * heading this round was known to have.
+         */
+        private void blendedHeading(Sample from, double fraction, ProjectilePose out) {
+            double bx = from.velocityX() + (latest.velocityX() - from.velocityX()) * fraction;
+            double by = from.velocityY() + (latest.velocityY() - from.velocityY()) * fraction;
+            double bz = from.velocityZ() + (latest.velocityZ() - from.velocityZ()) * fraction;
+            double longest = Math.max(squaredLength(from.velocityX(), from.velocityY(), from.velocityZ()),
+                    squaredLength(latest.velocityX(), latest.velocityY(), latest.velocityZ()));
+            double cancelled = CANCELLED_HEADING_FRACTION * CANCELLED_HEADING_FRACTION * longest;
+            if (squaredLength(bx, by, bz) >= cancelled && out.setHeading(bx, by, bz)) {
+                return;
+            }
+            if (out.setHeading(
+                    latest.worldX() - from.worldX(),
+                    latest.worldY() - from.worldY(),
+                    latest.worldZ() - from.worldZ())) {
+                return;
+            }
+            out.setHeading(headingX, headingY, headingZ);
+        }
+
+        /** A track for a round nothing was known about until this sample. */
+        private static Track fresh(long projectileVisualId, Sample sample) {
+            return new Track(projectileVisualId, sample, Optional.empty(), 0.0, 0.0, 0.0,
+                    CORRECTION_WINDOW_TICKS, 0.0, 0.0, 1.0, false)
+                    .withHeadingFrom(sample);
+        }
+
+        /**
+         * This track continued by a newer sample: the latest becomes the previous, and whatever
+         * the round was being drawn at when the sample arrived becomes the correction to absorb.
+         *
+         * <p>Three cases are not a plain continuation. A track already stale is replaced outright,
+         * as if the round were new. A track that had reached its hold — the new sample is more
+         * than a cadence plus the extrapolation bound after the last — drops its previous sample,
+         * because that sample can no longer describe one cadence of flight; the round is drawn
+         * from the new sample's velocity as a mid-flight entry is. And a correction wider than
+         * {@link #SNAP_CORRECTION_CADENCES} cadences of travel is discarded, so the round snaps.
+         *
+         * <p>The correction window is stretched past {@link #CORRECTION_WINDOW_TICKS} when the
+         * drawn position was further along the new segment than the segment itself reaches: the
+         * window is set so the round's net motion along the segment is never negative, so it holds
+         * still until the truth catches up instead of flying backwards. {@link
+         * #MAX_CORRECTION_TICKS} caps that stretch.
+         */
+        private Track continuedBy(Sample sample) {
+            if (expired(sample.arrivalTick())) {
+                return fresh(projectileVisualId, sample);
+            }
+            ProjectilePose drawnAtArrival = new ProjectilePose();
+            sample(sample.arrivalTick(), 0.0, drawnAtArrival);
+            boolean held = sample.arrivalTick() - latest.arrivalTick()
+                    > EXPECTED_CADENCE_TICKS + MAX_EXTRAPOLATION_TICKS;
+            Optional<Sample> from = held ? Optional.empty() : Optional.of(latest);
+            // The new segment's start and its displacement: from the previous sample to the new
+            // one, or, with no usable previous, one cadence of the new sample's own velocity.
+            double startX;
+            double startY;
+            double startZ;
+            double segmentX;
+            double segmentY;
+            double segmentZ;
+            if (from.isPresent()) {
+                startX = latest.worldX();
+                startY = latest.worldY();
+                startZ = latest.worldZ();
+                segmentX = sample.worldX() - startX;
+                segmentY = sample.worldY() - startY;
+                segmentZ = sample.worldZ() - startZ;
+            } else {
+                segmentX = sample.velocityX() * EXPECTED_CADENCE_TICKS;
+                segmentY = sample.velocityY() * EXPECTED_CADENCE_TICKS;
+                segmentZ = sample.velocityZ() * EXPECTED_CADENCE_TICKS;
+                startX = sample.worldX() - segmentX;
+                startY = sample.worldY() - segmentY;
+                startZ = sample.worldZ() - segmentZ;
+            }
+            double correctionX = drawnAtArrival.worldX() - startX;
+            double correctionY = drawnAtArrival.worldY() - startY;
+            double correctionZ = drawnAtArrival.worldZ() - startZ;
+            double segmentSquared = squaredLength(segmentX, segmentY, segmentZ);
+            double cadenceOfVelocity = Math.sqrt(squaredLength(
+                    sample.velocityX(), sample.velocityY(), sample.velocityZ())) * EXPECTED_CADENCE_TICKS;
+            double travel = Math.max(Math.sqrt(segmentSquared), cadenceOfVelocity);
+            double correctionLength = Math.sqrt(squaredLength(correctionX, correctionY, correctionZ));
+            double correctionTicks = CORRECTION_WINDOW_TICKS;
+            if (correctionLength > SNAP_CORRECTION_CADENCES * travel) {
+                correctionX = 0.0;
+                correctionY = 0.0;
+                correctionZ = 0.0;
+            } else if (segmentSquared > 0.0) {
+                // How far along the segment the drawn position already was, as a fraction of the
+                // segment. Above one, the round would have to move backwards to reach the segment
+                // end on time; a window this many cadences long makes its net motion exactly zero.
+                double alongSegment = (correctionX * segmentX + correctionY * segmentY + correctionZ * segmentZ)
+                        / segmentSquared;
+                correctionTicks = Math.min(MAX_CORRECTION_TICKS,
+                        Math.max(CORRECTION_WINDOW_TICKS, alongSegment * EXPECTED_CADENCE_TICKS));
+            }
+            return new Track(projectileVisualId, sample, from,
+                    correctionX, correctionY, correctionZ, correctionTicks,
+                    headingX, headingY, headingZ, false)
+                    .withHeadingFrom(sample);
+        }
+
+        /** This track fixed at a committed moment's position, its last velocity kept for the heading. */
+        private Track pinnedAt(double worldX, double worldY, double worldZ) {
+            Sample moment = new Sample(
+                    worldX, worldY, worldZ,
+                    latest.velocityX(), latest.velocityY(), latest.velocityZ(),
+                    latest.arrivalTick());
+            return new Track(projectileVisualId, moment, Optional.empty(), 0.0, 0.0, 0.0,
+                    CORRECTION_WINDOW_TICKS, headingX, headingY, headingZ, true);
+        }
+
+        /** This track remembering the sample's velocity direction as its last known heading, if any. */
+        private Track withHeadingFrom(Sample sample) {
+            double length = Math.sqrt(squaredLength(sample.velocityX(), sample.velocityY(), sample.velocityZ()));
+            if (!(length > 0.0)) {
+                return this;
+            }
+            return new Track(projectileVisualId, latest, previous,
+                    correctionX, correctionY, correctionZ, correctionTicks,
+                    sample.velocityX() / length, sample.velocityY() / length, sample.velocityZ() / length,
+                    pinned);
+        }
+
+        static void requireValidPartialTick(double partialTick) {
+            if (!Double.isFinite(partialTick) || partialTick < 0.0 || partialTick > 1.0) {
+                throw new IllegalArgumentException("partial tick must be in [0, 1], got " + partialTick);
+            }
+        }
+
+        private static double squaredLength(double x, double y, double z) {
+            return x * x + y * y + z * z;
+        }
     }
 
     /**

@@ -4,6 +4,7 @@ import dev.voidcraft.adapter.fabric.client.atmosphere.DecompressionClientNetwork
 import dev.voidcraft.adapter.fabric.client.bridge.AccessibilityHolder;
 import dev.voidcraft.adapter.fabric.client.bridge.BridgeClientRegistrations;
 import dev.voidcraft.adapter.fabric.client.projectile.ProjectileClientNetworking;
+import dev.voidcraft.adapter.fabric.client.projectile.ProjectileClientState;
 import dev.voidcraft.adapter.fabric.client.sensor.ScienceClientNetworking;
 import dev.voidcraft.adapter.fabric.client.sensor.ScienceHud;
 import dev.voidcraft.adapter.fabric.client.shield.ShieldFieldRenderer;
@@ -59,6 +60,7 @@ public final class VoidcraftClientBootstrap implements ClientModInitializer {
         ClientTickEvents.END_CLIENT_TICK.register(client -> {
             ShieldImpactClientState.advanceTick();
             WeaponFireClientState.advanceTick();
+            ProjectileClientState.advanceTick();
         });
         LOGGER.info("Voidcraft Prime baseline initialised on the client entry point. "
                 + "Bridge console screens, the shield impact renderer, the weapon beam renderer, "
