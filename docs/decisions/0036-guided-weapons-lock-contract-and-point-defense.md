@@ -92,11 +92,36 @@ called from `VoidcraftClientBootstrap` beside `ShieldImpactClientNetworking.regi
 registers both channels, decodes each payload defensively (an event-kind ordinal a client does not
 recognise is dropped, never thrown out of the network thread), and hands it to
 `ProjectileClientState`, which holds a bounded `ProjectileTracks` (`voidcraft-client`): each live
-round's latest world position/velocity keyed by its visual id, capped at 256 with least-recently-
-touched eviction, plus a 64-entry ring of recent causal moments. A flight-ending event drops that
-round's track; join and disconnect clear the whole store, exactly as `ShieldImpactClientState.reset`
-does. `ProjectileClientStateTest` proves this across the real encoder/decoder pair;
-`ProjectileTracksTest` proves the bounds.
+round's two most recent authoritative world position/velocity samples keyed by its visual id, each
+stamped with the client tick it arrived on, capped at 256 with least-recently-updated eviction,
+plus a 64-entry ring of recent causal moments. A flight-ending event pins the round exactly to the
+committed position and then drops its track; join and disconnect clear the whole store, exactly as
+`ShieldImpactClientState.reset` does. `ProjectileClientStateTest` proves this across the real
+encoder/decoder pair; `ProjectileTracksTest` proves the bounds.
+
+Issue #152 added the presentation policy a renderer draws from, in the same engine-agnostic type.
+Snapshots land every `SNAPSHOT_INTERVAL_TICKS` (mirrored client-side as
+`ProjectileTracks.EXPECTED_CADENCE_TICKS`, pinned to the domain constant by
+`ProjectileSnapshotCadenceWiringTest` in `voidcraft-bootstrap`), so a round drawn raw would hop
+200 ms at a time. `ProjectileTracks.sample` instead draws a round one cadence behind its latest
+sample, interpolating from the previous sample to the latest over exactly that cadence; past the
+expected next arrival it extrapolates along the latest velocity for at most
+`MAX_EXTRAPOLATION_TICKS` (two cadences), then holds, and `HOLD_TICKS` later the track is stale and
+`expire` — called from the client tick — drops it, so a round that left interest mid-flight stops,
+holds for a second, and vanishes rather than being drawn frozen for ever. Whatever the round was
+being drawn at when a new sample arrives becomes a correction absorbed over
+`CORRECTION_WINDOW_TICKS`; when the round had been drawn further along than the new segment reaches
+(a snapshot more than one cadence late), the window stretches — up to `MAX_CORRECTION_TICKS` — so
+the round holds still until the truth catches up instead of flying backwards. Early, late, and
+direction-changing arrivals therefore converge smoothly; an out-of-order sample is ignored; a lone
+sample (a round entering interest mid-flight) is drawn from velocity extrapolation until a second
+arrives; a sample landing after the round was already held drops the now-meaningless previous
+sample and resumes from the new one; a disagreement wider than `SNAP_CORRECTION_CADENCES` cadences
+of travel (a lag-spike burst) snaps rather than sliding many times faster than the round; and a
+committed event's position always wins. The client still simulates nothing — no collision, fusing,
+guidance, or intercept decision exists on this side — and the store stays at two samples per track
+with O(1) sampling into a caller-owned `ProjectilePose`; the allocation-free per-frame path for the
+renderer is `forEachTrack` with `Track.sample`.
 
 What is **not** built, and is named here rather than left to be discovered: a renderer. There is no
 projectile equivalent of `ShieldFieldRenderer` or `ShieldImpactHud`, so a client currently holds this
