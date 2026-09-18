@@ -6,6 +6,7 @@ import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import dev.voidcraft.client.bridge.AccessibilityConfig;
+import dev.voidcraft.client.bridge.ShieldImpactPresentation;
 import dev.voidcraft.model.shield.ShieldFeedbackTuning;
 import dev.voidcraft.model.shield.ShieldFieldGeometry;
 import dev.voidcraft.model.shield.ShieldImpactSeverity;
@@ -13,6 +14,7 @@ import dev.voidcraft.model.shield.ShieldImpactSurface;
 import dev.voidcraft.model.shield.ShieldInteriorPolicy;
 import dev.voidcraft.model.shield.ShieldOutsidePolicy;
 import dev.voidcraft.model.shield.ShieldRegion;
+import dev.voidcraft.model.shield.ShieldRippleLayers;
 import dev.voidcraft.model.shield.ShieldRippleSpec;
 import dev.voidcraft.model.shield.ShieldSurfaceAnchor;
 import dev.voidcraft.model.space.ModelPoint;
@@ -73,14 +75,213 @@ class ShieldImpactEffectsTest {
     }
 
     @Test
-    @DisplayName("an effect expires exactly at its tuned lifetime and stops being drawn")
+    @DisplayName("the band ends exactly at its tuned lifetime; the effect ends after its glow tail")
     void effectsExpire() {
         ShieldImpactEffects effects = new ShieldImpactEffects(TUNING);
         effects.accept(7L, anchor(ShieldRegion.AFT), ShieldImpactSeverity.HEAVY, false, 0L,
                 DEFAULTS);
-        assertEquals(1, effects.activeCount(TUNING.lifetimeTicks() - 1));
-        assertEquals(0, effects.activeCount(TUNING.lifetimeTicks()));
-        assertTrue(effects.ripples(TUNING.lifetimeTicks(), 0.0).isEmpty());
+        long bandEnd = TUNING.lifetimeTicks();
+        int tail = ShieldImpactPresentation.residualGlowTicks(
+                ShieldImpactSeverity.HEAVY, TUNING.lifetimeTicks());
+        assertTrue(tail > 0, "the fixture must actually have a glow tail to prove anything");
+        assertEquals(1, effects.activeCount(bandEnd - 1));
+        assertTrue(ripplesOf(effects, 7L, bandEnd - 1).get(0).intensity() > 0.0,
+                "the band is still drawn on its last tick");
+        assertEquals(1, effects.activeCount(bandEnd), "the glow keeps the effect live");
+        assertEquals(0.0, ripplesOf(effects, 7L, bandEnd).get(0).intensity(),
+                "the band itself is dark once its lifetime is up");
+        assertEquals(1, effects.activeCount(bandEnd + tail - 1));
+        assertEquals(0, effects.activeCount(bandEnd + tail));
+        assertTrue(effects.ripples(bandEnd + tail, 0.0).isEmpty());
+    }
+
+    @Test
+    @DisplayName("the residual glow holds while the band is live, then decays after the band has gone")
+    void residualGlowOutlivesTheBandAndDecays() {
+        ShieldImpactEffects effects = new ShieldImpactEffects(TUNING);
+        ShieldSurfaceAnchor at = anchor(ShieldRegion.PORT);
+        effects.accept(7L, at, ShieldImpactSeverity.OVERLOAD, false, 0L, DEFAULTS);
+        long bandEnd = TUNING.lifetimeTicks();
+        int tail = ShieldImpactPresentation.residualGlowTicks(
+                ShieldImpactSeverity.OVERLOAD, TUNING.lifetimeTicks());
+        double held = ripplesOf(effects, 7L, 0L).get(0).layers().glowIntensity();
+        assertTrue(held > 0.0, "the glow is present from the first frame");
+        for (long tick = 1; tick < bandEnd; tick++) {
+            assertEquals(held, ripplesOf(effects, 7L, tick).get(0).layers().glowIntensity(), 1e-12,
+                    "tick " + tick + ": the glow holds steady while the band is live");
+        }
+        double previous = Double.MAX_VALUE;
+        for (long tick = bandEnd; tick < bandEnd + tail; tick++) {
+            ShieldRippleSpec spec = ripplesOf(effects, 7L, tick).get(0);
+            assertEquals(0.0, spec.intensity(), "tick " + tick + ": the band is gone");
+            assertEquals(0.0, spec.layers().coreIntensity(), "tick " + tick + ": the core is gone");
+            assertEquals(1000, spec.agePermille(), "tick " + tick + ": the band clock is held");
+            assertEquals(ripplesOf(effects, 7L, bandEnd - 1).get(0).layers().glowRadiusMetres(),
+                    spec.radiusMetres(), 1e-9,
+                    "tick " + tick + ": the glow phase holds the band at its final extent");
+            assertTrue(spec.layers().glowIntensity() > 0.0, "tick " + tick + ": still glowing");
+            assertTrue(spec.layers().glowIntensity() < previous,
+                    "tick " + tick + ": the glow decays monotonically once the band has gone");
+            previous = spec.layers().glowIntensity();
+        }
+        assertTrue(ripplesOf(effects, 7L, bandEnd + tail).isEmpty());
+    }
+
+    @Test
+    @DisplayName("a heavier hit lives longer: severity changes lifetime, not just brightness and radius")
+    void severityChangesLifetime() {
+        long weakEnd = lastLiveTick(ShieldImpactSeverity.WEAK);
+        long heavyEnd = lastLiveTick(ShieldImpactSeverity.HEAVY);
+        long collapseEnd = lastLiveTick(ShieldImpactSeverity.COLLAPSE);
+        assertTrue(weakEnd < heavyEnd, "WEAK " + weakEnd + " vs HEAVY " + heavyEnd);
+        assertTrue(heavyEnd < collapseEnd, "HEAVY " + heavyEnd + " vs COLLAPSE " + collapseEnd);
+        assertTrue(weakEnd >= TUNING.lifetimeTicks(),
+                "no drawable severity ends before the band's own tuned lifetime");
+    }
+
+    private static long lastLiveTick(ShieldImpactSeverity severity) {
+        ShieldImpactEffects effects = new ShieldImpactEffects(TUNING);
+        effects.accept(7L, anchor(ShieldRegion.PORT), severity, false, 0L, DEFAULTS);
+        long last = -1L;
+        for (long tick = 0; tick < TUNING.lifetimeTicks() * 3L; tick++) {
+            if (effects.activeCount(tick) > 0) {
+                last = tick;
+            }
+        }
+        return last;
+    }
+
+    @Test
+    @DisplayName("the core is the hit's flash: brightest at impact, decaying faster than the band")
+    void coreFlashesAndDecaysFasterThanTheBand() {
+        ShieldImpactEffects effects = new ShieldImpactEffects(TUNING);
+        ShieldSurfaceAnchor at = anchor(ShieldRegion.FORWARD);
+        effects.accept(7L, at, ShieldImpactSeverity.HEAVY, false, 0L, DEFAULTS);
+        ShieldRippleSpec start = ripplesOf(effects, 7L, 0L).get(0);
+        assertEquals(start.intensity(), start.layers().coreIntensity(), 1e-12,
+                "at impact the core is as bright as the band's ceiling");
+        assertTrue(start.layers().coreRadiusMetres() < start.layers().glowRadiusMetres(),
+                "the core sits inside the region the band will cover");
+        assertEquals(at.rippleRadiusCapMetres()
+                        * ShieldImpactPresentation.rippleRadius(ShieldImpactSeverity.HEAVY),
+                start.layers().glowRadiusMetres(), 1e-12,
+                "the glow covers exactly the band's final extent");
+        double previousCore = Double.MAX_VALUE;
+        for (long tick = 1; tick < TUNING.lifetimeTicks(); tick++) {
+            ShieldRippleSpec spec = ripplesOf(effects, 7L, tick).get(0);
+            assertTrue(spec.layers().coreIntensity() < spec.intensity(),
+                    "tick " + tick + ": the core decays ahead of the band");
+            assertTrue(spec.layers().coreIntensity() < previousCore, "tick " + tick);
+            assertEquals(start.layers().coreRadiusMetres(), spec.layers().coreRadiusMetres(),
+                    "the core does not grow; the band does");
+            previousCore = spec.layers().coreIntensity();
+        }
+    }
+
+    @Test
+    @DisplayName("bridge feedback ends with the band; the glow tail does not keep a hit on the HUD")
+    void bridgeFeedbackEndsWithTheBand() {
+        ShieldImpactEffects effects = new ShieldImpactEffects(TUNING);
+        effects.accept(7L, anchor(ShieldRegion.FORWARD), ShieldImpactSeverity.COLLAPSE, true, 0L,
+                DEFAULTS);
+        long bandEnd = TUNING.lifetimeTicks();
+        assertTrue(effects.bridgeFeedback(7L, bandEnd - 1).isPresent());
+        assertEquals(1, effects.activeCount(bandEnd), "the exterior glow is still live");
+        assertTrue(effects.bridgeFeedback(7L, bandEnd).isEmpty(),
+                "a status line that outlives the band reports a hit that is no longer landing");
+    }
+
+    @Test
+    @DisplayName("bridge feedback ignores a region in its glow tail and reports the live one")
+    void bridgeFeedbackSkipsGlowOnlyRegions() {
+        ShieldImpactEffects effects = new ShieldImpactEffects(TUNING);
+        effects.accept(7L, anchor(ShieldRegion.FORWARD), ShieldImpactSeverity.COLLAPSE, true, 0L,
+                DEFAULTS);
+        long later = TUNING.lifetimeTicks();
+        effects.accept(7L, anchor(ShieldRegion.AFT), ShieldImpactSeverity.WEAK, false, later,
+                DEFAULTS);
+        ShieldImpactEffects.BridgeFeedback feedback =
+                effects.bridgeFeedback(7L, later).orElseThrow();
+        assertEquals(ShieldRegion.AFT, feedback.region(),
+                "the collapse is in its glow tail; the weak hit is the one still landing");
+        assertSame(ShieldImpactSeverity.WEAK, feedback.severity());
+    }
+
+    @Test
+    @DisplayName("two regions hit in one tick draw two independent patches on their own anchors")
+    void simultaneousHitsOnTwoRegionsAreIndependent() {
+        ShieldImpactEffects effects = new ShieldImpactEffects(TUNING);
+        ShieldSurfaceAnchor port = anchor(ShieldRegion.PORT);
+        ShieldSurfaceAnchor dorsal = anchor(ShieldRegion.DORSAL);
+        effects.accept(7L, port, ShieldImpactSeverity.WEAK, false, 5L, DEFAULTS);
+        effects.accept(7L, dorsal, ShieldImpactSeverity.COLLAPSE, true, 5L, DEFAULTS);
+        List<ShieldRippleSpec> ripples = ripplesOf(effects, 7L, 6L);
+        assertEquals(2, ripples.size());
+        ShieldRippleSpec onPort = ripples.stream()
+                .filter(spec -> spec.region() == ShieldRegion.PORT).findFirst().orElseThrow();
+        ShieldRippleSpec onDorsal = ripples.stream()
+                .filter(spec -> spec.region() == ShieldRegion.DORSAL).findFirst().orElseThrow();
+        assertEquals(port.point(), onPort.anchor().point());
+        assertEquals(dorsal.point(), onDorsal.anchor().point());
+        assertTrue(onPort.layers().coreIntensity() < onDorsal.layers().coreIntensity(),
+                "each patch carries its own severity");
+        assertFalse(onPort.collapse());
+        assertTrue(onDorsal.collapse());
+    }
+
+    @Test
+    @DisplayName("repeat hits inside the window intensify one patch: core and glow rise, nothing restarts")
+    void repeatHitsIntensifyOnePatchWithoutRestarting() {
+        ShieldImpactEffects effects = new ShieldImpactEffects(TUNING);
+        ShieldSurfaceAnchor at = anchor(ShieldRegion.STARBOARD);
+        effects.accept(7L, at, ShieldImpactSeverity.WEAK, false, 0L, DEFAULTS);
+        ShieldRippleSpec before = ripplesOf(effects, 7L, 2L).get(0);
+        effects.accept(7L, at, ShieldImpactSeverity.HEAVY, false, 2L, DEFAULTS);
+        effects.accept(7L, at, ShieldImpactSeverity.HEAVY, false, 3L, DEFAULTS);
+        List<ShieldRippleSpec> ripples = ripplesOf(effects, 7L, 3L);
+        assertEquals(1, ripples.size(), "one region, one patch, however many hits");
+        ShieldRippleSpec after = ripples.get(0);
+        assertTrue(after.layers().coreIntensity() > before.layers().coreIntensity(),
+                "the core intensifies");
+        assertTrue(after.layers().glowIntensity() > before.layers().glowIntensity(),
+                "the glow intensifies");
+        assertTrue(after.layers().coreRadiusMetres() > before.layers().coreRadiusMetres());
+        assertTrue(after.agePermille() > before.agePermille(),
+                "the clock kept running from the first hit: no restart, no strobe");
+    }
+
+    @Test
+    @DisplayName("a reduced-flash viewer gets a damped core and glow, never a full-strength one")
+    void reducedFlashDampsCoreAndGlow() {
+        AccessibilityConfig flashReduced = new AccessibilityConfig(false, true, false, 1.0, false, true);
+        ShieldImpactEffects full = new ShieldImpactEffects(TUNING);
+        ShieldImpactEffects damped = new ShieldImpactEffects(TUNING);
+        full.accept(7L, anchor(ShieldRegion.FORWARD), ShieldImpactSeverity.COLLAPSE, true, 0L,
+                DEFAULTS);
+        damped.accept(7L, anchor(ShieldRegion.FORWARD), ShieldImpactSeverity.COLLAPSE, true, 0L,
+                flashReduced);
+        ShieldRippleLayers loud = ripplesOf(full, 7L, 0L).get(0).layers();
+        ShieldRippleLayers quiet = ripplesOf(damped, 7L, 0L).get(0).layers();
+        assertTrue(quiet.coreIntensity() < loud.coreIntensity());
+        assertTrue(quiet.glowIntensity() < loud.glowIntensity());
+        assertTrue(quiet.coreIntensity() > 0.0 && quiet.glowIntensity() > 0.0,
+                "damped, not dropped");
+    }
+
+    @Test
+    @DisplayName("a colour-safe viewer's core and glow follow the colour-safe ramp too")
+    void colourSafeViewerGetsColourSafeLayers() {
+        AccessibilityConfig safeConfig = new AccessibilityConfig(false, false, false, 1.0, true, true);
+        ShieldImpactEffects defaults = new ShieldImpactEffects(TUNING);
+        ShieldImpactEffects safe = new ShieldImpactEffects(TUNING);
+        defaults.accept(7L, anchor(ShieldRegion.FORWARD), ShieldImpactSeverity.OVERLOAD, false, 0L,
+                DEFAULTS);
+        safe.accept(7L, anchor(ShieldRegion.FORWARD), ShieldImpactSeverity.OVERLOAD, false, 0L,
+                safeConfig);
+        ShieldRippleLayers a = ripplesOf(defaults, 7L, 0L).get(0).layers();
+        ShieldRippleLayers b = ripplesOf(safe, 7L, 0L).get(0).layers();
+        assertTrue((a.coreColorArgb() & 0x00FFFFFF) != (b.coreColorArgb() & 0x00FFFFFF));
+        assertTrue((a.glowColorArgb() & 0x00FFFFFF) != (b.glowColorArgb() & 0x00FFFFFF));
     }
 
     @Test
@@ -167,6 +368,125 @@ class ShieldImpactEffectsTest {
         assertTrue(ripplesOf(effects, 7L, TUNING.lifetimeTicks() - 1L).get(0).intensity()
                         < ripplesOf(effects, 7L, 0L).get(0).intensity(),
                 "it still fades, so the effect is dampened rather than dropped");
+    }
+
+    @Test
+    @DisplayName("continuous fire is absorbed for the whole band and restarts only once it has faded: "
+            + "no restart, and so no strobe, mid-band")
+    void continuousFireDoesNotStrobe() {
+        ShieldImpactEffects effects = new ShieldImpactEffects(TUNING);
+        ShieldSurfaceAnchor at = anchor(ShieldRegion.FORWARD);
+        long bandEnd = TUNING.lifetimeTicks();
+        int previousAge = -1;
+        int restarts = 0;
+        for (long tick = 0; tick < bandEnd * 2; tick++) {
+            effects.accept(7L, at, ShieldImpactSeverity.HEAVY, false, tick, DEFAULTS);
+            List<ShieldRippleSpec> ripples = ripplesOf(effects, 7L, tick);
+            assertEquals(1, ripples.size(), "tick " + tick + ": one region, one patch");
+            int age = ripples.get(0).agePermille();
+            if (age < previousAge) {
+                restarts++;
+                assertEquals(bandEnd, tick,
+                        "the only restart is the hit that lands after the band has faded");
+            }
+            previousAge = age;
+        }
+        assertEquals(1, restarts, "one restart in two band lifetimes of continuous fire");
+        assertTrue(previousAge > 0, "and the second band aged normally afterwards");
+    }
+
+    @Test
+    @DisplayName("the coalesce window slides with the latest hit, not the first")
+    void coalesceWindowSlidesWithTheLatestHit() {
+        ShieldImpactEffects effects = new ShieldImpactEffects(TUNING);
+        ShieldSurfaceAnchor at = anchor(ShieldRegion.AFT);
+        long window = TUNING.coalesceWindowTicks();
+        effects.accept(7L, at, ShieldImpactSeverity.WEAK, false, 0L, DEFAULTS);
+        effects.accept(7L, at, ShieldImpactSeverity.WEAK, false, window, DEFAULTS);
+        // Two windows after the first hit, one window after the second: still absorbed.
+        effects.accept(7L, at, ShieldImpactSeverity.HEAVY, false, 2L * window, DEFAULTS);
+        assertEquals((int) Math.round(2.0 * window * 1000.0 / TUNING.lifetimeTicks()),
+                ripplesOf(effects, 7L, 2L * window).get(0).agePermille(),
+                "the third hit folded into the effect the first one started");
+        // A gap longer than the window restarts even though the band is still live.
+        long gap = 2L * window + window + 1L;
+        effects.accept(7L, at, ShieldImpactSeverity.HEAVY, false, gap, DEFAULTS);
+        assertEquals(0, ripplesOf(effects, 7L, gap).get(0).agePermille());
+    }
+
+    @Test
+    @DisplayName("a hit during the glow tail restarts the region: one slot, a new band, the new flag")
+    void hitDuringTheGlowTailRestarts() {
+        ShieldImpactEffects effects = new ShieldImpactEffects(TUNING);
+        ShieldSurfaceAnchor at = anchor(ShieldRegion.PORT);
+        effects.accept(7L, at, ShieldImpactSeverity.COLLAPSE, true, 0L, DEFAULTS);
+        long inTail = TUNING.lifetimeTicks() + 1L;
+        assertEquals(0.0, ripplesOf(effects, 7L, inTail).get(0).intensity(), "in the tail");
+        effects.accept(7L, at, ShieldImpactSeverity.WEAK, false, inTail, DEFAULTS);
+        List<ShieldRippleSpec> ripples = ripplesOf(effects, 7L, inTail);
+        assertEquals(1, ripples.size());
+        assertEquals(1, effects.activeCount(inTail), "still one slot");
+        assertEquals(0, ripples.get(0).agePermille(), "a new band");
+        assertTrue(ripples.get(0).intensity() > 0.0);
+        assertFalse(ripples.get(0).collapse(), "the flag follows the new hit");
+    }
+
+    @Test
+    @DisplayName("ripples() never throws and never yields an all-dark spec, on any severity, "
+            + "viewer, tuning, tick, or partial tick")
+    void everyFrameOfEveryEffectIsDrawable() {
+        List<AccessibilityConfig> viewers = List.of(
+                DEFAULTS,
+                new AccessibilityConfig(false, true, false, 1.0, false, true),
+                new AccessibilityConfig(true, false, true, 1.0, false, true),
+                new AccessibilityConfig(false, false, false, 1.0, true, true));
+        List<ShieldFeedbackTuning> tunings = List.of(
+                TUNING,
+                new ShieldFeedbackTuning(350, 6.0, 1, 0, 6, 24),
+                new ShieldFeedbackTuning(350, 6.0, 30, 4, 2, 24),
+                new ShieldFeedbackTuning(999, 1000.0, 7, 1, 6, 6));
+        for (ShieldFeedbackTuning tuning : tunings) {
+            for (AccessibilityConfig viewer : viewers) {
+                for (ShieldImpactSeverity severity : ShieldImpactSeverity.values()) {
+                    ShieldImpactEffects effects = new ShieldImpactEffects(tuning);
+                    ShieldSurfaceAnchor at = faceCentre(ShieldRegion.DORSAL, tuning);
+                    effects.accept(7L, at, severity, severity == ShieldImpactSeverity.COLLAPSE,
+                            0L, viewer);
+                    long horizon = tuning.lifetimeTicks() * 2L + 2L;
+                    for (long tick = 0; tick <= horizon; tick++) {
+                        for (double partial : new double[] {0.0, 0.5, 1.0}) {
+                            for (ShieldImpactEffects.ShipRipples ship
+                                    : effects.ripples(tick, partial)) {
+                                for (ShieldRippleSpec spec : ship.ripples()) {
+                                    assertTrue(spec.intensity() > 0.0
+                                                    || spec.layers().drawsAnything(),
+                                            tuning + " " + viewer + " " + severity + " tick "
+                                                    + tick + " partial " + partial);
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    @Test
+    @DisplayName("the last frame of the band at a full partial tick is a glow-only frame, and the "
+            + "last frame of the tail at a full partial tick is empty")
+    void partialTickEdgesOfTheBandAndTail() {
+        ShieldImpactEffects effects = new ShieldImpactEffects(TUNING);
+        effects.accept(7L, anchor(ShieldRegion.FORWARD), ShieldImpactSeverity.HEAVY, false, 0L,
+                DEFAULTS);
+        long bandEnd = TUNING.lifetimeTicks();
+        int tail = ShieldImpactPresentation.residualGlowTicks(
+                ShieldImpactSeverity.HEAVY, TUNING.lifetimeTicks());
+        ShieldRippleSpec edge = effects.ripples(bandEnd - 1, 1.0).get(0).ripples().get(0);
+        assertEquals(0.0, edge.intensity());
+        assertEquals(1000, edge.agePermille());
+        assertTrue(edge.layers().glowIntensity() > 0.0);
+        assertTrue(effects.ripples(bandEnd + tail - 1, 1.0).isEmpty(),
+                "a full partial tick on the tail's last tick has faded the glow entirely");
     }
 
     @Test

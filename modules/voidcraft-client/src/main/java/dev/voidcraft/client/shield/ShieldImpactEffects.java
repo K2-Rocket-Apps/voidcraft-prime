@@ -6,6 +6,7 @@ import dev.voidcraft.client.bridge.ShieldImpactPresentation;
 import dev.voidcraft.model.shield.ShieldFeedbackTuning;
 import dev.voidcraft.model.shield.ShieldImpactSeverity;
 import dev.voidcraft.model.shield.ShieldRegion;
+import dev.voidcraft.model.shield.ShieldRippleLayers;
 import dev.voidcraft.model.shield.ShieldRippleSpec;
 import dev.voidcraft.model.shield.ShieldSurfaceAnchor;
 import java.util.ArrayList;
@@ -18,20 +19,36 @@ import java.util.Optional;
 
 /**
  * The client's bounded set of shield impacts that are currently visible, and the one place a
- * committed severity becomes a radius, an opacity, a colour, and a lifetime.
+ * committed severity becomes a radius, an opacity, a colour, and a lifetime — for the band, the
+ * impact core, and the residual glow alike.
  *
  * <p>Pure and engine-agnostic on purpose — it names no Minecraft and no Valkyrien Skies type — so
  * the whole lifetime/coalescing/cap policy is unit-testable with no game running, and the renderer
  * that does own a transform has nothing left to decide except where the ship is this frame.
  *
  * <p><b>What bounds the work.</b> An effect is keyed by {@code (ship, region)}, so a region under
- * sustained fire has exactly one live ripple no matter how fast the hits arrive: inside the tuned
- * coalesce window a new impact raises the running effect's severity without restarting it (which
- * is what stops a strobe at combat rates), and outside it the effect restarts. That caps a ship at
+ * sustained fire has exactly one live ripple no matter how fast the hits arrive: while the band is
+ * live and the hits keep coming inside the tuned coalesce window of one another, each new impact
+ * raises the running effect's severity without restarting it (which is what stops a strobe at
+ * combat rates), and a hit that arrives after a gap longer than the window, or after the band has
+ * faded, restarts the effect. The window slides with the latest hit rather than being anchored to
+ * the first: anchored, continuous fire would restart the effect every {@code window + 1} ticks and
+ * re-fire the bright core at three to four hertz, which is exactly the strobe — and exactly the
+ * photosensitive band — the rule exists to keep out. That caps a ship at
  * six effects — one per {@link ShieldRegion} — before the per-ship cap is even consulted, and the
  * total cap then bounds a client watching many ships at once. Per-frame cost is therefore a
  * function of visible impacts, exactly as Issue #22's performance section requires, and never of
  * ship block count or hit rate.
+ *
+ * <p><b>Three layers, one clock.</b> Issue #150 layered the effect: a bright core at the anchor
+ * that decays fastest, the expanding band, and a faint residual glow over the struck region that
+ * holds while the band is live and decays after it has gone. All three are driven from one
+ * {@code startTick} and one severity through {@link ShieldImpactPresentation}, so the glow tail is
+ * part of the same effect rather than a second entry in the store — a region in its glow phase
+ * still holds its one {@code (ship, region)} slot, still counts against the caps, and is still
+ * restarted by the next hit outside the coalesce window. An effect therefore lives for the band's
+ * tuned lifetime plus a severity-scaled tail, which is where "severity changes lifetime" comes
+ * from.
  *
  * <p><b>What it may not do.</b> Nothing here decides whether an impact happened, which region it
  * hit, or how severe it was; all three arrive already committed by the server. This class only
@@ -44,9 +61,6 @@ import java.util.Optional;
  * than lock it.
  */
 public final class ShieldImpactEffects {
-
-    /** Fraction of its final radius a ripple starts at, so it visibly expands from the impact. */
-    private static final double INITIAL_RADIUS_FRACTION = 0.25;
 
     private final ShieldFeedbackTuning tuning;
     private final Map<Long, Map<ShieldRegion, Effect>> byShip = new LinkedHashMap<>();
@@ -97,11 +111,16 @@ public final class ShieldImpactEffects {
         Map<ShieldRegion, Effect> ship =
                 byShip.computeIfAbsent(shipId, key -> new EnumMap<>(ShieldRegion.class));
         Effect existing = ship.get(anchor.region());
-        if (existing != null && nowTick - existing.startTick <= tuning.coalesceWindowTicks()) {
+        if (existing != null && existing.absorbs(nowTick, tuning)) {
             // Inside the window the running ripple absorbs the new hit: it may only get worse,
             // and it does not restart. Restarting here is what would strobe under sustained fire.
-            ship.put(anchor.region(), existing.absorbing(anchor, severity, collapsed, config));
+            ship.put(anchor.region(),
+                    existing.absorbing(anchor, severity, collapsed, nowTick, config));
         } else {
+            // A hit that lands in a region's residual-glow tail restarts it: the decaying glow is
+            // replaced by the new hit's own held glow, which can step darker for a lighter hit.
+            // Accepted rather than blended — the new band and core are what the eye follows, and
+            // the glow is the settling of the field behind them, so it settles to the new hit's.
             ship.put(anchor.region(),
                     new Effect(anchor, severity, collapsed, nowTick, config));
         }
@@ -147,11 +166,14 @@ public final class ShieldImpactEffects {
      * The strongest live impact on one ship, for bridge/interior feedback.
      *
      * <p>Interior feedback answers "what is happening to my ship", not "what happened to each
-     * face", so the loudest live effect wins rather than six competing shakes.
+     * face", so the loudest live effect wins rather than six competing shakes. An effect in its
+     * residual-glow phase no longer drives the bridge: the glow is the exterior field settling,
+     * not a hit still being taken, and a status line that outlived the band would tell the crew a
+     * hit was still landing when it was not.
      *
      * @param shipId the ship the viewer is aboard
      * @param nowTick the current client tick
-     * @return the feedback to apply, empty when nothing is live
+     * @return the feedback to apply, empty when no band is live
      */
     public Optional<BridgeFeedback> bridgeFeedback(long shipId, long nowTick) {
         prune(nowTick);
@@ -161,6 +183,9 @@ public final class ShieldImpactEffects {
         }
         Effect worst = null;
         for (Effect candidate : ship.values()) {
+            if (!candidate.bandLive(nowTick, tuning)) {
+                continue;
+            }
             if (worst == null || candidate.severity.ordinal() > worst.severity.ordinal()) {
                 worst = candidate;
             }
@@ -324,6 +349,7 @@ public final class ShieldImpactEffects {
         private final ShieldImpactSeverity severity;
         private final boolean collapsed;
         private final long startTick;
+        private final long lastHitTick;
         private final AccessibilityConfig config;
 
         private Effect(
@@ -332,11 +358,33 @@ public final class ShieldImpactEffects {
                 boolean collapsed,
                 long startTick,
                 AccessibilityConfig config) {
+            this(anchor, severity, collapsed, startTick, startTick, config);
+        }
+
+        private Effect(
+                ShieldSurfaceAnchor anchor,
+                ShieldImpactSeverity severity,
+                boolean collapsed,
+                long startTick,
+                long lastHitTick,
+                AccessibilityConfig config) {
             this.anchor = anchor;
             this.severity = severity;
             this.collapsed = collapsed;
             this.startTick = startTick;
+            this.lastHitTick = lastHitTick;
             this.config = config;
+        }
+
+        /**
+         * Whether a hit arriving now folds into this effect rather than restarting it: the band
+         * must still be live, and the hit must land inside the coalesce window of the previous
+         * one. Measured from the previous hit, not the first, so continuous fire is absorbed for
+         * the whole band and restarts only once the band has faded.
+         */
+        private boolean absorbs(long nowTick, ShieldFeedbackTuning tuning) {
+            return bandLive(nowTick, tuning)
+                    && nowTick - lastHitTick <= tuning.coalesceWindowTicks();
         }
 
         /**
@@ -347,25 +395,47 @@ public final class ShieldImpactEffects {
          * value: the anchor, so two hits on opposite corners of a face do not both draw at the
          * first corner, and the accessibility settings, so a viewer who changes them mid-combat is
          * not held to the old ones for the rest of the effect's life. Only {@code startTick} is
-         * kept, and keeping it is the whole point — it is what stops sustained fire strobing.
+         * kept, and keeping it is the whole point — it is what stops sustained fire strobing. The
+         * hit tick advances, so the coalesce window slides with the fire.
          */
         private Effect absorbing(
                 ShieldSurfaceAnchor newAnchor,
                 ShieldImpactSeverity newSeverity,
                 boolean newCollapsed,
+                long hitTick,
                 AccessibilityConfig newConfig) {
             ShieldImpactSeverity worst =
                     newSeverity.ordinal() > severity.ordinal() ? newSeverity : severity;
-            return new Effect(newAnchor, worst, collapsed || newCollapsed, startTick, newConfig);
+            return new Effect(
+                    newAnchor, worst, collapsed || newCollapsed, startTick, hitTick, newConfig);
+        }
+
+        private int glowTicks(ShieldFeedbackTuning tuning) {
+            return ShieldImpactPresentation.residualGlowTicks(severity, tuning.lifetimeTicks());
         }
 
         private boolean expired(long nowTick, ShieldFeedbackTuning tuning) {
-            return nowTick - startTick >= tuning.lifetimeTicks();
+            return nowTick - startTick >= tuning.lifetimeTicks() + glowTicks(tuning);
         }
 
+        private boolean bandLive(long nowTick, ShieldFeedbackTuning tuning) {
+            return nowTick - startTick < tuning.lifetimeTicks();
+        }
+
+        /** How far through the band's lifetime, {@code [0, 1]}; held at one through the glow tail. */
         private double age(long nowTick, double partialTick, ShieldFeedbackTuning tuning) {
             double elapsed = (nowTick - startTick) + partialTick;
-            return Math.max(0.0, Math.min(1.0, elapsed / tuning.lifetimeTicks()));
+            return clampUnit(elapsed / tuning.lifetimeTicks());
+        }
+
+        /** How far through the residual-glow tail, {@code [0, 1]}; zero while the band is live. */
+        private double glowAge(long nowTick, double partialTick, ShieldFeedbackTuning tuning) {
+            int tail = glowTicks(tuning);
+            if (tail <= 0) {
+                return 1.0;
+            }
+            double elapsed = (nowTick - startTick) + partialTick - tuning.lifetimeTicks();
+            return clampUnit(elapsed / tail);
         }
 
         private Optional<ShieldRippleSpec> spec(
@@ -376,25 +446,41 @@ public final class ShieldImpactEffects {
                 return Optional.empty();
             }
             double age = age(nowTick, partialTick, tuning);
-            // A reduced-motion viewer gets the effect at its final size, fading, rather than an
-            // expanding animation: the ripple is the most motion-heavy thing this feature draws,
-            // and dampening it is the same "reduce, do not drop" rule every other channel follows.
-            double growth = config.motionReduced()
-                    ? 1.0
-                    : INITIAL_RADIUS_FRACTION + (1.0 - INITIAL_RADIUS_FRACTION) * age;
-            double radius = anchor.rippleRadiusCapMetres() * strength * growth;
+            double growth = ShieldImpactPresentation.rippleGrowth(age, config);
+            double cap = anchor.rippleRadiusCapMetres();
+            double finalRadius = Math.min(cap * strength, cap);
+            double radius = finalRadius * growth;
             double opacity = clampUnit(opacityCeiling * (1.0 - age));
-            if (radius <= 0.0 || opacity <= 0.0) {
+            // The core is the flash of the hit itself, so it decays fastest: quadratic in age
+            // where the band is linear, which is what makes the centre read as a flash that the
+            // band spreads out from rather than as a second, smaller band.
+            double coreOpacity = clampUnit(
+                    ShieldImpactPresentation.coreIntensity(severity, config)
+                            * (1.0 - age) * (1.0 - age));
+            // The glow holds while the band is live and decays only once the band has gone, so
+            // the struck region stays faintly energised after the wavefront has passed over it.
+            double glowOpacity = clampUnit(
+                    ShieldImpactPresentation.residualGlowIntensity(severity, config)
+                            * (1.0 - glowAge(nowTick, partialTick, tuning)));
+            if (radius <= 0.0 || (opacity <= 0.0 && coreOpacity <= 0.0 && glowOpacity <= 0.0)) {
                 return Optional.empty();
             }
+            ShieldRippleLayers layers = new ShieldRippleLayers(
+                    cap * ShieldImpactPresentation.coreRadius(severity),
+                    coreOpacity,
+                    ShieldImpactPalette.coreArgb(severity, config, coreOpacity),
+                    finalRadius,
+                    glowOpacity,
+                    ShieldImpactPalette.argb(severity, config, glowOpacity));
             return Optional.of(new ShieldRippleSpec(
                     anchor.region(),
                     anchor,
-                    Math.min(radius, anchor.rippleRadiusCapMetres()),
+                    radius,
                     opacity,
                     collapsed,
                     ShieldImpactPalette.argb(severity, config, opacity),
-                    (int) Math.round(age * 1000.0)));
+                    (int) Math.round(age * 1000.0),
+                    layers));
         }
 
         private BridgeFeedback feedback(long nowTick, ShieldFeedbackTuning tuning) {

@@ -21,7 +21,8 @@ package dev.voidcraft.model.shield;
  *     let alone the ship
  * @param maxRippleRadiusMetres absolute ceiling on that radius, so a mega-ship's face does not
  *     produce a ripple the size of a building
- * @param lifetimeTicks how many client ticks one impact effect remains visible, positive
+ * @param lifetimeTicks how many client ticks one impact's band remains visible, positive; the
+ *     effect outlives it by a severity-scaled residual-glow tail presentation derives from it
  * @param coalesceWindowTicks two impacts on the same region within this many ticks become one
  *     effect at the stronger severity instead of two overlapping ones, non-negative
  * @param maxActivePerShip how many effects one ship may have alive at once, positive
@@ -67,8 +68,9 @@ public record ShieldFeedbackTuning(
 
     /**
      * The shipped defaults: a ripple reaches at most 35% of its face's smaller half-extent and no
-     * more than 6 m, lives 30 ticks (1.5 s), coalesces within 4 ticks, and a client renders at
-     * most six per ship and twenty-four in total.
+     * more than 6 m, its band lives 30 ticks (1.5 s) before a severity-scaled glow tail of up to
+     * as long again, hits coalesce within 4 ticks of one another, and a client renders at most
+     * six per ship and twenty-four in total.
      *
      * <p>Six per ship is deliberately one per {@link ShieldRegion}: a ship being hit on every face
      * at once still shows every face, and a face being hit repeatedly still shows one ripple. That

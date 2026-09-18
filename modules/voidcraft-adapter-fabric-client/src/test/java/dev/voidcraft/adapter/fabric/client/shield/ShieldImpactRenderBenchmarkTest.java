@@ -1,10 +1,9 @@
 package dev.voidcraft.adapter.fabric.client.shield;
 
-import dev.voidcraft.adapter.vs.client.shield.ShieldRippleGeometry;
-
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import dev.voidcraft.adapter.vs.client.shield.ShieldRippleGeometry;
 import dev.voidcraft.client.bridge.AccessibilityConfig;
 import dev.voidcraft.client.shield.ShieldImpactEffects;
 import dev.voidcraft.model.shield.ShieldFeedbackTuning;
@@ -29,15 +28,29 @@ import org.junit.jupiter.api.Test;
  * impacts, not ship block count". The driver hits every region of many ships at a sustained combat
  * rate and asserts that the per-frame geometry work converges to a constant that depends only on
  * the effect caps and the segment count.
+ *
+ * <p><b>Re-measured for Issue #150.</b> The flat annulus cost {@code 32 segments × 4 = 128}
+ * vertices per effect, {@code 24 × 128 = 3072} per frame at the total cap. The bowed, layered
+ * patch needs {@link ShieldRippleGeometry#BAND_RINGS} radial rows plus a core and a glow square,
+ * and the issue directed that any extra vertices come out of the segment count, not the caps:
+ * {@link ShieldFieldRenderer#SEGMENTS} is now 15, so a patch is
+ * {@code 4 × (2 × 15 + 2) = 128} vertices — the Issue #22 budget held exactly, and the per-frame
+ * ceiling is unchanged at 3072. {@link #issue22BudgetStillHolds} pins that arithmetic against the
+ * renderer's real constant rather than a copy of it.
  */
 class ShieldImpactRenderBenchmarkTest {
 
     private static final ShieldFeedbackTuning TUNING = ShieldFeedbackTuning.defaults();
     private static final AccessibilityConfig VIEWER = AccessibilityConfig.defaults();
-    private static final int SEGMENTS = 32;
 
-    /** Vertices a renderer emits per band: four per segment quad. */
-    private static final int VERTICES_PER_BAND = SEGMENTS * 4;
+    /** The renderer's own segment count, so the budget below is the one it actually spends. */
+    private static final int SEGMENTS = ShieldFieldRenderer.SEGMENTS;
+
+    /** Vertices a renderer emits per patch, every layer as quads. */
+    private static final int VERTICES_PER_PATCH = ShieldRippleGeometry.verticesPerPatch(SEGMENTS);
+
+    /** What one flat annulus cost before Issue #150: 32 segments of one quad each. */
+    private static final int ISSUE_22_VERTICES_PER_EFFECT = 32 * 4;
 
     private static ShieldSurfaceAnchor anchor(ShieldRegion region) {
         return ShieldImpactSurface.faceCentre(ShieldFieldGeometry.standard(), region, TUNING);
@@ -47,6 +60,27 @@ class ShieldImpactRenderBenchmarkTest {
         return new Matrix4d()
                 .translation(shipId * 100.0 + tick, 80.0 + tick * 0.25, -shipId * 250.0)
                 .rotate(new Quaterniond().rotateY(tick * 0.07).rotateX(shipId * 0.013));
+    }
+
+    @Test
+    @DisplayName("a region in its residual-glow tail still holds its slot, so the tail cannot "
+            + "raise the per-frame ceiling")
+    void glowTailStaysInsideTheCaps() {
+        // The tail makes an effect live longer than the band; if it were a second entry the
+        // total could exceed the cap while band and tail overlapped. It is the same entry.
+        ShieldImpactEffects effects = new ShieldImpactEffects(TUNING);
+        long ticks = TUNING.lifetimeTicks() * 3L;
+        for (long tick = 0; tick < ticks; tick++) {
+            for (int ship = 1; ship <= 8; ship++) {
+                effects.accept(ship, anchor(ShieldRegion.values()[(int) (tick % 6)]),
+                        ShieldImpactSeverity.COLLAPSE, true, tick, VIEWER);
+            }
+            int live = effects.activeCount(tick);
+            assertTrue(live <= TUNING.maxActiveTotal(), "tick " + tick + " held " + live);
+            int drawn = effects.ripples(tick, 0.0).stream()
+                    .mapToInt(ship -> ship.ripples().size()).sum();
+            assertTrue(drawn <= TUNING.maxActiveTotal(), "tick " + tick + " drew " + drawn);
+        }
     }
 
     @Test
@@ -74,9 +108,23 @@ class ShieldImpactRenderBenchmarkTest {
     }
 
     @Test
+    @DisplayName("the layered patch costs no more vertices than the flat annulus it replaced")
+    void issue22BudgetStillHolds() {
+        assertTrue(SEGMENTS >= ShieldRippleGeometry.MIN_SEGMENTS
+                && SEGMENTS <= ShieldRippleGeometry.MAX_SEGMENTS,
+                "the renderer's segment count stays inside the geometry's bounded range");
+        assertEquals(ISSUE_22_VERTICES_PER_EFFECT, VERTICES_PER_PATCH,
+                "Issue #150 pays for the bow's rows and the two layer squares out of the segment "
+                        + "count: " + SEGMENTS + " segments × " + ShieldRippleGeometry.BAND_RINGS
+                        + " rows × 4 + 2 squares × 4 must equal the old 32 × 4");
+        assertEquals(3072, VERTICES_PER_PATCH * TUNING.maxActiveTotal(),
+                "the per-frame ceiling at the total cap is the number Issue #22 recorded");
+    }
+
+    @Test
     @DisplayName("per-frame vertex work is a constant of the caps, not of hit rate or ship count")
     void perFrameVertexWorkIsBounded() {
-        int maxVerticesPerFrame = TUNING.maxActiveTotal() * VERTICES_PER_BAND;
+        int maxVerticesPerFrame = TUNING.maxActiveTotal() * VERTICES_PER_PATCH;
         long worstFrameVertices = 0L;
         for (int ships : new int[] {1, 4, 12, 64}) {
             ShieldImpactEffects effects = new ShieldImpactEffects(TUNING);
@@ -93,10 +141,13 @@ class ShieldImpactRenderBenchmarkTest {
                 for (ShieldImpactEffects.ShipRipples ship : effects.ripples(tick, 0.5f)) {
                     Matrix4d shipToWorld = transformFor(ship.shipId(), tick);
                     for (ShieldRippleSpec spec : ship.ripples()) {
-                        ShieldRippleGeometry.Band band =
+                        ShieldRippleGeometry.Patch patch =
                                 ShieldRippleGeometry.build(shipToWorld, spec, 0.08, SEGMENTS);
-                        assertEquals(SEGMENTS, band.segments());
-                        vertices += VERTICES_PER_BAND;
+                        assertEquals(SEGMENTS, patch.segments());
+                        // Count what a renderer that draws every layer as quads would emit, from
+                        // the geometry itself rather than from the formula, so the two cannot
+                        // drift apart unnoticed.
+                        vertices += 4L * ((patch.rings() - 1) * patch.segments() + 2);
                     }
                 }
                 assertTrue(vertices <= maxVerticesPerFrame,
@@ -111,19 +162,19 @@ class ShieldImpactRenderBenchmarkTest {
     }
 
     @Test
-    @DisplayName("one ship's cost never exceeds one band per region however hard it is hit")
-    void oneShipCostsAtMostOneBandPerRegion() {
+    @DisplayName("one ship's cost never exceeds one patch per region however hard it is hit")
+    void oneShipCostsAtMostOnePatchPerRegion() {
         ShieldImpactEffects effects = new ShieldImpactEffects(TUNING);
         for (long tick = 0; tick < 200; tick++) {
             for (int burst = 0; burst < 64; burst++) {
                 effects.accept(1L, anchor(ShieldRegion.values()[burst % 6]),
                         ShieldImpactSeverity.COLLAPSE, true, tick, VIEWER);
             }
-            int bands = effects.ripples(tick, 0.0).stream()
+            int patches = effects.ripples(tick, 0.0).stream()
                     .mapToInt(ship -> ship.ripples().size())
                     .sum();
-            assertTrue(bands <= ShieldRegion.values().length,
-                    "tick " + tick + " drew " + bands + " bands for one ship");
+            assertTrue(patches <= ShieldRegion.values().length,
+                    "tick " + tick + " drew " + patches + " patches for one ship");
         }
     }
 }

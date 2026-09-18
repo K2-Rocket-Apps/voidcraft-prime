@@ -40,6 +40,9 @@ public final class ShieldImpactPalette {
 
     private static final int MIN_ALPHA = 0x18;
 
+    /** How far the impact core's colour is pulled toward white, so it reads as hot. */
+    private static final double CORE_WHITENING = 0.6;
+
     private ShieldImpactPalette() {
     }
 
@@ -87,12 +90,40 @@ public final class ShieldImpactPalette {
      */
     public static int argb(
             ShieldImpactSeverity severity, AccessibilityConfig config, double opacity) {
-        Objects.requireNonNull(severity, "severity");
-        Objects.requireNonNull(config, "config");
+        return (alpha(opacity) << 24) | rgb(severity, config);
+    }
+
+    /**
+     * The impact core's colour: the severity's own hue pulled toward white, with the same alpha
+     * rule as {@link #argb}.
+     *
+     * <p>Derived from {@link #rgb} rather than a second table, so the colour-safe preference
+     * changes the core exactly as it changes the band, and the two always agree on which severity
+     * they are showing. The whitening is what makes the core read as the hottest part of the hit
+     * without an additive blend or a shader: a near-white centre inside a coloured band.
+     *
+     * @param severity the committed outcome
+     * @param config the viewer's accessibility settings
+     * @param opacity the core's current opacity in {@code [0, 1]}
+     * @return a packed {@code 0xAARRGGBB} value
+     */
+    public static int coreArgb(
+            ShieldImpactSeverity severity, AccessibilityConfig config, double opacity) {
+        int base = rgb(severity, config);
+        int red = whiten((base >> 16) & 0xFF);
+        int green = whiten((base >> 8) & 0xFF);
+        int blue = whiten(base & 0xFF);
+        return (alpha(opacity) << 24) | (red << 16) | (green << 8) | blue;
+    }
+
+    private static int whiten(int channel) {
+        return (int) Math.round(channel + (0xFF - channel) * CORE_WHITENING);
+    }
+
+    private static int alpha(double opacity) {
         if (!Double.isFinite(opacity) || opacity < 0.0 || opacity > 1.0) {
             throw new IllegalArgumentException("opacity must be in [0, 1], got " + opacity);
         }
-        int alpha = MIN_ALPHA + (int) Math.round((0xFF - MIN_ALPHA) * opacity);
-        return (alpha << 24) | rgb(severity, config);
+        return MIN_ALPHA + (int) Math.round((0xFF - MIN_ALPHA) * opacity);
     }
 }
