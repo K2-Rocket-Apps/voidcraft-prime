@@ -80,6 +80,41 @@ class ShieldImpactPaletteTest {
     }
 
     @Test
+    @DisplayName("the impact core is the severity's own hue pulled toward white, in both palettes")
+    void coreIsAWhitenedSeverityColour() {
+        for (AccessibilityConfig config : new AccessibilityConfig[] {DEFAULTS, SAFE}) {
+            for (ShieldImpactSeverity severity : ShieldImpactSeverity.values()) {
+                int band = ShieldImpactPalette.rgb(severity, config);
+                int core = ShieldImpactPalette.coreArgb(severity, config, 1.0) & 0x00FFFFFF;
+                assertTrue(relativeLuminance(core) > relativeLuminance(band),
+                        severity + " core must be lighter than its band");
+                assertTrue(core != 0xFFFFFF, severity + " core must keep some of its hue");
+                for (int shift : new int[] {16, 8, 0}) {
+                    assertTrue(((core >> shift) & 0xFF) >= ((band >> shift) & 0xFF),
+                            severity + " whitening never darkens a channel");
+                }
+            }
+        }
+    }
+
+    @Test
+    @DisplayName("the colour-safe preference changes the core exactly as it changes the band")
+    void coreHonoursTheColourSafeRamp() {
+        for (ShieldImpactSeverity severity : ShieldImpactSeverity.values()) {
+            assertNotEquals(
+                    ShieldImpactPalette.coreArgb(severity, DEFAULTS, 1.0),
+                    ShieldImpactPalette.coreArgb(severity, SAFE, 1.0),
+                    severity + " core must follow the palette the viewer chose");
+        }
+        assertEquals(
+                ShieldImpactPalette.argb(ShieldImpactSeverity.HEAVY, SAFE, 0.25) >>> 24,
+                ShieldImpactPalette.coreArgb(ShieldImpactSeverity.HEAVY, SAFE, 0.25) >>> 24,
+                "the core uses the band's own alpha rule, floor included");
+        assertThrows(IllegalArgumentException.class,
+                () -> ShieldImpactPalette.coreArgb(ShieldImpactSeverity.WEAK, DEFAULTS, -0.1));
+    }
+
+    @Test
     @DisplayName("the bridge alert ramp also honours the colour-safe preference")
     void bridgeAlertRampIsAccessible() {
         for (int level = 0; level < 4; level++) {

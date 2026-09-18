@@ -1,6 +1,7 @@
 package dev.voidcraft.client.bridge;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import dev.voidcraft.model.shield.ShieldImpactSeverity;
@@ -87,6 +88,105 @@ class ShieldImpactPresentationTest {
             String key = ShieldImpactPresentation.statusKey(severity);
             assertTrue(key.startsWith("voidcraft:shields.impact."));
         }
+    }
+
+    @Test
+    @DisplayName("the band grows from a quarter of its final radius, and holds at full size for a "
+            + "reduced-motion viewer")
+    void rippleGrowthIsDecidedHere() {
+        AccessibilityConfig defaults = AccessibilityConfig.defaults();
+        AccessibilityConfig motionReduced = new AccessibilityConfig(
+                true, false, false, 1.0, false, true);
+        assertEquals(0.25, ShieldImpactPresentation.rippleGrowth(0.0, defaults), 1e-12);
+        assertEquals(1.0, ShieldImpactPresentation.rippleGrowth(1.0, defaults), 1e-12);
+        assertTrue(ShieldImpactPresentation.rippleGrowth(0.5, defaults) > 0.25);
+        assertTrue(ShieldImpactPresentation.rippleGrowth(0.5, defaults) < 1.0);
+        for (double age : new double[] {0.0, 0.3, 1.0}) {
+            assertEquals(1.0, ShieldImpactPresentation.rippleGrowth(age, motionReduced),
+                    "no growth animation for a reduced-motion viewer");
+        }
+        assertThrows(IllegalArgumentException.class,
+                () -> ShieldImpactPresentation.rippleGrowth(1.5, defaults));
+    }
+
+    @Test
+    @DisplayName("the impact core rides the flash channel: damped for reduced flash, silent for NONE")
+    void coreIntensityFollowsTheFlashChannel() {
+        AccessibilityConfig defaults = AccessibilityConfig.defaults();
+        AccessibilityConfig flashReduced = new AccessibilityConfig(
+                false, true, false, 1.0, false, true);
+        for (ShieldImpactSeverity severity : ShieldImpactSeverity.values()) {
+            assertEquals(ShieldImpactPresentation.flashIntensity(severity, defaults),
+                    ShieldImpactPresentation.coreIntensity(severity, defaults), severity.name());
+            assertEquals(ShieldImpactPresentation.flashIntensity(severity, flashReduced),
+                    ShieldImpactPresentation.coreIntensity(severity, flashReduced),
+                    severity.name());
+        }
+        assertEquals(0.0, ShieldImpactPresentation.coreIntensity(ShieldImpactSeverity.NONE, defaults));
+        assertEquals(0.5,
+                ShieldImpactPresentation.coreIntensity(ShieldImpactSeverity.COLLAPSE, flashReduced),
+                "a reduced-flash viewer gets the steady mid value, not a full-strength core");
+    }
+
+    @Test
+    @DisplayName("the core grows with severity and always sits inside the band's final extent")
+    void coreRadiusGrowsWithSeverityInsideTheBand() {
+        double previous = 0.0;
+        for (ShieldImpactSeverity severity : ShieldImpactSeverity.values()) {
+            double core = ShieldImpactPresentation.coreRadius(severity);
+            double band = ShieldImpactPresentation.rippleRadius(severity);
+            if (severity == ShieldImpactSeverity.NONE) {
+                assertEquals(0.0, core);
+                continue;
+            }
+            assertTrue(core > previous, severity + " core must be larger than the step below");
+            assertTrue(core < band, severity + " core " + core + " must sit inside band " + band);
+            assertTrue(core < 1.0);
+            previous = core;
+        }
+    }
+
+    @Test
+    @DisplayName("the residual glow is a fraction of the flash, so it is damped exactly as the flash is")
+    void residualGlowIsAFaintFractionOfTheFlash() {
+        AccessibilityConfig defaults = AccessibilityConfig.defaults();
+        AccessibilityConfig flashReduced = new AccessibilityConfig(
+                false, true, false, 1.0, false, true);
+        for (ShieldImpactSeverity severity : ShieldImpactSeverity.values()) {
+            double glow = ShieldImpactPresentation.residualGlowIntensity(severity, defaults);
+            double flash = ShieldImpactPresentation.flashIntensity(severity, defaults);
+            if (severity == ShieldImpactSeverity.NONE) {
+                assertEquals(0.0, glow);
+                continue;
+            }
+            assertTrue(glow > 0.0, severity + " glow must draw");
+            assertTrue(glow < flash, severity + " glow must be fainter than the flash");
+            double reduced = ShieldImpactPresentation.residualGlowIntensity(severity, flashReduced);
+            assertEquals(
+                    ShieldImpactPresentation.flashIntensity(severity, flashReduced) / flash,
+                    reduced / glow, 1e-9,
+                    severity + " reduced flash must damp the glow by the same ratio as the flash");
+        }
+    }
+
+    @Test
+    @DisplayName("the residual glow outlives the band longer for a heavier hit, and not at all for NONE")
+    void residualGlowLifetimeScalesWithSeverity() {
+        int band = 30;
+        assertEquals(0, ShieldImpactPresentation.residualGlowTicks(ShieldImpactSeverity.NONE, band));
+        int weak = ShieldImpactPresentation.residualGlowTicks(ShieldImpactSeverity.WEAK, band);
+        int heavy = ShieldImpactPresentation.residualGlowTicks(ShieldImpactSeverity.HEAVY, band);
+        int overload =
+                ShieldImpactPresentation.residualGlowTicks(ShieldImpactSeverity.OVERLOAD, band);
+        int collapse =
+                ShieldImpactPresentation.residualGlowTicks(ShieldImpactSeverity.COLLAPSE, band);
+        assertTrue(weak > 0, "a drawable hit always leaves some glow");
+        assertTrue(weak < heavy);
+        assertTrue(heavy < overload);
+        assertTrue(overload < collapse);
+        assertTrue(collapse <= band, "the tail never exceeds one more band lifetime");
+        assertThrows(IllegalArgumentException.class,
+                () -> ShieldImpactPresentation.residualGlowTicks(ShieldImpactSeverity.HEAVY, 0));
     }
 
     @Test
