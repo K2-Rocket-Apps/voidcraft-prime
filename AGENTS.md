@@ -45,7 +45,7 @@ The GitHub issue is the unit of ownership. A valid implementation issue contains
   | `./gradlew verifySelectedPins` | the resolved graph still matches the ADR-0001 pins |
   | `./gradlew checkLifecycleEvidence` | the committed Issue #5 Valkyrien Skies runtime evidence still satisfies its acceptance criteria |
   | `./gradlew checkForceEvidence` | the committed Issue #11 force/torque/backend evidence still satisfies its acceptance criteria |
-  | `./gradlew test` (`ClientAssetCompletenessTest`) | every registered `voidcraft:` block/item has a resolvable blockstate/model and lang key |
+  | `./gradlew test` (`ClientAssetCompletenessTest`) | every registered `voidcraft:` block/item has a resolvable blockstate/model and lang key, and every `CombatCue` has a registered sound event, a `sounds.json` entry, a subtitle, and valid mono Ogg files ([`docs/combat-audio.md`](docs/combat-audio.md)) |
   | `scripts/dedicated-server-smoke.sh` | headless server boots, loads the mod, and shuts down cleanly |
   | `scripts/client-smoke.sh` | development client starts under Xvfb without errors |
   | `scripts/gate-failure-experiments.sh` | every gate above still fails on a seeded defect |

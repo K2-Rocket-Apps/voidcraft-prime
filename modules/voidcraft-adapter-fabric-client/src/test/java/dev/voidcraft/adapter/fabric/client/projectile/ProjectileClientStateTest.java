@@ -350,4 +350,21 @@ class ProjectileClientStateTest {
         assertEquals(0, ProjectileClientState.tracks().trackCount());
         assertTrue(ProjectileClientState.tracks().recentEvents().isEmpty());
     }
+
+    @Test
+    @DisplayName("acceptEvent reports whether the moment was committed, which is what gates its sound")
+    void acceptEventReportsAcceptance() {
+        assertTrue(ProjectileClientState.acceptEvent(overTheWire(new ProjectileEventPacket.Payload(
+                31L, (byte) ProjectileEventKind.LAUNCH.ordinal(),
+                (byte) MunitionKind.TORPEDO.ordinal(), 1.0, 2.0, 3.0))));
+        assertFalse(ProjectileClientState.acceptEvent(overTheWire(new ProjectileEventPacket.Payload(
+                32L, (byte) ProjectileEventKind.values().length,
+                ProjectileEventPacket.UNKNOWN_MUNITION_KIND, 1.0, 2.0, 3.0))),
+                "an event kind from a newer server is dropped, so it must not sound either");
+        assertFalse(ProjectileClientState.acceptEvent(overTheWire(new ProjectileEventPacket.Payload(
+                33L, (byte) ProjectileEventKind.IMPACT.ordinal(),
+                ProjectileEventPacket.UNKNOWN_MUNITION_KIND, Double.NaN, 2.0, 3.0))),
+                "a non-finite position is refused by the store, so it must not sound either");
+        assertFalse(ProjectileClientState.acceptEvent(null));
+    }
 }

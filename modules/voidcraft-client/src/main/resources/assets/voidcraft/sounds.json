@@ -1,0 +1,86 @@
+{
+  "combat.beam_discharge": {
+    "subtitle": "subtitles.voidcraft.combat.beam_discharge",
+    "sounds": [
+      {
+        "name": "voidcraft:combat/beam_discharge_1",
+        "attenuation_distance": 48
+      },
+      {
+        "name": "voidcraft:combat/beam_discharge_2",
+        "attenuation_distance": 48
+      }
+    ]
+  },
+  "combat.beam_impact": {
+    "subtitle": "subtitles.voidcraft.combat.beam_impact",
+    "sounds": [
+      {
+        "name": "voidcraft:combat/beam_impact_1",
+        "attenuation_distance": 48
+      },
+      {
+        "name": "voidcraft:combat/beam_impact_2",
+        "attenuation_distance": 48
+      }
+    ]
+  },
+  "combat.shield_impact": {
+    "subtitle": "subtitles.voidcraft.combat.shield_impact",
+    "sounds": [
+      {
+        "name": "voidcraft:combat/shield_impact_1",
+        "attenuation_distance": 32
+      },
+      {
+        "name": "voidcraft:combat/shield_impact_2",
+        "attenuation_distance": 32
+      }
+    ]
+  },
+  "combat.shield_collapse": {
+    "subtitle": "subtitles.voidcraft.combat.shield_collapse",
+    "sounds": [
+      {
+        "name": "voidcraft:combat/shield_collapse",
+        "attenuation_distance": 64
+      }
+    ]
+  },
+  "combat.torpedo_launch": {
+    "subtitle": "subtitles.voidcraft.combat.torpedo_launch",
+    "sounds": [
+      {
+        "name": "voidcraft:combat/torpedo_launch",
+        "attenuation_distance": 64
+      }
+    ]
+  },
+  "combat.projectile_impact": {
+    "subtitle": "subtitles.voidcraft.combat.projectile_impact",
+    "sounds": [
+      {
+        "name": "voidcraft:combat/projectile_impact",
+        "attenuation_distance": 64
+      }
+    ]
+  },
+  "combat.explosion": {
+    "subtitle": "subtitles.voidcraft.combat.explosion",
+    "sounds": [
+      {
+        "name": "voidcraft:combat/explosion",
+        "attenuation_distance": 96
+      }
+    ]
+  },
+  "combat.thruster_loop": {
+    "subtitle": "subtitles.voidcraft.combat.thruster_loop",
+    "sounds": [
+      {
+        "name": "voidcraft:combat/thruster_loop",
+        "attenuation_distance": 48
+      }
+    ]
+  }
+}

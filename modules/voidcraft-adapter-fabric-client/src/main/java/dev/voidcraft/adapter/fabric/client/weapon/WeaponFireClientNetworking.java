@@ -1,7 +1,11 @@
 package dev.voidcraft.adapter.fabric.client.weapon;
 
+import dev.voidcraft.adapter.fabric.client.audio.CombatAudioClient;
+import dev.voidcraft.adapter.fabric.client.bridge.AccessibilityHolder;
 import dev.voidcraft.adapter.fabric.weapon.WeaponFirePacket;
 import dev.voidcraft.adapter.vs.client.shield.VsClientShipTransforms;
+import dev.voidcraft.client.audio.CombatAudio;
+import dev.voidcraft.client.bridge.AccessibilityConfig;
 import dev.voidcraft.client.weapon.WeaponTracerEffects;
 import dev.voidcraft.model.space.ModelPoint;
 import dev.voidcraft.model.weapon.WeaponKind;
@@ -11,19 +15,17 @@ import net.fabricmc.fabric.api.client.networking.v1.ClientPlayConnectionEvents;
 import net.fabricmc.fabric.api.client.networking.v1.ClientPlayNetworking;
 import net.minecraft.client.Minecraft;
 import net.minecraft.core.particles.ParticleTypes;
-import net.minecraft.sounds.SoundEvents;
-import net.minecraft.sounds.SoundSource;
 import net.minecraft.util.RandomSource;
 import org.joml.Matrix4dc;
 import org.joml.Vector3d;
 
 /**
  * Receives resolved fire attempts and turns each into the client-side feedback a viewer actually
- * experiences: a tracer stored for {@code WeaponBeamRenderer} to draw, a one-shot discharge or
- * impact sound, and — for a hit, and only for a hit — a bounded burst of sparks at the cell it
- * landed on. Mirrors {@code ShieldImpactClientNetworking} exactly, including its defensive decode
- * discipline: an unrecognized weapon-kind ordinal from a newer server is dropped rather than thrown
- * out of the network thread.
+ * experiences: a tracer stored for {@code WeaponBeamRenderer} to draw, a Voidcraft discharge sound
+ * at the muzzle (Issue #168), and — for a hit, and only for a hit — an impact sound and a bounded
+ * burst of sparks at the cell it landed on. Mirrors {@code ShieldImpactClientNetworking} exactly,
+ * including its defensive decode discipline: an unrecognized weapon-kind ordinal from a newer
+ * server is dropped rather than thrown out of the network thread.
  *
  * <p><b>Why the sparks are emitted here rather than in the renderer.</b> A spark burst is a
  * one-shot event, not a thing with a lifetime the renderer has to keep re-drawing: vanilla's
@@ -84,13 +86,14 @@ public final class WeaponFireClientNetworking {
         }
         Vector3d endpoint = transform.get().transformPosition(new Vector3d(
                 payload.endpointX(), payload.endpointY(), payload.endpointZ()));
-        client.level.playLocalSound(
-                endpoint.x, endpoint.y, endpoint.z,
-                payload.hit() ? SoundEvents.GENERIC_EXPLODE : SoundEvents.FIRECHARGE_USE,
-                SoundSource.BLOCKS,
-                payload.hit() ? 0.6f : 0.4f,
-                payload.hit() ? 0.9f : 1.3f,
-                false);
+        Vector3d muzzle = transform.get().transformPosition(new Vector3d(
+                payload.originX(), payload.originY(), payload.originZ()));
+        // Two cues, each at the authoritative point it happened: the discharge at the muzzle, the
+        // impact — for a hit and only a hit — at the cell it struck. Both follow the one committed
+        // flag the packet carries, and neither is re-derived here.
+        AccessibilityConfig accessibility = AccessibilityHolder.get();
+        CombatAudioClient.play(client.level, CombatAudio.discharge(kind, accessibility), muzzle);
+        CombatAudioClient.play(client.level, CombatAudio.beamImpact(payload.hit(), accessibility), endpoint);
         emitImpactSparks(client, endpoint, WeaponTracerStyle.forKind(kind), payload.hit());
     }
 
