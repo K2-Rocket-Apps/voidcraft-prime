@@ -1,0 +1,316 @@
+package dev.voidcraft.adapter.vs.client.propulsion;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
+import dev.voidcraft.model.propulsion.ActuatorClass;
+import dev.voidcraft.model.propulsion.ActuatorPlumeSample;
+import dev.voidcraft.model.propulsion.ThrusterPlumeDetail;
+import dev.voidcraft.model.propulsion.ThrusterPlumeStyle;
+import dev.voidcraft.model.space.ModelPoint;
+import dev.voidcraft.model.space.ModelVector;
+import java.util.ArrayList;
+import java.util.List;
+import org.joml.Matrix4d;
+import org.joml.Vector3d;
+import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Test;
+
+class ThrusterPlumeGeometryTest {
+
+    private static final ModelVector FORWARD = new ModelVector(0.0, 0.0, 1.0);
+
+    private static ThrusterPlumeGeometry.Emission engine(
+            double x, double z, double intensity) {
+        return new ThrusterPlumeGeometry.Emission(
+                ActuatorPlumeSample.of(
+                        new ModelPoint(x, 0.0, z), FORWARD, ActuatorClass.MAIN_ENGINE, intensity,
+                        false),
+                intensity);
+    }
+
+    private static List<ThrusterPlumeGeometry.Quad> quadsOf(
+            List<ThrusterPlumeGeometry.Quad> quads, ThrusterPlumeGeometry.Layer layer) {
+        List<ThrusterPlumeGeometry.Quad> matching = new ArrayList<>();
+        for (ThrusterPlumeGeometry.Quad quad : quads) {
+            if (quad.layer() == layer) {
+                matching.add(quad);
+            }
+        }
+        return matching;
+    }
+
+    private static Vector3d centre(ThrusterPlumeGeometry.Quad quad) {
+        return new Vector3d(quad.a()).add(quad.b()).add(quad.c()).add(quad.d()).mul(0.25);
+    }
+
+    @Test
+    @DisplayName("a plume leaves the nozzle opposite the force the actuator puts on the hull")
+    void plumeLeavesTheNozzleOppositeTheThrust() {
+        List<ThrusterPlumeGeometry.Quad> quads = ThrusterPlumeGeometry.buildShip(
+                new Matrix4d(), List.of(engine(0.0, -8.0, 1.0)), ThrusterPlumeDetail.FULL,
+                ThrusterPlumeGeometry.ORIGIN);
+
+        ThrusterPlumeGeometry.Quad core =
+                quadsOf(quads, ThrusterPlumeGeometry.Layer.CORE).get(0);
+        // The nozzle end is the pair of corners at z = -8; the tip end must be further aft.
+        double nozzleZ = Math.max(core.a().z, core.d().z);
+        double tipZ = Math.min(core.b().z, core.c().z);
+        assertEquals(-8.0 - ThrusterPlumeStyle.NOZZLE_OFFSET_METRES, nozzleZ, 1e-9);
+        assertTrue(tipZ < nozzleZ, "the exhaust goes aft of a nozzle that pushes forward");
+    }
+
+    @Test
+    @DisplayName("every plume costs exactly the quads the frame budget is derived from")
+    void quadCountPerPlumeIsTheBudgetedOne() {
+        List<ThrusterPlumeGeometry.Quad> quads = ThrusterPlumeGeometry.buildShip(
+                new Matrix4d(), List.of(engine(0.0, -8.0, 1.0), engine(2.0, -8.0, 0.5)),
+                ThrusterPlumeDetail.FULL, ThrusterPlumeGeometry.ORIGIN);
+
+        assertEquals(2 * ThrusterPlumeStyle.QUADS_PER_PLUME, quads.size());
+    }
+
+    @Test
+    @DisplayName("a harder burn draws a longer plume")
+    void lengthTracksIntensity() {
+        double soft = plumeLength(0.2);
+        double hard = plumeLength(1.0);
+
+        assertTrue(hard > soft, "full burn " + hard + " was not longer than trim " + soft);
+    }
+
+    private static double plumeLength(double intensity) {
+        List<ThrusterPlumeGeometry.Quad> quads = ThrusterPlumeGeometry.buildShip(
+                new Matrix4d(), List.of(engine(0.0, 0.0, intensity)), ThrusterPlumeDetail.FULL,
+                ThrusterPlumeGeometry.ORIGIN);
+        ThrusterPlumeGeometry.Quad core =
+                quadsOf(quads, ThrusterPlumeGeometry.Layer.CORE).get(0);
+        return Math.abs(Math.min(core.b().z, core.c().z));
+    }
+
+    @Test
+    @DisplayName("rotating the hull rotates its exhaust, so a plume stays welded to its nozzle")
+    void plumeFollowsRotation() {
+        Matrix4d yawed = new Matrix4d().rotateY(Math.PI / 2.0);
+
+        List<ThrusterPlumeGeometry.Quad> quads = ThrusterPlumeGeometry.buildShip(
+                yawed, List.of(engine(0.0, -8.0, 1.0)), ThrusterPlumeDetail.FULL,
+                ThrusterPlumeGeometry.ORIGIN);
+        ThrusterPlumeGeometry.Quad core =
+                quadsOf(quads, ThrusterPlumeGeometry.Layer.CORE).get(0);
+
+        // A quarter turn about Y takes the ship's +Z onto world +X, so a nozzle at ship (0,0,-8)
+        // lands at world (-8,0,0) and its exhaust — which runs against the thrust — continues
+        // down world -X. Nothing is left on world z.
+        assertEquals(0.0, centre(core).z, 1e-6);
+        assertTrue(centre(core).x < -8.0, "the exhaust ran down world -X, got " + centre(core).x);
+    }
+
+    @Test
+    @DisplayName("coordinates are viewpoint-relative, so a distant hull does not lose precision")
+    void coordinatesAreViewpointRelative() {
+        double far = 400_000.0;
+        Matrix4d distant = new Matrix4d().translate(far, 0.0, 0.0);
+        Vector3d viewer = new Vector3d(far + 10.0, 0.0, 0.0);
+
+        List<ThrusterPlumeGeometry.Quad> quads = ThrusterPlumeGeometry.buildShip(
+                distant, List.of(engine(0.0, -8.0, 1.0)), ThrusterPlumeDetail.FULL, viewer);
+
+        for (ThrusterPlumeGeometry.Quad quad : quads) {
+            assertTrue(
+                    centre(quad).length() < 64.0,
+                    "a coordinate near the viewer stayed near it: " + centre(quad));
+        }
+    }
+
+    @Test
+    @DisplayName("a distant ship collapses to a bounded number of glows, never to every nozzle")
+    void distantShipCollapsesToAggregateGlows() {
+        List<ThrusterPlumeGeometry.Emission> bank = new ArrayList<>();
+        for (int index = 0; index < ThrusterPlumeStyle.MAX_PLUMES_PER_SHIP; index++) {
+            bank.add(engine(index, -8.0, 0.5));
+        }
+
+        List<ThrusterPlumeGeometry.Quad> quads = ThrusterPlumeGeometry.buildShip(
+                new Matrix4d(), bank, ThrusterPlumeDetail.AGGREGATE,
+                ThrusterPlumeGeometry.ORIGIN);
+
+        assertEquals(ThrusterPlumeStyle.AGGREGATE_GLOWS_PER_SHIP, quads.size());
+        assertEquals(
+                ThrusterPlumeStyle.AGGREGATE_GLOWS_PER_SHIP,
+                quadsOf(quads, ThrusterPlumeGeometry.Layer.AGGREGATE).size());
+    }
+
+    @Test
+    @DisplayName("a culled ship draws nothing at all")
+    void culledShipDrawsNothing() {
+        assertTrue(ThrusterPlumeGeometry.buildShip(
+                new Matrix4d(), List.of(engine(0.0, -8.0, 1.0)), ThrusterPlumeDetail.CULLED,
+                ThrusterPlumeGeometry.ORIGIN).isEmpty());
+    }
+
+    @Test
+    @DisplayName("a ship with nothing burning draws nothing at either level of detail")
+    void emptyShipDrawsNothing() {
+        assertTrue(ThrusterPlumeGeometry.buildShip(
+                new Matrix4d(), List.of(), ThrusterPlumeDetail.FULL,
+                ThrusterPlumeGeometry.ORIGIN).isEmpty());
+        assertTrue(ThrusterPlumeGeometry.buildShip(
+                new Matrix4d(), List.of(), ThrusterPlumeDetail.AGGREGATE,
+                ThrusterPlumeGeometry.ORIGIN).isEmpty());
+    }
+
+    @Test
+    @DisplayName("looking straight down a plume still produces drawable geometry")
+    void degenerateViewDirectionStaysDrawable() {
+        // The viewer sits exactly on the exhaust axis, where the perpendicular the ribbon is
+        // widened along would otherwise be the zero vector.
+        Vector3d onAxis = new Vector3d(0.0, 0.0, -20.0);
+
+        List<ThrusterPlumeGeometry.Quad> quads = ThrusterPlumeGeometry.buildShip(
+                new Matrix4d(), List.of(engine(0.0, 0.0, 1.0)), ThrusterPlumeDetail.FULL, onAxis);
+
+        assertFalse(quads.isEmpty());
+        for (ThrusterPlumeGeometry.Quad quad : quads) {
+            for (Vector3d corner : List.of(quad.a(), quad.b(), quad.c(), quad.d())) {
+                assertTrue(Double.isFinite(corner.x), "x was " + corner.x);
+                assertTrue(Double.isFinite(corner.y), "y was " + corner.y);
+                assertTrue(Double.isFinite(corner.z), "z was " + corner.z);
+            }
+        }
+    }
+
+    @Test
+    @DisplayName("a quad carries what the renderer needs to colour it, and nothing more")
+    void quadsCarryTheirOwnPresentationState() {
+        ThrusterPlumeGeometry.Emission impaired = new ThrusterPlumeGeometry.Emission(
+                ActuatorPlumeSample.of(
+                        ModelPoint.ORIGIN, FORWARD, ActuatorClass.MANEUVERING_THRUSTER, 0.6, true),
+                0.6);
+
+        List<ThrusterPlumeGeometry.Quad> quads = ThrusterPlumeGeometry.buildShip(
+                new Matrix4d(), List.of(impaired), ThrusterPlumeDetail.FULL,
+                ThrusterPlumeGeometry.ORIGIN);
+
+        for (ThrusterPlumeGeometry.Quad quad : quads) {
+            assertTrue(quad.impaired());
+            assertEquals(ActuatorClass.MANEUVERING_THRUSTER, quad.actuatorClass());
+            assertEquals(0.6, quad.intensity(), 0.01);
+        }
+    }
+
+    @Test
+    @DisplayName("a plume starts outside the block its actuator sits in")
+    void plumeStartsOutsideItsBlock() {
+        List<ThrusterPlumeGeometry.Quad> quads = ThrusterPlumeGeometry.buildShip(
+                new Matrix4d(), List.of(engine(0.0, 0.0, 1.0)), ThrusterPlumeDetail.FULL,
+                ThrusterPlumeGeometry.ORIGIN);
+
+        ThrusterPlumeGeometry.Quad core =
+                quadsOf(quads, ThrusterPlumeGeometry.Layer.CORE).get(0);
+        double rootZ = Math.max(core.a().z, core.d().z);
+        assertEquals(-ThrusterPlumeStyle.NOZZLE_OFFSET_METRES, rootZ, 1e-9);
+
+        ThrusterPlumeGeometry.Quad flare =
+                quadsOf(quads, ThrusterPlumeGeometry.Layer.NOZZLE).get(0);
+        assertEquals(-ThrusterPlumeStyle.NOZZLE_OFFSET_METRES, centre(flare).z, 1e-9);
+    }
+
+    @Test
+    @DisplayName("a plume tapers away from the hull instead of ending as a slab")
+    void plumeTapersTowardsItsTip() {
+        List<ThrusterPlumeGeometry.Quad> quads = ThrusterPlumeGeometry.buildShip(
+                new Matrix4d(), List.of(engine(0.0, 0.0, 1.0)), ThrusterPlumeDetail.FULL,
+                ThrusterPlumeGeometry.ORIGIN);
+
+        for (ThrusterPlumeGeometry.Layer layer : List.of(
+                ThrusterPlumeGeometry.Layer.CORE, ThrusterPlumeGeometry.Layer.GLOW)) {
+            ThrusterPlumeGeometry.Quad ribbon = quadsOf(quads, layer).get(0);
+            double atRoot = new Vector3d(ribbon.a()).sub(ribbon.d()).length();
+            double atTip = new Vector3d(ribbon.b()).sub(ribbon.c()).length();
+            assertTrue(atTip < atRoot, layer + " ended as wide as it started");
+            assertTrue(atTip > 0.0, layer + " ended at zero width");
+        }
+    }
+
+    @Test
+    @DisplayName("the nozzle flare faces the viewer, wherever the viewer is")
+    void nozzleFlareFacesTheViewer() {
+        Vector3d viewer = new Vector3d(30.0, 12.0, -5.0);
+
+        List<ThrusterPlumeGeometry.Quad> quads = ThrusterPlumeGeometry.buildShip(
+                new Matrix4d(), List.of(engine(0.0, 0.0, 1.0)), ThrusterPlumeDetail.FULL, viewer);
+        ThrusterPlumeGeometry.Quad flare =
+                quadsOf(quads, ThrusterPlumeGeometry.Layer.NOZZLE).get(0);
+
+        Vector3d normal = new Vector3d(flare.b()).sub(flare.a())
+                .cross(new Vector3d(flare.d()).sub(flare.a()))
+                .normalize();
+        Vector3d toViewer = new Vector3d(centre(flare)).negate().normalize();
+        assertEquals(1.0, Math.abs(normal.dot(toViewer)), 1e-6);
+    }
+
+    @Test
+    @DisplayName("aggregate glows keep a hull's separate banks separate")
+    void aggregateGlowsKeepBanksApart() {
+        List<ThrusterPlumeGeometry.Emission> bowAndStern = new ArrayList<>();
+        for (int index = 0; index < 4; index++) {
+            bowAndStern.add(engine(index, 60.0, 0.9));
+            bowAndStern.add(engine(index, -60.0, 0.9));
+        }
+
+        List<ThrusterPlumeGeometry.Quad> quads = ThrusterPlumeGeometry.buildShip(
+                new Matrix4d(), bowAndStern, ThrusterPlumeDetail.AGGREGATE,
+                ThrusterPlumeGeometry.ORIGIN);
+
+        boolean nearBow = false;
+        boolean nearStern = false;
+        for (ThrusterPlumeGeometry.Quad quad : quads) {
+            double z = centre(quad).z;
+            nearBow |= z > 30.0;
+            nearStern |= z < -30.0;
+            assertTrue(
+                    Math.abs(z) > 30.0,
+                    "a glow averaged two banks into the middle of the hull at z = " + z);
+        }
+        assertTrue(nearBow && nearStern, "both banks kept a glow of their own");
+    }
+
+    @Test
+    @DisplayName("a plume too far to put in a vertex buffer is dropped, even on a near ship")
+    void unreachablePlumeIsDroppedFromANearShip() {
+        // A near ship whose set carries one coordinate no renderer can cast to a float: the level
+        // of detail follows the nearest nozzle, so only a per-plume guard catches this one.
+        ThrusterPlumeGeometry.Emission unreachable = new ThrusterPlumeGeometry.Emission(
+                ActuatorPlumeSample.of(
+                        new ModelPoint(ActuatorPlumeSample.MAX_POSITION_METRES, 0.0, 0.0),
+                        FORWARD, ActuatorClass.MAIN_ENGINE, 1.0, false),
+                1.0);
+
+        List<ThrusterPlumeGeometry.Quad> quads = ThrusterPlumeGeometry.buildShip(
+                new Matrix4d(), List.of(engine(0.0, -8.0, 1.0), unreachable),
+                ThrusterPlumeDetail.FULL, ThrusterPlumeGeometry.ORIGIN);
+
+        assertEquals(ThrusterPlumeStyle.QUADS_PER_PLUME, quads.size());
+        for (ThrusterPlumeGeometry.Quad quad : quads) {
+            assertTrue(Math.abs(centre(quad).x) < 64.0);
+        }
+    }
+
+    @Test
+    @DisplayName("the nearest range is what a ship's level of detail is chosen from")
+    void nearestRangeIsTheNearestNozzle() {
+        double range = ThrusterPlumeGeometry.nearestRangeMetres(
+                new Matrix4d(),
+                List.of(engine(0.0, -40.0, 1.0), engine(0.0, -10.0, 1.0)),
+                ThrusterPlumeGeometry.ORIGIN);
+
+
+        assertEquals(10.0, range, 1e-9);
+        assertEquals(
+                Double.POSITIVE_INFINITY,
+                ThrusterPlumeGeometry.nearestRangeMetres(
+                        new Matrix4d(), List.of(), ThrusterPlumeGeometry.ORIGIN));
+    }
+}
