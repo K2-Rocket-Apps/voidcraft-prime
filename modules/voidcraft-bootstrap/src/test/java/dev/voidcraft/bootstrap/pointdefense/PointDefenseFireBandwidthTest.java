@@ -51,12 +51,10 @@ import dev.voidcraft.model.space.ShipFrame;
 import dev.voidcraft.model.space.WorldPoint;
 import dev.voidcraft.model.space.WorldVector;
 import dev.voidcraft.model.time.TickStamp;
-import io.netty.buffer.Unpooled;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
 import java.util.Optional;
-import net.minecraft.network.FriendlyByteBuf;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
@@ -75,9 +73,11 @@ import org.junit.jupiter.api.Test;
  * real mounts fed by real generators, against a stream of incoming rounds topped up every tick so a
  * mount that is ready always has something to shoot at. What limits the fire rate is therefore what
  * limits it in the game: each mount's cooldown, its heat, and the power delivered to it, none of which
- * this test chooses. The byte count is what the real encoder produces plus Minecraft's own
- * custom-payload framing, because a per-observer budget is spent on what the connection carries and
- * not on what {@link PointDefenseFirePacket#write} emits.
+ * this test chooses. The byte count is {@link PointDefenseFirePacket#wireBytes} — the packet body
+ * plus Minecraft's own custom-payload framing, because a per-observer budget is spent on what the
+ * connection carries and not on what the encoder emits — which {@code PointDefenseFirePacketTest}
+ * pins against the real encoder byte for byte. This module may not name
+ * {@code net.minecraft.network}, so it cannot encode a packet itself.
  *
  * <p><b>Two arrays, because phase decides the packet count.</b> A volley is one packet per ship per
  * tick, so an array whose mounts fire in step pays fewer headers than one whose mounts are spread
@@ -235,14 +235,17 @@ class PointDefenseFireBandwidthTest {
 
     /**
      * What the same shots would have cost as one {@code WeaponFirePacket} each, the way a beam mount
-     * is announced: the real encoder's body plus that channel's own framing, one packet per shot.
+     * is announced: that channel's body plus Minecraft's custom-payload framing, one packet per shot.
+     *
+     * <p>The framing is the packet id as a one-byte {@code VarInt} and the channel name as a
+     * length-prefixed string, the same rule {@code PointDefenseFirePacketTest} pins against the real
+     * encoder for this feature's own channel and {@code WeaponFirePacketTest} pins the body of that
+     * one against. Computed rather than encoded because this module may not name
+     * {@code net.minecraft.network} (ADR-0002 Decision D1), which is also why the point-defense figures
+     * use {@link PointDefenseFirePacket#wireBytes}.
      */
     private static double weaponFireAlternativeKibPerSecond(long shots) {
-        FriendlyByteBuf body = new FriendlyByteBuf(Unpooled.buffer());
-        WeaponFirePacket.write(body, new WeaponFirePacket.Payload(1L, 0, false, 0, 0, 0, 0, 0, 0));
-        FriendlyByteBuf channel = new FriendlyByteBuf(Unpooled.buffer());
-        channel.writeUtf(WeaponFirePacket.CHANNEL.toString());
-        long wireBytesPerShot = body.readableBytes() + 1 + channel.readableBytes();
+        long wireBytesPerShot = WeaponFirePacket.ENCODED_BYTES + 2 + WeaponFirePacket.CHANNEL.toString().length();
         return shots * wireBytesPerShot / 1024.0 / MEASURED_SECONDS;
     }
 
@@ -280,11 +283,14 @@ class PointDefenseFireBandwidthTest {
                 peakPacketBytes, peakShots);
     }
 
-    /** What one volley costs the connection: the real encoder's body plus the channel's framing. */
+    /**
+     * What one volley costs the connection: the packet's own accounting, which {@code
+     * PointDefenseFirePacketTest} pins against the real encoder byte for byte, plus the custom-payload
+     * framing it also pins.
+     */
     private static int wireBytesOf(long shipId, PointDefenseVolleyEvent volley) {
-        FriendlyByteBuf buf = new FriendlyByteBuf(Unpooled.buffer());
-        PointDefenseFirePacket.write(buf, PointDefenseFireBroadcastHook.payloadOf(shipId, volley));
-        return buf.readableBytes() + PointDefenseFirePacket.WIRE_OVERHEAD_BYTES;
+        return PointDefenseFirePacket.wireBytes(
+                PointDefenseFireBroadcastHook.payloadOf(shipId, volley).shots().size());
     }
 
     private record Measurement(

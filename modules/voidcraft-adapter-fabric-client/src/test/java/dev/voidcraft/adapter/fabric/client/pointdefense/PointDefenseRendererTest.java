@@ -119,7 +119,8 @@ class PointDefenseRendererTest {
                 prepare(tracers, new InterceptFlashEffects(), 0L, 0.25, CAMERA, onlyShipTwo);
 
         assertEquals(1, layer(drawn, PointDefenseGeometry.Layer.MUZZLE_FLASH).size(),
-                "ship 1 is not loaded this frame, so only ship 2's burst is drawn; ship 1's keeps expiring on its own clock");
+                "ship 1 is not loaded this frame, so only ship 2's burst is drawn; "
+                        + "ship 1's keeps expiring on its own clock");
     }
 
     @Test
@@ -168,8 +169,10 @@ class PointDefenseRendererTest {
                 new PointDefenseTracerEffects(), flashes, 0L, 0.0, new Vector3d(10.0, 4.0, -12.0), IDENTITY);
 
         assertEquals(InterceptFlashStyle.QUADS_PER_FLASH, drawn.size());
-        assertEquals(InterceptFlashStyle.CORE_COLOR_ARGB, layer(drawn, PointDefenseGeometry.Layer.FLASH_CORE).get(0).argb());
-        assertEquals(InterceptFlashStyle.GLOW_COLOR_ARGB, layer(drawn, PointDefenseGeometry.Layer.FLASH_GLOW).get(0).argb());
+        assertEquals(InterceptFlashStyle.CORE_COLOR_ARGB,
+                layer(drawn, PointDefenseGeometry.Layer.FLASH_CORE).get(0).argb());
+        assertEquals(InterceptFlashStyle.GLOW_COLOR_ARGB,
+                layer(drawn, PointDefenseGeometry.Layer.FLASH_GLOW).get(0).argb());
         PointDefenseGeometry.Quad core = layer(drawn, PointDefenseGeometry.Layer.FLASH_CORE).get(0).quad();
         Vector3d centre = new Vector3d(core.a()).add(core.c()).mul(0.5);
         assertEquals(20.0, centre.x, 1e-9, "the flash is 20 m from the camera along x");

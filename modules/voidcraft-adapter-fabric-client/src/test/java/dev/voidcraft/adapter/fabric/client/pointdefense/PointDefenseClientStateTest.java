@@ -178,7 +178,8 @@ class PointDefenseClientStateTest {
     }
 
     @Test
-    @DisplayName("the geometry's culling radius is the broadcast interest radius, so nothing is drawn a server never announced")
+    @DisplayName("the geometry's culling radius is the broadcast interest radius, "
+            + "so nothing is drawn a server never announced")
     void theCullingRadiusIsTheBroadcastRadius() {
         assertEquals(WeaponFireBroadcast.INTEREST_RADIUS_METRES, PointDefenseGeometry.CULL_BEYOND_METRES);
     }
