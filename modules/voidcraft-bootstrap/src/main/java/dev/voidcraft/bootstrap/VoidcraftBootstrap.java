@@ -29,6 +29,7 @@ import dev.voidcraft.bootstrap.bridge.StationCommandDiagnostics;
 import dev.voidcraft.bootstrap.ewar.LiveInterferenceIndex;
 import dev.voidcraft.bootstrap.ewar.LockChangeDiagnostics;
 import dev.voidcraft.bootstrap.atmosphere.DecompressionReplicationHook;
+import dev.voidcraft.bootstrap.pointdefense.PointDefenseFireBroadcastHook;
 import dev.voidcraft.bootstrap.projectile.ProjectileBroadcastHook;
 import dev.voidcraft.bootstrap.propulsion.ThrusterPlumeBroadcastHook;
 import dev.voidcraft.bootstrap.sensor.ScienceReplicationHook;
@@ -728,6 +729,10 @@ public final class VoidcraftBootstrap implements ModInitializer {
         launchers.addEffectHook(projectileBroadcast);
         projectiles.addEffectHook(projectileBroadcast);
         pointDefense.addEffectHook(projectileBroadcast);
+        // Firing is announced apart from interception: a miss is fired all the same, and until this
+        // hook existed a mount's fire had no client-visible event at all. It needs the ship adapter
+        // the intercept hook above does not, because a volley is ship-local geometry.
+        pointDefense.addFireHook(new PointDefenseFireBroadcastHook(server, ships));
         PowerTickDriver powerDriver = new PowerTickDriver(power, allocation, reactors);
         registry.addListener(power);
         registry.addListener(allocation);
