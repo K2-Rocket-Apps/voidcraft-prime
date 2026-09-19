@@ -7,10 +7,12 @@ import dev.voidcraft.contract.lock.LockProjection;
 import dev.voidcraft.model.lock.LockCause;
 import dev.voidcraft.model.lock.LockState;
 import dev.voidcraft.model.sensor.ContactToken;
+import dev.voidcraft.model.sensor.ScanTier;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.function.Function;
 
 /**
  * The client's memory of the locks the server has published: what each one looked like a moment ago
@@ -29,9 +31,14 @@ import java.util.Optional;
  * per contact, so a change can be recognised, and the cause that broke a lock, which the wire
  * carries for a single tick — see {@link LockIndicatorPresentation#readoutOf}.
  *
+ * <p><b>Cues are raised last.</b> {@link #accept} finishes updating every lock and commits the whole
+ * report before it tells the {@link LockCueSink} anything, so a sink that looks back at the tracker
+ * sees the complete picture. A sink that throws does not tear the tracker or cost the crew the cues
+ * after it: every cue is still delivered, and the first failure is rethrown once they have been.
+ *
  * <p>Bounded by {@link LockProjection#MAXIMUM_PER_OBSERVER}, the most a report can carry.
  * {@link #advance} and the track accessors allocate nothing, so they are safe every frame;
- * {@link #accept} allocates per report, which is per change and not per tick.
+ * {@link #accept} allocates per report, which is per change and not per frame.
  *
  * <p>Client-thread confined and engine-agnostic.
  */
@@ -41,6 +48,10 @@ public final class LockTracker {
 
     private final LockCueSink cues;
     private final List<Track> tracks = new ArrayList<>(LockProjection.MAXIMUM_PER_OBSERVER);
+
+    /** One cue waiting for the report that raised it to finish committing. */
+    private record Pending(LockCue cue, ContactToken contact) {
+    }
 
     /**
      * Creates a tracker.
@@ -52,6 +63,18 @@ public final class LockTracker {
     }
 
     /**
+     * Takes a newly published report of this seat's locks, with no knowledge of how deeply their
+     * contacts have been scanned.
+     *
+     * @param rows the seat's own locks, in the order the server published them
+     * @param tick the client tick the report arrived on
+     * @see #accept(List, long, Function)
+     */
+    public void accept(List<LockRow> rows, long tick) {
+        accept(rows, tick, token -> Optional.empty());
+    }
+
+    /**
      * Takes a newly published report of this seat's locks.
      *
      * <p>A contact seen for the first time is adopted silently: a lock already held when the client
@@ -60,24 +83,30 @@ public final class LockTracker {
      *
      * @param rows the seat's own locks, in the order the server published them
      * @param tick the client tick the report arrived on
+     * @param tiers the seat's own scan tier on each contact, from the same report, when it has one
+     * @throws RuntimeException the first failure of the cue sink, after every cue was delivered
      */
-    public void accept(List<LockRow> rows, long tick) {
+    public void accept(List<LockRow> rows, long tick, Function<ContactToken, Optional<ScanTier>> tiers) {
         Objects.requireNonNull(rows, "rows");
+        Objects.requireNonNull(tiers, "tiers");
         List<Track> next = new ArrayList<>(Math.min(rows.size(), LockProjection.MAXIMUM_PER_OBSERVER));
+        List<Pending> pending = new ArrayList<>(2);
         for (LockRow row : rows) {
             if (next.size() == LockProjection.MAXIMUM_PER_OBSERVER) {
                 break;
             }
+            Optional<ScanTier> tier = tiers.apply(row.contact());
             Track track = take(row.contact());
             if (track == null) {
-                next.add(new Track(row));
+                next.add(new Track(row, tier));
             } else {
-                track.update(row, tick, cues);
+                track.update(row, tick, tier, pending);
                 next.add(track);
             }
         }
         tracks.clear();
         tracks.addAll(next);
+        dispatch(pending);
     }
 
     /**
@@ -129,6 +158,24 @@ public final class LockTracker {
         return null;
     }
 
+    private void dispatch(List<Pending> pending) {
+        RuntimeException failure = null;
+        for (Pending cue : pending) {
+            try {
+                cues.raise(cue.cue(), cue.contact());
+            } catch (RuntimeException failed) {
+                if (failure == null) {
+                    failure = failed;
+                } else {
+                    failure.addSuppressed(failed);
+                }
+            }
+        }
+        if (failure != null) {
+            throw failure;
+        }
+    }
+
     /** One lock: its published readout, and the animation values that lag behind it. */
     public static final class Track {
 
@@ -145,7 +192,7 @@ public final class LockTracker {
         private long lossStart = NEVER;
         private Object renderCache;
 
-        private Track(LockRow row) {
+        private Track(LockRow row, Optional<ScanTier> tier) {
             this.state = row.state();
             this.lossCause = row.state() == LockState.BROKEN && LockIndicatorPresentation.isLossCause(row.cause())
                     ? row.cause()
@@ -154,10 +201,10 @@ public final class LockTracker {
             this.targetQuality = row.qualityPermille() / 1000.0;
             this.shownProgress = targetProgress;
             this.shownQuality = targetQuality;
-            this.readout = LockIndicatorPresentation.readoutOf(row, Optional.ofNullable(lossCause));
+            this.readout = LockIndicatorPresentation.readoutOf(row, Optional.ofNullable(lossCause), tier);
         }
 
-        private void update(LockRow row, long tick, LockCueSink cues) {
+        private void update(LockRow row, long tick, Optional<ScanTier> tier, List<Pending> pending) {
             LockState previous = state;
             state = row.state();
             targetProgress = row.progressPermille() / 1000.0;
@@ -175,18 +222,21 @@ public final class LockTracker {
             boolean lost = previous.guiding() && state == LockState.BROKEN;
             settleStart = acquired ? tick : (state == LockState.LOCKED ? settleStart : NEVER);
             lossStart = lost ? tick : (state == LockState.BROKEN ? lossStart : NEVER);
-            Readout decided = LockIndicatorPresentation.readoutOf(row, Optional.ofNullable(lossCause));
+
+            // An equal readout keeps the very same instance, which is what lets a surface's cache,
+            // keyed on that instance, survive the report that arrives every tick with nothing new.
+            Readout decided = LockIndicatorPresentation.readoutOf(row, Optional.ofNullable(lossCause), tier);
             if (!decided.equals(readout)) {
+                readout = decided;
                 renderCache = null;
             }
-            readout = decided;
 
-            // Cues last, so a sink that looks at this track sees the transition it is being told of.
+            // Recorded, not raised: the tracker has not committed the whole report yet.
             if (acquired) {
-                cues.raise(LockCue.LOCK_ACQUIRED, row.contact());
+                pending.add(new Pending(LockCue.LOCK_ACQUIRED, row.contact()));
             }
             if (lost) {
-                cues.raise(LockCue.LOCK_LOST, row.contact());
+                pending.add(new Pending(LockCue.LOCK_LOST, row.contact()));
             }
         }
 
@@ -207,7 +257,8 @@ public final class LockTracker {
         /**
          * What the server last published for this lock, decided for display.
          *
-         * @return the readout; unchanged by {@link LockTracker#advance}
+         * @return the readout; unchanged by {@link LockTracker#advance}, and the same instance for as
+         *     long as reports keep saying the same thing
          */
         public Readout readout() {
             return readout;
@@ -227,8 +278,8 @@ public final class LockTracker {
 
         /**
          * Keeps a value built from {@link #readout()}. It is dropped, and must be rebuilt, whenever
-         * a report changes the readout; an unchanged report and every {@link LockTracker#advance}
-         * leave it alone.
+         * a report changes the readout; an equal report and every {@link LockTracker#advance} leave
+         * it alone.
          *
          * @param cache the value to keep
          */

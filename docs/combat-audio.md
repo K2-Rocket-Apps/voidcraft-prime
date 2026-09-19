@@ -35,15 +35,16 @@ whether the round detonated, and a sound must follow a committed outcome, not a 
 
 Issue #168 lists eleven cues in priority order, says to "stop where quality runs out", and says of its
 dependencies that it "can start on the six that already have call sites and pick up the rest as they
-land". Three cues are not shipped, and in each case the *trigger* is defined by an issue that is still
+land". Three cues are not shipped. For two of them the *trigger* is still defined by an issue that is
 open — which is what those issues say of themselves ("define the cue here, let the combat audio pass
-supply the sample"). Registering a cue with no caller would be the placeholder registry `AGENTS.md`
+supply the sample"); for the lock cues the trigger has since been defined (#163) and only the sample
+is outstanding. Registering a cue with no caller would be the placeholder registry `AGENTS.md`
 prohibits, so each joins `CombatCue` in the change that gives it a call site.
 
 | Cue | Owner | Why not shipped |
 |---|---|---|
 | Point-defense burst | #156 | The engagement outcome (`PointDefenseEngagementOutcome`) is returned to the server tick and never broadcast; point defense notifies the projectile effect hook only on a hit, as the `INTERCEPT` event, which already plays `EXPLOSION`. A burst of point-defense *fire* has no wire signal until #156 adds its presentation channel. |
-| Target lock acquired / lost | #163 (trigger defined), this pass (sample) | **The trigger now exists; the sample does not.** Issue #163 defined what "acquired" and "lost" mean and raises them as `LockCue.LOCK_ACQUIRED` / `LOCK_LOST` through a `LockCueSink` ([`docs/target-lock-ui.md`](target-lock-ui.md#the-audio-hook)). Neither is a `CombatCue` yet, because a `CombatCue` needs a registered sound event, a subtitle, and a real `.ogg`, and the asset gate fails until all three exist. To ship them: add the two `CombatCue` members and their samples per [Adding a cue](#adding-a-cue), then call `ScienceClientState.setLockCueSink` with a sink that plays them through `CombatAudio`, so the volume goes through `AccessibilityConfig.scaleVolume` like every other cue. |
+| Target lock acquired / lost | #163 (trigger defined), #168 (sample) | **The trigger now exists; the sample does not, and #168 still owes it.** Issue #163 defined what "acquired" and "lost" mean and raises them as `LockCue.LOCK_ACQUIRED` / `LOCK_LOST` through a `LockCueSink` ([`docs/target-lock-ui.md`](target-lock-ui.md#the-audio-hook)). Neither is a `CombatCue` yet, because a `CombatCue` needs a registered sound event, a subtitle, and a real `.ogg`, and the asset gate fails until all three exist. To ship them: add the two `CombatCue` members and their samples per [Adding a cue](#adding-a-cue), then call `ScienceClientState.setLockCueSink` with a sink that plays them through `CombatAudio`, so the volume goes through `AccessibilityConfig.scaleVolume` like every other cue. **Do not bind a loud alarm to `LOCK_LOST` yet:** the server reports a crew clearing or switching a designation as `BROKEN/SIGNAL_LOST`, exactly like a real loss, so every deliberate re-designation raises it. That is tracked as #182. |
 | Critical warning (per-severity alert) | #161 | The only client-visible alert level is `BridgeStationBlock.ALERT_LEVEL`, a per-console block-state property that drives the console's light through ordinary block-state replication; it updates only when that console refreshes and exists only for consoles in loaded chunks. There is no ship-wide alert stream, and `BridgeAlertProjector` still has no production caller (#110). #161 defines the ship alert system and its per-severity cue. |
 
 The shield *recovery* cue the issue also mentions has no recovery event to bind to either (#151).

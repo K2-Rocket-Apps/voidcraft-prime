@@ -28,8 +28,13 @@ public enum LockCue {
     /**
      * A lock that was guiding stopped: a published {@code LOCKED} or {@code DEGRADED} followed by a
      * published {@code BROKEN}. An acquisition dying is not a lost lock, and a lock that simply
-     * vanishes from the report is silent, because a crew releasing their own lock cannot be told
-     * from any other release on the wire.
+     * vanishes from the report is silent.
+     *
+     * <p><b>This also fires when the crew clears or changes their designation.</b> The server feeds
+     * a lock only while it is the designated target and breaks every other one with
+     * {@code SIGNAL_LOST}, so a deliberate release is on the wire exactly as a real loss of signal
+     * is, and nothing here can tell them apart. Do not bind a loud alarm to this cue until the
+     * server reports a deliberate release as its own cause (Issue #182).
      */
     LOCK_LOST
 }

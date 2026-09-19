@@ -3,6 +3,7 @@ package dev.voidcraft.client.lock;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertSame;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import dev.voidcraft.client.bridge.AccessibilityConfig;
@@ -13,8 +14,10 @@ import dev.voidcraft.model.ewar.InterferenceBand;
 import dev.voidcraft.model.lock.LockCause;
 import dev.voidcraft.model.lock.LockState;
 import dev.voidcraft.model.sensor.ContactToken;
+import dev.voidcraft.model.sensor.ScanTier;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Optional;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
@@ -421,8 +424,113 @@ class LockTrackerTest {
 
         publish(row(A, LockState.LOCKED, LockCause.ACQUIRED, 800, 1000));
 
-        assertEquals(before, tracker.track(0).readout());
+        assertSame(before, tracker.track(0).readout(),
+                "an equal report keeps the very same readout, which is what lets a surface's cache hit");
         assertEquals(cuesBefore, raised.size(), "a repeat of the acquiring report must not chime again");
         assertEquals(1, tracker.size());
+    }
+
+    @Test
+    @DisplayName("a surface's cache survives an equal report and is dropped by a changed one")
+    void anEqualReportKeepsTheCacheAndAChangedOneDropsIt() {
+        publish(row(A, LockState.LOCKED, LockCause.SUSTAINED, 800, 1000));
+        Object cached = new Object();
+        tracker.track(0).renderCache(cached);
+
+        publish(row(A, LockState.LOCKED, LockCause.SUSTAINED, 800, 1000));
+        assertSame(cached, tracker.track(0).renderCache());
+
+        publish(row(A, LockState.LOCKED, LockCause.SUSTAINED, 700, 1000));
+        assertNull(tracker.track(0).renderCache());
+    }
+
+    @Test
+    @DisplayName("cues are raised after every lock in the report is committed, so a sink sees the whole picture")
+    void cuesAreRaisedAfterTheTrackerIsCommitted() {
+        List<String> seen = new ArrayList<>();
+        LockTracker[] holder = new LockTracker[1];
+        holder[0] = new LockTracker((cue, contact) -> seen.add(
+                cue + ":" + holder[0].size() + ":" + holder[0].track(0).readout().state()
+                        + ":" + holder[0].track(1).readout().state()));
+        holder[0].accept(List.of(
+                row(A, LockState.ACQUIRING, LockCause.PROGRESS, 0, 900),
+                row(B, LockState.LOCKED, LockCause.SUSTAINED, 800, 1000)), tick);
+
+        holder[0].accept(List.of(
+                row(A, LockState.LOCKED, LockCause.ACQUIRED, 800, 1000),
+                row(B, LockState.BROKEN, LockCause.SIGNAL_LOST, 0, 0)), tick + 1);
+
+        assertEquals(List.of(
+                "LOCK_ACQUIRED:2:LOCKED:BROKEN",
+                "LOCK_LOST:2:LOCKED:BROKEN"), seen,
+                "both transitions are already in place when the first cue is heard");
+    }
+
+    @Test
+    @DisplayName("a sink that throws does not tear the tracker, and the other cues are still delivered")
+    void aThrowingSinkDoesNotTearTheTracker() {
+        List<LockCue> delivered = new ArrayList<>();
+        LockTracker fragile = new LockTracker((cue, contact) -> {
+            delivered.add(cue);
+            if (delivered.size() == 1) {
+                throw new IllegalStateException("the sound engine is not ready");
+            }
+        });
+        fragile.accept(List.of(
+                row(A, LockState.ACQUIRING, LockCause.PROGRESS, 0, 900),
+                row(B, LockState.LOCKED, LockCause.SUSTAINED, 800, 1000)), tick);
+
+        assertThrows(IllegalStateException.class, () -> fragile.accept(List.of(
+                row(A, LockState.LOCKED, LockCause.ACQUIRED, 800, 1000),
+                row(B, LockState.BROKEN, LockCause.SIGNAL_LOST, 0, 0)), tick + 1),
+                "the sink's failure is not swallowed");
+
+        assertEquals(List.of(LockCue.LOCK_ACQUIRED, LockCue.LOCK_LOST), delivered,
+                "one bad call must not cost the crew the cue after it");
+        assertEquals(2, fragile.size(), "and no lock is lost from the tracker");
+        assertEquals(LockState.LOCKED, fragile.track(0).readout().state());
+        assertEquals(LockState.BROKEN, fragile.track(1).readout().state());
+    }
+
+    @Test
+    @DisplayName("a lock first seen already broken for a known reason shows that reason and keeps it")
+    void aFirstSeenLossKeepsItsReason() {
+        publish(row(A, LockState.BROKEN, LockCause.SIGNAL_LOST, 0, 0));
+        assertEquals(CauseKind.CONTACT_LOST, tracker.track(0).readout().cause());
+        publish(row(A, LockState.BROKEN, LockCause.RETAINED, 0, 0));
+        assertEquals(CauseKind.CONTACT_LOST, tracker.track(0).readout().cause(),
+                "the reason published the tick it was first seen is worth keeping");
+    }
+
+    @Test
+    @DisplayName("every cause that ends a lock is remembered through the retained ticks")
+    void everyLossCauseIsRemembered() {
+        publish(row(A, LockState.LOCKED, LockCause.SUSTAINED, 800, 1000),
+                row(B, LockState.DEGRADED, LockCause.QUALITY_FELL, 300, 1000));
+        publish(row(A, LockState.BROKEN, LockCause.KNOWLEDGE_LOST, 0, 0),
+                row(B, LockState.BROKEN, LockCause.GRACE_EXPIRED, 0, 0));
+        publish(row(A, LockState.BROKEN, LockCause.RETAINED, 0, 0),
+                row(B, LockState.BROKEN, LockCause.RETAINED, 0, 0));
+
+        assertEquals(CauseKind.CONTACT_LOST, tracker.track(0).readout().cause());
+        assertEquals(CauseKind.GRACE_EXPIRED, tracker.track(1).readout().cause());
+        assertEquals(2, raised.size(), "and both losses were raised once each");
+    }
+
+    @Test
+    @DisplayName("a contact's tier from the same report decides whether a stalled acquisition asks for classification")
+    void theContactTierDecidesTheStalledReading() {
+        tracker.accept(List.of(row(A, LockState.ACQUIRING, LockCause.PROGRESS, 0, 0)), tick,
+                token -> Optional.of(ScanTier.BASIC));
+        assertEquals(CauseKind.UNCLASSIFIED, tracker.track(0).readout().cause());
+
+        tracker.accept(List.of(row(A, LockState.ACQUIRING, LockCause.PROGRESS, 0, 0)), tick + 1,
+                token -> Optional.of(ScanTier.DEEP));
+        assertEquals(CauseKind.WEAK_TRACK, tracker.track(0).readout().cause(),
+                "the same lock reads differently once the contact has been scanned deeper");
+
+        publish(row(A, LockState.ACQUIRING, LockCause.PROGRESS, 0, 0));
+        assertEquals(CauseKind.WEAK_TRACK, tracker.track(0).readout().cause(),
+                "and with no tier supplied the tracker makes no claim about classification");
     }
 }

@@ -2,31 +2,41 @@
 
 Issue #163 gives a Tactical operator one readable answer to "where does my lock stand, and why".
 Before it, the whole lock state machine rendered as a single line of text in the corner of the screen
-(`Lock 4 — locked (SUSTAINED) qual 82% acq 100% jam LIGHT`), on which being jammed, losing the
+(`Lock 4 — locked (SUSTAINED) qual 80% acq 100% jam light`), on which being jammed, losing the
 contact, and never having classified it looked identical. This page records what the component shows,
-where each thing comes from, what the client is and is not allowed to do, and what has not been
-verified.
+where each thing comes from, what the client is and is not allowed to do, and what has and has not
+been verified.
+
+![Every lock state, as drawn by the real component](../verification/issue-163-lock-ui/lock-states.png)
+
+*Every state, drawn by `LockIndicator` in a real development client under Xvfb (software OpenGL).
+The locks are synthetic — see [Verification](#verification) for exactly what that does and does not
+show. The right-hand column has two frames frozen mid-animation (a lock settling, a lock being lost)
+and one ring part-filled.*
 
 ## What the operator sees
 
 One row per lock: an **acquisition ring**, a heading (`Lock 4 — locked`), a **quality meter** with its
-percentage and a word, and — whenever the lock is not simply holding — a **reason** and a **jamming**
-marker on a second line.
+percentage and a word, and — whenever the lock is not simply holding — a **reason** line, plus an
+**interference** line when the suite is being jammed.
 
-| Published `LockState` | Word | Ring | Meter |
+| Published `LockState` | Word | Ring | Meter and status |
 |---|---|---|---|
-| `UNLOCKED` | no lock | dim | empty, "not guiding" |
-| `ACQUIRING` | acquiring | fills clockwise from `progressPermille` | empty, "acquiring 34%" |
-| `LOCKED` | locked | closed, settles in when acquired | filled to quality |
+| `UNLOCKED` | no lock | dim | empty, "no guidance" |
+| `ACQUIRING` | acquiring | fills clockwise from `progressPermille` | empty, the progress as a percentage |
+| `LOCKED` | locked | closed, and larger for a few ticks as it settles when acquired | filled to quality, the percentage and a word |
 | `DEGRADED` | degraded | closed, warning colour, pulses | filled to quality |
-| `BROKEN` | lock lost | closed, critical colour, decays to a steady red | empty, "not guiding" |
-| `RELEASED` | released | dim | empty, "not guiding" |
+| `BROKEN` | lost | closed, critical colour: brightest as the loss lands, then settles dimmer, and pulses | empty, "no guidance" |
+| `RELEASED` | released | dim | empty, "no guidance" |
 
 The progression uses the real `LockState` members and no vocabulary of its own. "No target" is
 `UNLOCKED`, "lost" is `BROKEN`, and **"jammed" is not a state at all**: the server says a jammer
 degrades and stalls a lock but never breaks one in a single tick (ADR-0040 D2), so jamming is a
 *reason* a lock reads the way it does. "Tracking" a contact you have not designated is not a lock and
 is not part of this component.
+
+The quality number and the word beside it take the **meter's colour**, so a 30 % lock reads as a red
+"30% weak" beside a red bar even though the lock is still `LOCKED` and the heading is green.
 
 ### Telling jammed, lost, and never-classified apart
 
@@ -37,20 +47,25 @@ already reads them for an operator:
 
 | Reads as | Because the published row is |
 |---|---|
-| **Being jammed** | cause `INTERFERENCE` |
-| **Contact lost** | cause `SIGNAL_LOST` or `KNOWLEDGE_LOST` |
-| **Track too weak to lock — classify the contact** | `ACQUIRING`, cause `PROGRESS`, progress `0` |
-| Signal weakening | cause `QUALITY_FELL` (fell, but not to jamming) |
-| Degraded too long | cause `GRACE_EXPIRED` |
-| Holding for reacquisition | `BROKEN` with cause `RETAINED` and no remembered reason |
-| Released | `EXPIRED`, `TARGET_GONE`, `RELEASED_BY_CREW`, `OBSERVER_RETIRED` |
+| **being jammed** | cause `INTERFERENCE` |
+| **contact lost** | cause `SIGNAL_LOST` or `KNOWLEDGE_LOST` |
+| **not classified — scan deeper** | `ACQUIRING`, cause `PROGRESS`, progress `0`, **and** the contact's own tier is below `BETTER` |
+| **track too weak to lock** | the same row on a contact scanned to `BETTER` or `DEEP`, or with the tier unknown |
+| signal weakening | cause `QUALITY_FELL` (fell, but not to jamming) |
+| degraded too long | cause `GRACE_EXPIRED` |
+| holding for reacquisition | `BROKEN` with cause `RETAINED` and no remembered reason |
+| lock ended | `EXPIRED`, `TARGET_GONE`, `RELEASED_BY_CREW`, `OBSERVER_RETIRED` |
 
 *Never classified* has no cause of its own. Below the acquire threshold the server decays progress
-towards zero and reports `PROGRESS`, and a bare unclassified detection always sits below that
-threshold (420 against a basic ceiling of 400, ADR-0040 D1), so a row that gained nothing is the
-signature. It is also what any too-weak track looks like — range, aspect, and age can produce it
-too — so the text says "track too weak" and tells the operator what to do, rather than claiming the
-contact is unclassified.
+towards zero and reports `PROGRESS`, and ADR-0040 D1 sets that threshold (420) above what a basic-tier
+detection can ever produce (400), so a row that gained nothing is the signature. **But it is the
+signature of any too-weak track**, not only an unclassified one: a lock that breaks and reacquires at
+the hold threshold (300) with progress in hand, and then holds quality between hold and acquire, decays
+that progress to zero on a contact the crew knows well. Telling that crew to "scan deeper" would be
+wrong, so the advice is only given when the contact's own scan tier, read from the *same report*
+(the observer's own knowledge, so nothing new is disclosed), is below `BETTER`. Otherwise the text
+says only that the track is weak. This leans on ADR-0040 D1's ordering of the two thresholds; if that
+tuning is ever changed the `BETTER` boundary here needs revisiting.
 
 **Jamming has a second, independent channel: the `InterferenceBand`.** It is shown whenever it is not
 `NONE`, in warning colour for `LIGHT` and critical for `MODERATE` and `SEVERE`. The band says how
@@ -64,6 +79,20 @@ loss is on the wire for a single tick. The tracker keeps the loss cause it saw g
 keeps saying "contact lost" through the reacquisition window. A client that first sees a lock already
 retained does not know why it broke and says only "holding for reacquisition"; it does not invent one.
 The memory ends when the lock starts acquiring again, and a fresh committed cause always outranks it.
+
+### Known limitation: a cleared or changed designation reads as a lost lock
+
+The server feeds a lock only while it is the seat's **designated** target; every other lock is given
+quality zero and goes `BROKEN` with `SIGNAL_LOST` (`LockSystem.advance`, pinned by
+`LockSystemTest.undesignatingBreaksTheLock`). `RELEASED_BY_CREW` is only ever emitted on eviction. So a
+crew clearing or switching a designation puts exactly the same `BROKEN/SIGNAL_LOST` on the wire as a
+real loss of signal, and this UI shows it as **"lost — contact lost"** and raises `LOCK_LOST`.
+
+That is faithful to what the server said, and the client cannot honestly do better: the report's own
+`solution` names the designated contact, but is also empty when the designated contact has no solution
+yet, so "not designated" cannot be inferred from it without mislabelling a real loss. It needs a
+distinct committed cause from the server, which is out of scope here (#163 forbids changing lock
+behaviour) and is tracked as **#182**. Until then, **do not bind a loud alarm to `LOCK_LOST`**.
 
 ## What the client may and may not do
 
@@ -80,20 +109,24 @@ never advances a lock itself. Concretely:
   permille on purpose (`LockProjector.quantise` closes a jamming-strength leak), so the percentage is
   never finer than that and is never eased; only the *bar* eases. Nothing in the UI widens what
   `LockProjection` already disclosed, and it names no target — `LockProjection` cannot carry one.
-- The quality bands (weak below 40 %, fair below 70 %, strong above) are **presentation bands, not the
-  server's thresholds**. Those are tuning the client is never sent, so the UI does not claim to know
-  where a lock will degrade.
+- The quality bands (weak below 40 %, fair from 40 % to under 70 %, strong from 70 % up) are
+  **presentation bands, not the server's thresholds**. Those are tuning the client is never sent, so
+  the UI does not claim to know where a lock will degrade.
 
 Tests that pin this: `LockTrackerTest.theClientNeverAdvancesALockOnItsOwn`,
 `aHeldLockDoesNotDecayByItself`, `thePublishedValuesBeatAGuess`, `theNumberIsNeverEasedOnlyTheBar`,
-and `LockIndicatorPresentationTest.thePublishedStateWinsOverAGuess`. The first was checked by mutation:
-making `advance` promote a full acquisition to `LOCKED` turns it red.
+`ScienceClientStateLocksTest.tickingNeverAdvancesALock`, and
+`LockIndicatorPresentationTest.thePublishedStateWinsOverAGuess`. While this was developed they were
+checked by a one-off mutation run (23 deliberate breaks of the logic, for example making `advance`
+promote a full acquisition to `LOCKED`, each of which turned a test red). That run is a development
+check and is not committed as a test.
 
 ## Motion and accessibility
 
 Motion is restrained — instrumentation, not a light show. Three things move: the ring fills during
-acquisition, it settles for 8 ticks after a lock is acquired, and it decays for 12 ticks after a loss.
-Warning and critical locks pulse between 60 % and 100 % brightness once a second.
+acquisition, it settles for 8 ticks after a lock is acquired, and a lost lock's ring decays for 12
+ticks. Warning and critical locks pulse between 60 % and 100 % brightness once a second. Ring and
+meter ease at the client tick rate (20 Hz), not per frame.
 
 | Setting | Effect |
 |---|---|
@@ -102,26 +135,40 @@ Warning and critical locks pulse between 60 % and 100 % brightness once a second
 | `colorSafePalette` | Okabe–Ito hues; low and high quality also differ in luminance, so the ramp survives losing hue |
 
 Removing motion never removes information: the state word, the reason, the quality number, and the
-jamming band are drawn identically either way. Colour is never the only channel. `motionReduced` was
-declared in `AccessibilityConfig` ahead of an effect that would read it; the lock indicator is one.
+jamming band are drawn identically either way. Colour is never the only channel.
+`AccessibilityConfig.motionReduced` was declared ahead of an effect that would read it; the lock
+indicator is one.
+
+![The same rows with the colour-safe palette](../verification/issue-163-lock-ui/lock-states-colour-safe.png)
+
+One limit visible in the colour-safe capture: *degraded* (orange) and *lost* (vermilion, dimmed) are
+close in hue. That is the same orange/vermilion pair `AlertPalette` already uses, and here they are
+told apart by the word ("degraded" against "lost") and by the ring, not by colour.
 
 ## Where it lives, and who uses it
 
 | Piece | Module | Role |
 |---|---|---|
-| `LockIndicatorPresentation`, `LockPalette`, `LockArc`, `LockMotion`, `LockTracker`, `LockCue` | `voidcraft-client` | pure and engine-agnostic: every decision, all unit-tested |
-| `LockIndicator` | `voidcraft-adapter-fabric-client` | draws a `Track` into any `GuiGraphics` at any origin, and decides nothing |
+| `LockIndicatorPresentation`, `LockIndicatorLayout`, `LockPalette`, `LockArc`, `LockMotion`, `LockTracker`, `LockCue` | `voidcraft-client` | pure and engine-agnostic: every decision, all unit-tested |
+| `LockIndicator` | `voidcraft-adapter-fabric-client` | draws a `Track` into any `GuiGraphics` at any origin |
 | `ScienceClientState` | `voidcraft-adapter-fabric-client` | feeds reports to the tracker, owns the tick clock and the cue sink |
 | `ScienceHud` | `voidcraft-adapter-fabric-client` | the corner readout: today's caller |
+
+`LockIndicator` draws and does not decide: which words, colours, ring mode, segment count, meter fill,
+pulse, and row height all come from the pure classes and are unit-tested, including that a fully
+settled ring's real squares land inside their own row. What remains in the renderer is placing those
+answers and calling the engine, which is verified only by the screenshots below.
 
 There is no separate "shared UI module" in this repository. Engine-agnostic derivation lives in
 `voidcraft-client` and drawing lives in `voidcraft-adapter-fabric-client`, so that split *is* the
 shared component. `LockIndicator.render(graphics, font, x, y, track, tick, config)` owns no screen
-position, so a Tactical console screen adopts it by calling the same method with its own origin and
-stacking rows by the height it returns. **No Tactical console screen exists yet** (#135 builds the
-console blocks, #162 designs what Tactical shows), so the corner readout — which `ScienceHud` already
-describes as the "Science and Tactical corner readout" — is the only surface using it today. Adoption
-by the console is that issue's layout work, not this one's.
+position and returns the height it used, so a Tactical console screen adopts it by calling the same
+method with its own origin and stacking rows by that height; it is laid out to `LockIndicator.WIDTH`
+(184 px). **No Tactical console screen exists yet** (#135 builds the console blocks, #162 designs what
+Tactical shows), so the corner readout — which `ScienceHud` already describes as the "Science and
+Tactical corner readout" — is the only surface using it today. The acceptance criterion "used by both
+Tactical and the in-world HUD from one implementation" is therefore met in design and **not
+demonstrated by a second caller**; adoption by the console is that issue's layout work.
 
 ### The audio hook
 
@@ -131,37 +178,55 @@ prediction:
 | Cue | Raised when |
 |---|---|
 | `LOCK_ACQUIRED` | a published `ACQUIRING` is followed by a published `LOCKED` for the same contact — including after a reacquisition, which converts through `ACQUIRING` again |
-| `LOCK_LOST` | a published `LOCKED` or `DEGRADED` is followed by a published `BROKEN` |
+| `LOCK_LOST` | a published `LOCKED` or `DEGRADED` is followed by a published `BROKEN` — **which also happens when the crew clears or changes their designation**, see above |
 
 And deliberately not raised for: a lock **first seen already held** (joining a game is silent), a
 degraded lock **recovering**, an **acquisition dying** (it never was a lock), the `RETAINED` ticks after
-a loss, or a lock that simply **vanishes** from the report (a crew releasing their own lock cannot be
-told from any other release on the wire).
+a loss, or a lock that simply **vanishes** from the report.
+
+Cues are dispatched **after** the whole report has been committed to the tracker, so a sink that looks
+back at it sees the complete picture. A sink that throws does not tear the tracker or cost the crew
+the cues after it: every cue is still delivered and the first failure is rethrown once they have been
+(`LockTrackerTest.aThrowingSinkDoesNotTearTheTracker`).
 
 `ScienceClientState.setLockCueSink` is the registration point and defaults to a sink that ignores
 every cue. The sample is the combat audio pass's — see [`combat-audio.md`](combat-audio.md).
 
 ## Dependencies, and what was decided without them
 
-Issue #163 lists three dependencies, none of which has landed:
+Issue #163 lists three dependencies:
 
-- **UI visual language (#148)** supplies the palette and state vocabulary. `LockPalette` follows the
-  `AlertPalette` / `ShieldImpactPalette` pattern in the meantime; folding it into a shared palette is
-  a change to that one file.
-- **Tactical console information design (#162)** is the main consumer — see above.
-- **Combat audio pass** fills the cues — see above.
+- **UI visual language (#148)**, open, supplies the palette and state vocabulary. `LockPalette`
+  follows the `AlertPalette` / `ShieldImpactPalette` pattern in the meantime; folding it into a shared
+  palette is a change to that one file.
+- **Tactical console information design (#162)**, open, is the main consumer — see above.
+- **Combat audio pass (#168)**: its first pass (PR #181) is merged and deliberately shipped without
+  these cues, and #168 is still open. It now owes the two samples and the sink.
 
-## Not verified
+## Verification
 
-- **Nothing here has been seen on a screen.** The ring, meter, and text are drawn by
-  `LockIndicator`, which needs a live GL context; the environment this was built in has none, and
-  `scripts/client-smoke.sh` boots a client but never puts a lock in front of it. Every *decision* the
-  renderer makes — which segments are lit, where each sits, which colour, which string, how full the
-  meter is — is covered by unit tests, but layout, overlap at small GUI scales, and legibility are
-  not. The issue asks for a clip of an acquisition completing, a lock being jammed, and a lock being
-  lost, with screenshots of each state; **that has not been made** and is the outstanding manual
-  check. The quickest way to make it is a dedicated server with `/voidcraftdev` locks against a
-  jammer fixture, watched from a client.
-- The 8-tick settle, 12-tick decay, and ring size are tunables nobody has watched.
-- Text is built once per published change, so a steady frame allocates none of *our* objects; vanilla's
-  own text layout still allocates per drawn string, as `ScienceHud`'s other lines always did.
+Run: `./gradlew build` under Java 17, which is what CI pins (the default JDK 21 on some hosts fails
+dependency verification on an unpinned `lwjgl` and needs the 17 toolchain instead).
+
+What was checked by a **real client**, in
+[`verification/issue-163-lock-ui/`](../verification/issue-163-lock-ui/README.md):
+
+- The development client boots with this change under Xvfb with llvmpipe software OpenGL, and
+  `LockIndicator` draws.
+- **Real font metrics**: the widest string a row can show is `not classified — scan deeper`, 149 px
+  wide, whose right edge is 179 px from the row's origin. `WIDTH` is 184, so nothing overflows in
+  English. Every other string is shorter, so a longer translation is the only thing that could.
+- Screenshots of every state with the default and the colour-safe palette, and a clip of an
+  acquisition completing, being jammed, and being lost.
+
+**What that does not prove.** The locks in those captures are **synthetic**: reports built in code
+and fed through the real `LockTracker` and `LockIndicator`, drawn on the title screen. They show how
+the component *looks*. They do not show a live server publishing real locks to a client and the HUD
+following them in a world, which nobody has run. Also unverified: any GUI scale other than 2 and any
+window size other than 1280×720; a longer translation; how the pulse and the 20 Hz easing *feel* on
+real hardware (the clip is software-rendered); and the settle, decay, and ring size, which are tunables
+nobody has played with. The Tactical console adoption and the audio sample are not part of this change.
+
+- Text is built when the published lock changes and kept on the track, so a frame between changes
+  builds none of *our* `Component`s; vanilla's own text layout still allocates per drawn string, as
+  `ScienceHud`'s other lines always did.

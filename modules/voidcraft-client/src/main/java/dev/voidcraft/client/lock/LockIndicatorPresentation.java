@@ -5,6 +5,7 @@ import dev.voidcraft.model.ewar.InterferenceBand;
 import dev.voidcraft.model.lock.LockCause;
 import dev.voidcraft.model.lock.LockState;
 import dev.voidcraft.model.sensor.ContactToken;
+import dev.voidcraft.model.sensor.ScanTier;
 import java.util.Locale;
 import java.util.Objects;
 import java.util.Optional;
@@ -30,10 +31,15 @@ import java.util.Optional;
  * <ul>
  *   <li><b>jammed</b> — the committed cause is {@link LockCause#INTERFERENCE};
  *   <li><b>contact lost</b> — {@link LockCause#SIGNAL_LOST} or {@link LockCause#KNOWLEDGE_LOST};
- *   <li><b>never classified</b> — an acquisition that gained nothing: {@code ACQUIRING},
- *       {@link LockCause#PROGRESS}, progress zero. Below the acquire threshold the server decays
- *       progress towards zero and reports {@code PROGRESS}, and a bare unclassified detection is
- *       always below it, so a row that stays there is being fed a track too weak to lock.
+ *   <li><b>never classified</b> — an acquisition that gained nothing ({@code ACQUIRING},
+ *       {@link LockCause#PROGRESS}, progress zero) <em>on a contact whose own scan tier is below
+ *       {@link ScanTier#BETTER}</em>. Below the acquire threshold the server decays progress towards
+ *       zero and reports {@code PROGRESS}, and ADR-0040 D1 sets the acquire threshold above what a
+ *       basic-tier detection can ever produce, so for such a contact classification is the fix.
+ *       The same row on a well-scanned contact is only a {@link CauseKind#WEAK_TRACK}: range,
+ *       aspect, age, or a relock decaying its head start all produce it, and telling that crew to
+ *       classify a contact they already have would be wrong. The tier is the observer's own, from
+ *       the same report, so this discloses nothing new.
  * </ul>
  *
  * <p>Jamming has a second, independent channel: the {@link InterferenceBand} on the row, shown
@@ -110,8 +116,10 @@ public final class LockIndicatorPresentation {
     public enum CauseKind {
         /** Nothing to explain: the lock is doing what a lock does. */
         CLEAN,
-        /** An acquisition that gained nothing: the track is too weak to lock, usually unclassified. */
+        /** An acquisition that gained nothing on a contact that has not been scanned deeply enough to lock. */
         UNCLASSIFIED,
+        /** An acquisition that gained nothing on a contact that is well known: the track itself is weak. */
+        WEAK_TRACK,
         /** Quality fell below what a held lock needs, for reasons other than jamming. */
         WEAKENING,
         /** Electronic warfare is what changed the outcome. */
@@ -204,13 +212,31 @@ public final class LockIndicatorPresentation {
      *
      * @param row the published lock row, already the observer's own
      * @param lossCause the loss cause seen when this lock broke, if the caller saw it
-     * @return the readout
+     * @return the readout, with the contact's tier unknown
      */
     public static Readout readoutOf(LockRow row, Optional<LockCause> lossCause) {
+        return readoutOf(row, lossCause, Optional.empty());
+    }
+
+    /**
+     * Decides how one published lock is drawn, knowing how deeply its contact has been scanned.
+     *
+     * <p>The tier only ever changes one reading: whether an acquisition that gained nothing asks
+     * for the contact to be classified ({@link CauseKind#UNCLASSIFIED}) or only says the track is
+     * weak ({@link CauseKind#WEAK_TRACK}). With the tier unknown it makes no claim about
+     * classification and says the latter.
+     *
+     * @param row the published lock row, already the observer's own
+     * @param lossCause the loss cause seen when this lock broke, if the caller saw it
+     * @param contactTier the observer's own scan tier on this contact, from the same report, if known
+     * @return the readout
+     */
+    public static Readout readoutOf(LockRow row, Optional<LockCause> lossCause, Optional<ScanTier> contactTier) {
         Objects.requireNonNull(row, "row");
         Objects.requireNonNull(lossCause, "lossCause");
+        Objects.requireNonNull(contactTier, "contactTier");
         LockState state = row.state();
-        CauseKind kind = kindOf(state, row.cause(), row.progressPermille(), lossCause);
+        CauseKind kind = kindOf(state, row.cause(), row.progressPermille(), lossCause, contactTier);
         boolean guiding = state.guiding();
         QualityBand band = guiding
                 ? (row.qualityPermille() == 0 ? QualityBand.LOW : bandOf(row.qualityPermille()))
@@ -267,12 +293,18 @@ public final class LockIndicatorPresentation {
     }
 
     private static CauseKind kindOf(
-            LockState state, LockCause cause, int progressPermille, Optional<LockCause> lossCause) {
+            LockState state,
+            LockCause cause,
+            int progressPermille,
+            Optional<LockCause> lossCause,
+            Optional<ScanTier> contactTier) {
         return switch (cause) {
             case DESIGNATED, ACQUIRED, SUSTAINED, QUALITY_RECOVERED, REACQUIRED -> CauseKind.CLEAN;
-            case PROGRESS -> state == LockState.ACQUIRING && progressPermille == 0
-                    ? CauseKind.UNCLASSIFIED
-                    : CauseKind.CLEAN;
+            case PROGRESS -> state != LockState.ACQUIRING || progressPermille != 0
+                    ? CauseKind.CLEAN
+                    : (contactTier.map(tier -> !tier.atLeast(ScanTier.BETTER)).orElse(false)
+                            ? CauseKind.UNCLASSIFIED
+                            : CauseKind.WEAK_TRACK);
             case QUALITY_FELL -> CauseKind.WEAKENING;
             case INTERFERENCE -> CauseKind.JAMMED;
             case SIGNAL_LOST, KNOWLEDGE_LOST -> CauseKind.CONTACT_LOST;
@@ -293,7 +325,9 @@ public final class LockIndicatorPresentation {
     private static Tone toneOf(LockState state, CauseKind kind) {
         return switch (state) {
             case UNLOCKED, RELEASED -> Tone.IDLE;
-            case ACQUIRING -> kind == CauseKind.UNCLASSIFIED || kind == CauseKind.JAMMED
+            case ACQUIRING -> kind == CauseKind.UNCLASSIFIED
+                    || kind == CauseKind.WEAK_TRACK
+                    || kind == CauseKind.JAMMED
                     ? Tone.WARNING
                     : Tone.PROGRESS;
             case LOCKED -> Tone.GOOD;

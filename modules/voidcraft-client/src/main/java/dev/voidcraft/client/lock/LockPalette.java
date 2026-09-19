@@ -79,6 +79,33 @@ public final class LockPalette {
     }
 
     /**
+     * Two colours blended into one opaque colour.
+     *
+     * <p>Opaque on purpose. The acquisition ring is a ring of small squares that overlap where the
+     * ring is tight, and a translucent square drawn twice blends twice, so a dimmed or pulsing ring
+     * drawn with alpha looks lumpy. Blending towards the ring's dim colour instead gives the same
+     * fade with every square drawn once, in one colour.
+     *
+     * @param fromArgb the colour at {@code blend} zero; its alpha is ignored
+     * @param toArgb the colour at {@code blend} one; its alpha is ignored
+     * @param blend how far from the first towards the second, clamped to {@code [0, 1]}; NaN is zero
+     * @return an opaque {@code 0xFFRRGGBB} colour
+     */
+    public static int mix(int fromArgb, int toArgb, double blend) {
+        double t = Double.isNaN(blend) ? 0.0 : Math.max(0.0, Math.min(1.0, blend));
+        return 0xFF000000
+                | channel(fromArgb, toArgb, t, 16)
+                | channel(fromArgb, toArgb, t, 8)
+                | channel(fromArgb, toArgb, t, 0);
+    }
+
+    private static int channel(int fromArgb, int toArgb, double t, int shift) {
+        int from = (fromArgb >>> shift) & 0xFF;
+        int to = (toArgb >>> shift) & 0xFF;
+        return (int) Math.round(from + (to - from) * t) << shift;
+    }
+
+    /**
      * A colour drawn at a fraction of its strength, hue unchanged.
      *
      * @param argb a packed {@code 0xAARRGGBB} colour

@@ -98,6 +98,34 @@ class LockPaletteTest {
     }
 
     @Test
+    @DisplayName("mixing two colours is opaque, and returns each end at its own extreme")
+    void mixIsOpaqueAndHitsItsEnds() {
+        int from = 0xFF102030;
+        int to = 0xFFE0C040;
+        assertEquals(from, LockPalette.mix(from, to, 0.0));
+        assertEquals(to, LockPalette.mix(from, to, 1.0));
+        assertEquals(0xFF, LockPalette.mix(0x80102030, 0x40E0C040, 0.5) >>> 24,
+                "a ring square drawn twice must not blend twice, so the mix ignores the inputs' alpha");
+    }
+
+    @Test
+    @DisplayName("mixing halfway lands halfway in every channel")
+    void mixHalfway() {
+        // 0xE0 / 2 = 0x70, 0xFF / 2 = 127.5 rounds to 0x80, 0x20 / 2 = 0x10.
+        assertEquals(0xFF708010, LockPalette.mix(0xFF000000, 0xFFE0FF20, 0.5));
+    }
+
+    @Test
+    @DisplayName("mixing clamps its blend rather than extrapolating past either colour")
+    void mixClamps() {
+        int from = 0xFF102030;
+        int to = 0xFFE0C040;
+        assertEquals(to, LockPalette.mix(from, to, 7.0));
+        assertEquals(from, LockPalette.mix(from, to, -7.0));
+        assertEquals(from, LockPalette.mix(from, to, Double.NaN));
+    }
+
+    @Test
     @DisplayName("scaling alpha clamps rather than wrapping")
     void scaleAlphaClamps() {
         assertEquals(0xFF, LockPalette.scaleAlpha(0xFF60E080, 7.0) >>> 24);

@@ -15,7 +15,10 @@ import dev.voidcraft.model.lock.LockCause;
 import dev.voidcraft.model.lock.LockLifecycle;
 import dev.voidcraft.model.lock.LockState;
 import dev.voidcraft.model.sensor.ContactToken;
+import dev.voidcraft.model.sensor.ScanTier;
+import java.util.EnumMap;
 import java.util.HashSet;
+import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 import org.junit.jupiter.api.DisplayName;
@@ -40,30 +43,72 @@ class LockIndicatorPresentationTest {
         return LockIndicatorPresentation.readoutOf(row, Optional.empty());
     }
 
-    @Test
-    @DisplayName("every lock state has a presentation, and each state's key is its own")
-    void everyStateHasADistinctPresentation() {
-        Set<String> stateKeys = new HashSet<>();
-        for (LockState state : LockState.values()) {
-            LockCause cause = anyLegalCause(state);
-            int quality = state.guiding() ? 700 : 0;
-            Readout readout = read(row(state, cause, quality, 500, InterferenceBand.NONE));
-            assertEquals(state, readout.state(), "the readout names the published state, not a guess");
-            assertTrue(stateKeys.add(readout.stateKey()), "duplicate state key for " + state);
-        }
-        assertEquals(LockState.values().length, stateKeys.size());
+    private static Readout readTier(LockRow row, ScanTier tier) {
+        return LockIndicatorPresentation.readoutOf(row, Optional.empty(), Optional.of(tier));
+    }
+
+    /** What each lock state reads as when its cause is unremarkable: tone, arc, and quality meter. */
+    private record StateLook(Tone tone, boolean progressVisible, boolean qualityVisible) {
     }
 
     @Test
-    @DisplayName("every lock cause maps to a reason, from every state that can carry it")
-    void everyCauseInEveryStateIsCovered() {
+    @DisplayName("every lock state reads as what the issue says it should, and no two share a look and a word")
+    void everyStateHasItsOwnPresentation() {
+        Map<LockState, StateLook> expected = new EnumMap<>(LockState.class);
+        expected.put(LockState.UNLOCKED, new StateLook(Tone.IDLE, false, false));
+        expected.put(LockState.ACQUIRING, new StateLook(Tone.PROGRESS, true, false));
+        expected.put(LockState.LOCKED, new StateLook(Tone.GOOD, false, true));
+        expected.put(LockState.DEGRADED, new StateLook(Tone.WARNING, false, true));
+        expected.put(LockState.BROKEN, new StateLook(Tone.CRITICAL, false, false));
+        expected.put(LockState.RELEASED, new StateLook(Tone.IDLE, false, false));
+        assertEquals(LockState.values().length, expected.size(), "the table must cover every state");
+
+        Set<String> lookAndWord = new HashSet<>();
+        for (LockState state : LockState.values()) {
+            LockCause cause = state == LockState.ACQUIRING ? LockCause.PROGRESS : anyLegalCause(state);
+            int quality = state.guiding() ? 700 : 0;
+            Readout readout = read(row(state, cause, quality, 300, InterferenceBand.NONE));
+
+            assertEquals(state, readout.state(), "the readout names the published state, not a guess");
+            StateLook look = expected.get(state);
+            assertEquals(look.tone(), readout.tone(), state + " tone");
+            assertEquals(look.progressVisible(), readout.progressVisible(), state + " arc");
+            assertEquals(look.qualityVisible(), readout.qualityVisible(), state + " meter");
+            assertTrue(lookAndWord.add(readout.stateKey() + "/" + readout.tone()),
+                    state + " must not share a word and a look with another state");
+        }
+    }
+
+    @Test
+    @DisplayName("every committed cause reads as the reason a crew acts on")
+    void everyCauseMapsToItsReason() {
+        Map<LockCause, CauseKind> expected = new EnumMap<>(LockCause.class);
+        expected.put(LockCause.DESIGNATED, CauseKind.CLEAN);
+        expected.put(LockCause.PROGRESS, CauseKind.CLEAN);
+        expected.put(LockCause.ACQUIRED, CauseKind.CLEAN);
+        expected.put(LockCause.SUSTAINED, CauseKind.CLEAN);
+        expected.put(LockCause.QUALITY_RECOVERED, CauseKind.CLEAN);
+        expected.put(LockCause.REACQUIRED, CauseKind.CLEAN);
+        expected.put(LockCause.QUALITY_FELL, CauseKind.WEAKENING);
+        expected.put(LockCause.INTERFERENCE, CauseKind.JAMMED);
+        expected.put(LockCause.SIGNAL_LOST, CauseKind.CONTACT_LOST);
+        expected.put(LockCause.KNOWLEDGE_LOST, CauseKind.CONTACT_LOST);
+        expected.put(LockCause.GRACE_EXPIRED, CauseKind.GRACE_EXPIRED);
+        expected.put(LockCause.RETAINED, CauseKind.RETAINED);
+        expected.put(LockCause.EXPIRED, CauseKind.RELEASED);
+        expected.put(LockCause.TARGET_GONE, CauseKind.RELEASED);
+        expected.put(LockCause.RELEASED_BY_CREW, CauseKind.RELEASED);
+        expected.put(LockCause.OBSERVER_RETIRED, CauseKind.RELEASED);
+        assertEquals(LockCause.values().length, expected.size(), "the table must cover every cause");
+
         for (LockState state : LockState.values()) {
             for (LockCause cause : LockCause.values()) {
                 int quality = state.guiding() ? 700 : 0;
+                // Progress above zero, so PROGRESS is an acquisition that gained rather than one that did not.
                 Readout readout = read(row(state, cause, quality, 300, InterferenceBand.NONE));
-                assertTrue(readout.causeKey().startsWith("voidcraft.lock.reason."),
-                        state + "/" + cause + " has no reason key");
+                assertEquals(expected.get(cause), readout.cause(), state + "/" + cause);
                 assertEquals(cause, readout.committedCause());
+                assertTrue(readout.causeKey().startsWith("voidcraft.lock.reason."));
             }
         }
     }
@@ -75,8 +120,8 @@ class LockIndicatorPresentationTest {
                 LockState.DEGRADED, LockCause.INTERFERENCE, 300, 1000, InterferenceBand.SEVERE));
         Readout lost = read(row(
                 LockState.BROKEN, LockCause.SIGNAL_LOST, 0, 0, InterferenceBand.NONE));
-        Readout neverClassified = read(row(
-                LockState.ACQUIRING, LockCause.PROGRESS, 0, 0, InterferenceBand.NONE));
+        Readout neverClassified = readTier(row(
+                LockState.ACQUIRING, LockCause.PROGRESS, 0, 0, InterferenceBand.NONE), ScanTier.BASIC);
 
         assertEquals(CauseKind.JAMMED, jammed.cause());
         assertEquals(CauseKind.CONTACT_LOST, lost.cause());
@@ -90,13 +135,46 @@ class LockIndicatorPresentationTest {
     }
 
     @Test
-    @DisplayName("a lock that is not gaining an acquisition is never-classified only at zero progress")
-    void neverClassifiedIsAnAcquisitionThatGainedNothing() {
-        assertEquals(CauseKind.UNCLASSIFIED, read(row(
+    @DisplayName("an acquisition that gained nothing on an unclassified contact is never-classified")
+    void neverClassifiedNeedsAnUnclassifiedContact() {
+        LockRow gainedNothing = row(LockState.ACQUIRING, LockCause.PROGRESS, 0, 0, InterferenceBand.NONE);
+        assertEquals(CauseKind.UNCLASSIFIED, readTier(gainedNothing, ScanTier.NONE).cause());
+        assertEquals(CauseKind.UNCLASSIFIED, readTier(gainedNothing, ScanTier.BASIC).cause());
+        assertEquals(CauseKind.CLEAN, readTier(row(
+                LockState.ACQUIRING, LockCause.PROGRESS, 0, 240, InterferenceBand.NONE), ScanTier.BASIC).cause(),
+                "the same contact with progress gained is an acquisition going well");
+    }
+
+    @Test
+    @DisplayName("a classified contact whose track is weak is a weak track, and is never told to classify it")
+    void aClassifiedContactIsNeverToldToClassifyIt() {
+        // Reachable: a lock breaks, reacquires at the hold threshold with progress in hand, and then
+        // quality between hold and acquire decays that progress to zero. The contact is well known.
+        LockRow gainedNothing = row(LockState.ACQUIRING, LockCause.PROGRESS, 0, 0, InterferenceBand.NONE);
+        assertEquals(CauseKind.WEAK_TRACK, readTier(gainedNothing, ScanTier.BETTER).cause());
+        assertEquals(CauseKind.WEAK_TRACK, readTier(gainedNothing, ScanTier.DEEP).cause());
+        assertNotEquals(read(row(LockState.ACQUIRING, LockCause.PROGRESS, 0, 0, InterferenceBand.NONE)).causeKey(),
+                readTier(gainedNothing, ScanTier.BASIC).causeKey(), "the two readings are told apart");
+    }
+
+    @Test
+    @DisplayName("with the contact's tier unknown the reading is the honest one, a weak track")
+    void anUnknownTierMakesNoClaimAboutClassification() {
+        assertEquals(CauseKind.WEAK_TRACK, read(row(
                 LockState.ACQUIRING, LockCause.PROGRESS, 0, 0, InterferenceBand.NONE)).cause());
-        assertEquals(CauseKind.CLEAN, read(row(
-                LockState.ACQUIRING, LockCause.PROGRESS, 0, 240, InterferenceBand.NONE)).cause(),
-                "the same cause with progress gained is an acquisition going well");
+    }
+
+    @Test
+    @DisplayName("the contact's tier changes no cause but the one that depends on it")
+    void tierOnlyMattersForAnAcquisitionThatGainedNothing() {
+        for (ScanTier tier : ScanTier.values()) {
+            assertEquals(CauseKind.JAMMED, readTier(row(
+                    LockState.ACQUIRING, LockCause.INTERFERENCE, 0, 0, InterferenceBand.LIGHT), tier).cause());
+            assertEquals(CauseKind.CONTACT_LOST, readTier(row(
+                    LockState.BROKEN, LockCause.SIGNAL_LOST, 0, 0, InterferenceBand.NONE), tier).cause());
+            assertEquals(CauseKind.CLEAN, readTier(row(
+                    LockState.LOCKED, LockCause.SUSTAINED, 800, 1000, InterferenceBand.NONE), tier).cause());
+        }
     }
 
     @Test
@@ -115,8 +193,8 @@ class LockIndicatorPresentationTest {
     void aJammedAcquisitionIsNotAWeakOne() {
         Readout jammed = read(row(
                 LockState.ACQUIRING, LockCause.INTERFERENCE, 0, 0, InterferenceBand.MODERATE));
-        Readout weak = read(row(
-                LockState.ACQUIRING, LockCause.PROGRESS, 0, 0, InterferenceBand.NONE));
+        Readout weak = readTier(row(
+                LockState.ACQUIRING, LockCause.PROGRESS, 0, 0, InterferenceBand.NONE), ScanTier.BASIC);
         assertEquals(CauseKind.JAMMED, jammed.cause());
         assertEquals(CauseKind.UNCLASSIFIED, weak.cause());
         assertTrue(jammed.causeVisible());

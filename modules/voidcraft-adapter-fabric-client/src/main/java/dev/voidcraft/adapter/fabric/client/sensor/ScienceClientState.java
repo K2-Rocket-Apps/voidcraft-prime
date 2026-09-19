@@ -5,7 +5,10 @@ import dev.voidcraft.client.bridge.AccessibilityConfig;
 import dev.voidcraft.client.lock.LockCueSink;
 import dev.voidcraft.client.lock.LockTracker;
 import dev.voidcraft.client.sensor.ScienceHudPresentation;
+import dev.voidcraft.contract.sensor.ContactProjection;
 import dev.voidcraft.contract.sensor.ScienceProjection;
+import dev.voidcraft.model.sensor.ContactToken;
+import dev.voidcraft.model.sensor.ScanTier;
 import java.util.Objects;
 import java.util.Optional;
 
@@ -30,7 +33,20 @@ public final class ScienceClientState {
 
     public static void accept(ScienceProjection report) {
         current = Optional.of(Objects.requireNonNull(report, "report"));
-        LOCKS.accept(ScienceHudPresentation.lockRowsOf(report), tick);
+        LOCKS.accept(ScienceHudPresentation.lockRowsOf(report), tick, token -> tierOf(report, token));
+    }
+
+    /**
+     * How deeply this seat has scanned one contact, read from the same report the lock came in.
+     * It is the observer's own knowledge, so using it to word a lock's reason discloses nothing.
+     */
+    private static Optional<ScanTier> tierOf(ScienceProjection report, ContactToken token) {
+        for (ContactProjection contact : report.knowledge().contacts()) {
+            if (contact.token().equals(token)) {
+                return Optional.of(contact.tier());
+            }
+        }
+        return Optional.empty();
     }
 
     public static Optional<ScienceProjection> current() {

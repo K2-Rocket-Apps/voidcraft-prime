@@ -12,6 +12,7 @@ import dev.voidcraft.model.ewar.InterferenceBand;
 import dev.voidcraft.model.lock.LockCause;
 import dev.voidcraft.model.lock.LockState;
 import dev.voidcraft.model.sensor.ContactToken;
+import dev.voidcraft.model.sensor.ScanTier;
 import java.io.IOException;
 import java.io.InputStream;
 import java.io.InputStreamReader;
@@ -58,14 +59,18 @@ class LockLangKeysTest {
                         for (Optional<LockCause> remembered : new Optional[] {
                             Optional.empty(), Optional.of(LockCause.SIGNAL_LOST),
                             Optional.of(LockCause.KNOWLEDGE_LOST), Optional.of(LockCause.GRACE_EXPIRED)}) {
-                            Readout readout = LockIndicatorPresentation.readoutOf(
-                                    new LockRow(new ContactToken(1L), state, cause, quality, 0, band), remembered);
-                            rows++;
-                            for (String key : new String[] {
-                                readout.stateKey(), readout.causeKey(), readout.qualityKey(), readout.jamKey()}) {
-                                produced.add(key);
-                                if (!lang.has(key)) {
-                                    missing.add(key);
+                            for (Optional<ScanTier> tier : new Optional[] {
+                                Optional.empty(), Optional.of(ScanTier.BASIC), Optional.of(ScanTier.DEEP)}) {
+                                Readout readout = LockIndicatorPresentation.readoutOf(
+                                        new LockRow(new ContactToken(1L), state, cause, quality, 0, band),
+                                        remembered, tier);
+                                rows++;
+                                for (String key : new String[] {
+                                    readout.stateKey(), readout.causeKey(), readout.qualityKey(), readout.jamKey()}) {
+                                    produced.add(key);
+                                    if (!lang.has(key)) {
+                                        missing.add(key);
+                                    }
                                 }
                             }
                         }
@@ -76,6 +81,10 @@ class LockLangKeysTest {
         assertTrue(rows > 1000, "the walk must actually cover the space, covered " + rows);
         for (String band : new String[] {"none", "low", "medium", "high"}) {
             assertTrue(produced.contains("voidcraft.lock.quality." + band), "the walk never reached " + band);
+        }
+        for (LockIndicatorPresentation.CauseKind kind : LockIndicatorPresentation.CauseKind.values()) {
+            assertTrue(produced.contains("voidcraft.lock.reason." + kind.name().toLowerCase(java.util.Locale.ROOT)),
+                    "the walk never reached the reason " + kind);
         }
         assertTrue(missing.isEmpty(), "lang keys with no string: " + missing);
     }
