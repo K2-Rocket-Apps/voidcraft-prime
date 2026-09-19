@@ -1,6 +1,7 @@
 package dev.voidcraft.domain.pointdefense;
 
 import dev.voidcraft.model.pointdefense.InterceptOutcome;
+import dev.voidcraft.model.pointdefense.PointDefenseTracerStyle;
 import dev.voidcraft.model.ship.ShipKey;
 import dev.voidcraft.model.space.ModelPoint;
 import dev.voidcraft.model.time.TickStamp;
@@ -31,7 +32,7 @@ public record PointDefenseVolleyEvent(ShipKey ship, List<Shot> shots, TickStamp 
      * The most shots one event carries. A ship with more mounts than this fires them all; the ones
      * past the cap are simply not drawn, which is a presentation loss and never a simulation one.
      */
-    public static final int MAX_SHOTS = 64;
+    public static final int MAX_SHOTS = PointDefenseTracerStyle.MAX_SHOTS_PER_VOLLEY;
 
     public PointDefenseVolleyEvent {
         Objects.requireNonNull(ship, "ship");
