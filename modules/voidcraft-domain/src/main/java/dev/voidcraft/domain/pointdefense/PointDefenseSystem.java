@@ -21,6 +21,7 @@ import dev.voidcraft.model.pointdefense.PointDefenseExtension;
 import dev.voidcraft.model.pointdefense.PointDefenseFault;
 import dev.voidcraft.model.pointdefense.PointDefenseFaultCode;
 import dev.voidcraft.model.pointdefense.PointDefenseMode;
+import dev.voidcraft.model.pointdefense.PointDefenseModeCounts;
 import dev.voidcraft.model.pointdefense.PointDefenseResult;
 import dev.voidcraft.model.pointdefense.PointDefenseState;
 import dev.voidcraft.model.pointdefense.PointDefenseTuning;
@@ -277,6 +278,31 @@ public final class PointDefenseSystem {
                 record.key(), ship.ship(), record.revision(), record.health(), record.operatingState(),
                 Optional.of(extension.withState(next)), ComponentCause.EXPLICIT_MUTATION, tick);
         return PointDefenseResult.available(null);
+    }
+
+    /**
+     * How one ship's operational mounts are set, for a console readout.
+     *
+     * <p>Read straight from the committed component state, so a readout can never disagree with the
+     * mode {@link #setMode} last wrote. A destroyed mount is not counted: the crew cannot command it,
+     * and a readout that counted one would report an array that cannot fire as armed.
+     *
+     * @param ship the ship to read
+     * @return the mount count per mode, {@link PointDefenseModeCounts#NONE} for a ship with no mount
+     */
+    public PointDefenseModeCounts modeCounts(ShipKey ship) {
+        Objects.requireNonNull(ship, "ship");
+        int off = 0;
+        int auto = 0;
+        int manual = 0;
+        for (ComponentRecord record : operationalMounts(ship)) {
+            switch (extensionOf(record).state().mode()) {
+                case OFF -> off++;
+                case AUTO -> auto++;
+                case MANUAL -> manual++;
+            }
+        }
+        return new PointDefenseModeCounts(off, auto, manual);
     }
 
     private PointDefenseEngagementOutcome engageMount(

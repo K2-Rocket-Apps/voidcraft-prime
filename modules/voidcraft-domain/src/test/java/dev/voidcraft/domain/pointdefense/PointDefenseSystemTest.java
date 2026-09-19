@@ -28,6 +28,7 @@ import dev.voidcraft.model.pointdefense.PointDefenseEngagementMath;
 import dev.voidcraft.model.pointdefense.PointDefenseExtension;
 import dev.voidcraft.model.pointdefense.PointDefenseFaultCode;
 import dev.voidcraft.model.pointdefense.PointDefenseMode;
+import dev.voidcraft.model.pointdefense.PointDefenseModeCounts;
 import dev.voidcraft.model.pointdefense.PointDefenseResult;
 import dev.voidcraft.model.pointdefense.PointDefenseState;
 import dev.voidcraft.model.pointdefense.PointDefenseTuning;
@@ -291,6 +292,35 @@ class PointDefenseSystemTest {
         assertEquals(autoMount.key(), outcomes.get(0).mount());
         assertTrue(outcomes.stream().noneMatch(outcome -> outcome.mount().equals(offMount.key())));
         assertTrue(outcomes.stream().noneMatch(outcome -> outcome.mount().equals(destroyedMount.key())));
+    }
+
+    @Test
+    @DisplayName("modeCounts tallies a ship's operational mounts by mode and skips destroyed ones")
+    void modeCountsTalliesOperationalMountsByMode() {
+        ShipKey ship = new ShipKey(41L);
+        registerMount(ship, cell(1), PointDefenseState.initial());
+        registerMount(ship, cell(2), PointDefenseState.initial());
+        registerMount(
+                ship, cell(3), new PointDefenseState(0, 0, ThermalAlarmLevel.NOMINAL, PointDefenseMode.OFF));
+        registerMount(
+                ship, cell(4), new PointDefenseState(0, 0, ThermalAlarmLevel.NOMINAL, PointDefenseMode.MANUAL));
+        ComponentRecord destroyed = registerMount(ship, cell(5), PointDefenseState.initial());
+        registry.update(
+                destroyed.key(), ship, destroyed.revision(), new ComponentHealth(0, 100),
+                ComponentOperatingState.DESTROYED, destroyed.extension(), ComponentCause.DAMAGE, stamp());
+
+        PointDefenseModeCounts counts = pointDefense.modeCounts(ship);
+
+        assertEquals(new PointDefenseModeCounts(1, 2, 1), counts,
+                "a destroyed mount is not a mount the crew can command, so it is not counted");
+    }
+
+    @Test
+    @DisplayName("modeCounts of a ship with no mounts, or another ship's mounts, is NONE")
+    void modeCountsOfAShipWithNoMountsIsNone() {
+        registerMount(new ShipKey(42L), cell(1), PointDefenseState.initial());
+
+        assertEquals(PointDefenseModeCounts.NONE, pointDefense.modeCounts(new ShipKey(43L)));
     }
 
     @Test
