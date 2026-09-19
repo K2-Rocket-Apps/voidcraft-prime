@@ -1,6 +1,13 @@
 package dev.voidcraft.model.projectile;
 
-/** Which family of preset tuning a magazine round belongs to. */
+/**
+ * Which family of preset tuning a magazine round belongs to.
+ *
+ * <p>Since Issue #153 this enum's <b>ordinal order is also a wire format</b>: {@code
+ * ProjectileEventPacket} carries a launch's munition kind as this enum's raw ordinal, the same way
+ * it carries an event kind's, so a member may be appended but never reordered or removed. A client
+ * that meets an ordinal it does not have drops the identity rather than the round.
+ */
 public enum MunitionKind {
     TORPEDO,
     MISSILE

@@ -5,6 +5,7 @@ import dev.voidcraft.adapter.fabric.client.bridge.AccessibilityHolder;
 import dev.voidcraft.adapter.fabric.client.bridge.BridgeClientRegistrations;
 import dev.voidcraft.adapter.fabric.client.projectile.ProjectileClientNetworking;
 import dev.voidcraft.adapter.fabric.client.projectile.ProjectileClientState;
+import dev.voidcraft.adapter.fabric.client.projectile.ProjectileRenderer;
 import dev.voidcraft.adapter.fabric.client.propulsion.ThrusterPlumeClientNetworking;
 import dev.voidcraft.adapter.fabric.client.propulsion.ThrusterPlumeClientState;
 import dev.voidcraft.adapter.fabric.client.propulsion.ThrusterPlumeRenderer;
@@ -56,9 +57,12 @@ public final class VoidcraftClientBootstrap implements ClientModInitializer {
         // Issue #26's guided-weapon channels. ProjectileBroadcast gates every send on
         // ServerPlayNetworking.canSend, which is true only once a client has declared a receiver on
         // the channel, so this registration is what makes the server-side presentation chain reach
-        // anybody at all. It holds decoded state; it deliberately draws nothing yet — see
-        // ProjectileClientNetworking's own javadoc and ADR-0036 Decision 1.
+        // anybody at all.
         ProjectileClientNetworking.registerAll();
+        // Issue #153 draws what that store holds: the renderer ADR-0036 Decision 1 named as
+        // deferred follow-up. Registered after the receivers for the same reason the beam renderer
+        // is — a renderer with no store behind it draws nothing.
+        ProjectileRenderer.registerAll();
         // Issue #35's Science publication path: the receiver holds this player's own last-received
         // picture and the HUD only formats it, mirroring ShieldImpactClientNetworking/ShieldImpactHud's
         // own split between decoding and presentation.
@@ -73,6 +77,6 @@ public final class VoidcraftClientBootstrap implements ClientModInitializer {
         LOGGER.info("Voidcraft Prime baseline initialised on the client entry point. "
                 + "Bridge console screens, the shield impact renderer, the weapon beam renderer, "
                 + "the thruster exhaust renderer, the Science console readout, and the "
-                + "guided-weapon presentation receivers are registered.");
+                + "guided-weapon presentation receivers and projectile renderer are registered.");
     }
 }

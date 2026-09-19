@@ -767,4 +767,212 @@ class ProjectileTracksTest {
                     + pose.headingY() * pose.headingY() + pose.headingZ() * pose.headingZ());
         }
     }
+
+    /**
+     * Issue #153's munition identity: a round learns which family it is once, from the moment that
+     * opened its flight, and keeps it for the life of the track a renderer draws from.
+     *
+     * <p>The ordinals here are raw on purpose. This store holds whatever the wire module handed it,
+     * exactly as it does an event kind's ordinal, and never looks a family up — so these cases use
+     * bare numbers rather than a {@code MunitionKind} this module may not name.
+     */
+    @Nested
+    @DisplayName("munition identity")
+    class MunitionIdentity {
+
+        private static final int TORPEDO = 0;
+        private static final int MISSILE = 1;
+        private static final int LAUNCH = 0;
+        private static final int IMPACT = 1;
+
+        private static int kindOf(ProjectileTracks tracks, long id) {
+            return tracks.track(id).orElseThrow().munitionKindOrdinal();
+        }
+
+        @Test
+        @DisplayName("a launch before the round's first snapshot names the track that snapshot creates")
+        void identityLearnedBeforeTheFirstSnapshotSurvivesToTheTrack() {
+            ProjectileTracks tracks = new ProjectileTracks();
+
+            assertTrue(tracks.observeEvent(1L, LAUNCH, TORPEDO, 0, 0, 0));
+            snapshotAt(tracks, 1L, 0, 0);
+
+            assertEquals(TORPEDO, kindOf(tracks, 1L),
+                    "the cadence is staggered, so the launch almost always lands first");
+        }
+
+        @Test
+        @DisplayName("a launch after the round's first snapshot still names the live track")
+        void identityLearnedAfterTheFirstSnapshotReachesTheLiveTrack() {
+            ProjectileTracks tracks = new ProjectileTracks();
+            snapshotAt(tracks, 1L, 0, 0);
+
+            assertTrue(tracks.observeEvent(1L, LAUNCH, MISSILE, 0, 0, 0));
+
+            assertEquals(MISSILE, kindOf(tracks, 1L));
+        }
+
+        @Test
+        @DisplayName("a round nothing named carries the unknown sentinel rather than a guess")
+        void anUnnamedRoundIsExplicitlyUnknown() {
+            ProjectileTracks tracks = new ProjectileTracks();
+
+            snapshotAt(tracks, 1L, 0, 0);
+
+            assertEquals(ProjectileTracks.UNKNOWN_MUNITION_KIND, kindOf(tracks, 1L));
+        }
+
+        @Test
+        @DisplayName("identity is learned once: a later naming cannot re-label a round")
+        void identityIsLearnedOnce() {
+            ProjectileTracks tracks = new ProjectileTracks();
+            assertTrue(tracks.observeEvent(1L, LAUNCH, TORPEDO, 0, 0, 0));
+            snapshotAt(tracks, 1L, 0, 0);
+
+            assertTrue(tracks.observeEvent(1L, LAUNCH, MISSILE, 0, 0, 0));
+
+            assertEquals(TORPEDO, kindOf(tracks, 1L));
+        }
+
+        @Test
+        @DisplayName("a moment that names no family leaves the one already learned alone")
+        void anUnnamedMomentDoesNotUnlearnAFamily() {
+            ProjectileTracks tracks = new ProjectileTracks();
+            assertTrue(tracks.observeEvent(1L, LAUNCH, TORPEDO, 0, 0, 0));
+            snapshotAt(tracks, 1L, 0, 0);
+
+            assertTrue(tracks.observeEvent(1L, IMPACT, 5, 0, 0));
+
+            assertEquals(TORPEDO, kindOf(tracks, 1L), "a pin must not cost a round its identity");
+        }
+
+        @Test
+        @DisplayName("identity lasts the whole flight, snapshot after snapshot")
+        void identityLastsTheWholeFlight() {
+            ProjectileTracks tracks = new ProjectileTracks();
+            assertTrue(tracks.observeEvent(1L, LAUNCH, TORPEDO, 0, 0, 0));
+
+            for (long tick = 0; tick <= CADENCE * 8; tick += CADENCE) {
+                snapshotAt(tracks, 1L, tick, SPEED * tick);
+                assertEquals(TORPEDO, kindOf(tracks, 1L),
+                        "a renderer must know what it is drawing at tick " + tick + ", not only at launch");
+            }
+        }
+
+        @Test
+        @DisplayName("a round that went silent and came back is still the family it was")
+        void identitySurvivesAGapInTheStream() {
+            ProjectileTracks tracks = new ProjectileTracks();
+            assertTrue(tracks.observeEvent(1L, LAUNCH, TORPEDO, 0, 0, 0));
+            snapshotAt(tracks, 1L, 0, 0);
+
+            // Far enough after the last sample that the track is replaced outright rather than
+            // continued — the one path that builds a fresh track for a round already known.
+            snapshotAt(tracks, 1L, ProjectileTracks.STALE_AFTER_TICKS + CADENCE, 500.0);
+
+            assertEquals(TORPEDO, kindOf(tracks, 1L),
+                    "a gap in the stream is not a reason to forget what the round is");
+        }
+
+        @Test
+        @DisplayName("forgetting a round forgets a family learned for it, even before its first snapshot")
+        void forgettingDropsAPendingFamily() {
+            ProjectileTracks tracks = new ProjectileTracks();
+            assertTrue(tracks.observeEvent(1L, LAUNCH, TORPEDO, 0, 0, 0));
+
+            tracks.forget(1L);
+            snapshotAt(tracks, 1L, 0, 0);
+
+            assertEquals(ProjectileTracks.UNKNOWN_MUNITION_KIND, kindOf(tracks, 1L),
+                    "the server may re-mint this id for another round");
+        }
+
+        @Test
+        @DisplayName("clearing drops a family learned for a round whose first snapshot never came")
+        void clearingDropsAPendingFamily() {
+            ProjectileTracks tracks = new ProjectileTracks();
+            assertTrue(tracks.observeEvent(1L, LAUNCH, TORPEDO, 0, 0, 0));
+
+            tracks.clear();
+            snapshotAt(tracks, 1L, 0, 0);
+
+            assertEquals(ProjectileTracks.UNKNOWN_MUNITION_KIND, kindOf(tracks, 1L),
+                    "a reconnecting client must not inherit identities from the connection before");
+        }
+
+        @Test
+        @DisplayName("families learned for rounds that never arrive are bounded like the tracks are")
+        void pendingFamiliesAreBounded() {
+            ProjectileTracks tracks = new ProjectileTracks();
+            long overflowing = ProjectileTracks.MAX_TRACKS + 1;
+            for (long id = 0; id < overflowing; id++) {
+                assertTrue(tracks.observeEvent(id, LAUNCH, TORPEDO, 0, 0, 0));
+            }
+
+            snapshotAt(tracks, 0L, 0, 0);
+            snapshotAt(tracks, overflowing - 1, 0, 0);
+
+            assertEquals(ProjectileTracks.UNKNOWN_MUNITION_KIND, kindOf(tracks, 0L),
+                    "the oldest launch nobody ever snapshotted is what gives way at the cap");
+            assertEquals(TORPEDO, kindOf(tracks, overflowing - 1),
+                    "the most recent launch is still known");
+        }
+
+        @Test
+        @DisplayName("expire prunes tracks only: a parked family outlives a silence and is still true")
+        void aParkedFamilyIsNotAgedOutByExpire() {
+            ProjectileTracks tracks = new ProjectileTracks();
+            assertTrue(tracks.observeEvent(1L, LAUNCH, TORPEDO, 0, 0, 0));
+
+            // A round whose launch this client saw and whose snapshots never came: there is no
+            // track to age, so there is nothing for expire to measure staleness against.
+            for (long tick = 1; tick <= ProjectileTracks.STALE_AFTER_TICKS * 4; tick++) {
+                tracks.expire(tick);
+            }
+            snapshotAt(tracks, 1L, ProjectileTracks.STALE_AFTER_TICKS * 4, 0);
+
+            assertEquals(TORPEDO, kindOf(tracks, 1L),
+                    "a visual id never repeats in a server's lifetime, so this is the same round "
+                            + "re-entering interest and its family is still true");
+        }
+
+        @Test
+        @DisplayName("expiring a tracked round drops the family with the track, not before")
+        void expiringATrackedRoundDropsItsFamilyWithTheTrack() {
+            ProjectileTracks tracks = new ProjectileTracks();
+            assertTrue(tracks.observeEvent(1L, LAUNCH, TORPEDO, 0, 0, 0));
+            snapshotAt(tracks, 1L, 0, 0);
+            assertEquals(TORPEDO, kindOf(tracks, 1L));
+
+            tracks.expire(ProjectileTracks.STALE_AFTER_TICKS);
+
+            assertTrue(tracks.track(1L).isEmpty(), "the stale track itself is pruned");
+            snapshotAt(tracks, 1L, ProjectileTracks.STALE_AFTER_TICKS, 0);
+            assertEquals(ProjectileTracks.UNKNOWN_MUNITION_KIND, kindOf(tracks, 1L),
+                    "the family went with the track: it was adopted once and is not re-parked");
+        }
+
+        @Test
+        @DisplayName("a negative ordinal names no family and is not remembered as one")
+        void theUnknownSentinelIsNeverStoredAsAFamily() {
+            ProjectileTracks tracks = new ProjectileTracks();
+
+            assertTrue(tracks.observeEvent(
+                    1L, LAUNCH, ProjectileTracks.UNKNOWN_MUNITION_KIND, 0, 0, 0));
+            snapshotAt(tracks, 1L, 0, 0);
+
+            assertEquals(ProjectileTracks.UNKNOWN_MUNITION_KIND, kindOf(tracks, 1L));
+        }
+
+        @Test
+        @DisplayName("a refused moment learns nothing, so a malformed launch cannot label a round")
+        void aRefusedMomentLearnsNothing() {
+            ProjectileTracks tracks = new ProjectileTracks();
+
+            assertFalse(tracks.observeEvent(1L, LAUNCH, TORPEDO, Double.NaN, 0, 0));
+            snapshotAt(tracks, 1L, 0, 0);
+
+            assertEquals(ProjectileTracks.UNKNOWN_MUNITION_KIND, kindOf(tracks, 1L));
+        }
+    }
 }

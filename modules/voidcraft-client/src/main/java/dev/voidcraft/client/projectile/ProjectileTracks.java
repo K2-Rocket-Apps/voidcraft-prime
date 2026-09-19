@@ -68,8 +68,9 @@ import java.util.function.Consumer;
  * <p><b>What this deliberately is not.</b> The client never simulates a projectile. There is no
  * collision, no fusing, no guidance, and no intercept decision here: every position that is not a
  * straight blend of two server samples is a bounded, visibly conservative continuation of the last
- * one, and a committed event's position wins over any of it. Nor is there a renderer: this type
- * answers "where should it be drawn", and the projectile body issue draws it.
+ * one, and a committed event's position wins over any of it. Nor does this type draw: it answers
+ * "where should it be drawn, pointing which way, and as what", and Issue #153's {@code
+ * ProjectileRenderer} — which may name Minecraft, as this module still may not — draws it.
  *
  * <p><b>What bounds the work.</b> Tracks are keyed by the projectile's visual id and capped at
  * {@link #MAX_TRACKS}; when the cap is reached the least recently <em>updated</em> track is
@@ -100,6 +101,17 @@ public final class ProjectileTracks {
 
     /** How many recent causal moments are kept. A fixed ring, oldest dropped first. */
     public static final int MAX_RECENT_EVENTS = 64;
+
+    /**
+     * The munition-kind ordinal a track carries when no launch event has named one.
+     *
+     * <p>Not every round a client draws was launched where it could see it: one that came into
+     * interest mid-flight, or whose launch landed before this client joined, has only the snapshot
+     * stream, and the snapshot stream deliberately carries no munition kind. Such a round is drawn
+     * with {@code MunitionVisualStyle}'s default family rather than not drawn at all — the position
+     * is authoritative either way, and only the body's size is a guess.
+     */
+    public static final int UNKNOWN_MUNITION_KIND = -1;
 
     /**
      * How many client ticks apart one round's snapshots are expected to land.
@@ -183,6 +195,34 @@ public final class ProjectileTracks {
     private final Deque<CausalEvent> recentEvents = new ArrayDeque<>();
 
     /**
+     * Munition identity learned from a launch whose round has no track yet.
+     *
+     * <p>A launch event is committed before the round's first periodic snapshot — the snapshot
+     * cadence is phase-staggered, so the first one lands up to {@link #EXPECTED_CADENCE_TICKS}
+     * ticks later — which means the moment that carries a round's family almost always arrives
+     * before there is anything to hold it on. It is parked here and adopted by the track the first
+     * snapshot creates.
+     *
+     * <p>Bounded exactly like {@link #tracks}: insertion-ordered and capped at {@link #MAX_TRACKS},
+     * so a launch this client is told about and then never hears of again — a round that left
+     * interest immediately — costs one entry until an older one is evicted, and never unbounded
+     * growth. {@link #forget} drops one eagerly, and {@link #clear} drops all of them, which is what
+     * makes a reconnect start from nothing.
+     *
+     * <p><b>A parked identity deliberately does not age out, and {@link #expire} does not touch
+     * it.</b> That looks like an omission and is not: a parked entry exists precisely because no
+     * track exists, so there is no arrival to measure staleness against, and the scenario it would
+     * be aged out of is a round whose launch this client saw and whose snapshots it then stopped
+     * receiving — a round that left interest and may re-enter it. A visual id is minted from a
+     * counter that never repeats within a server's lifetime, so a snapshot arriving under that id
+     * an arbitrary time later is the <em>same round</em>, and its family is still true. Forgetting
+     * it would lose real information to save one map entry the cap already bounds. The two cases
+     * where an id genuinely may be re-used — a reconnect, and the server re-minting ids while this
+     * client was away — both run through {@link #clear}.
+     */
+    private final Map<Long, Integer> pendingMunitionKinds = new LinkedHashMap<>();
+
+    /**
      * Records one periodic in-flight trajectory update, stamped with the client tick it arrived on.
      *
      * <p>Non-finite coordinates are dropped rather than stored. The decode this feeds is defensive
@@ -219,7 +259,7 @@ public final class ProjectileTracks {
         Track existing = tracks.get(projectileVisualId);
         Track updated;
         if (existing == null) {
-            updated = Track.fresh(projectileVisualId, sample);
+            updated = Track.fresh(projectileVisualId, adoptPendingMunitionKind(projectileVisualId), sample);
         } else {
             if (arrivalTick < existing.latest().arrivalTick()) {
                 return false;
@@ -253,6 +293,39 @@ public final class ProjectileTracks {
      */
     public boolean observeEvent(
             long projectileVisualId, int eventKindOrdinal, double worldX, double worldY, double worldZ) {
+        return observeEvent(
+                projectileVisualId, eventKindOrdinal, UNKNOWN_MUNITION_KIND, worldX, worldY, worldZ);
+    }
+
+    /**
+     * Records one committed causal moment that also names the round's munition family.
+     *
+     * <p>Issue #153: a round's family never changes over its flight, so it rides the one-shot
+     * launch and nothing else. The module that owns the wire enums decides which moment that is
+     * and passes {@link #UNKNOWN_MUNITION_KIND} for every other — this store, which deliberately
+     * does not know which ordinals mean what, simply learns a family the first time it is told one
+     * and never unlearns it. A second naming for the same round, or one for a round whose family is
+     * already known, changes nothing: identity is learned once.
+     *
+     * <p>A family named for a round that has no track yet is the ordinary case, not the exception
+     * (see {@link #pendingMunitionKinds}), and is held until the first snapshot creates the track.
+     *
+     * @param projectileVisualId the projectile's server-minted visual id
+     * @param eventKindOrdinal the committed wire event kind's ordinal, stored verbatim
+     * @param munitionKindOrdinal the round's munition-kind ordinal, or {@link
+     *     #UNKNOWN_MUNITION_KIND} for a moment that does not carry one
+     * @param worldX the world-space x the moment happened at
+     * @param worldY the world-space y the moment happened at
+     * @param worldZ the world-space z the moment happened at
+     * @return true when the moment was stored
+     */
+    public boolean observeEvent(
+            long projectileVisualId,
+            int eventKindOrdinal,
+            int munitionKindOrdinal,
+            double worldX,
+            double worldY,
+            double worldZ) {
         if (!finite(worldX, worldY, worldZ)) {
             return false;
         }
@@ -261,10 +334,14 @@ public final class ProjectileTracks {
             recentEvents.removeFirst();
         }
         Track existing = tracks.get(projectileVisualId);
-        if (existing != null) {
-            tracks.remove(projectileVisualId);
-            tracks.put(projectileVisualId, existing.pinnedAt(worldX, worldY, worldZ));
+        if (existing == null) {
+            rememberPendingMunitionKind(projectileVisualId, munitionKindOrdinal);
+            return true;
         }
+        tracks.remove(projectileVisualId);
+        tracks.put(projectileVisualId, existing.pinnedAt(
+                worldX, worldY, worldZ,
+                learnedMunitionKind(existing.munitionKindOrdinal(), munitionKindOrdinal)));
         return true;
     }
 
@@ -275,6 +352,7 @@ public final class ProjectileTracks {
      */
     public void forget(long projectileVisualId) {
         tracks.remove(projectileVisualId);
+        pendingMunitionKinds.remove(projectileVisualId);
     }
 
     /**
@@ -310,6 +388,9 @@ public final class ProjectileTracks {
      * not yet been pruned is refused by {@link #sample(long, long, double, ProjectilePose)} in the
      * meantime, and {@link Track#expired} is public so a caller on the {@link #forEachTrack} path
      * can refuse it too.
+     *
+     * <p>Tracks only. A munition identity parked for a round that has no track is left alone, on
+     * purpose — see {@link #pendingMunitionKinds} for why, and what does drop one.
      *
      * @param clientTick the current client tick
      */
@@ -386,6 +467,7 @@ public final class ProjectileTracks {
     public void clear() {
         tracks.clear();
         recentEvents.clear();
+        pendingMunitionKinds.clear();
     }
 
     private void enforceTrackCap() {
@@ -394,6 +476,43 @@ public final class ProjectileTracks {
             oldestFirst.next();
             oldestFirst.remove();
         }
+    }
+
+    /** Parks a munition family for a round the first snapshot has not created a track for yet. */
+    private void rememberPendingMunitionKind(long projectileVisualId, int munitionKindOrdinal) {
+        if (!isKnownMunitionKind(munitionKindOrdinal)
+                || pendingMunitionKinds.containsKey(projectileVisualId)) {
+            return;
+        }
+        pendingMunitionKinds.put(projectileVisualId, munitionKindOrdinal);
+        Iterator<Map.Entry<Long, Integer>> oldestFirst = pendingMunitionKinds.entrySet().iterator();
+        while (pendingMunitionKinds.size() > MAX_TRACKS && oldestFirst.hasNext()) {
+            oldestFirst.next();
+            oldestFirst.remove();
+        }
+    }
+
+    /** The munition family parked for a round, consumed by the track that is about to hold it. */
+    private int adoptPendingMunitionKind(long projectileVisualId) {
+        Integer pending = pendingMunitionKinds.remove(projectileVisualId);
+        return pending == null ? UNKNOWN_MUNITION_KIND : pending;
+    }
+
+    /**
+     * The family a round is known by after being told one: the first answer wins, and a moment that
+     * names none leaves what was already learned alone.
+     */
+    private static int learnedMunitionKind(int known, int arriving) {
+        return isKnownMunitionKind(known) || !isKnownMunitionKind(arriving) ? known : arriving;
+    }
+
+    /**
+     * Whether an ordinal names a family at all. Only the sign is checked: which ordinals are
+     * <em>valid</em> is the wire module's knowledge, exactly as with an event kind's, and this
+     * store holds whatever it was handed verbatim.
+     */
+    private static boolean isKnownMunitionKind(int munitionKindOrdinal) {
+        return munitionKindOrdinal >= 0;
     }
 
     private static boolean finite(double a, double b, double c) {
@@ -431,6 +550,10 @@ public final class ProjectileTracks {
      * nothing outside this type should couple to them.
      *
      * @param projectileVisualId the projectile's server-minted visual id
+     * @param munitionKindOrdinal which family of munition this round is, learned once from the
+     *     launch that opened its flight, or {@link #UNKNOWN_MUNITION_KIND} when this client was
+     *     never told; it is held for the life of the track so a renderer knows what it is drawing
+     *     for the whole flight rather than only at the moment it was told
      * @param latest the most recent sample
      * @param previous the sample before it, empty until a second one has arrived
      * @param correctionX the x the drawn position was ahead of the new segment's start by, at arrival
@@ -444,6 +567,7 @@ public final class ProjectileTracks {
      */
     public record Track(
             long projectileVisualId,
+            int munitionKindOrdinal,
             Sample latest,
             Optional<Sample> previous,
             double correctionX,
@@ -607,9 +731,9 @@ public final class ProjectileTracks {
         }
 
         /** A track for a round nothing was known about until this sample. */
-        private static Track fresh(long projectileVisualId, Sample sample) {
-            return new Track(projectileVisualId, sample, Optional.empty(), 0.0, 0.0, 0.0,
-                    CORRECTION_WINDOW_TICKS, 0.0, 0.0, 1.0, false)
+        private static Track fresh(long projectileVisualId, int munitionKindOrdinal, Sample sample) {
+            return new Track(projectileVisualId, munitionKindOrdinal, sample, Optional.empty(),
+                    0.0, 0.0, 0.0, CORRECTION_WINDOW_TICKS, 0.0, 0.0, 1.0, false)
                     .withHeadingFrom(sample);
         }
 
@@ -632,7 +756,9 @@ public final class ProjectileTracks {
          */
         private Track continuedBy(Sample sample) {
             if (expired(sample.arrivalTick())) {
-                return fresh(projectileVisualId, sample);
+                // The round's family is not re-learned by a later snapshot, so a gap in the stream
+                // must not silently turn a torpedo back into an unknown round.
+                return fresh(projectileVisualId, munitionKindOrdinal, sample);
             }
             ProjectilePose drawnAtArrival = new ProjectilePose();
             sample(sample.arrivalTick(), 0.0, drawnAtArrival);
@@ -684,20 +810,24 @@ public final class ProjectileTracks {
                 correctionTicks = Math.min(MAX_CORRECTION_TICKS,
                         Math.max(CORRECTION_WINDOW_TICKS, alongSegment * EXPECTED_CADENCE_TICKS));
             }
-            return new Track(projectileVisualId, sample, from,
+            return new Track(projectileVisualId, munitionKindOrdinal, sample, from,
                     correctionX, correctionY, correctionZ, correctionTicks,
                     headingX, headingY, headingZ, false)
                     .withHeadingFrom(sample);
         }
 
-        /** This track fixed at a committed moment's position, its last velocity kept for the heading. */
-        private Track pinnedAt(double worldX, double worldY, double worldZ) {
+        /**
+         * This track fixed at a committed moment's position, its last velocity kept for the
+         * heading and the moment's munition family folded in — which is how a launch that lands
+         * after the round's first snapshot still names it.
+         */
+        private Track pinnedAt(double worldX, double worldY, double worldZ, int learnedMunitionKind) {
             Sample moment = new Sample(
                     worldX, worldY, worldZ,
                     latest.velocityX(), latest.velocityY(), latest.velocityZ(),
                     latest.arrivalTick());
-            return new Track(projectileVisualId, moment, Optional.empty(), 0.0, 0.0, 0.0,
-                    CORRECTION_WINDOW_TICKS, headingX, headingY, headingZ, true);
+            return new Track(projectileVisualId, learnedMunitionKind, moment, Optional.empty(),
+                    0.0, 0.0, 0.0, CORRECTION_WINDOW_TICKS, headingX, headingY, headingZ, true);
         }
 
         /** This track remembering the sample's velocity direction as its last known heading, if any. */
@@ -706,7 +836,7 @@ public final class ProjectileTracks {
             if (!(length > 0.0)) {
                 return this;
             }
-            return new Track(projectileVisualId, latest, previous,
+            return new Track(projectileVisualId, munitionKindOrdinal, latest, previous,
                     correctionX, correctionY, correctionZ, correctionTicks,
                     sample.velocityX() / length, sample.velocityY() / length, sample.velocityZ() / length,
                     pinned);

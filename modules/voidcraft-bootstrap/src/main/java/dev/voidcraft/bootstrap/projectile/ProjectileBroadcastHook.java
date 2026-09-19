@@ -10,9 +10,11 @@ import dev.voidcraft.domain.projectile.ProjectileInterceptEvent;
 import dev.voidcraft.domain.projectile.ProjectileLaunchEvent;
 import dev.voidcraft.domain.projectile.ProjectileMissEvent;
 import dev.voidcraft.domain.projectile.ProjectileSnapshotEvent;
+import dev.voidcraft.model.projectile.MunitionKind;
 import dev.voidcraft.model.space.DimensionKey;
 import dev.voidcraft.model.space.WorldPoint;
 import java.util.Objects;
+import java.util.Optional;
 import net.minecraft.server.MinecraftServer;
 
 /**
@@ -50,28 +52,41 @@ public final class ProjectileBroadcastHook implements ProjectileEffectHook {
         this.server = Objects.requireNonNull(server, "server");
     }
 
+    /**
+     * The one moment that carries munition identity. Issue #153: {@link ProjectileLaunchEvent}
+     * already knows which family left the tube and the periodic snapshot deliberately does not, so
+     * this is where a client learns what it is about to draw — once, for the life of the flight.
+     */
     @Override
     public void onLaunch(ProjectileLaunchEvent event) {
         Objects.requireNonNull(event, "event");
-        sendEvent(event.dimension(), event.position(), ProjectileEventKind.LAUNCH, event.key().value());
+        sendEvent(
+                event.dimension(), event.position(), ProjectileEventKind.LAUNCH, event.key().value(),
+                Optional.of(event.kind()));
     }
 
     @Override
     public void onImpact(ProjectileImpactEvent event) {
         Objects.requireNonNull(event, "event");
-        sendEvent(event.dimension(), event.position(), ProjectileEventKind.IMPACT, event.key().value());
+        sendEvent(
+                event.dimension(), event.position(), ProjectileEventKind.IMPACT, event.key().value(),
+                Optional.empty());
     }
 
     @Override
     public void onMiss(ProjectileMissEvent event) {
         Objects.requireNonNull(event, "event");
-        sendEvent(event.dimension(), event.lastPosition(), ProjectileEventKind.MISS, event.key().value());
+        sendEvent(
+                event.dimension(), event.lastPosition(), ProjectileEventKind.MISS, event.key().value(),
+                Optional.empty());
     }
 
     @Override
     public void onIntercept(ProjectileInterceptEvent event) {
         Objects.requireNonNull(event, "event");
-        sendEvent(event.dimension(), event.position(), ProjectileEventKind.INTERCEPT, event.key().value());
+        sendEvent(
+                event.dimension(), event.position(), ProjectileEventKind.INTERCEPT, event.key().value(),
+                Optional.empty());
     }
 
     /**
@@ -101,7 +116,11 @@ public final class ProjectileBroadcastHook implements ProjectileEffectHook {
     }
 
     private void sendEvent(
-            DimensionKey dimension, WorldPoint position, ProjectileEventKind kind, long projectileVisualId) {
+            DimensionKey dimension,
+            WorldPoint position,
+            ProjectileEventKind kind,
+            long projectileVisualId,
+            Optional<MunitionKind> launchedFamily) {
         ProjectileBroadcast.broadcastEvent(
                 server,
                 dimension.namespace(),
@@ -110,6 +129,39 @@ public final class ProjectileBroadcastHook implements ProjectileEffectHook {
                 position.y(),
                 position.z(),
                 new ProjectileEventPacket.Payload(
-                        projectileVisualId, (byte) kind.ordinal(), position.x(), position.y(), position.z()));
+                        projectileVisualId, (byte) kind.ordinal(),
+                        munitionKindOrdinalFor(kind, launchedFamily),
+                        position.x(), position.y(), position.z()));
+    }
+
+    /**
+     * The munition ordinal one moment rides: a launch's own family, and {@link
+     * ProjectileEventPacket#UNKNOWN_MUNITION_KIND} for every other moment.
+     *
+     * <p><b>Gated on the event kind here rather than trusted from each caller</b>, so that a moment
+     * which is not a launch cannot carry a family even if one is handed to it. That makes the
+     * invariant structural instead of a convention four call sites have to keep: this is the only
+     * place the choice is made, and a copy-paste that passed a family to an impact would change
+     * nothing on the wire.
+     *
+     * <p>Package-private and static so the choice is unit-testable. The send path around it needs a
+     * running {@code MinecraftServer}, which a plain JVM test cannot build (the same constraint
+     * {@code GuidedWeaponsBootstrapWiringTest}'s own javadoc records); this decision needs nothing.
+     *
+     * <p>Narrowing to {@code byte} is safe by construction and pinned by a test: {@link
+     * MunitionKind} is an enum with far fewer than 128 members, and its javadoc records that its
+     * ordinal order is a wire format.
+     *
+     * @param kind the committed moment's wire kind
+     * @param launchedFamily the launched round's family, present only for a launch
+     * @return the ordinal to put on the wire
+     */
+    static byte munitionKindOrdinalFor(ProjectileEventKind kind, Optional<MunitionKind> launchedFamily) {
+        Objects.requireNonNull(kind, "kind");
+        Objects.requireNonNull(launchedFamily, "launchedFamily");
+        if (kind != ProjectileEventKind.LAUNCH || launchedFamily.isEmpty()) {
+            return ProjectileEventPacket.UNKNOWN_MUNITION_KIND;
+        }
+        return (byte) launchedFamily.orElseThrow().ordinal();
     }
 }
