@@ -3,6 +3,7 @@ package dev.voidcraft.adapter.fabric.client.projectile;
 import dev.voidcraft.adapter.fabric.projectile.ProjectileEventKind;
 import dev.voidcraft.adapter.fabric.projectile.ProjectileEventPacket;
 import dev.voidcraft.adapter.fabric.projectile.ProjectileSnapshotPacket;
+import dev.voidcraft.client.pointdefense.InterceptFlashEffects;
 import dev.voidcraft.client.projectile.ProjectileTracks;
 import dev.voidcraft.model.projectile.MunitionKind;
 
@@ -25,6 +26,8 @@ public final class ProjectileClientState {
 
     private static final ProjectileTracks TRACKS = new ProjectileTracks();
 
+    private static final InterceptFlashEffects FLASHES = new InterceptFlashEffects();
+
     private static long clientTick;
 
     private ProjectileClientState() {
@@ -37,6 +40,15 @@ public final class ProjectileClientState {
      */
     public static ProjectileTracks tracks() {
         return TRACKS;
+    }
+
+    /**
+     * The live kill-flash store.
+     *
+     * @return the store
+     */
+    public static InterceptFlashEffects flashes() {
+        return FLASHES;
     }
 
     /**
@@ -116,6 +128,15 @@ public final class ProjectileClientState {
         boolean stored = TRACKS.observeEvent(
                 payload.projectileVisualId(), ordinal, munitionKindOrdinal(kinds[ordinal], payload),
                 payload.worldX(), payload.worldY(), payload.worldZ());
+        if (stored && kinds[ordinal] == ProjectileEventKind.INTERCEPT) {
+            // Issue #156's kill flash: an interception, and no other moment, makes one. That is what
+            // stops a hull-impact explosion and a kill flash both firing for one round — the server
+            // commits one terminal moment per round and this is the one place a client decides what
+            // a moment means — and the flash store refuses a repeat for a round it has already shown.
+            FLASHES.accept(
+                    payload.projectileVisualId(), payload.worldX(), payload.worldY(), payload.worldZ(),
+                    clientTick);
+        }
         if (stored && endsFlight(kinds[ordinal])) {
             TRACKS.forget(payload.projectileVisualId());
         }
@@ -143,7 +164,7 @@ public final class ProjectileClientState {
     }
 
     /**
-     * Drops every track and every remembered event.
+     * Drops every track, every remembered event, and every kill flash.
      *
      * <p>Called on disconnect and on joining a world, exactly as {@code
      * ShieldImpactClientState.reset} is: a reconnecting client must not keep a trajectory anchored
@@ -153,6 +174,7 @@ public final class ProjectileClientState {
      */
     public static void reset() {
         TRACKS.clear();
+        FLASHES.clear();
     }
 
     /**

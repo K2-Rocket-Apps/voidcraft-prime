@@ -5,6 +5,9 @@ import dev.voidcraft.adapter.fabric.client.audio.CombatAudioClient;
 import dev.voidcraft.adapter.fabric.client.audio.ThrusterLoopClient;
 import dev.voidcraft.adapter.fabric.client.bridge.AccessibilityHolder;
 import dev.voidcraft.adapter.fabric.client.bridge.BridgeClientRegistrations;
+import dev.voidcraft.adapter.fabric.client.pointdefense.PointDefenseClientNetworking;
+import dev.voidcraft.adapter.fabric.client.pointdefense.PointDefenseClientState;
+import dev.voidcraft.adapter.fabric.client.pointdefense.PointDefenseRenderer;
 import dev.voidcraft.adapter.fabric.client.projectile.ProjectileClientNetworking;
 import dev.voidcraft.adapter.fabric.client.projectile.ProjectileClientState;
 import dev.voidcraft.adapter.fabric.client.projectile.ProjectileRenderer;
@@ -65,6 +68,12 @@ public final class VoidcraftClientBootstrap implements ClientModInitializer {
         // deferred follow-up. Registered after the receivers for the same reason the beam renderer
         // is — a renderer with no store behind it draws nothing.
         ProjectileRenderer.registerAll();
+        // Issue #156's point-defense fire channel and the renderer that draws its tracers and the
+        // kill flash a committed interception leaves. Same rule as the channels above: the server
+        // sends only to a client that has declared a receiver, so this is what makes a mount's fire
+        // visible to anybody. The flashes come from ProjectileClientNetworking's own store above.
+        PointDefenseClientNetworking.registerAll();
+        PointDefenseRenderer.registerAll();
         // Issue #35's Science publication path: the receiver holds this player's own last-received
         // picture and the HUD only formats it, mirroring ShieldImpactClientNetworking/ShieldImpactHud's
         // own split between decoding and presentation.
@@ -78,6 +87,7 @@ public final class VoidcraftClientBootstrap implements ClientModInitializer {
             ShieldImpactClientState.advanceTick();
             WeaponFireClientState.advanceTick();
             ProjectileClientState.advanceTick();
+            PointDefenseClientState.advanceTick();
             ThrusterPlumeClientState.advanceTick();
             CombatAudioClient.advanceTick();
             ThrusterLoopClient.tick(client);
@@ -85,6 +95,7 @@ public final class VoidcraftClientBootstrap implements ClientModInitializer {
         LOGGER.info("Voidcraft Prime baseline initialised on the client entry point. "
                 + "Bridge console screens, the shield impact renderer, the weapon beam renderer, "
                 + "the thruster exhaust renderer, the Science console readout, and the "
-                + "guided-weapon presentation receivers and projectile renderer are registered.");
+                + "guided-weapon presentation receivers, projectile renderer, and the point-defense "
+                + "tracer receiver and renderer are registered.");
     }
 }
