@@ -14,6 +14,7 @@ import dev.voidcraft.model.projectile.MunitionKind;
 import dev.voidcraft.model.space.DimensionKey;
 import dev.voidcraft.model.space.WorldPoint;
 import java.util.Objects;
+import java.util.Optional;
 import net.minecraft.server.MinecraftServer;
 
 /**
@@ -61,7 +62,7 @@ public final class ProjectileBroadcastHook implements ProjectileEffectHook {
         Objects.requireNonNull(event, "event");
         sendEvent(
                 event.dimension(), event.position(), ProjectileEventKind.LAUNCH, event.key().value(),
-                munitionKindOrdinal(event.kind()));
+                Optional.of(event.kind()));
     }
 
     @Override
@@ -69,7 +70,7 @@ public final class ProjectileBroadcastHook implements ProjectileEffectHook {
         Objects.requireNonNull(event, "event");
         sendEvent(
                 event.dimension(), event.position(), ProjectileEventKind.IMPACT, event.key().value(),
-                ProjectileEventPacket.UNKNOWN_MUNITION_KIND);
+                Optional.empty());
     }
 
     @Override
@@ -77,7 +78,7 @@ public final class ProjectileBroadcastHook implements ProjectileEffectHook {
         Objects.requireNonNull(event, "event");
         sendEvent(
                 event.dimension(), event.lastPosition(), ProjectileEventKind.MISS, event.key().value(),
-                ProjectileEventPacket.UNKNOWN_MUNITION_KIND);
+                Optional.empty());
     }
 
     @Override
@@ -85,7 +86,7 @@ public final class ProjectileBroadcastHook implements ProjectileEffectHook {
         Objects.requireNonNull(event, "event");
         sendEvent(
                 event.dimension(), event.position(), ProjectileEventKind.INTERCEPT, event.key().value(),
-                ProjectileEventPacket.UNKNOWN_MUNITION_KIND);
+                Optional.empty());
     }
 
     /**
@@ -119,7 +120,7 @@ public final class ProjectileBroadcastHook implements ProjectileEffectHook {
             WorldPoint position,
             ProjectileEventKind kind,
             long projectileVisualId,
-            byte munitionKindOrdinal) {
+            Optional<MunitionKind> launchedFamily) {
         ProjectileBroadcast.broadcastEvent(
                 server,
                 dimension.namespace(),
@@ -128,16 +129,39 @@ public final class ProjectileBroadcastHook implements ProjectileEffectHook {
                 position.y(),
                 position.z(),
                 new ProjectileEventPacket.Payload(
-                        projectileVisualId, (byte) kind.ordinal(), munitionKindOrdinal,
+                        projectileVisualId, (byte) kind.ordinal(),
+                        munitionKindOrdinalFor(kind, launchedFamily),
                         position.x(), position.y(), position.z()));
     }
 
     /**
-     * A munition family's wire ordinal. Narrowing to {@code byte} is safe by construction and
-     * pinned by a test: {@link MunitionKind} is an enum with far fewer than 128 members, and its
-     * javadoc records that its ordinal order is a wire format.
+     * The munition ordinal one moment rides: a launch's own family, and {@link
+     * ProjectileEventPacket#UNKNOWN_MUNITION_KIND} for every other moment.
+     *
+     * <p><b>Gated on the event kind here rather than trusted from each caller</b>, so that a moment
+     * which is not a launch cannot carry a family even if one is handed to it. That makes the
+     * invariant structural instead of a convention four call sites have to keep: this is the only
+     * place the choice is made, and a copy-paste that passed a family to an impact would change
+     * nothing on the wire.
+     *
+     * <p>Package-private and static so the choice is unit-testable. The send path around it needs a
+     * running {@code MinecraftServer}, which a plain JVM test cannot build (the same constraint
+     * {@code GuidedWeaponsBootstrapWiringTest}'s own javadoc records); this decision needs nothing.
+     *
+     * <p>Narrowing to {@code byte} is safe by construction and pinned by a test: {@link
+     * MunitionKind} is an enum with far fewer than 128 members, and its javadoc records that its
+     * ordinal order is a wire format.
+     *
+     * @param kind the committed moment's wire kind
+     * @param launchedFamily the launched round's family, present only for a launch
+     * @return the ordinal to put on the wire
      */
-    private static byte munitionKindOrdinal(MunitionKind kind) {
-        return (byte) kind.ordinal();
+    static byte munitionKindOrdinalFor(ProjectileEventKind kind, Optional<MunitionKind> launchedFamily) {
+        Objects.requireNonNull(kind, "kind");
+        Objects.requireNonNull(launchedFamily, "launchedFamily");
+        if (kind != ProjectileEventKind.LAUNCH || launchedFamily.isEmpty()) {
+            return ProjectileEventPacket.UNKNOWN_MUNITION_KIND;
+        }
+        return (byte) launchedFamily.orElseThrow().ordinal();
     }
 }

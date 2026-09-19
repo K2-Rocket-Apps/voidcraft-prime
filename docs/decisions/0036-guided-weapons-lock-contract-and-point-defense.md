@@ -132,8 +132,14 @@ defensively as every other ordinal here: an ordinal a client cannot read drops t
 *identity*, never the round, because the position it arrived with is authoritative either way.
 `ProjectileTracks.Track` holds that ordinal for the life of the flight, learned once from the launch
 (parked, bounded, until the first snapshot creates the track, because the staggered cadence means the
-launch almost always lands first) and dropped with the track on a terminal event, on `expire`, and on
-`reset`, so a re-minted visual id can never inherit a family. A round whose launch this client never
+launch almost always lands first) and dropped with the track on a terminal event and on `reset`, so
+a re-minted visual id can never inherit a family. A *parked* identity — one whose round has no track
+yet — is deliberately not aged out by `expire`, which prunes tracks only: there is no arrival to
+measure its staleness against, a visual id never repeats within a server's lifetime, so a snapshot
+arriving under it later is the same round and its family is still true, and the two cases where an id
+genuinely may be re-used (a reconnect, and ids re-minted while this client was away) both run through
+`clear`. The `MAX_TRACKS` cap is what bounds a parked identity nobody ever snapshots, and
+`ProjectileTracksTest` pins that lifetime rather than leaving it to a comment. A round whose launch this client never
 heard — one that joined or came into interest mid-flight — is drawn as `MunitionVisualStyle`'s
 default family rather than not drawn.
 

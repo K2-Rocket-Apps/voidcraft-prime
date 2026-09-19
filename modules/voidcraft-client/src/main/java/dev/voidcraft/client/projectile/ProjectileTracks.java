@@ -206,7 +206,19 @@ public final class ProjectileTracks {
      * <p>Bounded exactly like {@link #tracks}: insertion-ordered and capped at {@link #MAX_TRACKS},
      * so a launch this client is told about and then never hears of again — a round that left
      * interest immediately — costs one entry until an older one is evicted, and never unbounded
-     * growth. {@link #forget} and {@link #clear} drop entries eagerly.
+     * growth. {@link #forget} drops one eagerly, and {@link #clear} drops all of them, which is what
+     * makes a reconnect start from nothing.
+     *
+     * <p><b>A parked identity deliberately does not age out, and {@link #expire} does not touch
+     * it.</b> That looks like an omission and is not: a parked entry exists precisely because no
+     * track exists, so there is no arrival to measure staleness against, and the scenario it would
+     * be aged out of is a round whose launch this client saw and whose snapshots it then stopped
+     * receiving — a round that left interest and may re-enter it. A visual id is minted from a
+     * counter that never repeats within a server's lifetime, so a snapshot arriving under that id
+     * an arbitrary time later is the <em>same round</em>, and its family is still true. Forgetting
+     * it would lose real information to save one map entry the cap already bounds. The two cases
+     * where an id genuinely may be re-used — a reconnect, and the server re-minting ids while this
+     * client was away — both run through {@link #clear}.
      */
     private final Map<Long, Integer> pendingMunitionKinds = new LinkedHashMap<>();
 
@@ -376,6 +388,9 @@ public final class ProjectileTracks {
      * not yet been pruned is refused by {@link #sample(long, long, double, ProjectilePose)} in the
      * meantime, and {@link Track#expired} is public so a caller on the {@link #forEachTrack} path
      * can refuse it too.
+     *
+     * <p>Tracks only. A munition identity parked for a round that has no track is left alone, on
+     * purpose — see {@link #pendingMunitionKinds} for why, and what does drop one.
      *
      * @param clientTick the current client tick
      */

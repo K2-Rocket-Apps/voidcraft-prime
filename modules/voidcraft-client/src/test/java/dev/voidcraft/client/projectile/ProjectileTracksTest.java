@@ -919,6 +919,40 @@ class ProjectileTracksTest {
         }
 
         @Test
+        @DisplayName("expire prunes tracks only: a parked family outlives a silence and is still true")
+        void aParkedFamilyIsNotAgedOutByExpire() {
+            ProjectileTracks tracks = new ProjectileTracks();
+            assertTrue(tracks.observeEvent(1L, LAUNCH, TORPEDO, 0, 0, 0));
+
+            // A round whose launch this client saw and whose snapshots never came: there is no
+            // track to age, so there is nothing for expire to measure staleness against.
+            for (long tick = 1; tick <= ProjectileTracks.STALE_AFTER_TICKS * 4; tick++) {
+                tracks.expire(tick);
+            }
+            snapshotAt(tracks, 1L, ProjectileTracks.STALE_AFTER_TICKS * 4, 0);
+
+            assertEquals(TORPEDO, kindOf(tracks, 1L),
+                    "a visual id never repeats in a server's lifetime, so this is the same round "
+                            + "re-entering interest and its family is still true");
+        }
+
+        @Test
+        @DisplayName("expiring a tracked round drops the family with the track, not before")
+        void expiringATrackedRoundDropsItsFamilyWithTheTrack() {
+            ProjectileTracks tracks = new ProjectileTracks();
+            assertTrue(tracks.observeEvent(1L, LAUNCH, TORPEDO, 0, 0, 0));
+            snapshotAt(tracks, 1L, 0, 0);
+            assertEquals(TORPEDO, kindOf(tracks, 1L));
+
+            tracks.expire(ProjectileTracks.STALE_AFTER_TICKS);
+
+            assertTrue(tracks.track(1L).isEmpty(), "the stale track itself is pruned");
+            snapshotAt(tracks, 1L, ProjectileTracks.STALE_AFTER_TICKS, 0);
+            assertEquals(ProjectileTracks.UNKNOWN_MUNITION_KIND, kindOf(tracks, 1L),
+                    "the family went with the track: it was adopted once and is not re-parked");
+        }
+
+        @Test
         @DisplayName("a negative ordinal names no family and is not remembered as one")
         void theUnknownSentinelIsNeverStoredAsAFamily() {
             ProjectileTracks tracks = new ProjectileTracks();
