@@ -29,6 +29,7 @@ import dev.voidcraft.bootstrap.ewar.LiveInterferenceIndex;
 import dev.voidcraft.bootstrap.ewar.LockChangeDiagnostics;
 import dev.voidcraft.bootstrap.atmosphere.DecompressionReplicationHook;
 import dev.voidcraft.bootstrap.projectile.ProjectileBroadcastHook;
+import dev.voidcraft.bootstrap.propulsion.ThrusterPlumeBroadcastHook;
 import dev.voidcraft.bootstrap.sensor.ScienceReplicationHook;
 import dev.voidcraft.bootstrap.shield.ShieldImpactBroadcastHook;
 import dev.voidcraft.bootstrap.weapon.WeaponFireBroadcastHook;
@@ -790,6 +791,13 @@ public final class VoidcraftBootstrap implements ModInitializer {
                 new DecompressionReplicationHook(
                         server, ships, stationProtocol, decompression, hazards, Optional.of(repairs));
 
+        // Issue #157: the committed propulsion solution reaches a client as exhaust, and as
+        // nothing else. The hook supplies the frame and the addresses; what may be published is
+        // ThrusterPlumeProjector's decision and when it is published is
+        // ThrusterPlumeCoordinator's, both of which are unit-tested without a server.
+        ThrusterPlumeBroadcastHook thrusterPlumes =
+                new ThrusterPlumeBroadcastHook(server, ships, propulsion::solutionOf);
+
         // Issue #35's outstanding gap: ScienceProjector and ContactProjector were built and
         // unit-tested with no production caller. That caller is below; this lookup is hoisted here
         // because the decoy merge needs the same envelope. It reuses SensorSuiteIndex/SensorSweep's
@@ -961,6 +969,7 @@ public final class VoidcraftBootstrap implements ModInitializer {
                 damageDriver, damagePersistence, stationDriver, stationGateway,
                 new StationCommandDiagnostics(), weapons, atmosphere, atmosphereGas,
                 atmosphereDriver, decompression, hazards, decompressionReplication,
+                thrusterPlumes,
                 atmospherePersister, hazardPersister, compartmentExecutor,
                 launchers, projectiles, pointDefense, repairs, repairDriver, repairGateway, repairInventory,
                 emergencyCables, emergencyCablePersister, repairTaskPersister,
@@ -1176,6 +1185,11 @@ public final class VoidcraftBootstrap implements ModInitializer {
         active.scienceReplication().publish(active.ships().tick());
         active.flight().publish(
                 active.ships().physics(), active.ships().directory(), active.ships().tick());
+        // P10, after the actuator frame: a client is told what the tick's committed solution is
+        // visibly doing — which nozzles are lit and how hard — on its own coalesced, rate-limited
+        // cadence rather than every tick.
+        active.thrusterPlumes().publish(
+                active.ships().directory().activeShips(), active.ships().tick());
     }
 
     private void stopRuntime(MinecraftServer server) {
@@ -1318,6 +1332,7 @@ public final class VoidcraftBootstrap implements ModInitializer {
             DecompressionSystem decompression,
             HazardSystem hazards,
             DecompressionReplicationHook decompressionReplication,
+            ThrusterPlumeBroadcastHook thrusterPlumes,
             AtmospherePersister atmospherePersister,
             HazardPersister hazardPersister,
             ThreadPoolCompartmentJobExecutor compartmentExecutor,
