@@ -1,0 +1,261 @@
+package dev.voidcraft.adapter.fabric.client.sensor;
+
+import dev.voidcraft.adapter.fabric.client.bridge.AccessibilityHolder;
+import dev.voidcraft.client.bridge.AccessibilityConfig;
+import dev.voidcraft.client.lock.LockCueSink;
+import dev.voidcraft.client.lock.LockIndicatorLayout;
+import dev.voidcraft.client.lock.LockIndicatorPresentation;
+import dev.voidcraft.client.lock.LockTracker;
+import dev.voidcraft.client.sensor.ScienceHudPresentation.LockRow;
+import dev.voidcraft.model.ewar.InterferenceBand;
+import dev.voidcraft.model.lock.LockCause;
+import dev.voidcraft.model.lock.LockState;
+import dev.voidcraft.model.sensor.ContactToken;
+import dev.voidcraft.model.sensor.ScanTier;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Optional;
+import java.util.function.Function;
+import net.fabricmc.fabric.api.client.screen.v1.ScreenEvents;
+import net.minecraft.client.Minecraft;
+import net.minecraft.client.gui.GuiGraphics;
+import net.minecraft.client.gui.screens.TitleScreen;
+import net.minecraft.network.chat.Component;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+
+/**
+ * TEMPORARY, NEVER COMMITTED. Draws the real LockIndicator onto the title screen with synthetic locks in
+ * every state so a screenshot can be taken under Xvfb, and logs real font widths for every string.
+ */
+public final class LockPreview {
+
+    private static final Logger LOGGER = LoggerFactory.getLogger("voidcraft/lockpreview");
+    private static final Function<ContactToken, Optional<ScanTier>> TIERS =
+            token -> Optional.of(token.value() == 2 ? ScanTier.BASIC : ScanTier.DEEP);
+
+    private static LockTracker live;
+    private static LockTracker settling;
+    private static LockTracker losing;
+    private static LockTracker arcing;
+    private static LockTracker scenario;
+    private static long frame;
+    private static long t0;
+    private static long lastStep = -1;
+    private static boolean logged;
+
+    private LockPreview() {
+    }
+
+    public static void register() {
+        ScreenEvents.AFTER_INIT.register((client, screen, width, height) -> {
+            if (screen instanceof TitleScreen) {
+                ScreenEvents.afterRender(screen).register((s, graphics, mx, my, delta) -> draw(client, graphics));
+            }
+        });
+    }
+
+    private static ContactToken c(long v) {
+        return new ContactToken(v);
+    }
+
+    private static LockRow row(long v, LockState s, LockCause cause, int q, int p, InterferenceBand b) {
+        return new LockRow(c(v), s, cause, q, p, b);
+    }
+
+    private static void seed() {
+        live = new LockTracker(LockCueSink.NONE);
+        live.accept(List.of(
+                row(1, LockState.ACQUIRING, LockCause.PROGRESS, 0, 340, InterferenceBand.NONE),
+                row(2, LockState.ACQUIRING, LockCause.PROGRESS, 0, 0, InterferenceBand.NONE),
+                row(3, LockState.ACQUIRING, LockCause.INTERFERENCE, 0, 200, InterferenceBand.MODERATE),
+                row(4, LockState.LOCKED, LockCause.SUSTAINED, 900, 1000, InterferenceBand.NONE),
+                row(5, LockState.LOCKED, LockCause.SUSTAINED, 300, 1000, InterferenceBand.LIGHT),
+                row(6, LockState.LOCKED, LockCause.SUSTAINED, 800, 1000, InterferenceBand.NONE),
+                row(7, LockState.LOCKED, LockCause.SUSTAINED, 800, 1000, InterferenceBand.NONE),
+                row(8, LockState.DEGRADED, LockCause.QUALITY_FELL, 300, 1000, InterferenceBand.NONE),
+                row(9, LockState.UNLOCKED, LockCause.DESIGNATED, 0, 0, InterferenceBand.NONE),
+                row(10, LockState.BROKEN, LockCause.RETAINED, 0, 0, InterferenceBand.NONE),
+                row(11, LockState.ACQUIRING, LockCause.PROGRESS, 0, 0, InterferenceBand.NONE),
+                row(12, LockState.DEGRADED, LockCause.QUALITY_FELL, 500, 1000, InterferenceBand.NONE)), 0, TIERS);
+        live.accept(List.of(
+                row(1, LockState.ACQUIRING, LockCause.PROGRESS, 0, 340, InterferenceBand.NONE),
+                row(2, LockState.ACQUIRING, LockCause.PROGRESS, 0, 0, InterferenceBand.NONE),
+                row(3, LockState.ACQUIRING, LockCause.INTERFERENCE, 0, 200, InterferenceBand.MODERATE),
+                row(4, LockState.LOCKED, LockCause.SUSTAINED, 900, 1000, InterferenceBand.NONE),
+                row(5, LockState.LOCKED, LockCause.SUSTAINED, 300, 1000, InterferenceBand.LIGHT),
+                row(6, LockState.DEGRADED, LockCause.INTERFERENCE, 300, 1000, InterferenceBand.SEVERE),
+                row(7, LockState.BROKEN, LockCause.SIGNAL_LOST, 0, 0, InterferenceBand.NONE),
+                row(8, LockState.BROKEN, LockCause.GRACE_EXPIRED, 0, 0, InterferenceBand.NONE),
+                row(9, LockState.UNLOCKED, LockCause.DESIGNATED, 0, 0, InterferenceBand.NONE),
+                row(10, LockState.BROKEN, LockCause.RETAINED, 0, 0, InterferenceBand.NONE),
+                row(11, LockState.ACQUIRING, LockCause.PROGRESS, 0, 0, InterferenceBand.NONE),
+                row(12, LockState.DEGRADED, LockCause.QUALITY_FELL, 500, 1000, InterferenceBand.NONE)), 1, TIERS);
+        live.accept(List.of(
+                row(1, LockState.ACQUIRING, LockCause.PROGRESS, 0, 340, InterferenceBand.NONE),
+                row(2, LockState.ACQUIRING, LockCause.PROGRESS, 0, 0, InterferenceBand.NONE),
+                row(3, LockState.ACQUIRING, LockCause.INTERFERENCE, 0, 200, InterferenceBand.MODERATE),
+                row(4, LockState.LOCKED, LockCause.SUSTAINED, 900, 1000, InterferenceBand.NONE),
+                row(5, LockState.LOCKED, LockCause.SUSTAINED, 300, 1000, InterferenceBand.LIGHT),
+                row(6, LockState.DEGRADED, LockCause.INTERFERENCE, 300, 1000, InterferenceBand.SEVERE),
+                row(7, LockState.BROKEN, LockCause.RETAINED, 0, 0, InterferenceBand.NONE),
+                row(8, LockState.BROKEN, LockCause.RETAINED, 0, 0, InterferenceBand.NONE),
+                row(9, LockState.UNLOCKED, LockCause.DESIGNATED, 0, 0, InterferenceBand.NONE),
+                row(10, LockState.BROKEN, LockCause.RETAINED, 0, 0, InterferenceBand.NONE),
+                row(11, LockState.ACQUIRING, LockCause.PROGRESS, 0, 0, InterferenceBand.NONE),
+                row(12, LockState.DEGRADED, LockCause.QUALITY_FELL, 500, 1000, InterferenceBand.NONE)), 2, TIERS);
+        for (int t = 3; t < 200; t++) {
+            live.advance(t, AccessibilityConfig.defaults());
+        }
+
+        settling = new LockTracker(LockCueSink.NONE);
+        settling.accept(List.of(row(21, LockState.ACQUIRING, LockCause.PROGRESS, 0, 900, InterferenceBand.NONE)), 100);
+        settling.accept(List.of(row(21, LockState.LOCKED, LockCause.ACQUIRED, 800, 1000, InterferenceBand.NONE)), 101);
+        for (int t = 101; t <= 103; t++) {
+            settling.advance(t, AccessibilityConfig.defaults());
+        }
+
+        losing = new LockTracker(LockCueSink.NONE);
+        losing.accept(List.of(row(22, LockState.LOCKED, LockCause.SUSTAINED, 800, 1000, InterferenceBand.NONE)), 200);
+        losing.accept(List.of(row(22, LockState.BROKEN, LockCause.SIGNAL_LOST, 0, 0, InterferenceBand.NONE)), 201);
+        for (int t = 201; t <= 203; t++) {
+            losing.advance(t, AccessibilityConfig.defaults());
+        }
+
+        arcing = new LockTracker(LockCueSink.NONE);
+        arcing.accept(List.of(row(23, LockState.ACQUIRING, LockCause.PROGRESS, 0, 0, InterferenceBand.NONE)), 300);
+        arcing.accept(List.of(row(23, LockState.ACQUIRING, LockCause.PROGRESS, 0, 620, InterferenceBand.NONE)), 301);
+        for (int t = 301; t <= 340; t++) {
+            arcing.advance(t, AccessibilityConfig.defaults());
+        }
+    }
+
+    private static LockRow scenarioRow(long loop) {
+        if (loop < 100) {
+            return row(30, LockState.ACQUIRING, LockCause.PROGRESS, 0, (int) Math.min(990, loop * 10), InterferenceBand.NONE);
+        }
+        if (loop < 150) {
+            return row(30, LockState.LOCKED, loop == 100 || loop == 101 ? LockCause.ACQUIRED : LockCause.SUSTAINED,
+                    loop < 125 ? 800 : 900, 1000, InterferenceBand.NONE);
+        }
+        if (loop < 190) {
+            return row(30, LockState.DEGRADED, LockCause.INTERFERENCE, 300, 1000, InterferenceBand.SEVERE);
+        }
+        if (loop < 192) {
+            return row(30, LockState.BROKEN, LockCause.GRACE_EXPIRED, 0, 0, InterferenceBand.SEVERE);
+        }
+        return row(30, LockState.BROKEN, LockCause.RETAINED, 0, 0, InterferenceBand.NONE);
+    }
+
+    private static void measure(Minecraft client) {
+        int worst = 0;
+        String worstLabel = "";
+        List<String> keys = new ArrayList<>();
+        for (LockIndicatorPresentation.CauseKind kind : LockIndicatorPresentation.CauseKind.values()) {
+            keys.add("voidcraft.lock.reason." + kind.name().toLowerCase(java.util.Locale.ROOT));
+        }
+        for (String key : keys) {
+            int w = client.font.width(Component.translatable(key));
+            LOGGER.info("LOCKPREVIEW width reason {} = {}", key, w);
+            if (LockIndicatorLayout.TEXT_X + w > worst) {
+                worst = LockIndicatorLayout.TEXT_X + w;
+                worstLabel = key;
+            }
+        }
+        for (LockState state : LockState.values()) {
+            int w = client.font.width(Component.translatable(LockIndicatorPresentation.HEAD_KEY, 12,
+                    Component.translatable("voidcraft.lock.state." + state.name().toLowerCase(java.util.Locale.ROOT))));
+            LOGGER.info("LOCKPREVIEW width head {} = {}", state, w);
+            if (LockIndicatorLayout.TEXT_X + w > worst) {
+                worst = LockIndicatorLayout.TEXT_X + w;
+                worstLabel = "head " + state;
+            }
+        }
+        for (String band : new String[] {"none", "low", "medium", "high"}) {
+            // A lock that is not guiding draws only the band word; a guiding one draws "<percent> <word>".
+            Component status = band.equals("none")
+                    ? Component.translatable("voidcraft.lock.quality.none")
+                    : Component.translatable(LockIndicatorPresentation.QUALITY_LABEL_KEY, 100,
+                            Component.translatable("voidcraft.lock.quality." + band));
+            int w = client.font.width(status);
+            int edge = LockIndicatorLayout.TEXT_X + LockIndicatorLayout.METER_WIDTH + 4 + w;
+            LOGGER.info("LOCKPREVIEW width status quality {} = {} (right edge {})", band, w, edge);
+            if (edge > worst) {
+                worst = edge;
+                worstLabel = "status " + band;
+            }
+        }
+        for (String band : new String[] {"light", "moderate", "severe"}) {
+            int w = client.font.width(Component.translatable(LockIndicatorPresentation.JAM_LABEL_KEY,
+                    Component.translatable("voidcraft.ewar.band." + band)));
+            LOGGER.info("LOCKPREVIEW width jam {} = {}", band, w);
+            if (LockIndicatorLayout.TEXT_X + w > worst) {
+                worst = LockIndicatorLayout.TEXT_X + w;
+                worstLabel = "jam " + band;
+            }
+        }
+        LOGGER.info("LOCKPREVIEW WIDEST right edge = {} ({}); WIDTH = {}", worst, worstLabel, LockIndicator.WIDTH);
+    }
+
+    private static void draw(Minecraft client, GuiGraphics graphics) {
+        if (live == null) {
+            seed();
+        }
+        if (!logged) {
+            logged = true;
+            measure(client);
+            LOGGER.info("LOCKPREVIEW gui {}x{} scale {}", graphics.guiWidth(), graphics.guiHeight(),
+                    client.getWindow().getGuiScale());
+        }
+        frame++;
+        if (t0 == 0) {
+            t0 = System.currentTimeMillis();
+            scenario = new LockTracker(LockCueSink.NONE);
+        }
+        graphics.pose().pushPose();
+        graphics.pose().translate(0.0f, 0.0f, 1000.0f);
+        graphics.fill(0, 0, graphics.guiWidth(), graphics.guiHeight(), 0xFF0B0F14);
+        AccessibilityConfig config = java.nio.file.Files.exists(java.nio.file.Path.of("/tmp/lockpreview-safe.flag"))
+                ? new AccessibilityConfig(false, false, false, 1.0, true, true)
+                : AccessibilityConfig.defaults();
+        long wall = (System.currentTimeMillis() - t0) / 50;
+        long tick = 1000 + wall;
+        live.advance(tick, config);
+        long step = wall / 2;
+        if (step != lastStep) {
+            lastStep = step;
+            scenario.accept(List.of(scenarioRow((step * 2) % 260)), tick, TIERS);
+        }
+        scenario.advance(tick, config);
+        int x = 4;
+        int y = 4;
+        int colWidth = LockIndicator.WIDTH + 8;
+        int limit = graphics.guiHeight() - 4;
+        for (int i = 0; i < live.size(); i++) {
+            int h = LockIndicatorLayout.rowHeight(live.track(i).readout());
+            if (y + h > limit) {
+                x += colWidth;
+                y = 4;
+            }
+            y += LockIndicator.render(graphics, client.font, x, y, live.track(i), tick, config) + 2;
+        }
+        x = 4 + 2 * colWidth;
+        y = 4;
+        graphics.drawString(client.font, "scenario (synthetic reports)", x, y, 0xFFAAAAAA, true);
+        y += 9;
+        LockIndicator.render(graphics, client.font, x, y, scenario.track(0), tick, config);
+        y += 60;
+        for (LockTracker t : new LockTracker[] {settling, losing, arcing}) {
+            String label = t == settling ? "frozen mid-settle" : t == losing ? "frozen mid-loss" : "arc mid-fill 62%";
+            int h = LockIndicatorLayout.rowHeight(t.track(0).readout()) + 10;
+            if (y + h > limit) {
+                x += colWidth;
+                y = 4;
+            }
+            graphics.drawString(client.font, label, x, y, 0xFFAAAAAA, true);
+            y += 9;
+            y += LockIndicator.render(graphics, client.font, x, y, t.track(0), tick, config) + 2;
+        }
+        graphics.pose().popPose();
+    }
+}
