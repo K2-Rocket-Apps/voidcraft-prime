@@ -66,7 +66,8 @@ class ScienceClientStateLocksTest {
                 List.of(),
                 Optional.empty(),
                 List.of(new LockProjection(CONTACT, state, cause, quality, progress, InterferenceBand.NONE)),
-                InterferenceBand.NONE);
+                InterferenceBand.NONE,
+                Optional.empty());
     }
 
     @Test
@@ -89,7 +90,8 @@ class ScienceClientStateLocksTest {
                 List.of(),
                 Optional.empty(),
                 List.of(new LockProjection(CONTACT, state, cause, 0, progress, InterferenceBand.NONE)),
-                InterferenceBand.NONE);
+                InterferenceBand.NONE,
+                Optional.empty());
     }
 
     @Test

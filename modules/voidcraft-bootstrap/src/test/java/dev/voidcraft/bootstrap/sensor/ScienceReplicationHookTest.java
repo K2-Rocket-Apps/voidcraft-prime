@@ -5,6 +5,7 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import dev.voidcraft.contract.lock.LockProjection;
+import dev.voidcraft.contract.pointdefense.PointDefenseProjection;
 import dev.voidcraft.contract.sensor.ScienceProjection;
 import dev.voidcraft.domain.lock.LockRecord;
 import dev.voidcraft.domain.lock.LockRegistry;
@@ -23,6 +24,7 @@ import dev.voidcraft.model.lock.LockCause;
 import dev.voidcraft.model.lock.LockCycle;
 import dev.voidcraft.model.lock.LockState;
 import dev.voidcraft.model.lock.LockTuning;
+import dev.voidcraft.model.pointdefense.PointDefenseModeCounts;
 import dev.voidcraft.model.sensor.Confidence;
 import dev.voidcraft.model.sensor.ContactEstimate;
 import dev.voidcraft.model.sensor.ContactToken;
@@ -37,7 +39,9 @@ import dev.voidcraft.model.sensor.SharePolicy;
 import dev.voidcraft.model.ship.ShipKey;
 import dev.voidcraft.model.space.WorldPoint;
 import dev.voidcraft.model.space.WorldVector;
+import dev.voidcraft.model.station.CommandDomain;
 import dev.voidcraft.model.station.StationPermissions;
+import dev.voidcraft.model.station.StationRole;
 import dev.voidcraft.model.station.StationRoles;
 import dev.voidcraft.model.time.TickStamp;
 import dev.voidcraft.replication.lock.LockProjector;
@@ -47,6 +51,8 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
+import java.util.function.Function;
 import java.util.function.ToIntFunction;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -68,6 +74,8 @@ class ScienceReplicationHookTest {
     private static final LockProjector LOCK_PROJECTOR = new LockProjector();
     private static final Optional<LockRegistry> NO_LOCKS = Optional.empty();
     private static final ToIntFunction<ShipKey> NO_INTERFERENCE = ship -> 0;
+    private static final Function<ShipKey, PointDefenseModeCounts> NO_POINT_DEFENSE =
+            ship -> PointDefenseModeCounts.NONE;
 
     private static ObserverContext observer(long id, long actor) {
         return ObserverContext.seated(
@@ -103,7 +111,7 @@ class ScienceReplicationHookTest {
         ScienceProjection report = ScienceReplicationHook.reportOf(
                 CONTACT_PROJECTOR, SCIENCE_PROJECTOR, LOCK_PROJECTOR, solutions,
                 new TargetDesignationRegistry(), NO_LOCKS, ship -> Optional.empty(),
-                NO_INTERFERENCE, knowledge, new TickStamp(10L),
+                NO_INTERFERENCE, NO_POINT_DEFENSE, knowledge, new TickStamp(10L),
                 TargetSolutionTuning.DEFAULT.analysisFreshTicks());
 
         assertTrue(report.knowledge().contacts().isEmpty());
@@ -127,7 +135,7 @@ class ScienceReplicationHookTest {
         ScienceProjection report = ScienceReplicationHook.reportOf(
                 CONTACT_PROJECTOR, SCIENCE_PROJECTOR, LOCK_PROJECTOR, solutions,
                 new TargetDesignationRegistry(), NO_LOCKS, ship -> Optional.of(suite),
-                NO_INTERFERENCE, knowledge, new TickStamp(10L),
+                NO_INTERFERENCE, NO_POINT_DEFENSE, knowledge, new TickStamp(10L),
                 TargetSolutionTuning.DEFAULT.analysisFreshTicks());
 
         assertEquals(1, report.knowledge().contacts().size());
@@ -151,7 +159,8 @@ class ScienceReplicationHookTest {
 
         ScienceProjection report = ScienceReplicationHook.reportOf(
                 CONTACT_PROJECTOR, SCIENCE_PROJECTOR, LOCK_PROJECTOR, solutions, designations,
-                NO_LOCKS, ship -> Optional.empty(), NO_INTERFERENCE, knowledge, new TickStamp(10L),
+                NO_LOCKS, ship -> Optional.empty(), NO_INTERFERENCE, NO_POINT_DEFENSE, knowledge,
+                new TickStamp(10L),
                 TargetSolutionTuning.DEFAULT.analysisFreshTicks());
 
         assertTrue(report.solution().isEmpty());
@@ -163,10 +172,12 @@ class ScienceReplicationHookTest {
         Map<Long, ScienceProjection> lastSent = new HashMap<>();
         ScienceProjection first = new ScienceProjection(
                 dev.voidcraft.contract.sensor.KnowledgeProjection.empty(), List.of(), Optional.empty(),
-                List.of(), InterferenceBand.NONE);
+                List.of(), InterferenceBand.NONE,
+                Optional.empty());
         ScienceProjection changed = new ScienceProjection(
                 new dev.voidcraft.contract.sensor.KnowledgeProjection(1L, List.of()), List.of(),
-                Optional.empty(), List.of(), InterferenceBand.NONE);
+                Optional.empty(), List.of(), InterferenceBand.NONE,
+                Optional.empty());
 
         assertTrue(ScienceReplicationHook.shouldSend(lastSent, 5L, first),
                 "nothing has been sent to this actor yet");
@@ -194,7 +205,7 @@ class ScienceReplicationHookTest {
         ScienceProjection report = ScienceReplicationHook.reportOf(
                 CONTACT_PROJECTOR, SCIENCE_PROJECTOR, LOCK_PROJECTOR, solutions,
                 new TargetDesignationRegistry(), Optional.of(locks), ship -> Optional.empty(),
-                ship -> 420, knowledge, new TickStamp(10L),
+                ship -> 420, NO_POINT_DEFENSE, knowledge, new TickStamp(10L),
                 TargetSolutionTuning.DEFAULT.analysisFreshTicks());
 
         assertEquals(1, report.locks().size(), "a seat is shown its own locks and nobody else's");
@@ -205,6 +216,120 @@ class ScienceReplicationHookTest {
                 "quality is published in hundredths: the exact number divided back into the "
                         + "jamming strength beside it in the same report");
         assertEquals(InterferenceBand.MODERATE, report.interference());
+    }
+
+    @Test
+    @DisplayName("a seat that may command point defense is shown how its own array is set")
+    void anEntitledSeatIsShownItsPointDefenseArray() {
+        ObserverContext tactical = seatedAs(StationRoles.TACTICAL, 1L, 100L);
+
+        ScienceProjection report = reportFor(tactical, ship -> new PointDefenseModeCounts(1, 3, 2));
+
+        assertEquals(Optional.of(new PointDefenseProjection(1, 3, 2)), report.pointDefense());
+    }
+
+    @Test
+    @DisplayName("a seat with no WEAPONS domain is shown nothing, and the array is never even read for it")
+    void aSeatWithoutTheWeaponsDomainIsShownNothing() {
+        for (StationRole role : List.of(
+                StationRoles.HELM, StationRoles.SCIENCE, StationRoles.ENGINEERING,
+                StationRoles.CAPTAIN, StationRoles.DAMAGE_CONTROL)) {
+            ObserverContext seat = seatedAs(role, 1L, 100L);
+            int[] reads = {0};
+
+            ScienceProjection report = reportFor(seat, ship -> {
+                reads[0]++;
+                return new PointDefenseModeCounts(0, 4, 0);
+            });
+
+            assertTrue(report.pointDefense().isEmpty(),
+                    role + " may not command point defense, so it may not read how it is set");
+            assertEquals(0, reads[0], role + " must not cause the array to be read");
+        }
+    }
+
+    @Test
+    @DisplayName("the gate is the seat's grants, not its role's name: swapping WEAPONS between roles moves the readout")
+    void theGateIsTheGrantsAndNotTheRoleName() {
+        // Science may now command weapons and Tactical may not. A gate written as "is this the Tactical
+        // seat" passes every other test in this file and fails this one.
+        StationPermissions swapped = StationPermissions.standard()
+                .with(StationRoles.SCIENCE, Set.of(CommandDomain.SENSORS, CommandDomain.WEAPONS))
+                .with(StationRoles.TACTICAL, Set.of(CommandDomain.SHIELDS));
+        int[] tacticalReads = {0};
+
+        ScienceProjection science = reportFor(
+                seatedWith(StationRoles.SCIENCE, 1L, 100L, swapped), ship -> new PointDefenseModeCounts(0, 4, 0));
+        ScienceProjection tactical = reportFor(seatedWith(StationRoles.TACTICAL, 2L, 101L, swapped), ship -> {
+            tacticalReads[0]++;
+            return new PointDefenseModeCounts(0, 4, 0);
+        });
+
+        assertEquals(Optional.of(new PointDefenseProjection(0, 4, 0)), science.pointDefense());
+        assertTrue(tactical.pointDefense().isEmpty());
+        assertEquals(0, tacticalReads[0]);
+    }
+
+    @Test
+    @DisplayName("a hull with no operational point-defense mount has no point-defense section")
+    void aHullWithNoMountsHasNoSection() {
+        ObserverContext tactical = seatedAs(StationRoles.TACTICAL, 1L, 100L);
+
+        ScienceProjection report = reportFor(tactical, ship -> PointDefenseModeCounts.NONE);
+
+        assertTrue(report.pointDefense().isEmpty());
+    }
+
+    @Test
+    @DisplayName("the array read is the observer's own ship's, not another hull's")
+    void theArrayReadIsTheObserversOwnShips() {
+        ObserverContext tactical = seatedAs(StationRoles.TACTICAL, 1L, 100L);
+        PointDefenseModeCounts own = new PointDefenseModeCounts(0, 2, 0);
+        PointDefenseModeCounts enemy = new PointDefenseModeCounts(9, 0, 0);
+
+        ScienceProjection report =
+                reportFor(tactical, ship -> ship.equals(OBSERVER_SHIP) ? own : enemy);
+
+        assertEquals(Optional.of(new PointDefenseProjection(0, 2, 0)), report.pointDefense());
+    }
+
+    @Test
+    @DisplayName("a mount changing mode changes the report and so re-sends it; an unchanged array does not")
+    void aModeChangeResendsTheReport() {
+        ObserverContext tactical = seatedAs(StationRoles.TACTICAL, 1L, 100L);
+        Map<Long, ScienceProjection> lastSent = new HashMap<>();
+        ScienceProjection before = reportFor(tactical, ship -> new PointDefenseModeCounts(0, 4, 0));
+        ScienceProjection unchanged = reportFor(tactical, ship -> new PointDefenseModeCounts(0, 4, 0));
+        ScienceProjection after = reportFor(tactical, ship -> new PointDefenseModeCounts(1, 3, 0));
+
+        assertTrue(ScienceReplicationHook.shouldSend(lastSent, 5L, before));
+        lastSent.put(5L, before);
+        assertFalse(ScienceReplicationHook.shouldSend(lastSent, 5L, unchanged),
+                "an array nobody touched must not be resent");
+        assertTrue(ScienceReplicationHook.shouldSend(lastSent, 5L, after),
+                "one mount switched off must reach the console");
+    }
+
+    private static ObserverContext seatedAs(StationRole role, long id, long actor) {
+        return seatedWith(role, id, actor, StationPermissions.standard());
+    }
+
+    private static ObserverContext seatedWith(StationRole role, long id, long actor, StationPermissions permissions) {
+        return ObserverContext.seated(
+                new ObserverId(id), new ActorKey(actor), OBSERVER_SHIP, role, 0L, permissions, SharePolicy.CREW);
+    }
+
+    private static ScienceProjection reportFor(
+            ObserverContext seat, Function<ShipKey, PointDefenseModeCounts> pointDefense) {
+        KnowledgeLedger ledger = ledgerOf(seat);
+        ObserverKnowledge knowledge = ledger.knowledgeOf(seat.id()).orElseThrow();
+        TargetSolutionService solutions = new TargetSolutionService(
+                ledger, new DiscoveredSubsystems(8), TargetSolutionTuning.DEFAULT);
+        return ScienceReplicationHook.reportOf(
+                CONTACT_PROJECTOR, SCIENCE_PROJECTOR, LOCK_PROJECTOR, solutions,
+                new TargetDesignationRegistry(), NO_LOCKS, ship -> Optional.empty(),
+                NO_INTERFERENCE, pointDefense, knowledge, new TickStamp(10L),
+                TargetSolutionTuning.DEFAULT.analysisFreshTicks());
     }
 
     private static LockRecord lock(

@@ -17,8 +17,9 @@ import net.minecraft.network.chat.Component;
 /**
  * The Science and Tactical corner readout: contact confidence, freshness, scan progress, every
  * disclosed fact, and uncertainty for every contact this player holds, plus their own designated
- * solution when they hold one, their own locks, and their own suite's interference band when it
- * has anything to say.
+ * solution when they hold one, their own locks, their own suite's interference band when it has
+ * anything to say, and — for a seat that may command it — how their own hull's point-defense array
+ * is set.
  *
  * <p>Every value drawn here is one this player's own client already received in {@link
  * ScienceClientState} — nothing is computed, only formatted, matching {@code ShieldImpactHud}'s own
@@ -53,7 +54,10 @@ public final class ScienceHud {
         LockTracker locks = ScienceClientState.locks();
         Optional<InterferenceBand> interference =
                 ScienceHudPresentation.interferenceRowOf(report.get());
-        if (rows.isEmpty() && solution.isEmpty() && locks.size() == 0 && interference.isEmpty()) {
+        Optional<ScienceHudPresentation.PointDefenseRow> pointDefense =
+                ScienceHudPresentation.pointDefenseRowOf(report.get());
+        if (rows.isEmpty() && solution.isEmpty() && locks.size() == 0 && interference.isEmpty()
+                && pointDefense.isEmpty()) {
             return;
         }
         int x = 6;
@@ -74,6 +78,11 @@ public final class ScienceHud {
         if (interference.isPresent()) {
             graphics.drawString(
                     client.font, interferenceLine(interference.get()), x, y, LINE_COLOR, true);
+            y += LINE_HEIGHT;
+        }
+        if (pointDefense.isPresent()) {
+            graphics.drawString(
+                    client.font, pointDefenseLine(pointDefense.get()), x, y, LINE_COLOR, true);
         }
     }
 
@@ -100,6 +109,21 @@ public final class ScienceHud {
         return Component.translatable(
                 "voidcraft.science.solution",
                 permillePercent(row.qualityPermille()), row.ageTicks(), subsystem);
+    }
+
+    /**
+     * How this seat's own point-defense array is set: the one word a crew reads first, then the
+     * counts behind it. The headline is one translation key per constant, for the same reason the
+     * lock state and the interference band are: a mode reads as a word, not a shouted identifier.
+     */
+    private static Component pointDefenseLine(ScienceHudPresentation.PointDefenseRow row) {
+        return Component.translatable(
+                "voidcraft.pointdefense.line",
+                Component.translatable(keyOf("voidcraft.pointdefense.headline", row.headline().name())),
+                row.mounts(),
+                row.auto(),
+                row.manual(),
+                row.off());
     }
 
     private static Component interferenceLine(InterferenceBand band) {

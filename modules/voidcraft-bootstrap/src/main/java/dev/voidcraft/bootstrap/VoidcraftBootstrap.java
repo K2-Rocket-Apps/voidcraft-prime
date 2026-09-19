@@ -29,6 +29,7 @@ import dev.voidcraft.bootstrap.bridge.StationCommandDiagnostics;
 import dev.voidcraft.bootstrap.ewar.LiveInterferenceIndex;
 import dev.voidcraft.bootstrap.ewar.LockChangeDiagnostics;
 import dev.voidcraft.bootstrap.atmosphere.DecompressionReplicationHook;
+import dev.voidcraft.bootstrap.pointdefense.PointDefenseFireBroadcastHook;
 import dev.voidcraft.bootstrap.projectile.ProjectileBroadcastHook;
 import dev.voidcraft.bootstrap.propulsion.ThrusterPlumeBroadcastHook;
 import dev.voidcraft.bootstrap.sensor.ScienceReplicationHook;
@@ -728,6 +729,10 @@ public final class VoidcraftBootstrap implements ModInitializer {
         launchers.addEffectHook(projectileBroadcast);
         projectiles.addEffectHook(projectileBroadcast);
         pointDefense.addEffectHook(projectileBroadcast);
+        // Firing is announced apart from interception: a miss is fired all the same, and until this
+        // hook existed a mount's fire had no client-visible event at all. It needs the ship adapter
+        // the intercept hook above does not, because a volley is ship-local geometry.
+        pointDefense.addFireHook(new PointDefenseFireBroadcastHook(server, ships));
         PowerTickDriver powerDriver = new PowerTickDriver(power, allocation, reactors);
         registry.addListener(power);
         registry.addListener(allocation);
@@ -822,7 +827,11 @@ public final class VoidcraftBootstrap implements ModInitializer {
                 // The band a crew is shown is measured off their own hull's suite, never off the
                 // emitter. Reading the field rather than a stored number is what keeps the coarse
                 // view and the exact one from drifting apart.
-                ship -> interference.againstSuite(ship, ships.tick()));
+                ship -> interference.againstSuite(ship, ships.tick()),
+                // Issue #156: how the hull's point-defense array is set, read from the same committed
+                // component state setMode writes, so the Tactical readout can never disagree with
+                // the mode a mount is actually in. Only a seat holding the WEAPONS domain is shown it.
+                pointDefense::modeCounts);
 
         ships.setIndexPublicationGate(discovery::readyForActivation);
         ComponentTickDriver tickDriver = new ComponentTickDriver(

@@ -28,6 +28,7 @@ import dev.voidcraft.model.pointdefense.PointDefenseEngagementMath;
 import dev.voidcraft.model.pointdefense.PointDefenseExtension;
 import dev.voidcraft.model.pointdefense.PointDefenseFaultCode;
 import dev.voidcraft.model.pointdefense.PointDefenseMode;
+import dev.voidcraft.model.pointdefense.PointDefenseModeCounts;
 import dev.voidcraft.model.pointdefense.PointDefenseResult;
 import dev.voidcraft.model.pointdefense.PointDefenseState;
 import dev.voidcraft.model.pointdefense.PointDefenseTuning;
@@ -54,6 +55,7 @@ import dev.voidcraft.model.space.ShipFrame;
 import dev.voidcraft.model.space.WorldPoint;
 import dev.voidcraft.model.space.WorldVector;
 import dev.voidcraft.model.time.TickStamp;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
 import org.junit.jupiter.api.BeforeEach;
@@ -294,6 +296,35 @@ class PointDefenseSystemTest {
     }
 
     @Test
+    @DisplayName("modeCounts tallies a ship's operational mounts by mode and skips destroyed ones")
+    void modeCountsTalliesOperationalMountsByMode() {
+        ShipKey ship = new ShipKey(41L);
+        registerMount(ship, cell(1), PointDefenseState.initial());
+        registerMount(ship, cell(2), PointDefenseState.initial());
+        registerMount(
+                ship, cell(3), new PointDefenseState(0, 0, ThermalAlarmLevel.NOMINAL, PointDefenseMode.OFF));
+        registerMount(
+                ship, cell(4), new PointDefenseState(0, 0, ThermalAlarmLevel.NOMINAL, PointDefenseMode.MANUAL));
+        ComponentRecord destroyed = registerMount(ship, cell(5), PointDefenseState.initial());
+        registry.update(
+                destroyed.key(), ship, destroyed.revision(), new ComponentHealth(0, 100),
+                ComponentOperatingState.DESTROYED, destroyed.extension(), ComponentCause.DAMAGE, stamp());
+
+        PointDefenseModeCounts counts = pointDefense.modeCounts(ship);
+
+        assertEquals(new PointDefenseModeCounts(1, 2, 1), counts,
+                "a destroyed mount is not a mount the crew can command, so it is not counted");
+    }
+
+    @Test
+    @DisplayName("modeCounts of a ship with no mounts, or another ship's mounts, is NONE")
+    void modeCountsOfAShipWithNoMountsIsNone() {
+        registerMount(new ShipKey(42L), cell(1), PointDefenseState.initial());
+
+        assertEquals(PointDefenseModeCounts.NONE, pointDefense.modeCounts(new ShipKey(43L)));
+    }
+
+    @Test
     @DisplayName("declareDemand reserves engagement power for a non-OFF mount but nothing for OFF")
     void declareDemandSkipsOffMounts() {
         ShipKey ship = admit(5);
@@ -415,6 +446,188 @@ class PointDefenseSystemTest {
         assertFalse(projectiles.get(threat.key()).isAvailable());
     }
 
+    @Test
+    @DisplayName("a committed HIT is announced as one shot: the mount's cell, the threat in model space, HIT")
+    void aCommittedHitIsAnnouncedAsOneShot() {
+        // A frame whose model anchor is not its world anchor, so a target that skipped the
+        // world-to-model conversion would be caught rather than pass on the identity frame every
+        // other test here uses. The ship's model space sits 50 m along x from its world space.
+        ShipFrame shifted = new ShipFrame(
+                OVERWORLD, new ModelPoint(50, 0, 0), WorldPoint.ORIGIN, Rotation.IDENTITY, 1.0);
+        PointDefenseSystem system = new PointDefenseSystem(
+                registry, allocation, projectiles, new FakeShipStatePort(shifted));
+        RecordingFireHook hook = new RecordingFireHook();
+        system.addFireHook(hook);
+        ShipKey ship = admit(51);
+        registerGenerator(ship, 1000);
+        ComponentRecord mount = registerMount(ship, cell(1), PointDefenseState.initial());
+        drain(ship);
+        // The mount's cell centre is model (1.5, 0.5, 0.5) = world (-48.5, 0.5, 0.5).
+        WorldPoint threatWorld = new WorldPoint(-48, 0, 10);
+        spawnThreat(1L, threatWorld);
+        tickShip(ship);
+        long hitTick = forcedHitTick(ship.value(), mount.key().value());
+
+        system.engage(handle(ship), new TickStamp(hitTick));
+
+        assertEquals(1, hook.volleys.size(), "one engaging ship, one volley");
+        PointDefenseVolleyEvent volley = hook.volleys.get(0);
+        assertEquals(ship, volley.ship());
+        assertEquals(new TickStamp(hitTick), volley.tick());
+        assertEquals(1, volley.shots().size());
+        PointDefenseVolleyEvent.Shot shot = volley.shots().get(0);
+        assertEquals(cell(1).centreInModel(), shot.originModel());
+        assertEquals(shifted.toModel(threatWorld), shot.targetModel(),
+                "the target must be the threat's world position taken through the ship's frame");
+        assertEquals(InterceptOutcome.HIT, shot.outcome());
+    }
+
+    @Test
+    @DisplayName("a committed MISS is announced too: the array fired, and a crew watching sees it fire")
+    void aCommittedMissIsAnnouncedToo() {
+        RecordingFireHook hook = new RecordingFireHook();
+        pointDefense.addFireHook(hook);
+        ShipKey ship = admit(52);
+        registerGenerator(ship, 1000);
+        ComponentRecord mount = registerMount(ship, cell(1), PointDefenseState.initial());
+        drain(ship);
+        ProjectileState threat = spawnThreat(1L, new WorldPoint(0, 0, 10));
+        tickShip(ship);
+        long missTick = forcedMissTick(ship.value(), mount.key().value());
+
+        pointDefense.engage(handle(ship), new TickStamp(missTick));
+
+        assertEquals(1, hook.volleys.size());
+        assertEquals(InterceptOutcome.MISS, hook.volleys.get(0).shots().get(0).outcome());
+        assertTrue(projectiles.get(threat.key()).isAvailable(), "the announcement must not change the outcome");
+    }
+
+    @Test
+    @DisplayName("two mounts engaging in one tick are one volley, in the order engage reports them")
+    void twoMountsAreOneVolleyInEngageOrder() {
+        RecordingFireHook hook = new RecordingFireHook();
+        pointDefense.addFireHook(hook);
+        ShipKey ship = admit(53);
+        registerGenerator(ship, 1000);
+        registerMount(ship, cell(1), PointDefenseState.initial());
+        registerMount(ship, cell(-1), PointDefenseState.initial());
+        drain(ship);
+        spawnThreat(1L, new WorldPoint(0, 0, 10));
+        spawnThreat(2L, new WorldPoint(0, 0, 15));
+        tickShip(ship);
+
+        List<PointDefenseEngagementOutcome> outcomes = pointDefense.engage(handle(ship), stamp());
+
+        List<PointDefenseEngagementOutcome> engaged =
+                outcomes.stream().filter(outcome -> outcome.engaged().isPresent()).toList();
+        assertEquals(2, engaged.size(), "both mounts have power and a threat, so both engage");
+        assertEquals(1, hook.volleys.size(), "one ship, one tick, one announcement however many mounts fired");
+        List<PointDefenseVolleyEvent.Shot> shots = hook.volleys.get(0).shots();
+        assertEquals(engaged.size(), shots.size());
+        for (int i = 0; i < shots.size(); i++) {
+            assertEquals(engaged.get(i).outcome().orElseThrow(), shots.get(i).outcome(),
+                    "shot " + i + " must carry the outcome engage reported for the same mount");
+            // The two mounts sit in different cells, so a shot that took the wrong mount's origin, or
+            // the right ones in a different order, is caught here and not by the outcome alone.
+            ModelPoint expectedOrigin = registry.get(engaged.get(i).mount(), ship).orElseThrow()
+                    .placement().modelCentre();
+            assertEquals(expectedOrigin, shots.get(i).originModel(),
+                    "shot " + i + " must be fired from the cell of the mount engage reported it for");
+        }
+        assertTrue(!shots.get(0).originModel().equals(shots.get(1).originModel()),
+                "the fixture's two mounts must be in different cells for the check above to mean anything");
+    }
+
+    @Test
+    @DisplayName("a tick in which nothing engaged announces nothing")
+    void aTickWithNoEngagementAnnouncesNothing() {
+        RecordingFireHook hook = new RecordingFireHook();
+        pointDefense.addFireHook(hook);
+        ShipKey ship = new ShipKey(54L);
+        // No generator: the mount finds a target but is power-starved, so it fires nothing. The
+        // ship is never admitted, so its handle is built directly, as the power-starved test does.
+        registerMount(ship, cell(1), PointDefenseState.initial());
+        spawnThreat(1L, new WorldPoint(0, 0, 10));
+
+        pointDefense.engage(new ShipHandle(ship, ShipEpoch.INITIAL), stamp());
+
+        assertTrue(hook.volleys.isEmpty(), "an announcement is for something that was fired");
+    }
+
+    @Test
+    @DisplayName("a ship with more mounts than the cap fires every one but announces only the cap")
+    void aVolleyIsCappedButEveryMountStillFires() {
+        RecordingFireHook hook = new RecordingFireHook();
+        pointDefense.addFireHook(hook);
+        // Totally jammed, so every shot misses: the one threat survives and every mount has
+        // something to fire at, which a HIT would remove after the first.
+        pointDefense.useInterference(new dev.voidcraft.domain.ewar.InterferenceIndex() {
+
+            @Override
+            public int againstLock(dev.voidcraft.model.sensor.ObserverId observer,
+                    ShipKey target, TickStamp now) {
+                return 1000;
+            }
+
+            @Override
+            public int againstSuite(ShipKey observerShip, TickStamp now) {
+                return 1000;
+            }
+        });
+        ShipKey ship = admit(56);
+        int mounts = PointDefenseVolleyEvent.MAX_SHOTS + 6;
+        // A 5 x 5 x 6 checkerboard: a generator on every even cell, a mount on the first `mounts` odd
+        // ones. A mount draws from a power node in a touching cell, and every face neighbour of an
+        // odd cell is an even one, so every mount is fed. The block is a few metres across, so one
+        // threat well ahead of it is inside every mount's range and field of fire.
+        int placed = 0;
+        for (int z = 0; z < 6; z++) {
+            for (int y = 0; y < 5; y++) {
+                for (int x = 0; x < 5; x++) {
+                    BlockCell at = new BlockCell(x, y, z);
+                    if ((x + y + z) % 2 == 0) {
+                        registerGenerator(ship, at, 10_000);
+                    } else if (placed < mounts) {
+                        registerMount(ship, at, PointDefenseState.initial());
+                        placed++;
+                    }
+                }
+            }
+        }
+        drain(ship);
+        spawnThreat(1L, new WorldPoint(2, 2, 40));
+        tickShip(ship);
+
+        List<PointDefenseEngagementOutcome> outcomes = pointDefense.engage(handle(ship), stamp());
+
+        assertEquals(mounts, outcomes.stream().filter(outcome -> outcome.engaged().isPresent()).count(),
+                "the cap is on what is announced, never on what fires");
+        assertEquals(1, hook.volleys.size());
+        assertEquals(PointDefenseVolleyEvent.MAX_SHOTS, hook.volleys.get(0).shots().size());
+    }
+
+    @Test
+    @DisplayName("a fire hook that throws is swallowed and counted, and the engagement still commits")
+    void aThrowingFireHookIsSwallowedAndCounted() {
+        pointDefense.addFireHook(volley -> {
+            throw new IllegalStateException("presentation failed");
+        });
+        ShipKey ship = admit(55);
+        registerGenerator(ship, 1000);
+        ComponentRecord mount = registerMount(ship, cell(1), PointDefenseState.initial());
+        drain(ship);
+        ProjectileState threat = spawnThreat(1L, new WorldPoint(0, 0, 10));
+        tickShip(ship);
+        long hitTick = forcedHitTick(ship.value(), mount.key().value());
+
+        List<PointDefenseEngagementOutcome> outcomes =
+                pointDefense.engage(handle(ship), new TickStamp(hitTick));
+
+        assertEquals(Optional.of(InterceptOutcome.HIT), outcomes.get(0).outcome());
+        assertFalse(projectiles.get(threat.key()).isAvailable(), "a failing hook must not undo the intercept");
+        assertEquals(1L, pointDefense.fireHookFailures());
+    }
+
     private static long forcedHitTick(long shipValue, long mountValue) {
         for (long tick = 1; tick < 5000; tick++) {
             long seed = seedFor(shipValue, tick, mountValue);
@@ -479,10 +692,14 @@ class PointDefenseSystemTest {
     }
 
     private ComponentRecord registerGenerator(ShipKey ship, int declared) {
+        return registerGenerator(ship, cell(0), declared);
+    }
+
+    private ComponentRecord registerGenerator(ShipKey ship, BlockCell at, int declared) {
         return registry.register(
                 ship,
                 PowerTypes.GENERATOR,
-                new ComponentPlacement(cell(0), UP),
+                new ComponentPlacement(at, UP),
                 new ComponentHealth(100, 100),
                 ComponentOperatingState.OPERATIONAL,
                 Optional.of(new PowerLinkExtension(PowerTypes.GENERATOR, declared, 16, true)),
@@ -561,6 +778,17 @@ class PointDefenseSystemTest {
 
     private static BlockCell cell(int x) {
         return new BlockCell(x, 0, 0);
+    }
+
+    /** Records every announced volley, in order. */
+    private static final class RecordingFireHook implements PointDefenseFireHook {
+
+        private final List<PointDefenseVolleyEvent> volleys = new ArrayList<>();
+
+        @Override
+        public void onVolley(PointDefenseVolleyEvent event) {
+            volleys.add(event);
+        }
     }
 
     /** A single-ship {@link ShipStatePort} test double; nothing here exercises kinematics. */

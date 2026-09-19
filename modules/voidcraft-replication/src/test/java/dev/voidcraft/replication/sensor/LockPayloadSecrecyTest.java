@@ -151,7 +151,8 @@ class LockPayloadSecrecyTest {
                 scienceProjector.progress(knowledge, Optional.empty()),
                 Optional.empty(),
                 lockProjector.project(registryFor(observer), observer.id()),
-                lockProjector.bandOf(suiteInterferencePermille)));
+                lockProjector.bandOf(suiteInterferencePermille),
+                Optional.empty()));
     }
 
     @Test
