@@ -87,8 +87,10 @@ public final class PointDefenseSystem {
     private final ProjectileRegistry projectiles;
     private final ShipStatePort shipState;
     private Optional<ProjectileEffectHook> effectHook = Optional.empty();
+    private Optional<PointDefenseFireHook> fireHook = Optional.empty();
     private InterferenceIndex interference = InterferenceIndex.NONE;
     private long effectHookFailures;
+    private long fireHookFailures;
 
     public PointDefenseSystem(
             ComponentRegistry components,
@@ -116,6 +118,24 @@ public final class PointDefenseSystem {
     /** How many times a registered hook threw and was swallowed. */
     public long effectHookFailures() {
         return effectHookFailures;
+    }
+
+    /**
+     * Registers the one presentation hook told about every tick in which a ship's mounts fired.
+     *
+     * <p>Separate from {@link #addEffectHook}: that one hears about a round being stopped, this one
+     * about a mount firing, and a miss is the second without the first. Setter-style for the same
+     * reason {@link #addEffectHook} is.
+     *
+     * @param hook the hook to notify from now on; replaces any previously registered hook
+     */
+    public void addFireHook(PointDefenseFireHook hook) {
+        this.fireHook = Optional.of(Objects.requireNonNull(hook, "hook"));
+    }
+
+    /** How many times a registered fire hook threw and was swallowed. */
+    public long fireHookFailures() {
+        return fireHookFailures;
     }
 
     /**
@@ -233,9 +253,11 @@ public final class PointDefenseSystem {
         ShipFrame frame = frameResult.orElseThrow();
         Optional<PowerAllocationView> view = allocation.last(ship.ship());
         List<PointDefenseEngagementOutcome> outcomes = new ArrayList<>(mounts.size());
+        List<PointDefenseVolleyEvent.Shot> shots = new ArrayList<>(mounts.size());
         for (ComponentRecord record : mounts) {
-            outcomes.add(engageMount(ship, record, frame, view, tick));
+            outcomes.add(engageMount(ship, record, frame, view, tick, shots));
         }
+        notifyVolley(ship.ship(), shots, tick);
         return outcomes;
     }
 
@@ -310,7 +332,8 @@ public final class PointDefenseSystem {
             ComponentRecord record,
             ShipFrame frame,
             Optional<PowerAllocationView> view,
-            TickStamp tick) {
+            TickStamp tick,
+            List<PointDefenseVolleyEvent.Shot> shots) {
         WorldPoint mountPosition = record.placement().toWorld(frame);
         WorldVector mountForward = record.placement().forwardInWorld(frame);
         ProjectileRegistryResult<List<ProjectileState>> nearby = projectiles.nearWorldPoint(
@@ -380,10 +403,17 @@ public final class PointDefenseSystem {
         long seed = deterministicSeed(ship.ship().value(), tick.tick(), record.key().value());
         InterceptOutcome outcome =
                 PointDefenseEngagementMath.resolveIntercept(TUNING, trackQuality(ship.ship(), tick), seed);
+        // Where the round was when this mount fired at it, read before a HIT removes it. The one
+        // position serves both announcements: the intercept flash is drawn there, and the shot's
+        // tracer is aimed there.
+        WorldPoint targetPosition = positionOf(threats, target).orElse(mountPosition);
+        if (shots.size() < PointDefenseVolleyEvent.MAX_SHOTS) {
+            shots.add(new PointDefenseVolleyEvent.Shot(
+                    record.placement().modelCentre(), frame.toModel(targetPosition), outcome));
+        }
         if (outcome == InterceptOutcome.HIT) {
             projectiles.remove(target);
-            WorldPoint interceptPosition = positionOf(threats, target).orElse(mountPosition);
-            notifyIntercept(new ProjectileInterceptEvent(target, frame.dimension(), interceptPosition, tick));
+            notifyIntercept(new ProjectileInterceptEvent(target, frame.dimension(), targetPosition, tick));
         }
         return new PointDefenseEngagementOutcome(record.key(), Optional.of(target), Optional.of(outcome));
     }
@@ -414,6 +444,26 @@ public final class PointDefenseSystem {
             } catch (RuntimeException failed) {
                 if (effectHookFailures < Long.MAX_VALUE) {
                     effectHookFailures++;
+                }
+            }
+        });
+    }
+
+    /**
+     * Tells the registered fire hook, if any, what this ship's mounts fired this tick. Nothing is
+     * announced for a tick in which no mount fired. A hook that throws is swallowed and counted,
+     * exactly as {@link #notifyIntercept} treats its own.
+     */
+    private void notifyVolley(ShipKey ship, List<PointDefenseVolleyEvent.Shot> shots, TickStamp tick) {
+        if (shots.isEmpty()) {
+            return;
+        }
+        fireHook.ifPresent(hook -> {
+            try {
+                hook.onVolley(new PointDefenseVolleyEvent(ship, shots, tick));
+            } catch (RuntimeException failed) {
+                if (fireHookFailures < Long.MAX_VALUE) {
+                    fireHookFailures++;
                 }
             }
         });
