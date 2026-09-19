@@ -2,52 +2,85 @@
   "combat.beam_discharge": {
     "subtitle": "subtitles.voidcraft.combat.beam_discharge",
     "sounds": [
-      "voidcraft:combat/beam_discharge_1",
-      "voidcraft:combat/beam_discharge_2"
+      {
+        "name": "voidcraft:combat/beam_discharge_1",
+        "attenuation_distance": 48
+      },
+      {
+        "name": "voidcraft:combat/beam_discharge_2",
+        "attenuation_distance": 48
+      }
     ]
   },
   "combat.beam_impact": {
     "subtitle": "subtitles.voidcraft.combat.beam_impact",
     "sounds": [
-      "voidcraft:combat/beam_impact_1",
-      "voidcraft:combat/beam_impact_2"
+      {
+        "name": "voidcraft:combat/beam_impact_1",
+        "attenuation_distance": 48
+      },
+      {
+        "name": "voidcraft:combat/beam_impact_2",
+        "attenuation_distance": 48
+      }
     ]
   },
   "combat.shield_impact": {
     "subtitle": "subtitles.voidcraft.combat.shield_impact",
     "sounds": [
-      "voidcraft:combat/shield_impact_1",
-      "voidcraft:combat/shield_impact_2"
+      {
+        "name": "voidcraft:combat/shield_impact_1",
+        "attenuation_distance": 32
+      },
+      {
+        "name": "voidcraft:combat/shield_impact_2",
+        "attenuation_distance": 32
+      }
     ]
   },
   "combat.shield_collapse": {
     "subtitle": "subtitles.voidcraft.combat.shield_collapse",
     "sounds": [
-      "voidcraft:combat/shield_collapse"
+      {
+        "name": "voidcraft:combat/shield_collapse",
+        "attenuation_distance": 64
+      }
     ]
   },
   "combat.torpedo_launch": {
     "subtitle": "subtitles.voidcraft.combat.torpedo_launch",
     "sounds": [
-      "voidcraft:combat/torpedo_launch"
+      {
+        "name": "voidcraft:combat/torpedo_launch",
+        "attenuation_distance": 64
+      }
     ]
   },
   "combat.projectile_impact": {
     "subtitle": "subtitles.voidcraft.combat.projectile_impact",
     "sounds": [
-      "voidcraft:combat/projectile_impact"
+      {
+        "name": "voidcraft:combat/projectile_impact",
+        "attenuation_distance": 64
+      }
     ]
   },
   "combat.explosion": {
     "subtitle": "subtitles.voidcraft.combat.explosion",
     "sounds": [
-      "voidcraft:combat/explosion"
+      {
+        "name": "voidcraft:combat/explosion",
+        "attenuation_distance": 96
+      }
     ]
   },
   "combat.thruster_loop": {
     "subtitle": "subtitles.voidcraft.combat.thruster_loop",
     "sounds": [
-      "voidcraft:combat/thruster_loop"
+      {
+        "name": "voidcraft:combat/thruster_loop",
+        "attenuation_distance": 48
+      }
     ]
   }
 }

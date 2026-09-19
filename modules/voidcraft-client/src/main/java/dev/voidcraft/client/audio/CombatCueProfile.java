@@ -41,6 +41,36 @@ public record CombatCueProfile(
     }
 
     /**
+     * How far a cue is heard, in blocks: the distance at which the sound engine's linear attenuation
+     * reaches silence.
+     *
+     * <p>This is the number {@code sounds.json} declares as each sample's {@code attenuation_distance}
+     * — {@code ClientAssetCompletenessTest} fails when the two disagree — and it is the one knob that
+     * sets reach. Every combat cue plays at volume 1 or less, and the engine's reach is {@code
+     * max(volume, 1) * attenuation_distance}, so the {@code SoundEvent}'s own range is never
+     * consulted and an unset distance would leave every cue at vanilla's 16 blocks. That is short for
+     * a fight between ships tens of blocks long: a torpedo detonating alongside a hull would be
+     * silent from the far end of it.
+     *
+     * <p>The client also declines to play, and to spend rate-limit budget on, a cue whose source is
+     * past this range, so voices nobody could hear never crowd out ones somebody can. The values are
+     * design tunables chosen by measurement of nothing but intent — heavier events carry further —
+     * and have not been judged by ear.
+     *
+     * @param cue any cue, the engine loop included
+     * @return the reach in blocks, at least 16
+     */
+    public static int audibleBlocks(CombatCue cue) {
+        Objects.requireNonNull(cue, "cue");
+        return switch (cue) {
+            case BEAM_DISCHARGE, BEAM_IMPACT, THRUSTER_LOOP -> 48;
+            case SHIELD_IMPACT -> 32;
+            case SHIELD_COLLAPSE, TORPEDO_LAUNCH, PROJECTILE_IMPACT -> 64;
+            case EXPLOSION -> 96;
+        };
+    }
+
+    /**
      * The profile of a one-shot cue.
      *
      * @param cue a cue that plays itself out

@@ -134,6 +134,22 @@ public final class CombatAudio {
         return play(CombatCue.EXPLOSION, 1.0, NATURAL_PITCH, config);
     }
 
+    /**
+     * Whether a cue whose source is this far from the listener could be heard at all.
+     *
+     * <p>Asked before a play spends any rate-limit budget: a shield collapse on a ship out of earshot
+     * must not take one of the cue's few concurrent voices from the collapse next to the viewer, and
+     * an engine loop nobody can hear must not hold one of the few loop slots.
+     *
+     * @param cue the cue
+     * @param distanceSquared the squared distance in blocks from the listener to the sound's source
+     * @return true when the source is within {@link CombatCueProfile#audibleBlocks}
+     */
+    public static boolean audible(CombatCue cue, double distanceSquared) {
+        double range = CombatCueProfile.audibleBlocks(cue);
+        return distanceSquared <= range * range;
+    }
+
     /** The one place a cue's volume is decided, so the accessibility damping cannot be skipped. */
     private static Optional<CuePlay> play(
             CombatCue cue, double weight, float pitch, AccessibilityConfig config) {

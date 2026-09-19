@@ -223,4 +223,33 @@ class ThrusterLoopControllerTest {
         assertEquals(0, controller.activeLoops());
         assertTrue(controller.stopAll().isEmpty());
     }
+
+    @Test
+    @DisplayName("a hull that becomes the loudest takes a loop from the quietest, which winds down rather than cutting")
+    void rankingSwapDemotesTheQuietestGracefully() {
+        ThrusterLoopController controller = new ThrusterLoopController();
+        Map<Long, Double> fleet = new TreeMap<>();
+        for (long ship = 1; ship <= ThrusterLoopController.MAX_LOOPS; ship++) {
+            fleet.put(ship, 0.4 + ship * 0.05);
+        }
+        for (int tick = 0; tick < 10; tick++) {
+            controller.update(fleet, FULL);
+        }
+        // A seventh hull lights up louder than all of them: ship 1, the quietest, is demoted.
+        fleet.put(99L, 1.0);
+        List<Command> next = controller.update(fleet, FULL);
+        assertEquals(1, next.stream().filter(command -> command.kind() == Kind.START).count());
+        assertEquals(99L, only(next, Kind.START, 99L).shipId());
+        assertTrue(next.stream().noneMatch(command -> command.kind() == Kind.STOP),
+                "the demoted loop is wound down, never cut while audible");
+        Command demoted = only(next, Kind.SUSTAIN, 1L);
+        assertTrue(demoted.volume() < ThrusterLoopController.MAX_VOLUME * 0.45f, "ship 1 is fading, not held");
+        List<Command> later = new ArrayList<>();
+        for (int tick = 0; tick < 20; tick++) {
+            later.addAll(controller.update(fleet, FULL));
+        }
+        assertEquals(1, later.stream().filter(command -> command.kind() == Kind.STOP && command.shipId() == 1L).count(),
+                "the demoted loop is cut exactly once, after it has faded");
+        assertEquals(ThrusterLoopController.MAX_LOOPS, controller.activeLoops());
+    }
 }

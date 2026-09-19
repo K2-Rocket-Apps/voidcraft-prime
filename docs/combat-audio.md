@@ -33,18 +33,20 @@ whether the round detonated, and a sound must follow a committed outcome, not a 
 
 ### Not shipped
 
-Issue #168 lists eleven cues in priority order and says to stop where the work runs out of a real
-signal. Three have no committed client-side signal to bind to yet, and registering a cue with no
-caller would be the placeholder registry `AGENTS.md` prohibits. Each joins `CombatCue` in the change
-that gives it a call site.
+Issue #168 lists eleven cues in priority order, says to "stop where quality runs out", and says of its
+dependencies that it "can start on the six that already have call sites and pick up the rest as they
+land". Three cues are not shipped, and in each case the *trigger* is defined by an issue that is still
+open — which is what those issues say of themselves ("define the cue here, let the combat audio pass
+supply the sample"). Registering a cue with no caller would be the placeholder registry `AGENTS.md`
+prohibits, so each joins `CombatCue` in the change that gives it a call site.
 
-| Cue | Why not shipped |
-|---|---|
-| Point-defense burst | Point defense commits outcomes in the domain (`PointDefenseEngagementOutcome`) but nothing broadcasts them to clients: the only visible trace is the `INTERCEPT` guided-weapon event, which already plays `EXPLOSION`. A burst of PD *fire* needs its own presentation channel first. |
-| Target lock acquired / lost | Lock state reaches a client only inside a console's science report (`LockProjection`, polled while a screen is open). There is no committed lock-change event to sound, and diffing polled reports would be client inference, not a committed outcome. The target-lock UI issue defines that event. |
-| Critical warning (per-severity alert) | The bridge alert level reaches a client only as console-menu data (`BridgeAlertProjection`). There is no ship-wide alert push to bind an audible alarm to. The alert-system issue defines it. |
+| Cue | Owner | Why not shipped |
+|---|---|---|
+| Point-defense burst | #156 | The engagement outcome (`PointDefenseEngagementOutcome`) is returned to the server tick and never broadcast; point defense notifies the projectile effect hook only on a hit, as the `INTERCEPT` event, which already plays `EXPLOSION`. A burst of point-defense *fire* has no wire signal until #156 adds its presentation channel. |
+| Target lock acquired / lost | #163 | Lock state does reach the client — `ScienceReplicationHook` pushes each observer's report whenever it changes, and `ScienceHud` draws the lock lines — but as a *state*, not an event. What counts as "acquired" against re-acquired, degraded, or lost inside an EWAR grace window is exactly the progression #163 exists to define and to expose as "an audio cue hook". Binding a sound to a diff of published lock states here would decide that vocabulary first and duplicate it when #163 lands. |
+| Critical warning (per-severity alert) | #161 | The only client-visible alert level is `BridgeStationBlock.ALERT_LEVEL`, a per-console block-state property that drives the console's light through ordinary block-state replication; it updates only when that console refreshes and exists only for consoles in loaded chunks. There is no ship-wide alert stream, and `BridgeAlertProjector` still has no production caller (#110). #161 defines the ship alert system and its per-severity cue. |
 
-The shield *recovery* cue the issue also mentions has no recovery event to bind to either.
+The shield *recovery* cue the issue also mentions has no recovery event to bind to either (#151).
 
 ## Rules every cue follows
 
@@ -58,6 +60,14 @@ The shield *recovery* cue the issue also mentions has no recovery event to bind 
   a zero-volume sound the engine would still schedule.
 - **Authoritative positions.** Sounds play at world positions computed from the packet through the
   same ship transform the visuals use, so distance and direction are right.
+- **Audible range.** How far a cue is heard is its sample's `attenuation_distance` in `sounds.json`, not
+  the `SoundEvent`'s range: the engine reaches `max(volume, 1) * attenuation_distance` and every cue
+  plays at volume 1 or less. Left unset, every cue would carry vanilla's 16 blocks, which a fight
+  between ships tens of blocks long outruns. `CombatCueProfile.audibleBlocks` is the one table
+  (beam 48, shield impact 32, shield collapse / launch / strike 64, explosion 96, engine 48) and the
+  completeness gate fails when `sounds.json` disagrees. The client also drops a play whose source is
+  past that range *before* it spends any budget. **These distances are design tunables that nobody
+  has heard.**
 - **`voidcraft-client` names no Minecraft type** for the mapping: `CombatAudio`, `CombatCueProfile`,
   `CueRateLimiter`, and `ThrusterLoopController` are pure and unit-tested with no game running.
   Registration is `voidcraft-adapter-fabric`'s `CombatSounds` (both sides, so the sound-event registry
@@ -68,7 +78,11 @@ The shield *recovery* cue the issue also mentions has no recovery event to bind 
 `CueRateLimiter` spends a per-cue budget from `CombatCueProfile`: a per-tick cap and a cap on voices
 still sounding. Budgets are **per cue, never shared**, so a saturated cue cannot silence a shield
 collapse. A refused play is dropped, not queued — a delayed sound is a lie about when something
-happened.
+happened. Only *audible* plays count against a budget (see above), so a fleet's worth of distant
+collapses cannot take a viewer's own. There is deliberately no priority class: when a budget is full
+it is full of the same cue already sounding at the viewer, where one more voice would be masked, and a
+torpedo that hits during a point-defense barrage and is refused its `EXPLOSION` is still heard as its
+`PROJECTILE_IMPACT`, which has a separate budget.
 
 | Cue | per tick | concurrent | duration budget (ticks, at its lowest pitch) |
 |---|---|---|---|
@@ -82,9 +96,12 @@ happened.
 
 The worst case is therefore the sum of the concurrent column, **22 one-shots**, plus at most
 `ThrusterLoopController.MAX_LOOPS` (**6**) engine loops: **28 voices**, however hard the server is
-pushing. `CueRateLimiterTest.sustainedFireHoldsConcurrencyAtTheBudget` measures it: sixty plays per
+pushing. `CueRateLimiterTest.sustainedFireHoldsConcurrencyAtTheBudget` exercises it: sixty plays per
 tick of every one-shot at once for 400 ticks demands 168 000 plays, admits 575, and peaks at
-**22 concurrent one-shots** (equal to the budget).
+**22 concurrent one-shots**. Read that for what it is: a **synthetic flood** of every cue, not point-defense
+fire (that cue is not shipped), and the peak equals the budget because the limiter enforces the budget
+— it shows the limiter's bookkeeping is right and how hard it refuses, not an independently observed
+sound count. The ceiling is in client ticks, so a lagging client can briefly overlap by about a voice.
 
 The duration column is only true if it is at least as long as the file plays.
 `ClientAssetCompletenessTest` reads each `.ogg`'s real length from the Ogg framing and fails when a
@@ -97,9 +114,17 @@ file outruns its profile, so this table cannot quietly drift from the assets.
 It starts a loop at level 0.04, stops winding one down below 0.02 (separate thresholds, so a level on
 the edge does not flap), slews the followed level by at most 0.15 per tick so a step to full thrust
 fades in rather than clicking in, and cuts a loop only on the update *after* it reached silence.
-Volume and pitch follow the followed level; the viewer's volume setting scales it. The sound instance
-(`ThrusterLoopSoundInstance`) is a puppet with no decisions of its own, and a loop the sound engine
-ended itself (a resource reload, `F3+S`) is started again rather than left as a silent ghost.
+Volume and pitch follow the followed level; the viewer's volume setting scales it. Only hulls within
+the engine's audible range (48 blocks) are offered to the controller, so a distant hull cannot hold one
+of the six loop slots against one the viewer can hear. The cap is on *burning* hulls: when a louder
+hull displaces a loop, the displaced one winds down (at most about eight ticks) rather than cutting, so
+the running count can briefly exceed six.
+
+The sound instance (`ThrusterLoopSoundInstance`) is a puppet with no decisions of its own. The sound
+engine can drop a loop without telling the instance — a resource reload or `F3+S` clears its channel
+maps without calling `stop()`, and it discards a loop when the Blocks slider is at zero or skips a play at
+zero master volume — so each tick `ThrusterLoopClient` asks the engine (`SoundManager.isActive`) and
+plays the same instance again if it is gone, which is a retry each tick while audio stays off.
 
 ## Assets
 
@@ -107,7 +132,8 @@ Everything lives under `modules/voidcraft-client/src/main/resources/assets/voidc
 directory as every other client asset:
 
 - `sounds.json` — one entry per cue, keyed by the event path (`combat.beam_discharge`), each with a
-  `subtitle` (lang key `subtitles.voidcraft.combat.*`, so every cue is captioned) and its samples;
+  `subtitle` (lang key `subtitles.voidcraft.combat.*`, so every cue is captioned) and its samples, each
+  an object carrying `name` and `attenuation_distance` (the cue's audible range);
 - `sounds/combat/*.ogg` — **mono, 44.1 kHz Ogg Vorbis.** Mono is required: Minecraft attenuates and
   pans only mono samples in 3D. Three high-rate cues have two variants so sustained fire does not
   machine-gun.
@@ -122,6 +148,11 @@ There was no human sound designer for this pass. The samples are **synthesised b
 the committed files). The script's docstring documents every recipe. The encoded bytes are
 reproducible on a given machine because the script rewrites the Ogg stream serial and page checksums
 to constants; the underlying FFT results could differ in the last bit on another machine.
+
+**Not verified in a running game:** the engine loop's client half (`ThrusterLoopClient` and its sound
+instance, which need a live sound engine) and the weapon, shield and projectile receivers' playback
+calls have not been exercised in a live engagement; their logic is covered by the pure tests above and
+the loop's sound-engine behaviour was checked against the 1.20.1 bytecode, not by running it.
 
 **Nobody has listened to them.** Their durations, spectra, levels, mono-ness, and the loop's seam were
 measured, and the cues are spectrally distinct from each other by measurement. Whether they *sound*

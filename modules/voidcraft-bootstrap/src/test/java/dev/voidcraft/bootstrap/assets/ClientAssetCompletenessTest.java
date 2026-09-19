@@ -200,6 +200,7 @@ final class ClientAssetCompletenessTest {
                         + " has an entry that is not a plain file name: " + file);
                 continue;
             }
+            requireAttenuationDistance(failures, id, cue, name, file);
             String namespace = name.contains(":") ? name.substring(0, name.indexOf(':')) : NAMESPACE;
             String path = name.contains(":") ? name.substring(name.indexOf(':') + 1) : name;
             if (!NAMESPACE.equals(namespace)) {
@@ -218,6 +219,27 @@ final class ClientAssetCompletenessTest {
             bytes += requireValidOgg(failures, url, resource, cue);
         }
         return bytes;
+    }
+
+    /**
+     * Every sample must carry {@code attenuation_distance} equal to its cue's audible range.
+     *
+     * <p>The sound engine's reach is {@code max(volume, 1) * attenuation_distance}, and every
+     * combat cue plays at volume 1 or less, so this one field <i>is</i> how far a cue is heard; the
+     * {@code SoundEvent}'s own range is not consulted. Without it every cue silently carries the
+     * 16-block default, which a ship-scale engagement outruns. The client also skips a play beyond
+     * {@link CombatCueProfile#audibleBlocks} before it spends any rate-limit budget, so the two must
+     * agree, and this is the check that they do.
+     */
+    private static void requireAttenuationDistance(
+            List<String> failures, ResourceLocation id, CombatCue cue, String name, JsonElement file) {
+        int expected = CombatCueProfile.audibleBlocks(cue);
+        JsonElement declared = file.isJsonObject() ? file.getAsJsonObject().get("attenuation_distance") : null;
+        if (declared == null || !declared.isJsonPrimitive() || declared.getAsInt() != expected) {
+            failures.add("The sounds.json sample " + name + " of " + id + " must declare \"attenuation_distance\": "
+                    + expected + " to match CombatCueProfile.audibleBlocks (found "
+                    + (declared == null ? "none" : declared) + ")");
+        }
     }
 
     /** A {@code sounds.json} sound is either a bare name or an object whose {@code name} is a file. */
@@ -322,62 +344,23 @@ final class ClientAssetCompletenessTest {
     }
 
     /**
-     * What this gate needs from an Ogg Vorbis file: channels and sample rate from the identification
-     * header on the first page, and the decoded length from the last page's granule position.
-     *
-     * <p>Hand-parsed rather than decoded: the module has no audio library, and the two facts the
-     * gate asserts are fixed-offset fields in the container's own framing.
+     * The registration leg of "every cue is a registered SoundEvent" holds by construction inside
+     * {@code CombatSounds}, but only if something calls it. Forgetting the call in the composition
+     * root fails nowhere at build time and throws on the first combat sound at runtime, and the
+     * smoke scripts never play one. A unit test cannot bootstrap the registries to look, so it checks
+     * the one thing it can: that the compiled composition root references the registration class.
      */
-    private record OggInfo(int channels, int sampleRate, long totalSamples) {
-
-        private static final int PAGE_HEADER_BYTES = 27;
-
-        static OggInfo parse(byte[] bytes) {
-            int channels = -1;
-            int sampleRate = -1;
-            long granule = -1;
-            int position = 0;
-            boolean first = true;
-            while (position + PAGE_HEADER_BYTES <= bytes.length) {
-                if (bytes[position] != 'O' || bytes[position + 1] != 'g'
-                        || bytes[position + 2] != 'g' || bytes[position + 3] != 'S') {
-                    return null;
-                }
-                int segments = bytes[position + 26] & 0xFF;
-                int payloadStart = position + PAGE_HEADER_BYTES + segments;
-                if (payloadStart > bytes.length) {
-                    return null;
-                }
-                int payloadLength = 0;
-                for (int segment = 0; segment < segments; segment++) {
-                    payloadLength += bytes[position + PAGE_HEADER_BYTES + segment] & 0xFF;
-                }
-                granule = readLongLittleEndian(bytes, position + 6);
-                if (first) {
-                    // Packet type 1 (identification), "vorbis", version (4), channels (1), rate (4).
-                    boolean vorbis = payloadStart + 16 <= bytes.length && bytes[payloadStart] == 1
-                            && bytes[payloadStart + 1] == 'v' && bytes[payloadStart + 2] == 'o'
-                            && bytes[payloadStart + 3] == 'r' && bytes[payloadStart + 4] == 'b'
-                            && bytes[payloadStart + 5] == 'i' && bytes[payloadStart + 6] == 's';
-                    if (!vorbis) {
-                        return null;
-                    }
-                    channels = bytes[payloadStart + 11] & 0xFF;
-                    sampleRate = (int) readLongLittleEndian(bytes, payloadStart + 12) & 0x7FFFFFFF;
-                    first = false;
-                }
-                position = payloadStart + payloadLength;
+    @Test
+    void theCompositionRootRegistersTheCombatSounds() throws IOException {
+        String resource = "dev/voidcraft/bootstrap/VoidcraftBootstrap.class";
+        try (InputStream in = ClientAssetCompletenessTest.class.getClassLoader().getResourceAsStream(resource)) {
+            if (in == null) {
+                fail("Cannot read " + resource + " to check it registers the combat sounds");
             }
-            return channels < 0 ? null : new OggInfo(channels, sampleRate, granule);
-        }
-
-        private static long readLongLittleEndian(byte[] bytes, int offset) {
-            long value = 0;
-            int width = Math.min(8, bytes.length - offset);
-            for (int index = 0; index < width; index++) {
-                value |= (bytes[offset + index] & 0xFFL) << (8 * index);
+            String constants = new String(in.readAllBytes(), StandardCharsets.ISO_8859_1);
+            if (!constants.contains("dev/voidcraft/adapter/fabric/audio/CombatSounds")) {
+                fail("VoidcraftBootstrap never references CombatSounds, so no combat sound event is registered");
             }
-            return value;
         }
     }
 

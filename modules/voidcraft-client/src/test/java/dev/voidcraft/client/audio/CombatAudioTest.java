@@ -136,4 +136,26 @@ class CombatAudioTest {
                     play + " plays below the pitch its concurrency budget was sized for");
         }
     }
+
+    @Test
+    @DisplayName("every cue, the loop included, has an audible range, and the heavy cues carry further")
+    void everyCueHasAnAudibleRange() {
+        for (CombatCue cue : CombatCue.values()) {
+            assertTrue(CombatCueProfile.audibleBlocks(cue) >= 16, cue + " is quieter than the 16-block default");
+        }
+        assertTrue(CombatCueProfile.audibleBlocks(CombatCue.EXPLOSION)
+                > CombatCueProfile.audibleBlocks(CombatCue.SHIELD_IMPACT),
+                "a detonation is heard from further than a shield ripple");
+    }
+
+    @Test
+    @DisplayName("a cue is audible out to its range and not a block beyond it")
+    void audibleUpToTheRangeAndNoFurther() {
+        for (CombatCue cue : CombatCue.values()) {
+            double range = CombatCueProfile.audibleBlocks(cue);
+            assertTrue(CombatAudio.audible(cue, 0.0), cue + " at the listener");
+            assertTrue(CombatAudio.audible(cue, range * range), cue + " exactly at its range");
+            assertFalse(CombatAudio.audible(cue, (range + 1.0) * (range + 1.0)), cue + " a block past its range");
+        }
+    }
 }

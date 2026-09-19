@@ -4,6 +4,7 @@ import dev.voidcraft.adapter.fabric.audio.CombatSounds;
 import dev.voidcraft.adapter.fabric.client.bridge.AccessibilityHolder;
 import dev.voidcraft.adapter.fabric.client.propulsion.ThrusterPlumeClientState;
 import dev.voidcraft.adapter.vs.client.shield.VsClientShipTransforms;
+import dev.voidcraft.client.audio.CombatAudio;
 import dev.voidcraft.client.audio.ThrusterLoopController;
 import dev.voidcraft.client.audio.ThrusterLoopController.Command;
 import dev.voidcraft.client.propulsion.ThrusterPlumeEffects.ShipExhaust;
@@ -15,6 +16,7 @@ import java.util.Map;
 import java.util.Optional;
 import net.fabricmc.fabric.api.client.networking.v1.ClientPlayConnectionEvents;
 import net.minecraft.client.Minecraft;
+import net.minecraft.world.phys.Vec3;
 import org.joml.Matrix4dc;
 import org.joml.Vector3d;
 
@@ -61,6 +63,7 @@ public final class ThrusterLoopClient {
         }
         Map<Long, Double> levels = new HashMap<>();
         Map<Long, Vector3d> centres = new HashMap<>();
+        Vec3 listener = client.gameRenderer.getMainCamera().getPosition();
         long now = ThrusterPlumeClientState.tick();
         for (ShipExhaust ship : ThrusterPlumeClientState.effects().exhaust(now, 0.0)) {
             Optional<Matrix4dc> transform =
@@ -70,8 +73,17 @@ public final class ThrusterLoopClient {
                 // ship the server stopped reporting.
                 continue;
             }
+            Vector3d centre = worldCentre(ship, transform.get());
+            double dx = centre.x - listener.x;
+            double dy = centre.y - listener.y;
+            double dz = centre.z - listener.z;
+            if (!CombatAudio.audible(CombatCue.THRUSTER_LOOP, dx * dx + dy * dy + dz * dz)) {
+                // A hull out of earshot must not hold one of the few loop slots against one the
+                // viewer can hear, so it is treated like a ship the server stopped reporting.
+                continue;
+            }
             levels.put(ship.shipId(), ThrusterLoopController.levelOf(ship.plumes()));
-            centres.put(ship.shipId(), worldCentre(ship, transform.get()));
+            centres.put(ship.shipId(), centre);
         }
         apply(client, CONTROLLER.update(levels, AccessibilityHolder.get()), centres);
     }
@@ -88,9 +100,7 @@ public final class ThrusterLoopClient {
             Vector3d at = centres.get(command.shipId());
             switch (command.kind()) {
                 case START, SUSTAIN -> {
-                    // A loop the sound engine ended on its own — a resource reload or an F3+S — is
-                    // started again rather than left as a silent ghost the controller thinks is live.
-                    if (loop == null || loop.isStopped()) {
+                    if (loop == null) {
                         if (at != null) {
                             ThrusterLoopSoundInstance started =
                                     new ThrusterLoopSoundInstance(CombatSounds.event(CombatCue.THRUSTER_LOOP));
@@ -98,12 +108,23 @@ public final class ThrusterLoopClient {
                             LOOPS.put(command.shipId(), started);
                             client.getSoundManager().play(started);
                         }
-                    } else if (at != null) {
+                        continue;
+                    }
+                    if (at != null) {
                         loop.follow(at.x, at.y, at.z, command.volume(), command.pitch());
                     } else {
                         // Winding down with no transform this tick: keep the last position and
                         // change only how loud and how high the burn is.
                         loop.follow(loop.getX(), loop.getY(), loop.getZ(), command.volume(), command.pitch());
+                    }
+                    // The sound engine can drop a loop without telling the instance: a resource
+                    // reload or F3+S clears its channel maps without calling stop(), and it discards
+                    // one whose Blocks slider is at zero, or skips a play at zero master volume. The
+                    // instance's own stopped flag stays false through all of that, so it is the engine
+                    // that is asked. Playing the same instance again is what brings the burn back once
+                    // audio does, and a play the engine skips is simply retried on the next tick.
+                    if (!client.getSoundManager().isActive(loop)) {
+                        client.getSoundManager().play(loop);
                     }
                 }
                 case STOP -> {

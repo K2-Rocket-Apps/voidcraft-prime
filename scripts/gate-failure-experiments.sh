@@ -542,9 +542,10 @@ run_gate "asset-completeness" fail "${copy}" "Missing blockstate for voidcraft:h
 # ---------------------------------------------------------------------------
 # Issue #168 extends the same gate to sounds: ClientAssetCompletenessTest walks
 # CombatCue, the one enum the SoundEvent registration, sounds.json, and the
-# .ogg files all key off. Two seeded defects, one per way a cue goes silent in
-# a live engagement — a sample that was never committed, and an event that was
-# registered but never given a sounds.json entry.
+# .ogg files all key off. Four seeded defects, one per way a cue goes silent or bloats in
+# a live engagement — a sample that was never committed, an event that was
+# registered but never given a sounds.json entry, a sample that outruns the duration its
+# rate-limit budget was sized for, and a stray sample nothing plays.
 # ---------------------------------------------------------------------------
 echo "==> 19/19 client sound-completeness gate"
 copy="${workspace}/sound-file-completeness"; fresh_copy "${copy}"
@@ -571,6 +572,21 @@ with open(path, "w", encoding="utf-8") as handle:
     json.dump(events, handle, indent=2)
 PYTHON
 run_gate "sound-event-completeness" fail "${copy}" "Missing sounds.json entry for voidcraft:combat.explosion" \
+    test --tests "dev.voidcraft.bootstrap.assets.ClientAssetCompletenessTest"
+
+# A 2.3 s explosion sample dropped in as the 0.5 s projectile impact outruns the duration its
+# rate-limit budget was sized for.
+copy="${workspace}/sound-over-budget"; fresh_copy "${copy}"
+sounds="${copy}/modules/voidcraft-client/src/main/resources/assets/voidcraft/sounds/combat"
+cp "${sounds}/explosion.ogg" "${sounds}/projectile_impact.ogg"
+run_gate "sound-over-budget" fail "${copy}" "over the 12 its rate-limit budget was sized for" \
+    test --tests "dev.voidcraft.bootstrap.assets.ClientAssetCompletenessTest"
+
+# A sample no sounds.json entry plays is dead weight in the jar.
+copy="${workspace}/sound-orphan-file"; fresh_copy "${copy}"
+sounds="${copy}/modules/voidcraft-client/src/main/resources/assets/voidcraft/sounds/combat"
+cp "${sounds}/explosion.ogg" "${sounds}/stray_unreferenced.ogg"
+run_gate "sound-orphan-file" fail "${copy}" "Unreferenced sound file assets/voidcraft/sounds/combat/stray_unreferenced.ogg" \
     test --tests "dev.voidcraft.bootstrap.assets.ClientAssetCompletenessTest"
 
 echo

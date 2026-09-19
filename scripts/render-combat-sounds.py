@@ -2,8 +2,9 @@
 """Renders the combat sound set that the client plays for ship weapons and impacts (Issue #168).
 
 Everything is synthesised here, so there are no third-party samples and no licensing to track. It
-needs numpy and soundfile (both already used elsewhere in the tooling) plus an ffmpeg with libvorbis
-on PATH. Regenerate the committed files with `python3 scripts/render-combat-sounds.py`; check the
+needs numpy and soundfile (`pip install numpy soundfile`; no other script in this repository uses
+them, and neither this script nor its `--verify` mode runs in CI) plus an ffmpeg with libvorbis on
+PATH. Regenerate the committed files with `python3 scripts/render-combat-sounds.py`; check the
 result with `python3 scripts/render-combat-sounds.py --verify`, which decodes every file and prints
 duration, level, spectral centroid and band split, and (for the loop) the wrap-around seam.
 

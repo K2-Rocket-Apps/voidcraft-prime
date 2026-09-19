@@ -47,7 +47,12 @@ public final class ThrusterLoopController {
     /** The loop's volume at full thrust and full viewer volume. */
     public static final float MAX_VOLUME = 0.8f;
 
-    /** The most loops sounding for ships that are burning, however many hulls are in view. */
+    /**
+     * The most loops sounding for ships that are burning, however many hulls are in view.
+     *
+     * <p>A loop displaced by a louder hull winds down rather than cutting, so {@link #activeLoops}
+     * can briefly exceed this while it fades.
+     */
     public static final int MAX_LOOPS = 6;
 
     private static final float MIN_PITCH = 0.85f;

@@ -6,8 +6,10 @@ import dev.voidcraft.client.audio.CueRateLimiter;
 import dev.voidcraft.client.audio.CuePlay;
 import java.util.Optional;
 import net.fabricmc.fabric.api.client.networking.v1.ClientPlayConnectionEvents;
+import net.minecraft.client.Minecraft;
 import net.minecraft.client.multiplayer.ClientLevel;
 import net.minecraft.sounds.SoundSource;
+import net.minecraft.world.phys.Vec3;
 import org.joml.Vector3d;
 
 /**
@@ -20,6 +22,12 @@ import org.joml.Vector3d;
  * the viewer's accessibility damping, and this class only spends the cue's per-tick and concurrent
  * budget and calls {@code playLocalSound}. That call, with a world position, already gives correct
  * 3D attenuation and direction, which is why Issue #168 forbids building a sound system beside it.
+ *
+ * <p>A cue whose source is past its audible range ({@code CombatCueProfile#audibleBlocks}) is
+ * dropped before it costs any budget. The remaining budget drops are deliberate: a refused play is
+ * one more voice of a cue that already has its full complement sounding at the viewer, where it
+ * would be masked, and a hit that is refused its explosion is still heard as its own strike, which
+ * has a separate budget.
  *
  * <p>The clock is this class's own tick counter, advanced from the client tick event, for the same
  * reason the shield and weapon states keep their own: a frozen world must not freeze a cue's
@@ -75,6 +83,15 @@ public final class CombatAudioClient {
      * @param z the world-space z the outcome happened at
      */
     public static void play(ClientLevel level, CuePlay play, double x, double y, double z) {
+        // Out of earshot first: a source the viewer cannot hear must not spend the cue's few
+        // concurrent voices, or a collapse across the fleet would silence the one beside them.
+        Vec3 listener = Minecraft.getInstance().gameRenderer.getMainCamera().getPosition();
+        double dx = x - listener.x;
+        double dy = y - listener.y;
+        double dz = z - listener.z;
+        if (!CombatAudio.audible(play.cue(), dx * dx + dy * dy + dz * dz)) {
+            return;
+        }
         if (!LIMITER.tryAcquire(play.cue(), tick)) {
             return;
         }

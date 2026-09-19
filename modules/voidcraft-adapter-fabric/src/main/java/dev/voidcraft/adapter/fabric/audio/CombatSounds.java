@@ -53,9 +53,10 @@ public final class CombatSounds {
     public static void registerAll() {
         for (CombatCue cue : CombatCue.values()) {
             ResourceLocation id = id(cue);
-            // Variable range: the sound engine derives how far a cue carries from its volume, so a
-            // loud explosion is heard from further than a quiet shield ripple without a per-cue
-            // range table here.
+            // The event's own range is not what limits how far a cue is heard. The client sound
+            // engine reaches max(volume, 1) * the sample's attenuation_distance, and every combat cue
+            // plays at volume 1 or less, so the per-sample attenuation_distance in sounds.json is the
+            // reach (CombatCueProfile.audibleBlocks; the completeness gate keeps the two equal).
             SoundEvent event = SoundEvent.createVariableRangeEvent(id);
             Registry.register(BuiltInRegistries.SOUND_EVENT, id, event);
             EVENTS.put(cue, event);
