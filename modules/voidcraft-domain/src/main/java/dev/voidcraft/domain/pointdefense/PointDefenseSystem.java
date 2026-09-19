@@ -407,15 +407,42 @@ public final class PointDefenseSystem {
         // position serves both announcements: the intercept flash is drawn there, and the shot's
         // tracer is aimed there.
         WorldPoint targetPosition = positionOf(threats, target).orElse(mountPosition);
-        if (shots.size() < PointDefenseVolleyEvent.MAX_SHOTS) {
-            shots.add(new PointDefenseVolleyEvent.Shot(
-                    record.placement().modelCentre(), frame.toModel(targetPosition), outcome));
-        }
         if (outcome == InterceptOutcome.HIT) {
             projectiles.remove(target);
             notifyIntercept(new ProjectileInterceptEvent(target, frame.dimension(), targetPosition, tick));
         }
+        // Presentation last, after everything authoritative this engagement does has been committed,
+        // so that nothing about drawing a shot can change what the shot did.
+        recordShot(shots, record, frame, targetPosition, outcome);
         return new PointDefenseEngagementOutcome(record.key(), Optional.of(target), Optional.of(outcome));
+    }
+
+    /**
+     * Adds one committed shot to this tick's volley, when anyone is listening.
+     *
+     * <p>Contained like a hook, and counted the same way: a shot that cannot be built is a
+     * presentation failure and must not skip the mounts still to engage this tick. It cannot happen
+     * for a finite frame and finite world points, which is why nothing exercises it, but this runs in
+     * P7 on the game thread after the round has already been removed, and an exception here would
+     * abandon every remaining mount's engagement for the tick.
+     */
+    private void recordShot(
+            List<PointDefenseVolleyEvent.Shot> shots,
+            ComponentRecord record,
+            ShipFrame frame,
+            WorldPoint targetPosition,
+            InterceptOutcome outcome) {
+        if (fireHook.isEmpty() || shots.size() >= PointDefenseVolleyEvent.MAX_SHOTS) {
+            return;
+        }
+        try {
+            shots.add(new PointDefenseVolleyEvent.Shot(
+                    record.placement().modelCentre(), frame.toModel(targetPosition), outcome));
+        } catch (RuntimeException failed) {
+            if (fireHookFailures < Long.MAX_VALUE) {
+                fireHookFailures++;
+            }
+        }
     }
 
     /**

@@ -1,7 +1,5 @@
 package dev.voidcraft.model.pointdefense;
 
-import java.util.Objects;
-
 /**
  * How many of one ship's operational point-defense mounts are in each {@link PointDefenseMode}.
  *
@@ -24,21 +22,6 @@ public record PointDefenseModeCounts(int off, int auto, int manual) {
         requireNonNegative(off, "off");
         requireNonNegative(auto, "auto");
         requireNonNegative(manual, "manual");
-    }
-
-    /**
-     * How many mounts hold one mode.
-     *
-     * @param mode the mode
-     * @return that mode's count
-     */
-    public int of(PointDefenseMode mode) {
-        Objects.requireNonNull(mode, "mode");
-        return switch (mode) {
-            case OFF -> off;
-            case AUTO -> auto;
-            case MANUAL -> manual;
-        };
     }
 
     /**

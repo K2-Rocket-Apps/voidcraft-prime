@@ -59,13 +59,17 @@ public final class PointDefenseFireBroadcastHook implements PointDefenseFireHook
         if (!frame.isAvailable()) {
             return;
         }
+        Optional<PointDefenseFirePacket.Payload> payload = payloadOf(engineId.get(), event);
+        if (payload.isEmpty()) {
+            return;
+        }
         ShipFrame live = frame.orElseThrow();
         PointDefenseFireBroadcast.broadcast(
                 server,
                 live.dimension().namespace(),
                 live.dimension().path(),
                 sourcesOf(live, event),
-                payloadOf(engineId.get(), event));
+                payload.get());
     }
 
     /**
@@ -82,9 +86,10 @@ public final class PointDefenseFireBroadcastHook implements PointDefenseFireHook
      *
      * @param shipId the Valkyrien Skies id of the firing ship, which is the client's identity for it
      * @param event the committed volley
-     * @return the payload, in the event's shot order
+     * @return the payload in the event's shot order, or empty when not one shot could ride the wire,
+     *     so that nothing is sent rather than a packet announcing a volley of nothing
      */
-    static PointDefenseFirePacket.Payload payloadOf(long shipId, PointDefenseVolleyEvent event) {
+    static Optional<PointDefenseFirePacket.Payload> payloadOf(long shipId, PointDefenseVolleyEvent event) {
         Objects.requireNonNull(event, "event");
         List<PointDefenseFirePacket.Shot> shots = new ArrayList<>(event.shots().size());
         for (PointDefenseVolleyEvent.Shot shot : event.shots()) {
@@ -98,7 +103,9 @@ public final class PointDefenseFireBroadcastHook implements PointDefenseFireHook
             shots.add(new PointDefenseFirePacket.Shot(
                     cell.x(), cell.y(), cell.z(), offsetX, offsetY, offsetZ, shot.outcome().ordinal()));
         }
-        return new PointDefenseFirePacket.Payload(shipId, shots);
+        return shots.isEmpty()
+                ? Optional.empty()
+                : Optional.of(new PointDefenseFirePacket.Payload(shipId, shots));
     }
 
     /**

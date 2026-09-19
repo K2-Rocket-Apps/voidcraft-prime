@@ -54,8 +54,9 @@ public final class PointDefenseFirePacket {
      * length is itself a one-byte {@code VarInt}.
      *
      * <p>Stated, and counted by the bandwidth measurement, because a per-observer budget is spent on
-     * what the connection carries rather than on what {@link #write} produces. A test pins it
-     * against the real encoding of the channel name.
+     * what the connection carries rather than on what {@link #write} produces. A test pins the
+     * channel-name half against the real string encoding; the packet id is taken as one byte, and
+     * Minecraft's outer frame-length prefix is not counted, as in ADR-0042's own figure.
      */
     public static final int WIRE_OVERHEAD_BYTES = 2 + CHANNEL.toString().length();
 

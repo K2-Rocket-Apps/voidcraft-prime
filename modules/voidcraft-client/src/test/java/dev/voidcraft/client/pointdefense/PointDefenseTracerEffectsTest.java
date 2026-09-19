@@ -6,6 +6,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import dev.voidcraft.model.pointdefense.PointDefenseTracerStyle;
 import dev.voidcraft.model.space.ModelPoint;
+import java.util.ArrayList;
 import java.util.List;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -107,24 +108,37 @@ class PointDefenseTracerEffectsTest {
         assertEquals(0, effects.activeCount(0L));
     }
 
-    @Test
-    @DisplayName("a hit's streaks converge on the target and never fly past it")
-    void aHitsStreaksNeverPassTheTarget() {
-        PointDefenseTracerEffects effects = new PointDefenseTracerEffects(8);
-        effects.accept(1L, ORIGIN, TARGET, true, 0L);
-        PointDefenseBurst burst = onlyBurst(effects, 0L);
-
-        double farthest = 0.0;
-        for (int step = 0; step <= burst.lifetimeTicks() * 10; step++) {
-            long tick = step / 10;
-            double partial = (step % 10) / 10.0;
-            for (PointDefenseBurst.Streak streak : burst.streaks(tick, partial)) {
-                farthest = Math.max(farthest, distance(ORIGIN, streak.head()));
+    /**
+     * Samples every streak head across a burst's whole life at 50 samples a tick. Fine enough that a
+     * head is caught in the brief window, well under a tenth of a tick, in which it has reached the end
+     * of its path and its tail is still catching up.
+     */
+    private static List<ModelPoint> everyHead(PointDefenseBurst burst) {
+        List<ModelPoint> heads = new ArrayList<>();
+        for (int step = 0; step <= burst.lifetimeTicks() * 50; step++) {
+            for (PointDefenseBurst.Streak streak : burst.streaks(step / 50, (step % 50) / 50.0)) {
+                heads.add(streak.head());
             }
         }
+        return heads;
+    }
 
-        assertTrue(farthest > TARGET_DISTANCE - PointDefenseTracerStyle.HIT_SPREAD_METRES - 0.5,
-                "a hit's streaks must actually arrive, reached " + farthest);
+    @Test
+    @DisplayName("a hit's streaks converge on the target and never fly past it")
+    void aHitsStreaksConvergeOnTheTargetAndStopThere() {
+        PointDefenseTracerEffects effects = new PointDefenseTracerEffects(8);
+        effects.accept(1L, ORIGIN, TARGET, true, 0L);
+
+        double farthest = 0.0;
+        double closest = Double.MAX_VALUE;
+        for (ModelPoint head : everyHead(onlyBurst(effects, 0L))) {
+            farthest = Math.max(farthest, distance(ORIGIN, head));
+            closest = Math.min(closest, distance(TARGET, head));
+        }
+
+        assertTrue(closest <= PointDefenseTracerStyle.HIT_SPREAD_METRES + 1e-6,
+                "a hit must actually arrive: its nearest streak came within " + closest
+                        + " m of the target, and a hit is aimed within " + PointDefenseTracerStyle.HIT_SPREAD_METRES);
         assertTrue(farthest <= TARGET_DISTANCE + PointDefenseTracerStyle.HIT_SPREAD_METRES + 0.5,
                 "a hit stops at the target, reached " + farthest);
     }
@@ -134,21 +148,19 @@ class PointDefenseTracerEffectsTest {
     void aMissStreaksFlyPastTheTarget() {
         PointDefenseTracerEffects effects = new PointDefenseTracerEffects(8);
         effects.accept(1L, ORIGIN, TARGET, false, 0L);
-        PointDefenseBurst burst = onlyBurst(effects, 0L);
 
         double farthest = 0.0;
         double closestToTarget = Double.MAX_VALUE;
-        for (int step = 0; step <= burst.lifetimeTicks() * 20; step++) {
-            long tick = step / 20;
-            double partial = (step % 20) / 20.0;
-            for (PointDefenseBurst.Streak streak : burst.streaks(tick, partial)) {
-                farthest = Math.max(farthest, distance(ORIGIN, streak.head()));
-                closestToTarget = Math.min(closestToTarget, distance(TARGET, streak.head()));
-            }
+        for (ModelPoint head : everyHead(onlyBurst(effects, 0L))) {
+            farthest = Math.max(farthest, distance(ORIGIN, head));
+            closestToTarget = Math.min(closestToTarget, distance(TARGET, head));
         }
 
         assertTrue(farthest > TARGET_DISTANCE + 5.0, "a miss carries on beyond the round, reached " + farthest);
-        assertTrue(closestToTarget > 0.5 * PointDefenseTracerStyle.MISS_SPREAD_METRES * 0.5,
+        // Every streak is aimed at least half of MISS_SPREAD off the round and a sampled head is never
+        // nearer the target than the path it is on, so anything under 90% of that half is a miss drawn
+        // as a graze, or a hit drawn with a miss's outcome.
+        assertTrue(closestToTarget > 0.9 * 0.5 * PointDefenseTracerStyle.MISS_SPREAD_METRES,
                 "a miss must visibly pass by, but came within " + closestToTarget);
     }
 

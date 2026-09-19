@@ -8,12 +8,13 @@ package dev.voidcraft.model.pointdefense;
  * point of light with a small cross of spikes, gone in a third of a second — because nothing was
  * hulled. A round shot down in space has no hull to burn and no debris to throw, and a flash sized
  * or coloured like a warhead detonating on armour would tell a crew the wrong thing about what had
- * just happened to them. {@link #MAX_HALF_SIZE_METRES} and {@link #MAX_LIFETIME_TICKS} are the
- * bounds that keep it that way, and a test holds the style inside them.
+ * just happened to them. A test holds the style to a half size of 1.5 metres and a lifetime of eight
+ * ticks, written into the test as literals rather than as constants here, so the bound cannot be
+ * moved by editing the thing it bounds.
  *
- * <p>The bounds exist for the other half of that: whatever draws a hull-impact explosion is a
- * separate effect with its own style, and this one being visibly smaller and shorter than any
- * explosion is what lets a crew tell "stopped short" from "struck".
+ * <p>Whatever draws a hull-impact explosion is a separate effect with its own style, and this one
+ * being visibly smaller and shorter than any explosion is what lets a crew tell "stopped short" from
+ * "struck".
  */
 public final class InterceptFlashStyle {
 
@@ -23,14 +24,8 @@ public final class InterceptFlashStyle {
     /** Half the edge of the softer outer square, and the length of each spike, in metres. */
     public static final double GLOW_HALF_SIZE_METRES = 1.1;
 
-    /** The largest half size any kill flash may have, in metres. */
-    public static final double MAX_HALF_SIZE_METRES = 1.5;
-
     /** How many client ticks a kill flash stays visible. */
     public static final int LIFETIME_TICKS = 6;
-
-    /** The longest a kill flash may live, in client ticks. */
-    public static final int MAX_LIFETIME_TICKS = 8;
 
     /** Half the width of one spike, in metres. */
     public static final double SPIKE_HALF_WIDTH_METRES = 0.06;

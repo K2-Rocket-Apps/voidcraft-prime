@@ -68,21 +68,6 @@ public record PointDefenseProjection(int off, int auto, int manual) {
     }
 
     /**
-     * How many mounts hold one mode.
-     *
-     * @param mode the mode
-     * @return that mode's count
-     */
-    public int of(PointDefenseMode mode) {
-        Objects.requireNonNull(mode, "mode");
-        return switch (mode) {
-            case OFF -> off;
-            case AUTO -> auto;
-            case MANUAL -> manual;
-        };
-    }
-
-    /**
      * How many mounts the readout describes, whatever their mode.
      *
      * @return the sum of the three counts

@@ -9,6 +9,7 @@ import java.net.URISyntaxException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.List;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
@@ -29,16 +30,21 @@ class PointDefenseClientWiringTest {
     @Test
     @DisplayName("the client entry point registers the fire receiver, the renderer, and the clock tick")
     void theClientEntryPointRegistersPointDefensePresentation() {
-        String source = clientBootstrapSource();
+        // Each is a whole statement on a line of its own, so a call that has been commented out does not
+        // count.
+        List<String> lines = clientBootstrapSource().lines().map(String::strip).toList();
 
-        assertTrue(source.contains("PointDefenseClientNetworking.registerAll();"),
+        assertTrue(lines.contains("PointDefenseClientNetworking.registerAll();"),
                 "without a receiver declared on the channel the server never sends a volley, and no mount's "
                         + "fire is ever drawn");
-        assertTrue(source.contains("PointDefenseRenderer.registerAll();"),
+        assertTrue(lines.contains("PointDefenseRenderer.registerAll();"),
                 "without the renderer the stores fill and nothing is drawn: a torpedo vanishes with no "
                         + "visible cause and no kill flash");
-        assertTrue(source.contains("PointDefenseClientState.advanceTick();"),
-                "without the clock a burst never ages and never expires, and would be drawn frozen forever");
+        int tickCallback = lines.indexOf("ClientTickEvents.END_CLIENT_TICK.register(client -> {");
+        int clock = lines.indexOf("PointDefenseClientState.advanceTick();");
+        assertTrue(tickCallback >= 0 && clock > tickCallback,
+                "the clock must advance inside the client tick callback: without it a burst never ages and "
+                        + "never expires, and would be drawn frozen forever");
     }
 
     private static String clientBootstrapSource() {

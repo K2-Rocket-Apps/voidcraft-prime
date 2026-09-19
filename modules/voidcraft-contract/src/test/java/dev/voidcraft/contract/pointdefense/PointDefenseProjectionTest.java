@@ -3,7 +3,6 @@ package dev.voidcraft.contract.pointdefense;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 
-import dev.voidcraft.model.pointdefense.PointDefenseMode;
 import dev.voidcraft.model.pointdefense.PointDefenseModeCounts;
 import java.util.Optional;
 import org.junit.jupiter.api.DisplayName;
@@ -15,14 +14,9 @@ import org.junit.jupiter.api.Test;
 class PointDefenseProjectionTest {
 
     @Test
-    @DisplayName("each mode reads back the count the projection was built with")
-    void eachModeReadsBack() {
-        PointDefenseProjection projection = new PointDefenseProjection(1, 3, 2);
-
-        assertEquals(1, projection.of(PointDefenseMode.OFF));
-        assertEquals(3, projection.of(PointDefenseMode.AUTO));
-        assertEquals(2, projection.of(PointDefenseMode.MANUAL));
-        assertEquals(6, projection.total());
+    @DisplayName("the total is the sum of the three modes")
+    void theTotalIsTheSumOfTheModes() {
+        assertEquals(6, new PointDefenseProjection(1, 3, 2).total());
     }
 
     @Test
@@ -42,7 +36,7 @@ class PointDefenseProjectionTest {
         assertThrows(IllegalArgumentException.class, () -> new PointDefenseProjection(widest + 1, 0, 0));
         assertThrows(IllegalArgumentException.class, () -> new PointDefenseProjection(0, widest + 1, 0));
         assertThrows(IllegalArgumentException.class, () -> new PointDefenseProjection(0, 0, widest + 1));
-        assertEquals(widest, new PointDefenseProjection(widest, widest, widest).of(PointDefenseMode.AUTO));
+        assertEquals(widest, new PointDefenseProjection(widest, widest, widest).auto());
     }
 
     @Test
@@ -68,6 +62,6 @@ class PointDefenseProjectionTest {
         PointDefenseProjection projection =
                 PointDefenseProjection.from(new PointDefenseModeCounts(0, widest + 500, 0)).orElseThrow();
 
-        assertEquals(widest, projection.of(PointDefenseMode.AUTO));
+        assertEquals(widest, projection.auto());
     }
 }

@@ -527,7 +527,15 @@ class PointDefenseSystemTest {
         for (int i = 0; i < shots.size(); i++) {
             assertEquals(engaged.get(i).outcome().orElseThrow(), shots.get(i).outcome(),
                     "shot " + i + " must carry the outcome engage reported for the same mount");
+            // The two mounts sit in different cells, so a shot that took the wrong mount's origin, or
+            // the right ones in a different order, is caught here and not by the outcome alone.
+            ModelPoint expectedOrigin = registry.get(engaged.get(i).mount(), ship).orElseThrow()
+                    .placement().modelCentre();
+            assertEquals(expectedOrigin, shots.get(i).originModel(),
+                    "shot " + i + " must be fired from the cell of the mount engage reported it for");
         }
+        assertTrue(!shots.get(0).originModel().equals(shots.get(1).originModel()),
+                "the fixture's two mounts must be in different cells for the check above to mean anything");
     }
 
     @Test

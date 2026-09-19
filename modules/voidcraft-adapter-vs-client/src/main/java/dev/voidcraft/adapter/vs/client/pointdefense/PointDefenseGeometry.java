@@ -25,9 +25,10 @@ import org.joml.Vector3dc;
  * <p>This is the whole coordinate-space boundary of point-defense presentation and it is one tested
  * pure function per effect. Nothing downstream of it may rotate anything again.
  *
- * <p>A streak's ribbon widens along a fixed cross product against world-up rather than facing the
- * camera, like a beam's; the flashes are billboards and do face it, which they can do without a
- * camera type because the viewpoint-relative centre is itself the line of sight.
+ * <p>A streak's ribbon is turned to face the viewer about its own axis, and the flashes are
+ * billboards, both without a camera type because a viewpoint-relative centre is itself the line of
+ * sight. This is deliberately not the beam's technique of widening against world-up: a beam is
+ * centimetres wide too, and a fixed widening direction leaves it edge-on from the wrong angle.
  */
 public final class PointDefenseGeometry {
 
@@ -97,7 +98,7 @@ public final class PointDefenseGeometry {
      *
      * <p>Four quads and always four: a soft outer square, a bright inner one, and two thin spikes
      * crossed at a right angle in the plane the viewer sees, all square to the line of sight. The
-     * whole thing sits inside {@link InterceptFlashStyle#MAX_HALF_SIZE_METRES}, which is what keeps
+     * whole thing sits inside a half size of {@link InterceptFlashStyle#GLOW_HALF_SIZE_METRES}, which is what keeps
      * it from being mistaken for a hull explosion.
      *
      * @param centre the interception's world position, measured from the viewpoint
@@ -139,7 +140,20 @@ public final class PointDefenseGeometry {
         return shipToWorld.transformPosition(new Vector3d(point.x(), point.y(), point.z()));
     }
 
-    /** The unit perpendicular a ribbon is widened along, never degenerate. */
+    /**
+     * The unit perpendicular a ribbon is widened along, chosen to turn the ribbon to face the viewer,
+     * and never degenerate.
+     *
+     * <p>A streak is four to twelve centimetres wide, so a ribbon widened against a fixed direction
+     * such as world-up is not a small defect but an invisible one: seen from the same height as a
+     * level streak it is exactly edge-on. This turns the ribbon about its own axis instead. Both ends
+     * are already measured from the viewpoint, so the midpoint <i>is</i> the line of sight to the
+     * streak and no camera type is needed.
+     *
+     * <p>Looking straight down a streak, or standing on it, there is no facing to be had, and the
+     * ribbon falls back to world-up and then world-east, which keeps it non-degenerate in the one
+     * frame that can happen.
+     */
     private static Vector3d unitPerpendicular(Vector3dc tail, Vector3dc head) {
         Vector3d along = new Vector3d(head).sub(tail);
         if (along.lengthSquared() < DEGENERATE_EPSILON) {
@@ -148,6 +162,13 @@ public final class PointDefenseGeometry {
             return new Vector3d(WORLD_EAST);
         }
         Vector3d direction = along.normalize();
+        Vector3d sight = new Vector3d(head).add(tail).mul(0.5);
+        if (sight.lengthSquared() >= DEGENERATE_EPSILON) {
+            Vector3d facing = new Vector3d(direction).cross(sight.normalize());
+            if (facing.lengthSquared() >= DEGENERATE_EPSILON) {
+                return facing.normalize();
+            }
+        }
         Vector3d candidate = new Vector3d(direction).cross(WORLD_UP);
         if (candidate.lengthSquared() < DEGENERATE_EPSILON) {
             candidate = new Vector3d(direction).cross(WORLD_EAST);

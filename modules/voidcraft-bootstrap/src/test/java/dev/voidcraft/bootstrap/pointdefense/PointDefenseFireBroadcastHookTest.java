@@ -2,6 +2,7 @@ package dev.voidcraft.bootstrap.pointdefense;
 
 import static org.junit.jupiter.api.Assertions.assertArrayEquals;
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import dev.voidcraft.adapter.fabric.pointdefense.PointDefenseFirePacket;
 import dev.voidcraft.domain.pointdefense.PointDefenseVolleyEvent;
@@ -48,7 +49,7 @@ class PointDefenseFireBroadcastHookTest {
     @DisplayName("a shot goes out as its mount's cell, the target's offset from it, and the outcome's ordinal")
     void aShotGoesOutAsCellOffsetAndOutcome() {
         PointDefenseFirePacket.Payload payload = PointDefenseFireBroadcastHook.payloadOf(
-                77L, volley(shot(MOUNT, 3.0, -4.0, 40.0, InterceptOutcome.HIT)));
+                77L, volley(shot(MOUNT, 3.0, -4.0, 40.0, InterceptOutcome.HIT))).orElseThrow();
 
         assertEquals(77L, payload.shipId(), "the client's identity for the ship, not the server's key");
         assertEquals(1, payload.shots().size());
@@ -67,7 +68,7 @@ class PointDefenseFireBroadcastHookTest {
     void everyOutcomeReachesTheWireAsItsOrdinal() {
         for (InterceptOutcome outcome : InterceptOutcome.values()) {
             PointDefenseFirePacket.Payload payload = PointDefenseFireBroadcastHook.payloadOf(
-                    1L, volley(shot(MOUNT, 1.0, 0.0, 10.0, outcome)));
+                    1L, volley(shot(MOUNT, 1.0, 0.0, 10.0, outcome))).orElseThrow();
 
             assertEquals(outcome.ordinal(), payload.shots().get(0).outcomeOrdinal(), outcome.toString());
         }
@@ -80,7 +81,7 @@ class PointDefenseFireBroadcastHookTest {
                 1L, volley(
                         shot(new ModelPoint(0.5, 0.5, 0.5), 0, 0, 10, InterceptOutcome.HIT),
                         shot(new ModelPoint(1.5, 0.5, 0.5), 0, 0, 10, InterceptOutcome.MISS),
-                        shot(new ModelPoint(2.5, 0.5, 0.5), 0, 0, 10, InterceptOutcome.HIT)));
+                        shot(new ModelPoint(2.5, 0.5, 0.5), 0, 0, 10, InterceptOutcome.HIT))).orElseThrow();
 
         assertEquals(List.of(0, 1, 2), payload.shots().stream().map(PointDefenseFirePacket.Shot::cellX).toList());
     }
@@ -93,11 +94,20 @@ class PointDefenseFireBroadcastHookTest {
                         shot(MOUNT, 1.0, 0.0, 10.0, InterceptOutcome.HIT),
                         shot(MOUNT, PointDefenseFirePacket.MAX_OFFSET_METRES + 100.0, 0.0, 0.0,
                                 InterceptOutcome.MISS),
-                        shot(MOUNT, 2.0, 0.0, 12.0, InterceptOutcome.MISS)));
+                        shot(MOUNT, 2.0, 0.0, 12.0, InterceptOutcome.MISS))).orElseThrow();
 
         assertEquals(2, payload.shots().size());
         assertEquals(1.0, payload.shots().get(0).offsetX());
         assertEquals(2.0, payload.shots().get(1).offsetX());
+    }
+
+    @Test
+    @DisplayName("a volley in which nothing can ride the wire sends no packet at all, not an empty one")
+    void aVolleyWithNothingDrawableIsNotSent() {
+        double tooFar = PointDefenseFirePacket.MAX_OFFSET_METRES + 100.0;
+
+        assertTrue(PointDefenseFireBroadcastHook.payloadOf(
+                1L, volley(shot(MOUNT, tooFar, 0.0, 0.0, InterceptOutcome.HIT))).isEmpty());
     }
 
     @Test

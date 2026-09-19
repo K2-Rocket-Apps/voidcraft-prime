@@ -217,7 +217,7 @@ class PointDefenseRendererTest {
             tracers.accept(shot, MOUNT, new ModelPoint(0.0, 0.0, 60.0), shot % 2 == 0, 0L);
             flashes.accept(shot, 5.0, 0.0, 5.0, 0L);
         }
-        int budget = PointDefenseTracerStyle.MAX_QUADS_PER_FRAME + InterceptFlashStyle.MAX_QUADS_PER_FRAME;
+        int budget = PointDefenseRenderer.MAX_QUADS_PER_FRAME;
 
         int worst = 0;
         for (long tick = 0; tick < 12; tick++) {

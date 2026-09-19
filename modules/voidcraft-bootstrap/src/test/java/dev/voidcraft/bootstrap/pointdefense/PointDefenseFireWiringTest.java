@@ -9,6 +9,7 @@ import java.net.URISyntaxException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.List;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
@@ -28,9 +29,10 @@ class PointDefenseFireWiringTest {
     @Test
     @DisplayName("the composition root registers the point-defense fire broadcast hook")
     void compositionRootRegistersTheFireHook() {
-        String source = compositionRootSource();
+        List<String> lines = compositionRootSource().lines().map(String::strip).toList();
 
-        assertTrue(source.contains("pointDefense.addFireHook(new PointDefenseFireBroadcastHook(server, ships))"),
+        // A whole statement on a line of its own, so a call that has been commented out does not count.
+        assertTrue(lines.contains("pointDefense.addFireHook(new PointDefenseFireBroadcastHook(server, ships));"),
                 "VoidcraftBootstrap.startRuntime must call pointDefense.addFireHook with a "
                         + "PointDefenseFireBroadcastHook; without it a mount's fire is announced to nobody and "
                         + "the crew sees a torpedo vanish with no visible cause");

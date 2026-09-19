@@ -65,6 +65,23 @@ class InterceptFlashEffectsTest {
     }
 
     @Test
+    @DisplayName("the memory of flashed rounds is bounded, and forgets the oldest first")
+    void theRememberedRoundsAreBounded() {
+        InterceptFlashEffects effects = new InterceptFlashEffects(8);
+        long window = InterceptFlashEffects.MAX_REMEMBERED_ROUNDS;
+
+        for (long round = 0; round < window; round++) {
+            effects.accept(round, 0, 0, 0, 0L);
+        }
+        assertFalse(effects.accept(0L, 0, 0, 0, 0L), "still inside the window, so still remembered");
+        effects.accept(window, 0, 0, 0, 0L);
+
+        assertTrue(effects.accept(0L, 0, 0, 0, 0L),
+                "one round past the window and the oldest is forgotten, so the memory does not grow with a session");
+        assertFalse(effects.accept(window, 0, 0, 0, 0L), "while a recent one is still remembered");
+    }
+
+    @Test
     @DisplayName("past the cap the oldest flash is evicted first")
     void pastTheCapTheOldestIsEvictedFirst() {
         InterceptFlashEffects effects = new InterceptFlashEffects(3);

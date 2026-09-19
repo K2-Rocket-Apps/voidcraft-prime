@@ -39,6 +39,7 @@ import dev.voidcraft.model.sensor.SharePolicy;
 import dev.voidcraft.model.ship.ShipKey;
 import dev.voidcraft.model.space.WorldPoint;
 import dev.voidcraft.model.space.WorldVector;
+import dev.voidcraft.model.station.CommandDomain;
 import dev.voidcraft.model.station.StationPermissions;
 import dev.voidcraft.model.station.StationRole;
 import dev.voidcraft.model.station.StationRoles;
@@ -50,6 +51,7 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
 import java.util.function.Function;
 import java.util.function.ToIntFunction;
 import org.junit.jupiter.api.DisplayName;
@@ -247,6 +249,28 @@ class ScienceReplicationHookTest {
     }
 
     @Test
+    @DisplayName("the gate is the seat's grants, not its role's name: swapping WEAPONS between roles moves the readout")
+    void theGateIsTheGrantsAndNotTheRoleName() {
+        // Science may now command weapons and Tactical may not. A gate written as "is this the Tactical
+        // seat" passes every other test in this file and fails this one.
+        StationPermissions swapped = StationPermissions.standard()
+                .with(StationRoles.SCIENCE, Set.of(CommandDomain.SENSORS, CommandDomain.WEAPONS))
+                .with(StationRoles.TACTICAL, Set.of(CommandDomain.SHIELDS));
+        int[] tacticalReads = {0};
+
+        ScienceProjection science = reportFor(
+                seatedWith(StationRoles.SCIENCE, 1L, 100L, swapped), ship -> new PointDefenseModeCounts(0, 4, 0));
+        ScienceProjection tactical = reportFor(seatedWith(StationRoles.TACTICAL, 2L, 101L, swapped), ship -> {
+            tacticalReads[0]++;
+            return new PointDefenseModeCounts(0, 4, 0);
+        });
+
+        assertEquals(Optional.of(new PointDefenseProjection(0, 4, 0)), science.pointDefense());
+        assertTrue(tactical.pointDefense().isEmpty());
+        assertEquals(0, tacticalReads[0]);
+    }
+
+    @Test
     @DisplayName("a hull with no operational point-defense mount has no point-defense section")
     void aHullWithNoMountsHasNoSection() {
         ObserverContext tactical = seatedAs(StationRoles.TACTICAL, 1L, 100L);
@@ -287,9 +311,12 @@ class ScienceReplicationHookTest {
     }
 
     private static ObserverContext seatedAs(StationRole role, long id, long actor) {
+        return seatedWith(role, id, actor, StationPermissions.standard());
+    }
+
+    private static ObserverContext seatedWith(StationRole role, long id, long actor, StationPermissions permissions) {
         return ObserverContext.seated(
-                new ObserverId(id), new ActorKey(actor), OBSERVER_SHIP, role, 0L,
-                StationPermissions.standard(), SharePolicy.CREW);
+                new ObserverId(id), new ActorKey(actor), OBSERVER_SHIP, role, 0L, permissions, SharePolicy.CREW);
     }
 
     private static ScienceProjection reportFor(

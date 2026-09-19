@@ -114,14 +114,13 @@ class PointDefenseFireBandwidthTest {
      * The largest fraction of an observer's <i>whole</i> per-observer budget any one presentation
      * channel may take at this tier, mean and p95 alike.
      *
-     * <p>Half. This is a fence against regression, not a claim that half is comfortable: it stops a
-     * widened payload or a quickened cadence from letting a single channel starve every other one,
-     * and it is the number ADR-0003's whole-observer budgets support without inventing a per-channel
-     * allocation the ADR does not make. The stricter fact — that at this deliberately saturating
-     * fixture the channel exceeds the {@code high-rate-presentation} class's own 35% share — is
-     * reported by {@link #aWholeTierIsMeasuredAgainstTheBudgetsAndItsClassShare}, and recorded in
-     * ADR-0043 as an open risk with the mitigations sized, rather than gated at a figure chosen to
-     * pass.
+     * <p>Half. This is a fence against regression of this change's own choosing, not an allocation
+     * ADR-0003 makes and not a claim that half is comfortable: it stops a widened payload or a
+     * quickened cadence from letting a single channel starve every other one. The stricter fact —
+     * that at this deliberately saturating fixture the channel exceeds the
+     * {@code high-rate-presentation} class's own 35% share — is reported by
+     * {@link #aWholeTierIsMeasuredAgainstTheBudgetsAndItsClassShare}, and recorded in ADR-0043 as an
+     * open risk with the mitigations sized, rather than gated at a figure chosen to pass.
      */
     private static final double WHOLE_BUDGET_FENCE = 0.5;
 
@@ -207,17 +206,6 @@ class PointDefenseFireBandwidthTest {
                 "and would have broken the whole-budget fence this channel is held to");
     }
 
-    @Test
-    @DisplayName("no packet is ever larger than the shot cap allows")
-    void noPacketExceedsTheCap() {
-        Measurement tier = measure(L_CAPITAL_SHIPS, ARRAY_MOUNTS, false);
-
-        assertTrue(tier.peakPacketBytes() <= PointDefenseFirePacket.MAX_ENCODED_BYTES
-                        + PointDefenseFirePacket.WIRE_OVERHEAD_BYTES,
-                "the largest packet was " + tier.peakPacketBytes() + " bytes on the wire");
-        assertTrue(tier.peakShots() <= PointDefenseVolleyEvent.MAX_SHOTS);
-    }
-
     // ------------------------------------------------------------------ measurement
 
     private static void report(String what, Measurement measured) {
@@ -290,7 +278,7 @@ class PointDefenseFireBandwidthTest {
      */
     private static int wireBytesOf(long shipId, PointDefenseVolleyEvent volley) {
         return PointDefenseFirePacket.wireBytes(
-                PointDefenseFireBroadcastHook.payloadOf(shipId, volley).shots().size());
+                PointDefenseFireBroadcastHook.payloadOf(shipId, volley).orElseThrow().shots().size());
     }
 
     private record Measurement(

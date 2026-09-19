@@ -21,16 +21,6 @@ class PointDefenseModeCountsTest {
     }
 
     @Test
-    @DisplayName("each mode reads back the count it was built with")
-    void eachModeReadsBack() {
-        PointDefenseModeCounts counts = new PointDefenseModeCounts(1, 3, 2);
-
-        assertEquals(1, counts.of(PointDefenseMode.OFF));
-        assertEquals(3, counts.of(PointDefenseMode.AUTO));
-        assertEquals(2, counts.of(PointDefenseMode.MANUAL));
-    }
-
-    @Test
     @DisplayName("a negative count is refused rather than clamped")
     void aNegativeCountIsRefused() {
         assertThrows(IllegalArgumentException.class, () -> new PointDefenseModeCounts(-1, 0, 0));

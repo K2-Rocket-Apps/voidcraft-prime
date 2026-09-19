@@ -23,10 +23,11 @@ import java.util.SplittableRandom;
  * drawn from the same committed origin and target.
  *
  * <p><b>Nothing here is random per frame.</b> Each streak's aim and start time are worked out once,
- * when the shot is accepted, from a seed that is a pure function of the shot. A renderer samples
- * {@link #streaks} many times per tick and a streak must not shimmer between samples, and two clients
- * that were told the same thing draw the same thing. The seed only ever varies how a burst looks, and
- * never anything the simulation reads.
+ * when the shot is accepted, from a seed that is a pure function of the shot and of the client tick it
+ * arrived on. A renderer samples {@link #streaks} many times per tick and a streak must not shimmer
+ * between samples. Two clients told the same thing draw the same kind of thing but not the same jitter,
+ * since each seeds from its own clock. The seed only ever varies how a burst looks, and never anything
+ * the simulation reads.
  *
  * <p><b>A streak travels.</b> It leaves the muzzle at {@link PointDefenseTracerStyle#SPEED_METRES_PER_TICK}
  * a tick, one after another every {@link PointDefenseTracerStyle#STAGGER_TICKS}, as a lit dash

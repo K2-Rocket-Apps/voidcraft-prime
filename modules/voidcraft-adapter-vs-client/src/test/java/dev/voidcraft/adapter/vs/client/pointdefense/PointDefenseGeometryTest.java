@@ -139,6 +139,53 @@ class PointDefenseGeometryTest {
     }
 
     @Test
+    @DisplayName("a horizontal streak at the viewer's own height is turned to face them, not left edge-on")
+    void aStreakIsTurnedToFaceTheViewer() {
+        // Head and tail level with the camera and symmetric about the line of sight, so the streak is
+        // exactly across the view. A ribbon widened against world-up lies in the horizontal plane
+        // here, which is exactly edge-on: four to twelve centimetres wide, and gone.
+        PointDefenseGeometry.Quad ribbon = PointDefenseGeometry
+                .streak(new Matrix4d(), new ModelPoint(1.5, 0.0, 20.0), new ModelPoint(-1.5, 0.0, 20.0),
+                        PointDefenseGeometry.ORIGIN)
+                .quads(WeaponBeamDetail.FULL).get(1);
+
+        Vector3d normal = new Vector3d(ribbon.b()).sub(ribbon.a()).cross(new Vector3d(ribbon.d()).sub(ribbon.a()));
+        normal.normalize();
+        Vector3d sight = new Vector3d(0.0, 0.0, 20.0).normalize();
+        assertEquals(1.0, Math.abs(normal.dot(sight)), 1e-9, "the ribbon must be square to the line of sight");
+    }
+
+    @Test
+    @DisplayName("at any orientation the ribbon faces the part of the line of sight that is across the streak")
+    void aStreakFacesTheViewerAtAnyOrientation() {
+        Matrix4d transform = new Matrix4d()
+                .translate(40.0, -12.0, 90.0)
+                .rotate(new Quaterniond().rotateXYZ(0.7, -0.4, 1.9));
+        Vector3d viewpoint = new Vector3d(3.0, 5.0, -8.0);
+        PointDefenseGeometry.Streak streak = PointDefenseGeometry.streak(
+                transform, new ModelPoint(2.0, 1.0, 12.0), new ModelPoint(0.5, -0.5, 9.5), viewpoint);
+        PointDefenseGeometry.Quad ribbon = streak.quads(WeaponBeamDetail.FULL).get(1);
+
+        Vector3d along = new Vector3d(streak.head()).sub(streak.tail()).normalize();
+        Vector3d sight = new Vector3d(streak.head()).add(streak.tail()).mul(0.5).normalize();
+        Vector3d across = new Vector3d(sight).sub(new Vector3d(along).mul(sight.dot(along))).normalize();
+        Vector3d normal = new Vector3d(ribbon.b()).sub(ribbon.a()).cross(new Vector3d(ribbon.d()).sub(ribbon.a()));
+        normal.normalize();
+        assertEquals(1.0, Math.abs(normal.dot(across)), 1e-9);
+    }
+
+    @Test
+    @DisplayName("a streak seen end-on has no facing to be had and still draws a full-width ribbon")
+    void aStreakSeenEndOnStillDraws() {
+        List<PointDefenseGeometry.Quad> quads = PointDefenseGeometry
+                .streak(new Matrix4d(), new ModelPoint(0, 0, 23), new ModelPoint(0, 0, 20), PointDefenseGeometry.ORIGIN)
+                .quads(WeaponBeamDetail.FULL);
+
+        assertTrue(allFinite(quads));
+        assertEquals(PointDefenseTracerStyle.GLOW_HALF_WIDTH_METRES, halfWidth(quads.get(0)), EPSILON);
+    }
+
+    @Test
     @DisplayName("a streak with no length, and a vertical one, both stay finite and keep their width")
     void degenerateStreaksStayFinite() {
         List<PointDefenseGeometry.Quad> point = PointDefenseGeometry
@@ -210,7 +257,7 @@ class PointDefenseGeometryTest {
                 reach = Math.max(reach, corner.distance(centre));
             }
         }
-        assertTrue(reach <= InterceptFlashStyle.MAX_HALF_SIZE_METRES * Math.sqrt(2.0) + EPSILON,
+        assertTrue(reach <= 1.5 * Math.sqrt(2.0) + EPSILON,
                 "a kill flash must stay compact, reached " + reach);
         assertTrue(reach >= InterceptFlashStyle.GLOW_HALF_SIZE_METRES - EPSILON, "and must actually be drawn at size");
     }

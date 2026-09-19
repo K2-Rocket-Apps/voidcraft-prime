@@ -76,6 +76,13 @@ class PointDefenseFirePacketTest {
     }
 
     @Test
+    @DisplayName("the shot cap fits the one unsigned byte the count rides as, so raising it cannot silently wrap")
+    void theShotCapFitsTheCountByte() {
+        assertTrue(PointDefenseFirePacket.MAX_SHOTS <= 255,
+                "a count written as one byte past 255 would truncate a volley instead of refusing it");
+    }
+
+    @Test
     @DisplayName("every outcome round-trips to an equal payload")
     void everyOutcomeRoundTrips() {
         PointDefenseFirePacket.Payload sent = volley(6);

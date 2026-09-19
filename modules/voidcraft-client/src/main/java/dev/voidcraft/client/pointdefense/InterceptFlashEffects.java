@@ -108,7 +108,7 @@ public final class InterceptFlashEffects {
         return active.size();
     }
 
-    /** Drops every flash and forgets every round, for a disconnect or a dimension change. */
+    /** Drops every flash and forgets every round, for a disconnect or joining a world. */
     public void clear() {
         active.clear();
         flashedRounds.clear();

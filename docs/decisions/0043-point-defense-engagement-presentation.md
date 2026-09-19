@@ -117,8 +117,16 @@ recognise, or a target no mount could reach — is dropped alone and never takes
 with it.
 
 Each streak's aim and start time are fixed once, when the shot is accepted, from a seed that is a
-pure function of the shot, so a renderer sampling many times a tick sees no shimmer and two clients
-told the same thing draw the same thing.
+pure function of the shot and of the client tick it arrived on, so a renderer sampling many times a
+tick sees no shimmer. Two clients told the same thing draw the same *kind* of thing but not the same
+jitter, because each seeds from its own private clock; that variation is presentation only and nothing
+the simulation reads.
+
+A streak is four to twelve centimetres wide, so its ribbon is turned to face the viewer about its own
+axis rather than widened against world-up as a beam's is. A ribbon widened against a fixed direction is
+exactly edge-on when seen from the same height as a level streak, which is not a small defect at that
+width but an invisible one. Looking straight down a streak there is no facing to be had and the ribbon
+falls back to world-up, then world-east, so it is never degenerate.
 
 ## Decision D5 — A point-defense tracer cannot evict a beam, by construction and by test
 
@@ -134,9 +142,12 @@ quads and derived from the cap:
 | Point-defense bursts | 32 | 9 (4 streaks × 2, one muzzle flash) | 288 |
 | Kill flashes | 16 | 4 | 64 |
 
-It is sized against load, not picked: a mount is heat-limited to about 1.3 engagements a second, a
-burst is on screen for a quarter of a second, so a sixteen-mount array keeps about five bursts alive
-at once and 32 is several times that. A streak is a dash a few centimetres wide and three metres long,
+It is sized against load, not picked: once hot a mount is heat-limited to about 1.3 engagements a
+second, and to about 1.8 from cold where only its cooldown limits it (the bandwidth fixture below
+measures 1.56 over a cold-start thirty seconds); a burst is on screen for five to eight ticks, a
+quarter to a third of a second; so a sixteen-mount array keeps roughly five to eight bursts alive at
+once and 32 is several times that. The literals in this table are pinned by a test, so raising a cap is
+a decision that has to update this record and not an edit. A streak is a dash a few centimetres wide and three metres long,
 so the fill it costs is small next to a long beam's; it is the vertex count, not the fill, that the
 cap bounds. Past 96 m a streak degrades to one ribbon and past the interest radius nothing is drawn.
 
@@ -165,9 +176,10 @@ rule that it is drawn for `IMPACT` only. Audio already keeps the same separation
 (`ProjectileEventAudio` plays no impact sound for an interception).
 
 **A known limit.** The flash appears the tick the interception is heard, while a streak takes up to
-about 1.6 ticks to cross a 64 m gap, so the flash can lead the last streak's arrival by up to roughly
-80 ms. The client does not know which streak killed the round and does not guess: correcting the
-timing would mean predicting the outcome.
+about 1.6 ticks to cross a 64 m gap and a burst's four streaks leave half a tick apart, so the flash
+can lead the first streak's arrival by up to roughly 80 ms and the last by up to about three ticks,
+roughly 155 ms. The client does not know which streak killed the round and does not guess: correcting
+the timing would mean predicting the outcome.
 
 ## Decision D7 — Tactical is shown how its array is set, as a count per mode, gated on `WEAPONS`
 
@@ -184,6 +196,14 @@ source is not even read for a seat without it, the count is keyed by that observ
 names no mount. A destroyed mount is not counted, and neither is an array with none. A **Captain** seat
 holds only `COMMAND` and so sees no point-defense line; that follows the permission table as it stands.
 
+**A known limit, inherited and made more visible.** `ScienceClientState` holds the last report it was
+sent and never expires it, and the server sends nothing when a seat's observer is retired. A player who
+stands up from Tactical keeps seeing their last readout — contacts, locks, solution and now the array
+line — until they disconnect or sit again, so a mode changed after they left is not reflected. This
+predates the change and every Science row shares it; fixing it means the server sending a final empty
+report on retirement, or the client expiring a report by age, which changes the Science channel's
+semantics and is left to that channel's owner.
+
 **Cost.** One byte when absent and four when present, added to a report that is re-sent only when it
 changes, so a mode change costs one report and steady state costs nothing. Codec version 3 refuses a
 version-2 payload, because a report that silently lost the section would read on a console as an array
@@ -195,17 +215,24 @@ with nothing armed — the one thing a crew under fire must not be told by omiss
 for arrays of real mounts on real generators, against a stream of rounds replenished every tick so a
 ready mount always has a target. What limits the fire rate is therefore what limits it in the game —
 cooldown, heat and delivered power — and the test chooses none of them. Bytes are
-`PointDefenseFirePacket.wireBytes`: the body plus Minecraft's 30 bytes of custom-payload framing, which
-`PointDefenseFirePacketTest` pins against the real encoder byte for byte (this module may not name
-`net.minecraft.network`, so it cannot encode a packet itself; the figures were also produced once with
-the real encoder and are identical to the digit). ADR-0003's `tier-l-capital` is six active ships,
+`PointDefenseFirePacket.wireBytes`: the body plus 30 bytes of custom-payload framing. The body is pinned
+against the real encoder byte for byte by `PointDefenseFirePacketTest`. The framing is pinned only in
+part: that test encodes the channel name with the real string writer and takes the packet id as one
+`VarInt` byte, and — like ADR-0042's figure — it excludes Minecraft's outer frame-length prefix, which
+is one or two more bytes a packet and is not counted anywhere. `voidcraft-bootstrap` may not name
+`net.minecraft.network`, so the bandwidth test cannot encode a packet itself. ADR-0003's `tier-l-capital` is six active ships,
 budgeted at 24 KiB/s mean and 64 KiB/s p95 per observer, of which `high-rate-presentation` is allowed
 35% — 8.4 KiB/s. Exhaust already takes 3.94 KiB/s of that at the tier (ADR-0042).
 
 The fixture is a deliberate **upper bound**, not a forecast: every ship carries a thirty-two-mount
-array and every mount engages whenever it is ready, for thirty seconds, with far more incoming rounds
-than any launcher fleet could supply. A realistic salvo is a few rounds a second and costs a small
-fraction of these figures.
+array for thirty seconds, with six incoming rounds replenished every tick — far more than any launcher
+fleet could supply. A realistic salvo is a few rounds a second and costs a small fraction of these
+figures. What it does and does not leave to the game: cooldown and heat set each mount's rate, but
+**power never binds** — about a hundred generators of 10 kW against a demand of 12.8 kW — so a
+power-starved array would cost less, and the fixture is not testing that. The **in step** row starts
+in step and does not stay there: with only six rounds to shoot at, the mounts spread across ticks
+after the first (about seven shots a packet), so "every mount engages whenever it is ready" holds for
+the staggered rows and not for it.
 
 | Case (30 s, every mount engaging when ready) | Mean | p95 second | Packets | Shots |
 |---|---:|---:|---:|---:|
@@ -227,9 +254,11 @@ spread array is the one measured at the tier. Headers and framing are **39%** of
 ### An open risk, stated rather than gated away
 
 **The saturated tier is inside ADR-0003's whole-observer budgets and outside this class's share.** The
-test gates what the ADR supports — no single channel above half of an observer's mean or p95, and no
-single second above the p95 — and *reports* the class-share figure, because gating it at a number chosen
-to pass would hide it. Stacked with exhaust, a saturated tier would spend about 13 KiB/s of a class
+test gates a regression fence of this change's own choosing — no single channel above half of an
+observer's mean or p95, and no single second above the p95. **Half is not an allocation ADR-0003
+makes**: it stops a widened payload or a quickened cadence starving every other channel, and with the
+tier at 9.15 against a 12 KiB/s fence only about a third more payload trips it. The class-share figure
+is *reported*, because gating it at a number chosen to pass would hide it. Stacked with exhaust, a saturated tier would spend about 13 KiB/s of a class
 budgeted at 8.4. Three facts bound the concern and two mitigations are sized, neither built:
 
 - The figure is a bound that **grows with the number of mounts a hull carries**, which the model does
@@ -271,6 +300,15 @@ of #156:
 - **The `ScienceHud` draw call and the world-render buffer passes**, which need a running client. The
   decisions made before each — which quads, what colour, which line of text — are tested.
 - The `ClientPlayNetworking` registration is asserted from source text, not exercised.
+- **The server send path.** `PointDefenseFireBroadcastHook.onVolley` (the engine-id, handle and frame
+  lookups) and `PointDefenseFireBroadcast.broadcast` (the dimension filter, the interest loop and
+  `ServerPlayNetworking.canSend`) need a running `MinecraftServer` and were never executed. What they
+  decide is factored into two pure functions that are tested, and the hook's installation is asserted
+  from source text.
+- The dedicated-server and client smoke scripts were run and pass (the mod boots with the hook installed
+  and the receiver and renderer registered, with no class-loading failure and no render-thread
+  exception), but both stop at the title screen: no world is loaded, so no volley is sent and no
+  world-render pass runs.
 
 ## Consequences
 

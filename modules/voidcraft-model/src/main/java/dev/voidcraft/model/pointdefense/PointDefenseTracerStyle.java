@@ -12,9 +12,10 @@ package dev.voidcraft.model.pointdefense;
  * committed from the server, and this class only says how to show them.
  *
  * <p><b>What tells it apart from a beam</b> is pinned by {@code PointDefenseTracerStyleTest} rather
- * than left to taste: a streak is thinner than either beam kind's core and glow, it is shorter than
- * any beam is drawn, it is a colour a fixed distance from either beam's, and a burst is several of
- * them. The motion is the other half of it and needs no constant to say so.
+ * than left to taste: a streak is materially thinner than either beam kind's core and glow, it is a
+ * short fixed dash where a beam spans its whole path, it is a colour a set distance from either
+ * beam's, and a burst is several of them. The motion is the other half of it and needs no constant
+ * to say so.
  *
  * <p><b>What bounds the work.</b> The live-burst cap is this effect's own and is separate from
  * {@code WeaponTracerStyle#MAX_ACTIVE_TRACERS} by construction: point defense is stored in its own
@@ -24,11 +25,12 @@ package dev.voidcraft.model.pointdefense;
  * {@value #STREAK_LENGTH_METRES} metres long, so the fill it costs is small next to one long beam's;
  * it is the vertex count, not the fill, that this cap bounds.
  *
- * <p>The cap is sized against load rather than picked. A mount is limited by its own heat to about
- * 1.3 engagements a second at most ({@code PointDefenseTuning}'s 30 heat per engagement against 2
- * shed per tick), a burst is on screen for a quarter of a second, so a sixteen-mount array keeps
- * about five bursts alive at once. {@value #MAX_ACTIVE_BURSTS} is several times that, which is the
- * room a few ships in view need.
+ * <p>The cap is sized against load rather than picked. Once hot, a mount is limited by its own heat
+ * to about 1.3 engagements a second ({@code PointDefenseTuning}'s 30 heat per engagement against 2
+ * shed per tick), and up to about 1.8 from cold, where only its cooldown limits it. A burst is on
+ * screen for five to eight ticks, a quarter to a third of a second, so a sixteen-mount array keeps
+ * roughly five to eight bursts alive at once. {@value #MAX_ACTIVE_BURSTS} is several times that,
+ * which is the room a few ships in view need.
  */
 public final class PointDefenseTracerStyle {
 
@@ -123,13 +125,6 @@ public final class PointDefenseTracerStyle {
 
     /** The per-frame quad worst case that follows. Derived, so the two can never drift apart. */
     public static final int MAX_QUADS_PER_FRAME = MAX_ACTIVE_BURSTS * QUADS_PER_BURST;
-
-    /**
-     * How far, in RGB Euclidean distance, this effect's glow colour is required to sit from every
-     * beam kind's. Pinned by a test: a side-by-side of a beam and a burst must not depend on
-     * anyone's eye for colour.
-     */
-    public static final double MINIMUM_COLOUR_DISTANCE_FROM_A_BEAM = 120.0;
 
     private PointDefenseTracerStyle() {
     }
