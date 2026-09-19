@@ -1,6 +1,7 @@
 package dev.voidcraft.contract.sensor;
 
 import dev.voidcraft.contract.lock.LockProjection;
+import dev.voidcraft.contract.pointdefense.PointDefenseProjection;
 import dev.voidcraft.model.ewar.InterferenceBand;
 import dev.voidcraft.model.lock.LockCause;
 import dev.voidcraft.model.lock.LockState;
@@ -40,6 +41,12 @@ import java.util.OptionalInt;
  * count is a bounded {@code int}, not a raw byte, because a count written as a byte with no upper
  * bound silently truncates a list instead of refusing it, which is the review finding ADR-0039's
  * Decision D13 records and the reason this codec writes no unbounded count anywhere.
+ *
+ * <p>Issue #156 appends one more section and bumps {@link #VERSION} for it: how the observer's own
+ * hull's point-defense array is set, as a presence flag and, when present, one unsigned byte per
+ * mode. There is no count to bound, so nothing here can be made to allocate; the three bytes are
+ * range-safe by construction and {@link PointDefenseProjection}'s own constructor refuses the one
+ * shape that is not a report at all, an array with no mounts.
  */
 public final class ScienceProjectionCodec {
 
@@ -49,8 +56,12 @@ public final class ScienceProjectionCodec {
      * <p>Version 2 adds Issue #36's lock and interference sections. A version-1 payload is refused
      * rather than read as a version-2 one with two sections missing, because a report that silently
      * lost its locks would read on a console as a crew who had let go of their target.
+     *
+     * <p>Version 3 adds Issue #156's point-defense section, and refuses a version-2 payload for the
+     * same reason: a report that silently lost it would read on a Tactical console as an array
+     * with nothing armed, which is the one thing a crew under fire must not be told by omission.
      */
-    public static final int VERSION = 2;
+    public static final int VERSION = 3;
 
     /**
      * The largest embedded {@link ContactPayloadCodec} section one report may carry.
@@ -89,6 +100,7 @@ public final class ScienceProjectionCodec {
             writeSolution(out, report.solution());
             writeLocks(out, report.locks());
             out.writeByte(report.interference().ordinal());
+            writePointDefense(out, report.pointDefense());
         } catch (IOException cannotHappen) {
             throw new UncheckedIOException(cannotHappen);
         }
@@ -117,8 +129,9 @@ public final class ScienceProjectionCodec {
             List<LockProjection> locks = readLocks(in);
             InterferenceBand interference =
                     constant(InterferenceBand.values(), in.readUnsignedByte(), "interference");
+            Optional<PointDefenseProjection> pointDefense = readPointDefense(in);
             requireExhausted(in);
-            return new ScienceProjection(knowledge, progress, solution, locks, interference);
+            return new ScienceProjection(knowledge, progress, solution, locks, interference, pointDefense);
         } catch (IOException | IllegalArgumentException | MalformedContactPayloadException failure) {
             throw new MalformedScienceProjectionException("science report is not decodable", failure);
         }
@@ -224,6 +237,29 @@ public final class ScienceProjectionCodec {
                     contact, state, cause, deliveredQualityPermille, progressPermille, interference));
         }
         return locks;
+    }
+
+    private void writePointDefense(DataOutputStream out, Optional<PointDefenseProjection> pointDefense)
+            throws IOException {
+        out.writeBoolean(pointDefense.isPresent());
+        if (pointDefense.isEmpty()) {
+            return;
+        }
+        PointDefenseProjection value = pointDefense.get();
+        out.writeByte(value.off());
+        out.writeByte(value.auto());
+        out.writeByte(value.manual());
+    }
+
+    private Optional<PointDefenseProjection> readPointDefense(DataInputStream in) throws IOException {
+        if (!in.readBoolean()) {
+            return Optional.empty();
+        }
+        // Read as unsigned: a count above 127 must not arrive as a negative one.
+        int off = in.readUnsignedByte();
+        int auto = in.readUnsignedByte();
+        int manual = in.readUnsignedByte();
+        return Optional.of(new PointDefenseProjection(off, auto, manual));
     }
 
     private static void requireVersion(int version) {

@@ -5,6 +5,7 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import dev.voidcraft.contract.lock.LockProjection;
+import dev.voidcraft.contract.pointdefense.PointDefenseProjection;
 import dev.voidcraft.model.ewar.InterferenceBand;
 import dev.voidcraft.model.lock.LockCause;
 import dev.voidcraft.model.lock.LockState;
@@ -67,7 +68,8 @@ class ScienceProjectionCodecTest {
     private static ScienceProjection empty() {
         return new ScienceProjection(
                 KnowledgeProjection.empty(), List.of(), Optional.empty(), List.of(),
-                InterferenceBand.NONE);
+                InterferenceBand.NONE,
+                Optional.empty());
     }
 
     private static TargetSolutionProjection solutionOf(long token) {
@@ -89,7 +91,8 @@ class ScienceProjectionCodecTest {
                 List.of(progressOf(1L), progressOf(2L)),
                 Optional.of(solutionOf(1L)),
                 List.of(lockOf(1L, LockState.LOCKED, 820), lockOf(2L, LockState.BROKEN, 0)),
-                InterferenceBand.MODERATE);
+                InterferenceBand.MODERATE,
+                Optional.empty());
         assertEquals(report, codec.decode(codec.encode(report)));
     }
 
@@ -108,8 +111,112 @@ class ScienceProjectionCodecTest {
                 OptionalInt.empty(), Optional.empty(), false);
         ScienceProjection report = new ScienceProjection(
                 KnowledgeProjection.empty(), List.of(), Optional.of(wholeHull), List.of(),
-                InterferenceBand.NONE);
+                InterferenceBand.NONE,
+                Optional.empty());
         assertEquals(report, codec.decode(codec.encode(report)));
+    }
+
+    @Test
+    @DisplayName("a report carrying the point-defense array's per-mode counts survives a round trip")
+    void pointDefenseSectionRoundTrips() {
+        ScienceProjection report = new ScienceProjection(
+                KnowledgeProjection.empty(), List.of(), Optional.empty(), List.of(),
+                InterferenceBand.NONE, Optional.of(new PointDefenseProjection(1, 3, 2)));
+
+        ScienceProjection decoded = codec.decode(codec.encode(report));
+
+        assertEquals(report, decoded);
+        assertEquals(new PointDefenseProjection(1, 3, 2), decoded.pointDefense().orElseThrow());
+    }
+
+    @Test
+    @DisplayName("the widest counts the format allows survive a round trip as unsigned bytes")
+    void theWidestPointDefenseCountsRoundTrip() {
+        int widest = PointDefenseProjection.MAXIMUM_MOUNTS_PER_MODE;
+        ScienceProjection report = new ScienceProjection(
+                KnowledgeProjection.empty(), List.of(), Optional.empty(), List.of(),
+                InterferenceBand.NONE,
+                Optional.of(new PointDefenseProjection(widest, widest, widest)));
+
+        assertEquals(report, codec.decode(codec.encode(report)));
+    }
+
+    @Test
+    @DisplayName("the point-defense section costs one flag byte when absent and four when present")
+    void pointDefenseSectionIsSmall() {
+        byte[] absent = codec.encode(empty());
+        byte[] present = codec.encode(new ScienceProjection(
+                KnowledgeProjection.empty(), List.of(), Optional.empty(), List.of(),
+                InterferenceBand.NONE, Optional.of(new PointDefenseProjection(0, 4, 0))));
+
+        assertEquals(3, present.length - absent.length);
+    }
+
+    @Test
+    @DisplayName("a version-2 payload is refused rather than read as a version-3 one with a section missing")
+    void aVersionTwoPayloadIsRefused() {
+        byte[] encoded = codec.encode(empty());
+        byte[] versionTwo = encoded.clone();
+        versionTwo[3] = 2;
+
+        assertEquals(3, ScienceProjectionCodec.VERSION);
+        assertThrows(MalformedScienceProjectionException.class, () -> codec.decode(versionTwo));
+    }
+
+    @Test
+    @DisplayName("a payload cut short inside the point-defense section is refused")
+    void aTruncatedPointDefenseSectionIsRefused() {
+        byte[] encoded = codec.encode(new ScienceProjection(
+                KnowledgeProjection.empty(), List.of(), Optional.empty(), List.of(),
+                InterferenceBand.NONE, Optional.of(new PointDefenseProjection(1, 3, 2))));
+
+        for (int cut = 1; cut <= 3; cut++) {
+            byte[] truncated = new byte[encoded.length - cut];
+            System.arraycopy(encoded, 0, truncated, 0, truncated.length);
+            assertThrows(MalformedScienceProjectionException.class, () -> codec.decode(truncated),
+                    "a payload " + cut + " byte(s) short of its point-defense counts must be refused");
+        }
+    }
+
+    @Test
+    @DisplayName("bytes after the point-defense section are refused, not ignored")
+    void trailingBytesAfterThePointDefenseSectionAreRefused() {
+        byte[] encoded = codec.encode(new ScienceProjection(
+                KnowledgeProjection.empty(), List.of(), Optional.empty(), List.of(),
+                InterferenceBand.NONE, Optional.of(new PointDefenseProjection(1, 3, 2))));
+        byte[] padded = new byte[encoded.length + 1];
+        System.arraycopy(encoded, 0, padded, 0, encoded.length);
+
+        assertThrows(MalformedScienceProjectionException.class, () -> codec.decode(padded));
+    }
+
+    @Test
+    @DisplayName("a crafted section claiming a point-defense array with no mounts is refused on decode")
+    void aCraftedEmptyPointDefenseArrayIsRefused() {
+        byte[] encoded = codec.encode(new ScienceProjection(
+                KnowledgeProjection.empty(), List.of(), Optional.empty(), List.of(),
+                InterferenceBand.NONE, Optional.of(new PointDefenseProjection(1, 3, 2))));
+        // The section is the last four bytes: the present flag, then off, auto and manual.
+        byte[] crafted = encoded.clone();
+        crafted[crafted.length - 3] = 0;
+        crafted[crafted.length - 2] = 0;
+        crafted[crafted.length - 1] = 0;
+
+        assertThrows(MalformedScienceProjectionException.class, () -> codec.decode(crafted));
+    }
+
+    @Test
+    @DisplayName("a count byte above 127 decodes as unsigned, never as a negative count")
+    void countsAreReadAsUnsignedBytes() {
+        byte[] encoded = codec.encode(new ScienceProjection(
+                KnowledgeProjection.empty(), List.of(), Optional.empty(), List.of(),
+                InterferenceBand.NONE, Optional.of(new PointDefenseProjection(0, 1, 0))));
+        byte[] crafted = encoded.clone();
+        crafted[crafted.length - 2] = (byte) 200;
+
+        ScienceProjection decoded = codec.decode(crafted);
+
+        assertEquals(200, decoded.pointDefense().orElseThrow().auto());
     }
 
     @Test
@@ -164,12 +271,14 @@ class ScienceProjectionCodecTest {
     void unknownSubsystemClassOrdinalIsRefused() throws IOException {
         byte[] encoded = codec.encode(new ScienceProjection(
                 KnowledgeProjection.empty(), List.of(), Optional.of(solutionOf(1L)), List.of(),
-                InterferenceBand.NONE));
-        // The solution is no longer the last section: an empty lock count (four bytes) and the
-        // suite interference ordinal (one byte) trail it, and the solution's own last byte is its
-        // staleness flag. The subsystem-class ordinal is therefore seven bytes from the end.
+                InterferenceBand.NONE,
+                Optional.empty()));
+        // The solution is no longer the last section: an empty lock count (four bytes), the suite
+        // interference ordinal (one byte) and the absent point-defense flag (one byte) trail it, and
+        // the solution's own last byte is its staleness flag. The subsystem-class ordinal is
+        // therefore eight bytes from the end.
         byte[] corrupted = encoded.clone();
-        corrupted[corrupted.length - 7] = (byte) 120;
+        corrupted[corrupted.length - 8] = (byte) 120;
         assertThrows(MalformedScienceProjectionException.class, () -> codec.decode(corrupted));
     }
 
@@ -181,7 +290,8 @@ class ScienceProjectionCodecTest {
                 ScienceProjectionCodec.MAXIMUM_UNCERTAINTY_BAND + 1);
         ScienceProjection report = new ScienceProjection(
                 KnowledgeProjection.empty(), List.of(tooWide), Optional.empty(), List.of(),
-                InterferenceBand.NONE);
+                InterferenceBand.NONE,
+                Optional.empty());
         assertThrows(IllegalArgumentException.class, () -> codec.encode(report));
     }
 
@@ -193,7 +303,8 @@ class ScienceProjectionCodecTest {
                 List.of(progressOf(1L)),
                 Optional.of(solutionOf(1L)),
                 List.of(lockOf(1L, LockState.LOCKED, 820)),
-                InterferenceBand.LIGHT));
+                InterferenceBand.LIGHT,
+                Optional.empty()));
         assertTrue(encoded.length <= 512,
                 "one contact plus progress, a solution, and a lock encoded to " + encoded.length
                         + " bytes");
@@ -225,7 +336,8 @@ class ScienceProjectionCodecTest {
         }
         assertThrows(IllegalArgumentException.class, () -> new ScienceProjection(
                 KnowledgeProjection.empty(), List.of(), Optional.empty(), tooMany,
-                InterferenceBand.NONE));
+                InterferenceBand.NONE,
+                Optional.empty()));
     }
 
     @Test
@@ -233,17 +345,19 @@ class ScienceProjectionCodecTest {
     void unknownLockOrdinalsAreRefused() {
         byte[] encoded = codec.encode(new ScienceProjection(
                 KnowledgeProjection.empty(), List.of(), Optional.empty(),
-                List.of(lockOf(1L, LockState.LOCKED, 820)), InterferenceBand.LIGHT));
+                List.of(lockOf(1L, LockState.LOCKED, 820)), InterferenceBand.LIGHT,
+                Optional.empty()));
         // One lock, written as contact (8), state (1), cause (1), quality (2), progress (2), and
-        // its own band (1), with the suite band's single ordinal byte trailing the section.
+        // its own band (1), with the suite band's single ordinal byte and the absent point-defense
+        // flag trailing the section.
+        assertThrows(MalformedScienceProjectionException.class,
+                () -> codec.decode(corruptedAt(encoded, encoded.length - 9, 120)));
         assertThrows(MalformedScienceProjectionException.class,
                 () -> codec.decode(corruptedAt(encoded, encoded.length - 8, 120)));
         assertThrows(MalformedScienceProjectionException.class,
-                () -> codec.decode(corruptedAt(encoded, encoded.length - 7, 120)));
+                () -> codec.decode(corruptedAt(encoded, encoded.length - 3, 120)));
         assertThrows(MalformedScienceProjectionException.class,
                 () -> codec.decode(corruptedAt(encoded, encoded.length - 2, 120)));
-        assertThrows(MalformedScienceProjectionException.class,
-                () -> codec.decode(corruptedAt(encoded, encoded.length - 1, 120)));
     }
 
     @Test
@@ -251,13 +365,15 @@ class ScienceProjectionCodecTest {
     void aDecodedLockIsRevalidated() {
         byte[] encoded = codec.encode(new ScienceProjection(
                 KnowledgeProjection.empty(), List.of(), Optional.empty(),
-                List.of(lockOf(1L, LockState.ACQUIRING, 0)), InterferenceBand.NONE));
-        // The delivered-quality short sits five bytes from the end: progress (2) and the lock's
-        // own band (1) follow it, then the suite band (1). A crafted non-zero value on a state
-        // that cannot guide must be refused by LockProjection rather than accepted here.
+                List.of(lockOf(1L, LockState.ACQUIRING, 0)), InterferenceBand.NONE,
+                Optional.empty()));
+        // The delivered-quality short starts seven bytes from the end: progress (2) and the lock's
+        // own band (1) follow it, then the suite band (1) and the absent point-defense flag (1). A
+        // crafted non-zero value on a state that cannot guide must be refused by LockProjection
+        // rather than accepted here.
         byte[] crafted = encoded.clone();
-        crafted[crafted.length - 6] = (byte) 0x02;
-        crafted[crafted.length - 5] = (byte) 0x30;
+        crafted[crafted.length - 7] = (byte) 0x02;
+        crafted[crafted.length - 6] = (byte) 0x30;
         assertThrows(MalformedScienceProjectionException.class, () -> codec.decode(crafted));
     }
 

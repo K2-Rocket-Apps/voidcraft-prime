@@ -5,6 +5,7 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import dev.voidcraft.contract.lock.LockProjection;
+import dev.voidcraft.contract.pointdefense.PointDefenseProjection;
 import dev.voidcraft.contract.sensor.ContactProjection;
 import dev.voidcraft.contract.sensor.KnowledgeProjection;
 import dev.voidcraft.contract.sensor.ScanProgressProjection;
@@ -65,7 +66,8 @@ class ScienceHudPresentationTest {
                 List.of(progress),
                 Optional.empty(),
                 List.of(),
-                InterferenceBand.NONE);
+                InterferenceBand.NONE,
+                Optional.empty());
 
         List<ScienceHudPresentation.ContactRow> rows = ScienceHudPresentation.rowsOf(report);
 
@@ -103,7 +105,8 @@ class ScienceHudPresentationTest {
                 new ScanProgressProjection(new ContactToken(2L), ScanTier.DEEP, ScanTier.DEEP, 1000, 0, 5);
         ScienceProjection report = new ScienceProjection(
                 new KnowledgeProjection(1L, List.of(contact)), List.of(progress), Optional.empty(),
-                List.of(), InterferenceBand.NONE);
+                List.of(), InterferenceBand.NONE,
+                Optional.empty());
 
         List<String> facts = ScienceHudPresentation.rowsOf(report).get(0).facts();
 
@@ -122,7 +125,8 @@ class ScienceHudPresentationTest {
                 List.of(),
                 Optional.empty(),
                 List.of(),
-                InterferenceBand.NONE);
+                InterferenceBand.NONE,
+                Optional.empty());
 
         assertTrue(ScienceHudPresentation.rowsOf(report).isEmpty());
     }
@@ -132,7 +136,8 @@ class ScienceHudPresentationTest {
     void noDesignationMeansNoSolutionRow() {
         ScienceProjection report = new ScienceProjection(
                 KnowledgeProjection.empty(), List.of(), Optional.empty(), List.of(),
-                InterferenceBand.NONE);
+                InterferenceBand.NONE,
+                Optional.empty());
         assertTrue(ScienceHudPresentation.solutionRowOf(report).isEmpty());
     }
 
@@ -146,7 +151,8 @@ class ScienceHudPresentationTest {
                         new ContactToken(1L), ScanTier.DEEP, 880, 12,
                         OptionalInt.of(2), Optional.of(SubsystemClass.WEAPON), true)),
                 List.of(),
-                InterferenceBand.NONE);
+                InterferenceBand.NONE,
+                Optional.empty());
 
         ScienceHudPresentation.SolutionRow row =
                 ScienceHudPresentation.solutionRowOf(report).orElseThrow();
@@ -159,7 +165,8 @@ class ScienceHudPresentationTest {
     private static ScienceProjection lockReport(
             List<LockProjection> locks, InterferenceBand interference) {
         return new ScienceProjection(
-                KnowledgeProjection.empty(), List.of(), Optional.empty(), locks, interference);
+                KnowledgeProjection.empty(), List.of(), Optional.empty(), locks, interference,
+                Optional.empty());
     }
 
     @Test
@@ -213,5 +220,66 @@ class ScienceHudPresentationTest {
         assertEquals(Optional.of(InterferenceBand.SEVERE),
                 ScienceHudPresentation.interferenceRowOf(
                         lockReport(List.of(), InterferenceBand.SEVERE)));
+    }
+
+    private static ScienceProjection pointDefenseReport(PointDefenseProjection pointDefense) {
+        return new ScienceProjection(
+                KnowledgeProjection.empty(), List.of(), Optional.empty(), List.of(),
+                InterferenceBand.NONE, Optional.ofNullable(pointDefense));
+    }
+
+    @Test
+    @DisplayName("a seat with no point-defense projection gets no point-defense row")
+    void noPointDefenseProjectionMeansNoRow() {
+        assertTrue(ScienceHudPresentation.pointDefenseRowOf(pointDefenseReport(null)).isEmpty());
+    }
+
+    @Test
+    @DisplayName("an array with every mount on AUTO is headlined AUTO")
+    void aUniformAutoArrayIsHeadlinedAuto() {
+        ScienceHudPresentation.PointDefenseRow row = ScienceHudPresentation.pointDefenseRowOf(
+                pointDefenseReport(new PointDefenseProjection(0, 4, 0))).orElseThrow();
+
+        assertEquals(ScienceHudPresentation.PointDefenseRow.Headline.AUTO, row.headline());
+        assertEquals(4, row.mounts());
+        assertEquals(4, row.auto());
+        assertEquals(0, row.manual());
+        assertEquals(0, row.off());
+    }
+
+    @Test
+    @DisplayName("an array with every mount OFF is headlined OFF, and a lone MANUAL mount is headlined MANUAL")
+    void uniformOffAndManualArraysAreHeadlinedByTheirMode() {
+        ScienceHudPresentation.PointDefenseRow off = ScienceHudPresentation.pointDefenseRowOf(
+                pointDefenseReport(new PointDefenseProjection(3, 0, 0))).orElseThrow();
+        ScienceHudPresentation.PointDefenseRow manual = ScienceHudPresentation.pointDefenseRowOf(
+                pointDefenseReport(new PointDefenseProjection(0, 0, 1))).orElseThrow();
+
+        assertEquals(ScienceHudPresentation.PointDefenseRow.Headline.OFF, off.headline());
+        assertEquals(3, off.mounts());
+        assertEquals(ScienceHudPresentation.PointDefenseRow.Headline.MANUAL, manual.headline());
+        assertEquals(1, manual.mounts());
+    }
+
+    @Test
+    @DisplayName("an array whose mounts disagree is headlined MIXED and still carries every count")
+    void aMixedArrayIsHeadlinedMixedAndKeepsItsCounts() {
+        ScienceHudPresentation.PointDefenseRow row = ScienceHudPresentation.pointDefenseRowOf(
+                pointDefenseReport(new PointDefenseProjection(1, 3, 2))).orElseThrow();
+
+        assertEquals(ScienceHudPresentation.PointDefenseRow.Headline.MIXED, row.headline());
+        assertEquals(6, row.mounts());
+        assertEquals(3, row.auto());
+        assertEquals(2, row.manual());
+        assertEquals(1, row.off());
+    }
+
+    @Test
+    @DisplayName("two modes in play is MIXED even when one of them holds a single mount")
+    void oneStrayMountMakesTheArrayMixed() {
+        ScienceHudPresentation.PointDefenseRow row = ScienceHudPresentation.pointDefenseRowOf(
+                pointDefenseReport(new PointDefenseProjection(1, 7, 0))).orElseThrow();
+
+        assertEquals(ScienceHudPresentation.PointDefenseRow.Headline.MIXED, row.headline());
     }
 }

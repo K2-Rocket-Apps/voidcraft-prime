@@ -6,6 +6,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import dev.voidcraft.adapter.fabric.sensor.ScienceReportPacket;
 import dev.voidcraft.contract.lock.LockProjection;
+import dev.voidcraft.contract.pointdefense.PointDefenseProjection;
 import dev.voidcraft.contract.sensor.ContactProjection;
 import dev.voidcraft.contract.sensor.KnowledgeProjection;
 import dev.voidcraft.contract.sensor.ScanProgressProjection;
@@ -35,7 +36,7 @@ import org.junit.jupiter.api.Test;
 class ScienceReportPacketTest {
 
     @Test
-    void aReportWithContactsProgressASolutionAndALockRoundTrips() {
+    void aReportWithContactsProgressASolutionALockAndAPointDefenseArrayRoundTrips() {
         ScienceProjection sent = new ScienceProjection(
                 new KnowledgeProjection(3L, List.of(contact(1L))),
                 List.of(new ScanProgressProjection(
@@ -46,13 +47,30 @@ class ScienceReportPacketTest {
                 List.of(new LockProjection(
                         new ContactToken(1L), LockState.DEGRADED, LockCause.INTERFERENCE, 480, 1000,
                         InterferenceBand.SEVERE)),
-                InterferenceBand.SEVERE);
+                InterferenceBand.SEVERE,
+                Optional.of(new PointDefenseProjection(1, 3, 2)));
         FriendlyByteBuf buf = new FriendlyByteBuf(Unpooled.buffer());
 
         ScienceReportPacket.write(buf, sent);
         int encodedBytes = buf.readableBytes();
 
         assertTrue(encodedBytes <= ScienceReportPacket.MAX_ENCODED_BYTES);
+        ScienceProjection received = ScienceReportPacket.read(buf);
+        assertEquals(sent, received);
+        assertEquals(new PointDefenseProjection(1, 3, 2), received.pointDefense().orElseThrow());
+        assertEquals(0, buf.readableBytes());
+    }
+
+    @Test
+    void aReportWhoseOnlyContentIsThePointDefenseArrayRoundTrips() {
+        ScienceProjection sent = new ScienceProjection(
+                KnowledgeProjection.empty(), List.of(), Optional.empty(), List.of(),
+                InterferenceBand.NONE,
+                Optional.of(new PointDefenseProjection(0, 0, 4)));
+        FriendlyByteBuf buf = new FriendlyByteBuf(Unpooled.buffer());
+
+        ScienceReportPacket.write(buf, sent);
+
         assertEquals(sent, ScienceReportPacket.read(buf));
         assertEquals(0, buf.readableBytes());
     }
@@ -61,7 +79,8 @@ class ScienceReportPacketTest {
     void anEmptyReportRoundTrips() {
         ScienceProjection sent = new ScienceProjection(
                 KnowledgeProjection.empty(), List.of(), Optional.empty(), List.of(),
-                InterferenceBand.NONE);
+                InterferenceBand.NONE,
+                Optional.empty());
         FriendlyByteBuf buf = new FriendlyByteBuf(Unpooled.buffer());
 
         ScienceReportPacket.write(buf, sent);

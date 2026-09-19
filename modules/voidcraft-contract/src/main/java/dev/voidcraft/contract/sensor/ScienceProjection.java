@@ -1,6 +1,7 @@
 package dev.voidcraft.contract.sensor;
 
 import dev.voidcraft.contract.lock.LockProjection;
+import dev.voidcraft.contract.pointdefense.PointDefenseProjection;
 import dev.voidcraft.model.ewar.InterferenceBand;
 import java.util.List;
 import java.util.Objects;
@@ -9,7 +10,8 @@ import java.util.Optional;
 /**
  * One observer's whole Science picture for one tick: their disclosed contacts, their own scan
  * progress on each, their designated firing solution when they hold one, their own locks, and the
- * one honest self-observation their own sensor suite makes about being interfered with.
+ * one honest self-observation their own sensor suite makes about being interfered with, plus — for a
+ * seat that may command it — how their own hull's point-defense array is set.
  *
  * <p>The parts are bundled rather than sent as independent streams because they are always read
  * together by the same console and must never disagree about which tick they describe.
@@ -27,18 +29,26 @@ import java.util.Optional;
  * of sources: what a real electronic-warfare suite knows about being jammed, and nothing about
  * who is doing it.
  *
+ * <p>{@link #pointDefense} is Issue #156's addition and follows the same rule as the solution: it
+ * is present only for a seat entitled to it, and it carries a count per mode and nothing that names
+ * a mount. A seat that holds no {@code WEAPONS} domain, or whose hull has no operational
+ * point-defense mount, has none.
+ *
  * @param knowledge the observer's disclosed contact set
  * @param progress scan progress for the projectable contacts in {@code knowledge}
  * @param solution this observer's own designated firing solution, empty when they hold none
  * @param locks this observer's own locks, at most {@link LockProjection#MAXIMUM_PER_OBSERVER}
  * @param interference how hard this observer's own sensor suite is being interfered with
+ * @param pointDefense how this observer's own hull's point-defense array is set, empty when the seat
+ *     is not entitled to it or the hull has no such mount
  */
 public record ScienceProjection(
         KnowledgeProjection knowledge,
         List<ScanProgressProjection> progress,
         Optional<TargetSolutionProjection> solution,
         List<LockProjection> locks,
-        InterferenceBand interference) {
+        InterferenceBand interference,
+        Optional<PointDefenseProjection> pointDefense) {
 
     public ScienceProjection {
         Objects.requireNonNull(knowledge, "knowledge");
@@ -46,6 +56,7 @@ public record ScienceProjection(
         Objects.requireNonNull(solution, "solution");
         Objects.requireNonNull(locks, "locks");
         Objects.requireNonNull(interference, "interference");
+        Objects.requireNonNull(pointDefense, "pointDefense");
         progress = List.copyOf(progress);
         locks = List.copyOf(locks);
         if (progress.size() > ContactPayloadCodec.MAXIMUM_CONTACTS) {

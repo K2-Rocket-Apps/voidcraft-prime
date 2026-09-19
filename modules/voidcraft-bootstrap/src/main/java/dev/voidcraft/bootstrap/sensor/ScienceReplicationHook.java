@@ -2,6 +2,7 @@ package dev.voidcraft.bootstrap.sensor;
 
 import dev.voidcraft.adapter.fabric.sensor.ScienceReportSend;
 import dev.voidcraft.contract.lock.LockProjection;
+import dev.voidcraft.contract.pointdefense.PointDefenseProjection;
 import dev.voidcraft.contract.sensor.KnowledgeProjection;
 import dev.voidcraft.contract.sensor.ScanProgressProjection;
 import dev.voidcraft.contract.sensor.ScienceProjection;
@@ -16,8 +17,10 @@ import dev.voidcraft.domain.targeting.TargetSelection;
 import dev.voidcraft.domain.targeting.TargetSolutionService;
 import dev.voidcraft.model.actor.ActorKeys;
 import dev.voidcraft.model.ewar.InterferenceBand;
+import dev.voidcraft.model.pointdefense.PointDefenseModeCounts;
 import dev.voidcraft.model.sensor.SensorCapability;
 import dev.voidcraft.model.ship.ShipKey;
+import dev.voidcraft.model.station.CommandDomain;
 import dev.voidcraft.model.time.TickStamp;
 import dev.voidcraft.replication.lock.LockProjector;
 import dev.voidcraft.replication.sensor.ContactProjector;
@@ -60,6 +63,12 @@ import net.minecraft.server.level.ServerPlayer;
  * that names the target; the band is what {@code InterferenceBand} allows a jammed crew to be told
  * about their own hardware, and never a strength. Both are read per observer, so one seat is never
  * published another's.
+ *
+ * <p>Issue #156 adds how the observer's own hull's point-defense array is set — a count of mounts per
+ * mode — and gates it on the seat's grants rather than only its ship: it is published to a seat that
+ * holds the {@code WEAPONS} command domain, which is the domain the mode-change command itself
+ * requires, so what a seat may read is what it may ask for. The array is not even read for a seat
+ * that lacks the domain, and the count is keyed by that observer's own ship.
  */
 public final class ScienceReplicationHook {
 
@@ -73,6 +82,7 @@ public final class ScienceReplicationHook {
     private final LockProjector lockProjector;
     private final Optional<LockRegistry> locks;
     private final ToIntFunction<ShipKey> interference;
+    private final Function<ShipKey, PointDefenseModeCounts> pointDefense;
     private final int analysisFreshTicks;
     private final Map<Long, ScienceProjection> lastSent = new LinkedHashMap<>();
 
@@ -104,6 +114,9 @@ public final class ScienceReplicationHook {
     }
 
     /**
+     * The Issue #36 shape, for a composition root that has no point-defense system to hand. It
+     * publishes no point-defense section rather than guessing at one.
+     *
      * @param server the live server, used only to resolve an observer's actor to an online player
      * @param knowledge the authoritative knowledge ledger
      * @param designations what each seat currently has designated
@@ -130,6 +143,41 @@ public final class ScienceReplicationHook {
             LockProjector lockProjector,
             Optional<LockRegistry> locks,
             ToIntFunction<ShipKey> interference) {
+        this(server, knowledge, designations, solutions, suites, contactProjector, scienceProjector,
+                analysisFreshTicks, lockProjector, locks, interference,
+                ship -> PointDefenseModeCounts.NONE);
+    }
+
+    /**
+     * @param server the live server, used only to resolve an observer's actor to an online player
+     * @param knowledge the authoritative knowledge ledger
+     * @param designations what each seat currently has designated
+     * @param solutions how a designation becomes a solution
+     * @param suites how a ship's current sensor envelope is resolved
+     * @param contactProjector how authoritative knowledge becomes a disclosed contact set
+     * @param scienceProjector how authoritative knowledge becomes scan progress and solution summaries
+     * @param analysisFreshTicks how long an analysis stays fresh enough to aim with, positive
+     * @param lockProjector how an authoritative lock becomes the view its own seat may be shown
+     * @param locks the authoritative lock registry, empty where no lock system is installed
+     * @param interference how hard a ship's own sensor suite is being interfered with, in permille
+     *     from 0 to 1000; a value outside that range is a contract violation and is refused rather
+     *     than clamped
+     * @param pointDefense how a ship's point-defense array is set, read straight from committed
+     *     component state; consulted only for a seat entitled to it
+     */
+    public ScienceReplicationHook(
+            MinecraftServer server,
+            KnowledgeLedger knowledge,
+            TargetDesignationRegistry designations,
+            TargetSolutionService solutions,
+            Function<ShipKey, Optional<SensorCapability>> suites,
+            ContactProjector contactProjector,
+            ScienceProjector scienceProjector,
+            int analysisFreshTicks,
+            LockProjector lockProjector,
+            Optional<LockRegistry> locks,
+            ToIntFunction<ShipKey> interference,
+            Function<ShipKey, PointDefenseModeCounts> pointDefense) {
         this.server = Objects.requireNonNull(server, "server");
         this.knowledge = Objects.requireNonNull(knowledge, "knowledge");
         this.designations = Objects.requireNonNull(designations, "designations");
@@ -140,6 +188,7 @@ public final class ScienceReplicationHook {
         this.lockProjector = Objects.requireNonNull(lockProjector, "lockProjector");
         this.locks = Objects.requireNonNull(locks, "locks");
         this.interference = Objects.requireNonNull(interference, "interference");
+        this.pointDefense = Objects.requireNonNull(pointDefense, "pointDefense");
         if (analysisFreshTicks <= 0) {
             throw new IllegalArgumentException(
                     "analysisFreshTicks must be positive, got " + analysisFreshTicks);
@@ -160,7 +209,8 @@ public final class ScienceReplicationHook {
             active.add(actorId);
             ScienceProjection report = reportOf(
                     contactProjector, scienceProjector, lockProjector, solutions, designations,
-                    locks, suites, interference, observerKnowledge, now, analysisFreshTicks);
+                    locks, suites, interference, pointDefense, observerKnowledge, now,
+                    analysisFreshTicks);
             if (!shouldSend(lastSent, actorId, report)) {
                 continue;
             }
@@ -186,6 +236,7 @@ public final class ScienceReplicationHook {
             Optional<LockRegistry> locks,
             Function<ShipKey, Optional<SensorCapability>> suites,
             ToIntFunction<ShipKey> interference,
+            Function<ShipKey, PointDefenseModeCounts> pointDefense,
             ObserverKnowledge observerKnowledge,
             TickStamp now,
             int analysisFreshTicks) {
@@ -199,7 +250,26 @@ public final class ScienceReplicationHook {
                 .map(registry -> lockProjector.project(registry, context.id()))
                 .orElseGet(List::of);
         InterferenceBand band = lockProjector.bandOf(interference.applyAsInt(context.ship()));
-        return new ScienceProjection(knowledgeProjection, progress, solution, ownLocks, band);
+        return new ScienceProjection(
+                knowledgeProjection, progress, solution, ownLocks, band,
+                pointDefenseOf(pointDefense, context));
+    }
+
+    /**
+     * How this seat's own hull's array is set, when the seat may command it.
+     *
+     * <p>Gated on the {@code WEAPONS} grant — the domain {@code pointdefense.set_mode} itself
+     * requires — so what a seat may read is what it may ask for, and checked before the array is
+     * read at all, so a seat with no entitlement costs nothing here. Keyed by the observer's own
+     * ship and never another's: a report that named an enemy hull's array would be a disclosure this
+     * class has no business making.
+     */
+    private static Optional<PointDefenseProjection> pointDefenseOf(
+            Function<ShipKey, PointDefenseModeCounts> pointDefense, ObserverContext context) {
+        if (!context.grants().contains(CommandDomain.WEAPONS)) {
+            return Optional.empty();
+        }
+        return PointDefenseProjection.from(pointDefense.apply(context.ship()));
     }
 
     private static Optional<TargetSolutionProjection> solutionOf(

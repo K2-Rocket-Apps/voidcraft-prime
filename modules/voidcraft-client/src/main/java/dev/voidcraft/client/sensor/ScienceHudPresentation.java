@@ -1,6 +1,7 @@
 package dev.voidcraft.client.sensor;
 
 import dev.voidcraft.contract.lock.LockProjection;
+import dev.voidcraft.contract.pointdefense.PointDefenseProjection;
 import dev.voidcraft.contract.sensor.ContactProjection;
 import dev.voidcraft.contract.sensor.ScanProgressProjection;
 import dev.voidcraft.contract.sensor.ScienceProjection;
@@ -18,9 +19,9 @@ import java.util.Optional;
 
 /**
  * Pure derivation behind the Science HUD: joining one observer's disclosed contacts with their own
- * scan progress, reading their own designated solution, and reading the locks and the interference
- * band their own suite reported — nothing here touches rendering, so it is exercised directly
- * rather than through a real screen.
+ * scan progress, reading their own designated solution, and reading the locks, the interference
+ * band and the point-defense array setting their own seat reported — nothing here touches
+ * rendering, so it is exercised directly rather than through a real screen.
  */
 public final class ScienceHudPresentation {
 
@@ -92,6 +93,38 @@ public final class ScienceHudPresentation {
          */
         public boolean guiding() {
             return state.guiding();
+        }
+    }
+
+    /**
+     * How the observer's own hull's point-defense array is set.
+     *
+     * <p>A hull has any number of mounts and each holds its own mode, so the readout carries both
+     * the one word a crew reads at a glance and the counts behind it. It names no mount: the seat was
+     * never told where they are.
+     *
+     * @param headline the mode every mount shares, or {@link Headline#MIXED} when they disagree
+     * @param mounts how many operational mounts the readout describes, at least one
+     * @param auto mounts that engage qualifying threats without an order
+     * @param manual mounts that engage only when ordered
+     * @param off mounts that never engage
+     */
+    public record PointDefenseRow(Headline headline, int mounts, int auto, int manual, int off) {
+
+        /** The one word a crew reads first: what the whole array is doing, or that it is not one thing. */
+        public enum Headline {
+
+            /** Every mount is switched off. */
+            OFF,
+
+            /** Every mount engages on its own. */
+            AUTO,
+
+            /** Every mount waits for an order. */
+            MANUAL,
+
+            /** The mounts are not all in the same mode. */
+            MIXED
         }
     }
 
@@ -215,6 +248,42 @@ public final class ScienceHudPresentation {
         return report.interference() == InterferenceBand.NONE
                 ? Optional.empty()
                 : Optional.of(report.interference());
+    }
+
+    /**
+     * How this observer's own point-defense array is set, when the seat was told.
+     *
+     * <p>The headline is derived here rather than sent: the wire carries the three counts, which is
+     * the whole truth, and "AUTO" against "MIXED" is a presentation decision about how to say it.
+     * Only a mode holding every mount earns its own word; one stray mount in another mode makes the
+     * array {@code MIXED}, because a readout that said "AUTO" over an array with a mount off would
+     * tell a crew under fire that something was armed when it was not.
+     *
+     * @param report the observer's whole Science picture
+     * @return the row, empty when the seat is not entitled to it or the hull has no such mount
+     */
+    public static Optional<PointDefenseRow> pointDefenseRowOf(ScienceProjection report) {
+        Objects.requireNonNull(report, "report");
+        return report.pointDefense().map(projection -> new PointDefenseRow(
+                headlineOf(projection),
+                projection.total(),
+                projection.auto(),
+                projection.manual(),
+                projection.off()));
+    }
+
+    private static PointDefenseRow.Headline headlineOf(PointDefenseProjection projection) {
+        int total = projection.total();
+        if (projection.auto() == total) {
+            return PointDefenseRow.Headline.AUTO;
+        }
+        if (projection.manual() == total) {
+            return PointDefenseRow.Headline.MANUAL;
+        }
+        if (projection.off() == total) {
+            return PointDefenseRow.Headline.OFF;
+        }
+        return PointDefenseRow.Headline.MIXED;
     }
 
     private static Optional<ScanProgressProjection> progressFor(ScienceProjection report, ContactToken token) {
