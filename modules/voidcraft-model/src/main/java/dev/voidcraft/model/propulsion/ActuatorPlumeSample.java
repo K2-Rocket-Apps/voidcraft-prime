@@ -63,6 +63,28 @@ public record ActuatorPlumeSample(
      */
     public static final double MIN_VISIBLE_MAGNITUDE = 5.0 / MAGNITUDE_STEPS;
 
+    /**
+     * The resolution a ship-local position is held at, in metres.
+     *
+     * <p>A quarter of a block. An actuator sits at the centre of a cell on a metre grid, so this
+     * is four times finer than anything a placement can express, and it is what lets the wire
+     * carry a coordinate as one signed short per axis instead of a float. That is not only a
+     * bandwidth decision: a short cannot be {@code NaN}, cannot be an infinity, and cannot reach
+     * {@code 1e30}, so the whole class of "a hostile or broken server sends a coordinate that
+     * becomes {@code Infinity} in a vertex buffer" stops being representable rather than being
+     * guarded against.
+     */
+    public static final double POSITION_STEP_METRES = 0.25;
+
+    /**
+     * The furthest a ship-local coordinate may be from the ship's own origin, in metres.
+     *
+     * <p>{@link Short#MAX_VALUE} steps, so every value this bound admits survives the wire exactly
+     * and every value it refuses could not have been encoded. Four times the largest hull any
+     * ADR-0003 tier describes.
+     */
+    public static final double MAX_POSITION_METRES = Short.MAX_VALUE * POSITION_STEP_METRES;
+
     public ActuatorPlumeSample {
         Objects.requireNonNull(position, "position");
         Objects.requireNonNull(thrustDirection, "thrustDirection");
@@ -75,6 +97,11 @@ public record ActuatorPlumeSample(
             throw new IllegalArgumentException(
                     "thrust direction must be unit length, got length "
                             + thrustDirection.length());
+        }
+        if (!withinWireRange(position)) {
+            throw new IllegalArgumentException(
+                    "a plume position must be within " + MAX_POSITION_METRES
+                            + "m of the ship origin, got " + position);
         }
     }
 
@@ -105,12 +132,53 @@ public record ActuatorPlumeSample(
         if (length == 0.0 || !Double.isFinite(length)) {
             throw new IllegalArgumentException("thrust direction must be non-zero and finite");
         }
+        Objects.requireNonNull(position, "position");
         return new ActuatorPlumeSample(
-                position,
+                quantizePosition(position),
                 direction.scaled(1.0 / length),
                 actuatorClass,
                 quantize(magnitude),
                 impaired);
+    }
+
+    /**
+     * Whether a ship-local position is one the wire can carry exactly.
+     *
+     * @param position the candidate position
+     * @return true when every axis is inside {@link #MAX_POSITION_METRES}
+     */
+    public static boolean withinWireRange(ModelPoint position) {
+        Objects.requireNonNull(position, "position");
+        return Math.abs(position.x()) <= MAX_POSITION_METRES
+                && Math.abs(position.y()) <= MAX_POSITION_METRES
+                && Math.abs(position.z()) <= MAX_POSITION_METRES;
+    }
+
+    /**
+     * A position snapped to the wire's own resolution.
+     *
+     * <p>Snapped here rather than in the packet writer for the same reason the magnitude is: the
+     * server's change detector compares what it is about to publish against what it published
+     * last, and the client compares an arriving plume against the one it is already drawing. All
+     * three comparisons have to be over the same numbers.
+     *
+     * @param position the ship-local position
+     * @return the snapped position
+     * @throws IllegalArgumentException when the position is outside {@link #MAX_POSITION_METRES}
+     */
+    public static ModelPoint quantizePosition(ModelPoint position) {
+        Objects.requireNonNull(position, "position");
+        if (!withinWireRange(position)) {
+            throw new IllegalArgumentException(
+                    "a plume position must be within " + MAX_POSITION_METRES
+                            + "m of the ship origin, got " + position);
+        }
+        return new ModelPoint(
+                snap(position.x()), snap(position.y()), snap(position.z()));
+    }
+
+    private static double snap(double metres) {
+        return Math.round(metres / POSITION_STEP_METRES) * POSITION_STEP_METRES;
     }
 
     /**

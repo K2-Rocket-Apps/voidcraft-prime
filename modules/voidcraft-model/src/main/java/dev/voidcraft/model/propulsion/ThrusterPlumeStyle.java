@@ -57,16 +57,31 @@ public record ThrusterPlumeStyle(
         double lodAggregateMetres) {
 
     /**
-     * The most plumes one ship may ever contribute.
+     * The most plumes one ship may ever contribute, live and fading together.
      *
      * <p>A capital ship can carry far more actuators than this, which is exactly why the cap
      * exists: the server selects the highest-magnitude actuators and sends only those, so the
      * hardest-burning engines are the ones drawn and the cost of a hull is fixed whatever its
      * thruster count.
+     *
+     * <p>Twelve rather than the sixteen this shipped with first. Two numbers moved it. A review
+     * measured the per-observer wire cost at ADR-0003's own {@code tier-l-capital} — six active
+     * ships, not one — and found sixteen took most of the tier's whole
+     * {@code high-rate-presentation} share for one effect channel. The same review found the cap
+     * was being applied to the live set and the fading set <i>separately</i>, so one hull could
+     * draw twice this number; that is now one cap over both, which is what makes this figure the
+     * real per-hull bound rather than half of it.
      */
-    public static final int MAX_PLUMES_PER_SHIP = 16;
+    public static final int MAX_PLUMES_PER_SHIP = 12;
 
-    /** The most plumes every visible ship may contribute together on one client. */
+    /**
+     * The most plumes every visible ship may contribute together on one client.
+     *
+     * <p>Eight hulls at the per-ship cap, comfortably past the six {@code tier-l-capital}
+     * declares. Over it, the <i>dimmest plumes</i> are dropped rather than whole ships: a review
+     * measured the first draft's whole-ship eviction blacking a hull out entirely for up to a
+     * heartbeat at a time, which is the exact artefact this feature exists to avoid.
+     */
     public static final int MAX_PLUMES_TOTAL = 96;
 
     /** The most glows one ship collapses to past {@link #lodAggregateMetres()}. */
@@ -77,6 +92,18 @@ public record ThrusterPlumeStyle(
 
     /** The per-frame quad worst case that follows. Derived, so the two can never drift apart. */
     public static final int MAX_QUADS_PER_FRAME = MAX_PLUMES_TOTAL * QUADS_PER_PLUME;
+
+    /**
+     * How far a plume's root sits from the actuator's own cell centre, along the exhaust axis.
+     *
+     * <p>Half a block plus a little. An actuator's published position is the centre of its cell —
+     * inside an opaque block, once #130 gives thrusters real blocks — and the renderer disables
+     * depth <i>writes</i>, not the depth <i>test</i>, so geometry anchored at the cell centre is
+     * occluded by the block's own faces. {@code ShieldFieldRenderer.SURFACE_OFFSET_METRES} exists
+     * for the same reason; this is the propulsion twin of it, sized for a block half-extent rather
+     * than for a field surface.
+     */
+    public static final double NOZZLE_OFFSET_METRES = 0.55;
 
     /**
      * The furthest a plume may be drawn, in metres. It is the broadcast interest radius: past it a
@@ -153,25 +180,6 @@ public record ThrusterPlumeStyle(
             case MANEUVERING_THRUSTER -> maneuveringDefaults();
             case MAIN_ENGINE -> mainEngineDefaults();
         };
-    }
-
-    /**
-     * The style for an actuator-class ordinal straight off the wire.
-     *
-     * <p>An ordinal a newer server minted and this client has never heard of falls back to the
-     * thruster style rather than throwing: the packet decoder already drops unknown classes, so
-     * this is the second of two guards, and a plume drawn slightly small beats a render thread
-     * that threw.
-     *
-     * @param ordinal the wire ordinal
-     * @return that ordinal's style, or the thruster style if this build does not know the ordinal
-     */
-    public static ThrusterPlumeStyle forOrdinal(int ordinal) {
-        ActuatorClass[] values = ActuatorClass.values();
-        if (ordinal < 0 || ordinal >= values.length) {
-            return maneuveringDefaults();
-        }
-        return forClass(values[ordinal]);
     }
 
     /**

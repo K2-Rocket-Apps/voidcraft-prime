@@ -112,7 +112,12 @@ public final class ThrusterPlumeGeometry {
             Matrix4dc shipToWorld, Emission emission, Vector3dc viewpoint) {
         ActuatorPlumeSample sample = emission.sample();
         ThrusterPlumeStyle style = ThrusterPlumeStyle.forClass(sample.actuatorClass());
-        Vector3d nozzle = position(shipToWorld, sample.position()).sub(viewpoint);
+        Vector3d cell = position(shipToWorld, sample.position()).sub(viewpoint);
+        if (!ThrusterPlumeDetail.isDrawableRange(cell.length())) {
+            // Per plume, not per ship: the ship's level of detail follows its nearest nozzle, so a
+            // far coordinate on a near ship would otherwise reach a vertex buffer unexamined.
+            return List.of();
+        }
         Vector3d axis = direction(shipToWorld, sample.exhaustDirection());
         if (axis.lengthSquared() < DEGENERATE_EPSILON) {
             // A transform that collapses the exhaust axis leaves no plume to orient. Drawing
@@ -120,19 +125,26 @@ public final class ThrusterPlumeGeometry {
             return List.of();
         }
         axis.normalize();
+        // The published position is the actuator's own cell centre — inside an opaque block once
+        // thrusters have real ones — and the renderer disables depth writes, not the depth test.
+        // The plume therefore starts a block half-extent out along the exhaust, the way
+        // ShieldFieldRenderer lifts its field off the hull it hugs.
+        Vector3d root = new Vector3d(axis)
+                .mul(ThrusterPlumeStyle.NOZZLE_OFFSET_METRES)
+                .add(cell);
         Vector3d tip = new Vector3d(axis)
-                .mul(style.lengthFor(emission.intensity()))
-                .add(nozzle);
-        Vector3d right = unitPerpendicular(axis, nozzle);
+                .mul(ThrusterPlumeStyle.NOZZLE_OFFSET_METRES + style.lengthFor(emission.intensity()))
+                .add(cell);
+        Vector3d right = unitPerpendicular(axis, root);
         List<Quad> quads = new ArrayList<>(ThrusterPlumeStyle.QUADS_PER_PLUME);
         quads.add(ribbon(
-                Layer.GLOW, emission, nozzle, tip, right, style.glowHalfWidthMetres(),
+                Layer.GLOW, emission, root, tip, right, style.glowHalfWidthMetres(),
                 style.tipWidthFraction()));
         quads.add(ribbon(
-                Layer.CORE, emission, nozzle, tip, right, style.coreHalfWidthMetres(),
+                Layer.CORE, emission, root, tip, right, style.coreHalfWidthMetres(),
                 style.tipWidthFraction()));
         quads.add(billboard(
-                Layer.NOZZLE, emission, nozzle, style.glowHalfWidthMetres()));
+                Layer.NOZZLE, emission, root, style.glowHalfWidthMetres()));
         return quads;
     }
 
@@ -174,6 +186,9 @@ public final class ThrusterPlumeGeometry {
         for (Cluster cluster : clusters) {
             Emission glow = cluster.toEmission();
             Vector3d centre = position(shipToWorld, glow.sample().position()).sub(viewpoint);
+            if (!ThrusterPlumeDetail.isDrawableRange(centre.length())) {
+                continue;
+            }
             quads.add(billboard(
                     Layer.AGGREGATE, glow, centre,
                     AGGREGATE_GLOW_SIZE_METRES * Math.sqrt(cluster.weight)));

@@ -28,12 +28,15 @@ import net.minecraft.resources.ResourceLocation;
  * hull's idle or dead thrusters is not disclosed by this channel — see
  * {@code ThrusterPlumeProjector}, which is where that rule is applied and tested.
  *
- * <p><b>The encoding is lossy on purpose.</b> A position is a {@code float} because a plume is
- * drawn on a hull whose own blocks are placed on a metre grid; a direction is three signed bytes,
- * which is better than half a degree of angular error on a unit vector; and the magnitude is one
- * unsigned byte, the resolution {@link ActuatorPlumeSample#MAGNITUDE_STEPS} already quantises to
- * server-side. Doubles here would triple the per-actuator cost of the one channel in this feature
- * that repeats.
+ * <p><b>The encoding is lossy on purpose, and one of the losses is a safety property.</b> A
+ * position is three signed shorts at {@link ActuatorPlumeSample#POSITION_STEP_METRES}, a quarter
+ * of a block — four times finer than the metre grid a placement can express, and, unlike the
+ * {@code float} this first carried, a form in which {@code NaN}, an infinity, and {@code 1e30} are
+ * not representable at all. A review pointed out that a float position reached a vertex buffer
+ * with nothing between it and a {@code (float)} cast; a short cannot carry the value that made
+ * that dangerous. A direction is three signed bytes, better than half a degree of error on a unit
+ * vector, and the magnitude is the one byte {@link ActuatorPlumeSample#MAGNITUDE_STEPS} already
+ * quantises to server-side.
  */
 public final class ThrusterPlumePacket {
 
@@ -45,13 +48,24 @@ public final class ThrusterPlumePacket {
     public static final int HEADER_BYTES = 9;
 
     /**
-     * Position as three floats (12), direction as three signed bytes (3), the actuator class and
-     * the impaired bit packed into one byte (1), and the magnitude as one unsigned byte (1).
+     * Position as three signed shorts (6), direction as three signed bytes (3), the actuator class
+     * and the impaired bit packed into one byte (1), and the magnitude as one unsigned byte (1).
      */
-    public static final int BYTES_PER_PLUME = 17;
+    public static final int BYTES_PER_PLUME = 11;
 
     /**
-     * The largest payload this channel can produce, in bytes.
+     * What Minecraft's own custom-payload framing adds to every packet on this channel, in bytes.
+     *
+     * <p>The packet id as a {@code VarInt} (1) plus {@code voidcraft:thruster_plumes} as a
+     * length-prefixed string (1 + 25). It is stated here, and counted by the bandwidth
+     * measurement, because a per-observer budget is spent on what the connection carries rather
+     * than on what {@link #write} produces — a review found the first measurement counting only
+     * the body, which understated every figure by about a sixth.
+     */
+    public static final int WIRE_OVERHEAD_BYTES = 27;
+
+    /**
+     * The largest body this channel can produce, in bytes.
      *
      * <p>Derived from {@link ThrusterPlumeStyle#MAX_PLUMES_PER_SHIP} rather than tuned beside it,
      * so the wire cost of a ship is bounded by the same cap that bounds its rendering cost. The
@@ -68,16 +82,26 @@ public final class ThrusterPlumePacket {
     }
 
     /**
-     * The exact encoded size of a payload with this many plumes.
+     * The exact encoded body size of a payload with this many plumes.
      *
      * @param plumeCount how many plumes the payload carries
-     * @return the encoded size in bytes
+     * @return the encoded size in bytes, excluding {@link #WIRE_OVERHEAD_BYTES}
      */
     public static int encodedBytes(int plumeCount) {
         if (plumeCount < 0) {
             throw new IllegalArgumentException("plumeCount must not be negative, got " + plumeCount);
         }
         return HEADER_BYTES + plumeCount * BYTES_PER_PLUME;
+    }
+
+    /**
+     * What one payload with this many plumes costs the connection, framing included.
+     *
+     * @param plumeCount how many plumes the payload carries
+     * @return the on-the-wire size in bytes
+     */
+    public static int wireBytes(int plumeCount) {
+        return encodedBytes(plumeCount) + WIRE_OVERHEAD_BYTES;
     }
 
     /**
@@ -92,9 +116,9 @@ public final class ThrusterPlumePacket {
         buf.writeLong(payload.shipId());
         buf.writeByte(payload.plumes().size());
         for (ActuatorPlumeSample plume : payload.plumes()) {
-            buf.writeFloat((float) plume.position().x());
-            buf.writeFloat((float) plume.position().y());
-            buf.writeFloat((float) plume.position().z());
+            buf.writeShort(quantizePosition(plume.position().x()));
+            buf.writeShort(quantizePosition(plume.position().y()));
+            buf.writeShort(quantizePosition(plume.position().z()));
             buf.writeByte(quantizeDirection(plume.thrustDirection().x()));
             buf.writeByte(quantizeDirection(plume.thrustDirection().y()));
             buf.writeByte(quantizeDirection(plume.thrustDirection().z()));
@@ -108,24 +132,31 @@ public final class ThrusterPlumePacket {
     /**
      * Reads one ship's plume set.
      *
-     * <p>Defensive throughout, because this runs on the network thread: a count past the cap, a
-     * truncated buffer, an actuator class this build has never heard of, and a direction that
-     * quantised to nothing are each dropped rather than thrown, and any trailing bytes are drained
-     * so a malformed payload cannot be misread as the next one.
+     * <p>Defensive throughout, because this runs on the network thread: a buffer too short to hold
+     * even the header, a count past the cap, a truncated entry, an actuator class this build has
+     * never heard of, and a direction that quantised to nothing are each dropped rather than
+     * thrown, and any trailing bytes are drained so a malformed payload cannot be misread as the
+     * next one. A position needs no guard of its own: every {@code short} pair decodes to a finite
+     * coordinate inside {@link ActuatorPlumeSample#MAX_POSITION_METRES} by construction.
      *
      * @param buf the buffer
-     * @return the set, with any unreadable entry omitted
+     * @return the set, with any unreadable entry omitted; a payload too short to identify a ship
+     *     decodes as an empty set for ship {@code 0}, which no client is drawing
      */
     public static Payload read(FriendlyByteBuf buf) {
         Objects.requireNonNull(buf, "buf");
+        if (buf.readableBytes() < HEADER_BYTES) {
+            buf.skipBytes(buf.readableBytes());
+            return new Payload(0L, List.of());
+        }
         long shipId = buf.readLong();
         int declared = buf.readUnsignedByte();
         int readable = Math.min(declared, ThrusterPlumeStyle.MAX_PLUMES_PER_SHIP);
         List<ActuatorPlumeSample> plumes = new ArrayList<>(readable);
         for (int index = 0; index < readable && buf.readableBytes() >= BYTES_PER_PLUME; index++) {
-            double x = buf.readFloat();
-            double y = buf.readFloat();
-            double z = buf.readFloat();
+            double x = decodePosition(buf.readShort());
+            double y = decodePosition(buf.readShort());
+            double z = decodePosition(buf.readShort());
             double dirX = buf.readByte() / DIRECTION_SCALE;
             double dirY = buf.readByte() / DIRECTION_SCALE;
             double dirZ = buf.readByte() / DIRECTION_SCALE;
@@ -149,6 +180,30 @@ public final class ThrusterPlumePacket {
         }
         buf.skipBytes(buf.readableBytes());
         return new Payload(shipId, plumes);
+    }
+
+    /**
+     * One axis of a decoded position.
+     *
+     * <p>{@link Short#MIN_VALUE} is the one step a {@code short} can hold that
+     * {@link ActuatorPlumeSample#MAX_POSITION_METRES} cannot — the range is symmetric about zero
+     * and a short's is not — so it is clamped to the step below it. The encoder never produces it;
+     * a corrupt payload would, and the contract refuses the value it decodes to.
+     */
+    private static double decodePosition(short steps) {
+        int clamped = Math.max(-Short.MAX_VALUE, steps);
+        return clamped * ActuatorPlumeSample.POSITION_STEP_METRES;
+    }
+
+    private static int quantizePosition(double metres) {
+        long steps = Math.round(metres / ActuatorPlumeSample.POSITION_STEP_METRES);
+        if (steps > Short.MAX_VALUE || steps < Short.MIN_VALUE) {
+            // ActuatorPlumeSample refuses a position this far out, so reaching here means a caller
+            // built one another way. Clamping keeps the encoder total rather than throwing on the
+            // server thread; the plume lands at the edge of the representable range.
+            steps = Math.max(Short.MIN_VALUE, Math.min(Short.MAX_VALUE, steps));
+        }
+        return (int) steps;
     }
 
     private static int quantizeDirection(double component) {

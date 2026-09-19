@@ -27,6 +27,14 @@ class ThrusterPlumeEffectsTest {
                 new ModelPoint(x, 0.0, -8.0), AFT, ActuatorClass.MAIN_ENGINE, magnitude, false);
     }
 
+    private static List<ActuatorPlumeSample> bank(int count, double magnitude, double firstX) {
+        List<ActuatorPlumeSample> plumes = new ArrayList<>(count);
+        for (int index = 0; index < count; index++) {
+            plumes.add(plume(firstX + index, magnitude));
+        }
+        return plumes;
+    }
+
     private List<ThrusterPlumeEffects.Plume> plumesOf(long shipId, long tick) {
         for (ThrusterPlumeEffects.ShipExhaust exhaust : effects.exhaust(tick, 0.0)) {
             if (exhaust.shipId() == shipId) {
@@ -76,15 +84,18 @@ class ThrusterPlumeEffectsTest {
     }
 
     @Test
-    @DisplayName("a ship the server stops talking about fades out instead of burning forever")
+    @DisplayName("a ship the server stops talking about dims as it goes, then goes out")
     void silentShipFadesOut() {
         effects.accept(SHIP, List.of(plume(0.0, 1.0)), 100L);
+        long staleAt = 100L + ThrusterPlumeCadence.CLIENT_STALE_TICKS;
 
-        assertFalse(plumesOf(SHIP, 100L + ThrusterPlumeCadence.CLIENT_STALE_TICKS - 1).isEmpty());
-        assertTrue(plumesOf(
-                SHIP,
-                100L + ThrusterPlumeCadence.CLIENT_STALE_TICKS
-                        + ThrusterPlumeCadence.CLIENT_DECAY_TICKS).isEmpty());
+        assertEquals(1.0, plumesOf(SHIP, staleAt - 1).get(0).intensity(), 0.01);
+        double halfWayOut =
+                plumesOf(SHIP, staleAt + ThrusterPlumeCadence.CLIENT_DECAY_TICKS / 2)
+                        .get(0).intensity();
+        assertTrue(halfWayOut < 1.0, "a ship going stale dims rather than holding full brightness");
+        assertTrue(halfWayOut > 0.0);
+        assertTrue(plumesOf(SHIP, staleAt + ThrusterPlumeCadence.CLIENT_DECAY_TICKS).isEmpty());
     }
 
     @Test
@@ -118,25 +129,43 @@ class ThrusterPlumeEffectsTest {
     }
 
     @Test
-    @DisplayName("the global cap holds however many ships are burning, evicting the stalest")
-    void globalCapHoldsAcrossShips() {
-        int shipsNeeded = (ThrusterPlumeStyle.MAX_PLUMES_TOTAL
-                / ThrusterPlumeStyle.MAX_PLUMES_PER_SHIP) + 3;
-        for (int ship = 0; ship < shipsNeeded; ship++) {
-            List<ActuatorPlumeSample> full = new ArrayList<>();
-            for (int index = 0; index < ThrusterPlumeStyle.MAX_PLUMES_PER_SHIP; index++) {
-                full.add(plume(index, 0.9));
-            }
-            effects.accept(ship, full, 100L + ship);
+    @DisplayName("the per-ship cap covers the fading plumes too, not just the live ones")
+    void perShipCapCoversFadingPlumesAsWell() {
+        int cap = ThrusterPlumeStyle.MAX_PLUMES_PER_SHIP;
+        // A whole bank rotates to different nozzles while the first set is still fading, which is
+        // what a cap-selection change on a capital ship looks like from here.
+        effects.accept(SHIP, bank(cap, 0.9, 0.0), 100L);
+        effects.accept(SHIP, bank(cap, 0.9, 100.0), 101L);
+
+        assertEquals(cap, plumesOf(SHIP, 101L).size());
+        assertTrue(effects.activePlumeCount(101L, 0.0) <= cap);
+    }
+
+    @Test
+    @DisplayName("over the total cap the dimmest plumes go, and no hull goes dark")
+    void overTheTotalCapTheDimmestPlumesGo() {
+        int cap = ThrusterPlumeStyle.MAX_PLUMES_PER_SHIP;
+        int shipsInView = ThrusterPlumeStyle.MAX_PLUMES_TOTAL / cap + 2;
+        for (int ship = 0; ship < shipsInView; ship++) {
+            // Every hull rotates its whole bank, so each holds a full live set and a full fading
+            // set — the configuration the first draft blacked whole ships out in.
+            effects.accept(ship, bank(cap, 0.9, ship * 100.0), 100L + ship);
+            effects.accept(ship, bank(cap, 0.9, ship * 100.0 + 50.0), 101L + ship);
         }
 
+        long frame = 101L + shipsInView;
         assertTrue(
-                effects.activePlumeCount(100L + shipsNeeded, 0.0)
-                        <= ThrusterPlumeStyle.MAX_PLUMES_TOTAL);
-        assertTrue(plumesOf(0L, 100L + shipsNeeded).isEmpty(), "the stalest ship was evicted");
-        assertFalse(
-                plumesOf(shipsNeeded - 1L, 100L + shipsNeeded).isEmpty(),
-                "the freshest ship survived");
+                effects.activePlumeCount(frame, 0.0) <= ThrusterPlumeStyle.MAX_PLUMES_TOTAL,
+                "the frame stayed inside the total cap");
+        int lit = 0;
+        for (int ship = 0; ship < shipsInView; ship++) {
+            if (!plumesOf(ship, frame).isEmpty()) {
+                lit++;
+            }
+        }
+        assertTrue(
+                lit >= ThrusterPlumeStyle.MAX_PLUMES_TOTAL / cap,
+                "only " + lit + " of " + shipsInView + " hulls were drawing anything");
     }
 
     @Test
@@ -152,23 +181,26 @@ class ThrusterPlumeEffectsTest {
     }
 
     @Test
-    @DisplayName("clearing drops every ship, for a disconnect or a dimension change")
+    @DisplayName("clearing drops every ship, for a disconnect or on joining a world")
     void clearDropsEverything() {
         effects.accept(SHIP, List.of(plume(0.0, 1.0)), 100L);
         effects.clear();
 
         assertEquals(0, effects.activePlumeCount(100L, 0.0));
+        assertTrue(plumesOf(SHIP, 100L).isEmpty());
     }
 
     @Test
-    @DisplayName("forgetting one ship leaves the others burning")
-    void forgetDropsOneShip() {
-        effects.accept(SHIP, List.of(plume(0.0, 1.0)), 100L);
-        effects.accept(SHIP + 1L, List.of(plume(0.0, 1.0)), 100L);
+    @DisplayName("tracking is bounded, so an endless stream of ship ids cannot grow the store")
+    void trackedShipsAreBounded() {
+        int ships = ThrusterPlumeStyle.MAX_PLUMES_TOTAL * 3;
+        for (int ship = 0; ship < ships; ship++) {
+            effects.accept(ship, List.of(plume(0.0, 0.9)), 100L + ship);
+        }
 
-        effects.forget(SHIP);
-
-        assertTrue(plumesOf(SHIP, 100L).isEmpty());
-        assertFalse(plumesOf(SHIP + 1L, 100L).isEmpty());
+        long frame = 100L + ships;
+        assertTrue(effects.activePlumeCount(frame, 0.0) <= ThrusterPlumeStyle.MAX_PLUMES_TOTAL);
+        assertTrue(plumesOf(0L, frame).isEmpty(), "the first ship seen is long gone");
+        assertFalse(plumesOf(ships - 1L, frame).isEmpty(), "the most recent ship is drawn");
     }
 }

@@ -96,6 +96,46 @@ class ActuatorPlumeSampleTest {
     }
 
     @Test
+    @DisplayName("the factory snaps a position to the wire's own resolution")
+    void factorySnapsPosition() {
+        ActuatorPlumeSample sample = ActuatorPlumeSample.of(
+                new ModelPoint(2.03, -1.49, 8.6), new ModelVector(1.0, 0.0, 0.0),
+                ActuatorClass.MAIN_ENGINE, 0.5, false);
+
+        assertEquals(2.0, sample.position().x(), 0.0);
+        assertEquals(-1.5, sample.position().y(), 0.0);
+        assertEquals(8.5, sample.position().z(), 0.0);
+    }
+
+    @Test
+    @DisplayName("snapping never moves a position by more than half a step")
+    void snappingStaysInsideHalfAStep() {
+        double half = ActuatorPlumeSample.POSITION_STEP_METRES / 2.0;
+        for (int step = -200; step <= 200; step++) {
+            ModelPoint raw = new ModelPoint(step * 0.037, step * -0.011, step * 0.113);
+            ModelPoint snapped = ActuatorPlumeSample.quantizePosition(raw);
+            assertTrue(Math.abs(snapped.x() - raw.x()) <= half + 1e-9);
+            assertTrue(Math.abs(snapped.y() - raw.y()) <= half + 1e-9);
+            assertTrue(Math.abs(snapped.z() - raw.z()) <= half + 1e-9);
+        }
+    }
+
+    @Test
+    @DisplayName("a position the wire cannot carry is refused rather than silently moved")
+    void outOfRangePositionIsRefused() {
+        ModelPoint tooFar = new ModelPoint(
+                ActuatorPlumeSample.MAX_POSITION_METRES + 1.0, 0.0, 0.0);
+
+        assertFalse(ActuatorPlumeSample.withinWireRange(tooFar));
+        assertTrue(ActuatorPlumeSample.withinWireRange(new ModelPoint(0.0, 0.0, -8.0)));
+        assertThrows(
+                IllegalArgumentException.class,
+                () -> ActuatorPlumeSample.quantizePosition(tooFar));
+        assertThrows(IllegalArgumentException.class, () -> new ActuatorPlumeSample(
+                tooFar, new ModelVector(1.0, 0.0, 0.0), ActuatorClass.MAIN_ENGINE, 0.5, false));
+    }
+
+    @Test
     @DisplayName("the factory quantises so a server and a client agree on the same value")
     void factoryQuantises() {
         ActuatorPlumeSample sample = ActuatorPlumeSample.of(

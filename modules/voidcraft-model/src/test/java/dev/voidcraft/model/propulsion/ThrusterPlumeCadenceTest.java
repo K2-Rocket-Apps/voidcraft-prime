@@ -87,11 +87,26 @@ class ThrusterPlumeCadenceTest {
     }
 
     @Test
-    @DisplayName("the client gives up on a ship well after the heartbeat, never before it")
-    void staleWindowOutlivesTheHeartbeat() {
-        assertTrue(ThrusterPlumeCadence.CLIENT_STALE_TICKS > ThrusterPlumeCadence.HEARTBEAT_TICKS);
+    @DisplayName("more than one heartbeat may be missed before a client gives up on a ship")
+    void staleWindowSurvivesMoreThanOneMissedHeartbeat() {
+        // The first draft had 60 against 40: exactly one packet of slack, so two consecutive
+        // misses expired a ship that was still burning and the client faded a live hull out.
+        assertTrue(
+                ThrusterPlumeCadence.CLIENT_STALE_TICKS
+                        >= ThrusterPlumeCadence.HEARTBEAT_TICKS * 3L,
+                "a ship must survive at least two missed heartbeats");
         assertTrue(ThrusterPlumeCadence.HEARTBEAT_TICKS
                 > ThrusterPlumeCadence.MIN_PUBLISH_INTERVAL_TICKS);
+    }
+
+    @Test
+    @DisplayName("a cut is repeated a bounded number of times, then the server goes quiet")
+    void cutIsRepeatedABoundedNumberOfTimes() {
+        assertTrue(ThrusterPlumeCadence.STOP_REPEATS > 0);
+        assertTrue(
+                ThrusterPlumeCadence.STOP_REPEATS * (long) ThrusterPlumeCadence.HEARTBEAT_TICKS
+                        < ThrusterPlumeCadence.CLIENT_STALE_TICKS,
+                "the repeats must finish before the client's own backstop expires the ship");
     }
 
     @Test

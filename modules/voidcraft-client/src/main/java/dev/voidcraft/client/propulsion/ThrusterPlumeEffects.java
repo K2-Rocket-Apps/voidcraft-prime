@@ -15,7 +15,7 @@ import java.util.Objects;
  * one keeps burning after the server stops saying so.
  *
  * <p>Pure and engine-agnostic on purpose — it names no Minecraft and no Valkyrien Skies type — so
- * the whole cap, decay, and eviction policy is unit-testable with no game running. It holds
+ * the whole cap, decay, and degradation policy is unit-testable with no game running. It holds
  * ship-local geometry exactly as it arrived; the conversion to world space happens once, later, at
  * the renderer's coordinate boundary.
  *
@@ -29,19 +29,32 @@ import java.util.Objects;
  * authoritative set fades over {@link ThrusterPlumeCadence#CLIENT_DECAY_TICKS} and is then
  * dropped — the issue's clean cutoff. A whole ship that has not been heard from within
  * {@link ThrusterPlumeCadence#CLIENT_STALE_TICKS} fades the same way and is dropped as well, which
- * is what stops a ship that unloaded, left the interest radius, or lost its last packet from
+ * is what stops a ship that unloaded, left the interest radius, or was never told to stop from
  * burning forever on one client.
  *
- * <p><b>What bounds the work.</b> {@link ThrusterPlumeStyle#MAX_PLUMES_PER_SHIP} bounds one hull
- * and {@link ThrusterPlumeStyle#MAX_PLUMES_TOTAL} bounds every hull together; over the total, the
- * least recently updated ship is evicted, because the stalest burn is the one whose picture is
- * least current. Both caps are enforced here rather than trusted from the wire: the server applies
- * the same per-ship cap, and a client that took a longer list on faith would let a malformed
- * packet set its own frame budget.
+ * <p><b>Over the caps, the dimmest plumes go — never a whole ship.</b> Both caps are enforced
+ * where the frame is assembled rather than where a packet lands, and they take the dimmest plumes
+ * first: {@link ThrusterPlumeStyle#MAX_PLUMES_PER_SHIP} over one hull's live and fading plumes
+ * together, then {@link ThrusterPlumeStyle#MAX_PLUMES_TOTAL} across every hull. The first draft
+ * evicted whole ships on arrival instead, and a review measured what that looks like with five
+ * burning hulls in view: each hull's entire exhaust blinking out for up to a heartbeat at a time,
+ * in rotation. A capped frame should lose the plumes nobody can see, not the hull somebody is
+ * looking at.
  *
  * <p>Single-threaded by contract: the client render thread owns an instance.
  */
 public final class ThrusterPlumeEffects {
+
+    /**
+     * How many ships may hold state at once.
+     *
+     * <p>Memory, not frame budget — the frame budget is {@link ThrusterPlumeStyle#MAX_PLUMES_TOTAL}
+     * and is applied when the frame is assembled. A ship contributes at least one plume, so this
+     * is the point past which extra ships cannot reach a frame anyway, and the least recently
+     * updated one is dropped. That eviction is invisible: at the total cap its plumes were already
+     * the ones being trimmed.
+     */
+    private static final int MAX_TRACKED_SHIPS = ThrusterPlumeStyle.MAX_PLUMES_TOTAL;
 
     private final int maxPerShip;
     private final int maxTotal;
@@ -53,8 +66,8 @@ public final class ThrusterPlumeEffects {
     }
 
     /**
-     * @param maxPerShip the most plumes one ship may hold, positive
-     * @param maxTotal the most plumes every ship may hold together, at least {@code maxPerShip}
+     * @param maxPerShip the most plumes one ship may draw, live and fading together, positive
+     * @param maxTotal the most plumes every ship may draw together, at least {@code maxPerShip}
      */
     public ThrusterPlumeEffects(int maxPerShip, int maxTotal) {
         if (maxPerShip <= 0) {
@@ -78,7 +91,7 @@ public final class ThrusterPlumeEffects {
      */
     public void accept(long shipId, List<ActuatorPlumeSample> plumes, long nowTick) {
         Objects.requireNonNull(plumes, "plumes");
-        List<ActuatorPlumeSample> accepted = cap(plumes);
+        List<ActuatorPlumeSample> accepted = brightest(visible(plumes), maxPerShip);
         ShipState previous = ships.remove(shipId);
         List<Fading> fading = new ArrayList<>();
         if (previous != null) {
@@ -93,14 +106,15 @@ public final class ThrusterPlumeEffects {
                 }
             }
         }
-        // Re-inserted last, so the map's iteration order is least-recently-updated first and the
-        // eviction below never has to sort.
-        ships.put(shipId, new ShipState(accepted, capFading(fading), nowTick));
-        evictOverTotal(nowTick);
+        // Re-inserted last, so the map's iteration order is least-recently-updated first.
+        ships.put(shipId, new ShipState(accepted, List.copyOf(fading), nowTick));
+        while (ships.size() > MAX_TRACKED_SHIPS) {
+            ships.remove(ships.keySet().iterator().next());
+        }
     }
 
     /**
-     * Every plume a renderer should draw this frame, per ship.
+     * Every plume a renderer should draw this frame, per ship, inside both caps.
      *
      * @param nowTick the current client tick
      * @param partialTick the fraction of the current tick already elapsed, {@code [0, 1]}
@@ -110,28 +124,16 @@ public final class ThrusterPlumeEffects {
     public List<ShipExhaust> exhaust(long nowTick, double partialTick) {
         prune(nowTick);
         List<ShipExhaust> exhaust = new ArrayList<>();
+        int drawn = 0;
         for (Map.Entry<Long, ShipState> entry : ships.entrySet()) {
-            ShipState state = entry.getValue();
-            List<Plume> plumes = new ArrayList<>();
-            double staleFade = state.staleFade(nowTick, partialTick);
-            if (staleFade > 0.0) {
-                for (ActuatorPlumeSample sample : state.live()) {
-                    plumes.add(new Plume(sample, sample.magnitude() * staleFade));
-                }
+            List<Plume> plumes = drawableOf(entry.getValue(), nowTick, partialTick);
+            if (plumes.isEmpty()) {
+                continue;
             }
-            for (Fading fadingPlume : state.fading()) {
-                double fade = ThrusterPlumeCadence.cutoffFade(
-                        nowTick - fadingPlume.fadeStartTick(), partialTick);
-                if (fade > 0.0) {
-                    plumes.add(new Plume(
-                            fadingPlume.sample(), fadingPlume.sample().magnitude() * fade));
-                }
-            }
-            if (!plumes.isEmpty()) {
-                exhaust.add(new ShipExhaust(entry.getKey(), List.copyOf(plumes)));
-            }
+            exhaust.add(new ShipExhaust(entry.getKey(), plumes));
+            drawn += plumes.size();
         }
-        return List.copyOf(exhaust);
+        return drawn <= maxTotal ? List.copyOf(exhaust) : trimToTotal(exhaust, drawn);
     }
 
     /**
@@ -149,18 +151,64 @@ public final class ThrusterPlumeEffects {
         return count;
     }
 
-    /**
-     * Drops one ship, for an unload.
-     *
-     * @param shipId the ship to forget
-     */
-    public void forget(long shipId) {
-        ships.remove(shipId);
-    }
-
-    /** Drops every ship, for a disconnect or a dimension change. */
+    /** Drops every ship, for a disconnect or on joining a world. */
     public void clear() {
         ships.clear();
+    }
+
+    /** One ship's drawable plumes this frame, brightest first and inside the per-ship cap. */
+    private List<Plume> drawableOf(ShipState state, long nowTick, double partialTick) {
+        List<Plume> plumes = new ArrayList<>();
+        double staleFade = state.staleFade(nowTick, partialTick);
+        if (staleFade > 0.0) {
+            for (ActuatorPlumeSample sample : state.live()) {
+                plumes.add(new Plume(sample, sample.magnitude() * staleFade));
+            }
+        }
+        for (Fading fadingPlume : state.fading()) {
+            double fade = ThrusterPlumeCadence.cutoffFade(
+                    nowTick - fadingPlume.fadeStartTick(), partialTick);
+            if (fade > 0.0) {
+                plumes.add(new Plume(
+                        fadingPlume.sample(), fadingPlume.sample().magnitude() * fade));
+            }
+        }
+        if (plumes.size() > maxPerShip) {
+            plumes.sort(Comparator.comparingDouble(Plume::intensity).reversed());
+            plumes = new ArrayList<>(plumes.subList(0, maxPerShip));
+        }
+        return List.copyOf(plumes);
+    }
+
+    /**
+     * Drops the dimmest plumes across every ship until the frame fits the total cap.
+     *
+     * <p>A ship whose every plume is trimmed away disappears from the frame, which is the one case
+     * where a hull can still go dark — but it takes the dimmest plumes of every hull first, so the
+     * hull that loses its last plume is the one that was contributing least to the picture.
+     */
+    private List<ShipExhaust> trimToTotal(List<ShipExhaust> exhaust, int drawn) {
+        List<Plume> all = new ArrayList<>(drawn);
+        for (ShipExhaust ship : exhaust) {
+            all.addAll(ship.plumes());
+        }
+        all.sort(Comparator.comparingDouble(Plume::intensity).reversed());
+        double dimmestKept = all.get(maxTotal - 1).intensity();
+        int budget = maxTotal;
+        List<ShipExhaust> trimmed = new ArrayList<>(exhaust.size());
+        for (ShipExhaust ship : exhaust) {
+            List<Plume> kept = new ArrayList<>(ship.plumes().size());
+            for (Plume plume : ship.plumes()) {
+                if (plume.intensity() >= dimmestKept && budget > 0) {
+                    kept.add(plume);
+                    budget--;
+                }
+            }
+            if (!kept.isEmpty()) {
+                trimmed.add(new ShipExhaust(ship.shipId(), kept));
+            }
+        }
+        return List.copyOf(trimmed);
     }
 
     private void prune(long nowTick) {
@@ -170,63 +218,41 @@ public final class ThrusterPlumeEffects {
         }
     }
 
-    private void evictOverTotal(long nowTick) {
-        while (total() > maxTotal) {
-            Long stalest = null;
-            long stalestTick = Long.MAX_VALUE;
-            for (Map.Entry<Long, ShipState> entry : ships.entrySet()) {
-                if (entry.getValue().updateTick() < stalestTick) {
-                    stalestTick = entry.getValue().updateTick();
-                    stalest = entry.getKey();
-                }
-            }
-            if (stalest == null) {
-                return;
-            }
-            ships.remove(stalest);
-        }
-    }
-
-    private int total() {
-        int count = 0;
-        for (ShipState state : ships.values()) {
-            count += state.live().size() + state.fading().size();
-        }
-        return count;
-    }
-
-    private List<ActuatorPlumeSample> cap(List<ActuatorPlumeSample> plumes) {
-        List<ActuatorPlumeSample> visible = new ArrayList<>();
+    private static List<ActuatorPlumeSample> visible(List<ActuatorPlumeSample> plumes) {
+        List<ActuatorPlumeSample> visible = new ArrayList<>(plumes.size());
         for (ActuatorPlumeSample sample : plumes) {
             Objects.requireNonNull(sample, "sample");
             if (sample.visible()) {
                 visible.add(sample);
             }
         }
-        if (visible.size() <= maxPerShip) {
-            return List.copyOf(visible);
+        return visible;
+    }
+
+    /**
+     * The brightest {@code limit} samples, in the order they arrived.
+     *
+     * <p>Enforced here rather than trusted from the wire: the server applies the same per-ship cap,
+     * and a client that took a longer list on faith would let a malformed packet set its own frame
+     * budget.
+     */
+    private static List<ActuatorPlumeSample> brightest(
+            List<ActuatorPlumeSample> samples, int limit) {
+        if (samples.size() <= limit) {
+            return List.copyOf(samples);
         }
-        List<ActuatorPlumeSample> brightest = new ArrayList<>(visible);
-        brightest.sort(Comparator
+        List<ActuatorPlumeSample> byMagnitude = new ArrayList<>(samples);
+        byMagnitude.sort(Comparator
                 .comparingDouble(ActuatorPlumeSample::magnitude)
                 .reversed());
-        List<ActuatorPlumeSample> kept = new ArrayList<>(brightest.subList(0, maxPerShip));
-        // Back into the order it arrived in, so a renderer's output does not reshuffle whenever
-        // two actuators trade places in brightness.
-        List<ActuatorPlumeSample> ordered = new ArrayList<>(maxPerShip);
-        for (ActuatorPlumeSample sample : visible) {
+        List<ActuatorPlumeSample> kept = new ArrayList<>(byMagnitude.subList(0, limit));
+        List<ActuatorPlumeSample> ordered = new ArrayList<>(limit);
+        for (ActuatorPlumeSample sample : samples) {
             if (kept.remove(sample)) {
                 ordered.add(sample);
             }
         }
         return List.copyOf(ordered);
-    }
-
-    private List<Fading> capFading(List<Fading> fading) {
-        if (fading.size() <= maxPerShip) {
-            return List.copyOf(fading);
-        }
-        return List.copyOf(fading.subList(fading.size() - maxPerShip, fading.size()));
     }
 
     private static boolean contains(

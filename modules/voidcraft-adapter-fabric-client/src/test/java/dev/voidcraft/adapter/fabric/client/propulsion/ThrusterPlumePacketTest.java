@@ -46,9 +46,9 @@ class ThrusterPlumePacketTest {
         assertEquals(4_812L, received.shipId());
         assertEquals(2, received.plumes().size());
         ActuatorPlumeSample engine = received.plumes().get(0);
-        assertEquals(2.0, engine.position().x(), 1e-6);
-        assertEquals(1.5, engine.position().y(), 1e-6);
-        assertEquals(-8.25, engine.position().z(), 1e-6);
+        assertEquals(2.0, engine.position().x(), 0.0);
+        assertEquals(1.5, engine.position().y(), 0.0);
+        assertEquals(-8.25, engine.position().z(), 0.0);
         assertEquals(1.0, engine.thrustDirection().z(), 1e-6);
         assertEquals(ActuatorClass.MAIN_ENGINE, engine.actuatorClass());
         assertEquals(1.0, engine.magnitude(), 1e-6);
@@ -96,7 +96,68 @@ class ThrusterPlumePacketTest {
         assertEquals(
                 ThrusterPlumePacket.encodedBytes(ThrusterPlumeStyle.MAX_PLUMES_PER_SHIP),
                 ThrusterPlumePacket.MAX_ENCODED_BYTES);
-        assertEquals(281, ThrusterPlumePacket.MAX_ENCODED_BYTES);
+        assertEquals(141, ThrusterPlumePacket.MAX_ENCODED_BYTES);
+        assertEquals(
+                ThrusterPlumePacket.MAX_ENCODED_BYTES + ThrusterPlumePacket.WIRE_OVERHEAD_BYTES,
+                ThrusterPlumePacket.wireBytes(ThrusterPlumeStyle.MAX_PLUMES_PER_SHIP));
+    }
+
+    @Test
+    @DisplayName("the framing the budget is spent on is the channel's own, counted exactly")
+    void wireOverheadIsTheChannelsOwnFraming() {
+        // The packet id as a VarInt plus the channel identifier as a length-prefixed string. This
+        // is what a per-observer budget actually pays for, over and above the body.
+        int identifier = ThrusterPlumePacket.CHANNEL.toString().length();
+        assertEquals(25, identifier);
+        assertEquals(1 + 1 + identifier, ThrusterPlumePacket.WIRE_OVERHEAD_BYTES);
+    }
+
+    @Test
+    @DisplayName("a position survives the wire exactly, because the wire holds quarter-blocks")
+    void positionsRoundTripExactly() {
+        List<ActuatorPlumeSample> plumes = List.of(
+                plume(-12.75, ActuatorClass.MAIN_ENGINE, 0.5, false),
+                plume(31.25, ActuatorClass.MANEUVERING_THRUSTER, 0.5, false));
+
+        FriendlyByteBuf buf = buffer();
+        ThrusterPlumePacket.write(buf, new ThrusterPlumePacket.Payload(3L, plumes));
+        ThrusterPlumePacket.Payload received = ThrusterPlumePacket.read(buf);
+
+        assertEquals(-12.75, received.plumes().get(0).position().x(), 0.0);
+        assertEquals(31.25, received.plumes().get(1).position().x(), 0.0);
+    }
+
+    @Test
+    @DisplayName("no decoded position can be an infinity, a NaN, or outside the contract's range")
+    void everyDecodedPositionIsDrawable() {
+        FriendlyByteBuf buf = buffer();
+        buf.writeLong(5L);
+        buf.writeByte(2);
+        writeExtremePlume(buf, Short.MAX_VALUE);
+        writeExtremePlume(buf, Short.MIN_VALUE);
+
+        ThrusterPlumePacket.Payload received = ThrusterPlumePacket.read(buf);
+
+        assertEquals(2, received.plumes().size());
+        for (ActuatorPlumeSample plume : received.plumes()) {
+            assertTrue(ActuatorPlumeSample.withinWireRange(plume.position()));
+            assertTrue(Double.isFinite(plume.position().x()));
+            assertTrue(Double.isFinite(plume.position().y()));
+            assertTrue(Double.isFinite(plume.position().z()));
+        }
+    }
+
+    @Test
+    @DisplayName("a payload too short to name a ship decodes as nothing rather than throwing")
+    void aTruncatedHeaderIsSurvivable() {
+        FriendlyByteBuf buf = buffer();
+        buf.writeInt(7);
+
+        ThrusterPlumePacket.Payload received = ThrusterPlumePacket.read(buf);
+
+        assertEquals(0L, received.shipId());
+        assertTrue(received.plumes().isEmpty());
+        assertEquals(0, buf.readableBytes());
     }
 
     @Test
@@ -137,6 +198,7 @@ class ThrusterPlumePacketTest {
         writeRawPlume(buf, ActuatorClass.MAIN_ENGINE.ordinal());
         buf.writeByte(1);
         buf.writeByte(2);
+        buf.writeByte(3);
 
         ThrusterPlumePacket.Payload received = ThrusterPlumePacket.read(buf);
 
@@ -165,9 +227,9 @@ class ThrusterPlumePacketTest {
         FriendlyByteBuf buf = buffer();
         buf.writeLong(5L);
         buf.writeByte(1);
-        buf.writeFloat(0.0f);
-        buf.writeFloat(0.0f);
-        buf.writeFloat(0.0f);
+        buf.writeShort(0);
+        buf.writeShort(0);
+        buf.writeShort(0);
         buf.writeByte(0);
         buf.writeByte(0);
         buf.writeByte(0);
@@ -178,13 +240,24 @@ class ThrusterPlumePacketTest {
     }
 
     private static void writeRawPlume(FriendlyByteBuf buf, int classOrdinal) {
-        buf.writeFloat(1.0f);
-        buf.writeFloat(2.0f);
-        buf.writeFloat(3.0f);
+        buf.writeShort(4);
+        buf.writeShort(8);
+        buf.writeShort(12);
         buf.writeByte(0);
         buf.writeByte(0);
         buf.writeByte(127);
         buf.writeByte(classOrdinal << 1);
         buf.writeByte(128);
+    }
+
+    private static void writeExtremePlume(FriendlyByteBuf buf, int steps) {
+        buf.writeShort(steps);
+        buf.writeShort(steps);
+        buf.writeShort(steps);
+        buf.writeByte(0);
+        buf.writeByte(0);
+        buf.writeByte(127);
+        buf.writeByte(ActuatorClass.MAIN_ENGINE.ordinal() << 1);
+        buf.writeByte(255);
     }
 }

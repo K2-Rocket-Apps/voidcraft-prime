@@ -11,7 +11,7 @@ import dev.voidcraft.model.space.ModelPoint;
 import dev.voidcraft.model.space.ModelVector;
 import java.util.ArrayList;
 import java.util.List;
-import java.util.Map;
+import java.util.Set;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
@@ -29,8 +29,25 @@ class ThrusterPlumeCoordinatorTest {
                 ActuatorClass.MAIN_ENGINE, magnitude, false);
     }
 
+    /** Publishes one ship whose plumes are whatever the caller says, counting projections. */
+    private final class CountingSource implements ThrusterPlumeCoordinator.PlumeSource {
+
+        private List<ActuatorPlumeSample> plumes = List.of();
+        private int projections;
+
+        @Override
+        public List<ActuatorPlumeSample> plumesOf(
+                ShipKey ship, List<ActuatorPlumeSample> previouslyPublished) {
+            projections++;
+            return plumes;
+        }
+    }
+
+    private final CountingSource source = new CountingSource();
+
     private void publish(List<ActuatorPlumeSample> plumes, long tick) {
-        coordinator.publish(Map.of(SHIP, plumes), tick, sink);
+        source.plumes = plumes;
+        coordinator.publish(Set.of(SHIP), tick, source, sink);
     }
 
     @Test
@@ -64,6 +81,20 @@ class ThrusterPlumeCoordinatorTest {
     }
 
     @Test
+    @DisplayName("a ship inside its interval is not even projected")
+    void aShipInsideItsIntervalIsNotProjected() {
+        publish(List.of(plume(0.5)), 100L);
+        int afterFirst = source.projections;
+
+        for (long tick = 101L; tick < 100L + ThrusterPlumeCadence.MIN_PUBLISH_INTERVAL_TICKS;
+                tick++) {
+            publish(List.of(plume(0.5)), tick);
+        }
+
+        assertEquals(afterFirst, source.projections, "the rate limit gates the work, not just the wire");
+    }
+
+    @Test
     @DisplayName("a material change goes out as soon as the interval allows")
     void materialChangePublishesAtTheInterval() {
         publish(List.of(plume(0.2)), 100L);
@@ -84,16 +115,22 @@ class ThrusterPlumeCoordinatorTest {
     }
 
     @Test
-    @DisplayName("cutting thrust sends one empty set and then goes quiet")
-    void cutThrustSendsOneEmptySetThenGoesQuiet() {
+    @DisplayName("cutting thrust sends the empty set, repeats it a bounded number of times, and stops")
+    void cutThrustRepeatsABoundedNumberOfTimesThenGoesQuiet() {
         publish(List.of(plume(0.7)), 100L);
         for (long tick = 100L + ThrusterPlumeCadence.MIN_PUBLISH_INTERVAL_TICKS;
-                tick <= 100L + ThrusterPlumeCadence.HEARTBEAT_TICKS * 3L; tick++) {
+                tick <= 100L + ThrusterPlumeCadence.HEARTBEAT_TICKS * 8L; tick++) {
             publish(List.of(), tick);
         }
 
-        assertEquals(2, sink.sent.size());
-        assertTrue(sink.sent.get(1).plumes().isEmpty());
+        int stops = 0;
+        for (Delivery delivery : sink.sent) {
+            if (delivery.plumes().isEmpty()) {
+                stops++;
+            }
+        }
+        assertEquals(1 + ThrusterPlumeCadence.STOP_REPEATS, stops);
+        assertEquals(1 + 1 + ThrusterPlumeCadence.STOP_REPEATS, sink.sent.size());
     }
 
     @Test
@@ -109,16 +146,46 @@ class ThrusterPlumeCoordinatorTest {
     }
 
     @Test
-    @DisplayName("a ship that leaves the frame is forgotten, and a returning one starts over")
-    void leavingTheFrameForgetsTheShip() {
+    @DisplayName("a ship that flickers out of the frame does not get a free publication when it returns")
+    void flickeringOutOfTheFrameDoesNotResetTheRateLimit() {
+        long ticks = 200L;
+        for (long tick = 0L; tick < ticks; tick++) {
+            source.plumes = List.of(plume(0.5));
+            // Alternating membership: the ship is only in the active frame every other tick, which
+            // is what a transient frame or engine-id lookup failure looks like from here.
+            coordinator.publish(
+                    tick % 2 == 0 ? Set.of(SHIP) : Set.of(OTHER), tick, source, sink);
+        }
+
+        long forShip = sink.sent.stream().filter(delivery -> delivery.ship().equals(SHIP)).count();
+        long ceiling = ticks / ThrusterPlumeCadence.HEARTBEAT_TICKS + 2L;
+        assertTrue(
+                forShip <= ceiling,
+                "published " + forShip + " times for a steady burn, ceiling is " + ceiling);
+    }
+
+    @Test
+    @DisplayName("a ship gone longer than a client keeps it is forgotten, and starts over on return")
+    void aLongAbsenceForgetsTheShip() {
         publish(List.of(plume(0.7)), 100L);
-        coordinator.publish(Map.of(OTHER, List.of(plume(0.7))), 101L, sink);
+        source.plumes = List.of(plume(0.7));
+        coordinator.publish(
+                Set.of(OTHER), 100L + ThrusterPlumeCadence.CLIENT_STALE_TICKS + 1L, source, sink);
 
         assertEquals(1, coordinator.trackedShips());
 
-        publish(List.of(plume(0.7)), 102L);
+        publish(List.of(plume(0.7)), 100L + ThrusterPlumeCadence.CLIENT_STALE_TICKS + 2L);
 
         assertEquals(3, sink.sent.size(), "the returning ship is told about again immediately");
+    }
+
+    @Test
+    @DisplayName("a clock that goes backwards publishes rather than going silent")
+    void aBackwardsClockPublishes() {
+        publish(List.of(plume(0.7)), 1_000L);
+        publish(List.of(plume(0.1)), 0L);
+
+        assertEquals(2, sink.sent.size());
     }
 
     @Test

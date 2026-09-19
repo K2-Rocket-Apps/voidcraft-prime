@@ -30,21 +30,27 @@ public final class ThrusterPlumeCadence {
     /**
      * The shortest gap between two publications for one ship, in server ticks.
      *
-     * <p>Four ticks is five updates a second: fast enough that a hard burn reads as arriving with
+     * <p>Five ticks is four updates a second: fast enough that a hard burn reads as arriving with
      * the throttle, slow enough that a ship trimming attitude every tick cannot turn its own
-     * thruster bank into a packet storm.
+     * thruster bank into a packet storm. It is also the number the per-observer bandwidth
+     * measurement multiplies by, so raising it is a budget change, not a tuning change.
      */
-    public static final int MIN_PUBLISH_INTERVAL_TICKS = 4;
+    public static final int MIN_PUBLISH_INTERVAL_TICKS = 5;
 
     /**
      * How long a live, unchanged set goes before it is republished anyway, in server ticks.
      *
-     * <p>Two seconds. This is what makes the channel self-healing: the presentation state is not
-     * durable and is not resent on demand, so a client that missed one update would otherwise hold
-     * a stale burn until the next throttle change, which on a ship holding a steady burn is
-     * unbounded.
+     * <p>One second, which is what a player who arrives mid-burn waits to see a steady burn light
+     * up, and what an observer whose interest membership flickers waits to get it back.
+     *
+     * <p><b>The margin against {@link #CLIENT_STALE_TICKS} is the point of the number.</b> A
+     * review measured the first draft's 40-tick heartbeat against a 60-tick stale window and found
+     * exactly one packet of slack: missing two consecutive heartbeats expired a ship that was
+     * still burning, and the client faded a live hull out and popped it back in. At one second
+     * there are three heartbeats inside the stale window, and a steady burn costs one small packet
+     * a second.
      */
-    public static final int HEARTBEAT_TICKS = 40;
+    public static final int HEARTBEAT_TICKS = 20;
 
     /**
      * How far a normalised magnitude has to move to be worth a packet.
@@ -58,11 +64,26 @@ public final class ThrusterPlumeCadence {
     /**
      * How long a client keeps a ship's plumes without hearing about them again, in client ticks.
      *
-     * <p>Three seconds: comfortably past {@link #HEARTBEAT_TICKS}, so ordinary jitter never trips
-     * it, and short enough that a ship whose server-side publisher has gone silent — unloaded,
-     * unsubscribed, out of interest range — stops burning rather than hanging in the dark.
+     * <p>Three seconds: three heartbeats, so ordinary jitter never trips it, and short enough that
+     * a ship whose server-side publisher has gone silent — unloaded, unsubscribed, out of interest
+     * range — stops burning rather than hanging in the dark. It is also the backstop for the one
+     * case a heartbeat cannot cover: a client that was inside the interest radius when a ship was
+     * burning, left it before the ship cut thrust, and came back. {@link #STOP_REPEATS} narrows
+     * that window; this closes it.
      */
     public static final int CLIENT_STALE_TICKS = 60;
+
+    /**
+     * How many times a cut is repeated before the server goes quiet about a dark ship.
+     *
+     * <p>A burn's end is published once and then suppressed — a dark ship needs no keep-alive, and
+     * repeating it forever would cost every observer a packet a second for every ship that has
+     * ever burned near them. But an observer who drifted out of the interest radius before the cut
+     * and back in after it never heard it, and would hold a lit hull until
+     * {@link #CLIENT_STALE_TICKS}. Repeating the empty set on the next two heartbeats narrows that
+     * window from three seconds to two, for 2 &times; 9 bytes.
+     */
+    public static final int STOP_REPEATS = 2;
 
     /**
      * How long a plume takes to die once its actuator stops firing, in client ticks.

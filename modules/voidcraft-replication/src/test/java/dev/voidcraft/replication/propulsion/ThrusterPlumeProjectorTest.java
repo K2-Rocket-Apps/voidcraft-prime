@@ -12,6 +12,7 @@ import dev.voidcraft.model.propulsion.ThrusterPlumeStyle;
 import dev.voidcraft.model.space.ModelPoint;
 import dev.voidcraft.model.space.ModelVector;
 import dev.voidcraft.replication.propulsion.ThrusterPlumeFixtures.Actuator;
+import java.lang.reflect.RecordComponent;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
@@ -66,6 +67,23 @@ class ThrusterPlumeProjectorTest {
     }
 
     @Test
+    @DisplayName("the impaired bit is the only thing that separates two equal magnitudes")
+    void impairedIsWhatSeparatesEqualMagnitudes() {
+        // This is the disclosure ADR-0042 D3 records: a healthy actuator at half throttle and a
+        // half-health actuator at full throttle publish the same magnitude, so the bit is
+        // genuinely extra information rather than something the magnitude already implies.
+        List<ActuatorPlumeSample> throttled = projector.project(
+                ThrusterPlumeFixtures.solution(List.of(Actuator.engine(1L, 0.0, 0.5))));
+        List<ActuatorPlumeSample> damaged = projector.project(
+                ThrusterPlumeFixtures.solution(
+                        List.of(Actuator.engine(1L, 0.0, 1.0).degraded(0.5, 1.0))));
+
+        assertEquals(throttled.get(0).magnitude(), damaged.get(0).magnitude(), 1e-9);
+        assertFalse(throttled.get(0).impaired());
+        assertTrue(damaged.get(0).impaired());
+    }
+
+    @Test
     @DisplayName("an idle actuator is not published at all: a dark nozzle discloses nothing")
     void idleActuatorIsNotPublished() {
         PropulsionSolution solution = ThrusterPlumeFixtures.solution(List.of(
@@ -76,8 +94,11 @@ class ThrusterPlumeProjectorTest {
     }
 
     @Test
-    @DisplayName("an excluded actuator contributes nothing, and its reason never leaves the server")
-    void excludedActuatorIsNotPublished() {
+    @DisplayName("an excluded actuator has no descriptor to publish, and no reason to publish it with")
+    void anExcludedActuatorHasNothingToPublish() {
+        // ActuatorFeasibility.exclusions() is a key-to-reason map: it carries no descriptor, so an
+        // excluded actuator has no position in the solution at all. What this asserts is the other
+        // half — that the reason itself has no way onto the wire, now or after a later edit.
         PropulsionSolution solution = ThrusterPlumeFixtures.solution(
                 List.of(Actuator.engine(1L, 0.0, 1.0)),
                 Map.of(2L, ActuatorExclusionReason.HEAT_LOCKED));
@@ -86,6 +107,25 @@ class ThrusterPlumeProjectorTest {
 
         assertEquals(1, plumes.size());
         assertEquals(new ModelPoint(0.0, 0.0, -8.0), plumes.get(0).position());
+        for (RecordComponent component : ActuatorPlumeSample.class.getRecordComponents()) {
+            assertFalse(
+                    ActuatorExclusionReason.class.isAssignableFrom(component.getType()),
+                    "the presentation contract must never carry an exclusion reason, found "
+                            + component.getName());
+        }
+    }
+
+    @Test
+    @DisplayName("an actuator the wire cannot place exactly is dropped rather than misplaced")
+    void positionOutsideTheWireRangeIsDropped() {
+        PropulsionSolution solution = ThrusterPlumeFixtures.solution(List.of(
+                Actuator.engine(1L, 0.0, 1.0),
+                Actuator.engine(2L, ActuatorPlumeSample.MAX_POSITION_METRES + 64.0, 1.0)));
+
+        List<ActuatorPlumeSample> plumes = projector.project(solution);
+
+        assertEquals(1, plumes.size());
+        assertEquals(0.0, plumes.get(0).position().x(), 0.0);
     }
 
     @Test
@@ -109,6 +149,90 @@ class ThrusterPlumeProjectorTest {
                 (count - ThrusterPlumeStyle.MAX_PLUMES_PER_SHIP + 1.0) / count;
         assertEquals(
                 weakestExpected, weakestPublished, 1.0 / ActuatorPlumeSample.MAGNITUDE_STEPS);
+    }
+
+    @Test
+    @DisplayName("an actuator already being drawn keeps its place against a marginally brighter one")
+    void selectionIsStickyAgainstAMarginalContender() {
+        List<Actuator> actuators = new ArrayList<>();
+        int cap = ThrusterPlumeStyle.MAX_PLUMES_PER_SHIP;
+        for (int index = 0; index < cap + 1; index++) {
+            actuators.add(Actuator.engine(index + 1L, index, 0.60));
+        }
+        List<ActuatorPlumeSample> first = projector.project(
+                ThrusterPlumeFixtures.solution(actuators));
+        assertEquals(cap, first.size());
+
+        // The one actuator that did not make the cut creeps just above the dimmest that did.
+        List<Actuator> nudged = new ArrayList<>(actuators);
+        nudged.set(cap, actuators.get(cap).withThrottle(0.66));
+        List<ActuatorPlumeSample> second = projector.project(
+                ThrusterPlumeFixtures.solution(nudged), first);
+
+        assertEquals(first, second, "a 6% edge is not worth swapping a drawn nozzle for");
+    }
+
+    @Test
+    @DisplayName("a contender that is clearly brighter does take a place")
+    void aClearlyBrighterContenderTakesAPlace() {
+        List<Actuator> actuators = new ArrayList<>();
+        int cap = ThrusterPlumeStyle.MAX_PLUMES_PER_SHIP;
+        for (int index = 0; index < cap + 1; index++) {
+            actuators.add(Actuator.engine(index + 1L, index, 0.30));
+        }
+        List<ActuatorPlumeSample> first = projector.project(
+                ThrusterPlumeFixtures.solution(actuators));
+
+        List<Actuator> nudged = new ArrayList<>(actuators);
+        nudged.set(cap, actuators.get(cap).withThrottle(1.0));
+        List<ActuatorPlumeSample> second = projector.project(
+                ThrusterPlumeFixtures.solution(nudged), first);
+
+        assertTrue(
+                second.stream().anyMatch(plume -> plume.magnitude() > 0.9),
+                "a full-throttle actuator must displace one at 30%");
+    }
+
+    @Test
+    @DisplayName("stickiness keeps a manoeuvring capital ship's drawn nozzles from reshuffling")
+    void stickinessBoundsChurnOnAManoeuvringCapitalShip() {
+        int actuatorCount = ThrusterPlumeStyle.MAX_PLUMES_PER_SHIP * 4;
+        List<ActuatorPlumeSample> previous = List.of();
+        int churn = 0;
+        int publications = 0;
+        for (int publication = 0; publication < 40; publication++) {
+            List<Actuator> actuators = new ArrayList<>();
+            for (int index = 0; index < actuatorCount; index++) {
+                double throttle = 0.5 + 0.45 * Math.sin((publication + index * 3) / 5.0);
+                actuators.add(Actuator.engine(
+                        index + 1L, index, Math.max(0.05, Math.min(1.0, throttle))));
+            }
+            List<ActuatorPlumeSample> current = projector.project(
+                    ThrusterPlumeFixtures.solution(actuators), previous);
+            if (!previous.isEmpty()) {
+                churn += changedCount(previous, current);
+                publications++;
+            }
+            previous = current;
+        }
+
+        double perPublication = churn / (double) publications;
+        assertTrue(
+                perPublication <= 3.0,
+                "drawn nozzles changed identity " + perPublication + " times per publication");
+    }
+
+    private static int changedCount(
+            List<ActuatorPlumeSample> before, List<ActuatorPlumeSample> after) {
+        int changed = 0;
+        for (ActuatorPlumeSample sample : after) {
+            boolean held = before.stream()
+                    .anyMatch(previous -> previous.position().equals(sample.position()));
+            if (!held) {
+                changed++;
+            }
+        }
+        return changed;
     }
 
     @Test

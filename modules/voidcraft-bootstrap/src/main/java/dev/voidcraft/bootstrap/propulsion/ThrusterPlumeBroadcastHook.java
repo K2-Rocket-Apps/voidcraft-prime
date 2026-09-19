@@ -9,6 +9,7 @@ import dev.voidcraft.model.propulsion.PropulsionSolution;
 import dev.voidcraft.model.ship.ShipHandle;
 import dev.voidcraft.model.ship.ShipKey;
 import dev.voidcraft.model.space.ShipFrame;
+import dev.voidcraft.model.space.WorldPoint;
 import dev.voidcraft.model.time.TickStamp;
 import dev.voidcraft.replication.propulsion.ThrusterPlumeCoordinator;
 import dev.voidcraft.replication.propulsion.ThrusterPlumeProjector;
@@ -24,18 +25,24 @@ import net.minecraft.server.MinecraftServer;
  * the one place the server decides that a client may be told a ship is burning.
  *
  * <p>Composition-root code by construction, mirroring {@code ShieldImpactBroadcastHook} and
- * {@code WeaponFireBroadcastHook}: it reads already-committed domain state, converts one ship
- * anchor into the world point the interest test needs, and hands plain values to the Fabric
+ * {@code WeaponFireBroadcastHook}: it reads already-committed domain state, converts ship-local
+ * geometry into the world points the interest test needs, and hands plain values to the Fabric
  * transport module. It names no {@code FriendlyByteBuf} and encodes nothing — ADR-0002 Decision D1
  * forbids this module {@code net.minecraft.network} precisely so the module that can reach the
  * domain cannot also speak the wire.
  *
  * <p>Neither of the two decisions that matter is made here. <b>What</b> may be published is
- * {@link ThrusterPlumeProjector}'s — the visibility floor, the impaired bit, the per-ship cap, and
- * the rule that an exclusion reason never leaves the server. <b>When</b> it is published is
- * {@link ThrusterPlumeCoordinator}'s. This class supplies the frame and the addresses, which is
- * exactly the part that needs a running server and therefore the part that cannot be unit-tested
- * without one.
+ * {@link ThrusterPlumeProjector}'s — the visibility floor, the impaired bit, the per-ship cap and
+ * its stickiness, and the rule that an exclusion reason never leaves the server. <b>When</b> it is
+ * published is {@link ThrusterPlumeCoordinator}'s. This class supplies the ships and the
+ * addresses, and does the two things that need a running server: it resolves a ship's frame and it
+ * finds the players near it.
+ *
+ * <p><b>Nothing here runs for a ship that is not being published.</b> Both the projection and the
+ * Valkyrien Skies frame lookup happen inside callbacks the coordinator invokes only past its own
+ * rate limit, so a tick in which nothing is due costs one map lookup per active ship. A review
+ * measured the first draft doing the opposite — projecting and transforming every ship every tick
+ * and discarding four fifths of it — at about 11% of ADR-0003's P10 budget for the tier.
  *
  * <p>One-way, like its neighbours: there is no client ingress on this channel at all.
  */
@@ -80,45 +87,52 @@ public final class ThrusterPlumeBroadcastHook {
     public int publish(Iterable<ShipHandle> activeShips, TickStamp tick) {
         Objects.requireNonNull(activeShips, "activeShips");
         Objects.requireNonNull(tick, "tick");
-        Map<ShipKey, List<ActuatorPlumeSample>> frame = new LinkedHashMap<>();
-        Map<ShipKey, Address> addresses = new LinkedHashMap<>();
+        Map<ShipKey, ShipHandle> addressable = new LinkedHashMap<>();
         for (ShipHandle handle : activeShips) {
-            ShipKey ship = handle.ship();
-            Optional<Long> engineId = ships.engineIdFor(ship);
-            if (engineId.isEmpty()) {
-                continue;
+            // The engine id is a map lookup the adapter already holds; a ship without one has no
+            // client-facing identity to publish under. The frame — which costs a transform read —
+            // is resolved later, and only for a ship that is actually being sent.
+            if (ships.engineIdFor(handle.ship()).isPresent()) {
+                addressable.put(handle.ship(), handle);
             }
-            ShipResult<ShipFrame> frameResult = ships.state().frameOf(handle);
-            if (!frameResult.isAvailable()) {
-                continue;
-            }
-            frame.put(ship, plumesOf(ship));
-            addresses.put(ship, new Address(engineId.get(), frameResult.orElseThrow()));
         }
         return coordinator.publish(
-                frame, tick.tick(), (ship, plumes) -> send(addresses.get(ship), plumes));
+                addressable.keySet(),
+                tick.tick(),
+                this::plumesOf,
+                (ship, plumes) -> send(addressable.get(ship), plumes));
     }
 
-    private List<ActuatorPlumeSample> plumesOf(ShipKey ship) {
+    private List<ActuatorPlumeSample> plumesOf(
+            ShipKey ship, List<ActuatorPlumeSample> previouslyPublished) {
         return solutions.solutionOf(ship)
-                .map(projector::project)
+                .map(solution -> projector.project(solution, previouslyPublished))
                 .orElseGet(List::of);
     }
 
     /**
-     * Sends one ship's set to everyone near it.
+     * Sends one ship's set to everyone near one of its nozzles.
      *
      * <p>Reports success whenever the send loop ran, including when nobody was near enough to
      * receive anything. Treating an empty audience as a failure would make the coordinator retry
      * this ship on every tick for as long as it burns alone, and a player who arrives later is
-     * covered by the heartbeat within two seconds.
+     * covered by the heartbeat within a second. A ship whose engine id or frame cannot be resolved
+     * <i>is</i> a failure: the cursor is left untouched so the next tick tries again.
      */
-    private boolean send(Address address, List<ActuatorPlumeSample> plumes) {
-        if (address == null) {
+    private boolean send(ShipHandle handle, List<ActuatorPlumeSample> plumes) {
+        if (handle == null) {
             return false;
         }
-        ShipFrame live = address.frame();
-        // The interest test needs a world point, but the payload carries ship-local geometry: a
+        Optional<Long> engineId = ships.engineIdFor(handle.ship());
+        if (engineId.isEmpty()) {
+            return false;
+        }
+        ShipResult<ShipFrame> frameResult = ships.state().frameOf(handle);
+        if (!frameResult.isAvailable()) {
+            return false;
+        }
+        ShipFrame live = frameResult.orElseThrow();
+        // The interest test needs world points, but the payload carries ship-local geometry: a
         // receiving client rebuilds world positions from its own current render transform, so a
         // plume stays welded to a moving or rotating hull instead of drawing where the ship was
         // when the packet was sent.
@@ -126,14 +140,36 @@ public final class ThrusterPlumeBroadcastHook {
                 server,
                 live.dimension().namespace(),
                 live.dimension().path(),
-                live.worldAnchor().x(),
-                live.worldAnchor().y(),
-                live.worldAnchor().z(),
-                new ThrusterPlumePacket.Payload(address.engineId(), plumes));
+                interestSources(live, plumes),
+                new ThrusterPlumePacket.Payload(engineId.get(), plumes));
         return true;
     }
 
-    /** Where one ship's packets go: its client-facing id, and the frame the interest test uses. */
-    private record Address(long engineId, ShipFrame frame) {
+    /**
+     * The world points the interest test measures from: the nozzles themselves.
+     *
+     * <p>A hull can be longer than the interest radius, so a sphere centred on the ship's anchor
+     * would refuse a player standing on their own aft deck beside a firing engine. For the empty
+     * set — the packet that says a ship has stopped burning — there are no nozzles left to measure
+     * from, and the anchor is the honest fallback: the audience for a cut is whoever is near the
+     * ship.
+     *
+     * @param live the ship's current frame
+     * @param plumes the set being published
+     * @return world coordinates, three doubles per source
+     */
+    private static double[] interestSources(ShipFrame live, List<ActuatorPlumeSample> plumes) {
+        if (plumes.isEmpty()) {
+            WorldPoint anchor = live.worldAnchor();
+            return new double[] {anchor.x(), anchor.y(), anchor.z()};
+        }
+        double[] sources = new double[plumes.size() * 3];
+        for (int index = 0; index < plumes.size(); index++) {
+            WorldPoint world = live.toWorld(plumes.get(index).position());
+            sources[index * 3] = world.x();
+            sources[index * 3 + 1] = world.y();
+            sources[index * 3 + 2] = world.z();
+        }
+        return sources;
     }
 }

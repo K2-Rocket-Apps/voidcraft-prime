@@ -106,6 +106,10 @@ public final class ThrusterPlumeRenderer {
             RenderSystem.disableCull();
             RenderSystem.depthMask(false);
             RenderSystem.setShader(GameRenderer::getPositionColorShader);
+            // position_color multiplies every vertex colour by the shader's colour modulator, and
+            // nothing in this pass owns it. ShieldFieldRenderer sets it for the same reason;
+            // relying on whichever renderer ran first having left it white is not a contract.
+            RenderSystem.setShaderColor(1.0f, 1.0f, 1.0f, 1.0f);
             Matrix4f pose = poses.last().pose();
             Tesselator tesselator = Tesselator.getInstance();
             BufferBuilder buffer = tesselator.getBuilder();
@@ -118,6 +122,7 @@ public final class ThrusterPlumeRenderer {
                 tesselator.end();
             }
         } finally {
+            RenderSystem.setShaderColor(1.0f, 1.0f, 1.0f, 1.0f);
             RenderSystem.depthMask(true);
             RenderSystem.enableCull();
             RenderSystem.defaultBlendFunc();
@@ -157,10 +162,9 @@ public final class ThrusterPlumeRenderer {
             BufferBuilder buffer, Matrix4f pose, ThrusterPlumeGeometry.Quad quad) {
         ThrusterPlumeStyle style = ThrusterPlumeStyle.forClass(quad.actuatorClass());
         int argb = colorArgbFor(quad, style);
+        // Never zero: a quad exists only for an emission whose intensity is in (0, 1] and every
+        // style's alpha scale is in (0, 1] too, so there is no empty-quad case to skip here.
         double alphaScale = alphaScaleFor(quad, style);
-        if (alphaScale <= 0.0) {
-            return;
-        }
         float red = ((argb >> 16) & 0xFF) / 255.0f;
         float green = ((argb >> 8) & 0xFF) / 255.0f;
         float blue = (argb & 0xFF) / 255.0f;

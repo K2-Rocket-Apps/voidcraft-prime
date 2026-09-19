@@ -38,6 +38,22 @@ public enum ThrusterPlumeDetail {
     public static final double MAX_DRAWABLE_RANGE_METRES = 1024.0;
 
     /**
+     * Whether a coordinate at this range can be put in a vertex buffer at all.
+     *
+     * <p>Applied per plume by the geometry, not only per ship: the level of detail follows the
+     * nearest nozzle — a ship at ten metres should be drawn in full — but the coordinate that
+     * cannot be drawn is the far one, which a per-ship test never examines.
+     * {@code WeaponBeamDetail.selectForSpan} makes the same argument for a beam's far end.
+     *
+     * @param metres the range from the viewer
+     * @return true when the range is finite, not negative, and inside
+     *     {@link #MAX_DRAWABLE_RANGE_METRES}
+     */
+    public static boolean isDrawableRange(double metres) {
+        return Double.isFinite(metres) && metres >= 0.0 && metres <= MAX_DRAWABLE_RANGE_METRES;
+    }
+
+    /**
      * Picks the detail level for one ship's exhaust.
      *
      * @param distanceMetres how far the ship's nearest plume is from the viewer; a negative value
@@ -58,11 +74,11 @@ public enum ThrusterPlumeDetail {
                     "thresholds must satisfy 0 < aggregateBeyond < cullBeyond, got "
                             + aggregateBeyondMetres + " and " + cullBeyondMetres);
         }
-        if (!Double.isFinite(distanceMetres) || distanceMetres > MAX_DRAWABLE_RANGE_METRES) {
+        if (!Double.isFinite(distanceMetres)) {
             return CULLED;
         }
         double distance = Math.max(0.0, distanceMetres);
-        if (distance >= cullBeyondMetres) {
+        if (!isDrawableRange(distance) || distance >= cullBeyondMetres) {
             return CULLED;
         }
         if (distance >= aggregateBeyondMetres) {

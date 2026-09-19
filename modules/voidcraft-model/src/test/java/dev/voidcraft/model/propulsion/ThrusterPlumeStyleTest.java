@@ -51,18 +51,6 @@ class ThrusterPlumeStyleTest {
     }
 
     @Test
-    @DisplayName("an unknown wire ordinal falls back to the thruster style rather than throwing")
-    void unknownOrdinalFallsBack() {
-        assertEquals(
-                ThrusterPlumeStyle.maneuveringDefaults(), ThrusterPlumeStyle.forOrdinal(-1));
-        assertEquals(
-                ThrusterPlumeStyle.maneuveringDefaults(), ThrusterPlumeStyle.forOrdinal(99));
-        assertEquals(
-                ThrusterPlumeStyle.mainEngineDefaults(),
-                ThrusterPlumeStyle.forOrdinal(ActuatorClass.MAIN_ENGINE.ordinal()));
-    }
-
-    @Test
     @DisplayName("the core sits inside the glow and stays the brighter layer")
     void coreSitsInsideAGlowAndStaysBrighter() {
         for (ActuatorClass actuatorClass : ActuatorClass.values()) {
@@ -106,6 +94,17 @@ class ThrusterPlumeStyleTest {
         assertTrue(ThrusterPlumeStyle.MAX_PLUMES_PER_SHIP < ThrusterPlumeStyle.MAX_PLUMES_TOTAL);
         assertTrue(ThrusterPlumeStyle.AGGREGATE_GLOWS_PER_SHIP
                 < ThrusterPlumeStyle.MAX_PLUMES_PER_SHIP);
+    }
+
+    @Test
+    @DisplayName("a plume starts clear of the block its actuator sits in")
+    void plumeStartsClearOfItsBlock() {
+        // Half a block plus a margin: the published position is a cell centre, and the renderer
+        // disables depth writes rather than the depth test, so anything at the centre is inside
+        // the block and occluded by it.
+        assertTrue(ThrusterPlumeStyle.NOZZLE_OFFSET_METRES > 0.5);
+        assertTrue(ThrusterPlumeStyle.NOZZLE_OFFSET_METRES
+                < ThrusterPlumeStyle.maneuveringDefaults().minLengthMetres() * 2.0);
     }
 
     @Test

@@ -89,6 +89,19 @@ class ThrusterPlumeDetailTest {
     }
 
     @Test
+    @DisplayName("the drawable-range test is available per plume, not only per ship")
+    void drawableRangeIsItsOwnQuestion() {
+        assertTrue(ThrusterPlumeDetail.isDrawableRange(0.0));
+        assertTrue(ThrusterPlumeDetail.isDrawableRange(
+                ThrusterPlumeDetail.MAX_DRAWABLE_RANGE_METRES));
+        assertFalse(ThrusterPlumeDetail.isDrawableRange(
+                ThrusterPlumeDetail.MAX_DRAWABLE_RANGE_METRES + 1.0));
+        assertFalse(ThrusterPlumeDetail.isDrawableRange(Double.NaN));
+        assertFalse(ThrusterPlumeDetail.isDrawableRange(Double.POSITIVE_INFINITY));
+        assertFalse(ThrusterPlumeDetail.isDrawableRange(-1.0));
+    }
+
+    @Test
     @DisplayName("what each level draws is a property of the level, not of the renderer")
     void levelsDeclareWhatTheyDraw() {
         assertTrue(ThrusterPlumeDetail.FULL.drawsPlumes());

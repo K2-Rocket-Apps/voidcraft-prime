@@ -5,6 +5,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import dev.voidcraft.adapter.fabric.propulsion.ThrusterPlumeBroadcast;
 import dev.voidcraft.adapter.vs.client.propulsion.ThrusterPlumeGeometry;
+import dev.voidcraft.client.propulsion.ThrusterPlumeEffects;
 import dev.voidcraft.model.propulsion.ActuatorClass;
 import dev.voidcraft.model.propulsion.ActuatorPlumeSample;
 import dev.voidcraft.model.propulsion.ThrusterPlumeDetail;
@@ -83,6 +84,45 @@ class ThrusterPlumeLodBoundTest {
         }
 
         assertEquals(ThrusterPlumeStyle.MAX_QUADS_PER_FRAME, quads);
+    }
+
+    @Test
+    @DisplayName("a frame assembled by the store cannot exceed the ceiling either")
+    void aStoreAssembledFrameHoldsTheCeiling() {
+        // The arithmetic above builds emissions by hand. This drives the real store the way a
+        // fleet fight does — every hull rotating its whole bank, so live and fading plumes exist
+        // together — and counts what the renderer would actually be handed.
+        ThrusterPlumeEffects effects = new ThrusterPlumeEffects();
+        int cap = ThrusterPlumeStyle.MAX_PLUMES_PER_SHIP;
+        int hulls = ThrusterPlumeStyle.MAX_PLUMES_TOTAL / cap + 4;
+        for (int hull = 0; hull < hulls; hull++) {
+            effects.accept(hull, bank(cap, hull * 100.0), 100L + hull);
+            effects.accept(hull, bank(cap, hull * 100.0 + 50.0), 101L + hull);
+        }
+
+        long frame = 101L + hulls;
+        int quads = 0;
+        for (ThrusterPlumeEffects.ShipExhaust ship : effects.exhaust(frame, 0.0)) {
+            quads += ship.plumes().size() * ThrusterPlumeStyle.QUADS_PER_PLUME;
+        }
+
+        assertTrue(
+                quads <= ThrusterPlumeStyle.MAX_QUADS_PER_FRAME,
+                "a fleet frame wanted " + quads + " quads");
+        assertTrue(quads > 0);
+    }
+
+    private static List<ActuatorPlumeSample> bank(int count, double firstX) {
+        List<ActuatorPlumeSample> plumes = new ArrayList<>(count);
+        for (int index = 0; index < count; index++) {
+            plumes.add(ActuatorPlumeSample.of(
+                    new ModelPoint(firstX + index, 0.0, -8.0),
+                    new ModelVector(0.0, 0.0, 1.0),
+                    ActuatorClass.MAIN_ENGINE,
+                    0.9,
+                    false));
+        }
+        return plumes;
     }
 
     @Test
