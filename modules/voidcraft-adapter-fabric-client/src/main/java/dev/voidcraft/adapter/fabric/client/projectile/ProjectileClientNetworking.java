@@ -18,10 +18,10 @@ import net.fabricmc.fabric.api.client.networking.v1.ClientPlayNetworking;
  * ADR-0036 Decision 1 says the projectile pipeline mirrors, and it is registered from {@code
  * VoidcraftClientBootstrap} beside {@code ShieldImpactClientNetworking.registerAll()}.
  *
- * <p><b>What it deliberately does not do.</b> It draws nothing. There is no projectile renderer, no
- * model, and no HUD in this branch; a visual for a guided round is named follow-up work in ADR-0036
- * Decision 1, not a silent omission. What is real here is that the data genuinely reaches the
- * client and is genuinely held, bounded, on the client thread.
+ * <p><b>What it deliberately does not do.</b> It draws nothing itself: this class decodes, and
+ * {@link ProjectileRenderer} — Issue #153, the follow-up ADR-0036 Decision 1 named — draws. What is
+ * real here is that the data genuinely reaches the client and is genuinely held, bounded, on the
+ * client thread.
  *
  * <p>Nothing here decides an outcome. Positions, velocities, and event kinds are all
  * server-committed values, handed to the presentation store unchanged.

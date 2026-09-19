@@ -10,6 +10,7 @@ import dev.voidcraft.domain.projectile.ProjectileInterceptEvent;
 import dev.voidcraft.domain.projectile.ProjectileLaunchEvent;
 import dev.voidcraft.domain.projectile.ProjectileMissEvent;
 import dev.voidcraft.domain.projectile.ProjectileSnapshotEvent;
+import dev.voidcraft.model.projectile.MunitionKind;
 import dev.voidcraft.model.space.DimensionKey;
 import dev.voidcraft.model.space.WorldPoint;
 import java.util.Objects;
@@ -50,28 +51,41 @@ public final class ProjectileBroadcastHook implements ProjectileEffectHook {
         this.server = Objects.requireNonNull(server, "server");
     }
 
+    /**
+     * The one moment that carries munition identity. Issue #153: {@link ProjectileLaunchEvent}
+     * already knows which family left the tube and the periodic snapshot deliberately does not, so
+     * this is where a client learns what it is about to draw — once, for the life of the flight.
+     */
     @Override
     public void onLaunch(ProjectileLaunchEvent event) {
         Objects.requireNonNull(event, "event");
-        sendEvent(event.dimension(), event.position(), ProjectileEventKind.LAUNCH, event.key().value());
+        sendEvent(
+                event.dimension(), event.position(), ProjectileEventKind.LAUNCH, event.key().value(),
+                munitionKindOrdinal(event.kind()));
     }
 
     @Override
     public void onImpact(ProjectileImpactEvent event) {
         Objects.requireNonNull(event, "event");
-        sendEvent(event.dimension(), event.position(), ProjectileEventKind.IMPACT, event.key().value());
+        sendEvent(
+                event.dimension(), event.position(), ProjectileEventKind.IMPACT, event.key().value(),
+                ProjectileEventPacket.UNKNOWN_MUNITION_KIND);
     }
 
     @Override
     public void onMiss(ProjectileMissEvent event) {
         Objects.requireNonNull(event, "event");
-        sendEvent(event.dimension(), event.lastPosition(), ProjectileEventKind.MISS, event.key().value());
+        sendEvent(
+                event.dimension(), event.lastPosition(), ProjectileEventKind.MISS, event.key().value(),
+                ProjectileEventPacket.UNKNOWN_MUNITION_KIND);
     }
 
     @Override
     public void onIntercept(ProjectileInterceptEvent event) {
         Objects.requireNonNull(event, "event");
-        sendEvent(event.dimension(), event.position(), ProjectileEventKind.INTERCEPT, event.key().value());
+        sendEvent(
+                event.dimension(), event.position(), ProjectileEventKind.INTERCEPT, event.key().value(),
+                ProjectileEventPacket.UNKNOWN_MUNITION_KIND);
     }
 
     /**
@@ -101,7 +115,11 @@ public final class ProjectileBroadcastHook implements ProjectileEffectHook {
     }
 
     private void sendEvent(
-            DimensionKey dimension, WorldPoint position, ProjectileEventKind kind, long projectileVisualId) {
+            DimensionKey dimension,
+            WorldPoint position,
+            ProjectileEventKind kind,
+            long projectileVisualId,
+            byte munitionKindOrdinal) {
         ProjectileBroadcast.broadcastEvent(
                 server,
                 dimension.namespace(),
@@ -110,6 +128,16 @@ public final class ProjectileBroadcastHook implements ProjectileEffectHook {
                 position.y(),
                 position.z(),
                 new ProjectileEventPacket.Payload(
-                        projectileVisualId, (byte) kind.ordinal(), position.x(), position.y(), position.z()));
+                        projectileVisualId, (byte) kind.ordinal(), munitionKindOrdinal,
+                        position.x(), position.y(), position.z()));
+    }
+
+    /**
+     * A munition family's wire ordinal. Narrowing to {@code byte} is safe by construction and
+     * pinned by a test: {@link MunitionKind} is an enum with far fewer than 128 members, and its
+     * javadoc records that its ordinal order is a wire format.
+     */
+    private static byte munitionKindOrdinal(MunitionKind kind) {
+        return (byte) kind.ordinal();
     }
 }

@@ -9,6 +9,7 @@ import dev.voidcraft.adapter.fabric.projectile.ProjectileEventPacket;
 import dev.voidcraft.adapter.fabric.projectile.ProjectileSnapshotPacket;
 import dev.voidcraft.client.projectile.ProjectilePose;
 import dev.voidcraft.client.projectile.ProjectileTracks;
+import dev.voidcraft.model.projectile.MunitionKind;
 import io.netty.buffer.Unpooled;
 import java.util.List;
 import net.minecraft.network.FriendlyByteBuf;
@@ -119,12 +120,95 @@ class ProjectileClientStateTest {
     @DisplayName("a launch event opens a flight the snapshot stream then keeps updating")
     void launchEventDoesNotEndTheFlight() {
         ProjectileClientState.acceptEvent(overTheWire(new ProjectileEventPacket.Payload(
-                7L, (byte) ProjectileEventKind.LAUNCH.ordinal(), 1.0, 2.0, 3.0)));
+                7L, (byte) ProjectileEventKind.LAUNCH.ordinal(),
+                (byte) MunitionKind.TORPEDO.ordinal(), 1.0, 2.0, 3.0)));
         ProjectileClientState.acceptSnapshot(overTheWire(
                 new ProjectileSnapshotPacket.Payload(7L, 20.0, 2.0, 3.0, 4f, 0f, 0f)));
 
-        assertEquals(20.0, ProjectileClientState.tracks().track(7L).orElseThrow().worldX());
+        ProjectileTracks.Track track = ProjectileClientState.tracks().track(7L).orElseThrow();
+        assertEquals(20.0, track.worldX());
+        assertEquals(MunitionKind.TORPEDO.ordinal(), track.munitionKindOrdinal(),
+                "the family named at launch must reach the track the snapshot stream then updates");
         assertEquals(1, ProjectileClientState.tracks().recentEvents().size());
+    }
+
+    @Test
+    @DisplayName("every munition family crosses the real wire and lands on the round's track")
+    void everyMunitionFamilyReachesTheTrack() {
+        for (MunitionKind munition : MunitionKind.values()) {
+            ProjectileClientState.reset();
+
+            ProjectileClientState.acceptEvent(overTheWire(new ProjectileEventPacket.Payload(
+                    21L, (byte) ProjectileEventKind.LAUNCH.ordinal(), (byte) munition.ordinal(),
+                    0.0, 0.0, 0.0)));
+            ProjectileClientState.acceptSnapshot(overTheWire(
+                    new ProjectileSnapshotPacket.Payload(21L, 1.0, 0.0, 0.0, 1f, 0f, 0f)));
+
+            assertEquals(munition.ordinal(),
+                    ProjectileClientState.tracks().track(21L).orElseThrow().munitionKindOrdinal(),
+                    munition + " must be drawable by name, not guessed at");
+        }
+    }
+
+    @Test
+    @DisplayName("a munition ordinal this client does not know drops the identity, never the round")
+    void unknownMunitionOrdinalLeavesTheRoundDrawable() {
+        ProjectileClientState.acceptEvent(overTheWire(new ProjectileEventPacket.Payload(
+                22L, (byte) ProjectileEventKind.LAUNCH.ordinal(), (byte) 120, 0.0, 0.0, 0.0)));
+        ProjectileClientState.acceptSnapshot(overTheWire(
+                new ProjectileSnapshotPacket.Payload(22L, 1.0, 0.0, 0.0, 1f, 0f, 0f)));
+
+        ProjectileTracks.Track track = ProjectileClientState.tracks().track(22L).orElseThrow();
+        assertEquals(ProjectileTracks.UNKNOWN_MUNITION_KIND, track.munitionKindOrdinal(),
+                "a family from a newer server names nothing this client can draw");
+        assertEquals(1.0, track.worldX(), "the position is still authoritative, so the round still draws");
+    }
+
+    @Test
+    @DisplayName("a munition ordinal riding a moment that is not a launch is ignored")
+    void munitionIdentityOnlyRidesALaunch() {
+        ProjectileClientState.acceptSnapshot(overTheWire(
+                new ProjectileSnapshotPacket.Payload(23L, 0.0, 0.0, 0.0, 1f, 0f, 0f)));
+
+        // A server that never sends this, sending it anyway: an impact must not re-label a round.
+        ProjectileClientState.acceptEvent(overTheWire(new ProjectileEventPacket.Payload(
+                23L, (byte) ProjectileEventKind.IMPACT.ordinal(),
+                (byte) MunitionKind.TORPEDO.ordinal(), 5.0, 0.0, 0.0)));
+        ProjectileClientState.acceptSnapshot(overTheWire(
+                new ProjectileSnapshotPacket.Payload(23L, 1.0, 0.0, 0.0, 1f, 0f, 0f)));
+
+        assertEquals(ProjectileTracks.UNKNOWN_MUNITION_KIND,
+                ProjectileClientState.tracks().track(23L).orElseThrow().munitionKindOrdinal(),
+                "only the launch names a family; everything else is a moment about a known round");
+    }
+
+    @Test
+    @DisplayName("a round whose launch this client never heard is still drawn, as the default family")
+    void aRoundJoinedMidFlightIsStillDrawable() {
+        ProjectileClientState.acceptSnapshot(overTheWire(
+                new ProjectileSnapshotPacket.Payload(24L, 7.0, 0.0, 0.0, 1f, 0f, 0f)));
+
+        ProjectileTracks.Track track = ProjectileClientState.tracks().track(24L).orElseThrow();
+        assertEquals(ProjectileTracks.UNKNOWN_MUNITION_KIND, track.munitionKindOrdinal());
+        assertEquals(7.0, track.worldX());
+    }
+
+    @Test
+    @DisplayName("a terminal event drops the identity with the track, so a re-minted id cannot inherit it")
+    void terminalEventsDropTheIdentityToo() {
+        ProjectileClientState.acceptEvent(overTheWire(new ProjectileEventPacket.Payload(
+                25L, (byte) ProjectileEventKind.LAUNCH.ordinal(),
+                (byte) MunitionKind.TORPEDO.ordinal(), 0.0, 0.0, 0.0)));
+        ProjectileClientState.acceptEvent(overTheWire(new ProjectileEventPacket.Payload(
+                25L, (byte) ProjectileEventKind.INTERCEPT.ordinal(),
+                ProjectileEventPacket.UNKNOWN_MUNITION_KIND, 1.0, 0.0, 0.0)));
+
+        ProjectileClientState.acceptSnapshot(overTheWire(
+                new ProjectileSnapshotPacket.Payload(25L, 2.0, 0.0, 0.0, 1f, 0f, 0f)));
+
+        assertEquals(ProjectileTracks.UNKNOWN_MUNITION_KIND,
+                ProjectileClientState.tracks().track(25L).orElseThrow().munitionKindOrdinal(),
+                "the server may re-mint this id for another round; it must not inherit a torpedo");
     }
 
     @Test
@@ -140,7 +224,8 @@ class ProjectileClientStateTest {
             assertEquals(1, ProjectileClientState.tracks().trackCount());
 
             ProjectileClientState.acceptEvent(overTheWire(new ProjectileEventPacket.Payload(
-                    9L, (byte) kind.ordinal(), 50.0, 0.0, 0.0)));
+                    9L, (byte) kind.ordinal(), ProjectileEventPacket.UNKNOWN_MUNITION_KIND,
+                    50.0, 0.0, 0.0)));
 
             assertEquals(0, ProjectileClientState.tracks().trackCount(),
                     kind + " ends a flight and must drop the round's trajectory");
@@ -170,7 +255,8 @@ class ProjectileClientStateTest {
             assertEquals(1.5 * 2.0, drawn.worldX(), 1e-9, kind + ": the interpolated position lags the truth");
 
             ProjectileClientState.acceptEvent(overTheWire(new ProjectileEventPacket.Payload(
-                    3L, (byte) kind.ordinal(), 12.5, -1.0, 4.0)));
+                    3L, (byte) kind.ordinal(), ProjectileEventPacket.UNKNOWN_MUNITION_KIND,
+                    12.5, -1.0, 4.0)));
 
             assertFalse(ProjectileClientState.tracks().sample(3L, ProjectileClientState.tick(), 0.5, drawn),
                     kind + ": no interpolated position may survive the terminal event");
@@ -189,7 +275,8 @@ class ProjectileClientStateTest {
                 new ProjectileSnapshotPacket.Payload(6L, 5.0, 0.0, 0.0, 1f, 0f, 0f)));
 
         ProjectileClientState.acceptEvent(overTheWire(new ProjectileEventPacket.Payload(
-                6L, (byte) ProjectileEventKind.IMPACT.ordinal(), Double.NaN, 0.0, 0.0)));
+                6L, (byte) ProjectileEventKind.IMPACT.ordinal(),
+                ProjectileEventPacket.UNKNOWN_MUNITION_KIND, Double.NaN, 0.0, 0.0)));
 
         assertEquals(1, ProjectileClientState.tracks().trackCount(),
                 "the round is still flying as far as this client knows");
@@ -218,7 +305,8 @@ class ProjectileClientStateTest {
                 new ProjectileSnapshotPacket.Payload(11L, 5.0, 0.0, 0.0, 1f, 0f, 0f)));
 
         ProjectileClientState.acceptEvent(overTheWire(
-                new ProjectileEventPacket.Payload(11L, (byte) 120, 6.0, 0.0, 0.0)));
+                new ProjectileEventPacket.Payload(
+                        11L, (byte) 120, ProjectileEventPacket.UNKNOWN_MUNITION_KIND, 6.0, 0.0, 0.0)));
 
         assertEquals(1, ProjectileClientState.tracks().trackCount(),
                 "an unreadable kind must leave the known trajectory alone, not guess at it");
@@ -235,7 +323,8 @@ class ProjectileClientStateTest {
         ProjectileClientState.acceptSnapshot(overTheWire(
                 new ProjectileSnapshotPacket.Payload(1L, 2.0, 2.0, 2.0, 1f, 1f, 1f)));
         ProjectileClientState.acceptEvent(overTheWire(new ProjectileEventPacket.Payload(
-                1L, (byte) ProjectileEventKind.LAUNCH.ordinal(), 1.0, 1.0, 1.0)));
+                1L, (byte) ProjectileEventKind.LAUNCH.ordinal(),
+                (byte) MunitionKind.MISSILE.ordinal(), 1.0, 1.0, 1.0)));
 
         ProjectileClientState.reset();
 
@@ -244,6 +333,12 @@ class ProjectileClientStateTest {
         ProjectilePose pose = new ProjectilePose();
         assertFalse(ProjectileClientState.tracks().sample(1L, ProjectileClientState.tick(), 0.0, pose),
                 "no stale track may be drawn after a reconnect");
+
+        ProjectileClientState.acceptSnapshot(overTheWire(
+                new ProjectileSnapshotPacket.Payload(1L, 3.0, 3.0, 3.0, 1f, 0f, 0f)));
+        assertEquals(ProjectileTracks.UNKNOWN_MUNITION_KIND,
+                ProjectileClientState.tracks().track(1L).orElseThrow().munitionKindOrdinal(),
+                "a reconnecting client must not draw a re-minted id as the family it used to be");
     }
 
     @Test

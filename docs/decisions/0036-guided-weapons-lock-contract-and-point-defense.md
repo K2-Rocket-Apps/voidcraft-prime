@@ -9,7 +9,8 @@
   defense resolves interception directly against an incoming projectile with a deterministic,
   replay-safe chance roll, never modeling an interceptor round of its own. Presentation is a
   periodic snapshot stream plus one-shot causal events, mirroring the ADR-0022/0023 shield-impact
-  pipeline's transport and client-receiver halves — but not, deliberately, its renderer. Proved by
+  pipeline's transport and client-receiver halves; its renderer was deliberately deferred here and
+  built by Issue #153, which also put munition identity on the causal payload. Proved by
   unit, golden-math, station-handler, client-decode, and fake-adapter end-to-end tests on every
   `./gradlew build` (the whole-repo suite stands at 1983 tests, 0 failures, of which this issue
   contributes 162 new `@Test` methods across 36 new files — an earlier revision of this line said
@@ -123,15 +124,39 @@ guidance, or intercept decision exists on this side — and the store stays at t
 with O(1) sampling into a caller-owned `ProjectilePose`; the allocation-free per-frame path for the
 renderer is `forEachTrack` with `Track.sample`.
 
-What is **not** built, and is named here rather than left to be discovered: a renderer. There is no
-projectile equivalent of `ShieldFieldRenderer` or `ShieldImpactHud`, so a client currently holds this
-data and draws nothing with it. That is a deliberate scope decision — issue #26's acceptance criteria
-ask that clients receive relevant trajectory and effect data and no hidden target internals, which is
-what the above delivers and what `ProjectilePayloadThreatTest` pins; a visual treatment for guided
-munitions is follow-up work with its own art and performance questions, and inventing one here would
-have been scope creep past what the issue asks. The seam is the store: a future renderer reads
-`ProjectileClientState.tracks()` and needs no change to the wire format, the broadcast rule, or any
-domain type.
+Issue #153 built the renderer this decision had named as deferred, and closed the one gap that made
+it impossible: `ProjectileEventPacket` carried no munition kind, so a client could not tell a torpedo
+from any other round by construction. The causal payload now carries a `MunitionKind` ordinal — one
+byte, on the one-shot moment, leaving the high-frequency snapshot payload untouched — decoded as
+defensively as every other ordinal here: an ordinal a client cannot read drops the round's
+*identity*, never the round, because the position it arrived with is authoritative either way.
+`ProjectileTracks.Track` holds that ordinal for the life of the flight, learned once from the launch
+(parked, bounded, until the first snapshot creates the track, because the staggered cadence means the
+launch almost always lands first) and dropped with the track on a terminal event, on `expire`, and on
+`reset`, so a re-minted visual id can never inherit a family. A round whose launch this client never
+heard — one that joined or came into interest mid-flight — is drawn as `MunitionVisualStyle`'s
+default family rather than not drawn.
+
+`ProjectileRenderer` (`voidcraft-adapter-fabric-client`) then follows `WeaponBeamRenderer`'s exact
+shape: geometry resolved before any buffer begins, `AFTER_TRANSLUCENT`, depth writes off, additive
+blending because an engine glow is emitted light. A round is two crossed quads along its own heading
+plus a camera-facing engine glow, scaled by a fixed per-family table (`MunitionVisualStyle`), so no
+per-round mesh is ever built; the heading is `ProjectilePose`'s, which is the authoritative velocity
+interpolated, never a client guess. Level of detail is `ProjectileBodyDetail`: past a family's own
+threshold only the glow draws, and past `ProjectileBroadcast.INTEREST_RADIUS_METRES` nothing does,
+that being the radius inside which a client was told about the round at all. The per-frame worst case
+is `ProjectileTracks.MAX_TRACKS × MunitionVisualStyle.QUADS_PER_ROUND`, derived from the cap rather
+than stated beside it and pinned by `ProjectileRendererTest`, so the cost follows live tracks and
+never rounds fired. The client still decides nothing: no collision, fusing, guidance, or intercept
+exists on this side, `voidcraft-client` still names no Minecraft type, and the renderer draws only
+what `ProjectileClientState.tracks()` was told.
+
+What remains **not** built, named here rather than left to be discovered: exhaust trails, a launch
+flash, and impact explosions, which Issue #153 puts out of scope as separate issues, and any
+projectile HUD. A "point-defense round" is also not a drawable object and was never one — point
+defense resolves interception directly against an incoming projectile (Decision 3) and never models
+an interceptor round of its own, so the visual distinction Issue #153 asks for is between the
+`MunitionKind` families a launcher actually fires.
 
 ## Decision 2 — `LockQualityProvider` is an explicit port; point defense does not use it at all
 

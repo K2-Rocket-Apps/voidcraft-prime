@@ -4,6 +4,7 @@ import dev.voidcraft.adapter.fabric.projectile.ProjectileEventKind;
 import dev.voidcraft.adapter.fabric.projectile.ProjectileEventPacket;
 import dev.voidcraft.adapter.fabric.projectile.ProjectileSnapshotPacket;
 import dev.voidcraft.client.projectile.ProjectileTracks;
+import dev.voidcraft.model.projectile.MunitionKind;
 
 /**
  * The client's one live {@link ProjectileTracks} store, its own tick clock, and the only place a
@@ -90,7 +91,10 @@ public final class ProjectileClientState {
      * ShieldImpactClientNetworking}'s is: the kind arrives as an ordinal, so a payload from a newer
      * server naming a member this client does not have is dropped rather than throwing out of the
      * network thread. A client that shows nothing is a far better failure than one that
-     * disconnects.
+     * disconnects. Issue #153's munition kind arrives the same way and is decoded the same way,
+     * with one difference: an unreadable <em>munition</em> ordinal drops the round's identity, not
+     * the moment. The position is still authoritative, so the round is still drawn — with the
+     * default family — and only its size is a guess.
      *
      * @param payload the event
      */
@@ -104,10 +108,31 @@ public final class ProjectileClientState {
             return;
         }
         boolean stored = TRACKS.observeEvent(
-                payload.projectileVisualId(), ordinal, payload.worldX(), payload.worldY(), payload.worldZ());
+                payload.projectileVisualId(), ordinal, munitionKindOrdinal(kinds[ordinal], payload),
+                payload.worldX(), payload.worldY(), payload.worldZ());
         if (stored && endsFlight(kinds[ordinal])) {
             TRACKS.forget(payload.projectileVisualId());
         }
+    }
+
+    /**
+     * The munition family a causal moment names, or {@link ProjectileTracks#UNKNOWN_MUNITION_KIND}.
+     *
+     * <p>Only a launch carries one — every other kind is sent with {@code
+     * ProjectileEventPacket.UNKNOWN_MUNITION_KIND} — so a munition ordinal riding any other moment
+     * is ignored rather than trusted, and an ordinal naming a family this client does not have is
+     * dropped rather than thrown.
+     */
+    private static int munitionKindOrdinal(
+            ProjectileEventKind kind, ProjectileEventPacket.Payload payload) {
+        if (kind != ProjectileEventKind.LAUNCH) {
+            return ProjectileTracks.UNKNOWN_MUNITION_KIND;
+        }
+        int ordinal = payload.munitionKindOrdinal();
+        if (ordinal < 0 || ordinal >= MunitionKind.values().length) {
+            return ProjectileTracks.UNKNOWN_MUNITION_KIND;
+        }
+        return ordinal;
     }
 
     /**
