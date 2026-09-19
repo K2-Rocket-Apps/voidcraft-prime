@@ -57,6 +57,22 @@ public record AccessibilityConfig(
     }
 
     /**
+     * Scales one cue's base volume by this viewer's configured volume.
+     *
+     * <p>This is the single accessibility volume path: the shield impact cue reaches it through
+     * {@code ShieldImpactPresentation#audioVolume}, and every Issue #168 combat cue and the engine
+     * loop reach it through {@code CombatAudio} and {@code ThrusterLoopController}. A new audio cue
+     * calls this rather than reading {@link #volumeScale} itself, so the setting cannot be honoured
+     * by some cues and forgotten by others.
+     *
+     * @param baseVolume the cue's volume before the viewer's setting, in {@code [0, 1]}
+     * @return {@code baseVolume} damped by {@link #volumeScale}; zero when the viewer has muted audio
+     */
+    public double scaleVolume(double baseVolume) {
+        return baseVolume * volumeScale;
+    }
+
+    /**
      * Loads settings from a JSON file, falling back to defaults when the file is absent or
      * unreadable.
      *

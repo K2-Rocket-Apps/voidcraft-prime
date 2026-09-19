@@ -87,7 +87,7 @@ public final class ShieldImpactPresentation {
     public static double audioVolume(ShieldImpactSeverity severity, AccessibilityConfig config) {
         Objects.requireNonNull(severity, "severity");
         Objects.requireNonNull(config, "config");
-        return baseIntensity(severity) * config.volumeScale();
+        return config.scaleVolume(baseIntensity(severity));
     }
 
     /**

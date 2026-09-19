@@ -2,20 +2,28 @@ package dev.voidcraft.bootstrap.assets;
 
 import static org.junit.jupiter.api.Assertions.fail;
 
+import com.google.gson.JsonArray;
+import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
+import dev.voidcraft.adapter.fabric.audio.CombatSounds;
 import dev.voidcraft.adapter.fabric.bridge.BridgeIds;
 import dev.voidcraft.adapter.fabric.bridge.BridgeRegistrations;
 import dev.voidcraft.adapter.fabric.ewar.EwarIds;
 import dev.voidcraft.adapter.fabric.ewar.EwarRegistrations;
 import dev.voidcraft.adapter.fabric.repair.RepairIds;
 import dev.voidcraft.adapter.fabric.repair.RepairRegistrations;
+import dev.voidcraft.client.audio.CombatCueProfile;
+import dev.voidcraft.model.audio.CombatCue;
 import java.io.IOException;
 import java.io.InputStream;
 import java.io.InputStreamReader;
 import java.lang.reflect.Field;
 import java.lang.reflect.Modifier;
+import java.net.URISyntaxException;
 import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
@@ -25,6 +33,7 @@ import java.util.regex.Pattern;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.stream.Stream;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.level.block.Block;
 import org.junit.jupiter.api.Test;
@@ -56,6 +65,11 @@ import org.junit.jupiter.api.Test;
  * {@code Block} and crashes. A {@code *Registrations} field named {@code FOO_BLOCK} pairs with the
  * {@code *Ids} constant {@code FOO}.
  *
+ * <p>Issue #168 extends the same gate to sounds: {@link #everyCombatCueHasRegisteredCompleteSoundAssets}
+ * walks {@link CombatCue} — the one list the registration, {@code sounds.json}, and the files all key
+ * off — so a cue with no {@code sounds.json} entry, no file, a non-mono or over-budget file, a missing
+ * subtitle, or a stray unreferenced file fails the build instead of playing silence in a fight.
+ *
  * <p>A future registration pair must be added to {@link #ID_CLASSES}/{@link #REGISTRATION_CLASSES}
  * or its ids are silently excluded from this check — the point of enumerating ids at all is to avoid
  * that kind of manual per-id upkeep, but a new *class* is a much rarer event than a new id.
@@ -64,6 +78,17 @@ final class ClientAssetCompletenessTest {
 
     private static final String NAMESPACE = "voidcraft";
     private static final String BLOCK_FIELD_SUFFIX = "_BLOCK";
+
+    /**
+     * The most audio {@code assets/voidcraft/sounds} may hold, in bytes.
+     *
+     * <p>Issue #168: "audio assets must not bloat the jar unreasonably". The eight shipped cues are
+     * about 109 KiB, so this leaves room for the three cues still to come while making a careless
+     * uncompressed drop-in fail rather than ship.
+     */
+    private static final long MAX_TOTAL_SOUND_BYTES = 256 * 1024;
+
+    private static final int TICKS_PER_SECOND = 20;
 
     private static final Class<?>[] ID_CLASSES =
             {RepairIds.class, BridgeIds.class, EwarIds.class};
@@ -99,6 +124,260 @@ final class ClientAssetCompletenessTest {
 
         if (!failures.isEmpty()) {
             fail("Missing client assets:\n" + String.join("\n", failures));
+        }
+    }
+
+    /**
+     * Issue #168: every {@link CombatCue} is a registered {@code voidcraft:} sound event with a
+     * {@code sounds.json} entry, a subtitle, and real mono Ogg Vorbis files that fit the rate-limit
+     * budget it was sized for, and nothing in {@code sounds/} is unreferenced.
+     */
+    @Test
+    void everyCombatCueHasRegisteredCompleteSoundAssets() {
+        List<String> failures = new ArrayList<>();
+        JsonObject lang = loadLang(failures);
+        JsonObject sounds = loadSoundsJson(failures);
+        Set<String> referenced = new LinkedHashSet<>();
+        long totalBytes = 0;
+        if (sounds != null) {
+            Set<String> eventPaths = new LinkedHashSet<>();
+            for (CombatCue cue : CombatCue.values()) {
+                ResourceLocation id = CombatSounds.id(cue);
+                if (!NAMESPACE.equals(id.getNamespace())) {
+                    failures.add("Sound event " + id + " for " + cue + " is not in the voidcraft namespace");
+                }
+                eventPaths.add(id.getPath());
+                totalBytes += requireCueAssets(failures, sounds, lang, cue, id, referenced);
+            }
+            for (String key : sounds.keySet()) {
+                if (!eventPaths.contains(key)) {
+                    failures.add("sounds.json declares \"" + key + "\", which no CombatCue registers");
+                }
+            }
+        }
+        requireNoUnreferencedSoundFiles(failures, referenced);
+        if (totalBytes > MAX_TOTAL_SOUND_BYTES) {
+            failures.add("Sound files total " + totalBytes + " bytes, over the " + MAX_TOTAL_SOUND_BYTES
+                    + " byte budget; re-encode at a lower quality or drop a variant");
+        }
+        if (!failures.isEmpty()) {
+            fail("Missing or invalid sound assets:\n" + String.join("\n", failures));
+        }
+    }
+
+    /** Checks one cue's {@code sounds.json} entry and every file it names; returns their total size. */
+    private static long requireCueAssets(
+            List<String> failures,
+            JsonObject sounds,
+            JsonObject lang,
+            CombatCue cue,
+            ResourceLocation id,
+            Set<String> referenced) {
+        JsonElement entry = sounds.get(id.getPath());
+        if (entry == null || !entry.isJsonObject()) {
+            failures.add("Missing sounds.json entry for " + id);
+            return 0;
+        }
+        JsonObject event = entry.getAsJsonObject();
+        JsonElement subtitle = event.get("subtitle");
+        if (subtitle == null || !subtitle.isJsonPrimitive()) {
+            failures.add("Missing subtitle in the sounds.json entry for " + id
+                    + "; a sound with no caption is inaudible to a deaf player");
+        } else if (lang != null && !lang.has(subtitle.getAsString())) {
+            failures.add("Missing lang key \"" + subtitle.getAsString() + "\" for the subtitle of " + id);
+        }
+        JsonElement files = event.get("sounds");
+        if (files == null || !files.isJsonArray() || files.getAsJsonArray().isEmpty()) {
+            failures.add("The sounds.json entry for " + id + " names no sound files");
+            return 0;
+        }
+        long bytes = 0;
+        JsonArray array = files.getAsJsonArray();
+        for (JsonElement file : array) {
+            String name = soundName(file);
+            if (name == null) {
+                failures.add("The sounds.json entry for " + id
+                        + " has an entry that is not a plain file name: " + file);
+                continue;
+            }
+            String namespace = name.contains(":") ? name.substring(0, name.indexOf(':')) : NAMESPACE;
+            String path = name.contains(":") ? name.substring(name.indexOf(':') + 1) : name;
+            if (!NAMESPACE.equals(namespace)) {
+                failures.add("The sounds.json entry for " + id + " borrows " + name
+                        + "; Issue #168's cues are Voidcraft's own samples, not another namespace's");
+                continue;
+            }
+            String resource = "sounds/" + path + ".ogg";
+            referenced.add(resource);
+            URL url = ClientAssetCompletenessTest.class.getClassLoader()
+                    .getResource("assets/" + NAMESPACE + "/" + resource);
+            if (url == null) {
+                failures.add("Missing sound file assets/" + NAMESPACE + "/" + resource + " named by " + id);
+                continue;
+            }
+            bytes += requireValidOgg(failures, url, resource, cue);
+        }
+        return bytes;
+    }
+
+    /** A {@code sounds.json} sound is either a bare name or an object whose {@code name} is a file. */
+    private static String soundName(JsonElement file) {
+        if (file.isJsonPrimitive()) {
+            return file.getAsString();
+        }
+        if (file.isJsonObject() && file.getAsJsonObject().has("name")) {
+            JsonElement type = file.getAsJsonObject().get("type");
+            if (type == null || "file".equals(type.getAsString())) {
+                return file.getAsJsonObject().get("name").getAsString();
+            }
+        }
+        return null;
+    }
+
+    /**
+     * Reads the Ogg container and Vorbis identification header by hand and checks what Minecraft
+     * needs and the rate limiter assumes: Vorbis, mono, and a length inside the cue's budget.
+     *
+     * <p>Mono because the sound engine only attenuates and pans a mono sample in 3D; a stereo file
+     * plays at full volume from everywhere, which is wrong for a sound at a world position. The
+     * length is the last page's granule position over the sample rate — the decoded length, which is
+     * what {@code CombatCueProfile}'s duration was sized against.
+     *
+     * @return the file size in bytes
+     */
+    private static long requireValidOgg(List<String> failures, URL url, String resource, CombatCue cue) {
+        byte[] bytes;
+        try (InputStream in = url.openStream()) {
+            bytes = in.readAllBytes();
+        } catch (IOException e) {
+            failures.add("Unreadable sound file " + resource + ": " + e);
+            return 0;
+        }
+        OggInfo info = OggInfo.parse(bytes);
+        if (info == null) {
+            failures.add("Sound file " + resource + " is not an Ogg Vorbis stream");
+            return bytes.length;
+        }
+        if (info.channels() != 1) {
+            failures.add("Sound file " + resource + " has " + info.channels() + " channels; it must be mono "
+                    + "or Minecraft will not attenuate it with distance");
+        }
+        if (info.sampleRate() <= 0 || info.totalSamples() <= 0) {
+            failures.add("Sound file " + resource + " decodes to no audio");
+            return bytes.length;
+        }
+        double seconds = (double) info.totalSamples() / info.sampleRate();
+        if (!cue.looping()) {
+            CombatCueProfile profile = CombatCueProfile.oneShot(cue);
+            long ticks = (long) Math.ceil(seconds / profile.minPitch() * TICKS_PER_SECOND);
+            if (ticks > profile.maxDurationTicks()) {
+                failures.add("Sound file " + resource + " lasts " + ticks + " ticks at its lowest pitch, over the "
+                        + profile.maxDurationTicks() + " its rate-limit budget was sized for; shorten it or raise "
+                        + "CombatCueProfile's maxDurationTicks for " + cue + " and re-check maxConcurrent");
+            }
+        }
+        return bytes.length;
+    }
+
+    /** A {@code .ogg} in {@code sounds/} that no {@code sounds.json} entry plays is dead weight in the jar. */
+    private static void requireNoUnreferencedSoundFiles(List<String> failures, Set<String> referenced) {
+        URL root = ClientAssetCompletenessTest.class.getClassLoader()
+                .getResource("assets/" + NAMESPACE + "/sounds");
+        if (root == null) {
+            return; // Every named file is already reported missing.
+        }
+        if (!"file".equals(root.getProtocol())) {
+            failures.add("assets/" + NAMESPACE + "/sounds is not a plain directory on the test classpath, so "
+                    + "unreferenced sound files cannot be found");
+            return;
+        }
+        try (Stream<Path> walk = Files.walk(Path.of(root.toURI()))) {
+            Path base = Path.of(root.toURI());
+            walk.filter(Files::isRegularFile).forEach(file -> {
+                String relative = "sounds/" + base.relativize(file).toString().replace('\\', '/');
+                if (!referenced.contains(relative)) {
+                    failures.add("Unreferenced sound file assets/" + NAMESPACE + "/" + relative
+                            + "; no sounds.json entry plays it");
+                }
+            });
+        } catch (IOException | URISyntaxException e) {
+            failures.add("Could not list assets/" + NAMESPACE + "/sounds: " + e);
+        }
+    }
+
+    private static JsonObject loadSoundsJson(List<String> failures) {
+        String resourcePath = "assets/" + NAMESPACE + "/sounds.json";
+        try (InputStream in = ClientAssetCompletenessTest.class.getClassLoader()
+                .getResourceAsStream(resourcePath)) {
+            if (in == null) {
+                failures.add("Missing " + resourcePath + " itself");
+                return null;
+            }
+            return JsonParser.parseReader(
+                    new InputStreamReader(in, StandardCharsets.UTF_8)).getAsJsonObject();
+        } catch (IOException | RuntimeException e) {
+            failures.add("Could not read " + resourcePath + ": " + e.getMessage());
+            return null;
+        }
+    }
+
+    /**
+     * What this gate needs from an Ogg Vorbis file: channels and sample rate from the identification
+     * header on the first page, and the decoded length from the last page's granule position.
+     *
+     * <p>Hand-parsed rather than decoded: the module has no audio library, and the two facts the
+     * gate asserts are fixed-offset fields in the container's own framing.
+     */
+    private record OggInfo(int channels, int sampleRate, long totalSamples) {
+
+        private static final int PAGE_HEADER_BYTES = 27;
+
+        static OggInfo parse(byte[] bytes) {
+            int channels = -1;
+            int sampleRate = -1;
+            long granule = -1;
+            int position = 0;
+            boolean first = true;
+            while (position + PAGE_HEADER_BYTES <= bytes.length) {
+                if (bytes[position] != 'O' || bytes[position + 1] != 'g'
+                        || bytes[position + 2] != 'g' || bytes[position + 3] != 'S') {
+                    return null;
+                }
+                int segments = bytes[position + 26] & 0xFF;
+                int payloadStart = position + PAGE_HEADER_BYTES + segments;
+                if (payloadStart > bytes.length) {
+                    return null;
+                }
+                int payloadLength = 0;
+                for (int segment = 0; segment < segments; segment++) {
+                    payloadLength += bytes[position + PAGE_HEADER_BYTES + segment] & 0xFF;
+                }
+                granule = readLongLittleEndian(bytes, position + 6);
+                if (first) {
+                    // Packet type 1 (identification), "vorbis", version (4), channels (1), rate (4).
+                    boolean vorbis = payloadStart + 16 <= bytes.length && bytes[payloadStart] == 1
+                            && bytes[payloadStart + 1] == 'v' && bytes[payloadStart + 2] == 'o'
+                            && bytes[payloadStart + 3] == 'r' && bytes[payloadStart + 4] == 'b'
+                            && bytes[payloadStart + 5] == 'i' && bytes[payloadStart + 6] == 's';
+                    if (!vorbis) {
+                        return null;
+                    }
+                    channels = bytes[payloadStart + 11] & 0xFF;
+                    sampleRate = (int) readLongLittleEndian(bytes, payloadStart + 12) & 0x7FFFFFFF;
+                    first = false;
+                }
+                position = payloadStart + payloadLength;
+            }
+            return channels < 0 ? null : new OggInfo(channels, sampleRate, granule);
+        }
+
+        private static long readLongLittleEndian(byte[] bytes, int offset) {
+            long value = 0;
+            int width = Math.min(8, bytes.length - offset);
+            for (int index = 0; index < width; index++) {
+                value |= (bytes[offset + index] & 0xFFL) << (8 * index);
+            }
+            return value;
         }
     }
 

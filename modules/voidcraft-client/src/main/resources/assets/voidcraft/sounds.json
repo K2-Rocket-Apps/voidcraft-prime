@@ -1,0 +1,53 @@
+{
+  "combat.beam_discharge": {
+    "subtitle": "subtitles.voidcraft.combat.beam_discharge",
+    "sounds": [
+      "voidcraft:combat/beam_discharge_1",
+      "voidcraft:combat/beam_discharge_2"
+    ]
+  },
+  "combat.beam_impact": {
+    "subtitle": "subtitles.voidcraft.combat.beam_impact",
+    "sounds": [
+      "voidcraft:combat/beam_impact_1",
+      "voidcraft:combat/beam_impact_2"
+    ]
+  },
+  "combat.shield_impact": {
+    "subtitle": "subtitles.voidcraft.combat.shield_impact",
+    "sounds": [
+      "voidcraft:combat/shield_impact_1",
+      "voidcraft:combat/shield_impact_2"
+    ]
+  },
+  "combat.shield_collapse": {
+    "subtitle": "subtitles.voidcraft.combat.shield_collapse",
+    "sounds": [
+      "voidcraft:combat/shield_collapse"
+    ]
+  },
+  "combat.torpedo_launch": {
+    "subtitle": "subtitles.voidcraft.combat.torpedo_launch",
+    "sounds": [
+      "voidcraft:combat/torpedo_launch"
+    ]
+  },
+  "combat.projectile_impact": {
+    "subtitle": "subtitles.voidcraft.combat.projectile_impact",
+    "sounds": [
+      "voidcraft:combat/projectile_impact"
+    ]
+  },
+  "combat.explosion": {
+    "subtitle": "subtitles.voidcraft.combat.explosion",
+    "sounds": [
+      "voidcraft:combat/explosion"
+    ]
+  },
+  "combat.thruster_loop": {
+    "subtitle": "subtitles.voidcraft.combat.thruster_loop",
+    "sounds": [
+      "voidcraft:combat/thruster_loop"
+    ]
+  }
+}

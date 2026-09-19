@@ -96,16 +96,22 @@ public final class ProjectileClientState {
      * the moment. The position is still authoritative, so the round is still drawn — with the
      * default family — and only its size is a guess.
      *
+     * <p>The result is what gates the moment's sound: {@code ProjectileClientNetworking} plays a cue
+     * only for a moment this store actually accepted, so a payload that is dropped — an unknown kind,
+     * a non-finite position — is dropped for the ear as well as the eye, and audio never announces
+     * something the presentation refused to show.
+     *
      * @param payload the event
+     * @return true when the moment was recognised and stored, false when it was dropped
      */
-    public static void acceptEvent(ProjectileEventPacket.Payload payload) {
+    public static boolean acceptEvent(ProjectileEventPacket.Payload payload) {
         if (payload == null) {
-            return;
+            return false;
         }
         ProjectileEventKind[] kinds = ProjectileEventKind.values();
         int ordinal = payload.eventKindOrdinal();
         if (ordinal < 0 || ordinal >= kinds.length) {
-            return;
+            return false;
         }
         boolean stored = TRACKS.observeEvent(
                 payload.projectileVisualId(), ordinal, munitionKindOrdinal(kinds[ordinal], payload),
@@ -113,6 +119,7 @@ public final class ProjectileClientState {
         if (stored && endsFlight(kinds[ordinal])) {
             TRACKS.forget(payload.projectileVisualId());
         }
+        return stored;
     }
 
     /**

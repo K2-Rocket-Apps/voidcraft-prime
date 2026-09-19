@@ -97,5 +97,13 @@
   "item.voidcraft.console_kit": "Console Kit",
   "item.voidcraft.coolant_patch": "Coolant Patch",
   "item.voidcraft.fire_suppression": "Fire Suppression",
-  "item.voidcraft.cable_spool": "Cable Spool"
+  "item.voidcraft.cable_spool": "Cable Spool",
+  "subtitles.voidcraft.combat.beam_discharge": "Weapon discharges",
+  "subtitles.voidcraft.combat.beam_impact": "Beam strikes",
+  "subtitles.voidcraft.combat.shield_impact": "Shield absorbs a hit",
+  "subtitles.voidcraft.combat.shield_collapse": "Shield collapses",
+  "subtitles.voidcraft.combat.torpedo_launch": "Torpedo launches",
+  "subtitles.voidcraft.combat.projectile_impact": "Projectile strikes",
+  "subtitles.voidcraft.combat.explosion": "Explosion",
+  "subtitles.voidcraft.combat.thruster_loop": "Engines burn"
 }

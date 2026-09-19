@@ -1,9 +1,14 @@
 package dev.voidcraft.adapter.fabric.client.projectile;
 
+import dev.voidcraft.adapter.fabric.client.audio.CombatAudioClient;
+import dev.voidcraft.adapter.fabric.client.audio.ProjectileEventAudio;
+import dev.voidcraft.adapter.fabric.client.bridge.AccessibilityHolder;
 import dev.voidcraft.adapter.fabric.projectile.ProjectileEventPacket;
 import dev.voidcraft.adapter.fabric.projectile.ProjectileSnapshotPacket;
+import dev.voidcraft.client.audio.CuePlay;
 import net.fabricmc.fabric.api.client.networking.v1.ClientPlayConnectionEvents;
 import net.fabricmc.fabric.api.client.networking.v1.ClientPlayNetworking;
+import net.minecraft.client.Minecraft;
 
 /**
  * Receives Issue #26's two guided-weapon presentation channels and hands each decoded payload to
@@ -31,6 +36,17 @@ public final class ProjectileClientNetworking {
     private ProjectileClientNetworking() {
     }
 
+    /** Plays what the committed moment sounds like, at the authoritative world position it carries. */
+    private static void announce(Minecraft client, ProjectileEventPacket.Payload payload) {
+        if (client.level == null) {
+            return;
+        }
+        for (CuePlay play : ProjectileEventAudio.plan(
+                payload.eventKindOrdinal(), payload.munitionKindOrdinal(), AccessibilityHolder.get())) {
+            CombatAudioClient.play(client.level, play, payload.worldX(), payload.worldY(), payload.worldZ());
+        }
+    }
+
     /** Registers both receivers and the connection-lifetime resets. Called once at start. */
     public static void registerAll() {
         ClientPlayNetworking.registerGlobalReceiver(
@@ -43,7 +59,14 @@ public final class ProjectileClientNetworking {
                 ProjectileEventPacket.CHANNEL,
                 (client, handler, buf, responseSender) -> {
                     ProjectileEventPacket.Payload payload = ProjectileEventPacket.read(buf);
-                    client.execute(() -> ProjectileClientState.acceptEvent(payload));
+                    client.execute(() -> {
+                        // Issue #168: a moment is heard only if the store accepted it, so what is
+                        // dropped for the eye — an unknown kind, a non-finite position — is dropped
+                        // for the ear too, and no sound is ever predicted.
+                        if (ProjectileClientState.acceptEvent(payload)) {
+                            announce(client, payload);
+                        }
+                    });
                 });
         // Both resets are handed to the client thread rather than run inline, for the same reason
         // ShieldImpactClientNetworking hands its own over: DISCONNECT can fire from the network

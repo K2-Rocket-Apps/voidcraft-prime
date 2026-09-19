@@ -1,0 +1,89 @@
+package dev.voidcraft.adapter.fabric.client.audio;
+
+import dev.voidcraft.adapter.fabric.audio.CombatSounds;
+import dev.voidcraft.client.audio.CombatAudio;
+import dev.voidcraft.client.audio.CueRateLimiter;
+import dev.voidcraft.client.audio.CuePlay;
+import java.util.Optional;
+import net.fabricmc.fabric.api.client.networking.v1.ClientPlayConnectionEvents;
+import net.minecraft.client.multiplayer.ClientLevel;
+import net.minecraft.sounds.SoundSource;
+import org.joml.Vector3d;
+
+/**
+ * The one place a combat one-shot reaches the sound engine.
+ *
+ * <p>Every receiver that turns a committed outcome into a sound — the weapon, shield, and guided
+ * weapon receivers — asks {@link CombatAudio} what to play and hands the answer here, so the rate
+ * limit and the playback call exist once. Nothing here decides whether something happened, how
+ * loud it is, or how it is pitched: the cue arrives with its final volume and pitch, already through
+ * the viewer's accessibility damping, and this class only spends the cue's per-tick and concurrent
+ * budget and calls {@code playLocalSound}. That call, with a world position, already gives correct
+ * 3D attenuation and direction, which is why Issue #168 forbids building a sound system beside it.
+ *
+ * <p>The clock is this class's own tick counter, advanced from the client tick event, for the same
+ * reason the shield and weapon states keep their own: a frozen world must not freeze a cue's
+ * voices, or a stuck voice would starve its cue forever.
+ *
+ * <p>Client-thread confined. The receivers hand their work over with {@code Minecraft#execute}.
+ */
+public final class CombatAudioClient {
+
+    private static final CueRateLimiter LIMITER = new CueRateLimiter();
+
+    private static long tick;
+
+    private CombatAudioClient() {
+    }
+
+    /** Registers the connection-lifetime reset. Called once at start. */
+    public static void registerAll() {
+        ClientPlayConnectionEvents.JOIN.register(
+                (handler, sender, client) -> client.execute(CombatAudioClient::reset));
+        ClientPlayConnectionEvents.DISCONNECT.register(
+                (handler, client) -> client.execute(CombatAudioClient::reset));
+    }
+
+    /** Advances the clock the rate limiter budgets against. Called once per client tick. */
+    public static void advanceTick() {
+        tick++;
+    }
+
+    /** Forgets every sounding voice, for a disconnect or on joining a world. */
+    public static void reset() {
+        LIMITER.reset();
+    }
+
+    /**
+     * Plays a planned cue at a world position, if there is one and its budget allows.
+     *
+     * @param level the client's level
+     * @param plan the cue {@link CombatAudio} chose, or empty when there is nothing to play
+     * @param at the authoritative world position the outcome happened at
+     */
+    public static void play(ClientLevel level, Optional<CuePlay> plan, Vector3d at) {
+        plan.ifPresent(play -> play(level, play, at.x, at.y, at.z));
+    }
+
+    /**
+     * Plays a planned cue at a world position, if its budget allows.
+     *
+     * @param level the client's level
+     * @param play the cue, with its final volume and pitch
+     * @param x the world-space x the outcome happened at
+     * @param y the world-space y the outcome happened at
+     * @param z the world-space z the outcome happened at
+     */
+    public static void play(ClientLevel level, CuePlay play, double x, double y, double z) {
+        if (!LIMITER.tryAcquire(play.cue(), tick)) {
+            return;
+        }
+        level.playLocalSound(
+                x, y, z,
+                CombatSounds.event(play.cue()),
+                SoundSource.BLOCKS,
+                play.volume(),
+                play.pitch(),
+                false);
+    }
+}

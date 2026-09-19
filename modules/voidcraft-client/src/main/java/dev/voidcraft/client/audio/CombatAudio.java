@@ -1,0 +1,146 @@
+package dev.voidcraft.client.audio;
+
+import dev.voidcraft.client.bridge.AccessibilityConfig;
+import dev.voidcraft.client.shield.ShieldImpactEffects.ImpactCue;
+import dev.voidcraft.model.audio.CombatCue;
+import dev.voidcraft.model.projectile.MunitionKind;
+import dev.voidcraft.model.weapon.WeaponKind;
+import java.util.Objects;
+import java.util.Optional;
+
+/**
+ * Turns one committed combat outcome into the one-shot the viewer should hear, or nothing.
+ *
+ * <p>Pure and engine-agnostic: it names no Minecraft type, so the whole mapping from outcome to cue,
+ * weight, and pitch — and the guarantee that every cue passes through the viewer's accessibility
+ * volume — is unit-testable with no game running. The Fabric client layer decodes a packet, asks
+ * this class what to play, and hands the answer to the sound engine.
+ *
+ * <p><b>Nothing here decides that something happened.</b> Every method takes a fact the server
+ * already committed — a resolved fire attempt, a shield severity, a guided-weapon event — and
+ * answers only how it should sound. A cue with no committed outcome behind it has no method here,
+ * which is why a miss yields no impact and why there is no planner for a trajectory snapshot: a
+ * prediction is not an outcome, and audio must not be client-predicted.
+ *
+ * <p><b>One volume path.</b> Every method funnels through {@link #play}, which scales by {@link
+ * AccessibilityConfig#scaleVolume}. The shield cue arrives with its severity volume already damped by
+ * the same call, and is only weighted here. A viewer who has muted audio gets an empty result from
+ * every method rather than a zero-volume sound the engine would still schedule.
+ */
+public final class CombatAudio {
+
+    /** The beam's pitch: bright and quick. */
+    private static final float BEAM_PITCH = 1.1f;
+    /** The beam's weight against the spinal mount's, which is the heavier weapon. */
+    private static final double BEAM_WEIGHT = 0.7;
+
+    /** The spinal mount's pitch: the same sample played low and slow reads as a deep cannon. */
+    private static final float SPINAL_PITCH = 0.6f;
+    private static final double SPINAL_WEIGHT = 1.0;
+
+    /** The heavier round sounds lower. */
+    private static final float TORPEDO_PITCH = 0.9f;
+    private static final float MISSILE_PITCH = 1.2f;
+
+    private static final float NATURAL_PITCH = 1.0f;
+
+    private CombatAudio() {
+    }
+
+    /**
+     * The discharge of a resolved fire attempt.
+     *
+     * <p>A beam and a spinal mount share one sound event and are told apart by pitch and weight,
+     * the same way {@code WeaponKind} tells them apart in the visual: the spinal mount reads as a
+     * long, deep cannon and the beam as a bright, short one.
+     *
+     * @param kind the committed weapon family
+     * @param config the viewer's accessibility settings
+     * @return the discharge to play, or empty when the viewer has muted audio
+     */
+    public static Optional<CuePlay> discharge(WeaponKind kind, AccessibilityConfig config) {
+        Objects.requireNonNull(kind, "kind");
+        return switch (kind) {
+            case BEAM -> play(CombatCue.BEAM_DISCHARGE, BEAM_WEIGHT, BEAM_PITCH, config);
+            case SPINAL -> play(CombatCue.BEAM_DISCHARGE, SPINAL_WEIGHT, SPINAL_PITCH, config);
+        };
+    }
+
+    /**
+     * The impact of a resolved fire attempt, if — and only if — it connected.
+     *
+     * @param hit the server's committed hit flag, passed straight through and never re-derived
+     * @param config the viewer's accessibility settings
+     * @return the impact to play, or empty for a miss or a muted viewer
+     */
+    public static Optional<CuePlay> beamImpact(boolean hit, AccessibilityConfig config) {
+        if (!hit) {
+            return Optional.empty();
+        }
+        return play(CombatCue.BEAM_IMPACT, 1.0, NATURAL_PITCH, config);
+    }
+
+    /**
+     * The sound of a committed shield impact.
+     *
+     * <p>The cue already carries the volume its severity earned, damped by the viewer's setting, so
+     * that volume is used as it is and only weighted by the cue's profile.
+     *
+     * @param cue the shield presentation's one-shot cue
+     * @return the cue to play, or empty when its volume is zero
+     */
+    public static Optional<CuePlay> shield(ImpactCue cue) {
+        Objects.requireNonNull(cue, "cue");
+        CombatCue sound = cue.collapse() ? CombatCue.SHIELD_COLLAPSE : CombatCue.SHIELD_IMPACT;
+        double volume = cue.audioVolume() * CombatCueProfile.oneShot(sound).volume();
+        return volume > 0.0
+                ? Optional.of(new CuePlay(sound, (float) Math.min(1.0, volume), NATURAL_PITCH))
+                : Optional.empty();
+    }
+
+    /**
+     * A guided round leaving its tube.
+     *
+     * @param kind the committed munition family
+     * @param config the viewer's accessibility settings
+     * @return the launch to play, or empty when the viewer has muted audio
+     */
+    public static Optional<CuePlay> launch(MunitionKind kind, AccessibilityConfig config) {
+        Objects.requireNonNull(kind, "kind");
+        float pitch = switch (kind) {
+            case TORPEDO -> TORPEDO_PITCH;
+            case MISSILE -> MISSILE_PITCH;
+        };
+        return play(CombatCue.TORPEDO_LAUNCH, 1.0, pitch, config);
+    }
+
+    /**
+     * A guided round striking a hull.
+     *
+     * @param config the viewer's accessibility settings
+     * @return the strike to play, or empty when the viewer has muted audio
+     */
+    public static Optional<CuePlay> projectileImpact(AccessibilityConfig config) {
+        return play(CombatCue.PROJECTILE_IMPACT, 1.0, NATURAL_PITCH, config);
+    }
+
+    /**
+     * A round detonating, on a hull or shot down in flight.
+     *
+     * @param config the viewer's accessibility settings
+     * @return the detonation to play, or empty when the viewer has muted audio
+     */
+    public static Optional<CuePlay> explosion(AccessibilityConfig config) {
+        return play(CombatCue.EXPLOSION, 1.0, NATURAL_PITCH, config);
+    }
+
+    /** The one place a cue's volume is decided, so the accessibility damping cannot be skipped. */
+    private static Optional<CuePlay> play(
+            CombatCue cue, double weight, float pitch, AccessibilityConfig config) {
+        Objects.requireNonNull(config, "config");
+        double volume = config.scaleVolume(CombatCueProfile.oneShot(cue).volume() * weight);
+        return volume > 0.0
+                ? Optional.of(new CuePlay(cue, (float) Math.min(1.0, volume), pitch))
+                : Optional.empty();
+    }
+}

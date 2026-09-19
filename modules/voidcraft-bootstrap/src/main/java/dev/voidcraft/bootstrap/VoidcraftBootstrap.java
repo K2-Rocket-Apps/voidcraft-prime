@@ -1,5 +1,6 @@
 package dev.voidcraft.bootstrap;
 
+import dev.voidcraft.adapter.fabric.audio.CombatSounds;
 import dev.voidcraft.adapter.fabric.bridge.BridgeRegistrations;
 import dev.voidcraft.adapter.fabric.bridge.BridgeStationBridge;
 import dev.voidcraft.adapter.fabric.repair.FabricRepairAccess;
@@ -348,6 +349,9 @@ public final class VoidcraftBootstrap implements ModInitializer {
         BridgeRegistrations.registerAll();
         RepairRegistrations.registerAll();
         EwarRegistrations.registerAll();
+        // Issue #168's sound events. Registered on the server too so both sides hold the same
+        // sound-event registry; only a client ever plays one.
+        CombatSounds.registerAll();
         ServerLifecycleEvents.SERVER_STARTED.register(this::startRuntime);
         ServerLifecycleEvents.SERVER_STOPPING.register(this::stopRuntime);
         ServerTickEvents.START_SERVER_TICK.register(this::startTick);

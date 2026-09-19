@@ -1,8 +1,10 @@
 package dev.voidcraft.adapter.fabric.client.shield;
 
+import dev.voidcraft.adapter.fabric.client.audio.CombatAudioClient;
 import dev.voidcraft.adapter.fabric.client.bridge.AccessibilityHolder;
 import dev.voidcraft.adapter.fabric.shield.ShieldImpactPacket;
 import dev.voidcraft.adapter.vs.client.shield.VsClientShipTransforms;
+import dev.voidcraft.client.audio.CombatAudio;
 import dev.voidcraft.client.shield.ShieldImpactAnchors;
 import dev.voidcraft.client.shield.ShieldImpactEffects;
 import dev.voidcraft.model.shield.ShieldImpactSeverity;
@@ -11,8 +13,6 @@ import java.util.Optional;
 import net.fabricmc.fabric.api.client.networking.v1.ClientPlayConnectionEvents;
 import net.fabricmc.fabric.api.client.networking.v1.ClientPlayNetworking;
 import net.minecraft.client.Minecraft;
-import net.minecraft.sounds.SoundEvents;
-import net.minecraft.sounds.SoundSource;
 import org.joml.Matrix4dc;
 import org.joml.Vector3d;
 
@@ -95,18 +95,13 @@ public final class ShieldImpactClientNetworking {
             ShieldImpactEffects.ImpactCue cue) {
         Optional<Matrix4dc> transform =
                 VsClientShipTransforms.renderShipToWorld(client.level, payload.shipId());
-        if (transform.isPresent() && cue.audioVolume() > 0.0 && client.level != null) {
+        if (transform.isPresent() && client.level != null) {
             Vector3d at = transform.get().transformPosition(new Vector3d(
                     anchor.point().x(), anchor.point().y(), anchor.point().z()));
-            client.level.playLocalSound(
-                    at.x, at.y, at.z,
-                    cue.collapse()
-                            ? SoundEvents.BEACON_DEACTIVATE
-                            : SoundEvents.SHIELD_BLOCK,
-                    SoundSource.BLOCKS,
-                    (float) cue.audioVolume(),
-                    cue.collapse() ? 0.7f : 1.2f,
-                    false);
+            // Issue #168: the shield's own samples. CombatAudio picks the collapse cue or the impact
+            // cue from the committed flag on the ImpactCue, and the volume it carries has already
+            // been through the viewer's accessibility damping — a muted viewer gets no play at all.
+            CombatAudioClient.play(client.level, CombatAudio.shield(cue), at);
         }
     }
 

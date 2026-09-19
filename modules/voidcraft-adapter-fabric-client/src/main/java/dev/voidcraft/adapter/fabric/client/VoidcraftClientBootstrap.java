@@ -1,6 +1,8 @@
 package dev.voidcraft.adapter.fabric.client;
 
 import dev.voidcraft.adapter.fabric.client.atmosphere.DecompressionClientNetworking;
+import dev.voidcraft.adapter.fabric.client.audio.CombatAudioClient;
+import dev.voidcraft.adapter.fabric.client.audio.ThrusterLoopClient;
 import dev.voidcraft.adapter.fabric.client.bridge.AccessibilityHolder;
 import dev.voidcraft.adapter.fabric.client.bridge.BridgeClientRegistrations;
 import dev.voidcraft.adapter.fabric.client.projectile.ProjectileClientNetworking;
@@ -68,11 +70,17 @@ public final class VoidcraftClientBootstrap implements ClientModInitializer {
         // own split between decoding and presentation.
         ScienceClientNetworking.registerAll();
         ScienceHud.registerAll();
+        // Issue #168's audio: the one-shot playback helper (rate limit and reset) and the engine
+        // loop, which reads the same plume store the exhaust renderer draws from.
+        CombatAudioClient.registerAll();
+        ThrusterLoopClient.registerAll();
         ClientTickEvents.END_CLIENT_TICK.register(client -> {
             ShieldImpactClientState.advanceTick();
             WeaponFireClientState.advanceTick();
             ProjectileClientState.advanceTick();
             ThrusterPlumeClientState.advanceTick();
+            CombatAudioClient.advanceTick();
+            ThrusterLoopClient.tick(client);
         });
         LOGGER.info("Voidcraft Prime baseline initialised on the client entry point. "
                 + "Bridge console screens, the shield impact renderer, the weapon beam renderer, "
