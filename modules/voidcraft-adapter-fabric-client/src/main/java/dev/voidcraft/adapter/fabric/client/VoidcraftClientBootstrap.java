@@ -12,6 +12,7 @@ import dev.voidcraft.adapter.fabric.client.propulsion.ThrusterPlumeClientNetwork
 import dev.voidcraft.adapter.fabric.client.propulsion.ThrusterPlumeClientState;
 import dev.voidcraft.adapter.fabric.client.propulsion.ThrusterPlumeRenderer;
 import dev.voidcraft.adapter.fabric.client.sensor.ScienceClientNetworking;
+import dev.voidcraft.adapter.fabric.client.sensor.ScienceClientState;
 import dev.voidcraft.adapter.fabric.client.sensor.ScienceHud;
 import dev.voidcraft.adapter.fabric.client.shield.ShieldFieldRenderer;
 import dev.voidcraft.adapter.fabric.client.shield.ShieldImpactClientNetworking;
@@ -79,6 +80,9 @@ public final class VoidcraftClientBootstrap implements ClientModInitializer {
             WeaponFireClientState.advanceTick();
             ProjectileClientState.advanceTick();
             ThrusterPlumeClientState.advanceTick();
+            // Issue #163's lock animation: eases displayed values towards published ones and
+            // nothing else. It cannot change a lock; only a received report does.
+            ScienceClientState.advanceTick();
             CombatAudioClient.advanceTick();
             ThrusterLoopClient.tick(client);
         });

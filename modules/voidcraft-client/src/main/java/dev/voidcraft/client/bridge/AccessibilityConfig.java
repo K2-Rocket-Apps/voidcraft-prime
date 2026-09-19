@@ -13,14 +13,17 @@ import java.util.Objects;
  *
  * <p>Every field here is a real gate an actual presentation effect reads before it runs — not a
  * declared-but-unused flag. {@link #flashReduced} disables pulsing alert borders in the console
- * screens; {@link #motionReduced} and {@link #shakeReduced} are declared for the camera-shake and
- * motion-heavy effects a later issue's exterior/damage presentation adds, so those effects have
- * somewhere to check on arrival rather than needing a second settings surface; {@link #volumeScale}
- * and {@link #colorSafePalette} are the same kind of forward-declared hook for Issue #19's alarm
- * audio and color-blind-safe alert palette, both explicitly named in the issue's scope. Engine-
- * agnostic on purpose: nothing here names a Minecraft type, so it is testable without a client.
+ * screens and the target lock indicator's pulse. {@link #motionReduced} is read by the shield
+ * ripple and by the lock indicator's easing, settle, and decay ({@code LockMotion}).
+ * {@link #shakeReduced} is declared for the camera-shake effects a later issue's exterior/damage
+ * presentation adds, so those effects have somewhere to check on arrival rather than needing a
+ * second settings surface; {@link #volumeScale} and {@link #colorSafePalette} are the same kind of
+ * forward-declared hook for Issue #19's alarm audio and color-blind-safe alert palette, both
+ * explicitly named in the issue's scope. Engine-agnostic on purpose: nothing here names a
+ * Minecraft type, so it is testable without a client.
  *
- * @param motionReduced dampens camera-shake-style effects when a later issue adds them
+ * @param motionReduced holds the shield ripple at its final size and removes the lock indicator's
+ *     easing, settle, and decay, so the published value is shown at once; it also steadies pulses
  * @param flashReduced disables pulsing/blinking alert presentation; a steady color is used instead
  * @param shakeReduced dampens screen-shake-style effects when a later issue adds them
  * @param volumeScale alarm/alert audio scale in {@code [0, 1]}, for when audio cues are added

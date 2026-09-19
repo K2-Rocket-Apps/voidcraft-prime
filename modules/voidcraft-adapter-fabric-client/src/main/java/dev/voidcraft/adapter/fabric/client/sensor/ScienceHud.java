@@ -1,5 +1,8 @@
 package dev.voidcraft.adapter.fabric.client.sensor;
 
+import dev.voidcraft.adapter.fabric.client.bridge.AccessibilityHolder;
+import dev.voidcraft.client.bridge.AccessibilityConfig;
+import dev.voidcraft.client.lock.LockTracker;
 import dev.voidcraft.client.sensor.ScienceHudPresentation;
 import dev.voidcraft.contract.sensor.ScienceProjection;
 import dev.voidcraft.model.ewar.InterferenceBand;
@@ -19,7 +22,8 @@ import net.minecraft.network.chat.Component;
  *
  * <p>Every value drawn here is one this player's own client already received in {@link
  * ScienceClientState} — nothing is computed, only formatted, matching {@code ShieldImpactHud}'s own
- * split between decoding and presentation.
+ * split between decoding and presentation. Locks are drawn by {@link LockIndicator}, the one lock
+ * component, which the Tactical console calls the same way.
  */
 public final class ScienceHud {
 
@@ -46,11 +50,10 @@ public final class ScienceHud {
         List<ScienceHudPresentation.ContactRow> rows = ScienceHudPresentation.rowsOf(report.get());
         Optional<ScienceHudPresentation.SolutionRow> solution =
                 ScienceHudPresentation.solutionRowOf(report.get());
-        List<ScienceHudPresentation.LockRow> locks =
-                ScienceHudPresentation.lockRowsOf(report.get());
+        LockTracker locks = ScienceClientState.locks();
         Optional<InterferenceBand> interference =
                 ScienceHudPresentation.interferenceRowOf(report.get());
-        if (rows.isEmpty() && solution.isEmpty() && locks.isEmpty() && interference.isEmpty()) {
+        if (rows.isEmpty() && solution.isEmpty() && locks.size() == 0 && interference.isEmpty()) {
             return;
         }
         int x = 6;
@@ -63,9 +66,10 @@ public final class ScienceHud {
             graphics.drawString(client.font, solutionLine(solution.get()), x, y, LINE_COLOR, true);
             y += LINE_HEIGHT;
         }
-        for (ScienceHudPresentation.LockRow lock : locks) {
-            graphics.drawString(client.font, lockLine(lock), x, y, LINE_COLOR, true);
-            y += LINE_HEIGHT;
+        AccessibilityConfig accessibility = AccessibilityHolder.get();
+        for (int i = 0; i < locks.size(); i++) {
+            y += LockIndicator.render(
+                    graphics, client.font, x, y, locks.track(i), ScienceClientState.tick(), accessibility);
         }
         if (interference.isPresent()) {
             graphics.drawString(
@@ -98,17 +102,6 @@ public final class ScienceHud {
                 permillePercent(row.qualityPermille()), row.ageTicks(), subsystem);
     }
 
-    private static Component lockLine(ScienceHudPresentation.LockRow row) {
-        return Component.translatable(
-                "voidcraft.lock.line",
-                row.contact().value(),
-                Component.translatable(keyOf("voidcraft.lock.state", row.state().name())),
-                row.cause().name(),
-                permillePercent(row.qualityPermille()),
-                permillePercent(row.progressPermille()),
-                Component.translatable(keyOf("voidcraft.ewar.band", row.interference().name())));
-    }
-
     private static Component interferenceLine(InterferenceBand band) {
         return Component.translatable(
                 "voidcraft.ewar.interference",
@@ -116,11 +109,10 @@ public final class ScienceHud {
     }
 
     /**
-     * One translation key per enum constant, so a band or a lock state reads as a word rather than
-     * as a shouted identifier. The lock cause is deliberately not translated the same way: it is
-     * much the widest of these enumerations, and a key that went missing would render as the key
-     * itself rather than as the fact, which on the one line that explains why a lock failed is
-     * worse than the raw constant name.
+     * One translation key per enum constant, so an interference band reads as a word rather than
+     * as a shouted identifier. Locks are drawn by {@link LockIndicator}, which reads a lock's
+     * cause as a reason sentence; {@code LockLangKeysTest} walks every state, cause and band to
+     * prove no key it can ask for is missing.
      */
     private static String keyOf(String prefix, String constant) {
         return prefix + "." + constant.toLowerCase(Locale.ROOT);
