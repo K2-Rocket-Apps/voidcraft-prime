@@ -15,7 +15,9 @@ import java.util.Objects;
  * declared-but-unused flag. {@link #flashReduced} disables pulsing alert borders in the console
  * screens; {@link #motionReduced} and {@link #shakeReduced} are declared for the camera-shake and
  * motion-heavy effects a later issue's exterior/damage presentation adds, so those effects have
- * somewhere to check on arrival rather than needing a second settings surface; {@link #volumeScale}
+ * somewhere to check on arrival rather than needing a second settings surface — the shield ripple
+ * and the target lock indicator's easing, settle, and decay ({@code LockMotion}) already read
+ * {@link #motionReduced}; {@link #volumeScale}
  * and {@link #colorSafePalette} are the same kind of forward-declared hook for Issue #19's alarm
  * audio and color-blind-safe alert palette, both explicitly named in the issue's scope. Engine-
  * agnostic on purpose: nothing here names a Minecraft type, so it is testable without a client.
