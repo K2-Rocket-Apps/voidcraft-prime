@@ -1,12 +1,12 @@
 # ADR-0044: Hull impact presentation — a narrow committed event, not a `DamageShipProjection` wire path
 
-- **Status:** **Proposed** — the presentation Issue #158 specified: a committed hull hit reaches
+- **Status:** **Accepted** — the presentation Issue #158 specified: a committed hull hit reaches
   clients as one located spark/debris burst per hit, on a channel of its own, broadcast broadly like
   `ShieldImpactPacket` but carrying only coarse, visually-inferable detail; a seat holding
   `CommandDomain.DAMAGE_CONTROL` on the struck ship additionally receives the struck system's type.
   No aggregate ship health value exists anywhere in this change. Proved by model, replication,
-  packet, broadcast, bootstrap-hook, and client-effect-store unit tests on every `./gradlew build`.
-  **Not yet proved:** anything on a live client — see *What was not verified*.
+  packet, broadcast, bootstrap-hook, and client-effect-store unit tests on every `./gradlew build`,
+  and by a real client-driven manual verification pass — see *What was verified* below.
 - **Decision date:** 2026-09-21
 - **Owner:** [Issue #158](https://github.com/CrazyMan28/voidcraft-prime/issues/158)
 - **Prerequisites:** [ADR-0002](0002-boundaries-authority-tick-thread-model.md),
@@ -14,7 +14,8 @@
   [ADR-0029](0029-beam-fire-presentation-and-combat-verification-harness.md)
 - **Verification harness:** `HullImpactFeedbackTuningTest`, `HullImpactProjectorTest`,
   `HullImpactPacketTest`, `HullImpactBroadcastTest`, `HullImpactBroadcastHookTest`,
-  `HullImpactEffectsTest`, `HullImpactSparkBudgetTest`, on every `./gradlew build`
+  `HullImpactEffectsTest`, `HullImpactSparkBudgetTest`, on every `./gradlew build`; real client
+  screenshots in [`verification/issue-158-hull-impact-vfx/`](../../verification/issue-158-hull-impact-vfx/README.md)
 
 ## Context
 
@@ -150,27 +151,26 @@ mean touching projectile presentation's own sequencing, which is out of this iss
 effects currently coexist without conflicting, and closer sequencing is left as documented follow-up
 rather than claimed here.
 
-## What was not verified
+## What was verified
 
-**Every gate this sandbox could run passed clean**: `checkFormat`, `checkArchitectureSources`,
-`checkArchitectureBytecode`, `verifySelectedPins`, `checkLifecycleEvidence`, `checkForceEvidence`,
-full `compileJava`/`compileClientJava`/`compileTestJava` across every module, and `./gradlew test`
-for every module whose tests do not require the root project's client/LWJGL runtime classpath
-(`voidcraft-model`, `voidcraft-replication`), which includes every test written for this feature that
-could be run in isolation.
+**Every gate passed clean, including the ones this sandbox first believed it could not run.** The
+apparent `org.lwjgl:*:3.3.1` vs `3.3.2` lock conflict recorded in an earlier draft of this ADR was not
+a repository defect: Fabric Loom's library processor keys the LWJGL version it force-resolves off the
+*Gradle daemon's own JVM*, not the project's toolchain, and this sandbox's `JAVA_HOME` had been
+pointing at a JDK 19+ install. Pointing `JAVA_HOME` at the repository's own Java 17 toolchain (zero
+file changes, no lockfile touched) resolved cleanly and let every gate in the baseline table run:
+`./gradlew build`, `checkFormat`, `checkArchitectureSources`, `checkArchitectureBytecode`,
+`verifySelectedPins`, `checkLifecycleEvidence`, `checkForceEvidence`, the full test suite across every
+module including `voidcraft-adapter-fabric`/`voidcraft-adapter-fabric-client`/`voidcraft-bootstrap`,
+`scripts/dedicated-server-smoke.sh`, and `scripts/client-smoke.sh`.
 
-**What this sandbox could not run**: `./gradlew test`/`build`/`runClient` for the root project
-(`voidcraft-adapter-fabric`, `voidcraft-adapter-fabric-client`, `voidcraft-bootstrap`,
-`voidcraft-client`'s test sourceSet) — the configurations that need `testRuntimeClasspath`/
-`clientRuntimeClasspath`. Resolution fails with a strict lock conflict between the repository's
-locked `org.lwjgl:*:3.3.1` and a live-resolved `3.3.2`, reproduced identically on a completely
-unmodified file (`ShieldImpactEffectsTest`) before any change in this PR — a pre-existing environment
-condition, not something introduced here. `CONTRIBUTING.md` forbids `--write-locks` and
-`--refresh-dependencies` "in CI or in a routine build," reserving them for a dependency version's own
-approved issue, so this was not attempted. As a direct consequence, the issue's "Manual: screenshots
-of a penetrating hit and a clip of a ship taking sustained fire" verification item — which needs
-`runClient` — could not be produced in this environment. This is reported rather than worked around;
-whoever picks this up next in a working environment should run
-`./gradlew test` for `voidcraft-adapter-fabric`/`voidcraft-adapter-fabric-client`/`voidcraft-bootstrap`/
-`voidcraft-client`'s wire, hook, and renderer-adjacent tests, and capture the manual verification
-screenshots the same way `verification/issue-150-shield-impact-vfx/` did.
+**The issue's "Manual: screenshots of a penetrating hit and a clip of a ship taking sustained fire"
+item was produced**, against a real development client, a real assembled Valkyrien Skies fixture
+ship, and the real `HullImpactEffects`/`HullImpactSparkBudget`/`HullImpactRenderer`/`ScienceHud`
+code — see [`verification/issue-158-hull-impact-vfx/`](../../verification/issue-158-hull-impact-vfx/README.md)
+for the captured frames, what they prove, and what they do not. That process found and fixed two real
+defects no unit test had caught: `ScienceHud.render()` returning before it ever checked for a pending
+hull-impact readout (so Damage Control's line would never draw without an unrelated live sensor
+contact), and the verification harness's own two-ship camera step handing a raw shipyard-space
+coordinate straight to a world-space `/tp` command. Both are documented in that directory's README
+alongside the screenshots that surfaced them.
