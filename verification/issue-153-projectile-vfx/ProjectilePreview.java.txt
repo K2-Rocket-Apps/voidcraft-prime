@@ -65,6 +65,16 @@ public final class ProjectilePreview {
     /** Shared climb-and-drift heading for every scripted round: visibly angled, never axis-aligned. */
     private static final Vector3d HEADING = new Vector3d(1.6, 0.8, 0.0);
 
+    /**
+     * Ticks a shot's setup step waits before its launch. Every shot's round and every camera sit on
+     * the same world-space line, so a camera looking at shot N+1 also looks back along shot N's
+     * round; this has to be wide enough that shot N's track is past {@code
+     * ProjectileTracks.STALE_AFTER_TICKS} (32) by the time shot N+1 screenshots, or its round would
+     * still be a faint, unwanted speck in frame. 34 ticks of setup plus the 6 a shot's launch and
+     * grab steps add leaves 42 ticks between a launch and the next shot's screenshot.
+     */
+    private static final int SETUP_TICKS = 34;
+
     private static final List<Step> STEPS = new ArrayList<>();
 
     private static Phase phase = Phase.TITLE;
@@ -210,7 +220,7 @@ public final class ProjectilePreview {
             Minecraft client, String name, String note, MunitionKind kind,
             double targetX, double targetY, double targetZ, double cameraMetres,
             double cameraLift, String time) {
-        STEPS.add(new Step(name, 20, () -> {
+        STEPS.add(new Step(name, SETUP_TICKS, () -> {
             command(client, "time set " + time);
             pose(client, targetX, targetY, targetZ, cameraMetres, cameraLift);
         }));
@@ -225,7 +235,7 @@ public final class ProjectilePreview {
     private static void pairShot(
             Minecraft client, String name, String note, double midX, double midY, double midZ,
             double separationMetres, double cameraMetres, double cameraLift, String time) {
-        STEPS.add(new Step(name, 20, () -> {
+        STEPS.add(new Step(name, SETUP_TICKS, () -> {
             command(client, "time set " + time);
             pose(client, midX, midY, midZ, cameraMetres, cameraLift);
         }));
@@ -241,7 +251,7 @@ public final class ProjectilePreview {
             Minecraft client, String prefix, String kindLabel, MunitionKind munition,
             ProjectileEventKind terminalKind, double targetX, double targetY, double targetZ,
             double cameraMetres, double cameraLift) {
-        STEPS.add(new Step(prefix + "-setup", 20, () -> {
+        STEPS.add(new Step(prefix + "-setup", SETUP_TICKS, () -> {
             command(client, "time set midnight");
             pose(client, targetX, targetY, targetZ, cameraMetres, cameraLift);
         }));
