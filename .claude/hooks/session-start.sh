@@ -2,18 +2,38 @@
 # SessionStart hook for Claude Code on the web.
 #
 # Voidcraft Prime is a Fabric/Loom Minecraft mod (see CONTRIBUTING.md). It needs
-# exactly JDK 17 (Loom 1.10.5 requires a Java 17 build JVM; the container image
-# ships JDK 21 only) plus network access to Maven Central, the Fabric Maven, and
-# the Valkyrien Skies Maven to resolve Minecraft, mappings, Fabric API, and VS.
+# exactly JDK 17 (Loom 1.10.5 requires a Java 17 build JVM) plus network access
+# to Maven Central, the Fabric Maven, and the Valkyrien Skies Maven to resolve
+# Minecraft, mappings, Fabric API, and VS.
 #
 # This script only runs in Claude Code on the web (see the $CLAUDE_CODE_REMOTE
 # guard below) and never touches a contributor's own machine or CI, which
 # already installs JDK 17 itself (.github/workflows/ci.yml, actions/setup-java).
+#
+# IMPORTANT — read this before assuming a fresh session will be fast:
+# A SessionStart hook (this file) gets NO caching across sessions: every brand
+# new cloud session re-runs it from scratch on a clean VM, unlike a cloud
+# environment's own "setup script" (configured in the environment dialog at
+# claude.ai/code, not in git), whose result IS snapshotted and reused by every
+# later session in that environment. The apt-get installs below are cheap and
+# idempotent, but the `./gradlew build` at the end genuinely re-downloads
+# several hundred MiB of Minecraft/Fabric/Valkyrien Skies on every fresh
+# session unless this environment's setup script already warmed ~/.gradle
+# (see the JDK/tooling installs this script does — put the same apt-get lines
+# in the environment's setup script to make them instant instead of redone
+# here every time).
+#
+# This hook runs asynchronously (see the JSON line below) so a cold, several-
+# minute-long first build does not block Claude from responding: Claude can
+# start working immediately and check on this script's progress/log instead
+# of the whole session stalling until it finishes.
 set -euo pipefail
 
 if [ "${CLAUDE_CODE_REMOTE:-}" != "true" ]; then
   exit 0
 fi
+
+echo '{"async": true, "asyncTimeout": 900000}'
 
 cd "${CLAUDE_PROJECT_DIR}"
 
@@ -79,8 +99,6 @@ fi
 # `./gradlew build` is the repository's single documented gate (README.md,
 # CONTRIBUTING.md): it compiles every module, runs the unit tests, and runs
 # the format/architecture/pin/evidence checks. Running it here, once, resolves
-# and caches Minecraft, mappings, Fabric API, and Valkyrien Skies into
-# ~/.gradle so that later `./gradlew ...` commands in this session — and in
-# future sessions, since container state persists across the cache this hook
-# populates — do not re-download several hundred MiB of dependencies.
+# Minecraft, mappings, Fabric API, and Valkyrien Skies into ~/.gradle so that
+# later `./gradlew ...` commands in *this* session don't re-download them.
 ./gradlew build --no-daemon --console=plain --stacktrace
