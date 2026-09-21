@@ -249,12 +249,18 @@ public final class BeamPreview {
                 nearX, deckY, midZ, farX, 9.0, 0.5, "noon");
 
         // Level of detail. A turret degrades at 48m and a spinal at 96m, so one pose at 60m has the
-        // turret already on its far-field ribbon while the spinal is still fully layered. These
-        // three are shot at noon on purpose: an additive effect has to survive a bright sky, and a
-        // midnight frame at 210m is black whether the renderer culled correctly or not.
+        // turret already on its far-field ribbon while the spinal is still fully layered.
+        //
+        // 08 is shot at midnight and the other two at noon, deliberately, because they answer
+        // different questions. 08 is the only frame that can show a far-field ribbon keeping its
+        // kind's colour, and additive light only reads as its own colour against something dark —
+        // at noon both kinds wash out towards white and the frame proves nothing. 09 and 10 are the
+        // opposite case: an additive effect has to survive a bright sky, and a midnight frame at
+        // 210m is black whether the renderer culled correctly or not.
         pair(client, "08-both-at-60m",
-                "both at 60m: turret past its 48m threshold, spinal still inside its 96m one",
-                nearX, deckY, midZ, nearX + 30.0, 60.0, -0.1, "noon");
+                "both at 60m at midnight: turret past its 48m threshold and on its cyan far-field "
+                        + "ribbon, spinal still amber and inside its 96m one",
+                nearX, deckY, midZ, nearX + 30.0, 60.0, -0.1, "midnight");
         pair(client, "09-both-at-120m",
                 "both at 120m: both on the far-field ribbon, inside the 192m interest radius",
                 nearX, deckY, midZ, nearX + 30.0, 120.0, -0.1, "noon");
@@ -288,7 +294,7 @@ public final class BeamPreview {
             }
         }));
         addFixedCameraFrames(client, "11-hull-under-thrust", nearX, farX, deckY, midZ,
-                "spinal on a hull flying forward, one frame every six ticks, camera fixed");
+                "spinal on a hull flying forward, one frame every four ticks, camera fixed");
         STEPS.add(new Step("stop, re-frame, then yaw", 25, () -> {
             for (int candidate = 1; candidate <= 5; candidate++) {
                 command(client, "voidcraftdev helm " + candidate + " stop");
@@ -301,7 +307,7 @@ public final class BeamPreview {
             }
         }));
         addFixedCameraFrames(client, "12-hull-yawing", nearX, farX, deckY, midZ,
-                "spinal on a yawing hull, one frame every six ticks, camera fixed");
+                "spinal on a yawing hull, one frame every four ticks, camera fixed");
         STEPS.add(new Step("stop", 10, () -> {
             for (int candidate = 1; candidate <= 5; candidate++) {
                 command(client, "voidcraftdev helm " + candidate + " stop");

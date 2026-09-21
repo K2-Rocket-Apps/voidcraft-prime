@@ -140,6 +140,17 @@ The GitHub issue is the unit of ownership. A valid implementation issue contains
   (`PermissionedLockInspector`); the suite supplies a fixed `server-console` principal. See
   [`docs/dev-commands.md`](docs/dev-commands.md) and
   [ADR-0040](docs/decisions/0040-target-locks-guidance-quality-ewar-and-bounded-spoofing.md).
+- Two **client-side evidence harnesses** exist for judging things a test cannot: how something
+  looks. Each lives beside its captures as a `.java.txt` with a capture script, is copied into the
+  source tree to run and reverted afterwards, and is deliberately not part of the mod and not a
+  `/voidcraftdev` command. `verification/issue-163-lock-ui/` feeds the real `LockIndicator`
+  synthetic lock reports and draws them on the title screen
+  ([`docs/target-lock-ui.md`](docs/target-lock-ui.md)).
+  `verification/issue-149-beam-vfx/` goes further: it creates a world, assembles the fixture ship,
+  poses the camera and asks Minecraft for its own screenshots, so what it photographs is the real
+  renderer against a real Valkyrien Skies hull
+  ([`docs/beam-presentation.md`](docs/beam-presentation.md)). Reach for one when an issue says its
+  acceptance is judged from screenshots — and read what each one says it does *not* prove.
 - When you add developer-only tooling like this (diagnostic commands, fixture harnesses, debug
   flags), document it in `docs/` and add a short pointer here so the next contributor sees it
   exists without having to rediscover it from source.
