@@ -59,19 +59,23 @@ public final class ScienceHud {
             return;
         }
         Optional<ScienceProjection> report = ScienceClientState.current();
-        if (report.isEmpty()) {
-            return;
-        }
-        List<ScienceHudPresentation.ContactRow> rows = ScienceHudPresentation.rowsOf(report.get());
-        Optional<ScienceHudPresentation.SolutionRow> solution =
-                ScienceHudPresentation.solutionRowOf(report.get());
-        LockTracker locks = ScienceClientState.locks();
-        Optional<InterferenceBand> interference =
-                ScienceHudPresentation.interferenceRowOf(report.get());
-        Optional<ScienceHudPresentation.PointDefenseRow> pointDefense =
-                ScienceHudPresentation.pointDefenseRowOf(report.get());
         Optional<HullImpactClientState.StationReadout> hullImpact =
                 HullImpactClientState.lastStationReadout(HULL_IMPACT_READOUT_MAX_AGE_TICKS);
+        if (report.isEmpty() && hullImpact.isEmpty()) {
+            return;
+        }
+        // A Damage Control seat's readout does not depend on this player also holding a live
+        // sensor contact, so every row below folds an absent report to "nothing to show" rather
+        // than short-circuiting the whole HUD the way the report-only early return above used to.
+        List<ScienceHudPresentation.ContactRow> rows =
+                report.map(ScienceHudPresentation::rowsOf).orElseGet(List::of);
+        Optional<ScienceHudPresentation.SolutionRow> solution =
+                report.flatMap(ScienceHudPresentation::solutionRowOf);
+        LockTracker locks = ScienceClientState.locks();
+        Optional<InterferenceBand> interference =
+                report.flatMap(ScienceHudPresentation::interferenceRowOf);
+        Optional<ScienceHudPresentation.PointDefenseRow> pointDefense =
+                report.flatMap(ScienceHudPresentation::pointDefenseRowOf);
         if (rows.isEmpty() && solution.isEmpty() && locks.size() == 0 && interference.isEmpty()
                 && pointDefense.isEmpty() && hullImpact.isEmpty()) {
             return;
