@@ -5,10 +5,12 @@ import dev.voidcraft.adapter.fabric.projectile.ProjectileEventKind;
 import dev.voidcraft.adapter.fabric.projectile.ProjectileEventPacket;
 import dev.voidcraft.adapter.fabric.projectile.ProjectileSnapshotPacket;
 import dev.voidcraft.client.pointdefense.InterceptFlashEffects;
+import dev.voidcraft.client.projectile.ImpactEffects;
 import dev.voidcraft.client.projectile.LaunchFlashEffects;
 import dev.voidcraft.client.projectile.ProjectilePose;
 import dev.voidcraft.client.projectile.ProjectileTracks;
 import dev.voidcraft.client.projectile.TorpedoTrailEffects;
+import dev.voidcraft.model.projectile.ImpactPresentationKind;
 import dev.voidcraft.model.projectile.MunitionKind;
 
 /**
@@ -35,6 +37,8 @@ public final class ProjectileClientState {
     private static final TorpedoTrailEffects TORPEDO_TRAILS = new TorpedoTrailEffects();
 
     private static final LaunchFlashEffects LAUNCH_FLASHES = new LaunchFlashEffects();
+
+    private static final ImpactEffects IMPACT_EFFECTS = new ImpactEffects();
 
     private static long clientTick;
 
@@ -75,6 +79,16 @@ public final class ProjectileClientState {
      */
     public static LaunchFlashEffects launchFlashes() {
         return LAUNCH_FLASHES;
+    }
+
+    /**
+     * The live impact-effect sequence store: Issue #155's flash, spark/debris, explosion, and
+     * residue for a hull hit or a fizzled miss.
+     *
+     * @return the store
+     */
+    public static ImpactEffects impactEffects() {
+        return IMPACT_EFFECTS;
     }
 
     /**
@@ -196,6 +210,8 @@ public final class ProjectileClientState {
             // stops a hull-impact explosion and a kill flash both firing for one round — the server
             // commits one terminal moment per round and this is the one place a client decides what
             // a moment means — and the flash store refuses a repeat for a round it has already shown.
+            // An INTERCEPT never reaches IMPACT_EFFECTS below: Issue #155's layered sequence is for
+            // a hull hit or a fizzled miss only, and an interception must never look like either.
             FLASHES.accept(
                     payload.projectileVisualId(), payload.worldX(), payload.worldY(), payload.worldZ(),
                     clientTick);
@@ -206,6 +222,24 @@ public final class ProjectileClientState {
             LAUNCH_FLASHES.accept(
                     payload.projectileVisualId(), munitionKindOrdinal, payload.worldX(),
                     payload.worldY(), payload.worldZ(), clientTick);
+        }
+        if (stored && kinds[ordinal] == ProjectileEventKind.IMPACT) {
+            // Issue #155's layered sequence: flash, spark/debris, explosion, residue, at the
+            // authoritative hull-hit position. The munition kind the track already knows for this
+            // round — learned from its launch and carried through the pin above — is what a warhead
+            // scale is read from; the moment itself carries none.
+            IMPACT_EFFECTS.accept(
+                    payload.projectileVisualId(), ImpactPresentationKind.IMPACT,
+                    trackedMunitionKindOrdinal(payload.projectileVisualId()),
+                    payload.worldX(), payload.worldY(), payload.worldZ(), clientTick);
+        }
+        if (stored && kinds[ordinal] == ProjectileEventKind.MISS) {
+            // Issue #155's brief, dim fizzle: no flight ending in space is drawn as though it had
+            // struck a hull.
+            IMPACT_EFFECTS.accept(
+                    payload.projectileVisualId(), ImpactPresentationKind.MISS,
+                    trackedMunitionKindOrdinal(payload.projectileVisualId()),
+                    payload.worldX(), payload.worldY(), payload.worldZ(), clientTick);
         }
         if (stored && endsFlight(kinds[ordinal])) {
             TRACKS.forget(payload.projectileVisualId());
@@ -238,8 +272,23 @@ public final class ProjectileClientState {
     }
 
     /**
-     * Drops every track, every remembered event, every kill flash, every trail point, and every
-     * launch flash.
+     * The munition family a round's track already knows, for an {@code IMPACT} or {@code MISS}
+     * moment — neither of which carries one on the wire itself (see {@link #munitionKindOrdinal}).
+     *
+     * <p>Called after {@code TRACKS.observeEvent} above has pinned the track to this moment's
+     * position but before {@code TRACKS.forget} removes it, so the family learned from the round's
+     * launch — or {@link ProjectileTracks#UNKNOWN_MUNITION_KIND} for a round whose launch this
+     * client never saw — is still there to read.
+     */
+    private static int trackedMunitionKindOrdinal(long projectileVisualId) {
+        return TRACKS.track(projectileVisualId)
+                .map(ProjectileTracks.Track::munitionKindOrdinal)
+                .orElse(ProjectileTracks.UNKNOWN_MUNITION_KIND);
+    }
+
+    /**
+     * Drops every track, every remembered event, every kill flash, every trail point, every launch
+     * flash, and every impact-effect sequence.
      *
      * <p>Called on disconnect and on joining a world, exactly as {@code
      * ShieldImpactClientState.reset} is: a reconnecting client must not keep a trajectory anchored
@@ -252,6 +301,7 @@ public final class ProjectileClientState {
         FLASHES.clear();
         TORPEDO_TRAILS.clear();
         LAUNCH_FLASHES.clear();
+        IMPACT_EFFECTS.clear();
     }
 
     /**
