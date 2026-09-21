@@ -1,12 +1,14 @@
 package dev.voidcraft.adapter.fabric.client.sensor;
 
 import dev.voidcraft.adapter.fabric.client.bridge.AccessibilityHolder;
+import dev.voidcraft.adapter.fabric.client.damage.HullImpactClientState;
 import dev.voidcraft.client.bridge.AccessibilityConfig;
 import dev.voidcraft.client.bridge.ConsolePalette;
 import dev.voidcraft.client.lock.LockTracker;
 import dev.voidcraft.client.sensor.ScienceHudPresentation;
 import dev.voidcraft.contract.sensor.ScienceProjection;
 import dev.voidcraft.model.ewar.InterferenceBand;
+import dev.voidcraft.model.shield.ShieldRegion;
 import java.util.List;
 import java.util.Locale;
 import java.util.Optional;
@@ -36,6 +38,13 @@ public final class ScienceHud {
     private static final int LINE_COLOR = ConsolePalette.TEXT_PRIMARY;
     private static final int LINE_HEIGHT = 10;
 
+    /**
+     * How many client ticks a hull-impact station readout stays on screen after arriving, ten
+     * seconds — long enough for a Damage Control seat to read it, short enough that a hit from
+     * minutes ago cannot be mistaken for a current one.
+     */
+    private static final long HULL_IMPACT_READOUT_MAX_AGE_TICKS = 200L;
+
     private ScienceHud() {
     }
 
@@ -61,8 +70,10 @@ public final class ScienceHud {
                 ScienceHudPresentation.interferenceRowOf(report.get());
         Optional<ScienceHudPresentation.PointDefenseRow> pointDefense =
                 ScienceHudPresentation.pointDefenseRowOf(report.get());
+        Optional<HullImpactClientState.StationReadout> hullImpact =
+                HullImpactClientState.lastStationReadout(HULL_IMPACT_READOUT_MAX_AGE_TICKS);
         if (rows.isEmpty() && solution.isEmpty() && locks.size() == 0 && interference.isEmpty()
-                && pointDefense.isEmpty()) {
+                && pointDefense.isEmpty() && hullImpact.isEmpty()) {
             return;
         }
         int x = 6;
@@ -88,6 +99,10 @@ public final class ScienceHud {
         if (pointDefense.isPresent()) {
             graphics.drawString(
                     client.font, pointDefenseLine(pointDefense.get()), x, y, LINE_COLOR, true);
+            y += LINE_HEIGHT;
+        }
+        if (hullImpact.isPresent()) {
+            graphics.drawString(client.font, hullImpactLine(hullImpact.get()), x, y, LINE_COLOR, true);
         }
     }
 
@@ -129,6 +144,25 @@ public final class ScienceHud {
                 row.auto(),
                 row.manual(),
                 row.off());
+    }
+
+    /**
+     * Issue #158's Damage Control readout: which side took a hit and which system it struck. The
+     * server sends this payload only to a seat holding {@code CommandDomain.DAMAGE_CONTROL} on the
+     * struck ship — an unentitled seat's client never receives it, so there is nothing to gate here.
+     * The system name is the type's raw namespace-free path, not a translation key: component types
+     * are an open, ever-growing registry, not a closed enum a lang file could exhaustively cover.
+     */
+    private static Component hullImpactLine(HullImpactClientState.StationReadout readout) {
+        Component region = Component.translatable(
+                keyOf("voidcraft.shields.region", regionName(readout.regionOrdinal())));
+        return Component.translatable(
+                "voidcraft.damage.hull_impact", region, readout.systemPath());
+    }
+
+    private static String regionName(int ordinal) {
+        ShieldRegion[] values = ShieldRegion.values();
+        return ordinal >= 0 && ordinal < values.length ? values[ordinal].name() : "UNKNOWN";
     }
 
     private static Component interferenceLine(InterferenceBand band) {

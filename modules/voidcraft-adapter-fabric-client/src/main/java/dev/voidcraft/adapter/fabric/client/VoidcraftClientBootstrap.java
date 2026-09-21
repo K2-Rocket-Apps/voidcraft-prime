@@ -5,6 +5,8 @@ import dev.voidcraft.adapter.fabric.client.audio.CombatAudioClient;
 import dev.voidcraft.adapter.fabric.client.audio.ThrusterLoopClient;
 import dev.voidcraft.adapter.fabric.client.bridge.AccessibilityHolder;
 import dev.voidcraft.adapter.fabric.client.bridge.BridgeClientRegistrations;
+import dev.voidcraft.adapter.fabric.client.damage.HullImpactClientNetworking;
+import dev.voidcraft.adapter.fabric.client.damage.HullImpactClientState;
 import dev.voidcraft.adapter.fabric.client.pointdefense.PointDefenseClientNetworking;
 import dev.voidcraft.adapter.fabric.client.pointdefense.PointDefenseClientState;
 import dev.voidcraft.adapter.fabric.client.pointdefense.PointDefenseRenderer;
@@ -54,6 +56,10 @@ public final class VoidcraftClientBootstrap implements ClientModInitializer {
         ShieldImpactClientNetworking.registerAll();
         ShieldFieldRenderer.registerAll();
         ShieldImpactHud.registerAll();
+        // Issue #158's hull-impact channel: the receiver feeds the capped effect store and spawns
+        // one bounded spark/debris burst per committed hit; a Damage Control seat's region/system
+        // readout is formatted by ScienceHud from the same store's last entitled payload.
+        HullImpactClientNetworking.registerAll();
         WeaponFireClientNetworking.registerAll();
         WeaponBeamRenderer.registerAll();
         // Issue #157's exhaust channel. The receiver holds the authoritative per-actuator set and
@@ -97,6 +103,7 @@ public final class VoidcraftClientBootstrap implements ClientModInitializer {
             // new level does not have — this reset is what stops it lingering afterwards.
             WeaponFireClientState.observeLevel(client.level);
             ShieldImpactClientState.advanceTick();
+            HullImpactClientState.advanceTick();
             WeaponFireClientState.advanceTick();
             ProjectileClientState.advanceTick();
             PointDefenseClientState.advanceTick();
