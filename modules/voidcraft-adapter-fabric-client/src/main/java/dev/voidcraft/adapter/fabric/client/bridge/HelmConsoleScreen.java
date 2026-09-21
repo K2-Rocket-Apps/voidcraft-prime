@@ -1,8 +1,15 @@
 package dev.voidcraft.adapter.fabric.client.bridge;
 
 import dev.voidcraft.adapter.fabric.bridge.BridgeStationBlockEntity;
-import dev.voidcraft.adapter.fabric.bridge.HelmManeuvers;
 import dev.voidcraft.adapter.fabric.bridge.HelmConsoleMenu;
+import dev.voidcraft.adapter.fabric.bridge.HelmManeuvers;
+import dev.voidcraft.client.bridge.AccessibilityConfig;
+import dev.voidcraft.client.bridge.AlertPalette;
+import dev.voidcraft.client.bridge.ConsolePalette;
+import dev.voidcraft.client.bridge.ConsoleSpacing;
+import dev.voidcraft.client.bridge.ConsoleState;
+import dev.voidcraft.client.bridge.ConsoleTypography;
+import java.util.Locale;
 import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.client.gui.components.Button;
 import net.minecraft.client.gui.screens.inventory.AbstractContainerScreen;
@@ -12,14 +19,34 @@ import net.minecraft.world.entity.player.Inventory;
 /**
  * A dark, glowing-cyan sci-fi console screen for Helm: motion, control authority, saturation,
  * degraded actuators, and the discrete maneuver command surface. See
- * {@link EngineeringConsoleScreen} for the shared vanilla sync/command mechanism this mirrors.
+ * {@link EngineeringConsoleScreen} for the shared vanilla sync/command mechanism this mirrors, and
+ * for Issue #148's one console visual language ({@link ConsoleChrome}, {@link ConsolePalette})
+ * both screens now draw through instead of screen-private constants.
  */
 public final class HelmConsoleScreen extends AbstractContainerScreen<HelmConsoleMenu> {
 
-    private static final int PANEL_BG = 0xE60E1420;
     private static final int PANEL_BORDER = 0xFF40C8FF;
-    private static final int TEXT_PRIMARY = 0xFFE8F4FF;
-    private static final int TEXT_DIM = 0xFFA8C0D0;
+    private static final int HEADING_COLOR = 0xFF90E0FF;
+
+    // Order matches dev.voidcraft.model.helm.HelmStatus exactly; HELM_IDX_STATUS is that enum's
+    // raw ordinal (see BridgeStatusSourceImpl), so this array must track it value-for-value.
+    // Index 4 (SATURATED) reuses voidcraft.helm.saturated rather than a duplicate key with the
+    // same English text.
+    private static final String[] HELM_STATUS_KEYS = {
+        "voidcraft.helm.status.idle",
+        "voidcraft.helm.status.under_control",
+        "voidcraft.helm.status.e_stop",
+        "voidcraft.helm.status.achieved",
+        "voidcraft.helm.saturated",
+        "voidcraft.helm.status.infeasible",
+        "voidcraft.helm.status.power_starved",
+        "voidcraft.helm.status.allocator_failed",
+        "voidcraft.helm.status.disconnected",
+        "voidcraft.helm.status.unloaded",
+    };
+    private static final String[] ALERT_KEYS = {
+        "voidcraft.alert.nominal", "voidcraft.alert.caution", "voidcraft.alert.warning", "voidcraft.alert.critical",
+    };
 
     /**
      * @param menu the synced menu
@@ -70,22 +97,20 @@ public final class HelmConsoleScreen extends AbstractContainerScreen<HelmConsole
 
     @Override
     protected void renderBg(GuiGraphics graphics, float partialTick, int mouseX, int mouseY) {
+        AccessibilityConfig accessibility = AccessibilityHolder.get();
         boolean present = menu.status(BridgeStationBlockEntity.IDX_PRESENT) != 0;
         int shipAlertForBorder = present ? menu.status(BridgeStationBlockEntity.HELM_IDX_SHIP_ALERT) : 0;
-        int border = BridgeAccessibleEffects.borderColor(shipAlertForBorder, PANEL_BORDER);
 
-        graphics.fill(leftPos, topPos, leftPos + imageWidth, topPos + imageHeight, PANEL_BG);
-        graphics.fill(leftPos, topPos, leftPos + imageWidth, topPos + 2, border);
-        graphics.fill(leftPos, topPos + imageHeight - 2, leftPos + imageWidth, topPos + imageHeight, border);
-        graphics.fill(leftPos, topPos, leftPos + 2, topPos + imageHeight, border);
-        graphics.fill(leftPos + imageWidth - 2, topPos, leftPos + imageWidth, topPos + imageHeight, border);
+        ConsoleChrome.panel(graphics, leftPos, topPos, imageWidth, imageHeight, PANEL_BORDER, shipAlertForBorder);
 
-        int left = leftPos + 10;
+        int left = leftPos + ConsoleSpacing.PANEL_PADDING;
         int top = topPos + 8;
-        graphics.drawString(font, title, left, top, 0xFF90E0FF, false);
+        ConsoleChrome.text(graphics, font, ConsoleTypography.HEADING, title, left, top, HEADING_COLOR);
 
         if (!present) {
-            graphics.drawString(font, "NO SIGNAL", left, top + 20, TEXT_DIM, false);
+            ConsoleChrome.text(graphics, font, ConsoleTypography.VALUE,
+                    Component.translatable("voidcraft.viewport.no_signal"), left, top + 20,
+                    ConsolePalette.stateArgb(ConsoleState.DISABLED, accessibility));
             return;
         }
 
@@ -102,31 +127,65 @@ public final class HelmConsoleScreen extends AbstractContainerScreen<HelmConsole
         int shipAlert = menu.status(BridgeStationBlockEntity.HELM_IDX_SHIP_ALERT);
 
         int y = top + 22;
-        graphics.drawString(font, "Control: " + (tokenHeld ? "HELD" : "NONE")
-                + "  Status: " + HELM_STATUSES[Math.min(status, HELM_STATUSES.length - 1)],
-                left, y, TEXT_PRIMARY, false);
-        y += 12;
-        graphics.drawString(font, String.format("Velocity %.1f m/s  (%.1f, %.1f, %.1f)",
-                speed, velX, velY, velZ), left, y, TEXT_DIM, false);
-        y += 12;
-        graphics.drawString(font, "Actuators: " + feasible + " feasible, " + excluded + " excluded"
-                + (saturated ? "  SATURATED" : ""),
-                left, y, saturated ? 0xFFFF8030 : TEXT_DIM, false);
-        y += 12;
-        graphics.drawString(font, "Degraded actuators: " + degraded,
-                left, y, degraded > 0 ? 0xFFFF8030 : TEXT_DIM, false);
-        y += 12;
-        graphics.drawString(font, "Ship condition: " + ALERT_LEVELS[Math.min(shipAlert, ALERT_LEVELS.length - 1)],
-                left, y, alertColor(shipAlert), false);
+        ConsoleChrome.text(graphics, font, ConsoleTypography.VALUE, controlLine(tokenHeld, status), left, y);
+        y += ConsoleSpacing.ROW_HEIGHT;
+        ConsoleChrome.text(graphics, font, ConsoleTypography.LABEL, velocityLine(speed, velX, velY, velZ), left, y);
+        y += ConsoleSpacing.ROW_HEIGHT;
+
+        int actuatorsColor = saturated
+                ? ConsolePalette.stateArgb(ConsoleState.WARNING, accessibility)
+                : ConsolePalette.textArgb(ConsoleTypography.LABEL);
+        ConsoleChrome.text(graphics, font, ConsoleTypography.LABEL,
+                actuatorsLine(feasible, excluded, saturated), left, y, actuatorsColor);
+        y += ConsoleSpacing.ROW_HEIGHT;
+
+        int degradedColor = degraded > 0
+                ? ConsolePalette.stateArgb(ConsoleState.WARNING, accessibility)
+                : ConsolePalette.textArgb(ConsoleTypography.LABEL);
+        ConsoleChrome.text(graphics, font, ConsoleTypography.LABEL, degradedLine(degraded), left, y, degradedColor);
+        y += ConsoleSpacing.ROW_HEIGHT;
+
+        ConsoleChrome.text(graphics, font, ConsoleTypography.LABEL, shipConditionLine(shipAlert), left, y,
+                AlertPalette.levelArgb(shipAlert, accessibility));
     }
 
-    private static int alertColor(int level) {
-        return switch (Math.min(level, 3)) {
-            case 1 -> 0xFFE0C040;
-            case 2 -> 0xFFFF8030;
-            case 3 -> 0xFFFF3030;
-            default -> 0xFF60E080;
-        };
+    private static Component controlLine(boolean tokenHeld, int status) {
+        Component control = Component.translatable("voidcraft.console.label_value",
+                Component.translatable("voidcraft.helm.token"),
+                Component.translatable(tokenHeld ? "voidcraft.helm.token.held" : "voidcraft.helm.token.free"));
+        Component statusValue = Component.translatable(HELM_STATUS_KEYS[Math.min(status, HELM_STATUS_KEYS.length - 1)]);
+        Component statusLine = Component.translatable("voidcraft.console.label_value",
+                Component.translatable("voidcraft.helm.status"), statusValue);
+        return control.copy().append("  ").append(statusLine);
+    }
+
+    private static Component velocityLine(double speed, double velX, double velY, double velZ) {
+        Component value = Component.translatable("voidcraft.helm.velocity_line",
+                format(speed), format(velX), format(velY), format(velZ));
+        return Component.translatable("voidcraft.console.label_value_plain",
+                Component.translatable("voidcraft.helm.velocity"), value);
+    }
+
+    private static Component actuatorsLine(int feasible, int excluded, boolean saturated) {
+        Component value = Component.translatable("voidcraft.helm.actuators_line", feasible, excluded);
+        Component line = Component.translatable("voidcraft.console.label_value",
+                Component.translatable("voidcraft.helm.actuators"), value);
+        return saturated ? line.copy().append("  ").append(Component.translatable("voidcraft.helm.saturated")) : line;
+    }
+
+    private static Component degradedLine(int degraded) {
+        return Component.translatable("voidcraft.console.label_value",
+                Component.translatable("voidcraft.helm.degraded"), degraded);
+    }
+
+    private static Component shipConditionLine(int shipAlert) {
+        Component value = Component.translatable(ALERT_KEYS[Math.min(shipAlert, ALERT_KEYS.length - 1)]);
+        return Component.translatable("voidcraft.console.label_value",
+                Component.translatable("voidcraft.bridge.ship_condition"), value);
+    }
+
+    private static String format(double value) {
+        return String.format(Locale.ROOT, "%.1f", value);
     }
 
     @Override
@@ -134,12 +193,4 @@ public final class HelmConsoleScreen extends AbstractContainerScreen<HelmConsole
         renderBackground(graphics);
         super.render(graphics, mouseX, mouseY, partialTick);
     }
-
-    // Order matches dev.voidcraft.model.helm.HelmStatus exactly; HELM_IDX_STATUS is that enum's
-    // raw ordinal (see BridgeStatusSourceImpl), so this array must track it value-for-value.
-    private static final String[] HELM_STATUSES = {
-        "IDLE", "UNDER CONTROL", "E-STOP", "ACHIEVED", "SATURATED",
-        "INFEASIBLE", "POWER STARVED", "ALLOCATOR FAILED", "DISCONNECTED", "UNLOADED",
-    };
-    private static final String[] ALERT_LEVELS = {"NOMINAL", "CAUTION", "WARNING", "CRITICAL"};
 }

@@ -2,6 +2,7 @@ package dev.voidcraft.adapter.fabric.client.sensor;
 
 import dev.voidcraft.adapter.fabric.client.bridge.AccessibilityHolder;
 import dev.voidcraft.client.bridge.AccessibilityConfig;
+import dev.voidcraft.client.bridge.ConsolePalette;
 import dev.voidcraft.client.lock.LockTracker;
 import dev.voidcraft.client.sensor.ScienceHudPresentation;
 import dev.voidcraft.contract.sensor.ScienceProjection;
@@ -25,10 +26,14 @@ import net.minecraft.network.chat.Component;
  * ScienceClientState} — nothing is computed, only formatted, matching {@code ShieldImpactHud}'s own
  * split between decoding and presentation. Locks are drawn by {@link LockIndicator}, the one lock
  * component, which the Tactical console calls the same way.
+ *
+ * <p>Its one colour comes from Issue #148's shared {@link ConsolePalette} rather than a private
+ * constant, so a plain HUD readout line reads the same white as a bridge console's own high-value
+ * text instead of the two ever drifting apart by hand.
  */
 public final class ScienceHud {
 
-    private static final int LINE_COLOR = 0xFFE0E0E0;
+    private static final int LINE_COLOR = ConsolePalette.TEXT_PRIMARY;
     private static final int LINE_HEIGHT = 10;
 
     private ScienceHud() {

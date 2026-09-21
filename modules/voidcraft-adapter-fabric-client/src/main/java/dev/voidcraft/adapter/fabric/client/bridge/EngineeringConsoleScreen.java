@@ -2,6 +2,12 @@ package dev.voidcraft.adapter.fabric.client.bridge;
 
 import dev.voidcraft.adapter.fabric.bridge.BridgeStationBlockEntity;
 import dev.voidcraft.adapter.fabric.bridge.EngineeringConsoleMenu;
+import dev.voidcraft.client.bridge.AccessibilityConfig;
+import dev.voidcraft.client.bridge.AlertPalette;
+import dev.voidcraft.client.bridge.ConsolePalette;
+import dev.voidcraft.client.bridge.ConsoleSpacing;
+import dev.voidcraft.client.bridge.ConsoleState;
+import dev.voidcraft.client.bridge.ConsoleTypography;
 import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.client.gui.components.Button;
 import net.minecraft.client.gui.screens.inventory.AbstractContainerScreen;
@@ -15,15 +21,34 @@ import net.minecraft.world.entity.player.Inventory;
  * <p>Everything drawn here reads {@link EngineeringConsoleMenu#status}, which is vanilla
  * {@link net.minecraft.world.inventory.ContainerData} the server refreshes every tick — no bespoke
  * networking, just ordinary widgets over a hand-drawn panel instead of the vanilla inventory
- * texture Issue #19 was asked not to leave this as a placeholder of.
+ * texture Issue #19 was asked not to leave this as a placeholder of. Its chrome, colours, and bars
+ * come from Issue #148's one console visual language ({@link ConsoleChrome},
+ * {@link ConsolePalette}) rather than screen-private constants, and every string is a translation
+ * key alongside {@link HelmConsoleScreen}'s own.
  */
 public final class EngineeringConsoleScreen extends AbstractContainerScreen<EngineeringConsoleMenu> {
 
-    private static final int PANEL_BG = 0xE6111318;
     private static final int PANEL_BORDER = 0xFFFF8C28;
-    private static final int TEXT_PRIMARY = 0xFFE8E8EC;
-    private static final int TEXT_DIM = 0xFFB0B0BC;
-    private static final int BAR_TRACK = 0xFF262A33;
+    private static final int HEADING_COLOR = 0xFFFFD080;
+    private static final int HEAT_WARNING_PERMILLE = 700;
+    private static final int HEAT_CRITICAL_PERMILLE = 1000;
+
+    private static final String[] MODE_KEYS = {
+        "voidcraft.engineering.mode.running",
+        "voidcraft.engineering.mode.shutting_down",
+        "voidcraft.engineering.mode.shutdown",
+        "voidcraft.engineering.mode.scrammed",
+        "voidcraft.engineering.mode.restarting",
+    };
+    private static final String[] ALARM_KEYS = {
+        "voidcraft.engineering.alarm.nominal",
+        "voidcraft.engineering.alarm.warning",
+        "voidcraft.engineering.alarm.critical",
+        "voidcraft.engineering.alarm.damaging",
+    };
+    private static final String[] ALERT_KEYS = {
+        "voidcraft.alert.nominal", "voidcraft.alert.caution", "voidcraft.alert.warning", "voidcraft.alert.critical",
+    };
 
     /**
      * @param menu the synced menu
@@ -69,22 +94,20 @@ public final class EngineeringConsoleScreen extends AbstractContainerScreen<Engi
 
     @Override
     protected void renderBg(GuiGraphics graphics, float partialTick, int mouseX, int mouseY) {
+        AccessibilityConfig accessibility = AccessibilityHolder.get();
         boolean present = menu.status(BridgeStationBlockEntity.IDX_PRESENT) != 0;
         int shipAlertForBorder = present ? menu.status(BridgeStationBlockEntity.ENG_IDX_SHIP_ALERT) : 0;
-        int border = BridgeAccessibleEffects.borderColor(shipAlertForBorder, PANEL_BORDER);
 
-        graphics.fill(leftPos, topPos, leftPos + imageWidth, topPos + imageHeight, PANEL_BG);
-        graphics.fill(leftPos, topPos, leftPos + imageWidth, topPos + 2, border);
-        graphics.fill(leftPos, topPos + imageHeight - 2, leftPos + imageWidth, topPos + imageHeight, border);
-        graphics.fill(leftPos, topPos, leftPos + 2, topPos + imageHeight, border);
-        graphics.fill(leftPos + imageWidth - 2, topPos, leftPos + imageWidth, topPos + imageHeight, border);
+        ConsoleChrome.panel(graphics, leftPos, topPos, imageWidth, imageHeight, PANEL_BORDER, shipAlertForBorder);
 
-        int left = leftPos + 10;
+        int left = leftPos + ConsoleSpacing.PANEL_PADDING;
         int top = topPos + 8;
 
-        graphics.drawString(font, title, left, top, 0xFFFFD080, false);
+        ConsoleChrome.text(graphics, font, ConsoleTypography.HEADING, title, left, top, HEADING_COLOR);
         if (!present) {
-            graphics.drawString(font, "NO SIGNAL", left, top + 20, TEXT_DIM, false);
+            ConsoleChrome.text(graphics, font, ConsoleTypography.VALUE,
+                    Component.translatable("voidcraft.viewport.no_signal"), left, top + 20,
+                    ConsolePalette.stateArgb(ConsoleState.DISABLED, accessibility));
             return;
         }
 
@@ -99,56 +122,73 @@ public final class EngineeringConsoleScreen extends AbstractContainerScreen<Engi
         int trips = menu.status(BridgeStationBlockEntity.ENG_IDX_QUEUED_TRIPS);
 
         int y = top + 22;
-        graphics.drawString(font, "Mode: " + REACTOR_MODES[Math.min(mode, REACTOR_MODES.length - 1)],
-                left, y, TEXT_PRIMARY, false);
-        y += 12;
-        graphics.drawString(font,
-                "Output " + ceiling + "W  Target " + (target < 0 ? "AUTO" : target + "W"),
-                left, y, TEXT_DIM, false);
-        y += 14;
+        ConsoleChrome.text(graphics, font, ConsoleTypography.VALUE, modeLine(mode), left, y);
+        y += ConsoleSpacing.ROW_HEIGHT;
+        ConsoleChrome.text(graphics, font, ConsoleTypography.LABEL, outputLine(ceiling, target), left, y);
+        y += ConsoleSpacing.SECTION_GAP;
 
-        bar(graphics, left, y, 160, heatPermille, alertColorForFraction(heatPermille), "Heat");
-        y += 16;
-        bar(graphics, left, y, 160, coolantPermille, 0xFF3090D0, "Coolant");
-        y += 18;
+        ConsoleChrome.bar(graphics, font, left, y, 160, heatPermille, HEAT_WARNING_PERMILLE, HEAT_CRITICAL_PERMILLE,
+                Component.translatable("voidcraft.engineering.heat"), accessibility);
+        y += ConsoleSpacing.SECTION_GAP + 2;
+        ConsoleChrome.bar(graphics, font, left, y, 160, coolantPermille,
+                Component.translatable("voidcraft.engineering.coolant"));
+        y += ConsoleSpacing.SECTION_GAP + 4;
 
-        graphics.drawString(font,
-                "Alarm: " + ALARM_LEVELS[Math.min(alarm, ALARM_LEVELS.length - 1)],
-                left, y, alarm >= 2 ? 0xFFFF6040 : TEXT_DIM, false);
-        y += 12;
-        graphics.drawString(font,
-                "Network: " + (overloaded ? "OVERLOADED" : "nominal") + "  Trips " + trips,
-                left, y, overloaded ? 0xFFFF6040 : TEXT_DIM, false);
-        y += 12;
-        graphics.drawString(font, "Ship condition: " + ALERT_LEVELS[Math.min(shipAlert, ALERT_LEVELS.length - 1)],
-                left, y, alertColor(shipAlert), false);
+        int alarmColor = alarm >= 2
+                ? ConsolePalette.stateArgb(ConsoleState.CRITICAL, accessibility)
+                : ConsolePalette.textArgb(ConsoleTypography.LABEL);
+        ConsoleChrome.text(graphics, font, ConsoleTypography.LABEL, alarmLine(alarm), left, y, alarmColor);
+        y += ConsoleSpacing.ROW_HEIGHT;
+
+        int networkColor = overloaded
+                ? ConsolePalette.stateArgb(ConsoleState.CRITICAL, accessibility)
+                : ConsolePalette.textArgb(ConsoleTypography.LABEL);
+        ConsoleChrome.text(graphics, font, ConsoleTypography.LABEL,
+                networkLine(overloaded, trips), left, y, networkColor);
+        y += ConsoleSpacing.ROW_HEIGHT;
+
+        ConsoleChrome.text(graphics, font, ConsoleTypography.LABEL, shipConditionLine(shipAlert), left, y,
+                AlertPalette.levelArgb(shipAlert, accessibility));
     }
 
-    private void bar(GuiGraphics graphics, int x, int y, int width, int fillPermille, int color, String label) {
-        graphics.drawString(font, label, x, y, TEXT_DIM, false);
-        int barY = y + 10;
-        graphics.fill(x, barY, x + width, barY + 6, BAR_TRACK);
-        int filled = Math.max(0, Math.min(width, width * Math.min(1000, fillPermille) / 1000));
-        graphics.fill(x, barY, x + filled, barY + 6, color);
+    private static Component modeLine(int mode) {
+        Component value = Component.translatable(MODE_KEYS[Math.min(mode, MODE_KEYS.length - 1)]);
+        return Component.translatable("voidcraft.console.label_value",
+                Component.translatable("voidcraft.engineering.mode"), value);
     }
 
-    private static int alertColorForFraction(int permille) {
-        if (permille >= 1000) {
-            return 0xFFFF3030;
-        }
-        if (permille >= 700) {
-            return 0xFFFF8030;
-        }
-        return 0xFF40C060;
+    private static Component outputLine(int ceiling, int target) {
+        Component output = Component.translatable("voidcraft.console.label_value_plain",
+                Component.translatable("voidcraft.engineering.output"),
+                Component.translatable("voidcraft.engineering.watts", ceiling));
+        Component targetValue = target < 0
+                ? Component.translatable("voidcraft.engineering.target_auto")
+                : Component.translatable("voidcraft.engineering.watts", target);
+        Component targetLine = Component.translatable("voidcraft.console.label_value_plain",
+                Component.translatable("voidcraft.engineering.target"), targetValue);
+        return output.copy().append("  ").append(targetLine);
     }
 
-    private static int alertColor(int level) {
-        return switch (Math.min(level, 3)) {
-            case 1 -> 0xFFE0C040;
-            case 2 -> 0xFFFF8030;
-            case 3 -> 0xFFFF3030;
-            default -> 0xFF60E080;
-        };
+    private static Component alarmLine(int alarm) {
+        Component value = Component.translatable(ALARM_KEYS[Math.min(alarm, ALARM_KEYS.length - 1)]);
+        return Component.translatable("voidcraft.console.label_value",
+                Component.translatable("voidcraft.engineering.alarm"), value);
+    }
+
+    private static Component networkLine(boolean overloaded, int trips) {
+        Component networkValue = Component.translatable(
+                overloaded ? "voidcraft.engineering.network.overloaded" : "voidcraft.engineering.network.nominal");
+        Component network = Component.translatable("voidcraft.console.label_value",
+                Component.translatable("voidcraft.engineering.network"), networkValue);
+        Component tripsLine = Component.translatable("voidcraft.console.label_value_plain",
+                Component.translatable("voidcraft.engineering.trips"), trips);
+        return network.copy().append("  ").append(tripsLine);
+    }
+
+    private static Component shipConditionLine(int shipAlert) {
+        Component value = Component.translatable(ALERT_KEYS[Math.min(shipAlert, ALERT_KEYS.length - 1)]);
+        return Component.translatable("voidcraft.console.label_value",
+                Component.translatable("voidcraft.bridge.ship_condition"), value);
     }
 
     @Override
@@ -156,8 +196,4 @@ public final class EngineeringConsoleScreen extends AbstractContainerScreen<Engi
         renderBackground(graphics);
         super.render(graphics, mouseX, mouseY, partialTick);
     }
-
-    private static final String[] REACTOR_MODES = {"RUNNING", "SHUTTING DOWN", "SHUTDOWN", "SCRAMMED", "RESTARTING"};
-    private static final String[] ALARM_LEVELS = {"nominal", "warning", "critical", "DAMAGING"};
-    private static final String[] ALERT_LEVELS = {"NOMINAL", "CAUTION", "WARNING", "CRITICAL"};
 }
