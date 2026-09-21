@@ -76,6 +76,82 @@ class WeaponFireClientStateTest {
         assertSame(WeaponFireClientState.sparkBudget(), WeaponFireClientState.sparkBudget());
     }
 
+    // ------------------------------------------------------------------
+    // Issue #149: the dimension-change leg of "no residue".
+    // ------------------------------------------------------------------
+
+    @Test
+    @DisplayName("a level this client has not seen before drops what the last one left behind")
+    void aNewLevelDropsTheLastLevelsTracers() {
+        Object leftBehind = new Object();
+        Object arrivedIn = new Object();
+        WeaponFireClientState.observeLevel(leftBehind);
+        WeaponFireClientState.effects().accept(
+                1L, ORIGIN, ENDPOINT, true, WeaponKind.BEAM.ordinal(),
+                WeaponFireClientState.tick());
+        assertTrue(WeaponFireClientState.effects().activeCount(WeaponFireClientState.tick()) > 0);
+
+        WeaponFireClientState.observeLevel(arrivedIn);
+
+        assertEquals(
+                0, WeaponFireClientState.effects().activeCount(WeaponFireClientState.tick()),
+                "a tracer anchored to a ship id in the level just left must not survive the change");
+    }
+
+    @Test
+    @DisplayName("the level it is already in, observed again, leaves live tracers alone")
+    void theSameLevelKeepsItsTracers() {
+        Object level = new Object();
+        WeaponFireClientState.observeLevel(level);
+        WeaponFireClientState.effects().accept(
+                1L, ORIGIN, ENDPOINT, true, WeaponKind.BEAM.ordinal(),
+                WeaponFireClientState.tick());
+
+        WeaponFireClientState.observeLevel(level);
+        WeaponFireClientState.observeLevel(level);
+
+        assertTrue(
+                WeaponFireClientState.effects().activeCount(WeaponFireClientState.tick()) > 0,
+                "this is read every client tick: a same-level observation must not be a reset");
+    }
+
+    @Test
+    @DisplayName("leaving a level for no level at all clears the store too")
+    void leavingALevelForNoneClearsTheStore() {
+        WeaponFireClientState.observeLevel(new Object());
+        WeaponFireClientState.effects().accept(
+                1L, ORIGIN, ENDPOINT, true, WeaponKind.BEAM.ordinal(),
+                WeaponFireClientState.tick());
+
+        WeaponFireClientState.observeLevel(null);
+
+        assertEquals(
+                0, WeaponFireClientState.effects().activeCount(WeaponFireClientState.tick()),
+                "a client dropped back to the title screen holds nothing to draw on");
+    }
+
+    @Test
+    @DisplayName("a level change returns the spark allowance, not just the tracers")
+    void aLevelChangeReturnsTheSparkAllowance() {
+        long tick = WeaponFireClientState.tick();
+        WeaponFireClientState.observeLevel(null);
+        WeaponFireClientState.observeLevel(new Object());
+        int first = WeaponFireClientState.sparkBudget().grantForImpact(true, 4, tick);
+        assertTrue(first > 0, "fixture must start from a budget with something in it");
+        for (int burst = 0; burst < 100; burst++) {
+            WeaponFireClientState.sparkBudget().grantForImpact(true, 1_000, tick);
+        }
+        assertEquals(
+                0, WeaponFireClientState.sparkBudget().grantForImpact(true, 4, tick),
+                "fixture must have spent the tick out before the change under test");
+
+        WeaponFireClientState.observeLevel(new Object());
+
+        assertEquals(
+                first, WeaponFireClientState.sparkBudget().grantForImpact(true, 4, tick),
+                "a spent allowance must not follow the client into the next dimension");
+    }
+
     @Test
     @DisplayName("the clock advances monotonically")
     void theClockAdvances() {

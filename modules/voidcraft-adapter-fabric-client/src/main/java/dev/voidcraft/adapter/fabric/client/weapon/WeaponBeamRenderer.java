@@ -41,7 +41,10 @@ import org.joml.Vector3d;
  * the core read as hot where it overlaps its own glow, and what stops a fading beam from darkening
  * the hull behind it. All of the geometry comes from {@link WeaponTracerGeometry}, all of the
  * colours and lifetimes from {@link WeaponTracerStyle}, so this class decides only two things: how
- * far away each discharge is, and which vertices that puts in the buffer.
+ * far away each discharge is, and which vertices that puts in the buffer. Even the per-layer colour
+ * and fade come from {@link WeaponTracerGeometry.Layer}, so the one presentational decision distance
+ * makes — that a far-field ribbon keeps the firing kind's colour rather than the core's white — sits
+ * where a test can read it.
  *
  * <p><b>What bounds the work.</b> The live-tracer cap and the per-tracer quad count are pinned
  * against one another in {@link WeaponTracerStyle}, so the worst case here is
@@ -155,8 +158,12 @@ public final class WeaponBeamRenderer {
         List<WeaponTracerGeometry.Quad> quads =
                 discharge.geometry().quads(discharge.detail(), discharge.hit());
         for (WeaponTracerGeometry.Quad quad : quads) {
-            int argb = colorArgbFor(quad.layer(), discharge.style());
-            double alphaScale = alphaScaleFor(quad.layer(), discharge);
+            WeaponTracerGeometry.Layer layer = quad.layer();
+            int argb = layer.colorArgb(discharge.style());
+            // The ribbons fade on the beam's clock; the two flashes on their own shorter one.
+            double clock = layer.fadesOnTheFlashClock()
+                    ? discharge.flashAlpha() : discharge.beamAlpha();
+            double alphaScale = clock * layer.alphaScale(discharge.style());
             if (alphaScale <= 0.0) {
                 continue;
             }
@@ -169,21 +176,6 @@ public final class WeaponBeamRenderer {
             vertex(buffer, pose, quad.c(), red, green, blue, alpha);
             vertex(buffer, pose, quad.d(), red, green, blue, alpha);
         }
-    }
-
-    /** The core is the near-white layer; every other layer carries the mount kind's own colour. */
-    private static int colorArgbFor(WeaponTracerGeometry.Layer layer, WeaponTracerStyle style) {
-        return layer == WeaponTracerGeometry.Layer.CORE
-                ? style.coreColorArgb() : style.glowColorArgb();
-    }
-
-    /** The ribbons fade on the beam's clock; the two flashes fade on their own shorter one. */
-    private static double alphaScaleFor(WeaponTracerGeometry.Layer layer, Prepared discharge) {
-        return switch (layer) {
-            case CORE -> discharge.beamAlpha() * discharge.style().coreAlphaScale();
-            case GLOW -> discharge.beamAlpha() * discharge.style().glowAlphaScale();
-            case MUZZLE_FLASH, IMPACT_FLASH -> discharge.flashAlpha();
-        };
     }
 
     private static void vertex(

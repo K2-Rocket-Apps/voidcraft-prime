@@ -29,13 +29,14 @@ import org.joml.Vector3dc;
  * than in a second geometry class, so there stays exactly one tested pure function between
  * ship-local space and the vertex buffer. Nothing downstream of it may rotate anything again.
  *
- * <p>The ribbon's perpendicular is a fixed cross product against world-up rather than a
- * camera-facing billboard: simpler, and — since {@code ShieldFieldRenderer} already disables
- * culling to draw both sides of its own geometry — a defensible first cut for a tracer that only
- * needs to be visible, not always face-on. A beam aligned with world-up falls back to world-east so
- * the perpendicular is never degenerate. The two <i>flashes</i> are billboards and do face the
- * camera, which they can do without a camera type because the viewpoint the caller already passes
- * is the camera: a flash's centre, being viewpoint-relative, is itself the line of sight to it.
+ * <p>Every quad here faces the viewer. A <i>flash</i> is a square billboard square to the line of
+ * sight to its centre; a <i>ribbon</i> cannot pivot about the beam it is drawn on, so it is widened
+ * along the one direction that is perpendicular to both the beam and that line of sight, which is
+ * the closest a ribbon gets to face-on and is enough to stop it collapsing. Neither needs a camera
+ * type: the caller already passes the viewpoint every coordinate is measured from, so a
+ * viewpoint-relative point is itself the line of sight to it. The degenerate cases — a beam fired
+ * straight at the viewer, and one aligned with world-up — fall back to a fixed basis rather than
+ * to a zero-length cross.
  */
 public final class WeaponTracerGeometry {
 
@@ -96,7 +97,26 @@ public final class WeaponTracerGeometry {
         return shipToWorld.transformPosition(new Vector3d(point.x(), point.y(), point.z()));
     }
 
-    /** The unit perpendicular the ribbon is widened along, never degenerate. */
+    /**
+     * The unit perpendicular the ribbon is widened along: across the beam <i>and</i> across the
+     * line of sight to it, so the quad presents its face to the viewer wherever they stand.
+     *
+     * <p>{@code origin} and {@code endpoint} are already measured from the viewpoint, so their
+     * midpoint <i>is</i> the line of sight to the beam and no camera type is needed to face one —
+     * the same trick {@link #billboard} uses.
+     *
+     * <p>The first cut crossed against world-up instead, which put every ribbon in a horizontal
+     * plane. Screenshots of a real client are what showed the cost: a viewer level with a
+     * horizontal beam saw the quad edge-on, where 18cm of turret glow projects to well under a
+     * pixel and the whole discharge thins to a stipple. A beam that is invisible from one quarter
+     * does not satisfy "visible against both empty space and a lit hull", and at the level-of-detail
+     * ranges, where the single far-field ribbon is all there is, it is the difference between a
+     * readable shot and nothing at all.
+     *
+     * <p>Two fallbacks, in order, and neither can be reached with anything finite in hand: a beam
+     * fired straight down the line of sight has a degenerate camera-facing cross and keeps the old
+     * world-up basis; a beam that is also aligned with world-up takes world-east.
+     */
     private static Vector3d unitPerpendicular(Vector3dc origin, Vector3dc endpoint) {
         Vector3d beam = new Vector3d(endpoint).sub(origin);
         if (beam.lengthSquared() < DEGENERATE_EPSILON) {
@@ -105,6 +125,13 @@ public final class WeaponTracerGeometry {
             return new Vector3d(WORLD_EAST);
         }
         Vector3d beamDir = beam.normalize();
+        Vector3d lineOfSight = new Vector3d(origin).add(endpoint).mul(0.5);
+        if (lineOfSight.lengthSquared() >= DEGENERATE_EPSILON) {
+            Vector3d facing = new Vector3d(beamDir).cross(lineOfSight.normalize());
+            if (facing.lengthSquared() >= DEGENERATE_EPSILON) {
+                return facing.normalize();
+            }
+        }
         Vector3d candidate = new Vector3d(beamDir).cross(WORLD_UP);
         if (candidate.lengthSquared() < DEGENERATE_EPSILON) {
             candidate = new Vector3d(beamDir).cross(WORLD_EAST);
@@ -139,7 +166,15 @@ public final class WeaponTracerGeometry {
                 new Vector3d(centre), right.mul(halfSizeMetres), up.mul(halfSizeMetres));
     }
 
-    /** Which layer of the discharge a quad belongs to, and therefore how it is coloured. */
+    /**
+     * Which layer of the discharge a quad belongs to, and therefore how it is coloured and on which
+     * clock it fades.
+     *
+     * <p>The mapping lives here, beside the geometry, rather than in the renderer: a colour table
+     * inside a GL pass is a table no test can read, and this one carries a decision worth pinning —
+     * that the far-field ribbon keeps the firing kind's own colour instead of the core's white.
+     * Each answer is read straight out of {@link WeaponTracerStyle}; nothing is invented here.
+     */
     public enum Layer {
         /**
          * The wide, dim, coloured outer ribbon. Emitted first only so a reader meets the layers in
@@ -148,15 +183,63 @@ public final class WeaponTracerGeometry {
          */
         GLOW,
         /**
-         * The bright, near-white inner ribbon. Narrow at {@link WeaponBeamDetail#FULL}; at
-         * {@link WeaponBeamDetail#CORE_ONLY} this same layer carries the wider far-field ribbon,
-         * because a 6cm filament at 48m is about one pixel.
+         * The bright, near-white inner ribbon, drawn only at {@link WeaponBeamDetail#FULL}. A 6cm
+         * filament at 48m is about one pixel, which is why it is not what distance degrades to.
          */
         CORE,
+        /**
+         * The single ribbon {@link WeaponBeamDetail#CORE_ONLY} degrades to: the pre-layering beam,
+         * in the pre-layering width and the firing kind's own colour.
+         */
+        DISTANT,
         /** The flash at the mount. */
         MUZZLE_FLASH,
         /** The flash where the shot lands. */
-        IMPACT_FLASH
+        IMPACT_FLASH;
+
+        /**
+         * This layer's packed ARGB colour for one firing kind.
+         *
+         * @param style the firing kind's presentation constants
+         * @return the packed ARGB a renderer should give every vertex of such a quad
+         */
+        public int colorArgb(WeaponTracerStyle style) {
+            Objects.requireNonNull(style, "style");
+            return switch (this) {
+                case CORE -> style.coreColorArgb();
+                case DISTANT -> style.distantColorArgb();
+                case GLOW, MUZZLE_FLASH, IMPACT_FLASH -> style.glowColorArgb();
+            };
+        }
+
+        /**
+         * This layer's share of whichever fade it rides, in {@code (0, 1]}.
+         *
+         * <p>The two flashes take their whole brightness from their own clock and so scale by one;
+         * the ribbons each take a fixed share of the beam's, which is what keeps the glow the
+         * dimmer layer at every point in a fade rather than only at the start of one.
+         *
+         * @param style the firing kind's presentation constants
+         * @return the multiplier to apply to this layer's clock
+         */
+        public double alphaScale(WeaponTracerStyle style) {
+            Objects.requireNonNull(style, "style");
+            return switch (this) {
+                case CORE -> style.coreAlphaScale();
+                case GLOW -> style.glowAlphaScale();
+                case DISTANT -> style.distantAlphaScale();
+                case MUZZLE_FLASH, IMPACT_FLASH -> 1.0;
+            };
+        }
+
+        /**
+         * Whether this layer fades on the flashes' own shorter clock rather than the beam's.
+         *
+         * @return {@code true} for the two flashes only
+         */
+        public boolean fadesOnTheFlashClock() {
+            return this == MUZZLE_FLASH || this == IMPACT_FLASH;
+        }
     }
 
     /**
@@ -262,8 +345,8 @@ public final class WeaponTracerGeometry {
             }
             if (!detail.drawsGlowAndFlashes()) {
                 // The far-field fallback is the pre-layering ribbon, not the bare core: see
-                // WeaponTracerStyle#distantHalfWidthMetres.
-                return List.of(ribbon(Layer.CORE, distant));
+                // WeaponTracerStyle#distantHalfWidthMetres and #distantColorArgb.
+                return List.of(ribbon(Layer.DISTANT, distant));
             }
             if (!hit) {
                 return List.of(

@@ -1,6 +1,7 @@
 package dev.voidcraft.model.weapon;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNotEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -136,6 +137,26 @@ class WeaponTracerStyleTest {
                     style.distantHalfWidthMetres() < style.glowHalfWidthMetres(),
                     kind + " far-field ribbon must be no wider than the full discharge");
         }
+    }
+
+    @Test
+    @DisplayName("the far-field ribbon is the pre-layering beam in colour as well as in width")
+    void farFieldRibbonKeepsTheKindsOwnColour() {
+        for (WeaponKind kind : WeaponKind.values()) {
+            WeaponTracerStyle style = WeaponTracerStyle.forKind(kind);
+            assertEquals(
+                    style.glowColorArgb(), style.distantColorArgb(),
+                    kind + " must keep the colour that says which mount fired at the one range "
+                            + "where colour is all that is left of it");
+            assertEquals(
+                    style.coreAlphaScale(), style.distantAlphaScale(), 1.0e-9,
+                    kind + " draws the far-field ribbon at full strength: it is the only layer "
+                            + "left, so nothing else is adding to it");
+        }
+        assertNotEquals(
+                BEAM.distantColorArgb(), SPINAL.distantColorArgb(),
+                "a turret and a spinal that are told apart by colour up close must still be at "
+                        + "range, which a shared near-white fallback would prevent");
     }
 
     @Test
