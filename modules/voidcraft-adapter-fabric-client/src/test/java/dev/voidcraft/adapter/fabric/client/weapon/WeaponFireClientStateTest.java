@@ -118,7 +118,11 @@ class WeaponFireClientStateTest {
     @Test
     @DisplayName("leaving a level for no level at all clears the store too")
     void leavingALevelForNoneClearsTheStore() {
-        WeaponFireClientState.observeLevel(new Object());
+        // The level is held in a local on purpose. Passing `new Object()` straight in leaves the
+        // store's weak reference as the only one, and a collection before the next line would make
+        // this test pass or fail on the garbage collector's timing rather than on the code.
+        Object level = new Object();
+        WeaponFireClientState.observeLevel(level);
         WeaponFireClientState.effects().accept(
                 1L, ORIGIN, ENDPOINT, true, WeaponKind.BEAM.ordinal(),
                 WeaponFireClientState.tick());
@@ -128,6 +132,41 @@ class WeaponFireClientStateTest {
         assertEquals(
                 0, WeaponFireClientState.effects().activeCount(WeaponFireClientState.tick()),
                 "a client dropped back to the title screen holds nothing to draw on");
+    }
+
+    @Test
+    @DisplayName("leaving a level still clears when that level has already been collected")
+    void leavingACollectedLevelStillClearsTheStore() {
+        // The production case this pins: the level is gone, the weak reference has cleared, and
+        // `observedLevel.get()` now answers null for the same reason `level` is null. Comparing
+        // those two alone would take the "nothing changed" branch and skip the reset.
+        WeaponFireClientState.observeLevel(new Object());
+        forceCollection();
+        WeaponFireClientState.effects().accept(
+                1L, ORIGIN, ENDPOINT, true, WeaponKind.BEAM.ordinal(),
+                WeaponFireClientState.tick());
+
+        WeaponFireClientState.observeLevel(null);
+
+        assertEquals(
+                0, WeaponFireClientState.effects().activeCount(WeaponFireClientState.tick()),
+                "a reset that depends on whether the collector has run yet is not a reset");
+    }
+
+    /**
+     * Makes a best effort to clear weak references to unreachable objects.
+     *
+     * <p>{@code System.gc()} is a hint, so this allocates until a reference it planted has cleared
+     * rather than assuming one call was enough. It gives up rather than looping forever: the test
+     * above is still correct on a collector that refuses, it just stops pinning as much.
+     */
+    private static void forceCollection() {
+        java.lang.ref.WeakReference<Object> canary = new java.lang.ref.WeakReference<>(new Object());
+        for (int attempt = 0; attempt < 50 && canary.get() != null; attempt++) {
+            System.gc();
+            byte[] pressure = new byte[1 << 20];
+            assertEquals(1 << 20, pressure.length);
+        }
     }
 
     @Test

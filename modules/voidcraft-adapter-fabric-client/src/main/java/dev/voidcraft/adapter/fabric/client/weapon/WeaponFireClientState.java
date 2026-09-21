@@ -27,10 +27,17 @@ public final class WeaponFireClientState {
      *
      * <p>Weak because the alternative is a static strong reference to a {@code ClientLevel} the
      * game has already discarded, which would pin a whole world's client state for the rest of the
-     * session. It can only be cleared once the level is no longer the current one, by which point
-     * the identity comparison below has already fired.
+     * session. While a level is the current one it is strongly reachable from {@code Minecraft},
+     * so this reference cannot clear underneath a comparison against it.
+     *
+     * <p>It <i>can</i> clear once the level stops being current, which is why {@link #inLevel}
+     * exists beside it: a cleared reference and "no level at all" both read as {@code null}, and
+     * the difference between them is the difference between owing a reset and not.
      */
     private static WeakReference<Object> observedLevel = new WeakReference<>(null);
+
+    /** Whether the last observation was of a level rather than of no level. */
+    private static boolean inLevel;
 
     private WeaponFireClientState() {
     }
@@ -81,12 +88,30 @@ public final class WeaponFireClientState {
      * <p>Takes {@code Object} deliberately. Identity is all this needs, and staying free of
      * Minecraft types is what keeps the reset unit-testable in a module whose real events are not.
      *
+     * <p><b>Why the null case is tracked separately.</b> A weak reference whose referent has been
+     * collected reads as {@code null}, and so does a client with no level. Comparing
+     * {@code observedLevel.get() == level} alone therefore cannot tell "the level I was in has
+     * been collected" from "there is no level", and on that reading a client leaving a world for
+     * the title screen skips its reset whenever the garbage collector got there first. That case
+     * is covered in production by the {@code DISCONNECT} reset, so it was not a live defect — but
+     * it was a coin flip, and a coin flip in a reset is not a reset.
+     *
      * @param level the client's current level, or {@code null} when it has none
      */
     public static void observeLevel(Object level) {
-        if (observedLevel.get() == level) {
+        if (level == null) {
+            if (!inLevel) {
+                return;
+            }
+            inLevel = false;
+            observedLevel = new WeakReference<>(null);
+            reset();
             return;
         }
+        if (inLevel && observedLevel.get() == level) {
+            return;
+        }
+        inLevel = true;
         observedLevel = new WeakReference<>(level);
         reset();
     }

@@ -88,7 +88,13 @@ public final class VoidcraftClientBootstrap implements ClientModInitializer {
             // Issue #149's dimension-change leg. Fabric publishes no client dimension-change event,
             // and neither ClientPlayConnectionEvents callback fires when a portal or an /execute in
             // swaps Minecraft.level for a new instance — so the change is detected here, by
-            // identity, before anything else this tick reads the store.
+            // identity.
+            //
+            // Being first in this handler buys less than it looks: the store's only writer is
+            // drained by Minecraft.runAllTasks() before the tick loop, and a frame can render
+            // between ticks, so a level swap can be drawn once before this sees it. What actually
+            // keeps that frame clean is WeaponBeamRenderer skipping any tracer whose ship id the
+            // new level does not have — this reset is what stops it lingering afterwards.
             WeaponFireClientState.observeLevel(client.level);
             ShieldImpactClientState.advanceTick();
             WeaponFireClientState.advanceTick();

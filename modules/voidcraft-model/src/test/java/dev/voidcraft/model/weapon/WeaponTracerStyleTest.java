@@ -160,6 +160,28 @@ class WeaponTracerStyleTest {
     }
 
     @Test
+    @DisplayName("every layer's colour is fully opaque, so an alpha scale is the only thing fading it")
+    void everyLayerColourIsOpaque() {
+        // Each layer's brightness is meant to be its alpha *scale* times its clock. The packed
+        // alpha byte in the colour multiplies that, invisibly, and today every colour carries 0xFF
+        // so the two agree. The far-field ribbon is where they could silently disagree: it takes
+        // its scale from the core and its packed colour from the glow, so a glow colour that was
+        // ever given a non-opaque byte would quietly stop it being the full-strength ribbon
+        // distantAlphaScale() promises.
+        for (WeaponKind kind : WeaponKind.values()) {
+            WeaponTracerStyle style = WeaponTracerStyle.forKind(kind);
+            assertEquals(
+                    0xFF, (style.coreColorArgb() >>> 24) & 0xFF, kind + " core colour must be opaque");
+            assertEquals(
+                    0xFF, (style.glowColorArgb() >>> 24) & 0xFF, kind + " glow colour must be opaque");
+            assertEquals(
+                    0xFF, (style.distantColorArgb() >>> 24) & 0xFF,
+                    kind + " far-field colour must be opaque, or its alpha scale is not the whole "
+                            + "story of how bright it is");
+        }
+    }
+
+    @Test
     @DisplayName("the live-tracer cap is the pre-layering cap divided by the fill multiplier")
     void theCapIsDerivedFromThePreLayeringCap() {
         assertEquals(24, WeaponTracerStyle.PRE_LAYERING_TRACER_CAP, "the cap #149 inherited");

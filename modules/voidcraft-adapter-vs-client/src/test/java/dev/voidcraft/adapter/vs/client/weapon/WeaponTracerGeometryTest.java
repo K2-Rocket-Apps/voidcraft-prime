@@ -278,13 +278,13 @@ class WeaponTracerGeometryTest {
 
         assertEquals(WeaponTracerGeometry.Layer.CORE, near.layer());
         assertEquals(layered.core().originLeft(), near.a());
-        assertEquals(layered.core().originRight(), near.b());
+        assertEquals(layered.core().endpointLeft(), near.b());
         assertEquals(layered.core().endpointRight(), near.c());
-        assertEquals(layered.core().endpointLeft(), near.d());
+        assertEquals(layered.core().originRight(), near.d());
         // At CORE_ONLY it is the wider far-field ribbon that is drawn, not the thin core.
         assertEquals(WeaponTracerGeometry.Layer.DISTANT, far.layer());
         assertEquals(layered.distant().originLeft(), far.a());
-        assertEquals(layered.distant().endpointLeft(), far.d());
+        assertEquals(layered.distant().originRight(), far.d());
     }
 
     @Test
@@ -412,6 +412,32 @@ class WeaponTracerGeometryTest {
         for (WeaponTracerGeometry.Layer layer : WeaponTracerGeometry.Layer.values()) {
             assertThrows(NullPointerException.class, () -> layer.colorArgb(null));
             assertThrows(NullPointerException.class, () -> layer.alphaScale(null));
+        }
+    }
+
+    @Test
+    @DisplayName("a ribbon quad's face points at the viewer, not away from it")
+    void ribbonQuadFacesTheViewer() {
+        // Once the perpendicular became beam x lineOfSight, the winding stopped being
+        // camera-independent: origin-first gave a normal pointing away from the camera at every
+        // viewpoint. Culling is off for this pass, so this pins intent rather than pixels.
+        for (Vector3d viewpoint : List.of(
+                new Vector3d(5.0, 30.0, 12.0),
+                new Vector3d(-14.0, -3.0, 7.0),
+                new Vector3d(5.0, 0.0, 30.0))) {
+            WeaponTracerGeometry.Layered layered = WeaponTracerGeometry.buildLayered(
+                    new Matrix4d(), ORIGIN_MODEL, ENDPOINT_MODEL, SPINAL, viewpoint);
+
+            for (WeaponTracerGeometry.Quad quad : layered.quads(WeaponBeamDetail.FULL, true)) {
+                Vector3d normal = new Vector3d(quad.b()).sub(quad.a())
+                        .cross(new Vector3d(quad.c()).sub(quad.b()));
+                // Every coordinate is viewpoint-relative, so the way back to the viewer from a
+                // corner is that corner negated.
+                Vector3d towardsViewer = new Vector3d(quad.a()).negate();
+                assertTrue(
+                        normal.dot(towardsViewer) > 0.0,
+                        quad.layer() + " seen from " + viewpoint + " must present its front face");
+            }
         }
     }
 

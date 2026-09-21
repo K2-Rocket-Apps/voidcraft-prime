@@ -20,7 +20,17 @@ public enum WeaponBeamDetail {
     /** Near enough to be worth the whole effect: core, outer glow, muzzle flash, impact flash. */
     FULL,
 
-    /** Far enough that only the bright core still reads. One quad. */
+    /**
+     * Far enough that the layers stop earning their vertices and one ribbon carries the discharge.
+     *
+     * <p>The name is older than what it draws. It degrades to a <i>single</i> quad, which is the
+     * cost this level exists to buy, but that quad is neither the core's width nor the core's
+     * colour: it is the pre-layering ribbon, at the mean of the core and glow half widths and in
+     * the firing kind's own colour. A bare 6cm core is about a pixel at the range this starts, and
+     * a beam that degrades into invisibility is not a level of detail. See
+     * {@link WeaponTracerStyle#distantHalfWidthMetres()} and
+     * {@link WeaponTracerStyle#distantColorArgb()}.
+     */
     CORE_ONLY,
 
     /** Past the interest radius. Nothing is drawn. */

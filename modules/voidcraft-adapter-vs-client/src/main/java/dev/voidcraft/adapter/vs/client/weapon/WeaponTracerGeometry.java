@@ -361,13 +361,24 @@ public final class WeaponTracerGeometry {
                     billboardQuad(Layer.IMPACT_FLASH, impactFlash));
         }
 
+        /**
+         * A ribbon's quad, wound so its face points at the viewer.
+         *
+         * <p>Since the perpendicular became {@code beamDirection × lineOfSight}, the winding is no
+         * longer camera-independent: walking the corners origin-first gives a normal of
+         * {@code lineOfSight} minus its beam-parallel part, which points <i>away</i> from the
+         * camera at every viewpoint rather than at half of them. Culling is disabled for this pass
+         * so nothing renders differently today, but a quad whose only face points backwards is a
+         * trap for whoever next turns culling on, and the flashes beside it are already wound
+         * deliberately front-facing. Walking the near edge first turns it around for free.
+         */
         private static Quad ribbon(Layer layer, Tracer tracer) {
             return new Quad(
                     layer,
                     tracer.originLeft(),
-                    tracer.originRight(),
+                    tracer.endpointLeft(),
                     tracer.endpointRight(),
-                    tracer.endpointLeft());
+                    tracer.originRight());
         }
 
         /**

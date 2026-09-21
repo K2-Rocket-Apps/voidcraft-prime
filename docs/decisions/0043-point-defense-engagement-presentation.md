@@ -123,9 +123,12 @@ jitter, because each seeds from its own private clock; that variation is present
 the simulation reads.
 
 A streak is four to twelve centimetres wide, so its ribbon is turned to face the viewer about its own
-axis rather than widened against world-up as a beam's is. A ribbon widened against a fixed direction is
-exactly edge-on when seen from the same height as a level streak, which is not a small defect at that
-width but an invisible one. Looking straight down a streak there is no facing to be had and the ribbon
+axis. A ribbon widened against a fixed direction is exactly edge-on when seen from the same height as a
+level streak, which is not a small defect at that width but an invisible one. This originally read
+"rather than widened against world-up as a beam's is": Issue #149's screenshots then found the same
+defect in the beam, at the same width and for the same reason this record predicted, and
+`WeaponTracerGeometry.unitPerpendicular` now faces the viewer too. The two paths agree; the contrast
+this paragraph once drew no longer exists. Looking straight down a streak there is no facing to be had and the ribbon
 falls back to world-up, then world-east, so it is never degenerate.
 
 ## Decision D5 — A point-defense tracer cannot evict a beam, by construction and by test
