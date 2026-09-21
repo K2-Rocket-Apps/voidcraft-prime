@@ -129,14 +129,15 @@ class CascadeVariantsTest {
                 "the same conduit must still be destroyed");
         assertEquals(8, run.harness.deliveredWatts(run.harness.portThruster),
                 "but a second path must keep the thruster served");
-        // Against Deck 1's generation rather than against the top of the port trunk, which this
-        // blast now reaches. Issue #121 composed the production lock provider in place of a
-        // constant-quality stand-in, and a round guided by a crew's believed position lands one
-        // cell aft of one guided by the truth: SensorSweep.estimateOf quantises a belief with
-        // Math.floor, so every estimate is biased toward the origin by up to one quantum, which at
-        // this stand-off is 1.59 m. TRUNK_TOP_CELL survived the old footprint and does not survive
-        // this one. Naming the generator instead says what this variant always meant — the aft run
-        // is still fed rather than isolated — and says it about a cell five decks from any blast.
+        // Against Deck 1's generation rather than against the top of the port trunk, whose fate
+        // depends on exactly where the blast lands. Issue #121 composed the production lock
+        // provider in place of a constant-quality stand-in, and a round guided by a crew's
+        // believed position landed one cell aft of one guided by the truth, which put
+        // TRUNK_TOP_CELL inside the blast; Issue #174 fixed the flooring quantiser behind that
+        // shift and the footprint moved back onto the aim cell, so it is outside the blast again.
+        // Naming the generator instead says what this variant always meant — the aft run is still
+        // fed rather than isolated — about a cell five decks from any blast, so it is indifferent
+        // to both moves and to the next one.
         // Presence first: networkOf answers empty both for a destroyed block and for a node the
         // published view does not carry, so two empties would satisfy the equality below while
         // proving nothing at all.

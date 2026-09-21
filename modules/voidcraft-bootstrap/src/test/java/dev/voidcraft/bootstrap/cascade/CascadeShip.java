@@ -142,9 +142,14 @@ final class CascadeShip {
     /**
      * The top of the port trunk.
      *
-     * <p>Forward of the blast until Issue #121 composed the production lock provider and the
-     * footprint moved one cell aft; it is inside the blast now, and destroyed by the canonical
-     * run. Kept because the fixture's own preconditions still name it.
+     * <p>Forward of the blast, inside it, and forward of it again. Issue #121 composed the
+     * production lock provider and the footprint moved one cell aft, which put this cell in the
+     * blast; Issue #174 fixed the flooring quantiser that moved it, the footprint returned to the
+     * aim cell, and this cell survives the canonical run once more. Two moves in two issues is the
+     * reason no case asserts against it any more: what those cases meant was "the aft run is still
+     * fed" and "losing the middle of the run splits the graph", and both are said about Deck 1's
+     * generation five decks below any blast, where no belief and no quantum can reach them. Kept
+     * because the fixture's own preconditions still name it.
      */
     static final BlockCell TRUNK_TOP_CELL = new BlockCell(2, DECK_6_Y, 2);
 

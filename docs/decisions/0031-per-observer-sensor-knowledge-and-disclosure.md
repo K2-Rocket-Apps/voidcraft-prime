@@ -10,11 +10,15 @@
 - **Verification:** `DisclosureMatrixTest`, `ContactLifecycleTest`,
   `DecayPolicyTest`, `KnowledgeBudgetTest`, `DisclosedValueTest`,
   `ContactProjectionTest`, `ContactPayloadCodecTest`, `TruthReductionTest`,
+  `SensorSweepTest` (Issue #174's reduction guarantees, under D3),
   `KnowledgeLedgerTest`, `SpoofOverlayTest`, `ContactProjectorTest`,
   `KnowledgeLeakTest`, `KnowledgeScaleTest`, `KnowledgeBudgetCostTest`,
   `KnowledgePersistenceTest`, `SensorQueryGateTest`,
-  `PermissionedKnowledgeInspectorTest`, and
-  [`verification/issue-34-sensor-knowledge`](../../verification/issue-34-sensor-knowledge/README.md)
+  `PermissionedKnowledgeInspectorTest`,
+  [`verification/issue-34-sensor-knowledge`](../../verification/issue-34-sensor-knowledge/README.md),
+  and
+  [`verification/issue-174-sensor-reduction-bias`](../../verification/issue-174-sensor-reduction-bias/README.md)
+  (Issue #174's measurements of the reduction under D3)
 
 ## Context
 
@@ -101,6 +105,45 @@ bearing, whether it is under way — arrive as an `ObservationGeometry` beside t
 truth. Keeping them out of `ShipTruth` is what stops the truth object becoming a
 per-observer object, which is the shape that ends with one observer's view
 reaching another.
+
+**What the reduction guarantees, amended by Issue #174.** The reduction runs
+twice on a believed position and velocity: `SensorSweep.estimateOf` snaps them
+onto a grid derived from the range and the tier's confidence, and
+`TruthReduction.quantised` snaps that result again onto the grid the disclosure
+matrix declares for the precision — sixteen metres at `BANDED`, one centimetre
+at `EXACT`. Both snapped to the grid line *below* the value until Issue #174, and
+flooring is not a reduction; it is a translation. Every coordinate moved down and
+none moved up, so the belief was displaced by half a quantum on average in a
+direction fixed in the world, on all three axes at once. Two observers on
+opposite sides of a hull were displaced the same way and could each have added
+half a quantum to get closer to the truth than the tier intended, which is the
+one thing a reduction must not permit; and a guided round steered by such a
+belief led short of its target, which Issue #31's cascade measured costing a
+warhead a cell.
+
+Both quantisers now take the nearest grid line, `Math.rint`, ties to even. The
+guarantees are:
+
+- **Bounded.** Half a quantum per axis, rather than a whole one.
+- **Signless.** `rint` is odd about zero, so the reduction of a coordinate and
+  the reduction of its negation are the same number with opposite signs. The
+  sign of the error is a function of where the target sits *within* its quantum
+  cell and of nothing else — not of which side of the world origin it is on, not
+  of the bearing from any observer, not of anything a client could learn and
+  correct for. Mirror an entire engagement through the world origin and the
+  belief mirrors with it exactly.
+- **Zero-mean.** Over a set of positions spread across the grid, the signed error
+  averages to zero per axis rather than to minus half a quantum.
+- **Deterministic, unchanged.** `Math.rint` is exactly specified, so the
+  reduction is still reproducible across a restart, still identical for two
+  observers who earned the same tier, and still free of the frame-to-frame
+  jitter a per-tick random offset would put on a client's plot. Nothing here
+  consults a clock, a seed, or the observer, so nothing here can be averaged away
+  by watching a stationary contact.
+
+Ties resolve to even rather than away from zero for the same reason the change
+was made at all: `Math.round` breaks a tie upward on both sides of zero, which is
+a bias in a fixed world direction again, smaller but of the same kind.
 
 ### D4 — A believed value carries its precision, and decay drops what it cannot keep
 

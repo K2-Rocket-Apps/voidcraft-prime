@@ -160,8 +160,11 @@ class TorpedoCascadeIntegrationTest {
         // TRUNK_TOP_CELL, which the blast did not reach until Issue #121 composed the production
         // lock provider and the footprint moved one cell aft; after that it passed because one
         // side had been blown up rather than because the graph split, which is the same green for
-        // the opposite reason. Deck 1's generation is five decks below any blast, and asserting
-        // both sides are present is what stops an absence standing in for a split.
+        // the opposite reason. Issue #174 fixed the flooring quantiser behind that shift and the
+        // footprint moved back, so the old assertion would be green for the original reason again
+        // — which is exactly why it is not worth restoring: it was right by accident either way.
+        // Deck 1's generation is five decks below any blast, and asserting both sides are present
+        // is what stops an absence standing in for a split.
         Optional<PowerNetworkId> forward =
                 run.harness.networkOf(CascadeShip.DECK_1_GENERATOR_CELL);
         Optional<PowerNetworkId> aft =

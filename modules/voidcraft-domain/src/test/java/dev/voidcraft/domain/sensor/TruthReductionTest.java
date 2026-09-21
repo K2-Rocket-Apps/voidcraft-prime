@@ -6,6 +6,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import dev.voidcraft.model.sensor.DisclosedValue;
 import dev.voidcraft.model.sensor.DisclosureMatrix;
+import dev.voidcraft.model.sensor.DisclosurePrecision;
 import dev.voidcraft.model.sensor.KnowledgeField;
 import dev.voidcraft.model.sensor.ScanTier;
 import dev.voidcraft.model.station.CommandDomain;
@@ -29,6 +30,64 @@ class TruthReductionTest {
     private static boolean carriesExact(List<BelievedField> believed, long value) {
         return believed.stream().anyMatch(field ->
                 field.value() instanceof DisclosedValue.Exact exact && exact.value() == value);
+    }
+
+    /**
+     * Issue #174. This grid is sixteen metres wide and it was floored, so every position and every
+     * velocity a classification disclosed was short on x, y and z at once — by eight metres on
+     * average, which is a hull length, and always in the same world direction. An observer could
+     * have added eight metres to every plot and been closer to the truth than the reduction
+     * intended, and two observers on opposite sides of a contact agreed on which way to add it.
+     *
+     * <p>The sweep's own quantiser had the same defect and is what the issue was filed for; this
+     * one is downstream of it, on the value a client actually plots, and is the coarser of the two.
+     */
+    @Test
+    @DisplayName("a banded disclosure lands on the nearest grid line, and is as often long as short")
+    void bandedDisclosureRoundsRatherThanFloors() {
+        int quantum = DisclosureMatrix.BANDED_QUANTUM_CENTIMETRES;
+        long signedError = 0L;
+        long worstError = 0L;
+        int longOfTruth = 0;
+        int shortOfTruth = 0;
+        // Twenty-five grid steps in ten-centimetre increments, symmetric about the world origin, so
+        // the sample sees every phase of the grid and both sides of it.
+        for (int step = -2000; step <= 2000; step++) {
+            long centimetres = step * 10L;
+            double metres = centimetres / 100.0;
+            DisclosedValue.Vector vector =
+                    TruthReduction.quantised(metres, -metres, metres, DisclosurePrecision.BANDED);
+            assertEquals(0L, vector.x() % quantum, metres + " m is off the declared grid");
+            // Odd symmetry, exactly: the reduction cannot know which side of the origin it is on.
+            assertEquals(-vector.x(), vector.y(),
+                    "the reduction of " + metres + " m must mirror the reduction of its negation");
+            long error = vector.x() - centimetres;
+            signedError += error;
+            worstError = Math.max(worstError, Math.abs(error));
+            if (error > 0L) {
+                longOfTruth++;
+            } else if (error < 0L) {
+                shortOfTruth++;
+            }
+        }
+        assertEquals(0L, signedError,
+                "a symmetric sample must disclose no net displacement in any world direction");
+        assertTrue(worstError <= quantum / 2L,
+                "worst disclosed error was " + worstError + " cm, past the half-grid bound");
+        assertEquals(longOfTruth, shortOfTruth,
+                "the disclosure ran long " + longOfTruth + " times and short " + shortOfTruth);
+    }
+
+    /** An exact disclosure is on a one-centimetre grid, so rounding must not have coarsened it. */
+    @Test
+    @DisplayName("an exact disclosure is still the centimetre it always was")
+    void exactDisclosureIsUnchanged() {
+        DisclosedValue.Vector vector =
+                TruthReduction.quantised(1234.56, -1234.56, 0.005, DisclosurePrecision.EXACT);
+        assertEquals(123_456L, vector.x());
+        assertEquals(-123_456L, vector.y());
+        assertEquals(1L, vector.quantum());
+        assertTrue(vector.isFullResolution());
     }
 
     @Test
@@ -104,7 +163,8 @@ class TruthReductionTest {
         DisclosedValue.Vector banded = (DisclosedValue.Vector) betterPosition;
         assertEquals(DisclosureMatrix.BANDED_QUANTUM_CENTIMETRES, banded.quantum());
         assertEquals(0L, banded.x() % DisclosureMatrix.BANDED_QUANTUM_CENTIMETRES);
-        // The true x is 1234.56 m, which is 123,456 cm. On a 1,600 cm grid that floors to 123,200.
+        // The true x is 1234.56 m, which is 123,456 cm. The nearest 1,600 cm grid line is 123,200,
+        // 77 steps up; the next one is 124,800 and it is more than twice as far.
         assertEquals(123_200L, banded.x());
 
         DisclosedValue deepPosition = reduce(ScanTier.DEEP, SCIENCE).stream()

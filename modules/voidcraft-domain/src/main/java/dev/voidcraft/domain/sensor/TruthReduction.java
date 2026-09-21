@@ -171,10 +171,33 @@ public final class TruthReduction {
                 : DisclosureMatrix.BANDED_QUANTUM_CENTIMETRES;
     }
 
+    /**
+     * One component of a disclosed vector, on the grid the precision declares.
+     *
+     * <p>Nearest grid line, not the one below it. This floored until Issue #174, which is the same
+     * defect the issue was filed for in {@code SensorSweep.estimateOf} and, on this path, the
+     * larger one: the banded grid is sixteen metres, so a floored disclosure moved every plotted
+     * contact eight metres down on x, y and z at once, on average — a fixed direction in the world
+     * rather than an error of unknown sign, and eight metres is a hull length. Two observers on
+     * opposite sides of the same contact were displaced the same way and could have corrected for
+     * it, which is the one thing a reduction must not permit.
+     *
+     * <p>{@code Math.rint} is odd about zero and ties to even, so the reduction is symmetric, its
+     * error is bounded by half a grid step, and it stays exactly as deterministic as flooring was.
+     * The arithmetic is exact where it has to be. A world coordinate in centimetres is a whole
+     * number far inside the range a double counts exactly, so the conversion loses nothing; and a
+     * tie — a coordinate exactly half a grid step from two grid lines — divides to exactly
+     * {@code k + 0.5}, a value a double represents exactly and IEEE division returns exactly, so a
+     * tie is decided by {@code rint}'s rule rather than by which way the division happened to err.
+     *
+     * @param metres the believed component, in metres
+     * @param precision the precision the observer's tier grants
+     * @return the nearest multiple of the declared quantum, in centimetres
+     */
     private static long snap(double metres, DisclosurePrecision precision) {
         long centimetres = Math.round(metres * 100.0);
         int quantum = quantumFor(precision);
-        return Math.floorDiv(centimetres, (long) quantum) * quantum;
+        return (long) Math.rint((double) centimetres / quantum) * quantum;
     }
 
     private static int countOf(List<BelievedField> believed, KnowledgeField field) {

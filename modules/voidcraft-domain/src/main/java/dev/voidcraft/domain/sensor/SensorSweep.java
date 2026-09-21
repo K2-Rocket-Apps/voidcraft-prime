@@ -405,6 +405,16 @@ public final class SensorSweep {
      * cannot be averaged away by watching a stationary contact for long enough, which is exactly
      * what repeated random error can.
      *
+     * <p>Snapping to the <em>nearest</em> quantum rather than the one below it. Issue #174: the
+     * quantiser floored, and flooring is not a reduction, it is a translation. Every coordinate
+     * moved down and none moved up, so a belief was displaced by half a quantum on average in a
+     * direction fixed in the world rather than by an amount fixed in an unknown one — two observers
+     * on opposite sides of the same hull agreed on which way it was wrong, which is the one thing
+     * an uncertainty must never do. Issue #31's cascade showed it costing a guided round a cell:
+     * a hull at {@code (2000, 80, 2000)} seen from 159 m was believed at {@code (1998.67, 79.50,
+     * 1998.67)}, short in x, y and z at once. See {@link #snap(double, double)} for what the
+     * nearest-quantum reduction guarantees instead.
+     *
      * <p>Both sigmas stay server-side regardless. ADR-0031's matrix has no field for them, and a
      * metre-valued uncertainty derived from range would hand back the range that
      * {@code RANGE_BAND} exists to withhold.
@@ -435,9 +445,43 @@ public final class SensorSweep {
                 snap(vector.z(), quantumMetres));
     }
 
+    /**
+     * One coordinate, reduced onto the quantum grid, with three guarantees.
+     *
+     * <p><strong>Bounded.</strong> The reduced value is the nearest multiple of the quantum, so the
+     * error never exceeds half a quantum on any axis and the displacement of the point never
+     * exceeds half a quantum times the square root of three. Flooring bounded it at a whole quantum
+     * per axis and spent that budget in one direction.
+     *
+     * <p><strong>Unsigned, in the sense that matters.</strong> {@code Math.rint} is odd about zero,
+     * so {@code snap(-v)} and {@code -snap(v)} are the same number for every input. The sign of the
+     * error is therefore a function of where the target sits <em>within</em> its quantum cell and
+     * of nothing else: not of which side of the world origin it is on, not of the bearing from any
+     * observer, not of anything a client could learn and then correct for. Mirror a whole
+     * engagement through the origin and the belief mirrors with it, which flooring does not do.
+     * Over any set of positions spread across the grid the signed error averages to zero per axis
+     * rather than to minus half a quantum — the property {@code SensorSweepTest} asserts, and the
+     * one flooring failed.
+     *
+     * <p><strong>Still deterministic.</strong> {@code Math.rint} is exactly specified — nearest, and
+     * ties to even — so it carries no platform variance and nothing here consults a clock, a seed,
+     * or the observer. ADR-0031 Decision D3's reduction is reproducible across a restart and
+     * identical for two observers who earned the same tier, exactly as before. Ties to even rather
+     * than ties away from zero for the same reason the rest of this is: {@code Math.round} resolves
+     * a tie upward on both sides of zero, which is a bias of its own, small but in a fixed world
+     * direction again.
+     *
+     * <p>The trailing {@code + 0.0} normalises a negative zero produced by a coordinate just below
+     * the origin. {@code WorldPoint} is a record, so its {@code equals} compares doubles by bits and
+     * would otherwise call {@code -0.0} and {@code 0.0} different beliefs.
+     *
+     * @param value the true coordinate, in metres
+     * @param quantumMetres the grid the tier and range justify, floored at a millimetre
+     * @return the nearest multiple of that quantum
+     */
     private static double snap(double value, double quantumMetres) {
         double quantum = Math.max(1.0e-3, quantumMetres);
-        return Math.floor(value / quantum) * quantum;
+        return Math.rint(value / quantum) * quantum + 0.0;
     }
 
     private static boolean underWay(SensorCandidate candidate) {

@@ -804,6 +804,37 @@ The chain is unchanged by it: the armour goes, the critical conduit goes, Deck 6
 vacuum, and every one of the cascade's assertions about those cells still holds, because a
 2 000-energy warhead has a four-cell blast radius.
 
+#### Fixed by Issue #174, and the round's impact cell moved back
+
+Both quantisers on that path now take the nearest grid line rather than the one below it:
+`SensorSweep.estimateOf`, which is the one this section found, and `TruthReduction.quantised`,
+which is the same defect one step downstream on a sixteen-metre grid and which nobody had looked
+at. ADR-0031 Decision D3 states what the reduction guarantees now — half a quantum per axis, a
+sign that is not a function of where the target is in the world, and a signed error that averages
+to zero. [`verification/issue-174-sensor-reduction-bias`](../issue-174-sensor-reduction-bias/README.md)
+has the measurements and the commands.
+
+Re-run against this fixture, the boat at the moment it holds its lock:
+
+| | Believed position of a hull at `(2000, 80, 2000)` | Signed error, metres | Displacement |
+|---|---|---|---|
+| Flooring | `(1998.669, 79.502, 1998.669)` | `(−1.331, −0.498, −1.331)` | 1.96 m, short on every axis |
+| Nearest quantum | `(2000.260, 79.502, 2000.260)` | `(+0.260, −0.498, +0.260)` | 0.62 m, two long and one short |
+
+The tier is `DEEP` and the quantum is 1.590 03 m, so the flooring error reached 0.84 of a quantum
+on x and z; the rounded error reaches 0.31 of one, and no axis passes the half-quantum bound. The
+y axis is identical under both, which is the point rather than a curiosity: 80 m is 50.31 quanta,
+so the grid line below it and the grid line nearest it are the same one. Flooring is not always
+wrong — it is wrong in one direction whenever it is wrong at all, and that is what an observer
+could have corrected for.
+
+**The blast is centred on `IMPACT_ARMOUR_CELL` at `(0, 11, 4)` again**, where the aim point always
+was. The committed plan's 45 mutations run from `z = 2` to `z = 6`, symmetric about `z = 4`, and
+the first mutation is the aim cell itself; under flooring the same footprint sat one cell aft. No
+cascade geometry was touched to get there — Issue #174's non-goals forbid it — and every one of
+the cascade's 67 cases stayed green across the change, in both directions, which is what the
+section above predicted would happen and is now evidence rather than a prediction.
+
 **Two existing cases moved, not the one a draft of this file claimed.** `TRUNK_TOP_CELL` survived
 the old footprint and does not survive this one, and two cases named it. `CascadeVariantsTest`'s
 alternate-route variant asserted the aft run still shared its network, and went red, which is how
@@ -814,12 +845,12 @@ opposite reason, and nothing but a reader would have caught it; an independent r
 name Deck 1's generation, five decks below any blast, and both assert each side is on a network
 before comparing them, so an absence cannot stand in for a split. Nothing was removed.
 
-The bias itself is recorded rather than fixed, the way ADR-0037 D5 records #108 and #109: a
+The bias itself was recorded rather than fixed, the way ADR-0037 D5 records #108 and #109: a
 one-line change from `Math.floor` to a rounding quantiser affects every guided weapon, every
-client plot, and every stored contact in the game, and it belongs in an issue of its own with its
-own tests. Filed as **#174**. It compounds with #108 — the point-sampled contact fuse is the reason the boat stands
-159 m off at all, and the quantum is one hundredth of that range, so fixing #108 would shrink this
-bias as a side effect.
+client plot, and every stored contact in the game, and it belonged in an issue of its own with its
+own tests. Filed as **#174**, and closed by it — see the subsection above. It compounds with #108 — the point-sampled contact fuse is the reason the boat stands
+159 m off at all, and the quantum is one hundredth of that range, so fixing #108 shrinks what is
+left of this error as a side effect.
 
 ### What this does not close
 

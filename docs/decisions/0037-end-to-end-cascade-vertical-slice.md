@@ -378,6 +378,16 @@ blast, and both assert that each side is on a network before comparing them, so 
 longer stand in for a split. Filed as #174, the way D5 files #108 and #109; it compounds with #108, whose
 point-sampled fuse is the reason the boat stands 159 m off and the quantum is 1.59 m at all.
 
+**#174 is closed, and the footprint moved back.** Both quantisers on that path — the sweep's own
+and `TruthReduction`'s coarser disclosure grid, which nobody had looked at — now take the nearest
+grid line rather than the one below it. The boat believes a hull at `(2000, 80, 2000)` is at
+`(2000.260, 79.502, 2000.260)` where it believed `(1998.669, 79.502, 1998.669)`, and the blast is
+centred on `IMPACT_ARMOUR_CELL` again. No cascade geometry was touched: the two cases above still
+name Deck 1's generation, which is the right thing to assert wherever the blast lands, and all 67
+cases are green on either quantiser. ADR-0031 Decision D3 states the guarantees;
+[`verification/issue-174-sensor-reduction-bias`](../../verification/issue-174-sensor-reduction-bias/README.md)
+has the measurements.
+
 **And composing it found a second defect, this time in the fixture's own boat.** The harness stepped
 the boat's reactor in P5 but committed thermal for the target only, where production's P8 loop
 commits it for every active ship. `ReactorThermalSystem.step` clears its queued trips and damage at

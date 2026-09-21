@@ -14,9 +14,13 @@ import dev.voidcraft.model.sensor.EmissionProfile;
 import dev.voidcraft.model.sensor.KnowledgeField;
 import dev.voidcraft.model.sensor.ScanTier;
 import dev.voidcraft.model.sensor.SensorArrayTuning;
+import dev.voidcraft.model.sensor.SensorExtension;
 import dev.voidcraft.model.sensor.SensorMode;
 import dev.voidcraft.model.ship.ShipKey;
+import dev.voidcraft.model.space.BlockCell;
+import dev.voidcraft.model.space.ModelVector;
 import dev.voidcraft.model.space.WorldPoint;
+import dev.voidcraft.model.space.WorldVector;
 import dev.voidcraft.model.time.TickStamp;
 import java.util.List;
 import java.util.Optional;
@@ -575,6 +579,283 @@ class SensorSweepTest {
             assertTrue(fixture.sweep.tick(new TickStamp(10L)).candidatesConsidered()
                             <= SensorSweepBudget.DEFAULT.candidatesPerShip(),
                     "more candidates considered than the budget allows");
+        }
+    }
+
+    /**
+     * Issue #174: the reduction that turns truth into belief must be an uncertainty rather than a
+     * translation.
+     *
+     * <p>The quantiser floored, so every coordinate moved down and none moved up. That is a
+     * displacement in a fixed world direction — negative on x, y and z at once — rather than an
+     * error of unknown sign, and it is not something an observer can be said to be uncertain
+     * about: two observers on opposite sides of a hull agreed on which way their belief was wrong,
+     * and a guided round steered by one of them led systematically short. Issue #31's cascade
+     * measured it costing a warhead a cell.
+     *
+     * <p>Every case here is written to fail against {@code Math.floor} and pass against a
+     * nearest-quantum reduction. None of them reaches for a tolerance where an exact answer
+     * exists.
+     */
+    @Nested
+    @DisplayName("a believed position is displaced, not translated")
+    class ReductionBias {
+
+        /** Enough positions to spread the truth right across the quantum grid on all three axes. */
+        private static final int SAMPLES = 120;
+
+        /**
+         * The observer sits at the world origin and looks down negative Z, which is where the
+         * shipped survey array looks. The origin is deliberate: it is the point the old flooring
+         * bias pointed away from, so an axis that crosses it exercises both sides of the grid.
+         */
+        private static final WorldPoint OBSERVER_ANCHOR = new WorldPoint(0, 0, 0);
+
+        private static final BlockCell FORWARD_ARRAY_CELL = new BlockCell(0, 0, 4);
+        private static final ModelVector FORWARD_FACING = new ModelVector(0, 0, -1);
+
+        /**
+         * The mirror of {@link #FORWARD_ARRAY_CELL} through the ship origin. An array occupies the
+         * <em>centre</em> of its cell, so the cell that mirrors {@code (0, 0, 4)} is
+         * {@code (-1, -1, -5)} and not {@code (0, 0, -4)}: centre {@code (0.5, 0.5, 4.5)} negates
+         * to {@code (-0.5, -0.5, -4.5)}, which is the centre of {@code (-1, -1, -5)}. Getting this
+         * wrong would leave the mirrored array half a metre off its reflection, the two ranges
+         * would differ, and the quanta with them — the case would then be asserting arithmetic
+         * noise rather than the symmetry it is named for.
+         */
+        private static final BlockCell MIRRORED_ARRAY_CELL = new BlockCell(-1, -1, -5);
+        private static final ModelVector MIRRORED_FACING = new ModelVector(0, 0, 1);
+
+        /**
+         * One truth position per sample: a contact walking outward along the boresight while
+         * sliding further off it, alternating which side of each axis plane it passes.
+         *
+         * <p>The second term is what makes the sample worth anything, and a first draft without it
+         * was worthless. The quantum is a fixed fraction of the range, so a contact dead ahead has
+         * {@code z / quantum} very nearly constant however far away it is — the reduction gets
+         * exercised at one phase of the grid, over and over, and a mean taken over that says
+         * nothing about the grid. Sliding off the boresight breaks the tie: {@code z / quantum}
+         * scales with the cosine of the aspect, so sweeping the aspect across the arc sweeps the
+         * phase through about five whole quanta while range sweeps x and y through a dozen more.
+         *
+         * <p>The alternating signs cost nothing — they leave the range and the aspect untouched,
+         * so every sample earns the same kind of return — and they put truth on both sides of two
+         * axis planes, which is where a reduction with a preferred world direction shows itself.
+         */
+        private static WorldPoint truthAt(int sample) {
+            double depth = 300.0 + sample * 12.0;
+            // 1.1 to 31.6 degrees off the boresight, inside the survey array's 35 degree half-arc
+            // with enough margin that the weakest return here is still well clear of the
+            // detection floor.
+            double spread = 0.02 + sample * 0.005;
+            double sway = sample % 2 == 0 ? 1.0 : -1.0;
+            double tilt = sample % 3 == 0 ? -1.0 : 1.0;
+            return new WorldPoint(
+                    sway * 0.8 * spread * depth,
+                    tilt * 0.6 * spread * depth,
+                    -depth);
+        }
+
+        /**
+         * One believed velocity per sample, on a grid a quarter the size of the position grid and
+         * swept the same way: each component crosses zero and covers a dozen or more quanta as the
+         * range, and with it the quantum, grows.
+         */
+        private static WorldVector velocityAt(int sample) {
+            return new WorldVector(
+                    -60.0 + sample * 1.01,
+                    55.0 - sample * 0.93,
+                    -40.0 + sample * 0.67);
+        }
+
+        @Test
+        void theSignedErrorAveragesToZeroOnEveryAxis() {
+            double sumX = 0.0;
+            double sumY = 0.0;
+            double sumZ = 0.0;
+            double sumQuantum = 0.0;
+            int positive = 0;
+            int negative = 0;
+            for (int sample = 0; sample < SAMPLES; sample++) {
+                WorldPoint truth = truthAt(sample);
+                ContactRecord record = observed(truth);
+                WorldPoint believed = record.estimate().position();
+                sumX += believed.x() - truth.x();
+                sumY += believed.y() - truth.y();
+                sumZ += believed.z() - truth.z();
+                sumQuantum += record.estimate().positionSigmaMetres();
+                if (believed.z() > truth.z()) {
+                    positive++;
+                } else if (believed.z() < truth.z()) {
+                    negative++;
+                }
+            }
+            double quantum = sumQuantum / SAMPLES;
+            // A tenth of a quantum. Flooring's mean is half a quantum short on every axis, so this
+            // is a five-fold margin against the defect and a loose bound on the sampling noise a
+            // finite, deterministic sample leaves behind.
+            double bound = quantum / 10.0;
+            assertMeanIsUnbiased("x", sumX / SAMPLES, bound);
+            assertMeanIsUnbiased("y", sumY / SAMPLES, bound);
+            assertMeanIsUnbiased("z", sumZ / SAMPLES, bound);
+            assertTrue(positive > 0 && negative > 0,
+                    "the error must fall on both sides of the truth, not one; got "
+                            + positive + " long and " + negative + " short of " + SAMPLES);
+        }
+
+        private static void assertMeanIsUnbiased(String axis, double mean, double bound) {
+            assertTrue(Math.abs(mean) <= bound,
+                    "mean signed error on " + axis + " is " + mean
+                            + " m, which is not within " + bound + " m of zero");
+        }
+
+        @Test
+        void noAxisIsEverWrongByMoreThanHalfTheQuantumItReports() {
+            for (int sample = 0; sample < SAMPLES; sample++) {
+                WorldPoint truth = truthAt(sample);
+                ContactRecord record = observed(truth);
+                WorldPoint believed = record.estimate().position();
+                // Half a quantum is the bound a nearest-quantum reduction guarantees. The epsilon
+                // is for the multiply-then-subtract, not for slack in the bound: a coordinate that
+                // lands exactly on a half-quantum may round either way and still be exactly half a
+                // quantum out.
+                double half = record.estimate().positionSigmaMetres() / 2.0 + 1.0e-9;
+                assertAxisWithin("x", believed.x() - truth.x(), half, sample);
+                assertAxisWithin("y", believed.y() - truth.y(), half, sample);
+                assertAxisWithin("z", believed.z() - truth.z(), half, sample);
+            }
+        }
+
+        private static void assertAxisWithin(String axis, double error, double half, int sample) {
+            assertTrue(Math.abs(error) <= half,
+                    "sample " + sample + " is " + error + " m out on " + axis
+                            + ", past the " + half + " m half-quantum bound");
+        }
+
+        /**
+         * The velocity reduction is the same quantiser on a quarter-size grid, and it floored too.
+         * A believed velocity biased one way in the world is worse than a biased position, because
+         * a guided round integrates it: the lead grows with time of flight.
+         */
+        @Test
+        void theVelocityReductionIsUnbiasedTheSameWay() {
+            double sumX = 0.0;
+            double sumY = 0.0;
+            double sumZ = 0.0;
+            double sumQuantum = 0.0;
+            for (int sample = 0; sample < SAMPLES; sample++) {
+                WorldPoint truth = truthAt(sample);
+                WorldVector velocity = velocityAt(sample);
+                ContactRecord record = observed(truth, velocity);
+                WorldVector believed = record.estimate().velocity();
+                sumX += believed.x() - velocity.x();
+                sumY += believed.y() - velocity.y();
+                sumZ += believed.z() - velocity.z();
+                sumQuantum += record.estimate().velocitySigmaMetresPerSecond();
+            }
+            double bound = sumQuantum / SAMPLES / 10.0;
+            assertMeanIsUnbiased("velocity x", sumX / SAMPLES, bound);
+            assertMeanIsUnbiased("velocity y", sumY / SAMPLES, bound);
+            assertMeanIsUnbiased("velocity z", sumZ / SAMPLES, bound);
+        }
+
+        /**
+         * The property the mean is evidence for, stated exactly: the reduction knows nothing about
+         * where in the world the engagement is.
+         *
+         * <p>Reflect the observer, its array, its facing and the target through the world origin
+         * and every observer-relative quantity is preserved exactly — the range is a length, the
+         * aspect is an angle between two vectors that both flipped — so the same tier is earned at
+         * the same confidence and the quantum is the same double. The belief must therefore be the
+         * exact reflection of the belief in the unmirrored engagement. Flooring fails this on every
+         * axis at once, because {@code floor(-v)} is not {@code -floor(v)}.
+         */
+        @Test
+        void mirroringTheWholeEngagementMirrorsTheBeliefExactly() {
+            WorldPoint truth = new WorldPoint(-83.4, -46.7, -511.25);
+            WorldPoint believed = observed(
+                    OBSERVER_ANCHOR, FORWARD_ARRAY_CELL, FORWARD_FACING, truth, WorldVector.ZERO)
+                    .estimate().position();
+            WorldPoint mirrored = observed(
+                    negated(OBSERVER_ANCHOR), MIRRORED_ARRAY_CELL, MIRRORED_FACING,
+                    negated(truth), WorldVector.ZERO)
+                    .estimate().position();
+            // No axis of the belief may be zero, or the comparison would turn on the sign bit of a
+            // zero rather than on the symmetry: the quantiser normalises a negative zero away, so
+            // a believed 0.0 mirrors to 0.0 and not to -0.0.
+            assertTrue(believed.x() != 0.0 && believed.y() != 0.0 && believed.z() != 0.0,
+                    "the fixture must not place the belief on an axis plane, got " + believed);
+            assertEquals(negated(believed), mirrored,
+                    "a belief must mirror with the engagement that produced it");
+        }
+
+        /** Unchanged by Issue #174, and the reason the reduction may not reach for randomness. */
+        @Test
+        void twoObserversWhoEarnedTheSameTierStillGetTheSameAnswer() {
+            SweepFixtures.World fixture = engagement(
+                    OBSERVER_ANCHOR, FORWARD_ARRAY_CELL, FORWARD_FACING,
+                    truthAt(37), WorldVector.ZERO);
+            ObserverContext science = seat(fixture, 1L);
+            ObserverContext tactical = SweepFixtures.observer(
+                    2L, SweepFixtures.OBSERVER_SHIP, SweepFixtures.tactical());
+            fixture.ledger.register(tactical);
+            fixture.sweep.tick(new TickStamp(10L));
+            ContactRecord first = contact(fixture, science);
+            ContactRecord second = contact(fixture, tactical);
+            assertEquals(first.tier(), second.tier());
+            assertEquals(first.estimate(), second.estimate(),
+                    "the reduction must not be a function of the observer");
+        }
+
+        /** The same sweep, run twice from scratch, must produce the same belief bit for bit. */
+        @Test
+        void theSameEngagementReducesIdenticallyEveryTime() {
+            WorldPoint truth = truthAt(53);
+            assertEquals(observed(truth).estimate(), observed(truth).estimate(),
+                    "the reduction must be reproducible, which is what survives a restart");
+        }
+
+        private static WorldPoint negated(WorldPoint point) {
+            return new WorldPoint(-point.x(), -point.y(), -point.z());
+        }
+
+        private static ContactRecord observed(WorldPoint truth) {
+            return observed(truth, WorldVector.ZERO);
+        }
+
+        private static ContactRecord observed(WorldPoint truth, WorldVector velocity) {
+            return observed(
+                    OBSERVER_ANCHOR, FORWARD_ARRAY_CELL, FORWARD_FACING, truth, velocity);
+        }
+
+        private static ContactRecord observed(
+                WorldPoint anchor,
+                BlockCell arrayCell,
+                ModelVector facing,
+                WorldPoint truth,
+                WorldVector velocity) {
+            SweepFixtures.World fixture =
+                    engagement(anchor, arrayCell, facing, truth, velocity);
+            ObserverContext science = seat(fixture, 1L);
+            fixture.sweep.tick(new TickStamp(10L));
+            return contact(fixture, science);
+        }
+
+        private static SweepFixtures.World engagement(
+                WorldPoint anchor,
+                BlockCell arrayCell,
+                ModelVector facing,
+                WorldPoint truth,
+                WorldVector velocity) {
+            SweepFixtures.World fixture = new SweepFixtures.World();
+            SweepFixtures.install(fixture.registry, SweepFixtures.OBSERVER_SHIP,
+                    SensorTypes.SURVEY_ARRAY, arrayCell, facing,
+                    new ComponentHealth(100, 100),
+                    Optional.of(new SensorExtension(SensorTypes.SURVEY_ARRAY, SensorMode.ACTIVE)));
+            fixture.world.at(SweepFixtures.OBSERVER_SHIP, anchor);
+            fixture.world.present(new SensorCandidate(
+                    SweepFixtures.TARGET_SHIP, truth, velocity, 48.0, EmissionProfile.SILENT));
+            return fixture;
         }
     }
 
