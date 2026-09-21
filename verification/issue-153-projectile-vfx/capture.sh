@@ -35,7 +35,9 @@ grep -q "ProjectilePreview.register()" \
 }
 
 java_bin="${JAVA_HOME:+${JAVA_HOME}/bin/}java"
-java_major="$("${java_bin}" -version 2>&1 | sed -n '1s/.*version "\([0-9]*\).*/\1/p')"
+# Not '1s/.../p': a JAVA_TOOL_OPTIONS environment variable makes some JVMs print a "Picked up
+# JAVA_TOOL_OPTIONS" line to stderr before the version line, which would otherwise be line 1.
+java_major="$("${java_bin}" -version 2>&1 | sed -n 's/.*version "\([0-9]*\).*/\1/p' | head -1)"
 [ "${java_major}" = "17" ] || {
     echo "FAIL: run under Java 17, CI's toolchain (found: ${java_major:-no java}). Set JAVA_HOME." >&2
     exit 1
