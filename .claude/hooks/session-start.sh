@@ -34,6 +34,40 @@ export PATH="${JDK17_HOME}/bin:${PATH}"
 
 java -version
 
+# --- Runtime smoke test tooling (scripts/dedicated-server-smoke.sh, ---------
+# --- scripts/client-smoke.sh) -----------------------------------------------
+# Neither smoke script is part of `./gradlew build`, but both are baseline
+# verification commands (AGENTS.md, CONTRIBUTING.md) and CI's
+# dedicated-server-smoke job runs the first one. The server smoke needs only a
+# JVM; the client smoke needs an X server and software OpenGL, since a web
+# session has no real display or GPU.
+missing_pkgs=()
+command -v python3 >/dev/null 2>&1 || missing_pkgs+=(python3)
+command -v xvfb-run >/dev/null 2>&1 || missing_pkgs+=(xvfb)
+[ -e /usr/lib/x86_64-linux-gnu/libGL.so.1 ] || missing_pkgs+=(libgl1 libgl1-mesa-dri libglx-mesa0)
+
+if [ "${#missing_pkgs[@]}" -gt 0 ]; then
+  echo "Installing runtime smoke-test tooling: ${missing_pkgs[*]}..."
+  apt-get update -qq
+  DEBIAN_FRONTEND=noninteractive apt-get install -y -qq "${missing_pkgs[@]}"
+fi
+
+# --- Audio asset tooling (scripts/render-combat-sounds.py, docs/combat-audio.md)
+# Only needed when regenerating combat sound assets, never by ./gradlew build
+# (CONTRIBUTING.md "Module layout"). Best-effort: this is optional tooling, so
+# a failure here must not fail the whole session start.
+if ! command -v ffmpeg >/dev/null 2>&1; then
+  echo "Installing ffmpeg (combat sound asset regeneration)..."
+  apt-get update -qq || true
+  DEBIAN_FRONTEND=noninteractive apt-get install -y -qq ffmpeg || \
+    echo "ffmpeg install failed; scripts/render-combat-sounds.py will be unavailable." >&2
+fi
+if ! python3 -c "import numpy, soundfile" >/dev/null 2>&1; then
+  echo "Installing numpy/soundfile (combat sound asset regeneration)..."
+  python3 -m pip install --quiet --break-system-packages numpy soundfile || \
+    echo "pip install failed; scripts/render-combat-sounds.py will be unavailable." >&2
+fi
+
 # --- Wrapper sanity (CONTRIBUTING.md troubleshooting table) -----------------
 chmod +x ./gradlew
 if head -c 2048 ./gradlew | grep -q $'\r'; then
