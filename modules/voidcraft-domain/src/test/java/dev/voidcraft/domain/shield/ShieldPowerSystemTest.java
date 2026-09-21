@@ -720,7 +720,8 @@ class ShieldPowerSystemTest {
     }
 
     @Test
-    @DisplayName("an impact point far outside the field is clamped onto the region the server chose")
+    @DisplayName("an impact point far outside the field is clamped onto the region the server "
+            + "chose, with room left for a full-cap ripple (Issue #176)")
     void wildImpactPointIsClampedNotTrusted() {
         ShipKey ship = readyShipWithForwardEmitter();
         ShieldFieldGeometry geometry = shields.snapshot(ship).orElseThrow().geometry();
@@ -737,8 +738,12 @@ class ShieldPowerSystemTest {
         ModelVector offset = anchor.point().minus(geometry.origin());
         assertEquals(geometry.halfExtents().z(), offset.z(), 1.0e-9,
                 "the anchor stays on the FORWARD face plane");
-        assertTrue(Math.abs(offset.dot(anchor.tangentU())) <= anchor.halfExtentU() + 1.0e-9);
-        assertTrue(Math.abs(offset.dot(anchor.tangentV())) <= anchor.halfExtentV() + 1.0e-9);
+        double expectedU = anchor.halfExtentU() - anchor.rippleRadiusCapMetres();
+        double expectedV = anchor.halfExtentV() - anchor.rippleRadiusCapMetres();
+        assertEquals(expectedU, Math.abs(offset.dot(anchor.tangentU())), 1.0e-9,
+                "clamped to the half-extent minus the ripple cap, not the half-extent alone");
+        assertEquals(expectedV, Math.abs(offset.dot(anchor.tangentV())), 1.0e-9,
+                "clamped to the half-extent minus the ripple cap, not the half-extent alone");
     }
 
     private ShipKey readyShipWithForwardEmitter() {

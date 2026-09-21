@@ -21,6 +21,14 @@ import java.util.Objects;
  * {@link ShieldOutsidePolicy#CLASSIFY} rule admitted. Clamping puts the ripple at the nearest real
  * point of the face the server actually chose; refusing would drop the feedback for a hit that
  * genuinely happened.
+ *
+ * <p><b>Why the clamp bound is the half-extent minus the cap, not the half-extent itself</b>
+ * (Issue #176). {@link ShieldSurfaceAnchor} bounds a ripple's extent only <i>from its anchor</i>;
+ * it says nothing about where the anchor sits. An anchor clamped all the way to the face edge
+ * would let a full-cap ripple centred there hang up to {@code cap} metres past the face, onto the
+ * neighbouring region's box. Shrinking the clamp range by the cap on each tangent keeps the
+ * anchor far enough from the edge that a ripple at full radius never leaves the face it was drawn
+ * on.
  */
 public final class ShieldImpactSurface {
 
@@ -51,16 +59,16 @@ public final class ShieldImpactSurface {
         double halfNormal = extentAlong(geometry.halfExtents(), outward);
         double halfU = extentAlong(geometry.halfExtents(), tangentU);
         double halfV = extentAlong(geometry.halfExtents(), tangentV);
+        double cap = rippleRadiusCap(halfU, halfV, tuning);
         ModelVector offset = localImpact.minus(geometry.origin());
-        double alongU = clamp(offset.dot(tangentU), halfU);
-        double alongV = clamp(offset.dot(tangentV), halfV);
+        double alongU = clamp(offset.dot(tangentU), halfU - cap);
+        double alongV = clamp(offset.dot(tangentV), halfV - cap);
         ModelPoint point = geometry.origin()
                 .plus(outward.scaled(halfNormal))
                 .plus(tangentU.scaled(alongU))
                 .plus(tangentV.scaled(alongV));
         return new ShieldSurfaceAnchor(
-                region, point, outward, tangentU, tangentV, halfU, halfV,
-                rippleRadiusCap(halfU, halfV, tuning));
+                region, point, outward, tangentU, tangentV, halfU, halfV, cap);
     }
 
     /**

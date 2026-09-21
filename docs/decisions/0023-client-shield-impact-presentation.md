@@ -38,8 +38,9 @@ rule, and no balance number: every value it renders is read from an already-comm
 
 A region names a face; it does not name where on the face. `ShieldImpactSurface.anchor` projects
 the classification's own model-space impact point onto that region's face of the **same**
-`ShieldFieldGeometry` the classifier selected with, clamps it into the face rectangle, and returns
-a `ShieldSurfaceAnchor`: the point, the face's outward axis, two tangents forming a right-handed
+`ShieldFieldGeometry` the classifier selected with, clamps it into the face rectangle shrunk by the
+ripple cap on each tangent (see the Issue #176 correction below), and returns a
+`ShieldSurfaceAnchor`: the point, the face's outward axis, two tangents forming a right-handed
 basis with it, the face half-extents, and a ripple radius cap. Reusing the classifier's geometry is
 the decision, not an implementation detail — an anchor computed against a different box could sit
 on a face the server never chose, which is precisely how a "correct region" guarantee stops being
@@ -59,6 +60,18 @@ so a hit classified `FORWARD` can legitimately land outside the forward face's o
 glancing shot near an edge, or an exterior point `ShieldOutsidePolicy.CLASSIFY` admitted. Clamping
 puts the ripple at the nearest real point of the face the server chose; refusing would drop
 feedback for a hit that genuinely happened.
+
+### Issue #176 correction
+
+The clamp bound above was originally the face's own half-extent, so an impact classified right at
+an edge anchored there. Decision D2's ripple-cap invariant only bounds a ripple's extent *from its
+anchor*; it says nothing about the anchor's own distance from the edge, so an edge anchor let a
+full-cap ripple hang up to `cap` metres past the face, onto the neighbouring region's box.
+`ShieldImpactSurface.anchor` now clamps each tangent to `±(half − cap)` rather than `±half`; the
+cap invariant already guarantees `cap < min(halfU, halfV)`, so this tighter range is never empty or
+inverted. `ShieldRippleGeometryTest.everyLayerStaysLocalToItsFace` asserts the strong form this
+restores: every band point and every layer corner stays inside the face's half-extents measured
+from the face centre, not merely within `cap` of wherever the anchor landed.
 
 ## Decision D2 — A ship-enclosing bubble is unrepresentable, not merely unimplemented
 
