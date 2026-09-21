@@ -133,6 +133,9 @@ def scannedPaths = [
     // directory is prose and a script this repository authors and is scanned.
     "verification/issue-26-guided-weapons-point-defense/README.md",
     "verification/issue-26-guided-weapons-point-defense/scripts",
+    "verification/issue-156-point-defense-presentation/README.md",
+    "verification/issue-156-point-defense-presentation/capture.sh",
+    "verification/issue-156-point-defense-presentation/PointDefensePreview.java.txt",
     "verification/issue-5-vs-lifecycle/build.gradle",
     "verification/issue-5-vs-lifecycle/settings.gradle",
     "verification/issue-5-vs-lifecycle/gradle.properties",
