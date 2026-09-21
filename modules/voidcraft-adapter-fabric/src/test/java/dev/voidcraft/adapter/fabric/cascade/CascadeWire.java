@@ -1,8 +1,10 @@
 package dev.voidcraft.adapter.fabric.cascade;
 
 import dev.voidcraft.adapter.fabric.atmosphere.DecompressionStatePacket;
+import dev.voidcraft.adapter.fabric.bridge.BridgeReadoutPacket;
 import dev.voidcraft.adapter.fabric.shield.ShieldImpactPacket;
 import dev.voidcraft.contract.atmosphere.DecompressionShipProjection;
+import dev.voidcraft.contract.bridge.BridgeReadoutProjection;
 import io.netty.buffer.Unpooled;
 import java.util.Objects;
 import net.minecraft.network.FriendlyByteBuf;
@@ -59,6 +61,42 @@ public final class CascadeWire {
      */
     public static DecompressionStatePacket.Payload decodeDecompression(byte[] wire) {
         return DecompressionStatePacket.read(wrap(wire));
+    }
+
+    /**
+     * Encodes one role-scoped bridge readout.
+     *
+     * @param shipId the id the receiving client holds for the ship
+     * @param readout the authoritative readout
+     * @return the bytes a dedicated server would queue
+     */
+    public static byte[] encodeBridgeReadout(long shipId, BridgeReadoutProjection readout) {
+        Objects.requireNonNull(readout, "readout");
+        FriendlyByteBuf buf = new FriendlyByteBuf(Unpooled.buffer());
+        BridgeReadoutPacket.write(buf, BridgeReadoutPacket.Payload.readout(shipId, readout));
+        return drain(buf);
+    }
+
+    /**
+     * Encodes one bridge-readout entitlement removal.
+     *
+     * @param shipId the id the receiving client holds for the ship
+     * @return the bytes a dedicated server would queue
+     */
+    public static byte[] encodeBridgeReadoutClear(long shipId) {
+        FriendlyByteBuf buf = new FriendlyByteBuf(Unpooled.buffer());
+        BridgeReadoutPacket.write(buf, BridgeReadoutPacket.Payload.clear(shipId));
+        return drain(buf);
+    }
+
+    /**
+     * Decodes what a client received on the bridge-readout channel.
+     *
+     * @param wire the queued bytes
+     * @return the payload, revalidated against the same contract the server encoded
+     */
+    public static BridgeReadoutPacket.Payload decodeBridgeReadout(byte[] wire) {
+        return BridgeReadoutPacket.read(wrap(wire));
     }
 
     /**

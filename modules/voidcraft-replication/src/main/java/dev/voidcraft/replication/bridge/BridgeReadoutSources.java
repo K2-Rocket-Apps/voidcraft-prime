@@ -1,0 +1,47 @@
+package dev.voidcraft.replication.bridge;
+
+import dev.voidcraft.domain.bridge.BridgeAlertSystem;
+import dev.voidcraft.domain.component.ComponentRegistry;
+import dev.voidcraft.domain.helm.HelmSystem;
+import dev.voidcraft.domain.power.ReactorThermalSystem;
+import dev.voidcraft.domain.station.StationProtocol;
+import dev.voidcraft.domain.station.StationRegistry;
+import dev.voidcraft.replication.station.CrewNames;
+import java.util.Objects;
+
+/**
+ * The committed authoritative state one bridge readout is derived from, bundled once.
+ *
+ * <p>A record rather than seven parameters threaded through the coordinator: the set is fixed by
+ * what the four projectors already read, every member is a system this module is allowed to name,
+ * and the composition root builds exactly one of these at server start. Nothing here is stepped —
+ * every read is of state a tick has already committed, which is what lets the publish phase run
+ * after the simulation phase without ordering hazards.
+ *
+ * @param alerts the alert derivation system
+ * @param helm the authoritative Helm session
+ * @param components the component registry actuator health is read from
+ * @param reactors the authoritative reactor/thermal system
+ * @param stations the authoritative station session and lease state
+ * @param registry the physical station index a lease's descriptor is resolved through
+ * @param names how a resolved actor becomes something a console may display
+ */
+public record BridgeReadoutSources(
+        BridgeAlertSystem alerts,
+        HelmSystem helm,
+        ComponentRegistry components,
+        ReactorThermalSystem reactors,
+        StationProtocol stations,
+        StationRegistry registry,
+        CrewNames names) {
+
+    public BridgeReadoutSources {
+        Objects.requireNonNull(alerts, "alerts");
+        Objects.requireNonNull(helm, "helm");
+        Objects.requireNonNull(components, "components");
+        Objects.requireNonNull(reactors, "reactors");
+        Objects.requireNonNull(stations, "stations");
+        Objects.requireNonNull(registry, "registry");
+        Objects.requireNonNull(names, "names");
+    }
+}

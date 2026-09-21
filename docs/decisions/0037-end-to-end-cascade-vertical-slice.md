@@ -201,12 +201,16 @@ Two consequences are load-bearing and are recorded rather than left in the test:
   shipped packet, so a field added to one changes the measured byte counts without the bridge
   changing.
 
-One thing this decision does **not** cover is the two surfaces that have no wire at all. Helm's and
-Engineering's console readouts reach a client through vanilla `ContainerData`, so the slice asserts
-them against `BridgeStatusSourceImpl`, the shipped encoder that fills those arrays. The bridge alert
-list is weaker again: `BridgeAlertProjector` has no production caller anywhere in the repository, so
-its role scoping is asserted at a projector's return value. Both are recorded in D7 as gaps rather
-than counted as client capture.
+One thing this decision did **not** cover, when it was written, was the two surfaces that had no
+wire at all. Helm's and Engineering's console readouts reach a client through vanilla
+`ContainerData`, so the slice asserts them against `BridgeStatusSourceImpl`, the shipped encoder
+that fills those arrays — and that is still where the *console arrays* are asserted, because that is
+still how a console block syncs. The role-scoped half beside them is no longer in that position:
+[Issue #110](https://github.com/CrazyMan28/voidcraft-prime/issues/110) gave the alert list, each
+station's own detail and the crew roster the `voidcraft:bridge_readout` channel
+([ADR-0044](0044-bridge-readout-channel-and-role-scoped-console-disclosure.md)), so the slice now
+decodes them from bytes, and replays that stream through the shipped client store where the reading
+is one a store can hold.
 
 The role table decides the outcome, and the outcome is worth stating because it is not the one the
 issue's prose implies. `StationPermissions.standard()` grants `voidcraft:engineering` the POWER
@@ -225,11 +229,18 @@ proved:
   is named exactly: Fabric's channel registration and its `canSend` refusal, the real
   `ClientPlayConnectionEvents` firing order, the custom-payload envelope the byte counts exclude,
   and anything a GPU does.
-- **Two of criterion 6's surfaces have no wire at all.** The shield impact and the decompression
-  summary are proved end to end. Helm's and Engineering's console readouts are asserted at
-  `BridgeStatusSourceImpl`, the shipped encoder that fills their vanilla `ContainerData` arrays, and
-  the bridge alert list at `BridgeAlertProjector`, which has no production caller anywhere in the
-  repository. Giving those a path that runs is Issue #110.
+- **One of criterion 6's surfaces has no Voidcraft wire, and it is no longer the alert list.**
+  ~~Two of criterion 6's surfaces have no wire at all.~~ Issue #110 discharged the sharper half of
+  this gap and [ADR-0044](0044-bridge-readout-channel-and-role-scoped-console-disclosure.md) records
+  how. The bridge alert list, Helm's and Engineering's station detail and the crew roster now travel
+  on `voidcraft:bridge_readout` through the same change-only coordinator shape as the decompression
+  channel, and this slice asserts them at a client's decoded bytes rather than at a projector's
+  return value. Its own bounded-work claim is weaker than the decompression channel's in one named
+  way: the bridge tail is measured and printed rather than asserted to be zero, because this run's
+  ship-wide alert level legitimately moves twenty ticks before the end. ADR-0044 D5 records it. What remains asserted at an encoder is the *console arrays* themselves: a physical
+  console is a screen fed from vanilla `ContainerData`, so `BridgeStatusSourceImpl` is where that
+  path is read, and it carries no role scoping because in production the console block is the
+  scoping. No screen draws the new readout yet either — that consumer is Issue #135.
 - **No rendered frame or played sample.** Flash intensity, alarm volume, status key, and colour are
   captured from the shipped presentation code, driven by bytes off the shipped codec. A screenshot
   and an audio buffer are not, because `voidcraft-adapter-vs-client` is still unpopulated and a

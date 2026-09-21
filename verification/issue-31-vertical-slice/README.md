@@ -26,7 +26,7 @@ system.
 | `.../cascade/CascadeClients.java` | Six connected clients, their sessions, and their wire |
 | `.../cascade/CascadeClientPresentationTest.java` | What each client renders (8 cases) |
 | `.../cascade/CascadeReconnectTest.java` | Late join, disconnect, reconnect (5 cases) |
-| `.../cascade/CascadeNetworkBudgetTest.java` | Bytes per client and client decode cost (4 cases) |
+| `.../cascade/CascadeNetworkBudgetTest.java` | Bytes per client and client decode cost (6 cases) |
 | `.../cascade/CascadeAllocationBenchmarkTest.java` | Allocation per tick and per delivery (3 cases) |
 | `.../cascade/CascadeProfileBenchmarkTest.java` | Section 9's four remaining measurements (4 cases) |
 | `.../cascade/CascadePhaseProfiler.java` | Per-phase timing for `CascadeHarness.step` |
@@ -56,16 +56,17 @@ JAVA_HOME=/usr/lib/jvm/java-17-openjdk-amd64 \
 | `CascadeBudgetBenchmarkTest` | 4 |
 | `CascadeClientPresentationTest` | 8 |
 | `CascadeReconnectTest` | 5 |
-| `CascadeNetworkBudgetTest` | 4 |
+| `CascadeNetworkBudgetTest` | 6 |
 | `CascadeAllocationBenchmarkTest` | 3 |
 | `CascadeProfileBenchmarkTest` | 4 |
 | `CascadeCompositionTest` | 5 |
-| **Total** | **67**, 0 failures, 0 errors |
+| **Total** | **69**, 0 failures, 0 errors |
 
 The 61 this table used to report was 61 when it was written and 62 by the time Issue #121 ran it:
 `TorpedoCascadeIntegrationTest` gained a case between, and its row said 16 for as long. 62 existing
-plus Issue #121's 5 is the 67 above. Two of the 62 changed and none was removed — see "What Issue
-#121 found" below.
+plus Issue #121's 5 is 67, and Issue #110 added two more to `CascadeNetworkBudgetTest` — the new
+channel's change-only figures and its client decode cost — for the 69 above. Nothing has ever been
+removed from this table; every case that changed is narrated below.
 
 ## What is not mocked, the six things that are, and two ratings that are not
 
@@ -187,13 +188,24 @@ topology summary and `ShieldImpactEffects` for the impact. Nothing is re-derived
 intensity, alarm volume, status key, and colour a viewer experiences all come out of
 `ShieldImpactPresentation` exactly as they do in a real client.
 
-**Two surfaces on this page are weaker than that, and are marked where they appear.** Helm's and
-Engineering's console readouts have no Voidcraft wire form at all: a real console is a screen fed
-from vanilla `ContainerData`, so they are read from `BridgeStatusSourceImpl` — the shipped encoder
-that fills those integer arrays — and not from bytes. The bridge *alert list* is weaker still.
-`BridgeAlertProjector` has no production caller anywhere in the repository; the consoles do not use
-it. Its role scoping is therefore asserted at a projector's return value and nowhere else, which is
-the same class of claim this whole exercise exists to stop making silently.
+**One surface on this page is weaker than that, and is marked where it appears.** Helm's and
+Engineering's *console arrays* have no Voidcraft wire form: a real console is a screen fed from
+vanilla `ContainerData`, so they are read from `BridgeStatusSourceImpl` — the shipped encoder that
+fills those integer arrays — and not from bytes. They carry no role scoping, because in production
+the console block is the scoping.
+
+**The alert list is no longer in that position.** When this record was written,
+`BridgeAlertProjector` had no production caller anywhere in the repository and its role scoping was
+asserted at a projector's return value — the same class of claim this whole exercise exists to stop
+making silently. [Issue #110](https://github.com/CrazyMan28/voidcraft-prime/issues/110) gave it, the
+two station projectors and the crew-roster projector the `voidcraft:bridge_readout` channel
+([ADR-0044](../../docs/decisions/0044-bridge-readout-channel-and-role-scoped-console-disclosure.md)),
+published by a composition-root hook that runs every tick. The rig now publishes through the shipped
+`BridgeReadoutCoordinator`, encodes with the shipped `BridgeReadoutPacket`, and every assertion on
+this page about what a seat may see is read off decoded bytes rather than off a projector's return
+value. Three of those assertions go the whole way through the shipped `BridgeReadoutClientState`
+and its version gate; the rest read what the client decoded as each readout arrived, which is the
+arrival-time reading an alert needs because an alert is a condition and a condition ends.
 
 ### Where the wire lives, and why it is not next to the cascade
 
@@ -234,13 +246,13 @@ issue-31 cascade detonationTick=20 convergenceTicks=1 peakPendingCells=0 breachC
          afterP50ns=611341 afterP95ns=804619 afterP99ns=902591
 issue-31 quiescence idleTicks=200 topologyVersionDrift=0 powerVersionDrift=0
 
-issue-31 network client=helm ticks=242 totalBytes=47 decompressionBytes=0 shieldBytes=47 packets=1 perTickP50Bytes=0 perTickP95Bytes=0 perTickP99Bytes=0 peakTickBytes=47
-issue-31 network client=engineering ticks=242 totalBytes=47 decompressionBytes=0 shieldBytes=47 packets=1 perTickP50Bytes=0 perTickP95Bytes=0 perTickP99Bytes=0 peakTickBytes=47
-issue-31 network client=damage-control ticks=242 totalBytes=19395 decompressionBytes=19348 shieldBytes=47 packets=145 perTickP50Bytes=133 perTickP95Bytes=133 perTickP99Bytes=219 peakTickBytes=298
-issue-31 network client=relief ticks=242 totalBytes=19395 decompressionBytes=19348 shieldBytes=47 packets=145 perTickP50Bytes=133 perTickP95Bytes=133 perTickP99Bytes=219 peakTickBytes=298
-issue-31 network client=observer ticks=242 totalBytes=47 decompressionBytes=0 shieldBytes=47 packets=1 perTickP50Bytes=0 perTickP95Bytes=0 perTickP99Bytes=0 peakTickBytes=47
-issue-31 network changeOnly ticks=242 silentTicks=97 busiestTickBytes=298 tailTicks=40 tailBytes=0
-issue-31 network largestDecompressionPacketBytes=298 contractMax=8192 impactBytes=47
+issue-31 network client=helm ticks=452 totalBytes=1120 decompressionBytes=0 bridgeBytes=1072 shieldBytes=48 packets=5 perTickP50Bytes=0 perTickP95Bytes=0 perTickP99Bytes=0 peakTickBytes=268
+issue-31 network client=engineering ticks=452 totalBytes=3464 decompressionBytes=0 bridgeBytes=3416 shieldBytes=48 packets=7 perTickP50Bytes=0 perTickP95Bytes=0 perTickP99Bytes=541 peakTickBytes=593
+issue-31 network client=damage-control ticks=452 totalBytes=20818 decompressionBytes=19348 bridgeBytes=1422 shieldBytes=48 packets=151 perTickP50Bytes=0 perTickP95Bytes=133 perTickP99Bytes=250 peakTickBytes=396
+issue-31 network client=relief ticks=452 totalBytes=20818 decompressionBytes=19348 bridgeBytes=1422 shieldBytes=48 packets=151 perTickP50Bytes=0 perTickP95Bytes=133 perTickP99Bytes=250 peakTickBytes=396
+issue-31 network client=observer ticks=452 totalBytes=48 decompressionBytes=0 bridgeBytes=0 shieldBytes=48 packets=1 perTickP50Bytes=0 perTickP95Bytes=0 perTickP99Bytes=0 peakTickBytes=48
+issue-31 network changeOnly ticks=452 silentTicks=308 busiestTickBytes=298 tailTicks=40 tailBytes=0
+issue-31 network largestDecompressionPacketBytes=298 contractMax=8192 impactBytes=48
 
 issue-31 graph-work ticks=240 compartmentVisits=188 compartmentPeak=183
          powerVisits=52 powerPeak=52
@@ -603,16 +615,18 @@ named rather than absorbed:
    is a screenshot or an audio buffer: `voidcraft-adapter-vs-client` is still
    unpopulated, so a rendered exterior effect remains the documented absence
    Issue #22 recorded, and this issue does not change that.
-3. **Two of AC 6's surfaces have no wire at all, and are therefore not proved end
-   to end.** The shield impact and the decompression summary are. Helm's and
-   Engineering's *console readouts* are not: a console is a screen fed from vanilla
-   `ContainerData`, so they are asserted against `BridgeStatusSourceImpl`, the
-   shipped encoder that fills those arrays. The bridge *alert list* is weaker
-   again — `BridgeAlertProjector` has no production caller anywhere, so its role
-   scoping is asserted at a projector's return value and nothing more. Giving
-   those two a wire is
-   [Issue #110](https://github.com/CrazyMan28/voidcraft-prime/issues/110), not
-   something this issue quietly did.
+3. **One of AC 6's surfaces still has no Voidcraft wire, and it is no longer the
+   alert list.** The shield impact, the decompression summary and — since
+   [Issue #110](https://github.com/CrazyMan28/voidcraft-prime/issues/110) — the
+   role-scoped bridge readout are all proved to a client's decoded bytes. Helm's
+   and Engineering's *console arrays* are not: a console is a screen fed from
+   vanilla `ContainerData`, so they remain asserted against
+   `BridgeStatusSourceImpl`, the shipped encoder that fills those arrays. What
+   Issue #110 changed, and
+   [ADR-0044](../../docs/decisions/0044-bridge-readout-channel-and-role-scoped-console-disclosure.md)
+   records, is the half that was weaker again: `BridgeAlertProjector` had no
+   production caller anywhere, and now has one. No screen draws the new readout
+   yet — that consumer is Issue #135.
 4. **No absolute budget verdict.** `ref-server` remains unregistered, so ADR-0003 D6
    reserves absolute tick, memory, and network budgets. Bytes per client are now
    counted rather than estimated, and they are checked against the ceilings the

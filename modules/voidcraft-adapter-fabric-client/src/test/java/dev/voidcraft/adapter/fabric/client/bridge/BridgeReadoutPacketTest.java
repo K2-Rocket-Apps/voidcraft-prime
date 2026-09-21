@@ -1,0 +1,269 @@
+package dev.voidcraft.adapter.fabric.client.bridge;
+
+import static org.junit.jupiter.api.Assertions.assertArrayEquals;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
+import dev.voidcraft.adapter.fabric.bridge.BridgeReadoutPacket;
+import dev.voidcraft.contract.bridge.BridgeAlertProjection;
+import dev.voidcraft.contract.bridge.BridgeReadoutProjection;
+import dev.voidcraft.contract.bridge.EngineeringStationProjection;
+import dev.voidcraft.contract.bridge.HelmStationProjection;
+import dev.voidcraft.contract.bridge.PowerNetworkDetailProjection;
+import dev.voidcraft.contract.bridge.ReactorNodeProjection;
+import dev.voidcraft.contract.helm.ControlAuthorityProjection;
+import dev.voidcraft.contract.helm.KinematicsProjection;
+import dev.voidcraft.contract.station.ControlLeaseProjection;
+import dev.voidcraft.contract.station.StationSessionProjection;
+import dev.voidcraft.model.atmosphere.ConnectionId;
+import dev.voidcraft.model.bridge.AlertLevel;
+import dev.voidcraft.model.bridge.AlertSource;
+import dev.voidcraft.model.bridge.BridgeAlert;
+import dev.voidcraft.model.component.ComponentKey;
+import dev.voidcraft.model.helm.AssistFlags;
+import dev.voidcraft.model.helm.HelmStatus;
+import dev.voidcraft.model.physics.Wrench;
+import dev.voidcraft.model.power.PowerNetworkId;
+import dev.voidcraft.model.power.PowerNodeId;
+import dev.voidcraft.model.power.ReactorAlarmCause;
+import dev.voidcraft.model.power.ReactorMode;
+import dev.voidcraft.model.power.ThermalAlarmLevel;
+import dev.voidcraft.model.propulsion.AllocationOutcome;
+import dev.voidcraft.model.shield.ShieldRegion;
+import dev.voidcraft.model.space.BlockCell;
+import dev.voidcraft.model.space.ModelVector;
+import dev.voidcraft.model.space.Rotation;
+import dev.voidcraft.model.space.WorldPoint;
+import dev.voidcraft.model.space.WorldVector;
+import dev.voidcraft.model.station.ControlSharing;
+import dev.voidcraft.model.station.SessionState;
+import dev.voidcraft.model.station.StationAccessMode;
+import dev.voidcraft.model.station.StationRole;
+import dev.voidcraft.model.time.TickStamp;
+import io.netty.buffer.Unpooled;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Optional;
+import net.minecraft.network.FriendlyByteBuf;
+import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Test;
+
+/**
+ * Issue #110's codec: the widest readout the contract can hold still fits the ceiling it declares,
+ * and every field a seat is shown survives the wire unchanged.
+ */
+class BridgeReadoutPacketTest {
+
+    /** A role identifier at {@link StationRole}'s own maximum: 64 characters either side of a colon. */
+    private static final StationRole WIDEST_ROLE = new StationRole("n".repeat(64), "a".repeat(64));
+
+    /** A crew label at Minecraft's own name limit, which is this wire's cap. */
+    private static final String WIDEST_NAME = "n".repeat(BridgeReadoutPacket.MAX_NAME_CHARS);
+
+    @Test
+    @DisplayName("the widest legal readout round-trips inside its own declared ceiling")
+    void maximumReadoutRoundTripsInsideItsDeclaredCeiling() {
+        BridgeReadoutPacket.Payload sent =
+                BridgeReadoutPacket.Payload.readout(884_211L, maximumReadout());
+        FriendlyByteBuf first = new FriendlyByteBuf(Unpooled.buffer());
+        FriendlyByteBuf second = new FriendlyByteBuf(Unpooled.buffer());
+
+        BridgeReadoutPacket.write(first, sent);
+        BridgeReadoutPacket.write(second, sent);
+
+        int encodedBytes = first.readableBytes();
+        assertEquals(encodedBytes, second.readableBytes());
+        byte[] firstWire = new byte[encodedBytes];
+        byte[] secondWire = new byte[encodedBytes];
+        first.getBytes(first.readerIndex(), firstWire);
+        second.getBytes(second.readerIndex(), secondWire);
+        assertArrayEquals(firstWire, secondWire,
+                "two entitled seats must be queued the same authoritative bytes");
+        assertTrue(encodedBytes <= BridgeReadoutPacket.MAX_ENCODED_BYTES,
+                "the widest readout must fit the ceiling this packet declares; it was " + encodedBytes);
+        assertTrue(BridgeReadoutPacket.MAX_ENCODED_BYTES < 16 * 1024,
+                "and that ceiling must itself stay under the smallest per-observer tick ceiling"
+                        + " any ADR-0003 tier names");
+        assertEquals(
+                BridgeReadoutPacket.MAX_ROLE_ID_CHARS, WIDEST_ROLE.id().length(),
+                "the fixture must really be at the role cap, or this measures a narrower readout");
+        assertEquals(sent, BridgeReadoutPacket.read(first));
+        assertEquals(0, first.readableBytes());
+        System.out.println("issue-110 network-wire maximumBytes=" + encodedBytes
+                + " contractMax=" + BridgeReadoutPacket.MAX_ENCODED_BYTES);
+    }
+
+    @Test
+    @DisplayName("every alert source carries its own target across the wire")
+    void everyAlertSourceRoundTrips() {
+        List<BridgeAlert> entries = List.of(
+                new BridgeAlert(AlertLevel.CAUTION, AlertSource.POWER,
+                        Optional.of(new PowerNodeId(11L)), Optional.empty(), Optional.empty(),
+                        "voidcraft:power.offline.scrammed"),
+                new BridgeAlert(AlertLevel.WARNING, AlertSource.THERMAL,
+                        Optional.of(new PowerNodeId(12L)), Optional.empty(), Optional.empty(),
+                        "voidcraft:thermal.overheating"),
+                new BridgeAlert(AlertLevel.WARNING, AlertSource.NETWORK_OVERLOAD,
+                        Optional.empty(), Optional.of(new PowerNetworkId(13L)), Optional.empty(),
+                        "voidcraft:power.network_overload"),
+                new BridgeAlert(AlertLevel.CRITICAL, AlertSource.SHIELDS,
+                        Optional.empty(), Optional.empty(), Optional.of(ShieldRegion.PORT),
+                        "voidcraft:shields.collapse"),
+                new BridgeAlert(AlertLevel.CRITICAL, AlertSource.ATMOSPHERE,
+                        Optional.empty(), Optional.empty(), Optional.empty(),
+                        Optional.of(new ConnectionId(14L)),
+                        "voidcraft:atmosphere.decompression.breach"),
+                new BridgeAlert(AlertLevel.WARNING, AlertSource.HAZARD,
+                        Optional.empty(), Optional.empty(), Optional.empty(), Optional.empty(),
+                        Optional.of(new BlockCell(-4, 2, 91)), "voidcraft:hazard.fire"));
+
+        BridgeReadoutProjection readout = new BridgeReadoutProjection(
+                true, 4L, new BridgeAlertProjection(true, AlertLevel.CRITICAL, entries),
+                HelmStationProjection.omitted(), EngineeringStationProjection.omitted(),
+                List.of(), 0, ControlLeaseProjection.omitted());
+
+        assertEquals(readout, roundTrip(readout));
+    }
+
+    @Test
+    @DisplayName("an omitted member survives as an omitted member, never as a blanked one")
+    void omittedMembersStayOmitted() {
+        BridgeReadoutProjection readout = new BridgeReadoutProjection(
+                true, 9L, new BridgeAlertProjection(true, AlertLevel.NOMINAL, List.of()),
+                HelmStationProjection.omitted(), EngineeringStationProjection.omitted(),
+                List.of(), 0, ControlLeaseProjection.omitted());
+
+        BridgeReadoutProjection decoded = roundTrip(readout);
+
+        assertEquals(readout, decoded);
+        assertFalse(decoded.helm().present());
+        assertFalse(decoded.engineering().present());
+        assertFalse(decoded.control().present());
+    }
+
+    @Test
+    @DisplayName("an entitlement removal round-trips with no readout at all")
+    void entitlementRemovalRoundTrips() {
+        BridgeReadoutPacket.Payload clear = BridgeReadoutPacket.Payload.clear(77L);
+        FriendlyByteBuf buf = new FriendlyByteBuf(Unpooled.buffer());
+
+        BridgeReadoutPacket.write(buf, clear);
+
+        assertEquals(clear, BridgeReadoutPacket.read(buf));
+        assertEquals(9, buf.readerIndex(), "a removal is a ship id and one bit, and nothing else");
+    }
+
+    @Test
+    @DisplayName("the client store applies a newer version and refuses a replayed one")
+    void theClientStoreRefusesAStaleVersion() {
+        try {
+            BridgeReadoutClientState.reset();
+            BridgeReadoutProjection first = versioned(1L);
+            BridgeReadoutProjection second = versioned(2L);
+
+            assertTrue(BridgeReadoutClientState.accept(5L, roundTrip(first)));
+            assertTrue(BridgeReadoutClientState.accept(5L, roundTrip(second)));
+            assertFalse(BridgeReadoutClientState.accept(5L, roundTrip(first)),
+                    "a replayed delivery must not move a client's readout backwards");
+            assertEquals(2L, BridgeReadoutClientState.readout(5L).orElseThrow().stateVersion());
+
+            BridgeReadoutClientState.clear(5L);
+            assertTrue(BridgeReadoutClientState.readout(5L).isEmpty());
+        } finally {
+            // The store is a per-JVM singleton shared with every other test in this source set.
+            BridgeReadoutClientState.reset();
+        }
+    }
+
+    private static BridgeReadoutProjection versioned(long version) {
+        return new BridgeReadoutProjection(
+                true, version, new BridgeAlertProjection(true, AlertLevel.NOMINAL, List.of()),
+                HelmStationProjection.omitted(), EngineeringStationProjection.omitted(),
+                List.of(), 0, ControlLeaseProjection.omitted());
+    }
+
+    private static BridgeReadoutProjection roundTrip(BridgeReadoutProjection readout) {
+        FriendlyByteBuf buf = new FriendlyByteBuf(Unpooled.buffer());
+        BridgeReadoutPacket.write(buf, BridgeReadoutPacket.Payload.readout(1L, readout));
+        return BridgeReadoutPacket.read(buf).readout().orElseThrow();
+    }
+
+    private static BridgeReadoutProjection maximumReadout() {
+        return new BridgeReadoutProjection(
+                true,
+                Long.MAX_VALUE,
+                widestAlerts(),
+                widestHelm(),
+                widestEngineering(),
+                widestCrew(),
+                Integer.MAX_VALUE,
+                new ControlLeaseProjection(
+                        true, Optional.of(WIDEST_ROLE), Optional.of(ControlSharing.EXCLUSIVE),
+                        true, Optional.of(WIDEST_NAME), Optional.of(Long.MAX_VALUE)));
+    }
+
+    private static BridgeAlertProjection widestAlerts() {
+        // Every entry is a hazard: its ship-local cell is the widest source target the format has,
+        // so this is the alert list that costs the most bytes rather than merely the most rows.
+        String causeKey = "voidcraft:hazard." + "f".repeat(BridgeReadoutPacket.MAX_CAUSE_KEY_CHARS - 17);
+        List<BridgeAlert> entries = new ArrayList<>();
+        for (int index = 0; index < BridgeReadoutProjection.MAX_ALERTS; index++) {
+            entries.add(new BridgeAlert(
+                    AlertLevel.CRITICAL, AlertSource.HAZARD, Optional.empty(), Optional.empty(),
+                    Optional.empty(), Optional.empty(),
+                    Optional.of(new BlockCell(index, -index, index * 7)), causeKey));
+        }
+        return new BridgeAlertProjection(true, AlertLevel.CRITICAL, entries);
+    }
+
+    private static HelmStationProjection widestHelm() {
+        List<ComponentKey> degraded = new ArrayList<>();
+        for (int index = 1; index <= HelmStationProjection.MAX_DEGRADED; index++) {
+            degraded.add(new ComponentKey(index));
+        }
+        KinematicsProjection kinematics = new KinematicsProjection(
+                new TickStamp(9_001L),
+                7L,
+                new WorldPoint(1.5, -2.25, 3.125),
+                Rotation.IDENTITY,
+                new WorldVector(12.5, -0.25, 3.0),
+                new WorldVector(0.125, 0.25, -0.5));
+        ControlAuthorityProjection authority = new ControlAuthorityProjection(
+                true,
+                HelmStatus.SATURATED,
+                Optional.of(AllocationOutcome.SATURATED),
+                new Wrench(new ModelVector(10.0, 20.0, 30.0), new ModelVector(-1.0, -2.0, -3.0)),
+                true,
+                64,
+                8,
+                new AssistFlags(true, true, true),
+                true);
+        return new HelmStationProjection(true, Optional.of(kinematics), authority, degraded);
+    }
+
+    private static EngineeringStationProjection widestEngineering() {
+        List<ReactorNodeProjection> reactors = new ArrayList<>();
+        for (int index = 1; index <= EngineeringStationProjection.MAX_ROWS; index++) {
+            reactors.add(new ReactorNodeProjection(
+                    new PowerNodeId(index), ReactorMode.SCRAMMED, 4096, 2048, 1024, 3072,
+                    1999, 1000, ThermalAlarmLevel.CRITICAL, ReactorAlarmCause.THERMAL_CRITICAL));
+        }
+        List<PowerNetworkDetailProjection> networks = new ArrayList<>();
+        for (int index = 1; index <= EngineeringStationProjection.MAX_ROWS; index++) {
+            networks.add(new PowerNetworkDetailProjection(
+                    new PowerNetworkId(index), 8192, 4096, true, true, 2000));
+        }
+        return new EngineeringStationProjection(true, reactors, networks, Integer.MAX_VALUE);
+    }
+
+    private static List<StationSessionProjection> widestCrew() {
+        List<StationSessionProjection> crew = new ArrayList<>();
+        for (int index = 0; index < BridgeReadoutProjection.MAX_CREW; index++) {
+            crew.add(new StationSessionProjection(
+                    true, Optional.of(WIDEST_ROLE), Optional.of(SessionState.OPEN),
+                    Optional.of(StationAccessMode.PHYSICAL), true, Optional.of(WIDEST_NAME)));
+        }
+        return crew;
+    }
+}

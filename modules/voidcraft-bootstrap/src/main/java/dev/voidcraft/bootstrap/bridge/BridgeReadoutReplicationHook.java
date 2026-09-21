@@ -1,0 +1,151 @@
+package dev.voidcraft.bootstrap.bridge;
+
+import dev.voidcraft.adapter.fabric.bridge.BridgeReadoutSend;
+import dev.voidcraft.adapter.vs.VsShipAdapter;
+import dev.voidcraft.contract.bridge.BridgeReadoutProjection;
+import dev.voidcraft.domain.bridge.BridgeAlertSystem;
+import dev.voidcraft.domain.component.ComponentRegistry;
+import dev.voidcraft.domain.helm.HelmSystem;
+import dev.voidcraft.domain.power.ReactorThermalSystem;
+import dev.voidcraft.domain.station.StationProtocol;
+import dev.voidcraft.domain.station.StationRegistry;
+import dev.voidcraft.model.actor.ActorKey;
+import dev.voidcraft.model.actor.ActorKeys;
+import dev.voidcraft.model.ship.ShipHandle;
+import dev.voidcraft.model.ship.ShipKey;
+import dev.voidcraft.model.time.TickStamp;
+import dev.voidcraft.replication.bridge.BridgeReadoutCoordinator;
+import dev.voidcraft.replication.bridge.BridgeReadoutEntitlements;
+import dev.voidcraft.replication.bridge.BridgeReadoutSources;
+import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
+import java.util.List;
+import java.util.Map;
+import java.util.Objects;
+import java.util.Optional;
+import java.util.Set;
+import net.minecraft.server.MinecraftServer;
+import net.minecraft.server.level.ServerPlayer;
+
+/**
+ * Composition-root bridge from seated station entitlements to the real Fabric bridge-readout
+ * channel.
+ *
+ * <p>Issue #110's finding was that {@code BridgeAlertProjector} had no production caller anywhere
+ * in the repository, and that the two station projectors and the crew-roster projector were in the
+ * same position: four role-scoping rules that looked implemented and never ran. This is the caller.
+ * It mirrors {@code DecompressionReplicationHook}'s shape — build the complete entitlement frame
+ * from authoritative station sessions, hand it to a change-only coordinator, and let the
+ * coordinator decide what actually goes on a wire — because that shape is what ADR-0002 leaves the
+ * composition root: it may see both the domain systems that hold the state and the transport that
+ * needs it encoded, and it may decide neither.
+ *
+ * <p>Nothing here is a rule. The entitlement rule is {@link BridgeReadoutEntitlements}, the role
+ * scoping is the four projectors', and the bandwidth discipline is the coordinator's; all three
+ * are unit-testable without a running server, which is the reason none of them lives in this class.
+ * What this class owns is the two things that genuinely need a server: which actor ids are online,
+ * and which Valkyrien Skies id a client holds for a ship.
+ */
+public final class BridgeReadoutReplicationHook {
+
+    private final MinecraftServer server;
+    private final VsShipAdapter ships;
+    private final StationProtocol stations;
+    private final BridgeReadoutSources sources;
+    private final BridgeReadoutCoordinator coordinator = new BridgeReadoutCoordinator();
+    private final Map<ShipKey, Long> engineIds = new LinkedHashMap<>();
+    private Map<Long, ServerPlayer> online = Map.of();
+
+    /**
+     * @param server the live server, used only to resolve an actor to an online player
+     * @param ships the live ship adapter, used only for the engine id a client holds
+     * @param stations the authoritative station session and lease state
+     * @param alerts the alert derivation system
+     * @param helm the authoritative Helm session
+     * @param components the component registry
+     * @param reactors the authoritative reactor/thermal system
+     * @param registry the physical station index
+     */
+    public BridgeReadoutReplicationHook(
+            MinecraftServer server,
+            VsShipAdapter ships,
+            StationProtocol stations,
+            BridgeAlertSystem alerts,
+            HelmSystem helm,
+            ComponentRegistry components,
+            ReactorThermalSystem reactors,
+            StationRegistry registry) {
+        this.server = Objects.requireNonNull(server, "server");
+        this.ships = Objects.requireNonNull(ships, "ships");
+        this.stations = Objects.requireNonNull(stations, "stations");
+        this.sources = new BridgeReadoutSources(
+                alerts, helm, components, reactors, stations, registry, this::nameOf);
+    }
+
+    /**
+     * Builds the complete current role frame and delivers change-only readouts after the commit.
+     *
+     * @param activeShips every ship this tick simulated
+     * @param tick the publishing tick
+     * @return how many readouts were delivered
+     */
+    public int publish(Iterable<ShipHandle> activeShips, TickStamp tick) {
+        Objects.requireNonNull(activeShips, "activeShips");
+        Objects.requireNonNull(tick, "tick");
+        Map<Long, ServerPlayer> players = new LinkedHashMap<>();
+        for (ServerPlayer player : server.getPlayerList().getPlayers()) {
+            players.put(ActorKeys.fromUuid(player.getUUID()).value(), player);
+        }
+        online = Map.copyOf(players);
+        Map<ShipKey, List<BridgeReadoutCoordinator.Observer>> frame = new LinkedHashMap<>();
+        Set<ShipKey> active = new LinkedHashSet<>();
+        for (ShipHandle handle : activeShips) {
+            ShipKey ship = handle.ship();
+            active.add(ship);
+            ships.engineIdFor(ship).ifPresent(id -> engineIds.put(ship, id));
+            frame.put(ship, BridgeReadoutEntitlements.observersOf(
+                    stations, ship, players::containsKey));
+        }
+        int published = coordinator.publish(sources, frame, tick, new FabricSink());
+        engineIds.keySet().removeIf(ship -> !active.contains(ship));
+        return published;
+    }
+
+    /** Connection teardown invalidates the delivery cursor; the client clears on disconnect too. */
+    public void disconnect(ActorKey actor) {
+        coordinator.disconnect(Objects.requireNonNull(actor, "actor").value());
+    }
+
+    /**
+     * A crew label for one actor, which on a Fabric server is the connected player's profile name.
+     *
+     * <p>Only an actor currently online has one. That is not a gap: the roster is built from open
+     * station sessions, and this hook's own entitlement frame has already excluded every session
+     * whose actor is offline, so the seats a readout carries are exactly the seats this can name.
+     * An unnamed actor — automation, an NPC crew member — projects as an empty label, which is
+     * what {@code CrewNames} says it should.
+     */
+    private Optional<String> nameOf(ActorKey actor) {
+        ServerPlayer player = online.get(actor.value());
+        return player == null ? Optional.empty() : Optional.of(player.getGameProfile().getName());
+    }
+
+    private final class FabricSink implements BridgeReadoutCoordinator.Sink {
+
+        @Override
+        public boolean send(long observerId, ShipKey ship, BridgeReadoutProjection readout) {
+            ServerPlayer player = online.get(observerId);
+            Long engineId = engineIds.get(ship);
+            return player != null && engineId != null
+                    && BridgeReadoutSend.readout(player, engineId, readout);
+        }
+
+        @Override
+        public boolean clear(long observerId, ShipKey ship) {
+            ServerPlayer player = online.get(observerId);
+            Long engineId = engineIds.get(ship);
+            return player != null && engineId != null
+                    && BridgeReadoutSend.clear(player, engineId);
+        }
+    }
+}

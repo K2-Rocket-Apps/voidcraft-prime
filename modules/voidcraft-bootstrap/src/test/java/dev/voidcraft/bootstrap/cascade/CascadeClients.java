@@ -1,8 +1,10 @@
 package dev.voidcraft.bootstrap.cascade;
 
 import dev.voidcraft.adapter.fabric.atmosphere.DecompressionStatePacket;
+import dev.voidcraft.adapter.fabric.bridge.BridgeReadoutPacket;
 import dev.voidcraft.adapter.fabric.bridge.BridgeStationBlockEntity;
 import dev.voidcraft.adapter.fabric.client.atmosphere.DecompressionClientState;
+import dev.voidcraft.adapter.fabric.client.bridge.BridgeReadoutClientState;
 import dev.voidcraft.adapter.fabric.cascade.CascadeWire;
 import dev.voidcraft.adapter.fabric.shield.ShieldImpactBroadcast;
 import dev.voidcraft.adapter.fabric.shield.ShieldImpactPacket;
@@ -13,6 +15,7 @@ import dev.voidcraft.client.shield.ShieldImpactAnchors;
 import dev.voidcraft.client.shield.ShieldImpactEffects;
 import dev.voidcraft.contract.atmosphere.DecompressionShipProjection;
 import dev.voidcraft.contract.bridge.BridgeAlertProjection;
+import dev.voidcraft.contract.bridge.BridgeReadoutProjection;
 import dev.voidcraft.contract.bridge.EngineeringStationProjection;
 import dev.voidcraft.contract.bridge.HelmStationProjection;
 import dev.voidcraft.contract.component.ObserverRelation;
@@ -45,9 +48,9 @@ import dev.voidcraft.model.station.StationRoles;
 import dev.voidcraft.model.time.TickStamp;
 import dev.voidcraft.replication.atmosphere.DecompressionEntitlements;
 import dev.voidcraft.replication.atmosphere.DecompressionReplicationCoordinator;
-import dev.voidcraft.replication.bridge.BridgeAlertProjector;
-import dev.voidcraft.replication.bridge.EngineeringStationProjector;
-import dev.voidcraft.replication.bridge.HelmStationProjector;
+import dev.voidcraft.replication.bridge.BridgeReadoutCoordinator;
+import dev.voidcraft.replication.bridge.BridgeReadoutEntitlements;
+import dev.voidcraft.replication.bridge.BridgeReadoutSources;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
@@ -99,13 +102,20 @@ import java.util.function.Consumer;
  *       apply is Fabric's {@code canSend} check, which needs a real connection.
  * </ol>
  *
- * <p><b>What has no wire at all, and is therefore not proved end to end.</b> Helm's and
- * Engineering's console readouts reach a real client through vanilla {@code ContainerData} rather
- * than a Voidcraft channel, so they are captured from {@code BridgeStatusSourceImpl} — the shipped
- * encoder that fills those arrays — and not from bytes. The bridge <em>alert list</em> is weaker
- * still: {@code BridgeAlertProjector} has no production caller anywhere, so its role scoping is
- * asserted at a projector return value and nothing more. Both are recorded in the verification
- * record as gaps rather than counted as client capture.
+ * <p><b>The bridge surfaces, which Issue #110 gave a wire.</b> Two paths now carry them and both
+ * run here. The <em>console arrays</em> still reach a real client through vanilla
+ * {@code ContainerData}, so they are captured from {@code BridgeStatusSourceImpl} — the shipped
+ * encoder that fills them — and carry no role scoping, because in production the console block is
+ * the scoping. The <em>role-scoped readout</em> — the alert list, Helm's and Engineering's station
+ * detail, and the crew roster — now travels on {@code voidcraft:bridge_readout} through the same
+ * {@link BridgeReadoutCoordinator} the dedicated server publishes through, fed by the same
+ * {@link BridgeReadoutEntitlements} rule and encoded with the same {@link BridgeReadoutPacket}.
+ * Every assertion about what a seat may see is therefore read off decoded bytes rather than off a
+ * projector's return value. Two strengths of that, kept apart: {@link Client#helmReadout} and its
+ * neighbours read what this client decoded as it arrived, which is the arrival-time reading an
+ * alert needs because an alert is a condition and a condition ends; {@link Client#bridgeStoreState}
+ * replays the same stream through the shipped {@link BridgeReadoutClientState} and its version
+ * gate, which is what a real screen would draw from.
  */
 final class CascadeClients implements Consumer<CascadeHarness> {
 
@@ -147,9 +157,7 @@ final class CascadeClients implements Consumer<CascadeHarness> {
     private final StationRegistry registry = new StationRegistry();
     private final DecompressionReplicationCoordinator coordinator =
             new DecompressionReplicationCoordinator();
-    private final HelmStationProjector helmProjector = new HelmStationProjector();
-    private final EngineeringStationProjector engineeringProjector = new EngineeringStationProjector();
-    private final BridgeAlertProjector alertProjector = new BridgeAlertProjector();
+    private final BridgeReadoutCoordinator bridgeCoordinator = new BridgeReadoutCoordinator();
     private final Map<Long, Client> clients = new LinkedHashMap<>();
 
     private final List<ScheduledAction> scheduled = new ArrayList<>();
@@ -158,6 +166,7 @@ final class CascadeClients implements Consumer<CascadeHarness> {
     private CascadeHarness harness;
     private BridgeStatusSourceImpl consoles;
     private StationProtocol protocol;
+    private BridgeReadoutSources bridgeSources;
     private long renderId;
     private long nextSession = 1L;
     private int publishedTicks;
@@ -190,6 +199,12 @@ final class CascadeClients implements Consumer<CascadeHarness> {
                 StationPermissions.standard(),
                 everyoneIsInReach());
         protocol.observe(attachTo.handle());
+        // Issue #110's production readout path, composed from exactly the systems the composition
+        // root hands its own hook. Crew labels come from this rig's own client names, which is
+        // what a dedicated server's player list supplies.
+        this.bridgeSources = new BridgeReadoutSources(
+                attachTo.alerts, attachTo.helm, attachTo.registry, attachTo.reactors,
+                protocol, registry, this::nameOf);
 
         seat(HELM_ACTOR, "helm", StationRoles.HELM, HELM_SEAT, AccessibilityConfig.defaults(), true);
         seat(ENGINEERING_ACTOR, "engineering", StationRoles.ENGINEERING, ENGINEERING_SEAT,
@@ -279,6 +294,7 @@ final class CascadeClients implements Consumer<CascadeHarness> {
         Client client = client(actor);
         protocol.disconnect(new ActorKey(actor), harness.tick());
         coordinator.disconnect(actor);
+        bridgeCoordinator.disconnect(actor);
         client.online = false;
         client.endConnection();
     }
@@ -373,6 +389,14 @@ final class CascadeClients implements Consumer<CascadeHarness> {
                 harness.ship,
                 DecompressionEntitlements.observersOf(protocol, harness.ship, this::isOnline));
         coordinator.publish(harness.decompression, frame, new RecordingSink());
+        // Issue #110's frame: the same call sequence BridgeReadoutReplicationHook.publish makes,
+        // in the same publish phase and against the same station sessions.
+        bridgeCoordinator.publish(
+                bridgeSources,
+                Map.of(harness.ship, BridgeReadoutEntitlements.observersOf(
+                        protocol, harness.ship, this::isOnline)),
+                tick,
+                new BridgeSink());
 
         captureStationReadouts();
         fireScheduled();
@@ -401,20 +425,16 @@ final class CascadeClients implements Consumer<CascadeHarness> {
     }
 
     /**
-     * Records what each client's console would be showing this tick.
+     * Records what each client's physical console would be showing this tick.
      *
-     * <p>Two different strengths of evidence, deliberately kept apart.
-     *
-     * <p>The <b>console arrays</b> come from {@link BridgeStatusSourceImpl}, which is the shipped
+     * <p>These <b>console arrays</b> come from {@link BridgeStatusSourceImpl}, which is the shipped
      * encoder: a real Helm console's screen reads exactly these integers out of vanilla
      * {@code ContainerData}. They carry no role scoping, because in production the console block
      * itself is the scoping — you have to be standing at it.
      *
-     * <p>The <b>projections</b> come from the three station projectors with the permission flags
-     * the shipped role table grants that seat. Those projectors have no production caller today,
-     * so this is a projector-boundary reading and is recorded as such rather than as client
-     * capture. What is genuinely shipped about it is
-     * {@link StationPermissions#standard()}'s answer, which is what decides the flags.
+     * <p>The role-scoped half is no longer captured here at all. It arrives as bytes on
+     * {@code voidcraft:bridge_readout} and is decoded in {@link Client#receiveBridgeReadout}, which
+     * is what {@link StationPermissions#standard()}'s answer now has to survive to be believed.
      */
     private void captureStationReadouts() {
         int[] helmConsole = consoles.helmStatus(harness.ship).orElse(null);
@@ -435,28 +455,45 @@ final class CascadeClients implements Consumer<CascadeHarness> {
             if (engineeringConsole != null && client.isSeatedAt(StationRoles.ENGINEERING)) {
                 client.engineeringConsole = engineeringConsole.clone();
             }
-            ObserverRelation relation = client.station == null
-                    ? ObserverRelation.UNAUTHORIZED
-                    : ObserverRelation.OWNER;
-            client.helmReadout = helmProjector.project(
-                    harness.helm, harness.registry, harness.ship, relation, client.flightPermitted);
-            client.engineeringReadout = engineeringProjector.project(
-                    harness.reactors, harness.ship, client.powerPermitted);
-            client.alertReadout = alertProjector.project(
-                    harness.alerts, harness.ship, relation,
-                    client.powerPermitted, client.damageControlPermitted);
-            if (client.alertReadout.available()) {
-                client.alertLevelsSeen.add(client.alertReadout.shipLevel().ordinal());
-                client.alertReadout.entries()
-                        .forEach(alert -> client.alertSourcesSeen.add(alert.source()));
-            }
         }
+    }
+
+    /** A crew label for one actor, which on a dedicated server is the connected player's name. */
+    private Optional<String> nameOf(ActorKey actor) {
+        Client client = clients.get(actor.value());
+        return client == null ? Optional.empty() : Optional.of(client.name());
     }
 
     private static ShipProximityPort everyoneIsInReach() {
         // The seats are three blocks apart on the same deck and nobody walks during the run, so a
         // proximity port that answers WITHIN is not hiding a refusal this rig would otherwise get.
         return query -> ShipResult.of(ProximityVerdict.WITHIN);
+    }
+
+    /** Encodes each bridge readout with the shipped codec and queues it to the addressed client. */
+    private final class BridgeSink implements BridgeReadoutCoordinator.Sink {
+
+        @Override
+        public boolean send(long observerId, ShipKey ship, BridgeReadoutProjection readout) {
+            Client client = clients.get(observerId);
+            if (client == null || !client.online) {
+                return false;
+            }
+            client.receiveBridgeReadout(
+                    currentPublishedTick, CascadeWire.encodeBridgeReadout(renderId, readout));
+            return true;
+        }
+
+        @Override
+        public boolean clear(long observerId, ShipKey ship) {
+            Client client = clients.get(observerId);
+            if (client == null || !client.online) {
+                return false;
+            }
+            client.receiveBridgeReadout(
+                    currentPublishedTick, CascadeWire.encodeBridgeReadoutClear(renderId));
+            return true;
+        }
     }
 
     /** Encodes each delivery with the shipped codec and hands the bytes to the addressed client. */
@@ -562,6 +599,7 @@ final class CascadeClients implements Consumer<CascadeHarness> {
         private final long renderId;
         private final ShieldImpactEffects effects = new ShieldImpactEffects();
         private final List<Frame> decompressionFrames = new ArrayList<>();
+        private final List<Frame> bridgeFrames = new ArrayList<>();
         private final List<ShieldImpactEffects.ImpactCue> impactCues = new ArrayList<>();
         private final Set<Integer> alertLevelsSeen = new LinkedHashSet<>();
         private final Set<AlertSource> alertSourcesSeen = new LinkedHashSet<>();
@@ -579,11 +617,14 @@ final class CascadeClients implements Consumer<CascadeHarness> {
         private boolean powerPermitted;
         private boolean damageControlPermitted;
         private final Map<Integer, Long> bytesByTick = new LinkedHashMap<>();
+        private final Map<Integer, Long> decompressionBytesByTick = new LinkedHashMap<>();
+        private final Map<Integer, Long> bridgeBytesByTick = new LinkedHashMap<>();
 
         private int connection = -1;
         private int currentPublishedTick;
         private long clientTick;
         private long decompressionBytes;
+        private long bridgeBytes;
         private long shieldBytes;
         private int shieldPackets;
         private long peakTickBytes;
@@ -591,9 +632,7 @@ final class CascadeClients implements Consumer<CascadeHarness> {
         private ShieldImpactEffects.BridgeFeedback feedbackAtImpact;
         private int[] helmConsole;
         private int[] engineeringConsole;
-        private HelmStationProjection helmReadout = HelmStationProjection.omitted();
-        private EngineeringStationProjection engineeringReadout = EngineeringStationProjection.omitted();
-        private BridgeAlertProjection alertReadout = BridgeAlertProjection.omitted();
+        private BridgeReadoutProjection bridgeReadout = BridgeReadoutProjection.omitted();
 
         private Client(long actor, String name, AccessibilityConfig accessibility, long renderId) {
             this.actor = actor;
@@ -626,8 +665,23 @@ final class CascadeClients implements Consumer<CascadeHarness> {
             return shieldBytes;
         }
 
+        /** Bytes this client was queued on Issue #110's role-scoped bridge readout channel. */
+        long bridgeBytes() {
+            return bridgeBytes;
+        }
+
+        /** How many bridge readouts this client was queued, entitlement removals included. */
+        int bridgeReadoutsReceived() {
+            return bridgeFrames.size();
+        }
+
+        /** The largest single bridge-readout packet this client was queued, in bytes. */
+        int largestBridgeReadoutBytes() {
+            return bridgeFrames.stream().mapToInt(frame -> frame.bytes().length).max().orElse(0);
+        }
+
         long totalBytes() {
-            return decompressionBytes + shieldBytes;
+            return decompressionBytes + bridgeBytes + shieldBytes;
         }
 
         /** The most bytes this client was queued in any single tick of the run. */
@@ -654,13 +708,46 @@ final class CascadeClients implements Consumer<CascadeHarness> {
          * @return one entry per tick, in order
          */
         long[] bytesPerTick(int publishedTicks) {
-            long[] series = new long[publishedTicks];
-            bytesByTick.forEach((tick, bytes) -> {
+            return series(bytesByTick, publishedTicks);
+        }
+
+        /**
+         * The same series for the decompression channel alone.
+         *
+         * <p>Per channel rather than per client, because a bounded-work claim belongs to the
+         * channel that makes it: two change-only channels answer different questions about the
+         * same ship, and one of them going quiet says nothing about the other.
+         *
+         * @param publishedTicks how many ticks the run published
+         * @return one entry per tick, in order
+         */
+        long[] decompressionBytesPerTick(int publishedTicks) {
+            return series(decompressionBytesByTick, publishedTicks);
+        }
+
+        /**
+         * The same series for Issue #110's bridge readout channel alone.
+         *
+         * @param publishedTicks how many ticks the run published
+         * @return one entry per tick, in order
+         */
+        long[] bridgeBytesPerTick(int publishedTicks) {
+            return series(bridgeBytesByTick, publishedTicks);
+        }
+
+        /** The published ticks this client was queued a bridge readout on, in order. */
+        List<Integer> bridgeArrivalTicks() {
+            return bridgeFrames.stream().map(Frame::publishedTick).toList();
+        }
+
+        private static long[] series(Map<Integer, Long> byTick, int publishedTicks) {
+            long[] values = new long[publishedTicks];
+            byTick.forEach((tick, bytes) -> {
                 if (tick >= 0 && tick < publishedTicks) {
-                    series[tick] = bytes;
+                    values[tick] = bytes;
                 }
             });
-            return series;
+            return values;
         }
 
         /** Every one-shot impact cue this client's own effect store produced. */
@@ -681,16 +768,66 @@ final class CascadeClients implements Consumer<CascadeHarness> {
             return Optional.ofNullable(feedbackAtImpact);
         }
 
+        /**
+         * Helm's station detail as this client last decoded it off the wire.
+         *
+         * @return the projection, omitted when this client was never sent one
+         */
         HelmStationProjection helmReadout() {
-            return helmReadout;
+            return bridgeReadout.helm();
         }
 
+        /**
+         * Engineering's station detail as this client last decoded it off the wire.
+         *
+         * @return the projection, omitted when this client was never sent one
+         */
         EngineeringStationProjection engineeringReadout() {
-            return engineeringReadout;
+            return bridgeReadout.engineering();
         }
 
+        /**
+         * The alert panel as this client last decoded it off the wire.
+         *
+         * @return the projection, omitted when this client was never sent one
+         */
         BridgeAlertProjection alertReadout() {
-            return alertReadout;
+            return bridgeReadout.alerts();
+        }
+
+        /** The whole readout this client is holding, as the shipped client store would hold it. */
+        BridgeReadoutProjection bridgeReadout() {
+            return bridgeReadout;
+        }
+
+        /**
+         * What this client's own bridge stream leaves in the shipped client store.
+         *
+         * <p>Replayed rather than accumulated, for the reason the decompression replay exists: the
+         * store is a per-JVM singleton that is correct for one real client and unusable for six at
+         * once, and the reset at each connection boundary is what the shipped receiver does.
+         *
+         * @return the retained readout, empty when this client holds none
+         */
+        Optional<BridgeReadoutProjection> bridgeStoreState() {
+            try {
+                BridgeReadoutClientState.reset();
+                int currentConnection = -1;
+                for (Frame frame : bridgeFrames) {
+                    if (frame.connection() != currentConnection) {
+                        BridgeReadoutClientState.reset();
+                        currentConnection = frame.connection();
+                    }
+                    BridgeReadoutPacket.Payload payload =
+                            CascadeWire.decodeBridgeReadout(frame.bytes());
+                    payload.readout().ifPresentOrElse(
+                            readout -> BridgeReadoutClientState.accept(payload.shipId(), readout),
+                            () -> BridgeReadoutClientState.clear(payload.shipId()));
+                }
+                return BridgeReadoutClientState.readout(renderId);
+            } finally {
+                BridgeReadoutClientState.reset();
+            }
         }
 
         Set<Integer> alertLevelsSeen() {
@@ -935,14 +1072,42 @@ final class CascadeClients implements Consumer<CascadeHarness> {
         private void endConnection() {
             // The shipped client clears its stores on disconnect. A reconnecting client must not
             // keep a ripple anchored to an id the server may have re-minted, nor a compartment
-            // topology it can no longer be sure of.
+            // topology it can no longer be sure of, nor a bridge readout whose transport version
+            // the coordinator is about to restart at one.
             effects.clear();
+            bridgeReadout = BridgeReadoutProjection.omitted();
         }
 
         private void receiveDecompression(int publishedTick, byte[] wire) {
             decompressionFrames.add(new Frame(connection, publishedTick, wire));
             decompressionBytes += wire.length;
+            decompressionBytesByTick.merge(publishedTick, (long) wire.length, Long::sum);
             account(wire.length);
+        }
+
+        /**
+         * Decodes one arriving bridge readout with the shipped codec.
+         *
+         * <p>The alert level and the sources a seat was named are accumulated as they arrive
+         * rather than read at the end of the run, for the reason {@link #alertSourcesSeen} gives:
+         * an alert is a condition and a condition ends.
+         */
+        private void receiveBridgeReadout(int publishedTick, byte[] wire) {
+            bridgeFrames.add(new Frame(connection, publishedTick, wire));
+            bridgeBytes += wire.length;
+            bridgeBytesByTick.merge(publishedTick, (long) wire.length, Long::sum);
+            account(wire.length);
+            BridgeReadoutPacket.Payload payload = CascadeWire.decodeBridgeReadout(wire);
+            if (payload.readout().isEmpty()) {
+                bridgeReadout = BridgeReadoutProjection.omitted();
+                return;
+            }
+            bridgeReadout = payload.readout().orElseThrow();
+            if (!bridgeReadout.alerts().available()) {
+                return;
+            }
+            alertLevelsSeen.add(bridgeReadout.alerts().shipLevel().ordinal());
+            bridgeReadout.alerts().entries().forEach(alert -> alertSourcesSeen.add(alert.source()));
         }
 
         private void receiveShieldImpact(int publishedTick, long serverTick, byte[] wire) {

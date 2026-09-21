@@ -110,6 +110,11 @@ def scannedPaths = [
     // machine-written capture at all, because every figure in it is printed by a test that runs on
     // every build rather than pasted from a run someone has to be trusted about.
     "verification/issue-31-vertical-slice/README.md",
+    // Issue #110's bridge readout channel, on the same split every entry here uses: the README
+    // and review prose are this repository's and are scanned; `evidence/` is machine-written
+    // measurement output printed by tests on every build and is not.
+    "verification/issue-110-bridge-readout-channel/README.md",
+    "verification/issue-110-bridge-readout-channel/review",
     // Issue #27, on the same split: README and review prose are scanned; evidence/ is the
     // committed instrument-run capture and is not.
     "verification/issue-27-compartment-topology/README.md",
