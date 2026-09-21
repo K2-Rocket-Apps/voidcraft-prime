@@ -199,4 +199,135 @@ class ShieldImpactPresentationTest {
             }
         }
     }
+
+    // ---- Issue #151: overload, held-collapse, and recovery ----------------------------------
+
+    @Test
+    @DisplayName("the overload flicker varies over time but never reaches zero, for any tick count")
+    void overloadFlickerNeverGoesFullyDark() {
+        AccessibilityConfig defaults = AccessibilityConfig.defaults();
+        boolean sawVariation = false;
+        double first = ShieldImpactPresentation.overloadFlickerIntensity(0, defaults);
+        for (long tick = 0; tick < 100; tick++) {
+            double intensity = ShieldImpactPresentation.overloadFlickerIntensity(tick, defaults);
+            assertTrue(intensity > 0.0, "tick " + tick + " must never be fully dark");
+            assertTrue(intensity <= 1.0);
+            if (Math.abs(intensity - first) > 1e-9) {
+                sawVariation = true;
+            }
+        }
+        assertTrue(sawVariation, "the flicker must actually vary, or it is not a flicker");
+        assertThrows(IllegalArgumentException.class,
+                () -> ShieldImpactPresentation.overloadFlickerIntensity(-1, defaults));
+    }
+
+    @Test
+    @DisplayName("reduced motion or reduced flash holds the overload flicker at a steady mid value")
+    void overloadFlickerIsSteadyForReducedMotionOrFlash() {
+        AccessibilityConfig motionReduced = new AccessibilityConfig(
+                true, false, false, 1.0, false, true);
+        AccessibilityConfig flashReduced = new AccessibilityConfig(
+                false, true, false, 1.0, false, true);
+        double first = ShieldImpactPresentation.overloadFlickerIntensity(0, motionReduced);
+        for (long tick = 1; tick < 30; tick++) {
+            assertEquals(first, ShieldImpactPresentation.overloadFlickerIntensity(tick, motionReduced),
+                    1e-12, "tick " + tick + ": reduced motion must not animate the flicker");
+            assertEquals(first, ShieldImpactPresentation.overloadFlickerIntensity(tick, flashReduced),
+                    1e-12, "tick " + tick + ": reduced flash must not animate the flicker either");
+        }
+    }
+
+    @Test
+    @DisplayName("overload desaturation is a channel distinct from intensity, and stays bounded")
+    void overloadDesaturationIsBoundedAndVaries() {
+        AccessibilityConfig defaults = AccessibilityConfig.defaults();
+        boolean sawVariation = false;
+        double first = ShieldImpactPresentation.overloadDesaturation(0, defaults);
+        for (long tick = 0; tick < 100; tick++) {
+            double desaturation = ShieldImpactPresentation.overloadDesaturation(tick, defaults);
+            assertTrue(desaturation >= 0.0 && desaturation <= 1.0);
+            if (Math.abs(desaturation - first) > 1e-9) {
+                sawVariation = true;
+            }
+        }
+        assertTrue(sawVariation);
+        assertThrows(IllegalArgumentException.class,
+                () -> ShieldImpactPresentation.overloadDesaturation(-1, defaults));
+    }
+
+    @Test
+    @DisplayName("the held-collapse patch breathes but never goes fully dark, for any tick count")
+    void collapseHoldNeverGoesFullyDark() {
+        AccessibilityConfig defaults = AccessibilityConfig.defaults();
+        boolean sawVariation = false;
+        double first = ShieldImpactPresentation.collapseHoldIntensity(0, defaults);
+        for (long tick = 0; tick < 200; tick++) {
+            double intensity = ShieldImpactPresentation.collapseHoldIntensity(tick, defaults);
+            assertTrue(intensity > 0.0, "tick " + tick + " must never be fully dark");
+            assertTrue(intensity <= 1.0);
+            if (Math.abs(intensity - first) > 1e-9) {
+                sawVariation = true;
+            }
+        }
+        assertTrue(sawVariation);
+        assertThrows(IllegalArgumentException.class,
+                () -> ShieldImpactPresentation.collapseHoldIntensity(-1, defaults));
+    }
+
+    @Test
+    @DisplayName("a recovery fade-in climbs from a low floor toward its peak as age advances")
+    void recoveryFadeClimbsWithAge() {
+        AccessibilityConfig defaults = AccessibilityConfig.defaults();
+        double start = ShieldImpactPresentation.recoveryFadeIntensity(0.0, defaults);
+        double mid = ShieldImpactPresentation.recoveryFadeIntensity(0.5, defaults);
+        double end = ShieldImpactPresentation.recoveryFadeIntensity(1.0, defaults);
+        assertTrue(start > 0.0, "the very first frame must still draw something");
+        assertTrue(start < mid);
+        assertTrue(mid < end);
+        assertThrows(IllegalArgumentException.class,
+                () -> ShieldImpactPresentation.recoveryFadeIntensity(1.5, defaults));
+        assertThrows(IllegalArgumentException.class,
+                () -> ShieldImpactPresentation.recoveryFadeIntensity(-0.1, defaults));
+    }
+
+    @Test
+    @DisplayName("reduced flash holds the recovery fade at a steady value; reduced motion shows the "
+            + "fully-restored intensity from the first frame")
+    void recoveryFadeRespectsAccessibility() {
+        AccessibilityConfig flashReduced = new AccessibilityConfig(
+                false, true, false, 1.0, false, true);
+        AccessibilityConfig motionReduced = new AccessibilityConfig(
+                true, false, false, 1.0, false, true);
+        double flashAtStart = ShieldImpactPresentation.recoveryFadeIntensity(0.0, flashReduced);
+        double flashAtEnd = ShieldImpactPresentation.recoveryFadeIntensity(1.0, flashReduced);
+        assertEquals(flashAtStart, flashAtEnd, 1e-12, "reduced flash must not animate the fade");
+        assertTrue(flashAtStart > 0.0);
+
+        double motionAtStart = ShieldImpactPresentation.recoveryFadeIntensity(0.0, motionReduced);
+        double motionAtEnd = ShieldImpactPresentation.recoveryFadeIntensity(1.0, motionReduced);
+        assertEquals(motionAtStart, motionAtEnd, 1e-12,
+                "reduced motion shows the final intensity throughout, not a climb");
+    }
+
+    @Test
+    @DisplayName("recovery has its own stable status key, distinct from every severity's")
+    void recoveryHasItsOwnStatusKey() {
+        String key = ShieldImpactPresentation.recoveryStatusKey();
+        assertEquals("voidcraft:shields.impact.recovery", key);
+        for (ShieldImpactSeverity severity : ShieldImpactSeverity.values()) {
+            assertTrue(!key.equals(ShieldImpactPresentation.statusKey(severity)));
+        }
+    }
+
+    @Test
+    @DisplayName("the overload, held-collapse, and recovery patches each hold a fixed, positive, "
+            + "sub-unit radius fraction — none of them grow like the absorption band")
+    void standingPatchesHaveFixedRadii() {
+        assertTrue(ShieldImpactPresentation.overloadRadius() > 0.0
+                && ShieldImpactPresentation.overloadRadius() < 1.0);
+        assertTrue(ShieldImpactPresentation.collapseHoldRadius() > 0.0
+                && ShieldImpactPresentation.collapseHoldRadius() < 1.0);
+        assertTrue(ShieldImpactPresentation.recoveryRadius() > 0.0
+                && ShieldImpactPresentation.recoveryRadius() < 1.0);
+    }
 }

@@ -81,17 +81,27 @@ public final class CombatAudio {
     }
 
     /**
-     * The sound of a committed shield impact.
+     * The sound of a committed shield outcome: absorption, sustained overload, collapse, or
+     * recovery.
      *
-     * <p>The cue already carries the volume its severity earned, damped by the viewer's setting, so
-     * that volume is used as it is and only weighted by the cue's profile.
+     * <p>The cue already carries the volume its outcome earned, damped by the viewer's setting, so
+     * that volume is used as it is and only weighted by the cue's profile. Collapse is Issue #168's
+     * own distinct sample. Absorption and overload share one sample today — nothing in
+     * {@code CombatCue} ships a dedicated overload sound yet, and every combat cue needs a real,
+     * budget-checked mono Ogg file before it can join that registry — but {@link ImpactCue#kind()}
+     * already gives a future audio pass its own hook to bind one to without touching this method's
+     * shape again. Recovery reuses the absorption sample for the same reason, as a placeholder for
+     * its own "shields restored" cue.
      *
      * @param cue the shield presentation's one-shot cue
      * @return the cue to play, or empty when its volume is zero
      */
     public static Optional<CuePlay> shield(ImpactCue cue) {
         Objects.requireNonNull(cue, "cue");
-        CombatCue sound = cue.collapse() ? CombatCue.SHIELD_COLLAPSE : CombatCue.SHIELD_IMPACT;
+        CombatCue sound = switch (cue.kind()) {
+            case COLLAPSE -> CombatCue.SHIELD_COLLAPSE;
+            case ABSORPTION, OVERLOAD, RECOVERY -> CombatCue.SHIELD_IMPACT;
+        };
         double volume = cue.audioVolume() * CombatCueProfile.oneShot(sound).volume();
         return volume > 0.0
                 ? Optional.of(new CuePlay(sound, (float) Math.min(1.0, volume), NATURAL_PITCH))

@@ -11,6 +11,7 @@ import dev.voidcraft.model.shield.ShieldFeedbackTuning;
 import dev.voidcraft.model.shield.ShieldFieldGeometry;
 import dev.voidcraft.model.shield.ShieldImpactSeverity;
 import dev.voidcraft.model.shield.ShieldImpactSurface;
+import dev.voidcraft.model.shield.ShieldPresentationTransition;
 import dev.voidcraft.model.shield.ShieldRegion;
 import dev.voidcraft.model.shield.ShieldSurfaceAnchor;
 import dev.voidcraft.model.space.ModelPoint;
@@ -42,6 +43,7 @@ class ShieldImpactPacketTest {
                 region.ordinal(),
                 ShieldImpactSeverity.OVERLOAD.ordinal(),
                 false,
+                ShieldPresentationTransition.IMPACT.ordinal(),
                 at.point().x(),
                 at.point().y(),
                 at.point().z(),
@@ -113,7 +115,8 @@ class ShieldImpactPacketTest {
     @DisplayName("model-space coordinates survive the far-from-origin shipyard placements VS uses")
     void farFromOriginCoordinatesSurviveTheWire() {
         ShieldImpactPacket.Payload sent = new ShieldImpactPacket.Payload(
-                1L, 0, 1, false, 12_345_678.5, -9_876_543.25, 4_194_304.125, 3.0, 16.0, 8.0);
+                1L, 0, 1, false, ShieldPresentationTransition.IMPACT.ordinal(),
+                12_345_678.5, -9_876_543.25, 4_194_304.125, 3.0, 16.0, 8.0);
         FriendlyByteBuf buf = new FriendlyByteBuf(Unpooled.buffer());
         ShieldImpactPacket.write(buf, sent);
         ShieldImpactPacket.Payload received = ShieldImpactPacket.read(buf);
@@ -134,6 +137,26 @@ class ShieldImpactPacketTest {
         Optional<ShieldSurfaceAnchor> nonFinite =
                 ShieldImpactAnchors.rebuild(0, Double.NaN, 0, 0, 1.0, 4.0, 4.0);
         assertTrue(nonFinite.isEmpty());
+        assertTrue(ShieldImpactAnchors.transition(99).isEmpty());
+        assertTrue(ShieldImpactAnchors.transition(-1).isEmpty());
+    }
+
+    @Test
+    @DisplayName("Issue #151's transition rides the wire and round-trips like every other field")
+    void transitionRoundTrips() {
+        for (ShieldPresentationTransition transition : ShieldPresentationTransition.values()) {
+            ShieldImpactPacket.Payload sent = new ShieldImpactPacket.Payload(
+                    981_733L, ShieldRegion.PORT.ordinal(), ShieldImpactSeverity.OVERLOAD.ordinal(),
+                    false, transition.ordinal(), 1.0, 2.0, 3.0, 2.25, 6.0, 4.0);
+            FriendlyByteBuf buf = new FriendlyByteBuf(Unpooled.buffer());
+            ShieldImpactPacket.write(buf, sent);
+            assertEquals(ShieldImpactPacket.ENCODED_BYTES, buf.readableBytes());
+            ShieldImpactPacket.Payload received = ShieldImpactPacket.read(buf);
+            assertEquals(0, buf.readableBytes());
+            assertEquals(transition.ordinal(), received.transitionOrdinal());
+            assertEquals(transition,
+                    ShieldImpactAnchors.transition(received.transitionOrdinal()).orElseThrow());
+        }
     }
 
     @Test

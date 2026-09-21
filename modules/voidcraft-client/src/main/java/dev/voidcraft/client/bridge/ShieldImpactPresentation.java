@@ -39,6 +39,42 @@ public final class ShieldImpactPresentation {
     /** How much of the flash intensity the residual glow holds. */
     private static final double RESIDUAL_GLOW_FRACTION = 0.35;
 
+    /** Ticks one full pulse of the sustained-overload flicker takes. */
+    private static final int OVERLOAD_FLICKER_PERIOD_TICKS = 7;
+
+    /** Never-zero floor the overload flicker breathes above, so it always draws something. */
+    private static final double OVERLOAD_FLICKER_FLOOR = 0.25;
+
+    /** How far toward grey the overload presentation desaturates at the peak of its flicker. */
+    private static final double OVERLOAD_MAX_DESATURATION = 0.6;
+
+    /** Fixed radius fraction the sustained-overload patch holds at; it flickers, it does not grow. */
+    private static final double OVERLOAD_RADIUS_FRACTION = 0.85;
+
+    /** Ticks one full breath of the held-collapse dark patch takes; slow, unlike the flicker. */
+    private static final int COLLAPSE_HOLD_PERIOD_TICKS = 50;
+
+    /** Never-zero floor the held-collapse patch breathes above. */
+    private static final double COLLAPSE_HOLD_FLOOR = 0.10;
+
+    /** Ceiling the held-collapse patch breathes up to. */
+    private static final double COLLAPSE_HOLD_CEILING = 0.30;
+
+    /** Radius fraction the held-collapse patch shrinks to once the field has gone dark. */
+    private static final double COLLAPSE_HOLD_RADIUS_FRACTION = 0.35;
+
+    /** Peak intensity a recovery fade-in reaches once complete. */
+    private static final double RECOVERY_PEAK_INTENSITY = 0.7;
+
+    /** Recovery's base audio volume before the viewer's own setting, in {@code [0, 1]}. */
+    private static final double RECOVERY_BASE_VOLUME = 0.5;
+
+    /** Intensity a recovery fade-in starts at, so its very first frame still draws something. */
+    private static final double RECOVERY_START_FLOOR = 0.05;
+
+    /** Fixed radius fraction the recovery patch holds at; it fades in, it does not grow. */
+    private static final double RECOVERY_RADIUS_FRACTION = 0.6;
+
     private ShieldImpactPresentation() {
     }
 
@@ -211,6 +247,164 @@ public final class ShieldImpactPresentation {
                     "band lifetime must be positive, got " + bandLifetimeTicks);
         }
         return (int) Math.round(bandLifetimeTicks * baseIntensity(severity));
+    }
+
+    /**
+     * A stable, namespaced text status key for a recovery, matching {@link #statusKey}'s scheme
+     * for a severity.
+     *
+     * @return a namespaced identifier a presentation layer can localize
+     */
+    public static String recoveryStatusKey() {
+        return "voidcraft:shields.impact.recovery";
+    }
+
+    /**
+     * Recovery's audio volume, scaled by the viewer's configured volume, the same one path every
+     * shield cue's volume goes through.
+     *
+     * @param config the viewer's accessibility settings
+     * @return the volume a recovery audio cue should play at
+     */
+    public static double recoveryAudioVolume(AccessibilityConfig config) {
+        Objects.requireNonNull(config, "config");
+        return config.scaleVolume(RECOVERY_BASE_VOLUME);
+    }
+
+    /**
+     * The sustained-overload patch's radius, in {@code [0, 1]} relative to the ripple cap.
+     *
+     * <p>Fixed rather than derived from a severity table: Issue #151's overload presentation is a
+     * standing condition, not a hit, so nothing about it grows the way a band does.
+     *
+     * @return the radius scalar
+     */
+    public static double overloadRadius() {
+        return OVERLOAD_RADIUS_FRACTION;
+    }
+
+    /**
+     * The sustained-overload patch's flicker intensity at a point in its life, in {@code [0, 1]}.
+     *
+     * <p>Driven purely by elapsed ticks since the server's committed {@code OVERLOAD_ENGAGED}
+     * transition — never by how many hits landed — which is the whole point of keeping this
+     * separate from {@link #baseIntensity}'s per-hit table. A reduced-motion or reduced-flash
+     * viewer gets a steady mid value instead of a pulse: the same "dampen, do not drop" rule
+     * {@link #flashIntensity} already applies.
+     *
+     * @param ticksSinceEngaged ticks since the region entered sustained load, non-negative
+     * @param config the viewer's accessibility settings
+     * @return the intensity the flicker should draw at
+     */
+    public static double overloadFlickerIntensity(long ticksSinceEngaged, AccessibilityConfig config) {
+        Objects.requireNonNull(config, "config");
+        requireNonNegative(ticksSinceEngaged, "ticks since engaged");
+        if (config.motionReduced() || config.flashReduced()) {
+            return 0.5;
+        }
+        double wave = wave(ticksSinceEngaged, OVERLOAD_FLICKER_PERIOD_TICKS, 0.0);
+        return OVERLOAD_FLICKER_FLOOR
+                + (baseIntensity(ShieldImpactSeverity.OVERLOAD) - OVERLOAD_FLICKER_FLOOR) * wave;
+    }
+
+    /**
+     * How far the sustained-overload patch's colour has desaturated toward grey, in {@code [0, 1]}.
+     *
+     * <p>Out of phase with {@link #overloadFlickerIntensity} rather than locked to it, so the
+     * patch reads as an unsteady field rather than a single value driving two channels at once. A
+     * reduced-motion viewer holds at half the peak instead of oscillating.
+     *
+     * @param ticksSinceEngaged ticks since the region entered sustained load, non-negative
+     * @param config the viewer's accessibility settings
+     * @return the desaturation fraction
+     */
+    public static double overloadDesaturation(long ticksSinceEngaged, AccessibilityConfig config) {
+        Objects.requireNonNull(config, "config");
+        requireNonNegative(ticksSinceEngaged, "ticks since engaged");
+        if (config.motionReduced()) {
+            return OVERLOAD_MAX_DESATURATION * 0.5;
+        }
+        double wave = wave(
+                ticksSinceEngaged, OVERLOAD_FLICKER_PERIOD_TICKS, OVERLOAD_FLICKER_PERIOD_TICKS / 2.0);
+        return OVERLOAD_MAX_DESATURATION * wave;
+    }
+
+    /**
+     * The held-collapse patch's radius once the field has gone dark, in {@code [0, 1]}.
+     *
+     * @return the radius scalar
+     */
+    public static double collapseHoldRadius() {
+        return COLLAPSE_HOLD_RADIUS_FRACTION;
+    }
+
+    /**
+     * The held-collapse patch's intensity at a point in its life, in {@code [0, 1]}.
+     *
+     * <p>This is the "stays visibly down" half of Issue #151's collapse presentation: once the
+     * initial hard flash and its glow tail finish, the region does not vanish — it holds a small,
+     * slowly breathing dark-red patch for as long as the simulation reports it collapsed. A
+     * reduced-motion or reduced-flash viewer gets the breathing pattern's steady midpoint instead.
+     *
+     * @param ticksSinceHeld ticks since the flash phase ended and the field went dark, non-negative
+     * @param config the viewer's accessibility settings
+     * @return the intensity the held patch should draw at
+     */
+    public static double collapseHoldIntensity(long ticksSinceHeld, AccessibilityConfig config) {
+        Objects.requireNonNull(config, "config");
+        requireNonNegative(ticksSinceHeld, "ticks since held");
+        if (config.motionReduced() || config.flashReduced()) {
+            return (COLLAPSE_HOLD_FLOOR + COLLAPSE_HOLD_CEILING) / 2.0;
+        }
+        double wave = wave(ticksSinceHeld, COLLAPSE_HOLD_PERIOD_TICKS, 0.0);
+        return COLLAPSE_HOLD_FLOOR + (COLLAPSE_HOLD_CEILING - COLLAPSE_HOLD_FLOOR) * wave;
+    }
+
+    /**
+     * The recovery patch's radius, in {@code [0, 1]}.
+     *
+     * @return the radius scalar
+     */
+    public static double recoveryRadius() {
+        return RECOVERY_RADIUS_FRACTION;
+    }
+
+    /**
+     * The recovery patch's fade-in intensity at a point in its life, in {@code [0, 1]}.
+     *
+     * <p>A reduced-flash viewer gets the steady midpoint of the fade rather than watching it climb,
+     * and a reduced-motion viewer gets the fade's final, fully-restored intensity from the first
+     * frame — both the same "reduce the animation, keep the signal" rule
+     * {@link #rippleGrowth} already applies to the absorption band.
+     *
+     * @param age how far through the recovery animation the effect is, {@code [0, 1]}
+     * @param config the viewer's accessibility settings
+     * @return the intensity the fade-in should draw at
+     */
+    public static double recoveryFadeIntensity(double age, AccessibilityConfig config) {
+        Objects.requireNonNull(config, "config");
+        if (!Double.isFinite(age) || age < 0.0 || age > 1.0) {
+            throw new IllegalArgumentException("age must be in [0, 1], got " + age);
+        }
+        if (config.flashReduced()) {
+            return RECOVERY_PEAK_INTENSITY * 0.5;
+        }
+        if (config.motionReduced()) {
+            return RECOVERY_PEAK_INTENSITY;
+        }
+        return RECOVERY_START_FLOOR + (RECOVERY_PEAK_INTENSITY - RECOVERY_START_FLOOR) * age;
+    }
+
+    /** A deterministic {@code [0, 1]} oscillation, one full cycle every {@code periodTicks}. */
+    private static double wave(long ticks, int periodTicks, double phaseOffsetTicks) {
+        double t = (ticks + phaseOffsetTicks) % periodTicks;
+        return 0.5 + 0.5 * Math.sin(2.0 * Math.PI * t / periodTicks);
+    }
+
+    private static void requireNonNegative(long ticks, String name) {
+        if (ticks < 0) {
+            throw new IllegalArgumentException(name + " must not be negative, got " + ticks);
+        }
     }
 
     private static double baseIntensity(ShieldImpactSeverity severity) {

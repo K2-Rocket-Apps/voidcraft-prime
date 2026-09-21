@@ -42,7 +42,16 @@ public record ShieldFailureEvent(
         /** The conducting relay node feeding an emitter took collapse damage. */
         RELAY_DAMAGE,
         /** A component at the commanding console's cell took collapse damage. */
-        CONSOLE_DAMAGE
+        CONSOLE_DAMAGE,
+        /**
+         * The region's committed alarm level entered sustained load (heat or overcharge stress)
+         * without collapsing. Issue #151: the presentation signal for a region under strain, kept
+         * independent of the per-hit {@code OVERLOAD} severity classification so intensity reads
+         * from real emitter state rather than from how many hits landed.
+         */
+        OVERLOAD_ENGAGED,
+        /** The region's committed alarm level left sustained load, other than by collapsing. */
+        OVERLOAD_CLEARED
     }
 
     public ShieldFailureEvent {

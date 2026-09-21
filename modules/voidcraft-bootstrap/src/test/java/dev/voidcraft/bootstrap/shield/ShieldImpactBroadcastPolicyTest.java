@@ -6,6 +6,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import dev.voidcraft.adapter.fabric.shield.ShieldImpactPacket;
 import dev.voidcraft.model.shield.ShieldImpactSeverity;
+import dev.voidcraft.model.shield.ShieldPresentationTransition;
 import dev.voidcraft.model.shield.ShieldRegion;
 import dev.voidcraft.model.shield.ShieldSurfaceAnchor;
 import dev.voidcraft.model.space.ModelPoint;
@@ -55,12 +56,14 @@ class ShieldImpactBroadcastPolicyTest {
                 2.25);
 
         ShieldImpactPacket.Payload payload = ShieldImpactBroadcastHook.payloadFor(
-                981_733L, anchor, ShieldImpactSeverity.HEAVY, false);
+                981_733L, anchor, ShieldImpactSeverity.HEAVY, false,
+                ShieldPresentationTransition.IMPACT);
 
         assertEquals(981_733L, payload.shipId());
         assertEquals(ShieldRegion.PORT.ordinal(), payload.regionOrdinal());
         assertEquals(ShieldImpactSeverity.HEAVY.ordinal(), payload.severityOrdinal());
         assertFalse(payload.collapsed());
+        assertEquals(ShieldPresentationTransition.IMPACT.ordinal(), payload.transitionOrdinal());
         assertEquals(1.5, payload.localX());
         assertEquals(2.5, payload.localY());
         assertEquals(3.5, payload.localZ());
@@ -83,6 +86,38 @@ class ShieldImpactBroadcastPolicyTest {
                 1.0);
 
         assertTrue(ShieldImpactBroadcastHook
-                .payloadFor(7L, anchor, ShieldImpactSeverity.COLLAPSE, true).collapsed());
+                .payloadFor(7L, anchor, ShieldImpactSeverity.COLLAPSE, true,
+                        ShieldPresentationTransition.IMPACT)
+                .collapsed());
+    }
+
+    @Test
+    @DisplayName("a recovery and the overload pair ride their own transition, not IMPACT")
+    void standingTransitionsRideTheirOwnField() {
+        ShieldSurfaceAnchor anchor = new ShieldSurfaceAnchor(
+                ShieldRegion.DORSAL,
+                ModelPoint.ORIGIN,
+                new ModelVector(0, 1, 0),
+                new ModelVector(1, 0, 0),
+                new ModelVector(0, 0, 1),
+                2.0,
+                2.0,
+                1.0);
+
+        assertEquals(ShieldPresentationTransition.RECOVERY.ordinal(),
+                ShieldImpactBroadcastHook.payloadFor(
+                                7L, anchor, ShieldImpactSeverity.NONE, false,
+                                ShieldPresentationTransition.RECOVERY)
+                        .transitionOrdinal());
+        assertEquals(ShieldPresentationTransition.OVERLOAD_ENGAGED.ordinal(),
+                ShieldImpactBroadcastHook.payloadFor(
+                                7L, anchor, ShieldImpactSeverity.OVERLOAD, false,
+                                ShieldPresentationTransition.OVERLOAD_ENGAGED)
+                        .transitionOrdinal());
+        assertEquals(ShieldPresentationTransition.OVERLOAD_CLEARED.ordinal(),
+                ShieldImpactBroadcastHook.payloadFor(
+                                7L, anchor, ShieldImpactSeverity.OVERLOAD, false,
+                                ShieldPresentationTransition.OVERLOAD_CLEARED)
+                        .transitionOrdinal());
     }
 }

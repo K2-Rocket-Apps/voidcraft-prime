@@ -32,12 +32,13 @@ public final class ShieldImpactPacket {
 
     /**
      * Exact encoded size in bytes: ship id (8) + region (1) + severity (1) + collapsed (1) +
-     * three model-space doubles (24) + ripple cap and two face half-extents as floats (12).
+     * transition (1) + three model-space doubles (24) + ripple cap and two face half-extents as
+     * floats (12).
      *
      * <p>Asserted by a test rather than merely documented, because "compact impact parameters" is
      * an acceptance criterion and a field added without thought is how that stops being true.
      */
-    public static final int ENCODED_BYTES = 47;
+    public static final int ENCODED_BYTES = 48;
 
     private ShieldImpactPacket() {
     }
@@ -55,6 +56,7 @@ public final class ShieldImpactPacket {
         buf.writeByte(payload.regionOrdinal());
         buf.writeByte(payload.severityOrdinal());
         buf.writeBoolean(payload.collapsed());
+        buf.writeByte(payload.transitionOrdinal());
         buf.writeDouble(payload.localX());
         buf.writeDouble(payload.localY());
         buf.writeDouble(payload.localZ());
@@ -75,27 +77,35 @@ public final class ShieldImpactPacket {
         int region = buf.readByte();
         int severity = buf.readByte();
         boolean collapsed = buf.readBoolean();
+        int transition = buf.readByte();
         double x = buf.readDouble();
         double y = buf.readDouble();
         double z = buf.readDouble();
         float cap = buf.readFloat();
         float halfU = buf.readFloat();
         float halfV = buf.readFloat();
-        return new Payload(shipId, region, severity, collapsed, x, y, z, cap, halfU, halfV);
+        return new Payload(
+                shipId, region, severity, collapsed, transition, x, y, z, cap, halfU, halfV);
     }
 
     /**
-     * One impact on the wire.
+     * One impact — or, since Issue #151, one region-level transition — on the wire.
      *
      * <p>The face half-extents ride because the receiving client has no copy of the defender's
      * field geometry and must not guess one: they are what let it rebuild the exact
      * {@code ShieldSurfaceAnchor} the server computed, rather than an anchor that happens to look
      * similar on a ship of the size the client assumed.
      *
+     * <p>{@code severityOrdinal} and {@code collapsed} carry their documented meaning only when
+     * {@code transitionOrdinal} decodes to {@code IMPACT}; a receiver must not read them for a
+     * {@code RECOVERY} or {@code OVERLOAD_*} transition, which name a region-level state change
+     * that is not itself an impact.
+     *
      * @param shipId the Valkyrien Skies id of the struck ship
      * @param regionOrdinal the struck {@code ShieldRegion}'s ordinal
      * @param severityOrdinal the committed {@code ShieldImpactSeverity}'s ordinal
      * @param collapsed whether this impact collapsed the region
+     * @param transitionOrdinal the committed {@code ShieldPresentationTransition}'s ordinal
      * @param localX the anchor's model-space x
      * @param localY the anchor's model-space y
      * @param localZ the anchor's model-space z
@@ -108,6 +118,7 @@ public final class ShieldImpactPacket {
             int regionOrdinal,
             int severityOrdinal,
             boolean collapsed,
+            int transitionOrdinal,
             double localX,
             double localY,
             double localZ,

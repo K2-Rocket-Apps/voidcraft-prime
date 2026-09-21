@@ -668,4 +668,174 @@ class ShieldImpactEffectsTest {
         assertSame(ShieldImpactSeverity.COLLAPSE, feedback.severity());
         assertEquals(ShieldRegion.FORWARD, feedback.region());
     }
+
+    // ---- Issue #151: four distinguishable presentations ------------------------------------
+
+    @Test
+    @DisplayName("an ordinary hit's cue is ABSORPTION; only the collapsed flag ever reports COLLAPSE")
+    void absorptionIsTheDefaultKindAndCollapseIsNeverInferredFromSeverityAlone() {
+        ShieldImpactEffects effects = new ShieldImpactEffects(TUNING);
+        for (ShieldImpactSeverity severity : ShieldImpactSeverity.values()) {
+            if (severity == ShieldImpactSeverity.NONE) {
+                continue;
+            }
+            ShieldImpactEffects.ImpactCue cue = effects.accept(
+                    7L, anchor(ShieldRegion.PORT), severity, false, 0L, DEFAULTS).orElseThrow();
+            assertEquals(ShieldPresentationKind.ABSORPTION, cue.kind(),
+                    severity + " with no committed collapse flag must never present as a collapse, "
+                            + "even at COLLAPSE severity");
+            assertFalse(cue.collapse());
+        }
+        ShieldImpactEffects.ImpactCue collapseCue = effects.accept(
+                7L, anchor(ShieldRegion.AFT), ShieldImpactSeverity.COLLAPSE, true, 0L, DEFAULTS)
+                .orElseThrow();
+        assertEquals(ShieldPresentationKind.COLLAPSE, collapseCue.kind());
+        assertTrue(collapseCue.collapse());
+    }
+
+    @Test
+    @DisplayName("a collapsed region stays visibly down long after its flash and glow tail end, "
+            + "rather than flashing once and disappearing")
+    void collapsedRegionStaysVisibleIndefinitely() {
+        ShieldImpactEffects effects = new ShieldImpactEffects(TUNING);
+        effects.accept(7L, anchor(ShieldRegion.FORWARD), ShieldImpactSeverity.COLLAPSE, true, 0L,
+                DEFAULTS);
+        long farBeyondTheFlashAndGlow = TUNING.lifetimeTicks() * 50L;
+        assertEquals(1, effects.activeCount(farBeyondTheFlashAndGlow),
+                "the collapsed region must still occupy its slot");
+        List<ShieldRippleSpec> ripples = ripplesOf(effects, 7L, farBeyondTheFlashAndGlow);
+        assertEquals(1, ripples.size());
+        assertTrue(ripples.get(0).collapse());
+        assertTrue(ripples.get(0).intensity() > 0.0 || ripples.get(0).layers().drawsAnything(),
+                "the held-dark patch must still draw something, not go fully invisible");
+    }
+
+    @Test
+    @DisplayName("a recovery replaces the held-collapse patch, fades in, and then clears itself")
+    void recoveryFadesInThenClearsOnItsOwn() {
+        ShieldImpactEffects effects = new ShieldImpactEffects(TUNING);
+        ShieldSurfaceAnchor at = anchor(ShieldRegion.FORWARD);
+        effects.accept(7L, at, ShieldImpactSeverity.COLLAPSE, true, 0L, DEFAULTS);
+        long heldTick = TUNING.lifetimeTicks() * 10L;
+        assertEquals(1, effects.activeCount(heldTick), "still collapsed and held");
+
+        Optional<ShieldImpactEffects.ImpactCue> recoveryCue =
+                effects.acceptRecovery(7L, at, heldTick, DEFAULTS);
+        assertTrue(recoveryCue.isPresent());
+        assertEquals(ShieldPresentationKind.RECOVERY, recoveryCue.get().kind());
+        assertFalse(recoveryCue.get().collapse());
+
+        List<ShieldRippleSpec> justStarted = ripplesOf(effects, 7L, heldTick);
+        assertEquals(1, justStarted.size());
+        assertFalse(justStarted.get(0).collapse(), "recovery is not a collapse presentation");
+
+        List<ShieldRippleSpec> midFade = ripplesOf(effects, 7L, heldTick + TUNING.lifetimeTicks() / 2);
+        assertTrue(midFade.get(0).intensity() > justStarted.get(0).intensity(),
+                "the field fades IN: later in the recovery is brighter than its first frame");
+
+        long afterRecovery = heldTick + TUNING.lifetimeTicks() + 1L;
+        assertEquals(0, effects.activeCount(afterRecovery),
+                "a completed recovery clears itself rather than staying forever");
+        assertTrue(effects.ripples(afterRecovery, 0.0).isEmpty());
+    }
+
+    @Test
+    @DisplayName("a sustained-overload engagement flickers indefinitely until the server clears it")
+    void overloadPersistsUntilExplicitlyCleared() {
+        ShieldImpactEffects effects = new ShieldImpactEffects(TUNING);
+        ShieldSurfaceAnchor at = anchor(ShieldRegion.STARBOARD);
+        Optional<ShieldImpactEffects.ImpactCue> engaged =
+                effects.acceptOverload(7L, at, true, 0L, DEFAULTS);
+        assertTrue(engaged.isPresent());
+        assertEquals(ShieldPresentationKind.OVERLOAD, engaged.get().kind());
+        assertFalse(engaged.get().collapse());
+
+        long farLater = TUNING.lifetimeTicks() * 50L;
+        assertEquals(1, effects.activeCount(farLater),
+                "overload does not expire by elapsed time, only by an explicit clear");
+        List<ShieldRippleSpec> ripples = ripplesOf(effects, 7L, farLater);
+        assertEquals(1, ripples.size());
+        assertFalse(ripples.get(0).collapse(), "overload is not a collapse presentation");
+
+        Optional<ShieldImpactEffects.ImpactCue> cleared =
+                effects.acceptOverload(7L, at, false, farLater, DEFAULTS);
+        assertTrue(cleared.isPresent());
+        assertEquals(ShieldPresentationKind.OVERLOAD, cleared.get().kind());
+        assertEquals(0, effects.activeCount(farLater), "a cleared overload leaves no live effect");
+    }
+
+    @Test
+    @DisplayName("the overload flicker's opacity actually varies over time, and never goes fully dark")
+    void overloadFlickers() {
+        ShieldImpactEffects effects = new ShieldImpactEffects(TUNING);
+        effects.acceptOverload(7L, anchor(ShieldRegion.DORSAL), true, 0L, DEFAULTS);
+        boolean sawDifferentIntensities = false;
+        double first = ripplesOf(effects, 7L, 0L).get(0).intensity();
+        for (long tick = 0; tick < 30; tick++) {
+            List<ShieldRippleSpec> ripples = ripplesOf(effects, 7L, tick);
+            assertEquals(1, ripples.size());
+            assertTrue(ripples.get(0).intensity() > 0.0, "tick " + tick + ": never fully dark");
+            if (Math.abs(ripples.get(0).intensity() - first) > 1e-9) {
+                sawDifferentIntensities = true;
+            }
+        }
+        assertTrue(sawDifferentIntensities, "the flicker must actually change intensity over time");
+    }
+
+    @Test
+    @DisplayName("an ordinary hit landing on an overloaded region keeps the overload look and still "
+            + "earns its own audio and status cue; only a collapsing hit overrides it")
+    void ordinaryHitOnAnOverloadedRegionKeepsTheOverloadPresentation() {
+        ShieldImpactEffects effects = new ShieldImpactEffects(TUNING);
+        ShieldSurfaceAnchor at = anchor(ShieldRegion.VENTRAL);
+        effects.acceptOverload(7L, at, true, 0L, DEFAULTS);
+
+        Optional<ShieldImpactEffects.ImpactCue> hitCue =
+                effects.accept(7L, at, ShieldImpactSeverity.HEAVY, false, 5L, DEFAULTS);
+        assertTrue(hitCue.isPresent(), "the hit still earns its own cue");
+        assertEquals(ShieldPresentationKind.ABSORPTION, hitCue.get().kind());
+
+        List<ShieldRippleSpec> ripples = ripplesOf(effects, 7L, 5L);
+        assertEquals(1, ripples.size());
+        assertFalse(ripples.get(0).collapse(), "still the overload patch, not a collapse");
+        assertEquals(1, effects.activeCount(TUNING.lifetimeTicks() * 10L),
+                "the overload patch is still live long after an ordinary band would have expired");
+
+        // A hit that itself collapses the region does override the overload slot.
+        effects.accept(7L, at, ShieldImpactSeverity.COLLAPSE, true, 10L, DEFAULTS);
+        assertTrue(ripplesOf(effects, 7L, 10L).get(0).collapse());
+    }
+
+    @Test
+    @DisplayName("accessibility damping applies to overload and the held-collapse patch too, and "
+            + "never silences either of them")
+    void accessibilityDampsOverloadAndHeldCollapseWithoutSilencingThem() {
+        AccessibilityConfig damped = new AccessibilityConfig(true, true, true, 1.0, false, true);
+        ShieldImpactEffects overloadEffects = new ShieldImpactEffects(TUNING);
+        overloadEffects.acceptOverload(7L, anchor(ShieldRegion.FORWARD), true, 0L, damped);
+        for (long tick = 0; tick < TUNING.lifetimeTicks() * 5L; tick += 7) {
+            List<ShieldRippleSpec> ripples = ripplesOf(overloadEffects, 7L, tick);
+            assertEquals(1, ripples.size());
+            assertTrue(ripples.get(0).intensity() > 0.0, "damped, not dropped, tick " + tick);
+        }
+
+        ShieldImpactEffects collapseEffects = new ShieldImpactEffects(TUNING);
+        collapseEffects.accept(7L, anchor(ShieldRegion.AFT), ShieldImpactSeverity.COLLAPSE, true, 0L,
+                damped);
+        long held = TUNING.lifetimeTicks() * 10L;
+        List<ShieldRippleSpec> heldRipples = ripplesOf(collapseEffects, 7L, held);
+        assertEquals(1, heldRipples.size());
+        assertTrue(heldRipples.get(0).intensity() > 0.0, "the held patch stays visible when damped");
+    }
+
+    @Test
+    @DisplayName("region identity for overload and recovery comes from the server-supplied anchor, "
+            + "never re-derived")
+    void overloadAndRecoveryKeyOffTheServerSuppliedRegion() {
+        ShieldImpactEffects effects = new ShieldImpactEffects(TUNING);
+        effects.acceptOverload(7L, anchor(ShieldRegion.PORT), true, 0L, DEFAULTS);
+        effects.acceptRecovery(9L, anchor(ShieldRegion.VENTRAL), 0L, DEFAULTS);
+        assertEquals(ShieldRegion.PORT, ripplesOf(effects, 7L, 0L).get(0).region());
+        assertEquals(ShieldRegion.VENTRAL, ripplesOf(effects, 9L, 0L).get(0).region());
+    }
 }

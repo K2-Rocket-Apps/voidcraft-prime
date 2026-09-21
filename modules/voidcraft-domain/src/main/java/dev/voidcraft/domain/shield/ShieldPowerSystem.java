@@ -260,6 +260,11 @@ public final class ShieldPowerSystem implements ShipLifecycleListener {
         Map<ShieldRegion, ShieldQuadrantStatus> statuses = new EnumMap<>(ShieldRegion.class);
         List<DamageIntent> intents = new ArrayList<>();
         List<ShieldFailureEvent> events = new ArrayList<>();
+        // The last tick this ship actually committed, read before this tick's own commit — the
+        // same "before" shape queueConsequences already reads region state through. Used only to
+        // edge-detect the Issue #151 overload transition below; nothing here changes what a tick
+        // computes.
+        Optional<ShieldPowerView> previousView = Optional.ofNullable(last.get(ship.ship()));
         for (ShieldRegion region : ShieldRegion.values()) {
             ShieldRegionState before = bank.region(region);
             List<ComponentKey> operational = operationalEmitters(ship.ship(), before);
@@ -292,7 +297,12 @@ public final class ShieldPowerSystem implements ShipLifecycleListener {
             if (!afterFrequency.equals(before)) {
                 nextStates.put(region, afterFrequency);
             }
-            queueConsequences(ship.ship(), region, result, operational, intents, events, tick);
+            boolean wasOverloaded = previousView
+                    .flatMap(view -> view.region(region))
+                    .map(ShieldPowerSystem::overloaded)
+                    .orElse(false);
+            queueConsequences(
+                    ship.ship(), region, result, operational, intents, events, tick, wasOverloaded);
             statuses.put(region, new ShieldQuadrantStatus(
                     region,
                     afterFrequency,
@@ -981,7 +991,8 @@ public final class ShieldPowerSystem implements ShipLifecycleListener {
             List<ComponentKey> operational,
             List<DamageIntent> intents,
             List<ShieldFailureEvent> events,
-            TickStamp tick) {
+            TickStamp tick,
+            boolean wasOverloaded) {
         if (result.trippedThisTick()) {
             events.add(new ShieldFailureEvent(
                     ship, region, ShieldFailureEvent.Kind.TRIP,
@@ -1006,7 +1017,48 @@ public final class ShieldPowerSystem implements ShipLifecycleListener {
             if (result.collapsedByStress()) {
                 queueCollapseDamage(ship, region, operational, intents);
             }
+        } else {
+            // Issue #151: the presentation edge for "sustained overload", detected from the same
+            // committed alarmLevel the causal journal already classifies with, compared against
+            // the region's last committed tick rather than inferred client-side. Suppressed on a
+            // collapsing tick: COLLAPSE is its own, stronger presentation and already supersedes
+            // it, and a region that just collapsed reports no alarm level of its own to compare.
+            boolean isOverloaded = overloaded(result);
+            if (isOverloaded && !wasOverloaded) {
+                events.add(new ShieldFailureEvent(
+                        ship, region, ShieldFailureEvent.Kind.OVERLOAD_ENGAGED,
+                        Optional.empty(), Optional.empty(), tick));
+            } else if (!isOverloaded && wasOverloaded) {
+                events.add(new ShieldFailureEvent(
+                        ship, region, ShieldFailureEvent.Kind.OVERLOAD_CLEARED,
+                        Optional.empty(), Optional.empty(), tick));
+            }
         }
+    }
+
+    /**
+     * Whether a committed tick's successor state counts as "sustained load" for Issue #151's
+     * overload presentation: an alarm above {@link ThermalAlarmLevel#NOMINAL} on a region that is
+     * not collapsed, driven by heat or overcharge stress. Collapse is excluded so the two
+     * presentations never both claim one region at once — a collapsed region is always shown as
+     * collapsed, never as merely overloaded. {@link ShieldAlarmCause#NO_EMITTERS} is excluded too:
+     * an unconfigured region with nothing attached is not "under strain" in any sense a crew would
+     * read as a shield problem, and every region starts life that way before it is ever wired up.
+     */
+    private static boolean overloaded(ShieldQuadrantTick result) {
+        return overloaded(result.next().collapsed(), result.alarmLevel(), result.alarmCause());
+    }
+
+    /** The same predicate against a previously committed status, for the edge comparison. */
+    private static boolean overloaded(ShieldQuadrantStatus status) {
+        return overloaded(status.state().collapsed(), status.alarmLevel(), status.alarmCause());
+    }
+
+    private static boolean overloaded(
+            boolean collapsed, ThermalAlarmLevel alarmLevel, ShieldAlarmCause alarmCause) {
+        return !collapsed
+                && alarmLevel != ThermalAlarmLevel.NOMINAL
+                && alarmCause != ShieldAlarmCause.NO_EMITTERS;
     }
 
     private void queueCollapseDamage(

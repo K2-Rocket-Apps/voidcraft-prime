@@ -38,6 +38,15 @@ public final class ShieldImpactPalette {
     private static final int OVERLOAD_SAFE = 0xE69F00;
     private static final int COLLAPSE_SAFE = 0xD55E00;
 
+    /**
+     * Issue #151: a "shields restored" green, deliberately outside the blue-to-red severity ramp
+     * so recovery never reads as a lighter version of an absorbed hit.
+     */
+    private static final int RECOVERY_DEFAULT = 0x2ECC71;
+
+    /** The Okabe & Ito set's remaining member, bluish green: recovery's colour-safe counterpart. */
+    private static final int RECOVERY_SAFE = 0x009E73;
+
     private static final int MIN_ALPHA = 0x18;
 
     /** How far the impact core's colour is pulled toward white, so it reads as hot. */
@@ -114,6 +123,80 @@ public final class ShieldImpactPalette {
         int green = whiten((base >> 8) & 0xFF);
         int blue = whiten(base & 0xFF);
         return (alpha(opacity) << 24) | (red << 16) | (green << 8) | blue;
+    }
+
+    /**
+     * The opaque RGB the recovery presentation reads as for this viewer.
+     *
+     * @param config the viewer's accessibility settings
+     * @return a packed {@code 0x00RRGGBB} value
+     */
+    public static int recoveryRgb(AccessibilityConfig config) {
+        Objects.requireNonNull(config, "config");
+        return config.colorSafePalette() ? RECOVERY_SAFE : RECOVERY_DEFAULT;
+    }
+
+    /**
+     * The recovery colour with an alpha derived from its current fade-in intensity.
+     *
+     * @param config the viewer's accessibility settings
+     * @param opacity the effect's current opacity in {@code [0, 1]}
+     * @return a packed {@code 0xAARRGGBB} value
+     */
+    public static int recoveryArgb(AccessibilityConfig config, double opacity) {
+        return (alpha(opacity) << 24) | recoveryRgb(config);
+    }
+
+    /**
+     * The recovery presentation's core colour: its own hue pulled toward white, matching
+     * {@link #coreArgb}'s rule for a severity's core.
+     *
+     * @param config the viewer's accessibility settings
+     * @param opacity the core's current opacity in {@code [0, 1]}
+     * @return a packed {@code 0xAARRGGBB} value
+     */
+    public static int recoveryCoreArgb(AccessibilityConfig config, double opacity) {
+        int base = recoveryRgb(config);
+        int red = whiten((base >> 16) & 0xFF);
+        int green = whiten((base >> 8) & 0xFF);
+        int blue = whiten(base & 0xFF);
+        return (alpha(opacity) << 24) | (red << 16) | (green << 8) | blue;
+    }
+
+    /**
+     * A severity's colour pulled part-way toward grey, for the sustained-overload presentation.
+     *
+     * <p>Luminance-preserving: the grey target is the same colour's own perceptual brightness, so
+     * desaturating never also darkens or lightens the patch — only how colourful it reads changes,
+     * which is the "field flickers and desaturates" Issue #151 asks for as a channel distinct from
+     * opacity.
+     *
+     * @param severity the committed outcome the base colour comes from
+     * @param config the viewer's accessibility settings
+     * @param opacity the layer's current opacity in {@code [0, 1]}
+     * @param desaturation how far toward grey to pull the colour, {@code [0, 1]}
+     * @return a packed {@code 0xAARRGGBB} value
+     */
+    public static int desaturatedArgb(
+            ShieldImpactSeverity severity, AccessibilityConfig config, double opacity,
+            double desaturation) {
+        if (!Double.isFinite(desaturation) || desaturation < 0.0 || desaturation > 1.0) {
+            throw new IllegalArgumentException(
+                    "desaturation must be in [0, 1], got " + desaturation);
+        }
+        int base = rgb(severity, config);
+        int red = (base >> 16) & 0xFF;
+        int green = (base >> 8) & 0xFF;
+        int blue = base & 0xFF;
+        int grey = (int) Math.round(0.299 * red + 0.587 * green + 0.114 * blue);
+        int desatRed = towards(red, grey, desaturation);
+        int desatGreen = towards(green, grey, desaturation);
+        int desatBlue = towards(blue, grey, desaturation);
+        return (alpha(opacity) << 24) | (desatRed << 16) | (desatGreen << 8) | desatBlue;
+    }
+
+    private static int towards(int channel, int target, double amount) {
+        return (int) Math.round(channel + (target - channel) * amount);
     }
 
     private static int whiten(int channel) {

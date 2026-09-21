@@ -3,6 +3,7 @@ package dev.voidcraft.client.shield;
 import dev.voidcraft.model.shield.ShieldFeedbackTuning;
 import dev.voidcraft.model.shield.ShieldImpactSeverity;
 import dev.voidcraft.model.shield.ShieldImpactSurface;
+import dev.voidcraft.model.shield.ShieldPresentationTransition;
 import dev.voidcraft.model.shield.ShieldRegion;
 import dev.voidcraft.model.shield.ShieldSurfaceAnchor;
 import dev.voidcraft.model.space.ModelPoint;
@@ -117,6 +118,19 @@ public final class ShieldImpactAnchors {
      */
     public static Optional<ShieldImpactSeverity> severity(int ordinal) {
         ShieldImpactSeverity[] values = ShieldImpactSeverity.values();
+        return ordinal < 0 || ordinal >= values.length
+                ? Optional.empty()
+                : Optional.of(values[ordinal]);
+    }
+
+    /**
+     * The presentation transition an ordinal names.
+     *
+     * @param ordinal the ordinal
+     * @return the transition, empty when this client has no such constant
+     */
+    public static Optional<ShieldPresentationTransition> transition(int ordinal) {
+        ShieldPresentationTransition[] values = ShieldPresentationTransition.values();
         return ordinal < 0 || ordinal >= values.length
                 ? Optional.empty()
                 : Optional.of(values[ordinal]);

@@ -527,7 +527,8 @@ final class CascadeClients implements Consumer<CascadeHarness> {
                 boolean collapsed) {
             byte[] wire = CascadeWire.encodeImpact(
                     ShieldImpactBroadcastHook.payloadFor(
-                            struckShipId, anchor, severity, collapsed));
+                            struckShipId, anchor, severity, collapsed,
+                            dev.voidcraft.model.shield.ShieldPresentationTransition.IMPACT));
             for (Client client : clients.values()) {
                 if (!client.online || !client.dimension.equals(frame.dimension())) {
                     continue;
