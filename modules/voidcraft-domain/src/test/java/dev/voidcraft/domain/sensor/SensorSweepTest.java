@@ -165,6 +165,12 @@ class SensorSweepTest {
             fixture.sweep.tick(new TickStamp(10L));
             ContactRecord record = contact(fixture, seat);
             assertTrue(record.estimate().positionSigmaMetres() > 1.0);
+            // One axis from vacuous, and worth knowing: the target is at x = 0, which is a grid
+            // line, so x reduces to itself. Under Issue #174's flooring quantiser a belief could
+            // never coincide with the truth on an axis it was off the grid on; under a
+            // nearest-quantum one it can, and if this fixture ever put y and z on grid lines too
+            // the assertion would hold vacuously. y and z are not, and ReductionBias asserts the
+            // reduction's actual properties rather than inferring them from an inequality.
             assertNotEquals(ahead(2400.0), record.estimate().position(),
                     "the believed position must not be the target's exact anchor");
             assertTrue(record.estimate().position().distanceTo(ahead(2400.0))
@@ -593,9 +599,12 @@ class SensorSweepTest {
      * and a guided round steered by one of them led systematically short. Issue #31's cascade
      * measured it costing a warhead a cell.
      *
-     * <p>Every case here is written to fail against {@code Math.floor} and pass against a
-     * nearest-quantum reduction. None of them reaches for a tolerance where an exact answer
-     * exists.
+     * <p>Six of these eight cases fail against {@code Math.floor} and pass against a
+     * nearest-quantum reduction; the other two guard what the change may <em>not</em> alter, so
+     * they pass against either and say so in their own javadoc. A case that cannot fail against
+     * the defect it is named for is not a regression test, and counting them honestly is the
+     * difference between eight tests and six. None of them reaches for a tolerance where an exact
+     * answer exists.
      */
     @Nested
     @DisplayName("a believed position is displaced, not translated")
@@ -626,6 +635,28 @@ class SensorSweepTest {
         private static final BlockCell MIRRORED_ARRAY_CELL = new BlockCell(-1, -1, -5);
         private static final ModelVector MIRRORED_FACING = new ModelVector(0, 0, 1);
 
+        /** Samples in the constant-quantum walk, and how far off the boresight it stands. */
+        private static final int WALK_SAMPLES = 200;
+
+        private static final double WALK_STANDOFF_METRES = 500.0;
+
+        /**
+         * Where the observing hull sits at each step of the walk, in a straight line whose three
+         * components advance at rates that share no common factor with the quantum.
+         */
+        private static WorldPoint walkAnchorAt(int sample) {
+            return new WorldPoint(
+                    600.0 + sample * 7.13,
+                    -400.0 + sample * 4.37,
+                    sample * 11.91);
+        }
+
+        /** The target, holding station dead ahead of that hull, so the range never changes. */
+        private static WorldPoint walkTruthAt(int sample) {
+            WorldPoint anchor = walkAnchorAt(sample);
+            return new WorldPoint(anchor.x(), anchor.y(), anchor.z() - WALK_STANDOFF_METRES);
+        }
+
         /**
          * One truth position per sample: a contact walking outward along the boresight while
          * sliding further off it, alternating which side of each axis plane it passes.
@@ -636,11 +667,21 @@ class SensorSweepTest {
          * exercised at one phase of the grid, over and over, and a mean taken over that says
          * nothing about the grid. Sliding off the boresight breaks the tie: {@code z / quantum}
          * scales with the cosine of the aspect, so sweeping the aspect across the arc sweeps the
-         * phase through about five whole quanta while range sweeps x and y through a dozen more.
+         * phase through about four whole quanta while range sweeps x and y through nine and twelve
+         * more. The walk stays inside the survey array's 35 degree half-arc with about three
+         * degrees to spare at the last sample, which is what bounds it rather than the signal
+         * floor.
          *
          * <p>The alternating signs cost nothing — they leave the range and the aspect untouched,
          * so every sample earns the same kind of return — and they put truth on both sides of two
          * axis planes, which is where a reduction with a preferred world direction shows itself.
+         * But be clear about what they buy: for any odd quantiser the ± pairs cancel each other, so
+         * the x and y means here largely re-test oddness, which
+         * {@link #mirroringTheWholeEngagementMirrorsTheBeliefExactly} proves exactly and far better.
+         * Only z is monotone and single-signed, and four quanta is a thin equidistribution test.
+         * {@link #aMonotoneWalkAcrossTheGridAveragesToZeroToo} is the one that does that job
+         * properly, and this case is kept because a realistic sweep varies its range and quantum
+         * from sample to sample where that one deliberately does not.
          */
         private static WorldPoint truthAt(int sample) {
             double depth = 300.0 + sample * 12.0;
@@ -709,17 +750,75 @@ class SensorSweepTest {
                             + " m, which is not within " + bound + " m of zero");
         }
 
+        /**
+         * The equidistribution test proper: one engagement, slid bodily through the world.
+         *
+         * <p>Two independent reviews of Issue #174 disagreed about how to test the zero mean, and
+         * both were half right. One asked for a sample symmetric about the origin, asserting the
+         * signed error sums to exactly zero. That is a trap: for any odd quantiser the ± pairs
+         * cancel by construction, so a symmetric sample proves oddness — which
+         * {@link #mirroringTheWholeEngagementMirrorsTheBeliefExactly} already proves exactly — and
+         * says nothing about whether the error is spread evenly across a grid cell. The other
+         * observed that {@link #theSignedErrorAveragesToZeroOnEveryAxis} leans on exactly that
+         * cancellation for x and y, and that its one genuinely monotone axis covers about four
+         * quanta, which is thin. This case is the answer to the second.
+         *
+         * <p>The observer, its array and the target hold a fixed formation — same stand-off, same
+         * bearing, same aspect — and the whole formation walks through the world. The range is
+         * therefore identical at every sample, so the quantum is one constant double rather than a
+         * moving target, and the case asserts that rather than assuming it. The x axis stays
+         * strictly positive across all two hundred samples and crosses about 128 quanta in steps
+         * incommensurate with the grid, so its mean can only come out near zero if the error really
+         * is spread across the cell. No sign cancellation is available to it.
+         */
+        @Test
+        void aMonotoneWalkAcrossTheGridAveragesToZeroToo() {
+            double sumX = 0.0;
+            double sumY = 0.0;
+            double sumZ = 0.0;
+            double quantum = Double.NaN;
+            for (int sample = 0; sample < WALK_SAMPLES; sample++) {
+                WorldPoint truth = walkTruthAt(sample);
+                assertTrue(truth.x() > 0.0, "the x axis must stay one side of the origin");
+                ContactRecord record = observed(
+                        walkAnchorAt(sample), FORWARD_ARRAY_CELL, FORWARD_FACING,
+                        truth, WorldVector.ZERO);
+                WorldPoint believed = record.estimate().position();
+                if (sample == 0) {
+                    quantum = record.estimate().positionSigmaMetres();
+                } else {
+                    assertEquals(quantum, record.estimate().positionSigmaMetres(),
+                            "the walk must hold the quantum constant, or it is not a grid test");
+                }
+                sumX += believed.x() - truth.x();
+                sumY += believed.y() - truth.y();
+                sumZ += believed.z() - truth.z();
+            }
+            // A fiftieth of a quantum. This is a stricter bound than the varying-range case can
+            // carry, and it is affordable for the same reason the case exists: a constant quantum
+            // and an incommensurate step make the phases a low-discrepancy sequence rather than a
+            // random one, so the residual falls off far faster than the square root of the sample
+            // size. Flooring's mean is half a quantum, twenty-five times this bound.
+            double bound = quantum / 50.0;
+            assertMeanIsUnbiased("walked x", sumX / WALK_SAMPLES, bound);
+            assertMeanIsUnbiased("walked y", sumY / WALK_SAMPLES, bound);
+            assertMeanIsUnbiased("walked z", sumZ / WALK_SAMPLES, bound);
+        }
+
         @Test
         void noAxisIsEverWrongByMoreThanHalfTheQuantumItReports() {
             for (int sample = 0; sample < SAMPLES; sample++) {
                 WorldPoint truth = truthAt(sample);
                 ContactRecord record = observed(truth);
                 WorldPoint believed = record.estimate().position();
-                // Half a quantum is the bound a nearest-quantum reduction guarantees. The epsilon
-                // is for the multiply-then-subtract, not for slack in the bound: a coordinate that
-                // lands exactly on a half-quantum may round either way and still be exactly half a
-                // quantum out.
-                double half = record.estimate().positionSigmaMetres() / 2.0 + 1.0e-9;
+                // Half a quantum is the bound a nearest-quantum reduction guarantees, and a
+                // coordinate exactly on a half-quantum is allowed to sit exactly on it. The slack
+                // is relative rather than absolute because the error it absorbs is: rint(v/q)*q is
+                // the nearest grid point but almost never an exact multiple of q in binary, so the
+                // subtraction below carries a rounding error proportional to the magnitudes
+                // involved. An absolute epsilon would be too generous near the origin and too mean
+                // far from it.
+                double half = record.estimate().positionSigmaMetres() / 2.0 * (1.0 + 1.0e-12);
                 assertAxisWithin("x", believed.x() - truth.x(), half, sample);
                 assertAxisWithin("y", believed.y() - truth.y(), half, sample);
                 assertAxisWithin("z", believed.z() - truth.z(), half, sample);
@@ -764,29 +863,52 @@ class SensorSweepTest {
          * where in the world the engagement is.
          *
          * <p>Reflect the observer, its array, its facing and the target through the world origin
-         * and every observer-relative quantity is preserved exactly — the range is a length, the
-         * aspect is an angle between two vectors that both flipped — so the same tier is earned at
-         * the same confidence and the quantum is the same double. The belief must therefore be the
-         * exact reflection of the belief in the unmirrored engagement. Flooring fails this on every
-         * axis at once, because {@code floor(-v)} is not {@code -floor(v)}.
+         * and every quantity the estimate is built from is preserved exactly — the range is a
+         * length, the aspect is an angle between two vectors that both flipped — so the same tier
+         * is earned at the same confidence and the quantum is the same double. Not every
+         * observer-relative quantity: the bearing is exactly 180 degrees apart, as it must be, and
+         * a mirrored engagement discloses a different {@code BEARING} bucket. That is why this case
+         * compares the estimate and not the whole believed set. The belief must be the exact
+         * reflection of the belief in the unmirrored engagement. Flooring fails it on every axis at
+         * once, because {@code floor(-v)} is not {@code -floor(v)}.
          */
         @Test
         void mirroringTheWholeEngagementMirrorsTheBeliefExactly() {
             WorldPoint truth = new WorldPoint(-83.4, -46.7, -511.25);
-            WorldPoint believed = observed(
-                    OBSERVER_ANCHOR, FORWARD_ARRAY_CELL, FORWARD_FACING, truth, WorldVector.ZERO)
-                    .estimate().position();
-            WorldPoint mirrored = observed(
-                    negated(OBSERVER_ANCHOR), MIRRORED_ARRAY_CELL, MIRRORED_FACING,
-                    negated(truth), WorldVector.ZERO)
-                    .estimate().position();
-            // No axis of the belief may be zero, or the comparison would turn on the sign bit of a
-            // zero rather than on the symmetry: the quantiser normalises a negative zero away, so
-            // a believed 0.0 mirrors to 0.0 and not to -0.0.
-            assertTrue(believed.x() != 0.0 && believed.y() != 0.0 && believed.z() != 0.0,
-                    "the fixture must not place the belief on an axis plane, got " + believed);
-            assertEquals(negated(believed), mirrored,
+            assertEquals(negated(mirroredBeliefOf(truth)), beliefOf(truth),
                     "a belief must mirror with the engagement that produced it");
+        }
+
+        /**
+         * The same property where it is easiest to lose: an axis the reduction takes to zero.
+         *
+         * <p>A first version of the quantiser normalised the negative zero away, and this case is
+         * what an independent review of Issue #174 asked for in place of the assertion that used to
+         * stand here excluding it. {@code WorldPoint} is a record, so {@code equals} compares
+         * doubles by their bits and {@code -0.0} is not {@code 0.0}: normalising made the mirror of
+         * a belief with a zero axis stop being the belief of the mirrored engagement, for a
+         * cosmetic gain. A believed {@code -0.0} metres is the same point and the same error as
+         * {@code 0.0}, and the guarantee is worth more without an exception in it.
+         */
+        @Test
+        void aBeliefOnAnAxisPlaneMirrorsExactlyToo() {
+            // x is well inside half a quantum of the origin at this range, so it reduces to a
+            // signed zero; y and z do not, so the case still exercises ordinary axes beside it.
+            WorldPoint truth = new WorldPoint(-0.4, -46.7, -511.25);
+            WorldPoint believed = beliefOf(truth);
+            assertEquals(0.0, Math.abs(believed.x()), "the fixture must reduce x to a zero");
+            assertEquals(negated(mirroredBeliefOf(truth)), believed,
+                    "a zero axis must mirror like any other");
+        }
+
+        private static WorldPoint beliefOf(WorldPoint truth) {
+            return observed(OBSERVER_ANCHOR, FORWARD_ARRAY_CELL, FORWARD_FACING,
+                    truth, WorldVector.ZERO).estimate().position();
+        }
+
+        private static WorldPoint mirroredBeliefOf(WorldPoint truth) {
+            return observed(negated(OBSERVER_ANCHOR), MIRRORED_ARRAY_CELL, MIRRORED_FACING,
+                    negated(truth), WorldVector.ZERO).estimate().position();
         }
 
         /** Unchanged by Issue #174, and the reason the reduction may not reach for randomness. */

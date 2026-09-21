@@ -360,8 +360,9 @@ console flies past and commits nothing. The canonical run keeps its bearing and 
 now also earns its lock before firing.
 
 **And composing it found a defect in shipped sensor code, recorded rather than worked around.**
-`SensorSweep.estimateOf` quantises a believed position with `Math.floor` rather than by rounding,
-so every belief is short on every axis at once — biased toward the world origin rather than
+(Fixed since, by #174 — see the closing note below. This paragraph describes the defect as it
+stood.) `SensorSweep.estimateOf` quantised a believed position with `Math.floor` rather than by
+rounding, so every belief was short on every axis at once — biased toward the world origin rather than
 displaced in a direction that carries no information. At this stand-off the quantum is 1.59 m and
 the boat, holding a full-confidence analysis, believes a hull at `(2000, 80, 2000)` is at
 `(1998.67, 79.50, 1998.67)`. The round it guides lands one cell aft of one guided by the truth, so

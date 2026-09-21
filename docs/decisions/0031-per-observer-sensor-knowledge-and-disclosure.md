@@ -126,12 +126,14 @@ guarantees are:
 
 - **Bounded.** Half a quantum per axis, rather than a whole one.
 - **Signless.** `rint` is odd about zero, so the reduction of a coordinate and
-  the reduction of its negation are the same number with opposite signs. The
-  sign of the error is a function of where the target sits *within* its quantum
-  cell and of nothing else — not of which side of the world origin it is on, not
-  of the bearing from any observer, not of anything a client could learn and
-  correct for. Mirror an entire engagement through the world origin and the
-  belief mirrors with it exactly.
+  the reduction of its negation are the same number with opposite signs — the
+  sign of a zero included, which is why nothing normalises the negative zero a
+  coordinate just short of the origin produces. The sign of the error is a
+  function of where the target sits *within* its quantum cell and of nothing
+  else — not of which side of the world origin it is on, not of the bearing from
+  any observer, not of anything a client could learn and correct for. Mirror an
+  entire engagement through the world origin and the belief mirrors with it
+  exactly, on an axis plane as anywhere else.
 - **Zero-mean.** Over a set of positions spread across the grid, the signed error
   averages to zero per axis rather than to minus half a quantum.
 - **Deterministic, unchanged.** `Math.rint` is exactly specified, so the
@@ -144,6 +146,24 @@ guarantees are:
 Ties resolve to even rather than away from zero for the same reason the change
 was made at all: `Math.round` breaks a tie upward on both sides of zero, which is
 a bias in a fixed world direction again, smaller but of the same kind.
+`TruthReductionTest.tiesResolveToEven` holds that to be a decision rather than an
+accident.
+
+**The disclosure grid rounds once, not twice, and the first attempt did not.**
+`TruthReduction.snap` converted metres to centimetres with `Math.round` and then
+reduced onto the declared grid with `rint`. Two independent reviews of Issue #174
+found the same thing, with different counterexamples: `Math.round` is
+`floor(x + 0.5)`, so it breaks a tie *upward on both sides of zero* — the very
+bias the paragraph above rejects, reintroduced beneath the fix by the conversion.
+It cost both of the guarantees above. `±791.995` m disclosed as `-78 400` cm and
+`+80 000` cm, a mirror image plotted a whole sixteen-metre grid step away from
+the mirror of its plot; and `+23.995` m disclosed as `3 200` cm, where
+pre-rounding `2 399.5` to `2 400` manufactures a tie at `2400 / 1600` and
+ties-to-even then picks the *second* nearest grid line — 800.5 cm out, past the
+half-grid bound. Scaling into grid units and rounding once is odd by
+construction, because negating the input negates the product and the quotient
+exactly and `rint` is odd. `TruthReductionTest.theDisclosureIsOddAboutZero`
+asserts both counterexamples.
 
 ### D4 — A believed value carries its precision, and decay drops what it cannot keep
 

@@ -197,6 +197,16 @@ public final class DecoyLauncher {
      * <p>The sigmas and the size are the observer's own: a decoy that reported a different
      * uncertainty from the track it was launched beside would be distinguishable without ever
      * being looked at.
+     *
+     * @implNote Examined under Issue #174 and left alone, so the next reader need not re-derive
+     *     it. This construction does not quantise: it takes a belief that has already been reduced
+     *     and adds an offset of fixed magnitude in a deterministic direction, so the flooring bias
+     *     that issue removed has no shape to take here. What a decoy did inherit was the bias in
+     *     the belief it is offset from, and that is gone at the source. {@link #axis} draws each
+     *     component from {@code [-1, +0.999999]} rather than a symmetric interval — a mean of
+     *     about {@code -4.8e-7} per component, on a vector that is then normalised to a fixed
+     *     length, so it tilts a direction by one part in two million rather than displacing a
+     *     value onto a grid. Not the same defect, and not worth churning every decoy fixture for.
      */
     private ContactEstimate decoyEstimate(
             ContactEstimate believed,

@@ -148,6 +148,15 @@ public final class TruthReduction {
                 snap(x, precision), snap(y, precision), snap(z, precision), quantumFor(precision));
     }
 
+    /**
+     * A scalar as a band index, which is a different question from {@link #snap} and floors for a
+     * reason. A {@code Bucket} says <em>which</em> band the value is in; nothing reconstructs a
+     * metre value from one, and no consumer renders a band as its lower edge. Rounding to the
+     * nearest band would put a value into a band it is not in, which is worse than the flooring
+     * bias Issue #174 removed from the point estimates — that bias existed because a quantised
+     * <em>point</em> is read as a position. The day anything plots a band edge as a number, this
+     * comment is the thing to come back to.
+     */
     private static DisclosedValue bucketOf(
             KnowledgeField field, double value, double scale, DisclosurePrecision precision) {
         FieldDisclosure row = DisclosureMatrix.INSTANCE.row(field);
@@ -184,20 +193,26 @@ public final class TruthReduction {
      *
      * <p>{@code Math.rint} is odd about zero and ties to even, so the reduction is symmetric, its
      * error is bounded by half a grid step, and it stays exactly as deterministic as flooring was.
-     * The arithmetic is exact where it has to be. A world coordinate in centimetres is a whole
-     * number far inside the range a double counts exactly, so the conversion loses nothing; and a
-     * tie — a coordinate exactly half a grid step from two grid lines — divides to exactly
-     * {@code k + 0.5}, a value a double represents exactly and IEEE division returns exactly, so a
-     * tie is decided by {@code rint}'s rule rather than by which way the division happened to err.
      *
-     * @param metres the believed component, in metres
+     * <p><strong>One rounding, not two.</strong> The obvious shape — convert to centimetres with
+     * {@code Math.round}, then reduce onto the grid — was written here first and was wrong, which
+     * an independent review of Issue #174 caught. {@code Math.round} is {@code floor(x + 0.5)}: it
+     * breaks a tie <em>upward</em> on both sides of zero, so composing it with {@code rint} is not
+     * odd, and the reduction of a coordinate stopped being the reduction of its negation with the
+     * sign flipped. It was not academic. At {@code BANDED}, {@code ±791.995} m disclosed as
+     * {@code -78 400} cm and {@code +80 000} cm — the mirror image of a contact plotted a whole
+     * sixteen-metre grid step away from the mirror of its plot, which is the very defect this
+     * change exists to remove, reintroduced by the conversion beneath it. Scaling into grid units
+     * and rounding once is odd by construction: negating {@code metres} negates the product and the
+     * quotient exactly, and {@code rint} is odd, so the whole composition is.
+     *
+     * @param metres the believed component, in metres, finite and inside a world's coordinate range
      * @param precision the precision the observer's tier grants
-     * @return the nearest multiple of the declared quantum, in centimetres
+     * @return the nearest grid point, in centimetres, as an exact multiple of the declared quantum
      */
     private static long snap(double metres, DisclosurePrecision precision) {
-        long centimetres = Math.round(metres * 100.0);
         int quantum = quantumFor(precision);
-        return (long) Math.rint((double) centimetres / quantum) * quantum;
+        return (long) Math.rint(metres * 100.0 / quantum) * quantum;
     }
 
     private static int countOf(List<BelievedField> believed, KnowledgeField field) {

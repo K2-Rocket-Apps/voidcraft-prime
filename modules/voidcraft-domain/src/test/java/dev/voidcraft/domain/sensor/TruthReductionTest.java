@@ -83,11 +83,79 @@ class TruthReductionTest {
     @DisplayName("an exact disclosure is still the centimetre it always was")
     void exactDisclosureIsUnchanged() {
         DisclosedValue.Vector vector =
-                TruthReduction.quantised(1234.56, -1234.56, 0.005, DisclosurePrecision.EXACT);
+                TruthReduction.quantised(1234.56, -1234.56, 7.0, DisclosurePrecision.EXACT);
         assertEquals(123_456L, vector.x());
         assertEquals(-123_456L, vector.y());
+        assertEquals(700L, vector.z());
         assertEquals(1L, vector.quantum());
         assertTrue(vector.isFullResolution());
+    }
+
+    /**
+     * The metres-to-centimetres conversion is part of the reduction, and it is where Issue #174's
+     * defect hid a second time.
+     *
+     * <p>The first fix rounded the grid step with {@code Math.rint} but left the conversion beneath
+     * it as {@code Math.round}, which is {@code floor(x + 0.5)} — a tie broken <em>upward</em> on
+     * both sides of zero, which is a fixed world direction, which is the whole defect. Two
+     * independent reviews found it, with different counterexamples, and both are asserted here.
+     *
+     * <p>The {@code BANDED} pair is the sharper of the two, because it breaks the magnitude bound
+     * and not only the symmetry: pre-rounding {@code 2399.5} to {@code 2400} manufactures an exact
+     * tie at {@code 2400 / 1600}, and ties-to-even then picks {@code 3200} — the <em>second</em>
+     * nearest grid line, 800.5 cm from the truth, past the half-grid bound the record claims. One
+     * rounding instead of two is what makes the claim true.
+     */
+    @Test
+    @DisplayName("the reduction of a coordinate is the reduction of its negation, sign flipped")
+    void theDisclosureIsOddAboutZero() {
+        // Each of these lands on an exact tie once scaled into grid units, which is precisely
+        // where round-half-up and round-half-even part company. The old code disclosed the first
+        // as 5 and its negation as -4; ties-to-even gives 4 and -4.
+        assertOddAboutZero(0.045, DisclosurePrecision.EXACT, 4L);
+        assertOddAboutZero(24.005, DisclosurePrecision.EXACT, 2400L);
+        assertOddAboutZero(100.005, DisclosurePrecision.EXACT, 10_000L);
+        assertOddAboutZero(23.995, DisclosurePrecision.BANDED, 1600L);
+        assertOddAboutZero(791.995, DisclosurePrecision.BANDED, 78_400L);
+
+        // And the bound the symmetry was hiding: 23.995 m is 2,399.5 cm, which is 799.5 cm from
+        // the 1,600 cm grid line and 800.5 cm from the 3,200 cm one.
+        long disclosed = TruthReduction
+                .quantised(23.995, 0.0, 0.0, DisclosurePrecision.BANDED).x();
+        assertTrue(Math.abs(disclosed - 2399.5) <= DisclosureMatrix.BANDED_QUANTUM_CENTIMETRES / 2,
+                "disclosed " + disclosed + " cm is past half a grid step from 2,399.5 cm");
+    }
+
+    private static void assertOddAboutZero(
+            double metres, DisclosurePrecision precision, long expected) {
+        assertEquals(expected,
+                TruthReduction.quantised(metres, 0.0, 0.0, precision).x(),
+                metres + " m must disclose as " + expected);
+        assertEquals(-expected,
+                TruthReduction.quantised(-metres, 0.0, 0.0, precision).x(),
+                "and " + -metres + " m as its negation");
+    }
+
+    /**
+     * A coordinate exactly between two grid lines goes to the even one, on both sides of zero.
+     *
+     * <p>ADR-0031 Decision D3 makes this a decision rather than an accident: ties away from zero,
+     * which is what {@code Math.round} does, is a bias in a fixed world direction again — small,
+     * and of exactly the kind Issue #174 removed. Nothing asserted it until an independent review
+     * pointed out that the sweep's own cases cannot tell {@code rint} from {@code round}.
+     */
+    @Test
+    @DisplayName("a coordinate exactly between two grid lines goes to the even one")
+    void tiesResolveToEven() {
+        int quantum = DisclosureMatrix.BANDED_QUANTUM_CENTIMETRES;
+        // 8 m is 800 cm, exactly half a 1,600 cm step: half a step from 0 and from 1,600, and 0 is
+        // the even multiple. 24 m is 2,400 cm, half a step from 1,600 and 3,200, and 3,200 is.
+        assertEquals(0L, TruthReduction.quantised(8.0, 0.0, 0.0, DisclosurePrecision.BANDED).x());
+        assertEquals(2L * quantum,
+                TruthReduction.quantised(24.0, 0.0, 0.0, DisclosurePrecision.BANDED).x());
+        assertEquals(0L, TruthReduction.quantised(-8.0, 0.0, 0.0, DisclosurePrecision.BANDED).x());
+        assertEquals(-2L * quantum,
+                TruthReduction.quantised(-24.0, 0.0, 0.0, DisclosurePrecision.BANDED).x());
     }
 
     @Test

@@ -792,8 +792,9 @@ damage was discarded unexecuted every tick. Review found it by adding the missin
 D8's bounded-work assertion go red. Both halves are fixed: the commit is restored, and the run is six
 conduits, rating it at 192 W.
 
-**`SensorSweep.estimateOf` quantises a believed position with `Math.floor`, not by rounding, so
-every belief is biased toward the origin by up to one quantum.** At this stand-off the quantum is
+**`SensorSweep.estimateOf` quantised a believed position with `Math.floor`, not by rounding, so
+every belief was biased toward the origin by up to one quantum.** (Fixed by #174; the subsection
+below has the re-measured numbers. What follows describes the defect as it stood.) At this stand-off the quantum is
 1.59 m — the range is 159 m and an analysis discloses at full confidence — and the bias is
 systematic rather than symmetric: the boat believes a hull at world `(2000, 80, 2000)` is at
 `(1998.67, 79.50, 1998.67)`, short in all three axes at once. A round guided by that belief lands
@@ -836,7 +837,7 @@ the cascade's 67 cases stayed green across the change, in both directions, which
 section above predicted would happen and is now evidence rather than a prediction.
 
 **Two existing cases moved, not the one a draft of this file claimed.** `TRUNK_TOP_CELL` survived
-the old footprint and does not survive this one, and two cases named it. `CascadeVariantsTest`'s
+the old footprint and did not survive that one, and two cases named it. `CascadeVariantsTest`'s
 alternate-route variant asserted the aft run still shared its network, and went red, which is how
 the shift was found at all. `TorpedoCascadeIntegrationTest`'s isolation case asserted the aft run
 did *not* share it — and stayed green, because `networkOf` answers empty for a destroyed cell and

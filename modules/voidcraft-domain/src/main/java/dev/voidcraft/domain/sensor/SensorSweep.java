@@ -448,20 +448,29 @@ public final class SensorSweep {
     /**
      * One coordinate, reduced onto the quantum grid, with three guarantees.
      *
-     * <p><strong>Bounded.</strong> The reduced value is the nearest multiple of the quantum, so the
-     * error never exceeds half a quantum on any axis and the displacement of the point never
-     * exceeds half a quantum times the square root of three. Flooring bounded it at a whole quantum
-     * per axis and spent that budget in one direction.
+     * <p><strong>Bounded.</strong> The reduced value is the grid point nearest the truth, so over
+     * any coordinate and quantum this path can produce — a world coordinate, and a quantum between
+     * one and a hundred and eleven metres — the error never exceeds half a quantum on any axis and
+     * the displacement of the point never exceeds half a quantum times the square root of three.
+     * Flooring bounded it at a whole quantum per axis and spent that budget in one direction.
      *
      * <p><strong>Unsigned, in the sense that matters.</strong> {@code Math.rint} is odd about zero,
-     * so {@code snap(-v)} and {@code -snap(v)} are the same number for every input. The sign of the
-     * error is therefore a function of where the target sits <em>within</em> its quantum cell and
-     * of nothing else: not of which side of the world origin it is on, not of the bearing from any
-     * observer, not of anything a client could learn and then correct for. Mirror a whole
-     * engagement through the origin and the belief mirrors with it, which flooring does not do.
-     * Over any set of positions spread across the grid the signed error averages to zero per axis
-     * rather than to minus half a quantum — the property {@code SensorSweepTest} asserts, and the
-     * one flooring failed.
+     * so {@code snap(-v)} is exactly {@code -snap(v)} for every input, sign of a zero included. The
+     * sign of the error is therefore a function of where the target sits <em>within</em> its
+     * quantum cell and of nothing else: not of which side of the world origin it is on, not of the
+     * bearing from any observer, not of anything a client could learn and then correct for. Mirror
+     * a whole engagement through the origin and the belief mirrors with it, which flooring does not
+     * do. Over any set of positions spread across the grid the signed error averages to zero per
+     * axis rather than to minus half a quantum — the property {@code SensorSweepTest} asserts, and
+     * the one flooring failed.
+     *
+     * <p>Oddness is why nothing normalises the negative zero a coordinate just short of the origin
+     * produces. Turning {@code -0.0} into {@code 0.0} was written here first and an independent
+     * review of Issue #174 caught what it cost: {@code WorldPoint} is a record, so its
+     * {@code equals} compares doubles by their bits, and the mirror of a belief with a zero axis
+     * stopped being the belief of the mirrored engagement. A believed {@code -0.0} metres is the
+     * same point and the same error as {@code 0.0}; a guarantee with an exception in it is not the
+     * same guarantee.
      *
      * <p><strong>Still deterministic.</strong> {@code Math.rint} is exactly specified — nearest, and
      * ties to even — so it carries no platform variance and nothing here consults a clock, a seed,
@@ -471,17 +480,15 @@ public final class SensorSweep {
      * a tie upward on both sides of zero, which is a bias of its own, small but in a fixed world
      * direction again.
      *
-     * <p>The trailing {@code + 0.0} normalises a negative zero produced by a coordinate just below
-     * the origin. {@code WorldPoint} is a record, so its {@code equals} compares doubles by bits and
-     * would otherwise call {@code -0.0} and {@code 0.0} different beliefs.
-     *
      * @param value the true coordinate, in metres
-     * @param quantumMetres the grid the tier and range justify, floored at a millimetre
-     * @return the nearest multiple of that quantum
+     * @param quantumMetres the grid the tier and range justify; the millimetre floor is unreachable
+     *     from {@code estimateOf}, whose smallest quantum is a quarter of a metre, and guards a
+     *     future caller rather than this one
+     * @return the grid point nearest the truth
      */
     private static double snap(double value, double quantumMetres) {
         double quantum = Math.max(1.0e-3, quantumMetres);
-        return Math.rint(value / quantum) * quantum + 0.0;
+        return Math.rint(value / quantum) * quantum;
     }
 
     private static boolean underWay(SensorCandidate candidate) {
