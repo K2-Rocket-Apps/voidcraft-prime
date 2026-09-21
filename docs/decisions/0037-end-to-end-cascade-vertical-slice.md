@@ -170,6 +170,15 @@ has to guess whether anyone acted on them:
    arithmetic wants to move out of the dev command suite and into whatever creates a shield bank.
    Filed as Issue #109.
 
+   **Fixed.** The fitting arithmetic is now `ShieldFieldGeometry.fittedTo(BlockRegion, base)`, the
+   single implementation `DevFixtureRig.fitShieldField` and `CascadeHarness.fitShieldField` each
+   carried a private copy of; both methods are deleted. `ShieldSystem` fits a bank's box to the
+   ship's own hull the moment a block port and a real extent both exist — on first creation, and
+   again whenever `ShipBlockPort.addStructureListener` reports the hull's extent changed, so a ship
+   that loses its bow does not keep classifying against the box it had when it was longer. A ship
+   with no block port wired (most unit fixtures) keeps `standard()` exactly as before. No caller has
+   to remember to fit one any more.
+
 ## Decision D6 — The client half rides the production hooks, and the wire lives in the transport module
 
 A projection nobody encodes, sends, decodes, or turns into a cue is a claim about the server, not

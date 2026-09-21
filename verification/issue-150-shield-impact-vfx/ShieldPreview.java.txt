@@ -1,0 +1,560 @@
+package dev.voidcraft.adapter.fabric.client.shield;
+
+import dev.voidcraft.adapter.vs.client.shield.VsClientShipTransforms;
+import dev.voidcraft.model.shield.ShieldFeedbackTuning;
+import dev.voidcraft.model.shield.ShieldFieldGeometry;
+import dev.voidcraft.model.shield.ShieldImpactSurface;
+import dev.voidcraft.model.shield.ShieldRegion;
+import dev.voidcraft.model.shield.ShieldSurfaceAnchor;
+import dev.voidcraft.model.space.BlockCell;
+import dev.voidcraft.model.space.BlockRegion;
+import dev.voidcraft.model.space.ModelPoint;
+import dev.voidcraft.model.space.ModelVector;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Optional;
+import java.util.function.IntFunction;
+import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents;
+import net.minecraft.client.Minecraft;
+import net.minecraft.client.Screenshot;
+import net.minecraft.client.gui.screens.AccessibilityOnboardingScreen;
+import net.minecraft.client.gui.screens.TitleScreen;
+import net.minecraft.core.registries.Registries;
+import net.minecraft.world.Difficulty;
+import net.minecraft.world.level.GameRules;
+import net.minecraft.world.level.GameType;
+import net.minecraft.world.level.LevelSettings;
+import net.minecraft.world.level.WorldDataConfiguration;
+import net.minecraft.world.level.levelgen.WorldOptions;
+import net.minecraft.world.level.levelgen.presets.WorldPresets;
+import org.joml.Matrix4dc;
+import org.joml.Vector3d;
+import org.joml.primitives.AABBic;
+import org.lwjgl.glfw.GLFW;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+import org.valkyrienskies.core.api.ships.Ship;
+import org.valkyrienskies.mod.api.ValkyrienSkies;
+
+/**
+ * TEMPORARY evidence harness for Issue #150. It must never be committed into the mod source tree;
+ * it lives in {@code verification/issue-150-shield-impact-vfx/} as a {@code .java.txt} so no build
+ * tool picks it up, exactly as Issue #149's {@code BeamPreview} and Issue #163's {@code LockPreview}
+ * do.
+ *
+ * <p>What it does, once per client launch and entirely from the client tick: creates a superflat
+ * creative world, assembles the developer fixture ship with {@code /voidcraftdev ship spawnfixture},
+ * finds that real Valkyrien Skies ship, installs the developer fixture rig (its six shield emitters,
+ * one per {@link ShieldRegion}), and then, for each scripted shot, poses the camera and triggers a
+ * real impact with the documented {@code /voidcraftdev shield hit <ship> <x> <y> <z> [energy]
+ * [frequency]} developer command — the same fault-injection surface {@code docs/dev-commands.md}
+ * walks a human reviewer through by hand. Unlike Issue #149's {@code BeamPreview}, which had to push
+ * a synthetic tracer straight into a client-side store because no live-fire command existed for
+ * weapons yet (Issue #107, still open), shields already have one: {@code shield hit} runs the
+ * <b>entire real pipeline</b> — {@code ShieldCommands} classification, the Issue #22
+ * {@code ShieldFrequencyMath} energy/frequency resolution against the region's own live charge, the
+ * committed {@code ShieldImpactEvent}, {@code ShieldImpactBroadcastHook}'s packet, a real network
+ * send, and {@code ShieldImpactClientNetworking} decoding it back into the live
+ * {@link dev.voidcraft.client.shield.ShieldImpactEffects} store — before
+ * {@link ShieldFieldRenderer} ever draws a pixel. Nothing here calls the effects store, the
+ * presentation classes, or the renderer directly; the harness only supplies the stimulus a real
+ * weapon would, through the one documented developer surface that can.
+ *
+ * <p>What is synthetic is the <b>stimulus</b> alone: an operator-triggered fault-injection hit
+ * rather than a resolved weapon shot reaching the shield through combat. That is the same
+ * {@code ShieldHitCause.FIXTURE} path {@code docs/dev-commands.md} section 14 already documents and
+ * a human reviewer is told to run by hand; this harness only automates posing the camera and
+ * choosing energies around it. It does not invent, skip, or shortcut any part of what happens once
+ * the hit is triggered. README.md states this rather than leaving a reader to infer it.
+ *
+ * <p>The harness also computes a {@link ShieldFieldGeometry} of its own, client-side, with the exact
+ * same {@link ShieldFieldGeometry#fittedTo} arithmetic Issue #109 gave {@code ShieldSystem} — used
+ * only to choose <i>where</i> to aim each {@code shield hit} (a world-space point on a chosen face)
+ * and where to put the camera. It never substitutes for, and never modifies, any classification or
+ * geometry-fitting code; it calls one existing public, pure function read-only.
+ *
+ * <p>Installation and use: {@code verification/issue-150-shield-impact-vfx/README.md}.
+ */
+public final class ShieldPreview {
+
+    private static final Logger LOGGER = LoggerFactory.getLogger("voidcraft/shield-preview");
+
+    /** The marker every line carries, so capture.sh can wait on one and collect the rest. */
+    private static final String TAG = "SHIELDPREVIEW";
+
+    /** The fixture plate centre. The same coordinates BeamPreview and dev-ship-spawn-smoke.sh use. */
+    private static final int PLATE_X = 8;
+    private static final int PLATE_Y = -60;
+    private static final int PLATE_Z = 8;
+
+    /**
+     * The lowest world Y the camera may be placed at. A superflat world's grass sits at -61 and its
+     * bedrock at -64; a lift below that renders solid black for a reason that has nothing to do with
+     * the effect being demonstrated. See BeamPreview's identical constant for the fuller rationale.
+     */
+    private static final double MIN_CAMERA_WORLD_Y = -59.0;
+
+    /**
+     * The same presentation bounds {@link dev.voidcraft.client.shield.ShieldImpactEffects}'s no-arg
+     * constructor uses, so the anchor points this harness aims at match what the real store draws
+     * with.
+     */
+    private static final ShieldFeedbackTuning TUNING = ShieldFeedbackTuning.defaults();
+
+    /**
+     * A hit at an excellent frequency match (distance 0 against the region's 500 deci-GHz default
+     * commanded target — see {@code docs/dev-commands.md} section 14's own worked example), bypass
+     * 500 permille, that absorbs comfortably under the shipped heavy-impact threshold (250 permille
+     * of a 96 watt-tick region capacity, i.e. under 24 absorbed): 20 energy in, 10 bypassed, 10
+     * absorbed. Expected severity: WEAK.
+     */
+    private static final int ENERGY_WEAK = 20;
+
+    /**
+     * The same excellent match, enough energy that the absorbed half clears the heavy threshold
+     * without exceeding a freshly-charged region's remaining charge: 100 energy in, 50 bypassed, 50
+     * absorbed (>= the 24 heavy threshold, well under a fresh region's 96 capacity). Expected
+     * severity: HEAVY.
+     */
+    private static final int ENERGY_HEAVY = 100;
+
+    /**
+     * The same excellent match with enough energy that the absorbed half overflows whatever charge
+     * the region has left after two prior hits: 200 energy in, 100 bypassed, 100 absorbed-or-more —
+     * comfortably past what any remaining charge on a region already hit twice can hold. Expected
+     * severity: COLLAPSE the first time a region's charge is exceeded, OVERLOAD on an
+     * already-collapsed region.
+     */
+    private static final int ENERGY_OVERFLOW = 200;
+
+    /** The frequency every explicit-energy hit above is aimed at: a region's default commanded target. */
+    private static final int FREQUENCY_MATCHED = 500;
+
+    private static final List<Step> STEPS = new ArrayList<>();
+
+    private static Phase phase = Phase.TITLE;
+    private static int waitTicks;
+    private static int findAttempts;
+    private static int stepIndex;
+    private static int shotsTaken;
+    private static long shipId;
+    private static ShieldFieldGeometry geometry;
+
+    private ShieldPreview() {
+    }
+
+    /** Called from VoidcraftClientBootstrap.onInitializeClient while the harness is installed. */
+    public static void register() {
+        LOGGER.info("{} harness installed", TAG);
+        ClientTickEvents.END_CLIENT_TICK.register(ShieldPreview::tick);
+    }
+
+    private enum Phase { TITLE, JOIN, FIND, RUN, DONE }
+
+    private record Step(String label, int delayTicks, Runnable action) {
+    }
+
+    private static void tick(Minecraft client) {
+        if (waitTicks > 0) {
+            waitTicks--;
+            return;
+        }
+        switch (phase) {
+            case TITLE -> createWorld(client);
+            case JOIN -> joinAndSetUp(client);
+            case FIND -> findShip(client);
+            case RUN -> runNextStep();
+            case DONE -> { }
+        }
+    }
+
+    private static void createWorld(Minecraft client) {
+        if (client.screen instanceof AccessibilityOnboardingScreen) {
+            LOGGER.info("{} dismissing the accessibility onboarding screen", TAG);
+            client.options.onboardAccessibility = false;
+            client.setScreen(new TitleScreen());
+            return;
+        }
+        if (!(client.screen instanceof TitleScreen)) {
+            return;
+        }
+        client.options.pauseOnLostFocus = false;
+        GLFW.glfwSetWindowSize(client.getWindow().getWindow(), 1280, 720);
+        LOGGER.info("{} creating a superflat creative world", TAG);
+        LevelSettings settings = new LevelSettings(
+                "shield-preview", GameType.CREATIVE, false, Difficulty.PEACEFUL, true,
+                new GameRules(), WorldDataConfiguration.DEFAULT);
+        client.createWorldOpenFlows().createFreshLevel(
+                "shield-preview",
+                settings,
+                new WorldOptions(150L, false, false),
+                registries -> registries.registryOrThrow(Registries.WORLD_PRESET)
+                        .getOrThrow(WorldPresets.FLAT)
+                        .createWorldDimensions());
+        phase = Phase.JOIN;
+        waitTicks = 40;
+    }
+
+    private static void joinAndSetUp(Minecraft client) {
+        if (client.level == null || client.player == null || client.player.connection == null) {
+            return;
+        }
+        LOGGER.info("{} in world; installing the fixture ship", TAG);
+        client.options.hideGui = true;
+        command(client, "gamerule doDaylightCycle false");
+        command(client, "gamerule doWeatherCycle false");
+        command(client, "gamerule doMobSpawning false");
+        command(client, "weather clear");
+        command(client, "time set noon");
+        command(client, "gamemode spectator");
+        // Out of the footprint first: spawnfixture refuses a site with an entity standing in it.
+        command(client, "tp @s 30 -50 30");
+        command(client, "voidcraftdev ship spawnfixture " + PLATE_X + " " + PLATE_Y + " " + PLATE_Z);
+        phase = Phase.FIND;
+        waitTicks = 120;
+    }
+
+    private static void findShip(Minecraft client) {
+        if (client.level == null) {
+            return;
+        }
+        for (int dy = 4; dy >= -6; dy--) {
+            for (Ship ship : ValkyrienSkies.getShipsIntersecting(
+                    client.level, PLATE_X + 0.5, PLATE_Y + 0.5 + dy, PLATE_Z + 0.5)) {
+                shipId = ship.getId();
+                AABBic hull = ship.getShipAABB();
+                geometry = geometryFor(hull);
+                LOGGER.info(
+                        "{} ship id={} shipyard-aabb=({},{},{})..({},{},{}) field-origin={} "
+                                + "field-half-extents={}",
+                        TAG, shipId, hull.minX(), hull.minY(), hull.minZ(),
+                        hull.maxX(), hull.maxY(), hull.maxZ(), geometry.origin(),
+                        geometry.halfExtents());
+                for (ShieldRegion region : ShieldRegion.values()) {
+                    ShieldSurfaceAnchor anchor = ShieldImpactSurface.faceCentre(geometry, region, TUNING);
+                    LOGGER.info(
+                            "{} region={} anchor={} halfU={} halfV={} rippleCap={}",
+                            TAG, region, anchor.point(), round(anchor.halfExtentU()),
+                            round(anchor.halfExtentV()), round(anchor.rippleRadiusCapMetres()));
+                }
+                buildScript(client, hull);
+                phase = Phase.RUN;
+                waitTicks = 20;
+                return;
+            }
+        }
+        findAttempts++;
+        if (findAttempts > 30) {
+            LOGGER.error("{} FAILED no fixture ship at the plate after 30 attempts", TAG);
+            phase = Phase.DONE;
+            return;
+        }
+        waitTicks = 20;
+    }
+
+    private static void runNextStep() {
+        if (stepIndex >= STEPS.size()) {
+            LOGGER.info("{} DONE {} shots", TAG, shotsTaken);
+            phase = Phase.DONE;
+            return;
+        }
+        Step step = STEPS.get(stepIndex++);
+        step.action().run();
+        waitTicks = step.delayTicks();
+    }
+
+    /**
+     * Fits a field box to the fixture hull with {@link ShieldFieldGeometry#fittedTo}: the single
+     * shared fitting arithmetic Issue #109 moved into {@code ShieldSystem}, called here client-side,
+     * read-only, on the ship's own shipyard AABB. This harness does not modify, and does not need to
+     * modify, any classification or geometry-fitting code to know where a region's face sits — it
+     * only calls the existing public function with the hull it just found, the same deterministic
+     * computation the real server makes from the same hull extent.
+     */
+    private static ShieldFieldGeometry geometryFor(AABBic hull) {
+        BlockRegion extent = BlockRegion.between(
+                new BlockCell(hull.minX(), hull.minY(), hull.minZ()),
+                new BlockCell(hull.maxX(), hull.maxY(), hull.maxZ()));
+        return ShieldFieldGeometry.fittedTo(extent, ShieldFieldGeometry.standard());
+    }
+
+    // ------------------------------------------------------------------
+    // The script. Six regions, six purposes, so no shot's evidence is muddied by a region another
+    // shot already drained: FORWARD stays untouched for the baseline, AFT takes one clean hit, PORT
+    // takes the escalating burst, STARBOARD and DORSAL take the simultaneous pair, and VENTRAL takes
+    // the two hits either side of the flight rig.
+    // ------------------------------------------------------------------
+
+    private static void buildScript(Minecraft client, AABBic hull) {
+        // Every command below needs the fixture rig's six emitters (and so a bound shield bank) to
+        // exist before 'shield hit' will resolve anything; installing it once, up front, is what
+        // lets every later shot just aim and fire.
+        STEPS.add(new Step("install-fixture", 80, () ->
+                voidcraftAllCandidates(client, n -> "voidcraftdev fixture install " + n)));
+
+        // (a) Baseline: an unstruck shield draws nothing. No hit has been triggered against any
+        // region at this point in the script — the absence of any ripple, core, or glow on a real
+        // fixture hull, freshly rigged, is the evidence.
+        STEPS.add(new Step("pose-baseline", 20, () ->
+                poseOnFace(client, ShieldRegion.FORWARD, ShieldRegion.FORWARD, 9.0, 0.35)));
+        STEPS.add(new Step("01-baseline-unstruck", 10, () ->
+                grab(client, "01-baseline-unstruck",
+                        "no shield hit has been triggered yet: the shield is fully transparent")));
+
+        // (b) A single hit, screenshotted mid-expansion so both the bright core and the expanding
+        // band are visible at once (age ~0.5 of the 30-tick band lifetime).
+        STEPS.add(new Step("pose-single-hit", 10, () ->
+                poseOnFace(client, ShieldRegion.AFT, ShieldRegion.AFT, 8.0, 0.4)));
+        STEPS.add(new Step("fire-single-hit", 15, () ->
+                fire(client, ShieldRegion.AFT, ENERGY_HEAVY, FREQUENCY_MATCHED,
+                        "single hit, expected HEAVY, mid-expansion")));
+        STEPS.add(new Step("02-single-hit-mid-expansion", 4, () ->
+                grab(client, "02-single-hit-mid-expansion",
+                        "one real 'shield hit' on AFT (energy=" + ENERGY_HEAVY + " freq="
+                                + FREQUENCY_MATCHED + ", expected HEAVY), ~15 ticks into its"
+                                + " 30-tick band: bright core inside the expanding band")));
+
+        // (c) A sustained burst on one region: three real hits, each landing inside the tuned
+        // 4-tick coalesce window of the one before it, so the running client-side effect only ever
+        // intensifies — it never restarts and never strobes. Server-side this also drains PORT's
+        // real charge hit by hit, so the severity genuinely escalates from WEAK to HEAVY to
+        // COLLAPSE rather than being told to.
+        STEPS.add(new Step("pose-burst", 10, () ->
+                poseOnFace(client, ShieldRegion.PORT, ShieldRegion.PORT, 8.0, 0.4)));
+        STEPS.add(new Step("fire-burst-1", 2, () ->
+                fire(client, ShieldRegion.PORT, ENERGY_WEAK, FREQUENCY_MATCHED,
+                        "burst hit 1/3, expected WEAK (10 of 96 absorbed)")));
+        STEPS.add(new Step("03-sustained-burst-1", 1, () ->
+                grab(client, "03-sustained-burst-1",
+                        "burst on PORT, frame 1: one real WEAK hit, band just starting to grow")));
+        STEPS.add(new Step("fire-burst-2", 2, () ->
+                fire(client, ShieldRegion.PORT, ENERGY_HEAVY, FREQUENCY_MATCHED,
+                        "burst hit 2/3, expected HEAVY (50 of remaining ~86 absorbed), inside the"
+                                + " 4-tick coalesce window, so this absorbs into the running effect"
+                                + " instead of restarting it")));
+        STEPS.add(new Step("04-sustained-burst-2", 1, () ->
+                grab(client, "04-sustained-burst-2",
+                        "burst on PORT, frame 2: coalesced to HEAVY without the band resetting to"
+                                + " age zero")));
+        STEPS.add(new Step("fire-burst-3", 2, () ->
+                fire(client, ShieldRegion.PORT, ENERGY_OVERFLOW, FREQUENCY_MATCHED,
+                        "burst hit 3/3, expected COLLAPSE (absorbed exceeds PORT's remaining"
+                                + " charge), still inside the coalesce window")));
+        STEPS.add(new Step("05-sustained-burst-3", 1, () ->
+                grab(client, "05-sustained-burst-3",
+                        "burst on PORT, frame 3: coalesced to COLLAPSE, still the one effect from"
+                                + " frame 1 aging continuously rather than three overlapping"
+                                + " flashes")));
+
+        // (d) Two regions hit at once, at opposite ends of the severity range, so the same frame
+        // shows both "independent patches on independent faces" and "severity changes the visuals".
+        // DORSAL's hit uses no explicit energy/frequency: the documented bare 'shield hit' default,
+        // which docs/dev-commands.md records as deliberately overloading a fresh region.
+        STEPS.add(new Step("pose-simultaneous", 10, () ->
+                poseOnDiagonal(client, ShieldRegion.STARBOARD, ShieldRegion.DORSAL, 13.0, 0.4)));
+        STEPS.add(new Step("fire-simultaneous", 10, () -> {
+            fire(client, ShieldRegion.STARBOARD, ENERGY_WEAK, FREQUENCY_MATCHED,
+                    "simultaneous hit, STARBOARD, expected WEAK");
+            fire(client, ShieldRegion.DORSAL, 0, 0,
+                    "simultaneous hit, DORSAL, bare 'shield hit' default, expected COLLAPSE");
+        }));
+        STEPS.add(new Step("06-two-regions-simultaneous", 4, () ->
+                grab(client, "06-two-regions-simultaneous",
+                        "STARBOARD (expected WEAK) and DORSAL (expected COLLAPSE) struck in the"
+                                + " same tick: two independent patches, one faint and one intense,"
+                                + " never a ship-enclosing bubble")));
+
+        // (e) A hit on a hull that is genuinely moving and genuinely rotating, photographed from a
+        // camera that is left where it is, exactly as BeamPreview's 11/12 series does for the beam
+        // renderer. One hit is fired before each motion begins and is not re-fired for any of the
+        // three frames that follow it, so what each series actually shows is one effect's patch
+        // staying welded to the same physical part of a hull that is moving under it, not three
+        // independent flashes that happen to be near each other. The fixture rig's own thrusters
+        // fly it (installed above); Voidcraft's own ship id is still unknown to a client, so 'helm'
+        // is issued the same guessed-candidate way 'fixture install' and 'shield hit' are.
+        //
+        // DORSAL, not VENTRAL: the fixture plate sits directly on the superflat ground (its
+        // underside is at or below grass level), so a camera trying to view VENTRAL from below hits
+        // MIN_CAMERA_WORLD_Y's floor and ends up level with or inside the hull. DORSAL is the face a
+        // camera can actually see from a stable, above-the-deck chase position, matching
+        // BeamPreview's own proven framing for a moving hull. The away-blend is AFT, so a 'forward'
+        // thrust moves the hull away from the fixed camera rather than into it.
+        STEPS.add(new Step("frame-the-hull", 20, () ->
+                poseOnFace(client, ShieldRegion.DORSAL, ShieldRegion.AFT, 12.0, 0.35)));
+        STEPS.add(new Step("hit-then-thrust", 4, () -> {
+            fire(client, ShieldRegion.DORSAL, ENERGY_HEAVY, FREQUENCY_MATCHED,
+                    "hit on DORSAL just before the hull takes thrust, expected HEAVY");
+            voidcraftAllCandidates(client, n -> "voidcraftdev helm " + n + " forward");
+        }));
+        addWeldFrames(client, "07-hit-under-thrust",
+                "same DORSAL hit, hull flying forward, camera fixed");
+        STEPS.add(new Step("stop-thrust", 25, () ->
+                voidcraftAllCandidates(client, n -> "voidcraftdev helm " + n + " stop")));
+        STEPS.add(new Step("reframe-and-yaw", 10, () ->
+                poseOnFace(client, ShieldRegion.DORSAL, ShieldRegion.AFT, 12.0, 0.35)));
+        STEPS.add(new Step("hit-then-yaw", 4, () -> {
+            fire(client, ShieldRegion.DORSAL, ENERGY_HEAVY, FREQUENCY_MATCHED,
+                    "hit on DORSAL just before the hull starts yawing, expected HEAVY (a fresh"
+                            + " effect: well over 30 ticks since the thrust hit, so this restarts"
+                            + " rather than coalesces, correctly)");
+            voidcraftAllCandidates(client, n -> "voidcraftdev helm " + n + " yawleft");
+        }));
+        addWeldFrames(client, "08-hit-yawing",
+                "same DORSAL hit, hull yawing, camera fixed");
+        STEPS.add(new Step("stop-yaw", 10, () ->
+                voidcraftAllCandidates(client, n -> "voidcraftdev helm " + n + " stop")));
+    }
+
+    /** Three frames of the same running effect, taken without re-posing the camera or re-firing. */
+    private static void addWeldFrames(Minecraft client, String prefix, String note) {
+        for (int frame = 1; frame <= 3; frame++) {
+            String name = prefix + "-" + frame;
+            STEPS.add(new Step(name, 6, () -> grab(client, name, note)));
+        }
+    }
+
+    // ------------------------------------------------------------------
+    // Primitives.
+    // ------------------------------------------------------------------
+
+    private static void command(Minecraft client, String command) {
+        if (client.player != null && client.player.connection != null) {
+            client.player.connection.sendCommand(command);
+        }
+    }
+
+    /**
+     * Issues one command per guessed Voidcraft ship id, 1..5. A client can only see the Valkyrien
+     * Skies engine id ({@link #shipId}), never Voidcraft's own {@code ShipKey} that every
+     * {@code /voidcraftdev} command outside {@code ship spawnfixture} actually takes, so — exactly
+     * as BeamPreview's identical loop for {@code fixture install} and {@code helm} does — this
+     * fires the command at each of the first five candidates and lets the ones that name no ship
+     * answer {@code SHIP_UNKNOWN} and change nothing.
+     */
+    private static void voidcraftAllCandidates(Minecraft client, IntFunction<String> commandFor) {
+        for (int candidate = 1; candidate <= 5; candidate++) {
+            command(client, commandFor.apply(candidate));
+        }
+    }
+
+    /** Poses the camera looking at one region's face centre from outside the hull. */
+    private static void poseOnFace(
+            Minecraft client, ShieldRegion target, ShieldRegion awayBlend, double metres,
+            double liftFraction) {
+        if (geometry == null) {
+            LOGGER.warn("{} no field geometry yet; cannot pose on {}", TAG, target);
+            return;
+        }
+        ShieldSurfaceAnchor anchor = ShieldImpactSurface.faceCentre(geometry, target, TUNING);
+        ModelVector away = target.outwardAxis().plus(awayBlend.outwardAxis());
+        pose(client, anchor.point(), away, metres, liftFraction);
+    }
+
+    /** Poses the camera on the diagonal between two regions' faces, so both are in frame at once. */
+    private static void poseOnDiagonal(
+            Minecraft client, ShieldRegion first, ShieldRegion second, double metres,
+            double liftFraction) {
+        if (geometry == null) {
+            LOGGER.warn("{} no field geometry yet; cannot pose on {}/{}", TAG, first, second);
+            return;
+        }
+        ShieldSurfaceAnchor a = ShieldImpactSurface.faceCentre(geometry, first, TUNING);
+        ShieldSurfaceAnchor b = ShieldImpactSurface.faceCentre(geometry, second, TUNING);
+        ModelPoint midpoint = new ModelPoint(
+                (a.point().x() + b.point().x()) / 2.0,
+                (a.point().y() + b.point().y()) / 2.0,
+                (a.point().z() + b.point().z()) / 2.0);
+        ModelVector away = first.outwardAxis().plus(second.outwardAxis());
+        pose(client, midpoint, away, metres, liftFraction);
+    }
+
+    /**
+     * Teleports the spectating camera so it looks at one ship-local point from {@code metres} away,
+     * offset along a ship-local direction and lifted by a fraction of that distance. Mirrors
+     * BeamPreview's {@code pose}, generalised to take the away direction as a parameter: a shield
+     * patch hugs a face, so the useful viewpoint is outward along that face's own normal rather than
+     * along a fixed hull axis.
+     */
+    private static void pose(
+            Minecraft client, ModelPoint localTarget, ModelVector awayLocal, double metres,
+            double liftFraction) {
+        Optional<Matrix4dc> shipToWorld = shipToWorld(client);
+        if (shipToWorld.isEmpty()) {
+            LOGGER.warn("{} no ship transform to pose against", TAG);
+            return;
+        }
+        Matrix4dc transform = shipToWorld.get();
+        Vector3d target = transform.transformPosition(
+                new Vector3d(localTarget.x(), localTarget.y(), localTarget.z()));
+        Vector3d away = transform.transformDirection(
+                new Vector3d(awayLocal.x(), awayLocal.y(), awayLocal.z())).normalize();
+        Vector3d camera = new Vector3d(target)
+                .add(away.mul(metres))
+                .add(0.0, metres * liftFraction, 0.0);
+        camera.y = Math.max(camera.y, MIN_CAMERA_WORLD_Y);
+        Vector3d look = new Vector3d(target).sub(camera);
+        double horizontal = Math.sqrt(look.x * look.x + look.z * look.z);
+        double yaw = Math.toDegrees(Math.atan2(-look.x, look.z));
+        double pitch = Math.toDegrees(-Math.atan2(look.y, horizontal));
+        command(client, String.format(
+                "tp @s %.3f %.3f %.3f %.2f %.2f", camera.x, camera.y, camera.z, yaw, pitch));
+    }
+
+    /**
+     * Triggers one real impact through {@code /voidcraftdev shield hit}: the full server pipeline
+     * (classification, the Issue #22 energy/frequency resolution against the region's own live
+     * charge, the committed event, the broadcast packet) followed by whatever
+     * {@code ShieldImpactClientNetworking} and the shipped renderer do with the packet this client
+     * receives back. Nothing here writes to the client-side effects store, the presentation classes,
+     * or the renderer; it only aims and fires the same command a human reviewer runs by hand.
+     *
+     * @param energyOrZero the {@code energy} argument, or {@code 0} to omit both optional arguments
+     *     and use the command's own documented default (a deliberately mismatched, overloading hit)
+     * @param frequencyDeciGhz the {@code frequency} argument; ignored when {@code energyOrZero <= 0}
+     */
+    private static void fire(
+            Minecraft client, ShieldRegion region, int energyOrZero, int frequencyDeciGhz,
+            String note) {
+        if (geometry == null) {
+            LOGGER.warn("{} no field geometry yet; cannot fire on {}", TAG, region);
+            return;
+        }
+        ShieldSurfaceAnchor anchor = ShieldImpactSurface.faceCentre(geometry, region, TUNING);
+        Optional<Vector3d> world = worldPointFor(client, anchor.point());
+        if (world.isEmpty()) {
+            LOGGER.warn("{} no ship transform to aim a hit at {}", TAG, region);
+            return;
+        }
+        Vector3d w = world.get();
+        String suffix = energyOrZero > 0
+                ? String.format(" %d %d", energyOrZero, frequencyDeciGhz)
+                : "";
+        voidcraftAllCandidates(client, n -> String.format(
+                "voidcraftdev shield hit %d %.3f %.3f %.3f%s", n, w.x, w.y, w.z, suffix));
+        LOGGER.info(
+                "{} fired region={} world=({}, {}, {}) energy={} freq={} - {}",
+                TAG, region, round(w.x), round(w.y), round(w.z),
+                energyOrZero > 0 ? String.valueOf(energyOrZero) : "<default>",
+                energyOrZero > 0 ? String.valueOf(frequencyDeciGhz) : "<default>", note);
+    }
+
+    private static Optional<Vector3d> worldPointFor(Minecraft client, ModelPoint local) {
+        return shipToWorld(client).map(transform ->
+                transform.transformPosition(new Vector3d(local.x(), local.y(), local.z())));
+    }
+
+    private static void grab(Minecraft client, String name, String note) {
+        Screenshot.grab(
+                client.gameDirectory, name + ".png", client.getMainRenderTarget(), message -> { });
+        shotsTaken++;
+        LOGGER.info("{} shot {} - {}", TAG, name, note);
+    }
+
+    private static Optional<Matrix4dc> shipToWorld(Minecraft client) {
+        return VsClientShipTransforms.renderShipToWorld(client.level, shipId);
+    }
+
+    private static double round(double value) {
+        return Math.round(value * 100.0) / 100.0;
+    }
+}
