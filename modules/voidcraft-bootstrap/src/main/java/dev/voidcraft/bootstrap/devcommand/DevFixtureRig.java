@@ -244,12 +244,6 @@ final class DevFixtureRig {
      */
     static final double THRUST_HEADROOM = 1.0;
 
-    /** How far outside the hull the fitted shield field sits, metres. */
-    static final double FIELD_STANDOFF_METRES = 1.5;
-
-    /** Smallest half-extent a fitted field may have, so a one-block hull still has a real face. */
-    static final double MIN_FIELD_HALF_EXTENT_METRES = 2.0;
-
     /** Ship-local point the whole rig is laid out around when nothing about the hull is readable. */
     static final ModelPoint ORIGIN_PIVOT = new ModelPoint(0.5, 0.5, 0.5);
 
@@ -364,7 +358,7 @@ final class DevFixtureRig {
             for (int i = 0; i < regions.length; i++) {
                 assignEmitter(ctx, ship, regions[i], emitters.get(i));
             }
-            String fittedField = fitShieldField(ctx, ship);
+            String fittedField = describeShieldField(ctx, ship);
 
             // Issue #26's ordnance: a launcher mount, the magazine that feeds it, and a
             // point-defense mount — registered clear of the trunk (see the class-level note and
@@ -449,65 +443,23 @@ final class DevFixtureRig {
     }
 
     /**
-     * Fits the ship's shield field box to the hull the fixture was installed on.
+     * Reports the shield field box the fixture's ship ended up with.
      *
-     * <p>Without this a fixture inherits {@code ShieldFieldGeometry.standard()}, whose box is a
-     * 32x16x32 m volume about model coordinate {@code (0, 0, 0)} — and Valkyrien Skies places a
-     * ship's model (shipyard) coordinates far from that origin, so a hit on a real hull classifies
-     * against a box the ship is nowhere near. Refitting through the existing
-     * {@code ShieldCommands.setGeometry} entry point with {@code SERVER} origin is configuration,
-     * not a new mechanism: the classifier, the tie order, and every policy stay exactly as ADR-0013
-     * defined them, and a hit now lands on the hull a developer can see.
-     *
-     * <p>Best effort by design. A ship whose extent the block port cannot answer for yet keeps the
-     * default box and says so in the install summary, rather than failing an install over a
-     * presentation nicety.
+     * <p>Issue #109 moved the fitting arithmetic this method used to run itself into {@code
+     * ShieldSystem}, which now fits every ship's bank to its own hull automatically as soon as both
+     * exist — including this fixture's, well before this dev command runs. This just describes
+     * whatever the bank already carries for the install summary, rather than fitting it again.
      */
-    private static String fitShieldField(DevCommandContext ctx, ShipKey ship) {
-        ShipResult<ShipHandle> handle = ctx.shipDirectory().resolve(ship);
-        if (!handle.isAvailable()) {
-            return "default(ship-unresolved)";
-        }
-        ShipResult<BlockRegion> extent = ctx.shipBlocks().extentOf(handle.orElseThrow());
-        if (!extent.isAvailable()) {
-            return "default(extent-unavailable)";
-        }
-        BlockRegion region = extent.orElseThrow();
-        // Block cells are unit cubes indexed by their minimum corner, so the hull spans
-        // [min, max + 1) on each axis and its centre is half a block past the midpoint of the
-        // indices. Getting that wrong would offset every ripple by half a metre on every axis.
-        ModelPoint centre = new ModelPoint(
-                (region.min().x() + region.max().x() + 1) / 2.0,
-                (region.min().y() + region.max().y() + 1) / 2.0,
-                (region.min().z() + region.max().z() + 1) / 2.0);
-        ModelVector halfExtents = new ModelVector(
-                Math.max(MIN_FIELD_HALF_EXTENT_METRES,
-                        (region.max().x() - region.min().x() + 1) / 2.0 + FIELD_STANDOFF_METRES),
-                Math.max(MIN_FIELD_HALF_EXTENT_METRES,
-                        (region.max().y() - region.min().y() + 1) / 2.0 + FIELD_STANDOFF_METRES),
-                Math.max(MIN_FIELD_HALF_EXTENT_METRES,
-                        (region.max().z() - region.min().z() + 1) / 2.0 + FIELD_STANDOFF_METRES));
-        ShieldFieldGeometry standard = ShieldFieldGeometry.standard();
+    private static String describeShieldField(DevCommandContext ctx, ShipKey ship) {
         ShieldResult<ShieldBankSnapshot> bank = ctx.shields().snapshot(ship);
         if (!bank.isAvailable()) {
             return "default(no-bank)";
         }
-        ShieldResult<ShieldBankSnapshot> updated = ctx.shieldCommands().setGeometry(
-                ShieldCommandOrigin.SERVER,
-                ship,
-                bank.orElseThrow().revision(),
-                new ShieldFieldGeometry(
-                        centre,
-                        halfExtents,
-                        standard.surfaceEpsilonMetres(),
-                        standard.maxNormalizedDistance(),
-                        standard.interiorPolicy(),
-                        standard.outsidePolicy(),
-                        standard.tieOrder()));
-        if (!updated.isAvailable()) {
-            return "default(" + updated.fault().orElseThrow().code() + ")";
+        ShieldFieldGeometry geometry = bank.orElseThrow().geometry();
+        if (geometry.equals(ShieldFieldGeometry.standard())) {
+            return "default(unfitted)";
         }
-        return "fitted@" + centre + "+-" + halfExtents;
+        return "fitted@" + geometry.origin() + "+-" + geometry.halfExtents();
     }
 
     private static void removeRecord(DevCommandContext ctx, ShipKey ship, DevFixtureRecord installed) {
@@ -674,8 +626,9 @@ final class DevFixtureRig {
      * The cell the whole rig is laid out around and the thrust it is rated for: both read from the
      * hull's own physics view when it has one.
      *
-     * <p>Best effort by design, exactly like {@link #fitShieldField}. A ship whose extent the
-     * block port cannot answer for yet still gets a complete, internally consistent rig at the
+     * <p>Best effort by design, exactly like the shield field box {@code ShieldSystem} fits
+     * automatically (Issue #109). A ship whose extent the block port cannot answer for yet still
+     * gets a complete, internally consistent rig at the
      * ship-local origin — the power topology is relative and works either way — and the install
      * summary says which anchor it used, because off-hull thrust geometry is worth knowing about
      * before wondering why a forward intent mostly yaws.
@@ -716,7 +669,7 @@ final class DevFixtureRig {
         BlockRegion region = extent.orElseThrow();
         // Block cells are unit cubes indexed by their minimum corner, so the hull spans
         // [min, max + 1) on each axis and its centre is half a block past the midpoint of the
-        // indices — the same correction fitShieldField makes.
+        // indices — the same correction ShieldFieldGeometry.fittedTo makes.
         ModelPoint centre = new ModelPoint(
                 (region.min().x() + region.max().x() + 1) / 2.0,
                 (region.min().y() + region.max().y() + 1) / 2.0,
