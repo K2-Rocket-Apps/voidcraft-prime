@@ -136,10 +136,15 @@ class HullImpactEffectsTest {
     void saturationNeverExceedsCaps() {
         HullImpactFeedbackTuning shipped = HullImpactFeedbackTuning.defaults();
         HullImpactEffects effects = new HullImpactEffects(shipped);
+        // Enough ships that the per-ship cap alone cannot bound the total below maxActiveTotal:
+        // fewer than ceil(maxActiveTotal / maxActivePerShip) ships could never reach the total cap
+        // no matter how sustained the fire, which would make the peak assertion below unreachable
+        // by construction rather than by the total cap actually being enforced.
+        int shipCount = (shipped.maxActiveTotal() / shipped.maxActivePerShip()) + 2;
         int peak = 0;
         for (long tick = 0; tick < 500; tick++) {
-            // Three ships under sustained fire, one new struck cell each, every tick.
-            for (long ship = 1; ship <= 3; ship++) {
+            // Every ship under sustained fire, one new struck cell each, every tick.
+            for (long ship = 1; ship <= shipCount; ship++) {
                 effects.accept(ship, new BlockCell((int) tick, (int) ship, 0), ShieldRegion.FORWARD, 128, tick);
             }
             peak = Math.max(peak, effects.activeCount(tick));
@@ -149,7 +154,7 @@ class HullImpactEffectsTest {
             assertTrue(effects.activeCount(tick) <= shipped.maxActiveTotal());
         }
         assertEquals(shipped.maxActiveTotal(), peak,
-                "sustained fire from three ships must actually reach the total cap");
+                "sustained fire from enough ships must actually reach the total cap");
     }
 
     private static int shipCellCount(HullImpactEffects effects, long shipId, long nowTick) {

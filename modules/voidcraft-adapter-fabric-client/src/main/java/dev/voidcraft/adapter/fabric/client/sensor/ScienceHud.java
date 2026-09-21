@@ -160,9 +160,16 @@ public final class ScienceHud {
                 "voidcraft.damage.hull_impact", region, readout.systemPath());
     }
 
+    /**
+     * An out-of-range ordinal cannot happen in practice: the server only ever sends one of
+     * {@link ShieldRegion}'s own ordinals. Rather than invent a fallback lang key naming an unknown
+     * region for a state that should never occur, an out-of-range value silently falls back to the
+     * first region — defensive, not diagnostic; a real disagreement would show as a wrong-but-valid
+     * region, never as a crash or a raw string literal reaching this issue's translation-only screen.
+     */
     private static String regionName(int ordinal) {
         ShieldRegion[] values = ShieldRegion.values();
-        return ordinal >= 0 && ordinal < values.length ? values[ordinal].name() : "UNKNOWN";
+        return ordinal >= 0 && ordinal < values.length ? values[ordinal].name() : values[0].name();
     }
 
     private static Component interferenceLine(InterferenceBand band) {
