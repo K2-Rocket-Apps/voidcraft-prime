@@ -1,6 +1,8 @@
 package dev.voidcraft.adapter.vs.client.weapon;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNotEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -242,7 +244,7 @@ class WeaponTracerGeometryTest {
     }
 
     @Test
-    @DisplayName("CORE_ONLY detail degrades to the single core quad")
+    @DisplayName("CORE_ONLY detail degrades to the single far-field quad")
     void coreOnlyDetailEmitsOneQuad() {
         WeaponTracerGeometry.Layered layered = WeaponTracerGeometry.buildLayered(
                 new Matrix4d(), ORIGIN_MODEL, ENDPOINT_MODEL, BEAM, new Vector3d(0.0, 0.0, -20.0));
@@ -250,7 +252,10 @@ class WeaponTracerGeometryTest {
         List<WeaponTracerGeometry.Quad> quads = layered.quads(WeaponBeamDetail.CORE_ONLY, true);
 
         assertEquals(1, quads.size());
-        assertEquals(WeaponTracerGeometry.Layer.CORE, quads.get(0).layer());
+        assertEquals(
+                WeaponTracerGeometry.Layer.DISTANT, quads.get(0).layer(),
+                "the far-field ribbon is its own layer, so the renderer can colour it as the beam "
+                        + "rather than as the white core it is not");
     }
 
     @Test
@@ -276,10 +281,138 @@ class WeaponTracerGeometryTest {
         assertEquals(layered.core().originRight(), near.b());
         assertEquals(layered.core().endpointRight(), near.c());
         assertEquals(layered.core().endpointLeft(), near.d());
-        // At CORE_ONLY the same layer carries the wider far-field ribbon, not the thin core.
-        assertEquals(WeaponTracerGeometry.Layer.CORE, far.layer());
+        // At CORE_ONLY it is the wider far-field ribbon that is drawn, not the thin core.
+        assertEquals(WeaponTracerGeometry.Layer.DISTANT, far.layer());
         assertEquals(layered.distant().originLeft(), far.a());
         assertEquals(layered.distant().endpointLeft(), far.d());
+    }
+
+    @Test
+    @DisplayName("a ribbon is widened across the line of sight, so it cannot collapse edge-on")
+    void ribbonIsWidenedAcrossTheLineOfSight() {
+        // The first cut widened every ribbon along beam x world-up, which put the whole quad in a
+        // horizontal plane: a viewer level with a horizontal beam saw it edge-on and it thinned to
+        // a stipple of sub-pixel slivers. Screenshots of a real client are what caught it.
+        Matrix4d transform = new Matrix4d()
+                .translate(20.0, 5.0, -9.0)
+                .rotate(new Quaterniond().rotateXYZ(0.2, 0.9, -0.4));
+        Vector3d viewpoint = new Vector3d(4.0, -7.0, 13.0);
+
+        WeaponTracerGeometry.Layered layered = WeaponTracerGeometry.buildLayered(
+                transform, ORIGIN_MODEL, ENDPOINT_MODEL, BEAM, viewpoint);
+
+        Vector3d right = new Vector3d(layered.core().right()).normalize();
+        Vector3d beamDirection = new Vector3d(layered.core().endpoint())
+                .sub(layered.core().origin()).normalize();
+        Vector3d lineOfSight = new Vector3d(layered.core().origin())
+                .add(layered.core().endpoint()).mul(0.5).normalize();
+
+        assertEquals(0.0, right.dot(beamDirection), EPSILON, "the width is across the beam");
+        assertEquals(
+                0.0, right.dot(lineOfSight), EPSILON,
+                "and across the line of sight, which is what keeps the quad facing the viewer");
+    }
+
+    @Test
+    @DisplayName("the ribbon is face-on from above, from below, and from the side alike")
+    void ribbonFacesEveryQuarter() {
+        // Every viewpoint here is off the plane the beam and world-up span, which is what makes the
+        // case discriminating: a viewpoint with the beam's own z would have the old world-up cross
+        // land perpendicular to the line of sight by luck, and pass while pinning nothing.
+        for (Vector3d viewpoint : List.of(
+                new Vector3d(5.0, 30.0, 12.0),
+                new Vector3d(5.0, -30.0, -9.0),
+                new Vector3d(5.0, 0.0, 30.0),
+                new Vector3d(0.5, 0.2, 4.0))) {
+            WeaponTracerGeometry.Layered layered = WeaponTracerGeometry.buildLayered(
+                    new Matrix4d(), ORIGIN_MODEL, ENDPOINT_MODEL, SPINAL, viewpoint);
+
+            Vector3d right = new Vector3d(layered.glow().right()).normalize();
+            Vector3d lineOfSight = new Vector3d(layered.glow().origin())
+                    .add(layered.glow().endpoint()).mul(0.5).normalize();
+
+            assertEquals(
+                    0.0, right.dot(lineOfSight), EPSILON,
+                    "a ribbon seen from " + viewpoint + " must still present its face");
+        }
+    }
+
+    @Test
+    @DisplayName("a beam fired straight down the line of sight still has a drawable ribbon")
+    void beamAlongTheLineOfSightIsStillDrawable() {
+        // Beam direction and line of sight are the same vector here, so the camera-facing cross is
+        // degenerate and the fixed basis has to take over. A NaN here would reach a vertex buffer.
+        WeaponTracerGeometry.Layered layered = WeaponTracerGeometry.buildLayered(
+                new Matrix4d(), new ModelPoint(10.0, 0.0, 0.0), new ModelPoint(30.0, 0.0, 0.0),
+                BEAM, WeaponTracerGeometry.ORIGIN);
+
+        Vector3d right = layered.core().right();
+        assertTrue(
+                Double.isFinite(right.x) && Double.isFinite(right.y) && Double.isFinite(right.z),
+                "a degenerate cross must not reach a renderer as NaN");
+        assertEquals(BEAM.coreHalfWidthMetres(), right.length(), EPSILON);
+        Vector3d beamDirection = new Vector3d(layered.core().endpoint())
+                .sub(layered.core().origin()).normalize();
+        assertEquals(
+                0.0, new Vector3d(right).normalize().dot(beamDirection), EPSILON,
+                "the fallback is still perpendicular to the beam");
+    }
+
+    @Test
+    @DisplayName("the far-field ribbon keeps the mount's own colour, so a kind still reads at range")
+    void theFarFieldRibbonKeepsTheMountColour() {
+        // Before Issue #149 a distant shot was one ribbon in the kind's own colour. Layering kept
+        // that ribbon's width but handed it the near-white core colour, which made a distant
+        // spinal and a distant turret the same white line: the one thing the LOD fallback must not
+        // do is delete the difference the issue asks a screenshot to judge.
+        assertEquals(
+                BEAM.glowColorArgb(), WeaponTracerGeometry.Layer.DISTANT.colorArgb(BEAM),
+                "the far-field ribbon is the pre-layering beam in colour as well as in width");
+        assertEquals(
+                SPINAL.glowColorArgb(), WeaponTracerGeometry.Layer.DISTANT.colorArgb(SPINAL));
+        assertNotEquals(
+                WeaponTracerGeometry.Layer.DISTANT.colorArgb(BEAM),
+                WeaponTracerGeometry.Layer.DISTANT.colorArgb(SPINAL),
+                "two kinds told apart by colour up close must still be told apart at range");
+        assertNotEquals(
+                BEAM.coreColorArgb(), WeaponTracerGeometry.Layer.DISTANT.colorArgb(BEAM),
+                "a near-white far-field ribbon is the defect this pins against");
+    }
+
+    @Test
+    @DisplayName("every layer names its own colour and its own clock")
+    void everyLayerNamesItsColourAndClock() {
+        // The renderer holds no colour table of its own: it asks the layer. That is what makes the
+        // mapping testable at all, since nothing about a GL buffer is.
+        assertEquals(BEAM.coreColorArgb(), WeaponTracerGeometry.Layer.CORE.colorArgb(BEAM));
+        assertEquals(BEAM.glowColorArgb(), WeaponTracerGeometry.Layer.GLOW.colorArgb(BEAM));
+        assertEquals(
+                BEAM.glowColorArgb(), WeaponTracerGeometry.Layer.MUZZLE_FLASH.colorArgb(BEAM));
+        assertEquals(
+                BEAM.glowColorArgb(), WeaponTracerGeometry.Layer.IMPACT_FLASH.colorArgb(BEAM));
+
+        assertEquals(BEAM.coreAlphaScale(), WeaponTracerGeometry.Layer.CORE.alphaScale(BEAM), EPSILON);
+        assertEquals(BEAM.glowAlphaScale(), WeaponTracerGeometry.Layer.GLOW.alphaScale(BEAM), EPSILON);
+        assertEquals(
+                BEAM.distantAlphaScale(), WeaponTracerGeometry.Layer.DISTANT.alphaScale(BEAM),
+                EPSILON);
+
+        assertFalse(WeaponTracerGeometry.Layer.CORE.fadesOnTheFlashClock());
+        assertFalse(WeaponTracerGeometry.Layer.GLOW.fadesOnTheFlashClock());
+        assertFalse(
+                WeaponTracerGeometry.Layer.DISTANT.fadesOnTheFlashClock(),
+                "the far-field ribbon is a beam, and fades on the beam's clock");
+        assertTrue(WeaponTracerGeometry.Layer.MUZZLE_FLASH.fadesOnTheFlashClock());
+        assertTrue(WeaponTracerGeometry.Layer.IMPACT_FLASH.fadesOnTheFlashClock());
+    }
+
+    @Test
+    @DisplayName("a layer refuses a null style rather than colouring a quad from nothing")
+    void aLayerRefusesANullStyle() {
+        for (WeaponTracerGeometry.Layer layer : WeaponTracerGeometry.Layer.values()) {
+            assertThrows(NullPointerException.class, () -> layer.colorArgb(null));
+            assertThrows(NullPointerException.class, () -> layer.alphaScale(null));
+        }
     }
 
     @Test

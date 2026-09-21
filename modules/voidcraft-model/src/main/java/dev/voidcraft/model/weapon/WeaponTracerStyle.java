@@ -152,6 +152,39 @@ public record WeaponTracerStyle(
     }
 
     /**
+     * The colour of the single ribbon drawn past {@link #lodCoreOnlyMetres()}.
+     *
+     * <p>The kind's own glow colour, which — with {@link #distantHalfWidthMetres()} — makes the
+     * far-field fallback the pre-Issue #149 beam in colour as well as in width. The glow is where
+     * a mount's identity lives, and it is also the layer that survives distance physically: it is
+     * three times the core's width, so at the range this fallback starts it is what a merged pixel
+     * would mostly be made of.
+     *
+     * <p>Drawing the fallback in {@link #coreColorArgb()} instead would be a real regression rather
+     * than a neutral one: every kind's core is near-white, so a distant turret and a distant spinal
+     * would be the same white line, and "which mount fired at me" is exactly the question a viewer
+     * is asking at that range.
+     *
+     * @return packed ARGB for the far-field ribbon
+     */
+    public int distantColorArgb() {
+        return glowColorArgb;
+    }
+
+    /**
+     * The far-field ribbon's share of the tracer's fade.
+     *
+     * <p>The core's, not the glow's: past the threshold this ribbon is the <i>only</i> layer drawn,
+     * so nothing is adding to it and it has to carry the discharge alone. Dimming it to the glow's
+     * share would fade a beam out exactly as it got too far away to see.
+     *
+     * @return the far-field ribbon's alpha scale, in {@code (0, 1]}
+     */
+    public double distantAlphaScale() {
+        return coreAlphaScale;
+    }
+
+    /**
      * The style for one weapon kind.
      *
      * @param kind the mount's family

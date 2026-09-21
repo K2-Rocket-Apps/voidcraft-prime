@@ -85,6 +85,11 @@ public final class VoidcraftClientBootstrap implements ClientModInitializer {
         CombatAudioClient.registerAll();
         ThrusterLoopClient.registerAll();
         ClientTickEvents.END_CLIENT_TICK.register(client -> {
+            // Issue #149's dimension-change leg. Fabric publishes no client dimension-change event,
+            // and neither ClientPlayConnectionEvents callback fires when a portal or an /execute in
+            // swaps Minecraft.level for a new instance — so the change is detected here, by
+            // identity, before anything else this tick reads the store.
+            WeaponFireClientState.observeLevel(client.level);
             ShieldImpactClientState.advanceTick();
             WeaponFireClientState.advanceTick();
             ProjectileClientState.advanceTick();

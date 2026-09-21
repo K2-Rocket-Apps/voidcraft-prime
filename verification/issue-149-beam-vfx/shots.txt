@@ -1,0 +1,42 @@
+BEAMPREVIEW harness installed
+BEAMPREVIEW creating a superflat creative world
+BEAMPREVIEW in world; installing the fixture ship
+BEAMPREVIEW ship id=3 shipyard-aabb=(-28669955,128,12290044)..(-28669948,129,12290051)
+BEAMPREVIEW fired kind=BEAM hit=true originRange=9.66 endRange=9.71 lodThreshold=48.0 detail=FULL
+BEAMPREVIEW shot 01-turret-hit-near - turret, confirmed hit on the deck, 9m, night sky behind
+BEAMPREVIEW fired kind=BEAM hit=false originRange=15.0 endRange=15.0 lodThreshold=48.0 detail=FULL
+BEAMPREVIEW shot 02-turret-miss-near - turret, confirmed miss, 24m of beam past the hull, 9m, night sky behind
+BEAMPREVIEW fired kind=SPINAL hit=true originRange=9.66 endRange=9.71 lodThreshold=96.0 detail=FULL
+BEAMPREVIEW shot 03-spinal-hit-near - spinal, confirmed hit on the deck, 9m, night sky behind
+BEAMPREVIEW fired kind=SPINAL hit=false originRange=15.0 endRange=15.0 lodThreshold=96.0 detail=FULL
+BEAMPREVIEW shot 04-spinal-miss-near - spinal, confirmed miss, 24m of beam past the hull, 9m, night sky behind
+BEAMPREVIEW fired kind=SPINAL hit=true originRange=13.13 endRange=13.13 lodThreshold=96.0 detail=FULL
+BEAMPREVIEW fired kind=BEAM hit=true originRange=10.12 endRange=10.12 lodThreshold=48.0 detail=FULL
+BEAMPREVIEW shot 05-both-side-by-side - both kinds in one frame at 11m: spinal above, turret below, night sky behind
+BEAMPREVIEW fired kind=BEAM hit=true originRange=9.22 endRange=9.9 lodThreshold=48.0 detail=FULL
+BEAMPREVIEW shot 06-turret-hit-lit-hull - turret, confirmed hit, noon, camera above the deck so the beam crosses lit stone
+BEAMPREVIEW fired kind=SPINAL hit=true originRange=12.15 endRange=12.15 lodThreshold=96.0 detail=FULL
+BEAMPREVIEW fired kind=BEAM hit=true originRange=10.85 endRange=10.85 lodThreshold=48.0 detail=FULL
+BEAMPREVIEW shot 07-both-lit-hull - both kinds, noon, camera above the deck: core and glow against lit stone
+BEAMPREVIEW fired kind=SPINAL hit=true originRange=63.33 endRange=63.33 lodThreshold=96.0 detail=FULL
+BEAMPREVIEW fired kind=BEAM hit=true originRange=60.39 endRange=60.39 lodThreshold=48.0 detail=CORE_ONLY
+BEAMPREVIEW shot 08-both-at-60m - both at 60m: turret past its 48m threshold, spinal still inside its 96m one
+BEAMPREVIEW fired kind=SPINAL hit=true originRange=122.44 endRange=122.44 lodThreshold=96.0 detail=CORE_ONLY
+BEAMPREVIEW fired kind=BEAM hit=true originRange=119.45 endRange=119.45 lodThreshold=48.0 detail=CORE_ONLY
+BEAMPREVIEW shot 09-both-at-120m - both at 120m: both on the far-field ribbon, inside the 192m interest radius
+BEAMPREVIEW fired kind=SPINAL hit=true originRange=212.04 endRange=212.04 lodThreshold=96.0 detail=CULLED
+BEAMPREVIEW fired kind=BEAM hit=true originRange=209.04 endRange=209.04 lodThreshold=48.0 detail=CULLED
+BEAMPREVIEW shot 10-both-at-210m-culled - both at 210m, past the 192m interest radius: nothing may be drawn
+BEAMPREVIEW fired kind=SPINAL hit=true originRange=27.47 endRange=27.71 lodThreshold=96.0 detail=FULL
+BEAMPREVIEW shot 11-hull-under-thrust-1 - spinal on a hull flying forward, one frame every six ticks, camera fixed
+BEAMPREVIEW fired kind=SPINAL hit=true originRange=29.52 endRange=29.74 lodThreshold=96.0 detail=FULL
+BEAMPREVIEW shot 11-hull-under-thrust-2 - spinal on a hull flying forward, one frame every six ticks, camera fixed
+BEAMPREVIEW fired kind=SPINAL hit=true originRange=32.79 endRange=32.99 lodThreshold=96.0 detail=FULL
+BEAMPREVIEW shot 11-hull-under-thrust-3 - spinal on a hull flying forward, one frame every six ticks, camera fixed
+BEAMPREVIEW fired kind=SPINAL hit=true originRange=31.57 endRange=31.9 lodThreshold=96.0 detail=FULL
+BEAMPREVIEW shot 12-hull-yawing-1 - spinal on a yawing hull, one frame every six ticks, camera fixed
+BEAMPREVIEW fired kind=SPINAL hit=true originRange=34.03 endRange=34.69 lodThreshold=96.0 detail=FULL
+BEAMPREVIEW shot 12-hull-yawing-2 - spinal on a yawing hull, one frame every six ticks, camera fixed
+BEAMPREVIEW fired kind=SPINAL hit=true originRange=35.99 endRange=37.17 lodThreshold=96.0 detail=FULL
+BEAMPREVIEW shot 12-hull-yawing-3 - spinal on a yawing hull, one frame every six ticks, camera fixed
+BEAMPREVIEW DONE 16 shots

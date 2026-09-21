@@ -1,0 +1,440 @@
+package dev.voidcraft.adapter.fabric.client.weapon;
+
+import dev.voidcraft.adapter.fabric.weapon.WeaponFireBroadcast;
+import dev.voidcraft.adapter.vs.client.shield.VsClientShipTransforms;
+import dev.voidcraft.model.space.ModelPoint;
+import dev.voidcraft.model.weapon.WeaponBeamDetail;
+import dev.voidcraft.model.weapon.WeaponKind;
+import dev.voidcraft.model.weapon.WeaponTracerStyle;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Optional;
+import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents;
+import net.minecraft.client.Minecraft;
+import net.minecraft.client.Screenshot;
+import net.minecraft.client.gui.screens.AccessibilityOnboardingScreen;
+import net.minecraft.client.gui.screens.TitleScreen;
+import net.minecraft.core.registries.Registries;
+import net.minecraft.world.Difficulty;
+import net.minecraft.world.level.GameRules;
+import net.minecraft.world.level.GameType;
+import net.minecraft.world.level.LevelSettings;
+import net.minecraft.world.level.WorldDataConfiguration;
+import net.minecraft.world.level.levelgen.WorldOptions;
+import net.minecraft.world.level.levelgen.presets.WorldPresets;
+import org.joml.Matrix4dc;
+import org.joml.Vector3d;
+import org.joml.primitives.AABBic;
+import org.lwjgl.glfw.GLFW;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+import org.valkyrienskies.core.api.ships.Ship;
+import org.valkyrienskies.mod.api.ValkyrienSkies;
+
+/**
+ * TEMPORARY evidence harness for Issue #149. It must never be committed into the mod source tree; it
+ * lives in {@code verification/issue-149-beam-vfx/} as a {@code .java.txt} so no build tool picks it
+ * up, exactly as Issue #163's {@code LockPreview} does.
+ *
+ * <p>What it does, once per client launch and entirely from the client tick: creates a superflat
+ * creative world, assembles the developer fixture ship with {@code /voidcraftdev ship spawnfixture},
+ * finds that real Valkyrien Skies ship, and then, for each scripted shot, poses the camera, pushes a
+ * tracer into the real {@link WeaponFireClientState} store and asks Minecraft for a screenshot of the
+ * frame the real {@link WeaponBeamRenderer} drew. Nothing about the drawing is stubbed: the store,
+ * the per-kind style table, the ship render transform, the layered geometry, the additive pass, the
+ * level-of-detail decision and the impact particles are all the shipped code.
+ *
+ * <p>What is synthetic is the <b>fire event</b> alone. This build has no live-fire developer command,
+ * so the harness supplies the origin, endpoint, hit flag and kind that a {@code weapon_fire} packet
+ * would have carried. README.md states that limit rather than leaving a reader to infer it.
+ *
+ * <p>Installation and use: {@code verification/issue-149-beam-vfx/README.md}.
+ */
+public final class BeamPreview {
+
+    private static final Logger LOGGER = LoggerFactory.getLogger("voidcraft/beam-preview");
+
+    /** The marker every line carries, so capture.sh can wait on one and collect the rest. */
+    private static final String TAG = "BEAMPREVIEW";
+
+    /** The fixture plate centre. The same coordinates scripts/dev-ship-spawn-smoke.sh uses. */
+    private static final int PLATE_X = 8;
+    private static final int PLATE_Y = -60;
+    private static final int PLATE_Z = 8;
+
+    /**
+     * The lowest world Y the camera may be placed at.
+     *
+     * <p>A pose is offset from its target by a fraction of the camera distance, which at the
+     * level-of-detail ranges is tens of metres: a 120m shot lifted by -0.1 lands 12m under a
+     * superflat world whose grass is at -61 and whose bedrock is at -64, and renders solid black.
+     * Clamping is what makes a distant frame show what it claims to show.
+     */
+    private static final double MIN_CAMERA_WORLD_Y = -59.0;
+
+    private static final List<Step> STEPS = new ArrayList<>();
+
+    private static Phase phase = Phase.TITLE;
+    private static int waitTicks;
+    private static int findAttempts;
+    private static int stepIndex;
+    private static int shotsTaken;
+    private static long shipId;
+    private static Object levelBeforeDimensionChange;
+
+    private BeamPreview() {
+    }
+
+    /** Called from VoidcraftClientBootstrap.onInitializeClient while the harness is installed. */
+    public static void register() {
+        LOGGER.info("{} harness installed", TAG);
+        ClientTickEvents.END_CLIENT_TICK.register(BeamPreview::tick);
+    }
+
+    private enum Phase { TITLE, JOIN, FIND, RUN, DONE }
+
+    private record Step(String label, int delayTicks, Runnable action) {
+    }
+
+    private static void tick(Minecraft client) {
+        if (waitTicks > 0) {
+            waitTicks--;
+            return;
+        }
+        switch (phase) {
+            case TITLE -> createWorld(client);
+            case JOIN -> joinAndSetUp(client);
+            case FIND -> findShip(client);
+            case RUN -> runNextStep();
+            case DONE -> { }
+        }
+    }
+
+    private static void createWorld(Minecraft client) {
+        if (client.screen instanceof AccessibilityOnboardingScreen) {
+            // A fresh run/ directory has no options.txt, so 1.20.1 shows "Welcome to Minecraft"
+            // and waits for a click nobody is there to give. capture.sh writes
+            // onboardAccessibility:false to avoid it; this is the second guard, because a stalled
+            // client looks exactly like a slow one.
+            LOGGER.info("{} dismissing the accessibility onboarding screen", TAG);
+            client.options.onboardAccessibility = false;
+            client.setScreen(new TitleScreen());
+            return;
+        }
+        if (!(client.screen instanceof TitleScreen)) {
+            return;
+        }
+        // A single-player world pauses when its window loses focus, which would stall the script
+        // half way through with no error. The capture must survive somebody clicking elsewhere.
+        client.options.pauseOnLostFocus = false;
+        // A development client opens at 854x480, where a turret's 18cm of glow is a couple of
+        // pixels and the aesthetic criteria cannot be judged at all. 1280x720 is the size Issue
+        // #163's captures used.
+        GLFW.glfwSetWindowSize(client.getWindow().getWindow(), 1280, 720);
+        LOGGER.info("{} creating a superflat creative world", TAG);
+        LevelSettings settings = new LevelSettings(
+                "beam-preview", GameType.CREATIVE, false, Difficulty.PEACEFUL, true,
+                new GameRules(), WorldDataConfiguration.DEFAULT);
+        client.createWorldOpenFlows().createFreshLevel(
+                "beam-preview",
+                settings,
+                new WorldOptions(149L, false, false),
+                registries -> registries.registryOrThrow(Registries.WORLD_PRESET)
+                        .getOrThrow(WorldPresets.FLAT)
+                        .createWorldDimensions());
+        phase = Phase.JOIN;
+        waitTicks = 40;
+    }
+
+    private static void joinAndSetUp(Minecraft client) {
+        if (client.level == null || client.player == null || client.player.connection == null) {
+            return;
+        }
+        LOGGER.info("{} in world; installing the fixture ship", TAG);
+        client.options.hideGui = true;
+        command(client, "gamerule doDaylightCycle false");
+        command(client, "gamerule doWeatherCycle false");
+        command(client, "gamerule doMobSpawning false");
+        command(client, "weather clear");
+        command(client, "time set midnight");
+        command(client, "gamemode spectator");
+        // Out of the footprint first: spawnfixture refuses a site with an entity standing in it,
+        // and a spectator is still an entity. Where the world drops the player is not fixed, so one
+        // run in several failed at the first command with "the test plate site is occupied".
+        command(client, "tp @s 30 -50 30");
+        command(client, "voidcraftdev ship spawnfixture " + PLATE_X + " " + PLATE_Y + " " + PLATE_Z);
+        phase = Phase.FIND;
+        waitTicks = 120;
+    }
+
+    private static void findShip(Minecraft client) {
+        if (client.level == null) {
+            return;
+        }
+        for (int dy = 4; dy >= -6; dy--) {
+            for (Ship ship : ValkyrienSkies.getShipsIntersecting(
+                    client.level, PLATE_X + 0.5, PLATE_Y + 0.5 + dy, PLATE_Z + 0.5)) {
+                shipId = ship.getId();
+                AABBic hull = ship.getShipAABB();
+                LOGGER.info(
+                        "{} ship id={} shipyard-aabb=({},{},{})..({},{},{})",
+                        TAG, shipId, hull.minX(), hull.minY(), hull.minZ(),
+                        hull.maxX(), hull.maxY(), hull.maxZ());
+                buildScript(client, hull);
+                phase = Phase.RUN;
+                waitTicks = 20;
+                return;
+            }
+        }
+        findAttempts++;
+        if (findAttempts > 30) {
+            LOGGER.error("{} FAILED no fixture ship at the plate after 30 attempts", TAG);
+            phase = Phase.DONE;
+            return;
+        }
+        waitTicks = 20;
+    }
+
+    private static void runNextStep() {
+        if (stepIndex >= STEPS.size()) {
+            LOGGER.info("{} DONE {} shots", TAG, shotsTaken);
+            phase = Phase.DONE;
+            return;
+        }
+        Step step = STEPS.get(stepIndex++);
+        step.action().run();
+        waitTicks = step.delayTicks();
+    }
+
+    // ------------------------------------------------------------------
+    // The script.
+    // ------------------------------------------------------------------
+
+    private static void buildScript(Minecraft client, AABBic hull) {
+        // The mount stands above the plate near edge; a hit lands on the far edge deck, a miss
+        // carries on past the hull into open sky. Both are ship-local, because the whole point of
+        // the geometry boundary is that nothing downstream of it re-derives them.
+        double nearX = hull.minX() + 0.5;
+        double farX = hull.maxX() + 0.5;
+        double deckY = hull.maxY() + 1.0;
+        double midZ = (hull.minZ() + hull.maxZ()) / 2.0;
+
+        shot(client, "01-turret-hit-near",
+                "turret, confirmed hit on the deck, 9m, night sky behind",
+                WeaponKind.BEAM, true, nearX, deckY + 0.8, midZ - 1.5, farX, deckY - 0.4,
+                9.0, -0.25, "midnight");
+        shot(client, "02-turret-miss-near",
+                "turret, confirmed miss, 24m of beam past the hull, 9m, night sky behind",
+                WeaponKind.BEAM, false, nearX, deckY + 0.8, midZ - 1.5, nearX + 24.0, deckY + 0.8,
+                9.0, -0.25, "midnight");
+        shot(client, "03-spinal-hit-near",
+                "spinal, confirmed hit on the deck, 9m, night sky behind",
+                WeaponKind.SPINAL, true, nearX, deckY + 0.8, midZ + 1.5, farX, deckY - 0.4,
+                9.0, -0.25, "midnight");
+        shot(client, "04-spinal-miss-near",
+                "spinal, confirmed miss, 24m of beam past the hull, 9m, night sky behind",
+                WeaponKind.SPINAL, false, nearX, deckY + 0.8, midZ + 1.5, nearX + 24.0, deckY + 0.8,
+                9.0, -0.25, "midnight");
+
+        pair(client, "05-both-side-by-side",
+                "both kinds in one frame at 11m: spinal above, turret below, night sky behind",
+                nearX, deckY, midZ, farX, 11.0, -0.25, "midnight");
+
+        shot(client, "06-turret-hit-lit-hull",
+                "turret, confirmed hit, noon, camera above the deck so the beam crosses lit stone",
+                WeaponKind.BEAM, true, nearX, deckY + 0.8, midZ - 1.5, farX, deckY - 0.4,
+                7.0, 0.55, "noon");
+        pair(client, "07-both-lit-hull",
+                "both kinds, noon, camera above the deck: core and glow against lit stone",
+                nearX, deckY, midZ, farX, 9.0, 0.5, "noon");
+
+        // Level of detail. A turret degrades at 48m and a spinal at 96m, so one pose at 60m has the
+        // turret already on its far-field ribbon while the spinal is still fully layered. These
+        // three are shot at noon on purpose: an additive effect has to survive a bright sky, and a
+        // midnight frame at 210m is black whether the renderer culled correctly or not.
+        pair(client, "08-both-at-60m",
+                "both at 60m: turret past its 48m threshold, spinal still inside its 96m one",
+                nearX, deckY, midZ, nearX + 30.0, 60.0, -0.1, "noon");
+        pair(client, "09-both-at-120m",
+                "both at 120m: both on the far-field ribbon, inside the 192m interest radius",
+                nearX, deckY, midZ, nearX + 30.0, 120.0, -0.1, "noon");
+        pair(client, "10-both-at-210m-culled",
+                "both at 210m, past the 192m interest radius: nothing may be drawn",
+                nearX, deckY, midZ, nearX + 30.0, 210.0, -0.1, "noon");
+
+        // A hull that is genuinely moving, photographed from a camera that is left where it is, so
+        // the hull crosses the frame and the beam has to cross it with it.
+        //
+        // Flying it takes /voidcraftdev fixture install and helm, and both take Voidcraft's own
+        // ship id — not the Valkyrien Skies id, which is all a client can see. The first attempt
+        // passed the VS id and the server answered "ship#3 is not usable: SHIP_UNKNOWN"; the second
+        // dropped a second plate from 80 blocks up instead, and a falling hull had landed before
+        // the client had even heard of it. So the harness asks for each of the first few ids
+        // instead: the ones that name no ship answer SHIP_UNKNOWN and change nothing, and the one
+        // that does flies.
+        STEPS.add(new Step("frame the hull and install the flight rig", 40, () -> {
+            command(client, "time set noon");
+            pose(client, (nearX + farX) / 2.0, deckY + 1.0, midZ, 26.0, 0.12);
+            for (int candidate = 1; candidate <= 5; candidate++) {
+                command(client, "voidcraftdev fixture install " + candidate);
+            }
+        }));
+        // Only a short settle before the frames: a thrusting plate leaves a fixed camera quickly,
+        // and a weld is judged by the beam holding the same deck cells, which needs the deck still
+        // large enough to see.
+        STEPS.add(new Step("take the stick, ahead", 8, () -> {
+            for (int candidate = 1; candidate <= 5; candidate++) {
+                command(client, "voidcraftdev helm " + candidate + " forward");
+            }
+        }));
+        addFixedCameraFrames(client, "11-hull-under-thrust", nearX, farX, deckY, midZ,
+                "spinal on a hull flying forward, one frame every six ticks, camera fixed");
+        STEPS.add(new Step("stop, re-frame, then yaw", 25, () -> {
+            for (int candidate = 1; candidate <= 5; candidate++) {
+                command(client, "voidcraftdev helm " + candidate + " stop");
+            }
+        }));
+        STEPS.add(new Step("re-frame the drifted hull", 8, () -> {
+            pose(client, (nearX + farX) / 2.0, deckY + 1.0, midZ, 26.0, 0.12);
+            for (int candidate = 1; candidate <= 5; candidate++) {
+                command(client, "voidcraftdev helm " + candidate + " yawleft");
+            }
+        }));
+        addFixedCameraFrames(client, "12-hull-yawing", nearX, farX, deckY, midZ,
+                "spinal on a yawing hull, one frame every six ticks, camera fixed");
+        STEPS.add(new Step("stop", 10, () -> {
+            for (int candidate = 1; candidate <= 5; candidate++) {
+                command(client, "voidcraftdev helm " + candidate + " stop");
+            }
+        }));
+    }
+
+    /** Three frames of the same ship-local shot, taken without re-posing the camera. */
+    private static void addFixedCameraFrames(
+            Minecraft client, String prefix, double nearX, double farX, double deckY, double midZ,
+            String note) {
+        for (int frame = 1; frame <= 3; frame++) {
+            String name = prefix + "-" + frame;
+            STEPS.add(new Step(name, 1, () -> fire(
+                    client, WeaponKind.SPINAL, true, nearX, deckY + 0.8, midZ, farX, deckY - 0.4,
+                    midZ)));
+            STEPS.add(new Step(name, 3, () -> grab(client, name, note)));
+        }
+    }
+
+    /** One scripted shot: set the clock, pose the camera, fire once, screenshot the frame. */
+    private static void shot(
+            Minecraft client, String name, String note, WeaponKind kind, boolean hit,
+            double originX, double originY, double originZ, double endX, double endY,
+            double cameraMetres, double cameraLift, String time) {
+        STEPS.add(new Step(name, 30, () -> {
+            command(client, "time set " + time);
+            pose(client, (originX + endX) / 2.0, (originY + endY) / 2.0, originZ, cameraMetres,
+                    cameraLift);
+        }));
+        STEPS.add(new Step(name, 1, () -> fire(
+                client, kind, hit, originX, originY, originZ, endX, endY, originZ)));
+        STEPS.add(new Step(name, 4, () -> grab(client, name, note)));
+    }
+
+    /** Both kinds in one frame, 3m apart across the hull, so one screenshot compares them. */
+    private static void pair(
+            Minecraft client, String name, String note, double originX, double deckY, double midZ,
+            double endX, double cameraMetres, double cameraLift, String time) {
+        STEPS.add(new Step(name, 30, () -> {
+            command(client, "time set " + time);
+            pose(client, (originX + endX) / 2.0, deckY + 1.5, midZ, cameraMetres, cameraLift);
+        }));
+        STEPS.add(new Step(name, 1, () -> {
+            fire(client, WeaponKind.SPINAL, true, originX, deckY + 2.6, midZ + 1.5, endX,
+                    deckY + 2.6, midZ + 1.5);
+            fire(client, WeaponKind.BEAM, true, originX, deckY + 0.6, midZ - 1.5, endX,
+                    deckY + 0.6, midZ - 1.5);
+        }));
+        STEPS.add(new Step(name, 4, () -> grab(client, name, note)));
+    }
+
+    // ------------------------------------------------------------------
+    // Primitives.
+    // ------------------------------------------------------------------
+
+    private static void command(Minecraft client, String command) {
+        if (client.player != null && client.player.connection != null) {
+            client.player.connection.sendCommand(command);
+        }
+    }
+
+    /**
+     * Teleports the spectating camera so it looks at one ship-local point from {@code metres} away,
+     * offset along the hull own -Z and lifted by a fraction of that distance.
+     */
+    private static void pose(
+            Minecraft client, double localX, double localY, double localZ, double metres,
+            double liftFraction) {
+        Optional<Matrix4dc> shipToWorld = shipToWorld(client);
+        if (shipToWorld.isEmpty()) {
+            LOGGER.warn("{} no ship transform to pose against", TAG);
+            return;
+        }
+        Matrix4dc transform = shipToWorld.get();
+        Vector3d target = transform.transformPosition(new Vector3d(localX, localY, localZ));
+        Vector3d side = transform.transformDirection(new Vector3d(0.0, 0.0, -1.0)).normalize();
+        Vector3d camera = new Vector3d(target)
+                .add(side.mul(metres))
+                .add(0.0, metres * liftFraction, 0.0);
+        camera.y = Math.max(camera.y, MIN_CAMERA_WORLD_Y);
+        // The look direction is derived after the clamp, so a clamped camera still frames its
+        // target rather than aiming where it would have been.
+        Vector3d look = new Vector3d(target).sub(camera);
+        double horizontal = Math.sqrt(look.x * look.x + look.z * look.z);
+        double yaw = Math.toDegrees(Math.atan2(-look.x, look.z));
+        double pitch = Math.toDegrees(-Math.atan2(look.y, horizontal));
+        command(client, String.format(
+                "tp @s %.3f %.3f %.3f %.2f %.2f", camera.x, camera.y, camera.z, yaw, pitch));
+    }
+
+    /** Pushes one synthetic fire event into the real store, and logs what the LOD does with it. */
+    private static void fire(
+            Minecraft client, WeaponKind kind, boolean hit, double originX, double originY,
+            double originZ, double endX, double endY, double endZ) {
+        WeaponFireClientState.effects().accept(
+                shipId,
+                new ModelPoint(originX, originY, originZ),
+                new ModelPoint(endX, endY, endZ),
+                hit,
+                kind.ordinal(),
+                WeaponFireClientState.tick());
+        shipToWorld(client).ifPresent(transform -> {
+            if (client.player == null) {
+                return;
+            }
+            Vector3d eye = new Vector3d(
+                    client.player.getX(), client.player.getEyeY(), client.player.getZ());
+            Vector3d origin = transform.transformPosition(new Vector3d(originX, originY, originZ));
+            Vector3d end = transform.transformPosition(new Vector3d(endX, endY, endZ));
+            WeaponTracerStyle style = WeaponTracerStyle.forKind(kind);
+            WeaponBeamDetail detail = WeaponBeamDetail.selectForSpan(
+                    origin.distance(eye), end.distance(eye), style.lodCoreOnlyMetres(),
+                    WeaponFireBroadcast.INTEREST_RADIUS_METRES);
+            LOGGER.info(
+                    "{} fired kind={} hit={} originRange={} endRange={} lodThreshold={} detail={}",
+                    TAG, kind, hit, round(origin.distance(eye)), round(end.distance(eye)),
+                    style.lodCoreOnlyMetres(), detail);
+        });
+    }
+
+    private static void grab(Minecraft client, String name, String note) {
+        Screenshot.grab(
+                client.gameDirectory, name + ".png", client.getMainRenderTarget(), message -> { });
+        shotsTaken++;
+        LOGGER.info("{} shot {} - {}", TAG, name, note);
+    }
+
+    private static Optional<Matrix4dc> shipToWorld(Minecraft client) {
+        return VsClientShipTransforms.renderShipToWorld(client.level, shipId);
+    }
+
+    private static double round(double value) {
+        return Math.round(value * 100.0) / 100.0;
+    }
+}
