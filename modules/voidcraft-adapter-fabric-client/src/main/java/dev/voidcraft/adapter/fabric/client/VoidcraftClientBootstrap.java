@@ -14,6 +14,7 @@ import dev.voidcraft.adapter.fabric.client.pointdefense.PointDefenseRenderer;
 import dev.voidcraft.adapter.fabric.client.projectile.ProjectileClientNetworking;
 import dev.voidcraft.adapter.fabric.client.projectile.ProjectileClientState;
 import dev.voidcraft.adapter.fabric.client.projectile.ProjectileRenderer;
+import dev.voidcraft.adapter.fabric.client.projectile.TorpedoTrailRenderer;
 import dev.voidcraft.adapter.fabric.client.propulsion.ThrusterPlumeClientNetworking;
 import dev.voidcraft.adapter.fabric.client.propulsion.ThrusterPlumeClientState;
 import dev.voidcraft.adapter.fabric.client.propulsion.ThrusterPlumeRenderer;
@@ -80,6 +81,9 @@ public final class VoidcraftClientBootstrap implements ClientModInitializer {
         // deferred follow-up. Registered after the receivers for the same reason the beam renderer
         // is — a renderer with no store behind it draws nothing.
         ProjectileRenderer.registerAll();
+        // Issue #154's exhaust trail and launch flash: the receivers above already feed
+        // ProjectileClientState's trail and launch-flash stores, so this is only the draw side.
+        TorpedoTrailRenderer.registerAll();
         // Issue #156's point-defense fire channel and the renderer that draws its tracers and the
         // kill flash a committed interception leaves. Same rule as the channels above: the server
         // sends only to a client that has declared a receiver, so this is what makes a mount's fire
@@ -111,6 +115,13 @@ public final class VoidcraftClientBootstrap implements ClientModInitializer {
             HullImpactClientState.advanceTick();
             WeaponFireClientState.advanceTick();
             ProjectileClientState.advanceTick();
+            if (client.player != null) {
+                // Issue #154's trail emission: per tick, not per frame, and needing the viewer's
+                // position to resolve each round's distance-based level of detail, which is why it
+                // is not folded into ProjectileClientState.advanceTick() above.
+                ProjectileClientState.emitTrailPoints(
+                        client.player.getX(), client.player.getY(), client.player.getZ());
+            }
             PointDefenseClientState.advanceTick();
             ThrusterPlumeClientState.advanceTick();
             // Issue #163's lock animation: eases displayed values towards published ones and

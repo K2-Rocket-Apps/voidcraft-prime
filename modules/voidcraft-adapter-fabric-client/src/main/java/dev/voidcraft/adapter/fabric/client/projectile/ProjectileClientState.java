@@ -4,7 +4,10 @@ import dev.voidcraft.adapter.fabric.projectile.ProjectileEventKind;
 import dev.voidcraft.adapter.fabric.projectile.ProjectileEventPacket;
 import dev.voidcraft.adapter.fabric.projectile.ProjectileSnapshotPacket;
 import dev.voidcraft.client.pointdefense.InterceptFlashEffects;
+import dev.voidcraft.client.projectile.LaunchFlashEffects;
+import dev.voidcraft.client.projectile.ProjectilePose;
 import dev.voidcraft.client.projectile.ProjectileTracks;
+import dev.voidcraft.client.projectile.TorpedoTrailEffects;
 import dev.voidcraft.model.projectile.MunitionKind;
 
 /**
@@ -27,6 +30,10 @@ public final class ProjectileClientState {
     private static final ProjectileTracks TRACKS = new ProjectileTracks();
 
     private static final InterceptFlashEffects FLASHES = new InterceptFlashEffects();
+
+    private static final TorpedoTrailEffects TORPEDO_TRAILS = new TorpedoTrailEffects();
+
+    private static final LaunchFlashEffects LAUNCH_FLASHES = new LaunchFlashEffects();
 
     private static long clientTick;
 
@@ -52,6 +59,24 @@ public final class ProjectileClientState {
     }
 
     /**
+     * The live exhaust-trail point store.
+     *
+     * @return the store
+     */
+    public static TorpedoTrailEffects torpedoTrails() {
+        return TORPEDO_TRAILS;
+    }
+
+    /**
+     * The live launch-flash store.
+     *
+     * @return the store
+     */
+    public static LaunchFlashEffects launchFlashes() {
+        return LAUNCH_FLASHES;
+    }
+
+    /**
      * The current client tick: the clock snapshots are stamped with and tracks are sampled against.
      *
      * @return a monotonically increasing count of client ticks since launch
@@ -67,6 +92,38 @@ public final class ProjectileClientState {
     public static void advanceTick() {
         clientTick++;
         TRACKS.expire(clientTick);
+    }
+
+    /**
+     * Lays down one exhaust trail point for every live round whose own emission cadence allows it
+     * at this tick, from the round's interpolated position.
+     *
+     * <p>Issue #154's emission is per tick, not per frame: {@code VoidcraftClientBootstrap} calls
+     * this once per client tick, separately from {@link #advanceTick()}, because it alone needs the
+     * viewer's position to resolve each round's distance-based level of detail. The position sampled
+     * is {@link ProjectileTracks.Track#sample}'s interpolated pose at this tick boundary (partial
+     * tick zero), not the raw latest snapshot: a trail drawn from the same authoritative-but-bounded
+     * curve the round itself is drawn along cannot show a kink between the two.
+     *
+     * @param viewerWorldX the viewer's current world-space x
+     * @param viewerWorldY the viewer's current world-space y
+     * @param viewerWorldZ the viewer's current world-space z
+     */
+    public static void emitTrailPoints(double viewerWorldX, double viewerWorldY, double viewerWorldZ) {
+        ProjectilePose pose = new ProjectilePose();
+        TRACKS.forEachTrack(track -> {
+            if (track.expired(clientTick)) {
+                return;
+            }
+            track.sample(clientTick, 0.0, pose);
+            double dx = pose.worldX() - viewerWorldX;
+            double dy = pose.worldY() - viewerWorldY;
+            double dz = pose.worldZ() - viewerWorldZ;
+            double distance = Math.sqrt(dx * dx + dy * dy + dz * dz);
+            TORPEDO_TRAILS.observeTick(
+                    track.projectileVisualId(), track.munitionKindOrdinal(),
+                    pose.worldX(), pose.worldY(), pose.worldZ(), distance, clientTick);
+        });
     }
 
     /**
@@ -125,8 +182,9 @@ public final class ProjectileClientState {
         if (ordinal < 0 || ordinal >= kinds.length) {
             return false;
         }
+        int munitionKindOrdinal = munitionKindOrdinal(kinds[ordinal], payload);
         boolean stored = TRACKS.observeEvent(
-                payload.projectileVisualId(), ordinal, munitionKindOrdinal(kinds[ordinal], payload),
+                payload.projectileVisualId(), ordinal, munitionKindOrdinal,
                 payload.worldX(), payload.worldY(), payload.worldZ());
         if (stored && kinds[ordinal] == ProjectileEventKind.INTERCEPT) {
             // Issue #156's kill flash: an interception, and no other moment, makes one. That is what
@@ -137,8 +195,19 @@ public final class ProjectileClientState {
                     payload.projectileVisualId(), payload.worldX(), payload.worldY(), payload.worldZ(),
                     clientTick);
         }
+        if (stored && kinds[ordinal] == ProjectileEventKind.LAUNCH) {
+            // Issue #154's launch flash: the tube's exit point, and the family the round leaves as,
+            // both arrive on this one moment.
+            LAUNCH_FLASHES.accept(
+                    payload.projectileVisualId(), munitionKindOrdinal, payload.worldX(),
+                    payload.worldY(), payload.worldZ(), clientTick);
+        }
         if (stored && endsFlight(kinds[ordinal])) {
             TRACKS.forget(payload.projectileVisualId());
+            // The trail stops growing the instant a moment ends the flight; the points already laid
+            // down stay and fade on their own lifetime, so an intercepted round leaves a dissipating
+            // trail rather than losing it the same tick it was destroyed.
+            TORPEDO_TRAILS.stopEmitting(payload.projectileVisualId());
         }
         return stored;
     }
@@ -164,7 +233,8 @@ public final class ProjectileClientState {
     }
 
     /**
-     * Drops every track, every remembered event, and every kill flash.
+     * Drops every track, every remembered event, every kill flash, every trail point, and every
+     * launch flash.
      *
      * <p>Called on disconnect and on joining a world, exactly as {@code
      * ShieldImpactClientState.reset} is: a reconnecting client must not keep a trajectory anchored
@@ -175,6 +245,8 @@ public final class ProjectileClientState {
     public static void reset() {
         TRACKS.clear();
         FLASHES.clear();
+        TORPEDO_TRAILS.clear();
+        LAUNCH_FLASHES.clear();
     }
 
     /**
