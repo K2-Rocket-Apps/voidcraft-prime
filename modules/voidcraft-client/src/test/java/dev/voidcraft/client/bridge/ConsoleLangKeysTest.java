@@ -47,9 +47,11 @@ class ConsoleLangKeysTest {
     }
 
     @Test
-    @DisplayName("the generic label:value composition key has a string")
+    @DisplayName("the generic label:value composition keys have a string")
     void labelValueKeyHasAString() throws IOException {
-        assertTrue(lang().has("voidcraft.console.label_value"));
+        JsonObject lang = lang();
+        assertTrue(lang.has("voidcraft.console.label_value"));
+        assertTrue(lang.has("voidcraft.console.label_value_plain"));
     }
 
     @Test

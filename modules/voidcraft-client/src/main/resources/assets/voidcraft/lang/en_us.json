@@ -9,6 +9,7 @@
   "message.voidcraft.console.command_refused": "Command refused: %s",
   "message.voidcraft.console.no_runtime": "Voidcraft is not running on this server.",
   "voidcraft.console.label_value": "%s: %s",
+  "voidcraft.console.label_value_plain": "%s %s",
   "voidcraft.console.state.normal.cue": "=",
   "voidcraft.console.state.selected.cue": ">",
   "voidcraft.console.state.disabled.cue": "-",

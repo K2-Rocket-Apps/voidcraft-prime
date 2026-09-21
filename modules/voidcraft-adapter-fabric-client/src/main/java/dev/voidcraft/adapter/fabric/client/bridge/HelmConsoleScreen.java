@@ -109,7 +109,8 @@ public final class HelmConsoleScreen extends AbstractContainerScreen<HelmConsole
 
         if (!present) {
             ConsoleChrome.text(graphics, font, ConsoleTypography.VALUE,
-                    Component.translatable("voidcraft.viewport.no_signal"), left, top + 20);
+                    Component.translatable("voidcraft.viewport.no_signal"), left, top + 20,
+                    ConsolePalette.stateArgb(ConsoleState.DISABLED, accessibility));
             return;
         }
 
@@ -161,7 +162,7 @@ public final class HelmConsoleScreen extends AbstractContainerScreen<HelmConsole
     private static Component velocityLine(double speed, double velX, double velY, double velZ) {
         Component value = Component.translatable("voidcraft.helm.velocity_line",
                 format(speed), format(velX), format(velY), format(velZ));
-        return Component.translatable("voidcraft.console.label_value",
+        return Component.translatable("voidcraft.console.label_value_plain",
                 Component.translatable("voidcraft.helm.velocity"), value);
     }
 

@@ -106,7 +106,8 @@ public final class EngineeringConsoleScreen extends AbstractContainerScreen<Engi
         ConsoleChrome.text(graphics, font, ConsoleTypography.HEADING, title, left, top, HEADING_COLOR);
         if (!present) {
             ConsoleChrome.text(graphics, font, ConsoleTypography.VALUE,
-                    Component.translatable("voidcraft.viewport.no_signal"), left, top + 20);
+                    Component.translatable("voidcraft.viewport.no_signal"), left, top + 20,
+                    ConsolePalette.stateArgb(ConsoleState.DISABLED, accessibility));
             return;
         }
 
@@ -157,13 +158,13 @@ public final class EngineeringConsoleScreen extends AbstractContainerScreen<Engi
     }
 
     private static Component outputLine(int ceiling, int target) {
-        Component output = Component.translatable("voidcraft.console.label_value",
+        Component output = Component.translatable("voidcraft.console.label_value_plain",
                 Component.translatable("voidcraft.engineering.output"),
                 Component.translatable("voidcraft.engineering.watts", ceiling));
         Component targetValue = target < 0
                 ? Component.translatable("voidcraft.engineering.target_auto")
                 : Component.translatable("voidcraft.engineering.watts", target);
-        Component targetLine = Component.translatable("voidcraft.console.label_value",
+        Component targetLine = Component.translatable("voidcraft.console.label_value_plain",
                 Component.translatable("voidcraft.engineering.target"), targetValue);
         return output.copy().append("  ").append(targetLine);
     }
@@ -179,7 +180,7 @@ public final class EngineeringConsoleScreen extends AbstractContainerScreen<Engi
                 overloaded ? "voidcraft.engineering.network.overloaded" : "voidcraft.engineering.network.nominal");
         Component network = Component.translatable("voidcraft.console.label_value",
                 Component.translatable("voidcraft.engineering.network"), networkValue);
-        Component tripsLine = Component.translatable("voidcraft.console.label_value",
+        Component tripsLine = Component.translatable("voidcraft.console.label_value_plain",
                 Component.translatable("voidcraft.engineering.trips"), trips);
         return network.copy().append("  ").append(tripsLine);
     }
