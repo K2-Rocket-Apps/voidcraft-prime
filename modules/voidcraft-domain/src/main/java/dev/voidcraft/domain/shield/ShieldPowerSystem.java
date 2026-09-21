@@ -1046,16 +1046,19 @@ public final class ShieldPowerSystem implements ShipLifecycleListener {
      * read as a shield problem, and every region starts life that way before it is ever wired up.
      */
     private static boolean overloaded(ShieldQuadrantTick result) {
-        return !result.next().collapsed()
-                && result.alarmLevel() != ThermalAlarmLevel.NOMINAL
-                && result.alarmCause() != ShieldAlarmCause.NO_EMITTERS;
+        return overloaded(result.next().collapsed(), result.alarmLevel(), result.alarmCause());
     }
 
     /** The same predicate against a previously committed status, for the edge comparison. */
     private static boolean overloaded(ShieldQuadrantStatus status) {
-        return !status.state().collapsed()
-                && status.alarmLevel() != ThermalAlarmLevel.NOMINAL
-                && status.alarmCause() != ShieldAlarmCause.NO_EMITTERS;
+        return overloaded(status.state().collapsed(), status.alarmLevel(), status.alarmCause());
+    }
+
+    private static boolean overloaded(
+            boolean collapsed, ThermalAlarmLevel alarmLevel, ShieldAlarmCause alarmCause) {
+        return !collapsed
+                && alarmLevel != ThermalAlarmLevel.NOMINAL
+                && alarmCause != ShieldAlarmCause.NO_EMITTERS;
     }
 
     private void queueCollapseDamage(
