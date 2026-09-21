@@ -52,9 +52,14 @@ public final class TorpedoTrailStyle {
     /**
      * The furthest a trail may keep emitting anything, in metres. It is the broadcast interest
      * radius: past it a server never told this client about the round, so laying down a point would
-     * be inventing a flight. {@code TorpedoTrailClientState} passes the transport's own constant
-     * rather than this one — the model may not name a transport module — and a test there pins the
-     * two together.
+     * be inventing a flight.
+     *
+     * <p>Mirrors {@code WeaponTracerStyle.MAX_LOD_CORE_ONLY_METRES}'s role exactly: the model may not
+     * name a transport module, so this is a restatement used to validate {@link #REDUCED_BEYOND_METRES}
+     * against, not the value actually passed at the emission call site. {@code
+     * ProjectileClientState.emitTrailPoints} passes {@code ProjectileBroadcast.INTEREST_RADIUS_METRES}
+     * itself into {@code TorpedoTrailEffects.observeTick}, and {@code TorpedoTrailLodBoundTest} — in
+     * the one module allowed to see both — pins the two constants together.
      */
     public static final double MAX_DRAW_RANGE_METRES = 192.0;
 

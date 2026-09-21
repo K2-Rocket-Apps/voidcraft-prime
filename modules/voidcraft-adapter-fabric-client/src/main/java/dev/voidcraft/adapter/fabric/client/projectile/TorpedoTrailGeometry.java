@@ -1,8 +1,11 @@
 package dev.voidcraft.adapter.fabric.client.projectile;
 
+import dev.voidcraft.model.projectile.LaunchFlashStyle;
+import dev.voidcraft.model.projectile.TorpedoTrailDetail;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Objects;
+import java.util.Optional;
 import org.joml.Vector3d;
 import org.joml.Vector3dc;
 
@@ -100,12 +103,21 @@ public final class TorpedoTrailGeometry {
     /**
      * A square, camera-facing launch flash centred on a point.
      *
+     * <p>Mirrors {@code PointDefenseGeometry.interceptFlash}'s own range guard: a wire coordinate
+     * only has to be finite to be stored, and a launch this far from the viewer is either already
+     * stale or was never meant for this client, so it is refused here rather than drawn.
+     *
      * @param viewpointRelativeCentre the flash's centre, already measured from the viewpoint
      * @param halfSizeMetres half the square's edge, in metres
-     * @return the flash's billboard, relative to the viewpoint
+     * @return the flash's billboard, relative to the viewpoint, or empty when the flash is past
+     *     {@link LaunchFlashStyle#MAX_DRAW_RANGE_METRES} or at a coordinate that cannot be drawn
      */
-    public static Billboard buildLaunchFlash(Vector3dc viewpointRelativeCentre, double halfSizeMetres) {
+    public static Optional<Billboard> buildLaunchFlash(
+            Vector3dc viewpointRelativeCentre, double halfSizeMetres) {
         Objects.requireNonNull(viewpointRelativeCentre, "viewpointRelativeCentre");
+        if (!drawable(viewpointRelativeCentre, LaunchFlashStyle.MAX_DRAW_RANGE_METRES)) {
+            return Optional.empty();
+        }
         Vector3d toViewer = new Vector3d(viewpointRelativeCentre).negate();
         Vector3d right;
         Vector3d up;
@@ -123,7 +135,21 @@ public final class TorpedoTrailGeometry {
         }
         right.mul(halfSizeMetres);
         up.mul(halfSizeMetres);
-        return new Billboard(new Vector3d(viewpointRelativeCentre), right, up);
+        return Optional.of(new Billboard(new Vector3d(viewpointRelativeCentre), right, up));
+    }
+
+    /**
+     * A finite coordinate is not the same as a drawable one: a wire value of {@code 1e39} survives
+     * every check on the way in and becomes {@code Infinity} the moment a renderer casts it to
+     * {@code float}. {@link TorpedoTrailDetail#MAX_DRAWABLE_RANGE_METRES} bounds it, and the calling
+     * feature's own culling radius is always inside that. Mirrors {@code
+     * PointDefenseGeometry.drawable} exactly.
+     */
+    private static boolean drawable(Vector3dc relativeToViewer, double cullBeyondMetres) {
+        double range = relativeToViewer.length();
+        return Double.isFinite(range)
+                && range <= cullBeyondMetres
+                && range <= TorpedoTrailDetail.MAX_DRAWABLE_RANGE_METRES;
     }
 
     /**

@@ -15,6 +15,7 @@ import dev.voidcraft.model.projectile.TorpedoTrailStyle;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import net.fabricmc.fabric.api.client.rendering.v1.WorldRenderContext;
 import net.fabricmc.fabric.api.client.rendering.v1.WorldRenderEvents;
 import net.minecraft.client.renderer.GameRenderer;
@@ -158,12 +159,18 @@ public final class TorpedoTrailRenderer {
             }
             Vector3d centre = new Vector3d(
                     flash.worldX() - viewpoint.x(), flash.worldY() - viewpoint.y(), flash.worldZ() - viewpoint.z());
-            MunitionVisualStyle style = MunitionVisualStyle.forOrdinal(flash.munitionKindOrdinal());
-            TorpedoTrailGeometry.Billboard core =
+            // Both billboards share one centre, so one drawable-range check speaks for both: a
+            // launch too far from the viewer draws neither the core nor the glow, never one alone.
+            Optional<TorpedoTrailGeometry.Billboard> core =
                     TorpedoTrailGeometry.buildLaunchFlash(centre, LaunchFlashStyle.CORE_HALF_SIZE_METRES);
+            if (core.isEmpty()) {
+                continue;
+            }
             TorpedoTrailGeometry.Billboard glow =
-                    TorpedoTrailGeometry.buildLaunchFlash(centre, LaunchFlashStyle.GLOW_HALF_SIZE_METRES);
-            out.add(flashQuad(core, LaunchFlashStyle.CORE_COLOR_ARGB, remaining));
+                    TorpedoTrailGeometry.buildLaunchFlash(centre, LaunchFlashStyle.GLOW_HALF_SIZE_METRES)
+                            .orElseThrow();
+            MunitionVisualStyle style = MunitionVisualStyle.forOrdinal(flash.munitionKindOrdinal());
+            out.add(flashQuad(core.get(), LaunchFlashStyle.CORE_COLOR_ARGB, remaining));
             out.add(flashQuad(glow, style.glowColorArgb(), remaining * LaunchFlashStyle.GLOW_ALPHA_SCALE));
         }
     }

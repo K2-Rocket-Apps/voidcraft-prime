@@ -1,5 +1,6 @@
 package dev.voidcraft.adapter.fabric.client.projectile;
 
+import dev.voidcraft.adapter.fabric.projectile.ProjectileBroadcast;
 import dev.voidcraft.adapter.fabric.projectile.ProjectileEventKind;
 import dev.voidcraft.adapter.fabric.projectile.ProjectileEventPacket;
 import dev.voidcraft.adapter.fabric.projectile.ProjectileSnapshotPacket;
@@ -120,9 +121,13 @@ public final class ProjectileClientState {
             double dy = pose.worldY() - viewerWorldY;
             double dz = pose.worldZ() - viewerWorldZ;
             double distance = Math.sqrt(dx * dx + dy * dy + dz * dz);
+            // The real broadcast radius, not TorpedoTrailStyle's own restatement of it: this module
+            // is the one allowed to see both, exactly as ProjectileRenderer passes it to
+            // ProjectileBodyDetail.select rather than trusting MunitionVisualStyle's copy.
             TORPEDO_TRAILS.observeTick(
                     track.projectileVisualId(), track.munitionKindOrdinal(),
-                    pose.worldX(), pose.worldY(), pose.worldZ(), distance, clientTick);
+                    pose.worldX(), pose.worldY(), pose.worldZ(), distance,
+                    ProjectileBroadcast.INTEREST_RADIUS_METRES, clientTick);
         });
     }
 

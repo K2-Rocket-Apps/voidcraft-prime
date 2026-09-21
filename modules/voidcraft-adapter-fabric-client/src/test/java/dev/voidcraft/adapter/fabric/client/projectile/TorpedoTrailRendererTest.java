@@ -20,6 +20,7 @@ import org.junit.jupiter.api.Test;
 class TorpedoTrailRendererTest {
 
     private static final Vector3d CAMERA = new Vector3d(0.0, 64.0, 0.0);
+    private static final double CULL_BEYOND = TorpedoTrailStyle.MAX_DRAW_RANGE_METRES;
 
     private static List<TorpedoTrailRenderer.Prepared> prepared(
             TorpedoTrailEffects trails, LaunchFlashEffects flashes, long tick) {
@@ -34,9 +35,9 @@ class TorpedoTrailRendererTest {
         TorpedoTrailEffects trails = new TorpedoTrailEffects();
         LaunchFlashEffects flashes = new LaunchFlashEffects();
         long interval = TorpedoTrailStyle.EMISSION_INTERVAL_TICKS;
-        trails.observeTick(1L, 0, CAMERA.x + 10.0, CAMERA.y, CAMERA.z, 10.0, 0L);
-        trails.observeTick(1L, 0, CAMERA.x + 11.0, CAMERA.y, CAMERA.z, 10.0, interval);
-        trails.observeTick(1L, 0, CAMERA.x + 12.0, CAMERA.y, CAMERA.z, 10.0, 2 * interval);
+        trails.observeTick(1L, 0, CAMERA.x + 10.0, CAMERA.y, CAMERA.z, 10.0, CULL_BEYOND, 0L);
+        trails.observeTick(1L, 0, CAMERA.x + 11.0, CAMERA.y, CAMERA.z, 10.0, CULL_BEYOND, interval);
+        trails.observeTick(1L, 0, CAMERA.x + 12.0, CAMERA.y, CAMERA.z, 10.0, CULL_BEYOND, 2 * interval);
 
         List<TorpedoTrailRenderer.Prepared> out = prepared(trails, flashes, 2 * interval);
 
@@ -48,7 +49,7 @@ class TorpedoTrailRendererTest {
     void aRoundWithOnePointDrawsNothing() {
         TorpedoTrailEffects trails = new TorpedoTrailEffects();
         LaunchFlashEffects flashes = new LaunchFlashEffects();
-        trails.observeTick(1L, 0, CAMERA.x + 10.0, CAMERA.y, CAMERA.z, 10.0, 0L);
+        trails.observeTick(1L, 0, CAMERA.x + 10.0, CAMERA.y, CAMERA.z, 10.0, CULL_BEYOND, 0L);
 
         assertTrue(prepared(trails, flashes, 0L).isEmpty());
     }
@@ -66,6 +67,19 @@ class TorpedoTrailRendererTest {
     }
 
     @Test
+    @DisplayName("a launch flash past the draw range is not drawn, whatever the store held")
+    void aLaunchFlashPastDrawRangeDrawsNothing() {
+        TorpedoTrailEffects trails = new TorpedoTrailEffects();
+        LaunchFlashEffects flashes = new LaunchFlashEffects();
+        double farAway = CAMERA.x + LaunchFlashStyle.MAX_DRAW_RANGE_METRES * 2.0;
+        flashes.accept(1L, 0, farAway, CAMERA.y, CAMERA.z, 0L);
+
+        assertTrue(prepared(trails, flashes, 0L).isEmpty(),
+                "a launch this far from the viewer is either stale or was never meant for this "
+                        + "client, so nothing may be inferred from a stored-but-undrawable flash");
+    }
+
+    @Test
     @DisplayName("a launch flash whose lifetime has fully elapsed draws nothing")
     void anExpiredLaunchFlashDrawsNothing() {
         TorpedoTrailEffects trails = new TorpedoTrailEffects();
@@ -76,27 +90,50 @@ class TorpedoTrailRendererTest {
     }
 
     @Test
-    @DisplayName("a full store of trail points and launch flashes still costs no more than the budget")
-    void theWorstCaseFrameStaysInsideTheBudget() {
+    @DisplayName("many simultaneous rounds saturate the point budget, and the frame still stays inside it")
+    void manySimultaneousRoundsSaturateTheBudget() {
         TorpedoTrailEffects trails = new TorpedoTrailEffects();
         LaunchFlashEffects flashes = new LaunchFlashEffects();
         long interval = TorpedoTrailStyle.EMISSION_INTERVAL_TICKS;
+        // One round can never hold more than POINT_LIFETIME_TICKS / EMISSION_INTERVAL_TICKS points
+        // alive at once, however long it keeps emitting: older points of the same round expire on
+        // their own lifetime long before 512 of them could ever accumulate. So the worst case this
+        // budget actually has to hold is spread across enough simultaneous rounds to saturate it,
+        // each near its own steady-state ceiling, not piled onto one round's chain.
+        long pointsPerRoundAtSteadyState = TorpedoTrailStyle.POINT_LIFETIME_TICKS / interval;
+        int rounds = (int) (TorpedoTrailStyle.MAX_ACTIVE_POINTS / pointsPerRoundAtSteadyState) + 1;
         long tick = 0L;
-        // Force the whole point budget onto one round's chain: the theoretical worst case for
-        // segment count, since it costs points - 1 quads rather than fewer points spread thinner
-        // across more rounds.
-        for (int emitted = 0; emitted < TorpedoTrailStyle.MAX_ACTIVE_POINTS; emitted++) {
-            trails.observeTick(1L, 0, CAMERA.x + emitted, CAMERA.y, CAMERA.z, 10.0, tick);
-            tick += interval;
+        for (long step = 0; step < pointsPerRoundAtSteadyState + 5; step++) {
+            for (int round = 0; round < rounds; round++) {
+                trails.observeTick(round, 0, CAMERA.x + step, CAMERA.y, CAMERA.z, 10.0, CULL_BEYOND, tick);
+            }
+            if (step < pointsPerRoundAtSteadyState + 4) {
+                // Advance to the next emission tick, but stop before overshooting the last pass:
+                // ageing even one interval past the final emission would expire each round's oldest
+                // surviving point and understate the saturated count this case needs to prove.
+                tick += interval;
+            }
         }
         for (long id = 0; id < LaunchFlashStyle.MAX_ACTIVE_FLASHES; id++) {
             flashes.accept(id, 0, CAMERA.x, CAMERA.y, CAMERA.z, tick);
         }
+        assertEquals(TorpedoTrailStyle.MAX_ACTIVE_POINTS, trails.activeCount(tick),
+                "this case must actually saturate the shared budget, or it proves nothing");
+
+        // The exact quad count this saturated state must produce, computed from the store's own
+        // reported points rather than assumed: one segment fewer than each round's own point count.
+        int expectedRibbonSegments = trails.pointsByRound(tick).values().stream()
+                .mapToInt(points -> Math.max(0, points.size() - 1))
+                .sum();
+        int expectedFlashQuads = LaunchFlashStyle.MAX_ACTIVE_FLASHES * LaunchFlashStyle.QUADS_PER_FLASH;
 
         int quads = prepared(trails, flashes, tick).size();
 
+        assertEquals(expectedRibbonSegments + expectedFlashQuads, quads);
         assertTrue(quads <= TorpedoTrailRenderer.MAX_QUADS_PER_FRAME,
                 "the stores' own caps are what bound the frame, whatever the engagement size was");
+        assertTrue(quads > TorpedoTrailStyle.MAX_ACTIVE_POINTS - rounds - expectedFlashQuads,
+                "this case must genuinely approach the worst case, not merely stay under it");
     }
 
     @Test

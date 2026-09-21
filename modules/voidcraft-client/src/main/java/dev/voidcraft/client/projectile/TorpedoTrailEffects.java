@@ -78,7 +78,7 @@ public final class TorpedoTrailEffects {
      * <p>Called once per client tick per live round — never per frame, which is what makes the
      * resulting trail's shape independent of how fast a client is rendering. Whether a point is
      * actually created depends on the round's own emission cadence at the given range: too soon since
-     * its last point, or past {@link TorpedoTrailStyle#MAX_DRAW_RANGE_METRES}, and nothing happens.
+     * its last point, or past {@code cullBeyondMetres}, and nothing happens.
      *
      * @param projectileVisualId the round's visual id
      * @param munitionKindOrdinal the round's munition-kind ordinal, carried on the point so a
@@ -87,6 +87,11 @@ public final class TorpedoTrailEffects {
      * @param worldY the round's current interpolated position, world y
      * @param worldZ the round's current interpolated position, world z
      * @param distanceFromViewerMetres how far the round is from the viewer right now
+     * @param cullBeyondMetres the range at or past which nothing is emitted; the caller passes the
+     *     broadcast interest radius, since this module may not name the transport that constant
+     *     lives on — {@link TorpedoTrailStyle#MAX_DRAW_RANGE_METRES} is only a restatement of it for
+     *     validating {@link TorpedoTrailStyle#REDUCED_BEYOND_METRES} against, never the value used
+     *     here
      * @param nowTick the current client tick
      * @return true when a point was laid down
      */
@@ -97,6 +102,7 @@ public final class TorpedoTrailEffects {
             double worldY,
             double worldZ,
             double distanceFromViewerMetres,
+            double cullBeyondMetres,
             long nowTick) {
         if (stopped.contains(projectileVisualId)) {
             return false;
@@ -105,8 +111,7 @@ public final class TorpedoTrailEffects {
             return false;
         }
         TorpedoTrailDetail detail = TorpedoTrailDetail.select(
-                distanceFromViewerMetres, TorpedoTrailStyle.REDUCED_BEYOND_METRES,
-                TorpedoTrailStyle.MAX_DRAW_RANGE_METRES);
+                distanceFromViewerMetres, TorpedoTrailStyle.REDUCED_BEYOND_METRES, cullBeyondMetres);
         if (!detail.emitsPoints()) {
             return false;
         }

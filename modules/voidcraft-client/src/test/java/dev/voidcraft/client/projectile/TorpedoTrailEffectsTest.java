@@ -22,13 +22,16 @@ class TorpedoTrailEffectsTest {
     private static final double NEAR = 10.0;
     private static final double REDUCED = TorpedoTrailStyle.REDUCED_BEYOND_METRES + 1.0;
     private static final double CULLED = TorpedoTrailStyle.MAX_DRAW_RANGE_METRES;
+    // The store no longer reads this off the style itself: the caller passes it, mirroring how
+    // ProjectileClientState passes ProjectileBroadcast.INTEREST_RADIUS_METRES in production.
+    private static final double CULL_BEYOND = TorpedoTrailStyle.MAX_DRAW_RANGE_METRES;
 
     @Test
     @DisplayName("a freshly emitted point is visible at the tick it was emitted")
     void freshPointIsVisible() {
         TorpedoTrailEffects trails = new TorpedoTrailEffects(64);
 
-        assertTrue(trails.observeTick(1L, 0, 1.0, 2.0, 3.0, NEAR, 10L));
+        assertTrue(trails.observeTick(1L, 0, 1.0, 2.0, 3.0, NEAR, CULL_BEYOND, 10L));
 
         List<TorpedoTrailEffects.Point> live = trails.points(10L);
         assertEquals(1, live.size());
@@ -44,10 +47,10 @@ class TorpedoTrailEffectsTest {
         TorpedoTrailEffects trails = new TorpedoTrailEffects(64);
         long interval = TorpedoTrailStyle.EMISSION_INTERVAL_TICKS;
 
-        assertTrue(trails.observeTick(1L, 0, 0.0, 0.0, 0.0, NEAR, 0L));
-        assertFalse(trails.observeTick(1L, 0, 1.0, 0.0, 0.0, NEAR, interval - 1),
+        assertTrue(trails.observeTick(1L, 0, 0.0, 0.0, 0.0, NEAR, CULL_BEYOND, 0L));
+        assertFalse(trails.observeTick(1L, 0, 1.0, 0.0, 0.0, NEAR, CULL_BEYOND, interval - 1),
                 "too soon since the last point");
-        assertTrue(trails.observeTick(1L, 0, 1.0, 0.0, 0.0, NEAR, interval),
+        assertTrue(trails.observeTick(1L, 0, 1.0, 0.0, 0.0, NEAR, CULL_BEYOND, interval),
                 "exactly one cadence later is due");
 
         assertEquals(2, trails.points(interval).size());
@@ -59,7 +62,7 @@ class TorpedoTrailEffectsTest {
         TorpedoTrailEffects trails = new TorpedoTrailEffects(64);
         long life = TorpedoTrailStyle.POINT_LIFETIME_TICKS;
 
-        trails.observeTick(1L, 0, 0.0, 0.0, 0.0, NEAR, 10L);
+        trails.observeTick(1L, 0, 0.0, 0.0, 0.0, NEAR, CULL_BEYOND, 10L);
 
         assertEquals(1, trails.points(10L + life - 1).size(), "still inside its lifetime");
         assertEquals(0, trails.points(10L + life).size(), "expired exactly at its lifetime");
@@ -73,8 +76,8 @@ class TorpedoTrailEffectsTest {
         // head of the queue; round 2 is past the reduced threshold and emits right after, so its
         // shorter-lived point is the younger entry. A prune that stopped at the first unexpired
         // head would check round 1, find it still alive, and leak round 2's already-expired point.
-        trails.observeTick(1L, 0, 0.0, 0.0, 0.0, NEAR, 0L);
-        trails.observeTick(2L, 0, 0.0, 0.0, 0.0, REDUCED, 0L);
+        trails.observeTick(1L, 0, 0.0, 0.0, 0.0, NEAR, CULL_BEYOND, 0L);
+        trails.observeTick(2L, 0, 0.0, 0.0, 0.0, REDUCED, CULL_BEYOND, 0L);
         long whenReducedHasGone = TorpedoTrailStyle.REDUCED_POINT_LIFETIME_TICKS;
         assertTrue(whenReducedHasGone < TorpedoTrailStyle.POINT_LIFETIME_TICKS,
                 "fixture only holds while the full-detail point outlives the reduced one");
@@ -90,9 +93,9 @@ class TorpedoTrailEffectsTest {
     void acceptingPastTheCapEvictsOldest() {
         TorpedoTrailEffects trails = new TorpedoTrailEffects(2);
 
-        trails.observeTick(1L, 0, 0.0, 0.0, 0.0, NEAR, 0L);
-        trails.observeTick(2L, 0, 0.0, 0.0, 0.0, NEAR, 0L);
-        trails.observeTick(3L, 0, 0.0, 0.0, 0.0, NEAR, 0L);
+        trails.observeTick(1L, 0, 0.0, 0.0, 0.0, NEAR, CULL_BEYOND, 0L);
+        trails.observeTick(2L, 0, 0.0, 0.0, 0.0, NEAR, CULL_BEYOND, 0L);
+        trails.observeTick(3L, 0, 0.0, 0.0, 0.0, NEAR, CULL_BEYOND, 0L);
 
         List<TorpedoTrailEffects.Point> live = trails.points(0L);
         assertEquals(2, live.size());
@@ -107,7 +110,7 @@ class TorpedoTrailEffectsTest {
 
         for (long tick = 0; tick < 5000; tick++) {
             for (long round = 0; round < 50; round++) {
-                trails.observeTick(round, 0, tick, 0.0, 0.0, NEAR, tick);
+                trails.observeTick(round, 0, tick, 0.0, 0.0, NEAR, CULL_BEYOND, tick);
             }
         }
 
@@ -127,7 +130,7 @@ class TorpedoTrailEffectsTest {
 
         for (long tick = 0; tick < 200; tick++) {
             for (long round = 0; round < maxTracks; round++) {
-                trails.observeTick(round, 0, tick, 0.0, 0.0, NEAR, tick);
+                trails.observeTick(round, 0, tick, 0.0, 0.0, NEAR, CULL_BEYOND, tick);
             }
             peak = Math.max(peak, trails.activeCount(tick));
             assertTrue(trails.activeCount(tick) <= TorpedoTrailStyle.MAX_ACTIVE_POINTS,
@@ -146,8 +149,8 @@ class TorpedoTrailEffectsTest {
         TorpedoTrailEffects oneFortyFourFps = new TorpedoTrailEffects(64);
 
         for (long tick = 0; tick < 100; tick++) {
-            thirtyFps.observeTick(1L, 0, tick, 0.0, 0.0, NEAR, tick);
-            oneFortyFourFps.observeTick(1L, 0, tick, 0.0, 0.0, NEAR, tick);
+            thirtyFps.observeTick(1L, 0, tick, 0.0, 0.0, NEAR, CULL_BEYOND, tick);
+            oneFortyFourFps.observeTick(1L, 0, tick, 0.0, 0.0, NEAR, CULL_BEYOND, tick);
             // A "frame" only ever reads the store; reading it a different number of times per tick
             // must not change what ticking emitted. Thirty fps at twenty ticks per second reads
             // roughly 1.5 times per tick; one-forty-four reads roughly 7.2 times per tick.
@@ -167,12 +170,12 @@ class TorpedoTrailEffectsTest {
     @DisplayName("a terminal event stops further emission but leaves the existing points to fade")
     void stopEmittingLeavesExistingPointsToFade() {
         TorpedoTrailEffects trails = new TorpedoTrailEffects(64);
-        trails.observeTick(1L, 0, 0.0, 0.0, 0.0, NEAR, 0L);
+        trails.observeTick(1L, 0, 0.0, 0.0, 0.0, NEAR, CULL_BEYOND, 0L);
 
         trails.stopEmitting(1L);
 
         long interval = TorpedoTrailStyle.EMISSION_INTERVAL_TICKS;
-        assertFalse(trails.observeTick(1L, 0, 5.0, 0.0, 0.0, NEAR, interval),
+        assertFalse(trails.observeTick(1L, 0, 5.0, 0.0, 0.0, NEAR, CULL_BEYOND, interval),
                 "a round that was told to stop must not grow its trail further");
         assertEquals(1, trails.points(interval).size(), "the point already laid down is untouched");
 
@@ -185,8 +188,8 @@ class TorpedoTrailEffectsTest {
     void nothingEmittedPastDrawRange() {
         TorpedoTrailEffects trails = new TorpedoTrailEffects(64);
 
-        assertFalse(trails.observeTick(1L, 0, 0.0, 0.0, 0.0, CULLED, 0L));
-        assertFalse(trails.observeTick(1L, 0, 0.0, 0.0, 0.0, CULLED * 2, 0L));
+        assertFalse(trails.observeTick(1L, 0, 0.0, 0.0, 0.0, CULLED, CULL_BEYOND, 0L));
+        assertFalse(trails.observeTick(1L, 0, 0.0, 0.0, 0.0, CULLED * 2, CULL_BEYOND, 0L));
 
         assertEquals(0, trails.activeCount(0L));
     }
@@ -196,7 +199,7 @@ class TorpedoTrailEffectsTest {
     void reducedDetailUsesTheThrottledTiming() {
         TorpedoTrailEffects trails = new TorpedoTrailEffects(64);
 
-        trails.observeTick(1L, 0, 0.0, 0.0, 0.0, REDUCED, 0L);
+        trails.observeTick(1L, 0, 0.0, 0.0, 0.0, REDUCED, CULL_BEYOND, 0L);
 
         TorpedoTrailEffects.Point point = trails.points(0L).get(0);
         assertEquals(TorpedoTrailStyle.REDUCED_POINT_LIFETIME_TICKS, point.lifetimeTicks());
@@ -209,11 +212,11 @@ class TorpedoTrailEffectsTest {
         long fullInterval = TorpedoTrailStyle.EMISSION_INTERVAL_TICKS;
         long reducedInterval = TorpedoTrailStyle.REDUCED_EMISSION_INTERVAL_TICKS;
 
-        trails.observeTick(1L, 0, 0.0, 0.0, 0.0, REDUCED, 0L);
+        trails.observeTick(1L, 0, 0.0, 0.0, 0.0, REDUCED, CULL_BEYOND, 0L);
 
-        assertFalse(trails.observeTick(1L, 0, 1.0, 0.0, 0.0, REDUCED, fullInterval),
+        assertFalse(trails.observeTick(1L, 0, 1.0, 0.0, 0.0, REDUCED, CULL_BEYOND, fullInterval),
                 "the full-detail interval alone must not be enough this far out");
-        assertTrue(trails.observeTick(1L, 0, 1.0, 0.0, 0.0, REDUCED, reducedInterval));
+        assertTrue(trails.observeTick(1L, 0, 1.0, 0.0, 0.0, REDUCED, CULL_BEYOND, reducedInterval));
     }
 
     @Test
@@ -221,9 +224,9 @@ class TorpedoTrailEffectsTest {
     void pointsByRoundGroupsAndPreservesOrder() {
         TorpedoTrailEffects trails = new TorpedoTrailEffects(64);
         long interval = TorpedoTrailStyle.EMISSION_INTERVAL_TICKS;
-        trails.observeTick(1L, 0, 0.0, 0.0, 0.0, NEAR, 0L);
-        trails.observeTick(2L, 0, 100.0, 0.0, 0.0, NEAR, 0L);
-        trails.observeTick(1L, 0, 1.0, 0.0, 0.0, NEAR, interval);
+        trails.observeTick(1L, 0, 0.0, 0.0, 0.0, NEAR, CULL_BEYOND, 0L);
+        trails.observeTick(2L, 0, 100.0, 0.0, 0.0, NEAR, CULL_BEYOND, 0L);
+        trails.observeTick(1L, 0, 1.0, 0.0, 0.0, NEAR, CULL_BEYOND, interval);
 
         Map<Long, List<TorpedoTrailEffects.Point>> byRound = trails.pointsByRound(interval);
 
@@ -237,7 +240,7 @@ class TorpedoTrailEffectsTest {
     @DisplayName("remainingFraction is 1 at emission and reaches 0 exactly at expiry")
     void remainingFractionDecaysToZero() {
         TorpedoTrailEffects trails = new TorpedoTrailEffects(64);
-        trails.observeTick(1L, 0, 0.0, 0.0, 0.0, NEAR, 0L);
+        trails.observeTick(1L, 0, 0.0, 0.0, 0.0, NEAR, CULL_BEYOND, 0L);
         long life = TorpedoTrailStyle.POINT_LIFETIME_TICKS;
 
         TorpedoTrailEffects.Point point = trails.points(0L).get(0);
@@ -252,7 +255,7 @@ class TorpedoTrailEffectsTest {
     void nonFinitePositionIsRefused() {
         TorpedoTrailEffects trails = new TorpedoTrailEffects(64);
 
-        assertFalse(trails.observeTick(1L, 0, Double.NaN, 0.0, 0.0, NEAR, 0L));
+        assertFalse(trails.observeTick(1L, 0, Double.NaN, 0.0, 0.0, NEAR, CULL_BEYOND, 0L));
         assertEquals(0, trails.activeCount(0L));
     }
 
@@ -260,13 +263,13 @@ class TorpedoTrailEffectsTest {
     @DisplayName("clear drops every point and every round's emission cadence")
     void clearDropsEverything() {
         TorpedoTrailEffects trails = new TorpedoTrailEffects(64);
-        trails.observeTick(1L, 0, 0.0, 0.0, 0.0, NEAR, 0L);
+        trails.observeTick(1L, 0, 0.0, 0.0, 0.0, NEAR, CULL_BEYOND, 0L);
 
         trails.clear();
 
         assertEquals(0, trails.points(0L).size());
         assertEquals(0, trails.activeCount(0L));
-        assertTrue(trails.observeTick(1L, 0, 0.0, 0.0, 0.0, NEAR, 0L),
+        assertTrue(trails.observeTick(1L, 0, 0.0, 0.0, 0.0, NEAR, CULL_BEYOND, 0L),
                 "a cleared round's cadence must not still gate emission at the same tick");
     }
 
@@ -276,7 +279,7 @@ class TorpedoTrailEffectsTest {
         TorpedoTrailEffects trails = new TorpedoTrailEffects();
 
         for (long round = 0; round < TorpedoTrailStyle.MAX_ACTIVE_POINTS + 50; round++) {
-            trails.observeTick(round, 0, 0.0, 0.0, 0.0, NEAR, 0L);
+            trails.observeTick(round, 0, 0.0, 0.0, 0.0, NEAR, CULL_BEYOND, 0L);
         }
 
         assertEquals(TorpedoTrailStyle.MAX_ACTIVE_POINTS, trails.activeCount(0L));

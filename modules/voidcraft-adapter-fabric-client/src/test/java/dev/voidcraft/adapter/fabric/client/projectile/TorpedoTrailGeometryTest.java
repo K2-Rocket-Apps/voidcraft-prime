@@ -1,9 +1,12 @@
 package dev.voidcraft.adapter.fabric.client.projectile;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import dev.voidcraft.model.projectile.LaunchFlashStyle;
 import java.util.List;
+import java.util.Optional;
 import org.joml.Vector3d;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -88,7 +91,8 @@ class TorpedoTrailGeometryTest {
     void launchFlashIsASquareBillboardFacingTheViewer() {
         Vector3d centre = new Vector3d(0, 0, 20);
 
-        TorpedoTrailGeometry.Billboard flash = TorpedoTrailGeometry.buildLaunchFlash(centre, 1.5);
+        TorpedoTrailGeometry.Billboard flash =
+                TorpedoTrailGeometry.buildLaunchFlash(centre, 1.5).orElseThrow();
 
         assertEquals(3.0, new Vector3d(flash.bottomLeft()).sub(flash.bottomRight()).length(), 1e-9);
         assertEquals(3.0, new Vector3d(flash.bottomLeft()).sub(flash.topLeft()).length(), 1e-9);
@@ -102,11 +106,40 @@ class TorpedoTrailGeometryTest {
     @DisplayName("a launch flash exactly at the viewpoint still builds a quad rather than a NaN")
     void launchFlashAtTheViewpointStaysDrawable() {
         TorpedoTrailGeometry.Billboard flash =
-                TorpedoTrailGeometry.buildLaunchFlash(new Vector3d(0, 0, 0), 1.0);
+                TorpedoTrailGeometry.buildLaunchFlash(new Vector3d(0, 0, 0), 1.0).orElseThrow();
 
         for (Vector3d corner : List.of(
                 flash.bottomLeft(), flash.bottomRight(), flash.topLeft(), flash.topRight())) {
             assertTrue(Double.isFinite(corner.x) && Double.isFinite(corner.y) && Double.isFinite(corner.z));
         }
+    }
+
+    @Test
+    @DisplayName("a launch flash inside the draw range is built")
+    void launchFlashInsideDrawRangeIsBuilt() {
+        Vector3d centre = new Vector3d(LaunchFlashStyle.MAX_DRAW_RANGE_METRES - 1.0, 0, 0);
+
+        assertTrue(TorpedoTrailGeometry.buildLaunchFlash(centre, 1.0).isPresent());
+    }
+
+    @Test
+    @DisplayName("a launch flash past the draw range is refused, not drawn")
+    void launchFlashPastDrawRangeIsRefused() {
+        // The boundary itself is still drawable (drawable() uses <=, mirroring
+        // PointDefenseGeometry.drawable exactly); only strictly past it is refused.
+        Vector3d pastRange = new Vector3d(LaunchFlashStyle.MAX_DRAW_RANGE_METRES + 1.0, 0, 0);
+
+        assertTrue(TorpedoTrailGeometry.buildLaunchFlash(pastRange, 1.0).isEmpty());
+    }
+
+    @Test
+    @DisplayName("a launch flash at a finite but illegitimate coordinate is refused, not drawn as Infinity")
+    void launchFlashAtAnUndrawableCoordinateIsRefused() {
+        Vector3d absurd = new Vector3d(1.0e39, 0, 0);
+
+        Optional<TorpedoTrailGeometry.Billboard> flash = TorpedoTrailGeometry.buildLaunchFlash(absurd, 1.0);
+
+        assertFalse(flash.isPresent(), "a coordinate finite enough to store is not the same as one "
+                + "that can survive a cast to float without becoming Infinity");
     }
 }
