@@ -58,6 +58,11 @@ public final class LockProgression {
      * @param interferencePermille how hard electronic warfare is working against this lock, 0 to
      *     1000
      * @param plotted whether the observer still holds a plotted contact on the target
+     * @param designated whether this is still the seat's currently designated target. A retained
+     *     lock that is not fed collapses to zero quality either way, but only a designated one that
+     *     collapses is a real signal loss; one the seat stopped designating breaks as
+     *     {@link LockCause#UNDESIGNATED} instead, so a deliberate release is a fact on the wire
+     *     rather than an inference (Issue #182)
      * @param tuning the lock tuning
      * @return the cause and the resulting cycle
      */
@@ -66,6 +71,7 @@ public final class LockProgression {
             int qualityPermille,
             int interferencePermille,
             boolean plotted,
+            boolean designated,
             LockTuning tuning) {
         Objects.requireNonNull(current, "current");
         Objects.requireNonNull(tuning, "tuning");
@@ -84,7 +90,8 @@ public final class LockProgression {
         }
         if (effective < tuning.breakThresholdPermille()
                 && qualityPermille < tuning.breakThresholdPermille()) {
-            return step(current.state(), LockCause.SIGNAL_LOST, 0, tuning);
+            LockCause cause = designated ? LockCause.SIGNAL_LOST : LockCause.UNDESIGNATED;
+            return step(current.state(), cause, 0, tuning);
         }
         return switch (current.state()) {
             case ACQUIRING -> acquiring(

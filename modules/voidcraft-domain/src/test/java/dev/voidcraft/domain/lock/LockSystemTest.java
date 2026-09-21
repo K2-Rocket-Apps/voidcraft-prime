@@ -15,6 +15,7 @@ import dev.voidcraft.domain.targeting.TargetSolutionTuning;
 import dev.voidcraft.model.lock.LockCause;
 import dev.voidcraft.model.lock.LockState;
 import dev.voidcraft.model.lock.LockTuning;
+import dev.voidcraft.model.sensor.ContactToken;
 import dev.voidcraft.model.sensor.EmissionProfile;
 import dev.voidcraft.model.sensor.ObserverId;
 import dev.voidcraft.model.sensor.SensorMode;
@@ -221,13 +222,71 @@ class LockSystemTest {
     class Release {
 
         @Test
-        @DisplayName("a designation moved away stops feeding the lock, which breaks and is retained")
+        @DisplayName("clearing a designation stops feeding the lock, which breaks as undesignated and is retained")
         void undesignatingBreaksTheLock() {
             Scene scene = new Scene().designate().advance(LockTuning.DEFAULT.acquireTicks() + 2);
             scene.designations.clear(scene.observer.id());
             scene.advance(1);
             assertEquals(LockState.BROKEN, scene.state());
-            assertEquals(LockCause.SIGNAL_LOST, scene.lock().orElseThrow().lastCause());
+            assertEquals(LockCause.UNDESIGNATED, scene.lock().orElseThrow().lastCause(),
+                    "a deliberate release must not read as a signal loss");
+        }
+
+        @Test
+        @DisplayName("switching a designation to another target breaks the old lock as undesignated")
+        void switchingDesignationBreaksTheOldLockAsUndesignated() {
+            // A second, independently scanned target, built the same way Scene builds its own, so
+            // the seat can hold a designation on one contact while a lock is retained on another.
+            SweepFixtures.World fixture = new SweepFixtures.World();
+            SweepFixtures.surveyArray(fixture.registry, SweepFixtures.OBSERVER_SHIP, SensorMode.ACTIVE);
+            SweepFixtures.equipTarget(fixture.registry, SweepFixtures.TARGET_SHIP);
+            SweepFixtures.equipTarget(fixture.registry, SweepFixtures.ALLY_SHIP);
+            fixture.shields.put(
+                    SweepFixtures.TARGET_SHIP, SweepFixtures.shields(SweepFixtures.TARGET_SHIP));
+            fixture.shields.put(
+                    SweepFixtures.ALLY_SHIP, SweepFixtures.shields(SweepFixtures.ALLY_SHIP));
+            fixture.world.at(SweepFixtures.OBSERVER_SHIP, ORIGIN);
+            fixture.world.present(SweepFixtures.candidate(
+                    SweepFixtures.TARGET_SHIP, new WorldPoint(0, 64, -200), EmissionProfile.SILENT));
+            // Offset in x, not directly behind the first target on the same bearing, so the first
+            // target's own hull does not occlude the line of sight to this one.
+            fixture.world.present(SweepFixtures.candidate(
+                    SweepFixtures.ALLY_SHIP, new WorldPoint(80, 64, -200), EmissionProfile.SILENT));
+            ObserverContext observer =
+                    SweepFixtures.observer(1L, SweepFixtures.OBSERVER_SHIP, SweepFixtures.tactical());
+            fixture.ledger.register(observer);
+            fixture.run(SWEEP_START, SWEEP_TICKS);
+
+            TargetDesignationRegistry designations = new TargetDesignationRegistry();
+            LockRegistry locks = new LockRegistry(LockTuning.DEFAULT);
+            LockSystem system = new LockSystem(
+                    fixture.ledger, designations,
+                    new TargetSolutionService(
+                            fixture.ledger, fixture.discovered, TargetSolutionTuning.DEFAULT),
+                    locks, LockTuning.DEFAULT);
+            long tick = SWEEP_START + SWEEP_TICKS;
+
+            ContactToken firstToken = fixture.ledger.knowledgeOf(observer.id()).orElseThrow()
+                    .of(SweepFixtures.TARGET_SHIP).orElseThrow().token();
+            ContactToken secondToken = fixture.ledger.knowledgeOf(observer.id()).orElseThrow()
+                    .of(SweepFixtures.ALLY_SHIP).orElseThrow().token();
+
+            designations.designate(observer.id(), TargetDesignation.ofHull(firstToken, new TickStamp(tick)));
+            for (int step = 0; step < LockTuning.DEFAULT.acquireTicks() + 2; step++) {
+                system.tick(new TickStamp(++tick));
+            }
+            assertEquals(LockState.LOCKED,
+                    locks.of(observer.id(), SweepFixtures.TARGET_SHIP).orElseThrow().cycle().state());
+
+            designations.designate(observer.id(), TargetDesignation.ofHull(secondToken, new TickStamp(tick)));
+            system.tick(new TickStamp(++tick));
+
+            assertEquals(LockCause.UNDESIGNATED,
+                    locks.of(observer.id(), SweepFixtures.TARGET_SHIP).orElseThrow().lastCause(),
+                    "re-designating to another target must not read the old lock as a signal loss");
+            assertEquals(LockState.ACQUIRING,
+                    locks.of(observer.id(), SweepFixtures.ALLY_SHIP).orElseThrow().cycle().state(),
+                    "the new designation opens its own acquisition on the new target");
         }
 
         @Test

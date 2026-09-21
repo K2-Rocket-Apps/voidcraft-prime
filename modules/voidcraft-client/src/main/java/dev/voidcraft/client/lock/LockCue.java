@@ -30,11 +30,11 @@ public enum LockCue {
      * published {@code BROKEN}. An acquisition dying is not a lost lock, and a lock that simply
      * vanishes from the report is silent.
      *
-     * <p><b>This also fires when the crew clears or changes their designation.</b> The server feeds
-     * a lock only while it is the designated target and breaks every other one with
-     * {@code SIGNAL_LOST}, so a deliberate release is on the wire exactly as a real loss of signal
-     * is, and nothing here can tell them apart. Do not bind a loud alarm to this cue until the
-     * server reports a deliberate release as its own cause (Issue #182).
+     * <p><b>Not raised for a deliberate release.</b> Clearing or changing a designation also
+     * retains and breaks the lock, but the server reports it with its own cause,
+     * {@link dev.voidcraft.model.lock.LockCause#UNDESIGNATED}, distinct from a real signal loss
+     * (Issue #182), and {@link LockTracker} does not raise this cue for it: a crew that let go on
+     * purpose did not lose anything.
      */
     LOCK_LOST
 }

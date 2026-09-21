@@ -38,10 +38,11 @@ import java.util.Optional;
  * work.
  *
  * <p>A lock the seat has stopped designating is not released — it stops being fed. Nothing is
- * illuminating it any more, so its quality is zero, it breaks as a lost signal, and it is retained
- * for its reacquisition window before being dropped. That is both what a fire-control channel
- * physically does and what makes re-designating a target you just let go cheaper than acquiring one
- * you never had.
+ * illuminating it any more, so its quality is zero and it breaks, reported as
+ * {@link LockCause#UNDESIGNATED} rather than a real signal loss, and it is retained for its
+ * reacquisition window before being dropped. That is both what a fire-control channel physically
+ * does and what makes re-designating a target you just let go cheaper than acquiring one you never
+ * had.
  *
  * <p>Nothing here reads the target. Quality comes from {@link TargetSolutionService}, which reads
  * the observer's own contact; interference comes from {@link InterferenceIndex}, which answers only
@@ -239,7 +240,8 @@ public final class LockSystem {
                 .map(contact -> contact.state().plotted())
                 .orElse(false);
 
-        LockStep step = LockProgression.advance(record.cycle(), raw, jamming, plotted, tuning);
+        LockStep step =
+                LockProgression.advance(record.cycle(), raw, jamming, plotted, isDesignated, tuning);
         int delivered =
                 LockProgression.deliveredQualityPermille(step.cycle(), raw, jamming, tuning);
         LockState from = record.cycle().state();

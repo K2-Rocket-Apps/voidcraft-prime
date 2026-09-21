@@ -42,6 +42,12 @@ import java.util.Optional;
  *       the same report, so this discloses nothing new.
  * </ul>
  *
+ * <p>A fourth thing a crew is owed telling apart from a loss, Issue #182: clearing or switching a
+ * designation retains the lock and breaks it, exactly as a real signal loss does, but with cause
+ * {@link LockCause#UNDESIGNATED} rather than {@code SIGNAL_LOST}. It reads as its own
+ * {@link CauseKind#UNDESIGNATED} — an idle tone rather than critical, and no {@code LOCK_LOST} cue
+ * (see {@link LockTracker}) — because a crew that let go on purpose did not lose anything.
+ *
  * <p>Jamming has a second, independent channel: the {@link InterferenceBand} on the row, shown
  * whenever it is not {@code NONE}. A band says how hard the suite is being worked; the cause says
  * whether that changed the outcome. A jammer that has not yet mattered is still felt.
@@ -126,6 +132,8 @@ public final class LockIndicatorPresentation {
         JAMMED,
         /** The signal collapsed, or the contact stopped being plotted. */
         CONTACT_LOST,
+        /** The crew cleared or changed the designation: a deliberate release, not a loss. */
+        UNDESIGNATED,
         /** A degraded lock stayed degraded until its grace ran out. */
         GRACE_EXPIRED,
         /** A lost lock still held for reacquisition, whose reason is no longer published. */
@@ -289,7 +297,8 @@ public final class LockIndicatorPresentation {
         Objects.requireNonNull(cause, "cause");
         return cause == LockCause.SIGNAL_LOST
                 || cause == LockCause.KNOWLEDGE_LOST
-                || cause == LockCause.GRACE_EXPIRED;
+                || cause == LockCause.GRACE_EXPIRED
+                || cause == LockCause.UNDESIGNATED;
     }
 
     private static CauseKind kindOf(
@@ -308,6 +317,7 @@ public final class LockIndicatorPresentation {
             case QUALITY_FELL -> CauseKind.WEAKENING;
             case INTERFERENCE -> CauseKind.JAMMED;
             case SIGNAL_LOST, KNOWLEDGE_LOST -> CauseKind.CONTACT_LOST;
+            case UNDESIGNATED -> CauseKind.UNDESIGNATED;
             case GRACE_EXPIRED -> CauseKind.GRACE_EXPIRED;
             case RETAINED -> lossCause.map(LockIndicatorPresentation::keptLossKind).orElse(CauseKind.RETAINED);
             case EXPIRED, TARGET_GONE, RELEASED_BY_CREW, OBSERVER_RETIRED -> CauseKind.RELEASED;
@@ -317,6 +327,7 @@ public final class LockIndicatorPresentation {
     private static CauseKind keptLossKind(LockCause remembered) {
         return switch (remembered) {
             case SIGNAL_LOST, KNOWLEDGE_LOST -> CauseKind.CONTACT_LOST;
+            case UNDESIGNATED -> CauseKind.UNDESIGNATED;
             case GRACE_EXPIRED -> CauseKind.GRACE_EXPIRED;
             default -> CauseKind.RETAINED;
         };
@@ -332,7 +343,7 @@ public final class LockIndicatorPresentation {
                     : Tone.PROGRESS;
             case LOCKED -> Tone.GOOD;
             case DEGRADED -> Tone.WARNING;
-            case BROKEN -> Tone.CRITICAL;
+            case BROKEN -> kind == CauseKind.UNDESIGNATED ? Tone.IDLE : Tone.CRITICAL;
         };
     }
 

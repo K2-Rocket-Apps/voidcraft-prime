@@ -442,7 +442,8 @@ records that the console looked, not which operator was sitting at it.
 
 Reading a row: `state` and `cause` together answer "why is fire control not holding this". A lock
 that keeps reaching `DEGRADED` with cause `INTERFERENCE` is being jammed; one reaching `BROKEN` with
-`SIGNAL_LOST` has lost the contact itself; one that never leaves `ACQUIRING` is being fed a solution
+`SIGNAL_LOST` has lost the contact itself; one reaching `BROKEN` with `UNDESIGNATED` was deliberately
+let go by its own seat rather than lost; one that never leaves `ACQUIRING` is being fed a solution
 below the acquisition threshold, which a bare unclassified detection always is. `jam` is the exact
 permille here and a coarse band everywhere else — inside this inspector the operator already holds
 the capability that the band exists to protect against.

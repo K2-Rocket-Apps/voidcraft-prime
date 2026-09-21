@@ -126,6 +126,7 @@
   "voidcraft.lock.reason.weakening": "signal weakening",
   "voidcraft.lock.reason.jammed": "being jammed",
   "voidcraft.lock.reason.contact_lost": "contact lost",
+  "voidcraft.lock.reason.undesignated": "not designated",
   "voidcraft.lock.reason.grace_expired": "degraded too long",
   "voidcraft.lock.reason.retained": "holding for reacquisition",
   "voidcraft.lock.reason.released": "lock ended",

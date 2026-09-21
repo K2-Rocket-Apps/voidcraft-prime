@@ -58,7 +58,8 @@ class LockLangKeysTest {
                     for (InterferenceBand band : InterferenceBand.values()) {
                         for (Optional<LockCause> remembered : new Optional[] {
                             Optional.empty(), Optional.of(LockCause.SIGNAL_LOST),
-                            Optional.of(LockCause.KNOWLEDGE_LOST), Optional.of(LockCause.GRACE_EXPIRED)}) {
+                            Optional.of(LockCause.KNOWLEDGE_LOST), Optional.of(LockCause.GRACE_EXPIRED),
+                            Optional.of(LockCause.UNDESIGNATED)}) {
                             for (Optional<ScanTier> tier : new Optional[] {
                                 Optional.empty(), Optional.of(ScanTier.BASIC), Optional.of(ScanTier.DEEP)}) {
                                 Readout readout = LockIndicatorPresentation.readoutOf(

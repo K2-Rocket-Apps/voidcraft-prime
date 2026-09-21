@@ -65,7 +65,12 @@ class LockIndicatorPresentationTest {
 
         Set<String> lookAndWord = new HashSet<>();
         for (LockState state : LockState.values()) {
-            LockCause cause = state == LockState.ACQUIRING ? LockCause.PROGRESS : anyLegalCause(state);
+            // BROKEN's look now depends on its cause too (Issue #182's UNDESIGNATED reads as IDLE,
+            // not CRITICAL — see undesignatedReadsApartFromASignalLoss), so a genuine loss is named
+            // explicitly here rather than picked arbitrarily by anyLegalCause.
+            LockCause cause = state == LockState.ACQUIRING ? LockCause.PROGRESS
+                    : state == LockState.BROKEN ? LockCause.SIGNAL_LOST
+                    : anyLegalCause(state);
             int quality = state.guiding() ? 700 : 0;
             Readout readout = read(row(state, cause, quality, 300, InterferenceBand.NONE));
 
@@ -93,6 +98,7 @@ class LockIndicatorPresentationTest {
         expected.put(LockCause.INTERFERENCE, CauseKind.JAMMED);
         expected.put(LockCause.SIGNAL_LOST, CauseKind.CONTACT_LOST);
         expected.put(LockCause.KNOWLEDGE_LOST, CauseKind.CONTACT_LOST);
+        expected.put(LockCause.UNDESIGNATED, CauseKind.UNDESIGNATED);
         expected.put(LockCause.GRACE_EXPIRED, CauseKind.GRACE_EXPIRED);
         expected.put(LockCause.RETAINED, CauseKind.RETAINED);
         expected.put(LockCause.EXPIRED, CauseKind.RELEASED);
@@ -343,9 +349,35 @@ class LockIndicatorPresentationTest {
         assertTrue(LockIndicatorPresentation.isLossCause(LockCause.SIGNAL_LOST));
         assertTrue(LockIndicatorPresentation.isLossCause(LockCause.KNOWLEDGE_LOST));
         assertTrue(LockIndicatorPresentation.isLossCause(LockCause.GRACE_EXPIRED));
+        assertTrue(LockIndicatorPresentation.isLossCause(LockCause.UNDESIGNATED));
         assertFalse(LockIndicatorPresentation.isLossCause(LockCause.RETAINED));
         assertFalse(LockIndicatorPresentation.isLossCause(LockCause.SUSTAINED));
         assertFalse(LockIndicatorPresentation.isLossCause(LockCause.INTERFERENCE));
+    }
+
+    @Test
+    @DisplayName("Issue #182: a deliberate release reads apart from a real signal loss")
+    void undesignatedReadsApartFromASignalLoss() {
+        Readout deliberate = read(row(
+                LockState.BROKEN, LockCause.UNDESIGNATED, 0, 0, InterferenceBand.NONE));
+        Readout lost = read(row(
+                LockState.BROKEN, LockCause.SIGNAL_LOST, 0, 0, InterferenceBand.NONE));
+
+        assertEquals(CauseKind.UNDESIGNATED, deliberate.cause());
+        assertNotEquals(CauseKind.CONTACT_LOST, deliberate.cause());
+        assertNotEquals(deliberate.causeKey(), lost.causeKey());
+        assertEquals(Tone.IDLE, deliberate.tone(), "a deliberate release must not read as critical");
+        assertEquals(Tone.CRITICAL, lost.tone());
+        assertNotEquals(deliberate.tone(), lost.tone());
+
+        // Remembered through the RETAINED tick the same way, and still told apart.
+        LockRow retained = row(LockState.BROKEN, LockCause.RETAINED, 0, 0, InterferenceBand.NONE);
+        Readout rememberedRelease = LockIndicatorPresentation.readoutOf(
+                retained, Optional.of(LockCause.UNDESIGNATED));
+        Readout rememberedLoss = LockIndicatorPresentation.readoutOf(
+                retained, Optional.of(LockCause.SIGNAL_LOST));
+        assertEquals(CauseKind.UNDESIGNATED, rememberedRelease.cause());
+        assertEquals(CauseKind.CONTACT_LOST, rememberedLoss.cause());
     }
 
     @Test

@@ -219,7 +219,11 @@ public final class LockTracker {
             }
 
             boolean acquired = previous == LockState.ACQUIRING && state == LockState.LOCKED;
-            boolean lost = previous.guiding() && state == LockState.BROKEN;
+            // A deliberate release is retained and reported exactly like a real loss except for its
+            // cause, so it is excluded here by name rather than by re-deriving CauseKind: the crew
+            // let go on purpose and did not lose anything (Issue #182).
+            boolean lost = previous.guiding() && state == LockState.BROKEN
+                    && row.cause() != LockCause.UNDESIGNATED;
             settleStart = acquired ? tick : (state == LockState.LOCKED ? settleStart : NEVER);
             lossStart = lost ? tick : (state == LockState.BROKEN ? lossStart : NEVER);
 

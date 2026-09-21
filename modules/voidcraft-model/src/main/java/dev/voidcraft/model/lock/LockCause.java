@@ -58,9 +58,19 @@ public enum LockCause {
     /** The target ship left the world or ceased to exist. */
     TARGET_GONE,
 
-    /** The seat cleared or changed its designation. */
+    /** A full seat evicted this lock outright to make room for a new designation. */
     RELEASED_BY_CREW,
 
     /** The seat's session ended. */
-    OBSERVER_RETIRED
+    OBSERVER_RETIRED,
+
+    /**
+     * The seat cleared or changed its designation, so a retained lock stopped being fed.
+     *
+     * <p>Distinct from {@link #SIGNAL_LOST}: both collapse a retained lock to {@link LockState#BROKEN}
+     * with quality zero, but this one is a deliberate release rather than a real loss, and a crew
+     * told the two apart is Issue #182's whole point. Unlike {@link #RELEASED_BY_CREW}, the lock is
+     * not gone — it is retained for its reacquisition window exactly as a real loss would be.
+     */
+    UNDESIGNATED
 }

@@ -23,7 +23,10 @@ import java.util.Optional;
  * outright. Electronic warfare that could sever a lock in one tick would make a jammer a binary
  * switch, and the grace clock — {@link LockCause#GRACE_EXPIRED} — is what turns sustained jamming
  * into a lost lock instead. A signal that actually collapses is {@link LockCause#SIGNAL_LOST} and
- * does break immediately, because there is nothing left to hold.
+ * does break immediately, because there is nothing left to hold. {@link LockCause#UNDESIGNATED}
+ * breaks a retained lock the same way and from the same states, for the seat that let go rather
+ * than the signal that failed — a fact a crew can tell apart from {@code SIGNAL_LOST} instead of
+ * inferring it (Issue #182).
  *
  * <p>{@link LockState#BROKEN} is retained rather than terminal, so a momentary interruption costs
  * an acquisition's remaining progress and not the whole acquisition. {@link LockState#RELEASED} is
@@ -72,6 +75,7 @@ public final class LockLifecycle {
                 entry(LockCause.ACQUIRED, LockState.LOCKED),
                 entry(LockCause.INTERFERENCE, LockState.ACQUIRING),
                 entry(LockCause.SIGNAL_LOST, LockState.BROKEN),
+                entry(LockCause.UNDESIGNATED, LockState.BROKEN),
                 entry(LockCause.KNOWLEDGE_LOST, LockState.BROKEN))));
 
         table.put(LockState.LOCKED, withRelease(transitions(
@@ -79,6 +83,7 @@ public final class LockLifecycle {
                 entry(LockCause.QUALITY_FELL, LockState.DEGRADED),
                 entry(LockCause.INTERFERENCE, LockState.DEGRADED),
                 entry(LockCause.SIGNAL_LOST, LockState.BROKEN),
+                entry(LockCause.UNDESIGNATED, LockState.BROKEN),
                 entry(LockCause.KNOWLEDGE_LOST, LockState.BROKEN))));
 
         table.put(LockState.DEGRADED, withRelease(transitions(
@@ -87,6 +92,7 @@ public final class LockLifecycle {
                 entry(LockCause.INTERFERENCE, LockState.DEGRADED),
                 entry(LockCause.GRACE_EXPIRED, LockState.BROKEN),
                 entry(LockCause.SIGNAL_LOST, LockState.BROKEN),
+                entry(LockCause.UNDESIGNATED, LockState.BROKEN),
                 entry(LockCause.KNOWLEDGE_LOST, LockState.BROKEN))));
 
         table.put(LockState.BROKEN, withRelease(transitions(

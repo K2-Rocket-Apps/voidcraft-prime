@@ -55,6 +55,7 @@ already reads them for an operator:
 | degraded too long | cause `GRACE_EXPIRED` |
 | holding for reacquisition | `BROKEN` with cause `RETAINED` and no remembered reason |
 | lock ended | `EXPIRED`, `TARGET_GONE`, `RELEASED_BY_CREW`, `OBSERVER_RETIRED` |
+| not designated (a deliberate release, still held for reacquisition) | `BROKEN` with cause `UNDESIGNATED` |
 
 *Never classified* has no cause of its own. Below the acquire threshold the server decays progress
 towards zero and reports `PROGRESS`, and ADR-0040 D1 sets that threshold (420) above what a basic-tier
@@ -80,19 +81,20 @@ keeps saying "contact lost" through the reacquisition window. A client that firs
 retained does not know why it broke and says only "holding for reacquisition"; it does not invent one.
 The memory ends when the lock starts acquiring again, and a fresh committed cause always outranks it.
 
-### Known limitation: a cleared or changed designation reads as a lost lock
+### A cleared or changed designation reads as a deliberate release, not a lost lock
 
-The server feeds a lock only while it is the seat's **designated** target; every other lock is given
-quality zero and goes `BROKEN` with `SIGNAL_LOST` (`LockSystem.advance`, pinned by
-`LockSystemTest.undesignatingBreaksTheLock`). `RELEASED_BY_CREW` is only ever emitted on eviction. So a
-crew clearing or switching a designation puts exactly the same `BROKEN/SIGNAL_LOST` on the wire as a
-real loss of signal, and this UI shows it as **"lost — contact lost"** and raises `LOCK_LOST`.
+The server feeds a lock only while it is the seat's **designated** target; every other retained lock
+is given quality zero and breaks (`LockSystem.advance`). Since Issue #182, that break carries its own
+cause, `UNDESIGNATED`, distinct from a real signal loss: `LockSystemTest.undesignatingBreaksTheLock`
+pins clearing a designation, and `switchingDesignationBreaksTheOldLockAsUndesignated` pins switching
+it to another target. `RELEASED_BY_CREW` remains only for eviction, when a full seat gives up a lock
+outright to make room for a new designation.
 
-That is faithful to what the server said, and the client cannot honestly do better: the report's own
-`solution` names the designated contact, but is also empty when the designated contact has no solution
-yet, so "not designated" cannot be inferred from it without mislabelling a real loss. It needs a
-distinct committed cause from the server, which is out of scope here (#163 forbids changing lock
-behaviour) and is tracked as **#182**. Until then, **do not bind a loud alarm to `LOCK_LOST`**.
+This UI reads `UNDESIGNATED` as its own `CauseKind`, shown as **"not designated"** at an idle rather
+than critical tone, and `LockTracker` does not raise `LOCK_LOST` for it
+(`LockTrackerTest.undesignatingRaisesNoLostCue`) — a crew that let go on purpose did not lose anything.
+A genuine signal loss, a jammed-out lock, and a knowledge loss are unaffected and still report their
+own causes.
 
 ## What the client may and may not do
 
@@ -178,7 +180,7 @@ prediction:
 | Cue | Raised when |
 |---|---|
 | `LOCK_ACQUIRED` | a published `ACQUIRING` is followed by a published `LOCKED` for the same contact — including after a reacquisition, which converts through `ACQUIRING` again |
-| `LOCK_LOST` | a published `LOCKED` or `DEGRADED` is followed by a published `BROKEN` — **which also happens when the crew clears or changes their designation**, see above |
+| `LOCK_LOST` | a published `LOCKED` or `DEGRADED` is followed by a published `BROKEN` — **except for a deliberate release** (cause `UNDESIGNATED`, see above), which is not a loss |
 
 And deliberately not raised for: a lock **first seen already held** (joining a game is silent), a
 degraded lock **recovering**, an **acquisition dying** (it never was a lock), the `RETAINED` ticks after

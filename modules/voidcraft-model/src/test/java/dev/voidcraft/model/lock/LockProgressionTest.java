@@ -19,7 +19,7 @@ class LockProgressionTest {
     private static LockCycle acquiredLock() {
         LockCycle cycle = LockProgression.begin(TUNING).cycle();
         for (int tick = 0; tick < TUNING.acquireTicks(); tick++) {
-            cycle = LockProgression.advance(cycle, GOOD, 0, true, TUNING).cycle();
+            cycle = LockProgression.advance(cycle, GOOD, 0, true, true, TUNING).cycle();
         }
         return cycle;
     }
@@ -43,12 +43,12 @@ class LockProgressionTest {
         void convertsOnSchedule() {
             LockCycle cycle = LockProgression.begin(TUNING).cycle();
             for (int tick = 1; tick < TUNING.acquireTicks(); tick++) {
-                LockStep step = LockProgression.advance(cycle, GOOD, 0, true, TUNING);
+                LockStep step = LockProgression.advance(cycle, GOOD, 0, true, true, TUNING);
                 assertEquals(LockCause.PROGRESS, step.cause(), "tick " + tick + " must still be acquiring");
                 assertEquals(LockState.ACQUIRING, step.cycle().state());
                 cycle = step.cycle();
             }
-            LockStep last = LockProgression.advance(cycle, GOOD, 0, true, TUNING);
+            LockStep last = LockProgression.advance(cycle, GOOD, 0, true, true, TUNING);
             assertEquals(LockCause.ACQUIRED, last.cause());
             assertEquals(LockState.LOCKED, last.cycle().state());
             assertEquals(1000, last.cycle().progressPermille());
@@ -58,10 +58,10 @@ class LockProgressionTest {
         @DisplayName("quality below the acquisition threshold bleeds progress away instead of locking")
         void stalls() {
             LockCycle cycle = LockProgression.advance(
-                    LockProgression.begin(TUNING).cycle(), GOOD, 0, true, TUNING).cycle();
+                    LockProgression.begin(TUNING).cycle(), GOOD, 0, true, true, TUNING).cycle();
             int earned = cycle.progressPermille();
             assertTrue(earned > 0);
-            LockStep step = LockProgression.advance(cycle, MARGINAL, 0, true, TUNING);
+            LockStep step = LockProgression.advance(cycle, MARGINAL, 0, true, true, TUNING);
             assertEquals(LockCause.PROGRESS, step.cause());
             assertEquals(LockState.ACQUIRING, step.cycle().state());
             assertEquals(Math.max(0, earned - TUNING.progressDecayPermille()),
@@ -73,9 +73,18 @@ class LockProgressionTest {
         void acquisitionDoesNotGuide() {
             LockCycle cycle = LockProgression.begin(TUNING).cycle();
             for (int tick = 1; tick < TUNING.acquireTicks(); tick++) {
-                cycle = LockProgression.advance(cycle, GOOD, 0, true, TUNING).cycle();
+                cycle = LockProgression.advance(cycle, GOOD, 0, true, true, TUNING).cycle();
                 assertEquals(0, LockProgression.deliveredQualityPermille(cycle, GOOD, 0, TUNING));
             }
+        }
+
+        @Test
+        @DisplayName("an acquisition the seat stopped designating also breaks as undesignated")
+        void undesignatingAnAcquisitionBreaksAsUndesignated() {
+            LockCycle cycle = LockProgression.begin(TUNING).cycle();
+            LockStep step = LockProgression.advance(cycle, 0, 0, true, false, TUNING);
+            assertEquals(LockCause.UNDESIGNATED, step.cause());
+            assertEquals(LockState.BROKEN, step.cycle().state());
         }
     }
 
@@ -87,7 +96,7 @@ class LockProgressionTest {
         @DisplayName("a held lock sustains while quality stays at the hold threshold")
         void sustains() {
             LockStep step = LockProgression.advance(
-                    acquiredLock(), TUNING.holdThresholdPermille(), 0, true, TUNING);
+                    acquiredLock(), TUNING.holdThresholdPermille(), 0, true, true, TUNING);
             assertEquals(LockCause.SUSTAINED, step.cause());
             assertEquals(LockState.LOCKED, step.cycle().state());
         }
@@ -95,26 +104,36 @@ class LockProgressionTest {
         @Test
         @DisplayName("falling quality degrades the lock, and recovering quality restores it")
         void degradesAndRecovers() {
-            LockStep fell = LockProgression.advance(acquiredLock(), MARGINAL - 50, 0, true, TUNING);
+            LockStep fell = LockProgression.advance(acquiredLock(), MARGINAL - 50, 0, true, true, TUNING);
             assertEquals(LockCause.QUALITY_FELL, fell.cause());
             assertEquals(LockState.DEGRADED, fell.cycle().state());
-            LockStep recovered = LockProgression.advance(fell.cycle(), GOOD, 0, true, TUNING);
+            LockStep recovered = LockProgression.advance(fell.cycle(), GOOD, 0, true, true, TUNING);
             assertEquals(LockCause.QUALITY_RECOVERED, recovered.cause());
             assertEquals(LockState.LOCKED, recovered.cycle().state());
+        }
+
+        @Test
+        @DisplayName("a degraded lock the seat stopped designating also breaks as undesignated")
+        void undesignatingADegradedLockBreaksAsUndesignated() {
+            LockCycle degraded =
+                    LockProgression.advance(acquiredLock(), MARGINAL - 50, 0, true, true, TUNING).cycle();
+            LockStep step = LockProgression.advance(degraded, 0, 0, true, false, TUNING);
+            assertEquals(LockCause.UNDESIGNATED, step.cause());
+            assertEquals(LockState.BROKEN, step.cycle().state());
         }
 
         @Test
         @DisplayName("a degraded lock runs its grace clock down and then breaks")
         void graceExpires() {
             LockCycle cycle = LockProgression.advance(
-                    acquiredLock(), MARGINAL - 50, 0, true, TUNING).cycle();
+                    acquiredLock(), MARGINAL - 50, 0, true, true, TUNING).cycle();
             assertEquals(TUNING.graceTicks(), cycle.graceTicksRemaining());
             for (int tick = 1; tick < TUNING.graceTicks(); tick++) {
-                LockStep step = LockProgression.advance(cycle, MARGINAL - 50, 0, true, TUNING);
+                LockStep step = LockProgression.advance(cycle, MARGINAL - 50, 0, true, true, TUNING);
                 assertEquals(LockState.DEGRADED, step.cycle().state(), "tick " + tick);
                 cycle = step.cycle();
             }
-            LockStep broke = LockProgression.advance(cycle, MARGINAL - 50, 0, true, TUNING);
+            LockStep broke = LockProgression.advance(cycle, MARGINAL - 50, 0, true, true, TUNING);
             assertEquals(LockCause.GRACE_EXPIRED, broke.cause());
             assertEquals(LockState.BROKEN, broke.cycle().state());
         }
@@ -122,7 +141,7 @@ class LockProgressionTest {
         @Test
         @DisplayName("a collapsed signal breaks the lock at once, without spending grace")
         void signalLoss() {
-            LockStep step = LockProgression.advance(acquiredLock(), COLLAPSED, 0, true, TUNING);
+            LockStep step = LockProgression.advance(acquiredLock(), COLLAPSED, 0, true, true, TUNING);
             assertEquals(LockCause.SIGNAL_LOST, step.cause());
             assertEquals(LockState.BROKEN, step.cycle().state());
         }
@@ -130,7 +149,23 @@ class LockProgressionTest {
         @Test
         @DisplayName("knowledge going breaks the lock however good the last quality was")
         void knowledgeLoss() {
-            LockStep step = LockProgression.advance(acquiredLock(), GOOD, 0, false, TUNING);
+            LockStep step = LockProgression.advance(acquiredLock(), GOOD, 0, false, true, TUNING);
+            assertEquals(LockCause.KNOWLEDGE_LOST, step.cause());
+            assertEquals(LockState.BROKEN, step.cycle().state());
+        }
+
+        @Test
+        @DisplayName("a lock the seat stopped designating breaks as undesignated, not a signal loss")
+        void undesignationBreaksAsUndesignated() {
+            LockStep step = LockProgression.advance(acquiredLock(), 0, 0, true, false, TUNING);
+            assertEquals(LockCause.UNDESIGNATED, step.cause());
+            assertEquals(LockState.BROKEN, step.cycle().state());
+        }
+
+        @Test
+        @DisplayName("knowledge loss still wins over undesignation when both are true")
+        void knowledgeLossOutranksUndesignation() {
+            LockStep step = LockProgression.advance(acquiredLock(), 0, 0, false, false, TUNING);
             assertEquals(LockCause.KNOWLEDGE_LOST, step.cause());
             assertEquals(LockState.BROKEN, step.cycle().state());
         }
@@ -141,7 +176,7 @@ class LockProgressionTest {
             LockCycle held = acquiredLock();
             assertEquals(GOOD, LockProgression.deliveredQualityPermille(held, GOOD, 0, TUNING));
             LockCycle degraded =
-                    LockProgression.advance(held, MARGINAL - 50, 0, true, TUNING).cycle();
+                    LockProgression.advance(held, MARGINAL - 50, 0, true, true, TUNING).cycle();
             assertEquals((MARGINAL - 50) * TUNING.degradedQualityPermille() / 1000,
                     LockProgression.deliveredQualityPermille(degraded, MARGINAL - 50, 0, TUNING));
         }
@@ -154,14 +189,14 @@ class LockProgressionTest {
         @Test
         @DisplayName("a broken lock is retained, then released when its window runs out")
         void retentionExpires() {
-            LockCycle cycle = LockProgression.advance(acquiredLock(), COLLAPSED, 0, true, TUNING).cycle();
+            LockCycle cycle = LockProgression.advance(acquiredLock(), COLLAPSED, 0, true, true, TUNING).cycle();
             assertEquals(TUNING.reacquireWindowTicks(), cycle.retentionTicksRemaining());
             for (int tick = 1; tick < TUNING.reacquireWindowTicks(); tick++) {
-                LockStep step = LockProgression.advance(cycle, COLLAPSED, 0, true, TUNING);
+                LockStep step = LockProgression.advance(cycle, COLLAPSED, 0, true, true, TUNING);
                 assertEquals(LockCause.RETAINED, step.cause(), "tick " + tick);
                 cycle = step.cycle();
             }
-            LockStep released = LockProgression.advance(cycle, COLLAPSED, 0, true, TUNING);
+            LockStep released = LockProgression.advance(cycle, COLLAPSED, 0, true, true, TUNING);
             assertEquals(LockCause.EXPIRED, released.cause());
             assertEquals(LockState.RELEASED, released.cycle().state());
         }
@@ -170,8 +205,8 @@ class LockProgressionTest {
         @DisplayName("a returning target reacquires rather than being handed its lock back")
         void reacquiresIntoAnAcquisition() {
             LockCycle broken =
-                    LockProgression.advance(acquiredLock(), COLLAPSED, 0, true, TUNING).cycle();
-            LockStep step = LockProgression.advance(broken, GOOD, 0, true, TUNING);
+                    LockProgression.advance(acquiredLock(), COLLAPSED, 0, true, true, TUNING).cycle();
+            LockStep step = LockProgression.advance(broken, GOOD, 0, true, true, TUNING);
             assertEquals(LockCause.REACQUIRED, step.cause());
             assertEquals(LockState.ACQUIRING, step.cycle().state());
             assertFalse(step.cycle().guiding(), "a reacquisition still guides nothing");
@@ -181,8 +216,8 @@ class LockProgressionTest {
         @DisplayName("reacquisition is cheaper than acquisition, or retaining a lock is worse than not")
         void reacquisitionIsCheaperThanAcquisition() {
             LockCycle broken =
-                    LockProgression.advance(acquiredLock(), COLLAPSED, 0, true, TUNING).cycle();
-            LockStep reacquired = LockProgression.advance(broken, GOOD, 0, true, TUNING);
+                    LockProgression.advance(acquiredLock(), COLLAPSED, 0, true, true, TUNING).cycle();
+            LockStep reacquired = LockProgression.advance(broken, GOOD, 0, true, true, TUNING);
 
             assertTrue(reacquired.cycle().progressPermille()
                             > LockProgression.begin(TUNING).cycle().progressPermille(),
@@ -195,11 +230,11 @@ class LockProgressionTest {
         @DisplayName("reacquisition converts at the hold threshold, not the harder acquire one")
         void reacquisitionConvertsAtTheHoldThreshold() {
             LockCycle broken =
-                    LockProgression.advance(acquiredLock(), COLLAPSED, 0, true, TUNING).cycle();
+                    LockProgression.advance(acquiredLock(), COLLAPSED, 0, true, true, TUNING).cycle();
             int between = (TUNING.holdThresholdPermille() + TUNING.acquireThresholdPermille()) / 2;
             assertTrue(between < TUNING.acquireThresholdPermille());
 
-            LockStep step = LockProgression.advance(broken, between, 0, true, TUNING);
+            LockStep step = LockProgression.advance(broken, between, 0, true, true, TUNING);
 
             assertEquals(LockCause.REACQUIRED, step.cause(),
                     "a quality too weak to start a fresh acquisition still restarts a retained one");
@@ -209,8 +244,8 @@ class LockProgressionTest {
         @DisplayName("a broken lock whose target is gone is retained, not reacquired")
         void unplottedDoesNotReacquire() {
             LockCycle broken =
-                    LockProgression.advance(acquiredLock(), COLLAPSED, 0, true, TUNING).cycle();
-            LockStep step = LockProgression.advance(broken, GOOD, 0, false, TUNING);
+                    LockProgression.advance(acquiredLock(), COLLAPSED, 0, true, true, TUNING).cycle();
+            LockStep step = LockProgression.advance(broken, GOOD, 0, false, true, TUNING);
             assertEquals(LockCause.RETAINED, step.cause());
         }
     }
@@ -222,7 +257,7 @@ class LockProgressionTest {
         @Test
         @DisplayName("interference that changes no outcome is the reason for nothing")
         void inertJammingIsNotACause() {
-            LockStep step = LockProgression.advance(acquiredLock(), 1000, 100, true, TUNING);
+            LockStep step = LockProgression.advance(acquiredLock(), 1000, 100, true, true, TUNING);
             assertEquals(LockCause.SUSTAINED, step.cause());
             assertEquals(LockState.LOCKED, step.cycle().state());
         }
@@ -230,7 +265,7 @@ class LockProgressionTest {
         @Test
         @DisplayName("interference that pushes a good solution under the hold threshold degrades it")
         void jammingDegrades() {
-            LockStep step = LockProgression.advance(acquiredLock(), 500, 800, true, TUNING);
+            LockStep step = LockProgression.advance(acquiredLock(), 500, 800, true, true, TUNING);
             assertEquals(LockCause.INTERFERENCE, step.cause());
             assertEquals(LockState.DEGRADED, step.cycle().state());
         }
@@ -238,7 +273,7 @@ class LockProgressionTest {
         @Test
         @DisplayName("jamming never breaks a lock in one tick, however hard it is applied")
         void jammingNeverBreaksOutright() {
-            LockStep step = LockProgression.advance(acquiredLock(), 1000, 1000, true, TUNING);
+            LockStep step = LockProgression.advance(acquiredLock(), 1000, 1000, true, true, TUNING);
             assertEquals(LockCause.INTERFERENCE, step.cause());
             assertEquals(LockState.DEGRADED, step.cycle().state());
         }
@@ -249,7 +284,7 @@ class LockProgressionTest {
             LockCycle cycle = acquiredLock();
             LockCause last = null;
             for (int tick = 0; tick <= TUNING.graceTicks(); tick++) {
-                LockStep step = LockProgression.advance(cycle, 1000, 1000, true, TUNING);
+                LockStep step = LockProgression.advance(cycle, 1000, 1000, true, true, TUNING);
                 cycle = step.cycle();
                 last = step.cause();
             }
@@ -260,7 +295,7 @@ class LockProgressionTest {
         @Test
         @DisplayName("a genuinely collapsed signal still breaks at once even while jamming runs")
         void realSignalLossIsNotLaunderedAsInterference() {
-            LockStep step = LockProgression.advance(acquiredLock(), COLLAPSED, 900, true, TUNING);
+            LockStep step = LockProgression.advance(acquiredLock(), COLLAPSED, 900, true, true, TUNING);
             assertEquals(LockCause.SIGNAL_LOST, step.cause());
         }
 
@@ -268,8 +303,8 @@ class LockProgressionTest {
         @DisplayName("interference stalls an acquisition instead of ending it")
         void jammingStallsAcquisition() {
             LockCycle cycle = LockProgression.advance(
-                    LockProgression.begin(TUNING).cycle(), GOOD, 0, true, TUNING).cycle();
-            LockStep step = LockProgression.advance(cycle, GOOD, 900, true, TUNING);
+                    LockProgression.begin(TUNING).cycle(), GOOD, 0, true, true, TUNING).cycle();
+            LockStep step = LockProgression.advance(cycle, GOOD, 900, true, true, TUNING);
             assertEquals(LockCause.INTERFERENCE, step.cause());
             assertEquals(LockState.ACQUIRING, step.cycle().state());
         }
@@ -292,10 +327,10 @@ class LockProgressionTest {
         void unretained() {
             LockCycle unlocked = new LockCycle(LockState.UNLOCKED, 0, 0, 0);
             assertThrows(IllegalArgumentException.class,
-                    () -> LockProgression.advance(unlocked, GOOD, 0, true, TUNING));
+                    () -> LockProgression.advance(unlocked, GOOD, 0, true, true, TUNING));
             LockCycle released = new LockCycle(LockState.RELEASED, 0, 0, 0);
             assertThrows(IllegalArgumentException.class,
-                    () -> LockProgression.advance(released, GOOD, 0, true, TUNING));
+                    () -> LockProgression.advance(released, GOOD, 0, true, true, TUNING));
         }
 
         @Test
@@ -303,9 +338,9 @@ class LockProgressionTest {
         void outOfRange() {
             LockCycle held = acquiredLock();
             assertThrows(IllegalArgumentException.class,
-                    () -> LockProgression.advance(held, 1001, 0, true, TUNING));
+                    () -> LockProgression.advance(held, 1001, 0, true, true, TUNING));
             assertThrows(IllegalArgumentException.class,
-                    () -> LockProgression.advance(held, GOOD, -1, true, TUNING));
+                    () -> LockProgression.advance(held, GOOD, -1, true, true, TUNING));
         }
     }
 }

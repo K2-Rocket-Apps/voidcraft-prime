@@ -83,6 +83,19 @@ class LockLifecycleTest {
     }
 
     @Test
+    @DisplayName("a seat that stops designating breaks a retained lock the same way a signal loss does")
+    void undesignating() {
+        for (LockState from : new LockState[] {
+            LockState.ACQUIRING, LockState.LOCKED, LockState.DEGRADED
+        }) {
+            assertEquals(LockState.BROKEN,
+                    LockLifecycle.next(from, LockCause.UNDESIGNATED).orElseThrow());
+        }
+        assertTrue(LockLifecycle.next(LockState.UNLOCKED, LockCause.UNDESIGNATED).isEmpty());
+        assertTrue(LockLifecycle.next(LockState.BROKEN, LockCause.UNDESIGNATED).isEmpty());
+    }
+
+    @Test
     @DisplayName("a broken lock is retained for a reacquisition, then released")
     void brokenIsRetainedBriefly() {
         assertEquals(LockState.BROKEN,

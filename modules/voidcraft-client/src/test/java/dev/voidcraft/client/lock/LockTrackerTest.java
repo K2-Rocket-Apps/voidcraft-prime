@@ -104,6 +104,25 @@ class LockTrackerTest {
     }
 
     @Test
+    @DisplayName("Issue #182: a deliberate release does not raise the lost cue, whatever broke it otherwise would")
+    void undesignatingRaisesNoLostCue() {
+        publish(row(A, LockState.LOCKED, LockCause.SUSTAINED, 800, 1000));
+        publish(row(A, LockState.BROKEN, LockCause.UNDESIGNATED, 0, 0));
+        assertTrue(raised.isEmpty(), "the crew let go on purpose; nothing was lost");
+
+        publish(row(A, LockState.BROKEN, LockCause.RETAINED, 0, 0));
+        assertTrue(raised.isEmpty(), "the retained ticks after a release are not a loss either");
+    }
+
+    @Test
+    @DisplayName("Issue #182: a degraded lock the seat undesignates is also silent")
+    void undesignatingADegradedLockRaisesNoLostCue() {
+        publish(row(A, LockState.DEGRADED, LockCause.QUALITY_FELL, 300, 1000));
+        publish(row(A, LockState.BROKEN, LockCause.UNDESIGNATED, 0, 0));
+        assertTrue(raised.isEmpty());
+    }
+
+    @Test
     @DisplayName("an acquisition dying is not a lost lock, because it never was one")
     void losingAnAcquisitionRaisesNoCue() {
         publish(row(A, LockState.ACQUIRING, LockCause.PROGRESS, 0, 300));
@@ -515,6 +534,19 @@ class LockTrackerTest {
         assertEquals(CauseKind.CONTACT_LOST, tracker.track(0).readout().cause());
         assertEquals(CauseKind.GRACE_EXPIRED, tracker.track(1).readout().cause());
         assertEquals(2, raised.size(), "and both losses were raised once each");
+    }
+
+    @Test
+    @DisplayName("a deliberate release is remembered through the retained ticks too, but reads apart from a loss")
+    void undesignatedReasonIsRememberedButNotALoss() {
+        publish(row(A, LockState.LOCKED, LockCause.SUSTAINED, 800, 1000));
+        publish(row(A, LockState.BROKEN, LockCause.UNDESIGNATED, 0, 0));
+        assertEquals(CauseKind.UNDESIGNATED, tracker.track(0).readout().cause());
+
+        publish(row(A, LockState.BROKEN, LockCause.RETAINED, 0, 0));
+        assertEquals(CauseKind.UNDESIGNATED, tracker.track(0).readout().cause(),
+                "the deliberate-release reason survives the retained tick the same way a loss does");
+        assertTrue(raised.isEmpty(), "and it was never a loss to begin with");
     }
 
     @Test
