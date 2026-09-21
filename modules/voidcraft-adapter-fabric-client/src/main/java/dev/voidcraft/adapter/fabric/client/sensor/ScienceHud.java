@@ -65,8 +65,8 @@ public final class ScienceHud {
             return;
         }
         // A Damage Control seat's readout does not depend on this player also holding a live
-        // sensor contact, so every row below folds an absent report to "nothing to show" rather
-        // than short-circuiting the whole HUD the way the report-only early return above used to.
+        // sensor contact, so every row below folds an absent report to an empty value rather than
+        // short-circuiting the whole HUD the way the report-only early return above used to.
         List<ScienceHudPresentation.ContactRow> rows =
                 report.map(ScienceHudPresentation::rowsOf).orElseGet(List::of);
         Optional<ScienceHudPresentation.SolutionRow> solution =
