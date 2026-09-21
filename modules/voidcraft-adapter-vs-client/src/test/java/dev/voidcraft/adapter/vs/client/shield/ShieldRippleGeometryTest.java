@@ -324,35 +324,60 @@ class ShieldRippleGeometryTest {
     }
 
     @Test
-    @DisplayName("every layer's extent from the anchor is bounded by the face cap on any region or "
-            + "transform, even at the cap; where the anchor sits on the face is the server's clamp")
+    @DisplayName("Issue #176: every band point and every layer corner stays inside the face's "
+            + "half-extents, measured from the face centre, on any region or transform")
     void everyLayerStaysLocalToItsFace() {
         for (Matrix4d shipToWorld : everyTransform()) {
             for (ShieldRegion region : ShieldRegion.values()) {
                 ShieldRippleSpec spec = spec(region, 1.0);
+                ShieldSurfaceAnchor anchor = spec.anchor();
+                ShieldSurfaceAnchor faceCentre =
+                        ShieldImpactSurface.faceCentre(box(), region, TUNING);
                 ShieldRippleGeometry.Patch patch =
                         ShieldRippleGeometry.build(shipToWorld, spec, 0.0, SEGMENTS);
-                double cap = spec.anchor().rippleRadiusCapMetres();
-                double smallerHalf =
-                        Math.min(spec.anchor().halfExtentU(), spec.anchor().halfExtentV());
+                double cap = anchor.rippleRadiusCapMetres();
+                double smallerHalf = Math.min(anchor.halfExtentU(), anchor.halfExtentV());
                 assertTrue(cap < smallerHalf, "the anchor's own invariant");
+
+                Vector3d faceCentreWorld = ShieldRippleGeometry.centreInWorld(shipToWorld, faceCentre);
+                Vector3d tangentU = direction(shipToWorld, anchor.tangentU());
+                Vector3d tangentV = direction(shipToWorld, anchor.tangentV());
+
                 for (int ring = 0; ring < patch.rings(); ring++) {
                     for (int i = 0; i <= patch.segments(); i++) {
-                        Vector3d relative = point(patch, ring, i).sub(patch.centre());
-                        assertTrue(tangentialRadius(relative, patch.outward()) <= cap + 1.0e-9,
-                                region + " ring " + ring + " reached past the face cap");
+                        Vector3d relative = point(patch, ring, i).sub(faceCentreWorld);
+                        assertTrue(
+                                Math.abs(relative.dot(tangentU)) <= anchor.halfExtentU() + 1.0e-9,
+                                region + " ring " + ring + " point " + i + " crossed the U edge");
+                        assertTrue(
+                                Math.abs(relative.dot(tangentV)) <= anchor.halfExtentV() + 1.0e-9,
+                                region + " ring " + ring + " point " + i + " crossed the V edge");
                     }
                 }
                 for (int c = 0; c < 4; c++) {
-                    // A square's corner is sqrt(2) out; the square is sized so that still sits
-                    // inside the face's half-extent from the anchor.
-                    assertTrue(tangentialRadius(corner(patch.core(), c).sub(patch.centre()),
-                            patch.outward()) < smallerHalf, region + " core corner " + c);
-                    assertTrue(tangentialRadius(corner(patch.glow(), c).sub(patch.centre()),
-                            patch.outward()) < smallerHalf, region + " glow corner " + c);
+                    Vector3d core = corner(patch.core(), c).sub(faceCentreWorld);
+                    Vector3d glow = corner(patch.glow(), c).sub(faceCentreWorld);
+                    assertTrue(Math.abs(core.dot(tangentU)) <= anchor.halfExtentU() + 1.0e-9,
+                            region + " core corner " + c + " crossed the U edge");
+                    assertTrue(Math.abs(core.dot(tangentV)) <= anchor.halfExtentV() + 1.0e-9,
+                            region + " core corner " + c + " crossed the V edge");
+                    assertTrue(Math.abs(glow.dot(tangentU)) <= anchor.halfExtentU() + 1.0e-9,
+                            region + " glow corner " + c + " crossed the U edge");
+                    assertTrue(Math.abs(glow.dot(tangentV)) <= anchor.halfExtentV() + 1.0e-9,
+                            region + " glow corner " + c + " crossed the V edge");
                 }
             }
         }
+    }
+
+    /**
+     * Normalized so the dot products below read as model-space metres even if a future transform
+     * in {@link #everyTransform()} carries a scale; {@code everyTransform()} today has none, but
+     * nothing here should silently start comparing scaled world offsets against a model-space
+     * half-extent.
+     */
+    private static Vector3d direction(Matrix4d shipToWorld, ModelVector axis) {
+        return shipToWorld.transformDirection(new Vector3d(axis.x(), axis.y(), axis.z())).normalize();
     }
 
     @Test

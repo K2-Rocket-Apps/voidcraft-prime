@@ -39,10 +39,10 @@ import org.joml.Vector3dc;
  * height is a fraction of the face's cap, not of the band's current radius — so the band does not
  * swell as it grows, and it is still a per-face patch: at the cap the lift is exactly zero, and
  * the cap is strictly smaller than the face's half-extents. What bounds the patch is its extent
- * <i>from the anchor</i>; the anchor itself is server-committed and may sit anywhere on the face
- * up to its edge, so an edge hit's patch can reach past the face by up to the cap. That is
- * {@code ShieldImpactSurface}'s clamp to decide, not this class's. To keep the vertex budget a
- * band now has
+ * <i>from the anchor</i>; the anchor itself is server-committed, but {@code ShieldImpactSurface}
+ * clamps it to the half-extent minus the cap on each tangent (Issue #176), not to the edge itself,
+ * so a full-cap ripple from any anchor stays on the face it was drawn on rather than reaching past
+ * it onto a neighbouring region. To keep the vertex budget a band now has
  * {@link #BAND_RINGS} radial rows so the bow is visible in the geometry, and a renderer pays for
  * those rows out of its segment count, never out of the effect caps.
  *
