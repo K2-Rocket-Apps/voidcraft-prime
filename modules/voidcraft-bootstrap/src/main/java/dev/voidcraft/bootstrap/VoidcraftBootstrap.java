@@ -24,6 +24,7 @@ import dev.voidcraft.application.repair.RepairLocationGateway;
 import dev.voidcraft.application.repair.RepairTickDriver;
 import dev.voidcraft.application.station.StationGateway;
 import dev.voidcraft.application.station.StationTickDriver;
+import dev.voidcraft.bootstrap.bridge.BridgeReadoutReplicationHook;
 import dev.voidcraft.bootstrap.bridge.BridgeStatusSourceImpl;
 import dev.voidcraft.bootstrap.bridge.StationCommandDiagnostics;
 import dev.voidcraft.bootstrap.damage.HullImpactBroadcastHook;
@@ -367,6 +368,8 @@ public final class VoidcraftBootstrap implements ModInitializer {
                         ActorKeys.fromUuid(handler.getPlayer().getUUID()),
                         new TickStamp(Math.max(1L, server.getTickCount())));
                 active.decompressionReplication().disconnect(
+                        ActorKeys.fromUuid(handler.getPlayer().getUUID()));
+                active.bridgeReadouts().disconnect(
                         ActorKeys.fromUuid(handler.getPlayer().getUUID()));
             }
         });
@@ -814,6 +817,12 @@ public final class VoidcraftBootstrap implements ModInitializer {
         DecompressionReplicationHook decompressionReplication =
                 new DecompressionReplicationHook(
                         server, ships, stationProtocol, decompression, hazards, Optional.of(repairs));
+        // Issue #110: the bridge alert list and the station readouts now have a production caller.
+        // The same committed state BridgeStatusSourceImpl encodes into the vanilla console arrays
+        // also travels as a role-scoped Voidcraft packet, so what a seat may see is decided by the
+        // server's permission table rather than by which block a player is standing at.
+        BridgeReadoutReplicationHook bridgeReadouts = new BridgeReadoutReplicationHook(
+                server, ships, stationProtocol, bridgeAlerts, helm, registry, reactors, stations);
 
         // Issue #157: the committed propulsion solution reaches a client as exhaust, and as
         // nothing else. The hook supplies the frame and the addresses; what may be published is
@@ -997,7 +1006,7 @@ public final class VoidcraftBootstrap implements ModInitializer {
                 damageDriver, damagePersistence, stationDriver, stationGateway,
                 new StationCommandDiagnostics(), weapons, atmosphere, atmosphereGas,
                 atmosphereDriver, decompression, hazards, decompressionReplication,
-                thrusterPlumes, hullImpactReplication,
+                bridgeReadouts, thrusterPlumes, hullImpactReplication,
                 atmospherePersister, hazardPersister, compartmentExecutor,
                 launchers, projectiles, pointDefense, repairs, repairDriver, repairGateway, repairInventory,
                 emergencyCables, emergencyCablePersister, repairTaskPersister,
@@ -1210,6 +1219,11 @@ public final class VoidcraftBootstrap implements ModInitializer {
         active.emergencyCablePersister().saveDirty(active.emergencyCables(), active.ships().tick());
         active.repairTaskPersister().saveDirty(active.repairs());
         active.decompressionReplication().publish(active.ships().directory().activeShips());
+        // Issue #110's bridge readouts, published in the same phase and on the same terms: the
+        // frame is every seated, online crew member, and the coordinator decides which of them
+        // are actually owed bytes this tick.
+        active.bridgeReadouts().publish(
+                active.ships().directory().activeShips(), active.ships().tick());
         active.scienceReplication().publish(active.ships().tick());
         active.flight().publish(
                 active.ships().physics(), active.ships().directory(), active.ships().tick());
@@ -1363,6 +1377,7 @@ public final class VoidcraftBootstrap implements ModInitializer {
             DecompressionSystem decompression,
             HazardSystem hazards,
             DecompressionReplicationHook decompressionReplication,
+            BridgeReadoutReplicationHook bridgeReadouts,
             ThrusterPlumeBroadcastHook thrusterPlumes,
             HullImpactBroadcastHook hullImpactReplication,
             AtmospherePersister atmospherePersister,

@@ -1,0 +1,12 @@
+issue-110 network-wire maximumBytes=8309 contractMax=12288
+issue-31 network client=helm ticks=452 totalBytes=1120 decompressionBytes=0 bridgeBytes=1072 shieldBytes=48 packets=5 perTickP50Bytes=0 perTickP95Bytes=0 perTickP99Bytes=0 peakTickBytes=268
+issue-31 network client=engineering ticks=452 totalBytes=3464 decompressionBytes=0 bridgeBytes=3416 shieldBytes=48 packets=7 perTickP50Bytes=0 perTickP95Bytes=0 perTickP99Bytes=541 peakTickBytes=593
+issue-31 network client=damage-control ticks=452 totalBytes=20818 decompressionBytes=19348 bridgeBytes=1422 shieldBytes=48 packets=151 perTickP50Bytes=0 perTickP95Bytes=133 perTickP99Bytes=250 peakTickBytes=396
+issue-31 network client=relief ticks=452 totalBytes=20818 decompressionBytes=19348 bridgeBytes=1422 shieldBytes=48 packets=151 perTickP50Bytes=0 perTickP95Bytes=133 perTickP99Bytes=250 peakTickBytes=396
+issue-31 network client=observer ticks=452 totalBytes=48 decompressionBytes=0 bridgeBytes=0 shieldBytes=48 packets=1 perTickP50Bytes=0 perTickP95Bytes=0 perTickP99Bytes=0 peakTickBytes=48
+issue-110 client-presentation replays=200 readouts=6 perDeliveryMeanP50ns=14826 perDeliveryMeanP95ns=29982 perDeliveryMeanP99ns=696716 perDeliveryMeanMaxNs=803446
+issue-31 network changeOnly ticks=452 silentTicks=308 busiestTickBytes=298 tailTicks=40 tailBytes=0
+issue-31 network largestDecompressionPacketBytes=298 contractMax=8192 impactBytes=48
+issue-110 network client=helm ticks=452 bridgeBytes=1072 readouts=4 largestReadoutBytes=268 perTickP50Bytes=0 perTickP95Bytes=0 perTickP99Bytes=0 arrivalTicks=[0, 236, 268, 432] contractMax=12288 minIntervalTicks=4
+issue-110 network changeOnly client=damage-control ticks=452 readouts=6 silentTicks=446 busiestTickBytes=263 tailTicks=40 tailBytes=211 arrivalTicks=[0, 236, 268, 300, 376, 432]
+issue-31 client-presentation replays=200 packets=144 perDeliveryMeanP50ns=2171 perDeliveryMeanP95ns=3779 perDeliveryMeanP99ns=42727 perDeliveryMeanMaxNs=162390

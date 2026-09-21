@@ -1,0 +1,102 @@
+package dev.voidcraft.replication.bridge;
+
+import dev.voidcraft.contract.bridge.BridgeAlertProjection;
+import dev.voidcraft.contract.bridge.BridgeReadoutProjection;
+import dev.voidcraft.contract.bridge.EngineeringStationProjection;
+import dev.voidcraft.contract.bridge.HelmStationProjection;
+import dev.voidcraft.contract.component.ObserverRelation;
+import dev.voidcraft.contract.station.ControlLeaseProjection;
+import dev.voidcraft.contract.station.StationSessionProjection;
+import dev.voidcraft.model.ship.ShipKey;
+import dev.voidcraft.model.time.TickStamp;
+import dev.voidcraft.replication.station.StationProjector;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Objects;
+
+/**
+ * Composes one seat's whole bridge readout from the four projectors that already decide what that
+ * seat may see.
+ *
+ * <p>This class adds no disclosure rule of its own, and that is the point of it existing at all.
+ * Issue #110's finding was that {@link BridgeAlertProjector}, {@link HelmStationProjector},
+ * {@link EngineeringStationProjector}, and {@link StationProjector} each implemented a role scope
+ * that nothing in production ever ran. Every one of them is called here, with the permission flags
+ * the server's own table granted the seat, and their answers are carried unmodified. A rule
+ * restated here would be a second answer to a question the projectors already answer.
+ *
+ * <p>The one thing it does decide is the roster bound: {@link BridgeReadoutProjection#MAX_CREW}
+ * rows travel and any overflow is counted rather than carried, because the wire's size has to be a
+ * property of the contract rather than of how many people sat down.
+ */
+public final class BridgeReadoutProjector {
+
+    private final BridgeAlertProjector alerts = new BridgeAlertProjector();
+    private final HelmStationProjector helm = new HelmStationProjector();
+    private final EngineeringStationProjector engineering = new EngineeringStationProjector();
+    private final StationProjector stations = new StationProjector();
+
+    /**
+     * Projects one ship's bridge readout for one seated observer.
+     *
+     * @param sources the committed state to read
+     * @param ship the ship
+     * @param observer the seat and the domains its role is granted
+     * @param tick the projecting tick, for the lease countdown
+     * @return the readout, omitted when the observer is not crew of this ship
+     */
+    public BridgeReadoutProjection project(
+            BridgeReadoutSources sources,
+            ShipKey ship,
+            BridgeReadoutCoordinator.Observer observer,
+            TickStamp tick) {
+        Objects.requireNonNull(sources, "sources");
+        Objects.requireNonNull(ship, "ship");
+        Objects.requireNonNull(observer, "observer");
+        Objects.requireNonNull(tick, "tick");
+        ObserverRelation relation = observer.relation();
+        BridgeAlertProjection alertProjection = alerts.project(
+                sources.alerts(),
+                ship,
+                relation,
+                observer.powerPermitted(),
+                observer.damageControlPermitted());
+        if (!alertProjection.available()) {
+            // The alert projector's own crew gate is the readout's crew gate. A non-crew observer
+            // is refused here rather than receiving a readout with every member blanked, on the
+            // rule every projection in this module follows: an omitted projection, never a
+            // redacted one.
+            return BridgeReadoutProjection.omitted();
+        }
+        HelmStationProjection helmProjection = helm.project(
+                sources.helm(), sources.components(), ship, relation, observer.flightPermitted());
+        EngineeringStationProjection engineeringProjection =
+                engineering.project(sources.reactors(), ship, observer.powerPermitted());
+        List<StationSessionProjection> roster =
+                stations.projectCrew(sources.stations(), ship, relation, sources.names());
+        List<StationSessionProjection> crew = new ArrayList<>();
+        int omitted = 0;
+        for (StationSessionProjection seat : roster) {
+            if (!seat.present()) {
+                // A seat the protocol stopped knowing about between the roster call and this one.
+                // It is not an overflow and is not a row; it is simply gone.
+                continue;
+            }
+            if (crew.size() < BridgeReadoutProjection.MAX_CREW) {
+                crew.add(seat);
+            } else {
+                omitted++;
+            }
+        }
+        ControlLeaseProjection control = stations.projectControl(
+                sources.stations(),
+                sources.registry(),
+                observer.station(),
+                relation,
+                sources.names(),
+                tick);
+        return new BridgeReadoutProjection(
+                true, 0L, alertProjection, helmProjection, engineeringProjection,
+                List.copyOf(crew), omitted, control);
+    }
+}

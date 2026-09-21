@@ -11,6 +11,7 @@ import dev.voidcraft.client.shield.ShieldImpactEffects;
 import dev.voidcraft.contract.atmosphere.DamageControlTaskProjection;
 import dev.voidcraft.contract.atmosphere.DecompressionShipProjection;
 import dev.voidcraft.contract.atmosphere.DecompressionSourceProjection;
+import dev.voidcraft.contract.bridge.BridgeReadoutProjection;
 import dev.voidcraft.model.atmosphere.DamageControlTaskKind;
 import dev.voidcraft.model.bridge.AlertSource;
 import dev.voidcraft.model.shield.ShieldImpactSeverity;
@@ -35,10 +36,12 @@ import org.junit.jupiter.api.Test;
  * one is left holding after the bytes have been through the real packet codecs and the real
  * client-side stores.
  *
- * <p>Two of the surfaces here are weaker than that and are labelled where they appear: Helm's and
- * Engineering's console readouts have no Voidcraft wire form and are read from the shipped encoder
- * that fills their vanilla {@code ContainerData} arrays, and the bridge alert list is read from a
- * projector that has no production caller at all.
+ * <p>One surface here is weaker than that and is labelled where it appears: Helm's and
+ * Engineering's <em>console arrays</em> have no Voidcraft wire form and are read from the shipped
+ * encoder that fills their vanilla {@code ContainerData}. The role-scoped readout beside them — the
+ * alert list, each station's own detail, and the crew roster — is no longer in that position:
+ * Issue #110 gave it {@code voidcraft:bridge_readout}, so it is decoded from bytes and read out of
+ * the shipped client store like everything else here.
  */
 class CascadeClientPresentationTest {
 
@@ -242,15 +245,28 @@ class CascadeClientPresentationTest {
         assertTrue(clients.helm().engineeringConsole().isEmpty(),
                 "and the pilot does not have Engineering's");
 
-        // The projector half. These have no production caller today — the consoles do not use
-        // them — so this asserts the role table's answer at a projector boundary and no further.
-        assertTrue(helm.helmReadout().present(), "the Helm projector admits a FLIGHT-permitted seat");
+        // The role-scoped half, read off the wire. Issue #110 gave these projectors a production
+        // caller, so every line below is a field this client decoded from bytes the shipped
+        // BridgeReadoutPacket produced — not a projector return value this test asked for.
+        assertTrue(helm.helmReadout().present(), "a FLIGHT-permitted seat is sent Helm's detail");
         assertFalse(clients.engineering().helmReadout().present(),
-                "and refuses an Engineering seat, which the shipped role table grants POWER only");
+                "and an Engineering seat is not, which the shipped role table grants POWER only");
         assertTrue(clients.engineering().engineeringReadout().present(),
-                "which is what it does admit");
+                "which is what it is sent");
         assertFalse(clients.helm().engineeringReadout().present(),
                 "and not the other way round");
+
+        // The same reading taken out of the shipped client store, after this client's own stream
+        // has been replayed through it in order. That store is what a real screen would draw from.
+        BridgeReadoutProjection stored = helm.bridgeStoreState().orElseThrow();
+        assertTrue(stored.helm().present(),
+                "and the shipped client store is left holding the pilot's own station detail");
+        assertTrue(stored.stateVersion() > 0L,
+                "carrying the transport version the coordinator stamped it with");
+        assertFalse(stored.crew().isEmpty(),
+                "and the crew roster, which is crew information every seat shares");
+        assertTrue(clients.observer().bridgeStoreState().isEmpty(),
+                "while an observer seated nowhere is left holding no readout at all");
     }
 
     @Test
@@ -272,7 +288,15 @@ class CascadeClientPresentationTest {
         assertTrue(clients.helm().alertLevelsSeen().size() > 1,
                 "and that ship-wide level must have moved during the run");
 
+        // Stated as what the wire did rather than as what a store is left holding: a client that
+        // was queued nothing trivially holds nothing, so "holds nothing" on its own would pass
+        // even if this channel had been deleted. What is worth asserting is that the seated crew
+        // above were queued readouts on the same ticks that this observer was queued none.
+        assertTrue(clients.damageControl().bridgeReadoutsReceived() > 0,
+                "the entitled seats must have been queued readouts, or the next line proves nothing");
+        assertEquals(0, clients.observer().bridgeReadoutsReceived(),
+                "while an unauthorized observer is told nothing, not even that the crew is alarmed");
         assertFalse(clients.observer().alertReadout().available(),
-                "an unauthorized observer is told nothing, not even that the crew is alarmed");
+                "and is therefore left holding no alert panel at all");
     }
 }

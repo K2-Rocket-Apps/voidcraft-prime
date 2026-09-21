@@ -1,6 +1,7 @@
 package dev.voidcraft.adapter.fabric.client;
 
 import dev.voidcraft.adapter.fabric.client.atmosphere.DecompressionClientNetworking;
+import dev.voidcraft.adapter.fabric.client.bridge.BridgeReadoutClientNetworking;
 import dev.voidcraft.adapter.fabric.client.audio.CombatAudioClient;
 import dev.voidcraft.adapter.fabric.client.audio.ThrusterLoopClient;
 import dev.voidcraft.adapter.fabric.client.bridge.AccessibilityHolder;
@@ -53,6 +54,10 @@ public final class VoidcraftClientBootstrap implements ClientModInitializer {
         DecompressionClientNetworking.registerAll();
         AccessibilityHolder.load();
         BridgeClientRegistrations.registerAll();
+        // Issue #110's bridge readout channel. The alert list and the station detail a seat is
+        // entitled to now arrive as server-scoped bytes rather than being derived here; the
+        // receiver stores them and decides nothing.
+        BridgeReadoutClientNetworking.registerAll();
         ShieldImpactClientNetworking.registerAll();
         ShieldFieldRenderer.registerAll();
         ShieldImpactHud.registerAll();

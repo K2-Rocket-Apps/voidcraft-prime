@@ -1,0 +1,533 @@
+package dev.voidcraft.adapter.fabric.bridge;
+
+import dev.voidcraft.contract.bridge.BridgeAlertProjection;
+import dev.voidcraft.contract.bridge.BridgeReadoutProjection;
+import dev.voidcraft.contract.bridge.EngineeringStationProjection;
+import dev.voidcraft.contract.bridge.HelmStationProjection;
+import dev.voidcraft.contract.bridge.PowerNetworkDetailProjection;
+import dev.voidcraft.contract.bridge.ReactorNodeProjection;
+import dev.voidcraft.contract.helm.ControlAuthorityProjection;
+import dev.voidcraft.contract.helm.KinematicsProjection;
+import dev.voidcraft.contract.station.ControlLeaseProjection;
+import dev.voidcraft.contract.station.StationSessionProjection;
+import dev.voidcraft.model.atmosphere.ConnectionId;
+import dev.voidcraft.model.bridge.AlertLevel;
+import dev.voidcraft.model.bridge.AlertSource;
+import dev.voidcraft.model.bridge.BridgeAlert;
+import dev.voidcraft.model.component.ComponentKey;
+import dev.voidcraft.model.helm.AssistFlags;
+import dev.voidcraft.model.helm.HelmStatus;
+import dev.voidcraft.model.physics.Wrench;
+import dev.voidcraft.model.power.PowerNetworkId;
+import dev.voidcraft.model.power.PowerNodeId;
+import dev.voidcraft.model.power.ReactorAlarmCause;
+import dev.voidcraft.model.power.ReactorMode;
+import dev.voidcraft.model.power.ThermalAlarmLevel;
+import dev.voidcraft.model.propulsion.AllocationOutcome;
+import dev.voidcraft.model.shield.ShieldRegion;
+import dev.voidcraft.model.space.BlockCell;
+import dev.voidcraft.model.space.ModelVector;
+import dev.voidcraft.model.space.Rotation;
+import dev.voidcraft.model.space.WorldPoint;
+import dev.voidcraft.model.space.WorldVector;
+import dev.voidcraft.model.station.ControlSharing;
+import dev.voidcraft.model.station.SessionState;
+import dev.voidcraft.model.station.StationAccessMode;
+import dev.voidcraft.model.station.StationRole;
+import dev.voidcraft.model.time.TickStamp;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Objects;
+import java.util.Optional;
+import net.minecraft.network.FriendlyByteBuf;
+import net.minecraft.resources.ResourceLocation;
+
+/**
+ * Bounded wire form of one role-scoped bridge readout update or removal.
+ *
+ * <p>The shape follows {@code DecompressionStatePacket} deliberately: a ship id, a present flag
+ * that doubles as the entitlement-removal form, a monotonic state version, and then rows whose
+ * counts are re-checked against the contract's own caps on the way in. Nothing here decides what a
+ * seat may see; by the time a readout reaches this class the projectors have already decided, and
+ * an omitted member encodes as one absent bit rather than as a blanked row.
+ *
+ * <p><b>The caps bound every legal input, not merely every current one.</b> The station role cap is
+ * {@link StationRole}'s own maximum, so no role this server can mint — including one an add-on
+ * registers through {@code StationPermissions.with} — is ever refused replication. The cause-key cap
+ * is twenty-three characters clear of the longest key {@code BridgeAlertSystem} can build today, and
+ * the name cap is Minecraft's own. {@link #MAX_ENCODED_BYTES} is then an arithmetic consequence of
+ * those caps and the contract's row caps rather than a hope, and {@link #write} refuses anything
+ * that exceeds it rather than queuing it. A refusal is a dropped delivery the coordinator retries,
+ * not a dead tick: see {@link BridgeReadoutSend}.
+ */
+public final class BridgeReadoutPacket {
+
+    /** The play channel this readout travels on. */
+    public static final ResourceLocation CHANNEL =
+            new ResourceLocation("voidcraft", "bridge_readout");
+
+    /** Below ADR-0003's smallest 16 KiB hard per-observer tick ceiling. */
+    public static final int MAX_ENCODED_BYTES = 12 * 1024;
+
+    /**
+     * The longest namespaced alert cause key this wire carries.
+     *
+     * <p>The longest {@code BridgeAlertSystem} can build is
+     * {@code voidcraft:atmosphere.decompression.breach} at forty-one characters, so this is a
+     * margin rather than a coincidence: a new connection kind, hazard kind or alarm cause does not
+     * silently reach the ceiling.
+     */
+    public static final int MAX_CAUSE_KEY_CHARS = 64;
+
+    /**
+     * The longest {@code namespace:path} station role identifier this wire carries.
+     *
+     * <p>{@link StationRole} bounds each half at sixty-four characters, so this is its own maximum
+     * plus the separator. Anything smaller would make a role an add-on may legally mint
+     * unreplicable, which is not a decision a codec gets to take.
+     */
+    public static final int MAX_ROLE_ID_CHARS = 64 + 1 + 64;
+
+    /** The longest crew display label this wire carries; Minecraft's own name limit is 16. */
+    public static final int MAX_NAME_CHARS = 16;
+
+    private BridgeReadoutPacket() {
+    }
+
+    /**
+     * Encodes one complete change-only readout, or one entitlement removal.
+     *
+     * @param buf the buffer
+     * @param payload what to encode
+     */
+    public static void write(FriendlyByteBuf buf, Payload payload) {
+        Objects.requireNonNull(buf, "buf");
+        Objects.requireNonNull(payload, "payload");
+        int start = buf.writerIndex();
+        buf.writeLong(payload.shipId());
+        buf.writeBoolean(payload.readout().isPresent());
+        if (payload.readout().isEmpty()) {
+            return;
+        }
+        BridgeReadoutProjection readout = payload.readout().orElseThrow();
+        buf.writeLong(readout.stateVersion());
+        writeAlerts(buf, readout.alerts());
+        writeHelm(buf, readout.helm());
+        writeEngineering(buf, readout.engineering());
+        writeCrew(buf, readout.crew());
+        buf.writeInt(readout.omittedCrewCount());
+        writeControl(buf, readout.control());
+        if (buf.writerIndex() - start > MAX_ENCODED_BYTES) {
+            throw new IllegalArgumentException("bridge readout packet exceeds byte budget");
+        }
+    }
+
+    /**
+     * Decodes and revalidates the same readout contract the server projected.
+     *
+     * @param buf the buffer
+     * @return the payload
+     */
+    public static Payload read(FriendlyByteBuf buf) {
+        Objects.requireNonNull(buf, "buf");
+        if (buf.readableBytes() > MAX_ENCODED_BYTES) {
+            throw new IllegalArgumentException("bridge readout packet exceeds byte budget");
+        }
+        long shipId = buf.readLong();
+        if (!buf.readBoolean()) {
+            return Payload.clear(shipId);
+        }
+        long stateVersion = buf.readLong();
+        BridgeAlertProjection alerts = readAlerts(buf);
+        HelmStationProjection helm = readHelm(buf);
+        EngineeringStationProjection engineering = readEngineering(buf);
+        List<StationSessionProjection> crew = readCrew(buf);
+        int omittedCrew = buf.readInt();
+        ControlLeaseProjection control = readControl(buf);
+        return Payload.readout(
+                shipId,
+                new BridgeReadoutProjection(
+                        true, stateVersion, alerts, helm, engineering, crew, omittedCrew, control));
+    }
+
+    // ------------------------------------------------------------------ alerts
+
+    private static void writeAlerts(FriendlyByteBuf buf, BridgeAlertProjection alerts) {
+        buf.writeBoolean(alerts.available());
+        if (!alerts.available()) {
+            return;
+        }
+        buf.writeByte(alerts.shipLevel().ordinal());
+        buf.writeByte(alerts.entries().size());
+        for (BridgeAlert alert : alerts.entries()) {
+            buf.writeByte(alert.level().ordinal());
+            buf.writeByte(alert.source().ordinal());
+            buf.writeUtf(alert.causeKey(), MAX_CAUSE_KEY_CHARS);
+            switch (alert.source()) {
+                case POWER, THERMAL -> buf.writeLong(required(alert.reactor()).value());
+                case NETWORK_OVERLOAD -> buf.writeLong(required(alert.network()).value());
+                case SHIELDS -> buf.writeByte(required(alert.region()).ordinal());
+                case ATMOSPHERE -> buf.writeLong(required(alert.atmosphereConnection()).value());
+                case HAZARD -> writeCell(buf, required(alert.hazardCell()));
+                default -> throw new IllegalArgumentException("unknown alert source " + alert.source());
+            }
+        }
+    }
+
+    private static BridgeAlertProjection readAlerts(FriendlyByteBuf buf) {
+        if (!buf.readBoolean()) {
+            return BridgeAlertProjection.omitted();
+        }
+        AlertLevel shipLevel = value(AlertLevel.values(), buf.readUnsignedByte());
+        int count = boundedCount(buf, BridgeReadoutProjection.MAX_ALERTS);
+        List<BridgeAlert> entries = new ArrayList<>(count);
+        for (int index = 0; index < count; index++) {
+            AlertLevel level = value(AlertLevel.values(), buf.readUnsignedByte());
+            AlertSource source = value(AlertSource.values(), buf.readUnsignedByte());
+            String causeKey = buf.readUtf(MAX_CAUSE_KEY_CHARS);
+            Optional<PowerNodeId> reactor = Optional.empty();
+            Optional<PowerNetworkId> network = Optional.empty();
+            Optional<ShieldRegion> region = Optional.empty();
+            Optional<ConnectionId> connection = Optional.empty();
+            Optional<BlockCell> hazardCell = Optional.empty();
+            switch (source) {
+                case POWER, THERMAL -> reactor = Optional.of(new PowerNodeId(buf.readLong()));
+                case NETWORK_OVERLOAD -> network = Optional.of(new PowerNetworkId(buf.readLong()));
+                case SHIELDS -> region =
+                        Optional.of(value(ShieldRegion.values(), buf.readUnsignedByte()));
+                case ATMOSPHERE -> connection = Optional.of(new ConnectionId(buf.readLong()));
+                case HAZARD -> hazardCell = Optional.of(readCell(buf));
+                default -> throw new IllegalArgumentException("unknown alert source " + source);
+            }
+            entries.add(new BridgeAlert(
+                    level, source, reactor, network, region, connection, hazardCell, causeKey));
+        }
+        return new BridgeAlertProjection(true, shipLevel, entries);
+    }
+
+    // -------------------------------------------------------------------- helm
+
+    private static void writeHelm(FriendlyByteBuf buf, HelmStationProjection helm) {
+        buf.writeBoolean(helm.present());
+        if (!helm.present()) {
+            return;
+        }
+        buf.writeBoolean(helm.kinematics().isPresent());
+        helm.kinematics().ifPresent(kinematics -> {
+            buf.writeLong(kinematics.tick().tick());
+            buf.writeLong(kinematics.sequence());
+            writePoint(buf, kinematics.position());
+            Rotation orientation = kinematics.orientation();
+            buf.writeDouble(orientation.x());
+            buf.writeDouble(orientation.y());
+            buf.writeDouble(orientation.z());
+            buf.writeDouble(orientation.w());
+            writeWorldVector(buf, kinematics.linearVelocityMetresPerSecond());
+            writeWorldVector(buf, kinematics.angularVelocityRadiansPerSecond());
+        });
+        writeAuthority(buf, helm.authority());
+        buf.writeByte(helm.degradedActuators().size());
+        for (ComponentKey actuator : helm.degradedActuators()) {
+            buf.writeLong(actuator.value());
+        }
+    }
+
+    private static HelmStationProjection readHelm(FriendlyByteBuf buf) {
+        if (!buf.readBoolean()) {
+            return HelmStationProjection.omitted();
+        }
+        Optional<KinematicsProjection> kinematics = Optional.empty();
+        if (buf.readBoolean()) {
+            long tick = buf.readLong();
+            long sequence = buf.readLong();
+            WorldPoint position = readPoint(buf);
+            Rotation orientation = new Rotation(
+                    buf.readDouble(), buf.readDouble(), buf.readDouble(), buf.readDouble());
+            WorldVector linear = readWorldVector(buf);
+            WorldVector angular = readWorldVector(buf);
+            kinematics = Optional.of(new KinematicsProjection(
+                    new TickStamp(tick), sequence, position, orientation, linear, angular));
+        }
+        ControlAuthorityProjection authority = readAuthority(buf);
+        int count = boundedCount(buf, HelmStationProjection.MAX_DEGRADED);
+        List<ComponentKey> degraded = new ArrayList<>(count);
+        for (int index = 0; index < count; index++) {
+            degraded.add(new ComponentKey(buf.readLong()));
+        }
+        return new HelmStationProjection(true, kinematics, authority, degraded);
+    }
+
+    private static void writeAuthority(FriendlyByteBuf buf, ControlAuthorityProjection authority) {
+        buf.writeBoolean(authority.present());
+        buf.writeByte(authority.status().ordinal());
+        buf.writeBoolean(authority.outcome().isPresent());
+        authority.outcome().ifPresent(outcome -> buf.writeByte(outcome.ordinal()));
+        writeModelVector(buf, authority.residual().forceNewtons());
+        writeModelVector(buf, authority.residual().torqueNewtonMetres());
+        buf.writeBoolean(authority.saturated());
+        buf.writeInt(authority.feasibleCount());
+        buf.writeInt(authority.excludedCount());
+        buf.writeBoolean(authority.assists().damping());
+        buf.writeBoolean(authority.assists().headingHold());
+        buf.writeBoolean(authority.assists().velocityMatch());
+        buf.writeBoolean(authority.tokenHeld());
+    }
+
+    private static ControlAuthorityProjection readAuthority(FriendlyByteBuf buf) {
+        boolean present = buf.readBoolean();
+        HelmStatus status = value(HelmStatus.values(), buf.readUnsignedByte());
+        Optional<AllocationOutcome> outcome = buf.readBoolean()
+                ? Optional.of(value(AllocationOutcome.values(), buf.readUnsignedByte()))
+                : Optional.empty();
+        Wrench residual = new Wrench(readModelVector(buf), readModelVector(buf));
+        boolean saturated = buf.readBoolean();
+        int feasible = buf.readInt();
+        int excluded = buf.readInt();
+        AssistFlags assists = new AssistFlags(buf.readBoolean(), buf.readBoolean(), buf.readBoolean());
+        boolean tokenHeld = buf.readBoolean();
+        return new ControlAuthorityProjection(
+                present, status, outcome, residual, saturated, feasible, excluded, assists, tokenHeld);
+    }
+
+    // ------------------------------------------------------------- engineering
+
+    private static void writeEngineering(
+            FriendlyByteBuf buf, EngineeringStationProjection engineering) {
+        buf.writeBoolean(engineering.present());
+        if (!engineering.present()) {
+            return;
+        }
+        buf.writeByte(engineering.reactors().size());
+        for (ReactorNodeProjection reactor : engineering.reactors()) {
+            buf.writeLong(reactor.node().value());
+            buf.writeByte(reactor.mode().ordinal());
+            buf.writeInt(reactor.ceilingWatts());
+            buf.writeInt(reactor.targetWatts());
+            buf.writeInt(reactor.utilizedWatts());
+            buf.writeInt(reactor.requestedWatts());
+            buf.writeInt(reactor.heatPermille());
+            buf.writeInt(reactor.coolantPermille());
+            buf.writeByte(reactor.alarmLevel().ordinal());
+            buf.writeByte(reactor.alarmCause().ordinal());
+        }
+        buf.writeByte(engineering.networks().size());
+        for (PowerNetworkDetailProjection network : engineering.networks()) {
+            buf.writeLong(network.network().value());
+            buf.writeInt(network.loadWatts());
+            buf.writeInt(network.ratingWatts());
+            buf.writeBoolean(network.evaluated());
+            buf.writeBoolean(network.overloaded());
+            buf.writeInt(network.maxBreakerStress());
+        }
+        buf.writeInt(engineering.queuedTripCount());
+    }
+
+    private static EngineeringStationProjection readEngineering(FriendlyByteBuf buf) {
+        if (!buf.readBoolean()) {
+            return EngineeringStationProjection.omitted();
+        }
+        int reactorCount = boundedCount(buf, EngineeringStationProjection.MAX_ROWS);
+        List<ReactorNodeProjection> reactors = new ArrayList<>(reactorCount);
+        for (int index = 0; index < reactorCount; index++) {
+            reactors.add(new ReactorNodeProjection(
+                    new PowerNodeId(buf.readLong()),
+                    value(ReactorMode.values(), buf.readUnsignedByte()),
+                    buf.readInt(),
+                    buf.readInt(),
+                    buf.readInt(),
+                    buf.readInt(),
+                    buf.readInt(),
+                    buf.readInt(),
+                    value(ThermalAlarmLevel.values(), buf.readUnsignedByte()),
+                    value(ReactorAlarmCause.values(), buf.readUnsignedByte())));
+        }
+        int networkCount = boundedCount(buf, EngineeringStationProjection.MAX_ROWS);
+        List<PowerNetworkDetailProjection> networks = new ArrayList<>(networkCount);
+        for (int index = 0; index < networkCount; index++) {
+            networks.add(new PowerNetworkDetailProjection(
+                    new PowerNetworkId(buf.readLong()),
+                    buf.readInt(),
+                    buf.readInt(),
+                    buf.readBoolean(),
+                    buf.readBoolean(),
+                    buf.readInt()));
+        }
+        return new EngineeringStationProjection(true, reactors, networks, buf.readInt());
+    }
+
+    // -------------------------------------------------------------------- crew
+
+    private static void writeCrew(FriendlyByteBuf buf, List<StationSessionProjection> crew) {
+        buf.writeByte(crew.size());
+        for (StationSessionProjection seat : crew) {
+            writeOptionalRole(buf, seat.role());
+            buf.writeBoolean(seat.state().isPresent());
+            seat.state().ifPresent(state -> buf.writeByte(state.ordinal()));
+            buf.writeBoolean(seat.access().isPresent());
+            seat.access().ifPresent(access -> buf.writeByte(access.ordinal()));
+            buf.writeBoolean(seat.holdsControl());
+            writeOptionalName(buf, seat.displayName());
+        }
+    }
+
+    private static List<StationSessionProjection> readCrew(FriendlyByteBuf buf) {
+        int count = boundedCount(buf, BridgeReadoutProjection.MAX_CREW);
+        List<StationSessionProjection> crew = new ArrayList<>(count);
+        for (int index = 0; index < count; index++) {
+            Optional<StationRole> role = readOptionalRole(buf);
+            Optional<SessionState> state = buf.readBoolean()
+                    ? Optional.of(value(SessionState.values(), buf.readUnsignedByte()))
+                    : Optional.empty();
+            Optional<StationAccessMode> access = buf.readBoolean()
+                    ? Optional.of(value(StationAccessMode.values(), buf.readUnsignedByte()))
+                    : Optional.empty();
+            boolean holdsControl = buf.readBoolean();
+            crew.add(new StationSessionProjection(
+                    true, role, state, access, holdsControl, readOptionalName(buf)));
+        }
+        return crew;
+    }
+
+    // ----------------------------------------------------------------- control
+
+    private static void writeControl(FriendlyByteBuf buf, ControlLeaseProjection control) {
+        buf.writeBoolean(control.present());
+        if (!control.present()) {
+            return;
+        }
+        writeOptionalRole(buf, control.role());
+        buf.writeBoolean(control.sharing().isPresent());
+        control.sharing().ifPresent(sharing -> buf.writeByte(sharing.ordinal()));
+        buf.writeBoolean(control.held());
+        if (control.held()) {
+            buf.writeUtf(control.holderName().orElseThrow(), MAX_NAME_CHARS);
+            buf.writeLong(control.remainingTicks().orElseThrow());
+        }
+    }
+
+    private static ControlLeaseProjection readControl(FriendlyByteBuf buf) {
+        if (!buf.readBoolean()) {
+            return ControlLeaseProjection.omitted();
+        }
+        Optional<StationRole> role = readOptionalRole(buf);
+        Optional<ControlSharing> sharing = buf.readBoolean()
+                ? Optional.of(value(ControlSharing.values(), buf.readUnsignedByte()))
+                : Optional.empty();
+        boolean held = buf.readBoolean();
+        Optional<String> holder = Optional.empty();
+        Optional<Long> remaining = Optional.empty();
+        if (held) {
+            holder = Optional.of(buf.readUtf(MAX_NAME_CHARS));
+            remaining = Optional.of(buf.readLong());
+        }
+        return new ControlLeaseProjection(true, role, sharing, held, holder, remaining);
+    }
+
+    // ------------------------------------------------------------------ shared
+
+    private static void writeOptionalRole(FriendlyByteBuf buf, Optional<StationRole> role) {
+        buf.writeBoolean(role.isPresent());
+        role.ifPresent(present -> buf.writeUtf(present.id(), MAX_ROLE_ID_CHARS));
+    }
+
+    private static Optional<StationRole> readOptionalRole(FriendlyByteBuf buf) {
+        return buf.readBoolean()
+                ? Optional.of(StationRole.parse(buf.readUtf(MAX_ROLE_ID_CHARS)))
+                : Optional.empty();
+    }
+
+    private static void writeOptionalName(FriendlyByteBuf buf, Optional<String> name) {
+        buf.writeBoolean(name.isPresent());
+        name.ifPresent(present -> buf.writeUtf(present, MAX_NAME_CHARS));
+    }
+
+    private static Optional<String> readOptionalName(FriendlyByteBuf buf) {
+        return buf.readBoolean() ? Optional.of(buf.readUtf(MAX_NAME_CHARS)) : Optional.empty();
+    }
+
+    private static void writePoint(FriendlyByteBuf buf, WorldPoint point) {
+        buf.writeDouble(point.x());
+        buf.writeDouble(point.y());
+        buf.writeDouble(point.z());
+    }
+
+    private static WorldPoint readPoint(FriendlyByteBuf buf) {
+        return new WorldPoint(buf.readDouble(), buf.readDouble(), buf.readDouble());
+    }
+
+    private static void writeWorldVector(FriendlyByteBuf buf, WorldVector vector) {
+        buf.writeDouble(vector.x());
+        buf.writeDouble(vector.y());
+        buf.writeDouble(vector.z());
+    }
+
+    private static WorldVector readWorldVector(FriendlyByteBuf buf) {
+        return new WorldVector(buf.readDouble(), buf.readDouble(), buf.readDouble());
+    }
+
+    private static void writeModelVector(FriendlyByteBuf buf, ModelVector vector) {
+        buf.writeDouble(vector.x());
+        buf.writeDouble(vector.y());
+        buf.writeDouble(vector.z());
+    }
+
+    private static ModelVector readModelVector(FriendlyByteBuf buf) {
+        return new ModelVector(buf.readDouble(), buf.readDouble(), buf.readDouble());
+    }
+
+    private static void writeCell(FriendlyByteBuf buf, BlockCell cell) {
+        buf.writeInt(cell.x());
+        buf.writeInt(cell.y());
+        buf.writeInt(cell.z());
+    }
+
+    private static BlockCell readCell(FriendlyByteBuf buf) {
+        return new BlockCell(buf.readInt(), buf.readInt(), buf.readInt());
+    }
+
+    private static <T> T required(Optional<T> value) {
+        return value.orElseThrow(
+                () -> new IllegalArgumentException("an alert must name its own source target"));
+    }
+
+    private static int boundedCount(FriendlyByteBuf buf, int maximum) {
+        int count = buf.readUnsignedByte();
+        if (count > maximum) {
+            throw new IllegalArgumentException("bridge readout row count exceeds contract");
+        }
+        return count;
+    }
+
+    private static <E> E value(E[] values, int ordinal) {
+        if (ordinal < 0 || ordinal >= values.length) {
+            throw new IllegalArgumentException("unknown bridge readout enum ordinal " + ordinal);
+        }
+        return values[ordinal];
+    }
+
+    /**
+     * The rendering id the client holds for the ship, plus a readout, or empty to erase one.
+     *
+     * @param shipId the id the receiving client holds for the ship
+     * @param readout the readout, empty when the observer's entitlement was withdrawn
+     */
+    public record Payload(long shipId, Optional<BridgeReadoutProjection> readout) {
+
+        public Payload {
+            Objects.requireNonNull(readout, "readout");
+            readout.ifPresent(projection -> {
+                if (!projection.available()) {
+                    throw new IllegalArgumentException("only available readouts go on the wire");
+                }
+            });
+        }
+
+        public static Payload readout(long shipId, BridgeReadoutProjection projection) {
+            return new Payload(shipId, Optional.of(projection));
+        }
+
+        public static Payload clear(long shipId) {
+            return new Payload(shipId, Optional.empty());
+        }
+    }
+}

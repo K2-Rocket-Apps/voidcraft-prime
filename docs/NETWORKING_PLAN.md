@@ -133,6 +133,23 @@ version; the client rejects duplicate and stale versions. The maximum 32/64/64-r
 4,335 bytes, measured through the real encoder, below the smallest 16 KiB per-observer tick ceiling.
 Absolute throughput percentiles remain a `ref-server` measurement rather than a workstation claim.
 
+Issue #110 applies the same shape to the bridge through
+[ADR-0045](decisions/0045-bridge-readout-channel-and-role-scoped-console-disclosure.md).
+`voidcraft:bridge_readout` carries one seat's alert list, station detail and crew roster under a
+single transport version, to every seated, online crew member of the ship; the domains that seat's
+role holds decide which members arrive filled in, and a non-crew observer is in no frame at all.
+Two gates bound it rather than one, because a console's own state changes most ticks: a four-tick
+minimum interval per observer/ship pair, consulted before anything is projected, and a change
+comparison taken at the precision a console draws rather than the precision the simulation carries.
+The widest payload the contract can hold is 8,309 bytes, measured through the real encoder, below
+the 12 KiB ceiling the packet declares for itself; a payload over that ceiling is refused and
+logged rather than queued, and the coordinator retries it at the next interval.
+
+A physical console's own integer arrays are not on this or any Voidcraft channel: a console block
+syncs through vanilla `ContainerData`, which is a fixed-width array scoped by an open menu. That is
+a real gate and it is not a role gate, which is why the role-scoped disclosure travels beside it
+rather than through it.
+
 ### Late-join and resync budgets
 
 A baseline transfer is chunked at **8 KiB per chunk, one chunk per observer per tick**, with at most **four concurrent transfers**.
