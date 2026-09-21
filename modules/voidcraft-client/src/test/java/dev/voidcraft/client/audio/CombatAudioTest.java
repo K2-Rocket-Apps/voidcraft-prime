@@ -6,6 +6,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import dev.voidcraft.client.bridge.AccessibilityConfig;
 import dev.voidcraft.client.shield.ShieldImpactEffects.ImpactCue;
+import dev.voidcraft.client.shield.ShieldPresentationKind;
 import dev.voidcraft.model.audio.CombatCue;
 import dev.voidcraft.model.projectile.MunitionKind;
 import dev.voidcraft.model.shield.ShieldImpactSeverity;
@@ -26,8 +27,11 @@ class CombatAudioTest {
     }
 
     private static ImpactCue shieldCue(ShieldImpactSeverity severity, boolean collapse, AccessibilityConfig config) {
+        ShieldPresentationKind kind =
+                collapse ? ShieldPresentationKind.COLLAPSE : ShieldPresentationKind.ABSORPTION;
         return new ImpactCue(
                 ShieldRegion.values()[0],
+                kind,
                 severity,
                 collapse,
                 dev.voidcraft.client.bridge.ShieldImpactPresentation.audioVolume(severity, config),

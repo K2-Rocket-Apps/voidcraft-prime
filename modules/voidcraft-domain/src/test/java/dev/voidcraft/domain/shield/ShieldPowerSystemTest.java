@@ -321,6 +321,76 @@ class ShieldPowerSystemTest {
     }
 
     @Test
+    @DisplayName("Issue #151: sustained heat below the trip threshold engages and later clears "
+            + "overload, without ever colliding with a trip or a collapse")
+    void sustainedHeatEngagesAndClearsOverload() {
+        ShipKey ship = admit(10);
+        registerPower(ship, PowerTypes.GENERATOR, cell(0), 64);
+        ComponentRecord emitter = registerEmitter(ship, cell(1));
+        associate(ship, ShieldRegion.FORWARD, emitter.key());
+        drain(ship);
+        for (int i = 0; i < 5; i++) {
+            tickShip(ship);
+        }
+        assertTrue(failures.stream().noneMatch(
+                event -> event.kind() == ShieldFailureEvent.Kind.OVERLOAD_ENGAGED),
+                "a settled quadrant with no heat is not overloaded");
+
+        // testTuning(): warningHeat=20, tripHeat=40, collapseHeat=60 — this heat sits above
+        // warning and well below trip, so the region alarms without tripping or collapsing.
+        shieldPower.injectHeat(handle(ship), ShieldRegion.FORWARD, 25).orElseThrow();
+        tickShip(ship);
+        assertTrue(bankRegion(ship, ShieldRegion.FORWARD).heat() >= testTuning().warningHeat());
+        assertFalse(bankRegion(ship, ShieldRegion.FORWARD).collapsed());
+        assertEquals(0, bankRegion(ship, ShieldRegion.FORWARD).tripTicksRemaining());
+        assertTrue(failures.stream().anyMatch(
+                event -> event.kind() == ShieldFailureEvent.Kind.OVERLOAD_ENGAGED));
+        assertTrue(failures.stream().noneMatch(
+                event -> event.kind() == ShieldFailureEvent.Kind.OVERLOAD_CLEARED),
+                "not cleared on the very tick it engaged");
+
+        boolean cleared = false;
+        for (int i = 0; i < 20 && !cleared; i++) {
+            tickShip(ship);
+            cleared = bankRegion(ship, ShieldRegion.FORWARD).heat() < testTuning().warningHeat();
+        }
+        assertTrue(cleared, "the injected heat must decay back under warning without more input");
+        assertTrue(failures.stream().anyMatch(
+                event -> event.kind() == ShieldFailureEvent.Kind.OVERLOAD_CLEARED));
+        // Only one engage and one clear: the edge fires once per crossing, not once per tick
+        // the region happens to still be over or under the threshold.
+        assertEquals(1, failures.stream()
+                .filter(event -> event.kind() == ShieldFailureEvent.Kind.OVERLOAD_ENGAGED)
+                .count());
+        assertEquals(1, failures.stream()
+                .filter(event -> event.kind() == ShieldFailureEvent.Kind.OVERLOAD_CLEARED)
+                .count());
+    }
+
+    @Test
+    @DisplayName("Issue #151: a heat spike that goes straight to collapse never engages overload "
+            + "first — collapse is its own, stronger presentation")
+    void collapseNeverFiresAnOverloadEngageFirst() {
+        ShipKey ship = admit(11);
+        registerPower(ship, PowerTypes.GENERATOR, cell(0), 64);
+        ComponentRecord emitter = registerEmitter(ship, cell(1));
+        associate(ship, ShieldRegion.FORWARD, emitter.key());
+        drain(ship);
+        for (int i = 0; i < 5; i++) {
+            tickShip(ship);
+        }
+
+        shieldPower.injectHeat(handle(ship), ShieldRegion.FORWARD, 70).orElseThrow();
+        tickShip(ship);
+        assertTrue(bankRegion(ship, ShieldRegion.FORWARD).collapsed());
+        assertTrue(failures.stream().anyMatch(
+                event -> event.kind() == ShieldFailureEvent.Kind.COLLAPSE));
+        assertTrue(failures.stream().noneMatch(
+                event -> event.kind() == ShieldFailureEvent.Kind.OVERLOAD_ENGAGED),
+                "a region that collapsed this tick reports no alarm level of its own to compare");
+    }
+
+    @Test
     @DisplayName("an unprotected stress collapse damages the relay and the commanding console")
     void stressCollapseDamagesRelayAndConsole() {
         ShieldTuning unprotected = new ShieldTuning(

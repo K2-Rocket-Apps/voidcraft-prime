@@ -127,4 +127,88 @@ class ShieldImpactPaletteTest {
         assertEquals(AlertPalette.levelArgb(3, SAFE), AlertPalette.levelArgb(99, SAFE),
                 "an unknown future level degrades to the most severe colour, not an exception");
     }
+
+    // ---- Issue #151: recovery's own colour, and overload's desaturation ---------------------
+
+    @Test
+    @DisplayName("recovery's colour is outside the severity ramp entirely, in both palettes")
+    void recoveryColourIsOutsideTheSeverityRamp() {
+        for (AccessibilityConfig config : new AccessibilityConfig[] {DEFAULTS, SAFE}) {
+            int recovery = ShieldImpactPalette.recoveryRgb(config);
+            for (ShieldImpactSeverity severity : ShieldImpactSeverity.values()) {
+                assertNotEquals(ShieldImpactPalette.rgb(severity, config), recovery,
+                        "recovery must never read as any severity's colour, got " + severity);
+            }
+        }
+        assertNotEquals(ShieldImpactPalette.recoveryRgb(DEFAULTS), ShieldImpactPalette.recoveryRgb(SAFE),
+                "the colour-safe preference must change recovery's colour too");
+    }
+
+    @Test
+    @DisplayName("recovery's core is its own colour pulled toward white, following the same rule "
+            + "as a severity's core")
+    void recoveryCoreIsAWhitenedRecoveryColour() {
+        for (AccessibilityConfig config : new AccessibilityConfig[] {DEFAULTS, SAFE}) {
+            int band = ShieldImpactPalette.recoveryRgb(config);
+            int core = ShieldImpactPalette.recoveryCoreArgb(config, 1.0) & 0x00FFFFFF;
+            assertTrue(relativeLuminance(core) > relativeLuminance(band),
+                    "recovery core must be lighter than its band");
+            for (int shift : new int[] {16, 8, 0}) {
+                assertTrue(((core >> shift) & 0xFF) >= ((band >> shift) & 0xFF),
+                        "whitening never darkens a channel");
+            }
+        }
+        assertThrows(IllegalArgumentException.class,
+                () -> ShieldImpactPalette.recoveryCoreArgb(DEFAULTS, 1.5));
+    }
+
+    @Test
+    @DisplayName("desaturating toward grey never changes a colour's own luminance")
+    void desaturationPreservesLuminance() {
+        for (ShieldImpactSeverity severity : ShieldImpactSeverity.values()) {
+            double base = relativeLuminance(ShieldImpactPalette.rgb(severity, DEFAULTS));
+            for (double amount : new double[] {0.0, 0.25, 0.6, 1.0}) {
+                int desaturated =
+                        ShieldImpactPalette.desaturatedArgb(severity, DEFAULTS, 1.0, amount)
+                                & 0x00FFFFFF;
+                assertEquals(base, relativeLuminance(desaturated), 1.5,
+                        severity + " at desaturation " + amount);
+            }
+        }
+    }
+
+    @Test
+    @DisplayName("full desaturation removes hue: red, green, and blue converge")
+    void fullDesaturationConvergesTheChannels() {
+        int fullyDesaturated =
+                ShieldImpactPalette.desaturatedArgb(
+                        ShieldImpactSeverity.OVERLOAD, DEFAULTS, 1.0, 1.0) & 0x00FFFFFF;
+        int red = (fullyDesaturated >> 16) & 0xFF;
+        int green = (fullyDesaturated >> 8) & 0xFF;
+        int blue = fullyDesaturated & 0xFF;
+        assertEquals(red, green, 1);
+        assertEquals(green, blue, 1);
+    }
+
+    @Test
+    @DisplayName("zero desaturation is the colour's own hue, unchanged")
+    void zeroDesaturationIsUnchanged() {
+        for (ShieldImpactSeverity severity : ShieldImpactSeverity.values()) {
+            int plain = ShieldImpactPalette.argb(severity, DEFAULTS, 1.0);
+            int notDesaturated =
+                    ShieldImpactPalette.desaturatedArgb(severity, DEFAULTS, 1.0, 0.0);
+            assertEquals(plain, notDesaturated, severity.name());
+        }
+    }
+
+    @Test
+    @DisplayName("an out-of-range desaturation is refused rather than silently clamped")
+    void desaturationIsValidated() {
+        assertThrows(IllegalArgumentException.class,
+                () -> ShieldImpactPalette.desaturatedArgb(
+                        ShieldImpactSeverity.OVERLOAD, DEFAULTS, 1.0, 1.5));
+        assertThrows(IllegalArgumentException.class,
+                () -> ShieldImpactPalette.desaturatedArgb(
+                        ShieldImpactSeverity.OVERLOAD, DEFAULTS, 1.0, Double.NaN));
+    }
 }

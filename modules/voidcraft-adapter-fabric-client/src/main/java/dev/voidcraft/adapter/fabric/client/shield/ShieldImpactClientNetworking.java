@@ -5,9 +5,11 @@ import dev.voidcraft.adapter.fabric.client.bridge.AccessibilityHolder;
 import dev.voidcraft.adapter.fabric.shield.ShieldImpactPacket;
 import dev.voidcraft.adapter.vs.client.shield.VsClientShipTransforms;
 import dev.voidcraft.client.audio.CombatAudio;
+import dev.voidcraft.client.bridge.AccessibilityConfig;
 import dev.voidcraft.client.shield.ShieldImpactAnchors;
 import dev.voidcraft.client.shield.ShieldImpactEffects;
 import dev.voidcraft.model.shield.ShieldImpactSeverity;
+import dev.voidcraft.model.shield.ShieldPresentationTransition;
 import dev.voidcraft.model.shield.ShieldSurfaceAnchor;
 import java.util.Optional;
 import net.fabricmc.fabric.api.client.networking.v1.ClientPlayConnectionEvents;
@@ -64,19 +66,30 @@ public final class ShieldImpactClientNetworking {
                 payload.rippleRadiusCapMetres(),
                 payload.halfExtentU(),
                 payload.halfExtentV());
-        Optional<ShieldImpactSeverity> severity =
-                ShieldImpactAnchors.severity(payload.severityOrdinal());
-        if (anchor.isEmpty() || severity.isEmpty()) {
+        Optional<ShieldPresentationTransition> transition =
+                ShieldImpactAnchors.transition(payload.transitionOrdinal());
+        if (anchor.isEmpty() || transition.isEmpty()) {
             return;
         }
         ShieldImpactEffects effects = ShieldImpactClientState.effects();
-        Optional<ShieldImpactEffects.ImpactCue> cue = effects.accept(
-                payload.shipId(),
-                anchor.get(),
-                severity.get(),
-                payload.collapsed(),
-                ShieldImpactClientState.tick(),
-                AccessibilityHolder.get());
+        long tick = ShieldImpactClientState.tick();
+        AccessibilityConfig config = AccessibilityHolder.get();
+        Optional<ShieldImpactEffects.ImpactCue> cue = switch (transition.get()) {
+            case IMPACT -> {
+                Optional<ShieldImpactSeverity> severity =
+                        ShieldImpactAnchors.severity(payload.severityOrdinal());
+                yield severity.isEmpty()
+                        ? Optional.empty()
+                        : effects.accept(
+                                payload.shipId(), anchor.get(), severity.get(),
+                                payload.collapsed(), tick, config);
+            }
+            case RECOVERY -> effects.acceptRecovery(payload.shipId(), anchor.get(), tick, config);
+            case OVERLOAD_ENGAGED ->
+                    effects.acceptOverload(payload.shipId(), anchor.get(), true, tick, config);
+            case OVERLOAD_CLEARED ->
+                    effects.acceptOverload(payload.shipId(), anchor.get(), false, tick, config);
+        };
         cue.ifPresent(present -> announce(client, payload, anchor.get(), present));
     }
 
@@ -98,9 +111,9 @@ public final class ShieldImpactClientNetworking {
         if (transform.isPresent() && client.level != null) {
             Vector3d at = transform.get().transformPosition(new Vector3d(
                     anchor.point().x(), anchor.point().y(), anchor.point().z()));
-            // Issue #168: the shield's own samples. CombatAudio picks the collapse cue or the impact
-            // cue from the committed flag on the ImpactCue, and the volume it carries has already
-            // been through the viewer's accessibility damping — a muted viewer gets no play at all.
+            // Issue #168: the shield's own samples. CombatAudio picks the sample from the cue's
+            // Issue #151 kind, and the volume it carries has already been through the viewer's
+            // accessibility damping — a muted viewer, or a zero-volume clear, gets no play at all.
             CombatAudioClient.play(client.level, CombatAudio.shield(cue), at);
         }
     }

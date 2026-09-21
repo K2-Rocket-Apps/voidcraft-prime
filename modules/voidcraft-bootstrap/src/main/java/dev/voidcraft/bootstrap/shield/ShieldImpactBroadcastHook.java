@@ -11,6 +11,7 @@ import dev.voidcraft.model.shield.ShieldBankSnapshot;
 import dev.voidcraft.model.shield.ShieldFeedbackTuning;
 import dev.voidcraft.model.shield.ShieldImpactSeverity;
 import dev.voidcraft.model.shield.ShieldImpactSurface;
+import dev.voidcraft.model.shield.ShieldPresentationTransition;
 import dev.voidcraft.model.shield.ShieldRegion;
 import dev.voidcraft.model.shield.ShieldResult;
 import dev.voidcraft.model.shield.ShieldSurfaceAnchor;
@@ -67,7 +68,8 @@ public final class ShieldImpactBroadcastHook implements ShieldFailureEffectHook 
         if (!broadcasts(event.severity())) {
             return;
         }
-        send(event.ship(), event.anchor(), event.severity(), event.collapsed());
+        send(event.ship(), event.anchor(), event.severity(), event.collapsed(),
+                ShieldPresentationTransition.IMPACT);
     }
 
     /**
@@ -107,14 +109,17 @@ public final class ShieldImpactBroadcastHook implements ShieldFailureEffectHook 
             long engineId,
             ShieldSurfaceAnchor anchor,
             ShieldImpactSeverity severity,
-            boolean collapsed) {
+            boolean collapsed,
+            ShieldPresentationTransition transition) {
         Objects.requireNonNull(anchor, "anchor");
         Objects.requireNonNull(severity, "severity");
+        Objects.requireNonNull(transition, "transition");
         return new ShieldImpactPacket.Payload(
                 engineId,
                 anchor.region().ordinal(),
                 severity.ordinal(),
                 collapsed,
+                transition.ordinal(),
                 anchor.point().x(),
                 anchor.point().y(),
                 anchor.point().z(),
@@ -129,14 +134,43 @@ public final class ShieldImpactBroadcastHook implements ShieldFailureEffectHook 
         // A collapse that no impact caused — Issue #21's overcharge stress path — is still a
         // collapse the crew and anyone watching should see. It is anchored at the region's face
         // centre because there is no impact point to anchor it at, which is the honest answer
-        // rather than a fabricated one. Trips, recoveries, and component damage are deliberately
-        // not rendered here: they are ongoing conditions the bridge alert model already carries,
-        // not momentary events, and Issue #21's fires and sparks remain a later issue.
-        if (event.kind() != ShieldFailureEvent.Kind.COLLAPSE) {
-            return;
+        // rather than a fabricated one.
+        //
+        // Issue #151 adds recovery and the sustained-overload pair on the same face-centre anchor,
+        // for the same reason: none of the three has an impact point either. Trips and component
+        // damage remain deliberately unrendered here — they are ongoing conditions the bridge
+        // alert model already carries, not momentary or standing exterior state, and Issue #21's
+        // fires and sparks remain a later issue.
+        ShieldImpactSeverity severity;
+        boolean collapsed;
+        ShieldPresentationTransition transition;
+        switch (event.kind()) {
+            case COLLAPSE -> {
+                severity = ShieldImpactSeverity.COLLAPSE;
+                collapsed = true;
+                transition = ShieldPresentationTransition.IMPACT;
+            }
+            case RECOVERY -> {
+                severity = ShieldImpactSeverity.NONE;
+                collapsed = false;
+                transition = ShieldPresentationTransition.RECOVERY;
+            }
+            case OVERLOAD_ENGAGED -> {
+                severity = ShieldImpactSeverity.OVERLOAD;
+                collapsed = false;
+                transition = ShieldPresentationTransition.OVERLOAD_ENGAGED;
+            }
+            case OVERLOAD_CLEARED -> {
+                severity = ShieldImpactSeverity.OVERLOAD;
+                collapsed = false;
+                transition = ShieldPresentationTransition.OVERLOAD_CLEARED;
+            }
+            default -> {
+                return;
+            }
         }
         anchorAtFaceCentre(event.ship(), event.region()).ifPresent(anchor ->
-                send(event.ship(), anchor, ShieldImpactSeverity.COLLAPSE, true));
+                send(event.ship(), anchor, severity, collapsed, transition));
     }
 
     private Optional<ShieldSurfaceAnchor> anchorAtFaceCentre(ShipKey ship, ShieldRegion region) {
@@ -152,7 +186,8 @@ public final class ShieldImpactBroadcastHook implements ShieldFailureEffectHook 
             ShipKey ship,
             ShieldSurfaceAnchor anchor,
             ShieldImpactSeverity severity,
-            boolean collapsed) {
+            boolean collapsed,
+            ShieldPresentationTransition transition) {
         Optional<Long> engineId = ships.engineIdFor(ship);
         if (engineId.isEmpty()) {
             return;
@@ -174,6 +209,6 @@ public final class ShieldImpactBroadcastHook implements ShieldFailureEffectHook 
                 world.x(),
                 world.y(),
                 world.z(),
-                payloadFor(engineId.get(), anchor, severity, collapsed));
+                payloadFor(engineId.get(), anchor, severity, collapsed, transition));
     }
 }
