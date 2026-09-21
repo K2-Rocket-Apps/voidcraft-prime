@@ -1,0 +1,32 @@
+PROJECTILEPREVIEW harness installed
+PROJECTILEPREVIEW creating a superflat creative world
+PROJECTILEPREVIEW in world; no fixture ship needed, ProjectileTracks is world-space only
+PROJECTILEPREVIEW launch id=1 kind=TORPEDO launchStored=true range=10.57 lodThreshold=96.0 detail=FULL
+PROJECTILEPREVIEW shot 01-torpedo-near - torpedo, full detail, 10m, night sky behind
+PROJECTILEPREVIEW launch id=2 kind=TORPEDO launchStored=true range=110.23 lodThreshold=96.0 detail=GLOW_ONLY
+PROJECTILEPREVIEW shot 02-torpedo-far - torpedo past its 96m glow-only threshold, 110m, night sky behind
+PROJECTILEPREVIEW launch id=3 kind=MISSILE launchStored=true range=10.57 lodThreshold=64.0 detail=FULL
+PROJECTILEPREVIEW shot 03-missile-near - missile, full detail, 10m, night sky behind
+PROJECTILEPREVIEW launch id=4 kind=MISSILE launchStored=true range=80.26 lodThreshold=64.0 detail=GLOW_ONLY
+PROJECTILEPREVIEW shot 04-missile-far - missile past its 64m glow-only threshold, 80m, night sky behind
+PROJECTILEPREVIEW launch id=5 kind=TORPEDO launchStored=true range=14.79 lodThreshold=96.0 detail=FULL
+PROJECTILEPREVIEW launch id=6 kind=MISSILE launchStored=true range=14.79 lodThreshold=64.0 detail=FULL
+PROJECTILEPREVIEW shot 05-both-near-contrast - torpedo (larger, cyan glow) beside a missile (smaller, orange glow), 14m, full detail
+PROJECTILEPREVIEW launch id=7 kind=TORPEDO launchStored=true range=110.34 lodThreshold=96.0 detail=GLOW_ONLY
+PROJECTILEPREVIEW launch id=8 kind=MISSILE launchStored=true range=110.34 lodThreshold=64.0 detail=GLOW_ONLY
+PROJECTILEPREVIEW shot 06-both-far-glow-only - both families at 110m, both past their own glow-only threshold, glow colour only
+PROJECTILEPREVIEW launch id=9 kind=TORPEDO launchStored=true range=210.08 lodThreshold=96.0 detail=CULLED
+PROJECTILEPREVIEW shot 07-culled-beyond-radius - 210m, past the 192m interest radius: the round is not drawn
+PROJECTILEPREVIEW launch id=10 kind=TORPEDO launchStored=true range=10.57 lodThreshold=96.0 detail=FULL
+PROJECTILEPREVIEW shot 08-impact-1-before-impact - round visible before its impact
+PROJECTILEPREVIEW terminal id=10 kind=IMPACT stored=true trackedBefore=true trackedAfter=false
+PROJECTILEPREVIEW shot 08-impact-2-after-impact - round gone the tick after its impact
+PROJECTILEPREVIEW launch id=11 kind=MISSILE launchStored=true range=10.57 lodThreshold=64.0 detail=FULL
+PROJECTILEPREVIEW shot 09-miss-1-before-miss - round visible before its miss
+PROJECTILEPREVIEW terminal id=11 kind=MISS stored=true trackedBefore=true trackedAfter=false
+PROJECTILEPREVIEW shot 09-miss-2-after-miss - round gone the tick after its miss
+PROJECTILEPREVIEW launch id=12 kind=TORPEDO launchStored=true range=10.57 lodThreshold=96.0 detail=FULL
+PROJECTILEPREVIEW shot 10-intercept-1-before-intercept - round visible before its intercept
+PROJECTILEPREVIEW terminal id=12 kind=INTERCEPT stored=true trackedBefore=true trackedAfter=false
+PROJECTILEPREVIEW shot 10-intercept-2-after-intercept - round gone the tick after its intercept
+PROJECTILEPREVIEW DONE 13 shots

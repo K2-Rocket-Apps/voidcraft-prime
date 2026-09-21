@@ -42,12 +42,42 @@ have carried. The wire path itself is covered by `ProjectileEventPacketTest`,
 `ProjectileSnapshotPacketTest`, and `ProjectileBroadcastHookTest`; what these screenshots show is
 what the client does with a committed launch and trajectory once it has one.
 
-Host: PLACEHOLDER_HOST, Xvfb `PLACEHOLDER_RESOLUTION` software rendering (llvmpipe), Fabric Loom
-`runClient`, Minecraft 1.20.1, Java 17, GUI hidden, no shader mod and no resource pack.
+Host: Ubuntu 24.04 container, Xvfb 1280x720x24 software rendering (llvmpipe, LWJGL 3.3.1), Fabric
+Loom `runClient`, Minecraft 1.20.1, Java 17.0.11, GUI hidden, no shader mod and no resource pack.
 
 ## What was proved
 
-PLACEHOLDER — filled in from `shots.txt` once the capture has run.
+`shots.txt` is the authority; this is what it recorded.
+
+- **A torpedo and a missile are each visible in flight, near and far.** `01`/`03` are 10m out at
+  `detail=FULL`: an oriented two-quad body with an emissive engine glow at the tail. `02` (torpedo,
+  110m) and `04` (missile, 80m) are each past their own `lodGlowOnlyMetres` threshold — 96m and 64m —
+  and `shots.txt` records `detail=GLOW_ONLY` for both; the frames show exactly one small glow, no
+  body, matching `ProjectileBodyGeometry.build`'s contract that `CULLED`/non-`FULL` levels build no
+  body quads.
+- **The body reads as oriented, not as a dot.** Every launch used the same climb-and-drift heading
+  `(1.6, 0.8, 0.0)` — never axis-aligned — and `01`/`03`/`05` show it: a visibly angled body pointing
+  along that heading, not a sprite facing the camera.
+- **The two families are distinguishable, near and far.** `05` (14m, both `detail=FULL`) shows a
+  larger torpedo with a cyan glow beside a visibly smaller missile with an orange glow — the exact
+  colours `MunitionVisualStyle.TORPEDO`/`MISSILE` define. `06` (110m, both `detail=GLOW_ONLY`) shows
+  the same two colours as the only thing left once the bodies have dropped out, which is the point of
+  keeping the family's colour on the glow rather than a generic white.
+- **The level-of-detail decision is measured, not assumed.** `shots.txt` logs the measured camera
+  range and the `ProjectileBodyDetail` it selected for every launch — `FULL` at 10–15m, `GLOW_ONLY`
+  at 80–110m, `CULLED` at 210m — so the images are corroborated by the same arithmetic
+  `ProjectileBodyDetailTest` and `ProjectileRendererTest` pin, not just eyeballed.
+- **Past the interest radius, nothing is drawn.** `07` launches a torpedo at a measured range of
+  210.08m — past `ProjectileBroadcast.INTEREST_RADIUS_METRES` (192.0) — and `shots.txt` records
+  `detail=CULLED`. The frame shows open daytime sky and a lit horizon with no round anywhere in it,
+  which is what tells the picture apart from a camera that just happened to be pointed at nothing.
+- **Every terminal event removes the round within one tick.** `08`/`09`/`10` each launch a round,
+  screenshot it, fire an `IMPACT`/`MISS`/`INTERCEPT` event, and screenshot again one tick later.
+  `shots.txt` logs `trackedBefore=true`/`trackedAfter=false` for all three, and the "after" frames
+  (`08-impact-2`, `09-miss-2`, `10-intercept-2`) show the round gone — `09-miss-2` shows nothing at
+  all, `08-impact-2` the same, and `10-intercept-2` shows Issue #156's own kill-flash cross, which is
+  a separate, already-shipped system reacting to the same `INTERCEPT` event (see below), not this
+  issue's renderer drawing a round that should be gone.
 
 ## One criterion resolved by the repository owner, not by this harness
 
@@ -78,6 +108,10 @@ reinterpreting the criterion; it is recording a decision made on the issue.
   fires `InterceptFlashEffects` for an `INTERCEPT` event as well as forgetting the track, because
   that is the shipped behaviour; if the flash is visible in `10-intercept-2-after-intercept.png` it
   is that separate, already-shipped system, not something this issue built.
+- **A missile's glow at range is small.** `MunitionVisualStyle.MISSILE.glowHalfSizeMetres()` (0.26)
+  is roughly half the torpedo's (0.5), so in `06` the missile's glow is a few pixels at 1280×720 —
+  present and a visibly different colour from the torpedo's, but not prominent. That is the honest
+  reading of the same numbers `MunitionVisualStyleTest` pins, not a rendering defect.
 - The world is superflat and open sky; there is no hull, no greebling, and no other ship or player
   for a round to be seen against.
 
