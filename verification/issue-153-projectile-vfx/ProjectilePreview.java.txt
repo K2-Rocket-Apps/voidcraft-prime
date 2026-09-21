@@ -1,5 +1,9 @@
 package dev.voidcraft.adapter.fabric.client.projectile;
 
+import dev.voidcraft.adapter.fabric.projectile.ProjectileBroadcast;
+import dev.voidcraft.adapter.fabric.projectile.ProjectileEventKind;
+import dev.voidcraft.adapter.fabric.projectile.ProjectileEventPacket;
+import dev.voidcraft.adapter.fabric.projectile.ProjectileSnapshotPacket;
 import dev.voidcraft.model.projectile.MunitionKind;
 import dev.voidcraft.model.projectile.MunitionVisualStyle;
 import dev.voidcraft.model.projectile.ProjectileBodyDetail;
