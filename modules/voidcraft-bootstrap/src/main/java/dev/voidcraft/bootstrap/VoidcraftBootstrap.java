@@ -26,6 +26,7 @@ import dev.voidcraft.application.station.StationGateway;
 import dev.voidcraft.application.station.StationTickDriver;
 import dev.voidcraft.bootstrap.bridge.BridgeStatusSourceImpl;
 import dev.voidcraft.bootstrap.bridge.StationCommandDiagnostics;
+import dev.voidcraft.bootstrap.damage.HullImpactBroadcastHook;
 import dev.voidcraft.bootstrap.ewar.LiveInterferenceIndex;
 import dev.voidcraft.bootstrap.ewar.LockChangeDiagnostics;
 import dev.voidcraft.bootstrap.atmosphere.DecompressionReplicationHook;
@@ -121,6 +122,7 @@ import dev.voidcraft.model.shield.ShieldTuning;
 import dev.voidcraft.model.damage.DamageConfig;
 import dev.voidcraft.model.damage.DamageRuntimeConfig;
 import dev.voidcraft.model.damage.DamageTier;
+import dev.voidcraft.model.damage.HullImpactFeedbackTuning;
 import dev.voidcraft.model.repair.RepairActionKey;
 import dev.voidcraft.model.repair.RepairMaterial;
 import dev.voidcraft.model.repair.RepairReservation;
@@ -749,6 +751,14 @@ public final class VoidcraftBootstrap implements ModInitializer {
         StationRegistry stations = new StationRegistry();
         StationProtocol stationProtocol = new StationProtocol(
                 stations, StationPolicy.standard(), StationPermissions.standard(), ships.proximity());
+        // Issue #158: a committed hull hit reaches a client as a located spark/flash, coarse enough
+        // that a hidden receiver learns nothing beyond what a visible one could already see, plus a
+        // system name sent only to a seat holding DAMAGE_CONTROL on the struck ship. It changes
+        // nothing in DamagePipeline; it only reads the same lastCommit() DamageProjector already
+        // reads, and forgets a ship's bookkeeping when the ship is retired.
+        HullImpactBroadcastHook hullImpactReplication = new HullImpactBroadcastHook(
+                server, ships, damage, registry, stationProtocol, HullImpactFeedbackTuning.defaults());
+        ships.lifecycle().addLifecycleListener(hullImpactReplication);
         HelmCommands helmCommands = new HelmCommands(helm);
         stationProtocol.addLeaseListener(new HelmLeaseBridge(helmCommands, StationRoles.HELM));
         PowerCommands powerCommands =
@@ -987,7 +997,7 @@ public final class VoidcraftBootstrap implements ModInitializer {
                 damageDriver, damagePersistence, stationDriver, stationGateway,
                 new StationCommandDiagnostics(), weapons, atmosphere, atmosphereGas,
                 atmosphereDriver, decompression, hazards, decompressionReplication,
-                thrusterPlumes,
+                thrusterPlumes, hullImpactReplication,
                 atmospherePersister, hazardPersister, compartmentExecutor,
                 launchers, projectiles, pointDefense, repairs, repairDriver, repairGateway, repairInventory,
                 emergencyCables, emergencyCablePersister, repairTaskPersister,
@@ -1208,6 +1218,9 @@ public final class VoidcraftBootstrap implements ModInitializer {
         // cadence rather than every tick.
         active.thrusterPlumes().publish(
                 active.ships().directory().activeShips(), active.ships().tick());
+        // P10, after the damage commit above: a hull hit reaches a client as a located spark, once,
+        // the tick it first appears in DamagePipeline#lastCommit().
+        active.hullImpactReplication().publish(active.ships().directory().activeShips());
     }
 
     private void stopRuntime(MinecraftServer server) {
@@ -1351,6 +1364,7 @@ public final class VoidcraftBootstrap implements ModInitializer {
             HazardSystem hazards,
             DecompressionReplicationHook decompressionReplication,
             ThrusterPlumeBroadcastHook thrusterPlumes,
+            HullImpactBroadcastHook hullImpactReplication,
             AtmospherePersister atmospherePersister,
             HazardPersister hazardPersister,
             ThreadPoolCompartmentJobExecutor compartmentExecutor,
