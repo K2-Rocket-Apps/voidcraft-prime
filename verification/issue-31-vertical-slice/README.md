@@ -199,7 +199,7 @@ the console block is the scoping.
 asserted at a projector's return value — the same class of claim this whole exercise exists to stop
 making silently. [Issue #110](https://github.com/CrazyMan28/voidcraft-prime/issues/110) gave it, the
 two station projectors and the crew-roster projector the `voidcraft:bridge_readout` channel
-([ADR-0044](../../docs/decisions/0044-bridge-readout-channel-and-role-scoped-console-disclosure.md)),
+([ADR-0045](../../docs/decisions/0045-bridge-readout-channel-and-role-scoped-console-disclosure.md)),
 published by a composition-root hook that runs every tick. The rig now publishes through the shipped
 `BridgeReadoutCoordinator`, encodes with the shipped `BridgeReadoutPacket`, and every assertion on
 this page about what a seat may see is read off decoded bytes rather than off a projector's return
@@ -623,7 +623,7 @@ named rather than absorbed:
    vanilla `ContainerData`, so they remain asserted against
    `BridgeStatusSourceImpl`, the shipped encoder that fills those arrays. What
    Issue #110 changed, and
-   [ADR-0044](../../docs/decisions/0044-bridge-readout-channel-and-role-scoped-console-disclosure.md)
+   [ADR-0045](../../docs/decisions/0045-bridge-readout-channel-and-role-scoped-console-disclosure.md)
    records, is the half that was weaker again: `BridgeAlertProjector` had no
    production caller anywhere, and now has one. No screen draws the new readout
    yet — that consumer is Issue #135.

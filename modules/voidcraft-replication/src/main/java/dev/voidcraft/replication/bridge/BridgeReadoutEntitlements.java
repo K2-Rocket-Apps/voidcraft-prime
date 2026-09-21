@@ -66,7 +66,7 @@ public final class BridgeReadoutEntitlements {
             // the command surface already gives, because that session can scram this ship's
             // reactor: disclosing a readout to someone who can already command the ship is not an
             // escalation, and narrowing it here would make this channel disagree with the
-            // protocol. Tightening station admission is Issue #18's to reopen; ADR-0044 D3 records
+            // protocol. Tightening station admission is Issue #18's to reopen; ADR-0045 D3 records
             // it rather than leaving it to be rediscovered.
             //
             // The relation is therefore always OWNER on this path, which means the projectors'

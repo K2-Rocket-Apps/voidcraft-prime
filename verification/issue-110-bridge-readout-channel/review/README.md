@@ -28,11 +28,11 @@ seated observer was fully projected every tick, forever. That is not cheap — `
 re-derives the whole alert list from reactors, networks, shields, decompression and hazards with no
 cache, `HelmStationProjector` streams every propulsion actuator, `EngineeringStationProjector`
 rebuilds up to 128 rows, and `StationProjector.projectCrew` re-queries every session and lease. It
-also contradicted the class's own stated design and ADR-0044 D4.
+also contradicted the class's own stated design and ADR-0045 D4.
 
 **2. Same hole, worse: a pair the transport refused had no cursor at all.** No `Delivered` is
 written on a refusal, so `previous` stayed null and the gate was skipped entirely — not "retried at
-the next interval" as `BridgeReadoutSend` and ADR-0044 D5 both claimed, but re-projected and
+the next interval" as `BridgeReadoutSend` and ADR-0045 D5 both claimed, but re-projected and
 re-offered *every tick*. Two production triggers, both real: `ServerPlayNetworking.canSend` is false
 for a client that has not declared the channel, and `FabricSink.send` returns false while Valkyrien
 Skies has not yet published an engine id for an otherwise active ship. Reviewer A also noted that
@@ -106,11 +106,11 @@ relaxed, and found the non-goals honoured.
 | 1 | Gate measured from the last send | `BridgeReadoutCoordinator` now keeps a `considered` cursor separate from `delivered`; every pair past the gate writes it | `aSuppressedTickStillClosesTheGate`, confirmed failing against the seeded defect |
 | 2 | Refused pair had no cursor | Same fix; a refusal now writes the cursor and waits for the gate | `aRefusedDeliveryWaitsForTheGate`, plus `anUndeliveredPairIsForgottenWhenItLosesEntitlement` for the cursor leak the fix could have introduced; both confirmed failing against the seeded defect |
 | 3 | Seat change rate-limited | The cursor carries the observer's scope; a scope change skips the gate | `aSeatChangeSkipsTheGate`, confirmed failing against the seeded defect |
-| 4 | "Crew" overclaimed | Comment corrected at the line that sets the relation, stating what `openSession` actually checks and why the channel does not invent a stricter answer than the command surface; recorded in ADR-0044 D3 and in the record's *What was not verified* | Statement, not code: verified by reading `StationProtocol.requireContext` |
-| 5 | Relation gate claimed to run | ADR-0044 Context, D3 and Consequences corrected to say three domain rules run and the relation gate does not | — |
-| 6 | Wrong harness entry | `CascadeAuthorityTest` removed from ADR-0044's list, with the reason kept | — |
+| 4 | "Crew" overclaimed | Comment corrected at the line that sets the relation, stating what `openSession` actually checks and why the channel does not invent a stricter answer than the command surface; recorded in ADR-0045 D3 and in the record's *What was not verified* | Statement, not code: verified by reading `StationProtocol.requireContext` |
+| 5 | Relation gate claimed to run | ADR-0045 Context, D3 and Consequences corrected to say three domain rules run and the relation gate does not | — |
+| 6 | Wrong harness entry | `CascadeAuthorityTest` removed from ADR-0045's list, with the reason kept | — |
 | 7 | Vacuous assertions | Pigeonhole assertion replaced with a silent-tick claim a broken channel would fail; the ceiling cross-check restated as an independent fact about the constant; the observer assertion rewritten so the entitled seats' traffic is the control | `bridgeReadoutsAreChangeOnlyAndRateLimited`, `CascadeClientPresentationTest` |
-| 8 | Quiet tail narrowed | Bridge tail bytes and every arrival tick now printed; silent-tick assertion added; decode cost measured and bounded; both omissions named in ADR-0044 D5 and in this record | `bridgeReadoutsAreChangeOnlyAndRateLimited`, `bridgeReadoutDecodeCostIsMeasured` |
+| 8 | Quiet tail narrowed | Bridge tail bytes and every arrival tick now printed; silent-tick assertion added; decode cost measured and bounded; both omissions named in ADR-0045 D5 and in this record | `bridgeReadoutsAreChangeOnlyAndRateLimited`, `bridgeReadoutDecodeCostIsMeasured` |
 | 9 | Documentation | All six corrected: NETWORKING_PLAN numbers, the envelope figure in three places, the suite count, the Issue #31 and VISION case counts, the stale transcript, and the client-store overstatement in three places | `./gradlew checkFormat`; counts re-derived by `grep -c @Test` |
 
 ## The seeded-defect runs

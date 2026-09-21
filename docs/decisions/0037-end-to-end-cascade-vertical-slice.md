@@ -208,7 +208,7 @@ that fills those arrays — and that is still where the *console arrays* are ass
 still how a console block syncs. The role-scoped half beside them is no longer in that position:
 [Issue #110](https://github.com/CrazyMan28/voidcraft-prime/issues/110) gave the alert list, each
 station's own detail and the crew roster the `voidcraft:bridge_readout` channel
-([ADR-0044](0044-bridge-readout-channel-and-role-scoped-console-disclosure.md)), so the slice now
+([ADR-0045](0045-bridge-readout-channel-and-role-scoped-console-disclosure.md)), so the slice now
 decodes them from bytes, and replays that stream through the shipped client store where the reading
 is one a store can hold.
 
@@ -231,13 +231,13 @@ proved:
   and anything a GPU does.
 - **One of criterion 6's surfaces has no Voidcraft wire, and it is no longer the alert list.**
   ~~Two of criterion 6's surfaces have no wire at all.~~ Issue #110 discharged the sharper half of
-  this gap and [ADR-0044](0044-bridge-readout-channel-and-role-scoped-console-disclosure.md) records
+  this gap and [ADR-0045](0045-bridge-readout-channel-and-role-scoped-console-disclosure.md) records
   how. The bridge alert list, Helm's and Engineering's station detail and the crew roster now travel
   on `voidcraft:bridge_readout` through the same change-only coordinator shape as the decompression
   channel, and this slice asserts them at a client's decoded bytes rather than at a projector's
   return value. Its own bounded-work claim is weaker than the decompression channel's in one named
   way: the bridge tail is measured and printed rather than asserted to be zero, because this run's
-  ship-wide alert level legitimately moves twenty ticks before the end. ADR-0044 D5 records it. What remains asserted at an encoder is the *console arrays* themselves: a physical
+  ship-wide alert level legitimately moves twenty ticks before the end. ADR-0045 D5 records it. What remains asserted at an encoder is the *console arrays* themselves: a physical
   console is a screen fed from vanilla `ContainerData`, so `BridgeStatusSourceImpl` is where that
   path is read, and it carries no role scoping because in production the console block is the
   scoping. No screen draws the new readout yet either — that consumer is Issue #135.

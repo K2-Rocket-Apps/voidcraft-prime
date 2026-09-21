@@ -7,7 +7,7 @@ only in tests. `HelmStationProjector`, `EngineeringStationProjector` and `Statio
 the same position.
 
 This directory is the evidence that they are not any more.
-[ADR-0044](../../docs/decisions/0044-bridge-readout-channel-and-role-scoped-console-disclosure.md)
+[ADR-0045](../../docs/decisions/0045-bridge-readout-channel-and-role-scoped-console-disclosure.md)
 records the decision and why the alternative was rejected; this page records what was run and what
 it produced.
 
@@ -123,6 +123,30 @@ BUILD SUCCESSFUL
 The architecture gates matter here specifically: this change adds a packet, and ADR-0002 forbids
 `voidcraft-bootstrap` the `net.minecraft.network` package. The codec is in
 `voidcraft-adapter-fabric` for that reason, and `checkArchitectureBytecode` is what enforces it.
+
+`scripts/gate-failure-experiments.sh` was run too, and **18 of its 19 experiments behaved as
+required. The nineteenth did not, and it does not on `main` either.**
+
+```
+==> 11/19 client-only packaging gate
+FAIL client-only-packaging: gate failed, but not for the seeded reason (the client source set produced no classes)
+...
+FAILED: 1 gate experiment(s) did not behave as required.
+```
+
+That experiment deletes every `.java` under `voidcraft-adapter-fabric-client` and `voidcraft-client`
+and requires `verifyClientOnlyPackaging` to fail citing "the client source set produced no classes".
+It now fails earlier and for a different reason: `voidcraft-bootstrap`'s test tree references client
+classes — `AccessibilityConfig`, `ShieldImpactEffects`, `dev.voidcraft.client.audio`,
+`dev.voidcraft.client.projectile` — so `compileTestJava` fails before the gate can report its own
+message.
+
+It was checked against `main` rather than assumed: the same experiment was run on a clean clone at
+`d98ca19`, with none of this issue's work present, and failed identically with
+`package dev.voidcraft.client.audio does not exist` and fifteen more. So it is a pre-existing defect
+in the experiment (or in what the cascade test tree is allowed to depend on), it is not Issue #110's
+to fix, and it is recorded here rather than omitted from a transcript that would otherwise read as
+nineteen green.
 
 The two runtime smoke scripts matter for a different reason, and both were run: this change
 registers a channel receiver on the client and publishes from the server tick, which is exactly the
@@ -241,16 +265,16 @@ carries.
 - **The alert role table is unchanged, including where it reads oddly.** `BridgeAlertProjector` gates
   every non-atmosphere source — including `HAZARD` — on `powerPermitted`, so a Damage Control seat is
   not named hazard entries. That is Issue #19's rule and Issue #110's scope is to wire the scoping
-  the projectors already implement, so it was recorded (ADR-0044 D2) rather than changed.
+  the projectors already implement, so it was recorded (ADR-0045 D2) rather than changed.
 - **The projectors' *relation* gate does not run in production, and this record does not claim it
   does.** `BridgeReadoutEntitlements` is the only production constructor of an `Observer` and it
   always says `OWNER`, so `BridgeAlertProjector`'s owner-or-ally check never refuses on this path.
   What refuses a non-crew observer is the entitlement rule: they are not in the frame at all. The
-  three *domain* rules are what this change brings into production. ADR-0044 D3 states it.
+  three *domain* rules are what this change brings into production. ADR-0045 D3 states it.
 - **"Crew" here means "holds an open station session", which the protocol grants on proximity
   rather than on ownership.** A boarder who reaches a console is crew for this channel — and can
   already scram that ship's reactor through the same session, which is the argument for not
-  inventing a stricter answer here. ADR-0044 D3 records it; tightening station admission is Issue
+  inventing a stricter answer here. ADR-0045 D3 records it; tightening station admission is Issue
   #18's to reopen.
 - **No `ref-server`, so no absolute budget verdict.** See *Measurements*.
 

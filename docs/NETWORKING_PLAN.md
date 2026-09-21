@@ -134,7 +134,7 @@ version; the client rejects duplicate and stale versions. The maximum 32/64/64-r
 Absolute throughput percentiles remain a `ref-server` measurement rather than a workstation claim.
 
 Issue #110 applies the same shape to the bridge through
-[ADR-0044](decisions/0044-bridge-readout-channel-and-role-scoped-console-disclosure.md).
+[ADR-0045](decisions/0045-bridge-readout-channel-and-role-scoped-console-disclosure.md).
 `voidcraft:bridge_readout` carries one seat's alert list, station detail and crew roster under a
 single transport version, to every seated, online crew member of the ship; the domains that seat's
 role holds decide which members arrive filled in, and a non-crew observer is in no frame at all.

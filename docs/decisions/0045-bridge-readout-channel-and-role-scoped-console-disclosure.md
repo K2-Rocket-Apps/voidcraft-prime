@@ -1,4 +1,4 @@
-# ADR-0044: The bridge readout channel — giving the alert and station projectors a path that runs
+# ADR-0045: The bridge readout channel — giving the alert and station projectors a path that runs
 
 - **Status:** **Proposed** — the resolution Issue #110 asked for: `BridgeAlertProjector`,
   `HelmStationProjector`, `EngineeringStationProjector` and `StationProjector` are composed into one
