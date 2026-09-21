@@ -1,12 +1,14 @@
 package dev.voidcraft.adapter.fabric.client.sensor;
 
 import dev.voidcraft.adapter.fabric.client.bridge.AccessibilityHolder;
+import dev.voidcraft.adapter.fabric.client.damage.HullImpactClientState;
 import dev.voidcraft.client.bridge.AccessibilityConfig;
 import dev.voidcraft.client.bridge.ConsolePalette;
 import dev.voidcraft.client.lock.LockTracker;
 import dev.voidcraft.client.sensor.ScienceHudPresentation;
 import dev.voidcraft.contract.sensor.ScienceProjection;
 import dev.voidcraft.model.ewar.InterferenceBand;
+import dev.voidcraft.model.shield.ShieldRegion;
 import java.util.List;
 import java.util.Locale;
 import java.util.Optional;
@@ -36,6 +38,13 @@ public final class ScienceHud {
     private static final int LINE_COLOR = ConsolePalette.TEXT_PRIMARY;
     private static final int LINE_HEIGHT = 10;
 
+    /**
+     * How many client ticks a hull-impact station readout stays on screen after arriving, ten
+     * seconds — long enough for a Damage Control seat to read it, short enough that a hit from
+     * minutes ago cannot be mistaken for a current one.
+     */
+    private static final long HULL_IMPACT_READOUT_MAX_AGE_TICKS = 200L;
+
     private ScienceHud() {
     }
 
@@ -50,19 +59,25 @@ public final class ScienceHud {
             return;
         }
         Optional<ScienceProjection> report = ScienceClientState.current();
-        if (report.isEmpty()) {
+        Optional<HullImpactClientState.StationReadout> hullImpact =
+                HullImpactClientState.lastStationReadout(HULL_IMPACT_READOUT_MAX_AGE_TICKS);
+        if (report.isEmpty() && hullImpact.isEmpty()) {
             return;
         }
-        List<ScienceHudPresentation.ContactRow> rows = ScienceHudPresentation.rowsOf(report.get());
+        // A Damage Control seat's readout does not depend on this player also holding a live
+        // sensor contact, so every row below folds an absent report to an empty value rather than
+        // short-circuiting the whole HUD the way the report-only early return above used to.
+        List<ScienceHudPresentation.ContactRow> rows =
+                report.map(ScienceHudPresentation::rowsOf).orElseGet(List::of);
         Optional<ScienceHudPresentation.SolutionRow> solution =
-                ScienceHudPresentation.solutionRowOf(report.get());
+                report.flatMap(ScienceHudPresentation::solutionRowOf);
         LockTracker locks = ScienceClientState.locks();
         Optional<InterferenceBand> interference =
-                ScienceHudPresentation.interferenceRowOf(report.get());
+                report.flatMap(ScienceHudPresentation::interferenceRowOf);
         Optional<ScienceHudPresentation.PointDefenseRow> pointDefense =
-                ScienceHudPresentation.pointDefenseRowOf(report.get());
+                report.flatMap(ScienceHudPresentation::pointDefenseRowOf);
         if (rows.isEmpty() && solution.isEmpty() && locks.size() == 0 && interference.isEmpty()
-                && pointDefense.isEmpty()) {
+                && pointDefense.isEmpty() && hullImpact.isEmpty()) {
             return;
         }
         int x = 6;
@@ -88,6 +103,10 @@ public final class ScienceHud {
         if (pointDefense.isPresent()) {
             graphics.drawString(
                     client.font, pointDefenseLine(pointDefense.get()), x, y, LINE_COLOR, true);
+            y += LINE_HEIGHT;
+        }
+        if (hullImpact.isPresent()) {
+            graphics.drawString(client.font, hullImpactLine(hullImpact.get()), x, y, LINE_COLOR, true);
         }
     }
 
@@ -129,6 +148,32 @@ public final class ScienceHud {
                 row.auto(),
                 row.manual(),
                 row.off());
+    }
+
+    /**
+     * Issue #158's Damage Control readout: which side took a hit and which system it struck. The
+     * server sends this payload only to a seat holding {@code CommandDomain.DAMAGE_CONTROL} on the
+     * struck ship — an unentitled seat's client never receives it, so there is nothing to gate here.
+     * The system name is the type's raw namespace-free path, not a translation key: component types
+     * are an open, ever-growing registry, not a closed enum a lang file could exhaustively cover.
+     */
+    private static Component hullImpactLine(HullImpactClientState.StationReadout readout) {
+        Component region = Component.translatable(
+                keyOf("voidcraft.shields.region", regionName(readout.regionOrdinal())));
+        return Component.translatable(
+                "voidcraft.damage.hull_impact", region, readout.systemPath());
+    }
+
+    /**
+     * An out-of-range ordinal cannot happen in practice: the server only ever sends one of
+     * {@link ShieldRegion}'s own ordinals. Rather than invent a fallback lang key naming an unknown
+     * region for a state that should never occur, an out-of-range value silently falls back to the
+     * first region — defensive, not diagnostic; a real disagreement would show as a wrong-but-valid
+     * region, never as a crash or a raw string literal reaching this issue's translation-only screen.
+     */
+    private static String regionName(int ordinal) {
+        ShieldRegion[] values = ShieldRegion.values();
+        return ordinal >= 0 && ordinal < values.length ? values[ordinal].name() : values[0].name();
     }
 
     private static Component interferenceLine(InterferenceBand band) {

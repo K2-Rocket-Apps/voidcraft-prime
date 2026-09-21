@@ -1,0 +1,466 @@
+package dev.voidcraft.adapter.fabric.client.damage;
+
+import dev.voidcraft.adapter.vs.client.shield.VsClientShipTransforms;
+import dev.voidcraft.model.shield.ShieldRegion;
+import dev.voidcraft.model.space.BlockCell;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Optional;
+import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents;
+import net.minecraft.client.Minecraft;
+import net.minecraft.client.Screenshot;
+import net.minecraft.client.gui.screens.AccessibilityOnboardingScreen;
+import net.minecraft.client.gui.screens.TitleScreen;
+import net.minecraft.core.registries.Registries;
+import net.minecraft.world.Difficulty;
+import net.minecraft.world.level.GameRules;
+import net.minecraft.world.level.GameType;
+import net.minecraft.world.level.LevelSettings;
+import net.minecraft.world.level.WorldDataConfiguration;
+import net.minecraft.world.level.levelgen.WorldOptions;
+import net.minecraft.world.level.levelgen.presets.WorldPresets;
+import org.joml.Matrix4dc;
+import org.joml.Vector3d;
+import org.joml.primitives.AABBic;
+import org.lwjgl.glfw.GLFW;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+import org.valkyrienskies.core.api.ships.Ship;
+import org.valkyrienskies.mod.api.ValkyrienSkies;
+
+/**
+ * TEMPORARY evidence harness for Issue #158. It must never be committed into the mod source tree;
+ * it lives in {@code verification/issue-158-hull-impact-vfx/} as a {@code .java.txt} so no build
+ * tool picks it up, exactly as Issue #149's {@code BeamPreview} and Issue #163's {@code LockPreview}
+ * do.
+ *
+ * <p>What it does, once per client launch and entirely from the client tick: creates a superflat
+ * creative world, assembles the developer fixture ship with {@code /voidcraftdev ship spawnfixture},
+ * finds that real Valkyrien Skies ship, and then, for each scripted shot, poses the camera, pushes a
+ * hull impact into the real {@link HullImpactClientState} store exactly the way
+ * {@link HullImpactClientNetworking#apply} would after decoding a real {@code hull_impact} packet —
+ * {@code effects.accept(...)}, then, only if the store actually kept it, {@code
+ * HullImpactRenderer.spawnBurst(...)} — and asks Minecraft for a screenshot of the frame the real
+ * renderer drew. Nothing about the drawing is stubbed: the capped effect store, the particle spark
+ * budget, the ship render transform, and the vanilla particle spawn are all the shipped code.
+ *
+ * <p>What is synthetic is the <b>impact event</b> alone, for the same reason {@code BeamPreview}'s
+ * fire event is: this build has no live-fire or live-damage developer command (confirmed in
+ * {@code docs/dev-commands.md}), so the harness supplies the struck cell, region, and intensity a
+ * {@code hull_impact} packet would have carried, already resolved — {@code HullImpactProjector}'s
+ * own region-classification and system-resolution logic is proved separately, by
+ * {@code HullImpactProjectorTest}, without a client at all. One shot additionally calls
+ * {@link HullImpactClientState#acceptStationReadout} to show the Damage Control HUD line
+ * {@code ScienceHud} draws from it, the same synthetic-payload discipline.
+ *
+ * <p>Installation and use: {@code verification/issue-158-hull-impact-vfx/README.md}.
+ */
+public final class HullImpactPreview {
+
+    private static final Logger LOGGER = LoggerFactory.getLogger("voidcraft/hull-impact-preview");
+
+    /** The marker every line carries, so capture.sh can wait on one and collect the rest. */
+    private static final String TAG = "HULLIMPACTPREVIEW";
+
+    /** The fixture plate centre. The same coordinates scripts/dev-ship-spawn-smoke.sh uses. */
+    private static final int PLATE_X = 8;
+    private static final int PLATE_Y = -60;
+    private static final int PLATE_Z = 8;
+
+    /**
+     * How far east of the first plate the second fixture ship for shot 07 is spawned. Far enough
+     * that the two 7x7 plates never touch, close enough that one camera frame can show both hulls
+     * <i>and</i> still read as a close-up: a burst is a handful of budget-metered particles (Issue
+     * #158's own bounded-cost requirement), and this harness's first pass proved that a frame wide
+     * enough to fit two hulls 40m apart makes a burst that small unreadable.
+     */
+    private static final int SECOND_SHIP_OFFSET = 18;
+
+    /** See {@code BeamPreview}'s identical field for why a pose is clamped above the world floor. */
+    private static final double MIN_CAMERA_WORLD_Y = -59.0;
+
+    private static final List<Step> STEPS = new ArrayList<>();
+
+    private static Phase phase = Phase.TITLE;
+    private static int waitTicks;
+    private static int findAttempts;
+    private static int stepIndex;
+    private static int shotsTaken;
+    private static long shipId;
+    private static long secondShipId = -1L;
+    private static AABBic secondHull;
+    private static int secondShipFindAttempts;
+
+    private HullImpactPreview() {
+    }
+
+    /** Called from VoidcraftClientBootstrap.onInitializeClient while the harness is installed. */
+    public static void register() {
+        LOGGER.info("{} harness installed", TAG);
+        ClientTickEvents.END_CLIENT_TICK.register(HullImpactPreview::tick);
+    }
+
+    private enum Phase { TITLE, JOIN, FIND, RUN, DONE }
+
+    private record Step(String label, int delayTicks, Runnable action) {
+    }
+
+    private static void tick(Minecraft client) {
+        if (waitTicks > 0) {
+            waitTicks--;
+            return;
+        }
+        switch (phase) {
+            case TITLE -> createWorld(client);
+            case JOIN -> joinAndSetUp(client);
+            case FIND -> findShip(client);
+            case RUN -> runNextStep();
+            case DONE -> { }
+        }
+    }
+
+    private static void createWorld(Minecraft client) {
+        if (client.screen instanceof AccessibilityOnboardingScreen) {
+            LOGGER.info("{} dismissing the accessibility onboarding screen", TAG);
+            client.options.onboardAccessibility = false;
+            client.setScreen(new TitleScreen());
+            return;
+        }
+        if (!(client.screen instanceof TitleScreen)) {
+            return;
+        }
+        client.options.pauseOnLostFocus = false;
+        GLFW.glfwSetWindowSize(client.getWindow().getWindow(), 1280, 720);
+        LOGGER.info("{} creating a superflat creative world", TAG);
+        LevelSettings settings = new LevelSettings(
+                "hull-impact-preview", GameType.CREATIVE, false, Difficulty.PEACEFUL, true,
+                new GameRules(), WorldDataConfiguration.DEFAULT);
+        client.createWorldOpenFlows().createFreshLevel(
+                "hull-impact-preview",
+                settings,
+                new WorldOptions(158L, false, false),
+                registries -> registries.registryOrThrow(Registries.WORLD_PRESET)
+                        .getOrThrow(WorldPresets.FLAT)
+                        .createWorldDimensions());
+        phase = Phase.JOIN;
+        waitTicks = 40;
+    }
+
+    private static void joinAndSetUp(Minecraft client) {
+        if (client.level == null || client.player == null || client.player.connection == null) {
+            return;
+        }
+        LOGGER.info("{} in world; installing the fixture ship", TAG);
+        client.options.hideGui = true;
+        command(client, "gamerule doDaylightCycle false");
+        command(client, "gamerule doWeatherCycle false");
+        command(client, "gamerule doMobSpawning false");
+        command(client, "weather clear");
+        // Noon, not midnight: a hull-impact burst is a handful of ordinarily-lit spark/debris
+        // particles, not an additively-glowing beam. BeamPreview picks midnight because an additive
+        // beam reads best against a dark sky; the opposite is true here, and shooting this harness
+        // at midnight (its first pass) produced screenshots where a confirmed, correctly-positioned
+        // burst was indistinguishable from the unstruck baseline by eye.
+        command(client, "time set noon");
+        command(client, "gamemode spectator");
+        command(client, "tp @s 30 -50 30");
+        command(client, "voidcraftdev ship spawnfixture " + PLATE_X + " " + PLATE_Y + " " + PLATE_Z);
+        phase = Phase.FIND;
+        waitTicks = 120;
+    }
+
+    private static void findShip(Minecraft client) {
+        if (client.level == null) {
+            return;
+        }
+        for (int dy = 4; dy >= -6; dy--) {
+            for (Ship ship : ValkyrienSkies.getShipsIntersecting(
+                    client.level, PLATE_X + 0.5, PLATE_Y + 0.5 + dy, PLATE_Z + 0.5)) {
+                shipId = ship.getId();
+                AABBic hull = ship.getShipAABB();
+                LOGGER.info(
+                        "{} ship id={} shipyard-aabb=({},{},{})..({},{},{})",
+                        TAG, shipId, hull.minX(), hull.minY(), hull.minZ(),
+                        hull.maxX(), hull.maxY(), hull.maxZ());
+                buildScript(client, hull);
+                phase = Phase.RUN;
+                waitTicks = 20;
+                return;
+            }
+        }
+        findAttempts++;
+        if (findAttempts > 30) {
+            LOGGER.error("{} FAILED no fixture ship at the plate after 30 attempts", TAG);
+            phase = Phase.DONE;
+            return;
+        }
+        waitTicks = 20;
+    }
+
+    private static void runNextStep() {
+        if (stepIndex >= STEPS.size()) {
+            LOGGER.info("{} DONE {} shots", TAG, shotsTaken);
+            phase = Phase.DONE;
+            return;
+        }
+        Step step = STEPS.get(stepIndex++);
+        step.action().run();
+        waitTicks = step.delayTicks();
+    }
+
+    // ------------------------------------------------------------------
+    // The script.
+    // ------------------------------------------------------------------
+
+    private static void buildScript(Minecraft client, AABBic hull) {
+        double nearX = hull.minX() + 0.5;
+        double farX = hull.maxX() + 0.5;
+        double deckY = hull.maxY() + 1.0;
+        double midZ = (hull.minZ() + hull.maxZ()) / 2.0;
+        double midX = (nearX + farX) / 2.0;
+
+        // 01: before any hit, so the baseline proves the presentation draws nothing until a real
+        // commit exists — the same "unstruck" absence ShieldPreview's 01 establishes.
+        STEPS.add(new Step("frame the unstruck deck", 30, () ->
+                pose(client, midX, deckY + 1.5, midZ, 9.0, -0.15)));
+        STEPS.add(new Step("01-baseline-unstruck", 4, () ->
+                grab(client, "01-baseline-unstruck",
+                        "the fixture hull before any hull impact has been triggered: no spark, no "
+                                + "debris, no readout, nothing drawn at all")));
+
+        // 02: one low-magnitude penetrating hit, close to the camera. A burst is a handful of
+        // particles metered by HullImpactSparkBudget (Issue #158's own bounded-cost requirement),
+        // not a large effect, so it needs a close frame to read at all — 8m left it indistinguishable
+        // from the unstruck baseline in this harness's first pass.
+        shot(client, "02-single-hit-low-intensity",
+                "one committed hit, low intensity (32/255), close to the camera",
+                new BlockCell((int) midX, (int) deckY, (int) midZ), ShieldRegion.FORWARD, 32,
+                midX, deckY + 0.5, midZ, 3.5, 0.2);
+
+        // 03: one high-magnitude penetrating hit, same framing, to compare burst size against 02.
+        shot(client, "03-single-hit-high-intensity",
+                "one committed hit, full intensity (255/255), same framing as 02: the burst must "
+                        + "read as larger than a low-intensity hit at the same distance",
+                new BlockCell((int) midX, (int) deckY, (int) midZ + 2), ShieldRegion.FORWARD, 255,
+                midX, deckY + 0.5, midZ + 2, 3.5, 0.2);
+
+        // 04/05/06: three consecutive frames of sustained fire, one new struck cell each tick, no
+        // re-posing between them — the closest a screenshot sequence gets to "a clip of a ship
+        // taking sustained fire" the issue's own Verification section asks for.
+        sustainedFireFrame(client, "04-sustained-fire-1", (int) nearX + 1, (int) deckY, (int) midZ, 1);
+        sustainedFireFrame(client, "05-sustained-fire-2", (int) nearX + 2, (int) deckY, (int) midZ, 2);
+        sustainedFireFrame(client, "06-sustained-fire-3", (int) nearX + 3, (int) deckY, (int) midZ, 3);
+
+        // 07: two independent ships hit in the same tick, both hulls in one frame, to prove one
+        // hull's impact never fabricates a second ship's spark — mirrors ShieldPreview's 06.
+        // 120 ticks, not 5: the identical wait joinAndSetUp gives the first ship's own assembly
+        // before findShip's first attempt. The first pass of this harness gave the second ship only
+        // 5 ticks before its own single, non-retrying lookup, and lost the race often enough that a
+        // full capture run showed "no second fixture ship found yet".
+        STEPS.add(new Step("spawn a second fixture ship", 120, () -> {
+            command(client, "tp @s " + (PLATE_X + SECOND_SHIP_OFFSET) + " -50 " + PLATE_Z);
+            command(client, "voidcraftdev ship spawnfixture " + (PLATE_X + SECOND_SHIP_OFFSET) + " "
+                    + PLATE_Y + " " + PLATE_Z);
+        }));
+        // A bounded retry, not a single roll of the dice: the same shape findShip uses for the
+        // first ship, just re-entering this one step (by rewinding stepIndex) instead of a
+        // dedicated Phase, since this search only ever needs to happen once, mid-script.
+        STEPS.add(new Step("find the second ship", 20, () -> {
+            if (secondShipId >= 0) {
+                return;
+            }
+            findSecondShip(client);
+            if (secondShipId < 0) {
+                secondShipFindAttempts++;
+                if (secondShipFindAttempts <= 20) {
+                    stepIndex--;
+                } else {
+                    LOGGER.error("{} no second fixture ship found after {} attempts; 07 will show "
+                            + "only the first hull", TAG, secondShipFindAttempts);
+                }
+            }
+        }));
+        // Neither hull's hand-off point here may be a raw world coordinate or a raw shipyard-AABB
+        // number treated as if it were one: a ship's own AABB lives in its private shipyard space
+        // (its numbers can be tens of millions, as the "shipyard-aabb" log line for the first ship
+        // shows), and only that ship's own transform converts it to world space. The first pass of
+        // this harness bypassed the transform for the camera pose here and got a shipyard-space
+        // number handed straight to /tp — which Java prints in scientific notation past 1e7, which
+        // the command parser then rejected outright, leaving the camera wherever the previous step
+        // had left it. frameBothHulls resolves each hull's own point through its own transform
+        // instead, exactly like every other pose in this script.
+        STEPS.add(new Step("frame both hulls", 10, () -> frameBothHulls(client, midX, deckY, midZ)));
+        STEPS.add(new Step("07-two-ships-simultaneous", 2, () -> {
+            fire(client, shipId, new BlockCell((int) nearX, (int) deckY, (int) midZ),
+                    ShieldRegion.PORT, 180);
+            if (secondShipId >= 0 && secondHull != null) {
+                BlockCell secondCell = new BlockCell(
+                        secondHull.minX(), secondHull.maxY() + 1,
+                        (secondHull.minZ() + secondHull.maxZ()) / 2);
+                fire(client, secondShipId, secondCell, ShieldRegion.STARBOARD, 180);
+            }
+        }));
+        STEPS.add(new Step("07-two-ships-simultaneous", 4, () ->
+                grab(client, "07-two-ships-simultaneous",
+                        "two independently-struck ships in one frame: each shows its own burst at "
+                                + "its own hull, never a shared or fabricated effect")));
+
+        // 08: the Damage Control station readout. hideGui is dropped for this one frame only, the
+        // system name is synthetic (no live component-strike command exists either), and the readout
+        // is fed the same way a real "hasSystem" packet would populate it.
+        STEPS.add(new Step("frame the deck for the readout shot", 10, () -> {
+            command(client, "gamemode spectator");
+            pose(client, midX, deckY + 1.0, midZ, 9.0, -0.1);
+            client.options.hideGui = false;
+        }));
+        STEPS.add(new Step("08-damage-control-readout", 2, () -> {
+            BlockCell cell = new BlockCell((int) midX, (int) deckY, (int) midZ);
+            fire(client, shipId, cell, ShieldRegion.FORWARD, 210);
+            HullImpactClientState.acceptStationReadout(new HullImpactClientState.StationReadout(
+                    shipId, ShieldRegion.FORWARD.ordinal(), "voidcraft", "reactor",
+                    HullImpactClientState.tick()));
+        }));
+        STEPS.add(new Step("08-damage-control-readout", 4, () -> {
+            grab(client, "08-damage-control-readout",
+                    "the Damage Control readout line drawn on ScienceHud: region and system, no "
+                            + "aggregate health number or bar anywhere in the frame");
+            client.options.hideGui = true;
+        }));
+    }
+
+    private static void findSecondShip(Minecraft client) {
+        if (secondShipId >= 0 || client.level == null) {
+            return;
+        }
+        for (Ship ship : ValkyrienSkies.getShipsIntersecting(
+                client.level, PLATE_X + SECOND_SHIP_OFFSET + 0.5, PLATE_Y + 0.5, PLATE_Z + 0.5)) {
+            if (ship.getId() != shipId) {
+                secondShipId = ship.getId();
+                secondHull = ship.getShipAABB();
+                LOGGER.info("{} second ship id={}", TAG, secondShipId);
+                return;
+            }
+        }
+        // No per-attempt warning here: the retry loop above logs once, only if every attempt failed.
+    }
+
+    /** One scripted shot: pose the camera, fire once, screenshot the frame. */
+    private static void shot(
+            Minecraft client, String name, String note, BlockCell cell, ShieldRegion region,
+            int intensity, double lookX, double lookY, double lookZ, double metres,
+            double cameraLift) {
+        STEPS.add(new Step(name, 20, () -> pose(client, lookX, lookY, lookZ, metres, cameraLift)));
+        STEPS.add(new Step(name, 1, () -> fire(client, shipId, cell, region, intensity)));
+        STEPS.add(new Step(name, 4, () -> grab(client, name, note)));
+    }
+
+    /** One frame of a multi-tick sustained-fire sequence, camera left exactly where it is. */
+    private static void sustainedFireFrame(
+            Minecraft client, String name, int cellX, int cellY, int cellZ, int frameNumber) {
+        if (frameNumber == 1) {
+            STEPS.add(new Step(name, 10, () -> pose(
+                    client, cellX + 1.0, cellY + 0.5, cellZ, 5.0, 0.15)));
+        }
+        STEPS.add(new Step(name, 1, () -> fire(
+                client, shipId, new BlockCell(cellX, cellY, cellZ), ShieldRegion.FORWARD, 96 + frameNumber * 40)));
+        STEPS.add(new Step(name, 3, () -> grab(client, name,
+                "sustained-fire frame " + frameNumber + " of 3, camera fixed since frame 1, a new "
+                        + "struck cell each frame")));
+    }
+
+    // ------------------------------------------------------------------
+    // Primitives.
+    // ------------------------------------------------------------------
+
+    private static void command(Minecraft client, String command) {
+        if (client.player != null && client.player.connection != null) {
+            client.player.connection.sendCommand(command);
+        }
+    }
+
+    /** See {@code BeamPreview.pose} — identical ship-local look-at camera placement. */
+    private static void pose(
+            Minecraft client, double localX, double localY, double localZ, double metres,
+            double liftFraction) {
+        Optional<Matrix4dc> shipToWorld = shipToWorld(client, shipId);
+        if (shipToWorld.isEmpty()) {
+            LOGGER.warn("{} no ship transform to pose against", TAG);
+            return;
+        }
+        Matrix4dc transform = shipToWorld.get();
+        Vector3d target = transform.transformPosition(new Vector3d(localX, localY, localZ));
+        Vector3d side = transform.transformDirection(new Vector3d(0.0, 0.0, -1.0)).normalize();
+        poseAtWorldTarget(client, target, side, metres, liftFraction);
+    }
+
+    /**
+     * Frames the midpoint of two independently-resolved hulls for shot 07/08. Each hull's own
+     * transform resolves its own point to world space first — never a raw shipyard-local number fed
+     * straight to a world-space command, which is what broke this step the first time round.
+     */
+    private static void frameBothHulls(
+            Minecraft client, double localX, double localY, double localZ) {
+        Optional<Matrix4dc> firstTransform = shipToWorld(client, shipId);
+        if (firstTransform.isEmpty()) {
+            LOGGER.warn("{} no ship transform for the first hull; cannot frame it", TAG);
+            return;
+        }
+        Vector3d firstWorld =
+                firstTransform.get().transformPosition(new Vector3d(localX, localY, localZ));
+        Vector3d target = new Vector3d(firstWorld);
+        if (secondShipId >= 0 && secondHull != null) {
+            Optional<Matrix4dc> secondTransform = shipToWorld(client, secondShipId);
+            if (secondTransform.isPresent()) {
+                double secondLocalX = secondHull.minX() + 0.5;
+                double secondLocalY = secondHull.maxY() + 1.0;
+                double secondLocalZ = (secondHull.minZ() + secondHull.maxZ()) / 2.0;
+                Vector3d secondWorld = secondTransform.get().transformPosition(
+                        new Vector3d(secondLocalX, secondLocalY, secondLocalZ));
+                target.add(secondWorld).mul(0.5);
+            }
+        }
+        poseAtWorldTarget(client, target, new Vector3d(0.0, 0.0, -1.0), 22.0, 0.35);
+    }
+
+    /** Shared tail of {@link #pose} and {@link #frameBothHulls}: a look-at camera in world space. */
+    private static void poseAtWorldTarget(
+            Minecraft client, Vector3d target, Vector3d side, double metres, double liftFraction) {
+        Vector3d camera = new Vector3d(target)
+                .add(new Vector3d(side).mul(metres))
+                .add(0.0, metres * liftFraction, 0.0);
+        camera.y = Math.max(camera.y, MIN_CAMERA_WORLD_Y);
+        Vector3d look = new Vector3d(target).sub(camera);
+        double horizontal = Math.sqrt(look.x * look.x + look.z * look.z);
+        double yaw = Math.toDegrees(Math.atan2(-look.x, look.z));
+        double pitch = Math.toDegrees(-Math.atan2(look.y, horizontal));
+        command(client, String.format(
+                "tp @s %.3f %.3f %.3f %.2f %.2f", camera.x, camera.y, camera.z, yaw, pitch));
+    }
+
+    /**
+     * Pushes one synthetic hull impact through the real client-side path: {@code accept} into the
+     * real {@link HullImpactEffects} store, then — only if the store actually kept it, exactly as
+     * {@link HullImpactClientNetworking#apply} gates it — {@link HullImpactRenderer#spawnBurst}.
+     */
+    private static void fire(Minecraft client, long targetShipId, BlockCell cell, ShieldRegion region, int intensity) {
+        long tick = HullImpactClientState.tick();
+        boolean kept = HullImpactClientState.effects().accept(targetShipId, cell, region, intensity, tick);
+        LOGGER.info(
+                "{} fired ship={} cell={} region={} intensity={} kept={}",
+                TAG, targetShipId, cell, region, intensity, kept);
+        if (kept) {
+            HullImpactRenderer.spawnBurst(client, targetShipId, cell, region, intensity);
+        }
+    }
+
+    private static void grab(Minecraft client, String name, String note) {
+        Screenshot.grab(
+                client.gameDirectory, name + ".png", client.getMainRenderTarget(), message -> { });
+        shotsTaken++;
+        LOGGER.info("{} shot {} - {}", TAG, name, note);
+    }
+
+    private static Optional<Matrix4dc> shipToWorld(Minecraft client, long forShipId) {
+        return VsClientShipTransforms.renderShipToWorld(client.level, forShipId);
+    }
+}

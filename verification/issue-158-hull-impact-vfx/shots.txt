@@ -1,0 +1,22 @@
+HULLIMPACTPREVIEW harness installed
+HULLIMPACTPREVIEW creating a superflat creative world
+HULLIMPACTPREVIEW in world; installing the fixture ship
+HULLIMPACTPREVIEW ship id=3 shipyard-aabb=(-28669955,128,12290044)..(-28669948,129,12290051)
+HULLIMPACTPREVIEW shot 01-baseline-unstruck - the fixture hull before any hull impact has been triggered: no spark, no debris, no readout, nothing drawn at all
+HULLIMPACTPREVIEW fired ship=3 cell=cell(-28669951, 130, 12290047) region=FORWARD intensity=32 kept=true
+HULLIMPACTPREVIEW shot 02-single-hit-low-intensity - one committed hit, low intensity (32/255), close to the camera
+HULLIMPACTPREVIEW fired ship=3 cell=cell(-28669951, 130, 12290049) region=FORWARD intensity=255 kept=true
+HULLIMPACTPREVIEW shot 03-single-hit-high-intensity - one committed hit, full intensity (255/255), same framing as 02: the burst must read as larger than a low-intensity hit at the same distance
+HULLIMPACTPREVIEW fired ship=3 cell=cell(-28669953, 130, 12290047) region=FORWARD intensity=136 kept=true
+HULLIMPACTPREVIEW shot 04-sustained-fire-1 - sustained-fire frame 1 of 3, camera fixed since frame 1, a new struck cell each frame
+HULLIMPACTPREVIEW fired ship=3 cell=cell(-28669952, 130, 12290047) region=FORWARD intensity=176 kept=true
+HULLIMPACTPREVIEW shot 05-sustained-fire-2 - sustained-fire frame 2 of 3, camera fixed since frame 1, a new struck cell each frame
+HULLIMPACTPREVIEW fired ship=3 cell=cell(-28669951, 130, 12290047) region=FORWARD intensity=216 kept=true
+HULLIMPACTPREVIEW shot 06-sustained-fire-3 - sustained-fire frame 3 of 3, camera fixed since frame 1, a new struck cell each frame
+HULLIMPACTPREVIEW second ship id=4
+HULLIMPACTPREVIEW fired ship=3 cell=cell(-28669954, 130, 12290047) region=PORT intensity=180 kept=true
+HULLIMPACTPREVIEW fired ship=4 cell=cell(-28665859, 130, 12290047) region=STARBOARD intensity=180 kept=true
+HULLIMPACTPREVIEW shot 07-two-ships-simultaneous - two independently-struck ships in one frame: each shows its own burst at its own hull, never a shared or fabricated effect
+HULLIMPACTPREVIEW fired ship=3 cell=cell(-28669951, 130, 12290047) region=FORWARD intensity=210 kept=true
+HULLIMPACTPREVIEW shot 08-damage-control-readout - the Damage Control readout line drawn on ScienceHud: region and system, no aggregate health number or bar anywhere in the frame
+HULLIMPACTPREVIEW DONE 8 shots
