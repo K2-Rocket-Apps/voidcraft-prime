@@ -5,14 +5,20 @@ The real Fabric development client rendered these captures against a real Valkyr
 | File | Evidence |
 |---|---|
 | `03-salvo-1.png`, `04-salvo-2.png`, `05-salvo-3.png` | Fixed-camera progression of compact green point-defense dashes; 04 also shows the white-green interception flash. |
-| `02-intercept-kill-flash.png` | Committed `INTERCEPT` flash, distinct from a hull-impact effect. |
+| `02-intercept-kill-flash.png` | Compact committed `INTERCEPT` flash at the reported event position. |
 | `06-tactical-mode-readout.png` | Tactical's `Point-defense — mixed (8 mounts; 5 auto, 2 manual, 1 off)` readout. |
 | `shots.txt` | Real fixture resolution, accepted 3/3 or 4/4 volleys, stored intercepts, and all captures. |
 
-The beam comparison is deliberately linked rather than fabricated into a blank combined frame:
-[`Issue #149's continuous turret beam`](../issue-149-beam-vfx/01-turret-hit-near.png) contrasts with
-the several short travelling dashes here. `PointDefenseTracerStyleTest` and
-`PointDefenseRendererTest` pin that distinction.
+The usable comparison is deliberately a side-by-side table, not the harness's discarded blank
+combined frame:
+
+| Point-defense: short green dashes | Main battery: continuous cyan beam |
+|---|---|
+| ![Point-defense salvo](03-salvo-1.png) | ![Main-battery beam](01-main-battery-beam-reference.png) |
+
+The beam reference is Issue #149's already-reviewed real-client fixture capture. The short-dash/
+continuous-beam distinction is also pinned by `PointDefenseTracerStyleTest` and
+`PointDefenseRendererTest`.
 
 ## Method and limit
 
