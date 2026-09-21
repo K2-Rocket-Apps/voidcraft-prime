@@ -438,8 +438,13 @@ public final class VoidcraftBootstrap implements ModInitializer {
                 discoveryCatalog,
                 ships.blocks(),
                 ships.lifecycle());
-        ShieldSystem shields = new ShieldSystem(registry, Optional.of(discovery.journal()));
+        ShieldSystem shields = new ShieldSystem(
+                registry, Optional.of(discovery.journal()), Optional.of(ships.blocks()));
         ships.lifecycle().addLifecycleListener(shields);
+        // Issue #109: a bank fits its field box to the hull it is created for, and a later
+        // structural change (a deck added or blown off) queues a refit for the next tick rather
+        // than leaving the box sized for a hull the ship no longer has.
+        ships.blocks().addStructureListener(shields);
         PowerNetworkSystem power = new PowerNetworkSystem(
                 registry, powerScheduler, Optional.of(discovery.journal()));
         PowerAllocationSystem allocation =

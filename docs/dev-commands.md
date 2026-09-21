@@ -379,11 +379,13 @@ reset` once the ship has settled puts the rig back on the mass:
   leaves proven at this tier versus what the integration-test tier (`LauncherFireIntegrationTest`,
   `GuidedProjectileIntegrationTest`, `PointDefenseIntegrationTest`) already proves against the real
   domain systems;
-- a shield field box refitted to the ship's real block extent (through `ShieldCommands.setGeometry`
-  with `SERVER` origin, plus a 1.5 m standoff), because the default
-  `ShieldFieldGeometry.standard()` box sits about model coordinate `(0, 0, 0)` and Valkyrien Skies
-  places shipyard coordinates far from that origin — without the refit, hits classify against a box
-  the hull is nowhere near;
+- a shield field box already fitted to the ship's real block extent (`ShieldFieldGeometry.fittedTo`,
+  a 1.5 m standoff beyond the hull), because `ShieldSystem` fits every ship's bank to its own hull
+  automatically as soon as both exist (Issue #109) — the default `ShieldFieldGeometry.standard()`
+  box sits about model coordinate `(0, 0, 0)` and Valkyrien Skies places shipyard coordinates far
+  from that origin, so without a fit, hits would classify against a box the hull is nowhere near;
+  the install summary's `field=` entry reports whatever the bank already carries rather than fitting
+  it again;
 - one `engineering` and one `helm` station, bound via `StationRegistry.bind`, on the hull rather
   than at the ship-local origin, so a developer standing on the plate is actually in proximity of
   the seats.

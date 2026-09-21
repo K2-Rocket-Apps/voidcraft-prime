@@ -5,11 +5,22 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import dev.voidcraft.domain.component.ComponentRegistry;
 import dev.voidcraft.domain.component.fixture.ProbeTypes;
+import dev.voidcraft.domain.ship.ShipBlockPort;
+import dev.voidcraft.domain.ship.ShipDirectory;
+import dev.voidcraft.domain.ship.ShipStatePort;
+import dev.voidcraft.domain.ship.ShipStructureListener;
+import dev.voidcraft.model.block.BlockMutationPlan;
+import dev.voidcraft.model.block.BlockSample;
+import dev.voidcraft.model.block.CommittedPlan;
+import dev.voidcraft.model.block.ShipStructureChange;
+import dev.voidcraft.model.block.StructureChangeKind;
 import dev.voidcraft.model.component.ComponentCause;
 import dev.voidcraft.model.component.ComponentHealth;
 import dev.voidcraft.model.component.ComponentOperatingState;
 import dev.voidcraft.model.component.ComponentPlacement;
 import dev.voidcraft.model.component.ComponentRecord;
+import dev.voidcraft.model.fault.FaultCode;
+import dev.voidcraft.model.fault.ShipResult;
 import dev.voidcraft.model.shield.ShieldBankSnapshot;
 import dev.voidcraft.model.shield.ShieldFaultCode;
 import dev.voidcraft.model.shield.ShieldFieldGeometry;
@@ -22,7 +33,10 @@ import dev.voidcraft.model.shield.ShieldResult;
 import dev.voidcraft.model.ship.ShipEpoch;
 import dev.voidcraft.model.ship.ShipHandle;
 import dev.voidcraft.model.ship.ShipKey;
+import dev.voidcraft.model.ship.ShipKinematics;
+import dev.voidcraft.model.ship.ShipLifecycleState;
 import dev.voidcraft.model.space.BlockCell;
+import dev.voidcraft.model.space.BlockRegion;
 import dev.voidcraft.model.space.DimensionKey;
 import dev.voidcraft.model.space.ModelPoint;
 import dev.voidcraft.model.space.ModelVector;
@@ -32,7 +46,9 @@ import dev.voidcraft.model.space.WorldPoint;
 import dev.voidcraft.model.time.TickStamp;
 import java.util.List;
 import java.util.Optional;
+import java.util.Set;
 import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 
 class ShieldSystemTest {
@@ -252,6 +268,192 @@ class ShieldSystemTest {
                 f.handle.ship(), 0L, ShieldRegionState.charged(ShieldRegion.PORT, 80)).orElseThrow();
         f.system.acknowledge(first);
         assertEquals(1, f.system.snapshotDirty().size());
+    }
+
+    /**
+     * Issue #109: a bank's field box fits itself to the ship's own hull as soon as both a block
+     * port and a real extent exist, without any caller having to fit one, and refits when a
+     * structure-changed notification says the hull moved.
+     */
+    @Nested
+    @DisplayName("Issue #109: automatic field-box fitting")
+    class GeometryFitting {
+
+        private final ShipKey key = new ShipKey(42L);
+        private final ShipHandle handle = new ShipHandle(key, ShipEpoch.INITIAL);
+        private final ShipFrame shipFrame = new ShipFrame(
+                OVERWORLD, ModelPoint.ORIGIN, WorldPoint.ORIGIN, Rotation.IDENTITY, 1.0);
+
+        /** Reproduces the issue's own report verbatim under an unfitted standard() box. */
+        private final BlockRegion offOriginHull =
+                BlockRegion.between(new BlockCell(20, 10, 5), new BlockCell(29, 15, 24));
+
+        private ShipDirectory oneActiveShip() {
+            return new ShipDirectory() {
+                @Override
+                public ShipResult<ShipHandle> resolve(ShipKey ship) {
+                    return ShipResult.of(handle);
+                }
+
+                @Override
+                public ShipResult<ShipLifecycleState> stateOf(ShipKey ship) {
+                    return ShipResult.of(ShipLifecycleState.ACTIVE);
+                }
+
+                @Override
+                public Set<ShipHandle> activeShips() {
+                    return Set.of(handle);
+                }
+            };
+        }
+
+        private ShipStatePort constantFrame() {
+            return new ShipStatePort() {
+                @Override
+                public ShipResult<ShipFrame> frameOf(ShipHandle ship) {
+                    return ShipResult.of(shipFrame);
+                }
+
+                @Override
+                public ShipResult<ShipKinematics> kinematicsOf(ShipHandle ship) {
+                    throw new UnsupportedOperationException("not needed by this test");
+                }
+            };
+        }
+
+        /** A block port whose extent this test can change between ticks, to drive a refit. */
+        private final class FakeBlocks implements ShipBlockPort {
+            private BlockRegion extent;
+
+            private FakeBlocks(BlockRegion extent) {
+                this.extent = extent;
+            }
+
+            @Override
+            public ShipResult<BlockRegion> extentOf(ShipHandle ship) {
+                return extent == null
+                        ? ShipResult.unavailable(FaultCode.SHIP_NOT_LOADED)
+                        : ShipResult.of(extent);
+            }
+
+            @Override
+            public long maxSampleRegionCells() {
+                return 4096L;
+            }
+
+            @Override
+            public ShipResult<BlockSample> sample(ShipHandle ship, BlockCell cell) {
+                throw new UnsupportedOperationException("not needed by this test");
+            }
+
+            @Override
+            public ShipResult<List<BlockSample>> sampleRegion(ShipHandle ship, BlockRegion region) {
+                throw new UnsupportedOperationException("not needed by this test");
+            }
+
+            @Override
+            public ShipResult<CommittedPlan> commit(BlockMutationPlan plan) {
+                throw new UnsupportedOperationException("not needed by this test");
+            }
+
+            @Override
+            public ShipResult<CommittedPlan> commitWithoutStructureNotification(BlockMutationPlan plan) {
+                throw new UnsupportedOperationException("not needed by this test");
+            }
+
+            @Override
+            public void addStructureListener(ShipStructureListener listener) {
+                // Not needed: this test drives onStructureChanged directly rather than through a
+                // real subscription, the same way ShieldSystem itself never samples a block there.
+            }
+        }
+
+        @Test
+        @DisplayName("a new bank fits its box to the hull and classifies without an explicit fit")
+        void newBankFitsToTheHullAutomatically() {
+            FakeBlocks blocks = new FakeBlocks(offOriginHull);
+            ShieldSystem system = new ShieldSystem(
+                    new ComponentRegistry(ShieldEmitterTypes.catalog()),
+                    Optional.empty(),
+                    Optional.of(blocks));
+
+            system.bindActiveFrames(oneActiveShip(), constantFrame(), TICK);
+
+            ShieldFieldGeometry expected =
+                    ShieldFieldGeometry.fittedTo(offOriginHull, ShieldFieldGeometry.standard());
+            assertEquals(expected, system.snapshot(key).orElseThrow().geometry());
+
+            ModelVector portAxis = ShieldRegion.PORT.outwardAxis();
+            ModelPoint portHit = expected.origin().plus(new ModelVector(
+                    portAxis.x() * expected.halfExtents().x(),
+                    portAxis.y() * expected.halfExtents().y(),
+                    portAxis.z() * expected.halfExtents().z()));
+            ShieldHitPlan plan = system.resolve(
+                    handle, 1L, shipFrame.toWorld(portHit), Optional.empty(), Optional.empty(),
+                    ShieldHitCause.AUTHORITATIVE_IMPACT, "issue-109").orElseThrow();
+            assertEquals(ShieldRegion.PORT, plan.classification().region());
+        }
+
+        @Test
+        @DisplayName("without a block port a new bank keeps standard() exactly as before Issue #109")
+        void noBlockPortKeepsStandardGeometry() {
+            ShieldSystem system = new ShieldSystem(new ComponentRegistry(ShieldEmitterTypes.catalog()));
+            system.bindActiveFrames(oneActiveShip(), constantFrame(), TICK);
+            assertEquals(ShieldFieldGeometry.standard(), system.snapshot(key).orElseThrow().geometry());
+        }
+
+        @Test
+        @DisplayName("a stable ship's geometry is not recomputed on ticks with no structure change")
+        void stableShipIsNotRefitOnOrdinaryTicks() {
+            FakeBlocks blocks = new FakeBlocks(offOriginHull);
+            ShieldSystem system = new ShieldSystem(
+                    new ComponentRegistry(ShieldEmitterTypes.catalog()),
+                    Optional.empty(),
+                    Optional.of(blocks));
+
+            system.bindActiveFrames(oneActiveShip(), constantFrame(), new TickStamp(1L));
+            long fittedRevision = system.snapshot(key).orElseThrow().revision();
+
+            // A hull query that would misbehave if it were consulted every tick: any later call
+            // throws, so a second and third bindActiveFrames proves ensureBank did not re-read it.
+            blocks.extent = null;
+            system.bindActiveFrames(oneActiveShip(), constantFrame(), new TickStamp(2L));
+            system.bindActiveFrames(oneActiveShip(), constantFrame(), new TickStamp(3L));
+
+            assertEquals(fittedRevision, system.snapshot(key).orElseThrow().revision());
+        }
+
+        @Test
+        @DisplayName("a structure change queues a refit that the next tick applies")
+        void structureChangeRefitsAnExistingBank() {
+            BlockRegion shrunkHull =
+                    BlockRegion.between(new BlockCell(20, 10, 5), new BlockCell(24, 15, 24));
+            FakeBlocks blocks = new FakeBlocks(offOriginHull);
+            ShieldSystem system = new ShieldSystem(
+                    new ComponentRegistry(ShieldEmitterTypes.catalog()),
+                    Optional.empty(),
+                    Optional.of(blocks));
+
+            system.bindActiveFrames(oneActiveShip(), constantFrame(), new TickStamp(1L));
+            ShieldFieldGeometry beforeLoss = system.snapshot(key).orElseThrow().geometry();
+            long revisionBeforeLoss = system.snapshot(key).orElseThrow().revision();
+
+            // The bow is blown off; the hull's own extent shrinks, and the structure listener
+            // learns about it exactly as it would from a real ShipBlockPort.addStructureListener
+            // subscription — the callback only records the ship, it never samples a block.
+            blocks.extent = shrunkHull;
+            system.onStructureChanged(new ShipStructureChange(
+                    handle, shrunkHull, StructureChangeKind.BLOCKS_REMOVED, new TickStamp(2L),
+                    Optional.empty()));
+            system.bindActiveFrames(oneActiveShip(), constantFrame(), new TickStamp(2L));
+
+            ShieldBankSnapshot after = system.snapshot(key).orElseThrow();
+            ShieldFieldGeometry expected =
+                    ShieldFieldGeometry.fittedTo(shrunkHull, ShieldFieldGeometry.standard());
+            assertEquals(expected, after.geometry());
+            assertTrue(!after.geometry().equals(beforeLoss));
+            assertEquals(revisionBeforeLoss + 1L, after.revision());
+        }
     }
 
     private record Fixture(

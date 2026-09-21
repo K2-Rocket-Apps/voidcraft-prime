@@ -2,12 +2,16 @@ package dev.voidcraft.domain.shield;
 
 import dev.voidcraft.domain.component.BoundedCausalJournal;
 import dev.voidcraft.domain.component.ComponentRegistry;
+import dev.voidcraft.domain.ship.ShipBlockPort;
 import dev.voidcraft.domain.ship.ShipDirectory;
 import dev.voidcraft.domain.ship.ShipLifecycleListener;
 import dev.voidcraft.domain.ship.ShipStatePort;
+import dev.voidcraft.domain.ship.ShipStructureListener;
+import dev.voidcraft.model.block.ShipStructureChange;
 import dev.voidcraft.model.component.ComponentKey;
 import dev.voidcraft.model.component.ComponentRecord;
 import dev.voidcraft.model.component.ComponentResult;
+import dev.voidcraft.model.fault.ShipResult;
 import dev.voidcraft.model.shield.ShieldBankSnapshot;
 import dev.voidcraft.model.shield.ShieldClassifier;
 import dev.voidcraft.model.shield.ShieldClassification;
@@ -26,6 +30,7 @@ import dev.voidcraft.model.ship.ShipHandle;
 import dev.voidcraft.model.ship.ShipKey;
 import dev.voidcraft.model.ship.ShipLifecycleState;
 import dev.voidcraft.model.ship.ShipLifecycleTransition;
+import dev.voidcraft.model.space.BlockRegion;
 import dev.voidcraft.model.space.ShipFrame;
 import dev.voidcraft.model.space.WorldPoint;
 import dev.voidcraft.model.space.WorldVector;
@@ -57,7 +62,7 @@ import java.util.Set;
  * per-region state. Clients never enter here through {@link ShieldCommands}.
  */
 @CalledOn(ThreadRole.GAME)
-public final class ShieldSystem implements ShipLifecycleListener {
+public final class ShieldSystem implements ShipLifecycleListener, ShipStructureListener {
 
     /**
      * Unpowered default capacity until Issue #21 allocates real generation. One unit, not a
@@ -67,6 +72,7 @@ public final class ShieldSystem implements ShipLifecycleListener {
 
     private final ComponentRegistry emitters;
     private final Optional<BoundedCausalJournal> journal;
+    private final Optional<ShipBlockPort> blocks;
     private final Map<ShipKey, ShieldBankSnapshot> banks = new LinkedHashMap<>();
     private final Map<ShipKey, BoundView> views = new LinkedHashMap<>();
     private final Map<ShipKey, ShieldHitResult> lastHit = new LinkedHashMap<>();
@@ -74,6 +80,12 @@ public final class ShieldSystem implements ShipLifecycleListener {
     private final Map<ShipKey, Long> bindVersions = new LinkedHashMap<>();
     private final Set<ShipKey> dirty = new LinkedHashSet<>();
     private final Set<ShipKey> retired = new LinkedHashSet<>();
+    // Issue #109: ships whose block extent may have moved since their bank's field box was last
+    // fitted. Populated from onStructureChanged (never sampling a block there, only recording the
+    // key) and drained in ensureBank, so a stable ship's steady-state tick cost stays exactly the
+    // containsKey/remove checks it already paid — refitting is bounded to ships a real structure
+    // event actually named, never a per-tick scan.
+    private final Set<ShipKey> needsGeometryRefit = new LinkedHashSet<>();
     private final List<ShieldHitResult> committedThisTick = new ArrayList<>();
     private Optional<TickStamp> currentTick = Optional.empty();
     private long publicationFailures;
@@ -90,8 +102,23 @@ public final class ShieldSystem implements ShipLifecycleListener {
      * @param journal optional causal journal; empty skips appends
      */
     public ShieldSystem(ComponentRegistry emitters, Optional<BoundedCausalJournal> journal) {
+        this(emitters, journal, Optional.empty());
+    }
+
+    /**
+     * @param emitters the live component registry used to validate emitter associations
+     * @param journal optional causal journal; empty skips appends
+     * @param blocks optional block port; empty keeps every bank on {@link
+     *     dev.voidcraft.model.shield.ShieldFieldGeometry#standard()} exactly as before Issue #109,
+     *     present lets a bank's field box fit itself to the ship's own hull automatically
+     */
+    public ShieldSystem(
+            ComponentRegistry emitters,
+            Optional<BoundedCausalJournal> journal,
+            Optional<ShipBlockPort> blocks) {
         this.emitters = Objects.requireNonNull(emitters, "emitters");
         this.journal = Objects.requireNonNull(journal, "journal");
+        this.blocks = Objects.requireNonNull(blocks, "blocks");
     }
 
     /**
@@ -122,6 +149,7 @@ public final class ShieldSystem implements ShipLifecycleListener {
         nextHitSequence.remove(ship);
         bindVersions.remove(ship);
         dirty.remove(ship);
+        needsGeometryRefit.remove(ship);
         retired.add(ship);
     }
 
@@ -633,7 +661,7 @@ public final class ShieldSystem implements ShipLifecycleListener {
         Objects.requireNonNull(state, "state");
         beginTick(tick);
         for (ShipHandle ship : directory.activeShips()) {
-            ensureBank(ship.ship());
+            ensureBank(ship);
             var frame = state.frameOf(ship);
             if (!frame.isAvailable()) {
                 unbind(ship.ship());
@@ -692,7 +720,7 @@ public final class ShieldSystem implements ShipLifecycleListener {
         ShipKey key = transition.after().ship();
         if (transition.to() == ShipLifecycleState.DISCOVERED
                 || transition.to() == ShipLifecycleState.ACTIVE) {
-            ensureBank(key);
+            ensureBank(transition.after());
         }
         if (transition.runsLifecycleFence()) {
             unbind(key);
@@ -743,9 +771,72 @@ public final class ShieldSystem implements ShipLifecycleListener {
         beginTick(tick);
     }
 
-    private void ensureBank(ShipKey ship) {
-        if (!banks.containsKey(ship)) {
-            install(ShieldBankSnapshot.charged(ship, DEFAULT_CAPACITY));
+    /**
+     * Creates a ship's bank on first sight, fitted to its hull when the extent is already known,
+     * and drains a pending refit for an existing bank whose hull changed since it was last fitted.
+     *
+     * <p>Issue #109: a newly created bank tries {@link #fittedGeometry} once; a hull not yet
+     * resolved (no block port, or the extent genuinely unavailable) keeps {@link
+     * dev.voidcraft.model.shield.ShieldFieldGeometry#standard()} and is queued for a retry exactly
+     * like a structure-changed ship is, so it self-corrects the first tick its extent answers rather
+     * than staying wrong forever. A ship whose fit already succeeded and whose hull has not changed
+     * since costs one {@code Map#get} and one {@code Set#remove} that both return negatively — no
+     * extent read, no allocation.
+     */
+    private void ensureBank(ShipHandle ship) {
+        ShipKey key = ship.ship();
+        ShieldBankSnapshot bank = banks.get(key);
+        if (bank == null) {
+            Optional<ShieldFieldGeometry> fitted = fittedGeometry(ship);
+            ShieldBankSnapshot charged = ShieldBankSnapshot.charged(key, DEFAULT_CAPACITY);
+            install(fitted
+                    .map(geometry -> new ShieldBankSnapshot(
+                            key, charged.revision(), geometry, charged.regions()))
+                    .orElse(charged));
+            if (fitted.isEmpty() && blocks.isPresent()) {
+                needsGeometryRefit.add(key);
+            }
+            return;
+        }
+        if (needsGeometryRefit.remove(key)) {
+            Optional<ShieldFieldGeometry> fitted = fittedGeometry(ship);
+            if (fitted.isEmpty()) {
+                needsGeometryRefit.add(key);
+            } else if (!fitted.get().equals(bank.geometry())) {
+                install(new ShieldBankSnapshot(key, bank.revision() + 1L, fitted.get(), bank.regions()));
+            }
+        }
+    }
+
+    /**
+     * Fits a field box to {@code ship}'s current block extent, or empty when there is no block port
+     * or the extent is not yet answerable — the same best-effort-by-design fallback {@code
+     * DevFixtureRig}'s fitting used before this arithmetic moved to {@link
+     * dev.voidcraft.model.shield.ShieldFieldGeometry#fittedTo}.
+     */
+    private Optional<ShieldFieldGeometry> fittedGeometry(ShipHandle ship) {
+        if (blocks.isEmpty()) {
+            return Optional.empty();
+        }
+        ShipResult<BlockRegion> extent = blocks.get().extentOf(ship);
+        if (!extent.isAvailable()) {
+            return Optional.empty();
+        }
+        return Optional.of(ShieldFieldGeometry.fittedTo(extent.orElseThrow(), ShieldFieldGeometry.standard()));
+    }
+
+    /**
+     * Records that a ship's hull may have moved since its bank's field box was fitted. Coalesces a
+     * bounded obligation and returns; the actual refit happens from {@link #ensureBank}, never a
+     * block sample here.
+     *
+     * @param change what changed, and where
+     */
+    @Override
+    public void onStructureChanged(ShipStructureChange change) {
+        Objects.requireNonNull(change, "change");
+        if (blocks.isPresent()) {
+            needsGeometryRefit.add(change.ship().ship());
         }
     }
 

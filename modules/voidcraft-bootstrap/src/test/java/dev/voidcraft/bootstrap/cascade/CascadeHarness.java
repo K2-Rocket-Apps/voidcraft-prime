@@ -85,8 +85,6 @@ import dev.voidcraft.domain.propulsion.PropulsionCommands;
 import dev.voidcraft.domain.propulsion.PropulsionSystem;
 import dev.voidcraft.domain.propulsion.ThrusterExtension;
 import dev.voidcraft.domain.propulsion.ThrusterTypes;
-import dev.voidcraft.domain.shield.ShieldCommandOrigin;
-import dev.voidcraft.domain.shield.ShieldCommands;
 import dev.voidcraft.domain.shield.ShieldEmitterTypes;
 import dev.voidcraft.domain.shield.ShieldFailureEffectHook;
 import dev.voidcraft.domain.shield.ShieldFailureEvent;
@@ -164,7 +162,6 @@ import dev.voidcraft.model.propulsion.ActuatorControlState;
 import dev.voidcraft.model.propulsion.ActuatorExclusionReason;
 import dev.voidcraft.model.propulsion.PropulsionSolution;
 import dev.voidcraft.model.shield.ShieldBankSnapshot;
-import dev.voidcraft.model.shield.ShieldFieldGeometry;
 import dev.voidcraft.model.shield.ShieldFrequencyTuning;
 import dev.voidcraft.model.shield.ShieldRegion;
 import dev.voidcraft.model.shield.ShieldRegionState;
@@ -507,7 +504,7 @@ final class CascadeHarness {
         allocation.governGeneration(reactors);
         gas = new CompartmentAtmosphereSystem(
                 atmosphere, registry, allocation, AtmosphereTuning.defaults(), Optional.of(journal));
-        shields = new ShieldSystem(registry, Optional.of(journal));
+        shields = new ShieldSystem(registry, Optional.of(journal), Optional.of(world.blocks()));
         shieldPower = new ShieldPowerSystem(
                 registry, shields, allocation, power, shieldTuning,
                 ShieldFrequencyTuning.defaults(), Optional.of(journal),
@@ -602,6 +599,7 @@ final class CascadeHarness {
         world.lifecycle().addLifecycleListener(reactors);
         world.lifecycle().addLifecycleListener(gas);
         world.lifecycle().addLifecycleListener(shields);
+        world.blocks().addStructureListener(shields);
         world.lifecycle().addLifecycleListener(shieldPower);
         world.lifecycle().addLifecycleListener(damage);
         world.lifecycle().addLifecycleListener(decompression);
@@ -938,8 +936,8 @@ final class CascadeHarness {
     /**
      * The smallest displacement that puts an unguided round outside the target's shield field.
      *
-     * <p>Derived from the hull the fixture actually built and the standoff {@link
-     * #fitShieldField} actually fitted, rather than chosen: a hard-coded number would be a
+     * <p>Derived from the hull the fixture actually built and the standoff {@code ShieldSystem}
+     * actually fitted (Issue #109), rather than chosen: a hard-coded number would be a
      * fixture value tuned around whatever the ship happens to be, and would stop meaning "misses"
      * the first time a deck is added. The extra metre is clearance, so the answer does not sit on
      * the boundary the classifier is deciding.
@@ -976,39 +974,11 @@ final class CascadeHarness {
         lowerStarboardThruster = registerThruster(CascadeShip.LOWER_STARBOARD_THRUSTER_CELL);
         portEmitter = register(
                 ShieldEmitterTypes.EMITTER, CascadeShip.PORT_EMITTER_CELL, UP, Optional.empty());
-        fitShieldField();
+        // Issue #109: ShieldSystem fits this hull's field box to CascadeShip.blocks() itself, the
+        // moment world.reload(ship) first gives it a bank in the constructor — no explicit fit
+        // needed here any more.
         long revision = shields.snapshot(ship).orElseThrow().revision();
         shields.setEmitters(ship, revision, ShieldRegion.PORT, List.of(portEmitter)).orElseThrow();
-    }
-
-    /**
-     * Fits the shield field box to this hull, through the same {@code ShieldCommands.setGeometry}
-     * entry point {@code DevFixtureRig} uses and with the same arithmetic.
-     *
-     * <p>{@code ShieldFieldGeometry.standard()} is a 32x16x32 m box about model {@code (0, 0, 0)},
-     * and a ship's model coordinates are nowhere near that origin — this hull's are entirely
-     * positive. Left unfitted, a port-flank hit normalises against a box the ship is not centred in
-     * and classifies as {@code DORSAL}, which is the same defect Issue #25's live run found on a
-     * real hull. Fitting is configuration, not a new mechanism: the classifier, tie order, and every
-     * policy stay exactly as ADR-0013 defined them.
-     */
-    private void fitShieldField() {
-        BlockRegion extent = world.blocks().extentOf(handle()).orElseThrow();
-        ModelPoint centre = new ModelPoint(
-                (extent.min().x() + extent.max().x() + 1) / 2.0,
-                (extent.min().y() + extent.max().y() + 1) / 2.0,
-                (extent.min().z() + extent.max().z() + 1) / 2.0);
-        ModelVector halfExtents = new ModelVector(
-                (extent.max().x() - extent.min().x() + 1) / 2.0 + FIELD_STANDOFF_METRES,
-                (extent.max().y() - extent.min().y() + 1) / 2.0 + FIELD_STANDOFF_METRES,
-                (extent.max().z() - extent.min().z() + 1) / 2.0 + FIELD_STANDOFF_METRES);
-        ShieldFieldGeometry standard = ShieldFieldGeometry.standard();
-        new ShieldCommands(shields).setGeometry(
-                ShieldCommandOrigin.SERVER, ship, shields.snapshot(ship).orElseThrow().revision(),
-                new ShieldFieldGeometry(
-                        centre, halfExtents, standard.surfaceEpsilonMetres(),
-                        standard.maxNormalizedDistance(), standard.interiorPolicy(),
-                        standard.outsidePolicy(), standard.tieOrder())).orElseThrow();
     }
 
     ComponentKey registerThruster(BlockCell cell) {
