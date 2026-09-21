@@ -1,0 +1,334 @@
+package dev.voidcraft.adapter.fabric.client.projectile;
+
+import dev.voidcraft.model.projectile.MunitionKind;
+import dev.voidcraft.model.projectile.MunitionVisualStyle;
+import dev.voidcraft.model.projectile.ProjectileBodyDetail;
+import java.util.ArrayList;
+import java.util.List;
+import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents;
+import net.minecraft.client.Minecraft;
+import net.minecraft.client.Screenshot;
+import net.minecraft.client.gui.screens.AccessibilityOnboardingScreen;
+import net.minecraft.client.gui.screens.TitleScreen;
+import net.minecraft.core.registries.Registries;
+import net.minecraft.world.Difficulty;
+import net.minecraft.world.level.GameRules;
+import net.minecraft.world.level.GameType;
+import net.minecraft.world.level.LevelSettings;
+import net.minecraft.world.level.WorldDataConfiguration;
+import net.minecraft.world.level.levelgen.WorldOptions;
+import net.minecraft.world.level.levelgen.presets.WorldPresets;
+import org.joml.Vector3d;
+import org.lwjgl.glfw.GLFW;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+
+/**
+ * TEMPORARY evidence harness for Issue #153. It must never be committed into the mod source tree;
+ * it lives in {@code verification/issue-153-projectile-vfx/} as a {@code .java.txt} so no build
+ * tool picks it up, exactly as Issue #149's {@code BeamPreview} and Issue #163's {@code
+ * LockPreview} do.
+ *
+ * <p>What it does, once per client launch and entirely from the client tick: creates a superflat
+ * creative world, poses a spectating camera, and for each scripted shot pushes a synthetic launch
+ * and trajectory snapshot straight into the real {@link ProjectileClientState} store — the same
+ * store {@code ProjectileClientNetworking} feeds from a decoded packet — then asks Minecraft for a
+ * screenshot of the frame the real {@link ProjectileRenderer} drew. Nothing about the drawing is
+ * stubbed: the store, {@code MunitionVisualStyle}'s per-family table, {@code ProjectileBodyDetail}'s
+ * level-of-detail decision, {@code ProjectileBodyGeometry}, and the additive render pass are all the
+ * shipped code.
+ *
+ * <p>A projectile has no ship transform to pose against — {@code ProjectileTracks} is world-space
+ * only — so, unlike {@code BeamPreview}, this harness needs no Valkyrien Skies fixture ship at all.
+ * The camera is posed directly in world coordinates.
+ *
+ * <p>What is synthetic is the <b>launch and snapshot events</b> themselves. This build has no
+ * live-fire developer command, so the harness supplies the origin, velocity, and munition kind a
+ * real {@code voidcraft:projectile_event}/{@code projectile_snapshot} pair would have carried, by
+ * calling {@link ProjectileClientState#acceptEvent} and {@link ProjectileClientState#acceptSnapshot}
+ * directly — the exact calls {@code ProjectileClientNetworking} makes after decoding a packet.
+ * README.md states that limit rather than leaving a reader to infer it.
+ *
+ * <p>Installation and use: {@code verification/issue-153-projectile-vfx/README.md}.
+ */
+public final class ProjectilePreview {
+
+    private static final Logger LOGGER = LoggerFactory.getLogger("voidcraft/projectile-preview");
+
+    /** The marker every line carries, so capture.sh can wait on one and collect the rest. */
+    private static final String TAG = "PROJECTILEPREVIEW";
+
+    /** Shared climb-and-drift heading for every scripted round: visibly angled, never axis-aligned. */
+    private static final Vector3d HEADING = new Vector3d(1.6, 0.8, 0.0);
+
+    private static final List<Step> STEPS = new ArrayList<>();
+
+    private static Phase phase = Phase.TITLE;
+    private static int waitTicks;
+    private static int stepIndex;
+    private static int shotsTaken;
+    private static long nextVisualId = 1;
+
+    private ProjectilePreview() {
+    }
+
+    /** Called from VoidcraftClientBootstrap.onInitializeClient while the harness is installed. */
+    public static void register() {
+        LOGGER.info("{} harness installed", TAG);
+        ClientTickEvents.END_CLIENT_TICK.register(ProjectilePreview::tick);
+    }
+
+    private enum Phase { TITLE, JOIN, RUN, DONE }
+
+    private record Step(String label, int delayTicks, Runnable action) {
+    }
+
+    private static void tick(Minecraft client) {
+        if (waitTicks > 0) {
+            waitTicks--;
+            return;
+        }
+        switch (phase) {
+            case TITLE -> createWorld(client);
+            case JOIN -> joinAndSetUp(client);
+            case RUN -> runNextStep();
+            case DONE -> { }
+        }
+    }
+
+    private static void createWorld(Minecraft client) {
+        if (client.screen instanceof AccessibilityOnboardingScreen) {
+            // A fresh run/ directory has no options.txt, so 1.20.1 shows "Welcome to Minecraft" and
+            // waits for a click nobody is there to give. capture.sh writes onboardAccessibility:false
+            // to avoid it; this is the second guard, because a stalled client looks exactly like a
+            // slow one.
+            LOGGER.info("{} dismissing the accessibility onboarding screen", TAG);
+            client.options.onboardAccessibility = false;
+            client.setScreen(new TitleScreen());
+            return;
+        }
+        if (!(client.screen instanceof TitleScreen)) {
+            return;
+        }
+        client.options.pauseOnLostFocus = false;
+        GLFW.glfwSetWindowSize(client.getWindow().getWindow(), 1280, 720);
+        LOGGER.info("{} creating a superflat creative world", TAG);
+        LevelSettings settings = new LevelSettings(
+                "projectile-preview", GameType.CREATIVE, false, Difficulty.PEACEFUL, true,
+                new GameRules(), WorldDataConfiguration.DEFAULT);
+        client.createWorldOpenFlows().createFreshLevel(
+                "projectile-preview",
+                settings,
+                new WorldOptions(153L, false, false),
+                registries -> registries.registryOrThrow(Registries.WORLD_PRESET)
+                        .getOrThrow(WorldPresets.FLAT)
+                        .createWorldDimensions());
+        phase = Phase.JOIN;
+        waitTicks = 40;
+    }
+
+    private static void joinAndSetUp(Minecraft client) {
+        if (client.level == null || client.player == null || client.player.connection == null) {
+            return;
+        }
+        LOGGER.info("{} in world; no fixture ship needed, ProjectileTracks is world-space only", TAG);
+        client.options.hideGui = true;
+        command(client, "gamerule doDaylightCycle false");
+        command(client, "gamerule doWeatherCycle false");
+        command(client, "gamerule doMobSpawning false");
+        command(client, "weather clear");
+        command(client, "time set midnight");
+        command(client, "gamemode spectator");
+        buildScript(client);
+        phase = Phase.RUN;
+        waitTicks = 20;
+    }
+
+    private static void runNextStep() {
+        if (stepIndex >= STEPS.size()) {
+            LOGGER.info("{} DONE {} shots", TAG, shotsTaken);
+            phase = Phase.DONE;
+            return;
+        }
+        Step step = STEPS.get(stepIndex++);
+        step.action().run();
+        waitTicks = step.delayTicks();
+    }
+
+    // ------------------------------------------------------------------
+    // The script.
+    // ------------------------------------------------------------------
+
+    private static void buildScript(Minecraft client) {
+        // 01/02: a torpedo near (full detail: oriented body plus engine glow) and far (past its
+        // 96m glow-only threshold, still inside the 192m interest radius: glow alone).
+        shot(client, "01-torpedo-near", "torpedo, full detail, 10m, night sky behind",
+                MunitionKind.TORPEDO, 0, 100, 0, 10.0, 0.18, "midnight");
+        shot(client, "02-torpedo-far", "torpedo past its 96m glow-only threshold, 110m, night sky behind",
+                MunitionKind.TORPEDO, 0, 100, 40, 110.0, 0.05, "midnight");
+
+        // 03/04: the same pair for a missile, whose glow-only threshold is nearer (64m).
+        shot(client, "03-missile-near", "missile, full detail, 10m, night sky behind",
+                MunitionKind.MISSILE, 0, 100, 80, 10.0, 0.18, "midnight");
+        shot(client, "04-missile-far", "missile past its 64m glow-only threshold, 80m, night sky behind",
+                MunitionKind.MISSILE, 0, 100, 120, 80.0, 0.06, "midnight");
+
+        // 05: both families in one frame at full detail, 6m apart — the "distinguishable" criterion.
+        // A torpedo has never been drawn beside a point-defense round because ADR-0036 Decision 3
+        // means point defense never fires one; this is the distinction that exists, side by side.
+        pairShot(client, "05-both-near-contrast",
+                "torpedo (larger, cyan glow) beside a missile (smaller, orange glow), 14m, full detail",
+                0, 100, 160, 3.0, 14.0, 0.15, "midnight");
+
+        // 06: both past their own glow-only threshold — still distinguishable by glow colour alone.
+        pairShot(client, "06-both-far-glow-only",
+                "both families at 110m, both past their own glow-only threshold, glow colour only",
+                0, 100, 200, 5.0, 110.0, 0.05, "midnight");
+
+        // 07: past the 192m interest radius. Noon, so the ground and horizon are legible, proving
+        // this is a real scene with nothing drawn rather than a camera pointed at nothing at all.
+        shot(client, "07-culled-beyond-radius",
+                "210m, past the 192m interest radius: the round is not drawn",
+                MunitionKind.TORPEDO, 0, 100, 240, 210.0, 0.02, "noon");
+
+        // 08/09/10: launch, screenshot, fire the terminal event, screenshot again. Each pair is the
+        // "clip" the issue asks for: the visual present, then gone within one tick.
+        terminalDemo(client, "08-impact", "impact", MunitionKind.TORPEDO,
+                ProjectileEventKind.IMPACT, 0, 100, 280, 10.0, 0.18);
+        terminalDemo(client, "09-miss", "miss", MunitionKind.MISSILE,
+                ProjectileEventKind.MISS, 0, 100, 320, 10.0, 0.18);
+        terminalDemo(client, "10-intercept", "intercept", MunitionKind.TORPEDO,
+                ProjectileEventKind.INTERCEPT, 0, 100, 360, 10.0, 0.18);
+    }
+
+    /** One scripted shot: set the clock, pose the camera, launch one round, screenshot the frame. */
+    private static void shot(
+            Minecraft client, String name, String note, MunitionKind kind,
+            double targetX, double targetY, double targetZ, double cameraMetres,
+            double cameraLift, String time) {
+        STEPS.add(new Step(name, 20, () -> {
+            command(client, "time set " + time);
+            pose(client, targetX, targetY, targetZ, cameraMetres, cameraLift);
+        }));
+        STEPS.add(new Step(name, 2, () -> launch(client, kind, targetX, targetY, targetZ)));
+        STEPS.add(new Step(name, 4, () -> grab(client, name, note)));
+    }
+
+    /**
+     * Both families in one frame, separated along the axis perpendicular to the camera's view so
+     * they read side by side rather than one behind the other.
+     */
+    private static void pairShot(
+            Minecraft client, String name, String note, double midX, double midY, double midZ,
+            double separationMetres, double cameraMetres, double cameraLift, String time) {
+        STEPS.add(new Step(name, 20, () -> {
+            command(client, "time set " + time);
+            pose(client, midX, midY, midZ, cameraMetres, cameraLift);
+        }));
+        STEPS.add(new Step(name, 2, () -> {
+            launch(client, MunitionKind.TORPEDO, midX - separationMetres, midY, midZ);
+            launch(client, MunitionKind.MISSILE, midX + separationMetres, midY, midZ);
+        }));
+        STEPS.add(new Step(name, 4, () -> grab(client, name, note)));
+    }
+
+    /** Launch, screenshot, terminate, screenshot: the visual present, then gone within one tick. */
+    private static void terminalDemo(
+            Minecraft client, String prefix, String kindLabel, MunitionKind munition,
+            ProjectileEventKind terminalKind, double targetX, double targetY, double targetZ,
+            double cameraMetres, double cameraLift) {
+        STEPS.add(new Step(prefix + "-setup", 20, () -> {
+            command(client, "time set midnight");
+            pose(client, targetX, targetY, targetZ, cameraMetres, cameraLift);
+        }));
+        long[] idHolder = new long[1];
+        STEPS.add(new Step(prefix + "-launch", 3,
+                () -> idHolder[0] = launch(client, munition, targetX, targetY, targetZ)));
+        STEPS.add(new Step(prefix + "-before", 4, () -> grab(
+                client, prefix + "-1-before-" + kindLabel, "round visible before its " + kindLabel)));
+        STEPS.add(new Step(prefix + "-terminal", 1,
+                () -> terminal(client, idHolder[0], terminalKind, targetX, targetY, targetZ)));
+        STEPS.add(new Step(prefix + "-after", 2, () -> grab(
+                client, prefix + "-2-after-" + kindLabel, "round gone the tick after its " + kindLabel)));
+    }
+
+    // ------------------------------------------------------------------
+    // Primitives.
+    // ------------------------------------------------------------------
+
+    private static void command(Minecraft client, String command) {
+        if (client.player != null && client.player.connection != null) {
+            client.player.connection.sendCommand(command);
+        }
+    }
+
+    /**
+     * Teleports the spectating camera so it looks at one world point from {@code metres} away,
+     * offset along world +Z and lifted by a fraction of that distance — so an object varying along
+     * world X moves left-right across the frame and one varying along world Y moves up-down,
+     * exactly what makes an oriented body's heading legible.
+     */
+    private static void pose(
+            Minecraft client, double targetX, double targetY, double targetZ, double metres,
+            double liftFraction) {
+        double cameraX = targetX;
+        double cameraY = targetY + metres * liftFraction;
+        double cameraZ = targetZ + metres;
+        double lookX = targetX - cameraX;
+        double lookY = targetY - cameraY;
+        double lookZ = targetZ - cameraZ;
+        double horizontal = Math.sqrt(lookX * lookX + lookZ * lookZ);
+        double yaw = Math.toDegrees(Math.atan2(-lookX, lookZ));
+        double pitch = Math.toDegrees(-Math.atan2(lookY, horizontal));
+        command(client, String.format(
+                "tp @s %.3f %.3f %.3f %.2f %.2f", cameraX, cameraY, cameraZ, yaw, pitch));
+    }
+
+    /**
+     * Pushes one synthetic launch event plus its first snapshot into the real store — exactly what
+     * {@code ProjectileClientNetworking} would hand {@link ProjectileClientState} after decoding a
+     * {@code voidcraft:projectile_event} LAUNCH and a {@code voidcraft:projectile_snapshot} — and
+     * logs the range-based level-of-detail decision the renderer will make for it.
+     */
+    private static long launch(Minecraft client, MunitionKind kind, double x, double y, double z) {
+        long id = nextVisualId++;
+        boolean launchStored = ProjectileClientState.acceptEvent(new ProjectileEventPacket.Payload(
+                id, (byte) ProjectileEventKind.LAUNCH.ordinal(), (byte) kind.ordinal(), x, y, z));
+        ProjectileClientState.acceptSnapshot(new ProjectileSnapshotPacket.Payload(
+                id, x, y, z, (float) HEADING.x, (float) HEADING.y, (float) HEADING.z));
+        if (client.player != null) {
+            double range = new Vector3d(client.player.getX(), client.player.getEyeY(), client.player.getZ())
+                    .distance(x, y, z);
+            MunitionVisualStyle style = MunitionVisualStyle.of(kind);
+            ProjectileBodyDetail detail = ProjectileBodyDetail.select(
+                    range, style.lodGlowOnlyMetres(), ProjectileBroadcast.INTEREST_RADIUS_METRES);
+            LOGGER.info(
+                    "{} launch id={} kind={} launchStored={} range={} lodThreshold={} detail={}",
+                    TAG, id, kind, launchStored, round(range), style.lodGlowOnlyMetres(), detail);
+        }
+        return id;
+    }
+
+    /** Fires one terminal event for a round already tracked, and logs whether its track survived. */
+    private static void terminal(
+            Minecraft client, long id, ProjectileEventKind kind, double x, double y, double z) {
+        boolean trackedBefore = ProjectileClientState.tracks().track(id).isPresent();
+        boolean stored = ProjectileClientState.acceptEvent(new ProjectileEventPacket.Payload(
+                id, (byte) kind.ordinal(), ProjectileEventPacket.UNKNOWN_MUNITION_KIND, x, y, z));
+        boolean trackedAfter = ProjectileClientState.tracks().track(id).isPresent();
+        LOGGER.info(
+                "{} terminal id={} kind={} stored={} trackedBefore={} trackedAfter={}",
+                TAG, id, kind, stored, trackedBefore, trackedAfter);
+    }
+
+    private static void grab(Minecraft client, String name, String note) {
+        Screenshot.grab(
+                client.gameDirectory, name + ".png", client.getMainRenderTarget(), message -> { });
+        shotsTaken++;
+        LOGGER.info("{} shot {} - {}", TAG, name, note);
+    }
+
+    private static double round(double value) {
+        return Math.round(value * 100.0) / 100.0;
+    }
+}

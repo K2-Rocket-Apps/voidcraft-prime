@@ -39,7 +39,10 @@
   `ProjectileClientStateTest`, and every pre-existing
   power/shield/damage/station suite (proved unchanged) on every `./gradlew build`; a live
   `/voidcraftdev fixture install` smoke test in
-  [`verification/issue-26-guided-weapons-point-defense`](../../verification/issue-26-guided-weapons-point-defense/README.md)
+  [`verification/issue-26-guided-weapons-point-defense`](../../verification/issue-26-guided-weapons-point-defense/README.md);
+  real client screenshots of the Issue #153 renderer, near/far/culled/side-by-side and disappearing
+  on every terminal event, in
+  [`verification/issue-153-projectile-vfx`](../../verification/issue-153-projectile-vfx/README.md)
 
 ## Context
 
@@ -163,6 +166,19 @@ projectile HUD. A "point-defense round" is also not a drawable object and was ne
 defense resolves interception directly against an incoming projectile (Decision 3) and never models
 an interceptor round of its own, so the visual distinction Issue #153 asks for is between the
 `MunitionKind` families a launcher actually fires.
+
+PR #180 left Issue #153 open for two things review cannot settle: real client evidence, and a call
+only the repository owner could make. Both are now resolved. `verification/issue-153-projectile-vfx/`
+holds real client screenshots — a torpedo and a missile each near (full detail) and past their own
+`lodGlowOnlyMetres` threshold (glow only), both families in one frame at close range and again past
+their thresholds, a round past `ProjectileBroadcast.INTEREST_RADIUS_METRES` drawing nothing against a
+still-visible horizon, and a launch/screenshot/terminal-event/screenshot pair for impact, miss, and
+intercept each — taken by `ProjectilePreview`, a temporary client-tick harness mirroring
+`BeamPreview`'s shape exactly (world-space, so it needs no Valkyrien Skies fixture ship), run under
+Xvfb software rendering. Its README states exactly what the captures prove and do not. And the
+repository owner confirmed, on Issue #153, that the "visually distinguishable" criterion is satisfied
+by the distinction that actually exists — the `MunitionKind` families a launcher fires — rather than
+by a point-defense round ADR-0036 Decision 3 establishes was never going to be drawable.
 
 ## Decision 2 — `LockQualityProvider` is an explicit port; point defense does not use it at all
 
