@@ -1,6 +1,7 @@
 package dev.voidcraft.adapter.fabric.client.atmosphere;
 
 import dev.voidcraft.adapter.fabric.client.bridge.AccessibilityHolder;
+import dev.voidcraft.adapter.fabric.client.shield.ShieldImpactClientState;
 import dev.voidcraft.adapter.vs.client.shield.VsClientShipTransforms;
 import dev.voidcraft.client.atmosphere.DecompressionHudPresentation;
 import dev.voidcraft.client.bridge.AccessibilityConfig;
@@ -60,50 +61,54 @@ public final class DecompressionHud {
         if (player == null || client.options.hideGui || client.level == null) {
             return;
         }
-        Optional<Long> aboard = VsClientShipTransforms.shipCarrying(player);
+        Optional<Long> aboard = ShieldImpactClientState.aboard(player);
         if (aboard.isEmpty()) {
             return;
         }
         long shipId = aboard.get();
         Optional<DecompressionShipProjection> state = DecompressionClientState.state(shipId);
-        if (state.isEmpty() || !state.get().available() || state.get().sources().isEmpty()) {
-            return;
-        }
-        Optional<Matrix4dc> transform = VsClientShipTransforms.renderShipToWorld(client.level, shipId);
-        if (transform.isEmpty()) {
-            return;
-        }
-        List<DecompressionHudPresentation.Breach> breaches =
-                worldBreaches(state.get().sources(), transform.get());
-        Optional<DecompressionHudPresentation.NearestBreach> nearest =
-                DecompressionHudPresentation.nearest(breaches, player.getX(), player.getY(), player.getZ());
-        if (nearest.isEmpty() || nearest.get().distanceBlocks() > NEARBY_BREACH_RADIUS_BLOCKS) {
+        if (state.isEmpty() || !state.get().available()) {
             return;
         }
         AccessibilityConfig accessibility = AccessibilityHolder.get();
-        DecompressionHudPresentation.NearestBreach live = nearest.get();
-        int alertLevel = DecompressionHudPresentation.alertLevelOrdinal(live.breach().severity());
-        int color = AlertPalette.levelArgb(alertLevel, accessibility);
-
         int x = 6;
         int y = graphics.guiHeight() / 2 - LINE_HEIGHT * 2;
 
-        Component warning = Component.translatable(
-                "voidcraft.decompression.warning",
-                Math.round(live.breach().severity() * 100.0));
-        graphics.drawString(client.font, warning, x, y, color, true);
-        y += LINE_HEIGHT;
+        if (!state.get().sources().isEmpty()) {
+            Optional<Matrix4dc> transform = VsClientShipTransforms.renderShipToWorld(client.level, shipId);
+            if (transform.isPresent()) {
+                List<DecompressionHudPresentation.Breach> breaches =
+                        worldBreaches(state.get().sources(), transform.get());
+                Optional<DecompressionHudPresentation.NearestBreach> nearest =
+                        DecompressionHudPresentation.nearest(breaches, player.getX(), player.getY(), player.getZ());
+                if (nearest.isPresent() && nearest.get().distanceBlocks() <= NEARBY_BREACH_RADIUS_BLOCKS) {
+                    DecompressionHudPresentation.NearestBreach live = nearest.get();
+                    int alertLevel = DecompressionHudPresentation.alertLevelOrdinal(live.breach().severity());
+                    int color = AlertPalette.levelArgb(alertLevel, accessibility);
 
-        double bearing = DecompressionHudPresentation.bearingDegrees(
-                player.getYRot(), player.getX(), player.getZ(), live.breach().worldX(), live.breach().worldZ());
-        Component cue = Component.translatable(
-                "voidcraft.decompression.cue",
-                arrowGlyph(bearing),
-                Math.round(live.distanceBlocks()),
-                Math.round(bearing));
-        graphics.drawString(client.font, cue, x, y, color, true);
-        y += LINE_HEIGHT;
+                    Component warning = Component.translatable(
+                            "voidcraft.decompression.warning",
+                            Math.round(live.breach().severity() * 100.0));
+                    graphics.drawString(client.font, warning, x, y, color, true);
+                    y += LINE_HEIGHT;
 
+                    double bearing = DecompressionHudPresentation.bearingDegrees(
+                            player.getYRot(), player.getX(), player.getZ(),
+                            live.breach().worldX(), live.breach().worldZ());
+                    Component cue = Component.translatable(
+                            "voidcraft.decompression.cue",
+                            arrowGlyph(bearing),
+                            Math.round(live.distanceBlocks()),
+                            Math.round(bearing));
+                    graphics.drawString(client.font, cue, x, y, color, true);
+                    y += LINE_HEIGHT;
+                }
+            }
+        }
+
+        // A hazardous bulkhead is its own survival concern independent of whether the player also
+        // happens to be standing near an active breach right now, so it is checked unconditionally
+        // rather than gated behind the nearby-breach cue above.
         Optional<BulkheadProjection> hazardBulkhead = nearestHazardBulkhead(state.get().bulkheads());
         if (hazardBulkhead.isPresent()) {
             int bulkheadLevel = DecompressionHudPresentation.bulkheadAlertOrdinal(

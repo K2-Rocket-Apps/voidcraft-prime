@@ -2,7 +2,7 @@ package dev.voidcraft.adapter.fabric.client.bridge;
 
 import dev.voidcraft.adapter.fabric.bridge.DamageControlConsoleMenu;
 import dev.voidcraft.adapter.fabric.client.atmosphere.DecompressionClientState;
-import dev.voidcraft.adapter.vs.client.shield.VsClientShipTransforms;
+import dev.voidcraft.adapter.fabric.client.shield.ShieldImpactClientState;
 import dev.voidcraft.client.atmosphere.DecompressionHudPresentation;
 import dev.voidcraft.client.bridge.AccessibilityConfig;
 import dev.voidcraft.client.bridge.AlertPalette;
@@ -73,7 +73,10 @@ public final class DamageControlConsoleScreen extends AbstractContainerScreen<Da
     @Override
     protected void renderBg(GuiGraphics graphics, float partialTick, int mouseX, int mouseY) {
         AccessibilityConfig accessibility = AccessibilityHolder.get();
-        Optional<BridgeReadoutProjection> readout = currentReadout();
+        Optional<Long> aboard = minecraft == null
+                ? Optional.empty()
+                : ShieldImpactClientState.aboard(minecraft.player);
+        Optional<BridgeReadoutProjection> readout = currentReadout(aboard);
         int shipAlertForBorder = readout.map(r -> r.alerts().shipLevel().ordinal()).orElse(0);
 
         ConsoleChrome.panel(graphics, leftPos, topPos, imageWidth, imageHeight, PANEL_BORDER, shipAlertForBorder);
@@ -118,7 +121,7 @@ public final class DamageControlConsoleScreen extends AbstractContainerScreen<Da
         // section is drawn for. Read straight from DecompressionClientState rather than from the
         // bridge readout above: it is a separate wire channel with its own projector, not a field
         // of DamageControlStationProjection.
-        Optional<DecompressionShipProjection> decompression = currentDecompression();
+        Optional<DecompressionShipProjection> decompression = currentDecompression(aboard);
         renderBreaches(graphics, accessibility, decompression, left, topPos);
         renderBulkheads(graphics, accessibility, decompression, left, topPos);
     }
@@ -206,21 +209,13 @@ public final class DamageControlConsoleScreen extends AbstractContainerScreen<Da
                 bulkhead.cellX(), bulkhead.cellY(), bulkhead.cellZ(), state, bulkhead.outcome());
     }
 
-    private Optional<DecompressionShipProjection> currentDecompression() {
-        if (minecraft == null || minecraft.player == null) {
-            return Optional.empty();
-        }
-        return VsClientShipTransforms.shipCarrying(minecraft.player)
-                .flatMap(shipId -> DecompressionClientState.state(shipId))
+    private static Optional<DecompressionShipProjection> currentDecompression(Optional<Long> aboard) {
+        return aboard.flatMap(DecompressionClientState::state)
                 .filter(DecompressionShipProjection::available);
     }
 
-    private Optional<BridgeReadoutProjection> currentReadout() {
-        if (minecraft == null || minecraft.player == null) {
-            return Optional.empty();
-        }
-        return VsClientShipTransforms.shipCarrying(minecraft.player)
-                .flatMap(BridgeReadoutClientState::readout)
+    private static Optional<BridgeReadoutProjection> currentReadout(Optional<Long> aboard) {
+        return aboard.flatMap(BridgeReadoutClientState::readout)
                 .filter(BridgeReadoutProjection::available);
     }
 

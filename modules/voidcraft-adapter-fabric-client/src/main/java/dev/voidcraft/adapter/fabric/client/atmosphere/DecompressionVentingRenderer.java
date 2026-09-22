@@ -4,6 +4,8 @@ import dev.voidcraft.adapter.vs.client.shield.VsClientShipTransforms;
 import dev.voidcraft.client.atmosphere.DecompressionVentBudget;
 import dev.voidcraft.contract.atmosphere.DecompressionShipProjection;
 import dev.voidcraft.contract.atmosphere.DecompressionSourceProjection;
+import java.util.ArrayList;
+import java.util.List;
 import java.util.Optional;
 import net.fabricmc.fabric.api.client.networking.v1.ClientPlayConnectionEvents;
 import net.minecraft.client.Minecraft;
@@ -73,7 +75,7 @@ public final class DecompressionVentingRenderer {
         }
         long tick = DecompressionAtmosphereClientState.tick();
         DecompressionVentBudget budget = DecompressionAtmosphereClientState.ventBudget();
-        for (long shipId : DecompressionClientState.knownShipIds()) {
+        for (long shipId : ventOrder(tick)) {
             Optional<DecompressionShipProjection> state = DecompressionClientState.state(shipId);
             if (state.isEmpty() || !state.get().available()) {
                 continue;
@@ -86,6 +88,31 @@ public final class DecompressionVentingRenderer {
                 spawnVent(client, transform.get(), source, budget, tick);
             }
         }
+    }
+
+    /**
+     * The ships to grant this tick's particle budget to, in a deterministic order that rotates
+     * with the tick clock rather than a fixed hash order.
+     *
+     * <p>{@link DecompressionClientState#knownShipIds()} is a {@code Set} whose iteration order is
+     * unrelated to breach severity or fairness. When total demand across every ship exceeds {@link
+     * DecompressionVentBudget}'s global per-tick cap, always granting the same ships first would
+     * starve whichever ships happened to land later in that fixed order, every tick, regardless of
+     * how severe their breach is. Sorting the ids and rotating the starting point by the tick
+     * number instead gives every ship a turn near the front of the queue over time.
+     */
+    private static List<Long> ventOrder(long tick) {
+        List<Long> ships = new ArrayList<>(DecompressionClientState.knownShipIds());
+        ships.sort(Long::compareTo);
+        int size = ships.size();
+        if (size <= 1) {
+            return ships;
+        }
+        int offset = (int) Long.remainderUnsigned(tick, size);
+        List<Long> rotated = new ArrayList<>(size);
+        rotated.addAll(ships.subList(offset, size));
+        rotated.addAll(ships.subList(0, offset));
+        return rotated;
     }
 
     private static void spawnVent(
