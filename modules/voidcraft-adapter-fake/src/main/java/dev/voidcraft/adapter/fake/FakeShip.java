@@ -10,6 +10,7 @@ import dev.voidcraft.model.ship.ShipHandle;
 import dev.voidcraft.model.ship.ShipKey;
 import dev.voidcraft.model.ship.ShipLifecycleState;
 import dev.voidcraft.model.space.BlockCell;
+import dev.voidcraft.model.space.BlockFacing;
 import dev.voidcraft.model.space.BlockRegion;
 import dev.voidcraft.model.space.ShipFrame;
 import dev.voidcraft.model.space.WorldVector;
@@ -28,6 +29,7 @@ final class FakeShip {
 
     private final ShipKey key;
     private final Map<BlockCell, BlockTypeId> blocks = new LinkedHashMap<>();
+    private final Map<BlockCell, BlockFacing> facings = new LinkedHashMap<>();
     private final Map<ActorKey, BlockCell> actors = new LinkedHashMap<>();
     private final ShipPhysicsBridge bridge;
 
@@ -100,6 +102,20 @@ final class FakeShip {
         return blocks;
     }
 
+    /**
+     * The facing each placed block was put down with, for the cells that have one.
+     *
+     * <p>A separate map rather than a field on the block value, because the fake's block store is
+     * a {@code Map<BlockCell, BlockTypeId>} and a {@code BlockMutationPlan} cannot express a
+     * facing — a plan sets a type. A real placement carries both, so
+     * {@link FakeShipWorld#placeOriented} is the fake's equivalent of a player putting a
+     * directional block down, and a commit that removes or replaces a cell clears its facing so a
+     * stale one can never outlive the block it described.
+     */
+    Map<BlockCell, BlockFacing> facings() {
+        return facings;
+    }
+
     Map<ActorKey, BlockCell> actors() {
         return actors;
     }
@@ -126,6 +142,10 @@ final class FakeShip {
 
     Optional<BlockTypeId> blockAt(BlockCell cell) {
         return Optional.ofNullable(blocks.get(cell));
+    }
+
+    Optional<BlockFacing> facingAt(BlockCell cell) {
+        return Optional.ofNullable(facings.get(cell));
     }
 
     void advanceTo(ShipHandle nextHandle, ShipLifecycleState nextState) {

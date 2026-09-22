@@ -131,7 +131,7 @@ public final class LiveDamageHull extends DamageHull {
         if (!loaded()) {
             throw new CommitRefused(DamageFault.of(DamageFaultCode.SHIP_NOT_LOADED, handle()));
         }
-        Map<BlockCell, BlockTypeId> sampledTypes = new LinkedHashMap<>();
+        Map<BlockCell, BlockSample> sampledTypes = new LinkedHashMap<>();
         for (dev.voidcraft.model.damage.BlockIntegrityChange change : plan.integrityChanges()) {
             DamageResult<BlockSample> sampled = sample(change.cell());
             if (!sampled.isAvailable()) {
@@ -142,17 +142,21 @@ public final class LiveDamageHull extends DamageHull {
                 throw new CommitRefused(
                         DamageFault.of(DamageFaultCode.BUDGET_DEFERRED, handle()));
             }
-            sampledTypes.put(change.cell(), live.type());
+            sampledTypes.put(change.cell(), live);
         }
-        Map<BlockCell, BlockTypeId> beforeBlocks = new LinkedHashMap<>();
+        // The whole sample, not just its type. A rollback has to put the block back the way it
+        // was, and since Issue #130 "the way it was" includes the facing: restoring a thruster
+        // without it aims the actuator north whatever the player had bolted on, and the allocator
+        // then fires it. See BlockMutation.SetBlock.
+        Map<BlockCell, BlockSample> beforeBlocks = new LinkedHashMap<>();
         for (BlockMutation mutation : plan.mutations()) {
-            BlockTypeId sampled = sampledTypes.get(mutation.cell());
+            BlockSample sampled = sampledTypes.get(mutation.cell());
             if (sampled == null) {
                 DamageResult<BlockSample> result = sample(mutation.cell());
                 if (!result.isAvailable()) {
                     throw new CommitRefused(result.fault().orElseThrow());
                 }
-                sampled = result.orElseThrow().type();
+                sampled = result.orElseThrow();
             }
             beforeBlocks.put(mutation.cell(), sampled);
         }
@@ -246,7 +250,7 @@ public final class LiveDamageHull extends DamageHull {
             }
             live.add(found.orElseThrow());
         }
-        Map<BlockCell, BlockTypeId> before = new LinkedHashMap<>();
+        Map<BlockCell, BlockSample> before = new LinkedHashMap<>();
         undo.blocks().forEach(entry -> before.put(entry.getKey(), entry.getValue()));
         RuntimeException rollbackFailure = null;
         try {
@@ -291,15 +295,16 @@ public final class LiveDamageHull extends DamageHull {
         }
     }
 
-    private void restoreBlocks(Map<BlockCell, BlockTypeId> before) {
+    private void restoreBlocks(Map<BlockCell, BlockSample> before) {
         if (before.isEmpty()) {
             return;
         }
         List<BlockMutation> inverse = new ArrayList<>(before.size());
-        for (Map.Entry<BlockCell, BlockTypeId> entry : before.entrySet()) {
-            inverse.add(entry.getValue().equals(BlockTypeId.AIR)
+        for (Map.Entry<BlockCell, BlockSample> entry : before.entrySet()) {
+            BlockSample was = entry.getValue();
+            inverse.add(was.type().equals(BlockTypeId.AIR)
                     ? new BlockMutation.RemoveBlock(entry.getKey())
-                    : new BlockMutation.SetBlock(entry.getKey(), entry.getValue()));
+                    : new BlockMutation.SetBlock(entry.getKey(), was.type(), was.facing()));
         }
         var restored = blocks.commitWithoutStructureNotification(
                 new BlockMutationPlan(handle(), nextPlanId(), inverse));
@@ -342,8 +347,14 @@ public final class LiveDamageHull extends DamageHull {
         return DamageFault.of(code, handle());
     }
 
+    /**
+     * What a committed live plan has to put back if a later stage fails.
+     *
+     * <p>The blocks are whole {@link BlockSample}s rather than types, because since Issue #130
+     * putting a block back means putting it back <i>pointing the way it was</i>.
+     */
     record LiveUndo(
-            List<Map.Entry<BlockCell, BlockTypeId>> blocks,
+            List<Map.Entry<BlockCell, BlockSample>> blocks,
             List<ComponentRecord> components) {
 
         LiveUndo {

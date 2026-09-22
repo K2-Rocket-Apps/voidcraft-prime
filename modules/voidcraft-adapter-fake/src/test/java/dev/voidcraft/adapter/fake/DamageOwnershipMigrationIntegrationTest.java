@@ -144,12 +144,12 @@ class DamageOwnershipMigrationIntegrationTest {
                 FakeShipWorld.STONE,
                 ProbeTypes.MARKER,
                 Set.of(InvalidationTopic.COMPONENT_INDEX, InvalidationTopic.POWER_TOPOLOGY),
-                sample -> new DiscoveredComponent(
+                sample -> Optional.of(new DiscoveredComponent(
                         ProbeTypes.MARKER,
                         new ComponentPlacement(sample.cell(), new ModelVector(0, 1, 0)),
                         new ComponentHealth(4, 4),
                         ComponentOperatingState.OPERATIONAL,
-                        Optional.empty()));
+                        Optional.empty())));
         return catalog;
     }
 }

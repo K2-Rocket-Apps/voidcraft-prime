@@ -94,13 +94,13 @@ public final class PowerDiscoveryRules {
             BlockTypeId block,
             ComponentTypeId type,
             int declaredCapacity) {
-        catalog.register(block, type, TOPICS, sample -> new DiscoveredComponent(
+        catalog.register(block, type, TOPICS, sample -> Optional.of(new DiscoveredComponent(
                 type,
                 new ComponentPlacement(sample.cell(), DEFAULT_FORWARD),
                 DEFAULT_HEALTH,
                 ComponentOperatingState.OPERATIONAL,
                 Optional.of(new PowerLinkExtension(
-                        type, declaredCapacity, DEFAULT_LINK_CAPACITY, true))));
+                        type, declaredCapacity, DEFAULT_LINK_CAPACITY, true)))));
     }
 
     private static void register(
@@ -109,11 +109,11 @@ public final class PowerDiscoveryRules {
             ComponentTypeId type,
             int declaredCapacity,
             int linkCapacity) {
-        catalog.register(block, type, TOPICS, sample -> new DiscoveredComponent(
+        catalog.register(block, type, TOPICS, sample -> Optional.of(new DiscoveredComponent(
                 type,
                 new ComponentPlacement(sample.cell(), DEFAULT_FORWARD),
                 DEFAULT_HEALTH,
                 ComponentOperatingState.OPERATIONAL,
-                Optional.of(new PowerLinkExtension(type, declaredCapacity, linkCapacity, true))));
+                Optional.of(new PowerLinkExtension(type, declaredCapacity, linkCapacity, true)))));
     }
 }

@@ -109,6 +109,20 @@ The GitHub issue is the unit of ownership. A valid implementation issue contains
   is what that smoke flies with: it takes the stick with a server-origin grant, bypassing
   the station lease a console would hold and nothing else, because a headless server has no
   player to stand at a console block.
+- `scripts/block-built-flight-smoke.sh` is the same chain for a hull nobody installed a fixture on.
+  It assembles a real Valkyrien Skies ship, asserts the hull has **no** actuators, places
+  `voidcraft:thruster` and `voidcraft:main_engine` blocks in the ship's own shipyard region with
+  `/setblock`, and then asserts from the server's own `inspect component` output that each nozzle
+  authored thrust on the *opposite* axis, that rotating a block re-authors that axis, and that
+  breaking one removes exactly its own actuator. It asserts that `fixture install` never ran,
+  because a run that quietly installed one would be measuring the fixture instead of the
+  placement path — which is precisely how the placement path stayed absent from Issue #12 to
+  Issue #157 with every gate green. It also asserts, by name, the one thing that is *not* yet
+  true: a fully hand-built hull has no watts, because the only registered power blocks are the
+  conduit and the emergency cable and neither generates. Issue #127 registers the generator; until
+  it lands a placed thruster is correctly `POWER_STARVED`. See
+  [`docs/dev-commands.md`](docs/dev-commands.md) and
+  [ADR-0046](docs/decisions/0046-placed-thruster-orientation-and-discovery-refusal.md).
 - `/voidcraftdev inspect atmosphere <ship>` prints one ship's compartment topology and its gas from
   retained authoritative state: every room's volume, boundary faces, pressure, and oxygen
   percentage, the life-support units serving it and whether they are starved, every aperture's kind,

@@ -48,12 +48,13 @@ public final class AtmosphereDiscoveryRules {
     }
 
     private static void registerDoor(ComponentDiscoveryCatalog catalog, BlockTypeId block) {
-        catalog.register(block, AtmosphereTypes.DOOR, TOPICS, sample -> new DiscoveredComponent(
-                AtmosphereTypes.DOOR,
-                new ComponentPlacement(sample.cell(), DEFAULT_FORWARD),
-                DEFAULT_HEALTH,
-                ComponentOperatingState.OPERATIONAL,
-                Optional.of(DoorExtension.CLOSED)));
+        catalog.register(block, AtmosphereTypes.DOOR, TOPICS, sample -> Optional.of(
+                new DiscoveredComponent(
+                        AtmosphereTypes.DOOR,
+                        new ComponentPlacement(sample.cell(), DEFAULT_FORWARD),
+                        DEFAULT_HEALTH,
+                        ComponentOperatingState.OPERATIONAL,
+                        Optional.of(DoorExtension.CLOSED))));
     }
 
     /**
@@ -73,11 +74,11 @@ public final class AtmosphereDiscoveryRules {
                 AtmosphereTypes.LIFE_SUPPORT_UNIT_BLOCK,
                 AtmosphereTypes.LIFE_SUPPORT,
                 TOPICS,
-                sample -> new DiscoveredComponent(
+                sample -> Optional.of(new DiscoveredComponent(
                         AtmosphereTypes.LIFE_SUPPORT,
                         new ComponentPlacement(sample.cell(), DEFAULT_FORWARD),
                         DEFAULT_HEALTH,
                         ComponentOperatingState.OPERATIONAL,
-                        Optional.of(LifeSupportExtension.ENABLED)));
+                        Optional.of(LifeSupportExtension.ENABLED))));
     }
 }

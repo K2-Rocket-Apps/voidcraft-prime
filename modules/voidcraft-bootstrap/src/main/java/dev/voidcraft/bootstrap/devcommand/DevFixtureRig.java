@@ -272,6 +272,20 @@ final class DevFixtureRig {
             throw new DevCommandException(
                     "a fixture is already installed on " + ship + "; run 'fixture reset' first");
         }
+        // Issue #130 made thrust placeable, and this rig's own ledger cannot see a thruster
+        // somebody bolted on: the allocator finds actuators by capability query with no origin
+        // filter, so installing on top of placed ones gives roughly double the thrust the rig
+        // sized for and a reactor undersized for the combined load. The tempting reason to do it
+        // is precisely that a hand-built hull has no watts yet (see ADR-0046), and that is why
+        // this refuses out loud rather than quietly over-thrusting.
+        int placed = ctx.registry().byCapability(ship, ThrusterTypes.PROPULSION_ACTUATOR).size();
+        if (placed > 0) {
+            throw new DevCommandException(
+                    "ship " + ship + " already has " + placed + " propulsion actuator(s) — most"
+                            + " likely from placed thruster blocks. Installing the rig on top of"
+                            + " them would double-count thrust and undersize the reactor. Break"
+                            + " the blocks, or fly the hull you built with 'voidcraftdev helm'.");
+        }
         TickStamp tick = ctx.tick();
         HullFit fit = fitTo(ctx, ship);
         Anchor anchor = fit.anchor();

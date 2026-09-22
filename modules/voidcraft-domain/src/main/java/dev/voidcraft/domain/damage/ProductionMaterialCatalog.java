@@ -53,6 +53,7 @@ public final class ProductionMaterialCatalog {
                 "power_consumer",
                 "shield_emitter",
                 "thruster",
+                "main_engine",
                 "reaction_wheel",
                 "bridge_station",
                 "helm_console",

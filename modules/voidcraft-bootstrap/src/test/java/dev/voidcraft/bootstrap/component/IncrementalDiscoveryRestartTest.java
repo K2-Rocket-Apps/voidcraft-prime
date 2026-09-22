@@ -130,12 +130,12 @@ class IncrementalDiscoveryRestartTest {
                 FakeShipWorld.STONE,
                 ProbeTypes.MARKER,
                 Set.of(InvalidationTopic.COMPONENT_INDEX),
-                sample -> new DiscoveredComponent(
+                sample -> Optional.of(new DiscoveredComponent(
                         ProbeTypes.MARKER,
                         new ComponentPlacement(sample.cell(), new ModelVector(0, 1, 0)),
                         new ComponentHealth(10, 10),
                         ComponentOperatingState.OPERATIONAL,
-                        Optional.empty()));
+                        Optional.empty())));
         return new IncrementalComponentDiscovery(registry, catalog, world.blocks(), world.lifecycle());
     }
 
