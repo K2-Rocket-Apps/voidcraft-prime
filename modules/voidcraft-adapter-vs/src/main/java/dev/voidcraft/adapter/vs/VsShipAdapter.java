@@ -1978,10 +1978,18 @@ public final class VsShipAdapter {
                 return BlockSample.empty(cell);
             }
             ResourceLocation id = BuiltInRegistries.BLOCK.getKey(state.getBlock());
-            // ADR-0006 D5 keeps BlockSample to cell, type, and solid "and nothing more". Hardness,
-            // component identity, health, and seal behaviour belong to Issues #23, #9, and #28; an
-            // adapter that answered them here would be deciding them.
-            return new BlockSample(cell, new BlockTypeId(id.getNamespace(), id.getPath()), true);
+            // ADR-0006 D5 keeps BlockSample to cell, type, solid, and — since Issue #130 — the
+            // facing the block was placed with, "and nothing more". Hardness, component identity,
+            // health, and seal behaviour belong to Issues #23, #9, and #28; an adapter that
+            // answered them here would be deciding them. Facing is not one of those: it is raw
+            // placement geometry the block state already carries, and a thruster's ship-local
+            // thrust axis cannot be known without it. VsBlockFacings is the named boundary, and
+            // it reads a shipyard block, whose grid is the ship's own model grid.
+            return new BlockSample(
+                    cell,
+                    new BlockTypeId(id.getNamespace(), id.getPath()),
+                    true,
+                    VsBlockFacings.facingOf(state));
         }
 
         private StructureChangeKind kindOf(boolean added, boolean removed, boolean replaced) {

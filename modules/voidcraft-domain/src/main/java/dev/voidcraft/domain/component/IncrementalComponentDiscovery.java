@@ -71,6 +71,7 @@ public final class IncrementalComponentDiscovery
     private final Set<ShipKey> ownershipInvalidated = new LinkedHashSet<>();
     private final Set<ShipKey> discoveryDegraded = new LinkedHashSet<>();
     private int maximumQueuedJobs;
+    private long refusals;
 
     /** Composes the S/Fleet-sized default queue and S-tier causal retention. */
     public IncrementalComponentDiscovery(
@@ -500,6 +501,21 @@ public final class IncrementalComponentDiscovery
         return invalidations;
     }
 
+    /**
+     * How many sampled cells a registered rule has refused to author since this instance started.
+     *
+     * <p>A refusal is routine rather than a fault — see
+     * {@link ComponentDiscoveryRule#discover(dev.voidcraft.model.block.BlockSample)} — but it is
+     * still the difference between a block a player placed and a component the ship has, so it
+     * must be countable. Without this, a thruster bank that authored nothing because every block
+     * was sampled without a facing would look exactly like a thruster bank nobody placed.
+     *
+     * @return the running refusal count
+     */
+    public long refusedSamples() {
+        return refusals;
+    }
+
     public BoundedCausalJournal journal() {
         return journal;
     }
@@ -706,7 +722,16 @@ public final class IncrementalComponentDiscovery
             return removeManaged(job, managed, tick);
         }
         ComponentDiscoveryCatalog.Entry entry = rule.orElseThrow();
-        DiscoveredComponent discovered = entry.rule().discover(sample);
+        Optional<DiscoveredComponent> authored = entry.rule().discover(sample);
+        if (authored.isEmpty()) {
+            // The rule refused this sample — see ComponentDiscoveryRule#discover. A refused cell
+            // is indistinguishable from an unregistered one from here on: whatever discovery
+            // managed there stops being managed, so a thruster that loses the facing it was
+            // authored from stops contributing thrust rather than contributing it on a guess.
+            refusals++;
+            return removeManaged(job, managed, tick);
+        }
+        DiscoveredComponent discovered = authored.orElseThrow();
         if (!discovered.typeId().equals(entry.componentType())) {
             throw new IllegalStateException("discovery rule returned undeclared type " + discovered.typeId());
         }
@@ -718,8 +743,17 @@ public final class IncrementalComponentDiscovery
             throw new IllegalStateException("discovery rule names unregistered component type "
                     + discovered.typeId());
         }
+        // Type *and* placement. A component whose authored placement no longer matches what the
+        // block says is not the same component: Issue #130 made placement depend on the block's
+        // facing, so rotating a thruster in place changes its ship-local thrust axis while its
+        // type and cell stay put. Matching on type alone revalidated the old axis and the ship
+        // went on being pushed toward the heading the nozzle used to have. Placement is immutable
+        // after registration (ComponentRegistry#update takes health, state, and extension and
+        // nothing else), so the honest reconciliation is a new component, exactly as it already
+        // is for a physically replaced block.
         ComponentRecord matching = managed.stream()
-                .filter(record -> record.typeId().equals(discovered.typeId()))
+                .filter(record -> record.typeId().equals(discovered.typeId())
+                        && record.placement().equals(discovered.placement()))
                 .findFirst()
                 .orElse(null);
         boolean revalidatedExisting = matching != null;

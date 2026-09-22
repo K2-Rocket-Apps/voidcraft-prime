@@ -140,7 +140,7 @@ each `component#N`.
 | `/voidcraftdev fixture remove <ship>` | Removes exactly the components and stations `fixture install` created. Refuses if none is installed. |
 | `/voidcraftdev fixture reset <ship>` | `remove` then `install`, minting fresh identities. |
 | `/voidcraftdev inspect ship <ship>` | Lifecycle state, transform, and kinematics. |
-| `/voidcraftdev inspect component <ship>` | Every live component: type, health, operating state, revision. |
+| `/voidcraftdev inspect component <ship>` | Every live component: type, health, operating state, revision, the ship-local cell it occupies, the ship-local `forward=` axis it faces, and — when it was authored from a placed block rather than from the fixture rig — `from=<block>@<cell>`, the block it came from. The axis is on this line because of Issue #130: until a thruster's thrust axis came from the way its block was placed, every discovery rule authored the same `(0,1,0)` and there was nothing to look at. It is now the first thing to check when a hand-built ship accelerates toward the wrong heading. |
 | `/voidcraftdev inspect atmosphere <ship>` | Compartment topology **and gas**: rooms with volume, boundary faces, pressure in pascals, oxygen percentage, and any life-support units serving them (marked `STARVED` when they are drawing less than they asked for); apertures with kind, state, area, endpoints, and vacuum flag; the published version against the mirror version, the dirty and ownership flags, the queued-cell backlog, the durable breach count, and what last marked the mirror dirty. One ship-level line reports whether the last atmosphere solve ran or degraded and by what reason, the active compartment and connection counts, and the tick's ledger ΓÇö moles vented to space and moles added and scrubbed by life support. Reach for this when a room reports the wrong volume, a breach will not clear, or a room is not being kept breathable: the ledger line says whether gas is leaving faster than life support can replace it, and the `DEGRADED` reason says when the solve declined to run at all. |
 | `/voidcraftdev inspect hazard <ship>` | Retained authoritative fires and their causal damage source, changed tick, severity, cell, derived `SUPPRESS_HAZARD` work, and whether the active-fire budget was exhausted. This reads the bounded server view; it never samples a hull or asks a client to explain a fire. |
 | `/voidcraftdev inspect power <ship>` | Power network topology, isolation, and backlog. |
@@ -461,6 +461,53 @@ An emitter is silent for four independent reasons, and all four are states the r
 simulation can already put it in: standby, unpowered, damaged past its tuned floor, or saturated
 with heat. If a jammer appears to be doing nothing, `inspect component` and `inspect power` answer
 which of the four it is.
+
+## Building a flyable rig by hand
+
+**A rig no longer has to come from `fixture install`.** Issue #130 registered two placeable
+propulsion blocks and the discovery rule that turns them into actuators, so a hull built out of
+placed blocks now has real, commandable thrust:
+
+| Block | Component it authors | Rated thrust | Alignment |
+|---|---|---|---|
+| `voidcraft:thruster` | `voidcraft:thruster/maneuvering` | 250 kN | none — it exists to answer demands off its own axis |
+| `voidcraft:main_engine` | `voidcraft:thruster/main_engine` | 2.5 MN | a 15° spinal cone about its own thrust axis |
+
+Both are six-way directional blocks. **The block's facing is where the exhaust goes, and the force
+on the hull is the opposite** — a nozzle facing north (`-Z`) pushes the hull toward `+Z`, which is
+`HelmIntent`'s "forward". Placing one points the nozzle back at you — the same
+front-faces-the-player rule vanilla's directional blocks use — so the thruster shoves the hull
+away from you: bolt one to a hull's aft face and the ship accelerates forward. `inspect component` prints the authored axis as `forward=`, and
+[ADR-0046](decisions/0046-placed-thruster-orientation-and-discovery-refusal.md) is where the
+convention and the facing-to-ship-axis boundary are recorded.
+
+Ratings are uniform and sized against the one hull mass this repository has measured: a real 7×7
+plate is 122 500 kg, or 2 500 kg per block, so 250 kN holds about ten blocks of structure against
+one gravity. The build rule that follows is discoverable by building — roughly one maneuvering
+thruster per ten blocks to hover, and more to manoeuvre.
+
+A freshly placed actuator reports `power=0.00` until the power allocator serves it, and ADR-0016
+attaches an actuator to a network by adjacency, so **a thruster bolted to bare hull is unpowered
+and `inspect propulsion` says `excluded=POWER_STARVED`.** That is the correct reading and not a
+defect. It is also, today, the state of *every* fully hand-built hull: the only power blocks
+registered so far are `voidcraft:power_conduit` and `voidcraft:emergency_cable`, and neither
+generates anything. [Issue #127](https://github.com/CrazyMan28/voidcraft-prime/issues/127)
+registers the generator, storage, consumer, breaker and reactor core; until it lands, a hand-built
+ship has thrust it cannot yet feed, and `fixture install` remains the only way to get a powered
+hull. `/voidcraftdev propulsion setpowerfraction` is not a way around it — `PowerAllocationSystem`
+owns that field and rewrites it at the next P5, one tick later.
+
+`scripts/block-built-flight-smoke.sh` drives the whole placement path against a real dedicated
+server: it assembles a real Valkyrien Skies ship, asserts the hull has no actuators at all, places
+thruster blocks in the ship's own shipyard region with `/setblock`, and then asserts from the
+server's own `inspect component` output that each nozzle authored thrust on the opposite axis, that
+a rotation re-authors the axis, and that breaking a block removes exactly its own actuator. It
+never runs `fixture install` — and it asserts that it never did, because a run that quietly
+installed one would be measuring the fixture instead of the placement path.
+
+Breaking a thruster off removes its component and re-solves the feasible set, which is what makes
+Issue #12's asymmetric-thrust behaviour something an attacker can cause: shoot one side's
+thrusters off and the surviving side torques the hull.
 
 ## Manual test walkthrough
 

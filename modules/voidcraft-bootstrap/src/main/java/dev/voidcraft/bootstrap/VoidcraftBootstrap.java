@@ -8,6 +8,7 @@ import dev.voidcraft.adapter.fabric.repair.FabricRepairGateway;
 import dev.voidcraft.adapter.fabric.repair.FabricRepairInventory;
 import dev.voidcraft.adapter.fabric.repair.RepairInteractionBridge;
 import dev.voidcraft.adapter.fabric.ewar.EwarRegistrations;
+import dev.voidcraft.adapter.fabric.propulsion.PropulsionRegistrations;
 import dev.voidcraft.adapter.fabric.repair.RepairRegistrations;
 import dev.voidcraft.adapter.fabric.protection.ProtectionCommands;
 import dev.voidcraft.adapter.vs.VsShipAdapter;
@@ -107,6 +108,7 @@ import dev.voidcraft.domain.repair.RepairSystem;
 import dev.voidcraft.domain.repair.RepairTuning;
 import dev.voidcraft.domain.propulsion.PropulsionCommands;
 import dev.voidcraft.domain.propulsion.PropulsionSystem;
+import dev.voidcraft.domain.propulsion.ThrusterDiscoveryRules;
 import dev.voidcraft.domain.propulsion.ThrusterTypes;
 import dev.voidcraft.application.shield.ShieldTickDriver;
 import dev.voidcraft.domain.shield.ShieldCommands;
@@ -353,6 +355,7 @@ public final class VoidcraftBootstrap implements ModInitializer {
         BridgeRegistrations.registerAll();
         RepairRegistrations.registerAll();
         EwarRegistrations.registerAll();
+        PropulsionRegistrations.registerAll();
         // Issue #168's sound events. Registered on the server too so both sides hold the same
         // sound-event registry; only a client ever plays one.
         CombatSounds.registerAll();
@@ -438,6 +441,7 @@ public final class VoidcraftBootstrap implements ModInitializer {
         PowerDiscoveryRules.registerInto(discoveryCatalog);
         AtmosphereDiscoveryRules.registerInto(discoveryCatalog);
         EwarDiscoveryRules.registerInto(discoveryCatalog);
+        ThrusterDiscoveryRules.registerInto(discoveryCatalog);
         IncrementalComponentDiscovery discovery = new IncrementalComponentDiscovery(
                 registry,
                 discoveryCatalog,
@@ -1018,7 +1022,16 @@ public final class VoidcraftBootstrap implements ModInitializer {
             devContext = new DevCommandContext(
                     registry,
                     new ComponentCommands(registry),
-                    new ComponentInspector(registry),
+                    // The topology view, not the EMPTY one. `ComponentInspector` has always been
+                    // able to report provenance, declared dependencies, queued consequences, and
+                    // the retained causal chain; the composition root handed it
+                    // ComponentTopologyView.EMPTY, so in-game `inspect component` could report
+                    // none of them. Issue #130 made that gap load-bearing: a placed thruster's
+                    // whole claim is that a block authored it, and `from=<block>@<cell>` is how a
+                    // developer sees which one. IncrementalComponentDiscovery is that view and
+                    // was already in scope here.
+                    new ComponentInspector(
+                            registry, discovery, ComponentInspector.DEFAULT_SHIP_LIMIT, 16, 16),
                     new CompartmentInspector(atmosphere, atmosphereGas),
                     new HazardInspector(hazards),
                     ships.directory(),

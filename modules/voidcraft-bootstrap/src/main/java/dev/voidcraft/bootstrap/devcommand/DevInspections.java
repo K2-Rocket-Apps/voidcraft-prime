@@ -16,6 +16,7 @@ import dev.voidcraft.model.ship.ShipHandle;
 import dev.voidcraft.model.ship.ShipKey;
 import dev.voidcraft.model.ship.ShipKinematics;
 import dev.voidcraft.model.ship.ShipLifecycleState;
+import dev.voidcraft.model.space.BlockCell;
 import dev.voidcraft.model.space.ShipFrame;
 import java.util.ArrayList;
 import java.util.List;
@@ -155,6 +156,10 @@ final class DevInspections {
         return lines;
     }
 
+    private static String cell(BlockCell at) {
+        return "(" + at.x() + "," + at.y() + "," + at.z() + ")";
+    }
+
     private static String vector(double x, double y, double z) {
         return String.format(Locale.ROOT, "(%.1f,%.1f,%.1f)", x, y, z);
     }
@@ -165,8 +170,21 @@ final class DevInspections {
         lines.add("components: live=" + inspection.liveCount() + " shown=" + inspection.inspections().size()
                 + " truncated=" + inspection.truncated());
         for (ComponentInspector.ComponentInspection component : inspection.inspections()) {
+            // Placement is on this line because of Issue #130. Until a thruster's ship-local
+            // thrust axis came from the way its block was placed, every discovery rule authored
+            // the same (0, 1, 0) and there was nothing to look at; now the axis is the first
+            // thing to check when a hand-built ship accelerates toward the wrong heading, and
+            // `from=` says which cell's block it was read off.
             lines.add(component.key() + " " + component.typeId() + " health=" + component.health()
                     + " state=" + component.operatingState() + " rev=" + component.revision()
+                    + " at=" + cell(component.placement().cell())
+                    + " forward=" + vector(
+                            component.placement().forward().x(),
+                            component.placement().forward().y(),
+                            component.placement().forward().z())
+                    + component.provenance()
+                            .map(from -> " from=" + from.upstreamBlock() + "@" + cell(from.upstreamCell()))
+                            .orElse("")
                     + " " + component.extensionSummary());
         }
         return lines;

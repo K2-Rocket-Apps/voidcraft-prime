@@ -90,12 +90,12 @@ Commands are validated, systems simulate in a documented order, authoritative ch
 
 ### Propulsion and handling
 
-- [x] Thrusters with ship-local position, orientation, thrust, health, power availability, and control state.
+- [x] Thrusters with ship-local position, orientation, thrust, health, power availability, and control state, authored from placed maneuvering-thruster and main-engine blocks whose facing is the ship-local thrust axis (Issue #130, ADR-0046) as well as from the developer fixture rig.
 - [x] Force-at-position produces physically meaningful torque around changing center of mass.
 - [x] Main engines, maneuvering thrusters, spinal/forward alignment constraints, and component damage share one model.
 - [x] Control allocation distributes desired linear/angular acceleration across currently available actuators.
 - [ ] Configurable damping and flight assists improve playability without hiding physical actuator loss.
-- [x] Destroying one side's thrusters changes the real force/torque envelope and requires compensation.
+- [x] Destroying one side's thrusters changes the real force/torque envelope and requires compensation, for thrusters a player placed as well as for fixture-installed ones.
 
 ### Components, topology, and failure provenance
 
