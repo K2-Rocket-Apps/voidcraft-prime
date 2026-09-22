@@ -1,0 +1,493 @@
+package dev.voidcraft.adapter.fabric.client.hud;
+
+import dev.voidcraft.client.bridge.AccessibilityConfig;
+import dev.voidcraft.client.hud.OverlayContacts;
+import dev.voidcraft.client.hud.OverlayFrame;
+import dev.voidcraft.client.hud.OverlayMark;
+import dev.voidcraft.client.hud.TacticalOverlay;
+import dev.voidcraft.client.hud.ViewPose;
+import dev.voidcraft.client.lock.LockCueSink;
+import dev.voidcraft.client.lock.LockTracker;
+import dev.voidcraft.client.sensor.ScienceHudPresentation;
+import dev.voidcraft.contract.lock.LockProjection;
+import dev.voidcraft.contract.sensor.ContactPayloadCodec;
+import dev.voidcraft.contract.sensor.ContactProjection;
+import dev.voidcraft.contract.sensor.KnowledgeProjection;
+import dev.voidcraft.contract.sensor.ScanProgressProjection;
+import dev.voidcraft.contract.sensor.ScienceProjection;
+import dev.voidcraft.contract.sensor.TargetSolutionProjection;
+import dev.voidcraft.model.ewar.InterferenceBand;
+import dev.voidcraft.model.lock.LockCause;
+import dev.voidcraft.model.lock.LockState;
+import dev.voidcraft.model.sensor.Confidence;
+import dev.voidcraft.model.sensor.ContactState;
+import dev.voidcraft.model.sensor.ContactToken;
+import dev.voidcraft.model.sensor.DisclosedField;
+import dev.voidcraft.model.sensor.DisclosedValue;
+import dev.voidcraft.model.sensor.IffRelation;
+import dev.voidcraft.model.sensor.KnowledgeField;
+import dev.voidcraft.model.sensor.Provenance;
+import dev.voidcraft.model.sensor.ScanTier;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.util.ArrayList;
+import java.util.HashSet;
+import java.util.List;
+import java.util.Optional;
+import java.util.OptionalInt;
+import java.util.Set;
+import net.fabricmc.fabric.api.client.screen.v1.ScreenEvents;
+import net.minecraft.client.Minecraft;
+import net.minecraft.client.gui.GuiGraphics;
+import net.minecraft.client.gui.screens.TitleScreen;
+import net.minecraft.network.chat.Component;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+
+/**
+ * TEMPORARY, NEVER COMMITTED AS SOURCE. Issue #216: draws the conformal tactical overlay exactly as
+ * {@code TacticalOverlayView} draws it for the seated Tactical console — {@link TacticalOverlay#compute}
+ * into a pooled {@link OverlayFrame}, then {@link TacticalOverlayPanel#prepare} and
+ * {@link TacticalOverlayPanel#render} in one managed batch through the real {@link GuiOverlaySurface}
+ * and the real lock component's ring — on the title screen, over the whole window, from synthetic
+ * per-observer {@link ScienceProjection}s and a synthetic {@link ViewPose}.
+ *
+ * <p>The state is read from {@code /tmp/overlaypreview.state}; {@code capture.sh} writes it, waits for the
+ * {@code drew} log line, and grabs the screen. Every state also logs its inputs, every mark decided, and
+ * an audit of every piece of text drawn, measured with the client's own font: text that leaves the
+ * view, text that overlaps other text, and text cut short.
+ */
+public final class OverlayPreview {
+
+    private static final Logger LOGGER = LoggerFactory.getLogger("voidcraft/overlaypreview");
+    private static final Path STATE_FILE = Path.of("/tmp/overlaypreview.state");
+    static final List<String> STATES = List.of(
+            "none", "locked-hostile-pip", "bearing-only", "jammed", "saturated", "off-screen", "colour-safe",
+            "no-text-alternatives", "benchmark");
+
+    private static final AccessibilityConfig DEFAULTS = AccessibilityConfig.defaults();
+    private static final AccessibilityConfig COLOUR_SAFE = new AccessibilityConfig(false, false, false, 1.0, true, true);
+    private static final AccessibilityConfig NO_TEXT = new AccessibilityConfig(false, false, false, 1.0, false, false);
+
+    /**
+     * The round speed the harness solves the lead pip for. The seat's selected mount is #211, still open,
+     * so the real Tactical view passes no speed and draws no pip; the harness supplies one only to show
+     * what the pip looks like once #211 lands.
+     */
+    private static final double HARNESS_ROUND_SPEED = 400.0;
+
+    /** Ticks the lock tracker is advanced before drawing, so every eased value has settled. */
+    private static final long SETTLE_TICKS = 200L;
+
+    private static final int FONT_HEIGHT = 9;
+
+    private static String current = "";
+    private static long lastRead;
+    private static Scene scene;
+    private static int framesInState;
+    private static final Set<String> LOGGED = new HashSet<>();
+    private static final Set<String> BENCHED = new HashSet<>();
+    private static final OverlayFrame FRAME = new OverlayFrame();
+    private static TacticalOverlayPanel.Prepared prepared;
+    private static OverlayContacts decoded;
+    private static Audit audit;
+
+    private OverlayPreview() {
+    }
+
+    public static void register() {
+        ScreenEvents.AFTER_INIT.register((client, screen, width, height) -> {
+            if (screen instanceof TitleScreen) {
+                ScreenEvents.afterRender(screen).register((s, graphics, mx, my, delta) ->
+                        draw(client, graphics, s.width, s.height));
+            }
+        });
+    }
+
+    private record Scene(String name, String inputs, ScienceProjection report, LockTracker tracker,
+            AccessibilityConfig config, double roundSpeed) {
+    }
+
+    private static void draw(Minecraft client, GuiGraphics graphics, int width, int height) {
+        String wanted = wantedState();
+        if (!wanted.equals(current)) {
+            current = wanted;
+            scene = sceneOf(wanted);
+            prepared = null;
+            decoded = OverlayContacts.of(scene.report());
+            framesInState = 0;
+            audit = new Audit(width, height);
+        }
+        graphics.flush();
+        graphics.pose().pushPose();
+        graphics.pose().translate(0f, 0f, 500f);
+        drawSky(graphics, width, height);
+        ViewPose pose = view(width, height);
+        if (scene.name().equals("benchmark")) {
+            benchmark(client, graphics, pose);
+        } else {
+            TacticalOverlay.compute(pose, decoded, scene.config(), scene.roundSpeed(), SETTLE_TICKS, FRAME);
+            audit.bind(new GuiOverlaySurface(graphics, client.font));
+            prepared = TacticalOverlayPanel.prepare(prepared, decoded, scene.config(), audit);
+            graphics.drawManaged(() -> TacticalOverlayPanel.render(audit, 0, 0, width, height, FRAME, prepared,
+                    scene.tracker(), SETTLE_TICKS, scene.config()));
+        }
+        graphics.drawString(client.font, Component.literal("Issue #216 preview: " + scene.name()
+                + " (synthetic Science report and view, title screen, drawn as TacticalOverlayView draws it)"),
+                4, height - 12, 0xFF8A94A0, false);
+        graphics.flush();
+        graphics.pose().popPose();
+        framesInState++;
+        boolean ready = scene.name().equals("benchmark") ? BENCHED.contains(scene.name()) : framesInState >= 5;
+        if (ready && LOGGED.add(scene.name())) {
+            LOGGER.info("OVERLAYPREVIEW inputs {}: {}", scene.name(), scene.inputs());
+            LOGGER.info("OVERLAYPREVIEW frame {}: {} marks, {} hidden, band {}, {} speckles", scene.name(),
+                    FRAME.size(), FRAME.hidden(), FRAME.interference(), FRAME.speckles());
+            for (OverlayMark mark : FRAME.snapshot()) {
+                LOGGER.info("OVERLAYPREVIEW mark {}: {}", scene.name(), mark);
+            }
+            if (audit != null && !scene.name().equals("benchmark")) {
+                List<String> findings = audit.findings();
+                for (String finding : findings) {
+                    LOGGER.info("OVERLAYPREVIEW audit {}: {}", scene.name(), finding);
+                }
+                LOGGER.info("OVERLAYPREVIEW audit {}: {} defect(s) in {} text draws on a {}x{} GUI", scene.name(),
+                        findings.size(), audit.drawn(), width, height);
+            }
+            LOGGER.info("OVERLAYPREVIEW drew {}", scene.name());
+        }
+    }
+
+    /** The view: the eye at the origin, looking north, level, standing still, over the whole window. */
+    private static ViewPose view(int width, int height) {
+        return ViewPose.looking(0, 0, 0, 0, 0, -1, 0, 1, 0, 70.0, width, height).withObserverVelocity(0, 0, 0);
+    }
+
+    /**
+     * A plain night sky: the harness has no world behind the title screen, so a dark backdrop and a
+     * fixed scatter of stars stand in for "what the camera sees". It is decoration, not data.
+     */
+    private static void drawSky(GuiGraphics graphics, int width, int height) {
+        graphics.fill(0, 0, width, height, 0xFF05070B);
+        long seed = 0x5DEECE66DL;
+        for (int star = 0; star < 160; star++) {
+            seed = seed * 6364136223846793005L + 1442695040888963407L;
+            int x = (int) Math.floorMod(seed >>> 17, (long) width);
+            seed = seed * 6364136223846793005L + 1442695040888963407L;
+            int y = (int) Math.floorMod(seed >>> 17, (long) height);
+            graphics.fill(x, y, x + 1, y + 1, star % 7 == 0 ? 0xFF9098A8 : 0xFF3A404C);
+        }
+        graphics.fill(width / 2 - 3, height / 2, width / 2 + 4, height / 2 + 1, 0x60FFFFFF);
+        graphics.fill(width / 2, height / 2 - 3, width / 2 + 1, height / 2 + 4, 0x60FFFFFF);
+    }
+
+    /**
+     * Times the whole overlay at the draw cap in this real client: the decision and the draw, the same
+     * frame with and without the managed batch the view wraps it in, and what one managed frame allocates
+     * on the render thread.
+     */
+    private static void benchmark(Minecraft client, GuiGraphics graphics, ViewPose pose) {
+        GuiOverlaySurface surface = new GuiOverlaySurface(graphics, client.font);
+        prepared = TacticalOverlayPanel.prepare(prepared, decoded, scene.config(), surface);
+        if (framesInState < 20 || BENCHED.contains(scene.name())) {
+            TacticalOverlay.compute(pose, decoded, scene.config(), scene.roundSpeed(), framesInState, FRAME);
+            graphics.drawManaged(() -> TacticalOverlayPanel.render(surface, 0, 0, pose.width(), pose.height(),
+                    FRAME, prepared, scene.tracker(), framesInState, scene.config()));
+            return;
+        }
+        com.sun.management.ThreadMXBean threads =
+                (com.sun.management.ThreadMXBean) java.lang.management.ManagementFactory.getThreadMXBean();
+        int frames = 200;
+        long[] decide = new long[frames];
+        long[] unmanaged = new long[frames];
+        long[] managed = new long[frames];
+        long allocated = 0L;
+        for (int frame = 0; frame < frames; frame++) {
+            final int tick = frame;
+            long start = System.nanoTime();
+            TacticalOverlay.compute(pose, decoded, scene.config(), scene.roundSpeed(), tick, FRAME);
+            decide[frame] = System.nanoTime() - start;
+            start = System.nanoTime();
+            TacticalOverlayPanel.render(surface, 0, 0, pose.width(), pose.height(), FRAME, prepared,
+                    scene.tracker(), tick, scene.config());
+            graphics.flush();
+            unmanaged[frame] = System.nanoTime() - start;
+            long bytes = threads.getCurrentThreadAllocatedBytes();
+            start = System.nanoTime();
+            TacticalOverlay.compute(pose, decoded, scene.config(), scene.roundSpeed(), tick, FRAME);
+            graphics.drawManaged(() -> TacticalOverlayPanel.render(surface, 0, 0, pose.width(), pose.height(),
+                    FRAME, prepared, scene.tracker(), tick, scene.config()));
+            managed[frame] = System.nanoTime() - start;
+            allocated += threads.getCurrentThreadAllocatedBytes() - bytes;
+        }
+        java.util.Arrays.sort(decide);
+        java.util.Arrays.sort(unmanaged);
+        java.util.Arrays.sort(managed);
+        LOGGER.info("OVERLAYPREVIEW bench {} contacts, {} marks drawn, {} hidden, {} locks, band {}, {} frames, {}x{} GUI",
+                decoded.contacts().size(), FRAME.size(), FRAME.hidden(), scene.tracker().size(),
+                FRAME.interference(), frames, pose.width(), pose.height());
+        LOGGER.info("OVERLAYPREVIEW bench decision alone (TacticalOverlay.compute): p50 {} ms, p95 {} ms",
+                ms(decide[frames / 2]), ms(decide[frames * 95 / 100]));
+        LOGGER.info("OVERLAYPREVIEW bench draw unmanaged (one flush per fill and string): p50 {} ms, p95 {} ms",
+                ms(unmanaged[frames / 2]), ms(unmanaged[frames * 95 / 100]));
+        LOGGER.info("OVERLAYPREVIEW bench decision + managed draw (as TacticalOverlayView): p50 {} ms, p95 {} ms",
+                ms(managed[frames / 2]), ms(managed[frames * 95 / 100]));
+        LOGGER.info("OVERLAYPREVIEW bench decision + managed draw allocation on the render thread: {} bytes per frame"
+                + " (Minecraft's own text and buffer path included)", allocated / frames);
+        BENCHED.add(scene.name());
+    }
+
+    private static String ms(long nanos) {
+        return String.format(java.util.Locale.ROOT, "%.3f", nanos / 1_000_000.0);
+    }
+
+    private static String wantedState() {
+        long now = System.nanoTime();
+        if (now - lastRead < 250_000_000L && !current.isEmpty()) {
+            return current;
+        }
+        lastRead = now;
+        try {
+            String name = Files.readString(STATE_FILE, StandardCharsets.UTF_8).trim();
+            return STATES.contains(name) ? name : STATES.get(0);
+        } catch (Exception absent) {
+            return STATES.get(0);
+        }
+    }
+
+    // --------------------------------------------------------------------------------- audit
+
+    /**
+     * Passes every call to the real surface and records where text landed, measured with the client's
+     * font, so each state can report text outside the view, text overlapping other text, and text cut
+     * short.
+     */
+    private static final class Audit implements TacticalOverlayPanel.Surface {
+
+        private GuiOverlaySurface real;
+        private final int width;
+        private final int height;
+        private final List<int[]> rects = new ArrayList<>();
+        private final List<String> labels = new ArrayList<>();
+        /** Kept across frames: text is cut once, when the prepared text is built on a state's first frame. */
+        private final List<String> clips = new ArrayList<>();
+
+        Audit(int width, int height) {
+            this.width = width;
+            this.height = height;
+        }
+
+        /** Points the audit at this frame's real surface, and forgets the last frame's text positions. */
+        void bind(GuiOverlaySurface surface) {
+            real = surface;
+            rects.clear();
+            labels.clear();
+        }
+
+        @Override
+        public void fill(int left, int top, int right, int bottom, int argb) {
+            real.fill(left, top, right, bottom, argb);
+        }
+
+        @Override
+        public void text(Component text, int x, int y, int argb) {
+            real.text(text, x, y, argb);
+            rects.add(new int[] {x, y, real.width(text), FONT_HEIGHT});
+            labels.add("'" + text.getString() + "'");
+        }
+
+        @Override
+        public int width(Component text) {
+            return real.width(text);
+        }
+
+        @Override
+        public Component clip(Component text, int maxWidth) {
+            Component clipped = real.clip(text, maxWidth);
+            if (clipped != text) {
+                clips.add("TEXT CUT SHORT '" + text.getString() + "' (" + real.width(text) + "px) to '"
+                        + clipped.getString() + "' in " + maxWidth + "px");
+            }
+            return clipped;
+        }
+
+        @Override
+        public void lockRing(int centreX, int centreY, int radius, LockTracker.Track track, long tick,
+                AccessibilityConfig config) {
+            real.lockRing(centreX, centreY, radius, track, tick, config);
+        }
+
+        int drawn() {
+            return rects.size();
+        }
+
+        List<String> findings() {
+            List<String> out = new ArrayList<>(clips);
+            for (int i = 0; i < rects.size(); i++) {
+                int[] r = rects.get(i);
+                if (r[0] < 0 || r[1] < 0 || r[0] + r[2] > width || r[1] + r[3] > height) {
+                    out.add("OUTSIDE VIEW " + labels.get(i) + " at " + r[0] + "," + r[1] + " w=" + r[2]);
+                }
+                for (int j = i + 1; j < rects.size(); j++) {
+                    int[] s = rects.get(j);
+                    if (r[0] < s[0] + s[2] && s[0] < r[0] + r[2] && r[1] < s[1] + s[3] && s[1] < r[1] + r[3]) {
+                        out.add("OVERLAP " + labels.get(i) + " at " + r[0] + "," + r[1] + " and " + labels.get(j)
+                                + " at " + s[0] + "," + s[1]);
+                    }
+                }
+            }
+            return out;
+        }
+    }
+
+    // --------------------------------------------------------------------------------- scenes
+
+    private static Scene sceneOf(String name) {
+        return switch (name) {
+            case "none" -> scene(name, "an empty Science report", report(List.of(), List.of(), 0L,
+                    InterferenceBand.NONE), DEFAULTS, HARNESS_ROUND_SPEED);
+            case "locked-hostile-pip" -> scene(name, "C7 DEEP hostile at 900 m, 6 m/s crossing east, locked and"
+                    + " designated, tight fix, round speed " + HARNESS_ROUND_SPEED + " m/s (harness only: #211 is open);"
+                    + " C12 BETTER neutral, C15 BETTER friendly, C21 degraded unknown",
+                    report(List.of(
+                            deep(7, 60, 12, -900, 6, 0, 0, IffRelation.HOSTILE),
+                            better(12, -160, 32, -1600, 0, 0, 0, IffRelation.NEUTRAL),
+                            better(15, 240, -48, -1280, 0, 0, 0, IffRelation.FRIENDLY),
+                            aged(deep(21, -80, -30, -700, 0, 0, 0, null), ContactState.DEGRADED, 140)),
+                            List.of(lock(7, LockState.LOCKED)), 7L, InterferenceBand.NONE),
+                    DEFAULTS, HARNESS_ROUND_SPEED);
+            case "bearing-only" -> scene(name, "C3 BASIC unknown bearing 0-90 deg, rng 2/4; C4 BASIC unknown bearing"
+                    + " 270-360 deg, rng 1/4, acquiring a lock",
+                    report(List.of(basic(3, 0, 2), basic(4, 3, 1)), List.of(lock(4, LockState.ACQUIRING)), 0L,
+                            InterferenceBand.NONE), DEFAULTS, HARNESS_ROUND_SPEED);
+            case "jammed" -> scene(name, "severe jamming; C7 DEEP hostile degraded lock, C9 BASIC strobe",
+                    report(List.of(deep(7, 40, 0, -800, 0, 0, 0, IffRelation.HOSTILE), basic(9, 3, 3)),
+                            List.of(lock(7, LockState.DEGRADED)), 0L, InterferenceBand.SEVERE),
+                    DEFAULTS, HARNESS_ROUND_SPEED);
+            case "saturated" -> scene(name, ContactPayloadCodec.MAXIMUM_CONTACTS + " contacts ahead, 16 locks,"
+                    + " C2 designated, moderate jamming", saturated(InterferenceBand.MODERATE), DEFAULTS,
+                    HARNESS_ROUND_SPEED);
+            case "off-screen" -> scene(name, "C1 dead astern, C2 above, C3 left, C4 right, C5 behind-right (all"
+                    + " positioned, hostile); C6 BASIC bearing 180-270 (hollow)",
+                    report(List.of(
+                            deep(1, 0, 0, 900, 0, 0, 0, IffRelation.HOSTILE),
+                            deep(2, 0, 2000, -500, 0, 0, 0, IffRelation.HOSTILE),
+                            deep(3, -2000, 0, -100, 0, 0, 0, IffRelation.HOSTILE),
+                            deep(4, 2000, 0, -100, 0, 0, 0, IffRelation.HOSTILE),
+                            deep(5, 300, 0, 900, 0, 0, 0, IffRelation.HOSTILE),
+                            basic(6, 2, 1)), List.of(lock(2, LockState.LOCKED)), 0L, InterferenceBand.NONE),
+                    DEFAULTS, HARNESS_ROUND_SPEED);
+            case "colour-safe" -> {
+                Scene base = sceneOf("locked-hostile-pip");
+                yield new Scene(name, "the locked-hostile-pip inputs, colour-safe palette", base.report(),
+                        base.tracker(), COLOUR_SAFE, base.roundSpeed());
+            }
+            case "no-text-alternatives" -> {
+                Scene base = sceneOf("locked-hostile-pip");
+                yield new Scene(name, "the locked-hostile-pip inputs, text alternatives off", base.report(),
+                        base.tracker(), NO_TEXT, base.roundSpeed());
+            }
+            case "benchmark" -> scene(name, "the saturated inputs with severe jamming, timed",
+                    saturated(InterferenceBand.SEVERE), DEFAULTS, HARNESS_ROUND_SPEED);
+            default -> throw new IllegalArgumentException(name);
+        };
+    }
+
+    private static ScienceProjection saturated(InterferenceBand band) {
+        List<ContactProjection> contacts = new ArrayList<>();
+        List<LockProjection> locks = new ArrayList<>();
+        for (int index = 0; index < ContactPayloadCodec.MAXIMUM_CONTACTS; index++) {
+            long token = index + 1;
+            double x = (index % 32) * 50.0 - 800.0;
+            double y = (index / 32) * 40.0 - 160.0;
+            contacts.add(index % 4 == 3
+                    ? basic(token, index % 4, index % 4)
+                    : deep(token, x, y, -1400 - index, 5, 0, 0, IffRelation.values()[index % 4]));
+            if (index % 16 == 1 && locks.size() < LockProjection.MAXIMUM_PER_OBSERVER) {
+                locks.add(lock(token, LockState.LOCKED));
+            }
+        }
+        return report(contacts, locks, 2L, band);
+    }
+
+    private static Scene scene(String name, String inputs, ScienceProjection report, AccessibilityConfig config,
+            double roundSpeed) {
+        LockTracker tracker = new LockTracker(LockCueSink.NONE);
+        tracker.accept(ScienceHudPresentation.lockRowsOf(report), 0L);
+        for (long tick = 1; tick <= SETTLE_TICKS; tick++) {
+            tracker.advance(tick, config);
+        }
+        return new Scene(name, inputs, report, tracker, config, roundSpeed);
+    }
+
+    private static ScienceProjection report(List<ContactProjection> contacts, List<LockProjection> locks,
+            long designated, InterferenceBand band) {
+        List<ScanProgressProjection> progress = new ArrayList<>();
+        for (ContactProjection contact : contacts) {
+            progress.add(new ScanProgressProjection(contact.token(), contact.tier(), ScanTier.DEEP, 450,
+                    ScanProgressProjection.uncertaintyBandOf(contact.tier(), contact.confidence(),
+                            ScanProgressProjection.DEFAULT_UNCERTAINTY_BANDS),
+                    ScanProgressProjection.DEFAULT_UNCERTAINTY_BANDS));
+        }
+        Optional<TargetSolutionProjection> solution = designated == 0L
+                ? Optional.empty()
+                : Optional.of(new TargetSolutionProjection(new ContactToken(designated), ScanTier.DEEP, 900, 0,
+                        OptionalInt.empty(), Optional.empty(), false));
+        return new ScienceProjection(new KnowledgeProjection(1L, contacts), progress, solution, locks, band,
+                Optional.empty());
+    }
+
+    private static LockProjection lock(long token, LockState state) {
+        return new LockProjection(new ContactToken(token), state, LockCause.SUSTAINED, state.guiding() ? 700 : 0,
+                state == LockState.ACQUIRING ? 450 : 1000, InterferenceBand.NONE);
+    }
+
+    private static ContactProjection basic(long token, int bearingBucket, int rangeBucket) {
+        return new ContactProjection(new ContactToken(token), ContactState.TRACKED, ScanTier.BASIC,
+                new Confidence(700), 10, Provenance.OWN_SENSORS, Set.of(), List.of(
+                        new DisclosedField(KnowledgeField.PRESENCE, DisclosedValue.Existence.PRESENT),
+                        new DisclosedField(KnowledgeField.BEARING, new DisclosedValue.Bucket(bearingBucket, 4)),
+                        new DisclosedField(KnowledgeField.RANGE_BAND, new DisclosedValue.Bucket(rangeBucket, 4))));
+    }
+
+    private static ContactProjection deep(long token, double x, double y, double z, double vx, double vy, double vz,
+            IffRelation relation) {
+        return classifiedAt(ScanTier.DEEP, 1, 980, token, x, y, z, vx, vy, vz, relation);
+    }
+
+    private static ContactProjection better(long token, double x, double y, double z, double vx, double vy,
+            double vz, IffRelation relation) {
+        return classifiedAt(ScanTier.BETTER, 1600, 600, token, x, y, z, vx, vy, vz, relation);
+    }
+
+    private static ContactProjection classifiedAt(ScanTier tier, int quantum, int confidence, long token, double x,
+            double y, double z, double vx, double vy, double vz, IffRelation relation) {
+        double bearing = Math.toDegrees(Math.atan2(x, -z));
+        int bucket = (int) Math.floor(((bearing % 360.0) + 360.0) % 360.0 / 22.5) % 16;
+        List<DisclosedField> fields = new ArrayList<>(List.of(
+                new DisclosedField(KnowledgeField.PRESENCE, DisclosedValue.Existence.PRESENT),
+                new DisclosedField(KnowledgeField.BEARING, new DisclosedValue.Bucket(bucket, 16)),
+                new DisclosedField(KnowledgeField.RANGE_BAND, new DisclosedValue.Bucket(4, 16)),
+                new DisclosedField(KnowledgeField.ESTIMATED_POSITION, vector(x, y, z, quantum)),
+                new DisclosedField(KnowledgeField.ESTIMATED_VELOCITY, vector(vx, vy, vz, quantum))));
+        if (relation != null) {
+            fields.add(new DisclosedField(KnowledgeField.IFF_RELATION, relation.bucket()));
+        }
+        return new ContactProjection(new ContactToken(token), ContactState.TRACKED, tier, new Confidence(confidence),
+                4, Provenance.OWN_SENSORS, Set.of(), fields);
+    }
+
+    private static ContactProjection aged(ContactProjection contact, ContactState state, int age) {
+        return new ContactProjection(contact.token(), state, contact.tier(), contact.confidence(), age,
+                contact.provenance(), contact.grants(), contact.fields());
+    }
+
+    private static DisclosedValue.Vector vector(double x, double y, double z, int quantum) {
+        return new DisclosedValue.Vector(snap(x, quantum), snap(y, quantum), snap(z, quantum), quantum);
+    }
+
+    private static long snap(double metres, int quantum) {
+        return Math.round(metres * 100.0 / quantum) * quantum;
+    }
+}

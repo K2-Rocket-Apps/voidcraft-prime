@@ -41,9 +41,12 @@ The plot is a disc with the seat's own ship at the centre, and a legend to its r
 - **Identification.** A contact whose `IFF_RELATION` was not disclosed is labelled `7?`, listed as
   `unidentified`, and drawn in the unknown-affiliation colour. A disclosed relation is shown as the bucket
   it is (`IFF 3/4`) and drawn in `ConsolePalette.TEXT_INFO`. It is deliberately not drawn in
-  `ConsoleState.NORMAL`, whose colour is the same as `FRIENDLY`'s. Nothing the client holds says which
-  bucket means which side, so no contact is ever drawn in the friendly or hostile colour, in either
-  palette.
+  `ConsoleState.NORMAL`, whose colour is the same as `FRIENDLY`'s. When this plot was built nothing
+  the client held said which bucket meant which side, so no contact is drawn in the friendly or hostile
+  colour here, in either palette. Issue #216 has since named the buckets (`IffRelation`: hostile,
+  suspect, neutral, friendly, in bucket order) for the [conformal overlay](tactical-overlay.md), which
+  does colour by side; the plot still shows the bucket number, and no server path discloses the field
+  yet, so today both surfaces show every contact as unidentified.
 - **Confidence** is the last number on every legend row (`85%`), as well as being what widens the wedge.
 - **Classification and scan progress.** Each legend row reads `basic → classified 45%`: the tier held,
   the next tier this seat's own arrays can reach, and how far the scan has got. At the suite's deepest

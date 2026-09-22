@@ -178,7 +178,7 @@ The GitHub issue is the unit of ownership. A valid implementation issue contains
   (`PermissionedLockInspector`); the suite supplies a fixed `server-console` principal. See
   [`docs/dev-commands.md`](docs/dev-commands.md) and
   [ADR-0040](docs/decisions/0040-target-locks-guidance-quality-ewar-and-bounded-spoofing.md).
-- Two **client-side evidence harnesses** exist for judging things a test cannot: how something
+- **Client-side evidence harnesses** exist for judging things a test cannot: how something
   looks. Each lives beside its captures as a `.java.txt` with a capture script, is copied into the
   source tree to run and reverted afterwards, and is deliberately not part of the mod and not a
   `/voidcraftdev` command. `verification/issue-163-lock-ui/` feeds the real `LockIndicator`
@@ -195,8 +195,13 @@ The GitHub issue is the unit of ownership. A valid implementation issue contains
   `verification/issue-164-tactical-plot/` draws the HUD's tactical contact plot and the lock rows
   under it from synthetic Science reports: an empty sky, mixed confidence, stale and lost contacts,
   jamming, a decoy mixed in, colour-safe, and text alternatives off
-  ([`docs/tactical-plot.md`](docs/tactical-plot.md)). Reach for one when an issue says its
-  acceptance is judged from screenshots — and read what each one says it does *not* prove.
+  ([`docs/tactical-plot.md`](docs/tactical-plot.md)).
+  `verification/issue-216-tactical-overlay/` draws the conformal tactical overlay (brackets, strobes,
+  edge chevrons, lock rings, lead pips and stacked tags) from synthetic reports and a synthetic view in
+  eight states, audits every frame's text for overlap, clipping and leaving the view with the client's
+  own font, and times the overlay at its draw cap ([`docs/tactical-overlay.md`](docs/tactical-overlay.md)).
+  Reach for one when an issue says its acceptance is judged from screenshots — and read what each one
+  says it does *not* prove.
 - When you add developer-only tooling like this (diagnostic commands, fixture harnesses, debug
   flags), document it in `docs/` and add a short pointer here so the next contributor sees it
   exists without having to rediscover it from source.
