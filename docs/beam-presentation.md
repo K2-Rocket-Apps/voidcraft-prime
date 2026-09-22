@@ -28,6 +28,14 @@ Every one of those answers comes from `WeaponTracerGeometry.Layer`, which reads
 `WeaponTracerStyle` — the per-kind table of half widths, lifetimes, colours, alpha scales, LOD
 threshold and spark count. The renderer holds no colour table of its own; it fills buffers.
 
+**Two draw calls, not one, since Issue #187.** The three ribbon layers (`GLOW`, `CORE`, `DISTANT`)
+stay a flat `POSITION_COLOR` pass — a ribbon has no billboard corners for a texture to soften. The
+two flashes move to a second, `POSITION_TEX_COLOR` pass sampling `WeaponFlashAtlas`'s soft radial
+falloff, so a muzzle or impact flash reads as a soft bloom up close rather than a texture-mapped
+square's visible corners. Both passes stay additive-blended, and the second pass is skipped
+entirely on a frame where nothing drawn has a flash quad (every live tracer at `CORE_ONLY` or
+`CULLED`).
+
 ## Where the geometry comes from
 
 `WeaponTracerGeometry` is the whole coordinate-space boundary of the effect, and the only place
@@ -60,6 +68,13 @@ the viewer.
   and glow half widths and in the firing kind's colour. A 6cm core at 48m is about one pixel, and a
   beam that degrades into invisibility is not a level of detail. Keeping the kind's colour is what
   stops a distant turret and a distant spinal being the same white line.
+  Width alone stopped being enough once the ribbon itself got thin enough at range: at 120m a
+  turret's pre-layering width is *also* about one pixel, honestly coloured but not legible. Since
+  Issue #187, a renderer with a camera in hand widens this ribbon further to hold a minimum
+  apparent width in screen pixels — `WeaponTracerGeometry.ScreenSpaceFloor`, read from the frame's
+  own projection matrix — rather than letting it thin out as range grows. The floor's own fill-budget
+  proof and measured pixel widths are in
+  [`verification/issue-187-beam-vfx-followups/`](../verification/issue-187-beam-vfx-followups/README.md).
 - **`CULLED`** — past `WeaponFireBroadcast.INTEREST_RADIUS_METRES` (192m), nothing. That is the
   radius inside which a server tells a client about a shot at all, so drawing one beyond it would be
   inventing a discharge nobody was told about. A coordinate that is finite but not drawable is
@@ -93,10 +108,17 @@ took the store from one live tracer to none.
 
 Read that README's "What was not proved" section before relying on any of it. The short version: one
 GPU, synthetic fire events until [#107](https://github.com/CrazyMan28/voidcraft-prime/issues/107)
-lands a live-fire developer command, hard-edged flash billboards up close, and a far-field ribbon
-that is sub-pixel at 120m by arithmetic rather than by colour.
-[#187](https://github.com/CrazyMan28/voidcraft-prime/issues/187) carries the presentational
-follow-ups that came out of those captures.
+lands a live-fire developer command, and — before
+[#187](https://github.com/CrazyMan28/voidcraft-prime/issues/187) — hard-edged flash billboards up
+close and a far-field ribbon that was sub-pixel at 120m by arithmetic rather than by colour.
+
+[#187](https://github.com/CrazyMan28/voidcraft-prime/issues/187) is the presentational follow-up
+that came out of those captures: the screen-space floor and the textured flashes above, and a
+confirmed (not changed) decision on turret core/glow width, all landed and tested. What it could
+not do in its own environment is repeat #149's real-client screenshots — see
+[`verification/issue-187-beam-vfx-followups/`](../verification/issue-187-beam-vfx-followups/README.md)
+for the measured evidence this used instead, and for exactly what a real-client capture at the
+same poses would still add.
 
 The harness itself is deliberately **not** part of the mod: it lives in that directory as a
 `.java.txt` with a capture script, is copied into the source tree to run, and must be reverted

@@ -598,4 +598,216 @@ class WeaponTracerGeometryTest {
                     quad.layer() + " must not be wound back-to-front");
         }
     }
+
+    // ------------------------------------------------------------------
+    // Issue #187: the far-field ribbon's screen-space floor.
+    // ------------------------------------------------------------------
+
+    /** The vertical field of view {@code verification/issue-149-beam-vfx} was captured at. */
+    private static final double REFERENCE_FOV_DEGREES = 70.0;
+
+    /** {@code m11} of a standard perspective projection at {@link #REFERENCE_FOV_DEGREES}. */
+    private static final double REFERENCE_PROJECTION_SCALE =
+            1.0 / Math.tan(Math.toRadians(REFERENCE_FOV_DEGREES) / 2.0);
+
+    /** The framebuffer height {@code verification/issue-149-beam-vfx} was captured at. */
+    private static final int REFERENCE_HEIGHT_PIXELS = 720;
+
+    private static WeaponTracerGeometry.ScreenSpaceFloor referenceFloor() {
+        return new WeaponTracerGeometry.ScreenSpaceFloor(
+                REFERENCE_PROJECTION_SCALE, REFERENCE_HEIGHT_PIXELS,
+                WeaponTracerStyle.MIN_DISTANT_RIBBON_HALF_WIDTH_PIXELS);
+    }
+
+    /** The apparent half width, in pixels, of a world half width at a reference-config range. */
+    private static double halfWidthPixels(double halfWidthMetres, double distanceMetres) {
+        return halfWidthMetres * REFERENCE_PROJECTION_SCALE * REFERENCE_HEIGHT_PIXELS
+                / (2.0 * distanceMetres);
+    }
+
+    @Test
+    @DisplayName("a screen-space floor refuses a non-positive projection scale, viewport, or pixel floor")
+    void screenSpaceFloorRefusesNonPositiveInputs() {
+        assertThrows(IllegalArgumentException.class,
+                () -> new WeaponTracerGeometry.ScreenSpaceFloor(0.0, 720, 1.0));
+        assertThrows(IllegalArgumentException.class,
+                () -> new WeaponTracerGeometry.ScreenSpaceFloor(-1.4, 720, 1.0));
+        assertThrows(IllegalArgumentException.class,
+                () -> new WeaponTracerGeometry.ScreenSpaceFloor(Double.NaN, 720, 1.0));
+        assertThrows(IllegalArgumentException.class,
+                () -> new WeaponTracerGeometry.ScreenSpaceFloor(1.4, 0, 1.0));
+        assertThrows(IllegalArgumentException.class,
+                () -> new WeaponTracerGeometry.ScreenSpaceFloor(1.4, -720, 1.0));
+        assertThrows(IllegalArgumentException.class,
+                () -> new WeaponTracerGeometry.ScreenSpaceFloor(1.4, 720, 0.0));
+        assertThrows(IllegalArgumentException.class,
+                () -> new WeaponTracerGeometry.ScreenSpaceFloor(1.4, 720, Double.POSITIVE_INFINITY));
+    }
+
+    @Test
+    @DisplayName("minHalfWidthMetres inverts the projection: the width it returns projects back "
+            + "to exactly the pixel floor")
+    void minHalfWidthMetresInvertsTheProjection() {
+        WeaponTracerGeometry.ScreenSpaceFloor floor = referenceFloor();
+        for (double distance : new double[] {10.0, 48.0, 120.0, 192.0, 1000.0}) {
+            double metres = floor.minHalfWidthMetres(distance);
+            assertEquals(
+                    WeaponTracerStyle.MIN_DISTANT_RIBBON_HALF_WIDTH_PIXELS,
+                    halfWidthPixels(metres, distance), 1.0e-9,
+                    "the returned half width must project back to the pixel floor at " + distance);
+        }
+    }
+
+    @Test
+    @DisplayName("minHalfWidthMetres never divides by zero, at zero range or closer")
+    void minHalfWidthMetresHandlesDegenerateRanges() {
+        WeaponTracerGeometry.ScreenSpaceFloor floor = referenceFloor();
+        for (double distance : new double[] {0.0, -5.0, Double.NaN, Double.NEGATIVE_INFINITY}) {
+            double metres = floor.minHalfWidthMetres(distance);
+            assertTrue(Double.isFinite(metres) && metres > 0.0, "distance " + distance + " gave " + metres);
+        }
+    }
+
+    @Test
+    @DisplayName("with no floor, buildLayered draws the far-field ribbon at exactly the style's own width")
+    void noFloorLeavesTheFarFieldRibbonUnwidened() {
+        WeaponTracerGeometry.Layered withoutOverload = WeaponTracerGeometry.buildLayered(
+                new Matrix4d(), ORIGIN_MODEL, ENDPOINT_MODEL, BEAM, new Vector3d(0.0, 0.0, -200.0));
+        WeaponTracerGeometry.Layered withNullFloor = WeaponTracerGeometry.buildLayered(
+                new Matrix4d(), ORIGIN_MODEL, ENDPOINT_MODEL, BEAM, new Vector3d(0.0, 0.0, -200.0),
+                null);
+
+        assertEquals(BEAM.distantHalfWidthMetres(), withoutOverload.distant().right().length(), EPSILON);
+        assertEquals(
+                withoutOverload.distant().right().length(),
+                withNullFloor.distant().right().length(), EPSILON,
+                "the five-argument overload must be exactly the six-argument one with a null floor");
+    }
+
+    @Test
+    @DisplayName("a floor that the natural width already clears leaves the far-field ribbon alone")
+    void floorBelowTheNaturalWidthDoesNotWiden() {
+        // At 10m a turret's natural 6cm far-field half width already projects to well over the 1px
+        // floor — the crossover for BEAM is around 31m, comfortably below its own 48m level-of-detail
+        // threshold, which is exactly why the floor is what fixes the far range rather than the near
+        // one. This test pins the formula below that crossover; no in-game frame reaches it, because
+        // the far-field ribbon is never drawn before 48m.
+        WeaponTracerGeometry.Layered layered = WeaponTracerGeometry.buildLayered(
+                new Matrix4d(), ORIGIN_MODEL, new ModelPoint(10.0, 0.0, 0.0), BEAM,
+                WeaponTracerGeometry.ORIGIN, referenceFloor());
+
+        assertEquals(BEAM.distantHalfWidthMetres(), layered.distant().right().length(), EPSILON);
+    }
+
+    @Test
+    @DisplayName("a floor the natural width cannot clear widens the far-field ribbon to hold it")
+    void floorAboveTheNaturalWidthWidensTheRibbon() {
+        double distance = 120.0;
+        WeaponTracerGeometry.Layered layered = WeaponTracerGeometry.buildLayered(
+                new Matrix4d(), ORIGIN_MODEL, new ModelPoint(distance, 0.0, 0.0), BEAM,
+                WeaponTracerGeometry.ORIGIN, referenceFloor());
+
+        double widened = layered.distant().right().length();
+        assertTrue(widened > BEAM.distantHalfWidthMetres(), "the floor must have widened the ribbon");
+        assertEquals(
+                WeaponTracerStyle.MIN_DISTANT_RIBBON_HALF_WIDTH_PIXELS, halfWidthPixels(widened, distance),
+                1.0e-6, "the widened ribbon must read at exactly the pixel floor, not more");
+    }
+
+    @Test
+    @DisplayName("the floor is measured from the farther end, so the whole ribbon clears it")
+    void floorUsesTheFartherEndOfTheBeam() {
+        // The origin sits close to the viewer and the endpoint far away: a floor keyed to the
+        // nearer end would under-widen the ribbon at the far tip.
+        ModelPoint nearOrigin = new ModelPoint(2.0, 0.0, 0.0);
+        ModelPoint farEndpoint = new ModelPoint(180.0, 0.0, 0.0);
+        WeaponTracerGeometry.Layered layered = WeaponTracerGeometry.buildLayered(
+                new Matrix4d(), nearOrigin, farEndpoint, BEAM, WeaponTracerGeometry.ORIGIN,
+                referenceFloor());
+
+        double expected = referenceFloor().minHalfWidthMetres(180.0);
+        assertEquals(
+                Math.max(BEAM.distantHalfWidthMetres(), expected),
+                layered.distant().right().length(), 1.0e-9);
+    }
+
+    @Test
+    @DisplayName("Measured: at 120m a turret's floored far-field ribbon reads several times wider "
+            + "on screen than the unfloored one the evidence showed as a hairline")
+    void floorMeasurablyWidensTheHairlineAt120Metres() {
+        double distance = 120.0;
+        double beforePixels = halfWidthPixels(BEAM.distantHalfWidthMetres(), distance) * 2.0;
+        WeaponTracerGeometry.Layered layered = WeaponTracerGeometry.buildLayered(
+                new Matrix4d(), ORIGIN_MODEL, new ModelPoint(distance, 0.0, 0.0), BEAM,
+                WeaponTracerGeometry.ORIGIN, referenceFloor());
+        double afterPixels = halfWidthPixels(layered.distant().right().length(), distance) * 2.0;
+
+        // verification/issue-149-beam-vfx's own README: "at 120m a turret's 12cm fallback subtends
+        // about one pixel". This pins that starting point before pinning the fix.
+        assertEquals(0.514, beforePixels, 0.01, "the pre-#187 width, matching the evidence's own claim");
+        assertEquals(2.0, afterPixels, 1.0e-6, "the floored width: the pixel floor, doubled to a full width");
+        assertTrue(afterPixels > beforePixels * 3.0, "a several-times-wider line, not a token increase");
+    }
+
+    @Test
+    @DisplayName("Measured: the floored far-field ribbon never costs more fill than the near-field "
+            + "discharge already spends at the range they hand off")
+    void floorNeverExceedsTheNearFieldFillBudgetAtTheLodThreshold() {
+        for (WeaponTracerStyle style : List.of(BEAM, SPINAL)) {
+            double lod = style.lodCoreOnlyMetres();
+            WeaponTracerGeometry.Layered layered = WeaponTracerGeometry.buildLayered(
+                    new Matrix4d(), ORIGIN_MODEL, new ModelPoint(lod, 0.0, 0.0), style,
+                    WeaponTracerGeometry.ORIGIN, referenceFloor());
+            double flooredHalfWidth = layered.distant().right().length();
+            // core + glow, at FULL detail, is exactly LAYERED_FILL_MULTIPLIER times the pre-layering
+            // (== distant) half width — WeaponTracerStyleTest#layeredWidthIsTheFillMultiplierOf...
+            // pins that equality already. The floored single ribbon must not draw wider than that
+            // combined width at the very range detail hands off from one to the other, which — since
+            // a ribbon's on-screen area falls monotonically with range in both the unfloored (1/d^2)
+            // and floored (1/d) regimes, so its worst case is at the nearest range it is ever drawn —
+            // bounds the floored ribbon's fill for every legal range out to the interest radius, not
+            // only at this threshold.
+            double fullDetailCombinedWidth =
+                    style.distantHalfWidthMetres() * WeaponTracerStyle.LAYERED_FILL_MULTIPLIER;
+            assertTrue(
+                    flooredHalfWidth <= fullDetailCombinedWidth,
+                    style.kind() + ": floored half width " + flooredHalfWidth
+                            + " must not exceed the near-field combined width " + fullDetailCombinedWidth
+                            + " at the " + lod + "m hand-off");
+        }
+    }
+
+    @Test
+    @DisplayName("Measured: the floored ribbon's on-screen area falls as range grows, never rises")
+    void floorKeepsFillFallingWithRange() {
+        // A fixed-length beam (the file's own 10m ORIGIN_MODEL/ENDPOINT_MODEL pair) viewed from a
+        // camera placed increasingly far along the perpendicular, so the beam stays roughly
+        // side-on — the framing every reference screenshot in verification/issue-149-beam-vfx uses
+        // — and each end's range from the camera is close to the sweep distance itself.
+        double beamLengthMetres = ENDPOINT_MODEL.x() - ORIGIN_MODEL.x();
+        for (WeaponTracerStyle style : List.of(BEAM, SPINAL)) {
+            double previousArea = Double.MAX_VALUE;
+            // Sorted for both kinds without computing it: lod < lod*1.5 always, and 150/170/192 are
+            // all above SPINAL's own lod*1.5 (144), the largest value either kind's first two terms
+            // reach — an unsorted scan would compare a farther sample's area against a nearer one's
+            // and fail on the nearer one's larger, entirely expected, area.
+            for (double sweep : new double[] {
+                    style.lodCoreOnlyMetres(), style.lodCoreOnlyMetres() * 1.5, 150.0, 170.0, 192.0}) {
+                Vector3d viewpoint = new Vector3d(0.0, 0.0, -sweep);
+                WeaponTracerGeometry.Layered layered = WeaponTracerGeometry.buildLayered(
+                        new Matrix4d(), ORIGIN_MODEL, ENDPOINT_MODEL, style, viewpoint,
+                        referenceFloor());
+                double rangeMetres = Math.max(
+                        layered.core().origin().length(), layered.core().endpoint().length());
+                double widthPixels = halfWidthPixels(layered.distant().right().length(), rangeMetres) * 2.0;
+                double lengthPixels = halfWidthPixels(beamLengthMetres, rangeMetres);
+                double area = widthPixels * lengthPixels;
+                assertTrue(
+                        area <= previousArea + 1.0e-9,
+                        style.kind() + " at " + sweep + "m: area " + area
+                                + " rose above the previous, nearer sweep's " + previousArea);
+                previousArea = area;
+            }
+        }
+    }
 }

@@ -136,6 +136,10 @@ def scannedPaths = [
     "verification/issue-156-point-defense-presentation/README.md",
     "verification/issue-156-point-defense-presentation/capture.sh",
     "verification/issue-156-point-defense-presentation/PointDefensePreview.java.txt",
+    // Issue #187, on the Issue #31 principle: no machine-written evidence/ corpus, because every
+    // figure in this README is printed by a test that runs on every build rather than pasted from
+    // a run someone has to be trusted about. Just the README, this repository's own prose.
+    "verification/issue-187-beam-vfx-followups/README.md",
     "verification/issue-5-vs-lifecycle/build.gradle",
     "verification/issue-5-vs-lifecycle/settings.gradle",
     "verification/issue-5-vs-lifecycle/gradle.properties",
