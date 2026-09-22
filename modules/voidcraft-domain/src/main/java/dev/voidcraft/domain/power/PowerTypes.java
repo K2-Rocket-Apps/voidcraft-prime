@@ -66,6 +66,18 @@ public final class PowerTypes {
     /** The block that authors a consumer component. */
     public static final BlockTypeId CONSUMER_BLOCK = new BlockTypeId("voidcraft", "power_consumer");
 
+    /**
+     * A large, warp-core-profile generator.
+     *
+     * <p>Issue #17 (ADR-0017 D1) never registered a distinct reactor component type: every {@link
+     * #GENERATOR} node is a reactor, and {@code ReactorTuning.profileFor} selects the warp-core
+     * profile purely from declared capacity. This block authors the same {@link #GENERATOR} type
+     * {@link #GENERATOR_BLOCK} does, at a higher default capacity — the same relationship {@link
+     * #EMERGENCY_CABLE_BLOCK} already has to {@link #CONDUIT_BLOCK}, a second block for the same
+     * component type at a different rating.
+     */
+    public static final BlockTypeId REACTOR_CORE_BLOCK = new BlockTypeId("voidcraft", "reactor_core");
+
     private static final Map<ComponentTypeId, PowerNodeRole> ROLES = Map.of(
             CONDUIT, PowerNodeRole.CONDUIT,
             BREAKER, PowerNodeRole.BREAKER,

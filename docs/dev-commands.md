@@ -489,19 +489,52 @@ thruster per ten blocks to hover, and more to manoeuvre.
 A freshly placed actuator reports `power=0.00` until the power allocator serves it, and ADR-0016
 attaches an actuator to a network by adjacency, so **a thruster bolted to bare hull is unpowered
 and `inspect propulsion` says `excluded=POWER_STARVED`.** That is the correct reading and not a
-defect. It is also, today, the state of *every* fully hand-built hull: the only power blocks
-registered so far are `voidcraft:power_conduit` and `voidcraft:emergency_cable`, and neither
-generates anything. [Issue #127](https://github.com/CrazyMan28/voidcraft-prime/issues/127)
-registers the generator, storage, consumer, breaker and reactor core; until it lands, a hand-built
-ship has thrust it cannot yet feed, and `fixture install` remains the only way to get a powered
-hull. `/voidcraftdev propulsion setpowerfraction` is not a way around it — `PowerAllocationSystem`
-owns that field and rewrites it at the next P5, one tick later.
+defect — feed it from a hand-built power trunk (below) and `inspect propulsion` reports it fed on
+the next P5. `/voidcraftdev propulsion setpowerfraction` is not a way around a starved trunk:
+`PowerAllocationSystem` owns that field and rewrites it at the next P5, one tick later.
+
+### Building a powered trunk by hand
+
+Issue #127 registered the four remaining power blocks and a placeable reactor core, so a hand-built
+hull's actuators, consoles, and shields can now draw from watts a player generated rather than only
+from `fixture install`'s rig:
+
+| Block | Component it authors | Default declared capacity | Notes |
+|---|---|---|---|
+| `voidcraft:power_conduit` | `voidcraft:power/conduit` | — | Issue #33; a conducting path segment, standard link rating |
+| `voidcraft:emergency_cable` | `voidcraft:power/conduit` | — | Issue #33; a metered, temporary conduit at a lower link rating |
+| `voidcraft:power_breaker` | `voidcraft:power/breaker` | — | starts **closed**; opening it never happens by placing or breaking the block, only through the Engineering console or `/voidcraftdev power breaker` |
+| `voidcraft:power_generator` | `voidcraft:power/generator` | 64 W | the auxiliary reactor profile |
+| `voidcraft:power_storage` | `voidcraft:power/storage` | 32 watt-ticks | charges on surplus, discharges on deficit |
+| `voidcraft:power_consumer` | `voidcraft:power/consumer` | 8 W | sheds by priority under `PowerPriority` |
+| `voidcraft:reactor_core` | `voidcraft:power/generator` | 1024 W | the **warp-core** reactor profile — the same component type `power_generator` authors, at a declared capacity above `ReactorTuning`'s warp-core threshold |
+
+Every one of these rules has been wired into the composition root since Issue #15
+(`PowerDiscoveryRules.registerInto`); what Issue #127 added was the Minecraft blocks themselves and
+`reactor_core`'s own rule. `reactor_core` is deliberately not a sixth power-node type — ADR-0017 D1
+gives every `power/generator` node a ramped ceiling and a tuning profile chosen by declared
+capacity, so placing a `reactor_core` is how a player builds the *warp-core* reactor a
+`power_generator` never is, through the exact same `ReactorThermalSystem` and the exact same
+Engineering console reactor controls. See
+[ADR-0047](decisions/0047-placed-power-blocks-and-the-reactor-core.md).
+
+The breaker is the one block whose blockstate is not fixed at placement: right-click nothing on it
+and its visible open/closed state stays whatever the network last committed, re-derived every
+server tick from `PowerLinkExtension.closed()` through a bootstrap-supplied read callback — never a
+second way to flip the switch. `inspect power` and `inspect component` remain the authoritative
+readers; the block's own appearance is presentation only.
+
+`scripts/power-block-flight-smoke.sh` drives the whole trunk against a real dedicated server: it
+builds the table above into one connected network beside a placed thruster, and asserts from
+`inspect power` and `inspect propulsion` that the network forms, the thruster stops reporting
+`POWER_STARVED`, and opening the placed breaker through `/voidcraftdev power breaker` isolates the
+network exactly as a fixture-installed breaker does.
 
 `/voidcraftdev fixture install` **refuses on a hull that already has placed actuators.** The
 allocator finds actuators by capability query with no origin filter, so installing the rig on top
 of thrusters somebody bolted on would give roughly double the thrust the rig sized for and a
-reactor undersized for the combined load — and the tempting reason to do it is precisely the power
-gap above. Break the blocks, or fly the hull you built.
+reactor undersized for the combined load. Break the blocks, or fly the hull you built — with power
+you built too, per the table above.
 
 `scripts/block-built-flight-smoke.sh` drives the whole placement path against a real dedicated
 server: it assembles a real Valkyrien Skies ship, asserts the hull has no actuators at all, places

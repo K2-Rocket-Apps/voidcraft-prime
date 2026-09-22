@@ -117,12 +117,21 @@ The GitHub issue is the unit of ownership. A valid implementation issue contains
   breaking one removes exactly its own actuator. It asserts that `fixture install` never ran,
   because a run that quietly installed one would be measuring the fixture instead of the
   placement path — which is precisely how the placement path stayed absent from Issue #12 to
-  Issue #157 with every gate green. It also asserts, by name, the one thing that is *not* yet
-  true: a fully hand-built hull has no watts, because the only registered power blocks are the
-  conduit and the emergency cable and neither generates. Issue #127 registers the generator; until
-  it lands a placed thruster is correctly `POWER_STARVED`. See
+  Issue #157 with every gate green. It never places a power block either, so its own thrusters are
+  correctly `POWER_STARVED` — that is this script's own scope, not a remaining gap:
+  `scripts/power-block-flight-smoke.sh` (Issue #127) is the run that builds a power trunk beside a
+  placed thruster and asserts the same actuator becomes fed. See
   [`docs/dev-commands.md`](docs/dev-commands.md) and
   [ADR-0046](docs/decisions/0046-placed-thruster-orientation-and-discovery-refusal.md).
+- `scripts/power-block-flight-smoke.sh` places `voidcraft:power_generator` (or `reactor_core`),
+  conduit, `voidcraft:power_breaker`, `voidcraft:power_storage`, and `voidcraft:power_consumer`
+  blocks into one connected trunk beside a placed thruster on a real dedicated server, and
+  asserts from `inspect power` and `inspect propulsion` that the network forms with the declared
+  generation/storage/demand the placed blocks name, that the thruster stops reporting
+  `POWER_STARVED`, and that opening the placed breaker through `/voidcraftdev power breaker`
+  isolates the network exactly as a fixture-installed breaker does — closing the gap
+  `block-built-flight-smoke.sh` named. See [`docs/dev-commands.md`](docs/dev-commands.md) and
+  [ADR-0047](docs/decisions/0047-placed-power-blocks-and-the-reactor-core.md).
 - `/voidcraftdev inspect atmosphere <ship>` prints one ship's compartment topology and its gas from
   retained authoritative state: every room's volume, boundary faces, pressure, and oxygen
   percentage, the life-support units serving it and whether they are starved, every aperture's kind,

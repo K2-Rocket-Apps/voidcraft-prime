@@ -11,6 +11,8 @@ import dev.voidcraft.adapter.fabric.bridge.BridgeIds;
 import dev.voidcraft.adapter.fabric.bridge.BridgeRegistrations;
 import dev.voidcraft.adapter.fabric.ewar.EwarIds;
 import dev.voidcraft.adapter.fabric.ewar.EwarRegistrations;
+import dev.voidcraft.adapter.fabric.power.PowerIds;
+import dev.voidcraft.adapter.fabric.power.PowerRegistrations;
 import dev.voidcraft.adapter.fabric.propulsion.PropulsionIds;
 import dev.voidcraft.adapter.fabric.propulsion.PropulsionRegistrations;
 import dev.voidcraft.adapter.fabric.repair.RepairIds;
@@ -93,12 +95,13 @@ final class ClientAssetCompletenessTest {
     private static final int TICKS_PER_SECOND = 20;
 
     private static final Class<?>[] ID_CLASSES =
-            {RepairIds.class, BridgeIds.class, EwarIds.class, PropulsionIds.class};
+            {RepairIds.class, BridgeIds.class, EwarIds.class, PropulsionIds.class, PowerIds.class};
     private static final Class<?>[] REGISTRATION_CLASSES = {
         RepairRegistrations.class,
         BridgeRegistrations.class,
         EwarRegistrations.class,
         PropulsionRegistrations.class,
+        PowerRegistrations.class,
     };
 
     @Test
