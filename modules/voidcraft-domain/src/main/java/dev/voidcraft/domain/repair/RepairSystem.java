@@ -742,7 +742,7 @@ public final class RepairSystem implements DamageCommitObserver, RepairTaskSourc
             case "power_conduit" -> RepairKind.CONDUIT;
             case "emergency_cable" -> RepairKind.EMERGENCY_CABLE;
             case "coolant_conduit" -> RepairKind.COOLANT_PATH;
-            case "helm_console", "engineering_console" -> RepairKind.CONSOLE;
+            case "helm_console", "engineering_console", "tactical_console" -> RepairKind.CONSOLE;
             default -> RepairKind.HULL_SEAL;
         };
     }

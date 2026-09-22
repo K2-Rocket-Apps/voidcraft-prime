@@ -24,6 +24,11 @@ class ProductionMaterialCatalogTest {
                 new BlockTypeId("voidcraft", "helm_console")).id().toString());
         assertEquals("voidcraft:ship_system", catalog.profileOf(
                 new BlockTypeId("voidcraft", "engineering_console")).id().toString());
+        // Issue #163's console is the same block with a different screen, so a shot that would
+        // wreck a Helm console has to wreck this one too; falling through to the unknown default
+        // would make it eight times more fragile than the identical block beside it.
+        assertEquals("voidcraft:ship_system", catalog.profileOf(
+                new BlockTypeId("voidcraft", "tactical_console")).id().toString());
         assertEquals("voidcraft:structural", catalog.profileOf(
                 new BlockTypeId("thirdparty", "unknown_hull")).id().toString());
     }

@@ -71,6 +71,16 @@ public final class BridgeStationBlockEntity extends BlockEntity implements MenuP
     public static final int ENGINEERING_STATUS_SIZE = 10;
     /** Helm's status array size. */
     public static final int HELM_STATUS_SIZE = 11;
+    /** Tactical's status array size: this console's readout is per observer, not per hull. */
+    public static final int TACTICAL_STATUS_SIZE = 2;
+    /**
+     * The width of the one status array every console's menu syncs, sized to the widest role.
+     *
+     * <p>One array serves all three roles because one block entity class does, and a menu must add
+     * as many data slots as the array it is handed really has: a client menu with fewer would be
+     * asked to set a slot it does not own the first time a trailing field changed.
+     */
+    public static final int STATUS_SIZE = HELM_STATUS_SIZE;
 
     public static final int IDX_PRESENT = 0;
     public static final int ENG_IDX_MODE = 1;
@@ -93,6 +103,16 @@ public final class BridgeStationBlockEntity extends BlockEntity implements MenuP
     public static final int HELM_IDX_VEL_Z = 8;
     public static final int HELM_IDX_DEGRADED_COUNT = 9;
     public static final int HELM_IDX_SHIP_ALERT = 10;
+
+    /**
+     * The ship's own alert level, for the Tactical console's border and its block light.
+     *
+     * <p>Tactical syncs nothing else through the menu on purpose. Its locks are per observer and
+     * arrive on {@code voidcraft:science_report} — a channel the server already filters to what
+     * the receiving seat knows — and copying them through a per-hull {@code ContainerData} would
+     * be a second, wider path to the same facts.
+     */
+    public static final int TAC_IDX_SHIP_ALERT = 1;
 
     /** {@code voidcraft:reactor.scram} through button id 1. */
     public static final int BUTTON_REACTOR_SCRAM = 1;
@@ -136,7 +156,7 @@ public final class BridgeStationBlockEntity extends BlockEntity implements MenuP
 
     private final StationRole role;
     private final PhysicalStationHost host;
-    private final SimpleContainerData data = new SimpleContainerData(HELM_STATUS_SIZE);
+    private final SimpleContainerData data = statusData();
 
     private Optional<Long> reactorTargetWatts = Optional.empty();
     private long lastAlertLevel = -1L;
@@ -155,6 +175,22 @@ public final class BridgeStationBlockEntity extends BlockEntity implements MenuP
         super(type, pos, state);
         this.role = Objects.requireNonNull(role, "role");
         this.host = new PhysicalStationHost(role, Objects.requireNonNull(sharing, "sharing"));
+    }
+
+    /**
+     * A console's synced status array, at the one width every console menu uses.
+     *
+     * <p>This exists because getting it wrong is silent and expensive. A menu adds one vanilla
+     * data slot per element of the array it is handed, and {@code ServerPlayer} broadcasts
+     * <em>every</em> slot when the menu opens, not only the changed ones — so a client-side menu
+     * built one element short is asked to set a slot it does not own the first time the screen is
+     * opened, and the exception is swallowed by the client's task loop into a log line. One
+     * factory rather than three literals is what makes the two sides agree by construction.
+     *
+     * @return a zeroed array of {@link #STATUS_SIZE} elements
+     */
+    public static SimpleContainerData statusData() {
+        return new SimpleContainerData(STATUS_SIZE);
     }
 
     /**
@@ -191,6 +227,8 @@ public final class BridgeStationBlockEntity extends BlockEntity implements MenuP
                         writeEngineering(source, shipKey);
                     } else if (role.equals(StationRoles.HELM)) {
                         writeHelm(source, shipKey);
+                    } else if (role.equals(StationRoles.TACTICAL)) {
+                        writeTactical(source, shipKey);
                     }
                 }),
                 this::clearData);
@@ -225,8 +263,24 @@ public final class BridgeStationBlockEntity extends BlockEntity implements MenuP
         updateAlertLight(values.length > HELM_IDX_SHIP_ALERT ? values[HELM_IDX_SHIP_ALERT] : 0);
     }
 
+    private void writeTactical(BridgeStatusSource source, ShipKey shipKey) {
+        Optional<int[]> status = source.tacticalStatus(shipKey);
+        if (status.isEmpty()) {
+            clearData();
+            return;
+        }
+        int[] values = status.get();
+        for (int index = 0; index < TACTICAL_STATUS_SIZE && index < values.length; index++) {
+            data.set(index, values[index]);
+        }
+        for (int index = TACTICAL_STATUS_SIZE; index < STATUS_SIZE; index++) {
+            data.set(index, 0);
+        }
+        updateAlertLight(values.length > TAC_IDX_SHIP_ALERT ? values[TAC_IDX_SHIP_ALERT] : 0);
+    }
+
     private void clearData() {
-        for (int index = 0; index < HELM_STATUS_SIZE; index++) {
+        for (int index = 0; index < STATUS_SIZE; index++) {
             data.set(index, 0);
         }
         updateAlertLight(0);
@@ -445,15 +499,22 @@ public final class BridgeStationBlockEntity extends BlockEntity implements MenuP
 
     @Override
     public Component getDisplayName() {
-        return Component.translatable(role.equals(StationRoles.ENGINEERING)
-                ? "block.voidcraft.engineering_console"
-                : "block.voidcraft.helm_console");
+        if (role.equals(StationRoles.ENGINEERING)) {
+            return Component.translatable("block.voidcraft.engineering_console");
+        }
+        if (role.equals(StationRoles.TACTICAL)) {
+            return Component.translatable("block.voidcraft.tactical_console");
+        }
+        return Component.translatable("block.voidcraft.helm_console");
     }
 
     @Override
     public AbstractContainerMenu createMenu(int syncId, Inventory inventory, Player player) {
         if (role.equals(StationRoles.ENGINEERING)) {
             return new EngineeringConsoleMenu(syncId, inventory, data, this);
+        }
+        if (role.equals(StationRoles.TACTICAL)) {
+            return new TacticalConsoleMenu(syncId, inventory, data, this);
         }
         return new HelmConsoleMenu(syncId, inventory, data, this);
     }

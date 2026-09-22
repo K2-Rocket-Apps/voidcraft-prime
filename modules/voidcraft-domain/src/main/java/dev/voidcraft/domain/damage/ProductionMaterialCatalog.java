@@ -57,7 +57,8 @@ public final class ProductionMaterialCatalog {
                 "reaction_wheel",
                 "bridge_station",
                 "helm_console",
-                "engineering_console")) {
+                "engineering_console",
+                "tactical_console")) {
             catalog.register(new BlockTypeId("voidcraft", path), system);
         }
     }
