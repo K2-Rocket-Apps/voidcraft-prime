@@ -39,6 +39,11 @@ class LockIndicatorConsumersTest {
             "sensor/ScienceHud.java",
             "bridge/TacticalConsoleSurface.java");
 
+    /** Issue #164: the ring alone, for a surface that marks a lock where its contact is. */
+    private static final String RING_CALL = "LockIndicator.renderRing(";
+
+    private static final Set<String> EXPECTED_RING_DRAWERS = Set.of("sensor/ContactPlotSurface.java");
+
     /** Where a surface gets the seat's locks from, and the files allowed to ask. */
     private static final String TRACKER_CALL = "ScienceClientState.locks()";
 
@@ -74,6 +79,20 @@ class LockIndicatorConsumersTest {
         }
         assertTrue(panel.contains("surface.lockRow("),
                 "the panel draws a lock by asking its surface for the shared indicator's row");
+    }
+
+    @Test
+    @DisplayName("the tactical plot rings a locked contact with the indicator's own ring, not a copy of it")
+    void thePlotReusesTheIndicatorsRing() throws IOException {
+        assertEquals(EXPECTED_RING_DRAWERS, callersOf(RING_CALL),
+                "a lock ring is drawn by LockIndicator.renderRing, through the plot's surface, and nowhere else");
+        String panel = Files.readString(repositoryRoot().resolve(CLIENT_SOURCES + "/sensor/ContactPlotPanel.java"));
+        for (String reimplementation : List.of("LockArc.", "LockPalette.", "LockIndicatorLayout.", "graphics.")) {
+            assertTrue(!panel.contains(reimplementation),
+                    "ContactPlotPanel names " + reimplementation + ", which is the indicator's own work");
+        }
+        assertTrue(panel.contains("surface.lockRing("),
+                "the plot draws a lock by asking its surface for the shared indicator's ring");
     }
 
     private static Set<String> callersOf(String call) throws IOException {

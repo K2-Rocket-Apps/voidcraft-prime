@@ -158,6 +158,18 @@ public final class ScienceHudPresentation {
     }
 
     /**
+     * Issue #164's tactical plot of every contact this observer holds, decided from this report
+     * alone. {@link ContactPlotPresentation#plotOf} has the rules; this is the HUD's one entry to it,
+     * beside the rows the other surfaces read.
+     *
+     * @param report the observer's whole Science picture
+     * @return the plot
+     */
+    public static ContactPlot plotOf(ScienceProjection report) {
+        return ContactPlotPresentation.plotOf(report);
+    }
+
+    /**
      * A short, human-readable description of every fact this contact discloses.
      *
      * <p>Each shape {@link DisclosedValue} may take carries exactly the resolution the observer
