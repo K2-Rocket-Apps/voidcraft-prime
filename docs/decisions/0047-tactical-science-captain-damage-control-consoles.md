@@ -20,11 +20,14 @@
 Issue #19 built two of the bridge's six stations as physical blocks: Helm and Engineering. The
 other four roles — Tactical, Science, Captain, Damage Control — have existed in the station
 protocol and permission table since Issue #18, and several of their commands have existed on the
-validated pipeline since Issues #21, #26, and #35, but none of the four had a block a crew member
-could stand at. Issue #110 separately found that the role-scoped station projections Issue #19
-built had no production caller and gave them one, `BridgeReadoutProjector`/`BridgeReadoutCoordinator`
-publishing a `voidcraft:bridge_readout` packet — but named explicitly that no screen consumed it
-yet, and named Issue #135's Captain console as the intended first consumer.
+validated pipeline since Issues #21, #26, and #35, but at the time this issue's branch started, none
+of the four had a block a crew member could stand at. Issue #163 merged a Tactical console block
+first, while this branch was already in flight, for an unrelated reason (Issue #163's own lock
+indicator needed a second consumer); Decision D7 records how the two were reconciled. Issue #110
+separately found that the role-scoped station projections Issue #19 built had no production caller
+and gave them one, `BridgeReadoutProjector`/`BridgeReadoutCoordinator` publishing a
+`voidcraft:bridge_readout` packet — but named explicitly that no screen consumed it yet, and named
+Issue #135's Captain console as the intended first consumer.
 
 This issue's scope is deliberately narrow: it gives already-merged capabilities a physical home.
 It invents no new station command, no new role, and no change to the ten-stage validated pipeline.
@@ -152,6 +155,35 @@ No new packet channel. Four more role-scoped members travel inside the existing
 Engineering's detail off the wire when nothing changed now also covers Tactical/Science/Damage
 Control. `BridgeReadoutPacketTest`'s widest-legal-readout test is the direct evidence this stays
 under budget; see Decision D6.
+
+## Decision D7 — Reconciling with Issue #163's Tactical console
+
+Issue #163 merged `voidcraft:tactical_console` into `main` — the same block this issue also builds
+— while this branch was already in flight, for its own reason: giving the shared lock indicator a
+second consumer beside the corner HUD. The two implementations disagreed on two points once merged,
+both resolved by combining rather than by discarding either side's work:
+
+- **The screen.** Issue #163's `TacticalConsoleScreen` draws only this seat's target locks, through
+  `TacticalConsolePanel`/`TacticalConsoleSurface`. This issue's own screen drew only the shield/
+  weapon/point-defense command surface. Neither is a subset of the other, so the merged screen draws
+  both: the lock panel unchanged at the top (still the only caller of `LockIndicator.render` and
+  `ScienceClientState.locks()`, per `LockIndicatorConsumersTest`), and this issue's command panel
+  below it, each in its own bordered `ConsoleChrome.panel`. `TacticalConsoleMenu` keeps both the
+  `status(int)` accessor Issue #163's panel reads (the ship alert level, still populated by
+  `BridgeStatusSourceImpl#tacticalStatus` exactly as Issue #163 built it) and this issue's
+  `clickMenuButton` command dispatch.
+- **`ControlSharing`.** Issue #163 shipped `SHARED`, correctly, because at the time nothing Tactical
+  did held a lease — a lock and its designation are per observer (Issue #36), not per hull, so two
+  operators at two consoles never contended. This issue changes that premise: shield overcharge,
+  weapon/launcher fire, and point-defense mode are all hull-wide effects submitted through the same
+  console, which is exactly the kind of single contested lease `ControlSharing#EXCLUSIVE` exists
+  for — the same reason Helm's one pilot does not share the stick. Tactical is `EXCLUSIVE` as of
+  this issue; `scripts/station-binding-smoke.sh` asserts it against a real dedicated server.
+
+Everything else Issue #163 built — `TacticalConsolePanel`, `TacticalConsoleSurface`,
+`LockIndicatorConsumersTest`, `TacticalConsolePanelTest`, the block/item registration this issue's
+own `BridgeRegistrations`/`BridgeIds`/`BridgeStationBlock` changes already generalized to six roles
+— is unmodified by this issue beyond the two points above.
 
 ## What this does not decide
 

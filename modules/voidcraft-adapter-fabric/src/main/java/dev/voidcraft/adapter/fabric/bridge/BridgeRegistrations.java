@@ -35,7 +35,17 @@ public final class BridgeRegistrations {
     public static final Block ENGINEERING_CONSOLE_BLOCK = new BridgeStationBlock(
             consoleProperties(), StationRoles.ENGINEERING, ControlSharing.SHARED);
 
-    /** The physical Tactical console block. One weapons/shields officer, like Helm's one pilot. */
+    /**
+     * The physical Tactical console block.
+     *
+     * <p>Issue #163 shipped this {@link ControlSharing#SHARED}, because at the time nothing
+     * Tactical did held a lease: a designation and the locks it produces are per observer (Issue
+     * #36), not per hull, so two operators at two consoles never fought over anything. Issue #135
+     * changes that premise — shield overcharge, weapon/launcher fire, and point-defense mode are
+     * all hull-wide effects submitted through this same console — so Tactical now holds exactly
+     * the kind of single contested lease {@link ControlSharing#EXCLUSIVE} exists for, the same
+     * reason Helm's one pilot does not share the stick. See ADR-0047 Decision D1.
+     */
     public static final Block TACTICAL_CONSOLE_BLOCK = new BridgeStationBlock(
             consoleProperties(), StationRoles.TACTICAL, ControlSharing.EXCLUSIVE);
 

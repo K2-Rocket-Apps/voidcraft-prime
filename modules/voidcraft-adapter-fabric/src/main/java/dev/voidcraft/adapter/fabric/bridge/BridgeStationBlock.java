@@ -26,8 +26,9 @@ import net.minecraft.world.phys.BlockHitResult;
 import org.jetbrains.annotations.Nullable;
 
 /**
- * A physical bridge station console: Helm and Engineering are two instances of this one class,
- * distinguished by the {@link StationRole} each is constructed with.
+ * A physical bridge station console: Helm, Engineering, Tactical, Science, Captain, and Damage
+ * Control are all instances of this one class, distinguished by the {@link StationRole} each is
+ * constructed with.
  *
  * <p>{@link #ALERT_LEVEL} is the block's one dynamic property. It is not gameplay state — nothing
  * reads it back as an input — it exists so the console's own light output is a direct, always-on,

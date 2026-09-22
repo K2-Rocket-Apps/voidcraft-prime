@@ -12,6 +12,7 @@ import dev.voidcraft.client.bridge.ConsoleTypography;
 import dev.voidcraft.client.sensor.ScienceHudPresentation;
 import dev.voidcraft.contract.bridge.BridgeReadoutProjection;
 import dev.voidcraft.contract.bridge.TacticalStationProjection;
+import dev.voidcraft.model.ewar.InterferenceBand;
 import dev.voidcraft.model.shield.ShieldRegion;
 import java.util.Locale;
 import java.util.Optional;
@@ -22,16 +23,24 @@ import net.minecraft.network.chat.Component;
 import net.minecraft.world.entity.player.Inventory;
 
 /**
- * A dark, glowing-red sci-fi console screen for Tactical: every shield region's commanded and live
- * state, the weapon and launcher command surface, and this hull's own point-defense array setting.
+ * The Tactical console: this seat's target locks on top, and this hull's own shield/weapon command
+ * surface below.
  *
- * <p>Unlike Helm and Engineering, none of this comes from {@link TacticalConsoleMenu}'s vanilla
- * {@link net.minecraft.world.inventory.ContainerData} — that menu's own javadoc says why. Region
- * detail is Tactical's own share of {@link BridgeReadoutProjection} ({@link
+ * <p>The top panel is Issue #163's: this seat's locks, drawn by the one shared {@code
+ * LockIndicator} — the corner HUD ({@code ScienceHud}) calls it with the screen's own origin, and
+ * {@link TacticalConsolePanel} calls the same method with this panel's, so the two surfaces can
+ * never disagree about a lock. The locks never travel through this screen's menu; they arrive on
+ * {@code voidcraft:science_report}, per observer, read from {@link ScienceClientState} — the same
+ * store the HUD reads. That drawing is entirely {@link TacticalConsolePanel}'s, unchanged here.
+ *
+ * <p>The bottom panel is Issue #135's: every shield region's commanded and live state, the weapon
+ * and launcher command surface, and this hull's own point-defense array setting. None of this comes
+ * from {@link TacticalConsoleMenu}'s vanilla {@link net.minecraft.world.inventory.ContainerData} —
+ * region detail is Tactical's own share of {@link BridgeReadoutProjection} ({@link
  * BridgeReadoutClientState}), scoped to whichever ship this player is currently standing on ({@link
  * VsClientShipTransforms#shipCarrying}), and the point-defense mount counts are this seat's own
  * {@code voidcraft:science} report ({@link ScienceClientState}) — the same source the Science HUD
- * and console read, per Issue #156. Chrome, colour and accessibility all come from Issue #148's one
+ * and console read, per Issue #156. Chrome, colour and accessibility come from Issue #148's one
  * console visual language, exactly as {@link HelmConsoleScreen} and {@link EngineeringConsoleScreen}
  * already draw through it.
  *
@@ -43,6 +52,11 @@ public final class TacticalConsoleScreen extends AbstractContainerScreen<Tactica
 
     private static final int PANEL_BORDER = 0xFFFF5050;
     private static final int HEADING_COLOR = 0xFFFFB0B0;
+
+    /** The lock panel occupies the top of the screen, unchanged from Issue #163. */
+    private static final int COMMAND_PANEL_TOP = TacticalConsolePanel.HEIGHT + ConsoleSpacing.SECTION_GAP;
+
+    private static final int COMMAND_PANEL_WIDTH = 320;
 
     private static final int HEADING_OFFSET = 8;
     private static final int SHIELDS_LABEL_OFFSET = HEADING_OFFSET + 22;
@@ -57,7 +71,7 @@ public final class TacticalConsoleScreen extends AbstractContainerScreen<Tactica
             WEAPONS_BUTTON_OFFSET + BUTTON_HEIGHT + ConsoleSpacing.SECTION_GAP;
     private static final int POINT_DEFENSE_BUTTON_OFFSET =
             POINT_DEFENSE_LABEL_OFFSET + ConsoleSpacing.ROW_HEIGHT;
-    private static final int PANEL_HEIGHT =
+    private static final int COMMAND_PANEL_HEIGHT =
             POINT_DEFENSE_BUTTON_OFFSET + BUTTON_HEIGHT + ConsoleSpacing.PANEL_PADDING;
 
     private static final int REGION_BUTTON_WIDTH = 40;
@@ -70,8 +84,8 @@ public final class TacticalConsoleScreen extends AbstractContainerScreen<Tactica
      */
     public TacticalConsoleScreen(TacticalConsoleMenu menu, Inventory inventory, Component title) {
         super(menu, inventory, Component.translatable("screen.voidcraft.tactical_console.title"));
-        this.imageWidth = 320;
-        this.imageHeight = PANEL_HEIGHT;
+        this.imageWidth = Math.max(TacticalConsolePanel.WIDTH, COMMAND_PANEL_WIDTH);
+        this.imageHeight = COMMAND_PANEL_TOP + COMMAND_PANEL_HEIGHT;
         this.inventoryLabelY = Integer.MIN_VALUE;
         this.titleLabelY = Integer.MIN_VALUE;
     }
@@ -80,7 +94,7 @@ public final class TacticalConsoleScreen extends AbstractContainerScreen<Tactica
     protected void init() {
         super.init();
         int left = leftPos;
-        int top = topPos;
+        int top = topPos + COMMAND_PANEL_TOP;
         int regionButtonX = left + imageWidth - ConsoleSpacing.PANEL_PADDING
                 - (2 * REGION_BUTTON_WIDTH + REGION_BUTTON_GAP);
         for (ShieldRegion region : ShieldRegion.values()) {
@@ -121,36 +135,52 @@ public final class TacticalConsoleScreen extends AbstractContainerScreen<Tactica
     @Override
     protected void renderBg(GuiGraphics graphics, float partialTick, int mouseX, int mouseY) {
         AccessibilityConfig accessibility = AccessibilityHolder.get();
+        Optional<InterferenceBand> interference =
+                ScienceClientState.current().flatMap(ScienceHudPresentation::interferenceRowOf);
+        TacticalConsolePanel.render(
+                new TacticalConsoleSurface(graphics, font),
+                leftPos,
+                topPos,
+                title,
+                menu.status(BridgeStationBlockEntity.IDX_PRESENT) != 0,
+                menu.status(BridgeStationBlockEntity.TAC_IDX_SHIP_ALERT),
+                ScienceClientState.locks(),
+                ScienceClientState.tick(),
+                interference,
+                accessibility);
+
         Optional<BridgeReadoutProjection> readout = currentReadout();
         int shipAlertForBorder = readout.map(r -> r.alerts().shipLevel().ordinal()).orElse(0);
 
-        ConsoleChrome.panel(graphics, leftPos, topPos, imageWidth, imageHeight, PANEL_BORDER, shipAlertForBorder);
+        int left = leftPos;
+        int top = topPos + COMMAND_PANEL_TOP;
+        ConsoleChrome.panel(
+                graphics, left, top, COMMAND_PANEL_WIDTH, COMMAND_PANEL_HEIGHT, PANEL_BORDER, shipAlertForBorder);
 
-        int left = leftPos + ConsoleSpacing.PANEL_PADDING;
-        int top = topPos + HEADING_OFFSET;
-        ConsoleChrome.text(graphics, font, ConsoleTypography.HEADING, title, left, top, HEADING_COLOR);
+        int textLeft = left + ConsoleSpacing.PANEL_PADDING;
+        ConsoleChrome.text(graphics, font, ConsoleTypography.HEADING,
+                Component.translatable("voidcraft.tactical.shields"), textLeft, top + HEADING_OFFSET,
+                HEADING_COLOR);
 
         Optional<TacticalStationProjection> tactical = readout
                 .map(BridgeReadoutProjection::tactical)
                 .filter(TacticalStationProjection::present);
         if (tactical.isEmpty()) {
             ConsoleChrome.text(graphics, font, ConsoleTypography.VALUE,
-                    Component.translatable("voidcraft.viewport.no_signal"), left, topPos + 20,
+                    Component.translatable("voidcraft.viewport.no_signal"), textLeft, top + SHIELDS_LABEL_OFFSET,
                     ConsolePalette.stateArgb(ConsoleState.DISABLED, accessibility));
             return;
         }
 
-        ConsoleChrome.text(graphics, font, ConsoleTypography.LABEL,
-                Component.translatable("voidcraft.tactical.shields"), left, topPos + SHIELDS_LABEL_OFFSET);
         for (TacticalStationProjection.ShieldRegionRow row : tactical.get().regions()) {
-            int blockTop = topPos + REGIONS_START_OFFSET + row.region().ordinal() * REGION_BLOCK_HEIGHT;
-            ConsoleChrome.text(graphics, font, ConsoleTypography.VALUE, regionStatusLine(row), left, blockTop);
+            int blockTop = top + REGIONS_START_OFFSET + row.region().ordinal() * REGION_BLOCK_HEIGHT;
+            ConsoleChrome.text(graphics, font, ConsoleTypography.VALUE, regionStatusLine(row), textLeft, blockTop);
             ConsoleChrome.text(graphics, font, ConsoleTypography.LABEL,
-                    regionDetailLine(row), left, blockTop + ConsoleSpacing.ROW_HEIGHT);
+                    regionDetailLine(row), textLeft, blockTop + ConsoleSpacing.ROW_HEIGHT);
         }
 
         ConsoleChrome.text(graphics, font, ConsoleTypography.LABEL,
-                Component.translatable("voidcraft.tactical.weapons"), left, topPos + WEAPONS_LABEL_OFFSET);
+                Component.translatable("voidcraft.tactical.weapons"), textLeft, top + WEAPONS_LABEL_OFFSET);
 
         Component pointDefenseLine = Component.translatable("voidcraft.tactical.point_defense");
         Optional<ScienceHudPresentation.PointDefenseRow> pointDefense = ScienceClientState.current()
@@ -163,8 +193,8 @@ public final class TacticalConsoleScreen extends AbstractContainerScreen<Tactica
                     "voidcraft.tactical.point_defense.counts", row.auto(), row.manual(), row.off());
             pointDefenseLine = pointDefenseLine.copy().append("  ").append(headline).append("  ").append(counts);
         }
-        ConsoleChrome.text(graphics, font, ConsoleTypography.LABEL, pointDefenseLine, left,
-                topPos + POINT_DEFENSE_LABEL_OFFSET);
+        ConsoleChrome.text(graphics, font, ConsoleTypography.LABEL, pointDefenseLine, textLeft,
+                top + POINT_DEFENSE_LABEL_OFFSET);
     }
 
     private static Component regionStatusLine(TacticalStationProjection.ShieldRegionRow row) {

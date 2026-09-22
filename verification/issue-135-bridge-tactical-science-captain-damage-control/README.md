@@ -5,6 +5,15 @@ Four more physical bridge stations, following [ADR-0019](../../docs/decisions/00
 this issue is [ADR-0047](../../docs/decisions/0047-tactical-science-captain-damage-control-consoles.md);
 this page is the evidence that it was built and that it works.
 
+**A note on how this merged.** Issue #163 landed a `voidcraft:tactical_console` block on `main`
+while this branch was already in flight, for an unrelated reason (a second consumer for its shared
+lock indicator). Merging main brought both implementations of the same block together rather than
+losing either: the Tactical screen now draws Issue #163's lock panel and this issue's shield/weapon/
+point-defense command panel, stacked in one screen, and Tactical's `ControlSharing` moved from
+Issue #163's `SHARED` to `EXCLUSIVE` now that it carries hull-wide commands. ADR-0047 Decision D7
+records the full reconciliation; `scripts/station-binding-smoke.sh` was re-run against the merged
+result (see `evidence/station-binding-smoke.txt`) and still passes.
+
 ## What was built
 
 - Four new console blocks — `voidcraft:tactical_console`, `voidcraft:science_console`,

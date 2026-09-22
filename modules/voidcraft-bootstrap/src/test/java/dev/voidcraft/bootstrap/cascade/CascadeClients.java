@@ -228,6 +228,9 @@ final class CascadeClients implements Consumer<CascadeHarness> {
 
     private CascadeHarness harness;
     private BridgeStatusSourceImpl consoles;
+    private final Set<Integer> tacticalConsoleAlertSeen = new LinkedHashSet<>();
+    private final Set<Integer> tacticalConsolePresentSeen = new LinkedHashSet<>();
+    private boolean tacticalConsoleDisagreedWithHelm;
     private StationProtocol protocol;
     private BridgeReadoutSources bridgeSources;
     private long renderId;
@@ -562,9 +565,48 @@ final class CascadeClients implements Consumer<CascadeHarness> {
      * {@code voidcraft:bridge_readout} and is decoded in {@link Client#receiveBridgeReadout}, which
      * is what {@link StationPermissions#standard()}'s answer now has to survive to be believed.
      */
+    /** Distinct ship alert levels the hull's Tactical console showed across the cascade. */
+    Set<Integer> tacticalConsoleAlertSeen() {
+        return Set.copyOf(tacticalConsoleAlertSeen);
+    }
+
+    /** Distinct values of the Tactical console's own "has a ship to read" flag. */
+    Set<Integer> tacticalConsolePresentSeen() {
+        return Set.copyOf(tacticalConsolePresentSeen);
+    }
+
+    /** Whether the Tactical and Helm consoles ever reported different ship alert levels. */
+    boolean tacticalConsoleDisagreedWithHelm() {
+        return tacticalConsoleDisagreedWithHelm;
+    }
+
+    /**
+     * The Issue #163 Tactical console's own status array, read from the same shipped encoder the
+     * other two consoles are read from.
+     *
+     * <p>It is captured per hull rather than per client because that is what it is: the array
+     * carries whether the console has a ship and that ship's alert level, and nothing per seat —
+     * a Tactical seat's real content (its locks) travels per observer on another channel
+     * entirely. The one invariant worth holding it to is that two consoles on one hull cannot
+     * disagree about the ship's condition, which is asserted rather than assumed.
+     */
+    private void captureTacticalConsole(int[] helmConsole) {
+        int[] tacticalConsole = consoles.tacticalStatus(harness.ship).orElse(null);
+        if (tacticalConsole == null) {
+            return;
+        }
+        tacticalConsolePresentSeen.add(tacticalConsole[BridgeStationBlockEntity.IDX_PRESENT]);
+        int tacticalAlert = tacticalConsole[BridgeStationBlockEntity.TAC_IDX_SHIP_ALERT];
+        tacticalConsoleAlertSeen.add(tacticalAlert);
+        if (helmConsole != null && helmConsole[BridgeStationBlockEntity.HELM_IDX_SHIP_ALERT] != tacticalAlert) {
+            tacticalConsoleDisagreedWithHelm = true;
+        }
+    }
+
     private void captureStationReadouts() {
         int[] helmConsole = consoles.helmStatus(harness.ship).orElse(null);
         int[] engineeringConsole = consoles.engineeringStatus(harness.ship).orElse(null);
+        captureTacticalConsole(helmConsole);
         for (Client client : clients.values()) {
             if (!client.online) {
                 continue;

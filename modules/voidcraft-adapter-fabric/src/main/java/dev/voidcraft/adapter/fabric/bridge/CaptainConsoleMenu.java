@@ -4,7 +4,6 @@ import net.minecraft.world.entity.player.Inventory;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.inventory.AbstractContainerMenu;
 import net.minecraft.world.inventory.ContainerData;
-import net.minecraft.world.inventory.SimpleContainerData;
 import net.minecraft.world.item.ItemStack;
 import org.jetbrains.annotations.Nullable;
 
@@ -23,7 +22,7 @@ public final class CaptainConsoleMenu extends AbstractContainerMenu {
 
     /** Client-side constructor: an empty data holder, filled by vanilla sync. */
     public CaptainConsoleMenu(int syncId, Inventory inventory) {
-        this(syncId, inventory, new SimpleContainerData(BridgeStationBlockEntity.HELM_STATUS_SIZE), null);
+        this(syncId, inventory, BridgeStationBlockEntity.statusData(), null);
     }
 
     /**

@@ -95,6 +95,27 @@ public final class BridgeStatusSourceImpl implements BridgeStatusSource {
                 .map(node -> node.value());
     }
 
+    /**
+     * Tactical's status: that there is a ship to read, and how bad its condition is.
+     *
+     * <p>Unlike Helm and Engineering this is never empty for a bound console. Those two report
+     * the state of a system that may genuinely not exist yet on a given hull — a ship with no
+     * reactor has no Engineering reading to show — while a ship's alert level is derived for
+     * every hull, and a Tactical console's own content (this seat's locks) does not travel this
+     * way at all. A console with no ship still reads "no signal": that comes from the block
+     * entity clearing the array when it is bound to nothing, not from here.
+     *
+     * @param ship the ship
+     * @return the encoded status
+     */
+    @Override
+    public Optional<int[]> tacticalStatus(ShipKey ship) {
+        int[] out = new int[BridgeStationBlockEntity.TACTICAL_STATUS_SIZE];
+        out[BridgeStationBlockEntity.IDX_PRESENT] = 1;
+        out[BridgeStationBlockEntity.TAC_IDX_SHIP_ALERT] = alerts.view(ship).shipLevel().ordinal();
+        return Optional.of(out);
+    }
+
     @Override
     public Optional<int[]> helmStatus(ShipKey ship) {
         Optional<KinematicsSample> kinematics = helm.lastSample(ship);

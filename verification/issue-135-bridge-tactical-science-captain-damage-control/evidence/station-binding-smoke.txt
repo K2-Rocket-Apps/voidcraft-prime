@@ -1,23 +1,317 @@
-HELM_CELL -28669952,129,12290047
-ENGINEERING_CELL -28669950,129,12290047
-TACTICAL_CELL -28669948,129,12290047
-SCIENCE_CELL -28669946,129,12290047
-CAPTAIN_CELL -28669944,129,12290047
-DAMAGE_CONTROL_CELL -28669942,129,12290047
-# physical console station binding runtime smoke
-date: 2026-09-22T04:02:12Z
-host: Linux 6.18.44-fc-v37 x86_64
-java: Picked up JAVA_TOOL_OPTIONS: -Djavax.net.ssl.trustStore=/root/.ccr/java-truststore.p12 -Djavax.net.ssl.trustStorePassword=changeit -Djavax.net.ssl.trustStoreType=PKCS12 -Dhttps.proxyHost=127.0.0.1 -Dhttps.proxyPort=38979 -Dhttp.nonProxyHosts=localhost|127.0.0.1|::1|127.*|0.*|::|169.254.*|api.anthropic.com|api-staging.anthropic.com|api-pr-preview.anthropic.com|mcp-proxy.anthropic.com|mcp-proxy-staging.anthropic.com|registry.npmjs.org|jsr.io|npm.jsr.io|pypi.org|files.pythonhosted.org|index.crates.io|proxy.golang.org|host.docker.internal|10.*|172.16.*|172.17.*|172.18.*|172.19.*|172.20.*|172.21.*|172.22.*|172.23.*|172.24.*|172.25.*|172.26.*|172.27.*|172.28.*|172.29.*|172.30.*|172.31.*|192.168.*|100.64.0.0/10|*.svc.cluster.local|*.svc.cluster.local -Djdk.http.auth.tunneling.disabledSchemes= -Djdk.http.auth.proxying.disabledSchemes=
-plate: 8 -60 8
-helmCell: -28669952,129,12290047
-engineeringCell: -28669950,129,12290047
-tacticalCell: -28669948,129,12290047
-scienceCell: -28669946,129,12290047
-captainCell: -28669944,129,12290047
-damageControlCell: -28669942,129,12290047
-serverPort: 40857
-gradleExitStatus: 0
+==> using loopback port 60601
+==> booting dedicated server with the developer commands and bridge diagnostics enabled
+Picked up JAVA_TOOL_OPTIONS: -Djavax.net.ssl.trustStore=/root/.ccr/java-truststore.p12 -Djavax.net.ssl.trustStorePassword=changeit -Djavax.net.ssl.trustStoreType=PKCS12 -Dhttps.proxyHost=127.0.0.1 -Dhttps.proxyPort=38979 -Dhttp.nonProxyHosts=localhost|127.0.0.1|::1|127.*|0.*|::|169.254.*|api.anthropic.com|api-staging.anthropic.com|api-pr-preview.anthropic.com|mcp-proxy.anthropic.com|mcp-proxy-staging.anthropic.com|registry.npmjs.org|jsr.io|npm.jsr.io|pypi.org|files.pythonhosted.org|index.crates.io|proxy.golang.org|host.docker.internal|10.*|172.16.*|172.17.*|172.18.*|172.19.*|172.20.*|172.21.*|172.22.*|172.23.*|172.24.*|172.25.*|172.26.*|172.27.*|172.28.*|172.29.*|172.30.*|172.31.*|192.168.*|100.64.0.0/10|*.svc.cluster.local|*.svc.cluster.local -Djdk.http.auth.tunneling.disabledSchemes= -Djdk.http.auth.proxying.disabledSchemes=
+To honour the JVM settings for this build a single-use Daemon process will be forked. For more on this, please refer to https://docs.gradle.org/8.12/userguide/gradle_daemon.html#sec:disabling_the_daemon in the Gradle documentation.
+Daemon will be stopped at the end of the build 
 
+> Configure project :
+Fabric Loom: 1.10.5
+
+> Task :voidcraft-model:compileJava UP-TO-DATE
+> Task :voidcraft-contract:compileJava UP-TO-DATE
+> Task :voidcraft-domain:compileJava UP-TO-DATE
+> Task :voidcraft-adapter-fake:compileJava UP-TO-DATE
+> Task :voidcraft-application:compileJava UP-TO-DATE
+> Task :voidcraft-diagnostics:compileJava UP-TO-DATE
+> Task :voidcraft-persistence:compileJava UP-TO-DATE
+> Task :voidcraft-replication:compileJava UP-TO-DATE
+> Task :compileJava UP-TO-DATE
+> Task :processResources UP-TO-DATE
+> Task :classes UP-TO-DATE
+> Task :generateLog4jConfig UP-TO-DATE
+> Task :generateRemapClasspath UP-TO-DATE
+> Task :generateDLIConfig UP-TO-DATE
+> Task :configureLaunch UP-TO-DATE
+> Task :voidcraft-adapter-fake:processResources NO-SOURCE
+> Task :voidcraft-adapter-fake:classes UP-TO-DATE
+> Task :voidcraft-adapter-fake:jar UP-TO-DATE
+> Task :voidcraft-application:processResources NO-SOURCE
+> Task :voidcraft-application:classes UP-TO-DATE
+> Task :voidcraft-application:jar UP-TO-DATE
+> Task :voidcraft-contract:processResources NO-SOURCE
+> Task :voidcraft-contract:classes UP-TO-DATE
+> Task :voidcraft-contract:jar UP-TO-DATE
+> Task :voidcraft-diagnostics:processResources NO-SOURCE
+> Task :voidcraft-diagnostics:classes UP-TO-DATE
+> Task :voidcraft-diagnostics:jar UP-TO-DATE
+> Task :voidcraft-domain:processResources NO-SOURCE
+> Task :voidcraft-domain:classes UP-TO-DATE
+> Task :voidcraft-domain:jar UP-TO-DATE
+> Task :voidcraft-model:processResources NO-SOURCE
+> Task :voidcraft-model:classes UP-TO-DATE
+> Task :voidcraft-model:jar UP-TO-DATE
+> Task :voidcraft-persistence:processResources NO-SOURCE
+> Task :voidcraft-persistence:classes UP-TO-DATE
+> Task :voidcraft-persistence:jar UP-TO-DATE
+> Task :voidcraft-replication:processResources NO-SOURCE
+> Task :voidcraft-replication:classes UP-TO-DATE
+> Task :voidcraft-replication:jar UP-TO-DATE
+
+> Task :runServer
+Picked up JAVA_TOOL_OPTIONS: -Djavax.net.ssl.trustStore=/root/.ccr/java-truststore.p12 -Djavax.net.ssl.trustStorePassword=changeit -Djavax.net.ssl.trustStoreType=PKCS12 -Dhttps.proxyHost=127.0.0.1 -Dhttps.proxyPort=38979 -Dhttp.nonProxyHosts=localhost|127.0.0.1|::1|127.*|0.*|::|169.254.*|api.anthropic.com|api-staging.anthropic.com|api-pr-preview.anthropic.com|mcp-proxy.anthropic.com|mcp-proxy-staging.anthropic.com|registry.npmjs.org|jsr.io|npm.jsr.io|pypi.org|files.pythonhosted.org|index.crates.io|proxy.golang.org|host.docker.internal|10.*|172.16.*|172.17.*|172.18.*|172.19.*|172.20.*|172.21.*|172.22.*|172.23.*|172.24.*|172.25.*|172.26.*|172.27.*|172.28.*|172.29.*|172.30.*|172.31.*|192.168.*|100.64.0.0/10|*.svc.cluster.local|*.svc.cluster.local -Djdk.http.auth.tunneling.disabledSchemes= -Djdk.http.auth.proxying.disabledSchemes=
+[04:51:39] [main/INFO] (FabricLoader/GameProvider) Loading Minecraft 1.20.1 with Fabric Loader 0.17.2
+[04:51:40] [main/INFO] (FabricLoader) Loading 49 mods:
+	- fabric-api 0.92.6+1.20.1
+	- fabric-api-base 0.4.32+1802ada577
+	- fabric-api-lookup-api-v1 1.6.37+1802ada577
+	- fabric-biome-api-v1 13.0.14+1802ada577
+	- fabric-block-api-v1 1.0.12+1802ada577
+	- fabric-block-view-api-v2 1.0.3+924f046a77
+	- fabric-command-api-v1 1.2.35+f71b366f77
+	- fabric-command-api-v2 2.2.14+1802ada577
+	- fabric-commands-v0 0.2.52+df3654b377
+	- fabric-containers-v0 0.1.67+df3654b377
+	- fabric-content-registries-v0 4.0.13+1802ada577
+	- fabric-convention-tags-v1 1.5.6+1802ada577
+	- fabric-crash-report-info-v1 0.2.20+1802ada577
+	- fabric-data-attachment-api-v1 1.0.2+de0fd6d177
+	- fabric-data-generation-api-v1 12.3.7+1802ada577
+	- fabric-dimensions-v1 2.1.55+1802ada577
+	- fabric-entity-events-v1 1.6.1+1c78457f77
+	- fabric-events-interaction-v0 0.6.5+13a40c6677
+	- fabric-events-lifecycle-v0 0.2.64+df3654b377
+	- fabric-game-rule-api-v1 1.0.41+1802ada577
+	- fabric-gametest-api-v1 1.2.15+1802ada577
+	- fabric-item-api-v1 2.1.29+1802ada577
+	- fabric-item-group-api-v1 4.0.14+1802ada577
+	- fabric-language-kotlin 1.11.0+kotlin.2.0.0
+	- fabric-lifecycle-events-v1 2.2.23+1802ada577
+	- fabric-loot-api-v2 1.2.3+1802ada577
+	- fabric-loot-tables-v1 1.1.47+9e7660c677
+	- fabric-message-api-v1 5.1.10+1802ada577
+	- fabric-mining-level-api-v1 2.1.52+1802ada577
+	- fabric-networking-api-v1 1.3.14+a158aa0477
+	- fabric-networking-v0 0.3.54+df3654b377
+	- fabric-object-builder-api-v1 11.1.5+e35120df77
+	- fabric-particles-v1 1.1.3+1802ada577
+	- fabric-recipe-api-v1 1.0.24+1802ada577
+	- fabric-registry-sync-v0 2.3.6+1802ada577
+	- fabric-rendering-data-attachment-v1 0.3.39+92a0d36777
+	- fabric-rendering-fluids-v1 3.0.29+1802ada577
+	- fabric-resource-conditions-api-v1 2.3.9+1802ada577
+	- fabric-resource-loader-v0 0.11.12+fb82e9d777
+	- fabric-screen-handler-api-v1 1.3.33+1802ada577
+	- fabric-transfer-api-v1 3.3.6+8dd72ea377
+	- fabric-transitive-access-wideners-v1 4.3.2+1802ada577
+	- fabricloader 0.17.2
+	- forgeconfigapiport 8.0.3
+	- java 17
+	- minecraft 1.20.1
+	- mixinextras 0.5.0
+	- valkyrienskies 2.4.11
+	- voidcraft 0.1.0
+[04:51:40] [main/INFO] (FabricLoader/Mixin) SpongePowered MIXIN Subsystem Version=0.8.7 Source=file:/root/.gradle/caches/modules-2/files-2.1/net.fabricmc/sponge-mixin/0.16.3+mixin.0.8.7/3e535042688d1265447e52ad86950b7d9678a5fa/sponge-mixin-0.16.3+mixin.0.8.7.jar Service=Knot/Fabric Env=SERVER
+[04:51:40] [main/INFO] (FabricLoader/Mixin) Loaded Fabric development mappings for mixin remapper!
+[04:51:40] [main/INFO] (FabricLoader/Mixin) Compatibility level set to JAVA_16
+[04:51:40] [main/INFO] (FabricLoader/Mixin) Compatibility level set to JAVA_17
+[04:51:41] [main/WARN] (FabricLoader/Mixin) Error loading class: dan200/computercraft/client/render/CustomLecternRenderer (java.lang.ClassNotFoundException: dan200/computercraft/client/render/CustomLecternRenderer)
+[04:51:41] [main/WARN] (FabricLoader/Mixin) Error loading class: dan200/computercraft/shared/peripheral/speaker/SpeakerPosition (java.lang.ClassNotFoundException: dan200/computercraft/shared/peripheral/speaker/SpeakerPosition)
+[04:51:41] [main/WARN] (FabricLoader/Mixin) Error loading class: dan200/computercraft/client/sound/SpeakerSound (java.lang.ClassNotFoundException: dan200/computercraft/client/sound/SpeakerSound)
+[04:51:41] [main/WARN] (FabricLoader/Mixin) Error loading class: dan200/computercraft/shared/turtle/core/TurtleBrain (java.lang.ClassNotFoundException: dan200/computercraft/shared/turtle/core/TurtleBrain)
+[04:51:41] [main/WARN] (FabricLoader/Mixin) Error loading class: dan200/computercraft/shared/turtle/core/TurtleMoveCommand (java.lang.ClassNotFoundException: dan200/computercraft/shared/turtle/core/TurtleMoveCommand)
+[04:51:41] [main/WARN] (FabricLoader/Mixin) Error loading class: dan200/computercraft/shared/peripheral/modem/wireless/WirelessNetwork (java.lang.ClassNotFoundException: dan200/computercraft/shared/peripheral/modem/wireless/WirelessNetwork)
+[04:51:41] [main/WARN] (FabricLoader/Mixin) Error loading class: fuzs/echochest/world/level/block/entity/EchoChestBlockEntity (java.lang.ClassNotFoundException: fuzs/echochest/world/level/block/entity/EchoChestBlockEntity)
+[04:51:41] [main/WARN] (FabricLoader/Mixin) Error loading class: fuzs/echochest/world/level/block/entity/EchoChestListener (java.lang.ClassNotFoundException: fuzs/echochest/world/level/block/entity/EchoChestListener)
+[04:51:41] [main/WARN] (FabricLoader/Mixin) Error loading class: dev/ftb/mods/ftbchunks/data/ClaimedChunkManagerImpl (java.lang.ClassNotFoundException: dev/ftb/mods/ftbchunks/data/ClaimedChunkManagerImpl)
+[04:51:41] [main/WARN] (FabricLoader/Mixin) Error loading class: at/petrak/hexcasting/client/render/HexAdditionalRenderers (java.lang.ClassNotFoundException: at/petrak/hexcasting/client/render/HexAdditionalRenderers)
+[04:51:41] [main/WARN] (FabricLoader/Mixin) Error loading class: at/petrak/hexcasting/common/casting/actions/raycast/OpEntityRaycast (java.lang.ClassNotFoundException: at/petrak/hexcasting/common/casting/actions/raycast/OpEntityRaycast)
+[04:51:41] [main/WARN] (FabricLoader/Mixin) Error loading class: at/petrak/hexcasting/common/casting/actions/spells/great/OpTeleport (java.lang.ClassNotFoundException: at/petrak/hexcasting/common/casting/actions/spells/great/OpTeleport)
+[04:51:41] [main/WARN] (FabricLoader/Mixin) @Mixin target at.petrak.hexcasting.common.casting.actions.spells.great.OpTeleport was not found valkyrienskies-common.mixins.json:mod_compat.hexcasting.MixinOpTeleport from mod valkyrienskies
+[04:51:41] [main/WARN] (FabricLoader/Mixin) Error loading class: at/petrak/hexcasting/common/casting/actions/spells/great/OpTeleport$Spell (java.lang.ClassNotFoundException: at/petrak/hexcasting/common/casting/actions/spells/great/OpTeleport$Spell)
+[04:51:41] [main/WARN] (FabricLoader/Mixin) @Mixin target at/petrak/hexcasting/common/casting/actions/spells/great/OpTeleport$Spell was not found valkyrienskies-common.mixins.json:mod_compat.hexcasting.MixinOpTeleport$Spell from mod valkyrienskies
+[04:51:41] [main/WARN] (FabricLoader/Mixin) Error loading class: net/beholderface/ephemera/casting/patterns/link/OpNetworkTeleport (java.lang.ClassNotFoundException: net/beholderface/ephemera/casting/patterns/link/OpNetworkTeleport)
+[04:51:41] [main/WARN] (FabricLoader/Mixin) Error loading class: ram/talia/hexal/common/casting/actions/spells/link/OpLink (java.lang.ClassNotFoundException: ram/talia/hexal/common/casting/actions/spells/link/OpLink)
+[04:51:41] [main/WARN] (FabricLoader/Mixin) Error loading class: ram/talia/hexal/common/casting/actions/spells/link/OpLinkOthers (java.lang.ClassNotFoundException: ram/talia/hexal/common/casting/actions/spells/link/OpLinkOthers)
+[04:51:41] [main/WARN] (FabricLoader/Mixin) Error loading class: ram/talia/hexal/client/RenderHelperKt (java.lang.ClassNotFoundException: ram/talia/hexal/client/RenderHelperKt)
+[04:51:41] [main/WARN] (FabricLoader/Mixin) Error loading class: ram/talia/hexal/api/linkable/ServerLinkableHolder (java.lang.ClassNotFoundException: ram/talia/hexal/api/linkable/ServerLinkableHolder)
+[04:51:41] [main/WARN] (FabricLoader/Mixin) Error loading class: net/mehvahdjukaar/moonlight/core/misc/FakeServerLevel (java.lang.ClassNotFoundException: net/mehvahdjukaar/moonlight/core/misc/FakeServerLevel)
+[04:51:41] [main/WARN] (FabricLoader/Mixin) @Mixin target net.mehvahdjukaar.moonlight.core.misc.FakeServerLevel was not found valkyrienskies-common.mixins.json:mod_compat.moonlight.MixinFakeServerLevel from mod valkyrienskies
+[04:51:41] [main/WARN] (FabricLoader/Mixin) Error loading class: com/jamieswhiteshirt/reachentityattributes/ReachEntityAttributes (java.lang.ClassNotFoundException: com/jamieswhiteshirt/reachentityattributes/ReachEntityAttributes)
+[04:51:41] [main/WARN] (FabricLoader/Mixin) Error loading class: li/cil/tis3d/common/entity/InfraredPacketEntity (java.lang.ClassNotFoundException: li/cil/tis3d/common/entity/InfraredPacketEntity)
+[04:51:41] [main/WARN] (FabricLoader/Mixin) Error loading class: com/github/legoatoom/connectiblechains/entity/Chainable (java.lang.ClassNotFoundException: com/github/legoatoom/connectiblechains/entity/Chainable)
+[04:51:41] [main/WARN] (FabricLoader/Mixin) @Mixin target com.github.legoatoom.connectiblechains.entity.Chainable was not found valkyrienskies-fabric.mixins.json:compat.connectiblechains.MixinChainable from mod valkyrienskies
+[04:51:41] [main/WARN] (FabricLoader/Mixin) Error loading class: com/github/legoatoom/connectiblechains/entity/ChainCollisionEntity (java.lang.ClassNotFoundException: com/github/legoatoom/connectiblechains/entity/ChainCollisionEntity)
+[04:51:41] [main/WARN] (FabricLoader/Mixin) @Mixin target com.github.legoatoom.connectiblechains.entity.ChainCollisionEntity was not found valkyrienskies-fabric.mixins.json:compat.connectiblechains.MixinChainCollisionEntity from mod valkyrienskies
+[04:51:41] [main/WARN] (FabricLoader/Mixin) Error loading class: com/simibubi/create/content/kinetics/base/BlockBreakingKineticBlockEntity (java.lang.ClassNotFoundException: com/simibubi/create/content/kinetics/base/BlockBreakingKineticBlockEntity)
+[04:51:41] [main/WARN] (FabricLoader/Mixin) @Mixin target com.simibubi.create.content.kinetics.base.BlockBreakingKineticBlockEntity was not found valkyrienskies-fabric.mixins.json:compat.create.MixinBlockBreakingKineticTileEntity from mod valkyrienskies
+[04:51:41] [main/WARN] (FabricLoader/Mixin) Error loading class: com/simibubi/create/content/contraptions/ControlledContraptionEntity (java.lang.ClassNotFoundException: com/simibubi/create/content/contraptions/ControlledContraptionEntity)
+[04:51:41] [main/WARN] (FabricLoader/Mixin) @Mixin target com.simibubi.create.content.contraptions.ControlledContraptionEntity was not found valkyrienskies-fabric.mixins.json:compat.create.MixinControlledContraptionEntity from mod valkyrienskies
+[04:51:41] [main/INFO] (FabricLoader/MixinExtras|Service) Initializing MixinExtras via com.llamalad7.mixinextras.service.MixinExtrasServiceImpl(version=0.5.0).
+[04:51:49] [main/WARN] (voidcraft) Voidcraft developer commands are ENABLED (-Dvoidcraft.devCommands=true): /voidcraftdev is registered for permission-level-4 operators. Never set this on a server players other than developers can reach.
+[04:51:49] [main/INFO] (voidcraft) Voidcraft Prime baseline initialised on the common entry point. Shield emitter type and physical bridge stations are registered.
+[04:51:50] [main/INFO] (VSCoreProviderImpl) Initialized VSCore on Fabric!
+[04:51:50] [main/ERROR] (Minecraft) No data fixer registered for valkyrienskies:ship_mounting_entity
+[04:51:50] [main/ERROR] (Minecraft) No data fixer registered for valkyrienskies:vs_physics_entity
+[04:51:50] [main/INFO] (Minecraft) Environment: authHost='https://authserver.mojang.com', accountsHost='https://api.mojang.com', sessionHost='https://sessionserver.mojang.com', servicesHost='https://api.minecraftservices.com', name='PROD'
+[04:51:51] [main/ERROR] (Minecraft) No key layers in MapLike[{}]
+[04:51:52] [main/INFO] (Minecraft) Loaded 7 recipes
+[04:51:52] [main/INFO] (Minecraft) Loaded 1271 advancements
+[04:51:53] [main/WARN] (MassDatapackResolver) No specified tag 'forge:storage_blocks/aluminum' doesn't exist!
+[04:51:53] [main/WARN] (MassDatapackResolver) No specified tag 'forge:storage_blocks/annealed_copper' doesn't exist!
+[04:51:53] [main/WARN] (MassDatapackResolver) No specified tag 'forge:storage_blocks/beryllium' doesn't exist!
+[04:51:53] [main/WARN] (MassDatapackResolver) No specified tag 'forge:storage_blocks/charcoal' doesn't exist!
+[04:51:53] [main/WARN] (MassDatapackResolver) No specified tag 'forge:storage_blocks/cobalt' doesn't exist!
+[04:51:53] [main/WARN] (MassDatapackResolver) No specified tag 'forge:storage_blocks/constantan' doesn't exist!
+[04:51:53] [main/WARN] (MassDatapackResolver) No specified tag 'forge:storage_blocks/electrum' doesn't exist!
+[04:51:53] [main/WARN] (MassDatapackResolver) No specified tag 'forge:storage_blocks/gallium' doesn't exist!
+[04:51:53] [main/WARN] (MassDatapackResolver) No specified tag 'forge:storage_blocks/iridium' doesn't exist!
+[04:51:53] [main/WARN] (MassDatapackResolver) No specified tag 'forge:storage_blocks/lead' doesn't exist!
+[04:51:53] [main/WARN] (MassDatapackResolver) No specified tag 'forge:storage_blocks/lithium' doesn't exist!
+[04:51:53] [main/WARN] (MassDatapackResolver) No specified tag 'forge:storage_blocks/magnetic_iron' doesn't exist!
+[04:51:53] [main/WARN] (MassDatapackResolver) No specified tag 'forge:storage_blocks/neodymium' doesn't exist!
+[04:51:53] [main/WARN] (MassDatapackResolver) No specified tag 'forge:storage_blocks/neutronium' doesn't exist!
+[04:51:53] [main/WARN] (MassDatapackResolver) No specified tag 'forge:storage_blocks/nickel' doesn't exist!
+[04:51:53] [main/WARN] (MassDatapackResolver) No specified tag 'forge:storage_blocks/opal' doesn't exist!
+[04:51:53] [main/WARN] (MassDatapackResolver) No specified tag 'forge:storage_blocks/osmium' doesn't exist!
+[04:51:53] [main/WARN] (MassDatapackResolver) No specified tag 'forge:storage_blocks/polyethylene' doesn't exist!
+[04:51:53] [main/WARN] (MassDatapackResolver) No specified tag 'forge:storage_blocks/silver' doesn't exist!
+[04:51:53] [main/WARN] (MassDatapackResolver) No specified tag 'forge:storage_blocks/tantalum' doesn't exist!
+[04:51:53] [main/WARN] (MassDatapackResolver) No specified tag 'forge:storage_blocks/tin' doesn't exist!
+[04:51:53] [main/WARN] (MassDatapackResolver) No specified tag 'forge:storage_blocks/titanium' doesn't exist!
+[04:51:53] [main/WARN] (MassDatapackResolver) No specified tag 'forge:storage_blocks/uranium' doesn't exist!
+[04:51:53] [main/WARN] (MassDatapackResolver) No specified tag 'forge:storage_blocks/vanadium' doesn't exist!
+[04:51:53] [main/WARN] (MassDatapackResolver) No specified tag 'forge:storage_blocks/zinc' doesn't exist!
+[04:51:53] [main/WARN] (MassDatapackResolver) No specified tag 'forge:storage_blocks/raw_aluminum' doesn't exist!
+[04:51:53] [main/WARN] (MassDatapackResolver) No specified tag 'forge:storage_blocks/raw_beryllium' doesn't exist!
+[04:51:53] [main/WARN] (MassDatapackResolver) No specified tag 'forge:storage_blocks/raw_cobalt' doesn't exist!
+[04:51:53] [main/WARN] (MassDatapackResolver) No specified tag 'forge:storage_blocks/raw_iridium' doesn't exist!
+[04:51:53] [main/WARN] (MassDatapackResolver) No specified tag 'forge:storage_blocks/raw_lead' doesn't exist!
+[04:51:53] [main/WARN] (MassDatapackResolver) No specified tag 'forge:storage_blocks/raw_lithium' doesn't exist!
+[04:51:53] [main/WARN] (MassDatapackResolver) No specified tag 'forge:storage_blocks/raw_magnetite' doesn't exist!
+[04:51:53] [main/WARN] (MassDatapackResolver) No specified tag 'forge:storage_blocks/raw_neodymium' doesn't exist!
+[04:51:53] [main/WARN] (MassDatapackResolver) No specified tag 'forge:storage_blocks/raw_nickel' doesn't exist!
+[04:51:53] [main/WARN] (MassDatapackResolver) No specified tag 'forge:storage_blocks/raw_opal' doesn't exist!
+[04:51:53] [main/WARN] (MassDatapackResolver) No specified tag 'forge:storage_blocks/raw_osmium' doesn't exist!
+[04:51:53] [main/WARN] (MassDatapackResolver) No specified tag 'forge:storage_blocks/raw_silver' doesn't exist!
+[04:51:53] [main/WARN] (MassDatapackResolver) No specified tag 'forge:storage_blocks/raw_tantalite' doesn't exist!
+[04:51:53] [main/WARN] (MassDatapackResolver) No specified tag 'forge:storage_blocks/raw_tin' doesn't exist!
+[04:51:53] [main/WARN] (MassDatapackResolver) No specified tag 'forge:storage_blocks/raw_titanium' doesn't exist!
+[04:51:53] [main/WARN] (MassDatapackResolver) No specified tag 'forge:storage_blocks/raw_uranium' doesn't exist!
+[04:51:53] [main/WARN] (MassDatapackResolver) No specified tag 'forge:storage_blocks/raw_vanadium' doesn't exist!
+[04:51:53] [main/WARN] (MassDatapackResolver) No specified tag 'forge:storage_blocks/raw_zinc' doesn't exist!
+[04:51:53] [main/WARN] (MassDatapackResolver) No specified tag 'minecraft:carpets' doesn't exist!
+[04:51:53] [main/WARN] (MassDatapackResolver) No specified tag 'hexcasting:slate_blocks' doesn't exist!
+[04:51:53] [main/WARN] (MassDatapackResolver) No specified tag 'hexcasting:amethyst_blocks' doesn't exist!
+[04:51:53] [main/WARN] (MassDatapackResolver) No specified tag 'immersive_weathering:leaf_piles' doesn't exist!
+[04:51:53] [main/WARN] (MassDatapackResolver) No specified tag 'woodworks:leaf_piles' doesn't exist!
+[04:51:53] [main/WARN] (MassDatapackResolver) No specified tag 'create:windmill_sails' doesn't exist!
+[04:51:53] [main/WARN] (MassDatapackResolver) No specified tag 'create_vibrant_vaults:item_vaults' doesn't exist!
+[04:51:53] [main/WARN] (MassDatapackResolver) No specified tag 'create_vibrant_vaults:shipping_containers' doesn't exist!
+[04:51:53] [main/WARN] (MassDatapackResolver) No specified tag 'natures_spirit:travertine' doesn't exist!
+[04:51:53] [main/WARN] (MassDatapackResolver) No specified tag 'natures_spirit:travertine_stairs' doesn't exist!
+[04:51:53] [main/WARN] (MassDatapackResolver) No specified tag 'natures_spirit:travertine_slab' doesn't exist!
+[04:51:53] [main/WARN] (MassDatapackResolver) No specified tag 'natures_spirit:cobbled_travertine' doesn't exist!
+[04:51:53] [main/WARN] (MassDatapackResolver) No specified tag 'natures_spirit:cobbled_travertine_stairs' doesn't exist!
+[04:51:53] [main/WARN] (MassDatapackResolver) No specified tag 'natures_spirit:cobbled_travertine_slab' doesn't exist!
+[04:51:53] [main/WARN] (MassDatapackResolver) No specified tag 'natures_spirit:mossy_cobbled_travertine' doesn't exist!
+[04:51:53] [main/WARN] (MassDatapackResolver) No specified tag 'natures_spirit:mossy_cobbled_travertine_stairs' doesn't exist!
+[04:51:53] [main/WARN] (MassDatapackResolver) No specified tag 'natures_spirit:mossy_cobbled_travertine_slab' doesn't exist!
+[04:51:53] [main/WARN] (MassDatapackResolver) No specified tag 'natures_spirit:chiseled_travertine' doesn't exist!
+[04:51:53] [main/WARN] (MassDatapackResolver) No specified tag 'natures_spirit:polished_travertine' doesn't exist!
+[04:51:53] [main/WARN] (MassDatapackResolver) No specified tag 'natures_spirit:polished_travertine_stairs' doesn't exist!
+[04:51:53] [main/WARN] (MassDatapackResolver) No specified tag 'natures_spirit:polished_travertine_slab' doesn't exist!
+[04:51:53] [main/WARN] (MassDatapackResolver) No specified tag 'natures_spirit:polished_travertine_wall' doesn't exist!
+[04:51:53] [main/WARN] (MassDatapackResolver) No specified tag 'natures_spirit:travertine_bricks' doesn't exist!
+[04:51:53] [main/WARN] (MassDatapackResolver) No specified tag 'natures_spirit:cracked_travertine_bricks' doesn't exist!
+[04:51:53] [main/WARN] (MassDatapackResolver) No specified tag 'natures_spirit:travertine_brick_stairs' doesn't exist!
+[04:51:53] [main/WARN] (MassDatapackResolver) No specified tag 'natures_spirit:travertine_brick_slab' doesn't exist!
+[04:51:53] [main/WARN] (MassDatapackResolver) No specified tag 'natures_spirit:travertine_brick_wall' doesn't exist!
+[04:51:53] [main/WARN] (MassDatapackResolver) No specified tag 'natures_spirit:mossy_travertine_bricks' doesn't exist!
+[04:51:53] [main/WARN] (MassDatapackResolver) No specified tag 'natures_spirit:mossy_travertine_brick_stairs' doesn't exist!
+[04:51:53] [main/WARN] (MassDatapackResolver) No specified tag 'natures_spirit:mossy_travertine_brick_slab' doesn't exist!
+[04:51:53] [main/WARN] (MassDatapackResolver) No specified tag 'natures_spirit:mossy_travertine_brick_wall' doesn't exist!
+[04:51:53] [main/WARN] (MassDatapackResolver) No specified tag 'natures_spirit:travertine_tiles' doesn't exist!
+[04:51:53] [main/WARN] (MassDatapackResolver) No specified tag 'natures_spirit:cracked_travertine_tiles' doesn't exist!
+[04:51:53] [main/WARN] (MassDatapackResolver) No specified tag 'natures_spirit:travertine_tile_stairs' doesn't exist!
+[04:51:53] [main/WARN] (MassDatapackResolver) No specified tag 'natures_spirit:travertine_tile_slab' doesn't exist!
+[04:51:53] [main/WARN] (MassDatapackResolver) No specified tag 'natures_spirit:travertine_tile_wall' doesn't exist!
+[04:51:53] [main/WARN] (MassDatapackResolver) No specified tag 'natures_spirit:kaolin' doesn't exist!
+[04:51:53] [main/WARN] (MassDatapackResolver) No specified tag 'natures_spirit:kaolin_stairs' doesn't exist!
+[04:51:53] [main/WARN] (MassDatapackResolver) No specified tag 'natures_spirit:kaolin_slabs' doesn't exist!
+[04:51:53] [main/WARN] (MassDatapackResolver) No specified tag 'natures_spirit:kaolin_bricks' doesn't exist!
+[04:51:53] [main/WARN] (MassDatapackResolver) No specified tag 'natures_spirit:kaolin_brick_stairs' doesn't exist!
+[04:51:53] [main/WARN] (MassDatapackResolver) No specified tag 'natures_spirit:kaolin_brick_slabs' doesn't exist!
+[04:51:53] [main/WARN] (MassDatapackResolver) No specified tag 'natures_spirit:chalk' doesn't exist!
+[04:51:53] [main/WARN] (MassDatapackResolver) No specified tag 'natures_spirit:chalk_stairs' doesn't exist!
+[04:51:53] [main/WARN] (MassDatapackResolver) No specified tag 'natures_spirit:chalk_slabs' doesn't exist!
+[04:51:53] [main/WARN] (MassDatapackResolver) No specified tag 'simplest_compression:compressed_sand' doesn't exist!
+[04:51:53] [main/INFO] (BiomeModificationImpl) Applied 0 biome modifications to 0 of 64 new biomes in 1.823 ms
+[04:51:53] [Server thread/INFO] (Minecraft) Starting minecraft server version 1.20.1
+[04:51:53] [Server thread/INFO] (Minecraft) Loading properties
+[04:51:53] [Server thread/INFO] (Minecraft) Default game type: SURVIVAL
+[04:51:53] [Server thread/INFO] (Minecraft) Generating keypair
+[04:51:53] [Server thread/INFO] (Minecraft) Starting Minecraft server on 127.0.0.1:60601
+[04:51:53] [Server thread/INFO] (Minecraft) Using epoll channel type
+[04:51:53] [Server thread/WARN] (Minecraft) **** SERVER IS RUNNING IN OFFLINE/INSECURE MODE!
+[04:51:53] [Server thread/WARN] (Minecraft) The server will make no attempt to authenticate usernames. Beware.
+[04:51:53] [Server thread/WARN] (Minecraft) While this makes the game possible to play without internet access, it also opens up the ability for hackers to connect with any username they choose.
+[04:51:53] [Server thread/WARN] (Minecraft) To change this, set "online-mode" to "true" in the server.properties file.
+[04:51:53] [Server thread/INFO] (Minecraft) Preparing level "voidcraft-station-smoke"
+[04:51:53] [Server thread/WARN] (FabricLoader/Mixin) Method overwrite conflict for getLevel in valkyrienskies-fabric.mixins.json:feature.shipyard_entities.MixinPersistentEntitySectionManager from mod valkyrienskies, previously written by org.valkyrienskies.mod.mixin.feature.shipyard_entities.MixinPersistentEntitySectionManager. Skipping method.
+[04:51:53] [Server thread/WARN] (FabricLoader/Mixin) Method overwrite conflict for setLevel in valkyrienskies-fabric.mixins.json:feature.shipyard_entities.MixinPersistentEntitySectionManager from mod valkyrienskies, previously written by org.valkyrienskies.mod.mixin.feature.shipyard_entities.MixinPersistentEntitySectionManager. Skipping method.
+[04:51:54] [Server thread/INFO] (Minecraft) [STDOUT]: KrunchPhysicsAPISharedLibraryLoader loading library KrunchJni
+[04:51:54] [Server thread/INFO] (Fl) We are not using UDP, falling back to TCP
+[04:51:55] [Server thread/INFO] (Minecraft) Preparing start region for dimension minecraft:overworld
+[04:51:56] [Worker-Main-2/INFO] (Minecraft) Preparing spawn area: 0%
+[04:51:56] [Worker-Main-1/INFO] (Minecraft) Preparing spawn area: 0%
+[04:51:56] [Worker-Main-2/INFO] (Minecraft) Preparing spawn area: 0%
+[04:51:56] [Worker-Main-1/INFO] (Minecraft) Preparing spawn area: 9%
+[04:51:57] [Worker-Main-2/INFO] (Minecraft) Preparing spawn area: 39%
+[04:51:57] [Worker-Main-2/INFO] (Minecraft) Preparing spawn area: 79%
+[04:51:57] [Server thread/INFO] (Minecraft) Time elapsed: 2795 ms
+[04:51:57] [Server thread/INFO] (Minecraft) Done (4.179s)! For help, type "help"
+[04:51:58] [Server thread/INFO] (Minecraft) no active ships
+[04:52:01] [Server thread/INFO] (VsTestShipFixture) Voidcraft developer test ship assembled: Valkyrien Skies ship 3 from a 7x7 minecraft:stone plate at 8 -60 8 in minecraft:overworld
+[04:52:01] [Server thread/INFO] (Minecraft) assembled Valkyrien Skies ship 3 from a 7x7 stone plate (49 blocks) at 8 -60 8 in minecraft:overworld; it is discovered on a following tick, so run 'ship list' or stand on it and run 'ship here' in a moment to get its Voidcraft id
+[04:52:21] [Server thread/INFO] (Minecraft) active ships: ship#1@3
+[04:52:22] [Server thread/INFO] (Minecraft) ship#1@3
+[04:52:22] [Server thread/INFO] (Minecraft) lifecycle: ACTIVE
+[04:52:22] [Server thread/INFO] (Minecraft) frame: ShipFrame[dimension=minecraft:overworld, modelAnchor=ModelPoint[x=-2.8669951499999974E7, y=128.5000000000002, z=1.2290047499999987E7], worldAnchor=WorldPoint[x=8.50003825572832, y=-59.50001012260365, z=8.499963762718812], rotation=Rotation[x=-3.083559952793095E-7, y=-1.1555415032403391E-7, z=-8.112856979112047E-8, w=0.9999999999999425], scale=1.0]
+[04:52:22] [Server thread/INFO] (Minecraft) kinematics: ShipKinematics[ship=ship#1@3, frame=ShipFrame[dimension=minecraft:overworld, modelAnchor=ModelPoint[x=-2.8669951499999974E7, y=128.5000000000002, z=1.2290047499999987E7], worldAnchor=WorldPoint[x=8.50003825572832, y=-59.50001012260365, z=8.499963762718812], rotation=Rotation[x=-3.083559952793095E-7, y=-1.1555415032403391E-7, z=-8.112856979112047E-8, w=0.9999999999999425], scale=1.0], mass=MassProperties[massKg=122500.0, centreOfMassInModel=ModelPoint[x=-2.8669951499999974E7, y=128.5000000000002, z=1.2290047499999987E7]], momentOfInertia=InertiaTensor[ixx=692534.3292460138, ixy=0.0, ixz=0.0, iyx=0.0, iyy=692534.3292460138, iyz=0.0, izx=0.0, izy=0.0, izz=692534.3292460138], linearVelocityMetresPerSecond=WorldVector[x=4.84988049720414E-8, y=-6.127294017749542E-7, z=5.7302429468109046E-8], angularVelocityRadiansPerSecond=WorldVector[x=-6.59330290903325E-7, y=3.6097483874461635E-8, z=-8.252181608364812E-7], sourceTick=TickStamp[tick=499], physTickIndex=1258]
+==> placing consoles at shipyard cells -28669952 129 12290047
+[04:52:25] [Server thread/INFO] (Minecraft) Marked chunk [-1791872, 768127] in minecraft:overworld to be force loaded
+[04:52:28] [Server thread/INFO] (Minecraft) Changed the block at -28669952, 129, 12290047
+[04:52:28] [Server thread/INFO] (BridgeStationDiagnostics) voidcraft:helm console at BlockPos{x=-28669952, y=129, z=12290047} in minecraft:overworld is bound: BOUND on ship#1 at cell(-28669952, 129, 12290047)
+[04:52:29] [Server thread/INFO] (BridgeStationDiagnostics) voidcraft:helm console at BlockPos{x=-28669952, y=129, z=12290047} in minecraft:overworld is bound: ALREADY_BOUND on ship#1 at cell(-28669952, 129, 12290047)
+[04:52:30] [Server thread/INFO] (Minecraft) Changed the block at -28669950, 129, 12290047
+[04:52:30] [Server thread/INFO] (BridgeStationDiagnostics) voidcraft:engineering console at BlockPos{x=-28669950, y=129, z=12290047} in minecraft:overworld is bound: BOUND on ship#1 at cell(-28669950, 129, 12290047)
+[04:52:31] [Server thread/INFO] (BridgeStationDiagnostics) voidcraft:engineering console at BlockPos{x=-28669950, y=129, z=12290047} in minecraft:overworld is bound: ALREADY_BOUND on ship#1 at cell(-28669950, 129, 12290047)
+[04:52:32] [Server thread/INFO] (Minecraft) Changed the block at -28669948, 129, 12290047
+[04:52:32] [Server thread/INFO] (BridgeStationDiagnostics) voidcraft:tactical console at BlockPos{x=-28669948, y=129, z=12290047} in minecraft:overworld is bound: BOUND on ship#1 at cell(-28669948, 129, 12290047)
+[04:52:33] [Server thread/INFO] (BridgeStationDiagnostics) voidcraft:tactical console at BlockPos{x=-28669948, y=129, z=12290047} in minecraft:overworld is bound: ALREADY_BOUND on ship#1 at cell(-28669948, 129, 12290047)
+[04:52:34] [Server thread/INFO] (Minecraft) Changed the block at -28669946, 129, 12290047
+[04:52:34] [Server thread/INFO] (BridgeStationDiagnostics) voidcraft:science console at BlockPos{x=-28669946, y=129, z=12290047} in minecraft:overworld is bound: BOUND on ship#1 at cell(-28669946, 129, 12290047)
+[04:52:35] [Server thread/INFO] (BridgeStationDiagnostics) voidcraft:science console at BlockPos{x=-28669946, y=129, z=12290047} in minecraft:overworld is bound: ALREADY_BOUND on ship#1 at cell(-28669946, 129, 12290047)
+[04:52:36] [Server thread/INFO] (Minecraft) Changed the block at -28669944, 129, 12290047
+[04:52:36] [Server thread/INFO] (BridgeStationDiagnostics) voidcraft:captain console at BlockPos{x=-28669944, y=129, z=12290047} in minecraft:overworld is bound: BOUND on ship#1 at cell(-28669944, 129, 12290047)
+[04:52:37] [Server thread/INFO] (BridgeStationDiagnostics) voidcraft:captain console at BlockPos{x=-28669944, y=129, z=12290047} in minecraft:overworld is bound: ALREADY_BOUND on ship#1 at cell(-28669944, 129, 12290047)
+[04:52:38] [Server thread/INFO] (Minecraft) Changed the block at -28669942, 129, 12290047
+[04:52:38] [Server thread/INFO] (BridgeStationDiagnostics) voidcraft:damage_control console at BlockPos{x=-28669942, y=129, z=12290047} in minecraft:overworld is bound: BOUND on ship#1 at cell(-28669942, 129, 12290047)
+[04:52:39] [Server thread/INFO] (BridgeStationDiagnostics) voidcraft:damage_control console at BlockPos{x=-28669942, y=129, z=12290047} in minecraft:overworld is bound: ALREADY_BOUND on ship#1 at cell(-28669942, 129, 12290047)
+[04:52:43] [Server thread/INFO] (Minecraft) stations: bound=6 seats=0 openSeats=0
+[04:52:43] [Server thread/INFO] (Minecraft) StationLine[stationId=1, role=voidcraft:helm, cell=-28669952,129,12290047, sharing=EXCLUSIVE, holders=0, leaseId=Optional.empty, holderActor=Optional.empty, remainingTicks=Optional.empty]
+[04:52:43] [Server thread/INFO] (Minecraft) StationLine[stationId=2, role=voidcraft:engineering, cell=-28669950,129,12290047, sharing=SHARED, holders=0, leaseId=Optional.empty, holderActor=Optional.empty, remainingTicks=Optional.empty]
+[04:52:43] [Server thread/INFO] (Minecraft) StationLine[stationId=3, role=voidcraft:tactical, cell=-28669948,129,12290047, sharing=EXCLUSIVE, holders=0, leaseId=Optional.empty, holderActor=Optional.empty, remainingTicks=Optional.empty]
+[04:52:43] [Server thread/INFO] (Minecraft) StationLine[stationId=4, role=voidcraft:science, cell=-28669946,129,12290047, sharing=SHARED, holders=0, leaseId=Optional.empty, holderActor=Optional.empty, remainingTicks=Optional.empty]
+[04:52:43] [Server thread/INFO] (Minecraft) StationLine[stationId=5, role=voidcraft:captain, cell=-28669944,129,12290047, sharing=EXCLUSIVE, holders=0, leaseId=Optional.empty, holderActor=Optional.empty, remainingTicks=Optional.empty]
+[04:52:43] [Server thread/INFO] (Minecraft) StationLine[stationId=6, role=voidcraft:damage_control, cell=-28669942,129,12290047, sharing=SHARED, holders=0, leaseId=Optional.empty, holderActor=Optional.empty, remainingTicks=Optional.empty]
+[04:52:48] [Server thread/INFO] (Minecraft) Stopping the server
+[04:52:48] [Server thread/INFO] (Minecraft) Stopping server
+[04:52:48] [Server thread/INFO] (Minecraft) Saving players
+[04:52:48] [Server thread/INFO] (Minecraft) Saving worlds
+[04:52:48] [Physics thread/INFO] ((VS Core) Burger Factory) Deleting VSPhysicsPipelineStage resources!
+[04:52:48] [Physics thread/WARN] (FM) Physics pipeline ending
+[04:52:48] [DefaultDispatcher-worker-3/INFO] ((VS Core) Burger Factory) VSPhysicsPipelineStage is fully deleted!
+[04:52:49] [Server thread/INFO] (Minecraft) Saving chunks for level 'ServerLevel[voidcraft-station-smoke]'/minecraft:overworld
+[04:52:50] [Server thread/INFO] (Minecraft) Saving chunks for level 'ServerLevel[voidcraft-station-smoke]'/minecraft:the_end
+[04:52:50] [Server thread/INFO] (Minecraft) Saving chunks for level 'ServerLevel[voidcraft-station-smoke]'/minecraft:the_nether
+[04:52:50] [Server thread/INFO] (Minecraft) ThreadedAnvilChunkStorage (voidcraft-station-smoke): All chunks are saved
+[04:52:50] [Server thread/INFO] (Minecraft) ThreadedAnvilChunkStorage (DIM1): All chunks are saved
+[04:52:50] [Server thread/INFO] (Minecraft) ThreadedAnvilChunkStorage (DIM-1): All chunks are saved
+[04:52:50] [Server thread/INFO] (Minecraft) ThreadedAnvilChunkStorage: All dimensions are saved
+
+BUILD SUCCESSFUL in 1m 23s
+22 actionable tasks: 1 executed, 21 up-to-date
 ok   server finished starting
 ok   the developer command flag reached the game JVM
 ok   the fresh world started with no ships
@@ -45,5 +339,4 @@ ok   no unexpected error escaped a dev command executor
 ok   no Voidcraft class failed to load
 ok   no crash report
 ok   no server initialisation failure
-ok   no crash report file was written
 PASS: all six physical bridge consoles on a real Valkyrien Skies ship bound their own stations

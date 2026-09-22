@@ -49,6 +49,19 @@ public interface BridgeStatusSource {
     Optional<int[]> helmStatus(ShipKey ship);
 
     /**
+     * Tactical's station status for one ship, encoded per
+     * {@code BridgeStationBlockEntity.TACTICAL_STATUS_SIZE}.
+     *
+     * <p>Two fields: that the console has a ship to read at all, and that ship's alert level.
+     * Everything else a Tactical seat sees is published to the seat rather than to the hull —
+     * see {@code TacticalConsoleMenu}.
+     *
+     * @param ship the ship
+     * @return the encoded status, empty when the ship's condition cannot be read
+     */
+    Optional<int[]> tacticalStatus(ShipKey ship);
+
+    /**
      * The bounded external-view instrument status for one ship.
      *
      * @param ship the ship

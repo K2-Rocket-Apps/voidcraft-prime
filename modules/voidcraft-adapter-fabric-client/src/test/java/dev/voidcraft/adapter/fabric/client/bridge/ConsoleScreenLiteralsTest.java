@@ -41,8 +41,14 @@ class ConsoleScreenLiteralsTest {
                     + "/bridge/HelmConsoleScreen.java",
             "modules/voidcraft-adapter-fabric-client/src/main/java/dev/voidcraft/adapter/fabric/client"
                     + "/sensor/ScienceHud.java",
+            // Issue #163's Tactical console, on the same terms: the screen, the panel that decides
+            // what it draws, and the surface that draws it.
             "modules/voidcraft-adapter-fabric-client/src/main/java/dev/voidcraft/adapter/fabric/client"
                     + "/bridge/TacticalConsoleScreen.java",
+            "modules/voidcraft-adapter-fabric-client/src/main/java/dev/voidcraft/adapter/fabric/client"
+                    + "/bridge/TacticalConsolePanel.java",
+            "modules/voidcraft-adapter-fabric-client/src/main/java/dev/voidcraft/adapter/fabric/client"
+                    + "/bridge/TacticalConsoleSurface.java",
             "modules/voidcraft-adapter-fabric-client/src/main/java/dev/voidcraft/adapter/fabric/client"
                     + "/bridge/ScienceConsoleScreen.java",
             "modules/voidcraft-adapter-fabric-client/src/main/java/dev/voidcraft/adapter/fabric/client"
@@ -60,11 +66,18 @@ class ConsoleScreenLiteralsTest {
     // checked against the lang file as a namespace instead of an exact key.
     private static final Pattern KEY_PREFIX_ARGUMENT = Pattern.compile("keyOf\\(\\s*\"([a-z][a-z0-9_.]*)\"");
 
+    // A null-check message names a parameter to whoever broke the call; no player ever sees one,
+    // and demanding a translation key for it would be asking for a lang entry that means nothing
+    // in any language. The message argument is removed before the scan rather than exempted after
+    // it, so a literal that also appears somewhere player-visible is still caught there.
+    private static final Pattern NULL_CHECK_MESSAGE =
+            Pattern.compile("(requireNonNull\\([^\"\\n]*,\\s*)\"(?:[^\"\\\\]|\\\\.)*\"");
+
     @Test
     @DisplayName("no migrated screen carries a raw player-visible string literal")
     void noHardcodedLiteralRemains() throws IOException {
         for (String relative : MIGRATED_SCREENS) {
-            String source = Files.readString(repoRoot().resolve(relative));
+            String source = withoutNullCheckMessages(Files.readString(repoRoot().resolve(relative)));
             List<String> violations = new ArrayList<>();
             Matcher matcher = STRING_LITERAL.matcher(source);
             while (matcher.find()) {
@@ -106,6 +119,11 @@ class ConsoleScreenLiteralsTest {
             }
             assertTrue(missing.isEmpty(), relative + " uses key(s) with no string in en_us.json: " + missing);
         }
+    }
+
+    /** Strips {@code requireNonNull(x, "x")} messages, which are for a programmer, not a player. */
+    private static String withoutNullCheckMessages(String source) {
+        return NULL_CHECK_MESSAGE.matcher(source).replaceAll("$1\"\"");
     }
 
     private static boolean hasAnyKeyUnder(JsonObject lang, String prefix) {
