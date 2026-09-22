@@ -187,7 +187,11 @@ The GitHub issue is the unit of ownership. A valid implementation issue contains
   `verification/issue-149-beam-vfx/` goes further: it creates a world, assembles the fixture ship,
   poses the camera and asks Minecraft for its own screenshots, so what it photographs is the real
   renderer against a real Valkyrien Skies hull
-  ([`docs/beam-presentation.md`](docs/beam-presentation.md)). Reach for one when an issue says its
+  ([`docs/beam-presentation.md`](docs/beam-presentation.md)).
+  `verification/issue-162-tactical-console/` draws the whole redesigned Tactical console panel from
+  synthetic per-observer projections in six states, and audits every frame for clipped, hidden,
+  overlapping or misaligned text with the client's own font
+  ([`docs/tactical-console.md`](docs/tactical-console.md)). Reach for one when an issue says its
   acceptance is judged from screenshots — and read what each one says it does *not* prove.
 - When you add developer-only tooling like this (diagnostic commands, fixture harnesses, debug
   flags), document it in `docs/` and add a short pointer here so the next contributor sees it

@@ -1,0 +1,706 @@
+package dev.voidcraft.adapter.fabric.client.bridge;
+
+import dev.voidcraft.client.bridge.AccessibilityConfig;
+import dev.voidcraft.client.bridge.ConsoleTypography;
+import dev.voidcraft.client.lock.LockCueSink;
+import dev.voidcraft.client.lock.LockIndicatorPresentation.Readout;
+import dev.voidcraft.client.lock.LockTracker;
+import dev.voidcraft.client.sensor.ScienceHudPresentation;
+import dev.voidcraft.client.tactical.TacticalConsolePresentation;
+import dev.voidcraft.client.tactical.TacticalConsoleView;
+import dev.voidcraft.client.tactical.TacticalSection;
+import dev.voidcraft.contract.bridge.BridgeAlertProjection;
+import dev.voidcraft.contract.bridge.BridgeReadoutProjection;
+import dev.voidcraft.contract.bridge.DamageControlStationProjection;
+import dev.voidcraft.contract.bridge.EngineeringStationProjection;
+import dev.voidcraft.contract.bridge.HelmStationProjection;
+import dev.voidcraft.contract.bridge.ScienceStationProjection;
+import dev.voidcraft.contract.bridge.TacticalStationProjection;
+import dev.voidcraft.contract.bridge.TacticalStationProjection.ShieldRegionRow;
+import dev.voidcraft.contract.lock.LockProjection;
+import dev.voidcraft.contract.pointdefense.PointDefenseProjection;
+import dev.voidcraft.contract.sensor.ContactProjection;
+import dev.voidcraft.contract.sensor.KnowledgeProjection;
+import dev.voidcraft.contract.sensor.ScanProgressProjection;
+import dev.voidcraft.contract.sensor.ScienceProjection;
+import dev.voidcraft.contract.sensor.TargetSolutionProjection;
+import dev.voidcraft.contract.station.ControlLeaseProjection;
+import dev.voidcraft.contract.tactical.LauncherReadiness;
+import dev.voidcraft.contract.tactical.MagazineReadiness;
+import dev.voidcraft.contract.tactical.PointDefenseMountReadiness;
+import dev.voidcraft.contract.tactical.PowerFeed;
+import dev.voidcraft.contract.tactical.TacticalReadinessProjection;
+import dev.voidcraft.contract.tactical.WeaponMountReadiness;
+import dev.voidcraft.model.bridge.AlertLevel;
+import dev.voidcraft.model.bridge.AlertSource;
+import dev.voidcraft.model.bridge.BridgeAlert;
+import dev.voidcraft.model.ewar.InterferenceBand;
+import dev.voidcraft.model.launcher.LauncherFaultCode;
+import dev.voidcraft.model.lock.LockCause;
+import dev.voidcraft.model.lock.LockState;
+import dev.voidcraft.model.pointdefense.PointDefenseMode;
+import dev.voidcraft.model.power.ThermalAlarmLevel;
+import dev.voidcraft.model.projectile.MunitionKind;
+import dev.voidcraft.model.sensor.Confidence;
+import dev.voidcraft.model.sensor.ContactState;
+import dev.voidcraft.model.sensor.ContactToken;
+import dev.voidcraft.model.sensor.DisclosedField;
+import dev.voidcraft.model.sensor.DisclosedValue;
+import dev.voidcraft.model.sensor.KnowledgeField;
+import dev.voidcraft.model.sensor.Provenance;
+import dev.voidcraft.model.sensor.ScanTier;
+import dev.voidcraft.model.sensor.SubsystemClass;
+import dev.voidcraft.model.shield.ShieldRegion;
+import dev.voidcraft.model.station.CommandDomain;
+import dev.voidcraft.model.weapon.WeaponFaultCode;
+import dev.voidcraft.model.weapon.WeaponKind;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.util.ArrayList;
+import java.util.HashSet;
+import java.util.List;
+import java.util.Locale;
+import java.util.Optional;
+import java.util.OptionalInt;
+import java.util.Set;
+import net.fabricmc.fabric.api.client.screen.v1.ScreenEvents;
+import net.minecraft.client.Minecraft;
+import net.minecraft.client.gui.GuiGraphics;
+import net.minecraft.client.gui.components.Button;
+import net.minecraft.client.gui.screens.TitleScreen;
+import net.minecraft.network.chat.Component;
+import net.minecraft.network.chat.contents.TranslatableContents;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+
+/**
+ * TEMPORARY, NEVER COMMITTED. Issue #162: draws the redesigned Tactical console panel on the title
+ * screen, one state at a time, from synthetic per-seat projections pushed through the real
+ * {@link TacticalConsolePresentation#viewOf}, the real client {@link LockTracker}, and the real
+ * {@link TacticalConsolePanel} onto the real {@link TacticalConsoleSurface}. The command buttons
+ * {@code TacticalConsoleScreen.init} would add are drawn as vanilla {@link Button}s at the panel's
+ * own slot positions, so the layout is shown whole.
+ *
+ * <p>The state is read from {@code /tmp/tacticalconsolepreview.state} (one of {@link #STATES});
+ * {@code capture.sh} writes it, waits for the {@code drew} log line, and grabs the screen. Every
+ * state logs what went into it, and a layout audit measured with the client's own font.
+ */
+public final class TacticalConsolePreview {
+
+    private static final Logger LOGGER = LoggerFactory.getLogger("voidcraft/tacticalconsolepreview");
+    private static final Path STATE_FILE = Path.of("/tmp/tacticalconsolepreview.state");
+    static final List<String> STATES =
+            List.of("no-target", "partial-scan", "full-scan", "jammed", "under-fire", "colour-safe");
+
+    private static final Set<CommandDomain> TACTICAL = Set.of(CommandDomain.SHIELDS, CommandDomain.WEAPONS);
+    private static final long TARGET = 7L;
+    private static final long OTHER = 9L;
+    private static final int SETTLE_TICKS = 200;
+    private static final int FONT_HEIGHT = 9;
+    private static final AccessibilityConfig DEFAULTS = AccessibilityConfig.defaults();
+    private static final AccessibilityConfig COLOUR_SAFE =
+            new AccessibilityConfig(false, false, false, 1.0, true, true);
+
+    private static String current = "";
+    private static long lastRead;
+    private static int framesInState;
+    private static Scene scene;
+    private static Audit audit;
+    private static final Set<String> LOGGED = new HashSet<>();
+
+    private TacticalConsolePreview() {
+    }
+
+    public static void register() {
+        ScreenEvents.AFTER_INIT.register((client, screen, width, height) -> {
+            if (screen instanceof TitleScreen) {
+                ScreenEvents.afterRender(screen).register((s, graphics, mx, my, delta) ->
+                        draw(client, graphics, s.width, s.height));
+            }
+        });
+    }
+
+    /** One state: the three projections a Tactical seat receives, and its lock tracker. */
+    private record Scene(
+            String name,
+            String inputs,
+            Optional<ScienceProjection> science,
+            Optional<BridgeReadoutProjection> readout,
+            Optional<TacticalReadinessProjection> readiness,
+            LockTracker tracker,
+            long clientTick,
+            AccessibilityConfig config) {
+
+        TacticalConsoleView view() {
+            List<Readout> readouts = new ArrayList<>();
+            for (int index = 0; index < tracker.size(); index++) {
+                readouts.add(tracker.track(index).readout());
+            }
+            return TacticalConsolePresentation.viewOf(science, readouts, readout, readiness);
+        }
+
+        int shipAlert() {
+            return readout.map(r -> r.alerts().shipLevel().ordinal()).orElse(0);
+        }
+    }
+
+    // ---------------------------------------------------------------------------------- draw
+
+    private static void draw(Minecraft client, GuiGraphics graphics, int screenWidth, int screenHeight) {
+        String wanted = wantedState();
+        if (!wanted.equals(current)) {
+            current = wanted;
+            scene = sceneOf(wanted);
+            framesInState = 0;
+        }
+        // The title screen's own text is flushed after this callback; lifting everything drawn here
+        // above it in depth keeps the title screen's buttons and splash from showing through.
+        graphics.flush();
+        graphics.pose().pushPose();
+        graphics.pose().translate(0f, 0f, 500f);
+        graphics.fill(0, 0, screenWidth, screenHeight, 0xFF06080B);
+        int left = (screenWidth - TacticalConsolePanel.WIDTH) / 2;
+        int top = (screenHeight - TacticalConsolePanel.HEIGHT) / 2;
+        graphics.drawString(client.font, Component.literal("Issue #162 preview: " + scene.name()
+                + " (synthetic projections, title screen)"), left, top - 12, 0xFF8A94A0, false);
+        audit = new Audit(new TacticalConsoleSurface(graphics, client.font), left, top);
+        TacticalConsolePanel.render(audit, left, top,
+                Component.translatable("screen.voidcraft.tactical_console.title"),
+                true, scene.shipAlert(), scene.view(), scene.tracker(), scene.clientTick(), scene.config());
+        for (Button button : buttons(left, top)) {
+            button.render(graphics, -1, -1, 0f);
+        }
+        graphics.flush();
+        graphics.pose().popPose();
+        framesInState++;
+        if (framesInState == 5 && LOGGED.add(scene.name())) {
+            LOGGER.info("TACTICALCONSOLEPREVIEW inputs {}: {}", scene.name(), ascii(scene.inputs()));
+            TacticalConsoleView view = scene.view();
+            for (TacticalSection.Id id : TacticalSection.Id.values()) {
+                TacticalSection section = view.section(id);
+                for (TacticalSection.Line line : section.lines()) {
+                    StringBuilder text = new StringBuilder();
+                    for (TacticalSection.Cell cell : line.cells()) {
+                        text.append(text.length() == 0 ? "" : " | ")
+                                .append(TacticalConsolePanel.componentOf(cell.label()).getString()).append(' ')
+                                .append(TacticalConsolePanel.valueOf(cell.value(), scene.config()).getString());
+                    }
+                    LOGGER.info("TACTICALCONSOLEPREVIEW view {} {}: {}", scene.name(), id, ascii(text.toString()));
+                }
+                if (section.hidden() > 0) {
+                    LOGGER.info("TACTICALCONSOLEPREVIEW view {} {}: (+{} rows omitted by the server)",
+                            scene.name(), id, section.hidden());
+                }
+            }
+            for (String finding : audit.findings()) {
+                LOGGER.info("TACTICALCONSOLEPREVIEW audit {}: {}", scene.name(), ascii(finding));
+            }
+            long defects = audit.findings().stream().filter(finding -> !finding.startsWith("info:")).count();
+            LOGGER.info("TACTICALCONSOLEPREVIEW audit {}: {} defect(s), panel {}x{} at {},{} on a {}x{} GUI",
+                    scene.name(), defects, TacticalConsolePanel.WIDTH,
+                    TacticalConsolePanel.HEIGHT, left, top, screenWidth, screenHeight);
+            LOGGER.info("TACTICALCONSOLEPREVIEW drew {}", scene.name());
+        }
+    }
+
+    /** The client log is not UTF-8 here, so the few non-ASCII glyphs the console uses are spelled out. */
+    private static String ascii(String text) {
+        return text.replace("\u00b0", "deg").replace("\u2013", "-").replace("\u2014", "--")
+                .replace("\u2026", "...");
+    }
+
+    private static String wantedState() {
+        long now = System.nanoTime();
+        if (now - lastRead < 250_000_000L && !current.isEmpty()) {
+            return current;
+        }
+        lastRead = now;
+        try {
+            String name = Files.readString(STATE_FILE, StandardCharsets.UTF_8).trim();
+            return STATES.contains(name) ? name : STATES.get(0);
+        } catch (Exception absent) {
+            return STATES.get(0);
+        }
+    }
+
+    /** The buttons {@code TacticalConsoleScreen.init} adds, at the panel's own slots, with its labels. */
+    private static List<Button> buttons(int left, int top) {
+        List<Button> buttons = new ArrayList<>();
+        buttons.add(button(left, top, TacticalConsolePanel.fireSlot(), "voidcraft.tactical.fire_primary"));
+        buttons.add(button(left, top, TacticalConsolePanel.launchSlot(), "voidcraft.tactical.launch_primary"));
+        buttons.add(button(left, top, TacticalConsolePanel.pointDefenseSlot(0),
+                "voidcraft.tactical.point_defense.button.off"));
+        buttons.add(button(left, top, TacticalConsolePanel.pointDefenseSlot(1),
+                "voidcraft.tactical.point_defense.button.auto"));
+        buttons.add(button(left, top, TacticalConsolePanel.pointDefenseSlot(2),
+                "voidcraft.tactical.point_defense.button.manual"));
+        for (ShieldRegion region : ShieldRegion.values()) {
+            buttons.add(button(left, top, TacticalConsolePanel.overchargeSlot(region, false),
+                    "voidcraft.tactical.overcharge.nominal_short"));
+            buttons.add(button(left, top, TacticalConsolePanel.overchargeSlot(region, true),
+                    "voidcraft.tactical.overcharge.boost_short"));
+        }
+        buttons.add(button(left, top, TacticalConsolePanel.designateSlot(), "voidcraft.tactical.designate_next"));
+        buttons.add(button(left, top, TacticalConsolePanel.releaseSlot(), "voidcraft.tactical.release_target"));
+        return buttons;
+    }
+
+    private static Button button(int left, int top, TacticalConsolePanel.Slot slot, String key) {
+        if (audit != null) {
+            Component label = Component.translatable(key);
+            audit.button(slot, label, Minecraft.getInstance().font.width(label));
+        }
+        return Button.builder(Component.translatable(key), b -> { })
+                .bounds(left + slot.x(), top + slot.y(), slot.width(), TacticalConsolePanel.BUTTON_HEIGHT)
+                .build();
+    }
+
+    // --------------------------------------------------------------------------------- audit
+
+    /**
+     * Passes every call to the real surface and records where text landed, measured with the
+     * client's font, so each state can report text outside the panel, outside its section's box,
+     * overlapping other text, or under a button.
+     */
+    private static final class Audit implements TacticalConsolePanel.Surface {
+
+        private final TacticalConsoleSurface real;
+        private final int left;
+        private final int top;
+        private final List<int[]> rects = new ArrayList<>();
+        private final List<String> labels = new ArrayList<>();
+        private final List<Boolean> overflowCounts = new ArrayList<>();
+        private final List<String> buttonFindings = new ArrayList<>();
+        private final List<String> clips = new ArrayList<>();
+        private final List<int[]> lockRows = new ArrayList<>();
+
+        Audit(TacticalConsoleSurface real, int left, int top) {
+            this.real = real;
+            this.left = left;
+            this.top = top;
+        }
+
+        @Override
+        public void panel(int x, int y, int width, int height, int accentArgb, int shipAlertOrdinal) {
+            real.panel(x, y, width, height, accentArgb, shipAlertOrdinal);
+        }
+
+        @Override
+        public void text(ConsoleTypography role, Component text, int x, int y, int colorArgb) {
+            real.text(role, text, x, y, colorArgb);
+            rects.add(new int[] {x - left, y - top, real.width(text), FONT_HEIGHT});
+            labels.add("'" + text.getString() + "'");
+            overflowCounts.add(text.getContents() instanceof TranslatableContents translatable
+                    && translatable.getKey().equals(TacticalConsolePanel.MORE_ROWS_KEY));
+        }
+
+        @Override
+        public int width(Component text) {
+            return real.width(text);
+        }
+
+        @Override
+        public Component clip(Component text, int maxWidth) {
+            Component clipped = real.clip(text, maxWidth);
+            if (clipped != text) {
+                clips.add("TEXT CUT SHORT '" + text.getString() + "' (" + real.width(text) + "px) to '"
+                        + clipped.getString() + "' in " + maxWidth + "px");
+            }
+            return clipped;
+        }
+
+        @Override
+        public int lockRow(int x, int y, LockTracker.Track track, long clientTick, AccessibilityConfig config) {
+            int height = real.lockRow(x, y, track, clientTick, config);
+            lockRows.add(new int[] {x - left, y - top, height});
+            return height;
+        }
+
+        /** Vanilla buttons clip and scroll a label wider than the button less its 2-pixel margins. */
+        void button(TacticalConsolePanel.Slot slot, Component label, int labelWidth) {
+            if (labelWidth > slot.width() - 4) {
+                buttonFindings.add("BUTTON LABEL CLIPPED (scrolls) '" + label.getString() + "' needs " + labelWidth
+                        + "px in a " + slot.width() + "px button at " + slot.x() + "," + slot.y());
+            }
+        }
+
+        List<String> findings() {
+            List<String> out = new ArrayList<>(buttonFindings);
+            out.addAll(clips);
+            int border = 2;
+            for (int i = 0; i < rects.size(); i++) {
+                int[] r = rects.get(i);
+                String at = labels.get(i) + " at " + r[0] + "," + r[1] + " w=" + r[2];
+                if (r[0] < border || r[0] + r[2] > TacticalConsolePanel.WIDTH - border
+                        || r[1] < border || r[1] + r[3] > TacticalConsolePanel.HEIGHT - border) {
+                    out.add("OUTSIDE PANEL " + at);
+                }
+                for (TacticalConsolePanel.Box box : TacticalConsolePanel.BOXES) {
+                    boolean inColumn = r[0] >= box.x() && r[0] < box.x() + TacticalConsolePanel.COLUMN_WIDTH;
+                    boolean inContent = r[1] >= box.contentTop() && r[1] < box.bottom();
+                    if (inColumn && inContent) {
+                        if (r[0] + r[2] > box.x() + box.width()) {
+                            out.add("PAST " + box.id() + " RIGHT EDGE by " + (r[0] + r[2] - box.x() - box.width())
+                                    + "px " + at);
+                        }
+                        if (overflowCounts.get(i)) {
+                            out.add("ROWS HIDDEN in " + box.id() + ": " + at);
+                        }
+                        if (box.id() == TacticalSection.Id.OWN_SHIELDS
+                                && (r[1] - box.contentTop()) % box.rowHeight() != 0) {
+                            out.add("OWN_SHIELDS TEXT OFF ITS REGION ROW (buttons are on the row grid) " + at);
+                        }
+                        if (r[1] + TacticalConsolePanel.ROW > box.bottom()) {
+                            int past = r[1] + TacticalConsolePanel.ROW - box.bottom();
+                            out.add("PAST " + box.id() + " BOTTOM by " + past + "px " + at);
+                        }
+                    }
+                }
+                if (overflowCounts.get(i) && r[1] < TacticalConsolePanel.COLUMNS_TOP) {
+                    out.add("ALERTS HIDDEN in the alert band (counted, by design): " + at);
+                }
+                for (int j = i + 1; j < rects.size(); j++) {
+                    int[] o = rects.get(j);
+                    if (intersects(r, o)) {
+                        out.add("TEXT OVERLAP " + at + " with " + labels.get(j) + " at " + o[0] + "," + o[1]);
+                    }
+                }
+                for (TacticalConsolePanel.Slot slot : slots()) {
+                    int[] s = {slot.x(), slot.y(), slot.width(), TacticalConsolePanel.BUTTON_HEIGHT};
+                    if (intersects(r, s)) {
+                        out.add("UNDER BUTTON " + slot + " " + at);
+                    }
+                }
+                for (int[] lock : lockRows) {
+                    int[] l = {lock[0], lock[1], LockIndicatorWidth.WIDTH, lock[2]};
+                    if (intersects(r, l)) {
+                        out.add("OVER LOCK ROW (" + lock[0] + "," + lock[1] + " h=" + lock[2] + ") " + at);
+                    }
+                }
+            }
+            TacticalConsolePanel.Box lockBox = TacticalConsolePanel.box(TacticalSection.Id.LOCK);
+            int lockRoom = lockBox.rows() * lockBox.rowHeight();
+            for (int[] lock : lockRows) {
+                if (lock[2] > lockRoom) {
+                    out.add("LOCK ROW TALLER THAN ITS BOX: " + lock[2] + "px in " + lockRoom + "px");
+                }
+                out.add("info: lock row at " + lock[0] + "," + lock[1] + " used h=" + lock[2]
+                        + " of the LOCK box's " + lockRoom + "px");
+            }
+            return out;
+        }
+
+        private static boolean intersects(int[] a, int[] b) {
+            return a[0] < b[0] + b[2] && b[0] < a[0] + a[2] && a[1] < b[1] + b[3] && b[1] < a[1] + a[3];
+        }
+    }
+
+    /** The lock indicator's laid-out width. */
+    private static final class LockIndicatorWidth {
+        static final int WIDTH = dev.voidcraft.adapter.fabric.client.sensor.LockIndicator.WIDTH;
+    }
+
+    private static List<TacticalConsolePanel.Slot> slots() {
+        List<TacticalConsolePanel.Slot> slots = new ArrayList<>(List.of(
+                TacticalConsolePanel.fireSlot(), TacticalConsolePanel.launchSlot(),
+                TacticalConsolePanel.pointDefenseSlot(0), TacticalConsolePanel.pointDefenseSlot(1),
+                TacticalConsolePanel.pointDefenseSlot(2), TacticalConsolePanel.designateSlot(),
+                TacticalConsolePanel.releaseSlot()));
+        for (ShieldRegion region : ShieldRegion.values()) {
+            slots.add(TacticalConsolePanel.overchargeSlot(region, false));
+            slots.add(TacticalConsolePanel.overchargeSlot(region, true));
+        }
+        return slots;
+    }
+
+    // -------------------------------------------------------------------------------- scenes
+
+    private static Scene sceneOf(String name) {
+        return switch (name) {
+            case "partial-scan" -> partialScan();
+            case "full-scan" -> fullScan();
+            case "jammed" -> jammed();
+            case "under-fire" -> underFire(DEFAULTS, "under-fire");
+            case "colour-safe" -> underFire(COLOUR_SAFE, "colour-safe");
+            default -> noTarget();
+        };
+    }
+
+    private static Scene noTarget() {
+        List<ContactProjection> contacts = List.of(basic(3L), basic(5L), better(TARGET, true));
+        ScienceProjection science = report(contacts, Optional.empty(), List.of(), InterferenceBand.NONE,
+                Optional.of(new PointDefenseProjection(0, 2, 0)));
+        return scene("no-target",
+                "science: 3 contacts (C-3 BASIC, C-5 BASIC, C-7 BETTER), no solution, no locks, band NONE,"
+                        + " PD 0 off/2 auto/0 manual; readout: NOMINAL, no alerts, 6 regions 100% IDLE OC 100%;"
+                        + " readiness: nominal (W1,W2 beam READY, W3 spinal CHARGING; L1 torpedo 4/4,"
+                        + " L2 missile 12/12; PD 2 mounts AUTO idle); config defaults (text alternatives on)",
+                science, nominalReadout(), nominalReadiness(), List.of(), List.of(), DEFAULTS);
+    }
+
+    private static Scene partialScan() {
+        ContactProjection target = better(TARGET, true);
+        LockProjection lock = new LockProjection(target.token(), LockState.LOCKED, LockCause.SUSTAINED, 700, 1000,
+                InterferenceBand.NONE);
+        ScienceProjection science = report(List.of(target, basic(3L)), Optional.of(wholeHull(target, 620)),
+                List.of(lock), InterferenceBand.NONE, Optional.of(new PointDefenseProjection(0, 2, 0)));
+        return scene("partial-scan",
+                "science: C-7 BETTER conf 90% age 20t, grants SHIELDS+WEAPONS, fields presence/bearing 4of16/"
+                        + "range 5of16/size 6of16/motion 0of2/IFF 3of4/SHIELD_PRESENCE/SHIELD_STRENGTH 9of16,"
+                        + " scan progress 45% to DEEP; C-3 BASIC; solution C-7 whole hull 62%;"
+                        + " lock C-7 LOCKED/SUSTAINED q70%; band NONE; PD 0/2/0; readout and readiness nominal",
+                science, nominalReadout(), nominalReadiness(), List.of(lock), List.of(), DEFAULTS);
+    }
+
+    private static Scene fullScan() {
+        ContactProjection target = deep(TARGET);
+        LockProjection lock = new LockProjection(target.token(), LockState.LOCKED, LockCause.SUSTAINED, 900, 1000,
+                InterferenceBand.NONE);
+        ScienceProjection science = report(List.of(target), Optional.of(subsystem(target, 810)),
+                List.of(lock), InterferenceBand.NONE, Optional.of(new PointDefenseProjection(0, 2, 0)));
+        return scene("full-scan",
+                "science: C-7 DEEP conf 95% age 10t, grants SHIELDS+WEAPONS (no SENSORS, so no"
+                        + " SHIELD_REGION_CHARGE / SHIELD_FREQUENCY_EXACT carried), same fields as partial-scan,"
+                        + " scan 100%; solution C-7 81% on subsystem #2 SHIELD_EMITTER (fresh); lock C-7"
+                        + " LOCKED/SUSTAINED q90%; band NONE; PD 0/2/0; readout and readiness nominal",
+                science, nominalReadout(), nominalReadiness(), List.of(lock), List.of(), DEFAULTS);
+    }
+
+    private static Scene jammed() {
+        ContactProjection target = deep(TARGET);
+        ContactProjection other = better(OTHER, false);
+        LockProjection before = new LockProjection(target.token(), LockState.LOCKED, LockCause.SUSTAINED, 900,
+                1000, InterferenceBand.NONE);
+        LockProjection otherBefore = new LockProjection(other.token(), LockState.LOCKED, LockCause.SUSTAINED, 800,
+                1000, InterferenceBand.NONE);
+        LockProjection after = new LockProjection(target.token(), LockState.DEGRADED, LockCause.INTERFERENCE, 300,
+                1000, InterferenceBand.SEVERE);
+        LockProjection otherAfter = new LockProjection(other.token(), LockState.DEGRADED, LockCause.INTERFERENCE,
+                250, 1000, InterferenceBand.SEVERE);
+        ScienceProjection science = report(List.of(target, other), Optional.of(subsystem(target, 380)),
+                List.of(after, otherAfter), InterferenceBand.SEVERE, Optional.of(new PointDefenseProjection(0, 2, 0)));
+        return scene("jammed",
+                "science: C-7 DEEP (as full-scan) + C-9 BETTER unshielded; solution C-7 38% on SHIELD_EMITTER;"
+                        + " locks first published LOCKED/SUSTAINED (C-7 q90%, C-9 q80%) then, 60 ticks later,"
+                        + " DEGRADED/INTERFERENCE (C-7 q30%, C-9 q25%) band SEVERE; suite band SEVERE; PD 0/2/0;"
+                        + " readout and readiness nominal",
+                science, nominalReadout(), nominalReadiness(), List.of(before, otherBefore),
+                List.of(after, otherAfter), DEFAULTS);
+    }
+
+    private static Scene underFire(AccessibilityConfig config, String name) {
+        ContactProjection target = deep(TARGET);
+        LockProjection lock = new LockProjection(target.token(), LockState.LOCKED, LockCause.SUSTAINED, 850, 1000,
+                InterferenceBand.LIGHT);
+        ScienceProjection science = report(List.of(target), Optional.of(subsystem(target, 760)),
+                List.of(lock), InterferenceBand.LIGHT, Optional.of(new PointDefenseProjection(0, 3, 1)));
+        List<ShieldRegionRow> rows = List.of(
+                new ShieldRegionRow(ShieldRegion.FORWARD, 0, true, true, 1000, 125, 0, PowerFeed.UNFED, 0),
+                new ShieldRegionRow(ShieldRegion.AFT, 1000, true, false, 1000, 125, 0, PowerFeed.FED, 1000),
+                new ShieldRegionRow(ShieldRegion.PORT, 180, true, false, 1000, 125, 0, PowerFeed.SHORT, 450),
+                new ShieldRegionRow(ShieldRegion.STARBOARD, 420, true, false, 1300, 125, 0, PowerFeed.SHORT, 700),
+                new ShieldRegionRow(ShieldRegion.DORSAL, 900, true, false, 1000, 125, 0, PowerFeed.FED, 1000),
+                new ShieldRegionRow(ShieldRegion.VENTRAL, 0, false, false, 1000, 125, 0, PowerFeed.IDLE, 0));
+        List<BridgeAlert> alerts = List.of(
+                shieldAlert(ShieldRegion.FORWARD, AlertLevel.CRITICAL, "collapse"),
+                shieldAlert(ShieldRegion.PORT, AlertLevel.CRITICAL, "heat"),
+                shieldAlert(ShieldRegion.STARBOARD, AlertLevel.WARNING, "overcharge_stress"),
+                shieldAlert(ShieldRegion.VENTRAL, AlertLevel.WARNING, "trip"));
+        BridgeReadoutProjection readout = readout(new TacticalStationProjection(true, rows), AlertLevel.CRITICAL,
+                alerts);
+        TacticalReadinessProjection readiness = new TacticalReadinessProjection(
+                List.of(
+                        new WeaponMountReadiness(1, WeaponKind.BEAM, Optional.of(WeaponFaultCode.ON_COOLDOWN), 350,
+                                250, PowerFeed.FED, ThermalAlarmLevel.WARNING, 750, 4),
+                        new WeaponMountReadiness(2, WeaponKind.BEAM, Optional.of(WeaponFaultCode.OVERHEATED), 1000,
+                                250, PowerFeed.SHORT, ThermalAlarmLevel.DAMAGING, 1350, 0),
+                        new WeaponMountReadiness(3, WeaponKind.SPINAL,
+                                Optional.of(WeaponFaultCode.INSUFFICIENT_CHARGE), 150, 1000, PowerFeed.UNFED,
+                                ThermalAlarmLevel.NOMINAL, 100, 0)),
+                0,
+                List.of(
+                        new LauncherReadiness(1, MunitionKind.TORPEDO, Optional.of(LauncherFaultCode.MAGAZINE_EMPTY),
+                                PowerFeed.FED, ThermalAlarmLevel.NOMINAL, 200, 0,
+                                Optional.of(new MagazineReadiness(MunitionKind.TORPEDO, 0, 4, 0, true))),
+                        new LauncherReadiness(2, MunitionKind.MISSILE, Optional.of(LauncherFaultCode.ON_COOLDOWN),
+                                PowerFeed.FED, ThermalAlarmLevel.WARNING, 650, 3,
+                                Optional.of(new MagazineReadiness(MunitionKind.MISSILE, 5, 12, 6, true)))),
+                0,
+                List.of(
+                        new PointDefenseMountReadiness(1, PointDefenseMode.AUTO, true, true, PowerFeed.FED,
+                                ThermalAlarmLevel.WARNING, 700),
+                        new PointDefenseMountReadiness(2, PointDefenseMode.AUTO, true, true, PowerFeed.FED,
+                                ThermalAlarmLevel.NOMINAL, 400),
+                        new PointDefenseMountReadiness(3, PointDefenseMode.AUTO, true, true, PowerFeed.SHORT,
+                                ThermalAlarmLevel.NOMINAL, 300),
+                        new PointDefenseMountReadiness(4, PointDefenseMode.MANUAL, true, false, PowerFeed.FED,
+                                ThermalAlarmLevel.NOMINAL, 50)),
+                0);
+        String palette = config.colorSafePalette()
+                ? "config colour-safe palette ON + text alternatives ON"
+                : "config defaults (default palette, text alternatives on)";
+        return scene(name,
+                "science: C-7 DEEP (as full-scan), solution 76% on SHIELD_EMITTER, lock C-7 LOCKED/SUSTAINED q85%"
+                        + " band LIGHT; suite band LIGHT; PD 0 off/3 auto/1 manual; readout: ship CRITICAL, alerts"
+                        + " FORWARD collapse CRITICAL, PORT heat CRITICAL, STARBOARD overcharge_stress WARNING,"
+                        + " VENTRAL trip WARNING; regions FORWARD collapsed UNFED, AFT 100% FED, PORT 18% SHORT 45%,"
+                        + " STARBOARD 42% SHORT 70% OC 130%, DORSAL 90% FED, VENTRAL disabled; readiness: W1 beam"
+                        + " ON_COOLDOWN 4s cap 35% heat 75% WARNING, W2 beam OVERHEATED heat 135% DAMAGING SHORT,"
+                        + " W3 spinal INSUFFICIENT_CHARGE UNFED; L1 torpedo MAGAZINE_EMPTY 0/4, L2 missile"
+                        + " ON_COOLDOWN 3s mag 5/12 next 6s; PD 4 mounts, 3 engaging (AUTO), #3 SHORT, #4 MANUAL"
+                        + " idle; " + palette,
+                science, Optional.of(readout), Optional.of(readiness), List.of(lock), List.of(), config);
+    }
+
+    /**
+     * Builds a scene: the tracker takes {@code first} at client tick 0 and, when {@code second} is not
+     * empty, {@code second} 60 ticks later, exactly as {@code ScienceClientState.accept} feeds it
+     * ({@code lockRowsOf} plus the report's own tiers); then it advances to {@link #SETTLE_TICKS} so
+     * every eased value has settled.
+     */
+    private static Scene scene(
+            String name,
+            String inputs,
+            ScienceProjection science,
+            Optional<BridgeReadoutProjection> readout,
+            Optional<TacticalReadinessProjection> readiness,
+            List<LockProjection> first,
+            List<LockProjection> second,
+            AccessibilityConfig config) {
+        LockTracker tracker = new LockTracker(LockCueSink.NONE);
+        tracker.accept(ScienceHudPresentation.lockRowsOf(withLocks(science, first)), 0L,
+                token -> tierOf(science, token));
+        for (long tick = 1; tick <= SETTLE_TICKS; tick++) {
+            if (tick == 60 && !second.isEmpty()) {
+                tracker.accept(ScienceHudPresentation.lockRowsOf(withLocks(science, second)), tick,
+                        token -> tierOf(science, token));
+            }
+            tracker.advance(tick, config);
+        }
+        return new Scene(name, inputs, Optional.of(science), readout, readiness, tracker, SETTLE_TICKS, config);
+    }
+
+    private static ScienceProjection withLocks(ScienceProjection science, List<LockProjection> locks) {
+        return new ScienceProjection(science.knowledge(), science.progress(), science.solution(), locks,
+                science.interference(), science.pointDefense());
+    }
+
+    private static Optional<ScanTier> tierOf(ScienceProjection report, ContactToken token) {
+        return report.knowledge().contacts().stream().filter(c -> c.token().equals(token))
+                .map(ContactProjection::tier).findFirst();
+    }
+
+    // ----------------------------------------------------------------------------- fixtures
+
+    private static ContactProjection basic(long token) {
+        return new ContactProjection(new ContactToken(token), ContactState.TRACKED, ScanTier.BASIC,
+                new Confidence(800), 40, Provenance.OWN_SENSORS, TACTICAL, List.of(
+                        new DisclosedField(KnowledgeField.PRESENCE, DisclosedValue.Existence.PRESENT),
+                        new DisclosedField(KnowledgeField.BEARING, new DisclosedValue.Bucket(1, 4)),
+                        new DisclosedField(KnowledgeField.RANGE_BAND, new DisclosedValue.Bucket(2, 4)),
+                        new DisclosedField(KnowledgeField.SIZE_BAND, new DisclosedValue.Bucket(3, 4)),
+                        new DisclosedField(KnowledgeField.MOTION_STATE, new DisclosedValue.Bucket(1, 2))));
+    }
+
+    private static List<DisclosedField> betterFields(boolean shielded) {
+        List<DisclosedField> fields = new ArrayList<>(List.of(
+                new DisclosedField(KnowledgeField.PRESENCE, DisclosedValue.Existence.PRESENT),
+                new DisclosedField(KnowledgeField.BEARING, new DisclosedValue.Bucket(4, 16)),
+                new DisclosedField(KnowledgeField.RANGE_BAND, new DisclosedValue.Bucket(5, 16)),
+                new DisclosedField(KnowledgeField.SIZE_BAND, new DisclosedValue.Bucket(6, 16)),
+                new DisclosedField(KnowledgeField.MOTION_STATE, new DisclosedValue.Bucket(0, 2)),
+                new DisclosedField(KnowledgeField.IFF_RELATION, new DisclosedValue.Bucket(3, 4))));
+        if (shielded) {
+            fields.add(new DisclosedField(KnowledgeField.SHIELD_PRESENCE, DisclosedValue.Existence.PRESENT));
+            fields.add(new DisclosedField(KnowledgeField.SHIELD_STRENGTH_BAND, new DisclosedValue.Bucket(9, 16)));
+        }
+        return fields;
+    }
+
+    private static ContactProjection better(long token, boolean shielded) {
+        return new ContactProjection(new ContactToken(token), ContactState.TRACKED, ScanTier.BETTER,
+                new Confidence(900), 20, Provenance.OWN_SENSORS, TACTICAL, betterFields(shielded));
+    }
+
+    /** DEEP for a Tactical seat: the SENSORS-gated shield fields are never carried. */
+    private static ContactProjection deep(long token) {
+        return new ContactProjection(new ContactToken(token), ContactState.TRACKED, ScanTier.DEEP,
+                new Confidence(950), 10, Provenance.OWN_SENSORS, TACTICAL, betterFields(true));
+    }
+
+    private static ScanProgressProjection progress(ContactProjection contact) {
+        return new ScanProgressProjection(contact.token(), contact.tier(), ScanTier.DEEP,
+                contact.tier() == ScanTier.DEEP ? 1000 : 450,
+                ScanProgressProjection.uncertaintyBandOf(contact.tier(), contact.confidence(), 5), 5);
+    }
+
+    private static TargetSolutionProjection wholeHull(ContactProjection contact, int quality) {
+        return new TargetSolutionProjection(contact.token(), contact.tier(), quality, 30,
+                OptionalInt.empty(), Optional.empty(), false);
+    }
+
+    private static TargetSolutionProjection subsystem(ContactProjection contact, int quality) {
+        return new TargetSolutionProjection(contact.token(), contact.tier(), quality, 30,
+                OptionalInt.of(2), Optional.of(SubsystemClass.SHIELD_EMITTER), false);
+    }
+
+    private static ScienceProjection report(
+            List<ContactProjection> contacts,
+            Optional<TargetSolutionProjection> solution,
+            List<LockProjection> locks,
+            InterferenceBand band,
+            Optional<PointDefenseProjection> pointDefense) {
+        return new ScienceProjection(new KnowledgeProjection(3L, contacts),
+                contacts.stream().map(TacticalConsolePreview::progress).toList(), solution, locks, band,
+                pointDefense);
+    }
+
+    private static BridgeReadoutProjection readout(
+            TacticalStationProjection tactical, AlertLevel level, List<BridgeAlert> alerts) {
+        return new BridgeReadoutProjection(true, 1L, new BridgeAlertProjection(true, level, alerts),
+                HelmStationProjection.omitted(), EngineeringStationProjection.omitted(), List.of(), 0,
+                ControlLeaseProjection.omitted(), tactical, ScienceStationProjection.omitted(),
+                DamageControlStationProjection.omitted());
+    }
+
+    private static Optional<BridgeReadoutProjection> nominalReadout() {
+        List<ShieldRegionRow> rows = new ArrayList<>();
+        for (ShieldRegion region : ShieldRegion.values()) {
+            rows.add(new ShieldRegionRow(region, 1000, true, false, 1000, 125, 0, PowerFeed.IDLE, 0));
+        }
+        return Optional.of(readout(new TacticalStationProjection(true, rows), AlertLevel.NOMINAL, List.of()));
+    }
+
+    private static Optional<TacticalReadinessProjection> nominalReadiness() {
+        return Optional.of(new TacticalReadinessProjection(
+                List.of(
+                        new WeaponMountReadiness(1, WeaponKind.BEAM, Optional.empty(), 1000, 250, PowerFeed.FED,
+                                ThermalAlarmLevel.NOMINAL, 100, 0),
+                        new WeaponMountReadiness(2, WeaponKind.BEAM, Optional.empty(), 1000, 250, PowerFeed.FED,
+                                ThermalAlarmLevel.NOMINAL, 150, 0),
+                        new WeaponMountReadiness(3, WeaponKind.SPINAL,
+                                Optional.of(WeaponFaultCode.INSUFFICIENT_CHARGE), 600, 1000, PowerFeed.FED,
+                                ThermalAlarmLevel.NOMINAL, 50, 0)),
+                0,
+                List.of(
+                        new LauncherReadiness(1, MunitionKind.TORPEDO, Optional.empty(), PowerFeed.FED,
+                                ThermalAlarmLevel.NOMINAL, 50, 0,
+                                Optional.of(new MagazineReadiness(MunitionKind.TORPEDO, 4, 4, 0, true))),
+                        new LauncherReadiness(2, MunitionKind.MISSILE, Optional.empty(), PowerFeed.FED,
+                                ThermalAlarmLevel.NOMINAL, 50, 0,
+                                Optional.of(new MagazineReadiness(MunitionKind.MISSILE, 12, 12, 0, true)))),
+                0,
+                List.of(
+                        new PointDefenseMountReadiness(1, PointDefenseMode.AUTO, true, false, PowerFeed.IDLE,
+                                ThermalAlarmLevel.NOMINAL, 0),
+                        new PointDefenseMountReadiness(2, PointDefenseMode.AUTO, true, false, PowerFeed.IDLE,
+                                ThermalAlarmLevel.NOMINAL, 0)),
+                0));
+    }
+
+    private static BridgeAlert shieldAlert(ShieldRegion region, AlertLevel level, String cause) {
+        return new BridgeAlert(level, AlertSource.SHIELDS, Optional.empty(), Optional.empty(), Optional.of(region),
+                "voidcraft:shields." + cause.toLowerCase(Locale.ROOT));
+    }
+}
