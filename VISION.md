@@ -115,13 +115,14 @@ Commands are validated, systems simulate in a documented order, authoritative ch
 
 ### Bridge and crew stations
 
-- [x] Physical bridge supports Helm and Engineering; Tactical, Science/Sensors, Captain, and Communications remain later issues.
+- [x] Physical bridge supports Helm, Engineering, Tactical, Science, Captain, and Damage Control (Issue #135); Communications remains a later issue.
 - [x] Station sessions, permissions, control leases, disconnect recovery, and validated commands support multiplayer crews.
 - [x] Helm controls thrust and heading through nine discrete maneuver presets; velocity matching, orbit, navigation, and warp engagement remain later issues.
-- [ ] Tactical controls weapons, locks, subsystem targeting, shield reinforcement, frequencies, guided weapons, and defenses.
-- [x] Engineering controls one reactor's mode/target and coolant flush; multi-reactor selection, conduit isolation UI, and repair reports remain later issues.
-- [ ] Science controls scans, knowledge, subsystem/frequency discovery, planetary/anomaly analysis, and EWAR.
-- [ ] Captain receives operational overview, alerts, orders, and tactical context without bypassing station authority.
+- [ ] Tactical has a physical console — Issue #163 gave it this seat's target locks, drawn by the same shared lock indicator the corner HUD uses; Issue #135 adds one fixed preset each of shield overcharge (per region, Issue #21's `shield.set_overcharge`), primary-mount weapon fire, primary-mount launcher fire, and primary-mount point-defense mode, and moves the console from `SHARED` to `EXCLUSIVE` control now that it carries hull-wide commands (ADR-0047 D1). Shield frequency/reinforcement adjustment, subsystem targeting, guided-weapon target designation, and multi-mount selection remain later console work (the station commands for targeting already exist per Issue #35/#36 — only a console button for them does not).
+- [x] Engineering controls one reactor's mode/target and coolant flush; multi-reactor selection, conduit isolation UI, and repair reports remain later issues; Issue #135 also gives Engineering's console `shield.set_allocation` (Issue #21's power-allocation half of shields — POWER domain, so Engineering's rather than Tactical's, per ADR-0021).
+- [ ] Science has a physical console (Issue #135) commanding the primary sensor array's mode and displaying the existing per-observer scan/knowledge/lock picture; multiple-array selection, subsystem/frequency discovery presentation on this console specifically, planetary/anomaly analysis, and EWAR remain later console work.
+- [ ] Captain has a physical console (Issue #135) showing a live ship-wide alert severity overview derived from `BridgeAlertProjector` through the Issue #110 `voidcraft:bridge_readout` channel's real production call path; per-domain tactical/engineering context and any order/command surface remain out of scope by design (`CommandDomain.COMMAND` has no registered command kind) — Captain oversight is presence and severity, not detail or authority, per ADR-0019 Decision D3.
+- [x] Damage Control has a physical console (Issue #135) showing every open hazard-suppression (Issue #32) and repair (Issue #33) task live; repair and hazard suppression remain physical tool interactions rather than console commands, which is a deliberate boundary, not a gap — see the new ADR this issue records.
 - [x] Bridge viewport shows an instrument-only external velocity/attitude display; a rendered exterior camera and target/planet/ship overlays remain a later issue.
 - [x] Alert lighting (console light emission and border pulse) and text-alternative status derive from actual thermal/power/network state, with a colour-blind-safe alert ramp; bounded HUD/viewscreen shake and impact audio arrive with Issue #22's shield feedback, while world-camera shake, flicker, sparks, and console degradation presentation remain later issues.
 

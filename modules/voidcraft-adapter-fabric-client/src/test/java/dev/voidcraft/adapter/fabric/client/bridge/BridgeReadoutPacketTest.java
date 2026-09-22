@@ -6,12 +6,16 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import dev.voidcraft.adapter.fabric.bridge.BridgeReadoutPacket;
+import dev.voidcraft.contract.atmosphere.DamageControlTaskProjection;
 import dev.voidcraft.contract.bridge.BridgeAlertProjection;
 import dev.voidcraft.contract.bridge.BridgeReadoutProjection;
+import dev.voidcraft.contract.bridge.DamageControlStationProjection;
 import dev.voidcraft.contract.bridge.EngineeringStationProjection;
 import dev.voidcraft.contract.bridge.HelmStationProjection;
 import dev.voidcraft.contract.bridge.PowerNetworkDetailProjection;
 import dev.voidcraft.contract.bridge.ReactorNodeProjection;
+import dev.voidcraft.contract.bridge.ScienceStationProjection;
+import dev.voidcraft.contract.bridge.TacticalStationProjection;
 import dev.voidcraft.contract.helm.ControlAuthorityProjection;
 import dev.voidcraft.contract.helm.KinematicsProjection;
 import dev.voidcraft.contract.station.ControlLeaseProjection;
@@ -30,6 +34,7 @@ import dev.voidcraft.model.power.ReactorAlarmCause;
 import dev.voidcraft.model.power.ReactorMode;
 import dev.voidcraft.model.power.ThermalAlarmLevel;
 import dev.voidcraft.model.propulsion.AllocationOutcome;
+import dev.voidcraft.model.sensor.SensorMode;
 import dev.voidcraft.model.shield.ShieldRegion;
 import dev.voidcraft.model.space.BlockCell;
 import dev.voidcraft.model.space.ModelVector;
@@ -121,7 +126,9 @@ class BridgeReadoutPacketTest {
         BridgeReadoutProjection readout = new BridgeReadoutProjection(
                 true, 4L, new BridgeAlertProjection(true, AlertLevel.CRITICAL, entries),
                 HelmStationProjection.omitted(), EngineeringStationProjection.omitted(),
-                List.of(), 0, ControlLeaseProjection.omitted());
+                List.of(), 0, ControlLeaseProjection.omitted(),
+                TacticalStationProjection.omitted(), ScienceStationProjection.omitted(),
+                DamageControlStationProjection.omitted());
 
         assertEquals(readout, roundTrip(readout));
     }
@@ -132,7 +139,9 @@ class BridgeReadoutPacketTest {
         BridgeReadoutProjection readout = new BridgeReadoutProjection(
                 true, 9L, new BridgeAlertProjection(true, AlertLevel.NOMINAL, List.of()),
                 HelmStationProjection.omitted(), EngineeringStationProjection.omitted(),
-                List.of(), 0, ControlLeaseProjection.omitted());
+                List.of(), 0, ControlLeaseProjection.omitted(),
+                TacticalStationProjection.omitted(), ScienceStationProjection.omitted(),
+                DamageControlStationProjection.omitted());
 
         BridgeReadoutProjection decoded = roundTrip(readout);
 
@@ -140,6 +149,9 @@ class BridgeReadoutPacketTest {
         assertFalse(decoded.helm().present());
         assertFalse(decoded.engineering().present());
         assertFalse(decoded.control().present());
+        assertFalse(decoded.tactical().present());
+        assertFalse(decoded.science().present());
+        assertFalse(decoded.damageControl().present());
     }
 
     @Test
@@ -180,7 +192,9 @@ class BridgeReadoutPacketTest {
         return new BridgeReadoutProjection(
                 true, version, new BridgeAlertProjection(true, AlertLevel.NOMINAL, List.of()),
                 HelmStationProjection.omitted(), EngineeringStationProjection.omitted(),
-                List.of(), 0, ControlLeaseProjection.omitted());
+                List.of(), 0, ControlLeaseProjection.omitted(),
+                TacticalStationProjection.omitted(), ScienceStationProjection.omitted(),
+                DamageControlStationProjection.omitted());
     }
 
     private static BridgeReadoutProjection roundTrip(BridgeReadoutProjection readout) {
@@ -200,7 +214,43 @@ class BridgeReadoutPacketTest {
                 Integer.MAX_VALUE,
                 new ControlLeaseProjection(
                         true, Optional.of(WIDEST_ROLE), Optional.of(ControlSharing.EXCLUSIVE),
-                        true, Optional.of(WIDEST_NAME), Optional.of(Long.MAX_VALUE)));
+                        true, Optional.of(WIDEST_NAME), Optional.of(Long.MAX_VALUE)),
+                widestTactical(),
+                widestScience(),
+                widestDamageControl());
+    }
+
+    private static TacticalStationProjection widestTactical() {
+        List<TacticalStationProjection.ShieldRegionRow> regions = new ArrayList<>();
+        for (ShieldRegion region : ShieldRegion.values()) {
+            regions.add(new TacticalStationProjection.ShieldRegionRow(
+                    region, 1_000_000, true, true, 1_000_000, Integer.MAX_VALUE, 1000));
+        }
+        return new TacticalStationProjection(true, regions);
+    }
+
+    private static ScienceStationProjection widestScience() {
+        List<ScienceStationProjection.SensorArrayRow> arrays = new ArrayList<>();
+        for (int index = 1; index <= ScienceStationProjection.MAX_ROWS; index++) {
+            arrays.add(new ScienceStationProjection.SensorArrayRow(
+                    new ComponentKey(index), SensorMode.FOCUSED));
+        }
+        return new ScienceStationProjection(true, arrays);
+    }
+
+    private static DamageControlStationProjection widestDamageControl() {
+        // Every field is at its own record's declared maximum (32 characters; DamageControlTaskProjection
+        // itself refuses anything wider), not this wire's more generous MAX_CAUSE_KEY_CHARS margin — a
+        // task this wide is the widest one the contract can actually construct.
+        String text = "t".repeat(32);
+        List<String> oneEntry = List.of("s".repeat(32));
+        List<DamageControlTaskProjection> tasks = new ArrayList<>();
+        for (int index = 0; index < DamageControlStationProjection.MAX_TASKS; index++) {
+            tasks.add(new DamageControlTaskProjection(
+                    "SUPPRESS_HAZARD", index, -index, index * 3, 1.0, text,
+                    oneEntry, oneEntry, oneEntry, text, text));
+        }
+        return new DamageControlStationProjection(true, tasks);
     }
 
     private static BridgeAlertProjection widestAlerts() {

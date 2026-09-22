@@ -1,0 +1,79 @@
+package dev.voidcraft.contract.bridge;
+
+import dev.voidcraft.model.shield.ShieldRegion;
+import java.util.List;
+import java.util.Objects;
+
+/**
+ * Tactical's own station display: every shield region's commanded and live state, no ordinary
+ * ship observer receives.
+ *
+ * <p>Gated by role, not merely by ship relation, matching {@link EngineeringStationProjection}'s
+ * own rule (ADR-0019 Decision D3): only an observer seated at a station whose permission table
+ * grants {@code SHIELDS} receives region detail here. {@link #omitted()} is what everyone else,
+ * including a Science- or Helm-seated crew member, receives.
+ *
+ * <p>Weapon, launcher, and point-defense mount status, target locks, and interference are
+ * deliberately not repeated here: they already reach any {@code WEAPONS}-permitted seat —
+ * Tactical's own role grant — through the existing per-observer {@code voidcraft:science} channel
+ * ({@code dev.voidcraft.contract.sensor.ScienceProjection}), which this projection does not
+ * duplicate.
+ *
+ * @param present whether this observer is entitled
+ * @param regions every shield region's state, in {@link ShieldRegion} ordinal order when present
+ */
+public record TacticalStationProjection(boolean present, List<ShieldRegionRow> regions) {
+
+    /** Exactly one row per {@link ShieldRegion}; the enum is closed, so this is fixed. */
+    public static final int REGION_COUNT = ShieldRegion.values().length;
+
+    public TacticalStationProjection {
+        Objects.requireNonNull(regions, "regions");
+        regions = List.copyOf(regions);
+        if (present && regions.size() != REGION_COUNT) {
+            throw new IllegalArgumentException(
+                    "a present projection must carry exactly " + REGION_COUNT + " regions");
+        }
+        if (!present && !regions.isEmpty()) {
+            throw new IllegalArgumentException("an omitted projection cannot carry any field");
+        }
+    }
+
+    /**
+     * An omitted projection: an unentitled observer receives this, not redacted rows.
+     *
+     * @return no regions
+     */
+    public static TacticalStationProjection omitted() {
+        return new TacticalStationProjection(false, List.of());
+    }
+
+    /**
+     * One shield region's commanded and live state.
+     *
+     * @param region which face
+     * @param chargePermille current charge over capacity, 0 to 1000 (may exceed 1000 while
+     *     overcharged)
+     * @param enabled whether this region is currently allocated any power at all
+     * @param collapsed whether this region has tripped and is recovering
+     * @param overchargeTargetPermille the commanded overcharge ceiling; 1000 is no overcharge
+     * @param targetFrequencyDeciGhz the commanded modulation frequency, tenths of a GHz
+     * @param reinforcementPermille the commanded reinforcement level, 0 to 1000
+     */
+    public record ShieldRegionRow(
+            ShieldRegion region,
+            int chargePermille,
+            boolean enabled,
+            boolean collapsed,
+            int overchargeTargetPermille,
+            int targetFrequencyDeciGhz,
+            int reinforcementPermille) {
+
+        public ShieldRegionRow {
+            Objects.requireNonNull(region, "region");
+            if (chargePermille < 0) {
+                throw new IllegalArgumentException("charge permille must not be negative");
+            }
+        }
+    }
+}

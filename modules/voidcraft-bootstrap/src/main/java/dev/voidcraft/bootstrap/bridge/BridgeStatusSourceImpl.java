@@ -6,8 +6,12 @@ import dev.voidcraft.adapter.fabric.bridge.BridgeViewportBlockEntity;
 import dev.voidcraft.domain.bridge.BridgeAlertSystem;
 import dev.voidcraft.domain.component.ComponentRegistry;
 import dev.voidcraft.domain.helm.HelmSystem;
+import dev.voidcraft.domain.launcher.LauncherTypes;
+import dev.voidcraft.domain.pointdefense.PointDefenseTypes;
 import dev.voidcraft.domain.power.ReactorThermalSystem;
 import dev.voidcraft.domain.propulsion.ThrusterTypes;
+import dev.voidcraft.domain.sensor.SensorTypes;
+import dev.voidcraft.domain.weapon.WeaponTypes;
 import dev.voidcraft.model.component.ComponentOperatingState;
 import dev.voidcraft.model.helm.ControlAuthoritySnapshot;
 import dev.voidcraft.model.helm.KinematicsSample;
@@ -160,6 +164,38 @@ public final class BridgeStatusSourceImpl implements BridgeStatusSource {
                 (int) Math.round(sample.angularVelocityRadiansPerSecond().length() * 100.0);
         out[BridgeViewportBlockEntity.IDX_SHIP_ALERT] = alerts.view(ship).shipLevel().ordinal();
         return Optional.of(out);
+    }
+
+    @Override
+    public int shipAlertLevel(ShipKey ship) {
+        return alerts.view(ship).shipLevel().ordinal();
+    }
+
+    @Override
+    public Optional<Long> primaryWeaponMountComponentKey(ShipKey ship) {
+        return firstComponentKey(ship, WeaponTypes.WEAPON_MOUNT);
+    }
+
+    @Override
+    public Optional<Long> primaryLauncherMountComponentKey(ShipKey ship) {
+        return firstComponentKey(ship, LauncherTypes.LAUNCHER_CAPABILITY);
+    }
+
+    @Override
+    public Optional<Long> primaryPointDefenseMountComponentKey(ShipKey ship) {
+        return firstComponentKey(ship, PointDefenseTypes.CAPABILITY);
+    }
+
+    @Override
+    public Optional<Long> primarySensorArrayComponentKey(ShipKey ship) {
+        return firstComponentKey(ship, SensorTypes.SENSOR_ARRAY);
+    }
+
+    private Optional<Long> firstComponentKey(
+            ShipKey ship, dev.voidcraft.model.component.CapabilityId capability) {
+        return components.byCapability(ship, capability).stream()
+                .findFirst()
+                .map(record -> record.key().value());
     }
 
     private int degradedActuatorCount(ShipKey ship) {

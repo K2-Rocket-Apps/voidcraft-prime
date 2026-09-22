@@ -97,6 +97,9 @@ class PhysicalStationBindingTest {
     /** A second cell, for the Engineering console. */
     private static final BlockCell ENGINEERING_CELL = SHIPYARD_MIN.offset(5, 0, 4);
 
+    /** A third cell, for the Tactical console (Issue #135). */
+    private static final BlockCell TACTICAL_CELL = SHIPYARD_MIN.offset(7, 0, 4);
+
     /** The chunk-claim-sized region the level's block lookup answers for. */
     private static final BlockRegion CLAIM =
             BlockRegion.between(SHIPYARD_MIN, SHIPYARD_MIN.offset(15, 15, 15));
@@ -321,6 +324,60 @@ class PhysicalStationBindingTest {
         // The command surface the Engineering buttons use resolves the same live handle.
         assertEquals(Optional.of(ship),
                 engineering.shipHandle(gateway, OVERWORLD, ENGINEERING_CELL));
+    }
+
+    @Test
+    @DisplayName("a Tactical console on the same ship binds, seats, and takes the lease")
+    void tacticalConsoleBindsSeatsAndLeases() {
+        // PhysicalStationHost, StationGateway, and StationRegistry take the role as an ordinary
+        // value — PhysicalStationHost.bind/seat and StationGateway.bindPlacedStation never branch
+        // on which built-in role it is — so this one Tactical run exercises exactly the code path
+        // Helm and Engineering above already proved; Science, Captain, and Damage Control bind,
+        // seat, and lease identically by construction, not merely by assertion.
+        PhysicalStationHost tactical =
+                new PhysicalStationHost(StationRoles.TACTICAL, ControlSharing.SHARED);
+
+        StationBinding binding = tactical.bind(gateway, OVERWORLD, TACTICAL_CELL, stamp());
+        assertEquals(StationBindingDiagnosis.BOUND, binding.diagnosis());
+        StationDescriptor station = binding.station().orElseThrow();
+        assertEquals(StationRoles.TACTICAL, station.role());
+        assertEquals(TACTICAL_CELL, station.cell());
+
+        StationSeat seat = tactical.seat(gateway, PILOT, OVERWORLD, TACTICAL_CELL, stamp());
+        assertEquals(StationSeatDisposition.SEATED, seat.disposition());
+        SessionKey session = seat.session().orElseThrow();
+        List<ControlLease> leases = protocol.leasesAt(station.id());
+        assertEquals(1, leases.size(), "exactly one real control lease exists at this station");
+        assertEquals(PILOT, leases.get(0).actor());
+        assertEquals(session, leases.get(0).holder());
+
+        assertEquals(Optional.of(ship), tactical.shipHandle(gateway, OVERWORLD, TACTICAL_CELL),
+                "the command surface a Tactical console's buttons use resolves the same live handle");
+
+        assertTrue(tactical.leave(gateway, PILOT, stamp()));
+        assertTrue(protocol.leasesAt(station.id()).isEmpty(), "leaving releases the real lease");
+    }
+
+    @Test
+    @DisplayName("a chunk reload adopts the existing Tactical binding instead of minting a second station")
+    void aFreshHostAdoptsTheExistingTacticalBinding() {
+        PhysicalStationHost original =
+                new PhysicalStationHost(StationRoles.TACTICAL, ControlSharing.SHARED);
+        StationDescriptor first = original.bind(gateway, OVERWORLD, TACTICAL_CELL, stamp())
+                .station().orElseThrow();
+
+        // A chunk reload constructs a brand new block entity, and with it a brand new host,
+        // against a registry that still holds the binding — the same steady state
+        // aFreshHostAdoptsTheExistingBinding proves for Helm.
+        PhysicalStationHost reloaded =
+                new PhysicalStationHost(StationRoles.TACTICAL, ControlSharing.SHARED);
+        StationBinding adopted = reloaded.bind(gateway, OVERWORLD, TACTICAL_CELL, stamp());
+
+        assertEquals(StationBindingDiagnosis.ALREADY_BOUND, adopted.diagnosis());
+        assertEquals(first.id(), adopted.station().orElseThrow().id(),
+                "the same station, not a second one bound beside it");
+        assertEquals(1, stations.stationsOf(SHIP_KEY).size(), "no station accumulated");
+        assertTrue(reloaded.seat(gateway, PILOT, OVERWORLD, TACTICAL_CELL, stamp()).isSeated());
     }
 
     @Test

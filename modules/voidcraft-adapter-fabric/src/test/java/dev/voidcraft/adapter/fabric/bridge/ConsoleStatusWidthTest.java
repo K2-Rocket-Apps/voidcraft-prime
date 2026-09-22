@@ -32,8 +32,9 @@ class ConsoleStatusWidthTest {
     private static final Path MENUS =
             Path.of("modules/voidcraft-adapter-fabric/src/main/java/dev/voidcraft/adapter/fabric/bridge");
 
-    private static final List<String> STATION_MENUS =
-            List.of("HelmConsoleMenu.java", "EngineeringConsoleMenu.java", "TacticalConsoleMenu.java");
+    private static final List<String> STATION_MENUS = List.of(
+            "HelmConsoleMenu.java", "EngineeringConsoleMenu.java", "TacticalConsoleMenu.java",
+            "ScienceConsoleMenu.java", "CaptainConsoleMenu.java", "DamageControlConsoleMenu.java");
 
     @Test
     @DisplayName("the shared factory hands out exactly the array the block entity holds")

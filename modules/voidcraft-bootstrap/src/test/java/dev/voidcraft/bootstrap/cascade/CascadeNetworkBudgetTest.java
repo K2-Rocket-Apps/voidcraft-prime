@@ -87,6 +87,46 @@ class CascadeNetworkBudgetTest {
     }
 
     @Test
+    @DisplayName("all six bridge roles crewed at once stay inside ADR-0003's per-observer tick ceiling")
+    void allSixBridgeRolesCrewedStayUnderTheTickCeiling() {
+        CascadeClients clients = new CascadeClients();
+        CascadeRun run = CascadeRun.armed(CascadeShip.IMPACT_ARMOUR_CELL, clients);
+        assertTrue(run.detonated(), "the run must have landed a shot to replicate");
+
+        // Issue #135's own performance note: bandwidth measured with all six bridge roles
+        // occupied at once, not with the four this rig crewed before Tactical, Science, and
+        // Captain existed. Helm, Engineering, and Damage Control (plus its relief) were already
+        // crewed by CascadeClients; this prints the same four columns for every seat, tactical,
+        // science, and captain included, so the record below is read off this line rather than
+        // assembled by hand from several unrelated ones.
+        for (CascadeClients.Client client : clients.all()) {
+            if (client.actor() == CascadeClients.LATE_ACTOR) {
+                // Never brought online in this run; bytesPerClientAreBoundedAndScopedToEntitlement
+                // already records why its row is skipped rather than printed as a free zero.
+                continue;
+            }
+            System.out.println(String.format(
+                    Locale.ROOT,
+                    "issue-135 network client=%s bridgeBytes=%d readouts=%d decompressionBytes=%d "
+                            + "peakTickBytes=%d",
+                    client.name(), client.bridgeBytes(), client.bridgeReadoutsReceived(),
+                    client.decompressionBytes(), client.peakTickBytes()));
+            assertTrue(client.peakTickBytes() < 16 * 1024,
+                    client.name() + " must stay inside the smallest per-observer tick ceiling any"
+                            + " ADR-0003 tier names, and used " + client.peakTickBytes());
+        }
+
+        assertTrue(clients.tactical().bridgeBytes() > 0L,
+                "the tactical officer must actually be sent a readout, not an omitted one");
+        assertTrue(clients.science().bridgeBytes() > 0L,
+                "the science officer must actually be sent a readout, not an omitted one");
+        assertTrue(clients.captain().bridgeBytes() > 0L,
+                "the captain must actually be sent a readout, even with every subsystem member"
+                        + " omitted: the ambient alert level and the crew roster are still crew"
+                        + " information every seat shares");
+    }
+
+    @Test
     @DisplayName("no single packet exceeds the budget its own contract declares")
     void noPacketExceedsItsDeclaredBudget() {
         CascadeClients clients = new CascadeClients();
