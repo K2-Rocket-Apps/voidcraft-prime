@@ -156,7 +156,7 @@ public final class BridgeStationBlockEntity extends BlockEntity implements MenuP
 
     private final StationRole role;
     private final PhysicalStationHost host;
-    private final SimpleContainerData data = new SimpleContainerData(STATUS_SIZE);
+    private final SimpleContainerData data = statusData();
 
     private Optional<Long> reactorTargetWatts = Optional.empty();
     private long lastAlertLevel = -1L;
@@ -175,6 +175,22 @@ public final class BridgeStationBlockEntity extends BlockEntity implements MenuP
         super(type, pos, state);
         this.role = Objects.requireNonNull(role, "role");
         this.host = new PhysicalStationHost(role, Objects.requireNonNull(sharing, "sharing"));
+    }
+
+    /**
+     * A console's synced status array, at the one width every console menu uses.
+     *
+     * <p>This exists because getting it wrong is silent and expensive. A menu adds one vanilla
+     * data slot per element of the array it is handed, and {@code ServerPlayer} broadcasts
+     * <em>every</em> slot when the menu opens, not only the changed ones — so a client-side menu
+     * built one element short is asked to set a slot it does not own the first time the screen is
+     * opened, and the exception is swallowed by the client's task loop into a log line. One
+     * factory rather than three literals is what makes the two sides agree by construction.
+     *
+     * @return a zeroed array of {@link #STATUS_SIZE} elements
+     */
+    public static SimpleContainerData statusData() {
+        return new SimpleContainerData(STATUS_SIZE);
     }
 
     /**

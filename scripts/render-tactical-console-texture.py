@@ -15,6 +15,11 @@ two existing consoles before it trusts it for a third: `--check` applies the Eng
 the Helm pattern and requires the result to equal the committed Engineering textures pixel for
 pixel. A table that is wrong about the consoles that exist does not get to invent one.
 
+What `--check` covers, exactly: that the literal Helm-to-Engineering colour table is the whole
+difference between the two committed sets. It does not check the committed Tactical PNGs against
+this script — regenerate them and compare if that is what you need, as the two precedent scripts
+also leave to the reader.
+
 Usage:
   python3 scripts/render-tactical-console-texture.py           # write the Tactical textures
   python3 scripts/render-tactical-console-texture.py --check   # only verify against Engineering
@@ -31,8 +36,8 @@ BLOCKS = (Path(__file__).resolve().parent.parent / "modules" / "voidcraft-client
 FACES = ("front", "side", "top")
 
 # The nine accent roles, named by what they are for, keyed by the Helm colour that plays each one.
-# GRADE_1..5 are the screen's scanline ramp, which is the glow colour stepped down in fourteenths
-# of full brightness; the committed Engineering set steps identically.
+# GRADE_1..5 are the screen's scanline ramp: the glow colour stepped down in fourteenths of full
+# brightness, to within a unit of rounding in both committed sets (see `scaled`).
 ROLES = (
     ("DIM", (35, 100, 127)),
     ("ACCENT", (70, 200, 255)),
@@ -68,7 +73,14 @@ GRADE_STEPS = (226, 212, 198, 184, 170)
 
 
 def scaled(colour, numerator):
-    """The colour at numerator/255 of its brightness, rounded the way the committed sets round."""
+    """The colour at numerator/255 of its brightness, rounded to nearest.
+
+    This is Tactical's ramp only. It is *close* to how the two committed sets were rounded but not
+    identical to it — reapplying it to their own glow colours reproduces three of Helm's five
+    grades and two of Engineering's, the rest landing a single unit away — so it is not used to
+    rebuild either of them and `--check` does not claim it does. Those two palettes are read off
+    the committed pixels and hard-coded above; only the new console's ramp goes through here.
+    """
     return tuple(round(channel * numerator / 255) for channel in colour)
 
 

@@ -13,6 +13,7 @@ import dev.voidcraft.client.lock.LockPanel;
 import dev.voidcraft.client.lock.LockTracker;
 import dev.voidcraft.client.bridge.AccessibilityConfig;
 import dev.voidcraft.client.sensor.ScienceHudPresentation;
+import dev.voidcraft.contract.lock.LockProjection;
 import dev.voidcraft.contract.sensor.ContactProjection;
 import dev.voidcraft.contract.sensor.ScienceProjection;
 import dev.voidcraft.contract.sensor.ScienceProjectionCodec;
@@ -73,8 +74,11 @@ import org.junit.jupiter.api.Test;
  * the HUD and the Tactical console both draw from. What is asserted is what an operator would
  * read: the progression, the reason, the cues, and that both surfaces read the same thing.
  *
- * <p>What it still cannot show is pixels, which is what
- * {@code verification/issue-163-lock-ui/} is for.
+ * <p>What it cannot show is pixels — {@code verification/issue-163-lock-ui/} is for those — and
+ * it cannot name either surface: {@code ScienceHud} and the Tactical console are Fabric client
+ * classes, and that they read one tracker and draw with one indicator is checked by
+ * {@code LockIndicatorConsumersTest} and {@code TacticalConsolePanelTest} instead. What this
+ * proves is the half above them: that what a surface is handed is what the server committed.
  */
 class LockPublicationEndToEndTest {
 
@@ -281,8 +285,8 @@ class LockPublicationEndToEndTest {
     }
 
     @Test
-    @DisplayName("the corner HUD and the Tactical console show the one set of rows the server sent")
-    void bothSurfacesReadTheSameRows() {
+    @DisplayName("what a console plans to draw is the lock the server published, field for field")
+    void theConsolePlansOverThePublishedLock() {
         Scene scene = new Scene().observe().designate();
         scene.step(64);
 
@@ -294,12 +298,20 @@ class LockPublicationEndToEndTest {
         // real one-lock report it shows that lock and reports nothing hidden.
         LockPanel.Plan plan = LockPanel.plan(readouts, 160);
 
-        assertEquals(1, readouts.size());
         assertEquals(1, plan.shown());
         assertEquals(0, plan.hidden());
         assertFalse(plan.noLocks());
-        assertSame(scene.tracker.track(0).readout(), readouts.get(0),
-                "both surfaces read the same tracker, so they cannot disagree");
+
+        // Not "the tracker equals itself": the rows a surface would draw are checked against the
+        // projection that crossed the wire, which is the server's own answer for this observer.
+        LockProjection published = scene.published.get(scene.published.size() - 1).locks().get(0);
+        Readout drawn = readouts.get(0);
+        assertEquals(1, readouts.size());
+        assertEquals(published.contact(), drawn.contact());
+        assertEquals(published.state(), drawn.state());
+        assertEquals(published.deliveredQualityPermille(), drawn.qualityPermille());
+        assertEquals(published.progressPermille(), drawn.progressPermille());
+        assertEquals(published.interference(), drawn.jamming());
     }
 
     @Test

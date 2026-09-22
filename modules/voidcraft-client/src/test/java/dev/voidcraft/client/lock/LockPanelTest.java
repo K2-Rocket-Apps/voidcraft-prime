@@ -83,27 +83,39 @@ class LockPanelTest {
     void aRowIsNeverClipped() {
         List<Readout> rows = repeated(clean(), 4);
         int rowHeight = LockIndicatorLayout.rowHeight(clean());
+        int onePixelShort = 4 * rowHeight - 1;
 
-        LockPanel.Plan plan = LockPanel.plan(rows, 4 * rowHeight - 1);
+        LockPanel.Plan plan = LockPanel.plan(rows, onePixelShort);
 
-        assertTrue(plan.overflowed());
-        assertEquals(4, plan.shown() + plan.hidden());
-        assertTrue(plan.usedHeight() <= 4 * rowHeight - 1,
+        // Exact, not a conservation law: three rows and the line that reports the fourth.
+        assertEquals(3, plan.shown());
+        assertEquals(1, plan.hidden());
+        assertEquals(3 * rowHeight + LockPanel.OVERFLOW_HEIGHT, plan.usedHeight());
+        assertTrue(plan.usedHeight() <= onePixelShort,
                 "a plan may never use more height than it was given, used=" + plan.usedHeight());
     }
 
     @Test
     @DisplayName("the overflow line gets its own room before the rows are fitted")
     void theOverflowLineIsReservedFirst() {
-        List<Readout> rows = repeated(clean(), 3);
+        List<Readout> rows = repeated(clean(), 4);
         int rowHeight = LockIndicatorLayout.rowHeight(clean());
 
-        // Room for exactly two rows and the line that has to report the third.
-        LockPanel.Plan plan = LockPanel.plan(rows, 2 * rowHeight + LockPanel.OVERFLOW_HEIGHT);
+        // Deliberately a height where reserving the line changes the answer: three rows fit the
+        // raw space, only two fit once the line that reports the rest has been given its own.
+        // A height of exactly two rows plus the line cannot tell the two apart, because a third
+        // row does not fit either way — which is how this test used to pass with the reservation
+        // deleted.
+        int height = 3 * rowHeight;
+        assertTrue(height - LockPanel.OVERFLOW_HEIGHT < 3 * rowHeight && height >= 3 * rowHeight,
+                "the fixture only discriminates while a row is taller than the overflow line");
 
-        assertEquals(2, plan.shown());
-        assertEquals(1, plan.hidden());
+        LockPanel.Plan plan = LockPanel.plan(rows, height);
+
+        assertEquals(2, plan.shown(), "a third row would leave nothing for the line reporting the fourth");
+        assertEquals(2, plan.hidden());
         assertEquals(2 * rowHeight + LockPanel.OVERFLOW_HEIGHT, plan.usedHeight());
+        assertTrue(plan.usedHeight() <= height, "and the plan still fits the space it was given");
     }
 
     @Test
@@ -133,12 +145,19 @@ class LockPanelTest {
     @DisplayName("a full sixteen-lock seat, every row its tallest, still reports every lock it cannot show")
     void theBoundedWorstCaseIsStillAccountedFor() {
         List<Readout> rows = repeated(tallest(), 16);
+        int tall = LockIndicatorLayout.rowHeight(tallest());
+        int height = 160;
+        int expectedShown = (height - LockPanel.OVERFLOW_HEIGHT) / tall;
 
-        LockPanel.Plan plan = LockPanel.plan(rows, 160);
+        LockPanel.Plan plan = LockPanel.plan(rows, height);
 
-        assertEquals(16, plan.shown() + plan.hidden());
+        // Exact counts rather than "shown + hidden == 16", which LockPanel satisfies by
+        // construction whatever the fitting logic does.
+        assertEquals(expectedShown, plan.shown());
+        assertEquals(16 - expectedShown, plan.hidden());
+        assertEquals(expectedShown * tall + LockPanel.OVERFLOW_HEIGHT, plan.usedHeight());
         assertTrue(plan.overflowed());
-        assertTrue(plan.usedHeight() <= 160);
+        assertTrue(plan.usedHeight() <= height);
     }
 
     @Test

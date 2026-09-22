@@ -59,10 +59,14 @@ inside a world at all yet. See `docs/target-lock-ui.md`.
 
 ## What was not proved
 
-- **The locks are synthetic.** The harness builds `LockRow`s in code, feeds them through the real
-  `LockTracker`, and draws them with the real `LockIndicator` on the *title screen*. It shows how the
-  component looks. It does **not** show a live server publishing real locks and the corner HUD
-  following them in a world — nobody has run that.
+- **The `lock-states*.png` locks are synthetic** — those captures only. `LockPreview` builds
+  `LockRow`s in code, feeds them through the real `LockTracker`, and draws them with the real
+  `LockIndicator` on the *title screen*. They show how the component looks. The two
+  `tactical-console*.png` captures are the exception: their rows came out of the real `LockSystem`
+  through the production report path, as the section above describes.
+- **Neither set is a live in-world run.** Nothing here shows a server publishing locks to a client
+  in a world with ships in it, and as that section says, nothing in the game can designate a target
+  yet, so nobody can run one.
 - One GUI scale (2) and one window size (1280×720). Longer translations. Real hardware: the clip is
   software-rendered, so it says nothing about how the pulse or the 20 Hz easing feel at a real frame
   rate.

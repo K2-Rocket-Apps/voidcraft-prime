@@ -29,9 +29,12 @@ import net.minecraft.world.entity.player.Inventory;
  * console is what makes the player a sensor observer in the first place, so what it shows is
  * exactly what this seat is entitled to know.
  *
- * <p>The drawing itself is {@link TacticalConsolePanel}, which needs no menu and no player, so the
- * screenshots in {@code verification/issue-163-lock-ui/} are of this console's own code rather
- * than of a copy of it.
+ * <p>The drawing itself is {@link TacticalConsolePanel}, which needs no menu, no player and no
+ * {@code GuiGraphics}: it draws onto a {@link TacticalConsolePanel.Surface}, of which
+ * {@link TacticalConsoleSurface} is the real one. So the screenshots in
+ * {@code verification/issue-163-lock-ui/} are of this console's own code rather than of a copy of
+ * it, and {@code TacticalConsolePanelTest} drives that same code with a recorder in place of a
+ * screen.
  */
 public final class TacticalConsoleScreen extends AbstractContainerScreen<TacticalConsoleMenu> {
 
@@ -53,8 +56,7 @@ public final class TacticalConsoleScreen extends AbstractContainerScreen<Tactica
         Optional<InterferenceBand> interference =
                 ScienceClientState.current().flatMap(ScienceHudPresentation::interferenceRowOf);
         TacticalConsolePanel.render(
-                graphics,
-                font,
+                new TacticalConsoleSurface(graphics, font),
                 leftPos,
                 topPos,
                 title,

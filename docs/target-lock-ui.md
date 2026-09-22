@@ -174,9 +174,17 @@ Tactical corner readout") draws down the screen edge from `(6, 6)`; the Tactical
 same rows inside a 204×196 panel. Neither owns the component and neither has a copy of it: the
 words, colours, ring, meter, easing and row heights come from the same `voidcraft-client` classes,
 and both read the same `ScienceClientState` tracker, so the two surfaces cannot disagree about a
-lock. `LockPublicationEndToEndTest.bothSurfacesReadTheSameRows` pins that they read one tracker, and
-the screenshots in [`verification/issue-163-lock-ui/`](../verification/issue-163-lock-ui/README.md)
-show the console drawing locks the authoritative `LockSystem` produced.
+lock.
+
+That is checked rather than asserted. `LockIndicatorConsumersTest` enumerates the callers: exactly
+two files draw a lock row and both do it by calling `LockIndicator.render`, exactly two read
+`ScienceClientState.locks()`, and the console's own panel names none of the indicator's internals —
+so a third surface that copied the drawing code instead of calling it fails the build.
+`TacticalConsolePanelTest` drives the console's own drawing through a recording surface and pins
+what lands on the panel: the rows, their order, their stacking, the empty and overflow lines, and
+that nothing is drawn past the panel's padding. The screenshots in
+[`verification/issue-163-lock-ui/`](../verification/issue-163-lock-ui/README.md) show that same
+panel code drawing locks the authoritative `LockSystem` produced.
 
 ### The Tactical console
 
@@ -186,11 +194,19 @@ show the console drawing locks the authoritative `LockSystem` produced.
 shot came out of the authoritative `LockSystem` and the real wire codec, not out of a literal —
 see [Verification](#verification).*
 
-`voidcraft:tactical_console` is a third physical bridge console block beside Helm and Engineering —
-the same `BridgeStationBlock`, constructed with `StationRoles.TACTICAL` and `ControlSharing.SHARED`,
-so it binds, seats, refuses, and lights with the ship's alert exactly as they do. Sharing rather
-than exclusive: `EXCLUSIVE` exists for Helm's single flight token, and a designation and the locks
-it produces are per observer, so two Tactical seats do not contend.
+`voidcraft:tactical_console` is a third physical bridge console block beside Helm and Engineering.
+It is the *same* `BridgeStationBlock` class, constructed with `StationRoles.TACTICAL` and
+`ControlSharing.SHARED`, and the same `BridgeStationBlockEntity`: binding, seating, refusal and the
+alert light are shared code with Helm's and Engineering's, not a reimplementation of them, and that
+is the reason to expect them to behave the same rather than evidence that they do. What is checked:
+`CascadeClientPresentationTest` reads the Tactical console's status array out of the shipped encoder
+through a whole cascade and holds it to reporting the same ship condition Helm's console reports,
+tick for tick; `ConsoleStatusWidthTest` holds every console menu to the one status-array width the
+block entity really syncs. What is not: nobody has placed one on a ship in a running world —
+`scripts/station-binding-smoke.sh` still places only Helm and Engineering.
+
+Sharing rather than exclusive: `EXCLUSIVE` exists for Helm's single flight token, and a designation
+and the locks it produces are per observer, so two Tactical seats do not contend.
 
 Sitting at it is what makes a player a sensor observer (`SensorObserverSync` reconciles observers
 against open station sessions), which is why closing the screen leaves the seat — otherwise the

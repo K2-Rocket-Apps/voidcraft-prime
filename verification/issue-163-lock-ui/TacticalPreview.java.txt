@@ -1,6 +1,7 @@
 package dev.voidcraft.bootstrap.sensor;
 
 import dev.voidcraft.adapter.fabric.client.bridge.TacticalConsolePanel;
+import dev.voidcraft.adapter.fabric.client.bridge.TacticalConsoleSurface;
 import dev.voidcraft.client.bridge.AccessibilityConfig;
 import dev.voidcraft.client.lock.LockCueSink;
 import dev.voidcraft.client.lock.LockTracker;
@@ -260,7 +261,8 @@ public final class TacticalPreview {
             Optional<InterferenceBand> band,
             boolean present,
             AccessibilityConfig config) {
-        TacticalConsolePanel.render(graphics, client.font, left, top,
+        TacticalConsolePanel.render(
+                new TacticalConsoleSurface(graphics, client.font), left, top,
                 Component.translatable("screen.voidcraft.tactical_console.title"),
                 present, 0, tracker, clientTick, band, config);
     }
