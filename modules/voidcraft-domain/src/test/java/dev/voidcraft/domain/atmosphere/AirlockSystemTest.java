@@ -139,16 +139,20 @@ class AirlockSystemTest {
     @Test
     @DisplayName("and gets aboard: the lock repressurises and opens inward without venting the ship")
     void aFullInwardCycleRunsAndReseals() {
-        double interiorBefore = pressureOf(INTERIOR);
         evacuateTheLock();
+        double interiorBefore = pressureOf(INTERIOR);
+        assertTrue(interiorBefore > 90_000.0, "the ship starts habitable");
 
         cycle(AirlockSide.INTERIOR);
         assertTrue(runUntil(AirlockPhase.UNLOCKED, 12), "the lock repressurises and unlocks inward");
 
         assertTrue(innerOpen());
         assertFalse(outerOpen(), "the outer door was closed before the inner one opened");
-        assertTrue(pressureOf(INTERIOR) > interiorBefore * 0.9,
-                "letting one person in does not cost the ship its atmosphere");
+        double lost = interiorBefore - pressureOf(INTERIOR);
+        assertTrue(lost > 0.0, "the lock was filled from the ship, so the ship did give something");
+        assertTrue(lost < interiorBefore * 0.05,
+                "but filling a two-cell lock from a sixty-four-cell room costs about three per "
+                        + "cent, not a room: lost " + lost + " Pa of " + interiorBefore);
         assertTrue(runUntil(AirlockPhase.IDLE, 20));
     }
 
@@ -235,6 +239,79 @@ class AirlockSystemTest {
         assertFalse(seen.contains(AirlockStall.UNPOWERED),
                 "the pump was never unpowered; only the reservation would have been missing: "
                         + seen);
+    }
+
+    @Test
+    @DisplayName("parked locks do not spend the budget a cycling one needs")
+    void parkedLocksDoNotSpendTheBudget() {
+        for (int index = 0; index < FAST.maximumAirlocksPerShip(); index++) {
+            registerSpareController(new BlockCell(20 + index, 0, 0));
+        }
+
+        cycle(AirlockSide.EXTERIOR);
+        run(1);
+
+        assertEquals(
+                FAST.maximumAirlocksPerShip() + 1,
+                airlocks.last(SHIP).orElseThrow().airlocks().size(),
+                "a parked lock costs a row, not a place in the queue");
+        assertFalse(airlocks.last(SHIP).orElseThrow().exhausted());
+        assertEquals(AirlockPhase.EQUALISING, status().phase());
+        assertTrue(runUntil(AirlockPhase.UNLOCKED, 8), "and the one lock with work still runs");
+    }
+
+    @Test
+    @DisplayName("more cycling locks than the budget are deferred by name, then served")
+    void anOverBudgetLockIsDeferredRatherThanDropped() {
+        // Cycling without a pending request: a controller that came off disk mid-cycle is active
+        // on its persisted phase alone, which is also how a ship gets more active locks than the
+        // intake will hold requests for.
+        for (int index = 0; index < FAST.maximumAirlocksPerShip(); index++) {
+            registerSpareController(
+                    new BlockCell(20 + index, 0, 0),
+                    new AirlockExtension(AirlockPhase.EQUALISING, AirlockSide.INTERIOR, 0));
+        }
+        cycle(AirlockSide.EXTERIOR);
+
+        run(1);
+        AirlockShipView first = airlocks.last(SHIP).orElseThrow();
+        assertEquals(FAST.maximumAirlocksPerShip() + 1, first.airlocks().size(),
+                "every controller gets a row, served or not");
+        assertTrue(first.exhausted(), "seventeen locks with work, sixteen served");
+        assertEquals(
+                1,
+                first.airlocks().stream()
+                        .filter(row -> row.stall() == AirlockStall.BUDGET_DEFERRED)
+                        .count(),
+                "the one that waited says so rather than vanishing");
+
+        // The cursor rotates, so whoever waited is served next tick rather than never.
+        run(1);
+        assertTrue(
+                airlocks.last(SHIP).orElseThrow().airlocks().stream()
+                        .noneMatch(row -> row.stall() == AirlockStall.BUDGET_DEFERRED),
+                "a deferred lock is served on a later tick, not starved");
+    }
+
+    @Test
+    @DisplayName("a contended commit does not stop the cycle's clock")
+    void aContendedCommitDoesNotFreezeTheCycle() {
+        cycle(AirlockSide.EXTERIOR);
+        assertTrue(runUntil(AirlockPhase.UNLOCKED, 8));
+        assertTrue(outerOpen());
+
+        // Something else writes the controller between P6 and P8 on every tick — damage control
+        // work during a firefight, which is exactly when the lock has to shut. The hold clock only
+        // advances through the airlock's own write, so a commit that never lands is a door that
+        // never closes.
+        for (int index = 0; index < 16; index++) {
+            contendedStep();
+        }
+
+        assertNotEquals(AirlockPhase.UNLOCKED, status().phase(),
+                "the hold expired despite the contention");
+        assertTrue(runUntil(AirlockPhase.IDLE, 16));
+        assertFalse(outerOpen());
     }
 
     // ---------------------------------------------------------------- refusals
@@ -418,7 +495,8 @@ class AirlockSystemTest {
         run(1);
 
         assertEquals(AirlockPhase.UNLOCKED, status().phase());
-        assertTrue(status().ticksInPhase() <= held, "the hold clock restarted rather than expiring");
+        assertEquals(1, status().ticksInPhase(),
+                "the hold clock restarted at zero and then advanced one tick, from " + held);
     }
 
     @Test
@@ -428,10 +506,12 @@ class AirlockSystemTest {
         assertTrue(runUntil(AirlockPhase.UNLOCKED, 8));
         entities.obstructed = OUTER_DOOR_CELL;
 
-        run(FAST.unlockedHoldTicks() + 4);
+        run(FAST.unlockedHoldTicks() + 6);
 
         assertEquals(AirlockPhase.RESEALING, status().phase());
         assertTrue(outerOpen(), "the door does not close on a person standing in it");
+        assertEquals(AirlockStall.DOOR_REFUSED, status().stall(),
+                "and the cycle says so: the intake took the request, the door system refused it");
 
         entities.obstructed = null;
         assertTrue(runUntil(AirlockPhase.IDLE, 12), "and closes once they step clear");
@@ -605,8 +685,9 @@ class AirlockSystemTest {
                 gas,
                 allocation,
                 decompression,
+                decompression,
                 tuning,
-                DecompressionTuning.defaults());
+                DecompressionTuning.defaults().pressureInterlockThresholdPascals());
         admit();
 
         publishedInnerOpen = false;
@@ -678,6 +759,15 @@ class AirlockSystemTest {
     }
 
     private void step() {
+        step(false);
+    }
+
+    /** One tick, with something else writing the controller between the solve and the commit. */
+    private void contendedStep() {
+        step(true);
+    }
+
+    private void step(boolean contend) {
         TickStamp stamp = stamp();
         powerTopology.pumpTopology();
         gas.declareDemand(handle, stamp);
@@ -692,6 +782,18 @@ class AirlockSystemTest {
         }
         decompression.solve(handle, stamp);
         airlocks.solve(handle, stamp);
+        if (contend) {
+            ComponentRecord current = registry.get(controller, SHIP).orElseThrow();
+            registry.update(
+                    controller,
+                    SHIP,
+                    current.revision(),
+                    new ComponentHealth(Math.max(1, current.health().current() - 1), 100),
+                    current.operatingState(),
+                    current.extension(),
+                    ComponentCause.DAMAGE,
+                    stamp);
+        }
         decompression.commit(handle, stamp);
         airlocks.commit(handle, stamp);
         republish();
@@ -818,11 +920,29 @@ class AirlockSystemTest {
         registry.dropLiveState(SHIP);
         List<CompartmentGasRecord> savedGas = gas.gasRecords(SHIP);
         airlocks = new AirlockSystem(
-                registry, topology, gas, allocation, decompression,
-                airlocks.tuning(), DecompressionTuning.defaults());
+                registry, topology, gas, allocation, decompression, decompression,
+                airlocks.tuning(),
+                DecompressionTuning.defaults().pressureInterlockThresholdPascals());
         admit();
         registry.restoreShip(SHIP, saved);
         gas.install(SHIP, savedGas);
+    }
+
+    /** Another controller somewhere harmless, to fill the per-ship budget. */
+    private ComponentKey registerSpareController(BlockCell cell) {
+        return registerSpareController(cell, AirlockExtension.PARKED);
+    }
+
+    private ComponentKey registerSpareController(BlockCell cell, AirlockExtension extension) {
+        return registry.register(
+                SHIP,
+                AtmosphereTypes.AIRLOCK_CONTROLLER,
+                new ComponentPlacement(cell, UP),
+                new ComponentHealth(100, 100),
+                ComponentOperatingState.OPERATIONAL,
+                Optional.of(extension),
+                ComponentCause.DISCOVERY,
+                stamp()).orElseThrow().key();
     }
 
     private ComponentKey registerDoor(BlockCell cell) {

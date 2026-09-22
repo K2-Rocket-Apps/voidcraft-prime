@@ -576,8 +576,9 @@ public final class VoidcraftBootstrap implements ModInitializer {
                 atmosphereGas,
                 allocation,
                 decompression,
+                decompression,
                 AirlockTuning.defaults(),
-                DecompressionTuning.defaults());
+                DecompressionTuning.defaults().pressureInterlockThresholdPascals());
         ships.lifecycle().addLifecycleListener(airlocks);
         HazardSystem hazards = new HazardSystem(
                 HazardTuning.defaults(),

@@ -155,8 +155,8 @@ each `component#N`.
 | `/voidcraftdev inspect station <ship>` | Bound stations, seats, sessions, and leases. |
 | `/voidcraftdev inspect lock <ship>` | Every target lock the crew of that hull hold: state, cause, delivered quality, acquisition progress, the grace and retention clocks, the interference against it, and the ship each one is on. |
 | `/voidcraftdev helm <ship> <maneuver>` | Takes the Helm stick with a server-origin grant and holds one full-deflection maneuver: `forward`, `back`, `up`, `down`, `port`, `starboard`, `yawleft`, `yawright`, `stop`, `estop`. The stick is held until another maneuver replaces it, exactly as a console key's is. **This bypasses the station lease a console would hold, and nothing else** — the token, sequence, and rate checks, `FlightController`, `ControlAllocator`, and P10 are all the production ones, and nothing here writes a velocity, a throttle, or a wrench. It exists because a dedicated server driven from its own terminal has no player to stand at a console, so without it there is no way to fly a ship headlessly; `scripts/helm-flight-smoke.sh` is its consumer. A grant takes the stick from whoever held it, which the reply says out loud. |
-| `/voidcraftdev airlock cycle <ship> <controller> <interior\|exterior>` | Asks one airlock controller to cycle toward one of its two sides, with a server-origin grant. **This bypasses the station lease a console would hold and the exterior-access entitlement that console session would be checked for, and nothing else** — the interlock, the pump's watts, the conserved gas transfer, and the revision-fenced commit are all the production path, exactly as `helm` bypasses only the lease. It exists for the same reason: a headless server has no player to stand at a console block. |
-| `/voidcraftdev airlock override <ship> <door>` | Hand-cranks one door past its pressure interlock, with the same grant. It needs no watts, which is the whole point of it — the ship it exists for is the one whose reactor is out — and it bypasses the interlock and nothing else. On a pressurised hull this really does vent the compartment behind the door; that is what an override is. |
+| `/voidcraftdev airlock cycle <ship> <controller> <interior\|exterior>` | Asks one airlock controller to cycle toward one of its two sides. Unlike `helm`, which bypasses only the lease, this **calls the subsystem directly and so skips the whole station pipeline** — authentication, the submission budget, the replay watermark, payload shape, the lifecycle fence, the Damage Control domain, the control lease, the station context, the exterior-access entitlement, and the ADR-0018 audit. Everything below that boundary is the production path: the interlock, the pump's watts, the conserved gas transfer, and the revision-fenced commit. It exists because a headless server has no player to stand at a console block, and it is why the suite needs `-Dvoidcraft.devCommands=true` plus permission level 4. |
+| `/voidcraftdev airlock override <ship> <door>` | Hand-cranks one door past its pressure interlock, with the same direct call and the same list of things it skips. It needs no watts, which is the whole point of it — the ship it exists for is the one whose reactor is out. On a pressurised hull this really does vent the compartment behind the door; that is what an override is. |
 | `/voidcraftdev power breaker <ship> <component> <true\|false>` | Opens/closes a breaker (`PowerCommands#setBreaker`, `SERVER` origin). |
 | `/voidcraftdev power priority <ship> <component> <CRITICAL\|HIGH\|NORMAL\|LOW\|SHED>` | Changes a consumer's load-shedding priority. |
 | `/voidcraftdev reactor scram <ship> <reactor>` | Emergency shutdown. |
@@ -612,8 +612,9 @@ Build the lock. It is three blocks and a power run:
 | `voidcraft:power_generator` (or `reactor_core`) | on that trunk | watts for all three |
 
 A lock is any compartment with **one** door to vacuum and **one** door to somewhere else. Nothing is
-paired by hand; the controller serves the room it is bolted to. Two doors to space, or two doors
-inward, is reported as `AMBIGUOUS_LAYOUT` rather than guessed at.
+paired by hand; the controller serves the room it is bolted to. Two doors to space, two doors inward,
+or one door that touches three rooms is reported as `AMBIGUOUS_LAYOUT` rather than guessed at; a door
+wider than the cycle drives is `APERTURE_TOO_WIDE`, because that is a hangar and a different mistake.
 
 Then:
 

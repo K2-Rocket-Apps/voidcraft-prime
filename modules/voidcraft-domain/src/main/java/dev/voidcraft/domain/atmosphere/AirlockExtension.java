@@ -15,9 +15,15 @@ import java.util.Objects;
  * chunk unloading, a server restart, and the crew member who started the cycle logging out —
  * which is exactly what a persisted component extension is for.
  *
- * <p>{@code ticksInPhase} is here rather than in a per-process map because it is the clock the
- * {@link AirlockPhase#UNLOCKED} hold runs on, and a hold that reset itself on every reload would
- * let a door be held open indefinitely by anyone willing to bounce the server.
+ * <p>{@code ticksInPhase} is here rather than in a per-process map because a cycle that survives a
+ * reload has to survive with its clock: an {@link AirlockPhase#EQUALISING} or
+ * {@link AirlockPhase#RESEALING} lock that came back believing it had only just started would
+ * restate every timeout from zero. It is deliberately <em>not</em> what stops a door being held
+ * open across a restart — a reload forces {@code UNLOCKED} to {@code RESEALING} outright, so the
+ * persisted hold clock is never read again — and it is not a limit on how long a connected crew
+ * member may hold a lock open either, because asking again for the side already open restarts the
+ * hold on purpose. That is a person holding a door for someone behind them, and it needs the
+ * exterior-access entitlement like every other cycle request.
  *
  * @param phase where the cycle is
  * @param target which door the cycle is working toward

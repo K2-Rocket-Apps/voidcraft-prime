@@ -8,12 +8,16 @@ import dev.voidcraft.model.station.StationFault;
 import java.util.Optional;
 
 /**
- * The subsystem end of one command kind: stage 9's target check and stage 10's application.
+ * The subsystem end of one command kind: stage 2's shape check, stage 9's target check, stage 10's
+ * application, and — for a kind whose authority depends on what it is asking — the target-dependent
+ * half of stage 6.
  *
- * <p>The split exists because those two stages are the only ones a subsystem can answer.
- * Everything before them — identity, membership, rate, replay, payload shape, lifecycle,
- * permission, lease, and station context — is the pipeline's, and a handler is never asked to
- * repeat it.
+ * <p>The split exists because those are the only questions a subsystem can answer. Identity,
+ * membership, rate, replay, lifecycle, the kind's own domain permission, the control lease and the
+ * station context are the pipeline's, and a handler is never asked to repeat any of them.
+ * {@link #authorize} is not an exception to that: it answers an entitlement the kind's domain
+ * cannot express, never the domain itself, and it defaults to entitling everything so a kind with
+ * no second authority is untouched.
  *
  * <p>A returned {@link StationFault} is a refusal; an empty result means the stage passed.
  * {@link #apply} returning empty is what makes an acknowledgement {@code APPLIED}, so a handler

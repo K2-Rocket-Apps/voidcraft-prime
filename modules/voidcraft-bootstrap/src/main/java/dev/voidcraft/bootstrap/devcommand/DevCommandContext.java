@@ -190,7 +190,6 @@ public final class DevCommandContext {
         return componentInspector;
     }
 
-    /** The Issue #28 compartment-topology inspector, for {@code inspect atmosphere}. */
     /** The Issue #129 airlock inspector, for {@code inspect airlock}. */
     public AirlockInspector airlockInspector() {
         return airlockInspector;
@@ -206,6 +205,7 @@ public final class DevCommandContext {
         return doorOverride;
     }
 
+    /** The Issue #28 compartment-topology inspector, for {@code inspect atmosphere}. */
     public CompartmentInspector compartmentInspector() {
         return compartmentInspector;
     }

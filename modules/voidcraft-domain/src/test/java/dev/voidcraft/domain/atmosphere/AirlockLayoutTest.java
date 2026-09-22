@@ -154,6 +154,52 @@ class AirlockLayoutTest {
 
         AirlockLayout layout = AirlockLayout.resolve(view, CONTROLLER, APERTURE_CAP);
 
+        assertEquals(AirlockStall.APERTURE_TOO_WIDE, layout.stall(),
+                "a hangar door is a different mistake from a second door, and says so");
+        assertFalse(layout.resolved());
+    }
+
+    @Test
+    @DisplayName("a layout nobody tried to resolve is not a resolved one")
+    void unresolvedIsNotResolved() {
+        AirlockLayout none = AirlockLayout.unresolved();
+
+        assertFalse(none.resolved(), "no lock was named, so nothing was resolved");
+        assertEquals(AirlockStall.NONE, none.stall(), "and nothing failed either");
+        assertTrue(none.lock().isEmpty());
+    }
+
+    @Test
+    @DisplayName("a door that touches three rooms is refused, not driven against two of them")
+    void aThreeSidedDoorIsAmbiguous() {
+        CompartmentPublishedView view = new AtmosphereTopologyStub.Builder(SHIP, 1L)
+                .room(LOCK, 2, LOCK_AIR)
+                .room(INTERIOR, 64, new BlockCell(10, 0, 0))
+                .room(OTHER, 64, new BlockCell(20, 0, 0))
+                .doorAt(false, false, List.of(new BlockCell(1, 0, 0)), LOCK, INTERIOR, OTHER)
+                .doorAt(false, true, List.of(new BlockCell(-1, 0, 0)), LOCK)
+                .build();
+
+        AirlockLayout layout = AirlockLayout.resolve(view, CONTROLLER, APERTURE_CAP);
+
+        assertEquals(AirlockStall.AMBIGUOUS_LAYOUT, layout.stall(),
+                "the pump closes a gap between two rooms while the interlock judges all three; "
+                        + "they never agree, and the cycle would equalise forever");
+    }
+
+    @Test
+    @DisplayName("an exterior door that also joins another room is refused for the same reason")
+    void anExteriorDoorWithASecondRoomIsAmbiguous() {
+        CompartmentPublishedView view = new AtmosphereTopologyStub.Builder(SHIP, 1L)
+                .room(LOCK, 2, LOCK_AIR)
+                .room(INTERIOR, 64, new BlockCell(10, 0, 0))
+                .room(OTHER, 64, new BlockCell(20, 0, 0))
+                .doorAt(false, false, List.of(new BlockCell(1, 0, 0)), LOCK, INTERIOR)
+                .doorAt(false, true, List.of(new BlockCell(-1, 0, 0)), LOCK, OTHER)
+                .build();
+
+        AirlockLayout layout = AirlockLayout.resolve(view, CONTROLLER, APERTURE_CAP);
+
         assertEquals(AirlockStall.AMBIGUOUS_LAYOUT, layout.stall());
     }
 

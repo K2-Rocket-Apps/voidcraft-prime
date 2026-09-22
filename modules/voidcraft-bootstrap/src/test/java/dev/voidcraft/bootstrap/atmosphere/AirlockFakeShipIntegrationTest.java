@@ -63,6 +63,7 @@ import dev.voidcraft.model.space.Rotation;
 import dev.voidcraft.model.space.ShipFrame;
 import dev.voidcraft.model.space.WorldPoint;
 import dev.voidcraft.model.station.CommandAcknowledgement;
+import dev.voidcraft.model.station.CommandDomain;
 import dev.voidcraft.model.station.CommandEnvelope;
 import dev.voidcraft.model.station.CommandPayload;
 import dev.voidcraft.model.station.CommandStatus;
@@ -83,6 +84,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
@@ -107,6 +109,7 @@ class AirlockFakeShipIntegrationTest {
     private static final BlockCell CONTROLLER = new BlockCell(7, 2, 1);
     private static final BlockCell LOCK_AIR = new BlockCell(7, 2, 2);
     private static final BlockCell CABIN_AIR = new BlockCell(3, 2, 2);
+    private static final StationRole FIRE_TEAM = new StationRole("voidcraft", "fire_team");
 
     /** Fast enough that a six-cell lock empties in one tick; the rate is proved elsewhere. */
     private static final AirlockTuning FAST =
@@ -151,23 +154,61 @@ class AirlockFakeShipIntegrationTest {
     }
 
     @Test
-    @DisplayName("the second crew member, standing in the lock, cannot command it")
+    @DisplayName("a parked lock holds the ship's own pressure, so its outer door is refused again")
+    void aParkedLockIsNotAWayIn() {
+        Harness harness = new Harness();
+        harness.settle();
+
+        harness.chief.cycle(harness.controller(), AirlockSide.EXTERIOR);
+        assertTrue(harness.runUntil(AirlockPhase.IDLE, 256), "the whole cycle, out and back to idle");
+
+        assertTrue(harness.pressureOf(harness.lock()) > 90_000.0,
+                "a lock that parked evacuated would leave a door onto space anyone could open: "
+                        + harness.pressureOf(harness.lock()) + " Pa");
+        CommandAcknowledgement refused =
+                harness.chief.door(harness.componentAt(OUTER_DOOR), DoorControlCommand.OPEN);
+        assertEquals(StationFaultCode.COMPONENT_UNAVAILABLE, refused.reason().orElseThrow(),
+                "and the interlock refuses it exactly as it did before the cycle ran");
+        assertFalse(harness.doorOpen(OUTER_DOOR));
+    }
+
+    @Test
+    @DisplayName("a second crew member who may work doors still cannot work the lock")
     void aSecondClientInTheLockCommandsNothing() {
         Harness harness = new Harness();
         harness.settle();
-        harness.world.placeActor(harness.ship, harness.science.operator, LOCK_AIR);
+        // The second seat holds the Damage Control *domain* through a second role the server
+        // granted it, and not the exterior entitlement — which is the configuration the
+        // entitlement exists for, and the only one in which the refusal means what it says. They
+        // are standing in the lock's own air while the first crew member cycles it.
+        harness.world.placeActor(harness.ship, harness.fireTeam.operator, LOCK_AIR);
 
-        CommandAcknowledgement refused =
-                harness.science.cycle(harness.controller(), AirlockSide.EXTERIOR);
+        CommandAcknowledgement refusedCycle =
+                harness.fireTeam.cycle(harness.controller(), AirlockSide.EXTERIOR);
+        CommandAcknowledgement refusedInward =
+                harness.fireTeam.cycle(harness.controller(), AirlockSide.INTERIOR);
 
-        assertEquals(CommandStatus.REJECTED, refused.status());
-        assertEquals(StationFaultCode.NO_PERMISSION, refused.reason().orElseThrow());
+        assertEquals(CommandStatus.REJECTED, refusedCycle.status());
+        assertEquals(StationFaultCode.NO_PERMISSION, refusedCycle.reason().orElseThrow());
+        assertEquals(StationFaultCode.NO_PERMISSION, refusedInward.reason().orElseThrow(),
+                "neither half of the walk aboard");
+        // Back at their console, because a crew member standing in the lock is out of proximity of
+        // their own station and stage 7 refuses them for that instead — which is the right answer
+        // and not the one this assertion is about.
+        harness.world.placeActor(
+                harness.ship, harness.fireTeam.operator, harness.fireTeam.consoleCell);
+        assertEquals(
+                CommandStatus.APPLIED,
+                harness.fireTeam.door(
+                                harness.componentAt(INNER_DOOR), DoorControlCommand.CLOSE)
+                        .status(),
+                "but an ordinary door on the same lease still answers them");
 
         harness.chief.cycle(harness.controller(), AirlockSide.EXTERIOR);
         assertTrue(harness.runUntil(AirlockPhase.UNLOCKED, 64),
-                "and the crew member who does hold the lease still cycles the lock");
-        assertTrue(harness.runUntil(AirlockPhase.IDLE, 64),
-                "which reseals whether or not the other one is still standing in it");
+                "and the crew member who does hold the entitlement still cycles the lock");
+        assertTrue(harness.runUntil(AirlockPhase.IDLE, 128),
+                "which reseals on its own timer, with no second command from anyone");
     }
 
     @Test
@@ -236,6 +277,7 @@ class AirlockFakeShipIntegrationTest {
         private final StationCommandBus bus;
         private final Bridge chief;
         private final Bridge science;
+        private final Bridge fireTeam;
         private int seats;
 
         private Harness() {
@@ -284,15 +326,20 @@ class AirlockFakeShipIntegrationTest {
                     new NoEntities(), DecompressionTuning.defaults());
             world.lifecycle().addLifecycleListener(decompression);
             airlocks = new AirlockSystem(
-                    registry, atmosphere, gas, allocation, decompression, FAST,
-                    DecompressionTuning.defaults());
+                    registry, atmosphere, gas, allocation, decompression, decompression, FAST,
+                    DecompressionTuning.defaults().pressureInterlockThresholdPascals());
             world.lifecycle().addLifecycleListener(airlocks);
             components = new ComponentTickDriver(discovery, 4_096, 256);
             driver = new AtmosphereTickDriver(atmosphere, gas, 4_096);
             world.suspend(ship);
             world.reload(ship);
             protocol = new StationProtocol(
-                    stations, StationPolicy.standard(), StationPermissions.standard(),
+                    stations,
+                    StationPolicy.standard(),
+                    // A second role the server granted the Damage Control domain and not the
+                    // exterior entitlement: doors yes, the hull no.
+                    StationPermissions.standard()
+                            .with(FIRE_TEAM, Set.of(CommandDomain.DAMAGE_CONTROL)),
                     world.proximity());
             protocol.observe(handle());
             bus = new StationCommandBus(
@@ -307,6 +354,7 @@ class AirlockFakeShipIntegrationTest {
             bus.start();
             chief = new Bridge(this, StationRoles.DAMAGE_CONTROL, true);
             science = new Bridge(this, StationRoles.SCIENCE, true);
+            fireTeam = new Bridge(this, FIRE_TEAM, true);
         }
 
         private ShipHandle handle() {
@@ -409,6 +457,7 @@ class AirlockFakeShipIntegrationTest {
         private final ActorKey operator;
         private final SessionKey session;
         private final StationDescriptor station;
+        private final BlockCell consoleCell;
         private long sequence;
 
         private Bridge(Harness harness, StationRole role, boolean withLease) {
@@ -418,6 +467,7 @@ class AirlockFakeShipIntegrationTest {
             this.operator = new ActorKey(id);
             this.session = new SessionKey(id, 1L);
             BlockCell console = new BlockCell(2, 2, 1 + seat);
+            this.consoleCell = console;
             harness.world.placeActor(harness.ship, operator, console);
             this.station = harness.stations.bind(
                     harness.ship, role, console, ControlSharing.EXCLUSIVE, harness.world.tick());

@@ -67,8 +67,13 @@ two systems share one evaluation, `DoorInterlock.evaluate`, rather than two copi
 
 The P3 intake (`DecompressionSystem.requestDoor`) evaluates the interlock against the last published
 solve and refuses with `DoorRequestFault.PRESSURE_INTERLOCK`, which
-`AtmosphereDoorHandler` translates to the transient `StationFaultCode.COMPONENT_UNAVAILABLE`. That is
-what makes a console say *why* in the same tick the key was pressed. It is deliberately permissive
+`AtmosphereDoorHandler` translates to the transient `StationFaultCode.COMPONENT_UNAVAILABLE`. The
+station therefore hears "this door cannot serve that right now, try again", not "interlocked" — the
+fault taxonomy is a closed set on purpose and a code per subsystem reason is exactly what it refuses
+to become. The reason itself is named in `BulkheadOutcome.PRESSURE_INTERLOCK` and, with the two
+pressures that decided it, in `/voidcraftdev inspect airlock`. What the P3 refusal buys is
+immediacy: the console says *something* in the same tick the key was pressed rather than a tick
+later. It is deliberately permissive
 when it cannot price the rooms: a topology that is dirty this instant is the ordinary consequence of
 someone breaking a block, and refusing every door on the ship until it settles would make hull repair
 a lockout.
@@ -124,6 +129,14 @@ mid-cycle has to leave the lock in.
 the one who may have disconnected, died, or walked out of the ship; a lock that waits to be told to
 close is a lock that stays open forever the first time nobody tells it.
 
+**`RESEALING` puts the ship's own pressure back before the lock parks.** That is not tidiness. An
+evacuated lock's outer door has almost no differential across it, so the interlock would permit
+anyone with the Damage Control domain to open the hull — and from inside the lock, an inward cycle
+is the second half of walking a stranger aboard. Independent review found exactly that path.
+Repressurising before the lock is called sealed puts a full atmosphere back behind the outer door,
+where the interlock is what refuses it again. A ship too depressurised to spare the gas stalls in
+`RESEALING` with `NO_RESERVE` and both doors shut, which is a sealed hull and a reported state.
+
 **Equalisation moves gas, it does not invent it.** `CompartmentAtmosphereSystem.transfer` takes `n`
 moles out of one retained compartment at its own composition and puts the same `n` into another. It
 is invisible to ADR-0034 D3's conservation identity and that is the point: the identity is
@@ -160,7 +173,17 @@ lock need three different responses: a pump with no watts, a room with no air to
 **Work scales with cycles, not with ships.** A parked controller resolves no topology, reads no
 pressure and reserves nothing; it costs one map lookup and one status row. The layout resolution, the
 interlock and the pump run only for a lock that is actually cycling, and ADR-0003's `ship-capital`
-has single digits of those.
+has single digits of those. The one pass over the ship's apertures a layout needs is built **once
+per solve** and shared by every lock advanced in it, rather than once per lock — sixteen locks
+cycling on a capital hull would otherwise make sixteen passes over three hundred rooms' worth of
+doors every tick, which is the whole-ship-per-tick shape the working agreement forbids.
+
+**The per-ship budget counts work, not controllers.** An earlier draft applied it to the roster, so
+sixteen parked locks could spend it entirely and the seventeenth was never advanced at all — its
+crew's request was accepted and thrown away, its restart recovery never ran, and a lock persisted in
+`UNLOCKED` would have stayed open. Independent review found it. Parked locks are now free, the
+budget counts only locks with work, and a cursor rotates over them so a deferred lock waits a tick
+rather than forever and says `BUDGET_DEFERRED` while it does.
 
 ## Decision D6 — Exterior access is a third entitlement on ADR-0018's own table
 
@@ -172,20 +195,40 @@ answer never arrives after a context answer. It sees the admitted envelope and n
 target resolution has not run and a permission answer that depended on it would be answering a
 different question. The default entitles everything, so every existing kind is untouched.
 
-A cycle toward `INTERIOR` needs the Damage Control domain and no more; a cycle toward `EXTERIOR`, and
-**every** manual override whichever door it names, needs the entitlement as well. The asymmetry is
-the policy: letting the crew move between a lock and the ship is ordinary door work, and letting the
-outside in is the decision a server operator may want to keep narrower.
+**Cycling a lock needs it, either way, and so does every manual override whichever door it names.**
+Ordinary doors do not: a role with the Damage Control domain and no entitlement still opens, closes
+and automates every bulkhead on the ship. What the entitlement gates is the airlock, because an
+airlock is the one thing that connects the ship to space.
+
+An earlier draft of this decision entitled the outward half of a cycle alone, on the reasoning that
+moving between a lock and the ship is ordinary door work. **Independent review showed that walks
+around itself**, and the record keeps the wrong version rather than pretending the right one was
+obvious: a lock is a two-step path, and an actor who may run either step unentitled can run both.
+Open an evacuated lock's outer door — which the interlock permits precisely because the lock is
+empty — let someone in, shut it, cycle inward, open the inner one. Two unentitled moves, one
+stranger aboard. The same review is why D4's reseal repressurises: a lock that parked evacuated left
+that first step standing open for anyone.
 
 It is a third set rather than a third domain because it must be **narrower** than the domain it sits
 inside. The configuration it exists for is the one the tests use: a server grants a second role
 `CommandDomain.DAMAGE_CONTROL` so a fire team can close bulkheads during an emergency, leaves the
-entitlement alone, and that role then works bulkheads and is refused at the outer door. Holding the
+entitlement alone, and that role then works bulkheads and is refused at the lock. Holding the
 entitlement grants no domain; a role entitled here with no `DAMAGE_CONTROL` domain is refused one
 stage earlier for the ordinary reason.
 
-Every refusal is attributable through ADR-0018's existing audit: which session, which kind, which
-sequence, which lease, which fault code.
+**The shipped default is deliberately permissive, and this record says so rather than implying a
+narrowing that is not there.** `StationPermissions.standard()` entitles `voidcraft:damage_control`,
+which is also the only role holding the `DAMAGE_CONTROL` domain, so out of the box whoever may work
+doors may work the lock. Narrowing it is an operator action — `withExteriorAccessRoles` takes any
+set, including the empty one — and the separation only bites once a server has granted a second role
+the domain. What this ADR settles is *where the answer lives and how it is enforced*, not what every
+server's answer should be.
+
+Every refusal is attributable through ADR-0018's existing audit: which kind, which sequence, which
+lease, and which fault code — including this one, which carries the lease that was already resolved
+when it refused. The audit record does not carry the session or the actor for **any** command kind;
+that is a pre-existing limit of `CausalOutcome.StationCommand` rather than something this issue
+introduced, and it is named here rather than glossed.
 
 ## Decision D7 — The manual override bypasses the interlock and nothing else
 
@@ -214,8 +257,19 @@ operator can tighten rather than a mechanism this ADR can invent.
 - Every door on the ship is now interlocked, not only an airlock's two. A pre-existing save whose
   crew were in the habit of opening a door onto a vented compartment will find it refused, with a
   reason.
+- **Opening a door onto a vented compartment now needs the override, and so the entitlement.** A
+  breached room is at vacuum, so a door into it carries a full atmosphere of differential and the
+  interlock refuses it. Damage Control holds the entitlement in the shipped table, so the crew who
+  need it have it; a server that narrows the entitlement narrows this too, and should know that.
 - `BulkheadOutcome` gained `PRESSURE_INTERLOCK`, appended last because
-  `DecompressionStatePacket` writes the enum by ordinal.
+  `DecompressionStatePacket` writes the enum by ordinal. Nothing persists this enum, so the exposure
+  is a version-skewed client rather than a save file; `bulkheadOutcomeOrderIsAppendOnly` pins the
+  order, and the client maps the new value to a caution rather than letting it read as nominal.
+- A refused P8 commit retries once against a freshly read revision, and a row whose write still did
+  not land is republished with `AirlockStall.COMMIT_CONFLICT` rather than reporting the phase the
+  cycle wanted. Both came out of independent review: the cycle's clock advances only through that
+  write, so a controller taking damage on successive ticks would otherwise have held its door open
+  for as long as the damage lasted — during a firefight, which is when a lock most needs to shut.
 - `StationPermissions` gained a third component and `StationCommandHandler` a defaulted method.
   Both are source-compatible for every existing caller in the repository.
 - **VISION open design question 6 is partly answered and explicitly not closed.** What this settles:

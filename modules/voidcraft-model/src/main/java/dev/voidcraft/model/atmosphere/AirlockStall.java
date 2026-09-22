@@ -32,6 +32,17 @@ public enum AirlockStall {
     /** The compartment has more than one interior or more than one exterior door to choose from. */
     AMBIGUOUS_LAYOUT,
 
+    /**
+     * One of the lock's apertures is wider than the cycle will drive.
+     *
+     * <p>Named separately from {@link #AMBIGUOUS_LAYOUT} because the fix is a different one: a room
+     * with two doors to space needs one of them walled up, and a room with a door twenty cells wide
+     * is a hangar, and ship-to-ship transfer through one is an explicit non-goal of the issue that
+     * built this. Telling a builder to remove a second door they do not have would be worse than
+     * saying nothing.
+     */
+    APERTURE_TOO_WIDE,
+
     /** The pump asked for watts and the allocator served fewer than it asked for. */
     UNPOWERED,
 
@@ -47,5 +58,24 @@ public enum AirlockStall {
     NO_RESERVE,
 
     /** The door the cycle asked to move refused: unpowered, obstructed, damaged, or interlocked. */
-    DOOR_REFUSED
+    DOOR_REFUSED,
+
+    /**
+     * The per-ship budget was spent before this lock's turn came round; it advances on a later tick.
+     *
+     * <p>A row rather than silence. A lock that was skipped looks exactly like a lock that had
+     * nothing to do, and the two need completely different responses — one is "wait", the other is
+     * "your controller is not in a lock". The cursor that produced this guarantees the wait ends.
+     */
+    BUDGET_DEFERRED,
+
+    /**
+     * Something else wrote this controller between the solve and the commit, so the phase did not
+     * land and the row reports what the registry actually holds.
+     *
+     * <p>The same answer {@code BulkheadOutcome.COMMIT_CONFLICT} gives for a door, and for the same
+     * reason: publishing the phase the cycle *wanted* would tell every reader — an inspector, a
+     * test, a console — that a lock is sealed when the registry says it is not.
+     */
+    COMMIT_CONFLICT
 }

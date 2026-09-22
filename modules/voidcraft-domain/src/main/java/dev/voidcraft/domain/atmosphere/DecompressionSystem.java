@@ -65,7 +65,7 @@ import java.util.Set;
 @CalledOn(ThreadRole.GAME)
 public final class DecompressionSystem
         implements ShipLifecycleListener, DecompressionViewSource, DoorCommandPort,
-                DoorOverridePort {
+                DoorOverridePort, DoorOutcomePort {
 
     private final ComponentRegistry components;
     private final CompartmentTopologySource topology;
@@ -353,6 +353,32 @@ public final class DecompressionSystem
         return committed;
     }
 
+    /**
+     * What this system last decided about one door cell.
+     *
+     * <p>Read from the published view rather than from staged state, so a caller learns what the
+     * crew and the diagnostics were told rather than what was about to be tried.
+     *
+     * @param ship the ship
+     * @param cell the door cell
+     * @return the outcome, or empty when nothing has decided this door yet
+     */
+    @Override
+    public Optional<BulkheadOutcome> lastDoorOutcome(ShipKey ship, BlockCell cell) {
+        Objects.requireNonNull(ship, "ship");
+        Objects.requireNonNull(cell, "cell");
+        ShipWork work = ships.get(ship);
+        if (work == null || work.last == null) {
+            return Optional.empty();
+        }
+        for (BulkheadStatus status : work.last.bulkheads()) {
+            if (status.cell().equals(cell)) {
+                return Optional.of(status.outcome());
+            }
+        }
+        return Optional.empty();
+    }
+
     @Override
     public Optional<DecompressionShipView> last(ShipKey ship) {
         ShipWork work = ships.get(Objects.requireNonNull(ship, "ship"));
@@ -583,6 +609,11 @@ public final class DecompressionSystem
         // because a crank turns a mechanism that is no longer there.
         int demand = movement && !override ? tuning.bulkheadMotorWatts() : 0;
         int served = servedWatts(ship.ship(), record.key(), demand);
+        // A door whose cluster the topology did not publish opens with no decision, and that is
+        // deliberate rather than a gap. A published cluster needs at least two sides; one that has
+        // fewer is a door with air on one side and structure on the other, so opening it moves no
+        // gas between anything and there is nothing for an interlock to refuse. Failing closed here
+        // would instead make such a door permanently unopenable for a safety it cannot buy.
         PressureInterlock interlock = opening && connection != null
                 ? DoorInterlock.evaluate(
                         connection,

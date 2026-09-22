@@ -4,6 +4,7 @@ import dev.voidcraft.model.atmosphere.AirlockStall;
 import dev.voidcraft.model.atmosphere.CompartmentConnection;
 import dev.voidcraft.model.atmosphere.CompartmentId;
 import dev.voidcraft.model.atmosphere.CompartmentPublishedView;
+import dev.voidcraft.model.atmosphere.ConnectionKind;
 import dev.voidcraft.model.space.BlockCell;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
@@ -70,9 +71,14 @@ public record AirlockLayout(
                 AirlockStall.NONE);
     }
 
-    /** Whether this layout names a lock the cycle can actually drive. */
+    /**
+     * Whether this layout names a lock the cycle can actually drive.
+     *
+     * <p>Asked of the lock rather than of the stall, so {@link #unresolved()} — which nobody
+     * <em>tried</em> to resolve, and which therefore reports no failure — does not answer yes.
+     */
     public boolean resolved() {
-        return stall == AirlockStall.NONE;
+        return lock.isPresent();
     }
 
     /**
@@ -85,13 +91,40 @@ public record AirlockLayout(
      */
     public static AirlockLayout resolve(
             CompartmentPublishedView view, BlockCell cell, int maximumDoorCellsPerAperture) {
+        return resolve(
+                view,
+                cell,
+                maximumDoorCellsPerAperture,
+                doorsByCompartment(Objects.requireNonNull(view, "view")));
+    }
+
+    /**
+     * The same, against an index a caller has already built.
+     *
+     * <p>Every lock on a ship resolves against the same apertures, so the pass over them belongs to
+     * the tick rather than to each controller. Sixteen locks cycling on a capital hull would
+     * otherwise make sixteen passes over three hundred rooms' worth of doors every tick, which is
+     * the whole-ship-per-tick shape the working agreement exists to forbid.
+     *
+     * @param view the published topology
+     * @param cell the controller block's ship-local cell
+     * @param maximumDoorCellsPerAperture the widest aperture a cycle will drive
+     * @param doorIndex every door aperture, by the compartments it touches
+     * @return the layout, or the reason there is not one
+     */
+    public static AirlockLayout resolve(
+            CompartmentPublishedView view,
+            BlockCell cell,
+            int maximumDoorCellsPerAperture,
+            Map<CompartmentId, List<CompartmentConnection>> doorIndex) {
         Objects.requireNonNull(view, "view");
         Objects.requireNonNull(cell, "cell");
+        Objects.requireNonNull(doorIndex, "doorIndex");
         List<CompartmentId> candidates = candidates(view, cell);
         if (candidates.isEmpty()) {
             return refused(AirlockStall.NO_COMPARTMENT);
         }
-        Map<CompartmentId, List<CompartmentConnection>> doors = doorsByCompartment(view, candidates);
+        Map<CompartmentId, List<CompartmentConnection>> doors = doorIndex;
         List<CompartmentId> locks = new ArrayList<>();
         for (CompartmentId candidate : candidates) {
             List<CompartmentConnection> touching = doors.getOrDefault(candidate, List.of());
@@ -118,11 +151,19 @@ public record AirlockLayout(
                 || interiorDoor.areaCells() > maximumDoorCellsPerAperture) {
             // A door this wide is a hangar, and ship-to-ship transfer through one is an explicit
             // non-goal of the issue that built this. Saying so is better than driving it badly.
+            return refused(AirlockStall.APERTURE_TOO_WIDE);
+        }
+        if (exteriorDoor.endpoints().size() != 1 || interiorDoor.endpoints().size() != 2) {
+            // A connector cluster is a maximal face-connected run of same-kind cells, so one door
+            // in a corner can touch three rooms. The cycle drives two sides and the interlock
+            // judges all of them, and those two never agree: the pump would close a gap the
+            // interlock is not measuring and the lock would equalise forever against a third room
+            // it cannot reach. Refused for the same reason two doors to space are.
             return refused(AirlockStall.AMBIGUOUS_LAYOUT);
         }
         CompartmentId interior = null;
         for (CompartmentId endpoint : interiorDoor.endpoints()) {
-            if (!endpoint.equals(lock) && (interior == null || endpoint.value() < interior.value())) {
+            if (!endpoint.equals(lock)) {
                 interior = endpoint;
             }
         }
@@ -156,18 +197,26 @@ public record AirlockLayout(
         return ordered;
     }
 
-    /** One pass over the ship's apertures, indexing only the handful of rooms in question. */
-    private static Map<CompartmentId, List<CompartmentConnection>> doorsByCompartment(
-            CompartmentPublishedView view, List<CompartmentId> candidates) {
+    /**
+     * One pass over the ship's apertures, indexed by the compartments each one touches.
+     *
+     * <p>Built once per solve and shared by every lock advanced in it. A caller that wants exactly
+     * one layout — a diagnostic — can let {@link #resolve(CompartmentPublishedView, BlockCell, int)}
+     * build it and throw it away.
+     *
+     * @param view the published topology
+     * @return every door aperture, by endpoint
+     */
+    public static Map<CompartmentId, List<CompartmentConnection>> doorsByCompartment(
+            CompartmentPublishedView view) {
+        Objects.requireNonNull(view, "view");
         Map<CompartmentId, List<CompartmentConnection>> index = new LinkedHashMap<>();
         for (CompartmentConnection connection : view.connections().values()) {
-            if (connection.kind() != dev.voidcraft.model.atmosphere.ConnectionKind.DOOR) {
+            if (connection.kind() != ConnectionKind.DOOR) {
                 continue;
             }
             for (CompartmentId endpoint : connection.endpoints()) {
-                if (candidates.contains(endpoint)) {
-                    index.computeIfAbsent(endpoint, key -> new ArrayList<>()).add(connection);
-                }
+                index.computeIfAbsent(endpoint, key -> new ArrayList<>()).add(connection);
             }
         }
         return index;

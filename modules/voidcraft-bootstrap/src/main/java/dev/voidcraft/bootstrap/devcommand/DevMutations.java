@@ -73,10 +73,11 @@ final class DevMutations {
     /**
      * Cycles one airlock, with the same server-origin grant {@code helmManeuver} uses.
      *
-     * <p>The grant replaces the station lease and the exterior-access entitlement a seated console
-     * session would be checked for, because a headless server has no player to seat. Everything
-     * the cycle then does — the interlock, the pump's watts, the conserved transfer, the
-     * revision-fenced commit — is the production path unchanged.
+     * <p>It calls the subsystem directly, so it skips the whole ADR-0018 pipeline — authentication,
+     * the submission budget, the replay watermark, payload shape, the lifecycle fence, the domain,
+     * the lease, the station context, the exterior entitlement, and the audit. What it does not
+     * skip is everything below that boundary: the interlock, the pump's watts, the conserved
+     * transfer and the revision-fenced commit are the production path unchanged.
      */
     static String airlockCycle(
             DevCommandContext ctx, ShipHandle ship, ComponentKey controller, String side) {

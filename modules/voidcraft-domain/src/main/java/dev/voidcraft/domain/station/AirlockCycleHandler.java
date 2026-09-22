@@ -28,10 +28,10 @@ import java.util.Optional;
  * mutation is a revision-fenced P8 write inside {@code AirlockSystem}, and the doors it moves go
  * through the one door intake that already existed. Nothing here writes a cell or a component.
  *
- * <p>The one thing it adds to the door handler's shape is stage 6's second half. A cycle toward
- * {@link AirlockSide#EXTERIOR} opens the hull to space, and that is a different authority from
- * working the doors inside it — the first exterior-access policy this project has, recorded in
- * {@link StationPermissions#mayAccessExterior}.
+ * <p>The one thing it adds to the door handler's shape is stage 6's second half: cycling a lock is
+ * a different authority from working the doors inside the ship, because a lock is the one thing
+ * that connects the ship to space. That is the first exterior-access policy this project has,
+ * recorded in {@link StationPermissions#mayAccessExterior}.
  */
 @CalledOn(ThreadRole.GAME)
 public final class AirlockCycleHandler implements StationCommandHandler {
@@ -56,12 +56,19 @@ public final class AirlockCycleHandler implements StationCommandHandler {
     }
 
     /**
-     * Stage 6: an outward cycle needs the exterior-access entitlement; an inward one does not.
+     * Stage 6: cycling a lock needs the exterior-access entitlement, whichever way it runs.
      *
-     * <p>The asymmetry is the whole policy. Letting the crew move between a lock and the ship is
-     * ordinary door work and belongs to whoever holds the Damage Control domain; letting the
-     * outside in is the decision a server operator may want to keep narrower, and this is the line
-     * they configure it on.
+     * <p>An earlier draft entitled only the outward half, on the reasoning that moving between a
+     * lock and the ship is ordinary door work. Independent review showed that reasoning walks
+     * around itself: a lock is a two-step path, and an actor who may run either step unentitled can
+     * run both. Open an evacuated lock's outer door — permitted, because the interlock is about
+     * pressure and an empty lock has none — let someone in, shut it, then cycle inward and open the
+     * inner one. Two unentitled moves, one stranger aboard.
+     *
+     * <p>So the entitlement is about the lock rather than about the direction, which is both
+     * simpler and what the words already meant: an airlock's whole purpose is the exterior.
+     * A Damage Control domain without it still works every ordinary door and bulkhead on the ship;
+     * what it cannot do is run the thing that connects the ship to space.
      *
      * @param command the admitted command
      * @param permissions the server's role table
@@ -70,10 +77,7 @@ public final class AirlockCycleHandler implements StationCommandHandler {
     @Override
     public Optional<StationFault> authorize(
             AdmittedCommand command, StationPermissions permissions) {
-        CommandPayload.AirlockCyclePayload payload =
-                (CommandPayload.AirlockCyclePayload) command.envelope().payload();
-        if (payload.side() == AirlockSide.EXTERIOR
-                && !permissions.mayAccessExterior(command.session().role())) {
+        if (!permissions.mayAccessExterior(command.session().role())) {
             return Optional.of(fault(command, StationFaultCode.NO_PERMISSION));
         }
         return Optional.empty();

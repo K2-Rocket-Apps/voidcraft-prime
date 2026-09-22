@@ -328,7 +328,10 @@ public final class StationCommandBus {
         // context answer. It reads the envelope only; see StationCommandHandler.authorize.
         Optional<StationFault> entitled = handler.authorize(admitted, protocol.permissions());
         if (entitled.isPresent()) {
-            return reject(envelope, tick, entitled.get().code(), 0L);
+            // The lease is already resolved, so the audit row carries it. A refusal that dropped it
+            // would be the one refusal in the pipeline that could not be traced back to a crew
+            // member, which is the opposite of what an entitlement is for.
+            return reject(envelope, tick, entitled.get().code(), lease.get().id());
         }
         var context = protocol.requireContext(envelope.session());
         if (!context.isAvailable()) {

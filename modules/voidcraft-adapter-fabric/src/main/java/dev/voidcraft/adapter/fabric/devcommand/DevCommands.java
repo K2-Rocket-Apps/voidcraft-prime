@@ -251,10 +251,10 @@ public final class DevCommands {
      * {@code airlock cycle <ship> <controller> <interior|exterior>} and
      * {@code airlock override <ship> <door>}.
      *
-     * <p>Both carry the server-origin grant {@code helm} documents: they replace the station lease
-     * and the exterior-access entitlement a seated console would be checked for, because a headless
-     * server has no player to seat, and they replace nothing else. The interlock, the pump's watts,
-     * the conservation, and the revision-fenced commit are the production path.
+     * <p>Both call the subsystem directly rather than submitting to the station bus, so they skip
+     * the whole ADR-0018 pipeline including its audit — see {@code DevCommandGateway#airlockCycle}
+     * for the list. The interlock, the pump's watts, the conservation and the revision-fenced
+     * commit below that boundary are the production path.
      */
     private static LiteralArgumentBuilder<CommandSourceStack> airlockCommands() {
         RequiredArgumentBuilder<CommandSourceStack, String> sideArg =

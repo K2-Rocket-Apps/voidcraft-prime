@@ -8,6 +8,7 @@ import dev.voidcraft.domain.atmosphere.AirlockExtension;
 import dev.voidcraft.domain.atmosphere.AirlockRequestFault;
 import dev.voidcraft.domain.atmosphere.AirlockRequestResult;
 import dev.voidcraft.domain.atmosphere.AtmosphereTypes;
+import dev.voidcraft.domain.atmosphere.DoorCommandPort;
 import dev.voidcraft.domain.atmosphere.DoorExtension;
 import dev.voidcraft.domain.atmosphere.DoorOverridePort;
 import dev.voidcraft.domain.atmosphere.DoorRequestFault;
@@ -16,6 +17,7 @@ import dev.voidcraft.domain.component.ComponentRegistry;
 import dev.voidcraft.domain.component.ComponentTypeCatalog;
 import dev.voidcraft.model.actor.ActorKey;
 import dev.voidcraft.model.atmosphere.AirlockSide;
+import dev.voidcraft.model.atmosphere.DoorControlCommand;
 import dev.voidcraft.model.component.ComponentCause;
 import dev.voidcraft.model.component.ComponentExtension;
 import dev.voidcraft.model.component.ComponentHealth;
@@ -85,6 +87,7 @@ class AirlockStationPathTest {
     private ComponentRegistry components;
     private RecordingAirlocks airlocks;
     private RecordingOverrides overrides;
+    private RecordingDoors doors;
     private StationRegistry stations;
     private StationProtocol protocol;
     private StationCommandBus bus;
@@ -102,6 +105,7 @@ class AirlockStationPathTest {
         components = new ComponentRegistry(catalog);
         airlocks = new RecordingAirlocks();
         overrides = new RecordingOverrides();
+        doors = new RecordingDoors();
         ship = new ShipKey(1);
 
         crew = new StationTestSupport.MovableCrew();
@@ -114,9 +118,14 @@ class AirlockStationPathTest {
         bus = new StationCommandBus(protocol, StationCommandKinds.registered());
         bus.register(new AirlockCycleHandler(components, airlocks));
         bus.register(new AirlockOverrideHandler(components, overrides));
+        // The ordinary door kind is registered for real, not stubbed: the entitlement's whole claim
+        // is that it narrows the lock and not the domain, and that claim is only checkable with a
+        // door command in the same suite.
+        bus.register(new AtmosphereDoorHandler(components, doors));
         for (StationCommandKind kind : StationCommandKinds.registered()) {
             if (!kind.equals(StationCommandKinds.ATMOSPHERE_REQUEST_AIRLOCK)
-                    && !kind.equals(StationCommandKinds.ATMOSPHERE_REQUEST_OVERRIDE)) {
+                    && !kind.equals(StationCommandKinds.ATMOSPHERE_REQUEST_OVERRIDE)
+                    && !kind.equals(StationCommandKinds.ATMOSPHERE_REQUEST_DOOR)) {
                 bus.register(StationTestSupport.unexercised(kind));
             }
         }
@@ -167,16 +176,32 @@ class AirlockStationPathTest {
     }
 
     @Test
-    @DisplayName("and is still allowed the inward one, because that is ordinary door work")
-    void theSameRoleMayStillCycleInward() {
+    @DisplayName("and the inward one too, because a lock is two halves of one walk aboard")
+    void theInwardCycleNeedsItAsWell() {
         ComponentKey controller = registerController();
+        lease(RATING_SESSION, RATING, fireTeam);
+
+        CommandAcknowledgement refused = submit(
+                cycle(RATING_SESSION, 1L, fireTeam, controller, AirlockSide.INTERIOR));
+
+        assertEquals(StationFaultCode.NO_PERMISSION, refused.reason().orElseThrow());
+        assertTrue(airlocks.received.isEmpty(),
+                "entitling one half of a cycle entitles the whole walk: open an evacuated lock's "
+                        + "outer door, let someone in, shut it, cycle inward");
+    }
+
+    @Test
+    @DisplayName("but it still works every ordinary door on the ship")
+    void theSameRoleStillWorksOrdinaryDoors() {
+        ComponentKey door = registerDoor();
         lease(RATING_SESSION, RATING, fireTeam);
 
         assertEquals(
                 CommandStatus.APPLIED,
-                submit(cycle(RATING_SESSION, 1L, fireTeam, controller, AirlockSide.INTERIOR))
+                submit(doorCommand(RATING_SESSION, 1L, fireTeam, door, DoorControlCommand.CLOSE))
                         .status());
-        assertEquals(1, airlocks.received.size());
+        assertEquals(List.of(door), doors.received,
+                "the entitlement narrows the lock, not the Damage Control domain");
     }
 
     @Test
@@ -410,6 +435,18 @@ class AirlockStationPathTest {
                 new CommandPayload.AirlockCyclePayload(side));
     }
 
+    private CommandEnvelope doorCommand(
+            SessionKey session,
+            long sequence,
+            StationDescriptor station,
+            ComponentKey door,
+            DoorControlCommand request) {
+        return new CommandEnvelope(
+                session, sequence, StationCommandKinds.ATMOSPHERE_REQUEST_DOOR, handle(),
+                station.id(), new CommandTarget.OnComponent(door),
+                new CommandPayload.DoorControlPayload(request));
+    }
+
     private CommandEnvelope override(
             SessionKey session, long sequence, StationDescriptor station, ComponentKey door) {
         return new CommandEnvelope(
@@ -474,6 +511,19 @@ class AirlockStationPathTest {
                 ShipHandle ship, ComponentKey controller, AirlockSide side, TickStamp tick) {
             received.add(new Request(ship, controller, side));
             return answer;
+        }
+    }
+
+    /** A {@link DoorCommandPort} that records rather than moving a door. */
+    private static final class RecordingDoors implements DoorCommandPort {
+
+        private final List<ComponentKey> received = new ArrayList<>();
+
+        @Override
+        public DoorRequestResult requestDoor(
+                ShipHandle ship, ComponentKey door, DoorControlCommand command, TickStamp tick) {
+            received.add(door);
+            return DoorRequestResult.accepted();
         }
     }
 

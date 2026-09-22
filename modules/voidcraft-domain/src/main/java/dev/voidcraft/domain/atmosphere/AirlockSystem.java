@@ -9,6 +9,7 @@ import dev.voidcraft.model.atmosphere.AirlockSide;
 import dev.voidcraft.model.atmosphere.AirlockStall;
 import dev.voidcraft.model.atmosphere.AirlockStatus;
 import dev.voidcraft.model.atmosphere.AtmosphereShipView;
+import dev.voidcraft.model.atmosphere.BulkheadOutcome;
 import dev.voidcraft.model.atmosphere.CompartmentAtmosphereStatus;
 import dev.voidcraft.model.atmosphere.CompartmentConnection;
 import dev.voidcraft.model.atmosphere.CompartmentId;
@@ -74,8 +75,9 @@ public final class AirlockSystem implements ShipLifecycleListener, AirlockComman
     private final CompartmentAtmosphereSystem atmosphere;
     private final PowerAllocationSystem allocation;
     private final DoorCommandPort doors;
+    private final DoorOutcomePort doorOutcomes;
     private final AirlockTuning tuning;
-    private final DecompressionTuning doorPolicy;
+    private final double interlockThresholdPascals;
     private final Map<ShipKey, ShipWork> ships = new LinkedHashMap<>();
 
     /**
@@ -84,8 +86,14 @@ public final class AirlockSystem implements ShipLifecycleListener, AirlockComman
      * @param atmosphere the gas system the cycle prices rooms from and pumps through
      * @param allocation the P5 solver the pump's watts are reserved against
      * @param doors the one door intake; the cycle asks it exactly as a station does
+     * @param doorOutcomes what the door system decided about a door last tick, so a cycle waiting
+     *     on a door that will never move says why instead of reporting that it is advancing
      * @param tuning the airlock policy
-     * @param doorPolicy the door policy, for the interlock rating the cycle equalises to
+     * @param interlockThresholdPascals the door rating the cycle equalises to, which must be the
+     *     same number the door system refuses on —
+     *     {@link DecompressionTuning#pressureInterlockThresholdPascals()}. It is passed as the one
+     *     figure rather than as the whole record so that nothing in here can reach a motor budget
+     *     or an entity category that belongs to decompression.
      */
     public AirlockSystem(
             ComponentRegistry components,
@@ -93,22 +101,29 @@ public final class AirlockSystem implements ShipLifecycleListener, AirlockComman
             CompartmentAtmosphereSystem atmosphere,
             PowerAllocationSystem allocation,
             DoorCommandPort doors,
+            DoorOutcomePort doorOutcomes,
             AirlockTuning tuning,
-            DecompressionTuning doorPolicy) {
+            double interlockThresholdPascals) {
         this.components = Objects.requireNonNull(components, "components");
         this.topology = Objects.requireNonNull(topology, "topology");
         this.atmosphere = Objects.requireNonNull(atmosphere, "atmosphere");
         this.allocation = Objects.requireNonNull(allocation, "allocation");
         this.doors = Objects.requireNonNull(doors, "doors");
+        this.doorOutcomes = Objects.requireNonNull(doorOutcomes, "doorOutcomes");
         this.tuning = Objects.requireNonNull(tuning, "tuning");
-        this.doorPolicy = Objects.requireNonNull(doorPolicy, "doorPolicy");
-        if (!tuning.reachesInterlock(doorPolicy.pressureInterlockThresholdPascals())) {
+        if (!Double.isFinite(interlockThresholdPascals) || interlockThresholdPascals < 0.0) {
+            throw new IllegalArgumentException(
+                    "interlock rating must be finite and not negative, got "
+                            + interlockThresholdPascals);
+        }
+        this.interlockThresholdPascals = interlockThresholdPascals;
+        if (!tuning.reachesInterlock(interlockThresholdPascals)) {
             // A lock that pumped down to more than its own doors are rated for would equalise
             // forever and never open. Refusing the pair here is the only place both numbers meet.
             throw new IllegalArgumentException(
                     "evacuated pressure " + tuning.evacuatedPressurePascals()
                             + " Pa exceeds the interlock rating "
-                            + doorPolicy.pressureInterlockThresholdPascals() + " Pa");
+                            + interlockThresholdPascals + " Pa");
         }
     }
 
@@ -119,7 +134,7 @@ public final class AirlockSystem implements ShipLifecycleListener, AirlockComman
 
     /** The door rating the cycle equalises to, in pascals. */
     public double interlockThresholdPascals() {
-        return doorPolicy.pressureInterlockThresholdPascals();
+        return interlockThresholdPascals;
     }
 
     // ---------------------------------------------------------------- tick phases
@@ -235,39 +250,119 @@ public final class AirlockSystem implements ShipLifecycleListener, AirlockComman
         if (controllers.isEmpty()) {
             work.requests.clear();
             work.demand.clear();
-            work.recovering = false;
             work.last = AirlockShipView.empty(ship.ship(), version);
             return Optional.of(work.last);
         }
         boolean topologyUsable = view != null && !view.dirty() && view.ownershipValid();
+        if (topologyUsable
+                && work.lastTopologyVersion >= 0L
+                && view.topologyVersion() < work.lastTopologyVersion) {
+            // A view that went backwards is a view this system has already driven doors against.
+            // Its neighbour degrades on exactly this and the airlock has more to lose by not:
+            // a stale aperture state would let a cycle believe a door it opened is still shut.
+            topologyUsable = false;
+        }
         AtmosphereShipView gas = atmosphere.last(ship.ship()).orElse(null);
         boolean gasUsable = topologyUsable
                 && gas != null
                 && gas.solvable()
                 && gas.topologyVersion() == view.topologyVersion();
+        if (topologyUsable) {
+            work.lastTopologyVersion = view.topologyVersion();
+        }
+
+        // One pass over the ship's apertures per solve, shared by every lock advanced this tick,
+        // rather than one per lock. The index is built only when a lock actually needs a layout.
+        Map<CompartmentId, List<CompartmentConnection>> doorIndex =
+                topologyUsable ? null : Map.of();
 
         List<AirlockStatus> statuses = new ArrayList<>();
         LinkedHashSet<ComponentKey> nextDemand = new LinkedHashSet<>();
         double pumped = 0.0;
         boolean exhausted = false;
-        int considered = 0;
+        int advanced = 0;
+        // A parked lock costs a row and nothing else, so it must not spend the budget a cycling one
+        // needs. The budget counts work; the cursor rotates over the locks that have some, so a
+        // seventeenth cycling lock waits a tick rather than waiting forever.
+        List<ComponentRecord> active = new ArrayList<>();
         for (ComponentRecord controller : controllers) {
-            if (considered >= tuning.maximumAirlocksPerShip()) {
-                exhausted = true;
-                break;
+            if (isParked(work, controller)) {
+                statuses.add(parkedRow(controller));
+            } else {
+                active.add(controller);
             }
-            considered++;
+        }
+        int budget = tuning.maximumAirlocksPerShip();
+        int start = active.isEmpty() ? 0 : Math.floorMod(work.cursor, active.size());
+        for (int offset = 0; offset < active.size(); offset++) {
+            ComponentRecord controller = active.get((start + offset) % active.size());
+            if (advanced >= budget) {
+                exhausted = true;
+                statuses.add(deferredRow(controller));
+                continue;
+            }
+            advanced++;
+            if (doorIndex == null) {
+                doorIndex = AirlockLayout.doorsByCompartment(view);
+            }
             AirlockStatus status = advance(
-                    ship, tick, work, controller, view, topologyUsable, gasUsable, nextDemand);
+                    ship, tick, work, controller, view, doorIndex, topologyUsable, gasUsable,
+                    nextDemand);
             statuses.add(status);
             pumped += status.pumpedMoles();
         }
+        work.cursor = active.isEmpty() ? 0 : Math.floorMod(start + advanced, active.size());
         work.requests.clear();
         work.demand.clear();
         work.demand.addAll(nextDemand);
-        work.recovering = false;
+        if (!exhausted) {
+            // Cleared only once every lock that had work got it. A controller the budget skipped
+            // has not been recovered, and a persisted UNLOCKED that nobody re-derived is a door
+            // held open by a timer nobody is running.
+            work.recovering = false;
+        }
+        statuses.sort((left, right) ->
+                Long.compare(left.controller().value(), right.controller().value()));
         work.last = new AirlockShipView(ship.ship(), version, statuses, pumped, exhausted);
         return Optional.of(work.last);
+    }
+
+    /** Whether this controller has nothing to do: parked, with no request waiting for it. */
+    private static boolean isParked(ShipWork work, ComponentRecord controller) {
+        return !work.requests.containsKey(controller.key())
+                && ((AirlockExtension) controller.extension().orElseThrow()).phase()
+                        == AirlockPhase.IDLE;
+    }
+
+    private static AirlockStatus parkedRow(ComponentRecord controller) {
+        return row(controller, (AirlockExtension) controller.extension().orElseThrow(),
+                AirlockStall.NONE);
+    }
+
+    private static AirlockStatus deferredRow(ComponentRecord controller) {
+        return row(controller, (AirlockExtension) controller.extension().orElseThrow(),
+                AirlockStall.BUDGET_DEFERRED);
+    }
+
+    private static AirlockStatus row(
+            ComponentRecord controller, AirlockExtension extension, AirlockStall stall) {
+        return new AirlockStatus(
+                controller.key(),
+                controller.placement().cell(),
+                extension.phase(),
+                extension.target(),
+                stall,
+                Optional.empty(),
+                Optional.empty(),
+                Optional.empty(),
+                Optional.empty(),
+                0.0,
+                0.0,
+                0.0,
+                0,
+                0,
+                extension.ticksInPhase(),
+                PressureInterlock.notEvaluated());
     }
 
     /**
@@ -286,26 +381,109 @@ public final class AirlockSystem implements ShipLifecycleListener, AirlockComman
             return 0;
         }
         int committed = 0;
+        Set<ComponentKey> failed = new LinkedHashSet<>();
         for (Map.Entry<ComponentKey, StagedAirlock> entry : List.copyOf(work.staged.entrySet())) {
-            StagedAirlock staged = entry.getValue();
-            ComponentResult<ComponentRecord> result = components.update(
-                    entry.getKey(),
-                    ship.ship(),
-                    staged.expectedRevision(),
-                    staged.health(),
-                    staged.operatingState(),
-                    Optional.of(staged.next()),
-                    ComponentCause.EXPLICIT_MUTATION,
-                    tick);
-            if (result.isAvailable()) {
+            if (write(ship, entry.getKey(), entry.getValue(), tick)) {
                 committed++;
+            } else {
+                failed.add(entry.getKey());
             }
-            // A refused write is a lost tick and nothing worse: the phase is re-derived next tick
-            // from whatever the registry actually holds, which is the state the rest of the ship
-            // agrees with. Forcing it would be writing over whoever won the race.
         }
         work.staged.clear();
+        if (!failed.isEmpty()) {
+            republishConflicts(work, failed, ship.ship());
+        }
         return committed;
+    }
+
+    /**
+     * Write one staged phase, retrying once against a freshly read revision.
+     *
+     * <p>The retry is not "forcing it over whoever won the race". Nothing but this system writes an
+     * {@link AirlockExtension}, so the race is only ever over the record's health and operating
+     * state — which the retry re-reads rather than re-asserting from the P6 snapshot. Without it a
+     * controller taking damage on successive ticks never commits at all, and because the
+     * {@code UNLOCKED} hold clock advances only through this write, the door it is holding open
+     * never closes. That is precisely the firefight the lock is supposed to shut for.
+     */
+    private boolean write(
+            ShipHandle ship, ComponentKey controller, StagedAirlock staged, TickStamp tick) {
+        if (components.update(
+                        controller,
+                        ship.ship(),
+                        staged.expectedRevision(),
+                        staged.health(),
+                        staged.operatingState(),
+                        Optional.of(staged.next()),
+                        ComponentCause.EXPLICIT_MUTATION,
+                        tick)
+                .isAvailable()) {
+            return true;
+        }
+        ComponentResult<ComponentRecord> fresh = components.get(controller, ship.ship());
+        if (!fresh.isAvailable()) {
+            return false;
+        }
+        ComponentRecord current = fresh.orElseThrow();
+        return components.update(
+                        controller,
+                        ship.ship(),
+                        current.revision(),
+                        current.health(),
+                        current.operatingState(),
+                        Optional.of(staged.next()),
+                        ComponentCause.EXPLICIT_MUTATION,
+                        tick)
+                .isAvailable();
+    }
+
+    /**
+     * Correct the published rows for controllers whose write did not land.
+     *
+     * <p>{@code solve} publishes the phase it decided, because that is what the tick's other
+     * readers need; a write refused after it would otherwise leave a row claiming a lock is sealed
+     * while the registry says it is still resealing with a door open. The same correction
+     * {@code DecompressionSystem} makes for a door, for the same reason.
+     */
+    private void republishConflicts(ShipWork work, Set<ComponentKey> failed, ShipKey ship) {
+        if (work.last == null) {
+            return;
+        }
+        List<AirlockStatus> corrected = new ArrayList<>(work.last.airlocks().size());
+        for (AirlockStatus status : work.last.airlocks()) {
+            if (!failed.contains(status.controller())) {
+                corrected.add(status);
+                continue;
+            }
+            ComponentResult<ComponentRecord> fresh = components.get(status.controller(), ship);
+            if (!fresh.isAvailable() || fresh.orElseThrow().extension().isEmpty()) {
+                continue;
+            }
+            AirlockExtension held = (AirlockExtension) fresh.orElseThrow().extension().orElseThrow();
+            corrected.add(new AirlockStatus(
+                    status.controller(),
+                    status.cell(),
+                    held.phase(),
+                    held.target(),
+                    AirlockStall.COMMIT_CONFLICT,
+                    status.lock(),
+                    status.interior(),
+                    status.interiorDoor(),
+                    status.exteriorDoor(),
+                    status.lockPressurePascals(),
+                    status.interiorPressurePascals(),
+                    status.pumpedMoles(),
+                    status.demandWatts(),
+                    status.servedWatts(),
+                    held.ticksInPhase(),
+                    status.interlock()));
+        }
+        work.last = new AirlockShipView(
+                ship,
+                work.last.topologyVersion(),
+                corrected,
+                work.last.pumpedMoles(),
+                work.last.exhausted());
     }
 
     /**
@@ -373,6 +551,8 @@ public final class AirlockSystem implements ShipLifecycleListener, AirlockComman
             work.lastDeclared = null;
             work.lastSolved = null;
             work.last = null;
+            work.cursor = 0;
+            work.lastTopologyVersion = -1L;
             work.recovering = true;
         }
     }
@@ -385,6 +565,7 @@ public final class AirlockSystem implements ShipLifecycleListener, AirlockComman
             ShipWork work,
             ComponentRecord controller,
             CompartmentPublishedView view,
+            Map<CompartmentId, List<CompartmentConnection>> doorIndex,
             boolean topologyUsable,
             boolean gasUsable,
             Set<ComponentKey> nextDemand) {
@@ -417,7 +598,8 @@ public final class AirlockSystem implements ShipLifecycleListener, AirlockComman
                     AirlockLayout.unresolved(), 0.0, 0.0, 0.0, 0, 0, PressureInterlock.notEvaluated());
         }
         AirlockLayout layout = AirlockLayout.resolve(
-                view, controller.placement().cell(), tuning.maximumDoorCellsPerAperture());
+                view, controller.placement().cell(), tuning.maximumDoorCellsPerAperture(),
+                doorIndex);
         if (!layout.resolved()) {
             // A clean topology that says this is not a lock is not a transient: the room was
             // rebuilt, or blown open, under a running cycle. The cycle is abandoned rather than
@@ -439,8 +621,17 @@ public final class AirlockSystem implements ShipLifecycleListener, AirlockComman
         PressureInterlock interlock = DoorInterlock.evaluate(
                 targetDoor,
                 endpoint -> pressureOf(ship.ship(), endpoint),
-                doorPolicy.pressureInterlockThresholdPascals(),
+                interlockThresholdPascals,
                 false);
+        // The reseal repressurises toward the ship, so it is judged on the inner door whichever
+        // side the cycle was working toward.
+        PressureInterlock interiorInterlock = targetDoor.equals(layout.interiorDoor().orElseThrow())
+                ? interlock
+                : DoorInterlock.evaluate(
+                        layout.interiorDoor().orElseThrow(),
+                        endpoint -> pressureOf(ship.ship(), endpoint),
+                        interlockThresholdPascals,
+                        false);
 
         AirlockStall stall = AirlockStall.NONE;
         double pumped = 0.0;
@@ -457,7 +648,8 @@ public final class AirlockSystem implements ShipLifecycleListener, AirlockComman
                 if (otherDoor.open()) {
                     // A lock with both doors open is not a lock. The far one closes first, and
                     // nothing is pumped into a room that is currently joined to the other side.
-                    if (!commandAperture(ship, tick, otherDoor, false)) {
+                    if (!commandAperture(ship, tick, otherDoor, false)
+                            || refusedLastTick(ship.ship(), otherDoor)) {
                         stall = AirlockStall.DOOR_REFUSED;
                     }
                     next = next.ticked();
@@ -465,7 +657,8 @@ public final class AirlockSystem implements ShipLifecycleListener, AirlockComman
                     next = next.inPhase(AirlockPhase.UNLOCKED);
                 } else if (equalised(next.target(), lockPressure, interlock)
                         && interlock.permitsOpening()) {
-                    if (!commandAperture(ship, tick, targetDoor, true)) {
+                    if (!commandAperture(ship, tick, targetDoor, true)
+                            || refusedLastTick(ship.ship(), targetDoor)) {
                         stall = AirlockStall.DOOR_REFUSED;
                     }
                     next = next.ticked();
@@ -495,9 +688,7 @@ public final class AirlockSystem implements ShipLifecycleListener, AirlockComman
                 }
             }
             case RESEALING -> {
-                if (!targetDoor.open() && !otherDoor.open()) {
-                    next = next.inPhase(AirlockPhase.IDLE);
-                } else {
+                if (targetDoor.open() || otherDoor.open()) {
                     boolean commanded = true;
                     if (targetDoor.open()) {
                         commanded &= commandAperture(ship, tick, targetDoor, false);
@@ -505,8 +696,33 @@ public final class AirlockSystem implements ShipLifecycleListener, AirlockComman
                     if (otherDoor.open()) {
                         commanded &= commandAperture(ship, tick, otherDoor, false);
                     }
-                    if (!commanded) {
+                    if (!commanded
+                            || refusedLastTick(ship.ship(), targetDoor)
+                            || refusedLastTick(ship.ship(), otherDoor)) {
                         stall = AirlockStall.DOOR_REFUSED;
+                    }
+                    next = next.ticked();
+                } else if (interiorInterlock.permitsOpening()) {
+                    next = next.inPhase(AirlockPhase.IDLE);
+                } else {
+                    // A lock parks at the ship's own pressure, not at whatever the last cycle left
+                    // in it. That is not tidiness: an evacuated lock's outer door has almost no
+                    // differential across it, so the interlock would permit anyone to open the hull
+                    // — and from inside the lock, an inward cycle is the second half of walking a
+                    // stranger aboard. Independent review found exactly that path. Repressurising
+                    // before the lock is called sealed puts a full atmosphere back behind the outer
+                    // door, where the interlock is what refuses it again.
+                    nextDemand.add(controller.key());
+                    demand = tuning.pumpWatts();
+                    served = servedWatts(ship.ship(), controller.key(), demand);
+                    if (served < demand) {
+                        stall = AirlockStall.UNPOWERED;
+                    } else {
+                        Pumped result = pump(
+                                ship, view, AirlockSide.INTERIOR, lock, interior,
+                                lockPressure, interiorPressure);
+                        pumped = result.moles();
+                        stall = result.stall();
                     }
                     next = next.ticked();
                 }
@@ -565,8 +781,7 @@ public final class AirlockSystem implements ShipLifecycleListener, AirlockComman
         // the old number stalls one pascal past its own goal with nothing left to pump. Solving for
         // the amount at which the two sides are exactly the threshold apart is what makes the
         // equalisation converge in one step and stop there.
-        double gap = Math.abs(interiorPressure - lockPressure)
-                - doorPolicy.pressureInterlockThresholdPascals();
+        double gap = Math.abs(interiorPressure - lockPressure) - interlockThresholdPascals;
         if (gap <= 0.0) {
             return new Pumped(0.0, AirlockStall.NONE);
         }
@@ -600,12 +815,11 @@ public final class AirlockSystem implements ShipLifecycleListener, AirlockComman
     /** Ask every door component of one aperture for a position, and say whether all were taken. */
     private boolean commandAperture(
             ShipHandle ship, TickStamp tick, CompartmentConnection aperture, boolean open) {
+        // No second budget here: AirlockLayout already refused any aperture wider than
+        // maximumDoorCellsPerAperture, so the loop is bounded by that one number at the only place
+        // it is decided. A cap repeated here would read as an independent limit that can disagree.
         boolean accepted = true;
-        int commanded = 0;
         for (BlockCell cell : aperture.cells()) {
-            if (commanded >= tuning.maximumDoorCellsPerAperture()) {
-                break;
-            }
             ComponentRecord door = doorAt(ship.ship(), cell);
             if (door == null) {
                 continue;
@@ -614,7 +828,6 @@ public final class AirlockSystem implements ShipLifecycleListener, AirlockComman
             if (extension.open() == open) {
                 continue;
             }
-            commanded++;
             DoorRequestResult result = doors.requestDoor(
                     ship,
                     door.key(),
@@ -625,6 +838,29 @@ public final class AirlockSystem implements ShipLifecycleListener, AirlockComman
             }
         }
         return accepted;
+    }
+
+    /**
+     * Whether the door system refused this aperture the last time it decided it.
+     *
+     * <p>{@link DoorCommandPort} answers whether the P3 intake took the request; whether the door
+     * moved is decided a tick later against power, damage and obstruction. Without reading that
+     * back, a cycle waiting on a destroyed door reports {@code NONE} forever — advancing, it says,
+     * while one door of the lock stands open. The three reasons
+     * {@link AirlockStall#DOOR_REFUSED} names are all on this side of the boundary.
+     */
+    private boolean refusedLastTick(ShipKey ship, CompartmentConnection aperture) {
+        for (BlockCell cell : aperture.cells()) {
+            BulkheadOutcome outcome = doorOutcomes.lastDoorOutcome(ship, cell).orElse(null);
+            if (outcome == BulkheadOutcome.OBSTRUCTED
+                    || outcome == BulkheadOutcome.UNPOWERED
+                    || outcome == BulkheadOutcome.DAMAGED
+                    || outcome == BulkheadOutcome.COMMIT_CONFLICT
+                    || outcome == BulkheadOutcome.PRESSURE_INTERLOCK) {
+                return true;
+            }
+        }
+        return false;
     }
 
     private AirlockStatus stage(
@@ -769,6 +1005,8 @@ public final class AirlockSystem implements ShipLifecycleListener, AirlockComman
         private TickStamp lastDeclared;
         private TickStamp lastSolved;
         private AirlockShipView last;
+        private int cursor;
+        private long lastTopologyVersion = -1L;
         private final Map<ComponentKey, AirlockSide> requests = new LinkedHashMap<>();
         private final Map<ComponentKey, StagedAirlock> staged = new LinkedHashMap<>();
         private final LinkedHashSet<ComponentKey> demand = new LinkedHashSet<>();

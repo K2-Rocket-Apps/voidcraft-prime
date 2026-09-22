@@ -207,12 +207,14 @@ public interface DevCommandGateway {
     /**
      * Cycles one airlock toward a side, with a server-origin grant.
      *
-     * <p>It bypasses the station lease a console would hold, and the exterior-access entitlement
-     * that console session would be checked for, and nothing else: the interlock, the power draw,
-     * the gas conservation, and the revision-fenced commit all still apply. That is the same
-     * bypass {@link #helmManeuver} documents and for the same reason — a headless server has no
-     * player to stand at a console block — and it is why the whole suite is behind
-     * {@code -Dvoidcraft.devCommands=true} plus permission level 4.
+     * <p>It does <b>not</b> go through the station
+     * pipeline at all: it skips authentication, the submission budget, the replay watermark,
+     * payload shape, the lifecycle fence, the Damage Control domain, the control lease, the station
+     * context, the exterior-access entitlement <em>and the ADR-0018 audit</em>. Everything below it
+     * is the production path — the interlock, the pump's watts, the conserved transfer, the
+     * revision-fenced commit — but nothing above it is. That is what a permission-level-4 command
+     * behind {@code -Dvoidcraft.devCommands=true} is for, and it is why the entitlement's own
+     * evidence is the station-path tests rather than this.
      *
      * @param ship the ship
      * @param controller the airlock controller component

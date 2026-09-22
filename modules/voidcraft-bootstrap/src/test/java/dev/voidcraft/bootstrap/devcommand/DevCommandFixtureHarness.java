@@ -219,8 +219,9 @@ final class DevCommandFixtureHarness {
                 atmosphereGas,
                 allocation,
                 decompression,
+                decompression,
                 AirlockTuning.defaults(),
-                DecompressionTuning.defaults());
+                DecompressionTuning.defaults().pressureInterlockThresholdPascals());
         ships.lifecycle().addLifecycleListener(airlocks);
 
         context = new DevCommandContext(

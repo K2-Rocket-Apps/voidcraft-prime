@@ -127,11 +127,25 @@ public record StationPermissions(
      * Whether a role may cycle a lock toward vacuum, or hand-crank a door past its interlock.
      *
      * <p>A third entitlement rather than a third domain, and a narrower one than the domain it sits
-     * inside. Damage Control's job is doors — closing a bulkhead on a fire, opening one to reach a
-     * breach — and none of that is the same decision as letting the outside in. A server that wants
-     * a second role able to work bulkheads during an emergency grants it
-     * {@link CommandDomain#DAMAGE_CONTROL} and leaves this set alone; the new role then closes
-     * bulkheads and is refused at the outer door, which is exactly the separation this exists for.
+     * inside. What it gates is the <em>airlock</em> — cycling one either way, and hand-cranking any
+     * door past its interlock — not doors in general: a role with the Damage Control domain and no
+     * entitlement still opens, closes and automates every ordinary door and bulkhead on the ship.
+     * A server that wants a second role able to work bulkheads during an emergency grants it
+     * {@link CommandDomain#DAMAGE_CONTROL} and leaves this set alone; that role then works
+     * bulkheads and is refused at the lock, which is the separation this exists for.
+     *
+     * <p>Both directions of a cycle need it, not only the outward one. An earlier draft entitled
+     * the outward half alone, on the reasoning that moving between a lock and the ship is ordinary
+     * door work; independent review showed that walks around itself, because an actor who may run
+     * either half unentitled can run both — out through an evacuated lock's outer door, which the
+     * interlock permits precisely because the lock is empty, and then inward.
+     *
+     * <p><b>The shipped default is deliberately permissive.</b> {@link #standard()} entitles
+     * {@code voidcraft:damage_control}, which is also the only role holding the
+     * {@code DAMAGE_CONTROL} domain, so out of the box "whoever may work doors may work the lock".
+     * Narrowing it is an operator action — {@link #withExteriorAccessRoles} takes any set,
+     * including the empty one — and the separation only bites once a server has granted a second
+     * role the domain. That is a starting position, not the whole answer to who may open a hull.
      *
      * <p>Holding it grants no domain: a role that is entitled here and has no
      * {@code DAMAGE_CONTROL} domain is refused one stage earlier, for the ordinary reason.
