@@ -218,7 +218,7 @@ suite's existing permission-level-4 and off-by-default flag.
 | Delete an unreadable breach file | It is the only non-reconstructible state; a build that cannot read it must not destroy it |
 | Publish a clean view while the initial index is still building | A consumer would flow gas through a wall the mirror has not read |
 | Bulkhead-control policy, blast policy, automatic closing | ADR-0032's consequences reserve these for Issue #30; [ADR-0035](0035-decompression-effects-and-powered-automatic-bulkheads.md) now supplies the policy while this record remains the topology mutation owner |
-| Deferring the door *command kind* to Issue #29 | Attempted, and wrong: a crew member opening an airlock is not bulkhead control, and Issue #29 did not scope a command path. [ADR-0035](0035-decompression-effects-and-powered-automatic-bulkheads.md) now supplies it through Issue #30's Damage Control path |
+| Deferring the door *command kind* to Issue #29 | **Superseded by Issue #100.** Attempted, and wrong: a crew member opening an airlock is not bulkhead control, and Issue #29 did not scope a command path. Issue #100 filed that gap rather than leaving it implied; [ADR-0035](0035-decompression-effects-and-powered-automatic-bulkheads.md) supplies the machinery through Issue #30's Damage Control path, and Issue #100 owns and proves the command contract in front of it — stage 9 resolves the target *as a door*, and admission, role, lease, shape, target, and non-coalescing are pinned by `AtmosphereDoorStationPathTest` and, end to end against a fake ship, by `AtmosphereFakeShipIntegrationTest`. `CompartmentTopologySystem.setDoor` is no longer a mutation only tests and a server-origin call can reach |
 
 ## What is still not proven
 
