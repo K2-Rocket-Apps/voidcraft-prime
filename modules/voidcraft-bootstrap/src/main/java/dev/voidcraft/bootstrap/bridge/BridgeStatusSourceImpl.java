@@ -146,6 +146,10 @@ public final class BridgeStatusSourceImpl implements BridgeStatusSource {
         }
         int[] out = new int[BridgeStationBlockEntity.HELM_STATUS_SIZE];
         out[BridgeStationBlockEntity.IDX_PRESENT] = 1;
+        // Matches achievedPermille()'s own "nothing requested" default: with no authority snapshot
+        // yet (kinematics arrived before this ship's first commitAuthority), a bare `0` here would
+        // misread as a fully starved allocator rather than as nothing having been asked yet.
+        out[BridgeStationBlockEntity.HELM_IDX_THRUST_ACHIEVED_PERMILLE] = 1000;
         authority.ifPresent(snapshot -> {
             out[BridgeStationBlockEntity.HELM_IDX_TOKEN_HELD] = snapshot.tokenId().isPresent() ? 1 : 0;
             out[BridgeStationBlockEntity.HELM_IDX_STATUS] = snapshot.status().ordinal();
