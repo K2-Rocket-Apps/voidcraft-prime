@@ -133,6 +133,13 @@ def scannedPaths = [
     // directory is prose and a script this repository authors and is scanned.
     "verification/issue-26-guided-weapons-point-defense/README.md",
     "verification/issue-26-guided-weapons-point-defense/scripts",
+    // Issue #163, on the same footing as #156 below it: prose, a capture script, and two harnesses
+    // this repository authors. The state log beside the screenshots is machine-written and is not
+    // scanned, for the reason the evidence/ note above gives.
+    "verification/issue-163-lock-ui/README.md",
+    "verification/issue-163-lock-ui/capture.sh",
+    "verification/issue-163-lock-ui/LockPreview.java.txt",
+    "verification/issue-163-lock-ui/TacticalPreview.java.txt",
     "verification/issue-156-point-defense-presentation/README.md",
     "verification/issue-156-point-defense-presentation/capture.sh",
     "verification/issue-156-point-defense-presentation/PointDefensePreview.java.txt",

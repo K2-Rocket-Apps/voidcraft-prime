@@ -212,6 +212,11 @@ line rather than an unfinished state:
   this panel does not draw yet. A button with nothing to point at would be inventing a command path
   rather than building one.
 
+**Nothing in the game designates a target yet**, on this console or anywhere else: `TARGETING_SELECT`
+has a handler (`TargetSelectionHandler`, Issue #36) and no sender — no key, no packet, no command.
+So no seat can hold a lock in a world today, whatever it is sitting at. That is the real reason the
+captures below are not an in-world run, and it is #162's surface to add, not this issue's.
+
 A console panel is a fixed rectangle and a seat may hold up to `LockProjection.MAXIMUM_PER_OBSERVER`
 (16) locks whose rows differ in height, so what fits is a real decision and `LockPanel` makes it,
 unit-tested: rows keep their published order, a row is never half-drawn, a line is reserved for the
@@ -284,10 +289,11 @@ never advances a lock of its own and that both surfaces read one tracker. Its as
 checked by mutation: removing the designation, the jammer, or the release each turns a test red.
 
 **What that does not prove.** Nobody has yet stood at a Tactical console *in a world*, on a ship
-whose own sensor suite detected another hull, and watched a lock acquire — the remaining gap is a
-live in-world run, and it needs tooling this issue does not add (a sensor array on the dev fixture
-rig and a designation command; #135 and #162 are where the console's own content and the rest of
-the bridge come from). The `lock-states*.png` captures and the clip still show **synthetic** rows,
+whose own sensor suite detected another hull, and watched a lock acquire. Nobody can yet: as above,
+no sender for `TARGETING_SELECT` exists in the game, so there is no way to designate a target from
+inside a world at all, and a lock nothing can start is a lock nothing can watch. Closing that needs
+a designation surface (#162) and a sensor array the dev fixture rig does not install (#135 builds
+out the rest of the bridge); both are outside this issue, and neither is a gap in this component. The `lock-states*.png` captures and the clip still show **synthetic** rows,
 and only the Tactical captures show server-produced ones. Also unverified: any GUI scale other
 than 2 and any window size other than 1280×720; a longer translation; how the pulse and the 20 Hz
 easing *feel* on real hardware (everything here is software-rendered); and the settle, decay, and

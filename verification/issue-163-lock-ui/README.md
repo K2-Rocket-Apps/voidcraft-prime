@@ -41,7 +41,9 @@ go by. That is the memory `docs/target-lock-ui.md` describes, working end to end
 **They still are not an in-world run.** The panels are drawn on the title screen, the ships are
 `ShipKey(1)` and `ShipKey(2)` rather than hulls anybody assembled, and no sensor suite swept
 anything — the observation is placed into the ledger directly, which is the one input a real sweep
-would have supplied. Nobody has yet sat at a console in a world and watched a lock acquire.
+would have supplied. Nobody has yet sat at a console in a world and watched a lock acquire, and
+nobody can: nothing in the game sends `TARGETING_SELECT`, so no target can be designated from
+inside a world at all yet. See `docs/target-lock-ui.md`.
 
 ## What was proved
 
