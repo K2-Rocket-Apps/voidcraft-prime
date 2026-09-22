@@ -377,7 +377,11 @@ broken_section = log[break_at:]
 
 
 def last_power_line(text):
-    lines = [l for l in text.splitlines() if l.startswith("power: networks=")]
+    # Not startswith: every server line carries a "[hh:mm:ss] [thread/level] (logger) "
+    # prefix ahead of the command output, so an anchored match found nothing and the
+    # two assertions below silently compared against "" until this was noticed against
+    # a real run's log.
+    lines = [l for l in text.splitlines() if "power: networks=" in l]
     return lines[-1] if lines else ""
 
 
