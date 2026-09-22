@@ -286,6 +286,40 @@ public final class TacticalConsolePanel {
         return new Slot(LEFT_X + 80, designationRowY(), 56);
     }
 
+    /** @return the button that swaps the section boxes for Issue #164's tactical plot, and back */
+    public static Slot plotSlot() {
+        return new Slot(LEFT_X + 140, designationRowY(), 50);
+    }
+
+    /** @return the button that turns the plot's legend to its next page, shown only in plot view */
+    public static Slot plotPageSlot() {
+        return new Slot(LEFT_X + 194, designationRowY(), COLUMN_WIDTH - 194);
+    }
+
+    /**
+     * Where the plot view draws: over every section box, from the top of the columns to the bottom of
+     * the lowest one, so no section shows through it. The title, the alert band, the designation
+     * buttons and the command bar stay where they are and keep working while the crew reads the plot:
+     * the buttons are drawn over the view, and the plot's own content ends above every one of them.
+     *
+     * @return the region, relative to the panel's top-left corner
+     */
+    public static PlotRegion plotRegion() {
+        int bottom = BOXES.stream().mapToInt(Box::bottom).max().orElse(COLUMNS_TOP);
+        return new PlotRegion(LEFT_X, COLUMNS_TOP, WIDTH - 2 * PAD, bottom - COLUMNS_TOP);
+    }
+
+    /**
+     * The plot view's region.
+     *
+     * @param x the left edge, relative to the panel
+     * @param y the top edge, relative to the panel
+     * @param width the width
+     * @param height the height
+     */
+    public record PlotRegion(int x, int y, int width, int height) {
+    }
+
     private static int designationRowY() {
         return box(TacticalSection.Id.EWAR).bottom() + SECTION_GAP;
     }

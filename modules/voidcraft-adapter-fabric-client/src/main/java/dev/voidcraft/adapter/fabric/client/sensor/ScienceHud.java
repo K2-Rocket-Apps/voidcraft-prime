@@ -5,11 +5,10 @@ import dev.voidcraft.adapter.fabric.client.damage.HullImpactClientState;
 import dev.voidcraft.client.bridge.AccessibilityConfig;
 import dev.voidcraft.client.bridge.ConsolePalette;
 import dev.voidcraft.client.lock.LockTracker;
+import dev.voidcraft.client.sensor.ContactPlot;
 import dev.voidcraft.client.sensor.ScienceHudPresentation;
 import dev.voidcraft.contract.sensor.ScienceProjection;
-import dev.voidcraft.model.ewar.InterferenceBand;
 import dev.voidcraft.model.shield.ShieldRegion;
-import java.util.List;
 import java.util.Locale;
 import java.util.Optional;
 import net.fabricmc.fabric.api.client.rendering.v1.HudRenderCallback;
@@ -18,19 +17,21 @@ import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.network.chat.Component;
 
 /**
- * The Science and Tactical corner readout: contact confidence, freshness, scan progress, every
- * disclosed fact, and uncertainty for every contact this player holds, plus their own designated
- * solution when they hold one, their own locks, their own suite's interference band when it has
- * anything to say, and — for a seat that may command it — how their own hull's point-defense array
- * is set.
+ * The Science and Tactical corner readout: Issue #164's tactical plot of every contact this player
+ * holds — where each is, how well it is known, how stale it is, how deeply it is classified and how
+ * much another scan would buy, and whether it is locked — plus their own designated solution when
+ * they hold one, their own locks, their own suite's interference band when it has anything to say,
+ * and — for a seat that may command it — how their own hull's point-defense array is set.
  *
  * <p>Every value drawn here is one this player's own client already received in {@link
- * ScienceClientState} — nothing is computed, only formatted, matching {@code ShieldImpactHud}'s own
- * split between decoding and presentation. Locks are drawn by {@link LockIndicator}, the one lock
- * component, which the Tactical console calls the same way.
+ * ScienceClientState} — nothing is computed from anywhere else, only derived and formatted,
+ * matching {@code ShieldImpactHud}'s own split between decoding and presentation. The plot is drawn
+ * by {@link ContactPlotPanel} from {@code ContactPlotPresentation}'s reading of the report; locks
+ * are drawn by {@link LockIndicator}, the one lock component, which the plot rings contacts with and
+ * the Tactical console calls the same way.
  *
- * <p>Its one colour comes from Issue #148's shared {@link ConsolePalette} rather than a private
- * constant, so a plain HUD readout line reads the same white as a bridge console's own high-value
+ * <p>Its colours come from Issue #148's shared {@link ConsolePalette} rather than private
+ * constants, so a plain HUD readout line reads the same white as a bridge console's own high-value
  * text instead of the two ever drifting apart by hand.
  */
 public final class ScienceHud {
@@ -44,6 +45,42 @@ public final class ScienceHud {
      * minutes ago cannot be mistaken for a current one.
      */
     private static final long HULL_IMPACT_READOUT_MAX_AGE_TICKS = 200L;
+
+    /** Space between the plot and the lines under it. */
+    private static final int PLOT_GAP = 4;
+
+    /**
+     * The report the plot was last derived from, compared by identity: a new report is a new object,
+     * and a frame between reports re-derives nothing.
+     */
+    private static ScienceProjection plottedReport;
+
+    private static ContactPlot plot = ContactPlot.EMPTY;
+
+    private static ContactPlotPanel.Prepared prepared;
+
+    /** The height the plot used on the frame just drawn, read back out of the managed draw. */
+    private static int plotHeight;
+
+    /** Where this frame's plot goes, and under which settings: what {@link #DRAW_PLOT} reads. */
+    private static int plotX;
+    private static int plotY;
+    private static AccessibilityConfig plotAccessibility;
+
+    /**
+     * The one surface the plot is drawn through, rebound to each frame's graphics: the game makes a
+     * new {@link GuiGraphics} every frame, and a new surface with it would be an allocation per frame
+     * for nothing.
+     */
+    private static ContactPlotSurface surface;
+
+    /**
+     * The plot's managed draw, built once. A lambda capturing this frame's locals would be a new
+     * object every frame; this one reads the statics above, which the frame sets just before it runs.
+     */
+    private static final Runnable DRAW_PLOT = () -> plotHeight = ContactPlotPanel.render(surface, plotX, plotY,
+            prepared, ScienceClientState.locks(), ScienceClientState.tick(), plotAccessibility,
+            ContactPlotPaging.page());
 
     private ScienceHud() {
     }
@@ -67,38 +104,41 @@ public final class ScienceHud {
         // A Damage Control seat's readout does not depend on this player also holding a live
         // sensor contact, so every row below folds an absent report to an empty value rather than
         // short-circuiting the whole HUD the way the report-only early return above used to.
-        List<ScienceHudPresentation.ContactRow> rows =
-                report.map(ScienceHudPresentation::rowsOf).orElseGet(List::of);
         Optional<ScienceHudPresentation.SolutionRow> solution =
                 report.flatMap(ScienceHudPresentation::solutionRowOf);
         LockTracker locks = ScienceClientState.locks();
-        Optional<InterferenceBand> interference =
-                report.flatMap(ScienceHudPresentation::interferenceRowOf);
         Optional<ScienceHudPresentation.PointDefenseRow> pointDefense =
                 report.flatMap(ScienceHudPresentation::pointDefenseRowOf);
-        if (rows.isEmpty() && solution.isEmpty() && locks.size() == 0 && interference.isEmpty()
-                && pointDefense.isEmpty() && hullImpact.isEmpty()) {
-            return;
-        }
         int x = 6;
         int y = 6;
-        for (ScienceHudPresentation.ContactRow row : rows) {
-            graphics.drawString(client.font, contactLine(row), x, y, LINE_COLOR, true);
-            y += LINE_HEIGHT;
+        AccessibilityConfig accessibility = AccessibilityHolder.get();
+        if (report.isPresent() && !ScienceHudPresentation.vacant(report.get())) {
+            // A vacant report is what a seat that stood up is sent last, so it draws nothing here; the
+            // Tactical console's plot view is where a seated crew member sees an empty sky.
+            if (report.get() != plottedReport) {
+                plottedReport = report.get();
+                plot = ScienceHudPresentation.plotOf(plottedReport);
+            }
+            surface = surface == null
+                    ? new ContactPlotSurface(graphics, client.font)
+                    : surface.bind(graphics, client.font);
+            prepared = ContactPlotPanel.prepare(
+                    prepared, plot, locks, accessibility, surface, ContactPlotPaging.HINT);
+            plotX = x;
+            plotY = y;
+            plotAccessibility = accessibility;
+            // One managed batch: the plot is hundreds of one-pixel fills, and outside a managed draw
+            // every fill and every string flushes the GUI buffer on its own.
+            graphics.drawManaged(DRAW_PLOT);
+            y += plotHeight + PLOT_GAP;
         }
         if (solution.isPresent()) {
             graphics.drawString(client.font, solutionLine(solution.get()), x, y, LINE_COLOR, true);
             y += LINE_HEIGHT;
         }
-        AccessibilityConfig accessibility = AccessibilityHolder.get();
         for (int i = 0; i < locks.size(); i++) {
             y += LockIndicator.render(
                     graphics, client.font, x, y, locks.track(i), ScienceClientState.tick(), accessibility);
-        }
-        if (interference.isPresent()) {
-            graphics.drawString(
-                    client.font, interferenceLine(interference.get()), x, y, LINE_COLOR, true);
-            y += LINE_HEIGHT;
         }
         if (pointDefense.isPresent()) {
             graphics.drawString(
@@ -108,20 +148,6 @@ public final class ScienceHud {
         if (hullImpact.isPresent()) {
             graphics.drawString(client.font, hullImpactLine(hullImpact.get()), x, y, LINE_COLOR, true);
         }
-    }
-
-    private static Component contactLine(ScienceHudPresentation.ContactRow row) {
-        return Component.translatable(
-                "voidcraft.science.contact",
-                row.token().value(),
-                permillePercent(row.confidencePermille()),
-                row.ageTicks(),
-                row.tier().name(),
-                row.deepestReachable().name(),
-                permillePercent(row.progressPermille()),
-                row.uncertaintyBand() + 1,
-                row.uncertaintyBandCount(),
-                String.join(", ", row.facts()));
     }
 
     private static Component solutionLine(ScienceHudPresentation.SolutionRow row) {
@@ -176,15 +202,10 @@ public final class ScienceHud {
         return ordinal >= 0 && ordinal < values.length ? values[ordinal].name() : values[0].name();
     }
 
-    private static Component interferenceLine(InterferenceBand band) {
-        return Component.translatable(
-                "voidcraft.ewar.interference",
-                Component.translatable(keyOf("voidcraft.ewar.band", band.name())));
-    }
-
     /**
-     * One translation key per enum constant, so an interference band reads as a word rather than
-     * as a shouted identifier. Locks are drawn by {@link LockIndicator}, which reads a lock's
+     * One translation key per enum constant, so a point-defense headline or a shield region reads as
+     * a word rather than as a shouted identifier. The interference band is worded by the plot's own
+     * legend. Locks are drawn by {@link LockIndicator}, which reads a lock's
      * cause as a reason sentence; {@code LockLangKeysTest} walks every state, cause and band to
      * prove no key it can ask for is missing.
      */

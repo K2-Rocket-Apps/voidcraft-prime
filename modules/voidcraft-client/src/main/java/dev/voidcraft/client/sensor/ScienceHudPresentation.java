@@ -158,6 +158,41 @@ public final class ScienceHudPresentation {
     }
 
     /**
+     * Whether a report holds no picture at all: no contact, no scan, no solution, no lock, no
+     * interference and no point-defense readout.
+     *
+     * <p>That is what the server sends a seat that stood up, as its last report, and what a seat that
+     * sees nothing looks like. The corner HUD draws nothing for it, so a crew member who has left the
+     * station is not left looking at the picture they had when they stood. The Tactical console's
+     * plot view still draws an empty sky for it, because a player at that console is seated and "no
+     * contacts held" is their answer.
+     *
+     * @param report the observer's whole Science picture
+     * @return true when there is nothing in it to show
+     */
+    public static boolean vacant(ScienceProjection report) {
+        Objects.requireNonNull(report, "report");
+        return report.knowledge().contacts().isEmpty()
+                && report.progress().isEmpty()
+                && report.solution().isEmpty()
+                && report.locks().isEmpty()
+                && report.interference() == InterferenceBand.NONE
+                && report.pointDefense().isEmpty();
+    }
+
+    /**
+     * Issue #164's tactical plot of every contact this observer holds, decided from this report
+     * alone. {@link ContactPlotPresentation#plotOf} has the rules; this is the HUD's one entry to it,
+     * beside the rows the other surfaces read.
+     *
+     * @param report the observer's whole Science picture
+     * @return the plot
+     */
+    public static ContactPlot plotOf(ScienceProjection report) {
+        return ContactPlotPresentation.plotOf(report);
+    }
+
+    /**
      * A short, human-readable description of every fact this contact discloses.
      *
      * <p>Each shape {@link DisclosedValue} may take carries exactly the resolution the observer

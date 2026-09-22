@@ -9,6 +9,7 @@ import dev.voidcraft.model.bridge.BridgeReadoutCadence;
 import dev.voidcraft.model.sensor.Confidence;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -90,10 +91,18 @@ public final class ScienceReportCadence {
     /**
      * Forgets every observer not in {@code active}.
      *
+     * <p>Returns who was forgotten so the caller can tell them: a seat that stood up still holds
+     * the last report it was sent, and without a final empty one its client would keep showing a
+     * picture the seat no longer has.
+     *
      * @param active the observers still holding knowledge
+     * @return the observers that had been sent a report and are no longer active
      */
-    public void retain(Set<Long> active) {
+    public Set<Long> retain(Set<Long> active) {
+        Set<Long> retired = new LinkedHashSet<>(sent.keySet());
+        retired.removeAll(active);
         sent.keySet().retainAll(active);
+        return Set.copyOf(retired);
     }
 
     /**

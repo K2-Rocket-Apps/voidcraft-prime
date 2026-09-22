@@ -33,6 +33,7 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
+import java.util.function.BiPredicate;
 import java.util.function.Function;
 import java.util.function.ToIntFunction;
 import net.minecraft.server.MinecraftServer;
@@ -87,6 +88,15 @@ public final class ScienceReplicationHook {
     private final Function<ShipKey, PointDefenseModeCounts> pointDefense;
     private final int analysisFreshTicks;
     private final ScienceReportCadence cadence = new ScienceReportCadence();
+
+    /**
+     * What a seat that stood up is sent last: no contacts, no progress, no solution, no locks, no
+     * interference and no point-defense readout — the report of a seat that holds no picture, on the
+     * same channel, in the same format, so no new field crosses the wire.
+     */
+    static final ScienceProjection VACANT = new ScienceProjection(
+            KnowledgeProjection.empty(), List.of(), Optional.empty(), List.of(), InterferenceBand.NONE,
+            Optional.empty());
 
     /**
      * The Issue #35 shape, for a composition root that has no lock registry to hand yet. It
@@ -228,8 +238,40 @@ public final class ScienceReplicationHook {
                 sentTo.add(actorId);
             }
         }
-        cadence.retain(active);
+        notifyRetired(cadence, active, online::get, ScienceReportSend::report);
         return Set.copyOf(sentTo);
+    }
+
+    /**
+     * Tells every seat that stood up since the last publish that it holds no picture any more.
+     *
+     * <p>A seat that stood up is no longer an observer, so the loop above never reaches it; without one
+     * last {@link #VACANT} report its client keeps drawing the picture it had when it stood (Issue
+     * #164). The cadence names exactly the actors it had sent a report to and that are no longer
+     * active, and forgets them, so each is told once. An actor who stood up and sat down again in the
+     * same tick is still active and is not told. A player who is not online is skipped; a report is
+     * only ever sent to the actor it describes.
+     *
+     * @param cadence the publish cadence, which remembers who was sent what
+     * @param active the actors holding knowledge this tick
+     * @param online the online player for an actor id, or null
+     * @param send how a report reaches a player
+     * @param <P> the player type
+     * @return the actors that were sent the vacant report
+     */
+    static <P> Set<Long> notifyRetired(
+            ScienceReportCadence cadence,
+            Set<Long> active,
+            Function<Long, P> online,
+            BiPredicate<P, ScienceProjection> send) {
+        Set<Long> told = new LinkedHashSet<>();
+        for (long retired : cadence.retain(active)) {
+            P player = online.apply(retired);
+            if (player != null && send.test(player, VACANT)) {
+                told.add(retired);
+            }
+        }
+        return Set.copyOf(told);
     }
 
     /**

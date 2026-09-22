@@ -111,6 +111,33 @@ public final class LockIndicator {
         return LockIndicatorLayout.rowHeight(readout);
     }
 
+    /**
+     * Draws only one lock's acquisition ring, centred on a point — the same ring, colour, pulse,
+     * fill and settle the row draws, for a surface that marks a lock where its contact is.
+     *
+     * <p>Issue #164's tactical plot rings each locked contact with this rather than drawing a lock
+     * of its own, so a lock reads the same on the plot as in the row beside it.
+     *
+     * @param graphics the surface to draw on
+     * @param centreX the ring's centre
+     * @param centreY the ring's centre
+     * @param track the lock to draw
+     * @param tick the client tick, for the pulse
+     * @param config the viewer's accessibility settings
+     */
+    public static void renderRing(
+            GuiGraphics graphics,
+            int centreX,
+            int centreY,
+            LockTracker.Track track,
+            long tick,
+            AccessibilityConfig config) {
+        Readout readout = track.readout();
+        int tone = LockPalette.toneArgb(readout.tone(), config);
+        double pulse = LockIndicatorLayout.pulses(readout.tone()) ? LockMotion.pulse(tick, config) : 1.0;
+        drawRing(graphics, centreX, centreY, track, tone, pulse, config);
+    }
+
     private static void drawRing(
             GuiGraphics graphics,
             int centreX,

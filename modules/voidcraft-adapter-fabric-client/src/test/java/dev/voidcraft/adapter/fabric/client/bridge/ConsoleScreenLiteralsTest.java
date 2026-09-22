@@ -64,7 +64,14 @@ class ConsoleScreenLiteralsTest {
                     + "/bridge/HelmConsolePanel.java",
             "modules/voidcraft-adapter-fabric-client/src/main/java/dev/voidcraft/adapter/fabric/client"
                     + "/bridge/HelmConsoleSurface.java",
-            "modules/voidcraft-client/src/main/java/dev/voidcraft/client/helm/HelmConsolePresentation.java");
+            "modules/voidcraft-client/src/main/java/dev/voidcraft/client/helm/HelmConsolePresentation.java",
+            // Issue #164's tactical plot: the panel that decides what it draws and the surface that draws it.
+            "modules/voidcraft-adapter-fabric-client/src/main/java/dev/voidcraft/adapter/fabric/client"
+                    + "/sensor/ContactPlotPanel.java",
+            "modules/voidcraft-adapter-fabric-client/src/main/java/dev/voidcraft/adapter/fabric/client"
+                    + "/sensor/ContactPlotSurface.java",
+            "modules/voidcraft-adapter-fabric-client/src/main/java/dev/voidcraft/adapter/fabric/client"
+                    + "/sensor/ContactPlotPaging.java");
 
     private static final Pattern STRING_LITERAL = Pattern.compile("\"((?:[^\"\\\\]|\\\\.)*)\"");
     private static final Pattern TRANSLATION_KEY = Pattern.compile("^[a-z][a-z0-9_]*(\\.[a-z0-9_]+)+$");
