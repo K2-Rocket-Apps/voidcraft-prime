@@ -928,7 +928,7 @@ final class CascadeHarness {
                 new ComponentPlacement(MAGAZINE_CELL, STARBOARD),
                 new ComponentHealth(100, 100), ComponentOperatingState.OPERATIONAL,
                 Optional.of(new MagazineExtension(
-                        LauncherTypes.MAGAZINE, torpedoLauncher, MunitionKind.TORPEDO,
+                        LauncherTypes.MAGAZINE, Optional.of(torpedoLauncher), MunitionKind.TORPEDO,
                         new MagazineState(4, 0, MunitionKind.TORPEDO))),
                 ComponentCause.EXPLICIT_MUTATION, world.tick()).orElseThrow().key();
     }

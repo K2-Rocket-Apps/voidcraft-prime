@@ -2,6 +2,7 @@ package dev.voidcraft.domain.launcher;
 
 import dev.voidcraft.domain.component.ComponentTypeCatalog;
 import dev.voidcraft.domain.component.ComponentTypeDescriptor;
+import dev.voidcraft.model.block.BlockTypeId;
 import dev.voidcraft.model.component.CapabilityId;
 import dev.voidcraft.model.component.ComponentTypeId;
 import java.util.Set;
@@ -20,6 +21,12 @@ public final class LauncherTypes {
 
     /** Declared by magazines; the power allocator's and station handler's capability query. */
     public static final CapabilityId MAGAZINE_CAPABILITY = new CapabilityId("voidcraft", "launcher/magazine");
+
+    /** The block a placed launcher mount is. New id; see {@code WeaponTypes.BEAM_MOUNT_BLOCK}. */
+    public static final BlockTypeId LAUNCHER_MOUNT_BLOCK = new BlockTypeId("voidcraft", "launcher_mount");
+
+    /** The block a placed magazine is. */
+    public static final BlockTypeId MAGAZINE_BLOCK = new BlockTypeId("voidcraft", "launcher_magazine");
 
     private LauncherTypes() {
     }

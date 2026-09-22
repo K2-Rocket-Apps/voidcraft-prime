@@ -9,10 +9,12 @@ import dev.voidcraft.model.launcher.MagazineState;
 import dev.voidcraft.model.projectile.MunitionKind;
 import java.nio.ByteBuffer;
 import java.util.Objects;
+import java.util.Optional;
 
 /**
  * Codec for {@link MagazineExtension}: schema 1 is a fixed-width big-endian long (the fed-launcher
- * key) followed by ints.
+ * key, or {@code 0} when unassociated — {@link ComponentKey} itself refuses zero, so it is safe as
+ * an "empty" sentinel here) followed by ints.
  *
  * <p>Unlike {@code WeaponExtensionCodec}, which serves two mount types (beam and spinal) and so
  * takes the type id as a constructor argument to validate against, this codec serves exactly one
@@ -41,7 +43,7 @@ public final class MagazineExtensionCodec implements ComponentExtensionCodec {
             throw new IllegalArgumentException("not a magazine extension: " + extension.getClass().getName());
         }
         ByteBuffer buffer = ByteBuffer.allocate(LENGTH);
-        buffer.putLong(magazine.feedsLauncher().value());
+        buffer.putLong(magazine.feedsLauncher().map(ComponentKey::value).orElse(0L));
         buffer.putInt(kindCode(magazine.loadedKind()));
         buffer.putInt(magazine.state().roundsLoaded());
         buffer.putInt(magazine.state().reloadTicksRemaining());
@@ -61,7 +63,9 @@ public final class MagazineExtensionCodec implements ComponentExtensionCodec {
                     "magazine extension payload must be " + LENGTH + " bytes, got " + payload.length);
         }
         ByteBuffer buffer = ByteBuffer.wrap(payload);
-        ComponentKey feedsLauncher = new ComponentKey(buffer.getLong());
+        long feedsLauncherRaw = buffer.getLong();
+        Optional<ComponentKey> feedsLauncher =
+                feedsLauncherRaw == 0L ? Optional.empty() : Optional.of(new ComponentKey(feedsLauncherRaw));
         MunitionKind kind = kindFor(buffer.getInt());
         int rounds = buffer.getInt();
         int reloadTicks = buffer.getInt();

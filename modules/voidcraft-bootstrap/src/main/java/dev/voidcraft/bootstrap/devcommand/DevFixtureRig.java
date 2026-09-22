@@ -398,7 +398,7 @@ final class DevFixtureRig {
                     tick);
             ComponentKey magazine = registerOrdnance(ctx, record, ship, LauncherTypes.MAGAZINE,
                     anchor.offset(0, 4, 0),
-                    new MagazineExtension(LauncherTypes.MAGAZINE, launcher, MunitionKind.TORPEDO,
+                    new MagazineExtension(LauncherTypes.MAGAZINE, Optional.of(launcher), MunitionKind.TORPEDO,
                             MagazineState.initial(MagazineTuning.torpedoMagazineDefaults(), MunitionKind.TORPEDO)),
                     tick);
             ComponentKey pointDefense = registerOrdnance(ctx, record, ship, PointDefenseTypes.MOUNT,

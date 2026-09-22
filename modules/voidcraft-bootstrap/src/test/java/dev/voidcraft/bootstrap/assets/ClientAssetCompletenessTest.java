@@ -13,6 +13,10 @@ import dev.voidcraft.adapter.fabric.bridge.BridgeIds;
 import dev.voidcraft.adapter.fabric.bridge.BridgeRegistrations;
 import dev.voidcraft.adapter.fabric.ewar.EwarIds;
 import dev.voidcraft.adapter.fabric.ewar.EwarRegistrations;
+import dev.voidcraft.adapter.fabric.launcher.LauncherIds;
+import dev.voidcraft.adapter.fabric.launcher.LauncherRegistrations;
+import dev.voidcraft.adapter.fabric.pointdefense.PointDefenseIds;
+import dev.voidcraft.adapter.fabric.pointdefense.PointDefenseRegistrations;
 import dev.voidcraft.adapter.fabric.power.PowerIds;
 import dev.voidcraft.adapter.fabric.power.PowerRegistrations;
 import dev.voidcraft.adapter.fabric.propulsion.PropulsionIds;
@@ -21,6 +25,8 @@ import dev.voidcraft.adapter.fabric.repair.RepairIds;
 import dev.voidcraft.adapter.fabric.repair.RepairRegistrations;
 import dev.voidcraft.adapter.fabric.shield.ShieldIds;
 import dev.voidcraft.adapter.fabric.shield.ShieldRegistrations;
+import dev.voidcraft.adapter.fabric.weapon.WeaponIds;
+import dev.voidcraft.adapter.fabric.weapon.WeaponRegistrations;
 import dev.voidcraft.client.audio.CombatCueProfile;
 import dev.voidcraft.model.audio.CombatCue;
 import java.io.IOException;
@@ -106,6 +112,9 @@ final class ClientAssetCompletenessTest {
         ShieldIds.class,
         PowerIds.class,
         AtmosphereIds.class,
+        WeaponIds.class,
+        LauncherIds.class,
+        PointDefenseIds.class,
     };
     private static final Class<?>[] REGISTRATION_CLASSES = {
         RepairRegistrations.class,
@@ -115,6 +124,9 @@ final class ClientAssetCompletenessTest {
         ShieldRegistrations.class,
         PowerRegistrations.class,
         AtmosphereRegistrations.class,
+        WeaponRegistrations.class,
+        LauncherRegistrations.class,
+        PointDefenseRegistrations.class,
     };
 
     @Test

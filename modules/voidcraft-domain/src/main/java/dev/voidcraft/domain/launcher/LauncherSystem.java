@@ -447,7 +447,7 @@ public final class LauncherSystem {
 
     private Optional<ComponentRecord> magazineFeeding(ShipKey ship, ComponentKey launcher) {
         for (ComponentRecord record : components.byCapability(ship, LauncherTypes.MAGAZINE_CAPABILITY)) {
-            if (magazineExtensionOf(record).feedsLauncher().equals(launcher)) {
+            if (magazineExtensionOf(record).feedsLauncher().filter(launcher::equals).isPresent()) {
                 return Optional.of(record);
             }
         }

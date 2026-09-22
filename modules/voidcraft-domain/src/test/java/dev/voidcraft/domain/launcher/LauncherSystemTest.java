@@ -273,7 +273,8 @@ class LauncherSystemTest {
     }
 
     private ComponentRecord registerMagazine(ComponentKey feedsLauncher, MunitionKind loadedKind, MagazineState state) {
-        MagazineExtension extension = new MagazineExtension(LauncherTypes.MAGAZINE, feedsLauncher, loadedKind, state);
+        MagazineExtension extension =
+                new MagazineExtension(LauncherTypes.MAGAZINE, Optional.of(feedsLauncher), loadedKind, state);
         return registry.register(
                 ship,
                 LauncherTypes.MAGAZINE,
