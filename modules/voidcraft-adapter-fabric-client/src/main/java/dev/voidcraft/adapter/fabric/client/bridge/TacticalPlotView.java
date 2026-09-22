@@ -31,6 +31,18 @@ public final class TacticalPlotView {
     private ContactPlotPanel.Prepared prepared;
     private ContactPlotSurface surface;
 
+    /** Where the view goes on the panel; fixed by the panel's layout, so worked out once. */
+    private static final TacticalConsolePanel.PlotRegion REGION = TacticalConsolePanel.plotRegion();
+
+    /**
+     * How many legend pages the last frame drew.
+     *
+     * @return at least one
+     */
+    public int pages() {
+        return prepared == null ? 1 : prepared.pages();
+    }
+
     /**
      * Draws the view.
      *
@@ -61,7 +73,7 @@ public final class TacticalPlotView {
         }
         surface = surface == null ? new ContactPlotSurface(graphics, font) : surface.bind(graphics, font);
         prepared = ContactPlotPanel.prepare(prepared, plot, locks, accessibility, surface, ContactPlotPaging.HINT);
-        TacticalConsolePanel.PlotRegion region = TacticalConsolePanel.plotRegion();
+        TacticalConsolePanel.PlotRegion region = REGION;
         int x = left + region.x();
         int y = top + region.y();
         graphics.drawManaged(() -> {

@@ -11,6 +11,7 @@ import dev.voidcraft.model.sensor.DisclosedField;
 import dev.voidcraft.model.sensor.DisclosedValue;
 import dev.voidcraft.model.sensor.KnowledgeField;
 import dev.voidcraft.model.sensor.ScanTier;
+import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
 import java.util.Locale;
@@ -102,6 +103,7 @@ public final class ContactPlotPanel {
     static final String PAGE_KEY = "voidcraft.plot.page";
     static final String FACTS_KEY = "voidcraft.plot.facts";
     static final String FACT_SEPARATOR_KEY = "voidcraft.plot.fact_separator";
+    static final String FACTS_MORE_KEY = "voidcraft.plot.facts_more";
 
     private ContactPlotPanel() {
     }
@@ -184,7 +186,7 @@ public final class ContactPlotPanel {
         private final Component empty;
         private final Component jam;
         private final Component[] compass;
-        private final Component[] facts;
+        private final Component[][] facts;
         private final int[] pageStarts;
         private final int[] pageOf;
         private final Component[] pageLines;
@@ -203,7 +205,7 @@ public final class ContactPlotPanel {
                 Component empty,
                 Component jam,
                 Component[] compass,
-                Component[] facts,
+                Component[][] facts,
                 int[] pageStarts,
                 int[] pageOf,
                 Component[] pageLines) {
@@ -236,13 +238,13 @@ public final class ContactPlotPanel {
         }
 
         /**
-         * The line of every other disclosed fact for one contact.
+         * The lines of every other disclosed fact for one contact, wrapped to the legend's width.
          *
          * @param index the contact, in plot order
-         * @return the line, empty when the contact discloses nothing beyond what the plot draws
+         * @return the lines, none when the contact discloses nothing beyond what the plot draws
          */
-        public Optional<Component> facts(int index) {
-            return Optional.ofNullable(facts[index]);
+        public List<Component> facts(int index) {
+            return List.of(facts[index]);
         }
 
         /**
@@ -353,7 +355,7 @@ public final class ContactPlotPanel {
         int[] labelWidths = new int[contacts.size()];
         Component[] rows = new Component[contacts.size()];
         Component[] details = new Component[contacts.size()];
-        Component[] facts = new Component[contacts.size()];
+        Component[][] facts = new Component[contacts.size()][];
         for (int index = 0; index < contacts.size(); index++) {
             ContactPlot.Contact contact = contacts.get(index);
             labels[index] = labelOf(contact);
@@ -361,9 +363,7 @@ public final class ContactPlotPanel {
             rows[index] = fit.clip(cued(rowOf(contact, labels[index]), ContactPlotLayout.stateOf(contact), config),
                     LEGEND_WIDTH);
             details[index] = fit.clip(detailOf(contact, trackFor(locks, contact)), LEGEND_WIDTH - DETAIL_INDENT);
-            if (!contact.facts().isEmpty()) {
-                facts[index] = fit.clip(factsOf(contact), LEGEND_WIDTH - DETAIL_INDENT);
-            }
+            facts[index] = factLinesOf(contact, fit);
         }
         int[] order = legendOrder(contacts, locks);
         Component jam = null;
@@ -431,13 +431,22 @@ public final class ContactPlotPanel {
      * line when it has one, and its text-alternative line when the viewer asked for them, and a page
      * holds as many whole contacts as fit under the heading, any interference line and the page line.
      */
-    static int[] pagesOf(int[] order, Component[] facts, boolean jammed, boolean textAlternatives) {
-        int room = MAX_LEGEND_LINES - 2 - (jammed ? 1 : 0);
+    static int[] pagesOf(int[] order, Component[][] facts, boolean jammed, boolean textAlternatives) {
+        int whole = MAX_LEGEND_LINES - 1 - (jammed ? 1 : 0);
+        int total = 0;
+        for (int index : order) {
+            total += 1 + facts[index].length + (textAlternatives ? 1 : 0);
+        }
+        if (total <= whole) {
+            // Everything fits on one page, which draws no page line, so that line's room is not held back.
+            return new int[] {0};
+        }
+        int room = whole - 1;
         int[] starts = new int[Math.max(1, order.length)];
         int pages = 1;
         int used = 0;
         for (int position = 0; position < order.length; position++) {
-            int cost = 1 + (facts[order[position]] != null ? 1 : 0) + (textAlternatives ? 1 : 0);
+            int cost = 1 + facts[order[position]].length + (textAlternatives ? 1 : 0);
             if (used + cost > room && used > 0) {
                 starts[pages++] = position;
                 used = 0;
@@ -643,8 +652,9 @@ public final class ContactPlotPanel {
             int colour = ContactPlotLayout.colourOf(contacts.get(index), config);
             surface.text(prepared.rows[index], x, y + line * LINE, colour);
             line++;
-            if (prepared.facts[index] != null) {
-                surface.text(prepared.facts[index], x + DETAIL_INDENT, y + line * LINE, ConsolePalette.TEXT_UNIT);
+            Component[] factLines = prepared.facts[index];
+            for (int fact = 0; fact < factLines.length; fact++) {
+                surface.text(factLines[fact], x + DETAIL_INDENT, y + line * LINE, ConsolePalette.TEXT_UNIT);
                 line++;
             }
             if (prepared.textAlternatives) {
@@ -660,20 +670,54 @@ public final class ContactPlotPanel {
     }
 
     /**
+     * The most lines one contact's facts wrap to. A deep analysis can disclose dozens of entries
+     * (sixteen subsystems, their health and their cells); past this many lines the last one ends in an
+     * ellipsis and the Science console, which lists every fact, is where the rest are read.
+     */
+    public static final int MAX_FACT_LINES = 4;
+
+    /**
      * Every other disclosed fact, one translated word per field and the value exactly as it was
      * disclosed: a bucket as its index out of its count, an exact value as the number, a vector as its
-     * three components. Nothing is converted into a unit or a guess.
+     * three components. Nothing is converted into a unit or a guess. The facts wrap across lines at the
+     * legend's width, in the report's order, up to {@link #MAX_FACT_LINES}.
      */
-    private static Component factsOf(ContactPlot.Contact contact) {
-        MutableComponent line = Component.empty();
+    private static Component[] factLinesOf(ContactPlot.Contact contact, TextFit fit) {
         List<DisclosedField> facts = contact.facts();
-        for (int index = 0; index < facts.size(); index++) {
-            if (index > 0) {
-                line.append(Component.translatable(FACT_SEPARATOR_KEY));
-            }
-            line.append(factOf(facts.get(index)));
+        if (facts.isEmpty()) {
+            return new Component[0];
         }
-        return Component.translatable(FACTS_KEY, line);
+        int width = LEGEND_WIDTH - DETAIL_INDENT;
+        List<Component> lines = new ArrayList<>();
+        MutableComponent line = Component.empty();
+        boolean lineEmpty = true;
+        for (DisclosedField entry : facts) {
+            Component fact = factOf(entry);
+            MutableComponent candidate = line.copy();
+            if (!lineEmpty) {
+                candidate.append(Component.translatable(FACT_SEPARATOR_KEY));
+            }
+            candidate.append(fact);
+            if (lineEmpty || fit.width(candidate) <= width) {
+                line = candidate;
+                lineEmpty = false;
+                continue;
+            }
+            lines.add(line);
+            line = Component.empty().append(fact);
+        }
+        lines.add(line);
+        int kept = Math.min(lines.size(), MAX_FACT_LINES);
+        Component[] out = new Component[kept];
+        for (int index = 0; index < kept; index++) {
+            Component text = Component.translatable(FACTS_KEY, lines.get(index));
+            if (index == kept - 1 && lines.size() > kept) {
+                // Some facts did not fit: an ellipsis says so rather than the line ending as if complete.
+                text = Component.translatable(FACTS_MORE_KEY, lines.get(index));
+            }
+            out[index] = fit.clip(text, width);
+        }
+        return out;
     }
 
     static Component factOf(DisclosedField fact) {

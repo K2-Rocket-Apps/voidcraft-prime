@@ -83,6 +83,8 @@ public final class TacticalConsoleScreen extends AbstractContainerScreen<Tactica
     @Override
     protected void init() {
         super.init();
+        // init runs again on every window resize, after the old widgets were cleared.
+        coveredByPlot.clear();
         add(TacticalConsolePanel.fireSlot(), "voidcraft.tactical.fire_primary",
                 "voidcraft.tactical.fire_primary.tooltip", BridgeStationBlockEntity.BUTTON_TACTICAL_WEAPON_FIRE);
         add(TacticalConsolePanel.launchSlot(), "voidcraft.tactical.launch_primary",
@@ -127,7 +129,7 @@ public final class TacticalConsoleScreen extends AbstractContainerScreen<Tactica
     private void showPlot(boolean show) {
         plotView = show;
         plotButton.setMessage(Component.translatable(show ? PLOT_HIDE_KEY : PLOT_SHOW_KEY));
-        pageButton.visible = show;
+        pageButton.visible = false;
         for (Button covered : coveredByPlot) {
             covered.visible = !show;
         }
@@ -194,12 +196,27 @@ public final class TacticalConsoleScreen extends AbstractContainerScreen<Tactica
                 accessibility);
         if (plotView && menu.status(BridgeStationBlockEntity.IDX_PRESENT) != 0) {
             drawPlot(graphics, locks, accessibility);
+        } else {
+            pageButton.visible = false;
         }
     }
 
     private void drawPlot(GuiGraphics graphics, LockTracker locks, AccessibilityConfig accessibility) {
         plotDrawer.render(graphics, font, leftPos, topPos, ScienceClientState.current(), locks,
                 ScienceClientState.tick(), accessibility, ContactPlotPaging.page());
+        // Only a legend that actually has another page offers the button that turns to it.
+        pageButton.visible = plotDrawer.pages() > 1;
+    }
+
+    @Override
+    public boolean keyPressed(int keyCode, int scanCode, int modifiers) {
+        // The game turns key presses into key-mapping clicks only while no screen is open, so the page
+        // key the legend names would do nothing here unless this screen answers it itself.
+        if (plotView && ContactPlotPaging.matches(keyCode, scanCode)) {
+            ContactPlotPaging.next();
+            return true;
+        }
+        return super.keyPressed(keyCode, scanCode, modifiers);
     }
 
     /** What the view was last derived from, compared by value to skip re-deriving an unchanged view. */

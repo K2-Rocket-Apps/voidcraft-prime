@@ -56,26 +56,36 @@ The plot is a disc with the seat's own ship at the centre, and a legend to its r
 - **Jamming.** When the suite reports an `InterferenceBand` above `NONE`, noise speckles are scattered
   over the whole disc: 24, 64 or 128 of them for light, moderate or severe. The legend adds
   `Jamming severe — whole picture degraded, source unknown`. See [Jamming](#jamming).
-- **Zero contacts.** The plot is still drawn, and the legend says `No contacts held`. An empty sky is an
-  answer too.
+- **Zero contacts.** In the Tactical console's plot view, an empty report is drawn as an empty sky whose
+  legend says `No contacts held`. The corner HUD draws nothing for one (see "When the HUD shows nothing"
+  below).
 
 **The legend.** Each contact gets up to three lines:
 
 1. **The row:** label, identity, scan depth and progress, freshness, and confidence.
-2. **The facts line:** every other field the report disclosed about it, each worded and shown at the
-   resolution disclosed. Examples are `size 2/4 · moving · shields · hull 12/16`, a banded position as
-   `pos (…)`, and deeper scans' `freq`, `subsystem`, `crew` and so on. The fields the plot already draws
-   (presence, bearing, range and relation) are not repeated. Nothing is converted into a unit or
-   interpreted.
+2. **The facts lines:** every other field the report disclosed about it, each worded and shown at the
+   resolution disclosed, wrapping across lines at the legend's width.
+   - Examples are `size 2/4 · moving · shields · hull 12/16`, a banded position as `pos (…) cm` and
+     velocity as `vel (…) cm/s` (the units the wire carries), and deeper scans' `freq`, `subsystem`,
+     `crew` and so on.
+   - The fields the plot already draws (presence, bearing, range and relation) are not repeated.
+   - Nothing is converted or interpreted.
+   - A contact's facts wrap to at most four lines; past that the last line ends in `…`. A deep analysis
+     can disclose dozens of entries, and the Science console lists every one.
 3. **The text-alternative line**, when that setting is on (see [Accessibility](#accessibility)).
 
 Order: locked contacts come first, then live, fading, stale and lost contacts, each group in the
 report's order.
 
-**Pages.** One page is at most sixteen lines, heading included. When the contacts do not fit, the legend
-splits into pages and a page line reads `Page 2/5 — ] for next`. The `]` is the *Next tactical plot
-page* key, which rebinds in Controls, and the line always shows the current binding. Every contact is on
-one page, so nothing a contact discloses is left to the picture alone.
+**Pages.** One page is at most sixteen lines, heading included.
+
+- **Splitting:** when the contacts do not fit, the legend splits into pages and a page line reads
+  `Page 2/5 — ] for next`.
+- **The key:** `]` is the *Next tactical plot page* key, which rebinds in Controls, and the line always
+  shows the current binding. It works in the Tactical console too: the game does not fire key mappings
+  while a screen is open, so the console answers the key itself.
+- **Reset:** the page returns to the first on disconnect.
+- **Coverage:** every contact is on a page, so its row and its words are always reachable.
 
 **Labels.** Only the contacts on the page being read carry their label on the plot itself. A label
 always matches a line beside it, and a crowded sky is not buried in names.
@@ -85,10 +95,16 @@ always matches a line beside it, and a crowded sky is not buried in names.
 
 **When the HUD shows nothing.** The corner HUD draws no plot for a *vacant* report: no contact, no
 scan, no solution, no lock, no interference and no point-defense readout
-(`ScienceHudPresentation.vacant`). That is what the server sends a seat when it stands up
-(`ScienceReplicationHook.VACANT`, sent once to each observer that `ScienceReportCadence.retain` reports
-as retired). So a crew member who leaves the station stops seeing the picture they had when they stood.
-It is one empty report on the existing channel; no field was added.
+(`ScienceHudPresentation.vacant`).
+
+- **Standing up:** that is what the server sends a seat when it stands up. `ScienceReplicationHook.VACANT`
+  goes once to each observer that `ScienceReportCadence.retain` reports as retired; the seam is
+  `ScienceReplicationHook.notifyRetired`, and `ScienceReplicationHookTest` covers it. So a crew member who
+  leaves the station stops seeing the picture they had when they stood.
+- **No new field:** it is one empty report on the existing channel.
+- **The trade-off:** a seated observer holding nothing gets exactly the same report, and the client
+  cannot tell the two apart without a new field. The HUD therefore shows nothing for both. The Tactical
+  console's plot view shows the empty sky instead, because a player looking at it is seated.
 
 ## The Tactical console's plot view
 
@@ -100,7 +116,8 @@ tracker), over `TacticalConsolePanel.plotRegion()`.
 - **Keeps the controls.** The title, the alert band, the designation buttons and the command bar stay
   where they are and keep working. The plot's content ends above every one of them.
 - **Buttons.** The shield overcharge buttons sit in a section the view covers, so they are hidden while
-  it is open. **Sections** closes the view, and **Page** turns the legend like the key does.
+  it is open. **Sections** closes the view. **Page** turns the legend like the key does, and appears
+  only when the legend has more than one page.
 - **Nothing sent.** Opening the view or paging it sends nothing to the server.
 - **Empty report.** Unlike the HUD, the view draws a vacant report as an empty sky reading
   `No contacts held`, because whoever is looking at it is seated at the console.
@@ -172,9 +189,13 @@ The test launches a decoy and puts a real hull exactly where the decoy appears. 
 them apart, but the server-side decoy code gives it slightly different data:
 
 - **Before classification:** the two plot entries are identical in every field but the token.
-- **Position:** once both are classified, the disclosed position can differ by one grid step. The sweep
-  snaps a real hull's estimate to a range-dependent grid, and a decoy's estimate is not snapped.
+- **Position:** once both are classified, the disclosed position can differ by up to half the sweep's
+  uncertainty plus one grid step, which is often several steps. The sweep snaps a real hull's estimate to
+  a range- and confidence-dependent grid, and a decoy's estimate is not snapped.
 - **Early classification:** a decoy can classify one sweep earlier than a hull.
+- **Motion (from code review, not this stationary scene):** a decoy keeps the launcher's believed
+  velocity and motion state while its position never moves. With `pos` and `vel` side by side on the
+  facts line, that can be seen by eye.
 
 The test pins both as bounds. They are server-side behaviour, outside this issue's scope ("no change to
 … decoys, or EWAR"), and are filed as **#220**, whose fix tightens those bounds to full equality. The

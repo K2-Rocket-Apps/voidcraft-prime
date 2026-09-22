@@ -3,6 +3,7 @@ package dev.voidcraft.adapter.fabric.client.sensor;
 import com.mojang.blaze3d.platform.InputConstants;
 import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents;
 import net.fabricmc.fabric.api.client.keybinding.v1.KeyBindingHelper;
+import net.fabricmc.fabric.api.client.networking.v1.ClientPlayConnectionEvents;
 import net.minecraft.client.KeyMapping;
 import net.minecraft.network.chat.Component;
 import org.lwjgl.glfw.GLFW;
@@ -31,6 +32,9 @@ public final class ContactPlotPaging {
 
     private static int page;
 
+    /** The registered key, once {@link #registerAll} has run. */
+    private static KeyMapping key;
+
     private ContactPlotPaging() {
     }
 
@@ -39,13 +43,27 @@ public final class ContactPlotPaging {
      * at client start.
      */
     public static void registerAll() {
-        KeyMapping key = KeyBindingHelper.registerKeyBinding(
+        key = KeyBindingHelper.registerKeyBinding(
                 new KeyMapping(KEY_NAME, InputConstants.Type.KEYSYM, GLFW.GLFW_KEY_RIGHT_BRACKET, CATEGORY));
         ClientTickEvents.END_CLIENT_TICK.register(client -> {
             while (key.consumeClick()) {
                 next();
             }
         });
+        // A new connection starts on the first page rather than wherever the last one was left.
+        ClientPlayConnectionEvents.DISCONNECT.register((handler, client) -> client.execute(() -> page = 0));
+    }
+
+    /**
+     * Whether a key press is this key. The game only turns key presses into key-mapping clicks while no
+     * screen is open, so a screen that shows the plot (the Tactical console) asks this itself.
+     *
+     * @param keyCode the pressed key
+     * @param scanCode its scan code
+     * @return true when the press is the bound page key
+     */
+    public static boolean matches(int keyCode, int scanCode) {
+        return key != null && key.matches(keyCode, scanCode);
     }
 
     /**

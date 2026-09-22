@@ -395,6 +395,53 @@ class ContactPlotPanelTest {
     }
 
     @Test
+    @DisplayName("a deep analysis's facts wrap across lines, and past the cap the last line says more were cut")
+    void deepFactsWrapAndSayWhenCut() {
+        List<DisclosedField> fields = new ArrayList<>(List.of(
+                new DisclosedField(KnowledgeField.PRESENCE, DisclosedValue.Existence.PRESENT),
+                new DisclosedField(KnowledgeField.BEARING, new DisclosedValue.Bucket(3, 16)),
+                new DisclosedField(KnowledgeField.RANGE_BAND, new DisclosedValue.Bucket(3, 16)),
+                new DisclosedField(KnowledgeField.SIZE_BAND, new DisclosedValue.Bucket(3, 16)),
+                new DisclosedField(KnowledgeField.SHIELD_FREQUENCY_EXACT, new DisclosedValue.Exact(937L)),
+                new DisclosedField(KnowledgeField.CREW_COUNT, new DisclosedValue.Exact(12L))));
+        for (int index = 0; index < 16; index++) {
+            fields.add(new DisclosedField(KnowledgeField.SUBSYSTEM_INVENTORY, new DisclosedValue.Exact(index)));
+        }
+        ContactProjection deep = new ContactProjection(new ContactToken(4L), ContactState.TRACKED, ScanTier.DEEP,
+                new dev.voidcraft.model.sensor.Confidence(1000), 0, dev.voidcraft.model.sensor.Provenance.OWN_SENSORS,
+                EnumSet.allOf(CommandDomain.class), fields);
+        ContactPlot plot = ScienceHudPresentation.plotOf(PlotFixtures.report(deep));
+        Recorder recorder = new Recorder();
+        ContactPlotPanel.Prepared prepared =
+                ContactPlotPanel.prepare(null, plot, noLocks(), NO_TEXT, recorder, HINT);
+        List<String> lines = prepared.facts(0).stream().map(ContactPlotPanelTest::resolve).toList();
+
+        assertTrue(lines.size() > 1, "eighteen facts do not fit one line: " + lines);
+        assertTrue(lines.size() <= ContactPlotPanel.MAX_FACT_LINES, lines.toString());
+        for (String line : lines) {
+            assertTrue(line.length() * GLYPH <= ContactPlotPanel.LEGEND_WIDTH, "too wide: " + line);
+        }
+        assertTrue(lines.get(0).startsWith("size 4/16 \u00b7 freq 937 \u00b7 crew 12"), lines.toString());
+        String all = String.join(" ", lines);
+        assertTrue(all.contains("subsystem 0"), "the wrapped lines reach the deep facts: " + lines);
+        if (lines.size() == ContactPlotPanel.MAX_FACT_LINES && !all.contains("subsystem 15")) {
+            assertTrue(lines.get(lines.size() - 1).endsWith("\u2026"), "a cut list says so: " + lines);
+        }
+    }
+
+    @Test
+    @DisplayName("contacts that fit one page draw one page, without holding back room for a page line")
+    void aLegendThatFitsIsOnePage() {
+        // Five basic contacts at three lines each (row, facts, words) are fifteen lines: under the heading,
+        // exactly the sixteen a page holds.
+        ScienceProjection report = PlotFixtures.report(PlotFixtures.basic(1L, 0, 0), PlotFixtures.basic(2L, 1, 0),
+                PlotFixtures.basic(3L, 2, 0), PlotFixtures.basic(4L, 3, 0), PlotFixtures.basic(5L, 0, 1));
+        ContactPlotPanel.Prepared prepared = ContactPlotPanel.prepare(null, ScienceHudPresentation.plotOf(report),
+                noLocks(), DEFAULTS, new Recorder(), HINT);
+        assertEquals(1, prepared.pages());
+    }
+
+    @Test
     @DisplayName("every fact any tier can disclose, to any role, in any legal shape, has an English string")
     void everyFactHasAString() {
         Set<String> missing = new TreeSet<>();

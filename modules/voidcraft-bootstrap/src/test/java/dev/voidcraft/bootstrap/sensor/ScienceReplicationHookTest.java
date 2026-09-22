@@ -49,7 +49,9 @@ import dev.voidcraft.replication.lock.LockProjector;
 import dev.voidcraft.replication.sensor.ContactProjector;
 import dev.voidcraft.replication.sensor.ScienceProjector;
 import dev.voidcraft.replication.sensor.ScienceReportCadence;
+import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 import java.util.function.Function;
@@ -129,6 +131,35 @@ class ScienceReplicationHookTest {
         assertTrue(ScienceReplicationHook.VACANT.knowledge().contacts().isEmpty());
         assertTrue(ScienceReplicationHook.VACANT.locks().isEmpty(),
                 "every lock the seat held is released on the client too");
+    }
+
+    @Test
+    @DisplayName("a seat that stood up is sent the vacant report once; an active or offline one is not")
+    void onlyRetiredOnlineSeatsAreToldOnce() {
+        ScienceReportCadence cadence = new ScienceReportCadence();
+        cadence.sent(1L, ScienceReplicationHook.VACANT, 10L);
+        cadence.sent(2L, ScienceReplicationHook.VACANT, 10L);
+        cadence.sent(3L, ScienceReplicationHook.VACANT, 10L);
+        Map<Long, String> online = Map.of(1L, "stood-up", 2L, "still-seated");
+        List<String> delivered = new ArrayList<>();
+
+        Set<Long> told = ScienceReplicationHook.notifyRetired(cadence, Set.of(2L), online::get,
+                (player, report) -> delivered.add(player + (ScienceHudPresentation.vacant(report) ? ":vacant" : "")));
+
+        assertEquals(Set.of(1L), told, "the seated actor is not told, and the offline one cannot be");
+        assertEquals(List.of("stood-up:vacant"), delivered);
+        assertEquals(Set.of(), ScienceReplicationHook.notifyRetired(cadence, Set.of(2L), online::get,
+                (player, report) -> delivered.add(player)), "a seat is told it stood up once, not every tick");
+    }
+
+    @Test
+    @DisplayName("a vacant report the client could not take is not counted as told")
+    void anUndeliveredVacantReportIsNotCounted() {
+        ScienceReportCadence cadence = new ScienceReportCadence();
+        cadence.sent(1L, ScienceReplicationHook.VACANT, 10L);
+
+        assertEquals(Set.of(), ScienceReplicationHook.notifyRetired(cadence, Set.of(), actor -> "player",
+                (player, report) -> false));
     }
 
     @Test

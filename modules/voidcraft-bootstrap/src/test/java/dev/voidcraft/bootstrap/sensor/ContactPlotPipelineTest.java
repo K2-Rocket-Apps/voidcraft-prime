@@ -109,10 +109,14 @@ import org.junit.jupiter.api.Test;
  * barrage overlay, the {@link SensorSweep} with sharing and ageing as {@code SensorTickDriver} runs
  * them, then {@link DecoyContactMerge}. Each report is built by
  * {@link ScienceReplicationHook#reportOf}, put through the real {@link ScienceProjectionCodec}, and
- * handed to {@link ContactPlotPresentation#plotOf}. Only the Valkyrien Skies ship directory is
- * scripted, behind the same {@link SensorWorldView} the production adapter implements. The domain
- * module's own sweep fixtures are not on this source set's classpath, so the scene is wired here
- * from the production classes directly.
+ * handed to {@link ContactPlotPresentation#plotOf}. The Valkyrien Skies ship directory is scripted,
+ * behind the same {@link SensorWorldView} the production adapter implements, and a few collaborators
+ * that play no part in what is measured are neutral: emitters are unmetered
+ * ({@code EwarPowerPort.UNMETERED}), every array counts as operational, there is no shield snapshot,
+ * no designation and no lock registry. The tick order is copied from {@code VoidcraftBootstrap.endTick}
+ * and {@code SensorTickDriver.tick} (without the observer sync, which this scene does not need), so a
+ * change to that order must be made here too. The domain module's own sweep fixtures are not on this
+ * source set's classpath, so the scene is wired here from the production classes directly.
  *
  * <p><b>A decoy against a real hull.</b> One decoy is launched, and a real hull is placed exactly
  * where the launcher put it, between the launch and the sweep of the same tick, so the sweep
@@ -127,17 +131,23 @@ import org.junit.jupiter.api.Test;
  * it they are not quite, and the tests say so rather than comparing less:
  *
  * <ul>
- *   <li>The banded {@code ESTIMATED_POSITION} fact can differ by a grid step. {@code SensorSweep}
- *       snaps a real hull's estimate to a range- and confidence-dependent uncertainty before the
- *       disclosure grid bands it; {@code DecoyLauncher} offsets a decoy from the observer's belief by
- *       an exact distance and nothing snaps it. Every other value the plot reads matches, and the
- *       positions are asserted to agree within what that snap explains.
+ *   <li>The banded {@code ESTIMATED_POSITION} fact can differ by up to half the sweep's own
+ *       uncertainty plus one disclosure grid step, per axis — often several grid steps.
+ *       {@code SensorSweep} snaps a real hull's estimate to a range- and confidence-dependent
+ *       uncertainty before the disclosure grid bands it; {@code DecoyLauncher} offsets a decoy from the
+ *       observer's belief by an exact distance and nothing snaps it. Every other value the plot reads
+ *       matches <em>in this scene</em>, and the positions are asserted to agree within that bound.
  *   <li>The decoy can classify one sweep before the real hull. The merge re-observes a decoy every
  *       tick while the sweep re-observes a hull once per revisit interval, and each promotes on the
  *       hold time it had <em>before</em> the observation, so on the one sweep whose previous hold
  *       was still under the classification hold the decoy is already {@code BETTER}. That is
  *       asserted to happen at most once, and in that direction only.
  * </ul>
+ *
+ * <p><b>The scene is stationary</b>, and that hides a third tell rather than disproving it: a decoy
+ * reports the launcher's believed velocity (and so its motion state) for its whole life while its
+ * position never advances, where a real hull moving at that velocity crosses the grid. Every tell
+ * here is server-side decoy behaviour, outside Issue #164's scope, and is filed as #220.
  *
  * <p><b>Jamming.</b> Nothing in the real system removes a contact from an observer's knowledge
  * because of jamming: {@link EwarSystem#installSpoofEffects} caps depth and confidence and suppresses

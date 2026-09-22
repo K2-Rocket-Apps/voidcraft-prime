@@ -161,7 +161,10 @@ public final class ContactPlotPreview {
         button(graphics, left, top, TacticalConsolePanel.designateSlot(), "voidcraft.tactical.designate_next");
         button(graphics, left, top, TacticalConsolePanel.releaseSlot(), "voidcraft.tactical.release_target");
         button(graphics, left, top, TacticalConsolePanel.plotSlot(), "voidcraft.tactical.plot.hide");
-        button(graphics, left, top, TacticalConsolePanel.plotPageSlot(), "voidcraft.tactical.plot.page");
+        if (CONSOLE_PLOT.pages() > 1) {
+            // TacticalConsoleScreen shows the Page button only for a legend that has another page.
+            button(graphics, left, top, TacticalConsolePanel.plotPageSlot(), "voidcraft.tactical.plot.page");
+        }
         button(graphics, left, top, TacticalConsolePanel.fireSlot(), "voidcraft.tactical.fire_primary");
         button(graphics, left, top, TacticalConsolePanel.launchSlot(), "voidcraft.tactical.launch_primary");
         button(graphics, left, top, TacticalConsolePanel.pointDefenseSlot(0),
