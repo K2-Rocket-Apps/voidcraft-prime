@@ -10,7 +10,11 @@ import dev.voidcraft.domain.launcher.LauncherTypes;
 import dev.voidcraft.domain.pointdefense.PointDefenseTypes;
 import dev.voidcraft.domain.power.ReactorThermalSystem;
 import dev.voidcraft.domain.propulsion.ThrusterTypes;
+import dev.voidcraft.domain.sensor.ContactRecord;
+import dev.voidcraft.domain.sensor.KnowledgeLedger;
+import dev.voidcraft.domain.sensor.ObserverKnowledge;
 import dev.voidcraft.domain.sensor.SensorTypes;
+import dev.voidcraft.domain.targeting.TargetDesignationRegistry;
 import dev.voidcraft.domain.weapon.WeaponTypes;
 import dev.voidcraft.model.component.ComponentOperatingState;
 import dev.voidcraft.model.helm.ControlAuthoritySnapshot;
@@ -19,7 +23,13 @@ import dev.voidcraft.model.power.NetworkLoadStatus;
 import dev.voidcraft.model.power.ReactorProfile;
 import dev.voidcraft.model.power.ReactorStatus;
 import dev.voidcraft.model.power.ReactorThermalView;
+import dev.voidcraft.model.sensor.ObserverId;
+import dev.voidcraft.model.sensor.ScanTier;
 import dev.voidcraft.model.ship.ShipKey;
+import dev.voidcraft.model.station.SessionKey;
+import java.util.ArrayList;
+import java.util.Collections;
+import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
 
@@ -40,6 +50,8 @@ import java.util.Optional;
 public final class BridgeStatusSourceImpl implements BridgeStatusSource {
 
     private final ReactorThermalSystem reactors;
+    private final KnowledgeLedger knowledge;
+    private final TargetDesignationRegistry designations;
     private final HelmSystem helm;
     private final ComponentRegistry components;
     private final BridgeAlertSystem alerts;
@@ -51,7 +63,14 @@ public final class BridgeStatusSourceImpl implements BridgeStatusSource {
      * @param alerts the alert derivation system
      */
     public BridgeStatusSourceImpl(
-            ReactorThermalSystem reactors, HelmSystem helm, ComponentRegistry components, BridgeAlertSystem alerts) {
+            ReactorThermalSystem reactors,
+            HelmSystem helm,
+            ComponentRegistry components,
+            BridgeAlertSystem alerts,
+            KnowledgeLedger knowledge,
+            TargetDesignationRegistry designations) {
+        this.knowledge = Objects.requireNonNull(knowledge, "knowledge");
+        this.designations = Objects.requireNonNull(designations, "designations");
         this.reactors = Objects.requireNonNull(reactors, "reactors");
         this.helm = Objects.requireNonNull(helm, "helm");
         this.components = Objects.requireNonNull(components, "components");
@@ -203,5 +222,43 @@ public final class BridgeStatusSourceImpl implements BridgeStatusSource {
                 .filter(record -> record.operatingState() != ComponentOperatingState.OPERATIONAL
                         || !record.health().isIntact())
                 .count();
+    }
+
+    @Override
+    public Optional<Long> nextDesignationToken(SessionKey session) {
+        return nextDesignation(knowledge, designations, Objects.requireNonNull(session, "session"));
+    }
+
+    /**
+     * The seat's next designatable contact after its current designation, wrapping, by token value.
+     *
+     * <p>Keyed by the session exactly as {@code ObserverDirectory.ofLedger} keys an observer, so a
+     * player holding two seats steps through the contacts of the seat they pressed the key at.
+     * Package-visible so the ordering rule is tested without a server.
+     */
+    static Optional<Long> nextDesignation(
+            KnowledgeLedger knowledge, TargetDesignationRegistry designations, SessionKey session) {
+        ObserverId observer = new ObserverId(session.session());
+        Optional<ObserverKnowledge> held = knowledge.knowledgeOf(observer);
+        if (held.isEmpty()) {
+            return Optional.empty();
+        }
+        List<Long> tokens = new ArrayList<>();
+        for (ContactRecord contact : held.get().contacts()) {
+            if (contact.state().projectable() && contact.tier() != ScanTier.NONE) {
+                tokens.add(contact.token().value());
+            }
+        }
+        if (tokens.isEmpty()) {
+            return Optional.empty();
+        }
+        Collections.sort(tokens);
+        long current = designations.of(observer).map(designation -> designation.contact().value()).orElse(0L);
+        for (long token : tokens) {
+            if (token > current) {
+                return Optional.of(token);
+            }
+        }
+        return Optional.of(tokens.get(0));
     }
 }

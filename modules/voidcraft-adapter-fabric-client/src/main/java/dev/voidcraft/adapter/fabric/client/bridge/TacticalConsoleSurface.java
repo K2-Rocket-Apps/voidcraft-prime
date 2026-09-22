@@ -10,7 +10,7 @@ import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.network.chat.Component;
 
 /**
- * The Tactical console panel's real surface: the three marks it makes, made on a live
+ * The Tactical console panel's real surface: the marks it makes, made on a live
  * {@link GuiGraphics}.
  *
  * <p>Everything here is one call through to code that already existed —
@@ -38,6 +38,11 @@ public record TacticalConsoleSurface(GuiGraphics graphics, Font font) implements
     @Override
     public void text(ConsoleTypography role, Component text, int x, int y, int colorArgb) {
         ConsoleChrome.text(graphics, font, role, text, x, y, colorArgb);
+    }
+
+    @Override
+    public int width(Component text) {
+        return font.width(text);
     }
 
     @Override

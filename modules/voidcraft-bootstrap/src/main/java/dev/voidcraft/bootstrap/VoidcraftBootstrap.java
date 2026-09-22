@@ -264,6 +264,7 @@ import dev.voidcraft.persistence.shield.ShieldCodec;
 import dev.voidcraft.persistence.shield.ShieldPersister;
 import java.nio.file.Path;
 import java.util.Optional;
+import java.util.Set;
 import java.util.function.Function;
 import java.util.Objects;
 import net.fabricmc.api.ModInitializer;
@@ -876,7 +877,8 @@ public final class VoidcraftBootstrap implements ModInitializer {
         BridgeAlertSystem bridgeAlerts = new BridgeAlertSystem(
                 reactors, Optional.of(shieldPower), Optional.of(decompression), Optional.of(hazards));
         BridgeStationBridge.install(
-                stationGateway, new BridgeStatusSourceImpl(reactors, helm, registry, bridgeAlerts));
+                stationGateway, new BridgeStatusSourceImpl(
+                        reactors, helm, registry, bridgeAlerts, knowledge, targetDesignations));
         // Issue #127: the breaker is the one placed power block whose presentation is not fixed
         // at placement, so its block entity needs the same kind of bootstrap-supplied read
         // callback a physical console does (ADR-0002 D1) — this is that seam for the registry.
@@ -893,7 +895,7 @@ public final class VoidcraftBootstrap implements ModInitializer {
         // server's permission table rather than by which block a player is standing at.
         BridgeReadoutReplicationHook bridgeReadouts = new BridgeReadoutReplicationHook(
                 server, ships, stationProtocol, bridgeAlerts, helm, registry, reactors, stations,
-                shields, hazards, repairs);
+                shields, hazards, repairs, shieldPower, allocation);
 
         // Issue #157: the committed propulsion solution reaches a client as exhaust, and as
         // nothing else. The hook supplies the frame and the addresses; what may be published is
@@ -1318,9 +1320,13 @@ public final class VoidcraftBootstrap implements ModInitializer {
         // Issue #110's bridge readouts, published in the same phase and on the same terms: the
         // frame is every seated, online crew member, and the coordinator decides which of them
         // are actually owed bytes this tick.
+        // Science goes first so the bridge readout and the Tactical armament report can hold back
+        // for one tick any seat it just sent a report to: each channel fits ADR-0003's per-tick
+        // ceiling on its own, and Issue #162 measured that all three at their widest together do
+        // not.
+        Set<Long> sentScience = active.scienceReplication().publish(active.ships().tick());
         active.bridgeReadouts().publish(
-                active.ships().directory().activeShips(), active.ships().tick());
-        active.scienceReplication().publish(active.ships().tick());
+                active.ships().directory().activeShips(), active.ships().tick(), sentScience);
         active.flight().publish(
                 active.ships().physics(), active.ships().directory(), active.ships().tick());
         // P10, after the actuator frame: a client is told what the tick's committed solution is

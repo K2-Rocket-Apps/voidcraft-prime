@@ -162,6 +162,14 @@ public final class BridgeStationBlockEntity extends BlockEntity implements MenuP
     public static final int BUTTON_TACTICAL_POINT_DEFENSE_AUTO = 35;
     /** {@code voidcraft:pointdefense.set_mode} MANUAL on the ship's primary mount. */
     public static final int BUTTON_TACTICAL_POINT_DEFENSE_MANUAL = 36;
+    /**
+     * {@code voidcraft:targeting.select_target} on this seat's next designatable contact, whole hull,
+     * button id 37 (Issue #162). The server picks the contact from the seat's own knowledge — see
+     * {@link BridgeStatusSource#nextDesignationToken} — so a button id never has to carry a token.
+     */
+    public static final int BUTTON_TACTICAL_DESIGNATE_NEXT = 37;
+    /** {@code voidcraft:targeting.release_target}: let go of this seat's designation, button id 38. */
+    public static final int BUTTON_TACTICAL_RELEASE_TARGET = 38;
 
     /** One preset overcharge target, no overcharge: {@link CommandPayload.ShieldOverchargePayload}. */
     private static final int OVERCHARGE_NOMINAL_PERMILLE = 1000;
@@ -639,6 +647,20 @@ public final class BridgeStationBlockEntity extends BlockEntity implements MenuP
                 kind = StationCommandKinds.LAUNCHER_REQUEST_LAUNCH;
                 target = new CommandTarget.OnComponent(new ComponentKey(mount.get()));
                 payload = new CommandPayload.LauncherFireRequestPayload(Optional.empty(), FIRE_FORWARD);
+            }
+            case BUTTON_TACTICAL_DESIGNATE_NEXT -> {
+                Optional<Long> token = source.nextDesignationToken(session);
+                if (token.isEmpty()) {
+                    return Optional.empty();
+                }
+                kind = StationCommandKinds.TARGETING_SELECT;
+                target = CommandTarget.NONE;
+                payload = new CommandPayload.TargetSelectionPayload(token.get(), java.util.OptionalInt.empty());
+            }
+            case BUTTON_TACTICAL_RELEASE_TARGET -> {
+                kind = StationCommandKinds.TARGETING_RELEASE;
+                target = CommandTarget.NONE;
+                payload = new CommandPayload.TargetReleasePayload();
             }
             case BUTTON_TACTICAL_POINT_DEFENSE_OFF, BUTTON_TACTICAL_POINT_DEFENSE_AUTO,
                     BUTTON_TACTICAL_POINT_DEFENSE_MANUAL -> {

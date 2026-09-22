@@ -354,10 +354,7 @@ public final class WeaponSystem {
     }
 
     private static WeaponTuning tuningFor(WeaponExtension extension) {
-        return switch (extension.kind()) {
-            case BEAM -> WeaponTuning.beamDefaults();
-            case SPINAL -> WeaponTuning.spinalDefaults();
-        };
+        return WeaponTuning.forKind(extension.kind());
     }
 
     private static double angleBetweenMilliDegrees(ModelVector a, ModelVector b) {

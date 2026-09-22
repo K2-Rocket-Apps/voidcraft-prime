@@ -77,6 +77,23 @@ public record WeaponTuning(
         return new WeaponTuning(WeaponKind.SPINAL, 4000, 400, 4000, 100, 250, 2, 300, 500, 700, 256, 0, 4);
     }
 
+    /**
+     * The one tuning every mount of a kind shares.
+     *
+     * <p>The single place a kind becomes its tuning, so {@code WeaponSystem} and anything that
+     * reports a mount's readiness read the same numbers rather than each keeping its own switch.
+     *
+     * @param kind the mount's family
+     * @return that family's tuning
+     */
+    public static WeaponTuning forKind(WeaponKind kind) {
+        Objects.requireNonNull(kind, "kind");
+        return switch (kind) {
+            case BEAM -> beamDefaults();
+            case SPINAL -> spinalDefaults();
+        };
+    }
+
     private static void requirePositive(int value, String name) {
         if (value <= 0) {
             throw new IllegalArgumentException(name + " must be positive, got " + value);

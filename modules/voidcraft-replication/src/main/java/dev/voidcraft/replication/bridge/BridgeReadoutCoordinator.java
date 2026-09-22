@@ -21,6 +21,7 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
+import java.util.function.LongPredicate;
 
 /**
  * Change-only delivery state for bridge readouts, one cursor per observer and ship.
@@ -92,6 +93,34 @@ public final class BridgeReadoutCoordinator {
             Map<ShipKey, List<Observer>> entitled,
             TickStamp tick,
             Sink sink) {
+        return publish(sources, entitled, tick, sink, observer -> false);
+    }
+
+    /**
+     * Publishes one complete entitlement frame, holding back any observer already sent something
+     * large this tick.
+     *
+     * <p>Issue #162: a Tactical seat is sent a Science report, a bridge readout and an armament
+     * report, each bounded on its own, and their sum at the widest can pass ADR-0003's 16 KiB
+     * per-observer tick ceiling if all three land together. The composition root publishes Science
+     * first and names here every observer it just sent one to; such an observer is treated exactly
+     * like one whose interval has not elapsed — entitled, retained, not considered — so its readout
+     * goes out on the next tick instead, and no observer's tick carries both.
+     *
+     * @param sources the committed state a readout is derived from
+     * @param entitled every entitled observer, per ship
+     * @param tick the publishing tick
+     * @param sink the transport boundary
+     * @param deferred observers to hold back this tick
+     * @return how many readouts were delivered this tick
+     */
+    public int publish(
+            BridgeReadoutSources sources,
+            Map<ShipKey, List<Observer>> entitled,
+            TickStamp tick,
+            Sink sink,
+            LongPredicate deferred) {
+        Objects.requireNonNull(deferred, "deferred");
         Objects.requireNonNull(sources, "sources");
         Objects.requireNonNull(entitled, "entitled");
         Objects.requireNonNull(tick, "tick");
@@ -102,6 +131,13 @@ public final class BridgeReadoutCoordinator {
             ShipKey ship = Objects.requireNonNull(entry.getKey(), "ship");
             for (Observer observer : unique(entry.getValue())) {
                 ObserverShip key = new ObserverShip(observer.id(), ship);
+                if (deferred.test(observer.id())) {
+                    // Held back for one tick, not unentitled: see publish's deferred overload. The
+                    // Science channel sends to one observer at most once per publish interval, so
+                    // this delays a readout by a tick and never starves one.
+                    retained.add(key);
+                    continue;
+                }
                 Considered last = considered.get(key);
                 if (last != null
                         && last.scope().equals(observer)

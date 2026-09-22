@@ -25,6 +25,7 @@ import dev.voidcraft.model.time.TickStamp;
 import dev.voidcraft.replication.lock.LockProjector;
 import dev.voidcraft.replication.sensor.ContactProjector;
 import dev.voidcraft.replication.sensor.ScienceProjector;
+import dev.voidcraft.replication.sensor.ScienceReportCadence;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
@@ -46,7 +47,9 @@ import net.minecraft.server.level.ServerPlayer;
  * shape but needs none of that hook's per-ship fan-out coordinator: a knowledge holder is already
  * resolved one-to-one with an observer by {@link KnowledgeLedger#all()}, so the only bandwidth
  * discipline this needs is "do not resend a report that has not changed," which {@link #shouldSend}
- * does with a plain equality check against the last one queued for that actor.
+ * does with a plain equality check against the last one queued for that actor — and, since Issue
+ * #162 measured the report going out whole on every tick because contact ages change every tick,
+ * with {@link ScienceReportCadence}'s interval and drift gates in front of it.
  *
  * <p>Every field in the report is something the receiving observer already holds: the base contact
  * set comes from {@code ContactProjector}, which enforces {@code DisclosureMatrix} the same way the
@@ -84,7 +87,7 @@ public final class ScienceReplicationHook {
     private final ToIntFunction<ShipKey> interference;
     private final Function<ShipKey, PointDefenseModeCounts> pointDefense;
     private final int analysisFreshTicks;
-    private final Map<Long, ScienceProjection> lastSent = new LinkedHashMap<>();
+    private final ScienceReportCadence cadence = new ScienceReportCadence();
 
     /**
      * The Issue #35 shape, for a composition root that has no lock registry to hand yet. It
@@ -196,14 +199,20 @@ public final class ScienceReplicationHook {
         this.analysisFreshTicks = analysisFreshTicks;
     }
 
-    /** Build every observer's current report and deliver only the ones that changed. */
-    public void publish(TickStamp now) {
+    /**
+     * Build every observer's current report and deliver only the ones that are due.
+     *
+     * @param now the publishing tick
+     * @return the actor ids a report was queued for this tick
+     */
+    public Set<Long> publish(TickStamp now) {
         Objects.requireNonNull(now, "now");
         Map<Long, ServerPlayer> online = new LinkedHashMap<>();
         for (ServerPlayer player : server.getPlayerList().getPlayers()) {
             online.put(ActorKeys.fromUuid(player.getUUID()).value(), player);
         }
         Set<Long> active = new LinkedHashSet<>();
+        Set<Long> sentTo = new LinkedHashSet<>();
         for (ObserverKnowledge observerKnowledge : knowledge.all()) {
             long actorId = observerKnowledge.context().actor().value();
             active.add(actorId);
@@ -211,15 +220,17 @@ public final class ScienceReplicationHook {
                     contactProjector, scienceProjector, lockProjector, solutions, designations,
                     locks, suites, interference, pointDefense, observerKnowledge, now,
                     analysisFreshTicks);
-            if (!shouldSend(lastSent, actorId, report)) {
+            if (!cadence.due(actorId, report, now.tick())) {
                 continue;
             }
             ServerPlayer player = online.get(actorId);
             if (player != null && ScienceReportSend.report(player, report)) {
-                lastSent.put(actorId, report);
+                cadence.sent(actorId, report, now.tick());
+                sentTo.add(actorId);
             }
         }
-        lastSent.keySet().retainAll(active);
+        cadence.retain(active);
+        return Set.copyOf(sentTo);
     }
 
     /**

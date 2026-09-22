@@ -1,5 +1,8 @@
 package dev.voidcraft.model.launcher;
 
+import dev.voidcraft.model.projectile.MunitionKind;
+import java.util.Objects;
+
 /**
  * Fixed per-magazine-family balance constants. Not persisted — every mount of a family shares one
  * tuning, looked up by family at the call site, exactly like {@link LauncherTuning}.
@@ -28,6 +31,20 @@ public record MagazineTuning(int capacity, int reloadTicksPerRound) {
      */
     public static MagazineTuning missileMagazineDefaults() {
         return new MagazineTuning(12, 60);
+    }
+
+    /**
+     * The one tuning every magazine holding a munition kind shares.
+     *
+     * @param kind the loaded munition
+     * @return that family's tuning
+     */
+    public static MagazineTuning forKind(MunitionKind kind) {
+        Objects.requireNonNull(kind, "kind");
+        return switch (kind) {
+            case TORPEDO -> torpedoMagazineDefaults();
+            case MISSILE -> missileMagazineDefaults();
+        };
     }
 
     private static void requirePositive(int value, String name) {

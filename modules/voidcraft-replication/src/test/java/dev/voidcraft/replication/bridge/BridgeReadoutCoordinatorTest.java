@@ -231,7 +231,7 @@ class BridgeReadoutCoordinatorTest {
                 () -> 1L);
         sources = new BridgeReadoutSources(
                 alerts, helm, components, reactors, protocol, registry, actor -> Optional.empty(),
-                shields, hazards, repairs);
+                shields, hazards, repairs, ship -> Optional.empty());
         coordinator = new BridgeReadoutCoordinator();
     }
 

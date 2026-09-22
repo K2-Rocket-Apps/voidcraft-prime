@@ -7,6 +7,8 @@ import dev.voidcraft.contract.atmosphere.DamageControlTaskProjection;
 import dev.voidcraft.contract.bridge.DamageControlStationProjection;
 import dev.voidcraft.contract.bridge.ScienceStationProjection;
 import dev.voidcraft.contract.bridge.TacticalStationProjection;
+import dev.voidcraft.contract.tactical.PowerFeed;
+import dev.voidcraft.contract.tactical.TacticalReadinessProjection;
 import dev.voidcraft.domain.component.ComponentRegistry;
 import dev.voidcraft.domain.component.ComponentTypeCatalog;
 import dev.voidcraft.domain.hazard.HazardSystem;
@@ -31,12 +33,17 @@ import dev.voidcraft.model.hazard.HazardKind;
 import dev.voidcraft.model.hazard.HazardShipSnapshot;
 import dev.voidcraft.model.hazard.HazardState;
 import dev.voidcraft.model.hazard.HazardTuning;
+import dev.voidcraft.model.power.PowerShedReason;
+import dev.voidcraft.model.power.ThermalAlarmLevel;
 import dev.voidcraft.model.repair.RepairActionKey;
 import dev.voidcraft.model.repair.RepairMaterial;
 import dev.voidcraft.model.repair.RepairReservation;
 import dev.voidcraft.model.repair.RepairToolId;
 import dev.voidcraft.model.sensor.SensorExtension;
 import dev.voidcraft.model.sensor.SensorMode;
+import dev.voidcraft.model.shield.ShieldAlarmCause;
+import dev.voidcraft.model.shield.ShieldPowerView;
+import dev.voidcraft.model.shield.ShieldQuadrantStatus;
 import dev.voidcraft.model.shield.ShieldRegion;
 import dev.voidcraft.model.shield.ShieldRegionState;
 import dev.voidcraft.model.ship.LifecycleReason;
@@ -110,7 +117,8 @@ class TacticalScienceDamageControlProjectorsTest {
     @DisplayName("Tactical station detail is omitted without SHIELDS permission, present with it")
     void tacticalDetailRequiresShieldsPermission() {
         var projector = new TacticalStationProjector();
-        assertEquals(TacticalStationProjection.omitted(), projector.project(shields, ship, false));
+        assertEquals(
+                TacticalStationProjection.omitted(), projector.project(shields, Optional.empty(), ship, false));
 
         ComponentRecord emitter = registerEmitter(cell(1));
         long revision = shields.snapshot(ship).orElseThrow().revision();
@@ -122,7 +130,7 @@ class TacticalScienceDamageControlProjectorsTest {
         shields.replaceRegions(ship, revision, Map.of(ShieldRegion.FORWARD, commanded))
                 .orElseThrow();
 
-        TacticalStationProjection granted = projector.project(shields, ship, true);
+        TacticalStationProjection granted = projector.project(shields, Optional.empty(), ship, true);
         assertTrue(granted.present());
         assertEquals(ShieldRegion.values().length, granted.regions().size());
         TacticalStationProjection.ShieldRegionRow forward = granted.regions().stream()
@@ -132,6 +140,77 @@ class TacticalScienceDamageControlProjectorsTest {
                 "a real overcharge command on the bank must reach the projection");
         assertEquals(1000, forward.chargePermille(), "the region is still fully charged");
         assertTrue(forward.enabled());
+    }
+
+    @Test
+    @DisplayName("each shield region reads IDLE, FED, SHORT or UNFED from the tick's committed power view")
+    void tacticalRegionFeedFollowsCommittedShieldPower() {
+        registerEmitter(cell(1));
+        var banks = shields.snapshot(ship).orElseThrow();
+        ShieldPowerView power = new ShieldPowerView(ship, banks.revision(), Map.of(
+                ShieldRegion.FORWARD, status(banks.region(ShieldRegion.FORWARD), 800, 800),
+                ShieldRegion.AFT, status(banks.region(ShieldRegion.AFT), 800, 333),
+                ShieldRegion.PORT, status(banks.region(ShieldRegion.PORT), 800, 0),
+                ShieldRegion.STARBOARD, status(banks.region(ShieldRegion.STARBOARD), 0, 0)));
+
+        TacticalStationProjection projection =
+                new TacticalStationProjector().project(shields, Optional.of(power), ship, true);
+
+        assertEquals(PowerFeed.FED, row(projection, ShieldRegion.FORWARD).feed());
+        assertEquals(1000, row(projection, ShieldRegion.FORWARD).feedPermille());
+        assertEquals(PowerFeed.SHORT, row(projection, ShieldRegion.AFT).feed());
+        assertEquals(400, row(projection, ShieldRegion.AFT).feedPermille(),
+                "333 of 800 watts is 416 permille, floored onto the display step");
+        assertEquals(PowerFeed.UNFED, row(projection, ShieldRegion.PORT).feed(),
+                "a region isolated from every network is unfed: a wiring fault, not an allocation");
+        assertEquals(0, row(projection, ShieldRegion.PORT).feedPermille());
+        assertEquals(PowerFeed.IDLE, row(projection, ShieldRegion.STARBOARD).feed());
+        assertEquals(PowerFeed.IDLE, row(projection, ShieldRegion.DORSAL).feed(),
+                "a region the power view carries no status for asked for nothing");
+        assertEquals(0, row(projection, ShieldRegion.DORSAL).feedPermille());
+
+        TacticalStationProjection unpowered =
+                new TacticalStationProjector().project(shields, Optional.empty(), ship, true);
+        for (TacticalStationProjection.ShieldRegionRow region : unpowered.regions()) {
+            assertEquals(PowerFeed.IDLE, region.feed(), "no committed power view means no reading");
+            assertEquals(0, region.feedPermille());
+        }
+    }
+
+    @Test
+    @DisplayName("feed state separates asked-for-nothing, served, short and unserved")
+    void feedOfMapsDemandAndDelivery() {
+        assertEquals(PowerFeed.IDLE, TacticalStationProjector.feedOf(0, 0, PowerShedReason.PRIORITY));
+        assertEquals(PowerFeed.IDLE, TacticalStationProjector.feedOf(0, 50, PowerShedReason.PRIORITY),
+                "delivery with no demand is still a region that asked for nothing");
+        assertEquals(PowerFeed.FED, TacticalStationProjector.feedOf(500, 500, PowerShedReason.PRIORITY));
+        assertEquals(PowerFeed.FED, TacticalStationProjector.feedOf(500, 900, PowerShedReason.PRIORITY));
+        assertEquals(PowerFeed.SHORT, TacticalStationProjector.feedOf(500, 499, PowerShedReason.PRIORITY));
+        assertEquals(PowerFeed.SHORT, TacticalStationProjector.feedOf(500, 1, PowerShedReason.PRIORITY));
+        assertEquals(PowerFeed.SHORT, TacticalStationProjector.feedOf(500, 0, PowerShedReason.PRIORITY),
+                "shed to zero for priority is Engineering's allocation, not a wiring fault");
+        assertEquals(PowerFeed.UNFED, TacticalStationProjector.feedOf(500, 0, PowerShedReason.ISOLATED));
+    }
+
+    @Test
+    @DisplayName("a short feed is floored onto the display step and never rounds up to full")
+    void feedPermilleIsQuantised() {
+        int step = TacticalReadinessProjection.DISPLAY_STEP_PERMILLE;
+        assertEquals(0, TacticalStationProjector.feedPermilleOf(PowerFeed.IDLE, 0, 0));
+        assertEquals(0, TacticalStationProjector.feedPermilleOf(PowerFeed.UNFED, 500, 0));
+        assertEquals(1000, TacticalStationProjector.feedPermilleOf(PowerFeed.FED, 500, 500));
+        assertEquals(500, TacticalStationProjector.feedPermilleOf(PowerFeed.SHORT, 1000, 549));
+        assertEquals(550, TacticalStationProjector.feedPermilleOf(PowerFeed.SHORT, 1000, 550));
+        assertEquals(1000 - step, TacticalStationProjector.feedPermilleOf(PowerFeed.SHORT, 1000, 999),
+                "a region one watt short must not read as fully fed");
+        assertEquals(0, TacticalStationProjector.feedPermilleOf(PowerFeed.SHORT, 1000, 10),
+                "a trickle floors to zero but stays SHORT, never UNFED");
+        for (int delivered = 1; delivered < 1000; delivered += 37) {
+            assertEquals(0, TacticalStationProjector.feedPermilleOf(PowerFeed.SHORT, 1000, delivered) % step);
+        }
+        // Delivered watts large enough to overflow an int product still resolve.
+        assertEquals(550, TacticalStationProjector.feedPermilleOf(
+                PowerFeed.SHORT, 2_000_000_000, 1_100_000_000));
     }
 
     @Test
@@ -184,6 +263,21 @@ class TacticalScienceDamageControlProjectorsTest {
                 Optional.empty(),
                 ComponentCause.FIXTURE,
                 tick()).orElseThrow();
+    }
+
+    private static TacticalStationProjection.ShieldRegionRow row(
+            TacticalStationProjection projection, ShieldRegion region) {
+        return projection.regions().stream()
+                .filter(row -> row.region() == region)
+                .findFirst().orElseThrow();
+    }
+
+    private static ShieldQuadrantStatus status(ShieldRegionState state, int demandWatts, int deliveredWatts) {
+        return new ShieldQuadrantStatus(
+                state.region(), state, 0, 1, demandWatts, deliveredWatts,
+                deliveredWatts >= demandWatts ? PowerShedReason.NONE
+                        : deliveredWatts == 0 ? PowerShedReason.ISOLATED : PowerShedReason.PRIORITY,
+                ThermalAlarmLevel.NOMINAL, ShieldAlarmCause.NONE);
     }
 
     private ComponentRecord registerSensorArray(BlockCell cell, SensorMode mode) {

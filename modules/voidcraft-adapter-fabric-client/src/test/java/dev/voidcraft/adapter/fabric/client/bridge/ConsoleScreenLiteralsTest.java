@@ -49,6 +49,8 @@ class ConsoleScreenLiteralsTest {
                     + "/bridge/TacticalConsolePanel.java",
             "modules/voidcraft-adapter-fabric-client/src/main/java/dev/voidcraft/adapter/fabric/client"
                     + "/bridge/TacticalConsoleSurface.java",
+            // Issue #162's redesign adds the pure presentation the panel draws from.
+            "modules/voidcraft-client/src/main/java/dev/voidcraft/client/tactical/TacticalConsolePresentation.java",
             "modules/voidcraft-adapter-fabric-client/src/main/java/dev/voidcraft/adapter/fabric/client"
                     + "/bridge/ScienceConsoleScreen.java",
             "modules/voidcraft-adapter-fabric-client/src/main/java/dev/voidcraft/adapter/fabric/client"
@@ -118,6 +120,32 @@ class ConsoleScreenLiteralsTest {
                 missing.add(literal);
             }
             assertTrue(missing.isEmpty(), relative + " uses key(s) with no string in en_us.json: " + missing);
+        }
+    }
+
+    /** The Tactical console's own files, which Issue #162 requires to carry no palette constant. */
+    private static final List<String> TACTICAL_CONSOLE = List.of(
+            "modules/voidcraft-adapter-fabric-client/src/main/java/dev/voidcraft/adapter/fabric/client"
+                    + "/bridge/TacticalConsoleScreen.java",
+            "modules/voidcraft-adapter-fabric-client/src/main/java/dev/voidcraft/adapter/fabric/client"
+                    + "/bridge/TacticalConsolePanel.java",
+            "modules/voidcraft-adapter-fabric-client/src/main/java/dev/voidcraft/adapter/fabric/client"
+                    + "/bridge/TacticalConsoleSurface.java",
+            "modules/voidcraft-client/src/main/java/dev/voidcraft/client/tactical/TacticalConsolePresentation.java");
+
+    private static final Pattern ARGB_LITERAL = Pattern.compile("0x[0-9A-Fa-f]{6,8}");
+
+    @Test
+    @DisplayName("the Tactical console declares no colour of its own: every hue comes from the shared module")
+    void tacticalConsoleHasNoLocalPalette() throws IOException {
+        for (String relative : TACTICAL_CONSOLE) {
+            String source = Files.readString(repoRoot().resolve(relative));
+            Matcher matcher = ARGB_LITERAL.matcher(source);
+            List<String> colours = new ArrayList<>();
+            while (matcher.find()) {
+                colours.add(matcher.group());
+            }
+            assertTrue(colours.isEmpty(), relative + " declares its own colour(s): " + colours);
         }
     }
 

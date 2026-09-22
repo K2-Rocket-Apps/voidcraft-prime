@@ -1,0 +1,200 @@
+package dev.voidcraft.bootstrap.bridge;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
+import dev.voidcraft.domain.sensor.ContactRecord;
+import dev.voidcraft.domain.sensor.KnowledgeLedger;
+import dev.voidcraft.domain.sensor.Observation;
+import dev.voidcraft.domain.sensor.ObserverContext;
+import dev.voidcraft.domain.sensor.ObserverKnowledge;
+import dev.voidcraft.domain.targeting.TargetDesignation;
+import dev.voidcraft.domain.targeting.TargetDesignationRegistry;
+import dev.voidcraft.model.actor.ActorKey;
+import dev.voidcraft.model.sensor.Confidence;
+import dev.voidcraft.model.sensor.ContactEstimate;
+import dev.voidcraft.model.sensor.ContactState;
+import dev.voidcraft.model.sensor.ContactToken;
+import dev.voidcraft.model.sensor.DecayPolicy;
+import dev.voidcraft.model.sensor.KnowledgeBudget;
+import dev.voidcraft.model.sensor.ObserverId;
+import dev.voidcraft.model.sensor.Provenance;
+import dev.voidcraft.model.sensor.ScanTier;
+import dev.voidcraft.model.sensor.SharePolicy;
+import dev.voidcraft.model.ship.ShipKey;
+import dev.voidcraft.model.space.WorldPoint;
+import dev.voidcraft.model.space.WorldVector;
+import dev.voidcraft.model.station.SessionKey;
+import dev.voidcraft.model.station.StationPermissions;
+import dev.voidcraft.model.station.StationRoles;
+import dev.voidcraft.model.time.TickStamp;
+import java.util.List;
+import java.util.Optional;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Test;
+
+/**
+ * Issue #162: the Tactical console's "next target" key steps through the seat's own designatable
+ * contacts by token, wrapping, and never lands on one the seat cannot be shown.
+ *
+ * <p>Driven through a real {@link KnowledgeLedger} and {@link TargetDesignationRegistry}; the only
+ * records placed by hand are the NONE-tier and non-projectable ones, which the ledger reaches only
+ * through decay and eviction timelines this suite has no reason to run.
+ */
+class BridgeStatusSourceImplTest {
+
+    private static final ShipKey OWN_SHIP = new ShipKey(11L);
+    private static final SessionKey SESSION = new SessionKey(31L, 1L);
+    private static final ObserverId OBSERVER = new ObserverId(SESSION.session());
+    private static final TickStamp NOW = new TickStamp(50L);
+
+    private KnowledgeLedger ledger;
+    private TargetDesignationRegistry designations;
+
+    @BeforeEach
+    void setUp() {
+        ledger = new KnowledgeLedger(KnowledgeBudget.PATROL, DecayPolicy.DEFAULT);
+        designations = new TargetDesignationRegistry();
+    }
+
+    @Test
+    @DisplayName("a seat the ledger does not know, or that holds no contacts, has nothing to step to")
+    void emptyLedgerHasNoNextDesignation() {
+        assertEquals(Optional.empty(), next());
+
+        register(OBSERVER);
+        assertEquals(Optional.empty(), next());
+    }
+
+    @Test
+    @DisplayName("with nothing designated, the next target is the lowest token held")
+    void firstPressDesignatesLowestToken() {
+        register(OBSERVER);
+        long first = acquire(new ShipKey(900L));
+        acquire(new ShipKey(901L));
+
+        assertEquals(Optional.of(first), next());
+    }
+
+    @Test
+    @DisplayName("each press advances past the current designation")
+    void advancesPastCurrentDesignation() {
+        register(OBSERVER);
+        long first = acquire(new ShipKey(900L));
+        long second = acquire(new ShipKey(901L));
+        long third = acquire(new ShipKey(902L));
+
+        designate(first);
+        assertEquals(Optional.of(second), next());
+        designate(second);
+        assertEquals(Optional.of(third), next());
+    }
+
+    @Test
+    @DisplayName("stepping past the highest token wraps round to the lowest")
+    void wrapsRound() {
+        register(OBSERVER);
+        long first = acquire(new ShipKey(900L));
+        acquire(new ShipKey(901L));
+        long last = acquire(new ShipKey(902L));
+
+        designate(last);
+
+        assertEquals(Optional.of(first), next());
+    }
+
+    @Test
+    @DisplayName("NONE-tier and non-projectable contacts are stepped over, never designated")
+    void skipsNoneTierAndNonProjectableContacts() {
+        register(OBSERVER);
+        long first = acquire(new ShipKey(900L));
+        long shallow = acquire(new ShipKey(901L));
+        long dropped = acquire(new ShipKey(902L));
+        long fourth = acquire(new ShipKey(903L));
+        ObserverKnowledge knowledge = ledger.knowledgeOf(OBSERVER).orElseThrow();
+        knowledge.put(held(shallow).shedTo(ScanTier.NONE), NOW);
+        knowledge.put(held(dropped).inState(ContactState.DROPPED), NOW);
+
+        designate(first);
+        assertEquals(Optional.of(fourth), next(), "both ineligible contacts lie between; neither is chosen");
+        designate(fourth);
+        assertEquals(Optional.of(first), next(), "wrapping skips them too");
+    }
+
+    @Test
+    @DisplayName("a seat holding only ineligible contacts has nothing to step to")
+    void onlyIneligibleContactsYieldNothing() {
+        register(OBSERVER);
+        long shallow = acquire(new ShipKey(900L));
+        long undetected = acquire(new ShipKey(901L));
+        ObserverKnowledge knowledge = ledger.knowledgeOf(OBSERVER).orElseThrow();
+        knowledge.put(held(shallow).shedTo(ScanTier.NONE), NOW);
+        knowledge.put(held(undetected).inState(ContactState.UNDETECTED), NOW);
+
+        assertEquals(Optional.empty(), next());
+    }
+
+    @Test
+    @DisplayName("a designation whose contact is no longer eligible still advances to the next one above it")
+    void staleDesignationAdvancesByTokenValue() {
+        register(OBSERVER);
+        acquire(new ShipKey(900L));
+        long gone = acquire(new ShipKey(901L));
+        long third = acquire(new ShipKey(902L));
+        ledger.knowledgeOf(OBSERVER).orElseThrow().put(held(gone).shedTo(ScanTier.NONE), NOW);
+
+        designate(gone);
+
+        assertEquals(Optional.of(third), next());
+    }
+
+    @Test
+    @DisplayName("the step is keyed by the pressing seat's session; another seat's contacts do not count")
+    void keyedByTheSeatsOwnSession() {
+        ObserverId other = new ObserverId(77L);
+        register(OBSERVER);
+        register(other);
+        long mine = acquire(new ShipKey(900L));
+        ledger.observe(other, observation(new ShipKey(950L)));
+        ledger.observe(other, observation(new ShipKey(951L)));
+        designations.designate(other, TargetDesignation.ofHull(new ContactToken(mine), NOW));
+
+        assertEquals(Optional.of(mine), next(), "the other seat's designation must not move this one");
+        assertEquals(Optional.of(mine), BridgeStatusSourceImpl.nextDesignation(
+                ledger, designations, SESSION.reconnected()),
+                "a reconnect is the same seat");
+        assertTrue(BridgeStatusSourceImpl.nextDesignation(
+                ledger, designations, new SessionKey(99L, 1L)).isEmpty());
+    }
+
+    private Optional<Long> next() {
+        return BridgeStatusSourceImpl.nextDesignation(ledger, designations, SESSION);
+    }
+
+    private void register(ObserverId observer) {
+        ledger.register(ObserverContext.seated(observer, new ActorKey(observer.value()), OWN_SHIP,
+                StationRoles.TACTICAL, 0L, StationPermissions.standard(), SharePolicy.CREW));
+    }
+
+    /** Acquires a target through the ledger's real observation path and returns its token. */
+    private long acquire(ShipKey target) {
+        assertTrue(ledger.observe(OBSERVER, observation(target)).accepted());
+        return ledger.knowledgeOf(OBSERVER).orElseThrow().of(target).orElseThrow().token().value();
+    }
+
+    private ContactRecord held(long token) {
+        return ledger.knowledgeOf(OBSERVER).orElseThrow().byToken(new ContactToken(token)).orElseThrow();
+    }
+
+    private void designate(long token) {
+        designations.designate(OBSERVER, TargetDesignation.ofHull(new ContactToken(token), NOW));
+    }
+
+    private static Observation observation(ShipKey target) {
+        ContactEstimate estimate = new ContactEstimate(
+                new WorldPoint(100.0, 0.0, 0.0), new WorldVector(0.0, 0.0, 0.0), 4.0, 0.5, 40.0);
+        return Observation.genuine(
+                target, ScanTier.BASIC, Confidence.FULL, estimate, Provenance.OWN_SENSORS, List.of(), NOW);
+    }
+}
