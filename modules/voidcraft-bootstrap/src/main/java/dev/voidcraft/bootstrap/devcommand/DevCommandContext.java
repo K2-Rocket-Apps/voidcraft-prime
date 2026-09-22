@@ -1,5 +1,6 @@
 package dev.voidcraft.bootstrap.devcommand;
 
+import dev.voidcraft.diagnostics.atmosphere.AirlockInspector;
 import dev.voidcraft.diagnostics.atmosphere.CompartmentInspector;
 import dev.voidcraft.diagnostics.component.ComponentInspector;
 import dev.voidcraft.diagnostics.helm.HelmInspector;
@@ -11,6 +12,8 @@ import dev.voidcraft.diagnostics.power.ReactorInspector;
 import dev.voidcraft.diagnostics.propulsion.PropulsionInspector;
 import dev.voidcraft.diagnostics.shield.ShieldInspector;
 import dev.voidcraft.diagnostics.station.StationInspector;
+import dev.voidcraft.domain.atmosphere.AirlockSystem;
+import dev.voidcraft.domain.atmosphere.DoorOverridePort;
 import dev.voidcraft.domain.component.ComponentCommands;
 import dev.voidcraft.domain.component.ComponentRegistry;
 import dev.voidcraft.domain.power.PowerAllocationCommands;
@@ -51,6 +54,9 @@ public final class DevCommandContext {
     private final ComponentCommands componentCommands;
     private final ComponentInspector componentInspector;
     private final CompartmentInspector compartmentInspector;
+    private final AirlockInspector airlockInspector;
+    private final AirlockSystem airlocks;
+    private final DoorOverridePort doorOverride;
     private final HazardInspector hazardInspector;
     private final ShipDirectory shipDirectory;
     private final ShipLocatorPort shipLocator;
@@ -84,6 +90,9 @@ public final class DevCommandContext {
             ComponentCommands componentCommands,
             ComponentInspector componentInspector,
             CompartmentInspector compartmentInspector,
+            AirlockInspector airlockInspector,
+            AirlockSystem airlocks,
+            DoorOverridePort doorOverride,
             HazardInspector hazardInspector,
             ShipDirectory shipDirectory,
             ShipLocatorPort shipLocator,
@@ -115,6 +124,9 @@ public final class DevCommandContext {
         this.componentInspector = Objects.requireNonNull(componentInspector, "componentInspector");
         this.compartmentInspector =
                 Objects.requireNonNull(compartmentInspector, "compartmentInspector");
+        this.airlockInspector = Objects.requireNonNull(airlockInspector, "airlockInspector");
+        this.airlocks = Objects.requireNonNull(airlocks, "airlocks");
+        this.doorOverride = Objects.requireNonNull(doorOverride, "doorOverride");
         this.hazardInspector = Objects.requireNonNull(hazardInspector, "hazardInspector");
         this.shipDirectory = Objects.requireNonNull(shipDirectory, "shipDirectory");
         this.shipLocator = Objects.requireNonNull(shipLocator, "shipLocator");
@@ -179,6 +191,21 @@ public final class DevCommandContext {
     }
 
     /** The Issue #28 compartment-topology inspector, for {@code inspect atmosphere}. */
+    /** The Issue #129 airlock inspector, for {@code inspect airlock}. */
+    public AirlockInspector airlockInspector() {
+        return airlockInspector;
+    }
+
+    /** The Issue #129 cycle, for {@code airlock cycle}. */
+    public AirlockSystem airlocks() {
+        return airlocks;
+    }
+
+    /** The Issue #129 hand crank, for {@code airlock override}. */
+    public DoorOverridePort doorOverride() {
+        return doorOverride;
+    }
+
     public CompartmentInspector compartmentInspector() {
         return compartmentInspector;
     }

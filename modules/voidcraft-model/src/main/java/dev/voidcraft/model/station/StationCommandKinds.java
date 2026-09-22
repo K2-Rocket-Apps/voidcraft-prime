@@ -35,6 +35,22 @@ public final class StationCommandKinds {
             "voidcraft", "atmosphere.request_door", CommandDomain.DAMAGE_CONTROL,
             CommandDisposition.ACTION);
 
+    /**
+     * A request to cycle one airlock. Damage Control's surface, alongside the door it drives.
+     *
+     * <p>An action rather than desired state, for the door kind's own reason: losing one of two
+     * cycle requests is not losing one of two throttle settings, and a cycle request is exactly the
+     * event an exterior-access audit has to be able to count.
+     */
+    public static final StationCommandKind ATMOSPHERE_REQUEST_AIRLOCK = new StationCommandKind(
+            "voidcraft", "atmosphere.request_airlock", CommandDomain.DAMAGE_CONTROL,
+            CommandDisposition.ACTION);
+
+    /** A request to hand-crank one door past the pressure interlock on a dead or dying ship. */
+    public static final StationCommandKind ATMOSPHERE_REQUEST_OVERRIDE = new StationCommandKind(
+            "voidcraft", "atmosphere.request_override", CommandDomain.DAMAGE_CONTROL,
+            CommandDisposition.ACTION);
+
     /** Emergency reactor shutdown. Issue #19's Engineering surface, migrated from Issue #17. */
     public static final StationCommandKind REACTOR_SCRAM = new StationCommandKind(
             "voidcraft", "reactor.scram", CommandDomain.POWER, CommandDisposition.ACTION);
@@ -160,6 +176,8 @@ public final class StationCommandKinds {
                 POWER_SET_PRIORITY,
                 POWER_REQUEST_BREAKER,
                 ATMOSPHERE_REQUEST_DOOR,
+                ATMOSPHERE_REQUEST_AIRLOCK,
+                ATMOSPHERE_REQUEST_OVERRIDE,
                 REACTOR_SCRAM,
                 REACTOR_SHUTDOWN,
                 REACTOR_RESTART,

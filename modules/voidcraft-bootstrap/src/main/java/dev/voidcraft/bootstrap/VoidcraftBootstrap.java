@@ -48,6 +48,7 @@ import dev.voidcraft.adapter.fabric.devcommand.DevCommandBridge;
 import dev.voidcraft.adapter.fabric.devcommand.DevCommands;
 import dev.voidcraft.bootstrap.devcommand.DevCommandContext;
 import dev.voidcraft.bootstrap.devcommand.DevCommandGatewayImpl;
+import dev.voidcraft.diagnostics.atmosphere.AirlockInspector;
 import dev.voidcraft.diagnostics.atmosphere.CompartmentInspector;
 import dev.voidcraft.diagnostics.component.ComponentInspector;
 import dev.voidcraft.diagnostics.helm.HelmInspector;
@@ -60,6 +61,8 @@ import dev.voidcraft.diagnostics.shield.ShieldInspector;
 import dev.voidcraft.diagnostics.station.StationInspector;
 import dev.voidcraft.domain.atmosphere.AtmosphereDiscoveryRules;
 import dev.voidcraft.domain.atmosphere.AtmosphereTypes;
+import dev.voidcraft.domain.atmosphere.AirlockSystem;
+import dev.voidcraft.domain.atmosphere.AirlockTuning;
 import dev.voidcraft.domain.atmosphere.CompartmentAtmosphereSystem;
 import dev.voidcraft.domain.atmosphere.CompartmentTopologyBudgets;
 import dev.voidcraft.domain.atmosphere.CompartmentTopologyScheduler;
@@ -140,6 +143,8 @@ import dev.voidcraft.model.repair.RepairToolId;
 import dev.voidcraft.domain.station.EwarModeHandler;
 import dev.voidcraft.domain.station.HelmIntentHandler;
 import dev.voidcraft.domain.station.TargetReleaseHandler;
+import dev.voidcraft.domain.station.AirlockCycleHandler;
+import dev.voidcraft.domain.station.AirlockOverrideHandler;
 import dev.voidcraft.domain.station.AtmosphereDoorHandler;
 import dev.voidcraft.domain.station.HelmLeaseBridge;
 import dev.voidcraft.domain.station.LauncherFireHandler;
@@ -561,6 +566,19 @@ public final class VoidcraftBootstrap implements ModInitializer {
                 ships.entityEffects(),
                 DecompressionTuning.defaults());
         ships.lifecycle().addLifecycleListener(decompression);
+        // Issue #129: the airlock cycle rides on the same published topology and the same gas
+        // system, and drives doors through the door intake the station path already owns rather
+        // than through a second one. It is handed the door policy as well as its own, because the
+        // rating it equalises to and the rating the door refuses on have to be the same number.
+        AirlockSystem airlocks = new AirlockSystem(
+                registry,
+                atmosphere,
+                atmosphereGas,
+                allocation,
+                decompression,
+                AirlockTuning.defaults(),
+                DecompressionTuning.defaults());
+        ships.lifecycle().addLifecycleListener(airlocks);
         HazardSystem hazards = new HazardSystem(
                 HazardTuning.defaults(),
                 new CompartmentHazardEnvironment(atmosphere, atmosphereGas),
@@ -800,6 +818,8 @@ public final class VoidcraftBootstrap implements ModInitializer {
         stationBus.register(new PowerPriorityHandler(registry, allocationCommands));
         stationBus.register(new PowerBreakerHandler(registry, powerCommands));
         stationBus.register(new AtmosphereDoorHandler(registry, decompression));
+        stationBus.register(new AirlockCycleHandler(registry, airlocks));
+        stationBus.register(new AirlockOverrideHandler(registry, decompression));
         stationBus.register(new ReactorScramHandler(registry, reactorCommands));
         stationBus.register(new ReactorShutdownHandler(registry, reactorCommands));
         stationBus.register(new ReactorRestartHandler(registry, reactorCommands));
@@ -1037,7 +1057,8 @@ public final class VoidcraftBootstrap implements ModInitializer {
                 allocation, allocationPersister, reactors, reactorPersister, powerExecutor,
                 damageDriver, damagePersistence, stationDriver, stationGateway,
                 new StationCommandDiagnostics(), weapons, atmosphere, atmosphereGas,
-                atmosphereDriver, atmosphereDoorProjection, decompression, hazards, decompressionReplication,
+                atmosphereDriver, atmosphereDoorProjection, decompression, airlocks, hazards,
+                decompressionReplication,
                 bridgeReadouts, thrusterPlumes, hullImpactReplication,
                 atmospherePersister, hazardPersister, compartmentExecutor,
                 launchers, projectiles, pointDefense, repairs, repairDriver, repairGateway, repairInventory,
@@ -1061,6 +1082,9 @@ public final class VoidcraftBootstrap implements ModInitializer {
                     new ComponentInspector(
                             registry, discovery, ComponentInspector.DEFAULT_SHIP_LIMIT, 16, 16),
                     new CompartmentInspector(atmosphere, atmosphereGas),
+                    new AirlockInspector(airlocks),
+                    airlocks,
+                    decompression,
                     new HazardInspector(hazards),
                     ships.directory(),
                     ships.locator(),
@@ -1152,6 +1176,9 @@ public final class VoidcraftBootstrap implements ModInitializer {
             // whether they arrive. Declaring after the solve would read last tick's answer.
             active.atmosphereDriver().declareLifeSupportDemand(ship, active.ships().tick());
             active.decompression().declareBulkheadDemand(ship, active.ships().tick());
+            // P3, alongside the door motors it will later ask to move: a cycling lock reserves its
+            // pump watts so the same allocation solve decides whether the cycle advances or stalls.
+            active.airlocks().declareDemand(ship, active.ships().tick());
             active.launchers().declareDemand(ship, active.ships().tick());
             active.pointDefense().declareDemand(ship, active.ships().tick());
             // P3, and deliberately not the same thing the weapons above are doing. An emitter
@@ -1184,6 +1211,10 @@ public final class VoidcraftBootstrap implements ModInitializer {
             // of the ship against the watts life support actually received.
             active.atmosphereDriver().solveAtmosphere(ship, active.ships().tick());
             active.decompression().solve(ship, active.ships().tick());
+            // P6, after the door decisions it reads: the cycle advances against this tick's
+            // committed apertures and this tick's gas, and stages any door movement it wants for
+            // the next tick's decision.
+            active.airlocks().solve(ship, active.ships().tick());
             active.hazards().solve(ship.ship(), active.ships().tick());
             active.launchers().solve(ship, active.ships().tick());
             active.pointDefense().solve(ship, active.ships().tick());
@@ -1237,6 +1268,7 @@ public final class VoidcraftBootstrap implements ModInitializer {
         active.damageDriver().commit();
         for (var ship : active.ships().directory().activeShips()) {
             active.decompression().commit(ship, active.ships().tick());
+            active.airlocks().commit(ship, active.ships().tick());
             active.hazards().commitComponentDamage(ship.ship(), active.ships().tick());
             active.hazards().commitBlockDamage(ship.ship());
         }
@@ -1421,6 +1453,7 @@ public final class VoidcraftBootstrap implements ModInitializer {
             AtmosphereTickDriver atmosphereDriver,
             AtmosphereDoorStateProjection atmosphereDoorProjection,
             DecompressionSystem decompression,
+            AirlockSystem airlocks,
             HazardSystem hazards,
             DecompressionReplicationHook decompressionReplication,
             BridgeReadoutReplicationHook bridgeReadouts,

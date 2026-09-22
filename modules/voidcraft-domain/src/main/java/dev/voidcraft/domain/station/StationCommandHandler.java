@@ -1,6 +1,7 @@
 package dev.voidcraft.domain.station;
 
 import dev.voidcraft.model.station.CommandPayload;
+import dev.voidcraft.model.station.StationPermissions;
 import dev.voidcraft.model.station.CommandTarget;
 import dev.voidcraft.model.station.StationCommandKind;
 import dev.voidcraft.model.station.StationFault;
@@ -40,6 +41,32 @@ public interface StationCommandHandler {
      * @return true when the shape is this kind's
      */
     boolean accepts(CommandPayload payload, CommandTarget target);
+
+    /**
+     * Stage 6, second half: does this role hold the entitlement <em>this particular request</em>
+     * needs, over and above its domain?
+     *
+     * <p>Stage 6's ordinary question is decided by the kind alone — a role either may ask this
+     * domain for things or it may not — and that is the right shape for almost every command. It
+     * is not the right shape for one whose authority depends on what it is asking: cycling an
+     * airlock inward is routine door work, and cycling the same lock outward is opening the hull to
+     * space, and no amount of domain granularity distinguishes two payloads of the same kind.
+     *
+     * <p>So this runs immediately after the lease check, still inside stage 6, and reports
+     * {@link dev.voidcraft.model.station.StationFaultCode#NO_PERMISSION} like the rest of that
+     * stage. It sees the admitted envelope and nothing else: it must not read authoritative ship
+     * state, because stage 7's context and stage 9's target resolution have not run and a
+     * permission answer that depended on them would be answering a different question. The default
+     * entitles everything, so a kind that has no second authority is unaffected.
+     *
+     * @param command the admitted command
+     * @param permissions the server's role table
+     * @return a refusal, or empty when the request is entitled
+     */
+    default Optional<StationFault> authorize(
+            AdmittedCommand command, StationPermissions permissions) {
+        return Optional.empty();
+    }
 
     /**
      * Stage 9: does the target exist, and has the actor earned knowledge of it?

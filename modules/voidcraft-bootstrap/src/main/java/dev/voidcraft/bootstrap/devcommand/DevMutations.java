@@ -1,11 +1,14 @@
 package dev.voidcraft.bootstrap.devcommand;
 
+import dev.voidcraft.domain.atmosphere.AirlockRequestResult;
+import dev.voidcraft.domain.atmosphere.DoorRequestResult;
 import dev.voidcraft.domain.helm.HelmCommandOrigin;
 import dev.voidcraft.domain.helm.HelmCommands;
 import dev.voidcraft.domain.power.PowerCommandOrigin;
 import dev.voidcraft.domain.propulsion.PropulsionCommandOrigin;
 import dev.voidcraft.domain.shield.ShieldCommandOrigin;
 import dev.voidcraft.model.actor.ActorKey;
+import dev.voidcraft.model.atmosphere.AirlockSide;
 import dev.voidcraft.model.component.ComponentKey;
 import dev.voidcraft.model.component.ComponentRecord;
 import dev.voidcraft.model.component.ComponentResult;
@@ -30,6 +33,7 @@ import dev.voidcraft.model.shield.ShieldResult;
 import dev.voidcraft.model.space.ModelVector;
 import dev.voidcraft.model.space.WorldPoint;
 import dev.voidcraft.model.time.TickStamp;
+import java.util.Locale;
 import java.util.Optional;
 
 /**
@@ -64,6 +68,36 @@ final class DevMutations {
         PowerResult<Integer> result = ctx.powerCommands().setBreaker(
                 PowerCommandOrigin.SERVER, ship, actor, breaker, closed, SERVER_SEQUENCE, ctx.tick());
         return "breaker " + breaker + (closed ? " closed" : " opened") + ": " + describe(result);
+    }
+
+    /**
+     * Cycles one airlock, with the same server-origin grant {@code helmManeuver} uses.
+     *
+     * <p>The grant replaces the station lease and the exterior-access entitlement a seated console
+     * session would be checked for, because a headless server has no player to seat. Everything
+     * the cycle then does — the interlock, the pump's watts, the conserved transfer, the
+     * revision-fenced commit — is the production path unchanged.
+     */
+    static String airlockCycle(
+            DevCommandContext ctx, ShipHandle ship, ComponentKey controller, String side) {
+        AirlockSide target;
+        try {
+            target = AirlockSide.valueOf(side.toUpperCase(Locale.ROOT));
+        } catch (IllegalArgumentException unknown) {
+            throw new DevCommandException(
+                    "unknown airlock side '" + side + "'; expected interior or exterior");
+        }
+        AirlockRequestResult result =
+                ctx.airlocks().requestCycle(ship, controller, target, ctx.tick());
+        return "airlock " + controller + " -> " + target + ": "
+                + result.fault().map(Enum::name).orElse("ACCEPTED");
+    }
+
+    /** Hand-cranks one door past its interlock, with the same server-origin grant. */
+    static String airlockOverride(
+            DevCommandContext ctx, ShipHandle ship, ComponentKey door) {
+        DoorRequestResult result = ctx.doorOverride().overrideDoor(ship, door, ctx.tick());
+        return "override " + door + ": " + result.fault().map(Enum::name).orElse("ACCEPTED");
     }
 
     static String setPriority(

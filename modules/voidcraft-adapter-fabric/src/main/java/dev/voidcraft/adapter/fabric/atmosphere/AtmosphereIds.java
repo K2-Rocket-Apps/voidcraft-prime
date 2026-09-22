@@ -2,7 +2,7 @@ package dev.voidcraft.adapter.fabric.atmosphere;
 
 import net.minecraft.resources.ResourceLocation;
 
-/** Resource ids for Issue #128's atmosphere and sealing palette blocks. */
+/** Resource ids for the atmosphere and sealing palette blocks, and Issue #129's airlock. */
 public final class AtmosphereIds {
 
     public static final ResourceLocation PRESSURE_DOOR = id("pressure_door");
@@ -11,6 +11,7 @@ public final class AtmosphereIds {
     public static final ResourceLocation BULKHEAD_PLATING = id("bulkhead_plating");
     public static final ResourceLocation VIEWPORT_PANEL = id("viewport_panel");
     public static final ResourceLocation ATMOSPHERE_VENT = id("atmosphere_vent");
+    public static final ResourceLocation AIRLOCK_CONTROLLER = id("airlock_controller");
 
     private AtmosphereIds() {
     }

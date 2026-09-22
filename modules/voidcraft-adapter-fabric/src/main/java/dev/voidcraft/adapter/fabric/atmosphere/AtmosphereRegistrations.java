@@ -12,7 +12,7 @@ import net.minecraft.world.level.block.SoundType;
 import net.minecraft.world.level.block.state.BlockBehaviour;
 import net.minecraft.world.level.material.MapColor;
 
-/** Registers Issue #128's placeable atmosphere blocks and the sealing palette. */
+/** Registers the placeable atmosphere blocks, the sealing palette, and the airlock controller. */
 public final class AtmosphereRegistrations {
 
     public static final Block PRESSURE_DOOR_BLOCK = new AtmosphereDoorBlock(
@@ -28,10 +28,21 @@ public final class AtmosphereRegistrations {
     public static final Block ATMOSPHERE_VENT_BLOCK = block(
             MapColor.COLOR_LIGHT_GRAY, 2.0f, 6.0f, SoundType.METAL);
 
+    /**
+     * Issue #129's airlock controller: an ordinary solid machine block.
+     *
+     * <p>It has no blockstate property and no {@code use} handler, which is the same posture the
+     * door blocks take. A cycle is commanded through the station protocol and decided on the
+     * server; a block that opened its own lock when right-clicked would be a second command path
+     * into the one decision this whole issue exists to keep in one place.
+     */
+    public static final Block AIRLOCK_CONTROLLER_BLOCK = block(
+            MapColor.COLOR_CYAN, 4.0f, 10.0f, SoundType.METAL);
+
     private AtmosphereRegistrations() {
     }
 
-    /** Registers all six blocks, their items, and their Redstone creative-tab entries. */
+    /** Registers all seven blocks, their items, and their Redstone creative-tab entries. */
     public static void registerAll() {
         registerBlock(AtmosphereIds.PRESSURE_DOOR, PRESSURE_DOOR_BLOCK);
         registerBlock(AtmosphereIds.BLAST_DOOR, BLAST_DOOR_BLOCK);
@@ -39,6 +50,7 @@ public final class AtmosphereRegistrations {
         registerBlock(AtmosphereIds.BULKHEAD_PLATING, BULKHEAD_PLATING_BLOCK);
         registerBlock(AtmosphereIds.VIEWPORT_PANEL, VIEWPORT_PANEL_BLOCK);
         registerBlock(AtmosphereIds.ATMOSPHERE_VENT, ATMOSPHERE_VENT_BLOCK);
+        registerBlock(AtmosphereIds.AIRLOCK_CONTROLLER, AIRLOCK_CONTROLLER_BLOCK);
         ItemGroupEvents.modifyEntriesEvent(CreativeModeTabs.REDSTONE_BLOCKS).register(entries -> {
             entries.accept(PRESSURE_DOOR_BLOCK);
             entries.accept(BLAST_DOOR_BLOCK);
@@ -46,6 +58,7 @@ public final class AtmosphereRegistrations {
             entries.accept(BULKHEAD_PLATING_BLOCK);
             entries.accept(VIEWPORT_PANEL_BLOCK);
             entries.accept(ATMOSPHERE_VENT_BLOCK);
+            entries.accept(AIRLOCK_CONTROLLER_BLOCK);
         });
     }
 

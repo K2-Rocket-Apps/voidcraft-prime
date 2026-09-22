@@ -59,6 +59,22 @@ final class DevInspections {
         return ctx.compartmentInspector().describe(ship);
     }
 
+    /**
+     * One ship's airlocks: phase, stall, rooms, doors, pressures, pump, and the last interlock.
+     *
+     * <p>A focused subcommand rather than more lines on {@code inspect atmosphere}, because the
+     * question it answers is a different one: the atmosphere inspector says what the gas is doing,
+     * and this says why a lock is not letting anyone through. Both read the same retained
+     * authoritative state and neither computes anything of its own.
+     *
+     * @param ctx the dev context
+     * @param ship the ship
+     * @return the lines
+     */
+    static List<String> airlock(DevCommandContext ctx, ShipKey ship) {
+        return ctx.airlockInspector().describe(ship);
+    }
+
     /** Retained authoritative fires, their causal source, and the derived control tasks. */
     static List<String> hazard(DevCommandContext ctx, ShipKey ship) {
         return ctx.hazardInspector().describe(ship);

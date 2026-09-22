@@ -113,7 +113,7 @@ public interface DevCommandGateway {
      * One subsystem's bounded diagnostic view of a ship, as chat-sized lines.
      *
      * @param kind one of {@code ship}, {@code component}, {@code power}, {@code reactor},
-     *     {@code shield}, {@code propulsion}, {@code helm}, {@code station}
+     *     {@code shield}, {@code propulsion}, {@code helm}, {@code station}, {@code airlock}
      * @param ship the ship to inspect
      * @return the formatted lines, never empty
      * @throws DevCommandGatewayException when {@code kind} is not recognised
@@ -203,6 +203,32 @@ public interface DevCommandGateway {
      * @return what happened
      */
     String helmManeuver(ShipHandle ship, ActorKey actor, String maneuver);
+
+    /**
+     * Cycles one airlock toward a side, with a server-origin grant.
+     *
+     * <p>It bypasses the station lease a console would hold, and the exterior-access entitlement
+     * that console session would be checked for, and nothing else: the interlock, the power draw,
+     * the gas conservation, and the revision-fenced commit all still apply. That is the same
+     * bypass {@link #helmManeuver} documents and for the same reason — a headless server has no
+     * player to stand at a console block — and it is why the whole suite is behind
+     * {@code -Dvoidcraft.devCommands=true} plus permission level 4.
+     *
+     * @param ship the ship
+     * @param controller the airlock controller component
+     * @param side {@code interior} or {@code exterior}
+     * @return the outcome, including the fault code on refusal
+     */
+    String airlockCycle(ShipHandle ship, ComponentKey controller, String side);
+
+    /**
+     * Hand-cranks one door past its pressure interlock, with a server-origin grant.
+     *
+     * @param ship the ship
+     * @param door the door component
+     * @return the outcome, including the fault code on refusal
+     */
+    String airlockOverride(ShipHandle ship, ComponentKey door);
 
     /**
      * Resolves and commits a synthetic shield impact at a world point, {@code SERVER}-origin:

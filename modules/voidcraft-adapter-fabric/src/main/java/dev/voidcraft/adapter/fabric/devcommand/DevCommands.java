@@ -90,6 +90,7 @@ public final class DevCommands {
                 .then(shieldCommands())
                 .then(propulsionCommands())
                 .then(helmCommands())
+                .then(airlockCommands())
                 .then(smokeCommands());
     }
 
@@ -180,6 +181,7 @@ public final class DevCommands {
                 .then(inspectNode("ship"))
                 .then(inspectNode("component"))
                 .then(inspectNode("atmosphere"))
+                .then(inspectNode("airlock"))
                 .then(inspectNode("hazard"))
                 .then(inspectNode("power"))
                 .then(inspectNode("reactor"))
@@ -239,6 +241,48 @@ public final class DevCommands {
                                     StringArgumentType.getString(ctx, "maneuver"));
                         }));
         return Commands.literal("helm").then(shipArgument("ship", maneuverArg));
+    }
+
+    // -----------------------------------------------------------------
+    // airlock
+    // -----------------------------------------------------------------
+
+    /**
+     * {@code airlock cycle <ship> <controller> <interior|exterior>} and
+     * {@code airlock override <ship> <door>}.
+     *
+     * <p>Both carry the server-origin grant {@code helm} documents: they replace the station lease
+     * and the exterior-access entitlement a seated console would be checked for, because a headless
+     * server has no player to seat, and they replace nothing else. The interlock, the pump's watts,
+     * the conservation, and the revision-fenced commit are the production path.
+     */
+    private static LiteralArgumentBuilder<CommandSourceStack> airlockCommands() {
+        RequiredArgumentBuilder<CommandSourceStack, String> sideArg =
+                Commands.argument("side", StringArgumentType.word())
+                        .executes(ctx -> runReporting(ctx, () -> {
+                            DevCommandGateway gateway = requireGateway();
+                            ShipHandle handle = resolveShipArgument(ctx, gateway, "ship");
+                            return gateway.airlockCycle(
+                                    handle,
+                                    componentArg(ctx, "controller"),
+                                    StringArgumentType.getString(ctx, "side"));
+                        }));
+        RequiredArgumentBuilder<CommandSourceStack, Long> controllerArg =
+                Commands.argument("controller", LongArgumentType.longArg(1)).then(sideArg);
+        LiteralArgumentBuilder<CommandSourceStack> cycle =
+                Commands.literal("cycle").then(shipArgument("ship", controllerArg));
+
+        RequiredArgumentBuilder<CommandSourceStack, Long> doorArg =
+                Commands.argument("door", LongArgumentType.longArg(1))
+                        .executes(ctx -> runReporting(ctx, () -> {
+                            DevCommandGateway gateway = requireGateway();
+                            ShipHandle handle = resolveShipArgument(ctx, gateway, "ship");
+                            return gateway.airlockOverride(handle, componentArg(ctx, "door"));
+                        }));
+        LiteralArgumentBuilder<CommandSourceStack> override =
+                Commands.literal("override").then(shipArgument("ship", doorArg));
+
+        return Commands.literal("airlock").then(cycle).then(override);
     }
 
     // -----------------------------------------------------------------
