@@ -308,7 +308,7 @@ class DecompressionSystemTest {
     @Test
     @DisplayName("manual actions retain ordering and the final override defeats automatic closure")
     void manualOrderingAndOverride() {
-        publishBulkhead(true);
+        publishBulkhead(true, true);
         ComponentRecord door = registerDoor(new DoorExtension(false, DoorControlMode.AUTOMATIC));
         registerPower(PowerTypes.GENERATOR, cell(6), 256);
         system.requestDoor(handle, door.key(), DoorControlCommand.CLOSE, stamp());
@@ -328,7 +328,7 @@ class DecompressionSystemTest {
     @Test
     @DisplayName("a later command returning to the original state cancels the staged mutation")
     void finalCommandReturningToOriginalCancelsCommit() {
-        publishBulkhead(false);
+        publishBulkhead(false, true);
         ComponentRecord door = registerDoor(DoorExtension.CLOSED);
         registerPower(PowerTypes.GENERATOR, cell(6), 256);
         system.requestDoor(handle, door.key(), DoorControlCommand.OPEN, stamp());
@@ -504,18 +504,33 @@ class DecompressionSystemTest {
     }
 
     private void publishBulkhead(boolean open) {
+        publishBulkhead(open, false);
+    }
+
+    /**
+     * Two rooms joined by one bulkhead door.
+     *
+     * <p>{@code equalised} decides whether the far room holds air. Issue #129's pressure interlock
+     * refuses to open a door across a differential above its rating, and a room at sea level beside
+     * a room at vacuum is the largest differential this model has — so a test that is about staging,
+     * ordering or automation and not about pressure has to say which of the two worlds it is in
+     * rather than opening the hull by accident.
+     *
+     * @param open whether the aperture starts conducting
+     * @param equalised whether the far room holds the same nominal atmosphere as the near one
+     */
+    private void publishBulkhead(boolean open, boolean equalised) {
         topology.publish(SHIP, new AtmosphereTopologyStub.Builder(SHIP, 1L)
                 .room(A, 64, cell(0), cell(3))
                 .room(B, 64, cell(10), cell(8))
                 .bulkhead(cell(5), open, A, B)
                 .build());
+        CompartmentAtmosphere nominal = dev.voidcraft.model.atmosphere.AtmosphereTuning.defaults()
+                .nominalAtmosphere(64);
         gas.install(SHIP, List.of(
+                new CompartmentGasRecord(cell(0), 64, nominal),
                 new CompartmentGasRecord(
-                        cell(0),
-                        64,
-                        dev.voidcraft.model.atmosphere.AtmosphereTuning.defaults()
-                                .nominalAtmosphere(64)),
-                new CompartmentGasRecord(cell(10), 64, CompartmentAtmosphere.VACUUM)));
+                        cell(10), 64, equalised ? nominal : CompartmentAtmosphere.VACUUM)));
     }
 
     private void publishPressureDoor(boolean open) {

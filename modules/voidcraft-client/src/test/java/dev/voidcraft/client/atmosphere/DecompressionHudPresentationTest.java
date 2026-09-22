@@ -67,6 +67,16 @@ class DecompressionHudPresentationTest {
     }
 
     @Test
+    @DisplayName("an interlocked bulkhead does not read as a healthy closed one")
+    void interlockedBulkheadIsNotNominal() {
+        // It always accompanies a door that did not move, so without its own case it falls through
+        // to "closed and fine" — which is the one thing the crew member who just pressed the key
+        // needs to be told it is not.
+        assertEquals(2,
+                DecompressionHudPresentation.bulkheadAlertOrdinal(false, "PRESSURE_INTERLOCK"));
+    }
+
+    @Test
     @DisplayName("obstructed, damaged, or conflicted bulkheads read as critical")
     void hazardousBulkheadOutcomesAreCritical() {
         assertEquals(3, DecompressionHudPresentation.bulkheadAlertOrdinal(true, "OBSTRUCTED"));

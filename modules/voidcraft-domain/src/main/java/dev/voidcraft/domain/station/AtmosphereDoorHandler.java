@@ -104,6 +104,11 @@ public final class AtmosphereDoorHandler implements StationCommandHandler {
      * because {@link DoorCommandPort} is a module boundary that must refuse any caller safely, and
      * a refusal that arrives through it must not become an oracle either.
      *
+     * <p>{@code PRESSURE_INTERLOCK} joins the transient {@code COMPONENT_UNAVAILABLE} bucket
+     * rather than the permanent one, and that is the honest classification: the door exists, it is
+     * a door, and it will open the moment the differential across it comes inside its rating —
+     * which is exactly what cycling the airlock does. A client told "degraded" would stop asking.
+     *
      * @param fault the intake's refusal
      * @return the station fault code to report
      */
@@ -113,7 +118,7 @@ public final class AtmosphereDoorHandler implements StationCommandHandler {
                     StationFaultCode.LIFECYCLE_INVALIDATED;
             case QUEUE_FULL -> StationFaultCode.INSUFFICIENT_RESOURCE;
             case COMPONENT_UNKNOWN, NOT_A_DOOR -> StationFaultCode.TARGET_UNAVAILABLE;
-            case AUTOMATIC_REQUIRES_BULKHEAD, TOPOLOGY_UNAVAILABLE ->
+            case AUTOMATIC_REQUIRES_BULKHEAD, TOPOLOGY_UNAVAILABLE, PRESSURE_INTERLOCK ->
                     StationFaultCode.COMPONENT_UNAVAILABLE;
         };
     }

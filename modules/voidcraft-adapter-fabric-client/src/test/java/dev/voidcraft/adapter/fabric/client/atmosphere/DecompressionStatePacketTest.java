@@ -44,6 +44,50 @@ class DecompressionStatePacketTest {
     }
 
     @Test
+    void theInterlockOutcomeSurvivesTheWire() {
+        // BulkheadOutcome crosses this wire by ordinal, so a value inserted anywhere but the end
+        // would silently re-label every other one. Issue #129 appended PRESSURE_INTERLOCK; this
+        // carries it across and back, and `bulkheadOutcomeOrderIsAppendOnly` pins the order it
+        // relies on.
+        DecompressionShipProjection projection = new DecompressionShipProjection(
+                true, 11L, 9L, false, "",
+                List.of(),
+                List.of(new BulkheadProjection(
+                        7, 1, 2, 3, "MANUAL_CLOSED", false, "PRESSURE_INTERLOCK", 0, 0)),
+                List.of(), 0, 0, 0, 0, false);
+        DecompressionStatePacket.Payload sent =
+                DecompressionStatePacket.Payload.state(31L, projection);
+        FriendlyByteBuf buf = new FriendlyByteBuf(Unpooled.buffer());
+
+        DecompressionStatePacket.write(buf, sent);
+
+        assertEquals(sent, DecompressionStatePacket.read(buf));
+        assertEquals(0, buf.readableBytes());
+    }
+
+    @Test
+    void bulkheadOutcomeOrderIsAppendOnly() {
+        assertEquals(
+                List.of(
+                        "MANUAL_OPEN",
+                        "MANUAL_CLOSED",
+                        "AUTOMATIC_ARMED",
+                        "AUTOMATIC_CLOSED",
+                        "OBSTRUCTED",
+                        "UNPOWERED",
+                        "DAMAGED",
+                        "COMMIT_CONFLICT",
+                        "NOT_BULKHEAD",
+                        "PRESSURE_INTERLOCK"),
+                java.util.Arrays.stream(
+                                dev.voidcraft.model.atmosphere.BulkheadOutcome.values())
+                        .map(Enum::name)
+                        .toList(),
+                "this enum is written by ordinal; a value inserted rather than appended re-labels "
+                        + "every already-encoded outcome on a version-skewed client");
+    }
+
+    @Test
     void entitlementRemovalRoundTripsWithoutAnyShipState() {
         DecompressionStatePacket.Payload clear = DecompressionStatePacket.Payload.clear(30L);
         FriendlyByteBuf buf = new FriendlyByteBuf(Unpooled.buffer());

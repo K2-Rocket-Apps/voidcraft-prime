@@ -106,6 +106,38 @@ final class AtmosphereTopologyStub implements CompartmentTopologySource {
             return this;
         }
 
+        /**
+         * A door aperture at named cells, with an explicit vacuum side.
+         *
+         * <p>{@link #bulkhead} cannot express an airlock's outer door: it is always
+         * bulkhead-graded, always one cell, and never reaches vacuum. An airlock needs exactly
+         * those three to vary.
+         *
+         * @param open whether the aperture conducts
+         * @param vacuum whether the cluster also touches exterior air
+         * @param cells the connector cells
+         * @param endpoints the compartments it touches
+         * @return this builder
+         */
+        Builder doorAt(
+                boolean open,
+                boolean vacuum,
+                List<BlockCell> cells,
+                CompartmentId... endpoints) {
+            ConnectionId id = new ConnectionId(nextConnection++);
+            connections.put(
+                    id,
+                    new CompartmentConnection(
+                            id, ConnectionKind.DOOR, open, cells.size(), List.copyOf(cells), false,
+                            List.of(endpoints), vacuum));
+            return this;
+        }
+
+        /** The id the next {@code doorAt}, {@code bulkhead}, {@code link} or {@code vent} takes. */
+        ConnectionId nextConnectionId() {
+            return new ConnectionId(nextConnection);
+        }
+
         Builder breachAt(BlockCell cell, CompartmentId endpoint) {
             ConnectionId id = new ConnectionId(nextConnection++);
             connections.put(

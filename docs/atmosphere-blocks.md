@@ -1,7 +1,8 @@
 # Atmosphere block palette
 
 Issue #128 registers the placeable blocks that connect the merged atmosphere topology, gas,
-decompression, and station-command paths to a hand-built hull.
+decompression, and station-command paths to a hand-built hull. Issue #129 adds the seventh, the
+airlock controller, which is what makes a hull with doors in it a hull you can get inside.
 
 | Block | Authoritative meaning | Topology classification |
 |---|---|---|
@@ -11,6 +12,7 @@ decompression, and station-command paths to a hand-built hull.
 | `voidcraft:bulkhead_plating` | No mutable component | Bulkhead-grade seal |
 | `voidcraft:viewport_panel` | No mutable component | Solid seal |
 | `voidcraft:atmosphere_vent` | No mutable component | Solid cell with a permanent gas connection |
+| `voidcraft:airlock_controller` | One parked `atmosphere/airlock_controller` component | Solid occupied cell |
 
 ## Door shape and authority
 
@@ -24,6 +26,26 @@ Damage Control station path from Issue #100 changes that component on the author
 `AtmosphereDoorStateProjection` mirrors the committed value to the blockstate. The projection's
 state write is excluded from authored-structure observation; the component event already invalidates
 the atmosphere topology. A client cannot open a door by changing its local blockstate.
+
+## The airlock controller
+
+The controller carries the cycle's own state — its phase, which side it is working toward, and how
+long it has been there — because two closed doors are the same world state whether a lock is parked
+between them or halfway through pumping down, and that difference has to survive a reload.
+
+It has no facing and no blockstate property. **Which room it serves is decided by where it is**: a
+controller serves the compartment it is bolted to, and that compartment is an airlock when it has one
+door to vacuum and one door to somewhere else. Nothing is paired by hand. A controller in an ordinary
+corridor reports `NOT_AN_AIRLOCK`, and a room with two doors to space is refused as
+`AMBIGUOUS_LAYOUT` rather than resolved by id order — a cycle that silently chose one of them would
+open the other one's side of the hull.
+
+A freshly placed controller is **parked**, for the same reason a freshly placed door is closed.
+
+Cycling it draws real watts through the ADR-0016 allocator, so the controller needs the same power
+trunk the doors' motors do; `docs/dev-commands.md`'s "Boarding a pressurised ship from vacuum" has
+the block list and the walkthrough, and
+[ADR-0049](decisions/0049-pressure-interlock-airlock-cycle-and-exterior-access.md) has the rest.
 
 ## Hand-built verification
 

@@ -1,0 +1,5 @@
+{
+  "variants": {
+    "": { "model": "voidcraft:block/airlock_controller" }
+  }
+}

@@ -1,18 +1,23 @@
 package dev.voidcraft.domain.station;
 
 import dev.voidcraft.model.station.CommandPayload;
+import dev.voidcraft.model.station.StationPermissions;
 import dev.voidcraft.model.station.CommandTarget;
 import dev.voidcraft.model.station.StationCommandKind;
 import dev.voidcraft.model.station.StationFault;
 import java.util.Optional;
 
 /**
- * The subsystem end of one command kind: stage 9's target check and stage 10's application.
+ * The subsystem end of one command kind: stage 2's shape check, stage 9's target check, stage 10's
+ * application, and — for a kind whose authority depends on what it is asking — the target-dependent
+ * half of stage 6.
  *
- * <p>The split exists because those two stages are the only ones a subsystem can answer.
- * Everything before them — identity, membership, rate, replay, payload shape, lifecycle,
- * permission, lease, and station context — is the pipeline's, and a handler is never asked to
- * repeat it.
+ * <p>The split exists because those are the only questions a subsystem can answer. Identity,
+ * membership, rate, replay, lifecycle, the kind's own domain permission, the control lease and the
+ * station context are the pipeline's, and a handler is never asked to repeat any of them.
+ * {@link #authorize} is not an exception to that: it answers an entitlement the kind's domain
+ * cannot express, never the domain itself, and it defaults to entitling everything so a kind with
+ * no second authority is untouched.
  *
  * <p>A returned {@link StationFault} is a refusal; an empty result means the stage passed.
  * {@link #apply} returning empty is what makes an acknowledgement {@code APPLIED}, so a handler
@@ -40,6 +45,32 @@ public interface StationCommandHandler {
      * @return true when the shape is this kind's
      */
     boolean accepts(CommandPayload payload, CommandTarget target);
+
+    /**
+     * Stage 6, second half: does this role hold the entitlement <em>this particular request</em>
+     * needs, over and above its domain?
+     *
+     * <p>Stage 6's ordinary question is decided by the kind alone — a role either may ask this
+     * domain for things or it may not — and that is the right shape for almost every command. It
+     * is not the right shape for one whose authority depends on what it is asking: cycling an
+     * airlock inward is routine door work, and cycling the same lock outward is opening the hull to
+     * space, and no amount of domain granularity distinguishes two payloads of the same kind.
+     *
+     * <p>So this runs immediately after the lease check, still inside stage 6, and reports
+     * {@link dev.voidcraft.model.station.StationFaultCode#NO_PERMISSION} like the rest of that
+     * stage. It sees the admitted envelope and nothing else: it must not read authoritative ship
+     * state, because stage 7's context and stage 9's target resolution have not run and a
+     * permission answer that depended on them would be answering a different question. The default
+     * entitles everything, so a kind that has no second authority is unaffected.
+     *
+     * @param command the admitted command
+     * @param permissions the server's role table
+     * @return a refusal, or empty when the request is entitled
+     */
+    default Optional<StationFault> authorize(
+            AdmittedCommand command, StationPermissions permissions) {
+        return Optional.empty();
+    }
 
     /**
      * Stage 9: does the target exist, and has the actor earned knowledge of it?

@@ -129,8 +129,8 @@ public final class DecompressionHudPresentation {
      * @param outcome the committed {@code BulkheadProjection#outcome()}, a {@code
      *     dev.voidcraft.model.atmosphere.BulkheadOutcome} name
      * @return 0 ({@code NOMINAL}) for a normally closed bulkhead, 1 ({@code CAUTION}) for one open
-     *     by command, 2 ({@code WARNING}) for one unpowered, 3 ({@code CRITICAL}) for one
-     *     obstructed, damaged, or refused by a commit conflict
+     *     by command, 2 ({@code WARNING}) for one unpowered or held shut by the pressure interlock,
+     *     3 ({@code CRITICAL}) for one obstructed, damaged, or refused by a commit conflict
      */
     public static int bulkheadAlertOrdinal(boolean open, String outcome) {
         Objects.requireNonNull(outcome, "outcome");
@@ -140,6 +140,10 @@ public final class DecompressionHudPresentation {
             case "COMMIT_CONFLICT":
                 return 3;
             case "UNPOWERED":
+            case "PRESSURE_INTERLOCK":
+                // An interlocked door accompanies a door that did not move, so without its own case
+                // it would fall through to "closed and fine" — which is exactly what the crew
+                // member who just pressed the key is trying to work out it is not.
                 return 2;
             default:
                 return open ? 1 : 0;

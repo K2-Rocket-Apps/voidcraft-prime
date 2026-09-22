@@ -4,7 +4,20 @@ import dev.voidcraft.model.atmosphere.DecompressionEntityCategory;
 import java.util.Objects;
 import java.util.Set;
 
-/** Server policy and hard budgets for decompression effects and powered bulkheads. */
+/**
+ * Server policy and hard budgets for decompression effects, powered bulkheads, and the pressure
+ * interlock.
+ *
+ * <p>{@code pressureInterlockThresholdPascals} is the largest differential a door is rated to open
+ * across. It lives here rather than on {@code AirlockTuning} because every door on the ship is
+ * interlocked, not only the two that happen to belong to a lock, and because the airlock cycle has
+ * to equalise to exactly the number the door will then be judged on — two records holding two
+ * copies of it is precisely the drift that would make a lock that never opens.
+ *
+ * <p>The production value is 5 kPa, about five per cent of an atmosphere. It is high enough that
+ * ordinary interior doors between rooms a life-support unit is still balancing are not refused,
+ * and far below the 101 kPa a door onto vacuum would be asked to hold.
+ */
 public record DecompressionTuning(
         double minimumPressureGradientPascals,
         double fullSeverityGradientPascals,
@@ -15,6 +28,7 @@ public record DecompressionTuning(
         double effectStepSeconds,
         double maximumAreaScale,
         double bulkheadTriggerGradientPascals,
+        double pressureInterlockThresholdPascals,
         int bulkheadMotorWatts,
         int maximumSourcesPerShip,
         int maximumCandidatesPerSource,
@@ -33,6 +47,7 @@ public record DecompressionTuning(
         requireFinitePositive(effectStepSeconds, "effect step");
         requireFinitePositive(maximumAreaScale, "area scale");
         requireFiniteNonNegative(bulkheadTriggerGradientPascals, "bulkhead trigger");
+        requireFiniteNonNegative(pressureInterlockThresholdPascals, "interlock threshold");
         if (fullSeverityGradientPascals <= minimumPressureGradientPascals) {
             throw new IllegalArgumentException("full-severity gradient must exceed the minimum");
         }
@@ -59,6 +74,7 @@ public record DecompressionTuning(
                 0.05,
                 2.0,
                 8_000.0,
+                5_000.0,
                 12,
                 32,
                 64,

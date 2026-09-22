@@ -222,6 +222,13 @@ class StationIntegrationTest {
         bus.register(new WeaponFireHandler(components, weapons));
         bus.register(StationTestSupport.unexercised(
                 StationCommandKinds.ATMOSPHERE_REQUEST_DOOR));
+        // Issue #129 declares the airlock cycle and the manual override; this suite submits
+        // neither, so these stand in only to satisfy start()'s "every declared kind has a
+        // handler" invariant, exactly as the door kind above does.
+        bus.register(StationTestSupport.unexercised(
+                StationCommandKinds.ATMOSPHERE_REQUEST_AIRLOCK));
+        bus.register(StationTestSupport.unexercised(
+                StationCommandKinds.ATMOSPHERE_REQUEST_OVERRIDE));
         // Issue #35 registers both a sensor and a targeting kind with real handlers of their own.
         // Issue #135 exercises SENSOR_SET_MODE for real from a Science seat below; targeting,
         // EWAR, and release still have no submission in this suite, so their handlers stand in

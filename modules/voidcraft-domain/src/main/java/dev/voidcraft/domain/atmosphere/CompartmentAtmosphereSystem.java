@@ -228,6 +228,84 @@ public final class CompartmentAtmosphereSystem implements ShipLifecycleListener 
     }
 
     /**
+     * P6: move gas from one compartment of a ship into another, at the source's own mix.
+     *
+     * <p>This is a <b>pump</b>, not a leak and not a source. It is the one way a system outside
+     * this one changes what a compartment holds, and it is deliberately the narrowest shape that
+     * can express an airlock: an amount, a source, and a destination, all inside the same ship.
+     *
+     * <p>It is invisible to ADR-0034 D3's conservation identity and that is the point. The identity
+     * is {@code before + lifeSupportAdded == after + lifeSupportRemoved + vacuumLoss}; a transfer
+     * takes {@code n} moles out of one retained compartment and puts the same {@code n} into
+     * another, so the ship's total is unchanged and no new ledger term is needed to keep the
+     * equation closed. A cycle that appeared to create or destroy gas would have to do it through
+     * one of the terms that already exist, where an engineer reading the ledger line would see it.
+     *
+     * <p>The moved parcel carries the source's own composition, for the same reason
+     * {@link CompartmentAtmosphere#withdraw(double)} does: a pump moves the air that is there, not
+     * a nominal mix, so pumping a room down leaves the mix it had rather than enriching it.
+     *
+     * <p>Both compartments are woken, because a transfer is exactly the kind of pressure change
+     * that should make a sleeping aperture start conducting again, and the solve that computes the
+     * awake set has already run by the time a pump acts.
+     *
+     * @param ship the incarnation
+     * @param from the compartment to draw from
+     * @param to the compartment to fill
+     * @param moles the amount to move, finite and not negative; more than the source holds moves
+     *     what it holds
+     * @return the amount actually moved, which is zero when either room is unknown to this system
+     */
+    @CalledIn(TickPhase.P6_SOLVE_SYSTEMS)
+    public double transfer(
+            ShipHandle ship, CompartmentId from, CompartmentId to, double moles) {
+        Objects.requireNonNull(ship, "ship");
+        Objects.requireNonNull(from, "from");
+        Objects.requireNonNull(to, "to");
+        if (!Double.isFinite(moles) || moles < 0.0) {
+            throw new IllegalArgumentException(
+                    "transferred moles must be finite and not negative, got " + moles);
+        }
+        if (from.equals(to) || moles == 0.0) {
+            return 0.0;
+        }
+        ShipAtmosphere state = live(ship);
+        if (state == null) {
+            return 0.0;
+        }
+        CompartmentPublishedView view = solvableView(ship.ship());
+        if (view == null
+                || !view.compartments().containsKey(from)
+                || !view.compartments().containsKey(to)) {
+            return 0.0;
+        }
+        CompartmentAtmosphere source = state.gas.getOrDefault(from, CompartmentAtmosphere.VACUUM);
+        double available = source.totalMoles();
+        double moved = Math.min(moles, available);
+        if (moved <= 0.0) {
+            return 0.0;
+        }
+        double share = moved / available;
+        double oxygen = source.oxygenMoles() * share;
+        double inert = source.inertMoles() * share;
+        // The remainder is computed by subtraction rather than by scaling, so the two halves of the
+        // move are exactly complementary in floating point and the ship's total is unchanged.
+        CompartmentAtmosphere drained = new CompartmentAtmosphere(
+                Math.max(0.0, source.oxygenMoles() - oxygen),
+                Math.max(0.0, source.inertMoles() - inert));
+        CompartmentAtmosphere filled =
+                state.gas.getOrDefault(to, CompartmentAtmosphere.VACUUM).plus(oxygen, inert);
+        state.gas.put(from, drained);
+        state.gas.put(to, filled);
+        state.touched.add(from);
+        state.touched.add(to);
+        state.persistDirty = true;
+        state.wake(from);
+        state.wake(to);
+        return moved;
+    }
+
+    /**
      * The most recent solve for a ship.
      *
      * @param ship the ship
@@ -1066,6 +1144,13 @@ public final class CompartmentAtmosphereSystem implements ShipLifecycleListener 
             awake.clear();
             awake.addAll(next);
             awakeSnapshot = List.copyOf(awake);
+        }
+
+        /** Put every aperture of one compartment back in the awake set after an outside change. */
+        private void wake(CompartmentId compartment) {
+            if (awake.addAll(connectionsOf(compartment))) {
+                awakeSnapshot = List.copyOf(awake);
+            }
         }
 
         /**

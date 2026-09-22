@@ -1,6 +1,7 @@
 package dev.voidcraft.bootstrap.devcommand;
 
 import dev.voidcraft.adapter.fake.FakeShipWorld;
+import dev.voidcraft.diagnostics.atmosphere.AirlockInspector;
 import dev.voidcraft.diagnostics.atmosphere.CompartmentInspector;
 import dev.voidcraft.diagnostics.component.ComponentInspector;
 import dev.voidcraft.diagnostics.lock.PermissionedLockInspector;
@@ -11,10 +12,17 @@ import dev.voidcraft.diagnostics.power.ReactorInspector;
 import dev.voidcraft.diagnostics.propulsion.PropulsionInspector;
 import dev.voidcraft.diagnostics.shield.ShieldInspector;
 import dev.voidcraft.diagnostics.station.StationInspector;
+import dev.voidcraft.domain.atmosphere.AirlockSystem;
+import dev.voidcraft.domain.atmosphere.AirlockTuning;
 import dev.voidcraft.domain.atmosphere.AtmosphereTypes;
+import dev.voidcraft.domain.atmosphere.CompartmentAtmosphereSystem;
 import dev.voidcraft.domain.atmosphere.CompartmentTopologyBudgets;
 import dev.voidcraft.domain.atmosphere.CompartmentTopologyScheduler;
 import dev.voidcraft.domain.atmosphere.CompartmentTopologySystem;
+import dev.voidcraft.domain.atmosphere.DecompressionCandidateBatch;
+import dev.voidcraft.domain.atmosphere.DecompressionEntityPort;
+import dev.voidcraft.domain.atmosphere.DecompressionSystem;
+import dev.voidcraft.domain.atmosphere.DecompressionTuning;
 import dev.voidcraft.domain.atmosphere.ProductionSealCatalog;
 import dev.voidcraft.domain.atmosphere.RegionGraphEngine;
 import dev.voidcraft.domain.component.ComponentCommands;
@@ -55,11 +63,18 @@ import dev.voidcraft.model.lock.LockTuning;
 import dev.voidcraft.model.power.ReactorTuning;
 import dev.voidcraft.model.shield.ShieldFrequencyTuning;
 import dev.voidcraft.model.shield.ShieldTuning;
+import dev.voidcraft.model.atmosphere.AtmosphereTuning;
+import dev.voidcraft.model.atmosphere.DecompressionEntityKey;
 import dev.voidcraft.model.ship.ShipHandle;
 import dev.voidcraft.model.ship.ShipKey;
+import dev.voidcraft.model.space.ShipFrame;
+import dev.voidcraft.model.space.ModelVector;
+import dev.voidcraft.model.space.ModelPoint;
+import dev.voidcraft.model.space.BlockCell;
 import dev.voidcraft.model.station.StationPermissions;
 import dev.voidcraft.model.station.StationPolicy;
 import dev.voidcraft.model.time.TickStamp;
+import java.util.List;
 import java.util.Optional;
 
 /**
@@ -181,11 +196,42 @@ final class DevCommandFixtureHarness {
         ships.lifecycle().addLifecycleListener(atmosphere);
         registry.addListener(atmosphere);
 
+        // Issue #129: the airlock surface the dev suite exposes needs a real cycle behind it, so
+        // the harness builds the same gas, decompression and airlock chain production does. It
+        // stays empty in these tests — no controller block is ever placed — which is exactly the
+        // "ship with no airlocks" case the inspector has to answer without pretending.
+        CompartmentAtmosphereSystem atmosphereGas = new CompartmentAtmosphereSystem(
+                atmosphere, registry, allocation, AtmosphereTuning.defaults(), Optional.empty());
+        ships.lifecycle().addLifecycleListener(atmosphereGas);
+        DecompressionSystem decompression = new DecompressionSystem(
+                registry,
+                atmosphere,
+                atmosphere,
+                atmosphereGas,
+                allocation,
+                ships.state(),
+                new InertDecompressionEntities(),
+                DecompressionTuning.defaults());
+        ships.lifecycle().addLifecycleListener(decompression);
+        AirlockSystem airlocks = new AirlockSystem(
+                registry,
+                atmosphere,
+                atmosphereGas,
+                allocation,
+                decompression,
+                decompression,
+                AirlockTuning.defaults(),
+                DecompressionTuning.defaults().pressureInterlockThresholdPascals());
+        ships.lifecycle().addLifecycleListener(airlocks);
+
         context = new DevCommandContext(
                 registry,
                 componentCommands,
                 new ComponentInspector(registry),
                 new CompartmentInspector(atmosphere),
+                new AirlockInspector(airlocks),
+                airlocks,
+                decompression,
                 new HazardInspector(ignored -> Optional.empty()),
                 ships.directory(),
                 ships.locator(),
@@ -356,5 +402,29 @@ final class DevCommandFixtureHarness {
     /** The live reactor system, for asserting the rig never cooks itself. */
     ReactorThermalSystem reactors() {
         return reactors;
+    }
+
+    /** A decompression entity port for a harness with no entities: it finds none and moves none. */
+    private static final class InertDecompressionEntities implements DecompressionEntityPort {
+
+        @Override
+        public DecompressionCandidateBatch candidates(
+                ShipHandle ship, ShipFrame frame, ModelPoint source, double radiusMetres, int limit) {
+            return new DecompressionCandidateBatch(List.of(), false);
+        }
+
+        @Override
+        public boolean bulkheadObstructed(ShipHandle ship, ShipFrame frame, BlockCell cell) {
+            return false;
+        }
+
+        @Override
+        public boolean applyVelocityChange(
+                ShipHandle ship,
+                ShipFrame frame,
+                DecompressionEntityKey entity,
+                ModelVector velocityChangeModel) {
+            return false;
+        }
     }
 }

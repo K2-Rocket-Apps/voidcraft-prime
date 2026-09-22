@@ -98,6 +98,7 @@ public final class DevCommandGatewayImpl implements DevCommandGateway {
             case "ship" -> DevInspections.ship(ctx, ship);
             case "component" -> DevInspections.component(ctx, ship.ship());
             case "atmosphere" -> DevInspections.atmosphere(ctx, ship.ship());
+            case "airlock" -> DevInspections.airlock(ctx, ship.ship());
             case "hazard" -> DevInspections.hazard(ctx, ship.ship());
             case "power" -> DevInspections.power(ctx, ship.ship());
             case "reactor" -> DevInspections.reactor(ctx, ship.ship());
@@ -114,6 +115,16 @@ public final class DevCommandGatewayImpl implements DevCommandGateway {
     @Override
     public String helmManeuver(ShipHandle ship, ActorKey actor, String maneuver) {
         return translating(() -> DevMutations.helmManeuver(ctx, ship, actor, maneuver));
+    }
+
+    @Override
+    public String airlockCycle(ShipHandle ship, ComponentKey controller, String side) {
+        return translating(() -> DevMutations.airlockCycle(ctx, ship, controller, side));
+    }
+
+    @Override
+    public String airlockOverride(ShipHandle ship, ComponentKey door) {
+        return translating(() -> DevMutations.airlockOverride(ctx, ship, door));
     }
 
     @Override
