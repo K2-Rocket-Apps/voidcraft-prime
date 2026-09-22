@@ -154,6 +154,23 @@ class LauncherPlacementIntegrationTest {
     }
 
     @Test
+    @DisplayName("an exact distance tie breaks toward the lower cell in x, then y, then z")
+    void anExactTieBreaksTowardTheLowerCell() {
+        BlockCell magazineCell = new BlockCell(-10, 7, 0);
+        BlockCell lowerX = new BlockCell(-11, 7, 0);
+        BlockCell higherX = new BlockCell(-9, 7, 0);
+        place(lowerX, LauncherTypes.LAUNCHER_MOUNT_BLOCK, BlockFacing.EAST);
+        ComponentRecord lower = onlyLauncherMountAt(lowerX);
+        place(higherX, LauncherTypes.LAUNCHER_MOUNT_BLOCK, BlockFacing.EAST);
+        place(magazineCell, LauncherTypes.MAGAZINE_BLOCK, null);
+        reconcile();
+
+        assertEquals(Optional.of(lower.key()), onlyMagazineExtension().feedsLauncher(),
+                "both launchers are exactly one cell from the magazine; the tie must break toward "
+                        + "the lower x, not toward whichever was placed first");
+    }
+
+    @Test
     @DisplayName("breaking the fed launcher re-associates the magazine with a surviving one")
     void breakingTheFedLauncherReassociates() {
         place(LAUNCHER_CELL, LauncherTypes.LAUNCHER_MOUNT_BLOCK, BlockFacing.EAST);
