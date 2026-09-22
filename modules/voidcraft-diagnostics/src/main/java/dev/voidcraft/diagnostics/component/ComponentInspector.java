@@ -89,7 +89,7 @@ public final class ComponentInspector {
      * @return the inspection, or empty when the key is unknown
      */
     public Optional<ComponentInspection> inspect(ComponentKey key) {
-        return registry.get(key).value().map(this::inspectionOf);
+        return registry.get(key).value().map(record -> inspectionOf(record, true));
     }
 
     /**
@@ -105,12 +105,28 @@ public final class ComponentInspector {
         boolean truncated = liveCount > records.size();
         List<ComponentInspection> inspections = new ArrayList<>(records.size());
         for (ComponentRecord record : records) {
-            inspections.add(inspectionOf(record));
+            inspections.add(inspectionOf(record, false));
         }
-        return new ShipInspection(ship, liveCount, truncated, List.copyOf(inspections));
+        return new ShipInspection(
+                ship, liveCount, truncated, topology.refusedSamples(ship), List.copyOf(inspections));
     }
 
-    private ComponentInspection inspectionOf(ComponentRecord record) {
+    /**
+     * One record's inspection, with or without its retained causal chain.
+     *
+     * <p>A ship listing does not get the chain. {@link ComponentTopologyView#explain} copies the
+     * ship's whole retained detail ring per component — 256 entries at ADR-0003's patrol tier —
+     * so a 64-component listing paid for 64 copies of the same ring on the game thread, and no
+     * caller has ever rendered the result: {@code DevInspections.component} prints the component's
+     * type, condition, placement, provenance and extension summary and nothing else. A
+     * single-component inspection does get it, which is where "explain this one component" was
+     * always going to ask from.
+     *
+     * @param record the record
+     * @param detailed whether to retain the causal chain
+     * @return the inspection
+     */
+    private ComponentInspection inspectionOf(ComponentRecord record, boolean detailed) {
         String extensionSummary = record.extension().map(ext -> ext.diagnosticSummary()).orElse("");
         List<TopologyInvalidation> queued = topology.queuedInvalidationsFor(
                 record.ship(), record.key(), record.placement().cell(), invalidationLimit);
@@ -130,7 +146,7 @@ public final class ComponentInspector {
                 topology.dependenciesOf(record.key()),
                 topology.ownershipInvalidated(record.ship()),
                 queued,
-                topology.explain(record.key(), causalLimit));
+                detailed ? topology.explain(record.key(), causalLimit) : List.of());
     }
 
     /**
@@ -202,8 +218,23 @@ public final class ComponentInspector {
      * @param truncated whether {@link #inspections()} is shorter than {@code liveCount}
      * @param inspections the records actually returned
      */
+    /**
+     * One ship's bounded component listing.
+     *
+     * @param ship the ship
+     * @param liveCount how many components it actually holds
+     * @param truncated whether the listing is shorter than the live set
+     * @param refusedSamples how many sampled cells a discovery rule refused to author for this
+     *     ship — a rate rather than a population, and zero for a registry-only view. A refused
+     *     cell authors no component, so it appears nowhere else in this inspection
+     * @param inspections the listing
+     */
     public record ShipInspection(
-            ShipKey ship, int liveCount, boolean truncated, List<ComponentInspection> inspections) {
+            ShipKey ship,
+            int liveCount,
+            boolean truncated,
+            long refusedSamples,
+            List<ComponentInspection> inspections) {
 
         public ShipInspection {
             Objects.requireNonNull(ship, "ship");
@@ -211,6 +242,10 @@ public final class ComponentInspector {
             inspections = List.copyOf(inspections);
             if (liveCount < 0) {
                 throw new IllegalArgumentException("live count must not be negative, got " + liveCount);
+            }
+            if (refusedSamples < 0L) {
+                throw new IllegalArgumentException(
+                        "refusal count must not be negative, got " + refusedSamples);
             }
         }
     }

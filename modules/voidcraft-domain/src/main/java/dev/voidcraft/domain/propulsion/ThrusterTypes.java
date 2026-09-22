@@ -2,6 +2,7 @@ package dev.voidcraft.domain.propulsion;
 
 import dev.voidcraft.domain.component.ComponentTypeCatalog;
 import dev.voidcraft.domain.component.ComponentTypeDescriptor;
+import dev.voidcraft.model.block.BlockTypeId;
 import dev.voidcraft.model.component.CapabilityId;
 import dev.voidcraft.model.component.ComponentTypeId;
 import java.util.Set;
@@ -32,6 +33,21 @@ public final class ThrusterTypes {
     /** Declared by every propulsion actuator; the allocator's capability query. */
     public static final CapabilityId PROPULSION_ACTUATOR =
             new CapabilityId("voidcraft", "propulsion/actuator");
+
+    /**
+     * The block a placed maneuvering thruster is.
+     *
+     * <p>{@code voidcraft:thruster} rather than a new {@code thruster_maneuvering}:
+     * {@code ProductionMaterialCatalog} has priced a {@code voidcraft:thruster} as a ship system
+     * since Issue #24, and minting a parallel id would have left the one the damage model already
+     * knows about pointing at nothing.
+     */
+    public static final BlockTypeId MANEUVERING_THRUSTER_BLOCK =
+            new BlockTypeId("voidcraft", "thruster");
+
+    /** The block a placed main engine is. */
+    public static final BlockTypeId MAIN_ENGINE_BLOCK =
+            new BlockTypeId("voidcraft", "main_engine");
 
     private ThrusterTypes() {
     }

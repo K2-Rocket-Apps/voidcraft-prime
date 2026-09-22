@@ -146,6 +146,8 @@
   "block.voidcraft.emergency_cable": "Emergency Cable",
   "block.voidcraft.jammer_array": "Jammer Array",
   "block.voidcraft.decoy_launcher": "Decoy Launcher",
+  "block.voidcraft.thruster": "Maneuvering Thruster",
+  "block.voidcraft.main_engine": "Main Engine",
   "item.voidcraft.component_parts": "Component Parts",
   "item.voidcraft.console_parts": "Console Parts",
   "item.voidcraft.fire_suppressant": "Fire Suppressant",

@@ -1,0 +1,59 @@
+package dev.voidcraft.adapter.fabric.propulsion;
+
+import net.fabricmc.fabric.api.item.v1.FabricItemSettings;
+import net.fabricmc.fabric.api.itemgroup.v1.ItemGroupEvents;
+import net.minecraft.core.Registry;
+import net.minecraft.core.registries.BuiltInRegistries;
+import net.minecraft.resources.ResourceLocation;
+import net.minecraft.world.item.BlockItem;
+import net.minecraft.world.item.CreativeModeTabs;
+import net.minecraft.world.level.block.Block;
+import net.minecraft.world.level.block.SoundType;
+import net.minecraft.world.level.block.state.BlockBehaviour;
+import net.minecraft.world.level.material.MapColor;
+
+/**
+ * Registers Issue #130's two placeable propulsion blocks.
+ *
+ * <p>Until this existed, every thruster in the repository came from the {@code /voidcraftdev}
+ * fixture rig, which authors components directly — so no player could build a ship that moves.
+ * ADR-0010 D1 anticipated exactly this — "a later gameplay issue registers its block rule
+ * together with the real type it implements" — and the rule lives beside the type in
+ * {@code ThrusterDiscoveryRules}.
+ *
+ * <p>Sturdier than a cable and softer than hull plating, matching the emitters. An engine is
+ * delicate equipment bolted to a hull, and its being easier to shoot off than the armour around
+ * it is the point: the asymmetric-thrust behaviour Issue #12 proves only matters if an attacker
+ * can actually take one side's thrusters off.
+ */
+public final class PropulsionRegistrations {
+
+    public static final Block THRUSTER_BLOCK = thruster(MapColor.COLOR_LIGHT_BLUE, 3.0f, 9.0f);
+    public static final Block MAIN_ENGINE_BLOCK = thruster(MapColor.COLOR_BLUE, 3.5f, 10.0f);
+
+    private PropulsionRegistrations() {
+    }
+
+    /** Registers both actuator blocks exactly once at common initialization. */
+    public static void registerAll() {
+        registerBlock(PropulsionIds.THRUSTER, THRUSTER_BLOCK);
+        registerBlock(PropulsionIds.MAIN_ENGINE, MAIN_ENGINE_BLOCK);
+        ItemGroupEvents.modifyEntriesEvent(CreativeModeTabs.REDSTONE_BLOCKS).register(entries -> {
+            entries.accept(THRUSTER_BLOCK);
+            entries.accept(MAIN_ENGINE_BLOCK);
+        });
+    }
+
+    private static void registerBlock(ResourceLocation id, Block block) {
+        Registry.register(BuiltInRegistries.BLOCK, id, block);
+        Registry.register(BuiltInRegistries.ITEM, id, new BlockItem(block, new FabricItemSettings()));
+    }
+
+    private static ThrusterBlock thruster(MapColor color, float strength, float resistance) {
+        return new ThrusterBlock(BlockBehaviour.Properties.of()
+                .mapColor(color)
+                .strength(strength, resistance)
+                .sound(SoundType.METAL)
+                .requiresCorrectToolForDrops());
+    }
+}

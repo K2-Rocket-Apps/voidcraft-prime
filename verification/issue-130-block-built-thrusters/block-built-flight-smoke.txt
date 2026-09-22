@@ -1,0 +1,47 @@
+SHIP 1
+SHIPYARD_LAYER -28669952 129 12290047
+# block-built thruster placement runtime smoke
+date: 2026-09-22T02:27:50Z
+host: Linux 6.18.44-fc-v37 x86_64
+java: Picked up JAVA_TOOL_OPTIONS: -Djavax.net.ssl.trustStore=/root/.ccr/java-truststore.p12 -Djavax.net.ssl.trustStorePassword=changeit -Djavax.net.ssl.trustStoreType=PKCS12 -Dhttps.proxyHost=127.0.0.1 -Dhttps.proxyPort=46795 -Dhttp.nonProxyHosts=localhost|127.0.0.1|::1|127.*|0.*|::|169.254.*|api.anthropic.com|api-staging.anthropic.com|api-pr-preview.anthropic.com|mcp-proxy.anthropic.com|mcp-proxy-staging.anthropic.com|registry.npmjs.org|jsr.io|npm.jsr.io|pypi.org|files.pythonhosted.org|index.crates.io|proxy.golang.org|host.docker.internal|10.*|172.16.*|172.17.*|172.18.*|172.19.*|172.20.*|172.21.*|172.22.*|172.23.*|172.24.*|172.25.*|172.26.*|172.27.*|172.28.*|172.29.*|172.30.*|172.31.*|192.168.*|100.64.0.0/10|*.svc.cluster.local|*.svc.cluster.local -Djdk.http.auth.tunneling.disabledSchemes= -Djdk.http.auth.proxying.disabledSchemes=
+plate: 8 -60 8
+serverPort: 49865
+gradleExitStatus: 0
+
+ok   server finished starting
+ok   the developer command flag reached the game JVM
+ok   the fresh world started with no ships
+ok   the command assembled a Valkyrien Skies ship
+ok   Voidcraft discovered the ship through the normal adapter lifecycle
+ok   no fixture was installed at any point in this run
+ok   the hull had no components at all before a block was placed
+ok   the propulsion solve had no actuator to reduce before a block was placed
+ok   a placed thruster block authored a maneuvering actuator
+ok   the nozzle facing north at the port column authored thrust toward +Z
+ok   the nozzle facing north at the starboard column authored thrust toward +Z
+ok   the nozzle facing south authored thrust toward -Z
+ok   the nozzle facing down authored thrust toward +Y
+ok   a placed main engine authored a main-engine actuator
+ok   the main engine carries its rating and its alignment cone
+ok   the Helm stick was taken with a server-origin grant
+ok   the flight chain reports the live Helm stick
+ok   the flight chain reports the demanded acceleration
+ok   the flight chain reports the allocation outcome
+ok   the flight chain reports the achieved wrench
+ok   the flight chain reports what P10 published
+ok   the physics thread end of the chain is alive
+ok   the block-built actuators are excluded for the reason that is true
+ok   the power inspector agrees there is no network to serve them
+placedManeuveringActuators: 4
+thrusterCellsBeforeBreak: ['(-28669951,129,12290047)', '(-28669951,129,12290049)', '(-28669953,129,12290047)', '(-28669953,129,12290049)']
+thrusterCellsAfterBreak: ['(-28669951,129,12290049)', '(-28669953,129,12290047)', '(-28669953,129,12290049)']
+ok   rotating a placed thruster re-authored its axis and left nothing behind
+ok   breaking a placed thruster removed exactly its own actuator
+ok   no devcommand executor failed
+ok   no Voidcraft class failed to resolve
+ok   no server initialisation or tick-loop failure
+ok   the server stopped on the console command
+ok   the world saved during shutdown
+ok   no crash report in the log
+ok   no crash report file was written
+PASS
