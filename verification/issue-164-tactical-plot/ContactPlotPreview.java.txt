@@ -1,0 +1,242 @@
+package dev.voidcraft.adapter.fabric.client.sensor;
+
+import dev.voidcraft.client.bridge.AccessibilityConfig;
+import dev.voidcraft.client.lock.LockCueSink;
+import dev.voidcraft.client.lock.LockTracker;
+import dev.voidcraft.client.sensor.ContactPlot;
+import dev.voidcraft.client.sensor.ScienceHudPresentation;
+import dev.voidcraft.contract.lock.LockProjection;
+import dev.voidcraft.contract.sensor.ContactProjection;
+import dev.voidcraft.contract.sensor.KnowledgeProjection;
+import dev.voidcraft.contract.sensor.ScanProgressProjection;
+import dev.voidcraft.contract.sensor.ScienceProjection;
+import dev.voidcraft.model.ewar.InterferenceBand;
+import dev.voidcraft.model.lock.LockCause;
+import dev.voidcraft.model.lock.LockState;
+import dev.voidcraft.model.sensor.Confidence;
+import dev.voidcraft.model.sensor.ContactState;
+import dev.voidcraft.model.sensor.ContactToken;
+import dev.voidcraft.model.sensor.DisclosedField;
+import dev.voidcraft.model.sensor.DisclosedValue;
+import dev.voidcraft.model.sensor.KnowledgeField;
+import dev.voidcraft.model.sensor.Provenance;
+import dev.voidcraft.model.sensor.ScanTier;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.util.ArrayList;
+import java.util.HashSet;
+import java.util.List;
+import java.util.Optional;
+import java.util.Set;
+import net.fabricmc.fabric.api.client.screen.v1.ScreenEvents;
+import net.minecraft.client.Minecraft;
+import net.minecraft.client.gui.GuiGraphics;
+import net.minecraft.client.gui.screens.TitleScreen;
+import net.minecraft.network.chat.Component;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+
+/**
+ * TEMPORARY, NEVER COMMITTED AS SOURCE. Issue #164: draws the tactical plot and the lock rows under
+ * it, exactly as {@code ScienceHud} composes them, on the title screen, one state at a time, from
+ * synthetic per-observer {@link ScienceProjection}s pushed through the real
+ * {@link ScienceHudPresentation#plotOf}, the real client {@link LockTracker}, the real
+ * {@link ContactPlotPanel} and the real {@link ContactPlotSurface} and {@link LockIndicator}.
+ *
+ * <p>The state is read from {@code /tmp/contactplotpreview.state}; {@code capture.sh} writes it,
+ * waits for the {@code drew} log line, and grabs the screen.
+ */
+public final class ContactPlotPreview {
+
+    private static final Logger LOGGER = LoggerFactory.getLogger("voidcraft/contactplotpreview");
+    private static final Path STATE_FILE = Path.of("/tmp/contactplotpreview.state");
+    static final List<String> STATES = List.of(
+            "zero-contacts", "mixed-confidence", "stale", "jammed", "decoy", "colour-safe", "no-text-alternatives");
+
+    private static final int SETTLE_TICKS = 200;
+    private static final AccessibilityConfig DEFAULTS = AccessibilityConfig.defaults();
+    private static final AccessibilityConfig COLOUR_SAFE =
+            new AccessibilityConfig(false, false, false, 1.0, true, true);
+    private static final AccessibilityConfig NO_TEXT =
+            new AccessibilityConfig(false, false, false, 1.0, false, false);
+
+    private static String current = "";
+    private static long lastRead;
+    private static int framesInState;
+    private static Scene scene;
+    private static ContactPlotPanel.Prepared prepared;
+    private static final Set<String> LOGGED = new HashSet<>();
+
+    private ContactPlotPreview() {
+    }
+
+    public static void register() {
+        ScreenEvents.AFTER_INIT.register((client, screen, width, height) -> {
+            if (screen instanceof TitleScreen) {
+                ScreenEvents.afterRender(screen).register((s, graphics, mx, my, delta) ->
+                        draw(client, graphics, s.width, s.height));
+            }
+        });
+    }
+
+    private record Scene(String name, String inputs, ScienceProjection report, LockTracker tracker,
+            AccessibilityConfig config) {
+    }
+
+    private static void draw(Minecraft client, GuiGraphics graphics, int screenWidth, int screenHeight) {
+        String wanted = wantedState();
+        if (!wanted.equals(current)) {
+            current = wanted;
+            scene = sceneOf(wanted);
+            prepared = null;
+            framesInState = 0;
+        }
+        graphics.flush();
+        graphics.pose().pushPose();
+        graphics.pose().translate(0f, 0f, 500f);
+        graphics.fill(0, 0, screenWidth, screenHeight, 0xFF06080B);
+        graphics.drawString(client.font, Component.literal("Issue #164 preview: " + scene.name()
+                + " (synthetic Science report, title screen, drawn as ScienceHud draws it)"), 6, 4, 0xFF8A94A0,
+                false);
+        // The same composition ScienceHud.render makes: the plot, then one lock row per lock.
+        ContactPlot plot = ScienceHudPresentation.plotOf(scene.report());
+        prepared = ContactPlotPanel.prepare(prepared, plot, scene.tracker(), scene.config());
+        int x = 6;
+        int y = 18;
+        y += ContactPlotPanel.render(new ContactPlotSurface(graphics, client.font), x, y, prepared, scene.tracker(),
+                SETTLE_TICKS, scene.config()) + 4;
+        for (int index = 0; index < scene.tracker().size(); index++) {
+            y += LockIndicator.render(graphics, client.font, x, y, scene.tracker().track(index), SETTLE_TICKS,
+                    scene.config());
+        }
+        graphics.flush();
+        graphics.pose().popPose();
+        framesInState++;
+        if (framesInState == 5 && LOGGED.add(scene.name())) {
+            LOGGER.info("CONTACTPLOTPREVIEW inputs {}: {}", scene.name(), scene.inputs());
+            for (ContactPlot.Contact contact : plot.contacts()) {
+                LOGGER.info("CONTACTPLOTPREVIEW plot {}: {}", scene.name(), contact);
+            }
+            LOGGER.info("CONTACTPLOTPREVIEW plot {}: {}", scene.name(), plot.jamming());
+            LOGGER.info("CONTACTPLOTPREVIEW drew {}", scene.name());
+        }
+    }
+
+    private static String wantedState() {
+        long now = System.nanoTime();
+        if (now - lastRead < 250_000_000L && !current.isEmpty()) {
+            return current;
+        }
+        lastRead = now;
+        try {
+            String name = Files.readString(STATE_FILE, StandardCharsets.UTF_8).trim();
+            return STATES.contains(name) ? name : STATES.get(0);
+        } catch (Exception absent) {
+            return STATES.get(0);
+        }
+    }
+
+    // --------------------------------------------------------------------------------- scenes
+
+    private static Scene sceneOf(String name) {
+        return switch (name) {
+            case "mixed-confidence" -> scene(name,
+                    "C3 BETTER conf 95% brg 5/16 rng 6/16 IFF 2/4 LOCKED; C4 BASIC conf 70% brg 3/4 rng 1/4;"
+                            + " C6 BASIC DEGRADED conf 30% age 3s brg 2/4 rng 3/4; C8 DEEP conf 100% brg 12/16 rng 2/16",
+                    InterferenceBand.NONE, DEFAULTS,
+                    List.of(lock(3L, LockState.LOCKED, LockCause.SUSTAINED, 800)),
+                    classified(3L, ContactState.TRACKED, ScanTier.BETTER, 950, 4, 5, 6, 1),
+                    basic(4L, ContactState.TRACKED, 700, 10, 3, 1),
+                    basic(6L, ContactState.DEGRADED, 300, 60, 2, 3),
+                    classified(8L, ContactState.TRACKED, ScanTier.DEEP, 1000, 0, 12, 2, 3));
+            case "stale" -> scene(name,
+                    "C2 TRACKED conf 90% brg 1/4 rng 2/4; C5 STALE conf 10% age 8s brg 0/4 rng 3/4;"
+                            + " C9 LOST age 17s (listed, not plotted)",
+                    InterferenceBand.NONE, DEFAULTS, List.of(),
+                    basic(2L, ContactState.TRACKED, 900, 5, 1, 2),
+                    basic(5L, ContactState.STALE, 100, 160, 0, 3),
+                    basic(9L, ContactState.LOST, 0, 340, 2, 2));
+            case "jammed" -> scene(name,
+                    "band SEVERE; C3 BETTER conf 55% brg 9/16 rng 7/16 DEGRADED lock (INTERFERENCE);"
+                            + " C4 BASIC conf 40% brg 3/4 rng 2/4. A third ship the jamming suppressed is not in"
+                            + " the report at all",
+                    InterferenceBand.SEVERE, DEFAULTS,
+                    List.of(lock(3L, LockState.DEGRADED, LockCause.INTERFERENCE, 300)),
+                    classified(3L, ContactState.DEGRADED, ScanTier.BETTER, 550, 30, 9, 7, 2),
+                    basic(4L, ContactState.TRACKED, 400, 20, 3, 2));
+            case "decoy" -> scene(name,
+                    "C7 and C11 carry the same disclosed values at different bearings; on the server C11 is a"
+                            + " decoy. The client is not told, and draws them alike. Plus C2 BASIC",
+                    InterferenceBand.LIGHT, DEFAULTS, List.of(lock(11L, LockState.ACQUIRING, LockCause.PROGRESS, 0)),
+                    classified(7L, ContactState.TRACKED, ScanTier.BETTER, 850, 10, 2, 9, 1),
+                    classified(11L, ContactState.TRACKED, ScanTier.BETTER, 850, 10, 13, 9, 1),
+                    basic(2L, ContactState.TRACKED, 800, 10, 2, 1));
+            case "colour-safe" -> {
+                Scene jammed = sceneOf("jammed");
+                yield new Scene(name, "the jammed inputs, colour-safe palette on", jammed.report(), jammed.tracker(),
+                        COLOUR_SAFE);
+            }
+            case "no-text-alternatives" -> {
+                Scene mixed = sceneOf("mixed-confidence");
+                yield new Scene(name, "the mixed-confidence inputs, text alternatives off", mixed.report(),
+                        mixed.tracker(), NO_TEXT);
+            }
+            default -> scene("zero-contacts", "an empty Science report", InterferenceBand.NONE, DEFAULTS, List.of());
+        };
+    }
+
+    private static Scene scene(String name, String inputs, InterferenceBand band, AccessibilityConfig config,
+            List<LockProjection> locks, ContactProjection... contacts) {
+        List<ScanProgressProjection> progress = new ArrayList<>();
+        for (ContactProjection contact : contacts) {
+            progress.add(new ScanProgressProjection(contact.token(), contact.tier(), ScanTier.DEEP,
+                    contact.tier() == ScanTier.DEEP ? 1000 : 450,
+                    ScanProgressProjection.uncertaintyBandOf(contact.tier(), contact.confidence(), 5), 5));
+        }
+        ScienceProjection report = new ScienceProjection(new KnowledgeProjection(1L, List.of(contacts)), progress,
+                Optional.empty(), locks, band, Optional.empty());
+        LockTracker tracker = new LockTracker(LockCueSink.NONE);
+        tracker.accept(ScienceHudPresentation.lockRowsOf(report), 0L, token -> tierOf(report, token));
+        for (long tick = 1; tick <= SETTLE_TICKS; tick++) {
+            tracker.advance(tick, config);
+        }
+        return new Scene(name, inputs, report, tracker, config);
+    }
+
+    private static Optional<ScanTier> tierOf(ScienceProjection report, ContactToken token) {
+        for (ContactProjection contact : report.knowledge().contacts()) {
+            if (contact.token().equals(token)) {
+                return Optional.of(contact.tier());
+            }
+        }
+        return Optional.empty();
+    }
+
+    private static LockProjection lock(long token, LockState state, LockCause cause, int quality) {
+        return new LockProjection(new ContactToken(token), state, cause, quality,
+                state == LockState.ACQUIRING ? 400 : 1000, InterferenceBand.NONE);
+    }
+
+    private static ContactProjection basic(long token, ContactState state, int confidence, int age, int bearing,
+            int range) {
+        List<DisclosedField> fields = List.of(
+                new DisclosedField(KnowledgeField.PRESENCE, DisclosedValue.Existence.PRESENT),
+                new DisclosedField(KnowledgeField.BEARING, new DisclosedValue.Bucket(bearing, 4)),
+                new DisclosedField(KnowledgeField.RANGE_BAND, new DisclosedValue.Bucket(range, 4)),
+                new DisclosedField(KnowledgeField.SIZE_BAND, new DisclosedValue.Bucket(1, 4)));
+        return new ContactProjection(new ContactToken(token), state, ScanTier.BASIC, new Confidence(confidence), age,
+                Provenance.OWN_SENSORS, Set.of(), fields);
+    }
+
+    private static ContactProjection classified(long token, ContactState state, ScanTier tier, int confidence,
+            int age, int bearing, int range, int relation) {
+        List<DisclosedField> fields = List.of(
+                new DisclosedField(KnowledgeField.PRESENCE, DisclosedValue.Existence.PRESENT),
+                new DisclosedField(KnowledgeField.BEARING, new DisclosedValue.Bucket(bearing, 16)),
+                new DisclosedField(KnowledgeField.RANGE_BAND, new DisclosedValue.Bucket(range, 16)),
+                new DisclosedField(KnowledgeField.IFF_RELATION, new DisclosedValue.Bucket(relation, 4)));
+        return new ContactProjection(new ContactToken(token), state, tier, new Confidence(confidence), age,
+                Provenance.OWN_SENSORS, Set.of(), fields);
+    }
+}

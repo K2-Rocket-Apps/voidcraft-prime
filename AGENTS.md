@@ -191,7 +191,11 @@ The GitHub issue is the unit of ownership. A valid implementation issue contains
   `verification/issue-162-tactical-console/` draws the whole redesigned Tactical console panel from
   synthetic per-observer projections in six states, and audits every frame for clipped, hidden,
   overlapping or misaligned text with the client's own font
-  ([`docs/tactical-console.md`](docs/tactical-console.md)). Reach for one when an issue says its
+  ([`docs/tactical-console.md`](docs/tactical-console.md)).
+  `verification/issue-164-tactical-plot/` draws the HUD's tactical contact plot and the lock rows
+  under it from synthetic Science reports: an empty sky, mixed confidence, stale and lost contacts,
+  jamming, a decoy mixed in, colour-safe, and text alternatives off
+  ([`docs/tactical-plot.md`](docs/tactical-plot.md)). Reach for one when an issue says its
   acceptance is judged from screenshots — and read what each one says it does *not* prove.
 - When you add developer-only tooling like this (diagnostic commands, fixture harnesses, debug
   flags), document it in `docs/` and add a short pointer here so the next contributor sees it
