@@ -10,6 +10,7 @@ import dev.voidcraft.contract.station.ControlLeaseProjection;
 import dev.voidcraft.model.helm.HelmStatus;
 import dev.voidcraft.model.propulsion.ActuatorExclusionReason;
 import dev.voidcraft.model.propulsion.ActuatorExclusionSummary;
+import dev.voidcraft.model.propulsion.PropulsionFaultCode;
 import dev.voidcraft.model.station.ControlSharing;
 import dev.voidcraft.model.station.StationRole;
 import java.util.EnumSet;
@@ -128,10 +129,23 @@ class HelmConsolePresentationTest {
     @DisplayName("an absent reading returns the fixed no-signal view, no matter the other inputs")
     void absentReadingIsAbsentView() {
         HelmConsoleView view = HelmConsolePresentation.viewOf(
-                false, HelmStatus.ACHIEVED, true, 50, 0, 0, Optional.empty(),
+                false, HelmStatus.ACHIEVED, true, 50, 0, 0, Optional.empty(), Optional.empty(),
                 100, 0, 0, 1000, ActuatorExclusionSummary.EMPTY, 4, 0, 0,
                 true, true, true, Optional.empty(), 3);
         assertEquals(HelmConsoleView.absent(), view);
+    }
+
+    @Test
+    @DisplayName("allocatorFaultText is empty unless a fault is given, and exhaustive over every PropulsionFaultCode")
+    void everyAllocatorFaultCodeHasADistinctKey() {
+        assertEquals(Optional.empty(), HelmConsolePresentation.allocatorFaultText(Optional.empty()));
+        java.util.Set<String> keys = new java.util.HashSet<>();
+        for (PropulsionFaultCode fault : PropulsionFaultCode.values()) {
+            ConsoleText text = HelmConsolePresentation.allocatorFaultText(Optional.of(fault)).orElseThrow();
+            assertTrue(text.key().startsWith("voidcraft.helm.allocator_fault."), text.key());
+            assertTrue(keys.add(text.key()), "duplicate allocator-fault key for " + fault + ": " + text.key());
+        }
+        assertEquals(PropulsionFaultCode.values().length, keys.size());
     }
 
     @Test
@@ -145,6 +159,7 @@ class HelmConsolePresentationTest {
                 true, HelmStatus.SATURATED, true,
                 0, 0, 12.0,
                 Optional.of(new ShipAttitude(10, 2, -3)),
+                Optional.empty(),
                 500, 0, 0,
                 600,
                 exclusions,
@@ -156,6 +171,7 @@ class HelmConsolePresentationTest {
         assertTrue(view.present());
         assertEquals("voidcraft.helm.status.saturated", view.statusText().key());
         assertEquals(ConsoleState.WARNING, view.statusState());
+        assertEquals(Optional.empty(), view.allocatorFaultText());
         assertTrue(view.tokenHeld());
         assertEquals(12.0, view.speedMetresPerSecond(), 1e-9);
         assertEquals("voidcraft.helm.forward", view.speedDirection().key());
@@ -175,5 +191,24 @@ class HelmConsolePresentationTest {
         assertEquals(Optional.of(control), view.control());
         assertEquals("voidcraft.alert.warning", view.shipConditionText().key());
         assertEquals(2, view.shipAlertOrdinal());
+    }
+
+    @Test
+    @DisplayName("viewOf threads the allocator fault through to the view when the status is ALLOCATOR_FAILED")
+    void viewOfThreadsAllocatorFault() {
+        HelmConsoleView view = HelmConsolePresentation.viewOf(
+                true, HelmStatus.ALLOCATOR_FAILED, true,
+                0, 0, 0,
+                Optional.empty(),
+                Optional.of(PropulsionFaultCode.PHYSICS_VIEW_UNAVAILABLE),
+                0, 0, 0,
+                0,
+                ActuatorExclusionSummary.EMPTY,
+                0, 0, 0,
+                false, false, false,
+                Optional.empty(),
+                0);
+        assertEquals("voidcraft.helm.allocator_fault.physics_view_unavailable",
+                view.allocatorFaultText().orElseThrow().key());
     }
 }

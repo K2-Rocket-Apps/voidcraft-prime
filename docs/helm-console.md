@@ -7,11 +7,12 @@ propulsion problems, and who holds the stick.
 
 ## Layout
 
-The panel is 216×212 scaled pixels, the maneuver grid unchanged below it.
+The panel is 216×222 scaled pixels, the maneuver grid unchanged below it.
 
 ```
 ┌ Helm                                     Condition ! WARNING ┐
-│ Control HELD by Pilot  Status ! SATURATED                    │
+│ Control HELD by Pilot                                         │
+│ Status ! SATURATED                                             │
 │ Speed 12.3 m/s  Forward                                       │
 │ Attitude HDG 87°  PITCH -2°  ROLL 4°                           │
 │ Thrust 8400 N  Forward                                         │
@@ -27,7 +28,7 @@ The panel is 216×212 scaled pixels, the maneuver grid unchanged below it.
 └──────────────────────────────────────────────────────────────┘
 ```
 
-**Nine fixed rows.** Every row is always drawn, in the same place, whether or not it has anything
+**Ten fixed rows.** Every row is always drawn, in the same place, whether or not it has anything
 to say — a console with nothing excluded still draws the Excluded row, reading `NONE`. Nothing on
 this console moves based on what arrives, the same rule Issue #162's Tactical console follows.
 
@@ -42,7 +43,7 @@ did, through ADR-0018's pipeline. No new command kind was added, and no button m
 | Row | Source |
 |---|---|
 | **Control** | `voidcraft:bridge_readout`'s `ControlLeaseProjection` for the station this seat is seated at: held, by whom (an already-resolved display name), and the sharing rule. Falls back to the physical console's own `tokenHeld` boolean until that channel has delivered a reading. |
-| **Status** | `HelmStatus`, ten members, each a distinct word and severity. `POWER_STARVED` and `ALLOCATOR_FAILED` read as different words and the same severity — the fix differs, not how urgent it is. |
+| **Status** | `HelmStatus`, ten members, each a distinct word and severity. `POWER_STARVED` and `ALLOCATOR_FAILED` read as different words and the same severity — the fix differs, not how urgent it is. When the status is `ALLOCATOR_FAILED`, the row also names why in parentheses — `PropulsionFaultCode`, four members, each its own player-readable reason. |
 | **Speed** | The magnitude of `KinematicsSample.linearVelocityMetresPerSecond`, plus the dominant ship-local axis of the velocity vector, named the same as the maneuver buttons (Forward/Back/Up/Down/Port/Starboard). |
 | **Attitude** | This client's own reading of the ship's Valkyrien Skies render transform — never a new per-tick server cost. Reads `N/A` until this client has a loaded transform for the ship. |
 | **Thrust** | The magnitude of the allocator's last requested (commanded) force, plus its dominant ship-local axis. |

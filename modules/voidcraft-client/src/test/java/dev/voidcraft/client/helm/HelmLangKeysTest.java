@@ -7,6 +7,7 @@ import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
 import dev.voidcraft.model.helm.HelmStatus;
 import dev.voidcraft.model.propulsion.ActuatorExclusionReason;
+import dev.voidcraft.model.propulsion.PropulsionFaultCode;
 import java.io.IOException;
 import java.io.InputStream;
 import java.io.InputStreamReader;
@@ -66,6 +67,21 @@ class HelmLangKeysTest {
     }
 
     @Test
+    @DisplayName("every PropulsionFaultCode resolves to a distinct string")
+    void everyAllocatorFaultCodeHasAString() throws IOException {
+        JsonObject lang = lang();
+        Set<String> texts = new TreeSet<>();
+        for (PropulsionFaultCode fault : PropulsionFaultCode.values()) {
+            String key = HelmConsolePresentation.allocatorFaultText(java.util.Optional.of(fault))
+                    .orElseThrow().key();
+            assertTrue(lang.has(key), "PropulsionFaultCode." + fault + " has no string for " + key);
+            texts.add(lang.get(key).getAsString());
+        }
+        assertTrue(texts.size() == PropulsionFaultCode.values().length,
+                "every allocator fault must read as distinct player-visible text, got: " + texts);
+    }
+
+    @Test
     @DisplayName("every direction, and the remaining Helm presentation keys, resolve")
     void remainingKeysResolve() throws IOException {
         JsonObject lang = lang();
@@ -80,7 +96,8 @@ class HelmLangKeysTest {
                 "voidcraft.helm.assists", "voidcraft.helm.assists.none", "voidcraft.helm.assists.damping",
                 "voidcraft.helm.assists.heading_hold", "voidcraft.helm.assists.velocity_match",
                 "voidcraft.helm.token", "voidcraft.helm.token.held", "voidcraft.helm.token.free",
-                "voidcraft.helm.control.held_by", "voidcraft.helm.status", "voidcraft.helm.degraded",
+                "voidcraft.helm.control.held_by", "voidcraft.helm.status", "voidcraft.helm.status_with_reason",
+                "voidcraft.helm.degraded",
                 "voidcraft.bridge.ship_condition", "voidcraft.viewport.no_signal",
                 "voidcraft.alert.nominal", "voidcraft.alert.caution", "voidcraft.alert.warning",
                 "voidcraft.alert.critical");

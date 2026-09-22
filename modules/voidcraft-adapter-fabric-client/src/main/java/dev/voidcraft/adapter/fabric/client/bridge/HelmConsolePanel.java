@@ -19,18 +19,18 @@ import net.minecraft.network.chat.Component;
 
 /**
  * Everything the Helm console draws, as one call that needs no menu, no player, and no client —
- * only a {@link HelmConsoleView} and a {@link Surface} to draw it on. Issue #166's redesign: nine
+ * only a {@link HelmConsoleView} and a {@link Surface} to draw it on. Issue #166's redesign: ten
  * fixed content rows above the unchanged maneuver grid, none of which move regardless of what data
  * arrives, the same fixed-box-nothing-moves rule Issue #162's Tactical console follows.
  */
 public final class HelmConsolePanel {
 
-    /** The panel's own footprint, unchanged in width, 16 pixels taller for the ninth row. */
+    /** The panel's own footprint, unchanged in width, taller for the ten content rows. */
     public static final int PANEL_WIDTH = 216;
-    public static final int PANEL_HEIGHT = 212;
+    public static final int PANEL_HEIGHT = 222;
 
-    /** Where the unchanged maneuver button grid starts, 16 pixels lower than before. */
-    public static final int BUTTONS_TOP_OFFSET = 134;
+    /** Where the unchanged maneuver button grid starts, lower than before. */
+    public static final int BUTTONS_TOP_OFFSET = 144;
 
     private static final int HEADING_Y_OFFSET = 8;
     private static final int CONTENT_TOP_OFFSET = 30;
@@ -41,7 +41,7 @@ public final class HelmConsolePanel {
     }
 
     /**
-     * Draws the whole console: panel chrome, heading, and nine content rows.
+     * Draws the whole console: panel chrome, heading, and ten content rows.
      *
      * @param surface where to draw
      * @param left the panel's left edge
@@ -68,7 +68,9 @@ public final class HelmConsolePanel {
         }
 
         int y = top + CONTENT_TOP_OFFSET;
-        drawControlAndStatus(surface, textLeft, y, view, config);
+        drawControl(surface, textLeft, y, view, config);
+        y += ROW_HEIGHT;
+        drawStatus(surface, textLeft, y, view, config);
         y += ROW_HEIGHT;
         drawSpeed(surface, textLeft, y, view, config);
         y += ROW_HEIGHT;
@@ -87,14 +89,20 @@ public final class HelmConsolePanel {
         drawShipCondition(surface, textLeft, y, view, config);
     }
 
-    private static void drawControlAndStatus(
-            Surface surface, int x, int y, HelmConsoleView view, AccessibilityConfig config) {
+    private static void drawControl(Surface surface, int x, int y, HelmConsoleView view, AccessibilityConfig config) {
         Component control = Component.translatable("voidcraft.console.label_value",
                 Component.translatable("voidcraft.helm.token"), controlValue(view.control(), view.tokenHeld()));
+        surface.text(ConsoleTypography.VALUE, control, x, y, ConsolePalette.textArgb(ConsoleTypography.VALUE));
+    }
+
+    private static void drawStatus(Surface surface, int x, int y, HelmConsoleView view, AccessibilityConfig config) {
+        Component statusValue = view.allocatorFaultText().isPresent()
+                ? Component.translatable("voidcraft.helm.status_with_reason",
+                        componentOf(view.statusText()), componentOf(view.allocatorFaultText().get()))
+                : componentOf(view.statusText());
         Component status = Component.translatable("voidcraft.console.label_value",
-                Component.translatable("voidcraft.helm.status"), componentOf(view.statusText()));
-        surface.text(ConsoleTypography.VALUE, control.copy().append("  ").append(status), x, y,
-                ConsolePalette.stateArgb(view.statusState(), config));
+                Component.translatable("voidcraft.helm.status"), statusValue);
+        surface.text(ConsoleTypography.VALUE, status, x, y, ConsolePalette.stateArgb(view.statusState(), config));
     }
 
     private static Component controlValue(Optional<ControlLeaseProjection> control, boolean tokenHeld) {

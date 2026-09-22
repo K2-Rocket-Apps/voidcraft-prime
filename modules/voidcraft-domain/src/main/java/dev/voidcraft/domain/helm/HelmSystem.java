@@ -24,6 +24,8 @@ import dev.voidcraft.model.propulsion.AccelerationRequest;
 import dev.voidcraft.model.propulsion.ActuatorExclusionReason;
 import dev.voidcraft.model.propulsion.ActuatorExclusionSummary;
 import dev.voidcraft.model.propulsion.AllocationOutcome;
+import dev.voidcraft.model.propulsion.PropulsionFault;
+import dev.voidcraft.model.propulsion.PropulsionFaultCode;
 import dev.voidcraft.model.propulsion.PropulsionSolution;
 import dev.voidcraft.model.ship.ShipHandle;
 import dev.voidcraft.model.ship.ShipKey;
@@ -375,6 +377,7 @@ public final class HelmSystem implements ShipLifecycleListener {
                         session.authoritySequence,
                         next.status(),
                         next.outcome(),
+                        next.allocatorFault(),
                         next.requested(),
                         next.achieved(),
                         next.residual(),
@@ -530,6 +533,7 @@ public final class HelmSystem implements ShipLifecycleListener {
                     Math.max(1L, session.authoritySequence),
                     HelmStatus.UNLOADED,
                     Optional.empty(),
+                    Optional.empty(),
                     Wrench.ZERO,
                     Wrench.ZERO,
                     Wrench.ZERO,
@@ -608,7 +612,9 @@ public final class HelmSystem implements ShipLifecycleListener {
     }
 
     private ControlAuthoritySnapshot snapshotOf(ShipHandle ship, Session session, TickStamp tick) {
-        if (propulsion.lastSolveFault(ship.ship()).isPresent()) {
+        Optional<PropulsionFaultCode> allocatorFault =
+                propulsion.lastSolveFault(ship.ship()).map(PropulsionFault::code);
+        if (allocatorFault.isPresent()) {
             session.status = HelmStatus.ALLOCATOR_FAILED;
             return new ControlAuthoritySnapshot(
                     ship.ship(),
@@ -616,6 +622,7 @@ public final class HelmSystem implements ShipLifecycleListener {
                     Math.max(1L, session.authoritySequence),
                     HelmStatus.ALLOCATOR_FAILED,
                     Optional.empty(),
+                    allocatorFault,
                     Wrench.ZERO,
                     Wrench.ZERO,
                     Wrench.ZERO,
@@ -649,6 +656,10 @@ public final class HelmSystem implements ShipLifecycleListener {
                 Math.max(1L, session.authoritySequence),
                 status,
                 outcome,
+                // A fresh fault took the early return above; this ship's is empty here even if
+                // status still reads a carried-over ALLOCATOR_FAILED from a tick this session
+                // could not re-derive a status for (no token, or no solution yet).
+                Optional.empty(),
                 requested,
                 achieved,
                 residual,
@@ -680,9 +691,9 @@ public final class HelmSystem implements ShipLifecycleListener {
         return before.status() != after.status()
                 || !before.outcome().equals(after.outcome())
                 || before.saturated() != after.saturated()
-                || residualClassChanged(before.requested(), after.requested())
-                || residualClassChanged(before.achieved(), after.achieved())
-                || residualClassChanged(before.residual(), after.residual())
+                || wrenchClassChanged(before.requested(), after.requested())
+                || wrenchClassChanged(before.achieved(), after.achieved())
+                || wrenchClassChanged(before.residual(), after.residual())
                 || before.feasibleCount() != after.feasibleCount()
                 || before.excludedCount() != after.excludedCount()
                 || !before.exclusions().equals(after.exclusions())
@@ -690,9 +701,19 @@ public final class HelmSystem implements ShipLifecycleListener {
                 || !before.tokenId().equals(after.tokenId());
     }
 
-    private static boolean residualClassChanged(Wrench before, Wrench after) {
-        return Math.abs(before.forceNewtons().length() - after.forceNewtons().length()) > 1.0
-                || Math.abs(before.torqueNewtonMetres().length() - after.torqueNewtonMetres().length()) > 1.0;
+    /**
+     * Whether a wrench changed by more than a coarse threshold, per ADR-0015 Decision D5's
+     * "coarse-grained, not exact-equality" rule for this replication class.
+     *
+     * <p>Compares the vector difference, not the difference of magnitudes: a full-deflection stick
+     * reversed to the opposite axis at the same magnitude (Forward to Back, Port to Starboard) is a
+     * material change a magnitude-only comparison would miss entirely, and {@code requested}/
+     * {@code achieved} exist specifically so the console can show which way thrust is pushing — a
+     * stale direction on an unchanged-looking magnitude is exactly the failure this guards against.
+     */
+    private static boolean wrenchClassChanged(Wrench before, Wrench after) {
+        return before.forceNewtons().minus(after.forceNewtons()).length() > 1.0
+                || before.torqueNewtonMetres().minus(after.torqueNewtonMetres()).length() > 1.0;
     }
 
     private void journalTransition(ShipKey ship, TickStamp tick, Session session, String cause) {

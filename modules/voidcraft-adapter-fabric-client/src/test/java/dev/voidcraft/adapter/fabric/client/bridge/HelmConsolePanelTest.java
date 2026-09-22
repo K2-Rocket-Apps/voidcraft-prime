@@ -44,13 +44,13 @@ class HelmConsolePanelTest {
     }
 
     @Test
-    @DisplayName("a present view draws nine content rows plus the heading, and a two-part bar")
+    @DisplayName("a present view draws ten content rows plus the heading, and a two-part bar")
     void presentViewDrawsEveryRow() {
         Recording surface = new Recording();
         HelmConsolePanel.render(surface, LEFT, TOP, Component.literal("Helm"), fullView(), DEFAULT_ACCESSIBILITY);
         assertEquals(1, surface.panels.size());
-        // heading + nine content rows (the bar's own label is drawn as text too)
-        assertEquals(10, surface.texts.size());
+        // heading + ten content rows (the bar's own label is drawn as text too)
+        assertEquals(11, surface.texts.size());
         assertEquals(2, surface.rects.size(), "the achieved-thrust bar draws a track and a fill");
     }
 
@@ -90,6 +90,7 @@ class HelmConsolePanelTest {
                 true, HelmStatus.SATURATED, true,
                 0, 0, 12.0,
                 Optional.of(new ShipAttitude(10, 2, -3)),
+                Optional.empty(),
                 500, 0, 0,
                 600,
                 exclusions,

@@ -406,6 +406,9 @@ class HelmSystemTest {
             helm.commitAuthority(directory, failed);
             assertEquals(HelmStatus.ALLOCATOR_FAILED, helm.authorityOf(key).orElseThrow().status());
             assertTrue(helm.authorityOf(key).orElseThrow().outcome().isEmpty());
+            assertEquals(dev.voidcraft.model.propulsion.PropulsionFaultCode.PHYSICS_VIEW_UNAVAILABLE,
+                    helm.authorityOf(key).orElseThrow().allocatorFault().orElseThrow(),
+                    "the committed cause must be the propulsion system's own fault code, not just the fact of failure");
         }
 
         @Test

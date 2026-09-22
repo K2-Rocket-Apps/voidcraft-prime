@@ -34,29 +34,49 @@ Issue #110/ADR-0045 drew a hard line between the physical console's own `Contain
 seat's open menu, ADR-0019's discrete-preset design) and the `voidcraft:bridge_readout` channel
 (role-scoped, per observer, for detail no fixed-width `int` array can carry). Helm's physical
 console has always been the first kind, and every new field this issue adds — requested force
-components, the achieved-thrust ratio, an assists bitmask, and six named exclusion counts — is an
-`int`, exactly as velocity already was (quantized ×100 for centimetres per second). There is no
-variable-length list and no per-actuator identity to carry (an actuator's `ComponentKey` has no
-display name anywhere in the propulsion model, so a per-actuator row was never on the table — only
-a tally by named reason, `ActuatorExclusionSummary`, which the allocator's own reduction order
-already gives for free). Extending the array in place, the same move ADR-0050 Decision D2 made for
-Tactical's own shields, is therefore the correct answer, not a compromise: a new bespoke channel
-would duplicate a codec for data that already fits eleven more `int` slots.
+components, the achieved-thrust ratio, an assists bitmask, six named exclusion counts, and the
+allocator's own fault code — is an `int`, exactly as velocity already was (quantized ×100 for
+centimetres per second). There is no variable-length list and no per-actuator identity to carry
+(an actuator's `ComponentKey` has no display name anywhere in the propulsion model, so a
+per-actuator row was never on the table — only a tally by named reason, `ActuatorExclusionSummary`,
+which the allocator's own reduction order already gives for free). Extending the array in place,
+the same move ADR-0050 Decision D2 made for Tactical's own shields, is therefore the correct
+answer, not a compromise: a new bespoke channel would duplicate a codec for data that already fits
+twelve more `int` slots.
 
-`HelmStatus`, `AllocationOutcome`, `ActuatorExclusionReason`, and `PropulsionFaultCode` are
-untouched — no enum constant is renamed, which is what keeps `scripts/helm-flight-smoke.sh`'s literal
+The issue's own Work section asks for both `ActuatorExclusionReason` and `PropulsionFaultCode` in
+player-readable terms. `HelmSystem.snapshotOf` already discarded the specific
+`PropulsionFaultCode` the moment `propulsion.lastSolveFault` reported one, collapsing every cause
+(`SHIP_UNKNOWN`, `EPOCH_SUPERSEDED`, `PHYSICS_VIEW_UNAVAILABLE`, `UNAUTHORIZED_ORIGIN`) into the
+single `HelmStatus.ALLOCATOR_FAILED` word — an early draft of this issue left it there, on the
+premise that these are infrastructure faults rather than flight ones. That premise does not survive
+the issue's own Verification section, which asks for "a test per ... `PropulsionFaultCode` proving
+each has a distinct player-readable presentation" — so `ControlAuthoritySnapshot` gains
+`allocatorFault` (`Optional<PropulsionFaultCode>`, present exactly when the early-return branch in
+`snapshotOf` set it this tick), a new `HELM_IDX_ALLOCATOR_FAULT` wire slot (the same
+ordinal-plus-one encoding a `0` reads as none), and the status row shows it in parentheses
+(`voidcraft.helm.status_with_reason`) whenever present.
+
+`HelmStatus`, `AllocationOutcome`, and `ActuatorExclusionReason` are otherwise untouched — no enum
+constant is renamed, which is what keeps `scripts/helm-flight-smoke.sh`'s literal
 log-line assertions (a separate dev-command formatter, not this console) passing unmodified.
 
-`ControlAuthoritySnapshot` gains `requested`, `achieved` (both `Wrench`) and `exclusions`
+`ControlAuthoritySnapshot` gains `requested`, `achieved` (both `Wrench`), `exclusions`
 (`ActuatorExclusionSummary`, tallied from `ActuatorFeasibility.exclusions()` by
-`ActuatorExclusionReason`). `HelmSystem.snapshotOf` populates them from the same
-`PropulsionSolution` it already reads for `residual`; `materiallyChanged` gains the same coarse
-1 N / 1 N·m threshold `residual` already used, so a sub-newton jitter in requested or achieved does
-not itself dirty the snapshot, matching ADR-0015 Decision D5's "coarse-grained, not exact-equality"
-rule for the `durable-delta` replication class this snapshot travels on.
+`ActuatorExclusionReason`), and `allocatorFault` (`Optional<PropulsionFaultCode>`).
+`HelmSystem.snapshotOf` populates them from the same `PropulsionSolution` it already reads for
+`residual`; `materiallyChanged` gains the same coarse 1 N / 1 N·m threshold `residual` already used
+— but compares the *vector difference*, not the difference of magnitudes, a correction an
+independent review caught: a full-deflection stick reversed to the opposite axis at the same
+magnitude (Forward to Back) is a material change a magnitude-only comparison misses entirely, and
+`requested`/`achieved` exist specifically so the console can show *which way* thrust is pushing —
+a stale direction on an unchanged-looking magnitude is exactly the failure this guards against. A
+sub-newton jitter in any direction still does not itself dirty the snapshot, matching ADR-0015
+Decision D5's "coarse-grained, not exact-equality" rule for the `durable-delta` replication class
+this snapshot travels on.
 
-`BridgeStatusSourceImpl.helmStatus` writes eleven new `HELM_IDX_*` slots (`HELM_STATUS_SIZE` grows
-from 11 to 22, which widens `STATUS_SIZE` — the one array every console role's menu syncs — for
+`BridgeStatusSourceImpl.helmStatus` writes twelve new `HELM_IDX_*` slots (`HELM_STATUS_SIZE` grows
+from 11 to 23, which widens `STATUS_SIZE` — the one array every console role's menu syncs — for
 every role, not only Helm's; `ConsoleStatusWidthTest` already asserts this stays a subset relation
 rather than an exact size, so no other console's writer needed to change).
 
@@ -112,7 +132,7 @@ named-exclusion-reason rows, and the ship-alert word. `HelmConsoleView` is the f
 `HelmConsolePanel` (in `voidcraft-adapter-fabric-client`) is the layout/drawing decision, against a
 three-method `Surface` interface (`panel`, `text`, `rect`) a test can fake without a client;
 `HelmConsoleSurface` is the thin `GuiGraphics` adapter nothing tests. This is the same three-file
-split Issue #162 established for Tactical, sized to Helm's own shape: nine fixed content rows,
+split Issue #162 established for Tactical, sized to Helm's own shape: ten fixed content rows,
 never a table, so there is no `Section`/`Line`/`Cell` machinery to carry over — only the one value
 type that machinery depended on and that carries no Tactical-specific meaning at all,
 `ConsoleText`, which moves from `dev.voidcraft.client.tactical` to `dev.voidcraft.client.bridge`
@@ -167,7 +187,8 @@ higher already means worse).
 
 - `HelmConsolePresentationTest`, `ShipAttitudeTest` (`voidcraft-client`): the derivation from raw
   readings to the view, and from a render transform to heading/pitch/roll, including every
-  `HelmStatus` member and every `ActuatorExclusionReason` producing a distinct presentation.
+  `HelmStatus` member, every `ActuatorExclusionReason`, and every `PropulsionFaultCode` producing a
+  distinct presentation.
 - `HelmLangKeysTest` (`voidcraft-client`): every key the presentation layer can construct from an
   enum resolves in `en_us.json`.
 - `ConsoleScreenLiteralsTest` (`voidcraft-adapter-fabric-client`): `HelmConsoleScreen`,

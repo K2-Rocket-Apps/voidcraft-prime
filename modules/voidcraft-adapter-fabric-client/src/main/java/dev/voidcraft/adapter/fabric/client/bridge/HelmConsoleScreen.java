@@ -12,6 +12,7 @@ import dev.voidcraft.contract.bridge.BridgeReadoutProjection;
 import dev.voidcraft.contract.station.ControlLeaseProjection;
 import dev.voidcraft.model.helm.HelmStatus;
 import dev.voidcraft.model.propulsion.ActuatorExclusionSummary;
+import dev.voidcraft.model.propulsion.PropulsionFaultCode;
 import java.util.Optional;
 import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.client.gui.components.Button;
@@ -98,6 +99,7 @@ public final class HelmConsoleScreen extends AbstractContainerScreen<HelmConsole
                 menu.status(BridgeStationBlockEntity.HELM_IDX_VEL_Y) / 100.0,
                 menu.status(BridgeStationBlockEntity.HELM_IDX_VEL_Z) / 100.0,
                 ship.flatMap(this::attitudeOf),
+                allocatorFaultOf(present ? menu.status(BridgeStationBlockEntity.HELM_IDX_ALLOCATOR_FAULT) : 0),
                 menu.status(BridgeStationBlockEntity.HELM_IDX_THRUST_REQUESTED_X),
                 menu.status(BridgeStationBlockEntity.HELM_IDX_THRUST_REQUESTED_Y),
                 menu.status(BridgeStationBlockEntity.HELM_IDX_THRUST_REQUESTED_Z),
@@ -133,6 +135,7 @@ public final class HelmConsoleScreen extends AbstractContainerScreen<HelmConsole
                 in.present(), in.status(), in.tokenHeld(),
                 in.velX(), in.velY(), in.velZ(),
                 in.attitude(),
+                in.allocatorFault(),
                 in.requestedX(), in.requestedY(), in.requestedZ(),
                 in.achievedPermille(),
                 exclusions,
@@ -145,6 +148,22 @@ public final class HelmConsoleScreen extends AbstractContainerScreen<HelmConsole
     private static HelmStatus statusOf(int ordinal) {
         HelmStatus[] values = HelmStatus.values();
         return values[Math.max(0, Math.min(ordinal, values.length - 1))];
+    }
+
+    /**
+     * Decodes {@code HELM_IDX_ALLOCATOR_FAULT}'s wire encoding: {@code 0} for none, else
+     * {@code ordinal + 1}.
+     *
+     * @param wireValue the raw {@code ContainerData} slot
+     * @return the fault, empty when {@code wireValue} is {@code 0} or out of range
+     */
+    private static Optional<PropulsionFaultCode> allocatorFaultOf(int wireValue) {
+        PropulsionFaultCode[] values = PropulsionFaultCode.values();
+        int index = wireValue - 1;
+        if (index < 0 || index >= values.length) {
+            return Optional.empty();
+        }
+        return Optional.of(values[index]);
     }
 
     private Optional<Long> currentShip() {
@@ -179,6 +198,7 @@ public final class HelmConsoleScreen extends AbstractContainerScreen<HelmConsole
             double velY,
             double velZ,
             Optional<ShipAttitude> attitude,
+            Optional<PropulsionFaultCode> allocatorFault,
             int requestedX,
             int requestedY,
             int requestedZ,

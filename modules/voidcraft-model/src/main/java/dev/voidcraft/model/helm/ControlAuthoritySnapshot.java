@@ -3,6 +3,7 @@ package dev.voidcraft.model.helm;
 import dev.voidcraft.model.physics.Wrench;
 import dev.voidcraft.model.propulsion.ActuatorExclusionSummary;
 import dev.voidcraft.model.propulsion.AllocationOutcome;
+import dev.voidcraft.model.propulsion.PropulsionFaultCode;
 import dev.voidcraft.model.ship.ShipKey;
 import dev.voidcraft.model.time.TickStamp;
 import java.util.Objects;
@@ -21,6 +22,8 @@ import java.util.Optional;
  * @param sequence a per-ship authority sequence, strictly increasing on material change
  * @param status the session/allocator label
  * @param outcome the last allocation outcome, empty when no solve has run
+ * @param allocatorFault why the last solve could not run at all, empty unless {@code status} is
+ *     {@link HelmStatus#ALLOCATOR_FAILED}
  * @param requested the last demanded wrench, zero when no solve has run
  * @param achieved the last delivered wrench, zero when no solve has run
  * @param residual the last residual wrench, zero when none
@@ -37,6 +40,7 @@ public record ControlAuthoritySnapshot(
         long sequence,
         HelmStatus status,
         Optional<AllocationOutcome> outcome,
+        Optional<PropulsionFaultCode> allocatorFault,
         Wrench requested,
         Wrench achieved,
         Wrench residual,
@@ -52,6 +56,7 @@ public record ControlAuthoritySnapshot(
         Objects.requireNonNull(tick, "tick");
         Objects.requireNonNull(status, "status");
         Objects.requireNonNull(outcome, "outcome");
+        Objects.requireNonNull(allocatorFault, "allocatorFault");
         Objects.requireNonNull(requested, "requested");
         Objects.requireNonNull(achieved, "achieved");
         Objects.requireNonNull(residual, "residual");

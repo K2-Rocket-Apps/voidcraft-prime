@@ -21,6 +21,8 @@ import java.util.Optional;
  * @param statusText the session/allocator status, coloured by {@link #statusState}
  * @param statusState how the status reads: severity for a fault, {@link ConsoleState#NORMAL} for
  *     {@code ACHIEVED}/{@code IDLE}
+ * @param allocatorFaultText why the last solve could not run at all, empty unless {@link
+ *     #statusText} names {@code ALLOCATOR_FAILED}
  * @param tokenHeld whether a flight control token is currently live on this ship
  * @param speedMetresPerSecond the ship's speed, the magnitude of its velocity
  * @param speedDirection which ship-local axis the velocity is dominantly along
@@ -49,6 +51,7 @@ public record HelmConsoleView(
         boolean present,
         ConsoleText statusText,
         ConsoleState statusState,
+        Optional<ConsoleText> allocatorFaultText,
         boolean tokenHeld,
         double speedMetresPerSecond,
         ConsoleText speedDirection,
@@ -70,6 +73,7 @@ public record HelmConsoleView(
     public HelmConsoleView {
         Objects.requireNonNull(statusText, "statusText");
         Objects.requireNonNull(statusState, "statusState");
+        Objects.requireNonNull(allocatorFaultText, "allocatorFaultText");
         Objects.requireNonNull(speedDirection, "speedDirection");
         Objects.requireNonNull(attitude, "attitude");
         Objects.requireNonNull(thrustDirection, "thrustDirection");
@@ -99,6 +103,7 @@ public record HelmConsoleView(
                 false,
                 ConsoleText.of("voidcraft.helm.status.idle"),
                 ConsoleState.DISABLED,
+                Optional.empty(),
                 false,
                 0.0,
                 ConsoleText.of("voidcraft.helm.direction.none"),

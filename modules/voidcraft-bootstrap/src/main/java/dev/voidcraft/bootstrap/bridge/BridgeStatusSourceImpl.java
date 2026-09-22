@@ -171,6 +171,8 @@ public final class BridgeStatusSourceImpl implements BridgeStatusSource {
             out[BridgeStationBlockEntity.HELM_IDX_EXCL_HEAT_LOCKED] = exclusions.heatLocked();
             out[BridgeStationBlockEntity.HELM_IDX_EXCL_POWER_STARVED] = exclusions.powerStarved();
             out[BridgeStationBlockEntity.HELM_IDX_EXCL_ALIGNMENT_EXCLUDED] = exclusions.alignmentExcluded();
+            out[BridgeStationBlockEntity.HELM_IDX_ALLOCATOR_FAULT] =
+                    snapshot.allocatorFault().map(fault -> fault.ordinal() + 1).orElse(0);
         });
         kinematics.ifPresent(sample -> {
             out[BridgeStationBlockEntity.HELM_IDX_VEL_X] =

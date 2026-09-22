@@ -100,7 +100,7 @@ class HelmValueTest {
 
     private static ControlAuthoritySnapshot snapshot(int excludedCount, ActuatorExclusionSummary exclusions) {
         return new ControlAuthoritySnapshot(
-                new ShipKey(1), new TickStamp(1), 1, HelmStatus.IDLE, Optional.empty(),
+                new ShipKey(1), new TickStamp(1), 1, HelmStatus.IDLE, Optional.empty(), Optional.empty(),
                 Wrench.ZERO, Wrench.ZERO, Wrench.ZERO, false, 0, excludedCount, exclusions,
                 AssistFlags.NONE, Optional.empty());
     }

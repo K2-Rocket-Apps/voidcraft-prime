@@ -70,7 +70,7 @@ public final class BridgeStationBlockEntity extends BlockEntity implements MenuP
     /** Engineering's status array size. */
     public static final int ENGINEERING_STATUS_SIZE = 10;
     /** Helm's status array size. */
-    public static final int HELM_STATUS_SIZE = 22;
+    public static final int HELM_STATUS_SIZE = 23;
     /** Tactical's status array size: this console's readout is per observer, not per hull. */
     public static final int TACTICAL_STATUS_SIZE = 2;
     /**
@@ -128,6 +128,13 @@ public final class BridgeStationBlockEntity extends BlockEntity implements MenuP
     public static final int HELM_IDX_EXCL_POWER_STARVED = 20;
     /** Actuators excluded for {@code ActuatorExclusionReason.ALIGNMENT_EXCLUDED}. */
     public static final int HELM_IDX_EXCL_ALIGNMENT_EXCLUDED = 21;
+    /**
+     * Why the last solve could not run at all, when {@code HELM_IDX_STATUS} reads
+     * {@code HelmStatus.ALLOCATOR_FAILED}: {@code PropulsionFaultCode.ordinal() + 1}, or {@code 0}
+     * when there is no fault to report (any other status, or a status carried over from a tick this
+     * session could not re-derive one for).
+     */
+    public static final int HELM_IDX_ALLOCATOR_FAULT = 22;
 
     /**
      * The ship's own alert level, for the Tactical console's border and its block light.

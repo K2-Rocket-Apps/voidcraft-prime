@@ -5,6 +5,7 @@ import dev.voidcraft.client.bridge.ConsoleText;
 import dev.voidcraft.contract.station.ControlLeaseProjection;
 import dev.voidcraft.model.helm.HelmStatus;
 import dev.voidcraft.model.propulsion.ActuatorExclusionSummary;
+import dev.voidcraft.model.propulsion.PropulsionFaultCode;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Objects;
@@ -38,6 +39,8 @@ public final class HelmConsolePresentation {
      * @param velocityYMetresPerSecond ship-local velocity, y
      * @param velocityZMetresPerSecond ship-local velocity, z
      * @param attitude this client's own reading of the ship's orientation, empty when unavailable
+     * @param allocatorFault why the last solve could not run at all, empty unless {@code status} is
+     *     {@code ALLOCATOR_FAILED}
      * @param requestedXNewtons the last commanded force, ship-local, x
      * @param requestedYNewtons the last commanded force, ship-local, y
      * @param requestedZNewtons the last commanded force, ship-local, z
@@ -61,6 +64,7 @@ public final class HelmConsolePresentation {
             double velocityYMetresPerSecond,
             double velocityZMetresPerSecond,
             Optional<ShipAttitude> attitude,
+            Optional<PropulsionFaultCode> allocatorFault,
             double requestedXNewtons,
             double requestedYNewtons,
             double requestedZNewtons,
@@ -76,6 +80,7 @@ public final class HelmConsolePresentation {
             int shipAlertOrdinal) {
         Objects.requireNonNull(status, "status");
         Objects.requireNonNull(attitude, "attitude");
+        Objects.requireNonNull(allocatorFault, "allocatorFault");
         Objects.requireNonNull(exclusions, "exclusions");
         Objects.requireNonNull(control, "control");
         if (!present) {
@@ -87,6 +92,7 @@ public final class HelmConsolePresentation {
                 true,
                 statusText(status),
                 statusState(status),
+                allocatorFaultText(allocatorFault),
                 tokenHeld,
                 speed,
                 directionOf(velocityXMetresPerSecond, velocityYMetresPerSecond, velocityZMetresPerSecond,
@@ -149,6 +155,23 @@ public final class HelmConsolePresentation {
             case EMERGENCY_STOP, INFEASIBLE, POWER_STARVED, ALLOCATOR_FAILED, DISCONNECTED, UNLOADED ->
                     ConsoleState.CRITICAL;
         };
+    }
+
+    /**
+     * Why the last solve could not run at all, in player-readable terms.
+     *
+     * @param allocatorFault the fault, empty when the status is not {@code ALLOCATOR_FAILED}
+     * @return the key, empty when {@code allocatorFault} is empty; exhaustive over every
+     *     {@link PropulsionFaultCode} member otherwise
+     */
+    static Optional<ConsoleText> allocatorFaultText(Optional<PropulsionFaultCode> allocatorFault) {
+        Objects.requireNonNull(allocatorFault, "allocatorFault");
+        return allocatorFault.map(fault -> ConsoleText.of(switch (fault) {
+            case SHIP_UNKNOWN -> "voidcraft.helm.allocator_fault.ship_unknown";
+            case EPOCH_SUPERSEDED -> "voidcraft.helm.allocator_fault.epoch_superseded";
+            case PHYSICS_VIEW_UNAVAILABLE -> "voidcraft.helm.allocator_fault.physics_view_unavailable";
+            case UNAUTHORIZED_ORIGIN -> "voidcraft.helm.allocator_fault.unauthorized_origin";
+        }));
     }
 
     /**
