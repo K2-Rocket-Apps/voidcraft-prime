@@ -22,9 +22,12 @@
 #      world position the plate was built at — that is, this run reproduces the
 #      exact geometry the defect needed, rather than a world-hugging fixture
 #      where a world-space reading would have worked by accident;
-#   4. a `voidcraft:helm_console` and a `voidcraft:engineering_console` placed at
-#      shipyard coordinates each bind a station of their own role, at their own
-#      ship-local cell, as reported by `/voidcraftdev inspect station`;
+#   4. all six console blocks — `voidcraft:helm_console`, `voidcraft:engineering_console`,
+#      `voidcraft:tactical_console`, `voidcraft:science_console`, `voidcraft:captain_console`,
+#      and `voidcraft:damage_control_console` (Issue #135) — placed at shipyard coordinates
+#      each bind a station of their own role, at their own ship-local cell, as reported by
+#      `/voidcraftdev inspect station`, proving a full six-station bridge is buildable from
+#      blocks alone;
 #   5. the binding diagnostic names each console, its ship, and its cell, so a
 #      future failure is visible in the log rather than silent.
 #
@@ -147,15 +150,21 @@ if not matches:
     raise SystemExit("no ShipFrame model anchor in the log")
 x, y, z = (float(value) for value in matches[-1])
 cx, cy, cz = math.floor(x), math.floor(y) + 1, math.floor(z)
-print(cx, cy, cz, cx + 2, cy, cz)
+# Six consoles in a row, two blocks apart, so no two ever occupy the same cell.
+print(cx, cy, cz, cx + 2, cy, cz, cx + 4, cy, cz, cx + 6, cy, cz, cx + 8, cy, cz, cx + 10, cy, cz)
 PY
 )"
-    read -r helm_x helm_y helm_z eng_x eng_y eng_z <<< "${cells}"
+    read -r helm_x helm_y helm_z eng_x eng_y eng_z tac_x tac_y tac_z sci_x sci_y sci_z \
+        cap_x cap_y cap_z dc_x dc_y dc_z <<< "${cells}"
     # Anything this function prints on stdout is typed at the server console, so
-    # progress notes go to stderr and the two cells go to the summary file.
+    # progress notes go to stderr and the cells go to the summary file.
     echo "==> placing consoles at shipyard cells ${helm_x} ${helm_y} ${helm_z}" >&2
     printf 'HELM_CELL %s,%s,%s\n' "${helm_x}" "${helm_y}" "${helm_z}" >> "${summary_file}"
     printf 'ENGINEERING_CELL %s,%s,%s\n' "${eng_x}" "${eng_y}" "${eng_z}" >> "${summary_file}"
+    printf 'TACTICAL_CELL %s,%s,%s\n' "${tac_x}" "${tac_y}" "${tac_z}" >> "${summary_file}"
+    printf 'SCIENCE_CELL %s,%s,%s\n' "${sci_x}" "${sci_y}" "${sci_z}" >> "${summary_file}"
+    printf 'CAPTAIN_CELL %s,%s,%s\n' "${cap_x}" "${cap_y}" "${cap_z}" >> "${summary_file}"
+    printf 'DAMAGE_CONTROL_CELL %s,%s,%s\n' "${dc_x}" "${dc_y}" "${dc_z}" >> "${summary_file}"
 
     # A shipyard chunk with nobody standing in it is not a loaded chunk as far as
     # /setblock is concerned — the first run of this script got "That position is
@@ -163,11 +172,19 @@ PY
     # chunk never started ticking. Force-loading the column is what a player
     # standing at the console does implicitly, and it is also what makes the
     # console's block entity tick at all.
-    echo "forceload add ${helm_x} ${helm_z} ${eng_x} ${eng_z}"
+    echo "forceload add ${helm_x} ${helm_z} ${dc_x} ${dc_z}"
     sleep 3
     echo "setblock ${helm_x} ${helm_y} ${helm_z} voidcraft:helm_console"
     sleep 2
     echo "setblock ${eng_x} ${eng_y} ${eng_z} voidcraft:engineering_console"
+    sleep 2
+    echo "setblock ${tac_x} ${tac_y} ${tac_z} voidcraft:tactical_console"
+    sleep 2
+    echo "setblock ${sci_x} ${sci_y} ${sci_z} voidcraft:science_console"
+    sleep 2
+    echo "setblock ${cap_x} ${cap_y} ${cap_z} voidcraft:captain_console"
+    sleep 2
+    echo "setblock ${dc_x} ${dc_y} ${dc_z} voidcraft:damage_control_console"
     # Binding happens on the console's own next server tick; a few seconds is
     # far more than the one tick it needs and costs nothing.
     sleep 5
@@ -216,6 +233,10 @@ reject_line() {
 
 helm_cell="$(grep -oE '^HELM_CELL .*$' "${summary_file}" | tail -1 | awk '{print $2}')"
 engineering_cell="$(grep -oE '^ENGINEERING_CELL .*$' "${summary_file}" | tail -1 | awk '{print $2}')"
+tactical_cell="$(grep -oE '^TACTICAL_CELL .*$' "${summary_file}" | tail -1 | awk '{print $2}')"
+science_cell="$(grep -oE '^SCIENCE_CELL .*$' "${summary_file}" | tail -1 | awk '{print $2}')"
+captain_cell="$(grep -oE '^CAPTAIN_CELL .*$' "${summary_file}" | tail -1 | awk '{print $2}')"
+damage_control_cell="$(grep -oE '^DAMAGE_CONTROL_CELL .*$' "${summary_file}" | tail -1 | awk '{print $2}')"
 
 {
     echo "# physical console station binding runtime smoke"
@@ -225,6 +246,10 @@ engineering_cell="$(grep -oE '^ENGINEERING_CELL .*$' "${summary_file}" | tail -1
     echo "plate: ${plate_x} ${plate_y} ${plate_z}"
     echo "helmCell: ${helm_cell:-<unresolved>}"
     echo "engineeringCell: ${engineering_cell:-<unresolved>}"
+    echo "tacticalCell: ${tactical_cell:-<unresolved>}"
+    echo "scienceCell: ${science_cell:-<unresolved>}"
+    echo "captainCell: ${captain_cell:-<unresolved>}"
+    echo "damageControlCell: ${damage_control_cell:-<unresolved>}"
     echo "serverPort: ${server_port}"
     echo "gradleExitStatus: ${gradle_status}"
     echo
@@ -264,6 +289,25 @@ require_line "the binding diagnostic named the Helm console, its ship, and its c
 require_line "the binding diagnostic named the Engineering console too" \
     "voidcraft:engineering console at .* is bound: (BOUND|ALREADY_BOUND) on ship#[0-9]+"
 
+# Issue #135: the four new console roles bind exactly the same way, proving the whole
+# six-station bridge is buildable from blocks alone.
+require_line "the Tactical console bound a tactical station at its own ship-local cell" \
+    "StationLine\[stationId=[0-9]+, role=voidcraft:tactical, cell=${tactical_cell},"
+require_line "the Science console bound a science station at its own ship-local cell" \
+    "StationLine\[stationId=[0-9]+, role=voidcraft:science, cell=${science_cell},"
+require_line "the Captain console bound a captain station at its own ship-local cell" \
+    "StationLine\[stationId=[0-9]+, role=voidcraft:captain, cell=${captain_cell},"
+require_line "the Damage Control console bound a damage_control station at its own cell" \
+    "StationLine\[stationId=[0-9]+, role=voidcraft:damage_control, cell=${damage_control_cell},"
+require_line "the binding diagnostic named the Tactical console" \
+    "voidcraft:tactical console at .* is bound: (BOUND|ALREADY_BOUND) on ship#[0-9]+"
+require_line "the binding diagnostic named the Science console" \
+    "voidcraft:science console at .* is bound: (BOUND|ALREADY_BOUND) on ship#[0-9]+"
+require_line "the binding diagnostic named the Captain console" \
+    "voidcraft:captain console at .* is bound: (BOUND|ALREADY_BOUND) on ship#[0-9]+"
+require_line "the binding diagnostic named the Damage Control console" \
+    "voidcraft:damage_control console at .* is bound: (BOUND|ALREADY_BOUND) on ship#[0-9]+"
+
 require_line "server stopped on the console command" "Stopping server"
 require_line "world saved during shutdown" "Saving worlds"
 
@@ -289,5 +333,5 @@ if compgen -G "${run_dir}/crash-reports/*.txt" > /dev/null; then
 fi
 echo "ok   no crash report file was written" >> "${summary_file}"
 
-echo "PASS: physical consoles on a real Valkyrien Skies ship bound their own stations" \
+echo "PASS: all six physical bridge consoles on a real Valkyrien Skies ship bound their own stations" \
     | tee -a "${summary_file}"

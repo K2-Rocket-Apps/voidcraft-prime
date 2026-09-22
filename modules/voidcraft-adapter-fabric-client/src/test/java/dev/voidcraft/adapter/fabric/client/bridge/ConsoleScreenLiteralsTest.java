@@ -40,7 +40,15 @@ class ConsoleScreenLiteralsTest {
             "modules/voidcraft-adapter-fabric-client/src/main/java/dev/voidcraft/adapter/fabric/client"
                     + "/bridge/HelmConsoleScreen.java",
             "modules/voidcraft-adapter-fabric-client/src/main/java/dev/voidcraft/adapter/fabric/client"
-                    + "/sensor/ScienceHud.java");
+                    + "/sensor/ScienceHud.java",
+            "modules/voidcraft-adapter-fabric-client/src/main/java/dev/voidcraft/adapter/fabric/client"
+                    + "/bridge/TacticalConsoleScreen.java",
+            "modules/voidcraft-adapter-fabric-client/src/main/java/dev/voidcraft/adapter/fabric/client"
+                    + "/bridge/ScienceConsoleScreen.java",
+            "modules/voidcraft-adapter-fabric-client/src/main/java/dev/voidcraft/adapter/fabric/client"
+                    + "/bridge/CaptainConsoleScreen.java",
+            "modules/voidcraft-adapter-fabric-client/src/main/java/dev/voidcraft/adapter/fabric/client"
+                    + "/bridge/DamageControlConsoleScreen.java");
 
     private static final Pattern STRING_LITERAL = Pattern.compile("\"((?:[^\"\\\\]|\\\\.)*)\"");
     private static final Pattern TRANSLATION_KEY = Pattern.compile("^[a-z][a-z0-9_]*(\\.[a-z0-9_]+)+$");

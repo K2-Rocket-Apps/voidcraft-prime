@@ -1,6 +1,7 @@
 package dev.voidcraft.adapter.fabric.bridge;
 
 import dev.voidcraft.model.station.ControlSharing;
+import dev.voidcraft.model.station.StationRole;
 import dev.voidcraft.model.station.StationRoles;
 import net.fabricmc.fabric.api.item.v1.FabricItemSettings;
 import net.fabricmc.fabric.api.itemgroup.v1.ItemGroupEvents;
@@ -34,14 +35,41 @@ public final class BridgeRegistrations {
     public static final Block ENGINEERING_CONSOLE_BLOCK = new BridgeStationBlock(
             consoleProperties(), StationRoles.ENGINEERING, ControlSharing.SHARED);
 
+    /** The physical Tactical console block. One weapons/shields officer, like Helm's one pilot. */
+    public static final Block TACTICAL_CONSOLE_BLOCK = new BridgeStationBlock(
+            consoleProperties(), StationRoles.TACTICAL, ControlSharing.EXCLUSIVE);
+
+    /** The physical Science console block. Several science operators may share the deck. */
+    public static final Block SCIENCE_CONSOLE_BLOCK = new BridgeStationBlock(
+            consoleProperties(), StationRoles.SCIENCE, ControlSharing.SHARED);
+
+    /** The physical Captain console block. One command seat, matching Captain's takeover role. */
+    public static final Block CAPTAIN_CONSOLE_BLOCK = new BridgeStationBlock(
+            consoleProperties(), StationRoles.CAPTAIN, ControlSharing.EXCLUSIVE);
+
+    /**
+     * The physical Damage Control console block. {@link ControlSharing#SHARED}'s own javadoc names
+     * two damage-control operators working the same deck as its canonical example.
+     */
+    public static final Block DAMAGE_CONTROL_CONSOLE_BLOCK = new BridgeStationBlock(
+            consoleProperties(), StationRoles.DAMAGE_CONTROL, ControlSharing.SHARED);
+
     /** The physical external-view instrument block. */
     public static final Block VIEWPORT_BLOCK = new BridgeViewportBlock(consoleProperties());
 
     private static BlockEntityType<BridgeStationBlockEntity> helmStationBlockEntityType;
     private static BlockEntityType<BridgeStationBlockEntity> engineeringStationBlockEntityType;
+    private static BlockEntityType<BridgeStationBlockEntity> tacticalStationBlockEntityType;
+    private static BlockEntityType<BridgeStationBlockEntity> scienceStationBlockEntityType;
+    private static BlockEntityType<BridgeStationBlockEntity> captainStationBlockEntityType;
+    private static BlockEntityType<BridgeStationBlockEntity> damageControlStationBlockEntityType;
     private static BlockEntityType<BridgeViewportBlockEntity> viewportBlockEntityType;
     private static MenuType<EngineeringConsoleMenu> engineeringMenuType;
     private static MenuType<HelmConsoleMenu> helmMenuType;
+    private static MenuType<TacticalConsoleMenu> tacticalMenuType;
+    private static MenuType<ScienceConsoleMenu> scienceMenuType;
+    private static MenuType<CaptainConsoleMenu> captainMenuType;
+    private static MenuType<DamageControlConsoleMenu> damageControlMenuType;
     private static MenuType<BridgeViewportMenu> viewportMenuType;
 
     private BridgeRegistrations() {
@@ -51,19 +79,32 @@ public final class BridgeRegistrations {
     public static void registerAll() {
         Registry.register(BuiltInRegistries.BLOCK, BridgeIds.HELM_CONSOLE, HELM_CONSOLE_BLOCK);
         Registry.register(BuiltInRegistries.BLOCK, BridgeIds.ENGINEERING_CONSOLE, ENGINEERING_CONSOLE_BLOCK);
+        Registry.register(BuiltInRegistries.BLOCK, BridgeIds.TACTICAL_CONSOLE, TACTICAL_CONSOLE_BLOCK);
+        Registry.register(BuiltInRegistries.BLOCK, BridgeIds.SCIENCE_CONSOLE, SCIENCE_CONSOLE_BLOCK);
+        Registry.register(BuiltInRegistries.BLOCK, BridgeIds.CAPTAIN_CONSOLE, CAPTAIN_CONSOLE_BLOCK);
+        Registry.register(
+                BuiltInRegistries.BLOCK, BridgeIds.DAMAGE_CONTROL_CONSOLE, DAMAGE_CONTROL_CONSOLE_BLOCK);
         Registry.register(BuiltInRegistries.BLOCK, BridgeIds.VIEWPORT, VIEWPORT_BLOCK);
 
         Registry.register(BuiltInRegistries.ITEM, BridgeIds.HELM_CONSOLE,
                 new BlockItem(HELM_CONSOLE_BLOCK, new FabricItemSettings()));
         Registry.register(BuiltInRegistries.ITEM, BridgeIds.ENGINEERING_CONSOLE,
                 new BlockItem(ENGINEERING_CONSOLE_BLOCK, new FabricItemSettings()));
+        Registry.register(BuiltInRegistries.ITEM, BridgeIds.TACTICAL_CONSOLE,
+                new BlockItem(TACTICAL_CONSOLE_BLOCK, new FabricItemSettings()));
+        Registry.register(BuiltInRegistries.ITEM, BridgeIds.SCIENCE_CONSOLE,
+                new BlockItem(SCIENCE_CONSOLE_BLOCK, new FabricItemSettings()));
+        Registry.register(BuiltInRegistries.ITEM, BridgeIds.CAPTAIN_CONSOLE,
+                new BlockItem(CAPTAIN_CONSOLE_BLOCK, new FabricItemSettings()));
+        Registry.register(BuiltInRegistries.ITEM, BridgeIds.DAMAGE_CONTROL_CONSOLE,
+                new BlockItem(DAMAGE_CONTROL_CONSOLE_BLOCK, new FabricItemSettings()));
         Registry.register(BuiltInRegistries.ITEM, BridgeIds.VIEWPORT,
                 new BlockItem(VIEWPORT_BLOCK, new FabricItemSettings()));
 
-        // Helm and Engineering each need their own BlockEntityType: a block entity is
-        // reconstructed from saved NBT on every chunk load, which calls this factory with no
-        // reference to which physical block is present, so one shared type with one hardcoded
-        // role would silently reassign every Helm console to Engineering on the next reload.
+        // Every role needs its own BlockEntityType: a block entity is reconstructed from saved
+        // NBT on every chunk load, which calls this factory with no reference to which physical
+        // block is present, so one shared type with one hardcoded role would silently reassign
+        // every console of one role to another on the next reload.
         helmStationBlockEntityType = Registry.register(
                 BuiltInRegistries.BLOCK_ENTITY_TYPE,
                 BridgeIds.HELM_CONSOLE,
@@ -82,6 +123,42 @@ public final class BridgeRegistrations {
                                         StationRoles.ENGINEERING, ControlSharing.SHARED),
                                 ENGINEERING_CONSOLE_BLOCK)
                         .build());
+        tacticalStationBlockEntityType = Registry.register(
+                BuiltInRegistries.BLOCK_ENTITY_TYPE,
+                BridgeIds.TACTICAL_CONSOLE,
+                FabricBlockEntityTypeBuilder.create(
+                                (pos, state) -> new BridgeStationBlockEntity(
+                                        tacticalStationBlockEntityType, pos, state,
+                                        StationRoles.TACTICAL, ControlSharing.EXCLUSIVE),
+                                TACTICAL_CONSOLE_BLOCK)
+                        .build());
+        scienceStationBlockEntityType = Registry.register(
+                BuiltInRegistries.BLOCK_ENTITY_TYPE,
+                BridgeIds.SCIENCE_CONSOLE,
+                FabricBlockEntityTypeBuilder.create(
+                                (pos, state) -> new BridgeStationBlockEntity(
+                                        scienceStationBlockEntityType, pos, state,
+                                        StationRoles.SCIENCE, ControlSharing.SHARED),
+                                SCIENCE_CONSOLE_BLOCK)
+                        .build());
+        captainStationBlockEntityType = Registry.register(
+                BuiltInRegistries.BLOCK_ENTITY_TYPE,
+                BridgeIds.CAPTAIN_CONSOLE,
+                FabricBlockEntityTypeBuilder.create(
+                                (pos, state) -> new BridgeStationBlockEntity(
+                                        captainStationBlockEntityType, pos, state,
+                                        StationRoles.CAPTAIN, ControlSharing.EXCLUSIVE),
+                                CAPTAIN_CONSOLE_BLOCK)
+                        .build());
+        damageControlStationBlockEntityType = Registry.register(
+                BuiltInRegistries.BLOCK_ENTITY_TYPE,
+                BridgeIds.DAMAGE_CONTROL_CONSOLE,
+                FabricBlockEntityTypeBuilder.create(
+                                (pos, state) -> new BridgeStationBlockEntity(
+                                        damageControlStationBlockEntityType, pos, state,
+                                        StationRoles.DAMAGE_CONTROL, ControlSharing.SHARED),
+                                DAMAGE_CONTROL_CONSOLE_BLOCK)
+                        .build());
         viewportBlockEntityType = Registry.register(
                 BuiltInRegistries.BLOCK_ENTITY_TYPE,
                 BridgeIds.VIEWPORT,
@@ -92,11 +169,23 @@ public final class BridgeRegistrations {
         engineeringMenuType =
                 ScreenHandlerRegistry.registerSimple(BridgeIds.ENGINEERING_CONSOLE, EngineeringConsoleMenu::new);
         helmMenuType = ScreenHandlerRegistry.registerSimple(BridgeIds.HELM_CONSOLE, HelmConsoleMenu::new);
+        tacticalMenuType =
+                ScreenHandlerRegistry.registerSimple(BridgeIds.TACTICAL_CONSOLE, TacticalConsoleMenu::new);
+        scienceMenuType =
+                ScreenHandlerRegistry.registerSimple(BridgeIds.SCIENCE_CONSOLE, ScienceConsoleMenu::new);
+        captainMenuType =
+                ScreenHandlerRegistry.registerSimple(BridgeIds.CAPTAIN_CONSOLE, CaptainConsoleMenu::new);
+        damageControlMenuType = ScreenHandlerRegistry.registerSimple(
+                BridgeIds.DAMAGE_CONTROL_CONSOLE, DamageControlConsoleMenu::new);
         viewportMenuType = ScreenHandlerRegistry.registerSimple(BridgeIds.VIEWPORT, BridgeViewportMenu::new);
 
         ItemGroupEvents.modifyEntriesEvent(CreativeModeTabs.REDSTONE_BLOCKS).register(entries -> {
             entries.accept(HELM_CONSOLE_BLOCK);
             entries.accept(ENGINEERING_CONSOLE_BLOCK);
+            entries.accept(TACTICAL_CONSOLE_BLOCK);
+            entries.accept(SCIENCE_CONSOLE_BLOCK);
+            entries.accept(CAPTAIN_CONSOLE_BLOCK);
+            entries.accept(DAMAGE_CONTROL_CONSOLE_BLOCK);
             entries.accept(VIEWPORT_BLOCK);
         });
     }
@@ -120,12 +209,73 @@ public final class BridgeRegistrations {
     }
 
     /**
+     * The Tactical console's block entity type.
+     *
+     * @return the type
+     */
+    public static BlockEntityType<BridgeStationBlockEntity> tacticalStationBlockEntityType() {
+        return tacticalStationBlockEntityType;
+    }
+
+    /**
+     * The Science console's block entity type.
+     *
+     * @return the type
+     */
+    public static BlockEntityType<BridgeStationBlockEntity> scienceStationBlockEntityType() {
+        return scienceStationBlockEntityType;
+    }
+
+    /**
+     * The Captain console's block entity type.
+     *
+     * @return the type
+     */
+    public static BlockEntityType<BridgeStationBlockEntity> captainStationBlockEntityType() {
+        return captainStationBlockEntityType;
+    }
+
+    /**
+     * The Damage Control console's block entity type.
+     *
+     * @return the type
+     */
+    public static BlockEntityType<BridgeStationBlockEntity> damageControlStationBlockEntityType() {
+        return damageControlStationBlockEntityType;
+    }
+
+    /**
      * The viewport block entity type.
      *
      * @return the type
      */
     public static BlockEntityType<BridgeViewportBlockEntity> viewportBlockEntityType() {
         return viewportBlockEntityType;
+    }
+
+    /**
+     * This role's registered block entity type, the single dispatch point {@link
+     * BridgeStationBlock#newBlockEntity} uses so a seventh role added later changes one place.
+     *
+     * @param role the console's role
+     * @return the matching block entity type
+     * @throws IllegalArgumentException if the role has no registered console block entity type
+     */
+    public static BlockEntityType<BridgeStationBlockEntity> stationBlockEntityTypeFor(StationRole role) {
+        if (role.equals(StationRoles.HELM)) {
+            return helmStationBlockEntityType;
+        } else if (role.equals(StationRoles.ENGINEERING)) {
+            return engineeringStationBlockEntityType;
+        } else if (role.equals(StationRoles.TACTICAL)) {
+            return tacticalStationBlockEntityType;
+        } else if (role.equals(StationRoles.SCIENCE)) {
+            return scienceStationBlockEntityType;
+        } else if (role.equals(StationRoles.CAPTAIN)) {
+            return captainStationBlockEntityType;
+        } else if (role.equals(StationRoles.DAMAGE_CONTROL)) {
+            return damageControlStationBlockEntityType;
+        }
+        throw new IllegalArgumentException("no registered bridge station block entity type for " + role);
     }
 
     /**
@@ -144,6 +294,42 @@ public final class BridgeRegistrations {
      */
     public static MenuType<HelmConsoleMenu> helmMenuType() {
         return helmMenuType;
+    }
+
+    /**
+     * The Tactical console menu type.
+     *
+     * @return the type
+     */
+    public static MenuType<TacticalConsoleMenu> tacticalMenuType() {
+        return tacticalMenuType;
+    }
+
+    /**
+     * The Science console menu type.
+     *
+     * @return the type
+     */
+    public static MenuType<ScienceConsoleMenu> scienceMenuType() {
+        return scienceMenuType;
+    }
+
+    /**
+     * The Captain console menu type.
+     *
+     * @return the type
+     */
+    public static MenuType<CaptainConsoleMenu> captainMenuType() {
+        return captainMenuType;
+    }
+
+    /**
+     * The Damage Control console menu type.
+     *
+     * @return the type
+     */
+    public static MenuType<DamageControlConsoleMenu> damageControlMenuType() {
+        return damageControlMenuType;
     }
 
     /**

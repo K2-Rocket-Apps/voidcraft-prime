@@ -55,4 +55,51 @@ public interface BridgeStatusSource {
      * @return the encoded status, empty when the ship has never been stepped
      */
     Optional<int[]> viewportStatus(ShipKey ship);
+
+    /**
+     * The weapon mount Tactical's console fires, for a ship with more than one.
+     *
+     * <p>A first vertical slice fires one mount per ship rather than offering a mount-selection
+     * UI, exactly as Engineering controls one reactor; see {@link #primaryReactorComponentKey}.
+     *
+     * @param ship the ship
+     * @return the component key value, empty when the ship has no weapon mount
+     */
+    Optional<Long> primaryWeaponMountComponentKey(ShipKey ship);
+
+    /**
+     * The launcher mount Tactical's console fires, for a ship with more than one.
+     *
+     * @param ship the ship
+     * @return the component key value, empty when the ship has no launcher mount
+     */
+    Optional<Long> primaryLauncherMountComponentKey(ShipKey ship);
+
+    /**
+     * The point-defense mount Tactical's console sets the mode of, for a ship with more than one.
+     *
+     * @param ship the ship
+     * @return the component key value, empty when the ship has no point-defense mount
+     */
+    Optional<Long> primaryPointDefenseMountComponentKey(ShipKey ship);
+
+    /**
+     * The sensor array Science's console commands the mode of, for a ship with more than one.
+     *
+     * @param ship the ship
+     * @return the component key value, empty when the ship has no sensor array
+     */
+    Optional<Long> primarySensorArrayComponentKey(ShipKey ship);
+
+    /**
+     * The ship-wide alert severity ordinal a console's light should show, for a console whose
+     * role has no per-role status array of its own (Tactical, Science, Captain, Damage Control):
+     * their live detail travels the {@code voidcraft:bridge_readout} channel instead, but the
+     * physical light is ordinary block-state replication to every nearby player, crew or not, so
+     * it is read here exactly like {@code ENG_IDX_SHIP_ALERT}/{@code HELM_IDX_SHIP_ALERT} are.
+     *
+     * @param ship the ship
+     * @return the {@code AlertLevel} ordinal; nominal (0) for a ship never stepped, never absent
+     */
+    int shipAlertLevel(ShipKey ship);
 }

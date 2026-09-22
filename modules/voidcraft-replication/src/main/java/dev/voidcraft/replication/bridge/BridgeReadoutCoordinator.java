@@ -211,7 +211,10 @@ public final class BridgeReadoutCoordinator {
                 && previous.engineering().equals(next.engineering())
                 && previous.crew().equals(next.crew())
                 && previous.omittedCrewCount() == next.omittedCrewCount()
-                && sameControl(previous.control(), next.control());
+                && sameControl(previous.control(), next.control())
+                && previous.tactical().equals(next.tactical())
+                && previous.science().equals(next.science())
+                && previous.damageControl().equals(next.damageControl());
     }
 
     private static boolean sameAlerts(BridgeAlertProjection previous, BridgeAlertProjection next) {
@@ -309,6 +312,9 @@ public final class BridgeReadoutCoordinator {
      * @param flightPermitted whether the seated role is granted the FLIGHT domain
      * @param powerPermitted whether the seated role is granted the POWER domain
      * @param damageControlPermitted whether the seated role is granted the DAMAGE_CONTROL domain
+     * @param shieldsPermitted whether the seated role is granted the SHIELDS domain
+     * @param weaponsPermitted whether the seated role is granted the WEAPONS domain
+     * @param sensorsPermitted whether the seated role is granted the SENSORS domain
      */
     public record Observer(
             long id,
@@ -316,7 +322,10 @@ public final class BridgeReadoutCoordinator {
             ObserverRelation relation,
             boolean flightPermitted,
             boolean powerPermitted,
-            boolean damageControlPermitted) {
+            boolean damageControlPermitted,
+            boolean shieldsPermitted,
+            boolean weaponsPermitted,
+            boolean sensorsPermitted) {
 
         public Observer {
             Objects.requireNonNull(station, "station");

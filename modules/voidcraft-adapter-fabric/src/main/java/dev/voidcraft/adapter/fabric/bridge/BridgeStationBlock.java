@@ -4,7 +4,6 @@ import dev.voidcraft.adapter.fabric.repair.RepairInteractionBridge;
 import dev.voidcraft.adapter.fabric.repair.RepairToolItem;
 import dev.voidcraft.model.station.ControlSharing;
 import dev.voidcraft.model.station.StationRole;
-import dev.voidcraft.model.station.StationRoles;
 import java.util.Objects;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
@@ -98,9 +97,7 @@ public final class BridgeStationBlock extends BaseEntityBlock {
     @Nullable
     @Override
     public BlockEntity newBlockEntity(BlockPos pos, BlockState state) {
-        BlockEntityType<BridgeStationBlockEntity> type = role.equals(StationRoles.ENGINEERING)
-                ? BridgeRegistrations.engineeringStationBlockEntityType()
-                : BridgeRegistrations.helmStationBlockEntityType();
+        BlockEntityType<BridgeStationBlockEntity> type = BridgeRegistrations.stationBlockEntityTypeFor(role);
         return new BridgeStationBlockEntity(type, pos, state, role, sharing);
     }
 

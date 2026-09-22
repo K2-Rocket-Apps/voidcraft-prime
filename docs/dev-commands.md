@@ -107,9 +107,11 @@ Nothing here logs at `WARN` or above, on purpose: a console block placed in the 
 legitimately owns no ship, and a decorative console is not a fault.
 
 [`scripts/station-binding-smoke.sh`](../scripts/station-binding-smoke.sh) drives the whole flow
-against a real dedicated server — spawn a fixture ship, place a `voidcraft:helm_console` and a
-`voidcraft:engineering_console` at shipyard coordinates, and assert that
-`/voidcraftdev inspect station` reports both bound at their own ship-local cells.
+against a real dedicated server — spawn a fixture ship, place all six console blocks
+(`voidcraft:helm_console`, `voidcraft:engineering_console`, `voidcraft:tactical_console`,
+`voidcraft:science_console`, `voidcraft:captain_console`, and `voidcraft:damage_control_console`,
+Issue #135) at shipyard coordinates, and assert that `/voidcraftdev inspect station` reports all
+six bound at their own ship-local cells — a full bridge built from blocks alone.
 
 [`scripts/helm-flight-smoke.sh`](../scripts/helm-flight-smoke.sh) is its flight counterpart. It
 spawns a real ship, installs the rig on it, and asserts what a headless server can honestly

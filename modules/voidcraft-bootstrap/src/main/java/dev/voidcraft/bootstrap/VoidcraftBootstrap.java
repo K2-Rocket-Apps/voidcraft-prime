@@ -826,7 +826,8 @@ public final class VoidcraftBootstrap implements ModInitializer {
         // also travels as a role-scoped Voidcraft packet, so what a seat may see is decided by the
         // server's permission table rather than by which block a player is standing at.
         BridgeReadoutReplicationHook bridgeReadouts = new BridgeReadoutReplicationHook(
-                server, ships, stationProtocol, bridgeAlerts, helm, registry, reactors, stations);
+                server, ships, stationProtocol, bridgeAlerts, helm, registry, reactors, stations,
+                shields, hazards, repairs);
 
         // Issue #157: the committed propulsion solution reaches a client as exhaust, and as
         // nothing else. The hook supplies the frame and the addresses; what may be published is

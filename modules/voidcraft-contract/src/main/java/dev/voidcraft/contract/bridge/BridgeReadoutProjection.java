@@ -32,6 +32,10 @@ import java.util.Objects;
  * @param crew the ship's crew roster as this observer may see it, bounded; every row is present
  * @param omittedCrewCount seats beyond {@link #MAX_CREW} that this roster did not carry
  * @param control the control state of the station this observer is seated at
+ * @param tactical Tactical's own station detail, omitted unless this seat is shields-permitted
+ * @param science Science's own station detail, omitted unless this seat is sensors-permitted
+ * @param damageControl Damage Control's own station detail, omitted unless this seat is
+ *     damage-control-permitted
  */
 public record BridgeReadoutProjection(
         boolean available,
@@ -41,7 +45,10 @@ public record BridgeReadoutProjection(
         EngineeringStationProjection engineering,
         List<StationSessionProjection> crew,
         int omittedCrewCount,
-        ControlLeaseProjection control) {
+        ControlLeaseProjection control,
+        TacticalStationProjection tactical,
+        ScienceStationProjection science,
+        DamageControlStationProjection damageControl) {
 
     /**
      * The most crew rows one readout carries.
@@ -85,7 +92,10 @@ public record BridgeReadoutProjection(
                         || engineering.present()
                         || !crew.isEmpty()
                         || omittedCrewCount != 0
-                        || control.present())) {
+                        || control.present()
+                        || tactical.present()
+                        || science.present()
+                        || damageControl.present())) {
             throw new IllegalArgumentException("an omitted readout cannot carry any field");
         }
     }
@@ -104,7 +114,10 @@ public record BridgeReadoutProjection(
                 EngineeringStationProjection.omitted(),
                 List.of(),
                 0,
-                ControlLeaseProjection.omitted());
+                ControlLeaseProjection.omitted(),
+                TacticalStationProjection.omitted(),
+                ScienceStationProjection.omitted(),
+                DamageControlStationProjection.omitted());
     }
 
     /**
@@ -121,6 +134,7 @@ public record BridgeReadoutProjection(
             throw new IllegalArgumentException("delivered state version must be positive");
         }
         return new BridgeReadoutProjection(
-                true, version, alerts, helm, engineering, crew, omittedCrewCount, control);
+                true, version, alerts, helm, engineering, crew, omittedCrewCount, control,
+                tactical, science, damageControl);
     }
 }
