@@ -11,6 +11,7 @@ import dev.voidcraft.adapter.fabric.client.damage.HullImpactClientState;
 import dev.voidcraft.adapter.fabric.client.pointdefense.PointDefenseClientNetworking;
 import dev.voidcraft.adapter.fabric.client.pointdefense.PointDefenseClientState;
 import dev.voidcraft.adapter.fabric.client.pointdefense.PointDefenseRenderer;
+import dev.voidcraft.adapter.fabric.client.projectile.ImpactRenderer;
 import dev.voidcraft.adapter.fabric.client.projectile.ProjectileClientNetworking;
 import dev.voidcraft.adapter.fabric.client.projectile.ProjectileClientState;
 import dev.voidcraft.adapter.fabric.client.projectile.ProjectileRenderer;
@@ -84,6 +85,11 @@ public final class VoidcraftClientBootstrap implements ClientModInitializer {
         // Issue #154's exhaust trail and launch flash: the receivers above already feed
         // ProjectileClientState's trail and launch-flash stores, so this is only the draw side.
         TorpedoTrailRenderer.registerAll();
+        // Issue #155's layered impact presentation: flash, spark/debris, explosion, and residue for
+        // a hull hit or a fizzled miss. ProjectileClientNetworking above already feeds
+        // ProjectileClientState's impact-effect store on every IMPACT/MISS causal event, so this is
+        // only the draw side, exactly like the trail renderer above it.
+        ImpactRenderer.registerAll();
         // Issue #156's point-defense fire channel and the renderer that draws its tracers and the
         // kill flash a committed interception leaves. Same rule as the channels above: the server
         // sends only to a client that has declared a receiver, so this is what makes a mount's fire
@@ -133,7 +139,7 @@ public final class VoidcraftClientBootstrap implements ClientModInitializer {
         LOGGER.info("Voidcraft Prime baseline initialised on the client entry point. "
                 + "Bridge console screens, the shield impact renderer, the weapon beam renderer, "
                 + "the thruster exhaust renderer, the Science console readout, and the "
-                + "guided-weapon presentation receivers, projectile renderer, and the point-defense "
-                + "tracer receiver and renderer are registered.");
+                + "guided-weapon presentation receivers, projectile renderer, layered impact "
+                + "renderer, and the point-defense tracer receiver and renderer are registered.");
     }
 }
