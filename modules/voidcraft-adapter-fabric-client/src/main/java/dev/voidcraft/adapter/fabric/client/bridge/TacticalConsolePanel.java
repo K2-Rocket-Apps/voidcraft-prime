@@ -297,6 +297,19 @@ public final class TacticalConsolePanel {
     }
 
     /**
+     * The button that swaps the whole panel for Issue #216's conformal overlay over the world, and back.
+     *
+     * <p>It shares {@link #plotPageSlot}'s place on purpose: the page button exists only while the plot
+     * view is open, and the view button only while it is closed, so the two are never shown together
+     * and the designation row needs no fifth place.
+     *
+     * @return the view button's slot
+     */
+    public static Slot viewSlot() {
+        return plotPageSlot();
+    }
+
+    /**
      * Where the plot view draws: over every section box, from the top of the columns to the bottom of
      * the lowest one, so no section shows through it. The title, the alert band, the designation
      * buttons and the command bar stay where they are and keep working while the crew reads the plot:

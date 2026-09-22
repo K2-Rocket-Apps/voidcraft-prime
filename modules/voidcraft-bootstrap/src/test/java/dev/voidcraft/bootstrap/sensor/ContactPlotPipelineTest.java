@@ -7,6 +7,13 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import dev.voidcraft.application.sensor.SensorTickDriver;
 import dev.voidcraft.bootstrap.ewar.LiveInterferenceIndex;
+import dev.voidcraft.client.bridge.AccessibilityConfig;
+import dev.voidcraft.client.hud.OverlayContact;
+import dev.voidcraft.client.hud.OverlayContacts;
+import dev.voidcraft.client.hud.OverlayMark;
+import dev.voidcraft.client.hud.TacticalOverlay;
+import dev.voidcraft.client.hud.ViewPose;
+import dev.voidcraft.client.hud.ViewProjection;
 import dev.voidcraft.client.sensor.ContactPlot;
 import dev.voidcraft.client.sensor.ContactPlotPresentation;
 import dev.voidcraft.client.sensor.PlotFixtures;
@@ -94,6 +101,7 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.OptionalDouble;
 import java.util.function.Function;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -359,8 +367,12 @@ class ContactPlotPipelineTest {
      * @param real the real hull's plot entry
      * @param decoy the decoy's plot entry, re-tokened to the real hull's token
      * @param realSigmaMetres the positional uncertainty the sweep snapped the real hull's estimate to
+     * @param report the report both entries were read from, as the client decoded it
+     * @param realToken the real hull's token in that report
+     * @param realTruth where the real hull actually is: server truth, which never reaches the client
      */
-    private record Sample(long tick, ContactPlot.Contact real, ContactPlot.Contact decoy, double realSigmaMetres) {
+    private record Sample(long tick, ContactPlot.Contact real, ContactPlot.Contact decoy, double realSigmaMetres,
+            ScienceProjection report, ContactToken realToken, WorldPoint realTruth) {
     }
 
     /**
@@ -420,11 +432,12 @@ class ContactPlotPipelineTest {
             if (real.lastObserved().tick() == now) {
                 assertEquals(now, fake.lastObserved().tick(), "the decoy was not re-merged on " + now);
                 assertEquals(real.heldTicks(), fake.heldTicks(), "the two have not been held equally at " + now);
-                ContactPlot plot = ContactPlotPresentation.plotOf(scene.report());
+                ScienceProjection report = scene.report();
+                ContactPlot plot = ContactPlotPresentation.plotOf(report);
                 ContactPlot.Contact realEntry = entryFor(plot, real.token());
                 ContactPlot.Contact decoyEntry = entryFor(plot, fake.token());
                 samples.add(new Sample(now, realEntry, PlotFixtures.withToken(decoyEntry, real.token().value()),
-                        real.estimate().positionSigmaMetres()));
+                        real.estimate().positionSigmaMetres(), report, real.token(), decoy.believed().position()));
             }
             scene.step();
         }
@@ -496,6 +509,50 @@ class ContactPlotPipelineTest {
                 "the real hull must end classified, or the comparison never reached the classified phase");
     }
 
+    /**
+     * Issue #216's truth-against-belief fixture, through the real pipeline: the sweep snaps a real hull's
+     * estimate to its own uncertainty and the disclosure grid bands it, so where the crew believes the
+     * hull is and where it actually is differ. A view from the observer's hull looking straight at the
+     * hull's true position must bracket the belief — the disclosed position — and not the truth, which
+     * never reaches the client at all.
+     */
+    @Test
+    @DisplayName("the conformal overlay brackets where the crew believes a real hull is, not where it is")
+    void theOverlayBracketsBeliefNotTruth() {
+        int differing = 0;
+        int bracketed = 0;
+        for (Sample sample : decoyBesideARealHull()) {
+            OverlayContact real = OverlayContacts.of(sample.report()).contacts().stream()
+                    .filter(contact -> contact.token().equals(sample.realToken())).findFirst().orElseThrow();
+            if (!real.positioned()) {
+                continue;
+            }
+            WorldPoint truth = sample.realTruth();
+            ViewPose pose = ViewPose.looking(ORIGIN.x(), ORIGIN.y(), ORIGIN.z(), truth.x() - ORIGIN.x(),
+                    truth.y() - ORIGIN.y(), truth.z() - ORIGIN.z(), 0, 1, 0, 70.0, 640, 360)
+                    .withObserverVelocity(0, 0, 0);
+            OverlayMark mark = TacticalOverlay.marksOf(pose, sample.report(), AccessibilityConfig.defaults(),
+                    OptionalDouble.empty()).stream().filter(candidate -> candidate.token().equals(sample.realToken()))
+                    .findFirst().orElseThrow();
+            assertEquals(OverlayMark.Kind.BRACKET, mark.kind(), "at tick " + sample.tick());
+            bracketed++;
+            ViewProjection.ViewPoint believed = new ViewProjection.ViewPoint();
+            ViewProjection.toView(pose, real.positionX(), real.positionY(), real.positionZ(), believed);
+            assertEquals(believed.screenX(), mark.x(), 1e-9, "the bracket sits on the belief at " + sample.tick());
+            assertEquals(believed.screenY(), mark.y(), 1e-9, "the bracket sits on the belief at " + sample.tick());
+            double apart = Math.sqrt(Math.pow(real.positionX() - truth.x(), 2)
+                    + Math.pow(real.positionY() - truth.y(), 2) + Math.pow(real.positionZ() - truth.z(), 2));
+            if (apart >= 1.0) {
+                differing++;
+                // The truth is dead ahead, so it projects to the middle of the view; the bracket does not.
+                assertTrue(Math.hypot(mark.x() - 320.0, mark.y() - 180.0) > 0.05,
+                        "at tick " + sample.tick() + " the bracket sits on the truth, " + apart + " m from the belief");
+            }
+        }
+        assertTrue(bracketed >= 5, "the real hull must be classified, and so bracketed, on several sweeps");
+        assertTrue(differing > 0, "belief and truth never differed, so this proved nothing");
+    }
+
     /** Runs one scene with the target's jammer array in {@code mode} and returns its last report. */
     private static ScienceProjection reportWithJammer(EwarMode mode, List<Integer> plottedEveryTick) {
         Scene scene = new Scene(EMITTER_NEAR);
@@ -549,5 +606,30 @@ class ContactPlotPipelineTest {
                 "once acquired, jamming must never drop the contact from the plot: " + jammedCounts);
         assertEquals(quietCounts, jammedCounts,
                 "jammed or not, the observer holds the same contacts on the same ticks");
+
+        // Issue #216: the conformal overlay reads the same report the same way. The wash is the band's and
+        // nothing else's, the jammed contact is still marked, and a shakier fix is a bigger box, never a
+        // crisp one in the wrong place.
+        OverlayContacts quietOverlay = OverlayContacts.of(quiet);
+        OverlayContacts jammedOverlay = OverlayContacts.of(jammed);
+        assertEquals(ContactPlot.Jamming.of(jammed.interference()), jammedOverlay.jamming());
+        ViewPose pose = ViewPose.looking(ORIGIN.x(), ORIGIN.y(), ORIGIN.z(), EMITTER_NEAR.x() - ORIGIN.x(),
+                EMITTER_NEAR.y() - ORIGIN.y(), EMITTER_NEAR.z() - ORIGIN.z(), 0, 1, 0, 70.0, 640, 360);
+        List<OverlayMark> quietMarks = TacticalOverlay.marksOf(pose, quiet, AccessibilityConfig.defaults(),
+                OptionalDouble.empty());
+        List<OverlayMark> jammedMarks = TacticalOverlay.marksOf(pose, jammed, AccessibilityConfig.defaults(),
+                OptionalDouble.empty());
+        assertEquals(1, quietMarks.size());
+        assertEquals(1, jammedMarks.size(), "jamming never takes a contact off the overlay");
+        assertEquals(OverlayMark.Kind.BRACKET, quietMarks.get(0).kind(), "unjammed, the hull is bracketed");
+        if (jammedOverlay.contacts().get(0).positioned()) {
+            assertTrue(jammedMarks.get(0).halfSize() > quietMarks.get(0).halfSize(),
+                    "the jammed fix is looser, so its box is bigger: " + jammedMarks.get(0) + " vs "
+                            + quietMarks.get(0));
+        } else {
+            assertEquals(OverlayMark.Kind.STROBE, jammedMarks.get(0).kind(),
+                    "jammed below classification, the hull is a bearing: a strobe, never a guessed box");
+        }
+        assertEquals(quietOverlay.contacts().get(0).token(), jammedOverlay.contacts().get(0).token());
     }
 }

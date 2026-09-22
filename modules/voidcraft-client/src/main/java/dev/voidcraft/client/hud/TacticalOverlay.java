@@ -1,0 +1,494 @@
+package dev.voidcraft.client.hud;
+
+import dev.voidcraft.client.bridge.AccessibilityConfig;
+import dev.voidcraft.client.bridge.ConsolePalette;
+import dev.voidcraft.client.bridge.ConsoleState;
+import dev.voidcraft.client.sensor.ContactPlotPresentation;
+import dev.voidcraft.contract.sensor.ScienceProjection;
+import dev.voidcraft.model.sensor.IffRelation;
+import java.util.List;
+import java.util.Objects;
+import java.util.OptionalDouble;
+
+/**
+ * Issue #216: the conformal tactical overlay, decided. Given a view and the seat's own Science
+ * report, every disclosed contact is placed where the crew <em>believes</em> it is in that view, with
+ * a mark whose precision is exactly the precision the seat earned.
+ *
+ * <p>This is a pure function of {@code (ViewPose, ScienceProjection, AccessibilityConfig)}, plus the
+ * selected mount's round speed for the lead pip and the client tick for the jamming wash. It names no
+ * engine type, so it is proved here without a game running, and every surface that shows the overlay
+ * — the seated Tactical view today, the viewscreen, the glass and the gunner's sight later — calls
+ * the same decision and draws its result.
+ *
+ * <p><b>What each disclosure buys</b>:
+ * <ul>
+ *   <li>{@code ESTIMATED_POSITION} — a {@link OverlayMark.Kind#BRACKET} at the believed position,
+ *       sized by the seat's own uncertainty band ({@link #errorRadiusMetres}).</li>
+ *   <li>{@code BEARING} without a position — a {@link OverlayMark.Kind#STROBE}: the bearing sector's
+ *       two edges drawn through the view, and no box.</li>
+ *   <li>{@code IFF_RELATION} — the bracket's colour. Without it the contact is UNKNOWN, never
+ *       neutral.</li>
+ *   <li>{@code ESTIMATED_VELOCITY}, a known round speed and a known observer velocity — a lead pip at
+ *       the intercept point ({@link LeadSolution}). Missing any one, there is no pip.</li>
+ *   <li>A lock in the report — a lock ring, drawn by the one lock component.</li>
+ *   <li>A position (the distance to it) or a range band (the bucket) — the range tag; and a closing
+ *       rate when the position, the velocity and the observer's own velocity are all known.</li>
+ * </ul>
+ * A contact outside the view gets a {@link OverlayMark.Kind#CHEVRON} on the view's edge instead.
+ *
+ * <p><b>Nothing here can tell a decoy from a ship.</b> The decision reads {@link OverlayContact}, which
+ * carries only disclosed values, the contact's own state and age, and this seat's lock and
+ * designation; {@code TacticalOverlayDecoyTest} proves equal inputs decide equal marks.
+ *
+ * <p><b>Jamming</b> washes the whole view with noise whose amount is a function of the seat's own
+ * {@code InterferenceBand} alone. The band names no direction, so there is no sector to wash; and
+ * because the wash reads nothing but the band, it cannot hint at a contact the jamming withheld.
+ *
+ * <p><b>Cost.</b> {@link #compute} is O(contacts), bounded by {@code ContactPayloadCodec.MAXIMUM_CONTACTS},
+ * writes at most {@link OverlayFrame#DRAW_CAP} pooled marks and allocates nothing.
+ */
+public final class TacticalOverlay {
+
+    /** The smallest a bracket's half-side ever is, in pixels, so a distant contact stays visible. */
+    public static final double MINIMUM_HALF_SIZE = 6.0;
+
+    /** The largest a bracket's half-side is, as a fraction of the view's height. */
+    public static final double MAXIMUM_HALF_SIZE_FRACTION = 0.3;
+
+    /**
+     * The believed error radius at the tightest uncertainty band, in metres: half a banded position
+     * quantum. Each band beyond it doubles, so the loosest of the five default bands is 128 m.
+     */
+    public static final double TIGHTEST_ERROR_METRES = 8.0;
+
+    /** How many times wider the loosest band's error is than the tightest's. */
+    public static final double LOOSEST_TO_TIGHTEST = 16.0;
+
+    /** How far inside the view's edge a chevron sits, in pixels. */
+    public static final int EDGE_INSET = 14;
+
+    /** How much fainter every other mark is drawn while one contact is designated. */
+    public static final double MUTED_OPACITY = 0.55;
+
+    /** How far the tag sits from its mark, in pixels. */
+    public static final double TAG_GAP = 3.0;
+
+    /** How far a chevron's tag sits inwards from the chevron, in pixels. */
+    public static final double CHEVRON_TAG_OFFSET = 14.0;
+
+    /** Ticks per re-scatter of the jamming noise: two and a half times a second at 20 ticks per second. */
+    public static final int NOISE_PERIOD_TICKS = 8;
+
+    /** Elevations sampled along a bearing's vertical half-plane when drawing its strobe edge, degrees. */
+    private static final double STROBE_ELEVATION_LIMIT = 88.0;
+    private static final int STROBE_SAMPLES = 23;
+
+    /**
+     * The opacity each lifecycle state draws at for a viewer who reduced motion: a fixed step per state
+     * rather than a fade that keeps falling as the track ages.
+     */
+    private static final double DEGRADED_STEP = 0.7;
+    private static final double STALE_STEP = 0.45;
+
+    private TacticalOverlay() {
+    }
+
+    /**
+     * The overlay for one view and one report: the whole decision, allocating, for a caller that wants a
+     * list and a test that wants a pure function.
+     *
+     * @param pose the view
+     * @param report the seat's own Science report
+     * @param config the viewer's accessibility settings
+     * @param roundSpeed the selected mount's round speed in metres per second, empty while no mount is
+     *     selected — in which case no lead pip is drawn
+     * @return the marks, most important first
+     */
+    public static List<OverlayMark> marksOf(
+            ViewPose pose, ScienceProjection report, AccessibilityConfig config, OptionalDouble roundSpeed) {
+        Objects.requireNonNull(roundSpeed, "roundSpeed");
+        OverlayFrame frame = new OverlayFrame();
+        compute(pose, OverlayContacts.of(report), config, roundSpeed.orElse(Double.NaN), 0L, frame);
+        return frame.snapshot();
+    }
+
+    /**
+     * Decides one frame into a pooled {@link OverlayFrame}, allocating nothing.
+     *
+     * @param pose the view
+     * @param contacts the report, decoded once by {@link OverlayContacts#of}
+     * @param config the viewer's accessibility settings
+     * @param roundSpeed the selected mount's round speed in metres per second, or NaN when none is
+     *     selected
+     * @param tick the client tick, which moves the jamming noise
+     * @param out receives the frame
+     */
+    public static void compute(
+            ViewPose pose, OverlayContacts contacts, AccessibilityConfig config, double roundSpeed, long tick,
+            OverlayFrame out) {
+        Objects.requireNonNull(pose, "pose");
+        Objects.requireNonNull(contacts, "contacts");
+        Objects.requireNonNull(config, "config");
+        Objects.requireNonNull(out, "out");
+        out.reset();
+        out.interference = contacts.jamming().band();
+        out.speckles = contacts.jamming().speckles();
+        out.noiseSeed = config.motionReduced() || config.flashReduced() ? 0L : tick / NOISE_PERIOD_TICKS;
+        List<OverlayContact> all = contacts.contacts();
+        // Sorted by priority, so a designation, if there is one, is first.
+        boolean anySelected = !all.isEmpty() && all.get(0).selected();
+        for (int index = 0; index < all.size(); index++) {
+            OverlayContact contact = all.get(index);
+            if (!contact.drawable()) {
+                continue;
+            }
+            if (out.full()) {
+                out.hidden++;
+                continue;
+            }
+            OverlayMark mark = out.next();
+            decideCommon(mark, contact, config, anySelected);
+            if (contact.positioned()) {
+                placePositioned(mark, contact, pose, roundSpeed, out);
+            } else {
+                placeBearingOnly(mark, contact, pose, out);
+            }
+        }
+    }
+
+    private static void decideCommon(
+            OverlayMark mark, OverlayContact contact, AccessibilityConfig config, boolean anySelected) {
+        mark.token = contact.token();
+        mark.relation = contact.relation().orElse(null);
+        mark.colourState = colourStateOf(mark.relation);
+        mark.argb = ConsolePalette.stateArgb(mark.colourState, config);
+        mark.emphasis = contact.selected()
+                ? OverlayMark.Emphasis.SELECTED
+                : anySelected ? OverlayMark.Emphasis.MUTED : OverlayMark.Emphasis.NORMAL;
+        double fade = fadeOf(contact, config);
+        mark.opacity = mark.emphasis == OverlayMark.Emphasis.MUTED ? fade * MUTED_OPACITY : fade;
+        mark.dashed = contact.dashed();
+        mark.lock = contact.lock().orElse(null);
+        mark.lockProgressPermille = contact.lockProgressPermille();
+        if (contact.ranged()) {
+            mark.range = OverlayMark.Range.BAND;
+            mark.rangeBucket = contact.rangeBucket();
+            mark.rangeBucketCount = contact.rangeBucketCount();
+        }
+    }
+
+    /**
+     * The console state a relation is coloured as. An undisclosed relation is UNKNOWN — never neutral,
+     * which would be a claim nobody sent.
+     *
+     * @param relation the disclosed relation, or null
+     * @return the state whose colour the mark is drawn in
+     */
+    public static ConsoleState colourStateOf(IffRelation relation) {
+        if (relation == null) {
+            return ConsoleState.UNKNOWN_AFFILIATION;
+        }
+        return switch (relation) {
+            case HOSTILE -> ConsoleState.HOSTILE;
+            case SUSPECT -> ConsoleState.WARNING;
+            case NEUTRAL -> ConsoleState.NEUTRAL;
+            case FRIENDLY -> ConsoleState.FRIENDLY;
+        };
+    }
+
+    /**
+     * How strongly a contact is drawn for its age. The age fade is {@code ContactPlotPresentation}'s
+     * own, so the plot and the overlay fade a track alike. A viewer who reduced motion gets a fixed step
+     * per lifecycle state instead, so nothing on the overlay keeps dimming while they watch.
+     */
+    static double fadeOf(OverlayContact contact, AccessibilityConfig config) {
+        if (!config.motionReduced()) {
+            return ContactPlotPresentation.fadeOf(contact.ageTicks());
+        }
+        return switch (contact.state()) {
+            case DEGRADED -> DEGRADED_STEP;
+            case STALE, LOST -> STALE_STEP;
+            default -> 1.0;
+        };
+    }
+
+    /**
+     * The radius, in metres, inside which the seat believes the contact is: the larger of the
+     * disclosed position's own grid (half its diagonal) and the seat's uncertainty band. Band {@code b}
+     * of {@code n} is {@link #TIGHTEST_ERROR_METRES} × {@link #LOOSEST_TO_TIGHTEST}^(b / (n − 1)).
+     *
+     * <p>The band is the one the server derives from the disclosed tier and confidence alone
+     * ({@code ScanProgressProjection.uncertaintyBandOf}), deliberately not from range, so sizing a
+     * bracket by it cannot leak the range the band was designed to withhold.
+     *
+     * @param contact the contact
+     * @return the error radius, metres
+     */
+    public static double errorRadiusMetres(OverlayContact contact) {
+        int count = contact.uncertaintyBandCount();
+        double through = count <= 1 ? 0.0 : contact.uncertaintyBand() / (double) (count - 1);
+        double band = TIGHTEST_ERROR_METRES * Math.pow(LOOSEST_TO_TIGHTEST, through);
+        double grid = contact.positionQuantumMetres() * Math.sqrt(3.0) / 2.0;
+        return Math.max(band, grid);
+    }
+
+    /**
+     * Whether a fix is loose enough to be drawn broken: the looser half of the band scale.
+     *
+     * @param contact the contact
+     * @return true from the middle band outwards
+     */
+    public static boolean fuzzy(OverlayContact contact) {
+        return contact.uncertaintyBand() * 2 >= contact.uncertaintyBandCount();
+    }
+
+    private static void placePositioned(
+            OverlayMark mark, OverlayContact contact, ViewPose pose, double roundSpeed, OverlayFrame out) {
+        ViewProjection.ViewPoint point = out.scratchA;
+        double offsetX = contact.positionX() - pose.eyeX();
+        double offsetY = contact.positionY() - pose.eyeY();
+        double offsetZ = contact.positionZ() - pose.eyeZ();
+        double distance = ViewPose.length(offsetX, offsetY, offsetZ);
+        // A believed position says more than a band: the tag gives the distance, and the band is not repeated.
+        mark.range = OverlayMark.Range.METRES;
+        mark.rangeMetres = distance;
+        mark.rangeBucket = 0;
+        mark.rangeBucketCount = 0;
+        boolean relativeKnown = contact.velocityKnown() && pose.observerVelocityKnown();
+        double relativeX = contact.velocityX() - pose.observerVelocityX();
+        double relativeY = contact.velocityY() - pose.observerVelocityY();
+        double relativeZ = contact.velocityZ() - pose.observerVelocityZ();
+        if (relativeKnown && distance > 0.0) {
+            mark.closing = true;
+            mark.closingMetresPerSecond =
+                    -ViewPose.dot(relativeX, relativeY, relativeZ, offsetX, offsetY, offsetZ) / distance;
+        }
+        if (relativeKnown) {
+            double seconds = LeadSolution.interceptSeconds(
+                    offsetX, offsetY, offsetZ, relativeX, relativeY, relativeZ, roundSpeed);
+            if (!Double.isNaN(seconds)
+                    && ViewProjection.directionToView(pose,
+                            offsetX + relativeX * seconds,
+                            offsetY + relativeY * seconds,
+                            offsetZ + relativeZ * seconds, point)) {
+                mark.pip = true;
+                mark.pipX = point.screenX;
+                mark.pipY = point.screenY;
+            }
+        }
+        if (ViewProjection.directionToView(pose, offsetX, offsetY, offsetZ, point)) {
+            mark.kind = OverlayMark.Kind.BRACKET;
+            mark.x = point.screenX;
+            mark.y = point.screenY;
+            double half = ViewProjection.pixelsAt(pose, errorRadiusMetres(contact), point.depth);
+            mark.halfSize = Math.max(MINIMUM_HALF_SIZE, Math.min(half, pose.height() * MAXIMUM_HALF_SIZE_FRACTION));
+            mark.fuzzy = fuzzy(contact);
+            mark.tagX = mark.x + mark.halfSize + TAG_GAP;
+            mark.tagY = mark.y - mark.halfSize;
+            return;
+        }
+        mark.kind = OverlayMark.Kind.CHEVRON;
+        mark.chevronPositional = true;
+        placeChevron(pose, point.right, point.up, point.depth, mark);
+    }
+
+    private static void placeBearingOnly(OverlayMark mark, OverlayContact contact, ViewPose pose, OverlayFrame out) {
+        ViewProjection.ViewPoint point = out.scratchA;
+        mark.fromEdgeVisible = strobeEdge(pose, contact.bearingFromDegrees(), out, point);
+        if (mark.fromEdgeVisible) {
+            mark.fromX1 = out.clipped[0];
+            mark.fromY1 = out.clipped[1];
+            mark.fromX2 = out.clipped[2];
+            mark.fromY2 = out.clipped[3];
+        }
+        mark.toEdgeVisible = strobeEdge(pose, contact.bearingToDegrees(), out, point);
+        if (mark.toEdgeVisible) {
+            mark.toX1 = out.clipped[0];
+            mark.toY1 = out.clipped[1];
+            mark.toX2 = out.clipped[2];
+            mark.toY2 = out.clipped[3];
+        }
+        double middle = (contact.bearingFromDegrees() + contact.bearingToDegrees()) / 2.0;
+        boolean middleOnScreen = horizon(pose, middle, point);
+        boolean inSector = viewInSector(pose, contact.bearingFromDegrees(), contact.bearingToDegrees());
+        if (!mark.fromEdgeVisible && !mark.toEdgeVisible && !middleOnScreen && !inSector) {
+            mark.kind = OverlayMark.Kind.CHEVRON;
+            mark.chevronPositional = false;
+            placeChevron(pose, point.right, point.up, point.depth, mark);
+            return;
+        }
+        mark.kind = OverlayMark.Kind.STROBE;
+        if (middleOnScreen) {
+            mark.x = point.screenX;
+            mark.y = point.screenY;
+        } else if (mark.fromEdgeVisible || mark.toEdgeVisible) {
+            // The label rides the visible edge nearest the view's middle row.
+            boolean from = mark.fromEdgeVisible;
+            double x1 = from ? mark.fromX1 : mark.toX1;
+            double y1 = from ? mark.fromY1 : mark.toY1;
+            double x2 = from ? mark.fromX2 : mark.toX2;
+            double y2 = from ? mark.fromY2 : mark.toY2;
+            double midRow = pose.height() / 2.0;
+            double along = Math.abs(y2 - y1) < 1e-9 ? 0.5 : Math.max(0.0, Math.min(1.0, (midRow - y1) / (y2 - y1)));
+            mark.x = x1 + (x2 - x1) * along;
+            mark.y = y1 + (y2 - y1) * along;
+        } else {
+            // The sector is wider than the view and the view looks into it: the contact could be
+            // anywhere in front, so the label sits at the middle rather than at a guessed point.
+            mark.x = pose.width() / 2.0;
+            mark.y = pose.height() / 2.0;
+        }
+        mark.tagX = mark.x + TAG_GAP;
+        mark.tagY = mark.y + TAG_GAP;
+    }
+
+    /**
+     * Places a chevron on the view's edge, pointing the way to turn. The direction is the offset's own
+     * right and up components, which say "turn right" or "look up" whether the contact is in front of
+     * the eye or behind it; a contact dead astern points down, as a reminder to turn around.
+     */
+    static void placeChevron(ViewPose pose, double right, double up, double depth, OverlayMark mark) {
+        double dx = right;
+        double dy = -up;
+        double length = Math.hypot(dx, dy);
+        if (length < 1e-9) {
+            dx = 0.0;
+            dy = 1.0;
+            length = 1.0;
+        }
+        dx /= length;
+        dy /= length;
+        double centreX = pose.width() / 2.0;
+        double centreY = pose.height() / 2.0;
+        double halfX = Math.max(1.0, centreX - EDGE_INSET);
+        double halfY = Math.max(1.0, centreY - EDGE_INSET);
+        double reachX = Math.abs(dx) < 1e-12 ? Double.POSITIVE_INFINITY : halfX / Math.abs(dx);
+        double reachY = Math.abs(dy) < 1e-12 ? Double.POSITIVE_INFINITY : halfY / Math.abs(dy);
+        double reach = Math.min(reachX, reachY);
+        mark.x = centreX + dx * reach;
+        mark.y = centreY + dy * reach;
+        mark.chevronAngle = Math.atan2(dy, dx);
+        mark.chevronBehind = depth <= ViewProjection.NEAR_METRES;
+        mark.tagX = mark.x - dx * CHEVRON_TAG_OFFSET;
+        mark.tagY = mark.y - dy * CHEVRON_TAG_OFFSET;
+    }
+
+    /**
+     * Projects one bearing's vertical half-plane — every elevation along that compass bearing — onto
+     * the view, and clips it to the viewport. A plane through the eye projects to a straight line, so
+     * the first and last sampled points in front of the eye bound the whole visible part of it.
+     *
+     * @return whether any of it crosses the view; the clipped segment is left in {@code out.clipped}
+     */
+    private static boolean strobeEdge(ViewPose pose, double bearingDegrees, OverlayFrame out,
+            ViewProjection.ViewPoint point) {
+        double radians = Math.toRadians(bearingDegrees);
+        double east = Math.sin(radians);
+        double south = -Math.cos(radians);
+        boolean found = false;
+        double firstX = 0.0;
+        double firstY = 0.0;
+        double lastX = 0.0;
+        double lastY = 0.0;
+        for (int sample = 0; sample < STROBE_SAMPLES; sample++) {
+            double elevation = Math.toRadians(
+                    -STROBE_ELEVATION_LIMIT + 2.0 * STROBE_ELEVATION_LIMIT * sample / (STROBE_SAMPLES - 1));
+            double horizontal = Math.cos(elevation);
+            ViewProjection.directionToView(
+                    pose, east * horizontal, Math.sin(elevation), south * horizontal, point);
+            if (!point.inFront) {
+                continue;
+            }
+            if (!found) {
+                firstX = point.screenX;
+                firstY = point.screenY;
+                found = true;
+            }
+            lastX = point.screenX;
+            lastY = point.screenY;
+        }
+        if (!found) {
+            return false;
+        }
+        return clip(firstX, firstY, lastX, lastY, pose.width(), pose.height(), out.clipped);
+    }
+
+    /** Where a bearing meets the horizon on the view; the offsets are left in {@code point} either way. */
+    private static boolean horizon(ViewPose pose, double bearingDegrees, ViewProjection.ViewPoint point) {
+        double radians = Math.toRadians(bearingDegrees);
+        return ViewProjection.directionToView(pose, Math.sin(radians), 0.0, -Math.cos(radians), point);
+    }
+
+    /** Whether the view's own compass heading lies inside a bearing sector. */
+    private static boolean viewInSector(ViewPose pose, double fromDegrees, double toDegrees) {
+        double east = pose.forwardX();
+        double south = pose.forwardZ();
+        if (Math.hypot(east, south) < 1e-9) {
+            // Looking straight up or down: every bearing's half-plane passes through the view.
+            return true;
+        }
+        double heading = Math.toDegrees(Math.atan2(east, -south));
+        if (heading < 0.0) {
+            heading += 360.0;
+        }
+        return heading >= fromDegrees && heading <= toDegrees;
+    }
+
+    /**
+     * Liang–Barsky: clips a segment to {@code [0, width] × [0, height]}.
+     *
+     * @return whether any of the segment is inside; the clipped ends are written to {@code clipped}
+     */
+    static boolean clip(double x1, double y1, double x2, double y2, int width, int height, double[] clipped) {
+        double dx = x2 - x1;
+        double dy = y2 - y1;
+        double[] range = clipped;
+        range[0] = 0.0;
+        range[1] = 1.0;
+        if (!clipEdge(-dx, x1, range) || !clipEdge(dx, width - x1, range)
+                || !clipEdge(-dy, y1, range) || !clipEdge(dy, height - y1, range)) {
+            return false;
+        }
+        double enter = range[0];
+        double leave = range[1];
+        clipped[0] = x1 + dx * enter;
+        clipped[1] = y1 + dy * enter;
+        clipped[2] = x1 + dx * leave;
+        clipped[3] = y1 + dy * leave;
+        return true;
+    }
+
+    /** One Liang–Barsky edge test, narrowing the parameter range held in {@code range[0..1]}. */
+    private static boolean clipEdge(double p, double q, double[] range) {
+        if (p == 0.0) {
+            return q >= 0.0;
+        }
+        double t = q / p;
+        if (p < 0.0) {
+            range[0] = Math.max(range[0], t);
+        } else {
+            range[1] = Math.min(range[1], t);
+        }
+        return range[0] <= range[1];
+    }
+
+    /**
+     * One jamming speckle's position along one axis: a hash of the frame's seed and the speckle's index,
+     * so the wash is spread evenly over the whole view and depends on nothing but the seed and the
+     * band's speckle count.
+     *
+     * @param seed the frame's {@link OverlayFrame#noiseSeed}
+     * @param index the speckle, 0 to {@link OverlayFrame#speckles} − 1
+     * @param axis 0 for x, 1 for y
+     * @param extent the viewport's size along that axis, positive
+     * @return the pixel coordinate, 0 to {@code extent} − 1
+     */
+    public static int speckle(long seed, int index, int axis, int extent) {
+        long mixed = seed * 0x9E3779B97F4A7C15L + index * 0xBF58476D1CE4E5B9L + axis * 0x94D049BB133111EBL;
+        mixed = (mixed ^ (mixed >>> 30)) * 0xBF58476D1CE4E5B9L;
+        mixed = (mixed ^ (mixed >>> 27)) * 0x94D049BB133111EBL;
+        mixed ^= mixed >>> 31;
+        return (int) Math.floorMod(mixed, (long) Math.max(1, extent));
+    }
+}

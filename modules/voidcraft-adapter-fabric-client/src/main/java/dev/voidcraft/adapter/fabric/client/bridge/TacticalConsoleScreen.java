@@ -2,11 +2,14 @@ package dev.voidcraft.adapter.fabric.client.bridge;
 
 import dev.voidcraft.adapter.fabric.bridge.BridgeStationBlockEntity;
 import dev.voidcraft.adapter.fabric.bridge.TacticalConsoleMenu;
+import dev.voidcraft.adapter.fabric.client.hud.CameraViewPose;
+import dev.voidcraft.adapter.fabric.client.hud.TacticalOverlayView;
 import dev.voidcraft.adapter.fabric.client.sensor.ContactPlotPaging;
 import dev.voidcraft.adapter.fabric.client.sensor.ScienceClientState;
 import dev.voidcraft.adapter.fabric.client.tactical.TacticalReadinessClientState;
 import dev.voidcraft.adapter.vs.client.shield.VsClientShipTransforms;
 import dev.voidcraft.client.bridge.AccessibilityConfig;
+import dev.voidcraft.client.hud.ViewPose;
 import dev.voidcraft.client.lock.LockIndicatorPresentation.Readout;
 import dev.voidcraft.client.lock.LockTracker;
 import dev.voidcraft.client.tactical.TacticalConsolePresentation;
@@ -54,6 +57,15 @@ import net.minecraft.world.entity.player.Inventory;
  * The shield overcharge buttons belong to a section the plot covers, so they are hidden while it is
  * open. Unlike the HUD, the plot view draws a vacant report as an empty sky: whoever is looking at it
  * is seated here, and an empty sky is their answer.
+ *
+ * <p>Issue #216 adds the <b>overlay view</b>, the seated screen-space HUD of the conformal tactical
+ * overlay: the View button hides the whole panel, stops dimming the world behind the screen, and draws
+ * {@link TacticalOverlayView} over it from the game's own camera ({@link CameraViewPose}) — a box around
+ * every contact this seat believes it can see, a strobe along every bearing it cannot place, and a
+ * chevron at the edge for everything outside the view. Dragging with the left button turns the
+ * player's head, so the operator can look around without standing up (closing this screen leaves the
+ * seat). The designation, release, fire and launch buttons stay live over the view; nothing is sent
+ * when it is opened, closed or looked around in.
  */
 public final class TacticalConsoleScreen extends AbstractContainerScreen<TacticalConsoleMenu> {
 
@@ -66,6 +78,15 @@ public final class TacticalConsoleScreen extends AbstractContainerScreen<Tactica
     private Button pageButton;
     private final List<Button> coveredByPlot = new ArrayList<>();
     private final TacticalPlotView plotDrawer = new TacticalPlotView();
+
+    /** Whether the conformal overlay is showing over the world in place of the whole panel. */
+    private boolean overlayView;
+    private Button viewButton;
+    private final List<Button> coveredByOverlay = new ArrayList<>();
+    private final TacticalOverlayView overlayDrawer = new TacticalOverlayView();
+
+    /** Degrees of head turn per scaled pixel dragged, before {@code Entity.turn}'s own 0.15 scale. */
+    private static final double LOOK_PER_PIXEL = 4.0;
 
     /**
      * @param menu the synced menu
@@ -85,19 +106,20 @@ public final class TacticalConsoleScreen extends AbstractContainerScreen<Tactica
         super.init();
         // init runs again on every window resize, after the old widgets were cleared.
         coveredByPlot.clear();
+        coveredByOverlay.clear();
         add(TacticalConsolePanel.fireSlot(), "voidcraft.tactical.fire_primary",
                 "voidcraft.tactical.fire_primary.tooltip", BridgeStationBlockEntity.BUTTON_TACTICAL_WEAPON_FIRE);
         add(TacticalConsolePanel.launchSlot(), "voidcraft.tactical.launch_primary",
                 "voidcraft.tactical.launch_primary.tooltip", BridgeStationBlockEntity.BUTTON_TACTICAL_LAUNCHER_FIRE);
-        add(TacticalConsolePanel.pointDefenseSlot(0), "voidcraft.tactical.point_defense.button.off",
-                "voidcraft.tactical.point_defense.set.tooltip",
-                BridgeStationBlockEntity.BUTTON_TACTICAL_POINT_DEFENSE_OFF);
-        add(TacticalConsolePanel.pointDefenseSlot(1), "voidcraft.tactical.point_defense.button.auto",
-                "voidcraft.tactical.point_defense.set.tooltip",
-                BridgeStationBlockEntity.BUTTON_TACTICAL_POINT_DEFENSE_AUTO);
-        add(TacticalConsolePanel.pointDefenseSlot(2), "voidcraft.tactical.point_defense.button.manual",
-                "voidcraft.tactical.point_defense.set.tooltip",
-                BridgeStationBlockEntity.BUTTON_TACTICAL_POINT_DEFENSE_MANUAL);
+        coveredByOverlay.add(add(TacticalConsolePanel.pointDefenseSlot(0),
+                "voidcraft.tactical.point_defense.button.off", "voidcraft.tactical.point_defense.set.tooltip",
+                BridgeStationBlockEntity.BUTTON_TACTICAL_POINT_DEFENSE_OFF));
+        coveredByOverlay.add(add(TacticalConsolePanel.pointDefenseSlot(1),
+                "voidcraft.tactical.point_defense.button.auto", "voidcraft.tactical.point_defense.set.tooltip",
+                BridgeStationBlockEntity.BUTTON_TACTICAL_POINT_DEFENSE_AUTO));
+        coveredByOverlay.add(add(TacticalConsolePanel.pointDefenseSlot(2),
+                "voidcraft.tactical.point_defense.button.manual", "voidcraft.tactical.point_defense.set.tooltip",
+                BridgeStationBlockEntity.BUTTON_TACTICAL_POINT_DEFENSE_MANUAL));
         for (ShieldRegion region : ShieldRegion.values()) {
             int nominalId = BridgeStationBlockEntity.BUTTON_TACTICAL_OVERCHARGE_BASE + region.ordinal() * 2;
             Component regionName = Component.translatable(keyOf("voidcraft.shields.region", region.name()));
@@ -119,8 +141,14 @@ public final class TacticalConsoleScreen extends AbstractContainerScreen<Tactica
                 Component.translatable("voidcraft.tactical.plot.page"),
                 Component.translatable("voidcraft.tactical.plot.page.tooltip", ContactPlotPaging.HINT),
                 button -> ContactPlotPaging.next()));
+        viewButton = addRenderableWidget(localButton(TacticalConsolePanel.viewSlot(),
+                Component.translatable(VIEW_SHOW_KEY), Component.translatable("voidcraft.tactical.view.tooltip"),
+                button -> showOverlay(!overlayView)));
         showPlot(plotView);
     }
+
+    private static final String VIEW_SHOW_KEY = "voidcraft.tactical.view.show";
+    private static final String VIEW_HIDE_KEY = "voidcraft.tactical.view.hide";
 
     private static final String PLOT_SHOW_KEY = "voidcraft.tactical.plot.show";
     private static final String PLOT_HIDE_KEY = "voidcraft.tactical.plot.hide";
@@ -128,10 +156,37 @@ public final class TacticalConsoleScreen extends AbstractContainerScreen<Tactica
     /** Opens or closes the plot view: which buttons are live follows what is drawn under them. */
     private void showPlot(boolean show) {
         plotView = show;
-        plotButton.setMessage(Component.translatable(show ? PLOT_HIDE_KEY : PLOT_SHOW_KEY));
+        if (show) {
+            overlayView = false;
+        }
+        refreshButtons();
+    }
+
+    /** Opens or closes the overlay view, which replaces the whole panel, the plot view included. */
+    private void showOverlay(boolean show) {
+        overlayView = show;
+        if (show) {
+            plotView = false;
+        }
+        refreshButtons();
+    }
+
+    /**
+     * Which buttons are live follows what is drawn under them. The page button and the view button share
+     * a place, and never show together: the page button only in plot view, the view button only outside
+     * it.
+     */
+    private void refreshButtons() {
+        plotButton.setMessage(Component.translatable(plotView ? PLOT_HIDE_KEY : PLOT_SHOW_KEY));
+        viewButton.setMessage(Component.translatable(overlayView ? VIEW_HIDE_KEY : VIEW_SHOW_KEY));
         pageButton.visible = false;
+        plotButton.visible = !overlayView;
+        viewButton.visible = !plotView;
         for (Button covered : coveredByPlot) {
-            covered.visible = !show;
+            covered.visible = !plotView && !overlayView;
+        }
+        for (Button covered : coveredByOverlay) {
+            covered.visible = !overlayView;
         }
     }
 
@@ -148,8 +203,8 @@ public final class TacticalConsoleScreen extends AbstractContainerScreen<Tactica
         return prefix + "." + constant.toLowerCase(Locale.ROOT);
     }
 
-    private void add(TacticalConsolePanel.Slot slot, String labelKey, String tooltipKey, int buttonId) {
-        addButton(slot, Component.translatable(labelKey), Component.translatable(tooltipKey), buttonId);
+    private Button add(TacticalConsolePanel.Slot slot, String labelKey, String tooltipKey, int buttonId) {
+        return addButton(slot, Component.translatable(labelKey), Component.translatable(tooltipKey), buttonId);
     }
 
     private Button addButton(TacticalConsolePanel.Slot slot, Component label, Component tooltip, int buttonId) {
@@ -166,6 +221,10 @@ public final class TacticalConsoleScreen extends AbstractContainerScreen<Tactica
     protected void renderBg(GuiGraphics graphics, float partialTick, int mouseX, int mouseY) {
         AccessibilityConfig accessibility = AccessibilityHolder.get();
         LockTracker locks = ScienceClientState.locks();
+        if (overlayView) {
+            drawOverlay(graphics, locks, accessibility);
+            return;
+        }
         List<Readout> readouts = new ArrayList<>(locks.size());
         for (int index = 0; index < locks.size(); index++) {
             readouts.add(locks.track(index).readout());
@@ -199,6 +258,33 @@ public final class TacticalConsoleScreen extends AbstractContainerScreen<Tactica
         } else {
             pageButton.visible = false;
         }
+    }
+
+    /**
+     * The overlay over the whole screen, from the camera the world behind it was just rendered with. With
+     * no camera to take a view from there is nothing to project onto, so nothing is drawn.
+     */
+    private void drawOverlay(GuiGraphics graphics, LockTracker locks, AccessibilityConfig accessibility) {
+        if (minecraft == null) {
+            return;
+        }
+        Optional<ViewPose> pose = CameraViewPose.of(minecraft, width, height);
+        if (pose.isEmpty()) {
+            return;
+        }
+        overlayDrawer.render(graphics, font, 0, 0, pose.get(), ScienceClientState.current(), locks,
+                ScienceClientState.tick(), accessibility, TacticalOverlayView.NO_SELECTED_MOUNT);
+    }
+
+    @Override
+    public boolean mouseDragged(double mouseX, double mouseY, int button, double dragX, double dragY) {
+        // In the overlay view the operator looks around by dragging, since the cursor is free while a
+        // screen is open. Turning the head is the player's own client-side input; nothing else is sent.
+        if (overlayView && button == 0 && getFocused() == null && minecraft != null && minecraft.player != null) {
+            minecraft.player.turn(dragX * LOOK_PER_PIXEL, dragY * LOOK_PER_PIXEL);
+            return true;
+        }
+        return super.mouseDragged(mouseX, mouseY, button, dragX, dragY);
     }
 
     private void drawPlot(GuiGraphics graphics, LockTracker locks, AccessibilityConfig accessibility) {
@@ -236,7 +322,10 @@ public final class TacticalConsoleScreen extends AbstractContainerScreen<Tactica
 
     @Override
     public void render(GuiGraphics graphics, int mouseX, int mouseY, float partialTick) {
-        renderBackground(graphics);
+        if (!overlayView) {
+            // The overlay view looks out at the world, so the world behind it is not dimmed.
+            renderBackground(graphics);
+        }
         super.render(graphics, mouseX, mouseY, partialTick);
     }
 }

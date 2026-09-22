@@ -35,7 +35,7 @@ class LockIndicatorLayoutTest {
         assertEquals(RingMode.PROGRESS, LockIndicatorLayout.ringModeOf(LockState.ACQUIRING));
         assertEquals(RingMode.CLOSED, LockIndicatorLayout.ringModeOf(LockState.LOCKED));
         assertEquals(RingMode.CLOSED, LockIndicatorLayout.ringModeOf(LockState.DEGRADED));
-        assertEquals(RingMode.CLOSED, LockIndicatorLayout.ringModeOf(LockState.BROKEN));
+        assertEquals(RingMode.BROKEN, LockIndicatorLayout.ringModeOf(LockState.BROKEN));
         assertEquals(RingMode.EMPTY, LockIndicatorLayout.ringModeOf(LockState.RELEASED));
     }
 
@@ -155,5 +155,28 @@ class LockIndicatorLayoutTest {
         assertEquals(LockIndicatorLayout.ROW_HEIGHT, LockIndicatorLayout.rowHeight(clean));
         assertEquals(LockIndicatorLayout.ROW_HEIGHT + 2 * LockIndicatorLayout.DETAIL_HEIGHT,
                 LockIndicatorLayout.rowHeight(both));
+    }
+
+    @Test
+    @DisplayName("a lost lock's ring is broken: runs of lit segments with gaps between, half of it missing")
+    void aLostRingIsBroken() {
+        int gaps = 0;
+        for (int segment = 0; segment < LockArc.SEGMENTS; segment++) {
+            if (LockIndicatorLayout.brokenGap(segment)) {
+                gaps++;
+            }
+        }
+        assertEquals(LockArc.SEGMENTS / 2, gaps);
+        assertEquals(false, LockIndicatorLayout.brokenGap(0), "the ring's first run, at twelve o'clock, is lit");
+        assertEquals(true, LockIndicatorLayout.brokenGap(LockIndicatorLayout.BROKEN_RUN));
+    }
+
+    @Test
+    @DisplayName("a ring drawn around a bracket settles out from its own radius exactly as the row's ring does")
+    void aLargerRingSettlesAlike() {
+        for (double settle : new double[] {0.0, 0.5, 1.0}) {
+            assertEquals(LockIndicatorLayout.ringRadius(settle) - LockIndicatorLayout.RING_RADIUS + 30,
+                    LockIndicatorLayout.ringRadiusAround(30, settle));
+        }
     }
 }

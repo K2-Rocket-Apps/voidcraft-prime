@@ -23,8 +23,10 @@ import java.util.Objects;
  * ConsoleState#UNKNOWN_AFFILIATION}), so a colour-safe viewer sees exactly one ramp on the whole
  * bridge instead of this module inventing a second, slightly different one. The remaining states
  * — {@link ConsoleState#SELECTED}, {@link ConsoleState#DISABLED}, {@link ConsoleState#LOCKED},
- * {@link ConsoleState#STALE} — are not severities, so they get their own colours, still with a
- * colour-safe variant.
+ * {@link ConsoleState#STALE}, {@link ConsoleState#NEUTRAL} — are not severities, so they get their own
+ * colours, still with a colour-safe variant. Neutral is its own colour rather than {@code NORMAL}'s,
+ * because {@code NORMAL} is drawn as {@code FRIENDLY}, and a neutral contact must never read as a
+ * friend (Issue #216).
  *
  * <p>{@link #cueKey} is the non-colour half {@link AccessibilityConfig#colorSafePalette()} needs:
  * every state resolves to a lang key with a short cue string, so a colour-safe viewer never has to
@@ -62,6 +64,8 @@ public final class ConsolePalette {
     private static final int LOCKED_SAFE = 0xFFCC79A7;
     private static final int STALE_DEFAULT = 0xFF808A94;
     private static final int STALE_SAFE = 0xFF808A94;
+    private static final int NEUTRAL_DEFAULT = 0xFFE4EAF0;
+    private static final int NEUTRAL_SAFE = 0xFFFFFFFF;
 
     private ConsolePalette() {
     }
@@ -85,6 +89,7 @@ public final class ConsolePalette {
             case DISABLED -> config.colorSafePalette() ? DISABLED_SAFE : DISABLED_DEFAULT;
             case LOCKED -> config.colorSafePalette() ? LOCKED_SAFE : LOCKED_DEFAULT;
             case STALE -> config.colorSafePalette() ? STALE_SAFE : STALE_DEFAULT;
+            case NEUTRAL -> config.colorSafePalette() ? NEUTRAL_SAFE : NEUTRAL_DEFAULT;
         };
     }
 

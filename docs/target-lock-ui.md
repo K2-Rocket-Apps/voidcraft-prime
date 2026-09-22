@@ -26,7 +26,7 @@ percentage and a word, and — whenever the lock is not simply holding — a **r
 | `ACQUIRING` | acquiring | fills clockwise from `progressPermille` | empty, the progress as a percentage |
 | `LOCKED` | locked | closed, and larger for a few ticks as it settles when acquired | filled to quality, the percentage and a word |
 | `DEGRADED` | degraded | closed, warning colour, pulses | filled to quality |
-| `BROKEN` | lost | closed, critical colour: brightest as the loss lands, then settles dimmer, and pulses | empty, "no guidance" |
+| `BROKEN` | lost | **broken** (every other pair of segments missing), critical colour: brightest as the loss lands, then settles dimmer, and pulses | empty, "no guidance" |
 | `RELEASED` | released | dim | empty, "no guidance" |
 
 The progression uses the real `LockState` members and no vocabulary of its own. "No target" is
@@ -145,7 +145,9 @@ indicator is one.
 
 One limit visible in the colour-safe capture: *degraded* (orange) and *lost* (vermilion, dimmed) are
 close in hue. That is the same orange/vermilion pair `AlertPalette` already uses, and here they are
-told apart by the word ("degraded" against "lost") and by the ring, not by colour.
+told apart by the word ("degraded" against "lost") and by the ring's shape, not by colour: since
+Issue #216 a lost lock's ring is drawn broken (`RingMode.BROKEN`, `LockIndicatorLayout.brokenGap`),
+where a degraded one is closed.
 
 ## Where it lives, and who uses it
 

@@ -42,7 +42,8 @@ class LockIndicatorConsumersTest {
     /** Issue #164: the ring alone, for a surface that marks a lock where its contact is. */
     private static final String RING_CALL = "LockIndicator.renderRing(";
 
-    private static final Set<String> EXPECTED_RING_DRAWERS = Set.of("sensor/ContactPlotSurface.java");
+    private static final Set<String> EXPECTED_RING_DRAWERS =
+            Set.of("sensor/ContactPlotSurface.java", "hud/GuiOverlaySurface.java");
 
     /** Where a surface gets the seat's locks from, and the files allowed to ask. */
     private static final String TRACKER_CALL = "ScienceClientState.locks()";
@@ -93,6 +94,18 @@ class LockIndicatorConsumersTest {
         }
         assertTrue(panel.contains("surface.lockRing("),
                 "the plot draws a lock by asking its surface for the shared indicator's ring");
+    }
+
+    @Test
+    @DisplayName("the conformal overlay rings a locked contact with the indicator's own ring, not a copy of it")
+    void theOverlayReusesTheIndicatorsRing() throws IOException {
+        String panel = Files.readString(repositoryRoot().resolve(CLIENT_SOURCES + "/hud/TacticalOverlayPanel.java"));
+        for (String reimplementation : List.of("LockArc.", "LockIndicatorLayout.", "LockMotion.", "graphics.")) {
+            assertTrue(!panel.contains(reimplementation),
+                    "TacticalOverlayPanel names " + reimplementation + ", which is the indicator's own work");
+        }
+        assertTrue(panel.contains("surface.lockRing("),
+                "the overlay draws a lock by asking its surface for the shared indicator's ring");
     }
 
     private static Set<String> callersOf(String call) throws IOException {
