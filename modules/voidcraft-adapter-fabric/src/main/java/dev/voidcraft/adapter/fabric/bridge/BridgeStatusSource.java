@@ -1,6 +1,8 @@
 package dev.voidcraft.adapter.fabric.bridge;
 
 import dev.voidcraft.model.ship.ShipKey;
+import dev.voidcraft.model.station.SessionKey;
+import dev.voidcraft.model.station.StationRole;
 import java.util.Optional;
 
 /**
@@ -115,4 +117,24 @@ public interface BridgeStatusSource {
      * @return the {@code AlertLevel} ordinal; nominal (0) for a ship never stepped, never absent
      */
     int shipAlertLevel(ShipKey ship);
+
+    /**
+     * The contact a Tactical seat's "next target" control designates: the seat's own next contact
+     * after the one it currently has designated, in its own token order, wrapping round.
+     *
+     * <p>Issue #162's designation surface. Nothing here designates anything: the answer is only the
+     * raw value of a token this seat already holds, which the console then submits as an ordinary
+     * {@code targeting.select_target} command through the station pipeline, where stage 9 decides
+     * whether the seat has actually earned it. Only contacts the seat could designate at all — still
+     * plotted, and scanned past {@code NONE}, the two things {@code TargetSolutionService} requires —
+     * are offered, and only from the knowledge of the seat at this console's ship and role, the check
+     * {@code ObserverDirectory.ofLedger} makes, so the control never steps onto a contact the
+     * pipeline would refuse on sight.
+     *
+     * @param session the seat's station session
+     * @param ship the ship the pressed console belongs to
+     * @param role the pressed console's role
+     * @return the next contact token value, empty when the seat holds no designatable contact
+     */
+    Optional<Long> nextDesignationToken(SessionKey session, ShipKey ship, StationRole role);
 }

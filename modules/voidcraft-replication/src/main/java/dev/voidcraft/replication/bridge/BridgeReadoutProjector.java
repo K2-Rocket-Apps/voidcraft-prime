@@ -66,7 +66,8 @@ public final class BridgeReadoutProjector {
                 ship,
                 relation,
                 observer.powerPermitted(),
-                observer.damageControlPermitted());
+                observer.damageControlPermitted(),
+                observer.shieldsPermitted());
         if (!alertProjection.available()) {
             // The alert projector's own crew gate is the readout's crew gate. A non-crew observer
             // is refused here rather than receiving a readout with every member blanked, on the
@@ -79,7 +80,8 @@ public final class BridgeReadoutProjector {
         EngineeringStationProjection engineeringProjection =
                 engineering.project(sources.reactors(), ship, observer.powerPermitted());
         TacticalStationProjection tacticalProjection =
-                tactical.project(sources.shields(), ship, observer.shieldsPermitted());
+                tactical.project(
+                        sources.shields(), sources.shieldPower().apply(ship), ship, observer.shieldsPermitted());
         ScienceStationProjection scienceProjection =
                 science.project(sources.components(), ship, observer.sensorsPermitted());
         DamageControlStationProjection damageControlProjection = damageControl.project(

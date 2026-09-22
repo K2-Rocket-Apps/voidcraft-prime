@@ -25,6 +25,13 @@ public final class BridgeReadoutCadence {
      */
     public static final int MIN_PUBLISH_INTERVAL_TICKS = 4;
 
+    /**
+     * How often a Science report that has only aged is re-sent (Issue #162): once a second. A report
+     * whose contacts have only aged, re-observed or drifted in confidence carries nothing a crew acts
+     * on sooner, and re-sending it every tick was several times ADR-0003's per-observer budget.
+     */
+    public static final int SCIENCE_DRIFT_REFRESH_TICKS = 20;
+
     /** Linear velocity is compared in centimetres per second. */
     public static final double LINEAR_VELOCITY_QUANTA_PER_METRE = 100.0;
 

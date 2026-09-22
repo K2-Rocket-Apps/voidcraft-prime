@@ -29,6 +29,7 @@ import dev.voidcraft.adapter.fabric.client.shield.ShieldFieldRenderer;
 import dev.voidcraft.adapter.fabric.client.shield.ShieldImpactClientNetworking;
 import dev.voidcraft.adapter.fabric.client.shield.ShieldImpactClientState;
 import dev.voidcraft.adapter.fabric.client.shield.ShieldImpactHud;
+import dev.voidcraft.adapter.fabric.client.tactical.TacticalReadinessClientNetworking;
 import dev.voidcraft.adapter.fabric.client.weapon.WeaponBeamRenderer;
 import dev.voidcraft.adapter.fabric.client.weapon.WeaponFireClientNetworking;
 import dev.voidcraft.adapter.fabric.client.weapon.WeaponFireClientState;
@@ -68,6 +69,9 @@ public final class VoidcraftClientBootstrap implements ClientModInitializer {
         // entitled to now arrive as server-scoped bytes rather than being derived here; the
         // receiver stores them and decides nothing.
         BridgeReadoutClientNetworking.registerAll();
+        // Issue #162's tactical readiness channel: a Tactical seat's own armament report, stored
+        // here and drawn by the Tactical console; the receiver decides nothing.
+        TacticalReadinessClientNetworking.registerAll();
         ShieldImpactClientNetworking.registerAll();
         ShieldFieldRenderer.registerAll();
         ShieldImpactHud.registerAll();

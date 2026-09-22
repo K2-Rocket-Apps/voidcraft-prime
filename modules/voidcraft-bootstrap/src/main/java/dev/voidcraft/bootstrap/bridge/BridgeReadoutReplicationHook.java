@@ -1,14 +1,18 @@
 package dev.voidcraft.bootstrap.bridge;
 
 import dev.voidcraft.adapter.fabric.bridge.BridgeReadoutSend;
+import dev.voidcraft.adapter.fabric.tactical.TacticalReadinessSend;
 import dev.voidcraft.adapter.vs.VsShipAdapter;
 import dev.voidcraft.contract.bridge.BridgeReadoutProjection;
+import dev.voidcraft.contract.tactical.TacticalReadinessProjection;
 import dev.voidcraft.domain.bridge.BridgeAlertSystem;
 import dev.voidcraft.domain.component.ComponentRegistry;
 import dev.voidcraft.domain.hazard.HazardSystem;
 import dev.voidcraft.domain.helm.HelmSystem;
+import dev.voidcraft.domain.power.PowerAllocationSystem;
 import dev.voidcraft.domain.power.ReactorThermalSystem;
 import dev.voidcraft.domain.repair.RepairSystem;
+import dev.voidcraft.domain.shield.ShieldPowerSystem;
 import dev.voidcraft.domain.shield.ShieldSystem;
 import dev.voidcraft.domain.station.StationProtocol;
 import dev.voidcraft.domain.station.StationRegistry;
@@ -20,6 +24,7 @@ import dev.voidcraft.model.time.TickStamp;
 import dev.voidcraft.replication.bridge.BridgeReadoutCoordinator;
 import dev.voidcraft.replication.bridge.BridgeReadoutEntitlements;
 import dev.voidcraft.replication.bridge.BridgeReadoutSources;
+import dev.voidcraft.replication.tactical.TacticalReadinessCoordinator;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
@@ -48,6 +53,13 @@ import net.minecraft.server.level.ServerPlayer;
  * are unit-testable without a running server, which is the reason none of them lives in this class.
  * What this class owns is the two things that genuinely need a server: which actor ids are online,
  * and which Valkyrien Skies id a client holds for a ship.
+ *
+ * <p>Issue #162 publishes the tactical readiness channel from the same frame. A weapons-permitted
+ * seat's armament report and its bridge readout are owed to exactly the same seated, online crew,
+ * keyed by the same engine id and cleared on the same entitlement change; building that frame twice
+ * would let the two channels disagree about who is seated, which is the one thing a Tactical console
+ * reading both must never see. The report's own rule is {@link TacticalReadinessCoordinator}'s and
+ * its projector's, unit-tested there.
  */
 public final class BridgeReadoutReplicationHook {
 
@@ -56,6 +68,9 @@ public final class BridgeReadoutReplicationHook {
     private final StationProtocol stations;
     private final BridgeReadoutSources sources;
     private final BridgeReadoutCoordinator coordinator = new BridgeReadoutCoordinator();
+    private final TacticalReadinessCoordinator readiness = new TacticalReadinessCoordinator();
+    private final ComponentRegistry components;
+    private final PowerAllocationSystem allocation;
     private final Map<ShipKey, Long> engineIds = new LinkedHashMap<>();
     private Map<Long, ServerPlayer> online = Map.of();
 
@@ -71,6 +86,10 @@ public final class BridgeReadoutReplicationHook {
      * @param shields the authoritative shield system, Tactical's own detail
      * @param hazards the authoritative hazard system, half of Damage Control's own detail
      * @param repairs the authoritative repair system, the other half of Damage Control's own detail
+     * @param shieldPower the authoritative shield power system, whose committed view says whether
+     *     each shield region was fed
+     * @param allocation the authoritative power allocation, whose committed share says whether each
+     *     mount was fed
      */
     public BridgeReadoutReplicationHook(
             MinecraftServer server,
@@ -83,13 +102,17 @@ public final class BridgeReadoutReplicationHook {
             StationRegistry registry,
             ShieldSystem shields,
             HazardSystem hazards,
-            RepairSystem repairs) {
+            RepairSystem repairs,
+            ShieldPowerSystem shieldPower,
+            PowerAllocationSystem allocation) {
         this.server = Objects.requireNonNull(server, "server");
         this.ships = Objects.requireNonNull(ships, "ships");
         this.stations = Objects.requireNonNull(stations, "stations");
         this.sources = new BridgeReadoutSources(
                 alerts, helm, components, reactors, stations, registry, this::nameOf,
-                shields, hazards, repairs);
+                shields, hazards, repairs, Objects.requireNonNull(shieldPower, "shieldPower")::last);
+        this.components = Objects.requireNonNull(components, "components");
+        this.allocation = Objects.requireNonNull(allocation, "allocation");
     }
 
     /**
@@ -97,9 +120,24 @@ public final class BridgeReadoutReplicationHook {
      *
      * @param activeShips every ship this tick simulated
      * @param tick the publishing tick
-     * @return how many readouts were delivered
+     * @return how many readouts and readiness reports were delivered
      */
     public int publish(Iterable<ShipHandle> activeShips, TickStamp tick) {
+        return publish(activeShips, tick, Set.of());
+    }
+
+    /**
+     * Builds the complete current role frame and delivers change-only readouts after the commit,
+     * holding back for one tick every observer the Science channel has just sent a report to, so no
+     * observer's tick carries both (Issue #162's per-tick ceiling measurement).
+     *
+     * @param activeShips every ship this tick simulated
+     * @param tick the publishing tick
+     * @param sentScience the actor ids that were sent a Science report this tick
+     * @return how many readouts and readiness reports were delivered
+     */
+    public int publish(Iterable<ShipHandle> activeShips, TickStamp tick, Set<Long> sentScience) {
+        Objects.requireNonNull(sentScience, "sentScience");
         Objects.requireNonNull(activeShips, "activeShips");
         Objects.requireNonNull(tick, "tick");
         Map<Long, ServerPlayer> players = new LinkedHashMap<>();
@@ -116,7 +154,9 @@ public final class BridgeReadoutReplicationHook {
             frame.put(ship, BridgeReadoutEntitlements.observersOf(
                     stations, ship, players::containsKey));
         }
-        int published = coordinator.publish(sources, frame, tick, new FabricSink());
+        int published = coordinator.publish(sources, frame, tick, new FabricSink(), sentScience::contains);
+        published += readiness.publish(
+                components, allocation::last, frame, tick, new ReadinessSink(), sentScience::contains);
         engineIds.keySet().removeIf(ship -> !active.contains(ship));
         return published;
     }
@@ -124,6 +164,7 @@ public final class BridgeReadoutReplicationHook {
     /** Connection teardown invalidates the delivery cursor; the client clears on disconnect too. */
     public void disconnect(ActorKey actor) {
         coordinator.disconnect(Objects.requireNonNull(actor, "actor").value());
+        readiness.disconnect(actor.value());
     }
 
     /**
@@ -156,6 +197,25 @@ public final class BridgeReadoutReplicationHook {
             Long engineId = engineIds.get(ship);
             return player != null && engineId != null
                     && BridgeReadoutSend.clear(player, engineId);
+        }
+    }
+
+    private final class ReadinessSink implements TacticalReadinessCoordinator.Sink {
+
+        @Override
+        public boolean send(long observerId, ShipKey ship, TacticalReadinessProjection report) {
+            ServerPlayer player = online.get(observerId);
+            Long engineId = engineIds.get(ship);
+            return player != null && engineId != null
+                    && TacticalReadinessSend.report(player, engineId, report);
+        }
+
+        @Override
+        public boolean clear(long observerId, ShipKey ship) {
+            ServerPlayer player = online.get(observerId);
+            Long engineId = engineIds.get(ship);
+            return player != null && engineId != null
+                    && TacticalReadinessSend.clear(player, engineId);
         }
     }
 }

@@ -497,17 +497,11 @@ public final class LauncherSystem {
     }
 
     private static LauncherTuning tuningFor(LauncherExtension extension) {
-        return switch (extension.chamberedKind()) {
-            case TORPEDO -> LauncherTuning.torpedoTubeDefaults();
-            case MISSILE -> LauncherTuning.missileRackDefaults();
-        };
+        return LauncherTuning.forKind(extension.chamberedKind());
     }
 
     private static MagazineTuning magazineTuningFor(MunitionKind kind) {
-        return switch (kind) {
-            case TORPEDO -> MagazineTuning.torpedoMagazineDefaults();
-            case MISSILE -> MagazineTuning.missileMagazineDefaults();
-        };
+        return MagazineTuning.forKind(kind);
     }
 
     private static ProjectileTuning projectileTuningFor(MunitionKind kind) {

@@ -14,6 +14,7 @@ import dev.voidcraft.contract.helm.ControlAuthorityProjection;
 import dev.voidcraft.contract.helm.KinematicsProjection;
 import dev.voidcraft.contract.station.ControlLeaseProjection;
 import dev.voidcraft.contract.station.StationSessionProjection;
+import dev.voidcraft.contract.tactical.PowerFeed;
 import dev.voidcraft.model.atmosphere.ConnectionId;
 import dev.voidcraft.model.atmosphere.DamageControlTaskKind;
 import dev.voidcraft.model.bridge.AlertLevel;
@@ -451,6 +452,8 @@ public final class BridgeReadoutPacket {
             buf.writeInt(region.overchargeTargetPermille());
             buf.writeInt(region.targetFrequencyDeciGhz());
             buf.writeInt(region.reinforcementPermille());
+            buf.writeByte(region.feed().ordinal());
+            buf.writeShort(region.feedPermille());
         }
     }
 
@@ -464,7 +467,8 @@ public final class BridgeReadoutPacket {
             ShieldRegion region = value(ShieldRegion.values(), buf.readUnsignedByte());
             regions.add(new TacticalStationProjection.ShieldRegionRow(
                     region, buf.readInt(), buf.readBoolean(), buf.readBoolean(),
-                    buf.readInt(), buf.readInt(), buf.readInt()));
+                    buf.readInt(), buf.readInt(), buf.readInt(),
+                    value(PowerFeed.values(), buf.readUnsignedByte()), buf.readUnsignedShort()));
         }
         return new TacticalStationProjection(true, regions);
     }

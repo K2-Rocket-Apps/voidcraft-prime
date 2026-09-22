@@ -29,6 +29,19 @@ public final class ConsoleSpacing {
     /** Thickness of the panel's border and accent frame. */
     public static final int BORDER_THICKNESS = 2;
 
+    /**
+     * Vertical distance between rows on a dense console (Issue #162's Tactical console), which has
+     * to fit nine sections on one screen at the smallest scaled GUI a 1080p display auto-selects.
+     * One pixel of air above an eight-pixel font plus its descender.
+     */
+    public static final int COMPACT_ROW_HEIGHT = 10;
+
+    /** Inset from a dense console's border to its content. */
+    public static final int COMPACT_PADDING = 6;
+
+    /** Height of a section heading row on a dense console, tall enough for a small inline button. */
+    public static final int HEADING_ROW_HEIGHT = 12;
+
     private ConsoleSpacing() {
     }
 }

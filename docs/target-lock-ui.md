@@ -228,10 +228,13 @@ line rather than an unfinished state:
   this panel does not draw yet. A button with nothing to point at would be inventing a command path
   rather than building one.
 
-**Nothing in the game designates a target yet**, on this console or anywhere else: `TARGETING_SELECT`
-has a handler (`TargetSelectionHandler`, Issue #36) and no sender — no key, no packet, no command.
-So no seat can hold a lock in a world today, whatever it is sitting at. That is the real reason the
-captures below are not an in-world run, and it is #162's surface to add, not this issue's.
+**Update (Issue #162):** the Tactical console now designates. Its "Next target" and "Release"
+buttons submit `TARGETING_SELECT` and `TARGETING_RELEASE` through the station pipeline, and the
+panel described here has been replaced by the nine-section console in
+[`tactical-console.md`](tactical-console.md). That console still draws the designated contact's lock
+with this same `LockIndicator`. The paragraph below is kept as the record of what was true when
+Issue #163 merged: *nothing in the game designated a target yet*, because `TARGETING_SELECT` had a
+handler (`TargetSelectionHandler`, Issue #36) and no sender.
 
 A console panel is a fixed rectangle and a seat may hold up to `LockProjection.MAXIMUM_PER_OBSERVER`
 (16) locks whose rows differ in height, so what fits is a real decision and `LockPanel` makes it,
@@ -269,9 +272,8 @@ Issue #163 lists three dependencies:
 - **UI visual language (#148)**, open, supplies the palette and state vocabulary. `LockPalette`
   follows the `AlertPalette` / `ShieldImpactPalette` pattern in the meantime; folding it into a shared
   palette is a change to that one file.
-- **Tactical console information design (#162)**, open, decides what Tactical shows. The console
-  block and its panel exist now (see above) so this component has its second consumer; #162's own
-  content — contacts, solution, weapons, the designation command — is still that issue's.
+- **Tactical console information design (#162)** decides what Tactical shows. It embeds this
+  component for the designated contact's lock; see [`tactical-console.md`](tactical-console.md).
 - **Combat audio pass (#168)**: its first pass (PR #181) is merged and deliberately shipped without
   these cues, and #168 is still open. It now owes the two samples and the sink.
 

@@ -1,5 +1,6 @@
 package dev.voidcraft.contract.bridge;
 
+import dev.voidcraft.contract.tactical.PowerFeed;
 import dev.voidcraft.model.shield.ShieldRegion;
 import java.util.List;
 import java.util.Objects;
@@ -59,6 +60,10 @@ public record TacticalStationProjection(boolean present, List<ShieldRegionRow> r
      * @param overchargeTargetPermille the commanded overcharge ceiling; 1000 is no overcharge
      * @param targetFrequencyDeciGhz the commanded modulation frequency, tenths of a GHz
      * @param reinforcementPermille the commanded reinforcement level, 0 to 1000
+     * @param feed what the power network did for this region this tick (Issue #162): whether its
+     *     emitters asked for watts, and whether they got them
+     * @param feedPermille watts delivered over watts demanded, in the display step the tactical
+     *     readiness report uses; 1000 when fed in full and zero when the region asked for nothing
      */
     public record ShieldRegionRow(
             ShieldRegion region,
@@ -67,10 +72,20 @@ public record TacticalStationProjection(boolean present, List<ShieldRegionRow> r
             boolean collapsed,
             int overchargeTargetPermille,
             int targetFrequencyDeciGhz,
-            int reinforcementPermille) {
+            int reinforcementPermille,
+            PowerFeed feed,
+            int feedPermille) {
 
         public ShieldRegionRow {
             Objects.requireNonNull(region, "region");
+            Objects.requireNonNull(feed, "feed");
+            if (feedPermille < 0 || feedPermille > 1000) {
+                throw new IllegalArgumentException("feed permille must be 0..1000, got " + feedPermille);
+            }
+            if (feed == PowerFeed.FED && feedPermille != 1000
+                    || (feed == PowerFeed.IDLE || feed == PowerFeed.UNFED) && feedPermille != 0) {
+                throw new IllegalArgumentException(feed + " cannot carry " + feedPermille + " permille");
+            }
             if (chargePermille < 0) {
                 throw new IllegalArgumentException("charge permille must not be negative");
             }

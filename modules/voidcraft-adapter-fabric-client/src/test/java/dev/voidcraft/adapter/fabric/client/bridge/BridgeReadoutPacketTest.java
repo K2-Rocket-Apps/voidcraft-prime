@@ -224,7 +224,8 @@ class BridgeReadoutPacketTest {
         List<TacticalStationProjection.ShieldRegionRow> regions = new ArrayList<>();
         for (ShieldRegion region : ShieldRegion.values()) {
             regions.add(new TacticalStationProjection.ShieldRegionRow(
-                    region, 1_000_000, true, true, 1_000_000, Integer.MAX_VALUE, 1000));
+                    region, 1_000_000, true, true, 1_000_000, Integer.MAX_VALUE, 1000,
+                    dev.voidcraft.contract.tactical.PowerFeed.SHORT, 950));
         }
         return new TacticalStationProjection(true, regions);
     }

@@ -258,7 +258,8 @@ final class CascadeClients implements Consumer<CascadeHarness> {
         this.harness = attachTo;
         this.renderId = attachTo.ship.value();
         this.consoles = new BridgeStatusSourceImpl(
-                attachTo.reactors, attachTo.helm, attachTo.registry, attachTo.alerts);
+                attachTo.reactors, attachTo.helm, attachTo.registry, attachTo.alerts,
+                attachTo.knowledge, attachTo.targetDesignations);
         this.protocol = new StationProtocol(
                 registry,
                 StationPolicy.standard(),
@@ -292,7 +293,7 @@ final class CascadeClients implements Consumer<CascadeHarness> {
         this.bridgeSources = new BridgeReadoutSources(
                 attachTo.alerts, attachTo.helm, attachTo.registry, attachTo.reactors,
                 protocol, registry, this::nameOf,
-                attachTo.shields, hazards, repairs);
+                attachTo.shields, hazards, repairs, attachTo.shieldPower::last);
         // One real sensor array, registered directly the same way installMounts() seeds the port
         // shield emitter no discovery rule authors: this hull carries no sensor block yet, so the
         // component is placed straight into the registry ScienceStationProjector already reads.
