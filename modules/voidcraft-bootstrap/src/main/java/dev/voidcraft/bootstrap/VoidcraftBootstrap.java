@@ -1,6 +1,7 @@
 package dev.voidcraft.bootstrap;
 
 import dev.voidcraft.adapter.fabric.audio.CombatSounds;
+import dev.voidcraft.adapter.fabric.atmosphere.AtmosphereRegistrations;
 import dev.voidcraft.adapter.fabric.bridge.BridgeRegistrations;
 import dev.voidcraft.adapter.fabric.bridge.BridgeStationBridge;
 import dev.voidcraft.adapter.fabric.repair.FabricRepairAccess;
@@ -34,6 +35,7 @@ import dev.voidcraft.bootstrap.bridge.StationCommandDiagnostics;
 import dev.voidcraft.bootstrap.damage.HullImpactBroadcastHook;
 import dev.voidcraft.bootstrap.ewar.LiveInterferenceIndex;
 import dev.voidcraft.bootstrap.ewar.LockChangeDiagnostics;
+import dev.voidcraft.bootstrap.atmosphere.AtmosphereDoorStateProjection;
 import dev.voidcraft.bootstrap.atmosphere.DecompressionReplicationHook;
 import dev.voidcraft.bootstrap.pointdefense.PointDefenseFireBroadcastHook;
 import dev.voidcraft.bootstrap.power.PowerBlockStatusSourceImpl;
@@ -363,6 +365,7 @@ public final class VoidcraftBootstrap implements ModInitializer {
         PropulsionRegistrations.registerAll();
         ShieldRegistrations.registerAll();
         PowerRegistrations.registerAll();
+        AtmosphereRegistrations.registerAll();
         // Issue #168's sound events. Registered on the server too so both sides hold the same
         // sound-event registry; only a client ever plays one.
         CombatSounds.registerAll();
@@ -531,6 +534,10 @@ public final class VoidcraftBootstrap implements ModInitializer {
         ships.blocks().addStructureListener(atmosphere);
         ships.lifecycle().addLifecycleListener(atmosphere);
         registry.addListener(atmosphere);
+        AtmosphereDoorStateProjection atmosphereDoorProjection =
+                new AtmosphereDoorStateProjection(server, ships, registry);
+        ships.lifecycle().addLifecycleListener(atmosphereDoorProjection::onLifecycleTransition);
+        registry.addCommitListener(atmosphereDoorProjection);
         damage.addCommitObserver(atmosphere);
         // Issue #29: gas rides on top of that published topology and never touches the mirror. It
         // is a lifecycle listener only — it learns about rooms from the published view and about
@@ -1030,7 +1037,7 @@ public final class VoidcraftBootstrap implements ModInitializer {
                 allocation, allocationPersister, reactors, reactorPersister, powerExecutor,
                 damageDriver, damagePersistence, stationDriver, stationGateway,
                 new StationCommandDiagnostics(), weapons, atmosphere, atmosphereGas,
-                atmosphereDriver, decompression, hazards, decompressionReplication,
+                atmosphereDriver, atmosphereDoorProjection, decompression, hazards, decompressionReplication,
                 bridgeReadouts, thrusterPlumes, hullImpactReplication,
                 atmospherePersister, hazardPersister, compartmentExecutor,
                 launchers, projectiles, pointDefense, repairs, repairDriver, repairGateway, repairInventory,
@@ -1125,12 +1132,14 @@ public final class VoidcraftBootstrap implements ModInitializer {
                 active.emergencyCables(), active.ships().directory().activeShips(), active.ships().tick());
         active.repairTaskPersister().installPending(active.repairs(), active.ships().directory().activeShips());
         active.atmosphereDriver().applyStructureEvents(active.ships().tick());
+        active.atmosphereDoorProjection().sync(active.ships().directory().activeShips());
         active.stationDriver().bind(active.ships().directory());
         // The drain stage's own answers. Stages 5 to 10 — identity, lease, context, and the
         // subsystem's own refusal — decide here, a tick after a console reported its submit
         // acknowledgement, so this list is the only place those refusals exist at all.
         active.stationCommandDiagnostics().report(
                 active.stationDriver().ingest(active.ships().tick()));
+        active.atmosphereDoorProjection().sync(active.ships().directory().activeShips());
         active.repairGateway().drain(active.ships().tick());
         active.repairDriver().advance(active.ships().tick());
         active.shields().bindActiveFrames(
@@ -1410,6 +1419,7 @@ public final class VoidcraftBootstrap implements ModInitializer {
             CompartmentTopologySystem atmosphere,
             CompartmentAtmosphereSystem atmosphereGas,
             AtmosphereTickDriver atmosphereDriver,
+            AtmosphereDoorStateProjection atmosphereDoorProjection,
             DecompressionSystem decompression,
             HazardSystem hazards,
             DecompressionReplicationHook decompressionReplication,

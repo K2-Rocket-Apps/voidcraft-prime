@@ -1,0 +1,6 @@
+{
+  "variants": {
+    "open=false": { "model": "voidcraft:block/pressure_door" },
+    "open=true": { "model": "voidcraft:block/pressure_door_open" }
+  }
+}

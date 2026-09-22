@@ -162,6 +162,8 @@ public final class VsShipAdapter {
 
     private static final Logger LOGGER = LoggerFactory.getLogger(VsShipAdapter.class);
     private static final Map<MinecraftServer, VsShipAdapter> ACTIVE_BY_SERVER = new WeakHashMap<>();
+    private static final ThreadLocal<Integer> PROJECTED_STATE_MUTATION_DEPTH =
+            ThreadLocal.withInitial(() -> 0);
 
     /** ADR-0003 owns these numbers; this adapter owns declaring the ones it enforces. */
     private static final long MAX_SAMPLE_REGION_CELLS = 32_768L;
@@ -459,9 +461,38 @@ public final class VsShipAdapter {
         if (!level.getServer().isSameThread()) {
             return;
         }
+        if (PROJECTED_STATE_MUTATION_DEPTH.get() > 0) {
+            return;
+        }
         VsShipAdapter adapter = ACTIVE_BY_SERVER.get(level.getServer());
         if (adapter != null) {
             adapter.queueAuthoredCell(level, position);
+        }
+    }
+
+    /**
+     * Runs a server block-state projection without treating the projection as an authored
+     * structural edit.
+     *
+     * <p>Door openness is component truth projected to a client-visible block property. It must
+     * not feed the authored-block observer back into discovery and atmosphere topology; the
+     * component event already is the authoritative invalidation. The guard is thread-local and
+     * depth-counted so nested projections restore the caller's state even when Minecraft throws.
+     *
+     * @param mutation the game-thread block-state mutation
+     */
+    public static void runProjectedStateMutation(Runnable mutation) {
+        Objects.requireNonNull(mutation, "mutation");
+        int depth = PROJECTED_STATE_MUTATION_DEPTH.get();
+        PROJECTED_STATE_MUTATION_DEPTH.set(depth + 1);
+        try {
+            mutation.run();
+        } finally {
+            if (depth == 0) {
+                PROJECTED_STATE_MUTATION_DEPTH.remove();
+            } else {
+                PROJECTED_STATE_MUTATION_DEPTH.set(depth);
+            }
         }
     }
 

@@ -18,6 +18,7 @@ import dev.voidcraft.domain.atmosphere.DecompressionEntityPort;
 import dev.voidcraft.domain.atmosphere.DecompressionSystem;
 import dev.voidcraft.domain.atmosphere.DecompressionTuning;
 import dev.voidcraft.domain.atmosphere.DoorExtension;
+import dev.voidcraft.domain.atmosphere.LifeSupportExtension;
 import dev.voidcraft.domain.atmosphere.ProductionSealCatalog;
 import dev.voidcraft.domain.atmosphere.RegionGraphEngine;
 import dev.voidcraft.domain.component.ComponentDiscoveryCatalog;
@@ -95,6 +96,10 @@ class AtmosphereFakeShipIntegrationTest {
 
     private static final BlockCell DOOR_CELL = new BlockCell(4, 2, 2);
     private static final BlockCell GENERATOR_CELL = new BlockCell(4, 2, 1);
+    private static final BlockCell LIFE_SUPPORT_CELL = new BlockCell(2, 1, 1);
+    private static final BlockCell BULKHEAD_CELL = new BlockCell(2, 1, 2);
+    private static final BlockCell VIEWPORT_CELL = new BlockCell(2, 1, 3);
+    private static final BlockCell VENT_CELL = new BlockCell(2, 2, 1);
 
     private static final class Harness {
         private final FakeShipWorld world = new FakeShipWorld();
@@ -409,6 +414,56 @@ class AtmosphereFakeShipIntegrationTest {
     }
 
     @Test
+    @DisplayName("placing and breaking both door blocks uses the authored component path")
+    void placedPressureAndBlastDoorsAuthorAndRemoveComponents() {
+        Harness harness = new Harness();
+        harness.settle();
+        BlockCell pressureCell = new BlockCell(4, 1, 3);
+        BlockCell blastCell = new BlockCell(4, 3, 1);
+
+        harness.world.authorBlockChange(
+                harness.ship, new BlockMutation.SetBlock(pressureCell, AtmosphereTypes.PRESSURE_DOOR));
+        CompartmentPublishedView pressureView = harness.settle();
+        ComponentRecord pressure = harness.registry.recordsOf(harness.ship).stream()
+                .filter(record -> pressureCell.equals(record.placement().cell()))
+                .findFirst()
+                .orElseThrow();
+        assertEquals(AtmosphereTypes.DOOR, pressure.typeId());
+        assertEquals(DoorExtension.CLOSED, pressure.extension().orElseThrow());
+        assertTrue(pressureView.connections().values().stream()
+                .anyMatch(connection -> connection.cells().contains(pressureCell)
+                        && !connection.bulkheadCapable()));
+
+        harness.world.authorBlockChange(
+                harness.ship, new BlockMutation.RemoveBlock(pressureCell));
+        CompartmentPublishedView opened = harness.settle();
+        assertTrue(harness.registry.recordsOf(harness.ship).stream()
+                .noneMatch(record -> pressureCell.equals(record.placement().cell())));
+        assertEquals(1, opened.compartments().size(),
+                "breaking a door opens the wall through the ordinary authored path");
+
+        Harness blastHarness = new Harness();
+        blastHarness.settle();
+        blastHarness.world.authorBlockChange(
+                blastHarness.ship, new BlockMutation.SetBlock(blastCell, AtmosphereTypes.BLAST_DOOR));
+        CompartmentPublishedView blastView = blastHarness.settle();
+        ComponentRecord blast = blastHarness.registry.recordsOf(blastHarness.ship).stream()
+                .filter(record -> blastCell.equals(record.placement().cell()))
+                .findFirst()
+                .orElseThrow();
+        assertEquals(DoorExtension.CLOSED, blast.extension().orElseThrow());
+        assertTrue(blastView.connections().values().stream()
+                .anyMatch(connection -> connection.cells().contains(blastCell)
+                        && connection.bulkheadCapable()));
+
+        blastHarness.world.authorBlockChange(
+                blastHarness.ship, new BlockMutation.RemoveBlock(blastCell));
+        blastHarness.settle();
+        assertTrue(blastHarness.registry.recordsOf(blastHarness.ship).stream()
+                .noneMatch(record -> blastCell.equals(record.placement().cell())));
+    }
+
+    @Test
     @DisplayName("a placed door block is discovered, and its committed position opens the aperture")
     void doorsAreDiscoveredAndCommanded() {
         Harness harness = new Harness();
@@ -532,6 +587,101 @@ class AtmosphereFakeShipIntegrationTest {
                 "and the cell the outcome names is the one discovery authored from the placed"
                         + " block; the command could not have nominated one, because"
                         + " CommandTarget.OnComponent and DoorControlPayload carry no cell at all");
+    }
+
+    @Test
+    @DisplayName("the complete Issue #128 palette uses discovery and the production seal catalog")
+    void atmospherePaletteUsesProductionRules() {
+        Harness harness = new Harness();
+        CompartmentPublishedView baseline = harness.settle();
+        int baselineVolume = baseline.compartments().values().stream()
+                .mapToInt(each -> each.volumeCells())
+                .sum();
+        int baselineBoundary = baseline.compartments().values().stream()
+                .mapToInt(each -> each.boundaryFaces())
+                .sum();
+
+        harness.world.authorBlockChange(
+                harness.ship,
+                new BlockMutation.SetBlock(
+                        LIFE_SUPPORT_CELL, AtmosphereTypes.LIFE_SUPPORT_UNIT_BLOCK));
+        harness.world.authorBlockChange(
+                harness.ship, new BlockMutation.SetBlock(BULKHEAD_CELL, AtmosphereTypes.BULKHEAD_PLATING));
+        harness.world.authorBlockChange(
+                harness.ship, new BlockMutation.SetBlock(VIEWPORT_CELL, AtmosphereTypes.VIEWPORT_PANEL));
+        harness.world.authorBlockChange(
+                harness.ship, new BlockMutation.SetBlock(VENT_CELL, AtmosphereTypes.ATMOSPHERE_VENT));
+        CompartmentPublishedView palette = harness.settle();
+        int paletteVolume = palette.compartments().values().stream()
+                .mapToInt(each -> each.volumeCells())
+                .sum();
+        int paletteBoundary = palette.compartments().values().stream()
+                .mapToInt(each -> each.boundaryFaces())
+                .sum();
+        assertEquals(baselineVolume - 4, paletteVolume,
+                "the four placed sealing/connector blocks leave the corresponding four room cells");
+        assertTrue(paletteBoundary > baselineBoundary,
+                "placed sealing blocks add the expected room boundary faces");
+        harness.run(20);
+        assertTrue(harness.gas.statuses(harness.ship).values().stream()
+                .allMatch(status -> status.pressurePascals() > 0.0
+                        && status.oxygenFraction() > 0.0),
+                "the block-built rooms retain a positive pressure and oxygen solve");
+
+        ComponentRecord lifeSupport = harness.registry.recordsOf(harness.ship).stream()
+                .filter(record -> LIFE_SUPPORT_CELL.equals(record.placement().cell()))
+                .findFirst()
+                .orElseThrow();
+        assertEquals(AtmosphereTypes.LIFE_SUPPORT, lifeSupport.typeId());
+        assertEquals(LifeSupportExtension.ENABLED, lifeSupport.extension().orElseThrow());
+        assertEquals(dev.voidcraft.model.component.ComponentOperatingState.OPERATIONAL,
+                lifeSupport.operatingState());
+
+        var grid = harness.atmosphere.grid(harness.ship).orElseThrow();
+        assertTrue(grid.stateAt(BULKHEAD_CELL).bulkhead(), "bulkhead plating keeps its grade");
+        assertEquals(CellSubstance.SOLID, grid.substanceAt(VIEWPORT_CELL));
+        assertEquals(CellSubstance.VENT, grid.substanceAt(VENT_CELL));
+
+        for (BlockCell cell : List.of(LIFE_SUPPORT_CELL, BULKHEAD_CELL, VIEWPORT_CELL, VENT_CELL)) {
+            harness.world.authorBlockChange(
+                    harness.ship, new BlockMutation.RemoveBlock(cell));
+            harness.settle();
+            assertEquals(CellSubstance.AIR,
+                    harness.atmosphere.grid(harness.ship).orElseThrow().substanceAt(cell),
+                    "breaking the placed palette block restores the authored cell at " + cell);
+        }
+        assertTrue(harness.registry.recordsOf(harness.ship).stream()
+                .noneMatch(record -> LIFE_SUPPORT_CELL.equals(record.placement().cell())),
+                "breaking the placed life-support unit removes its component");
+    }
+
+    @Test
+    @DisplayName("breaking placed bulkhead plating follows the existing breach path")
+    void placedBulkheadBreachReachesVacuum() {
+        Harness harness = new Harness();
+        harness.settle();
+        BlockCell wallBulkhead = new BlockCell(0, 2, 1);
+        harness.world.authorBlockChange(
+                harness.ship, new BlockMutation.SetBlock(wallBulkhead, AtmosphereTypes.BULKHEAD_PLATING));
+        assertEquals(2, harness.settle().compartments().size());
+
+        harness.run(20);
+        double sealedPressure = harness.pressureAt(new BlockCell(2, 2, 2));
+        harness.blowHole(wallBulkhead);
+        harness.settle();
+
+        assertEquals(CellSubstance.BREACH,
+                harness.atmosphere.grid(harness.ship).orElseThrow().substanceAt(wallBulkhead));
+        assertTrue(harness.gas.last(harness.ship).orElseThrow().vacuumLossMoles() > 0.0,
+                "the committed breach must report gas loss in the solve ledger");
+        harness.run(4_000);
+
+        CompartmentPublishedView breached = harness.settle();
+        assertEquals(2, breached.compartments().size(),
+                "a durable breach preserves the room while marking it vented");
+        assertTrue(breached.compartments().values().stream().anyMatch(room -> room.breached()));
+        assertTrue(harness.pressureAt(new BlockCell(2, 2, 2)) < 0.05 * sealedPressure,
+                "the room behind the placed bulkhead vents to vacuum");
     }
 
     @Test
@@ -691,6 +841,14 @@ class AtmosphereFakeShipIntegrationTest {
                 harness.ship,
                 new BlockMutation.SetBlock(
                         new BlockCell(1, 1, 1), AtmosphereTypes.LIFE_SUPPORT_UNIT_BLOCK));
+        harness.settle();
+        harness.run(1);
+        assertTrue(harness.gas.statuses(harness.ship).values().stream()
+                        .anyMatch(status -> status.lifeSupportUnits() == 1
+                                && status.lifeSupportDemandWatts() > 0
+                                && status.lifeSupportServedWatts() == 0
+                                && status.lifeSupportStarved()),
+                "a placed life-support unit must expose its unsupplied demand as STARVED");
         harness.world.authorBlockChange(
                 harness.ship,
                 new BlockMutation.SetBlock(new BlockCell(1, 1, 2), PowerTypes.GENERATOR_BLOCK));

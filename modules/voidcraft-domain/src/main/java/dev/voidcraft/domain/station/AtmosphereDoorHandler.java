@@ -24,9 +24,8 @@ import java.util.Optional;
  *
  * <p>Issue #100 owns this handler's contract: the Damage Control station command path that makes
  * Issue #28's "command paths for doors/bulkheads remain validated through stations" true in the
- * domain, proved end to end against a fake ship. It is not yet reachable in a running game: no
- * Minecraft block is registered for {@code voidcraft:pressure_door} or {@code voidcraft:blast_door},
- * so the only doors that exist are the ones a test or a fixture authors. It validates and
+ * domain, proved end to end against a fake ship. Issue #128 registers the two Minecraft door
+ * blocks, so this path is reachable in a running game after a player builds one. It validates and
  * delegates; it never writes a cell, and the revision-fenced {@code setDoorControl} inside
  * {@code CompartmentTopologySystem} stays the only mutation path.
  *

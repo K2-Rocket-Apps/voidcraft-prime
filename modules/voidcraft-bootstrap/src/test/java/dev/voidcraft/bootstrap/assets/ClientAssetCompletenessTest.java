@@ -7,6 +7,8 @@ import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
 import dev.voidcraft.adapter.fabric.audio.CombatSounds;
+import dev.voidcraft.adapter.fabric.atmosphere.AtmosphereIds;
+import dev.voidcraft.adapter.fabric.atmosphere.AtmosphereRegistrations;
 import dev.voidcraft.adapter.fabric.bridge.BridgeIds;
 import dev.voidcraft.adapter.fabric.bridge.BridgeRegistrations;
 import dev.voidcraft.adapter.fabric.ewar.EwarIds;
@@ -97,7 +99,13 @@ final class ClientAssetCompletenessTest {
     private static final int TICKS_PER_SECOND = 20;
 
     private static final Class<?>[] ID_CLASSES = {
-        RepairIds.class, BridgeIds.class, EwarIds.class, PropulsionIds.class, ShieldIds.class, PowerIds.class,
+        RepairIds.class,
+        BridgeIds.class,
+        EwarIds.class,
+        PropulsionIds.class,
+        ShieldIds.class,
+        PowerIds.class,
+        AtmosphereIds.class,
     };
     private static final Class<?>[] REGISTRATION_CLASSES = {
         RepairRegistrations.class,
@@ -106,6 +114,7 @@ final class ClientAssetCompletenessTest {
         PropulsionRegistrations.class,
         ShieldRegistrations.class,
         PowerRegistrations.class,
+        AtmosphereRegistrations.class,
     };
 
     @Test
