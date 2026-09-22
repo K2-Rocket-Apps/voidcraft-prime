@@ -17,6 +17,7 @@ import dev.voidcraft.domain.atmosphere.DecompressionCandidateBatch;
 import dev.voidcraft.domain.atmosphere.DecompressionEntityPort;
 import dev.voidcraft.domain.atmosphere.DecompressionSystem;
 import dev.voidcraft.domain.atmosphere.DecompressionTuning;
+import dev.voidcraft.domain.atmosphere.DoorExtension;
 import dev.voidcraft.domain.atmosphere.ProductionSealCatalog;
 import dev.voidcraft.domain.atmosphere.RegionGraphEngine;
 import dev.voidcraft.domain.component.ComponentDiscoveryCatalog;
@@ -36,6 +37,8 @@ import dev.voidcraft.domain.station.StationProtocol;
 import dev.voidcraft.domain.station.StationRegistry;
 import dev.voidcraft.model.atmosphere.AtmosphereTuning;
 import dev.voidcraft.model.atmosphere.CellSubstance;
+import dev.voidcraft.model.atmosphere.BulkheadOutcome;
+import dev.voidcraft.model.atmosphere.BulkheadStatus;
 import dev.voidcraft.model.atmosphere.CompartmentConnection;
 import dev.voidcraft.model.atmosphere.CompartmentPublishedView;
 import dev.voidcraft.model.atmosphere.ConnectionKind;
@@ -56,6 +59,7 @@ import dev.voidcraft.model.space.ShipFrame;
 import dev.voidcraft.model.space.WorldPoint;
 import dev.voidcraft.model.space.ModelVector;
 import dev.voidcraft.model.station.CommandEnvelope;
+import dev.voidcraft.model.station.CommandAcknowledgement;
 import dev.voidcraft.model.station.CommandPayload;
 import dev.voidcraft.model.station.CommandStatus;
 import dev.voidcraft.model.station.CommandTarget;
@@ -66,7 +70,10 @@ import dev.voidcraft.model.station.StationCommandKinds;
 import dev.voidcraft.model.station.StationDescriptor;
 import dev.voidcraft.model.station.StationPermissions;
 import dev.voidcraft.model.station.StationPolicy;
+import dev.voidcraft.model.station.StationFaultCode;
+import dev.voidcraft.model.station.StationRole;
 import dev.voidcraft.model.station.StationRoles;
+import dev.voidcraft.model.time.TickStamp;
 import dev.voidcraft.persistence.atmosphere.AtmosphereCodec;
 import dev.voidcraft.persistence.atmosphere.AtmospherePersister;
 import dev.voidcraft.persistence.atmosphere.FileAtmosphereStore;
@@ -87,6 +94,7 @@ import org.junit.jupiter.api.io.TempDir;
 class AtmosphereFakeShipIntegrationTest {
 
     private static final BlockCell DOOR_CELL = new BlockCell(4, 2, 2);
+    private static final BlockCell GENERATOR_CELL = new BlockCell(4, 2, 1);
 
     private static final class Harness {
         private final FakeShipWorld world = new FakeShipWorld();
@@ -100,6 +108,13 @@ class AtmosphereFakeShipIntegrationTest {
         private final ComponentTickDriver components;
         private final AtmosphereTickDriver driver;
         private final ShipKey ship;
+        // One registry, one protocol, one bus per ship, exactly as VoidcraftBootstrap wires them.
+        // A registry per seat would let two consoles bind the same cell, which the real
+        // StationRegistry refuses outright, so each Bridge takes its own cell from this counter.
+        private final StationRegistry stations = new StationRegistry();
+        private StationProtocol protocol;
+        private StationCommandBus bus;
+        private int seats;
 
         private Harness() {
             ship = world.addShip(
@@ -157,6 +172,16 @@ class AtmosphereFakeShipIntegrationTest {
             // a test reaching past it.
             world.suspend(ship);
             world.reload(ship);
+            protocol = new StationProtocol(
+                    stations,
+                    StationPolicy.standard(),
+                    StationPermissions.standard(),
+                    world.proximity());
+            protocol.observe(handle());
+            bus = new StationCommandBus(
+                    protocol, List.of(StationCommandKinds.ATMOSPHERE_REQUEST_DOOR));
+            bus.register(new AtmosphereDoorHandler(registry, decompression));
+            bus.start();
         }
 
         private ShipHandle handle() {
@@ -238,6 +263,31 @@ class AtmosphereFakeShipIntegrationTest {
                     .orElse(0.0);
         }
 
+        /**
+         * Put a generator in the hull, because a door motor that gets no watts does not move.
+         *
+         * @return the settled topology once the new block is discovered
+         */
+        private CompartmentPublishedView powerTheDoorMotor() {
+            world.authorBlockChange(
+                    ship, new BlockMutation.SetBlock(GENERATOR_CELL, PowerTypes.GENERATOR_BLOCK));
+            return settle();
+        }
+
+        private DoorExtension doorRecord() {
+            return (DoorExtension) registry.get(doorKey(), ship).orElseThrow()
+                    .extension().orElseThrow();
+        }
+
+        private ComponentKey generatorKey() {
+            for (ComponentRecord record : registry.recordsOf(ship)) {
+                if (GENERATOR_CELL.equals(record.placement().cell())) {
+                    return record.key();
+                }
+            }
+            throw new IllegalStateException("no component was discovered at " + GENERATOR_CELL);
+        }
+
         private ComponentKey doorKey() {
             for (ComponentRecord record : registry.recordsOf(ship)) {
                 if (AtmosphereTypes.DOOR.equals(record.typeId())
@@ -246,6 +296,67 @@ class AtmosphereFakeShipIntegrationTest {
                 }
             }
             throw new IllegalStateException("no door component was discovered at " + DOOR_CELL);
+        }
+    }
+
+    /**
+     * One crew member's real seat: a bound station, an open session, an optional lease, and the
+     * production command bus in front of the production handler.
+     *
+     * <p>Every refusal in this file comes from that protocol rather than from a test double, which
+     * is the only way a "no state changed" assertion means anything.
+     */
+    private static final class Bridge {
+
+        private final Harness harness;
+        private final SessionKey session;
+        private final StationDescriptor station;
+        private long sequence;
+
+        private Bridge(Harness harness, StationRole role, boolean withLease) {
+            this.harness = harness;
+            int seat = harness.seats++;
+            long id = 30L + seat;
+            ActorKey operator = new ActorKey(id);
+            this.session = new SessionKey(id, 1L);
+            BlockCell console = new BlockCell(2, 2, 1 + seat);
+            harness.world.placeActor(harness.ship, operator, console);
+            this.station = harness.stations.bind(
+                    harness.ship, role, console, ControlSharing.EXCLUSIVE,
+                    harness.world.tick());
+            harness.protocol.openSession(
+                    session,
+                    operator,
+                    harness.handle(),
+                    station.id(),
+                    StationAccessMode.PHYSICAL,
+                    harness.world.tick()).orElseThrow();
+            if (withLease) {
+                harness.protocol.acquire(session, harness.world.tick()).orElseThrow();
+            }
+        }
+
+        /**
+         * Submit one door request and return whatever the protocol finally answered.
+         *
+         * @param door the component the operator names
+         * @param request the requested policy
+         * @return the submission refusal, or the drained acknowledgement
+         */
+        private CommandAcknowledgement command(ComponentKey door, DoorControlCommand request) {
+            TickStamp now = harness.world.tick();
+            CommandEnvelope envelope = new CommandEnvelope(
+                    session,
+                    ++sequence,
+                    StationCommandKinds.ATMOSPHERE_REQUEST_DOOR,
+                    harness.handle(),
+                    station.id(),
+                    new CommandTarget.OnComponent(door),
+                    new CommandPayload.DoorControlPayload(request));
+            CommandAcknowledgement submitted = harness.bus.submit(envelope, now);
+            return submitted.status() == CommandStatus.ACCEPTED
+                    ? harness.bus.drain(now).get(0)
+                    : submitted;
         }
     }
 
@@ -326,59 +437,101 @@ class AtmosphereFakeShipIntegrationTest {
     }
 
     @Test
-    @DisplayName("a seated Damage Control lease opens a discovered door through the full bus")
+    @DisplayName("a seated Damage Control lease opens and then closes a discovered door")
     void stationBusCommandsTheRealTopology() {
         Harness harness = new Harness();
         harness.settle();
-        harness.world.authorBlockChange(
-                harness.ship,
-                new BlockMutation.SetBlock(new BlockCell(4, 2, 1), PowerTypes.GENERATOR_BLOCK));
-        harness.settle();
+        harness.powerTheDoorMotor();
+        Bridge bridge = new Bridge(harness, StationRoles.DAMAGE_CONTROL, true);
 
-        ActorKey operator = new ActorKey(30L);
-        SessionKey session = new SessionKey(30L, 1L);
-        BlockCell console = new BlockCell(2, 2, 2);
-        harness.world.placeActor(harness.ship, operator, console);
-        StationRegistry stations = new StationRegistry();
-        StationProtocol protocol = new StationProtocol(
-                stations,
-                StationPolicy.standard(),
-                StationPermissions.standard(),
-                harness.world.proximity());
-        protocol.observe(harness.handle());
-        StationDescriptor station = stations.bind(
-                harness.ship,
-                StationRoles.DAMAGE_CONTROL,
-                console,
-                ControlSharing.EXCLUSIVE,
-                harness.world.tick());
-        protocol.openSession(
-                session,
-                operator,
-                harness.handle(),
-                station.id(),
-                StationAccessMode.PHYSICAL,
-                harness.world.tick()).orElseThrow();
-        protocol.acquire(session, harness.world.tick()).orElseThrow();
-        StationCommandBus bus = new StationCommandBus(
-                protocol, List.of(StationCommandKinds.ATMOSPHERE_REQUEST_DOOR));
-        bus.register(new AtmosphereDoorHandler(harness.registry, harness.decompression));
-        bus.start();
-        CommandEnvelope command = new CommandEnvelope(
-                session,
-                1L,
-                StationCommandKinds.ATMOSPHERE_REQUEST_DOOR,
-                harness.handle(),
-                station.id(),
-                new CommandTarget.OnComponent(harness.doorKey()),
-                new CommandPayload.DoorControlPayload(DoorControlCommand.OPEN));
-
-        assertEquals(CommandStatus.ACCEPTED, bus.submit(command, harness.world.tick()).status());
         assertEquals(CommandStatus.APPLIED,
-                bus.drain(harness.world.tick()).get(0).status());
+                bridge.command(harness.doorKey(), DoorControlCommand.OPEN).status());
         CompartmentPublishedView opened = harness.settle();
 
-        assertTrue(opened.connections().values().iterator().next().open());
+        assertEquals(1, opened.connections().size(),
+                "the fixture has exactly one aperture, so iterator().next() below is the door"
+                        + " and not whichever aperture a changed seal table happened to add");
+        assertTrue(opened.connections().values().iterator().next().open(),
+                "the published aperture flips open");
+        assertTrue(harness.doorRecord().open());
+        assertEquals(
+                CellSubstance.DOOR_OPEN,
+                harness.atmosphere.grid(harness.ship).orElseThrow().substanceAt(DOOR_CELL));
+
+        assertEquals(CommandStatus.APPLIED,
+                bridge.command(harness.doorKey(), DoorControlCommand.CLOSE).status());
+        CompartmentPublishedView closed = harness.settle();
+
+        assertFalse(closed.connections().values().iterator().next().open(),
+                "and flips back closed, so the path is a cycle rather than a one-way latch");
+        assertFalse(harness.doorRecord().open());
+        assertEquals(
+                opened.compartments().keySet(),
+                closed.compartments().keySet(),
+                "a commanded door cycle never moves compartment membership");
+    }
+
+    @Test
+    @DisplayName("an unleased seat, a wrong role, and a component that is not a door change nothing")
+    void refusedDoorCommandsChangeNothing() {
+        Harness harness = new Harness();
+        harness.settle();
+        harness.powerTheDoorMotor();
+        ComponentKey generator = harness.generatorKey();
+
+        Bridge unleased = new Bridge(harness, StationRoles.DAMAGE_CONTROL, false);
+        assertEquals(
+                StationFaultCode.NO_CONTROL_LEASE,
+                unleased.command(harness.doorKey(), DoorControlCommand.OPEN).reason().orElseThrow());
+
+        Bridge engineer = new Bridge(harness, StationRoles.ENGINEERING, true);
+        assertEquals(
+                StationFaultCode.NO_PERMISSION,
+                engineer.command(harness.doorKey(), DoorControlCommand.OPEN).reason().orElseThrow());
+
+        Bridge chief = new Bridge(harness, StationRoles.DAMAGE_CONTROL, true);
+        assertEquals(
+                StationFaultCode.TARGET_UNAVAILABLE,
+                chief.command(generator, DoorControlCommand.OPEN).reason().orElseThrow());
+
+        CompartmentPublishedView after = harness.settle();
+
+        assertEquals(1, after.connections().size());
+        assertFalse(after.connections().values().iterator().next().open(),
+                "three named refusals, and the aperture is exactly where it was");
+        assertFalse(harness.doorRecord().open());
+        assertEquals(
+                CellSubstance.DOOR_CLOSED,
+                harness.atmosphere.grid(harness.ship).orElseThrow().substanceAt(DOOR_CELL));
+    }
+
+    @Test
+    @DisplayName("an admitted command is a request: an unpowered door publishes UNPOWERED and stays shut")
+    void noClientNominatedOutcomeReachesTheTopology() {
+        Harness harness = new Harness();
+        harness.settle();
+        // Deliberately no generator: the hull has a door and no watts to move its motor.
+        Bridge bridge = new Bridge(harness, StationRoles.DAMAGE_CONTROL, true);
+
+        assertEquals(CommandStatus.APPLIED,
+                bridge.command(harness.doorKey(), DoorControlCommand.OPEN).status(),
+                "the protocol admits the request, because admission is about the operator");
+        CompartmentPublishedView after = harness.settle();
+
+        assertEquals(1, after.connections().size());
+        assertFalse(after.connections().values().iterator().next().open(),
+                "but the client asked for an outcome it does not get to decide");
+        assertFalse(harness.doorRecord().open());
+        BulkheadStatus status = harness.decompression.last(harness.ship).orElseThrow()
+                .bulkheads().stream()
+                .filter(each -> each.component().equals(harness.doorKey()))
+                .findFirst()
+                .orElseThrow();
+        assertEquals(BulkheadOutcome.UNPOWERED, status.outcome());
+        assertEquals(DOOR_CELL, status.cell(),
+                "and the cell the outcome names is the one discovery authored from the placed"
+                        + " block; the command could not have nominated one, because"
+                        + " CommandTarget.OnComponent and DoorControlPayload carry no cell at all");
     }
 
     @Test

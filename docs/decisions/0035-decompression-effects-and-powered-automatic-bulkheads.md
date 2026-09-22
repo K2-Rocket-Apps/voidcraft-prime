@@ -2,8 +2,10 @@
 
 - **Status:** **Proposed** — Issue #30's server-authoritative P3/P5/P6/P8 path, exact connection
   geometry, bounded entity adapter, durable bulkhead policy, real role-scoped Fabric delivery,
-  alarms, diagnostics, and work-bound benchmarks run in the normal Gradle test graph. Absolute
-  ADR-0003 timing and bandwidth percentiles remain blocked because no `ref-server` is registered.
+  alarms, diagnostics, and work-bound benchmarks run in the normal Gradle test graph. Decision D3's
+  station command contract is owned and proved by [Issue #100](https://github.com/CrazyMan28/voidcraft-prime/issues/100).
+  Absolute ADR-0003 timing and bandwidth percentiles remain blocked because no `ref-server` is
+  registered.
 - **Decision date:** 2026-08-25
 - **Owner:** [Issue #30](https://github.com/CrazyMan28/voidcraft-prime/issues/30)
 - **Prerequisites:** [ADR-0002](0002-boundaries-authority-tick-thread-model.md),
@@ -80,6 +82,24 @@ are refused. The policy survives the ordinary component store and restart path.
 normal session, role, lease, lifecycle, target, and queue gates run before its handler stages an
 `OPEN`, `CLOSE`, or `AUTOMATIC` request. Pressure doors may be moved manually; only a connection
 whose physical block grading is `bulkheadCapable` may be armed automatic.
+
+**Issue #100 owns that command contract** and supersedes ADR-0033's row about deferring it. Two
+things follow from owning it rather than inheriting it. Stage 9 resolves the named component *as a
+door*: a component that does not exist and a component that is not a door both answer
+`TARGET_UNAVAILABLE`, because telling them apart would let anyone holding a Damage Control lease
+enumerate component keys and read back each one's type, and because a type mismatch is permanent
+rather than the transient `COMPONENT_UNAVAILABLE` a client is entitled to retry. The same merge
+applies to the intake's own `COMPONENT_UNKNOWN` and `NOT_A_DOOR`. Those two are unreachable through
+the station path once stage 9 filters them — `StationCommandBus.dispatch` calls `resolveTarget` and
+`apply` as adjacent statements on the game thread inside one P3 drain, so no mutation can land
+between them. They stay because `DoorCommandPort` is a module boundary whose implementation must
+refuse any caller safely, not because a race exists between the two stages.
+
+The command surface carries a component key and one of three enum requests, and nothing else. No
+cell, no aperture, and no outcome is client-nominated: an admitted request is a request, and an
+unpowered door publishes `UNPOWERED` and stays shut while its operator's command reads `APPLIED`.
+That is the difference between admitting an operator and agreeing with them, and it is asserted
+rather than described.
 
 Door movement follows the established transient-power cadence:
 
