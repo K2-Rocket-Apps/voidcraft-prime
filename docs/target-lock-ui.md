@@ -152,9 +152,11 @@ told apart by the word ("degraded" against "lost") and by the ring, not by colou
 | Piece | Module | Role |
 |---|---|---|
 | `LockIndicatorPresentation`, `LockIndicatorLayout`, `LockPalette`, `LockArc`, `LockMotion`, `LockTracker`, `LockCue` | `voidcraft-client` | pure and engine-agnostic: every decision, all unit-tested |
+| `LockPanel` | `voidcraft-client` | how many rows a bounded console panel fits, and what it says about the rest |
 | `LockIndicator` | `voidcraft-adapter-fabric-client` | draws a `Track` into any `GuiGraphics` at any origin |
 | `ScienceClientState` | `voidcraft-adapter-fabric-client` | feeds reports to the tracker, owns the tick clock and the cue sink |
-| `ScienceHud` | `voidcraft-adapter-fabric-client` | the corner readout: today's caller |
+| `ScienceHud` | `voidcraft-adapter-fabric-client` | the corner readout: one caller |
+| `TacticalConsolePanel` / `TacticalConsoleScreen` | `voidcraft-adapter-fabric-client` | the Tactical console: the other caller |
 
 `LockIndicator` draws and does not decide: which words, colours, ring mode, segment count, meter fill,
 pulse, and row height all come from the pure classes and are unit-tested, including that a fully
@@ -164,13 +166,58 @@ answers and calling the engine, which is verified only by the screenshots below.
 There is no separate "shared UI module" in this repository. Engine-agnostic derivation lives in
 `voidcraft-client` and drawing lives in `voidcraft-adapter-fabric-client`, so that split *is* the
 shared component. `LockIndicator.render(graphics, font, x, y, track, tick, config)` owns no screen
-position and returns the height it used, so a Tactical console screen adopts it by calling the same
-method with its own origin and stacking rows by that height; it is laid out to `LockIndicator.WIDTH`
-(184 px). **No Tactical console screen exists yet** (#135 builds the console blocks, #162 designs what
-Tactical shows), so the corner readout — which `ScienceHud` already describes as the "Science and
-Tactical corner readout" — is the only surface using it today. The acceptance criterion "used by both
-Tactical and the in-world HUD from one implementation" is therefore met in design and **not
-demonstrated by a second caller**; adoption by the console is that issue's layout work.
+position and returns the height it used, so a caller places it at its own origin and stacks rows by
+that height; it is laid out to `LockIndicator.WIDTH` (184 px).
+
+**Both callers exist.** The corner HUD (`ScienceHud`, which already calls itself the "Science and
+Tactical corner readout") draws down the screen edge from `(6, 6)`; the Tactical console draws the
+same rows inside a 204×196 panel. Neither owns the component and neither has a copy of it: the
+words, colours, ring, meter, easing and row heights come from the same `voidcraft-client` classes,
+and both read the same `ScienceClientState` tracker, so the two surfaces cannot disagree about a
+lock. `LockPublicationEndToEndTest.bothSurfacesReadTheSameRows` pins that they read one tracker, and
+the screenshots in [`verification/issue-163-lock-ui/`](../verification/issue-163-lock-ui/README.md)
+show the console drawing locks the authoritative `LockSystem` produced.
+
+### The Tactical console
+
+![The Tactical console panel, drawing locks the real lock system produced](../verification/issue-163-lock-ui/tactical-console.png)
+
+*Acquiring, locked, and degraded-and-jammed, in a real development client. Every number in the
+shot came out of the authoritative `LockSystem` and the real wire codec, not out of a literal —
+see [Verification](#verification).*
+
+`voidcraft:tactical_console` is a third physical bridge console block beside Helm and Engineering —
+the same `BridgeStationBlock`, constructed with `StationRoles.TACTICAL` and `ControlSharing.SHARED`,
+so it binds, seats, refuses, and lights with the ship's alert exactly as they do. Sharing rather
+than exclusive: `EXCLUSIVE` exists for Helm's single flight token, and a designation and the locks
+it produces are per observer, so two Tactical seats do not contend.
+
+Sitting at it is what makes a player a sensor observer (`SensorObserverSync` reconciles observers
+against open station sessions), which is why closing the screen leaves the seat — otherwise the
+server would keep publishing this seat's locks to somebody who walked away.
+
+The panel shows this seat's locks, in the order the server sent them, and one line for the suite's
+own interference band when it has anything to say. It shows nothing else, and that is the scope
+line rather than an unfinished state:
+
+- **Tactical's information design is #162.** The contact list, the firing solution, the weapon and
+  point-defense surface, and the designation command belong to that issue. This panel is the frame
+  they arrive in.
+- **Its menu carries two integers**, `present` and the ship's alert level. The locks do not travel
+  through it: they arrive per observer on `voidcraft:science_report`, already filtered by the server
+  to what this seat knows, and a `ContainerData` is a per-hull channel open to whoever is standing
+  at the block. Republishing locks through it would be a second, wider path to facts the narrow one
+  already delivers correctly.
+- **There is no command surface.** Designating needs a target to name, which needs the contact list
+  this panel does not draw yet. A button with nothing to point at would be inventing a command path
+  rather than building one.
+
+A console panel is a fixed rectangle and a seat may hold up to `LockProjection.MAXIMUM_PER_OBSERVER`
+(16) locks whose rows differ in height, so what fits is a real decision and `LockPanel` makes it,
+unit-tested: rows keep their published order, a row is never half-drawn, a line is reserved for the
+count of what did not fit before the rows are fitted, and a seat holding nothing reads "no locks
+held" rather than as an empty panel. A console with no ship reads "NO SIGNAL", which comes from the
+block entity clearing its status array when it is bound to nothing.
 
 ### The audio hook
 
@@ -201,7 +248,9 @@ Issue #163 lists three dependencies:
 - **UI visual language (#148)**, open, supplies the palette and state vocabulary. `LockPalette`
   follows the `AlertPalette` / `ShieldImpactPalette` pattern in the meantime; folding it into a shared
   palette is a change to that one file.
-- **Tactical console information design (#162)**, open, is the main consumer — see above.
+- **Tactical console information design (#162)**, open, decides what Tactical shows. The console
+  block and its panel exist now (see above) so this component has its second consumer; #162's own
+  content — contacts, solution, weapons, the designation command — is still that issue's.
 - **Combat audio pass (#168)**: its first pass (PR #181) is merged and deliberately shipped without
   these cues, and #168 is still open. It now owes the two samples and the sink.
 
@@ -220,14 +269,29 @@ What was checked by a **real client**, in
   English. Every other string is shorter, so a longer translation is the only thing that could.
 - Screenshots of every state with the default and the colour-safe palette, and a clip of an
   acquisition completing, being jammed, and being lost.
+- **The Tactical console panel, drawing locks the authoritative `LockSystem` produced** —
+  acquiring at a real 17 %, locked at a real 90 %, degraded and jammed with a real `SEVERE` band,
+  lost as a deliberate release, no locks held, and no signal. Those rows were not typed: each one
+  came out of a knowledge ledger, a designation, the real lock system ticked, the production report
+  path, and the real wire codec, inside the running client. The server and client state behind
+  every row in the shot is logged beside it in `tactical-console-state.txt`.
 
-**What that does not prove.** The locks in those captures are **synthetic**: reports built in code
-and fed through the real `LockTracker` and `LockIndicator`, drawn on the title screen. They show how
-the component *looks*. They do not show a live server publishing real locks to a client and the HUD
-following them in a world, which nobody has run. Also unverified: any GUI scale other than 2 and any
-window size other than 1280×720; a longer translation; how the pulse and the 20 Hz easing *feel* on
-real hardware (the clip is software-rendered); and the settle, decay, and ring size, which are tunables
-nobody has played with. The Tactical console adoption and the audio sample are not part of this change.
+And by an end-to-end test with no client in it,
+`LockPublicationEndToEndTest` (`modules/voidcraft-bootstrap/src/test`): the same real pipeline —
+ledger, designation, `LockSystem`, `ScienceReplicationHook.reportOf`, `ScienceProjectionCodec`,
+`LockTracker` — asserted through acquisition, a jammer, and a release, including that the client
+never advances a lock of its own and that both surfaces read one tracker. Its assertions were
+checked by mutation: removing the designation, the jammer, or the release each turns a test red.
+
+**What that does not prove.** Nobody has yet stood at a Tactical console *in a world*, on a ship
+whose own sensor suite detected another hull, and watched a lock acquire — the remaining gap is a
+live in-world run, and it needs tooling this issue does not add (a sensor array on the dev fixture
+rig and a designation command; #135 and #162 are where the console's own content and the rest of
+the bridge come from). The `lock-states*.png` captures and the clip still show **synthetic** rows,
+and only the Tactical captures show server-produced ones. Also unverified: any GUI scale other
+than 2 and any window size other than 1280×720; a longer translation; how the pulse and the 20 Hz
+easing *feel* on real hardware (everything here is software-rendered); and the settle, decay, and
+ring size, which are tunables nobody has played with. The audio sample is still #168's.
 
 - Text is built when the published lock changes and kept on the track, so a frame between changes
   builds none of *our* `Component`s; vanilla's own text layout still allocates per drawn string, as

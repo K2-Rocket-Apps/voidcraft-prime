@@ -34,14 +34,27 @@ public final class BridgeRegistrations {
     public static final Block ENGINEERING_CONSOLE_BLOCK = new BridgeStationBlock(
             consoleProperties(), StationRoles.ENGINEERING, ControlSharing.SHARED);
 
+    /**
+     * The physical Tactical console block.
+     *
+     * <p>Shared rather than exclusive: {@link ControlSharing#EXCLUSIVE} exists for Helm's single
+     * flight token, and nothing Tactical does holds one. Two operators at two Tactical consoles
+     * each designate their own target and see their own locks, because a designation and the locks
+     * it produces are per observer (Issue #36) rather than per hull.
+     */
+    public static final Block TACTICAL_CONSOLE_BLOCK = new BridgeStationBlock(
+            consoleProperties(), StationRoles.TACTICAL, ControlSharing.SHARED);
+
     /** The physical external-view instrument block. */
     public static final Block VIEWPORT_BLOCK = new BridgeViewportBlock(consoleProperties());
 
     private static BlockEntityType<BridgeStationBlockEntity> helmStationBlockEntityType;
     private static BlockEntityType<BridgeStationBlockEntity> engineeringStationBlockEntityType;
+    private static BlockEntityType<BridgeStationBlockEntity> tacticalStationBlockEntityType;
     private static BlockEntityType<BridgeViewportBlockEntity> viewportBlockEntityType;
     private static MenuType<EngineeringConsoleMenu> engineeringMenuType;
     private static MenuType<HelmConsoleMenu> helmMenuType;
+    private static MenuType<TacticalConsoleMenu> tacticalMenuType;
     private static MenuType<BridgeViewportMenu> viewportMenuType;
 
     private BridgeRegistrations() {
@@ -51,12 +64,15 @@ public final class BridgeRegistrations {
     public static void registerAll() {
         Registry.register(BuiltInRegistries.BLOCK, BridgeIds.HELM_CONSOLE, HELM_CONSOLE_BLOCK);
         Registry.register(BuiltInRegistries.BLOCK, BridgeIds.ENGINEERING_CONSOLE, ENGINEERING_CONSOLE_BLOCK);
+        Registry.register(BuiltInRegistries.BLOCK, BridgeIds.TACTICAL_CONSOLE, TACTICAL_CONSOLE_BLOCK);
         Registry.register(BuiltInRegistries.BLOCK, BridgeIds.VIEWPORT, VIEWPORT_BLOCK);
 
         Registry.register(BuiltInRegistries.ITEM, BridgeIds.HELM_CONSOLE,
                 new BlockItem(HELM_CONSOLE_BLOCK, new FabricItemSettings()));
         Registry.register(BuiltInRegistries.ITEM, BridgeIds.ENGINEERING_CONSOLE,
                 new BlockItem(ENGINEERING_CONSOLE_BLOCK, new FabricItemSettings()));
+        Registry.register(BuiltInRegistries.ITEM, BridgeIds.TACTICAL_CONSOLE,
+                new BlockItem(TACTICAL_CONSOLE_BLOCK, new FabricItemSettings()));
         Registry.register(BuiltInRegistries.ITEM, BridgeIds.VIEWPORT,
                 new BlockItem(VIEWPORT_BLOCK, new FabricItemSettings()));
 
@@ -82,6 +98,15 @@ public final class BridgeRegistrations {
                                         StationRoles.ENGINEERING, ControlSharing.SHARED),
                                 ENGINEERING_CONSOLE_BLOCK)
                         .build());
+        tacticalStationBlockEntityType = Registry.register(
+                BuiltInRegistries.BLOCK_ENTITY_TYPE,
+                BridgeIds.TACTICAL_CONSOLE,
+                FabricBlockEntityTypeBuilder.create(
+                                (pos, state) -> new BridgeStationBlockEntity(
+                                        tacticalStationBlockEntityType, pos, state,
+                                        StationRoles.TACTICAL, ControlSharing.SHARED),
+                                TACTICAL_CONSOLE_BLOCK)
+                        .build());
         viewportBlockEntityType = Registry.register(
                 BuiltInRegistries.BLOCK_ENTITY_TYPE,
                 BridgeIds.VIEWPORT,
@@ -92,11 +117,14 @@ public final class BridgeRegistrations {
         engineeringMenuType =
                 ScreenHandlerRegistry.registerSimple(BridgeIds.ENGINEERING_CONSOLE, EngineeringConsoleMenu::new);
         helmMenuType = ScreenHandlerRegistry.registerSimple(BridgeIds.HELM_CONSOLE, HelmConsoleMenu::new);
+        tacticalMenuType =
+                ScreenHandlerRegistry.registerSimple(BridgeIds.TACTICAL_CONSOLE, TacticalConsoleMenu::new);
         viewportMenuType = ScreenHandlerRegistry.registerSimple(BridgeIds.VIEWPORT, BridgeViewportMenu::new);
 
         ItemGroupEvents.modifyEntriesEvent(CreativeModeTabs.REDSTONE_BLOCKS).register(entries -> {
             entries.accept(HELM_CONSOLE_BLOCK);
             entries.accept(ENGINEERING_CONSOLE_BLOCK);
+            entries.accept(TACTICAL_CONSOLE_BLOCK);
             entries.accept(VIEWPORT_BLOCK);
         });
     }
@@ -117,6 +145,15 @@ public final class BridgeRegistrations {
      */
     public static BlockEntityType<BridgeStationBlockEntity> engineeringStationBlockEntityType() {
         return engineeringStationBlockEntityType;
+    }
+
+    /**
+     * The Tactical console's block entity type.
+     *
+     * @return the type
+     */
+    public static BlockEntityType<BridgeStationBlockEntity> tacticalStationBlockEntityType() {
+        return tacticalStationBlockEntityType;
     }
 
     /**
@@ -144,6 +181,15 @@ public final class BridgeRegistrations {
      */
     public static MenuType<HelmConsoleMenu> helmMenuType() {
         return helmMenuType;
+    }
+
+    /**
+     * The Tactical console menu type.
+     *
+     * @return the type
+     */
+    public static MenuType<TacticalConsoleMenu> tacticalMenuType() {
+        return tacticalMenuType;
     }
 
     /**

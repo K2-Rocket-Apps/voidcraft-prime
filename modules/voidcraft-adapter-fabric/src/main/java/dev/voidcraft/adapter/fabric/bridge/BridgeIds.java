@@ -17,6 +17,9 @@ public final class BridgeIds {
     /** Physical Engineering console block, block entity, and menu. */
     public static final ResourceLocation ENGINEERING_CONSOLE = id("engineering_console");
 
+    /** Physical Tactical console block, block entity, and menu. */
+    public static final ResourceLocation TACTICAL_CONSOLE = id("tactical_console");
+
     /** Physical external-view instrument block, block entity, and menu. */
     public static final ResourceLocation VIEWPORT = id("viewport");
 

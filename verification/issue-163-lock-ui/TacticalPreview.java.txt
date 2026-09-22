@@ -1,0 +1,267 @@
+package dev.voidcraft.bootstrap.sensor;
+
+import dev.voidcraft.adapter.fabric.client.bridge.TacticalConsolePanel;
+import dev.voidcraft.client.bridge.AccessibilityConfig;
+import dev.voidcraft.client.lock.LockCueSink;
+import dev.voidcraft.client.lock.LockTracker;
+import dev.voidcraft.client.sensor.ScienceHudPresentation;
+import dev.voidcraft.contract.sensor.ContactProjection;
+import dev.voidcraft.contract.sensor.ScienceProjection;
+import dev.voidcraft.contract.sensor.ScienceProjectionCodec;
+import dev.voidcraft.domain.ewar.InterferenceIndex;
+import dev.voidcraft.domain.lock.LockRegistry;
+import dev.voidcraft.domain.lock.LockSystem;
+import dev.voidcraft.domain.sensor.DiscoveredSubsystems;
+import dev.voidcraft.domain.sensor.KnowledgeLedger;
+import dev.voidcraft.domain.sensor.Observation;
+import dev.voidcraft.domain.sensor.ObserverContext;
+import dev.voidcraft.domain.targeting.TargetDesignation;
+import dev.voidcraft.domain.targeting.TargetDesignationRegistry;
+import dev.voidcraft.domain.targeting.TargetSolutionService;
+import dev.voidcraft.domain.targeting.TargetSolutionTuning;
+import dev.voidcraft.model.actor.ActorKey;
+import dev.voidcraft.model.ewar.InterferenceBand;
+import dev.voidcraft.model.lock.LockTuning;
+import dev.voidcraft.model.pointdefense.PointDefenseModeCounts;
+import dev.voidcraft.model.sensor.Confidence;
+import dev.voidcraft.model.sensor.ContactEstimate;
+import dev.voidcraft.model.sensor.ContactToken;
+import dev.voidcraft.model.sensor.DecayPolicy;
+import dev.voidcraft.model.sensor.KnowledgeBudget;
+import dev.voidcraft.model.sensor.ObserverId;
+import dev.voidcraft.model.sensor.Provenance;
+import dev.voidcraft.model.sensor.ScanThresholds;
+import dev.voidcraft.model.sensor.ScanTier;
+import dev.voidcraft.model.sensor.SharePolicy;
+import dev.voidcraft.model.ship.ShipKey;
+import dev.voidcraft.model.space.WorldPoint;
+import dev.voidcraft.model.space.WorldVector;
+import dev.voidcraft.model.station.StationPermissions;
+import dev.voidcraft.model.station.StationRoles;
+import dev.voidcraft.model.time.TickStamp;
+import dev.voidcraft.replication.lock.LockProjector;
+import dev.voidcraft.replication.sensor.ContactProjector;
+import dev.voidcraft.replication.sensor.ScienceProjector;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.util.List;
+import java.util.Optional;
+import java.util.function.Function;
+import java.util.function.ToIntFunction;
+import net.fabricmc.fabric.api.client.screen.v1.ScreenEvents;
+import net.minecraft.client.Minecraft;
+import net.minecraft.client.gui.GuiGraphics;
+import net.minecraft.client.gui.screens.TitleScreen;
+import net.minecraft.network.chat.Component;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+
+/**
+ * TEMPORARY, NEVER COMMITTED. Draws the real Tactical console panel on the title screen, with locks
+ * produced by the real server pipeline rather than typed in: a knowledge ledger, a designation, the
+ * real LockSystem ticked, the production report path, the real wire codec, and the real client
+ * LockTracker. It lives in dev.voidcraft.bootstrap.sensor because ScienceReplicationHook.reportOf is
+ * package-visible, and it is exactly the production report path that should be in the picture.
+ *
+ * <p>Set 1 (default): acquiring, locked, degraded and jammed. Set 2 (flag file
+ * /tmp/tacticalpreview-set2.flag): lost, no locks held, no signal.
+ */
+public final class TacticalPreview {
+
+    private static final Logger LOGGER = LoggerFactory.getLogger("voidcraft/tacticalpreview");
+    private static final Path SET_2_FLAG = Path.of("/tmp/tacticalpreview-set2.flag");
+
+    private static final ShipKey OBSERVER_SHIP = new ShipKey(1L);
+    private static final ShipKey TARGET_SHIP = new ShipKey(2L);
+    private static final ContactProjector CONTACTS = new ContactProjector(DecayPolicy.DEFAULT);
+    private static final ScienceProjector SCIENCE = new ScienceProjector(ScanThresholds.DEFAULT);
+    private static final LockProjector LOCKS = new LockProjector();
+
+    private static Scene acquiring;
+    private static Scene locked;
+    private static Scene jammed;
+    private static Scene lost;
+    private static LockTracker empty;
+    private static boolean logged;
+
+    private TacticalPreview() {
+    }
+
+    public static void register() {
+        ScreenEvents.AFTER_INIT.register((client, screen, width, height) -> {
+            if (screen instanceof TitleScreen) {
+                ScreenEvents.afterRender(screen).register((s, graphics, mx, my, delta) -> draw(client, graphics));
+            }
+        });
+    }
+
+    /** One tactical seat and the authoritative systems that give it a lock. */
+    private static final class Scene {
+
+        final KnowledgeLedger ledger = new KnowledgeLedger(KnowledgeBudget.PATROL, DecayPolicy.DEFAULT);
+        final TargetDesignationRegistry designations = new TargetDesignationRegistry();
+        final LockRegistry locks = new LockRegistry(LockTuning.DEFAULT);
+        final ObserverContext observer = ObserverContext.seated(
+                new ObserverId(1L), new ActorKey(100L), OBSERVER_SHIP, StationRoles.TACTICAL, 0L,
+                StationPermissions.standard(), SharePolicy.CREW);
+        final TargetSolutionService solutions;
+        final LockSystem system;
+        final ScienceProjectionCodec codec = new ScienceProjectionCodec();
+        final LockTracker tracker = new LockTracker(LockCueSink.NONE);
+
+        int jammingPermille;
+        long tick = 100L;
+        long clientTick;
+        ScienceProjection last;
+
+        Scene() {
+            ledger.register(observer);
+            solutions = new TargetSolutionService(ledger, new DiscoveredSubsystems(8), TargetSolutionTuning.DEFAULT);
+            system = new LockSystem(ledger, designations, solutions, locks, LockTuning.DEFAULT);
+            system.useInterference(new InterferenceIndex() {
+
+                @Override
+                public int againstLock(ObserverId who, ShipKey target, TickStamp now) {
+                    return jammingPermille;
+                }
+
+                @Override
+                public int againstSuite(ShipKey observerShip, TickStamp now) {
+                    return jammingPermille;
+                }
+            });
+            observe();
+        }
+
+        Scene observe() {
+            ledger.observe(observer.id(), Observation.genuine(
+                    TARGET_SHIP, ScanTier.DEEP, new Confidence(950),
+                    new ContactEstimate(new WorldPoint(0, 64, -120), new WorldVector(0, 0, 0), 4.0, 1.0, 8.0),
+                    Provenance.OWN_SENSORS, List.of(), new TickStamp(tick)));
+            return this;
+        }
+
+        Scene designate() {
+            designations.designate(observer.id(),
+                    TargetDesignation.ofHull(
+                            ledger.knowledgeOf(observer.id()).orElseThrow().of(TARGET_SHIP).orElseThrow().token(),
+                            new TickStamp(tick)));
+            return this;
+        }
+
+        Scene release() {
+            designations.clear(observer.id());
+            return this;
+        }
+
+        Scene step(int ticks) {
+            for (int step = 0; step < ticks; step++) {
+                tick++;
+                observe();
+                system.tick(new TickStamp(tick));
+                ToIntFunction<ShipKey> interference = ship -> jammingPermille;
+                ScienceProjection report = ScienceReplicationHook.reportOf(
+                        CONTACTS, SCIENCE, LOCKS, solutions, designations, Optional.of(locks),
+                        ship -> Optional.empty(), interference, ship -> PointDefenseModeCounts.NONE,
+                        ledger.knowledgeOf(observer.id()).orElseThrow(), new TickStamp(tick),
+                        TargetSolutionTuning.DEFAULT.analysisFreshTicks());
+                last = codec.decode(codec.encode(report));
+                tracker.accept(ScienceHudPresentation.lockRowsOf(last), clientTick, tier(last));
+                tracker.advance(++clientTick, AccessibilityConfig.defaults());
+            }
+            return this;
+        }
+
+        private static Function<ContactToken, Optional<ScanTier>> tier(ScienceProjection report) {
+            return token -> {
+                for (ContactProjection contact : report.knowledge().contacts()) {
+                    if (contact.token().equals(token)) {
+                        return Optional.of(contact.tier());
+                    }
+                }
+                return Optional.empty();
+            };
+        }
+
+        Optional<InterferenceBand> band() {
+            return last == null ? Optional.empty() : ScienceHudPresentation.interferenceRowOf(last);
+        }
+
+        String describe(String name) {
+            return name + ": server=" + locks.of(observer.id(), TARGET_SHIP)
+                    .map(record -> record.cycle().state() + "/" + record.lastCause())
+                    .orElse("none")
+                    + " shown=" + (tracker.size() == 0 ? "none"
+                            : tracker.track(0).readout().state() + "/" + tracker.track(0).readout().cause()
+                                    + " quality=" + tracker.track(0).readout().qualityPermille()
+                                    + " progress=" + tracker.track(0).readout().progressPermille()
+                                    + " band=" + tracker.track(0).readout().jamming());
+        }
+    }
+
+    private static void seed() {
+        acquiring = new Scene().designate();
+        acquiring.step(6);
+
+        locked = new Scene().designate();
+        locked.step(64);
+
+        jammed = new Scene().designate();
+        jammed.step(64);
+        jammed.jammingPermille = 1000;
+        jammed.step(12);
+
+        lost = new Scene().designate();
+        lost.step(64);
+        lost.release();
+        lost.step(3);
+
+        empty = new LockTracker(LockCueSink.NONE);
+    }
+
+    private static void draw(Minecraft client, GuiGraphics graphics) {
+        if (acquiring == null) {
+            seed();
+        }
+        AccessibilityConfig config = AccessibilityConfig.defaults();
+        boolean setTwo = Files.exists(SET_2_FLAG);
+        int gap = 8;
+        int top = 10;
+        int stride = TacticalConsolePanel.WIDTH + gap;
+        if (setTwo) {
+            panel(graphics, client, gap, top, lost.tracker, lost.clientTick, lost.band(), true, config);
+            panel(graphics, client, gap + stride, top, empty, 0L, Optional.empty(), true, config);
+            panel(graphics, client, gap + 2 * stride, top, empty, 0L, Optional.empty(), false, config);
+        } else {
+            panel(graphics, client, gap, top, acquiring.tracker, acquiring.clientTick,
+                    acquiring.band(), true, config);
+            panel(graphics, client, gap + stride, top, locked.tracker, locked.clientTick, locked.band(), true, config);
+            panel(graphics, client, gap + 2 * stride, top, jammed.tracker, jammed.clientTick,
+                    jammed.band(), true, config);
+        }
+        if (!logged) {
+            logged = true;
+            LOGGER.info("TACTICALPREVIEW {}", acquiring.describe("acquiring"));
+            LOGGER.info("TACTICALPREVIEW {}", locked.describe("locked"));
+            LOGGER.info("TACTICALPREVIEW {}", jammed.describe("jammed"));
+            LOGGER.info("TACTICALPREVIEW {}", lost.describe("lost"));
+            LOGGER.info("TACTICALPREVIEW panel {}x{} set2={}",
+                    TacticalConsolePanel.WIDTH, TacticalConsolePanel.HEIGHT, setTwo);
+        }
+    }
+
+    private static void panel(
+            GuiGraphics graphics,
+            Minecraft client,
+            int left,
+            int top,
+            LockTracker tracker,
+            long clientTick,
+            Optional<InterferenceBand> band,
+            boolean present,
+            AccessibilityConfig config) {
+        TacticalConsolePanel.render(graphics, client.font, left, top,
+                Component.translatable("screen.voidcraft.tactical_console.title"),
+                present, 0, tracker, clientTick, band, config);
+    }
+}

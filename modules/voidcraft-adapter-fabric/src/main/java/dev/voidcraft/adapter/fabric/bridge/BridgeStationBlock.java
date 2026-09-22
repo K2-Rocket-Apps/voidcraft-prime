@@ -27,8 +27,8 @@ import net.minecraft.world.phys.BlockHitResult;
 import org.jetbrains.annotations.Nullable;
 
 /**
- * A physical bridge station console: Helm and Engineering are two instances of this one class,
- * distinguished by the {@link StationRole} each is constructed with.
+ * A physical bridge station console: Helm, Engineering, and Tactical are three instances of this
+ * one class, distinguished by the {@link StationRole} each is constructed with.
  *
  * <p>{@link #ALERT_LEVEL} is the block's one dynamic property. It is not gameplay state — nothing
  * reads it back as an input — it exists so the console's own light output is a direct, always-on,
@@ -98,10 +98,24 @@ public final class BridgeStationBlock extends BaseEntityBlock {
     @Nullable
     @Override
     public BlockEntity newBlockEntity(BlockPos pos, BlockState state) {
-        BlockEntityType<BridgeStationBlockEntity> type = role.equals(StationRoles.ENGINEERING)
-                ? BridgeRegistrations.engineeringStationBlockEntityType()
-                : BridgeRegistrations.helmStationBlockEntityType();
-        return new BridgeStationBlockEntity(type, pos, state, role, sharing);
+        return new BridgeStationBlockEntity(blockEntityTypeFor(role), pos, state, role, sharing);
+    }
+
+    /**
+     * The block entity type registered for one console role.
+     *
+     * <p>Each role has its own type because a block entity is reconstructed from saved NBT with no
+     * reference to the block that is present, so one shared type would reassign every console to
+     * whichever role the factory hardcoded. See {@link BridgeRegistrations}.
+     */
+    private static BlockEntityType<BridgeStationBlockEntity> blockEntityTypeFor(StationRole role) {
+        if (role.equals(StationRoles.ENGINEERING)) {
+            return BridgeRegistrations.engineeringStationBlockEntityType();
+        }
+        if (role.equals(StationRoles.TACTICAL)) {
+            return BridgeRegistrations.tacticalStationBlockEntityType();
+        }
+        return BridgeRegistrations.helmStationBlockEntityType();
     }
 
     @Nullable

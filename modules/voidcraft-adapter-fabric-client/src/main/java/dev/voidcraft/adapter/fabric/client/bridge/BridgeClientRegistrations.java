@@ -19,6 +19,7 @@ public final class BridgeClientRegistrations {
     public static void registerAll() {
         MenuScreens.register(BridgeRegistrations.helmMenuType(), HelmConsoleScreen::new);
         MenuScreens.register(BridgeRegistrations.engineeringMenuType(), EngineeringConsoleScreen::new);
+        MenuScreens.register(BridgeRegistrations.tacticalMenuType(), TacticalConsoleScreen::new);
         MenuScreens.register(BridgeRegistrations.viewportMenuType(), BridgeViewportScreen::new);
     }
 }
