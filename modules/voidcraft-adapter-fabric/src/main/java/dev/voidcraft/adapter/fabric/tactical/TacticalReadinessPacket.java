@@ -66,9 +66,16 @@ public final class TacticalReadinessPacket {
         Objects.requireNonNull(buf, "buf");
         long shipId = buf.readLong();
         if (!buf.readBoolean()) {
+            if (buf.isReadable()) {
+                throw new IllegalArgumentException("tactical readiness removal carries trailing bytes");
+            }
             return Payload.clear(shipId);
         }
-        return Payload.report(shipId, CODEC.decode(buf.readByteArray(MAX_ENCODED_BYTES)));
+        TacticalReadinessProjection report = CODEC.decode(buf.readByteArray(MAX_ENCODED_BYTES));
+        if (buf.isReadable()) {
+            throw new IllegalArgumentException("tactical readiness packet carries trailing bytes");
+        }
+        return Payload.report(shipId, report);
     }
 
     /**

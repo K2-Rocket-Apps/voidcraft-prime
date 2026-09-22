@@ -171,7 +171,7 @@ class TacticalConsolePresentationTest {
         TacticalConsoleView view = scienceOnly(TacticalFixtures.designated(contact));
         TacticalSection shields = view.section(TacticalSection.Id.TARGET_SHIELDS);
         TacticalReading weakest = value(shields, "voidcraft.tactical.target_shields.regions");
-        assertEquals(List.of(400L, 6), weakest.text().args());
+        assertEquals(List.of(40L, 6), weakest.text().args(), "the weakest face, as a percentage");
         assertEquals(List.of(12.5), value(shields, "voidcraft.tactical.target_shields.frequency").text().args());
     }
 
@@ -228,7 +228,7 @@ class TacticalConsolePresentationTest {
         TacticalSection lock = view.section(TacticalSection.Id.LOCK);
         assertEquals(held.stateKey(), keyOf(value(lock, "voidcraft.tactical.lock.state")));
         assertEquals(ConsoleState.LOCKED, value(lock, "voidcraft.tactical.lock.state").state());
-        assertEquals(List.of(1), value(lock, "voidcraft.tactical.lock.others").text().args());
+        assertEquals(List.of(1L), value(lock, "voidcraft.tactical.lock.others").text().args());
     }
 
     @Test
@@ -309,7 +309,8 @@ class TacticalConsolePresentationTest {
                 launcher(4, Optional.of(LauncherFaultCode.INOPERATIVE),
                         Optional.of(new MagazineReadiness(MunitionKind.TORPEDO, 4, 4, 0, false)))), 0, List.of(), 0);
         TacticalSection section = TacticalConsolePresentation.ordnanceSection(Optional.of(readiness));
-        assertEquals("voidcraft.tactical.status.ready", keyOf(section.lines().get(0).cells().get(0).value()));
+        assertEquals("voidcraft.tactical.status.armed", keyOf(section.lines().get(0).cells().get(0).value()),
+                "ARMED, not READY: the console's own Launch sends no target yet (#211)");
         assertEquals("voidcraft.tactical.ordnance.rounds_reloading",
                 keyOf(section.lines().get(0).cells().get(1).value()));
         assertEquals(List.of(3, 4, 10), section.lines().get(0).cells().get(1).value().text().args());
@@ -366,8 +367,8 @@ class TacticalConsolePresentationTest {
                         PowerFeed.SHORT, 450));
         TacticalSection section = TacticalConsolePresentation.ownShieldSection(Optional.of(
                 TacticalFixtures.readout(shields, AlertLevel.NOMINAL, List.of())));
-        assertEquals("voidcraft.tactical.region.collapsed", keyOf(section.lines().get(0).cells().get(0).value()));
-        assertEquals("voidcraft.tactical.region.offline", keyOf(section.lines().get(1).cells().get(0).value()));
+        assertEquals("voidcraft.tactical.region_state.down", keyOf(section.lines().get(0).cells().get(0).value()));
+        assertEquals("voidcraft.tactical.region_state.off", keyOf(section.lines().get(1).cells().get(0).value()));
         TacticalReading port = section.lines().get(2).cells().get(0).value();
         assertEquals(List.of(80), port.text().args());
         assertEquals(ConsoleState.WARNING, port.state(), "a short-fed region is a warning even at 80%");

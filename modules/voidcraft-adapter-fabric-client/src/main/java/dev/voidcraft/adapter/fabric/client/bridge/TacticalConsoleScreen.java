@@ -11,6 +11,7 @@ import dev.voidcraft.client.lock.LockTracker;
 import dev.voidcraft.client.tactical.TacticalConsolePresentation;
 import dev.voidcraft.client.tactical.TacticalConsoleView;
 import dev.voidcraft.contract.bridge.BridgeReadoutProjection;
+import dev.voidcraft.contract.sensor.ScienceProjection;
 import dev.voidcraft.contract.tactical.TacticalReadinessProjection;
 import dev.voidcraft.model.shield.ShieldRegion;
 import java.util.ArrayList;
@@ -46,6 +47,9 @@ import net.minecraft.world.entity.player.Inventory;
  */
 public final class TacticalConsoleScreen extends AbstractContainerScreen<TacticalConsoleMenu> {
 
+    private Inputs lastInputs;
+    private TacticalConsoleView lastView;
+
     /**
      * @param menu the synced menu
      * @param inventory the viewing player's inventory
@@ -66,13 +70,13 @@ public final class TacticalConsoleScreen extends AbstractContainerScreen<Tactica
                 "voidcraft.tactical.fire_primary.tooltip", BridgeStationBlockEntity.BUTTON_TACTICAL_WEAPON_FIRE);
         add(TacticalConsolePanel.launchSlot(), "voidcraft.tactical.launch_primary",
                 "voidcraft.tactical.launch_primary.tooltip", BridgeStationBlockEntity.BUTTON_TACTICAL_LAUNCHER_FIRE);
-        add(TacticalConsolePanel.pointDefenseSlot(0), "voidcraft.pointdefense.headline.off",
+        add(TacticalConsolePanel.pointDefenseSlot(0), "voidcraft.tactical.point_defense.button.off",
                 "voidcraft.tactical.point_defense.set.tooltip",
                 BridgeStationBlockEntity.BUTTON_TACTICAL_POINT_DEFENSE_OFF);
-        add(TacticalConsolePanel.pointDefenseSlot(1), "voidcraft.pointdefense.headline.auto",
+        add(TacticalConsolePanel.pointDefenseSlot(1), "voidcraft.tactical.point_defense.button.auto",
                 "voidcraft.tactical.point_defense.set.tooltip",
                 BridgeStationBlockEntity.BUTTON_TACTICAL_POINT_DEFENSE_AUTO);
-        add(TacticalConsolePanel.pointDefenseSlot(2), "voidcraft.pointdefense.headline.manual",
+        add(TacticalConsolePanel.pointDefenseSlot(2), "voidcraft.tactical.point_defense.button.manual",
                 "voidcraft.tactical.point_defense.set.tooltip",
                 BridgeStationBlockEntity.BUTTON_TACTICAL_POINT_DEFENSE_MANUAL);
         for (ShieldRegion region : ShieldRegion.values()) {
@@ -118,11 +122,18 @@ public final class TacticalConsoleScreen extends AbstractContainerScreen<Tactica
             readouts.add(locks.track(index).readout());
         }
         Optional<Long> ship = currentShip();
-        TacticalConsoleView view = TacticalConsolePresentation.viewOf(
+        Inputs inputs = new Inputs(
                 ScienceClientState.current(),
                 readouts,
                 ship.flatMap(BridgeReadoutClientState::readout).filter(BridgeReadoutProjection::available),
                 ship.flatMap(TacticalReadinessClientState::report));
+        if (!inputs.equals(lastInputs)) {
+            // The inputs change a few times a second at most; the frame rate does not re-derive.
+            lastInputs = inputs;
+            lastView = TacticalConsolePresentation.viewOf(
+                    inputs.science(), inputs.locks(), inputs.readout(), inputs.readiness());
+        }
+        TacticalConsoleView view = lastView;
         TacticalConsolePanel.render(
                 new TacticalConsoleSurface(graphics, font),
                 leftPos,
@@ -134,6 +145,14 @@ public final class TacticalConsoleScreen extends AbstractContainerScreen<Tactica
                 locks,
                 ScienceClientState.tick(),
                 accessibility);
+    }
+
+    /** What the view was last derived from, compared by value to skip re-deriving an unchanged view. */
+    private record Inputs(
+            Optional<ScienceProjection> science,
+            List<Readout> locks,
+            Optional<BridgeReadoutProjection> readout,
+            Optional<TacticalReadinessProjection> readiness) {
     }
 
     private Optional<Long> currentShip() {

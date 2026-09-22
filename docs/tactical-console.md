@@ -7,33 +7,44 @@ wrong.
 
 ## Layout
 
-The panel is 470×240 scaled pixels. At the GUI scale a 1080p display picks automatically, that fits
+The panel is 476×266 scaled pixels. At the GUI scale a 1080p display picks automatically, that fits
 on one screen with no scrolling.
 
 ```
-┌ Tactical console   Condition: WARNING ─────────────────────────────────────────────┐
-│ Forward: overcharge stress   Port: collapsed   +1 more                  (alert band) │
-│ TARGET                                  │ WEAPONS                          [Fire W1] │
-│  Contact C-7   Scan classified, 45%...  │  W1 beam READY  Cap 100% Heat 0% Pwr idle  │
-│  Size band 7/16  IFF band 4/4  Motion   │  W2 spinal CYCLING 3s ...                  │
-│  Range band 6/16  Bearing 90°–113°      │ ORDNANCE                        [Launch L1]│
-│  Conf 90%, 1s old  Plot close           │  L1 torpedo READY  Mag 3/4, next 10s ...   │
-│  Solution 62% on whole hull             │ POINT DEFENSE             [off][auto][man] │
-│ LOCK                                    │  Array auto: 2 auto, 0 man, 0 off          │
-│  (shared lock indicator: ring, meter,   │  Engaging 1 of 2   State nominal           │
-│   state, quality, reason)               │ OWN SHIELDS                                │
-│ TARGET SHIELDS                          │  Forward 100%  Pwr fed   OC 100%     [N][B]│
-│  Shields raised  Strength band 10/16    │  Aft     OFFLINE ...                 [N][B]│
-│  Weakest face UNKNOWN (not Tactical's)  │  ...six regions...                         │
-│ EWAR                                    │                                            │
-│  Interference severe  Locks jammed 1/1  │                                            │
-│ [Next target] [Release]                 │                                            │
-└─────────────────────────────────────────┴────────────────────────────────────────────┘
+┌ Tactical console   Condition !! CRITICAL ──────────────────────────────────────────────────┐
+│ Port !! collapsed   Fore ! overcharge stress   +2 more                          (alert band) │
+│ TARGET                                     │ WEAPONS                    Cap        Heat      │
+│  Tgt 7   Scan classified 99%               │  W1 spin  ~ CYCLE 3s       ! 100% low  !! 200%   │
+│  Sol 100% shield emitter stale             │  W2 spin  !! OVERHEAT      ! 100% low  !! 200%   │
+│  Rng 16/16   Brg 338°–360°                 │  W3 beam  !! NO PWR        !! 15% cut  ! 65%     │
+│  Size 16/16   IFF 4/4                      │ ORDNANCE                   Mag        Heat      │
+│  Mot moving   Conf ~ 30% 60s               │  L1 torp  ~ CYCLE 5s       3/4 +10s   !! 200%   │
+│  Plot vague                                │  L2 msl   ! MAG EMPTY      ! 0/12 +3s  !! 100%   │
+│ LOCK                          +1 other     │ POINT DEFENSE                                   │
+│  (shared lock indicator: ring, meter,      │  Array ! mixed 2/3/1                            │
+│   state, quality, reason, jamming)         │  Engaging ! 1 of 2   State !! 1 offline         │
+│ TARGET SHIELDS                             │ OWN SHIELDS          Pwr        OC              │
+│  Shields ! raised                          │  Fore   100%   ! low 95%  > 130%       [N][B]  │
+│  Str 16/16                                 │  Aft    !! DOWN  fed      100%         [N][B]  │
+│  Faces ~ UNKNOWN (role)                    │  ...one row per region...              [N][B]  │
+│  Freq ~ UNKNOWN (role)                     │                                                │
+│ EWAR                                       │                                                │
+│  Intf !! severe   Jammed ! 1 of 2          │                                                │
+│ [Next target] [Release]                    │ [Fire W1][Launch L1][off][auto][man]           │
+└────────────────────────────────────────────┴────────────────────────────────────────────────┘
 ```
 
-Every section has a fixed box. A section with more rows than its box shows `+N more`. Each command
-button sits beside the section it acts on. Every button submits a command that was already merged
-before this issue, through ADR-0018's pipeline. No new command kind was added.
+**Tables.** Weapons, ordnance and own shields are tables, with one row per mount or region and
+column headings on the section's heading row.
+
+**No wrapping.** No line ever wraps. Text that does not fit its place is cut short with an ellipsis,
+so a row is always where its box puts it. Each own-shield row is level with its own overcharge
+buttons.
+
+**Overflow.** A list with more lines than its box shows `+N more`.
+
+**Commands.** Every button submits a command that was already merged before this issue, through
+ADR-0018's pipeline. No new command kind was added.
 
 ## Where every value comes from
 
@@ -47,7 +58,7 @@ It never reads server state directly, even on an integrated server.
 
 | Section | Value shown | Projection field |
 |---|---|---|
-| Target | Contact | SR `solution.contact` (the seat's own designation) |
+| Target | Tgt | SR `solution.contact` (the seat's own designation; the same number the lock indicator shows) |
 | Target | Contacts held (no designation) | SR `knowledge.contacts` joined with `progress` (`ScienceHudPresentation.rowsOf`) |
 | Target | Scan tier and progress to next | SR `knowledge.contacts[token].tier`, `progress[token].progressPermille`, `deepestReachable` |
 | Target | Size / IFF / Motion | SR contact field `SIZE_BAND` / `IFF_RELATION` / `MOTION_STATE` (buckets) |
@@ -56,14 +67,14 @@ It never reads server state directly, even on an integrated server.
 | Target | Plot uncertainty | SR `progress[token].uncertaintyBand` / `uncertaintyBandCount` |
 | Target | Solution | SR `solution.qualityPermille`, `subsystemClass`, `staleSubsystem` |
 | Lock | State, progress, quality, reason | SR `locks[contact == target]` (`state`, `progressPermille`, `deliveredQualityPermille`, `cause`, `interference`), via the shared `LockTracker` |
-| Lock | Other locks | SR `locks` count |
+| Lock | +N other (heading row) | SR `locks`: live locks (every state except `RELEASED`) other than the target's |
 | Target shields | Shields | SR contact field `SHIELD_PRESENCE` |
 | Target shields | Strength | SR contact field `SHIELD_STRENGTH_BAND` |
-| Target shields | Weakest face | SR contact field `SHIELD_REGION_CHARGE` (gated to `SENSORS`, so always UNKNOWN for Tactical) |
+| Target shields | Faces (weakest, as a percentage) | SR contact field `SHIELD_REGION_CHARGE` (gated to `SENSORS`, so always UNKNOWN for Tactical) |
 | Target shields | Freq | SR contact field `SHIELD_FREQUENCY_EXACT` (gated to `SENSORS`, so always UNKNOWN for Tactical) |
-| Weapons | Status (READY / CYCLING / CHARGING / NO POWER / OVERHEATED / OFFLINE) | TR `weapons[i].blocking`, `cooldownSeconds`, `power` |
-| Weapons | Cap / Heat / Pwr | TR `weapons[i].capacitorPermille`, `heatPermille` + `alarm`, `power` |
-| Ordnance | Status (READY / CYCLING / OVERHEATED / MAG EMPTY / NO MAGAZINE / OFFLINE / MAG OFFLINE) | TR `launchers[i].blocking`, `cooldownSeconds`, `magazine.operational` |
+| Weapons | Status (READY / CYCLE / CHARGE / NO PWR / OVERHEAT / OFFLINE) | TR `weapons[i].blocking`, `cooldownSeconds`, `power` |
+| Weapons | Cap (charge and feed) / Heat | TR `weapons[i].capacitorPermille` + `power`, `heatPermille` + `alarm` |
+| Ordnance | Status (ARMED / CYCLE / OVERHEAT / MAG EMPTY / NO MAG / OFFLINE / MAG OFF) | TR `launchers[i].blocking`, `cooldownSeconds`, `magazine.operational` |
 | Ordnance | Mag | TR `launchers[i].magazine` (`rounds`, `capacity`, `reloadSeconds`) |
 | Ordnance | Heat | TR `launchers[i].heatPermille` + `alarm` |
 | Point defense | Array mode and counts | SR `pointDefense` (`off`, `auto`, `manual`) |
@@ -73,7 +84,7 @@ It never reads server state directly, even on an integrated server.
 | Own shields | Pwr | BR `tactical.regions[r].feed`, `feedPermille` |
 | Own shields | OC | BR `tactical.regions[r].overchargeTargetPermille` |
 | EWAR | Interference | SR `interference` |
-| EWAR | Locks jammed | SR `locks[*].cause` / `interference`, via `LockIndicatorPresentation.CauseKind.JAMMED` |
+| EWAR | Jammed | SR `locks[*].cause` grouped as `LockIndicatorPresentation.CauseKind.JAMMED`, out of the live locks |
 | Alerts | Condition | BR `alerts.shipLevel` |
 | Alerts | Each entry | BR `alerts.entries[*]` (`region` or `source`, `causeKey`, `level`) |
 | (chrome) | Bound / border alert | `TacticalConsoleMenu` status slots `IDX_PRESENT`, `TAC_IDX_SHIP_ALERT` |
@@ -84,9 +95,9 @@ When the seat has not earned a value, the console shows `UNKNOWN (reason)`. It n
 value blank and never shows zero. The reasons are:
 
 - `no report`: nothing has arrived for that section yet.
-- `scan deeper`: the seat's tier does not disclose the field.
-- `not Tactical's`: the field is gated to a domain Tactical does not hold.
-- `no data`: the field is disclosed at this tier, but the report carried no value for it.
+- `scan`: the seat's tier does not disclose the field; a deeper scan would.
+- `role`: the field is gated to a domain Tactical does not hold; no scan would help.
+- `none`: the field is disclosed at this tier, but the report carried no value for it.
 
 The disclosure matrix decides which reason applies. `TacticalConsolePresentationTest` covers the
 negative case for every section.
@@ -95,7 +106,7 @@ negative case for every section.
 
 | Control or value | Why | Follow-up |
 |---|---|---|
-| Launching a guided round at the designated target | The console's Launch sends no target, so every shipped munition is refused with `NO_TARGET_FOR_GUIDED_ROUND` | #211 |
+| Launching a guided round at the designated target | The console's Launch sends no target, so every shipped munition is refused with `NO_TARGET_FOR_GUIDED_ROUND`. A launcher with nothing else blocking it reads **ARMED**, not READY, and the button's tooltip says why | #211 |
 | Firing or setting any mount other than slot 1 | Only primary-mount commands are wired | #211 |
 | Numeric shield allocation weights | These are `POWER`-domain detail and belong on Engineering (ADR-0047 D3); Tactical is shown whether each region is fed | — |
 | An engaged seat inside ADR-0003 p95 at the widest | The Science report re-sends its whole knowledge set on each structural change | #210 |
@@ -107,4 +118,5 @@ negative case for every section.
 - **`colorSafePalette`**: switches every state colour through `ConsolePalette.stateArgb`.
 - **`flashReduced` and `motionReduced`**: reach the panel border and the embedded lock indicator
   through their existing paths.
-- The small overcharge buttons (`N`, `B`) have tooltips that name the region and the preset.
+- Every button has a tooltip. The small overcharge buttons (`N`, `B`) name the region and the
+  preset in theirs.

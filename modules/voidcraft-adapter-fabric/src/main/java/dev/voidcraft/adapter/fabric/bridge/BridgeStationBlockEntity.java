@@ -649,7 +649,7 @@ public final class BridgeStationBlockEntity extends BlockEntity implements MenuP
                 payload = new CommandPayload.LauncherFireRequestPayload(Optional.empty(), FIRE_FORWARD);
             }
             case BUTTON_TACTICAL_DESIGNATE_NEXT -> {
-                Optional<Long> token = source.nextDesignationToken(session);
+                Optional<Long> token = source.nextDesignationToken(session, ship, role);
                 if (token.isEmpty()) {
                     return Optional.empty();
                 }

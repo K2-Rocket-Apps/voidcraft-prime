@@ -297,7 +297,8 @@ class TacticalReadinessProjectorTest {
         assertTrue(rows.get(0).engaging());
         assertEquals(PowerFeed.FED, rows.get(0).power());
         assertFalse(rows.get(1).engaging());
-        assertEquals(PowerFeed.UNFED, rows.get(1).power(), "an armed AUTO mount with no share is unfed");
+        assertEquals(PowerFeed.IDLE, rows.get(1).power(),
+                "no share means nothing was reserved this tick; whether it is served is next tick's answer");
         assertFalse(rows.get(2).operational());
         assertFalse(rows.get(2).engaging(), "a wreck is not engaging whatever its stale cooldown says");
         assertEquals(PowerFeed.IDLE, rows.get(2).power());
@@ -308,19 +309,20 @@ class TacticalReadinessProjectorTest {
     // ---------------------------------------------------------------------------------------
 
     @Test
-    @DisplayName("power reads FED, SHORT, UNFED or IDLE from the committed share and current demand")
+    @DisplayName("power reads FED, SHORT, UNFED or IDLE from the committed share alone")
     void powerFeedMapping() {
         ShipKey ship = newShip();
         WeaponState charging = weaponState(0, 0, 0, ThermalAlarmLevel.NOMINAL);
         ComponentRecord fed = fixture.weapon(ship, WeaponKind.BEAM, charging);
         ComponentRecord shorted = fixture.weapon(ship, WeaponKind.BEAM, charging);
-        fixture.weapon(ship, WeaponKind.BEAM, charging);
+        ComponentRecord isolated = fixture.weapon(ship, WeaponKind.BEAM, charging);
         fixture.weapon(ship, WeaponKind.BEAM, readyBeam());
         ComponentRecord fullButServed = fixture.weapon(ship, WeaponKind.BEAM, readyBeam());
         int demand = BEAM.chargeRateWattsPerTick();
         PowerAllocationView view = allocation(ship, Map.of(
                 fed.key(), new PowerConsumerShare(demand, demand, PowerPriority.NORMAL, PowerShedReason.NONE),
                 shorted.key(), new PowerConsumerShare(demand, demand / 4, PowerPriority.LOW, PowerShedReason.PRIORITY),
+                isolated.key(), new PowerConsumerShare(demand, 0, PowerPriority.HIGH, PowerShedReason.ISOLATED),
                 fullButServed.key(), new PowerConsumerShare(
                         demand, demand, PowerPriority.NORMAL, PowerShedReason.NONE)));
 
@@ -328,24 +330,28 @@ class TacticalReadinessProjectorTest {
 
         assertEquals(PowerFeed.FED, rows.get(0).power(), "served equals demand");
         assertEquals(PowerFeed.SHORT, rows.get(1).power(), "served below demand");
-        assertEquals(PowerFeed.UNFED, rows.get(2).power(), "demand with no share at all");
+        assertEquals(PowerFeed.UNFED, rows.get(2).power(), "served nothing because no network reaches it");
         assertEquals(PowerFeed.IDLE, rows.get(3).power(), "no demand and no share");
         assertEquals(PowerFeed.FED, rows.get(4).power(),
                 "the committed share is authoritative even once the charge it bought filled the capacitor");
-        assertEquals(PowerFeed.UNFED,
+        assertEquals(PowerFeed.IDLE,
                 report(ship, Optional.empty()).weapons().get(0).power(),
-                "with no allocation at all, a mount that wants power is unfed");
+                "with no allocation at all there is no share to report");
     }
 
     @Test
-    @DisplayName("a share that demanded nothing defers to the mount's own current demand")
-    void zeroDemandShareDefersToCurrentDemand() {
+    @DisplayName("a zero or priority-shed share is never mistaken for a cut conduit")
+    void onlyIsolationIsUnfed() {
         ComponentKey key = new ComponentKey(77L);
-        PowerAllocationView view = allocation(new ShipKey(9L), Map.of(
-                key, new PowerConsumerShare(0, 0, PowerPriority.NORMAL, PowerShedReason.NONE)));
-
-        assertEquals(PowerFeed.UNFED, TacticalReadinessProjector.powerOf(key, 200, Optional.of(view)));
-        assertEquals(PowerFeed.IDLE, TacticalReadinessProjector.powerOf(key, 0, Optional.of(view)));
+        ShipKey ship = new ShipKey(9L);
+        assertEquals(PowerFeed.IDLE, TacticalReadinessProjector.powerOf(key, Optional.of(allocation(ship, Map.of(
+                key, new PowerConsumerShare(0, 0, PowerPriority.NORMAL, PowerShedReason.NONE))))));
+        assertEquals(PowerFeed.SHORT, TacticalReadinessProjector.powerOf(key, Optional.of(allocation(ship, Map.of(
+                key, new PowerConsumerShare(200, 0, PowerPriority.LOW, PowerShedReason.PRIORITY))))));
+        assertEquals(PowerFeed.SHORT, TacticalReadinessProjector.powerOf(key, Optional.of(allocation(ship, Map.of(
+                key, new PowerConsumerShare(200, 0, PowerPriority.HIGH, PowerShedReason.DEGRADED))))));
+        assertEquals(PowerFeed.UNFED, TacticalReadinessProjector.powerOf(key, Optional.of(allocation(ship, Map.of(
+                key, new PowerConsumerShare(200, 0, PowerPriority.HIGH, PowerShedReason.ISOLATED))))));
     }
 
     // ---------------------------------------------------------------------------------------

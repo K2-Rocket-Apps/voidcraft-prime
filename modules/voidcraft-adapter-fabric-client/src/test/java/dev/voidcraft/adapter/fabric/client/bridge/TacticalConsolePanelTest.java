@@ -99,6 +99,7 @@ class TacticalConsolePanelTest {
         final List<String> panels = new ArrayList<>();
         final List<Drawn> lines = new ArrayList<>();
         final List<Row> rows = new ArrayList<>();
+        final List<String> clipped = new ArrayList<>();
 
         @Override
         public void panel(int left, int top, int width, int height, int accentArgb, int shipAlertOrdinal) {
@@ -116,9 +117,24 @@ class TacticalConsolePanelTest {
         }
 
         @Override
+        public Component clip(Component text, int maxWidth) {
+            String resolved = resolve(text);
+            if (resolved.length() * GLYPH <= maxWidth) {
+                return text;
+            }
+            clipped.add(resolved);
+            int keep = Math.max(0, maxWidth / GLYPH - 1);
+            return Component.literal(resolved.substring(0, Math.min(keep, resolved.length())) + "~");
+        }
+
+        @Override
         public int lockRow(int x, int y, LockTracker.Track track, long clientTick, AccessibilityConfig config) {
             rows.add(new Row(x, y, track.readout().contact()));
             return LockIndicatorLayout.rowHeight(track.readout());
+        }
+
+        long count(String key) {
+            return lines.stream().filter(line -> line.keys().contains(key)).count();
         }
 
         boolean drew(String key) {
@@ -308,7 +324,11 @@ class TacticalConsolePanelTest {
         Recorder recorder = render(worstCase(locks), locks, true, 0, CONFIG);
         assertEquals(1, recorder.rows.size(), "one lock row, the target's");
         assertEquals(TARGET, recorder.rows.get(0).contact().value());
-        assertTrue(recorder.drew("voidcraft.tactical.lock.others"), "the other lock is counted, not dropped");
+        assertTrue(recorder.drew(TacticalConsolePanel.OTHER_LOCKS_KEY), "the other lock is counted, not dropped");
+        Drawn count = recorder.lines.stream()
+                .filter(line -> line.keys().contains(TacticalConsolePanel.OTHER_LOCKS_KEY)).findFirst().orElseThrow();
+        assertTrue(count.y() < recorder.rows.get(0).y(),
+                "the count sits on the heading row, above the indicator, never on its detail lines");
     }
 
     @Test
@@ -383,15 +403,21 @@ class TacticalConsolePanelTest {
     }
 
     @Test
-    @DisplayName("text alternatives put a state's cue in front of every value that is not normal")
+    @DisplayName("text alternatives cue exactly the values whose state is not normal, and nothing else")
     void textAlternativesCueEveryNonNormalValue() {
-        LockTracker locks = tracker();
         AccessibilityConfig off = new AccessibilityConfig(false, false, false, 1.0, false, false);
-        Recorder cued = render(worstCase(locks), locks, true, 3, CONFIG);
-        Recorder plain = render(worstCase(locks), locks, true, 3, off);
-        String critical = ConsolePalette.cueKey(ConsoleState.CRITICAL);
-        assertTrue(cued.drew(critical), "a critical value carries its cue when text alternatives are on");
-        assertFalse(plain.drew(critical), "and not when they are off");
+        int normal = ConsolePalette.stateArgb(ConsoleState.NORMAL, CONFIG);
+        for (TacticalConsoleView view : representative()) {
+            Recorder cued = render(view, tracker(), true, 3, CONFIG);
+            List<Drawn> values = cued.lines.stream().filter(line -> line.role() == ConsoleTypography.VALUE).toList();
+            for (Drawn value : values) {
+                boolean hasCue = value.keys().stream().anyMatch(key -> key.startsWith("voidcraft.console.state."));
+                assertEquals(value.color() != normal, hasCue, "cue iff not normal: " + value);
+            }
+            Recorder plain = render(view, tracker(), true, 3, off);
+            assertTrue(plain.lines.stream().noneMatch(line -> line.keys().stream()
+                    .anyMatch(key -> key.startsWith("voidcraft.console.state."))), "no cue when they are off");
+        }
     }
 
     @Test
@@ -439,5 +465,159 @@ class TacticalConsolePanelTest {
         assertTrue(bound.panels.get(0).endsWith("alert=3"), bound.panels.get(0));
         assertTrue(TacticalConsolePanel.WIDTH <= 480 && TacticalConsolePanel.HEIGHT <= 270,
                 "1920x1080 auto-selects GUI scale 4, a 480x270 screen");
+    }
+
+    // ------------------------------------------------------------------ representative states
+
+    private static ContactProjection contact(ScanTier tier) {
+        List<DisclosedField> fields = new ArrayList<>(List.of(
+                new DisclosedField(KnowledgeField.PRESENCE, DisclosedValue.Existence.PRESENT),
+                new DisclosedField(KnowledgeField.BEARING, new DisclosedValue.Bucket(15, 16)),
+                new DisclosedField(KnowledgeField.RANGE_BAND, new DisclosedValue.Bucket(15, 16)),
+                new DisclosedField(KnowledgeField.SIZE_BAND, new DisclosedValue.Bucket(15, 16)),
+                new DisclosedField(KnowledgeField.MOTION_STATE, new DisclosedValue.Bucket(1, 2)),
+                new DisclosedField(KnowledgeField.IFF_RELATION, new DisclosedValue.Bucket(3, 4)),
+                new DisclosedField(KnowledgeField.SHIELD_PRESENCE, DisclosedValue.Existence.PRESENT),
+                new DisclosedField(KnowledgeField.SHIELD_STRENGTH_BAND, new DisclosedValue.Bucket(15, 16))));
+        if (tier == ScanTier.BASIC) {
+            fields = List.of(
+                    new DisclosedField(KnowledgeField.PRESENCE, DisclosedValue.Existence.PRESENT),
+                    new DisclosedField(KnowledgeField.BEARING, new DisclosedValue.Bucket(3, 4)),
+                    new DisclosedField(KnowledgeField.RANGE_BAND, new DisclosedValue.Bucket(3, 4)),
+                    new DisclosedField(KnowledgeField.SIZE_BAND, new DisclosedValue.Bucket(3, 4)),
+                    new DisclosedField(KnowledgeField.MOTION_STATE, new DisclosedValue.Bucket(1, 2)));
+        }
+        return new ContactProjection(new ContactToken(TARGET), ContactState.TRACKED, tier, new Confidence(300),
+                1200, Provenance.OWN_SENSORS, Set.of(CommandDomain.SHIELDS, CommandDomain.WEAPONS), fields);
+    }
+
+    private static ScienceProjection report(ScanTier tier, InterferenceBand band, boolean subsystem) {
+        ContactProjection contact = contact(tier);
+        TargetSolutionProjection solution = subsystem
+                ? new TargetSolutionProjection(contact.token(), tier, 1000, 1200, OptionalInt.of(2),
+                        Optional.of(dev.voidcraft.model.sensor.SubsystemClass.SHIELD_EMITTER), true)
+                : new TargetSolutionProjection(contact.token(), tier, 1000, 1200, OptionalInt.empty(),
+                        Optional.empty(), false);
+        return new ScienceProjection(new KnowledgeProjection(1L, List.of(contact)),
+                List.of(new ScanProgressProjection(contact.token(), tier, ScanTier.DEEP, 990, 4, 5)),
+                Optional.of(solution), List.of(), band,
+                Optional.of(new dev.voidcraft.contract.pointdefense.PointDefenseProjection(1, 2, 3)));
+    }
+
+    private static TacticalConsoleView targeted(ScanTier tier) {
+        return TacticalConsolePresentation.viewOf(Optional.of(report(tier, InterferenceBand.NONE, false)), List.of(),
+                Optional.of(readout(AlertLevel.NOMINAL, 0)), Optional.of(complement(false)));
+    }
+
+    /** Two launchers, one reloading; three weapons cycling, overheated and unpowered; every region short. */
+    private static TacticalReadinessProjection complement(boolean hot) {
+        List<WeaponMountReadiness> weapons = List.of(
+                new WeaponMountReadiness(1, WeaponKind.SPINAL, Optional.of(WeaponFaultCode.ON_COOLDOWN), 1000, 1000,
+                        PowerFeed.SHORT, hot ? ThermalAlarmLevel.DAMAGING : ThermalAlarmLevel.NOMINAL,
+                        hot ? 2000 : 0, 3),
+                new WeaponMountReadiness(2, WeaponKind.SPINAL, Optional.of(WeaponFaultCode.OVERHEATED), 1000, 1000,
+                        PowerFeed.SHORT, ThermalAlarmLevel.DAMAGING, 2000, 0),
+                new WeaponMountReadiness(3, WeaponKind.BEAM, Optional.of(WeaponFaultCode.INSUFFICIENT_CHARGE), 150,
+                        250, PowerFeed.UNFED, ThermalAlarmLevel.WARNING, 650, 0));
+        List<LauncherReadiness> launchers = List.of(
+                new LauncherReadiness(1, MunitionKind.TORPEDO, Optional.of(LauncherFaultCode.ON_COOLDOWN),
+                        PowerFeed.SHORT, ThermalAlarmLevel.DAMAGING, 2000, 5,
+                        Optional.of(new MagazineReadiness(MunitionKind.TORPEDO, 3, 4, 10, true))),
+                new LauncherReadiness(2, MunitionKind.MISSILE, Optional.of(LauncherFaultCode.MAGAZINE_EMPTY),
+                        PowerFeed.UNFED, ThermalAlarmLevel.CRITICAL, 1000, 0,
+                        Optional.of(new MagazineReadiness(MunitionKind.MISSILE, 0, 12, 3, true))));
+        List<PointDefenseMountReadiness> pointDefense = List.of(
+                new PointDefenseMountReadiness(1, PointDefenseMode.AUTO, true, true, PowerFeed.SHORT,
+                        ThermalAlarmLevel.WARNING, 900),
+                new PointDefenseMountReadiness(2, PointDefenseMode.AUTO, false, false, PowerFeed.IDLE,
+                        ThermalAlarmLevel.NOMINAL, 0));
+        return new TacticalReadinessProjection(weapons, 0, launchers, 0, pointDefense, 0);
+    }
+
+    private static TacticalConsoleView underFire() {
+        LockTracker locks = tracker(
+                new LockRow(new ContactToken(TARGET), LockState.DEGRADED, LockCause.INTERFERENCE, 300, 1000,
+                        InterferenceBand.SEVERE),
+                new LockRow(new ContactToken(9L), LockState.ACQUIRING, LockCause.PROGRESS, 0, 400,
+                        InterferenceBand.SEVERE));
+        return TacticalConsolePresentation.viewOf(Optional.of(report(ScanTier.DEEP, InterferenceBand.SEVERE, true)),
+                readouts(locks), Optional.of(readout(AlertLevel.CRITICAL, 4)), Optional.of(complement(true)));
+    }
+
+    private static List<TacticalConsoleView> representative() {
+        return List.of(empty(), targeted(ScanTier.BASIC), targeted(ScanTier.BETTER), targeted(ScanTier.DEEP),
+                underFire());
+    }
+
+    @Test
+    @DisplayName("in every representative state each row fits its place whole, and the decisive rows are drawn")
+    void representativeStatesFitWithoutCutting() {
+        for (TacticalConsoleView view : representative()) {
+            for (AccessibilityConfig config : List.of(CONFIG,
+                    new AccessibilityConfig(false, false, false, 1.0, true, false))) {
+                Recorder recorder = render(view, tracker(), true, 3, config);
+                assertTrue(recorder.clipped.isEmpty(), "cut short: " + recorder.clipped);
+                assertTrue(recorder.lines.stream().noneMatch(line -> line.keys().contains(
+                        TacticalConsolePanel.MORE_ROWS_KEY) && line.y() > TOP + TacticalConsolePanel.ALERT_LINE_Y),
+                        "no section hides a row in a representative state");
+            }
+        }
+        Recorder fire = render(underFire(), tracker(), true, 3, CONFIG);
+        assertTrue(fire.drew("voidcraft.tactical.target.solution"), "the solution is always on screen");
+        assertTrue(fire.drew("voidcraft.ewar.band.severe"), "severe jamming is always on screen");
+        assertEquals(2, fire.count("voidcraft.tactical.ordnance.launcher"), "both launchers are drawn");
+        assertEquals(3, fire.count("voidcraft.tactical.weapons.mount"), "all three weapons are drawn");
+        assertTrue(fire.drew("voidcraft.tactical.target_shields.frequency"), "the role-gated UNKNOWN is visible");
+    }
+
+    @Test
+    @DisplayName("each own-shield row is on the row of its own overcharge buttons, whatever it says")
+    void shieldRowsLineUpWithTheirButtons() {
+        for (TacticalConsoleView view : List.of(underFire(), targeted(ScanTier.BETTER))) {
+            Recorder recorder = render(view, tracker(), true, 3, CONFIG);
+            for (ShieldRegion region : ShieldRegion.values()) {
+                String key = "voidcraft.tactical.region_short." + region.name().toLowerCase(java.util.Locale.ROOT);
+                Drawn label = recorder.lines.stream().filter(line -> line.keys().equals(List.of(key))
+                        && line.role() == ConsoleTypography.LABEL).findFirst()
+                        .orElseThrow(() -> new AssertionError(key));
+                assertEquals(TOP + TacticalConsolePanel.overchargeSlot(region, false).y(), label.y(), key);
+            }
+        }
+    }
+
+    @Test
+    @DisplayName("no text is drawn under a command button or across the lock indicator")
+    void textAvoidsButtonsAndTheLockRow() {
+        List<TacticalConsolePanel.Slot> slots = new ArrayList<>(List.of(
+                TacticalConsolePanel.fireSlot(), TacticalConsolePanel.launchSlot(),
+                TacticalConsolePanel.pointDefenseSlot(0), TacticalConsolePanel.pointDefenseSlot(1),
+                TacticalConsolePanel.pointDefenseSlot(2), TacticalConsolePanel.designateSlot(),
+                TacticalConsolePanel.releaseSlot()));
+        for (ShieldRegion region : ShieldRegion.values()) {
+            slots.add(TacticalConsolePanel.overchargeSlot(region, false));
+            slots.add(TacticalConsolePanel.overchargeSlot(region, true));
+        }
+        LockTracker locks = tracker(
+                new LockRow(new ContactToken(TARGET), LockState.DEGRADED, LockCause.INTERFERENCE, 300, 1000,
+                        InterferenceBand.SEVERE),
+                new LockRow(new ContactToken(9L), LockState.LOCKED, LockCause.SUSTAINED, 800, 1000,
+                        InterferenceBand.NONE));
+        TacticalConsoleView view = TacticalConsolePresentation.viewOf(
+                Optional.of(report(ScanTier.DEEP, InterferenceBand.SEVERE, true)), readouts(locks),
+                Optional.of(readout(AlertLevel.CRITICAL, 4)), Optional.of(complement(true)));
+        Recorder recorder = render(view, locks, true, 3, CONFIG);
+        assertEquals(1, recorder.rows.size());
+        Row lock = recorder.rows.get(0);
+        for (Drawn line : recorder.lines) {
+            for (TacticalConsolePanel.Slot slot : slots) {
+                boolean overlap = line.x() < LEFT + slot.x() + slot.width() && LEFT + slot.x() < line.x() + line.width()
+                        && line.y() < TOP + slot.y() + TacticalConsolePanel.BUTTON_HEIGHT
+                        && TOP + slot.y() < line.y() + 8;
+                assertFalse(overlap, line + " is under " + slot);
+            }
+            boolean onLock = line.x() < lock.x() + 184 && lock.x() < line.x() + line.width()
+                    && line.y() < lock.y() + TacticalConsolePanel.LOCK_CONTENT && lock.y() < line.y() + 8;
+            assertFalse(onLock, line + " is drawn across the lock indicator");
+        }
     }
 }

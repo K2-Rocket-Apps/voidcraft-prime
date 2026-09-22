@@ -10,8 +10,12 @@ package dev.voidcraft.client.bridge;
  */
 public enum ConsoleAccent {
 
-    /** Tactical: violet, clear of Helm's cyan, Engineering's amber, and the alert ramp. */
-    TACTICAL(0xFFB07CFF, 0xFFD7C0FF);
+    /**
+     * Tactical: magenta, clear of Helm's cyan, Engineering's amber, the alert ramp, and the violet
+     * {@code ConsoleState.LOCKED} reads as — a lock drawn on this console must not blend into its
+     * own border.
+     */
+    TACTICAL(0xFFE85FC8, 0xFFF5B8E6);
 
     private final int borderArgb;
     private final int headingArgb;

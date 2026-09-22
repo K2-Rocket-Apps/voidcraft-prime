@@ -63,6 +63,17 @@ request itself: out-of-arc, and a guided round with no target. The contract refu
 **It is display-quantised.** Heat and capacitor charge travel in 50-permille steps and cooldowns in
 whole seconds, so a mount cooling by one heat unit a tick does not produce a packet a tick.
 
+**Power comes from the committed share alone.** Mounts use the same `PowerFeed` vocabulary as the
+shield regions in D2:
+
+- `FED`: served in full.
+- `UNFED`: served nothing because the allocation shed it `ISOLATED`, a cut conduit.
+- `SHORT`: any other shortfall, including zero for priority or a degraded solve.
+- `IDLE`: no share at all, because the mount reserved nothing in P3. A demand that starts later in
+  the tick (a cooldown ending in P6, a repair in P8) is next tick's allocation to answer. An
+  independent review caught an earlier draft that guessed `UNFED` from current demand, which put
+  "unfed" beside a launcher that had just come off cooldown.
+
 ## Decision D2 — Own shields: the existing row, plus whether the region is fed
 
 The own-shield projection already existed as `TacticalStationProjection` on
@@ -109,16 +120,36 @@ derivations instead of rebuilding them:
 `SHIELD_PRESENCE` is the one exception, because it is an existence field. At a tier that discloses
 it, its absence means "none detected", not unknown.
 
-`TacticalConsolePanel` lays the sections out in fixed boxes on a 470×240 panel, which fits the
+`TacticalConsolePanel` lays the sections out in fixed boxes on a 476×266 panel, which fits the
 480×270 GUI that a 1080p display auto-selects:
 
 - Alerts run across the top.
 - The target, lock, target shields and EWAR are in the left column, with the designation controls
   under them.
-- Weapons, ordnance, point defense and own shields are in the right column, each with its command
-  beside its heading.
+- Weapons, ordnance, point defense and own shields are in the right column, with their commands on
+  one bar underneath.
 
-A section that overflows its box says how many rows it hid. The panel has no colour of its own: the
+Weapons, ordnance and own shields are **tables**: one row per mount or region, with column headings
+on the section's heading row. The other sections are lists.
+
+**No line ever wraps.** A line is exactly one row, and text that does not fit its place is cut
+short with an ellipsis. So a row never pushes another out of its box, and each own-shield row is
+always level with its own overcharge buttons.
+
+An independent review found why the first draft's wrapping had to go. It hid the solution, severe
+jamming, the second launcher and most shield regions in ordinary combat states, and it could put
+one region's text beside another region's buttons. `TacticalConsolePanelTest` now draws
+representative states (no target; BASIC, BETTER and DEEP targets; under fire and jammed) and
+asserts three things for each:
+
+- nothing is cut short;
+- no section hides a row;
+- the decisive rows are drawn.
+
+It also asserts that shield rows line up with their buttons, and that no text lies under a button
+or across the lock indicator.
+
+A list with more lines than its box says how many it hid. The panel has no colour of its own: the
 state colours come from `ConsolePalette` and the accent from `ConsoleAccent.TACTICAL`. With
 `textAlternatives` on, every non-normal value carries its state's cue, so no state is shown by
 colour alone. The designated contact's lock is drawn by the shared `LockIndicator`.
@@ -132,8 +163,15 @@ projectable contact above `NONE` tier, in token order and wrapping round, from t
 ledger (keyed by session, as `ObserverDirectory` keys it). Stage 9 still decides whether the seat
 has earned that contact.
 
-The Launch button still fires undesignated, so guided rounds are refused; this is declared absent,
-not faked. Mount selection beyond slot 1 is declared absent too. Both are Issue #211.
+The Launch button still fires undesignated, so guided rounds are refused. This is declared absent,
+not faked. For the same reason the console calls a launcher with nothing blocking it **ARMED**, not
+READY: the readiness report's empty `blocking` assumes a designated target, and the button cannot
+supply one yet. The button's tooltip says so. Mount selection beyond slot 1 is declared absent too.
+Both are Issue #211.
+
+The designation step offers only contacts that are still **plotted** (not merely projectable),
+because `TargetSolutionService` refuses anything else. It reads only the knowledge of the seat at
+this console's own ship and role, the check `ObserverDirectory.ofLedger` makes.
 
 ## Decision D6 — Bandwidth: gate the Science report, sequence the channels, and measure
 
@@ -144,7 +182,10 @@ report went out whole on **every tick**, because contact ages change every tick.
 S-Patrol, against a 24 KiB/s p95. Two changes follow:
 
 - `ScienceReportCadence`: no report within 4 ticks of the last one, and a drift-only change waits
-  a second.
+  a second. Drift means contact age, confidence, scan progress, solution age and quality, **and the
+  knowledge version**. The ledger bumps the version on every re-observation, even one that changes
+  nothing disclosed. An independent review caught that a first draft compared it and so treated
+  every sweep as structural.
 - The composition root publishes Science first. The bridge readout and armament coordinators then
   hold back for one tick any seat that was just sent a report, so no tick carries all three.
 

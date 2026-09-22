@@ -144,24 +144,27 @@ public final class TacticalConsolePresentation {
             TacticalReading gone = TacticalReading.unknown(UnknownReason.NO_DATA);
             return new TacticalSection(TacticalSection.Id.TARGET, List.of(
                     Line.of(id, Cell.of("voidcraft.tactical.target.scan", gone)),
+                    Line.of(solutionCell(designated)),
                     Line.of(Cell.of("voidcraft.tactical.target.range", gone),
-                            Cell.of("voidcraft.tactical.target.bearing", gone)),
-                    Line.of(solutionCell(designated))), 0);
+                            Cell.of("voidcraft.tactical.target.bearing", gone))), 0);
         }
         ContactProjection known = contact.get();
         Optional<ScienceHudPresentation.ContactRow> row = ScienceHudPresentation.rowsOf(science.get()).stream()
                 .filter(candidate -> candidate.token().equals(known.token()))
                 .findFirst();
+        // Six short lines, most decisive first: what it is and how deep, whether guidance can use
+        // it, where it is, what it is, how fresh, and how wide the plot. Each fits one row of the
+        // console's column, so none is ever pushed below the fold by its neighbour wrapping.
         return new TacticalSection(TacticalSection.Id.TARGET, List.of(
                 Line.of(id, Cell.of("voidcraft.tactical.target.scan", scanReading(known, row))),
-                Line.of(Cell.of("voidcraft.tactical.target.size", bandReading(known, KnowledgeField.SIZE_BAND)),
-                        Cell.of("voidcraft.tactical.target.iff", bandReading(known, KnowledgeField.IFF_RELATION)),
-                        Cell.of("voidcraft.tactical.target.motion", motionReading(known))),
+                Line.of(solutionCell(designated)),
                 Line.of(Cell.of("voidcraft.tactical.target.range", bandReading(known, KnowledgeField.RANGE_BAND)),
                         Cell.of("voidcraft.tactical.target.bearing", bearingReading(known))),
-                Line.of(Cell.of("voidcraft.tactical.target.confidence", confidenceReading(known)),
-                        Cell.of("voidcraft.tactical.target.uncertainty", uncertaintyReading(row))),
-                Line.of(solutionCell(designated))), 0);
+                Line.of(Cell.of("voidcraft.tactical.target.size", bandReading(known, KnowledgeField.SIZE_BAND)),
+                        Cell.of("voidcraft.tactical.target.iff", bandReading(known, KnowledgeField.IFF_RELATION))),
+                Line.of(Cell.of("voidcraft.tactical.target.motion", motionReading(known)),
+                        Cell.of("voidcraft.tactical.target.confidence", confidenceReading(known))),
+                Line.of(Cell.of("voidcraft.tactical.target.uncertainty", uncertaintyReading(row)))), 0);
     }
 
     private static Cell solutionCell(TargetSolutionProjection solution) {
@@ -178,8 +181,13 @@ public final class TacticalConsolePresentation {
 
     private static TacticalReading scanReading(
             ContactProjection contact, Optional<ScienceHudPresentation.ContactRow> row) {
+        if (row.isEmpty()) {
+            // No progress entry for a disclosed contact means the report is inconsistent; the
+            // console does not guess whether a deeper tier is reachable.
+            return TacticalReading.unknown(UnknownReason.NO_DATA);
+        }
         ConsoleText tier = ConsoleText.of(keyOf("voidcraft.tactical.tier", contact.tier().name()));
-        if (row.isEmpty() || row.get().tier().compareTo(row.get().deepestReachable()) >= 0) {
+        if (row.get().tier().compareTo(row.get().deepestReachable()) >= 0) {
             return TacticalReading.known(ConsoleText.of("voidcraft.tactical.target.scan_max", tier),
                     ConsoleState.NORMAL);
         }
@@ -309,7 +317,10 @@ public final class TacticalConsolePresentation {
                         TacticalReading.known(ConsoleText.of(lock.causeKey()), stateOf(lock.tone())))));
             }
         }
-        int others = locks.size() - (targetLock.isPresent() ? 1 : 0);
+        long others = locks.stream()
+                .filter(TacticalConsolePresentation::live)
+                .filter(lock -> targetLock.map(held -> !held.contact().equals(lock.contact())).orElse(true))
+                .count();
         if (others > 0) {
             lines.add(Line.of(Cell.of("voidcraft.tactical.lock.others", TacticalReading.known(
                     ConsoleText.of("voidcraft.tactical.count", others), ConsoleState.NORMAL))));
@@ -337,11 +348,11 @@ public final class TacticalConsolePresentation {
         }
         ContactProjection known = contact.get();
         return new TacticalSection(TacticalSection.Id.TARGET_SHIELDS, List.of(
-                Line.of(Cell.of("voidcraft.tactical.target_shields.presence", presenceReading(known)),
-                        Cell.of("voidcraft.tactical.target_shields.strength",
-                                bandReading(known, KnowledgeField.SHIELD_STRENGTH_BAND))),
-                Line.of(Cell.of("voidcraft.tactical.target_shields.regions", regionChargeReading(known)),
-                        Cell.of("voidcraft.tactical.target_shields.frequency", frequencyReading(known)))), 0);
+                Line.of(Cell.of("voidcraft.tactical.target_shields.presence", presenceReading(known))),
+                Line.of(Cell.of("voidcraft.tactical.target_shields.strength",
+                        bandReading(known, KnowledgeField.SHIELD_STRENGTH_BAND))),
+                Line.of(Cell.of("voidcraft.tactical.target_shields.regions", regionChargeReading(known))),
+                Line.of(Cell.of("voidcraft.tactical.target_shields.frequency", frequencyReading(known)))), 0);
     }
 
     /**
@@ -379,7 +390,7 @@ public final class TacticalConsolePresentation {
             return TacticalReading.unknown(UnknownReason.NO_DATA);
         }
         return TacticalReading.known(
-                ConsoleText.of("voidcraft.tactical.target_shields.weakest", weakest, entries.size()),
+                ConsoleText.of("voidcraft.tactical.target_shields.weakest", weakest / 10, entries.size()),
                 ConsoleState.NORMAL);
     }
 
@@ -406,13 +417,16 @@ public final class TacticalConsolePresentation {
         for (WeaponMountReadiness mount : report.weapons()) {
             ConsoleText label = ConsoleText.of("voidcraft.tactical.weapons.mount", mount.slot(),
                     ConsoleText.of(keyOf("voidcraft.tactical.weapon_kind", mount.kind().name())));
+            // One table row per mount: status, then the capacitor with the feed that fills it (power
+            // availability is one reading, not two), then heat.
+            TacticalReading feed = powerReading(mount.power());
             lines.add(Line.of(
                     new Cell(label, weaponStatus(mount)),
                     Cell.of("voidcraft.tactical.weapons.capacitor", TacticalReading.known(
-                            ConsoleText.of("voidcraft.console.permille_percent", mount.capacitorPermille() / 10),
-                            ConsoleState.NORMAL)),
-                    Cell.of("voidcraft.tactical.heat", heatReading(mount.alarm(), mount.heatPermille())),
-                    Cell.of("voidcraft.tactical.power", powerReading(mount.power()))));
+                            ConsoleText.of("voidcraft.tactical.weapons.capacitor_value",
+                                    mount.capacitorPermille() / 10, feed.text()),
+                            feed.state())),
+                    Cell.of("voidcraft.tactical.heat", heatReading(mount.alarm(), mount.heatPermille()))));
         }
         return new TacticalSection(TacticalSection.Id.WEAPONS, lines, report.omittedWeapons());
     }
@@ -464,7 +478,10 @@ public final class TacticalConsolePresentation {
 
     static TacticalReading launcherStatus(LauncherReadiness launcher) {
         if (launcher.blocking().isEmpty()) {
-            return TacticalReading.known(ConsoleText.of("voidcraft.tactical.status.ready"),
+            // ARMED, not READY: the report's empty blocking reason assumes a target is designated to
+            // the launch, and this console's Launch still sends none (#211), so every shipped guided
+            // round is refused from here. The word says what is true of the tube, not of the button.
+            return TacticalReading.known(ConsoleText.of("voidcraft.tactical.status.armed"),
                     launcher.alarm() == ThermalAlarmLevel.NOMINAL ? ConsoleState.NORMAL : ConsoleState.WARNING);
         }
         LauncherFaultCode code = launcher.blocking().get();
@@ -521,25 +538,29 @@ public final class TacticalConsolePresentation {
         } else {
             // The Science report carries the array only when the hull has an operational mount; a
             // report without one is that fact, not a gap.
-            mode = TacticalReading.known(ConsoleText.of("voidcraft.tactical.point_defense.none"),
+            mode = TacticalReading.known(ConsoleText.of("voidcraft.tactical.point_defense.none_operational"),
                     ConsoleState.DISABLED);
         }
         TacticalReading engaging;
         TacticalReading condition;
-        int hidden = 0;
         if (readiness.isEmpty()) {
-            engaging = TacticalReading.unknown(UnknownReason.NO_REPORT);
-            condition = TacticalReading.unknown(UnknownReason.NO_REPORT);
+            // One cell, not two: with no armament report the row has one thing to say.
+            return new TacticalSection(TacticalSection.Id.POINT_DEFENSE, List.of(
+                    Line.of(Cell.of("voidcraft.tactical.point_defense.mode", mode)),
+                    Line.of(Cell.of("voidcraft.tactical.point_defense.engaging",
+                            TacticalReading.unknown(UnknownReason.NO_REPORT)))), 0);
         } else {
             List<PointDefenseMountReadiness> mounts = readiness.get().pointDefense();
-            hidden = readiness.get().omittedPointDefense();
             long active = mounts.stream().filter(PointDefenseMountReadiness::engaging).count();
             long offline = mounts.stream().filter(mount -> !mount.operational()).count();
             long hot = mounts.stream().filter(mount -> mount.alarm() != ThermalAlarmLevel.NOMINAL).count();
             long starved = mounts.stream()
                     .filter(mount -> mount.power() == PowerFeed.SHORT || mount.power() == PowerFeed.UNFED).count();
-            engaging = TacticalReading.known(
-                    ConsoleText.of("voidcraft.tactical.of_count", active, mounts.size()),
+            // An aggregate section: mounts beyond the report's ceiling are not rows to hide but mounts
+            // this count cannot see, so the count says how many it covers rather than pretending.
+            engaging = TacticalReading.known(readiness.get().omittedPointDefense() == 0
+                            ? ConsoleText.of("voidcraft.tactical.of_count", active, mounts.size())
+                            : ConsoleText.of("voidcraft.tactical.of_count_partial", active, mounts.size()),
                     active > 0 ? ConsoleState.WARNING : ConsoleState.NORMAL);
             if (offline > 0) {
                 condition = TacticalReading.known(
@@ -558,7 +579,7 @@ public final class TacticalConsolePresentation {
         return new TacticalSection(TacticalSection.Id.POINT_DEFENSE, List.of(
                 Line.of(Cell.of("voidcraft.tactical.point_defense.mode", mode)),
                 Line.of(Cell.of("voidcraft.tactical.point_defense.engaging", engaging),
-                        Cell.of("voidcraft.tactical.point_defense.condition", condition))), hidden);
+                        Cell.of("voidcraft.tactical.point_defense.condition", condition))), 0);
     }
 
     // ------------------------------------------------------------------------------- own shields
@@ -576,7 +597,7 @@ public final class TacticalConsolePresentation {
         }
         List<Line> lines = new ArrayList<>();
         for (TacticalStationProjection.ShieldRegionRow row : tactical.regions()) {
-            ConsoleText label = ConsoleText.of(keyOf("voidcraft.shields.region", row.region().name()));
+            ConsoleText label = ConsoleText.of(keyOf("voidcraft.tactical.region_short", row.region().name()));
             lines.add(Line.of(
                     new Cell(label, regionStatus(row)),
                     Cell.of("voidcraft.tactical.power", regionFeed(row)),
@@ -589,10 +610,10 @@ public final class TacticalConsolePresentation {
 
     static TacticalReading regionStatus(TacticalStationProjection.ShieldRegionRow row) {
         if (row.collapsed()) {
-            return TacticalReading.known(ConsoleText.of("voidcraft.tactical.region.collapsed"), ConsoleState.CRITICAL);
+            return TacticalReading.known(ConsoleText.of("voidcraft.tactical.region_state.down"), ConsoleState.CRITICAL);
         }
         if (!row.enabled()) {
-            return TacticalReading.known(ConsoleText.of("voidcraft.tactical.region.offline"), ConsoleState.DISABLED);
+            return TacticalReading.known(ConsoleText.of("voidcraft.tactical.region_state.off"), ConsoleState.DISABLED);
         }
         ConsoleState state;
         if (row.chargePermille() < SHIELD_CRITICAL_PERMILLE || row.feed() == PowerFeed.UNFED) {
@@ -628,14 +649,15 @@ public final class TacticalConsolePresentation {
             case LIGHT, MODERATE -> ConsoleState.WARNING;
             case SEVERE -> ConsoleState.CRITICAL;
         };
-        long jammed = locks.stream()
-                .filter(lock -> lock.cause() == LockIndicatorPresentation.CauseKind.JAMMED || lock.jamVisible())
+        List<Readout> live = locks.stream().filter(TacticalConsolePresentation::live).toList();
+        long jammed = live.stream()
+                .filter(lock -> lock.cause() == LockIndicatorPresentation.CauseKind.JAMMED)
                 .count();
         return new TacticalSection(TacticalSection.Id.EWAR, List.of(Line.of(
                 Cell.of("voidcraft.tactical.ewar.interference", TacticalReading.known(
                         ConsoleText.of(keyOf("voidcraft.ewar.band", band.name())), bandState)),
                 Cell.of("voidcraft.tactical.ewar.jammed_locks", TacticalReading.known(
-                        ConsoleText.of("voidcraft.tactical.of_count", jammed, locks.size()),
+                        ConsoleText.of("voidcraft.tactical.of_count", jammed, live.size()),
                         jammed > 0 ? ConsoleState.WARNING : ConsoleState.NORMAL)))), 0);
     }
 
@@ -712,6 +734,14 @@ public final class TacticalConsolePresentation {
             case CAUTION, WARNING -> ConsoleState.WARNING;
             case CRITICAL -> ConsoleState.CRITICAL;
         };
+    }
+
+    /**
+     * Whether a lock is still one the seat holds: anything but released. A broken lock the server is
+     * retaining for reacquisition still counts; one that has ended does not.
+     */
+    static boolean live(Readout lock) {
+        return lock.state() != dev.voidcraft.model.lock.LockState.RELEASED;
     }
 
     private static TacticalSection single(TacticalSection.Id id, String labelKey, TacticalReading value) {

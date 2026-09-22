@@ -60,7 +60,6 @@ import dev.voidcraft.model.station.StationAccessMode;
 import dev.voidcraft.model.station.StationRole;
 import dev.voidcraft.model.weapon.WeaponFaultCode;
 import dev.voidcraft.model.weapon.WeaponKind;
-import dev.voidcraft.replication.sensor.ScienceReportCadence;
 import io.netty.buffer.Unpooled;
 import java.util.ArrayList;
 import java.util.List;
@@ -96,7 +95,7 @@ import org.junit.jupiter.api.Test;
  * <p>The tick check follows the composition root's sequencing: Science publishes first and the
  * other two hold back a tick for any seat it just sent to, so one tick carries the Science report or
  * the other two, never all three. The settled rate is a seat whose contacts are only ageing, which
- * {@link ScienceReportCadence} refreshes once a second; it is held to the tier's mean. The engaged
+ * {@code ScienceReportCadence} refreshes once a second; it is held to the tier's mean. The engaged
  * figure assumes every gate opens every interval with the widest payloads, which no real engagement
  * sustains; it is printed as an upper bound and compared with p95 in ADR-0050 rather than asserted,
  * because at the widest it does not fit and that is recorded there as a follow-up, not hidden here.
@@ -107,7 +106,8 @@ class TacticalBandwidthBudgetTest {
     private static final int TICKS_PER_SECOND = 20;
     private static final int GATED_SENDS_PER_SECOND =
             TICKS_PER_SECOND / BridgeReadoutCadence.MIN_PUBLISH_INTERVAL_TICKS;
-    private static final int DRIFT_SENDS_PER_SECOND = TICKS_PER_SECOND / ScienceReportCadence.DRIFT_REFRESH_TICKS;
+    private static final int DRIFT_SENDS_PER_SECOND =
+            TICKS_PER_SECOND / BridgeReadoutCadence.SCIENCE_DRIFT_REFRESH_TICKS;
     private static final Set<CommandDomain> TACTICAL = Set.of(CommandDomain.SHIELDS, CommandDomain.WEAPONS);
     private static final StationRole WIDEST_ROLE = new StationRole("n".repeat(64), "a".repeat(64));
     private static final String WIDEST_NAME = "n".repeat(BridgeReadoutPacket.MAX_NAME_CHARS);
@@ -204,7 +204,9 @@ class TacticalBandwidthBudgetTest {
             case BANDED -> row.bandedScale() > 0
                     ? new DisclosedValue.Bucket(row.bandedScale() - 1, row.bandedScale())
                     : vector(row.vectorQuantum(), entry);
-            case EXACT -> row.vectorQuantum() >= 1 ? vector(1, entry) : new DisclosedValue.Exact(Long.MAX_VALUE - entry);
+            case EXACT -> row.vectorQuantum() >= 1
+                    ? vector(1, entry)
+                    : new DisclosedValue.Exact(Long.MAX_VALUE - entry);
             case ABSENT -> throw new IllegalStateException("an absent field is never disclosed");
         };
     }
@@ -279,7 +281,8 @@ class TacticalBandwidthBudgetTest {
                     PowerFeed.SHORT, ThermalAlarmLevel.DAMAGING, 2000));
         }
         TacticalReadinessProjection report = new TacticalReadinessProjection(
-                weapons, TacticalReadinessProjection.MAXIMUM_OMITTED, launchers, TacticalReadinessProjection.MAXIMUM_OMITTED,
+                weapons, TacticalReadinessProjection.MAXIMUM_OMITTED,
+                launchers, TacticalReadinessProjection.MAXIMUM_OMITTED,
                 pointDefense, TacticalReadinessProjection.MAXIMUM_OMITTED);
         FriendlyByteBuf buf = new FriendlyByteBuf(Unpooled.buffer());
         TacticalReadinessPacket.write(buf, TacticalReadinessPacket.Payload.report(Long.MAX_VALUE, report));

@@ -23,11 +23,11 @@ import dev.voidcraft.model.launcher.MagazineExtension;
 import dev.voidcraft.model.launcher.MagazineState;
 import dev.voidcraft.model.launcher.MagazineTuning;
 import dev.voidcraft.model.pointdefense.PointDefenseExtension;
-import dev.voidcraft.model.pointdefense.PointDefenseMode;
 import dev.voidcraft.model.pointdefense.PointDefenseState;
 import dev.voidcraft.model.pointdefense.PointDefenseTuning;
 import dev.voidcraft.model.power.PowerAllocationView;
 import dev.voidcraft.model.power.PowerConsumerShare;
+import dev.voidcraft.model.power.PowerShedReason;
 import dev.voidcraft.model.ship.ShipKey;
 import dev.voidcraft.model.weapon.WeaponExtension;
 import dev.voidcraft.model.weapon.WeaponFaultCode;
@@ -86,6 +86,11 @@ public final class TacticalReadinessProjector {
         int omittedWeapons = 0;
         int slot = 0;
         for (ComponentRecord record : components.byCapability(ship, WeaponTypes.WEAPON_MOUNT)) {
+            if (!(record.extension().orElse(null) instanceof WeaponExtension)) {
+                // Not a mount this report can describe, so not one it counts either: the slot
+                // numbering and the omitted count cover exactly the rows the report could carry.
+                continue;
+            }
             slot++;
             if (weapons.size() == TacticalReadinessProjection.MAXIMUM_WEAPONS) {
                 omittedWeapons++;
@@ -98,6 +103,11 @@ public final class TacticalReadinessProjector {
         slot = 0;
         List<ComponentRecord> magazines = components.byCapability(ship, LauncherTypes.MAGAZINE_CAPABILITY);
         for (ComponentRecord record : components.byCapability(ship, LauncherTypes.LAUNCHER_CAPABILITY)) {
+            if (!(record.extension().orElse(null) instanceof LauncherExtension)) {
+                // Not a mount this report can describe, so not one it counts either: the slot
+                // numbering and the omitted count cover exactly the rows the report could carry.
+                continue;
+            }
             slot++;
             if (launchers.size() == TacticalReadinessProjection.MAXIMUM_LAUNCHERS) {
                 omittedLaunchers++;
@@ -109,6 +119,11 @@ public final class TacticalReadinessProjector {
         int omittedPointDefense = 0;
         slot = 0;
         for (ComponentRecord record : components.byCapability(ship, PointDefenseTypes.CAPABILITY)) {
+            if (!(record.extension().orElse(null) instanceof PointDefenseExtension)) {
+                // Not a mount this report can describe, so not one it counts either: the slot
+                // numbering and the omitted count cover exactly the rows the report could carry.
+                continue;
+            }
             slot++;
             if (pointDefense.size() == TacticalReadinessProjection.MAXIMUM_POINT_DEFENSE) {
                 omittedPointDefense++;
@@ -139,7 +154,7 @@ public final class TacticalReadinessProjector {
             blocking = attempt.isAvailable()
                     ? Optional.empty()
                     : Optional.of(attempt.fault().orElseThrow().code());
-            power = powerOf(record.key(), WeaponPowerHeatMath.demand(state, tuning), allocation);
+            power = powerOf(record.key(), allocation);
         }
         return Optional.of(new WeaponMountReadiness(
                 slot,
@@ -172,7 +187,7 @@ public final class TacticalReadinessProjector {
             power = PowerFeed.IDLE;
         } else {
             blocking = launchBlocking(state, tuning, feeding, magazine);
-            power = powerOf(record.key(), LauncherPowerHeatMath.demand(state, tuning), allocation);
+            power = powerOf(record.key(), allocation);
         }
         return Optional.of(new LauncherReadiness(
                 slot,
@@ -247,32 +262,39 @@ public final class TacticalReadinessProjector {
         PointDefenseTuning tuning = PointDefenseTuning.defaults();
         PointDefenseState state = extension.state();
         boolean operational = operational(record);
-        // PointDefenseSystem.declareDemand reserves the engagement watts for every operational mount
-        // that is not OFF, every tick; that is the demand the share answers.
-        int demand = operational && state.mode() != PointDefenseMode.OFF ? tuning.engagementPowerWatts() : 0;
         return Optional.of(new PointDefenseMountReadiness(
                 slot,
                 state.mode(),
                 operational,
                 operational && state.cooldownRemainingTicks() > 0,
-                operational ? powerOf(record.key(), demand, allocation) : PowerFeed.IDLE,
+                operational ? powerOf(record.key(), allocation) : PowerFeed.IDLE,
                 state.alarmLevel(),
                 heatPermille(state.heat(), tuning.trippingHeat())));
     }
 
     /**
-     * What the committed allocation did for one consumer.
+     * What the committed allocation did for one consumer, in the vocabulary a shield region's feed
+     * uses ({@code TacticalStationProjector.feedOf}).
      *
-     * <p>The share is authoritative when it exists: a mount the allocation served in full is
-     * {@link PowerFeed#FED} even if the charge it bought has since filled its capacitor. With no
-     * share, the mount's own current demand decides between asking for nothing and being unfed.
+     * <p>The share is the whole answer. A mount the allocation served in full is
+     * {@link PowerFeed#FED}, even if the charge it bought has since filled its capacitor. One served
+     * nothing because no network reaches it — {@link PowerShedReason#ISOLATED}, a cut conduit — is
+     * {@link PowerFeed#UNFED}. Any other shortfall, including a zero share lost to priority or to a
+     * degraded solve, is {@link PowerFeed#SHORT}: Engineering's allocation, not wiring. A mount with
+     * no share asked for nothing when P3 reserved, and is {@link PowerFeed#IDLE} — even if its demand
+     * began later in the tick, when a cooldown ran out in P6 or a repair landed in P8, because
+     * whether that demand will be served is next tick's allocation to answer, not this one's.
      */
-    static PowerFeed powerOf(ComponentKey key, int currentDemand, Optional<PowerAllocationView> allocation) {
+    static PowerFeed powerOf(ComponentKey key, Optional<PowerAllocationView> allocation) {
         Optional<PowerConsumerShare> share = allocation.map(view -> view.attached().get(key));
-        if (share.isPresent() && share.get().demand() > 0) {
-            return share.get().served() >= share.get().demand() ? PowerFeed.FED : PowerFeed.SHORT;
+        if (share.isEmpty() || share.get().demand() <= 0) {
+            return PowerFeed.IDLE;
         }
-        return currentDemand > 0 ? PowerFeed.UNFED : PowerFeed.IDLE;
+        PowerConsumerShare served = share.get();
+        if (served.served() >= served.demand()) {
+            return PowerFeed.FED;
+        }
+        return served.served() == 0 && served.reason() == PowerShedReason.ISOLATED ? PowerFeed.UNFED : PowerFeed.SHORT;
     }
 
     private static boolean operational(ComponentRecord record) {

@@ -111,13 +111,17 @@ class BridgeStatusSourceImplTest {
         long first = acquire(new ShipKey(900L));
         long shallow = acquire(new ShipKey(901L));
         long dropped = acquire(new ShipKey(902L));
-        long fourth = acquire(new ShipKey(903L));
+        long lost = acquire(new ShipKey(904L));
+        long fourth = acquire(new ShipKey(905L));
         ObserverKnowledge knowledge = ledger.knowledgeOf(OBSERVER).orElseThrow();
         knowledge.put(held(shallow).shedTo(ScanTier.NONE), NOW);
         knowledge.put(held(dropped).inState(ContactState.DROPPED), NOW);
+        // LOST is still projectable but no longer plotted, and TargetSolutionService refuses an
+        // unplotted contact, so a LOST contact that kept its tier must be stepped over too.
+        knowledge.put(held(lost).inState(ContactState.LOST), NOW);
 
         designate(first);
-        assertEquals(Optional.of(fourth), next(), "both ineligible contacts lie between; neither is chosen");
+        assertEquals(Optional.of(fourth), next(), "every ineligible contact lies between; none is chosen");
         designate(fourth);
         assertEquals(Optional.of(first), next(), "wrapping skips them too");
     }
@@ -162,14 +166,26 @@ class BridgeStatusSourceImplTest {
 
         assertEquals(Optional.of(mine), next(), "the other seat's designation must not move this one");
         assertEquals(Optional.of(mine), BridgeStatusSourceImpl.nextDesignation(
-                ledger, designations, SESSION.reconnected()),
+                ledger, designations, SESSION.reconnected(), OWN_SHIP, StationRoles.TACTICAL),
                 "a reconnect is the same seat");
         assertTrue(BridgeStatusSourceImpl.nextDesignation(
-                ledger, designations, new SessionKey(99L, 1L)).isEmpty());
+                ledger, designations, new SessionKey(99L, 1L), OWN_SHIP, StationRoles.TACTICAL).isEmpty());
+    }
+
+    @Test
+    @DisplayName("a console on another ship or at another role does not step through this seat's contacts")
+    void keyedByTheConsolesShipAndRole() {
+        register(OBSERVER);
+        acquire(new ShipKey(900L));
+        assertTrue(BridgeStatusSourceImpl.nextDesignation(
+                ledger, designations, SESSION, new ShipKey(4242L), StationRoles.TACTICAL).isEmpty());
+        assertTrue(BridgeStatusSourceImpl.nextDesignation(
+                ledger, designations, SESSION, OWN_SHIP, StationRoles.SCIENCE).isEmpty());
     }
 
     private Optional<Long> next() {
-        return BridgeStatusSourceImpl.nextDesignation(ledger, designations, SESSION);
+        return BridgeStatusSourceImpl.nextDesignation(
+                ledger, designations, SESSION, OWN_SHIP, StationRoles.TACTICAL);
     }
 
     private void register(ObserverId observer) {

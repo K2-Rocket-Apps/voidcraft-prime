@@ -47,9 +47,8 @@ import dev.voidcraft.model.time.TickStamp;
 import dev.voidcraft.replication.lock.LockProjector;
 import dev.voidcraft.replication.sensor.ContactProjector;
 import dev.voidcraft.replication.sensor.ScienceProjector;
-import java.util.HashMap;
+import dev.voidcraft.replication.sensor.ScienceReportCadence;
 import java.util.List;
-import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 import java.util.function.Function;
@@ -168,8 +167,8 @@ class ScienceReplicationHookTest {
 
     @Test
     @DisplayName("an unchanged report is not sent again, but a changed one is")
-    void shouldSendDedupesByEquality() {
-        Map<Long, ScienceProjection> lastSent = new HashMap<>();
+    void theHooksCadenceDedupesByEquality() {
+        ScienceReportCadence cadence = new ScienceReportCadence();
         ScienceProjection first = new ScienceProjection(
                 dev.voidcraft.contract.sensor.KnowledgeProjection.empty(), List.of(), Optional.empty(),
                 List.of(), InterferenceBand.NONE,
@@ -179,13 +178,10 @@ class ScienceReplicationHookTest {
                 Optional.empty(), List.of(), InterferenceBand.NONE,
                 Optional.empty());
 
-        assertTrue(ScienceReplicationHook.shouldSend(lastSent, 5L, first),
-                "nothing has been sent to this actor yet");
-        lastSent.put(5L, first);
-        assertFalse(ScienceReplicationHook.shouldSend(lastSent, 5L, first),
-                "an identical report must not be resent");
-        assertTrue(ScienceReplicationHook.shouldSend(lastSent, 5L, changed),
-                "a changed report must be sent");
+        assertTrue(cadence.due(5L, first, 100L), "nothing has been sent to this actor yet");
+        cadence.sent(5L, first, 100L);
+        assertFalse(cadence.due(5L, first, 200L), "an identical report must not be resent");
+        assertTrue(cadence.due(5L, changed, 200L), "a changed report must be sent");
     }
 
     @Test
@@ -297,17 +293,16 @@ class ScienceReplicationHookTest {
     @DisplayName("a mount changing mode changes the report and so re-sends it; an unchanged array does not")
     void aModeChangeResendsTheReport() {
         ObserverContext tactical = seatedAs(StationRoles.TACTICAL, 1L, 100L);
-        Map<Long, ScienceProjection> lastSent = new HashMap<>();
+        ScienceReportCadence cadence = new ScienceReportCadence();
         ScienceProjection before = reportFor(tactical, ship -> new PointDefenseModeCounts(0, 4, 0));
         ScienceProjection unchanged = reportFor(tactical, ship -> new PointDefenseModeCounts(0, 4, 0));
         ScienceProjection after = reportFor(tactical, ship -> new PointDefenseModeCounts(1, 3, 0));
 
-        assertTrue(ScienceReplicationHook.shouldSend(lastSent, 5L, before));
-        lastSent.put(5L, before);
-        assertFalse(ScienceReplicationHook.shouldSend(lastSent, 5L, unchanged),
-                "an array nobody touched must not be resent");
-        assertTrue(ScienceReplicationHook.shouldSend(lastSent, 5L, after),
-                "one mount switched off must reach the console");
+        assertTrue(cadence.due(5L, before, 100L));
+        cadence.sent(5L, before, 100L);
+        assertFalse(cadence.due(5L, unchanged, 104L), "an array nobody touched must not be resent");
+        assertTrue(cadence.due(5L, after, 104L),
+                "one mount switched off is structural and reaches the console at the first interval");
     }
 
     private static ObserverContext seatedAs(StationRole role, long id, long actor) {

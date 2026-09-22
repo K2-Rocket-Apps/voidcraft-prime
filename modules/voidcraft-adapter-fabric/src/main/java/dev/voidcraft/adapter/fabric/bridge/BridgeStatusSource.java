@@ -2,6 +2,7 @@ package dev.voidcraft.adapter.fabric.bridge;
 
 import dev.voidcraft.model.ship.ShipKey;
 import dev.voidcraft.model.station.SessionKey;
+import dev.voidcraft.model.station.StationRole;
 import java.util.Optional;
 
 /**
@@ -124,12 +125,16 @@ public interface BridgeStatusSource {
      * <p>Issue #162's designation surface. Nothing here designates anything: the answer is only the
      * raw value of a token this seat already holds, which the console then submits as an ordinary
      * {@code targeting.select_target} command through the station pipeline, where stage 9 decides
-     * whether the seat has actually earned it. Only contacts the seat could designate at all — held,
-     * projectable, and scanned past {@code NONE} — are offered, so the control never steps onto a
-     * contact the pipeline would refuse for depth alone.
+     * whether the seat has actually earned it. Only contacts the seat could designate at all — still
+     * plotted, and scanned past {@code NONE}, the two things {@code TargetSolutionService} requires —
+     * are offered, and only from the knowledge of the seat at this console's ship and role, the check
+     * {@code ObserverDirectory.ofLedger} makes, so the control never steps onto a contact the
+     * pipeline would refuse on sight.
      *
      * @param session the seat's station session
+     * @param ship the ship the pressed console belongs to
+     * @param role the pressed console's role
      * @return the next contact token value, empty when the seat holds no designatable contact
      */
-    Optional<Long> nextDesignationToken(SessionKey session);
+    Optional<Long> nextDesignationToken(SessionKey session, ShipKey ship, StationRole role);
 }

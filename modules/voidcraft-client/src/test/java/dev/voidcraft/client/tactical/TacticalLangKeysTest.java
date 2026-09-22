@@ -11,6 +11,7 @@ import dev.voidcraft.model.projectile.MunitionKind;
 import dev.voidcraft.model.sensor.ScanTier;
 import dev.voidcraft.model.sensor.SubsystemClass;
 import dev.voidcraft.model.shield.ShieldAlarmCause;
+import dev.voidcraft.model.shield.ShieldRegion;
 import dev.voidcraft.model.weapon.WeaponKind;
 import java.io.IOException;
 import java.io.InputStream;
@@ -66,6 +67,9 @@ class TacticalLangKeysTest {
         }
         for (PowerFeed feed : PowerFeed.values()) {
             keys.add(key("voidcraft.tactical.power", feed));
+        }
+        for (ShieldRegion region : ShieldRegion.values()) {
+            keys.add(key("voidcraft.tactical.region_short", region));
         }
         for (AlertSource source : AlertSource.values()) {
             keys.add(key("voidcraft.tactical.alert_source", source));

@@ -54,6 +54,9 @@ public record LauncherReadiness(
         if (magazine.isEmpty() && blocking.isEmpty()) {
             throw new IllegalArgumentException("a launcher with no magazine cannot be ready to launch");
         }
+        if (magazine.isPresent() && blocking.filter(LauncherFaultCode.LAUNCHER_UNKNOWN::equals).isPresent()) {
+            throw new IllegalArgumentException("a launcher with a magazine wired is never refused for having none");
+        }
         if (magazine.isEmpty() && blocking.get() == LauncherFaultCode.MAGAZINE_EMPTY) {
             throw new IllegalArgumentException("an empty magazine is a magazine; this launcher has none");
         }

@@ -45,7 +45,7 @@ import java.util.Set;
 public final class ScienceReportCadence {
 
     /** How often a report that has only aged is re-sent: once a second. */
-    public static final int DRIFT_REFRESH_TICKS = 20;
+    public static final int DRIFT_REFRESH_TICKS = BridgeReadoutCadence.SCIENCE_DRIFT_REFRESH_TICKS;
 
     private final Map<Long, Sent> sent = new LinkedHashMap<>();
 
@@ -98,7 +98,9 @@ public final class ScienceReportCadence {
 
     /**
      * The report with every drifting quantity pinned, so two reports compare equal exactly when they
-     * differ by nothing but time passing.
+     * differ by nothing but time passing and re-observation: ages, confidence, scan progress, the
+     * solution's age and quality, and the knowledge version a refresh bumps without changing any
+     * disclosed value.
      *
      * @param report the report
      * @return the same report with drift removed
@@ -115,7 +117,10 @@ public final class ScienceReportCadence {
                     entry.uncertaintyBand(), entry.uncertaintyBandCount()));
         }
         return new ScienceProjection(
-                new KnowledgeProjection(report.knowledge().version(), contacts),
+                // The version is pinned too: the ledger bumps it on every refresh of a contact, even a
+                // refresh that changed nothing disclosed, so comparing it would make every sweep
+                // structural. A real change shows in the contacts themselves.
+                new KnowledgeProjection(0L, contacts),
                 progress,
                 report.solution().map(solution -> new TargetSolutionProjection(solution.contact(), solution.tier(), 0,
                         0, solution.subsystemIndex(), solution.subsystemClass(), solution.staleSubsystem())),

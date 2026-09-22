@@ -40,11 +40,16 @@ class ScienceReportCadenceTest {
     private static final int INTERVAL = BridgeReadoutCadence.MIN_PUBLISH_INTERVAL_TICKS;
 
     private static ScienceProjection report(int age, int confidence, int bearingBucket, LockState lock) {
+        return report(1L, age, confidence, bearingBucket, lock);
+    }
+
+    private static ScienceProjection report(
+            long version, int age, int confidence, int bearingBucket, LockState lock) {
         ContactProjection contact = new ContactProjection(new ContactToken(3L), ContactState.TRACKED, ScanTier.BASIC,
                 new Confidence(confidence), age, Provenance.OWN_SENSORS, Set.of(CommandDomain.WEAPONS), List.of(
                         new DisclosedField(KnowledgeField.PRESENCE, DisclosedValue.Existence.PRESENT),
                         new DisclosedField(KnowledgeField.BEARING, new DisclosedValue.Bucket(bearingBucket, 4))));
-        return new ScienceProjection(new KnowledgeProjection(1L, List.of(contact)),
+        return new ScienceProjection(new KnowledgeProjection(version, List.of(contact)),
                 List.of(new ScanProgressProjection(contact.token(), ScanTier.BASIC, ScanTier.DEEP, age % 1000, 3, 5)),
                 Optional.of(new TargetSolutionProjection(contact.token(), ScanTier.BASIC, 900 - age, age,
                         OptionalInt.empty(), Optional.empty(), false)),
@@ -73,6 +78,17 @@ class ScienceReportCadenceTest {
         }
         int refresh = ScienceReportCadence.DRIFT_REFRESH_TICKS;
         assertTrue(cadence.due(OBSERVER, report(refresh, 900 - refresh, 1, LockState.ACQUIRING), 100L + refresh));
+    }
+
+    @Test
+    @DisplayName("a sweep that re-observes a contact without changing it bumps the version and is still drift")
+    void reobservationIsDrift() {
+        ScienceReportCadence cadence = new ScienceReportCadence();
+        cadence.sent(OBSERVER, report(1L, 0, 900, 1, LockState.ACQUIRING), 100L);
+        for (int tick = INTERVAL; tick < ScienceReportCadence.DRIFT_REFRESH_TICKS; tick += INTERVAL) {
+            assertFalse(cadence.due(OBSERVER, report(1L + tick, 0, 900, 1, LockState.ACQUIRING), 100L + tick),
+                    "a refresh at tick " + tick + " changed nothing disclosed");
+        }
     }
 
     @Test

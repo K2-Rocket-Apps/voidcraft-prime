@@ -46,10 +46,9 @@ import net.minecraft.server.level.ServerPlayer;
  * production. This is that caller. It mirrors {@code DecompressionReplicationHook}'s composition-root
  * shape but needs none of that hook's per-ship fan-out coordinator: a knowledge holder is already
  * resolved one-to-one with an observer by {@link KnowledgeLedger#all()}, so the only bandwidth
- * discipline this needs is "do not resend a report that has not changed," which {@link #shouldSend}
- * does with a plain equality check against the last one queued for that actor — and, since Issue
- * #162 measured the report going out whole on every tick because contact ages change every tick,
- * with {@link ScienceReportCadence}'s interval and drift gates in front of it.
+ * discipline this needs is "do not resend a report that has not changed" — which, since Issue #162
+ * measured the report going out whole on every tick because contact ages change every tick, is
+ * {@link ScienceReportCadence}: an equality check behind an interval gate and a drift gate.
  *
  * <p>Every field in the report is something the receiving observer already holds: the base contact
  * set comes from {@code ContactProjector}, which enforces {@code DisclosureMatrix} the same way the
@@ -300,9 +299,5 @@ public final class ScienceReplicationHook {
         }
         return Optional.of(
                 scienceProjector.solution(selection.solution().orElseThrow(), analysisFreshTicks));
-    }
-
-    static boolean shouldSend(Map<Long, ScienceProjection> lastSent, long actorId, ScienceProjection report) {
-        return !report.equals(lastSent.get(actorId));
     }
 }

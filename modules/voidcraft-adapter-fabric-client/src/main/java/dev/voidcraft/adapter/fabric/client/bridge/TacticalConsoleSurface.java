@@ -46,6 +46,16 @@ public record TacticalConsoleSurface(GuiGraphics graphics, Font font) implements
     }
 
     @Override
+    public Component clip(Component text, int maxWidth) {
+        if (font.width(text) <= maxWidth) {
+            return text;
+        }
+        String ellipsis = String.valueOf('\u2026');
+        String cut = font.plainSubstrByWidth(text.getString(), Math.max(0, maxWidth - font.width(ellipsis)));
+        return Component.literal(cut + ellipsis);
+    }
+
+    @Override
     public int lockRow(int x, int y, LockTracker.Track track, long clientTick, AccessibilityConfig config) {
         return LockIndicator.render(graphics, font, x, y, track, clientTick, config);
     }

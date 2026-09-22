@@ -27,6 +27,7 @@ import dev.voidcraft.model.sensor.ObserverId;
 import dev.voidcraft.model.sensor.ScanTier;
 import dev.voidcraft.model.ship.ShipKey;
 import dev.voidcraft.model.station.SessionKey;
+import dev.voidcraft.model.station.StationRole;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
@@ -225,8 +226,9 @@ public final class BridgeStatusSourceImpl implements BridgeStatusSource {
     }
 
     @Override
-    public Optional<Long> nextDesignationToken(SessionKey session) {
-        return nextDesignation(knowledge, designations, Objects.requireNonNull(session, "session"));
+    public Optional<Long> nextDesignationToken(SessionKey session, ShipKey ship, StationRole role) {
+        return nextDesignation(knowledge, designations, Objects.requireNonNull(session, "session"),
+                Objects.requireNonNull(ship, "ship"), Objects.requireNonNull(role, "role"));
     }
 
     /**
@@ -237,15 +239,20 @@ public final class BridgeStatusSourceImpl implements BridgeStatusSource {
      * Package-visible so the ordering rule is tested without a server.
      */
     static Optional<Long> nextDesignation(
-            KnowledgeLedger knowledge, TargetDesignationRegistry designations, SessionKey session) {
+            KnowledgeLedger knowledge,
+            TargetDesignationRegistry designations,
+            SessionKey session,
+            ShipKey ship,
+            StationRole role) {
         ObserverId observer = new ObserverId(session.session());
-        Optional<ObserverKnowledge> held = knowledge.knowledgeOf(observer);
+        Optional<ObserverKnowledge> held = knowledge.knowledgeOf(observer)
+                .filter(seat -> seat.context().ship().equals(ship) && seat.context().role().equals(role));
         if (held.isEmpty()) {
             return Optional.empty();
         }
         List<Long> tokens = new ArrayList<>();
         for (ContactRecord contact : held.get().contacts()) {
-            if (contact.state().projectable() && contact.tier() != ScanTier.NONE) {
+            if (contact.state().plotted() && contact.tier() != ScanTier.NONE) {
                 tokens.add(contact.token().value());
             }
         }
