@@ -3,26 +3,53 @@
 Three presentational follow-ups to Issue #149, filed from what `verification/issue-149-beam-vfx`
 showed and deliberately did not fix. Read that directory first; this one assumes it.
 
-## Why this evidence is numbers, not screenshots
+Screenshots of the real `WeaponBeamRenderer`, drawn by a real development client against a real
+Valkyrien Skies ship — the same harness `verification/issue-149-beam-vfx` used, run unmodified.
 
-Every prior beam-VFX issue in this repository (#149, #154, #155, #156) was verified with real
-screenshots from a real Fabric development client on real GPU hardware — the #149 README records
-Windows 11 and an RTX 4070 Laptop GPU. This change was made in a headless container with no GPU
-(`/dev/dri` does not exist) and no display server running by default; a quick feasibility check
-(`Xvfb` plus a software-GL smoke test) did not give confidence that a full `./gradlew runClient`
-capture would come up cleanly, and chasing that further risked a great deal of time for a client
-launch this environment was never set up to run.
+| File | What it is |
+|---|---|
+| [`01-turret-hit-near.png`](01-turret-hit-near.png) | turret, confirmed hit, 9m, night sky: the soft round flash at each end is Section 2's fix |
+| [`02-turret-miss-near.png`](02-turret-miss-near.png) | the same mount, confirmed miss: 24m of beam past the hull, muzzle flash only |
+| [`03-spinal-hit-near.png`](03-spinal-hit-near.png) | spinal, confirmed hit, same pose as 01 — the heavier flash makes the soft edge unmistakable |
+| [`04-spinal-miss-near.png`](04-spinal-miss-near.png) | spinal miss, same pose as 02 |
+| [`05-both-side-by-side.png`](05-both-side-by-side.png) | both kinds at 11m — the spinal's "unmistakably heavier" criterion, unchanged from #149 |
+| [`06-turret-hit-lit-hull.png`](06-turret-hit-lit-hull.png) | turret at noon, crossing lit stone |
+| [`07-both-lit-hull.png`](07-both-lit-hull.png) | both kinds at noon — Section 3's evidence: the spinal's core visibly sits inside its glow, the turret reads as one filament |
+| [`08-both-at-60m.png`](08-both-at-60m.png) | 60m at midnight: turret past its 48m threshold on its cyan far-field ribbon, spinal still amber and fully layered |
+| [`09-both-at-120m.png`](09-both-at-120m.png) | **120m, the issue's own reference pose** — both on the screen-space-floored far-field ribbon, clearly legible instead of "about one pixel" |
+| [`10-both-at-210m-culled.png`](10-both-at-210m-culled.png) | 210m, past the 192m interest radius: nothing drawn |
+| [`11-hull-under-thrust-1..3.png`](11-hull-under-thrust-1.png) | a discharge welded to a hull flying under `/voidcraftdev helm`, unchanged from #149 |
+| [`12-hull-yawing-1..3.png`](12-hull-yawing-1.png) | the same, yawing instead |
+| [`shots.txt`](shots.txt) | this run's own log: every shot, both ends' measured range, and the detail level that range selected |
 
-So this evidence follows the other precedent this repository already has for exactly this
-situation: `verification/issue-31-vertical-slice/README.md` — "every figure in it is printed by a
-test that runs on every build rather than pasted from a run someone has to be trusted about." Every
-number below is asserted by `WeaponTracerGeometryTest`'s Issue #187 section
-(`modules/voidcraft-adapter-vs-client/src/test/java/dev/voidcraft/adapter/vs/client/weapon/WeaponTracerGeometryTest.java`)
-or `WeaponFlashTextureTest`, both of which run in `./gradlew build`. Nothing here is a screenshot,
-and criterion 5 (screenshots at the #149 poses) is the one piece of this issue this session could
-not close — see "What was not captured" below, including exact reproduction steps for whoever next
-has the hardware. Everything else — the width floor, its fill-budget proof, the flash texture, and
-the turret-width decision — is complete and tested.
+## How these were captured
+
+Same harness, same method, as `verification/issue-149-beam-vfx/README.md` describes in full:
+`BeamPreview` creates a superflat creative world, assembles the developer fixture ship, finds the
+real Valkyrien Skies ship, and for each scripted shot poses the camera, pushes a tracer into the
+live `WeaponFireClientState` store, and asks Minecraft for a screenshot of the frame the real
+renderer drew. The harness itself is **unchanged** — this run reused
+`verification/issue-149-beam-vfx/BeamPreview.java.txt` and `capture.sh` verbatim, which is possible
+because Issue #187 changed no API the harness calls.
+
+What differs from #149's own capture is the machine, not the method:
+
+- **No GPU.** This session ran in a headless container with no `/dev/dri`. `capture.sh`'s own
+  `xvfb-run` fallback launched the client under Mesa's `llvmpipe` software rasteriser instead of a
+  real GPU driver — confirmed separately with a standalone LWJGL/GLFW smoke test before committing
+  to the full client launch (`GL_VERSION 4.5 (Compatibility Profile) Mesa 25.2.8`, well above what
+  1.20.1 needs). Software rendering is slower and unaccelerated but draws the same vertices through
+  the same `POSITION_COLOR`/`POSITION_TEX_COLOR` pipeline a real GPU would.
+- **A JVM quirk this container's proxy setup causes.** `capture.sh`'s own Java-version guard reads
+  the first line of `java -version`'s output; this container's `JAVA_TOOL_OPTIONS` (needed for
+  outbound HTTPS through the sandbox's proxy) makes the JDK print a `Picked up JAVA_TOOL_OPTIONS`
+  banner *before* the version line, which broke that guard. Worked around with a thin `java`
+  wrapper on `JAVA_HOME` that strips that one banner from a bare `-version` invocation and executes
+  the real binary unchanged for everything else — `capture.sh` itself needed no edit.
+
+1280×720, Java 17, no shader mod, no resource pack — otherwise identical to #149's capture
+conditions, including the 70° default field of view `WeaponTracerGeometryTest`'s reference numbers
+below also use.
 
 ## 1. A far-field ribbon that still reads
 
@@ -44,12 +71,23 @@ width along its whole length, so the floor has to hold at the end hardest to see
 every kind, since the floor is a screen-space property and a mount's identity still reads from its
 colour at the range this floor governs (`distantColorArgb()`, unchanged from Issue #149).
 
+### Seen: `09-both-at-120m.png`
+
+This is the issue's own reference pose — "at 120m a turret's 12cm fallback subtends about one
+pixel" is what `verification/issue-149-beam-vfx/09-both-at-120m.png` showed. The equivalent frame
+here draws both kinds as a comfortably legible band at the horizon rather than a hairline. It is
+shot at noon, as #149's own 09 was, so both kinds read closer to white than their own colour —
+that is the same additive-blend-against-a-bright-sky effect #149's README already documents as
+expected ("Additive blending washes colour out against a bright background"), not a new defect;
+`08-both-at-60m.png`, shot at midnight, is where the floored ribbon's own colour is unambiguous —
+turret cyan, spinal amber, both clearly wider than a hairline.
+
 ### Measured: before and after, at the reference resolution and field of view
 
 `verification/issue-149-beam-vfx` was captured at 1280×720 with the default 70° vertical field of
 view; `WeaponTracerGeometryTest` uses the same two numbers (`REFERENCE_FOV_DEGREES`,
-`REFERENCE_HEIGHT_PIXELS`) so these figures are directly comparable to that directory's own claims.
-Full ribbon width in screen pixels, before this change and after:
+`REFERENCE_HEIGHT_PIXELS`) so these figures are directly comparable to that directory's own claims
+and to the screenshots above. Full ribbon width in screen pixels, before this change and after:
 
 | Range | Turret (BEAM) before | Turret after | Spinal before | Spinal after |
 |---|---|---|---|---|
@@ -60,12 +98,11 @@ Full ribbon width in screen pixels, before this change and after:
 | 150m | 0.411px | 2.000px | 1.234px | 2.000px |
 | 192m (interest radius) | 0.321px | 2.000px | 0.964px | 2.000px |
 
-The 120m row is the one the issue's own evidence names: "at 120m a turret's 12cm fallback subtends
-about one pixel" (`09-both-at-120m.png`). `floorMeasurablyWidensTheHairlineAt120Metres` pins the
-before figure to that claim (0.514px, matching "about one pixel") and the after figure to exactly
-2.000px — a turret nearly four times wider at the range the issue measured, and every kind reading
-at a legible, constant width all the way to the interest radius instead of thinning to under a
-third of a pixel.
+The 120m row is the one the issue's own evidence names. `floorMeasurablyWidensTheHairlineAt120Metres`
+pins the before figure to that claim (0.514px, matching "about one pixel") and the after figure to
+exactly 2.000px — a turret nearly four times wider at the range the issue measured, and every kind
+reading at a legible, constant width all the way to the interest radius instead of thinning to
+under a third of a pixel.
 
 ### Measured: the fill budget is conserved, not spent
 
@@ -112,11 +149,18 @@ flash still reads as a bloom of light rather than a texture-mapped decal. The se
 entirely when no discharge this frame has a flash quad to draw (a `CORE_ONLY` or `CULLED` frame),
 so a frame with nothing but far-field ribbons costs nothing extra.
 
-`WeaponFlashTextureTest.textureIsASoftRadialFalloff` measures the falloff itself: opaque at the
-centre (alpha > 240 of 255), fully transparent at both far corners and at the texels just inside a
-near corner (so the *visible* disc is markedly smaller than the square tile it sits in, which is
-what keeps a billboard's corners from reading as a hard edge), and monotonically non-increasing
-moving outward from the centre — a smooth falloff, not a step.
+### Seen: `03-spinal-hit-near.png`
+
+The spinal's flash is three times the turret's, which is what makes the round, soft-edged glow at
+each end of the beam unmistakable in this frame — a visibly circular bloom fading to nothing at its
+rim, not a square. `01-turret-hit-near.png` shows the same shape at the turret's smaller size.
+`verification/issue-149-beam-vfx/01-turret-hit-near.png` is the pre-#187 frame at the same pose, for
+direct comparison: a flat, hard-cornered square there, a soft disc here.
+
+`WeaponFlashTextureTest.textureIsASoftRadialFalloff` measures the source falloff itself: opaque at
+the centre (alpha > 240 of 255), fully transparent at both far corners and at the texels just
+inside a near corner (so the *visible* disc is markedly smaller than the square tile it sits in),
+and monotonically non-increasing moving outward from the centre — a smooth falloff, not a step.
 
 ## 3. Turret width: confirmed, not changed
 
@@ -124,33 +168,34 @@ Recorded where the decision it documents lives, in `WeaponTracerStyle.beamDefaul
 Javadoc, not only here. In short: `spinalDefaults()`'s own Javadoc already states the design
 intent — a spinal is *deliberately* three times every one of a turret's dimensions "so the two are
 unmistakable side by side" — so a turret reading as a thin filament next to a spinal's heavier
-bloom is the point, not a defect. The complaint `07-both-lit-hull.png` actually raised was
-range-shaped, not near-field-shaped: `09-both-at-120m.png` is what showed a turret becoming
-illegible, and section 1 above fixes that directly, at the range it happens, without touching what
-a turret looks like at 9m. And widening `coreHalfWidthMetres()` or `glowHalfWidthMetres()` is not
-free: `WeaponTracerStyleTest.layeredWidthIsTheFillMultiplierOfThePreLayeringWidth` and
-`theCapIsDerivedFromThePreLayeringCap` pin `MAX_ACTIVE_TRACERS` to these exact widths, so raising
-them would have to lower the live-tracer cap in the same change — a real cost for a look this
-issue's own evidence says *may* be correct rather than definitely is not.
+bloom is the point, not a defect. `07-both-lit-hull.png` shows exactly this, unchanged by this PR:
+the spinal's core visibly sits inside its own glow against sunlit stone, and the turret still reads
+as one bright filament rather than a separated core and glow, because at 0.03m and 0.09m half
+widths the whole discharge is about a hand's breadth across. The complaint that pose actually
+raised was range-shaped, not near-field-shaped: `09-both-at-120m.png` is what showed a turret
+becoming illegible, and section 1 above fixes that directly, at the range it happens, without
+touching what a turret looks like at 9m. And widening `coreHalfWidthMetres()` or
+`glowHalfWidthMetres()` is not free: `WeaponTracerStyleTest.layeredWidthIsTheFillMultiplierOfThePreLayeringWidth`
+and `theCapIsDerivedFromThePreLayeringCap` pin `MAX_ACTIVE_TRACERS` to these exact widths, so
+raising them would have to lower the live-tracer cap in the same change — a real cost for a look
+this issue's own evidence says *may* be correct rather than definitely is not.
 
-## What was not captured
+## What this evidence does not prove
 
-- **Real-client screenshots at the #149 poses.** This environment has no GPU and this session did
-  not get a Loom `runClient` capture running with enough confidence to trust its pixels; see "Why
-  this evidence is numbers, not screenshots" above. The existing harness needs no change to be
-  reused: `verification/issue-149-beam-vfx/BeamPreview.java.txt` and `capture.sh` only call
-  `WeaponTracerStyle.forKind` (unchanged) and the real `WeaponBeamRenderer`, so on real hardware the
-  same four steps that directory's README already documents — copy `BeamPreview.java.txt` in,
-  register it, run `capture.sh`, revert both — reproduce a comparable set against this change.
-  `09-both-at-120m.png`'s pose is the one that matters most for section 1.
-- **What llvmpipe or a real driver actually renders**, as opposed to what the formula above
-  predicts. The formula is exactly what `WeaponBeamRenderer` evaluates at draw time — it is not a
-  separate approximation — but a projection formula is not a rasteriser, and Mesa/driver quirks
-  (anti-aliasing, gamma, MSAA) are outside what a JVM test can see.
+- **One GPU-less machine, one driver.** `llvmpipe` is a real, spec-conformant OpenGL implementation,
+  not a stub, but it is not the GPU driver most players run: no hardware-specific quirk (a
+  compressed-texture path, a driver-specific blend edge case) can be ruled out by this alone. The
+  #149 evidence's own real-GPU capture (RTX 4070, Windows) remains the hardware data point for that.
+- **The fire events are synthetic**, as `verification/issue-149-beam-vfx/README.md` already states
+  of the same harness reused here: this build has no live-fire developer command, so `BeamPreview`
+  supplies the origin, endpoint, `hit` flag and kind a `weapon_fire` packet would have carried.
 - **Whether a 2px floor is the right number**, as opposed to a defensible one inside the fill
   budget. `MIN_DISTANT_RIBBON_HALF_WIDTH_PIXELS` is a tuning constant like every other value in
   `WeaponTracerStyle`; the margin section 1 measures (22% under budget for the tighter of the two
-  kinds) leaves room to raise it later without a design change, should a real screenshot suggest it.
+  kinds) leaves room to raise it later without a design change, should a screenshot suggest it.
+- **A dimension change, a live-fire command, or anything else #149's own "What was not proved"
+  section already names** — this run reused that harness unmodified and inherits its limits
+  unchanged; nothing here narrows or widens them.
 
 ## Files
 
@@ -164,3 +209,4 @@ issue's own evidence says *may* be correct rather than definitely is not.
 | `modules/voidcraft-client/.../textures/effect/weapon_flash.png(.mcmeta)` | the committed texture |
 | `modules/voidcraft-adapter-vs-client/src/test/.../WeaponTracerGeometryTest.java` | the Issue #187 section: every measurement in this README |
 | `modules/voidcraft-adapter-fabric-client/src/test/.../WeaponFlashTextureTest.java` | pins the committed texture's layout and falloff |
+| `01..12*.png`, `shots.txt` | this session's real-client captures, at the same poses `verification/issue-149-beam-vfx` used |
