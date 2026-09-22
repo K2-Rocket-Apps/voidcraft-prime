@@ -153,6 +153,21 @@ The GitHub issue is the unit of ownership. A valid implementation issue contains
   [`docs/dev-commands.md`](docs/dev-commands.md),
   [ADR-0033](docs/decisions/0033-production-compartment-topology-wiring.md), and
   [ADR-0034](docs/decisions/0034-compartment-atmosphere-pressure-oxygen-and-life-support.md).
+- `/voidcraftdev inspect airlock <ship>` reports every airlock controller on one hull: the cycle's
+  phase, which side it is working toward, why it is not advancing, the pump's demanded and served
+  watts, the lock and the room beside it with their pressures, both apertures, the moles the pump
+  moved, and the last pressure-interlock decision with the differential and the rating that decided
+  it. It is the command to reach for when a lock will not let anyone through, because the three
+  failures that actually happen — a pump with no watts, a room with no air to spare, and a door that
+  is not allowed to open yet — are indistinguishable from inside the lock. `/voidcraftdev airlock
+  cycle <ship> <controller> <interior|exterior>` and `/voidcraftdev airlock override <ship> <door>`
+  drive it with a server-origin grant that replaces the station lease and the exterior-access
+  entitlement a seated console would be checked for, and nothing else, exactly as `helm` replaces
+  only the lease. `docs/dev-commands.md`'s "Boarding a pressurised ship from vacuum" is the
+  hand-built walkthrough, and
+  [ADR-0049](docs/decisions/0049-pressure-interlock-airlock-cycle-and-exterior-access.md) records the
+  interlock's rating, the cycle, the exterior-access policy, and what the manual override cannot
+  bypass.
 - `/voidcraftdev inspect lock <ship>` reports every target lock the crew of one hull are holding:
   the lock's state and the cause that last moved it, what it delivers to guidance, how far an
   acquisition has got, its grace and retention clocks, the interference against it, and the ship
