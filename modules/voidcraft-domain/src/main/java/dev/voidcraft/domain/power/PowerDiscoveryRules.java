@@ -17,7 +17,9 @@ import java.util.Set;
  * The physical discovery rules that author power components from placed blocks.
  *
  * <p>ADR-0010 keeps the production discovery catalog empty until the gameplay issue that owns a
- * block registers its rule; Issue #15 is that issue for the five power node types. Each rule
+ * block registers its rule; Issue #15 is that issue for the five power node types, and Issue #127
+ * adds the sixth block — {@code reactor_core}, a second block for the existing generator type at
+ * a higher default capacity, exactly as {@code emergency_cable} already is for conduit. Each rule
  * names {@code POWER_TOPOLOGY} so a committed block edit reaches the power system as a typed
  * invalidation rather than a rescan.
  *
@@ -42,6 +44,18 @@ public final class PowerDiscoveryRules {
     /** Declared generation a freshly placed generator starts with, in watts. */
     public static final int DEFAULT_GENERATION_CAPACITY = 64;
 
+    /**
+     * Declared generation a freshly placed reactor core starts with, in watts.
+     *
+     * <p>Deliberately at least {@link dev.voidcraft.model.power.ReactorTuning#defaults()}'s
+     * {@code warpCoreThresholdWatts} (512), so a placed reactor core is adopted under the
+     * warp-core {@link dev.voidcraft.model.power.ReactorProfile} rather than the auxiliary one.
+     * A domain test pins that relationship against the shipped defaults rather than a copied
+     * literal, so a future tuning change that raises the threshold fails loudly instead of
+     * silently downgrading every placed reactor core.
+     */
+    public static final int DEFAULT_REACTOR_CAPACITY = 1024;
+
     /** Declared storage a freshly placed storage block starts with, in watt-ticks. */
     public static final int DEFAULT_STORAGE_CAPACITY = 32;
 
@@ -58,7 +72,7 @@ public final class PowerDiscoveryRules {
     }
 
     /**
-     * Registers the five power block rules into a discovery catalog.
+     * Registers the six power block rules into a discovery catalog.
      *
      * @param catalog the catalog to extend
      */
@@ -71,6 +85,11 @@ public final class PowerDiscoveryRules {
                 DEFAULT_GENERATION_CAPACITY);
         register(catalog, PowerTypes.STORAGE_BLOCK, PowerTypes.STORAGE, DEFAULT_STORAGE_CAPACITY);
         register(catalog, PowerTypes.CONSUMER_BLOCK, PowerTypes.CONSUMER, DEFAULT_CONSUMER_DEMAND);
+        // Same component type as GENERATOR_BLOCK, a higher declared capacity — the reactor core
+        // is a large generator, not a sixth power node role. See ADR-0017 D1 and the javadoc on
+        // DEFAULT_REACTOR_CAPACITY.
+        register(catalog, PowerTypes.REACTOR_CORE_BLOCK, PowerTypes.GENERATOR,
+                DEFAULT_REACTOR_CAPACITY);
     }
 
     /**

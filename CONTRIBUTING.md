@@ -87,6 +87,8 @@ scripts/helm-flight-smoke.sh            # the rig is rated to fly the hull it is
                                         # maneuver reaches the engine intact on an unpinned body
 scripts/block-built-flight-smoke.sh     # a thruster a player placed becomes a commandable actuator
                                         # on the axis its block faces, with no fixture in the path
+scripts/power-block-flight-smoke.sh     # a power trunk a player placed feeds a placed thruster bank,
+                                        # and a placed breaker isolates the network it is closed on
 ```
 
 `block-built-flight-smoke.sh` is the runtime half of
@@ -94,6 +96,12 @@ scripts/block-built-flight-smoke.sh     # a thruster a player placed becomes a c
 deliberately the one runtime smoke that never installs a fixture — it asserts that it did not,
 because a run that quietly installed one would be measuring the fixture rig instead of the
 placement path, which is exactly how the placement path stayed absent while every gate was green.
+
+`power-block-flight-smoke.sh` is the runtime half of
+[ADR-0047](docs/decisions/0047-placed-power-blocks-and-the-reactor-core.md): it builds the power
+trunk `docs/dev-commands.md`'s "Building a powered trunk by hand" table describes beside a placed
+thruster bank, and — like its propulsion counterpart — never installs a fixture and asserts that it
+did not.
 
 `station-binding-smoke.sh` is the runtime half of
 [ADR-0026](docs/decisions/0026-placed-block-ship-ownership.md): it places a

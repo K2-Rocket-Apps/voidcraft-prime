@@ -95,7 +95,7 @@ Commands are validated, systems simulate in a documented order, authoritative ch
 - [x] Main engines, maneuvering thrusters, spinal/forward alignment constraints, and component damage share one model.
 - [x] Control allocation distributes desired linear/angular acceleration across currently available actuators.
 - [ ] Configurable damping and flight assists improve playability without hiding physical actuator loss.
-- [x] Destroying one side's thrusters changes the real force/torque envelope and requires compensation, for thrusters a player placed as well as for fixture-installed ones — at the domain level today, since a hull built entirely from placed blocks is still blocked on Issue #127 for a placeable power source (ADR-0046).
+- [x] Destroying one side's thrusters changes the real force/torque envelope and requires compensation, for thrusters a player placed as well as for fixture-installed ones. A hull built entirely from placed blocks can now feed those thrusters too: Issue #127 (ADR-0047) registered the remaining power blocks and a placeable reactor core.
 
 ### Components, topology, and failure provenance
 

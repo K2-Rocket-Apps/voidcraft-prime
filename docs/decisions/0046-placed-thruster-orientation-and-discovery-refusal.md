@@ -229,16 +229,19 @@ facing through it is a change to Issue #33's task model and its save schema. Unt
 - **No emissive block state.** ADR-0042 already owns exhaust presentation and derives it from
   committed actuator state.
 - **No placeable power source.** Issue #127 — "Register the four remaining power blocks and the
-  reactor core so a network can be built by hand" — is the issue that closes this. The four block
-  types are `power_generator`, `power_storage`, `power_consumer` and `power_breaker`
-  (`PowerTypes`); a reactor in this codebase is not a fifth block type but a generator node that
-  `ReactorThermalSystem.adoptDiscoveredReactors` adopts by role, so "and the reactor core" in that
-  title names the same block as the first item. Until #127 lands, a hull built entirely from placed
-  blocks has thrusters and no watts, so its actuators report `POWER_STARVED` — correctly, and by
-  the same adjacency rule that governs a fixture-installed rig. That is a real gap in Issue #130's
-  "a hull built from placed blocks flies" criterion and it is named here rather than worked around;
-  see `scripts/block-built-flight-smoke.sh`, which asserts the whole chain up to that point and
-  says where it stops.
+  reactor core so a network can be built by hand" — is the issue that closes this. Until #127
+  lands, a hull built entirely from placed blocks has thrusters and no watts, so its actuators
+  report `POWER_STARVED` — correctly, and by the same adjacency rule that governs a
+  fixture-installed rig. That is a real gap in Issue #130's "a hull built from placed blocks
+  flies" criterion and it is named here rather than worked around; see
+  `scripts/block-built-flight-smoke.sh`, which asserts the whole chain up to that point and says
+  where it stops. **Corrected by [ADR-0047](0047-placed-power-blocks-and-the-reactor-core.md):**
+  this paragraph predicted that "and the reactor core" in Issue #127's title names the same block
+  `power_generator` does. It does not. Issue #127 registers `reactor_core` as a fifth, distinct
+  `BlockTypeId` — the prediction that held was narrower than stated: `reactor_core` authors the
+  same `power/generator` *component type* `power_generator` does (`ReactorThermalSystem` still
+  has no separate reactor component type to adopt by role), but at a higher default declared
+  capacity, exactly the relationship `emergency_cable` already has to `power_conduit`.
 - **`fixture install` refuses on a hull that already has placed actuators.** The allocator finds
   actuators by capability query with no origin filter, so installing the rig on top of placed
   thrusters would double-count thrust and undersize the reactor — and the tempting reason to do it
