@@ -282,4 +282,115 @@ class ScienceHudPresentationTest {
 
         assertEquals(ScienceHudPresentation.PointDefenseRow.Headline.MIXED, row.headline());
     }
+
+    // Issue #164: the tactical plot. Every value below is read from the report, and each bucket
+    // becomes a region with exactly its own edges.
+
+    @Test
+    @DisplayName("a contact is placed at its disclosed bearing sector and range band, and no finer")
+    void aContactIsPlacedAtItsDisclosedSectorAndBand() {
+        ContactPlot plot = ScienceHudPresentation.plotOf(PlotFixtures.report(PlotFixtures.basic(4L, 1, 2)));
+
+        ContactPlot.Contact entry = plot.contacts().get(0);
+        assertEquals(ContactPlot.Placement.PLOTTED, entry.placement());
+        assertEquals(90.0, entry.bearingFromDegrees(), 1e-9, "bucket 1 of 4 starts at east");
+        assertEquals(180.0, entry.bearingToDegrees(), 1e-9, "and ends at south: the whole quadrant");
+        assertEquals(0.5, entry.rangeFrom(), 1e-9);
+        assertEquals(0.75, entry.rangeTo(), 1e-9);
+    }
+
+    @Test
+    @DisplayName("a classified contact's sixteen-bucket bearing narrows the sector to its own bucket")
+    void aClassifiedContactIsNarrowerThanADetection() {
+        ContactPlot.Contact entry = ScienceHudPresentation.plotOf(
+                PlotFixtures.report(PlotFixtures.classified(4L, 5, 9, 2))).contacts().get(0);
+
+        assertEquals(112.5, entry.bearingFromDegrees(), 1e-9);
+        assertEquals(135.0, entry.bearingToDegrees(), 1e-9);
+        assertEquals(9 / 16.0, entry.rangeFrom(), 1e-9);
+        assertEquals(10 / 16.0, entry.rangeTo(), 1e-9);
+    }
+
+    @Test
+    @DisplayName("scan depth, the deepest reachable tier and progress come from the contact's own progress entry")
+    void scanDepthAndProgressAreRead() {
+        ContactPlot.Contact entry = ScienceHudPresentation.plotOf(
+                PlotFixtures.report(PlotFixtures.basic(4L, 0, 0))).contacts().get(0);
+
+        assertEquals(ScanTier.BASIC, entry.tier());
+        assertEquals(ScanTier.DEEP, entry.deepestReachable());
+        assertEquals(450, entry.progressPermille());
+        assertEquals(Optional.of(ScanTier.BETTER), entry.nextTier(), "what another scan would buy");
+    }
+
+    @Test
+    @DisplayName("a contact already as deep as the suite reaches promises no further tier")
+    void aContactAtTheSuitesLimitPromisesNothingMore() {
+        ContactProjection contact = PlotFixtures.basic(4L, 0, 0);
+        ScienceProjection report = new ScienceProjection(
+                new KnowledgeProjection(1L, List.of(contact)),
+                List.of(new ScanProgressProjection(contact.token(), ScanTier.BASIC, ScanTier.BASIC, 0, 2, 5)),
+                Optional.empty(), List.of(), InterferenceBand.NONE, Optional.empty());
+
+        assertEquals(Optional.empty(), ScienceHudPresentation.plotOf(report).contacts().get(0).nextTier());
+    }
+
+    @Test
+    @DisplayName("a contact with no progress entry is still plotted, promising no tier it was not told about")
+    void aContactWithoutProgressIsStillPlotted() {
+        ContactProjection contact = PlotFixtures.basic(4L, 3, 1);
+        ScienceProjection report = new ScienceProjection(new KnowledgeProjection(1L, List.of(contact)), List.of(),
+                Optional.empty(), List.of(), InterferenceBand.NONE, Optional.empty());
+
+        ContactPlot.Contact entry = ScienceHudPresentation.plotOf(report).contacts().get(0);
+        assertEquals(ContactPlot.Placement.PLOTTED, entry.placement());
+        assertEquals(ScanTier.BASIC, entry.deepestReachable());
+        assertEquals(0, entry.progressPermille());
+        assertEquals(ScanProgressProjection.uncertaintyBandOf(ScanTier.BASIC, contact.confidence(), 5),
+                entry.uncertaintyBand(), "derived from the same two disclosed values the server uses");
+    }
+
+    @Test
+    @DisplayName("freshness is the contact's own lifecycle state, and age fades the drawing")
+    void freshnessIsTheAuthoritativeStateAndAgeFades() {
+        ContactProjection live = PlotFixtures.basic(1L, 0, 0);
+        ContactProjection stale = PlotFixtures.aged(PlotFixtures.basic(2L, 1, 1), ContactState.STALE, 150);
+        ContactProjection degraded = PlotFixtures.aged(PlotFixtures.basic(3L, 2, 2), ContactState.DEGRADED, 50);
+
+        List<ContactPlot.Contact> entries =
+                ScienceHudPresentation.plotOf(PlotFixtures.report(live, stale, degraded)).contacts();
+
+        assertEquals(ContactPlot.Freshness.LIVE, entries.get(0).freshness());
+        assertEquals(ContactPlot.Freshness.STALE, entries.get(1).freshness());
+        assertEquals(ContactPlot.Freshness.DEGRADED, entries.get(2).freshness());
+        assertTrue(entries.get(1).fade() < entries.get(2).fade() && entries.get(2).fade() < entries.get(0).fade(),
+                "an older contact is always drawn fainter than a younger one");
+        assertEquals(1.0, ContactPlotPresentation.fadeOf(0), 1e-9);
+        assertEquals(ContactPlotPresentation.FADE_FLOOR,
+                ContactPlotPresentation.fadeOf(ContactPlotPresentation.FADE_FULL_TICKS * 4), 1e-9,
+                "however old, a held contact never fades out of sight");
+    }
+
+    @Test
+    @DisplayName("a lost contact is listed but never plotted, whatever fields it still carries")
+    void aLostContactIsNotPlotted() {
+        ContactProjection lost = PlotFixtures.aged(PlotFixtures.basic(5L, 1, 1), ContactState.LOST, 400);
+
+        ContactPlot.Contact entry = ScienceHudPresentation.plotOf(PlotFixtures.report(lost)).contacts().get(0);
+
+        assertEquals(ContactPlot.Placement.UNPLOTTED, entry.placement());
+        assertEquals(ContactPlot.Freshness.LOST, entry.freshness());
+        assertFalse(entry.drawn());
+    }
+
+    @Test
+    @DisplayName("the plot carries the suite's interference band and nothing else about the jamming")
+    void thePlotCarriesTheBand() {
+        ContactPlot plot = ScienceHudPresentation.plotOf(
+                PlotFixtures.report(InterferenceBand.MODERATE, PlotFixtures.basic(1L, 0, 0)));
+
+        assertEquals(ContactPlot.Jamming.of(InterferenceBand.MODERATE), plot.jamming());
+        assertTrue(plot.jamming().active());
+        assertFalse(ScienceHudPresentation.plotOf(PlotFixtures.report()).jamming().active());
+    }
 }
