@@ -1,0 +1,169 @@
+HELMCONSOLEPREVIEW inputs at-rest: present=true; status=IDLE; tokenHeld=false; velocity=(0,0,0) m/s; attitude=(214deg,-0deg,1deg); requested=(0,0,0) N; achievedPermille=1000; exclusions=none; feasible=6 excluded=0 degraded=0; assists=none; control=present, free (role voidcraft:helm, EXCLUSIVE); shipAlert=0 (NOMINAL)
+HELMCONSOLEPREVIEW view at-rest HEADING: 'Helm'
+HELMCONSOLEPREVIEW view at-rest CONTROL: 'Control: NONE'
+HELMCONSOLEPREVIEW view at-rest STATUS: 'Status: IDLE'
+HELMCONSOLEPREVIEW view at-rest SPEED: 'Speed 0.0 m/s  --'
+HELMCONSOLEPREVIEW view at-rest ATTITUDE: 'Attitude HDG 214deg  PITCH 0deg  ROLL 1deg'
+HELMCONSOLEPREVIEW view at-rest THRUST_COMMANDED: 'Thrust 0 N  --'
+HELMCONSOLEPREVIEW view at-rest THRUST_ACHIEVED: 'Achieved: 100%'
+HELMCONSOLEPREVIEW view at-rest ASSISTS: 'Assists: NONE'
+HELMCONSOLEPREVIEW view at-rest EXCLUDED: 'Excluded: NONE'
+HELMCONSOLEPREVIEW view at-rest DEGRADED: 'Degraded actuators: 0'
+HELMCONSOLEPREVIEW view at-rest SHIP_CONDITION: 'Ship condition: NOMINAL'
+HELMCONSOLEPREVIEW audit at-rest: info: 'Helm' at 6,8 w=21
+HELMCONSOLEPREVIEW audit at-rest: info: 'Control: NONE' at 6,30 w=67
+HELMCONSOLEPREVIEW audit at-rest: info: 'Status: IDLE' at 6,40 w=60
+HELMCONSOLEPREVIEW audit at-rest: info: 'Speed 0.0 m/s  --' at 6,50 w=87
+HELMCONSOLEPREVIEW audit at-rest: info: 'Attitude HDG 214deg  PITCH 0deg  ROLL 1deg' at 6,60 w=185
+HELMCONSOLEPREVIEW audit at-rest: info: 'Thrust 0 N  --' at 6,70 w=71
+HELMCONSOLEPREVIEW audit at-rest: info: 'Achieved: 100%' at 6,80 w=74
+HELMCONSOLEPREVIEW audit at-rest: info: 'Assists: NONE' at 6,96 w=66
+HELMCONSOLEPREVIEW audit at-rest: info: 'Excluded: NONE' at 6,106 w=75
+HELMCONSOLEPREVIEW audit at-rest: info: 'Degraded actuators: 0' at 6,116 w=114
+HELMCONSOLEPREVIEW audit at-rest: info: 'Ship condition: NOMINAL' at 6,126 w=114
+HELMCONSOLEPREVIEW audit at-rest: info: rect at 6,90 w=204 h=6
+HELMCONSOLEPREVIEW audit at-rest: info: rect at 6,90 w=204 h=6
+HELMCONSOLEPREVIEW audit at-rest: 0 defect(s), panel 216x222 at 212,69 on a 640x360 GUI
+HELMCONSOLEPREVIEW drew at-rest
+HELMCONSOLEPREVIEW inputs at-speed: present=true; status=UNDER_CONTROL; tokenHeld=true; velocity=(1.2,0.3,46.5) m/s speed~46.5 (forward); attitude=(87deg,11deg,-6deg); requested=(0,300,9200) N (forward); achievedPermille=1000 (fully achieved); exclusions=none; feasible=6 excluded=0 degraded=0; assists=damping+heading_hold; control=held by Kestrel, EXCLUSIVE, 9000t left; shipAlert=0 (NOMINAL)
+HELMCONSOLEPREVIEW view at-speed HEADING: 'Helm'
+HELMCONSOLEPREVIEW view at-speed CONTROL: 'Control: HELD by Kestrel'
+HELMCONSOLEPREVIEW view at-speed STATUS: 'Status: UNDER CONTROL'
+HELMCONSOLEPREVIEW view at-speed SPEED: 'Speed 46.5 m/s  Forward'
+HELMCONSOLEPREVIEW view at-speed ATTITUDE: 'Attitude HDG 87deg  PITCH 11deg  ROLL -6deg'
+HELMCONSOLEPREVIEW view at-speed THRUST_COMMANDED: 'Thrust 9205 N  Forward'
+HELMCONSOLEPREVIEW view at-speed THRUST_ACHIEVED: 'Achieved: 100%'
+HELMCONSOLEPREVIEW view at-speed ASSISTS: 'Assists: DAMP HDG-HOLD'
+HELMCONSOLEPREVIEW view at-speed EXCLUDED: 'Excluded: NONE'
+HELMCONSOLEPREVIEW view at-speed DEGRADED: 'Degraded actuators: 0'
+HELMCONSOLEPREVIEW view at-speed SHIP_CONDITION: 'Ship condition: NOMINAL'
+HELMCONSOLEPREVIEW audit at-speed: info: 'Helm' at 6,8 w=21
+HELMCONSOLEPREVIEW audit at-speed: info: 'Control: HELD by Kestrel' at 6,30 w=124
+HELMCONSOLEPREVIEW audit at-speed: info: 'Status: UNDER CONTROL' at 6,40 w=114
+HELMCONSOLEPREVIEW audit at-speed: info: 'Speed 46.5 m/s  Forward' at 6,50 w=126
+HELMCONSOLEPREVIEW audit at-speed: info: 'Attitude HDG 87deg  PITCH 11deg  ROLL -6deg' at 6,60 w=191
+HELMCONSOLEPREVIEW audit at-speed: info: 'Thrust 9205 N  Forward' at 6,70 w=122
+HELMCONSOLEPREVIEW audit at-speed: info: 'Achieved: 100%' at 6,80 w=74
+HELMCONSOLEPREVIEW audit at-speed: info: 'Assists: DAMP HDG-HOLD' at 6,96 w=118
+HELMCONSOLEPREVIEW audit at-speed: info: 'Excluded: NONE' at 6,106 w=75
+HELMCONSOLEPREVIEW audit at-speed: info: 'Degraded actuators: 0' at 6,116 w=114
+HELMCONSOLEPREVIEW audit at-speed: info: 'Ship condition: NOMINAL' at 6,126 w=114
+HELMCONSOLEPREVIEW audit at-speed: info: rect at 6,90 w=204 h=6
+HELMCONSOLEPREVIEW audit at-speed: info: rect at 6,90 w=204 h=6
+HELMCONSOLEPREVIEW audit at-speed: 0 defect(s), panel 216x222 at 212,69 on a 640x360 GUI
+HELMCONSOLEPREVIEW drew at-speed
+HELMCONSOLEPREVIEW inputs saturated: present=true; status=SATURATED; tokenHeld=true; velocity=(0.5,-0.2,22.0) m/s speed~22.0 (forward); attitude=(94deg,3deg,14deg); requested=(0,0,12000) N (forward); achievedPermille=560 (gap=440, well under 1000, visible bar shortfall); exclusions=none (saturation is actuators pinned at their own ceiling, not a named exclusion); feasible=6 excluded=0 degraded=0; assists=damping; control=held by Kestrel, EXCLUSIVE, 8600t left; shipAlert=1 (CAUTION)
+HELMCONSOLEPREVIEW view saturated HEADING: 'Helm'
+HELMCONSOLEPREVIEW view saturated CONTROL: 'Control: HELD by Kestrel'
+HELMCONSOLEPREVIEW view saturated STATUS: 'Status: SATURATED'
+HELMCONSOLEPREVIEW view saturated SPEED: 'Speed 22.0 m/s  Forward'
+HELMCONSOLEPREVIEW view saturated ATTITUDE: 'Attitude HDG 94deg  PITCH 3deg  ROLL 14deg'
+HELMCONSOLEPREVIEW view saturated THRUST_COMMANDED: 'Thrust 12000 N  Forward'
+HELMCONSOLEPREVIEW view saturated THRUST_ACHIEVED: 'Achieved: 56%'
+HELMCONSOLEPREVIEW view saturated ASSISTS: 'Assists: DAMP'
+HELMCONSOLEPREVIEW view saturated EXCLUDED: 'Excluded: NONE'
+HELMCONSOLEPREVIEW view saturated DEGRADED: 'Degraded actuators: 0'
+HELMCONSOLEPREVIEW view saturated SHIP_CONDITION: 'Ship condition: CAUTION'
+HELMCONSOLEPREVIEW audit saturated: info: 'Helm' at 6,8 w=21
+HELMCONSOLEPREVIEW audit saturated: info: 'Control: HELD by Kestrel' at 6,30 w=124
+HELMCONSOLEPREVIEW audit saturated: info: 'Status: SATURATED' at 6,40 w=92
+HELMCONSOLEPREVIEW audit saturated: info: 'Speed 22.0 m/s  Forward' at 6,50 w=126
+HELMCONSOLEPREVIEW audit saturated: info: 'Attitude HDG 94deg  PITCH 3deg  ROLL 14deg' at 6,60 w=185
+HELMCONSOLEPREVIEW audit saturated: info: 'Thrust 12000 N  Forward' at 6,70 w=128
+HELMCONSOLEPREVIEW audit saturated: info: 'Achieved: 56%' at 6,80 w=68
+HELMCONSOLEPREVIEW audit saturated: info: 'Assists: DAMP' at 6,96 w=66
+HELMCONSOLEPREVIEW audit saturated: info: 'Excluded: NONE' at 6,106 w=75
+HELMCONSOLEPREVIEW audit saturated: info: 'Degraded actuators: 0' at 6,116 w=114
+HELMCONSOLEPREVIEW audit saturated: info: 'Ship condition: CAUTION' at 6,126 w=114
+HELMCONSOLEPREVIEW audit saturated: info: rect at 6,90 w=204 h=6
+HELMCONSOLEPREVIEW audit saturated: info: rect at 6,90 w=114 h=6
+HELMCONSOLEPREVIEW audit saturated: 0 defect(s), panel 216x222 at 212,69 on a 640x360 GUI
+HELMCONSOLEPREVIEW drew saturated
+HELMCONSOLEPREVIEW inputs power-starved: present=true; status=POWER_STARVED; tokenHeld=true; velocity=(0.1,0.0,8.0) m/s speed~8.0 (forward); attitude=UNAVAILABLE (no render transform yet); requested=(0,0,6000) N (forward); achievedPermille=430; exclusions=powerStarved=2 (the only named reason here, so it reads as its own status distinct from allocator-failed); feasible=4 excluded=2 degraded=0; assists=damping; control=held by Kestrel, EXCLUSIVE, 7200t left; shipAlert=2 (WARNING)
+HELMCONSOLEPREVIEW view power-starved HEADING: 'Helm'
+HELMCONSOLEPREVIEW view power-starved CONTROL: 'Control: HELD by Kestrel'
+HELMCONSOLEPREVIEW view power-starved STATUS: 'Status: POWER STARVED'
+HELMCONSOLEPREVIEW view power-starved SPEED: 'Speed 8.0 m/s  Forward'
+HELMCONSOLEPREVIEW view power-starved ATTITUDE: 'Attitude N/A'
+HELMCONSOLEPREVIEW view power-starved THRUST_COMMANDED: 'Thrust 6000 N  Forward'
+HELMCONSOLEPREVIEW view power-starved THRUST_ACHIEVED: 'Achieved: 43%'
+HELMCONSOLEPREVIEW view power-starved ASSISTS: 'Assists: DAMP'
+HELMCONSOLEPREVIEW view power-starved EXCLUDED: 'Excluded: 2 POWER STARVED'
+HELMCONSOLEPREVIEW view power-starved DEGRADED: 'Degraded actuators: 0'
+HELMCONSOLEPREVIEW view power-starved SHIP_CONDITION: 'Ship condition: WARNING'
+HELMCONSOLEPREVIEW audit power-starved: info: 'Helm' at 6,8 w=21
+HELMCONSOLEPREVIEW audit power-starved: info: 'Control: HELD by Kestrel' at 6,30 w=124
+HELMCONSOLEPREVIEW audit power-starved: info: 'Status: POWER STARVED' at 6,40 w=114
+HELMCONSOLEPREVIEW audit power-starved: info: 'Speed 8.0 m/s  Forward' at 6,50 w=120
+HELMCONSOLEPREVIEW audit power-starved: info: 'Attitude N/A' at 6,60 w=60
+HELMCONSOLEPREVIEW audit power-starved: info: 'Thrust 6000 N  Forward' at 6,70 w=122
+HELMCONSOLEPREVIEW audit power-starved: info: 'Achieved: 43%' at 6,80 w=68
+HELMCONSOLEPREVIEW audit power-starved: info: 'Assists: DAMP' at 6,96 w=66
+HELMCONSOLEPREVIEW audit power-starved: info: 'Excluded: 2 POWER STARVED' at 6,106 w=137
+HELMCONSOLEPREVIEW audit power-starved: info: 'Degraded actuators: 0' at 6,116 w=114
+HELMCONSOLEPREVIEW audit power-starved: info: 'Ship condition: WARNING' at 6,126 w=114
+HELMCONSOLEPREVIEW audit power-starved: info: rect at 6,90 w=204 h=6
+HELMCONSOLEPREVIEW audit power-starved: info: rect at 6,90 w=87 h=6
+HELMCONSOLEPREVIEW audit power-starved: 0 defect(s), panel 216x222 at 212,69 on a 640x360 GUI
+HELMCONSOLEPREVIEW drew power-starved
+HELMCONSOLEPREVIEW inputs degraded-actuators: present=true; status=SATURATED; tokenHeld=true; velocity=(0.0,0.0,15.0) m/s speed=15.0 (forward); attitude=(310deg,-4deg,22deg); requested=(0,0,9500) N (forward); achievedPermille=740; exclusions=destroyed=1,heatLocked=2 (two reasons, for variety); feasible=3 excluded=3 degraded=3 (component registry: three actuators not fully healthy); assists=damping+heading_hold+velocity_match; control=held by Kestrel, EXCLUSIVE, 6100t left; shipAlert=2 (WARNING)
+HELMCONSOLEPREVIEW view degraded-actuators HEADING: 'Helm'
+HELMCONSOLEPREVIEW view degraded-actuators CONTROL: 'Control: HELD by Kestrel'
+HELMCONSOLEPREVIEW view degraded-actuators STATUS: 'Status: SATURATED'
+HELMCONSOLEPREVIEW view degraded-actuators SPEED: 'Speed 15.0 m/s  Forward'
+HELMCONSOLEPREVIEW view degraded-actuators ATTITUDE: 'Attitude HDG 310deg  PITCH -4deg  ROLL 22deg'
+HELMCONSOLEPREVIEW view degraded-actuators THRUST_COMMANDED: 'Thrust 9500 N  Forward'
+HELMCONSOLEPREVIEW view degraded-actuators THRUST_ACHIEVED: 'Achieved: 74%'
+HELMCONSOLEPREVIEW view degraded-actuators ASSISTS: 'Assists: DAMP HDG-HOLD VEL-MATCH'
+HELMCONSOLEPREVIEW view degraded-actuators EXCLUDED: 'Excluded: 1 DESTROYED, 2 HEAT LOCKED'
+HELMCONSOLEPREVIEW view degraded-actuators DEGRADED: 'Degraded actuators: 3'
+HELMCONSOLEPREVIEW view degraded-actuators SHIP_CONDITION: 'Ship condition: WARNING'
+HELMCONSOLEPREVIEW audit degraded-actuators: info: 'Helm' at 6,8 w=21
+HELMCONSOLEPREVIEW audit degraded-actuators: info: 'Control: HELD by Kestrel' at 6,30 w=124
+HELMCONSOLEPREVIEW audit degraded-actuators: info: 'Status: SATURATED' at 6,40 w=92
+HELMCONSOLEPREVIEW audit degraded-actuators: info: 'Speed 15.0 m/s  Forward' at 6,50 w=126
+HELMCONSOLEPREVIEW audit degraded-actuators: info: 'Attitude HDG 310deg  PITCH -4deg  ROLL 22deg' at 6,60 w=197
+HELMCONSOLEPREVIEW audit degraded-actuators: info: 'Thrust 9500 N  Forward' at 6,70 w=122
+HELMCONSOLEPREVIEW audit degraded-actuators: info: 'Achieved: 74%' at 6,80 w=68
+HELMCONSOLEPREVIEW audit degraded-actuators: info: 'Assists: DAMP HDG-HOLD VEL-MATCH' at 6,96 w=176
+HELMCONSOLEPREVIEW audit degraded-actuators: info: 'Excluded: 1 DESTROYED, 2 HEAT LOCKED' at 6,106 w=195
+HELMCONSOLEPREVIEW audit degraded-actuators: info: 'Degraded actuators: 3' at 6,116 w=114
+HELMCONSOLEPREVIEW audit degraded-actuators: info: 'Ship condition: WARNING' at 6,126 w=114
+HELMCONSOLEPREVIEW audit degraded-actuators: info: rect at 6,90 w=204 h=6
+HELMCONSOLEPREVIEW audit degraded-actuators: info: rect at 6,90 w=150 h=6
+HELMCONSOLEPREVIEW audit degraded-actuators: 0 defect(s), panel 216x222 at 212,69 on a 640x360 GUI
+HELMCONSOLEPREVIEW drew degraded-actuators
+HELMCONSOLEPREVIEW inputs allocator-failed: present=true; status=ALLOCATOR_FAILED; tokenHeld=true; velocity=(0.0,0.0,5.0) m/s speed=5.0 (forward, coasting); attitude=(150deg,0deg,0deg); requested=(0,0,4000) N (forward, still asked); achievedPermille=0 (the last solve could not run at all); exclusions=none (this is a solver failure, not a named per-actuator reason -- the visual contrast with power-starved is the point); feasible=6 excluded=0 degraded=0; assists=none; control=held by Kestrel, EXCLUSIVE, 5400t left; shipAlert=3 (CRITICAL)
+HELMCONSOLEPREVIEW view allocator-failed HEADING: 'Helm'
+HELMCONSOLEPREVIEW view allocator-failed CONTROL: 'Control: HELD by Kestrel'
+HELMCONSOLEPREVIEW view allocator-failed STATUS: 'Status: ALLOCATOR FAILED'
+HELMCONSOLEPREVIEW view allocator-failed SPEED: 'Speed 5.0 m/s  Forward'
+HELMCONSOLEPREVIEW view allocator-failed ATTITUDE: 'Attitude HDG 150deg  PITCH 0deg  ROLL 0deg'
+HELMCONSOLEPREVIEW view allocator-failed THRUST_COMMANDED: 'Thrust 4000 N  Forward'
+HELMCONSOLEPREVIEW view allocator-failed THRUST_ACHIEVED: 'Achieved: 0%'
+HELMCONSOLEPREVIEW view allocator-failed ASSISTS: 'Assists: NONE'
+HELMCONSOLEPREVIEW view allocator-failed EXCLUDED: 'Excluded: NONE'
+HELMCONSOLEPREVIEW view allocator-failed DEGRADED: 'Degraded actuators: 0'
+HELMCONSOLEPREVIEW view allocator-failed SHIP_CONDITION: 'Ship condition: CRITICAL'
+HELMCONSOLEPREVIEW audit allocator-failed: info: 'Helm' at 6,8 w=21
+HELMCONSOLEPREVIEW audit allocator-failed: info: 'Control: HELD by Kestrel' at 6,30 w=124
+HELMCONSOLEPREVIEW audit allocator-failed: info: 'Status: ALLOCATOR FAILED' at 6,40 w=130
+HELMCONSOLEPREVIEW audit allocator-failed: info: 'Speed 5.0 m/s  Forward' at 6,50 w=120
+HELMCONSOLEPREVIEW audit allocator-failed: info: 'Attitude HDG 150deg  PITCH 0deg  ROLL 0deg' at 6,60 w=185
+HELMCONSOLEPREVIEW audit allocator-failed: info: 'Thrust 4000 N  Forward' at 6,70 w=122
+HELMCONSOLEPREVIEW audit allocator-failed: info: 'Achieved: 0%' at 6,80 w=62
+HELMCONSOLEPREVIEW audit allocator-failed: info: 'Assists: NONE' at 6,96 w=66
+HELMCONSOLEPREVIEW audit allocator-failed: info: 'Excluded: NONE' at 6,106 w=75
+HELMCONSOLEPREVIEW audit allocator-failed: info: 'Degraded actuators: 0' at 6,116 w=114
+HELMCONSOLEPREVIEW audit allocator-failed: info: 'Ship condition: CRITICAL' at 6,126 w=118
+HELMCONSOLEPREVIEW audit allocator-failed: info: rect at 6,90 w=204 h=6
+HELMCONSOLEPREVIEW audit allocator-failed: info: rect at 6,90 w=0 h=6
+HELMCONSOLEPREVIEW audit allocator-failed: 0 defect(s), panel 216x222 at 212,69 on a 640x360 GUI
+HELMCONSOLEPREVIEW drew allocator-failed
+HELMCONSOLEPREVIEW inputs no-signal: present=false (console not bound to a ship); every other argument is unused once viewOf returns HelmConsoleView.absent()
+HELMCONSOLEPREVIEW view no-signal HEADING: 'Helm'
+HELMCONSOLEPREVIEW view no-signal NO_SIGNAL: 'NO SIGNAL'
+HELMCONSOLEPREVIEW audit no-signal: info: 'Helm' at 6,8 w=21
+HELMCONSOLEPREVIEW audit no-signal: info: 'NO SIGNAL' at 6,30 w=50
+HELMCONSOLEPREVIEW audit no-signal: 0 defect(s), panel 216x222 at 212,69 on a 640x360 GUI
+HELMCONSOLEPREVIEW drew no-signal

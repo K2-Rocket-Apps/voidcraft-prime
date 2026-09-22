@@ -17,6 +17,7 @@ import dev.voidcraft.domain.sensor.SensorTypes;
 import dev.voidcraft.domain.targeting.TargetDesignationRegistry;
 import dev.voidcraft.domain.weapon.WeaponTypes;
 import dev.voidcraft.model.component.ComponentOperatingState;
+import dev.voidcraft.model.helm.AssistFlags;
 import dev.voidcraft.model.helm.ControlAuthoritySnapshot;
 import dev.voidcraft.model.helm.KinematicsSample;
 import dev.voidcraft.model.power.NetworkLoadStatus;
@@ -145,12 +146,33 @@ public final class BridgeStatusSourceImpl implements BridgeStatusSource {
         }
         int[] out = new int[BridgeStationBlockEntity.HELM_STATUS_SIZE];
         out[BridgeStationBlockEntity.IDX_PRESENT] = 1;
+        // Matches achievedPermille()'s own "nothing requested" default: with no authority snapshot
+        // yet (kinematics arrived before this ship's first commitAuthority), a bare `0` here would
+        // misread as a fully starved allocator rather than as nothing having been asked yet.
+        out[BridgeStationBlockEntity.HELM_IDX_THRUST_ACHIEVED_PERMILLE] = 1000;
         authority.ifPresent(snapshot -> {
             out[BridgeStationBlockEntity.HELM_IDX_TOKEN_HELD] = snapshot.tokenId().isPresent() ? 1 : 0;
             out[BridgeStationBlockEntity.HELM_IDX_STATUS] = snapshot.status().ordinal();
             out[BridgeStationBlockEntity.HELM_IDX_SATURATED] = snapshot.saturated() ? 1 : 0;
             out[BridgeStationBlockEntity.HELM_IDX_FEASIBLE] = snapshot.feasibleCount();
             out[BridgeStationBlockEntity.HELM_IDX_EXCLUDED] = snapshot.excludedCount();
+            out[BridgeStationBlockEntity.HELM_IDX_THRUST_REQUESTED_X] =
+                    (int) Math.round(snapshot.requested().forceNewtons().x());
+            out[BridgeStationBlockEntity.HELM_IDX_THRUST_REQUESTED_Y] =
+                    (int) Math.round(snapshot.requested().forceNewtons().y());
+            out[BridgeStationBlockEntity.HELM_IDX_THRUST_REQUESTED_Z] =
+                    (int) Math.round(snapshot.requested().forceNewtons().z());
+            out[BridgeStationBlockEntity.HELM_IDX_THRUST_ACHIEVED_PERMILLE] = achievedPermille(snapshot);
+            out[BridgeStationBlockEntity.HELM_IDX_ASSISTS] = assistsBitmask(snapshot.assists());
+            var exclusions = snapshot.exclusions();
+            out[BridgeStationBlockEntity.HELM_IDX_EXCL_DESTROYED] = exclusions.destroyed();
+            out[BridgeStationBlockEntity.HELM_IDX_EXCL_INOPERATIVE] = exclusions.inoperative();
+            out[BridgeStationBlockEntity.HELM_IDX_EXCL_DISABLED] = exclusions.disabled();
+            out[BridgeStationBlockEntity.HELM_IDX_EXCL_HEAT_LOCKED] = exclusions.heatLocked();
+            out[BridgeStationBlockEntity.HELM_IDX_EXCL_POWER_STARVED] = exclusions.powerStarved();
+            out[BridgeStationBlockEntity.HELM_IDX_EXCL_ALIGNMENT_EXCLUDED] = exclusions.alignmentExcluded();
+            out[BridgeStationBlockEntity.HELM_IDX_ALLOCATOR_FAULT] =
+                    snapshot.allocatorFault().map(fault -> fault.ordinal() + 1).orElse(0);
         });
         kinematics.ifPresent(sample -> {
             out[BridgeStationBlockEntity.HELM_IDX_VEL_X] =
@@ -163,6 +185,36 @@ public final class BridgeStatusSourceImpl implements BridgeStatusSource {
         out[BridgeStationBlockEntity.HELM_IDX_DEGRADED_COUNT] = degradedActuatorCount(ship);
         out[BridgeStationBlockEntity.HELM_IDX_SHIP_ALERT] = alerts.view(ship).shipLevel().ordinal();
         return Optional.of(out);
+    }
+
+    /**
+     * How much of the requested force's magnitude the allocator delivered, in thousandths.
+     *
+     * <p>{@code 1000} (fully achieved) when nothing meaningful was requested, so a console never
+     * reads an idle stick as a starved one.
+     */
+    private static int achievedPermille(ControlAuthoritySnapshot snapshot) {
+        double requested = snapshot.requested().forceNewtons().length();
+        if (requested < 1e-6) {
+            return 1000;
+        }
+        double achieved = snapshot.achieved().forceNewtons().length();
+        long permille = Math.round(achieved / requested * 1000.0);
+        return (int) Math.max(0L, Math.min(1000L, permille));
+    }
+
+    private static int assistsBitmask(AssistFlags assists) {
+        int mask = 0;
+        if (assists.damping()) {
+            mask |= 0x1;
+        }
+        if (assists.headingHold()) {
+            mask |= 0x2;
+        }
+        if (assists.velocityMatch()) {
+            mask |= 0x4;
+        }
+        return mask;
     }
 
     @Override
