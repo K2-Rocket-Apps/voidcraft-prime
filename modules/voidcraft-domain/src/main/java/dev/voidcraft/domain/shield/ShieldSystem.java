@@ -1,6 +1,7 @@
 package dev.voidcraft.domain.shield;
 
 import dev.voidcraft.domain.component.BoundedCausalJournal;
+import dev.voidcraft.domain.component.ComponentListener;
 import dev.voidcraft.domain.component.ComponentRegistry;
 import dev.voidcraft.domain.ship.ShipBlockPort;
 import dev.voidcraft.domain.ship.ShipDirectory;
@@ -8,7 +9,9 @@ import dev.voidcraft.domain.ship.ShipLifecycleListener;
 import dev.voidcraft.domain.ship.ShipStatePort;
 import dev.voidcraft.domain.ship.ShipStructureListener;
 import dev.voidcraft.model.block.ShipStructureChange;
+import dev.voidcraft.model.component.ComponentEvent;
 import dev.voidcraft.model.component.ComponentKey;
+import dev.voidcraft.model.component.ComponentOrigin;
 import dev.voidcraft.model.component.ComponentRecord;
 import dev.voidcraft.model.component.ComponentResult;
 import dev.voidcraft.model.fault.ShipResult;
@@ -62,7 +65,8 @@ import java.util.Set;
  * per-region state. Clients never enter here through {@link ShieldCommands}.
  */
 @CalledOn(ThreadRole.GAME)
-public final class ShieldSystem implements ShipLifecycleListener, ShipStructureListener {
+public final class ShieldSystem
+        implements ShipLifecycleListener, ShipStructureListener, ComponentListener {
 
     /**
      * Unpowered default capacity until Issue #21 allocates real generation. One unit, not a
@@ -86,6 +90,13 @@ public final class ShieldSystem implements ShipLifecycleListener, ShipStructureL
     // containsKey/remove checks it already paid — refitting is bounded to ships a real structure
     // event actually named, never a per-tick scan.
     private final Set<ShipKey> needsGeometryRefit = new LinkedHashSet<>();
+    // Issue #131: ships with a physically-discovered emitter added, removed, or moved to another
+    // ship since region membership was last reconciled. Populated only from onComponentEvent
+    // (never sampling a component there, only recording the key) and drained in ensureBank
+    // alongside a geometry refit, so a ship whose emitters are unchanged costs exactly the
+    // containsKey/remove checks it already paid for geometry — reassociation is bounded to ships
+    // an emitter event actually named, never a per-tick scan of every live emitter.
+    private final Set<ShipKey> emittersDirty = new LinkedHashSet<>();
     private final List<ShieldHitResult> committedThisTick = new ArrayList<>();
     private Optional<TickStamp> currentTick = Optional.empty();
     private long publicationFailures;
@@ -150,6 +161,7 @@ public final class ShieldSystem implements ShipLifecycleListener, ShipStructureL
         bindVersions.remove(ship);
         dirty.remove(ship);
         needsGeometryRefit.remove(ship);
+        emittersDirty.remove(ship);
         retired.add(ship);
     }
 
@@ -709,6 +721,45 @@ public final class ShieldSystem implements ShipLifecycleListener, ShipStructureL
     }
 
     /**
+     * Marks a ship's physically-placed emitters dirty when one is added, removed, or moves to a
+     * different ship. Association itself does not happen here — reconciling needs the ship's
+     * bank and current field geometry, so it happens from {@link #ensureBank}, on the game
+     * thread's own tick, exactly where a geometry refit already happens.
+     *
+     * <p>An emitter registered any other way — {@code /voidcraftdev fixture install}'s {@link
+     * ComponentOrigin#EXPLICIT} origin — is deliberately ignored: {@link ShieldCommands#setEmitters}
+     * already put it wherever the caller chose, and reassociating it by position would silently
+     * override that choice, and would refuse the fixture rig's own subsequent {@code setEmitters}
+     * call outright once the emitter already sat in a different region (see ADR-0047 D3).
+     *
+     * @param event the committed component event
+     */
+    @Override
+    public void onComponentEvent(ComponentEvent event) {
+        Objects.requireNonNull(event, "event");
+        if (event instanceof ComponentEvent.Registered registered) {
+            markIfPhysicalEmitter(registered.record());
+        } else if (event instanceof ComponentEvent.Removed removed) {
+            markIfPhysicalEmitter(removed.record());
+        } else if (event instanceof ComponentEvent.OwnershipTransferred transferred) {
+            markIfPhysicalEmitter(transferred.before());
+            markIfPhysicalEmitter(transferred.after());
+        }
+        // Updated: placement is immutable after registration (IncrementalComponentDiscovery), and
+        // the emitter type carries no extension, so an Updated event changes only health or
+        // operating state — neither of which affects which region an emitter belongs to. Whether a
+        // damaged or destroyed emitter still counts is ShieldPowerSystem#operationalEmitters'
+        // question, not this one's.
+    }
+
+    private void markIfPhysicalEmitter(ComponentRecord record) {
+        if (record.typeId().equals(ShieldEmitterTypes.EMITTER)
+                && record.origin() == ComponentOrigin.PHYSICAL) {
+            emittersDirty.add(record.ship());
+        }
+    }
+
+    /**
      * Installs a default bank on discover, unbinds on the lifecycle fence, uninstalls on retire.
      * Does not call the Ship API.
      *
@@ -796,16 +847,118 @@ public final class ShieldSystem implements ShipLifecycleListener, ShipStructureL
             if (fitted.isEmpty() && blocks.isPresent()) {
                 needsGeometryRefit.add(key);
             }
+            // Issue #131: a ship reaching ACTIVE this same tick may already have physically
+            // placed emitters, discovered earlier in this tick's structure pass. Reconciling once
+            // here associates them against whatever geometry is available now — best-effort, and
+            // self-correcting on the next real refit exactly as an un-fitted field box already is.
+            emittersDirty.remove(key);
+            reconcileEmitterAssociations(ship);
             return;
         }
+        boolean geometryChanged = false;
         if (needsGeometryRefit.remove(key)) {
             Optional<ShieldFieldGeometry> fitted = fittedGeometry(ship);
             if (fitted.isEmpty()) {
                 needsGeometryRefit.add(key);
             } else if (!fitted.get().equals(bank.geometry())) {
                 install(new ShieldBankSnapshot(key, bank.revision() + 1L, fitted.get(), bank.regions()));
+                geometryChanged = true;
             }
         }
+        // Either trigger reconciles every physically-placed emitter's region from its cell
+        // against the bank's current geometry: a hull extension that just moved the field box
+        // (geometryChanged) can move every emitter's classification, not only a freshly placed
+        // one's, and that is exactly the ShipFrame-version-bump interaction ADR-0047 documents.
+        if (geometryChanged || emittersDirty.remove(key)) {
+            reconcileEmitterAssociations(ship);
+        }
+    }
+
+    /**
+     * Re-derives which region every physically-placed emitter on {@code ship} belongs to, from
+     * its ship-local cell against the bank's current field geometry, and rewrites only the
+     * regions whose emitter list actually changed.
+     *
+     * <p>Bounded to {@code emitters.byCapability(ship, SHIELD_EMITTER)} — the same capability
+     * index {@code PowerAllocationSystem} already queries to attach emitters to a power network by
+     * adjacency — so its cost is proportional to how many emitters this one ship carries, never to
+     * the block count that grew its hull, its total component count, or any other ship's state.
+     *
+     * <p>An emitter registered by any origin other than {@link ComponentOrigin#PHYSICAL} — the
+     * dev fixture rig's {@link ComponentOrigin#EXPLICIT} emitters, which {@link
+     * ShieldCommands#setEmitters} already placed by an explicit region argument — is left exactly
+     * where it was put. See ADR-0047 D3 for why: this method reassociating a fixture emitter by
+     * position would silently override the region a caller chose, and {@link #setEmitters} refuses
+     * outright when a key it is about to associate is already claimed by a <em>different</em>
+     * region, so a stray reassociation here would break the very next {@code fixture install}.
+     *
+     * @param ship the incarnation whose bank should be reconciled
+     */
+    private void reconcileEmitterAssociations(ShipHandle ship) {
+        ShipKey key = ship.ship();
+        ShieldBankSnapshot bank = banks.get(key);
+        if (bank == null) {
+            return;
+        }
+        List<ComponentRecord> live = emitters.byCapability(key, ShieldEmitterTypes.SHIELD_EMITTER);
+        Map<ComponentKey, ShieldRegion> desired = new LinkedHashMap<>();
+        Set<ComponentKey> physical = new LinkedHashSet<>();
+        Set<ComponentKey> liveKeys = new LinkedHashSet<>();
+        for (ComponentRecord record : live) {
+            liveKeys.add(record.key());
+            if (record.origin() != ComponentOrigin.PHYSICAL) {
+                continue;
+            }
+            physical.add(record.key());
+            ShieldClassifier.classifyLocalPoint(
+                            bank.geometry(), record.placement().cell().centreInModel())
+                    .ifPresent(region -> desired.put(record.key(), region));
+        }
+        EnumMap<ShieldRegion, ShieldRegionState> regions = new EnumMap<>(bank.regions());
+        boolean changed = false;
+        for (ShieldRegion region : ShieldRegion.values()) {
+            ShieldRegionState state = regions.get(region);
+            List<ComponentKey> kept = new ArrayList<>(state.emitters().size());
+            for (ComponentKey existingKey : state.emitters()) {
+                if (physical.contains(existingKey)) {
+                    // A live physically-discovered emitter belongs here only while this is
+                    // exactly the region its current position implies.
+                    if (region == desired.get(existingKey)) {
+                        kept.add(existingKey);
+                    } else {
+                        changed = true;
+                    }
+                } else if (liveKeys.contains(existingKey)) {
+                    // Live, but not physically discovered: a fixture/explicit emitter
+                    // ShieldCommands#setEmitters already placed. Never reassociated.
+                    kept.add(existingKey);
+                } else {
+                    // No longer exists at all — the block was broken. A dead key must not
+                    // linger until the ship happens to reload; exactly what install()'s own
+                    // sanitizeEmitters already does for a reload, done incrementally here.
+                    changed = true;
+                }
+            }
+            if (kept.size() != state.emitters().size()) {
+                regions.put(region, state.withEmitters(kept));
+            }
+        }
+        for (Map.Entry<ComponentKey, ShieldRegion> entry : desired.entrySet()) {
+            ShieldRegionState state = regions.get(entry.getValue());
+            if (!state.emitters().contains(entry.getKey())) {
+                List<ComponentKey> appended = new ArrayList<>(state.emitters());
+                appended.add(entry.getKey());
+                regions.put(entry.getValue(), state.withEmitters(appended));
+                changed = true;
+            }
+        }
+        if (!changed) {
+            return;
+        }
+        ShieldBankSnapshot next =
+                new ShieldBankSnapshot(key, Math.addExact(bank.revision(), 1L), bank.geometry(), regions);
+        banks.put(key, next);
+        dirty.add(key);
     }
 
     /**

@@ -1,0 +1,61 @@
+package dev.voidcraft.adapter.fabric.shield;
+
+import net.fabricmc.fabric.api.item.v1.FabricItemSettings;
+import net.fabricmc.fabric.api.itemgroup.v1.ItemGroupEvents;
+import net.minecraft.core.Registry;
+import net.minecraft.core.registries.BuiltInRegistries;
+import net.minecraft.world.item.BlockItem;
+import net.minecraft.world.item.CreativeModeTabs;
+import net.minecraft.world.level.block.Block;
+import net.minecraft.world.level.block.SoundType;
+import net.minecraft.world.level.block.state.BlockBehaviour;
+import net.minecraft.world.level.material.MapColor;
+
+/**
+ * Registers Issue #131's placeable shield emitter block.
+ *
+ * <p>Until this existed, every emitter in the repository came from the {@code /voidcraftdev}
+ * fixture rig, which authors the component directly and assigns its region by a hard-coded loop
+ * index — so no player could build a shield array whose face-by-face coverage was their own
+ * choice. ADR-0010 D1 anticipated exactly this — "a later gameplay issue registers its block rule
+ * together with the real type it implements" — and the rule lives beside the type in
+ * {@code ShieldDiscoveryRules}.
+ *
+ * <p>The emitter has no facing: {@code ShieldEmitterTypes}' descriptor carries no extension and no
+ * orientation, because which region a placed emitter serves is derived from its ship-local
+ * position against the ship's own field geometry, not from which way the block points (see
+ * ADR-0047). Ratings match {@code ProductionMaterialCatalog}'s existing {@code ship_system}
+ * profile, the same one Issue #130's thruster and main-engine blocks use.
+ */
+public final class ShieldRegistrations {
+
+    /**
+     * No emissive or state-driven appearance: the non-goals are explicit that shield visual
+     * effect work beyond rendering the block is ADR-0023's, already merged, and out of scope
+     * here. A plain {@link Block}, matching {@code ThrusterBlock}'s own precedent of carrying no
+     * block-level visual state at all and leaving dynamic presentation to a server-authoritative
+     * broadcast pipeline should a later issue want one.
+     */
+    public static final Block SHIELD_EMITTER_BLOCK =
+            emitter(MapColor.COLOR_CYAN, 3.0f, 9.0f);
+
+    private ShieldRegistrations() {
+    }
+
+    /** Registers the emitter block exactly once at common initialization. */
+    public static void registerAll() {
+        Registry.register(BuiltInRegistries.BLOCK, ShieldIds.SHIELD_EMITTER, SHIELD_EMITTER_BLOCK);
+        Registry.register(BuiltInRegistries.ITEM, ShieldIds.SHIELD_EMITTER,
+                new BlockItem(SHIELD_EMITTER_BLOCK, new FabricItemSettings()));
+        ItemGroupEvents.modifyEntriesEvent(CreativeModeTabs.REDSTONE_BLOCKS).register(entries ->
+                entries.accept(SHIELD_EMITTER_BLOCK));
+    }
+
+    private static Block emitter(MapColor color, float strength, float resistance) {
+        return new Block(BlockBehaviour.Properties.of()
+                .mapColor(color)
+                .strength(strength, resistance)
+                .sound(SoundType.METAL)
+                .requiresCorrectToolForDrops());
+    }
+}

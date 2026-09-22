@@ -153,6 +153,7 @@
   "block.voidcraft.decoy_launcher": "Decoy Launcher",
   "block.voidcraft.thruster": "Maneuvering Thruster",
   "block.voidcraft.main_engine": "Main Engine",
+  "block.voidcraft.shield_emitter": "Shield Emitter",
   "item.voidcraft.component_parts": "Component Parts",
   "item.voidcraft.console_parts": "Console Parts",
   "item.voidcraft.fire_suppressant": "Fire Suppressant",

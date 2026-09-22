@@ -87,6 +87,8 @@ scripts/helm-flight-smoke.sh            # the rig is rated to fly the hull it is
                                         # maneuver reaches the engine intact on an unpinned body
 scripts/block-built-flight-smoke.sh     # a thruster a player placed becomes a commandable actuator
                                         # on the axis its block faces, with no fixture in the path
+scripts/block-built-shield-smoke.sh     # a shield emitter a player placed associates with the
+                                        # region its position implies, with no fixture in the path
 ```
 
 `block-built-flight-smoke.sh` is the runtime half of
@@ -94,6 +96,9 @@ scripts/block-built-flight-smoke.sh     # a thruster a player placed becomes a c
 deliberately the one runtime smoke that never installs a fixture — it asserts that it did not,
 because a run that quietly installed one would be measuring the fixture rig instead of the
 placement path, which is exactly how the placement path stayed absent while every gate was green.
+`block-built-shield-smoke.sh` is the same shape for
+[ADR-0047](docs/decisions/0047-shield-emitter-block-placement-and-region-association.md)'s shield
+emitter block.
 
 `station-binding-smoke.sh` is the runtime half of
 [ADR-0026](docs/decisions/0026-placed-block-ship-ownership.md): it places a
