@@ -22,6 +22,7 @@ import dev.voidcraft.adapter.fabric.client.projectile.TorpedoTrailRenderer;
 import dev.voidcraft.adapter.fabric.client.propulsion.ThrusterPlumeClientNetworking;
 import dev.voidcraft.adapter.fabric.client.propulsion.ThrusterPlumeClientState;
 import dev.voidcraft.adapter.fabric.client.propulsion.ThrusterPlumeRenderer;
+import dev.voidcraft.adapter.fabric.client.sensor.ContactPlotPaging;
 import dev.voidcraft.adapter.fabric.client.sensor.ScienceClientNetworking;
 import dev.voidcraft.adapter.fabric.client.sensor.ScienceClientState;
 import dev.voidcraft.adapter.fabric.client.sensor.ScienceHud;
@@ -113,6 +114,8 @@ public final class VoidcraftClientBootstrap implements ClientModInitializer {
         // own split between decoding and presentation.
         ScienceClientNetworking.registerAll();
         ScienceHud.registerAll();
+        // Issue #164: the key that turns the tactical plot's legend to its next page.
+        ContactPlotPaging.registerAll();
         // Issue #168's audio: the one-shot playback helper (rate limit and reset) and the engine
         // loop, which reads the same plume store the exhaust renderer draws from.
         CombatAudioClient.registerAll();

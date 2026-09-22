@@ -16,6 +16,7 @@
 #
 # Usage: capture.sh all|<state>... [--out output-dir]
 #   states: zero-contacts mixed-confidence stale jammed decoy colour-safe no-text-alternatives
+#           console-plot many-page-1 many-page-2 benchmark (benchmark logs timings; its PNG is not kept)
 #   all     every state above                                   -> <out>/<state>.png
 # Also writes <out>/states.txt: the inputs and the decided plot entries the harness logged per state.
 #
@@ -25,7 +26,8 @@
 
 set -uo pipefail
 
-all_states=(zero-contacts mixed-confidence stale jammed decoy colour-safe no-text-alternatives)
+all_states=(zero-contacts mixed-confidence stale jammed decoy colour-safe no-text-alternatives
+    console-plot many-page-1 many-page-2 benchmark)
 root="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
 out="${root}/build/reports/tactical-plot"
 states=()
@@ -39,7 +41,8 @@ while [ $# -gt 0 ]; do
             states+=("${all_states[@]}")
             shift
             ;;
-        zero-contacts | mixed-confidence | stale | jammed | decoy | colour-safe | no-text-alternatives)
+        zero-contacts | mixed-confidence | stale | jammed | decoy | colour-safe | no-text-alternatives \
+            | console-plot | many-page-1 | many-page-2 | benchmark)
             states+=("$1")
             shift
             ;;
@@ -149,8 +152,18 @@ for state in "${states[@]}"; do
         ffmpeg -y -loglevel error -f x11grab -draw_mouse 0 -video_size 1280x720 -i "${display}" \
             -frames:v 1 "${raw}" || exit 1
     fi
-    # The caption, the plot, its legend and the lock rows fit the top-left 900x440 real pixels. crop: w:h:x:y.
-    ffmpeg -y -loglevel error -i "${raw}" -vf "crop=900:440:0:0" "${out}/${state}.png" || exit 1
+    # The caption, the plot, its legend and the lock rows fit the top-left 900x440 real pixels; the console
+    # states draw the whole 476x266 panel centred in the GUI, so they keep the whole window. crop: w:h:x:y.
+    crop="crop=900:440:0:0"
+    case "${state}" in
+        zero-contacts | console-plot) crop="crop=1280:720:0:0" ;;
+    esac
+    if [ "${state}" = "benchmark" ]; then
+        rm -f "${raw}"
+        echo "ok   ${state} (timings in states.txt)"
+        continue
+    fi
+    ffmpeg -y -loglevel error -i "${raw}" -vf "${crop}" "${out}/${state}.png" || exit 1
     rm -f "${raw}"
     [ -s "${out}/${state}.png" ] || {
         echo "FAIL: ${out}/${state}.png is missing or empty" >&2

@@ -29,6 +29,12 @@ import dev.voidcraft.model.lock.LockState;
 import dev.voidcraft.model.sensor.ContactState;
 import dev.voidcraft.model.sensor.ContactToken;
 import dev.voidcraft.model.sensor.ScanTier;
+import dev.voidcraft.model.sensor.DisclosedField;
+import dev.voidcraft.model.sensor.DisclosedValue;
+import dev.voidcraft.model.sensor.DisclosureMatrix;
+import dev.voidcraft.model.sensor.FieldDisclosure;
+import dev.voidcraft.model.sensor.KnowledgeField;
+import dev.voidcraft.model.station.CommandDomain;
 import java.io.IOException;
 import java.io.InputStream;
 import java.io.InputStreamReader;
@@ -36,11 +42,13 @@ import java.io.Reader;
 import java.lang.management.ManagementFactory;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
+import java.util.EnumSet;
 import java.util.List;
 import java.util.Optional;
 import java.util.Set;
 import java.util.TreeSet;
 import net.minecraft.network.chat.Component;
+import net.minecraft.network.chat.contents.LiteralContents;
 import net.minecraft.network.chat.contents.TranslatableContents;
 import org.junit.jupiter.api.Assumptions;
 import org.junit.jupiter.api.DisplayName;
@@ -137,11 +145,23 @@ class ContactPlotPanelTest {
     private record Drawn(String text, List<String> keys, int x, int y, int argb) {
     }
 
+    /** What the tests' page line names as the key to press; the real one is a live key-bind component. */
+    private static final Component HINT = Component.literal("]");
+
+    /** The fields the plot draws as a region or an identity; the fact line never carries them. */
+    private static final Set<KnowledgeField> DRAWN = EnumSet.of(KnowledgeField.PRESENCE, KnowledgeField.BEARING,
+            KnowledgeField.RANGE_BAND, KnowledgeField.IFF_RELATION);
+
     private static Recorder draw(ScienceProjection report, LockTracker locks, AccessibilityConfig config, long tick) {
+        return draw(report, locks, config, tick, 0);
+    }
+
+    private static Recorder draw(
+            ScienceProjection report, LockTracker locks, AccessibilityConfig config, long tick, int page) {
         ContactPlot plot = ScienceHudPresentation.plotOf(report);
         Recorder recorder = new Recorder();
-        ContactPlotPanel.Prepared prepared = ContactPlotPanel.prepare(null, plot, locks, config, recorder);
-        ContactPlotPanel.render(recorder, 0, 0, prepared, locks, tick, config);
+        ContactPlotPanel.Prepared prepared = ContactPlotPanel.prepare(null, plot, locks, config, recorder, HINT);
+        ContactPlotPanel.render(recorder, 0, 0, prepared, locks, tick, config, page);
         return recorder;
     }
 
@@ -314,16 +334,144 @@ class ContactPlotPanelTest {
     }
 
     @Test
-    @DisplayName("a legend with more contacts than lines lists what fits and counts the rest")
-    void theLegendOverflowsHonestly() {
-        Recorder recorder = draw(manyContacts(40), DEFAULTS);
+    @DisplayName("a legend with more contacts than a page holds is paged, and every contact is on a page")
+    void theLegendPagesEveryContact() {
+        ScienceProjection report = manyContacts(40);
+        ContactPlot plot = ScienceHudPresentation.plotOf(report);
+        ContactPlotPanel.Prepared prepared =
+                ContactPlotPanel.prepare(null, plot, noLocks(), DEFAULTS, new Recorder(), HINT);
+        int pages = prepared.pages();
+        assertTrue(pages > 1, "forty contacts with text alternatives do not fit one page");
 
-        long rows = recorder.texts.stream().filter(text -> text.keys().contains("voidcraft.plot.row")).count();
-        assertEquals(ContactPlotPanel.legendShown(40, false, true), rows);
-        long shown = rows;
-        assertTrue(recorder.resolved().contains("+" + (40 - shown) + " more"), recorder.resolved().toString());
-        assertTrue(recorder.texts.stream().allMatch(text -> text.y() < ContactPlotPanel.MAX_LEGEND_LINES
-                * ContactPlotPanel.LINE || text.x() < ContactPlotPanel.LEGEND_X));
+        List<String> labels = new ArrayList<>();
+        for (int page = 0; page < pages; page++) {
+            Recorder recorder = draw(report, noLocks(), DEFAULTS, 0L, page);
+            List<Drawn> legend = recorder.texts.stream().filter(text -> text.x() >= ContactPlotPanel.LEGEND_X).toList();
+            assertTrue(legend.size() <= ContactPlotPanel.MAX_LEGEND_LINES,
+                    "page " + page + " drew " + legend.size() + " legend lines");
+            assertTrue(recorder.resolved().contains("Page " + (page + 1) + "/" + pages + " \u2014 ] for next"),
+                    recorder.resolved().toString());
+            recorder.texts.stream().filter(text -> text.keys().contains("voidcraft.plot.row"))
+                    .forEach(text -> labels.add(text.text().replaceFirst("^\\? ", "").split(" ")[0]));
+        }
+        assertEquals(40, labels.size(), "every contact is listed once across the pages: " + labels);
+        assertEquals(40, new TreeSet<>(labels).size());
+        assertEquals(draw(report, noLocks(), DEFAULTS, 0L, 0).resolved(),
+                draw(report, noLocks(), DEFAULTS, 0L, pages).resolved(), "the page counter wraps round");
+    }
+
+    @Test
+    @DisplayName("only the contacts on the legend page being read are labelled on the plot")
+    void labelsFollowTheLegendPage() {
+        ScienceProjection report = manyContacts(40);
+        for (int page = 0; page < 2; page++) {
+            Recorder recorder = draw(report, noLocks(), DEFAULTS, 0L, page);
+            Set<String> listed = new TreeSet<>();
+            recorder.texts.stream().filter(text -> text.keys().contains("voidcraft.plot.row"))
+                    .forEach(text -> listed.add(text.text().replaceFirst("^\\? ", "").split(" ")[0]));
+            Set<String> labelled = new TreeSet<>();
+            recorder.texts.stream().filter(text -> text.x() < ContactPlotPanel.LEGEND_X
+                            && (text.keys().contains("voidcraft.plot.label")
+                                    || text.keys().contains("voidcraft.plot.label.unidentified")))
+                    .forEach(text -> labelled.add(text.text()));
+            assertEquals(listed, labelled, "page " + page);
+        }
+    }
+
+    @Test
+    @DisplayName("a single page draws no page line")
+    void aSinglePageHasNoPageLine() {
+        assertFalse(draw(PlotFixtures.report(PlotFixtures.basic(1L, 0, 0)), DEFAULTS).drewKey("voidcraft.plot.page"));
+    }
+
+    @Test
+    @DisplayName("every other disclosed fact is on the contact's fact line, worded, at the resolution disclosed")
+    void factsAreListed() {
+        Recorder recorder = draw(PlotFixtures.report(PlotFixtures.basic(4L, 1, 2)), NO_TEXT);
+
+        assertTrue(recorder.resolved().contains("size 2/4 \u00b7 moving"), recorder.resolved().toString());
+        assertFalse(draw(PlotFixtures.report(PlotFixtures.classified(6L, 4, 4, 2)), NO_TEXT)
+                .drewKey("voidcraft.plot.facts"), "a contact disclosing nothing beyond the plot has no fact line");
+    }
+
+    @Test
+    @DisplayName("a deep analysis's facts wrap across lines, and past the cap the last line says more were cut")
+    void deepFactsWrapAndSayWhenCut() {
+        List<DisclosedField> fields = new ArrayList<>(List.of(
+                new DisclosedField(KnowledgeField.PRESENCE, DisclosedValue.Existence.PRESENT),
+                new DisclosedField(KnowledgeField.BEARING, new DisclosedValue.Bucket(3, 16)),
+                new DisclosedField(KnowledgeField.RANGE_BAND, new DisclosedValue.Bucket(3, 16)),
+                new DisclosedField(KnowledgeField.SIZE_BAND, new DisclosedValue.Bucket(3, 16)),
+                new DisclosedField(KnowledgeField.SHIELD_FREQUENCY_EXACT, new DisclosedValue.Exact(937L)),
+                new DisclosedField(KnowledgeField.CREW_COUNT, new DisclosedValue.Exact(12L))));
+        for (int index = 0; index < 16; index++) {
+            fields.add(new DisclosedField(KnowledgeField.SUBSYSTEM_INVENTORY, new DisclosedValue.Exact(index)));
+        }
+        ContactProjection deep = new ContactProjection(new ContactToken(4L), ContactState.TRACKED, ScanTier.DEEP,
+                new dev.voidcraft.model.sensor.Confidence(1000), 0, dev.voidcraft.model.sensor.Provenance.OWN_SENSORS,
+                EnumSet.allOf(CommandDomain.class), fields);
+        ContactPlot plot = ScienceHudPresentation.plotOf(PlotFixtures.report(deep));
+        Recorder recorder = new Recorder();
+        ContactPlotPanel.Prepared prepared =
+                ContactPlotPanel.prepare(null, plot, noLocks(), NO_TEXT, recorder, HINT);
+        List<String> lines = prepared.facts(0).stream().map(ContactPlotPanelTest::resolve).toList();
+
+        assertTrue(lines.size() > 1, "eighteen facts do not fit one line: " + lines);
+        assertTrue(lines.size() <= ContactPlotPanel.MAX_FACT_LINES, lines.toString());
+        for (String line : lines) {
+            assertTrue(line.length() * GLYPH <= ContactPlotPanel.LEGEND_WIDTH, "too wide: " + line);
+        }
+        assertTrue(lines.get(0).startsWith("size 4/16 \u00b7 freq 937 \u00b7 crew 12"), lines.toString());
+        String all = String.join(" ", lines);
+        assertTrue(all.contains("subsystem 0"), "the wrapped lines reach the deep facts: " + lines);
+        if (lines.size() == ContactPlotPanel.MAX_FACT_LINES && !all.contains("subsystem 15")) {
+            assertTrue(lines.get(lines.size() - 1).endsWith("\u2026"), "a cut list says so: " + lines);
+        }
+    }
+
+    @Test
+    @DisplayName("contacts that fit one page draw one page, without holding back room for a page line")
+    void aLegendThatFitsIsOnePage() {
+        // Five basic contacts at three lines each (row, facts, words) are fifteen lines: under the heading,
+        // exactly the sixteen a page holds.
+        ScienceProjection report = PlotFixtures.report(PlotFixtures.basic(1L, 0, 0), PlotFixtures.basic(2L, 1, 0),
+                PlotFixtures.basic(3L, 2, 0), PlotFixtures.basic(4L, 3, 0), PlotFixtures.basic(5L, 0, 1));
+        ContactPlotPanel.Prepared prepared = ContactPlotPanel.prepare(null, ScienceHudPresentation.plotOf(report),
+                noLocks(), DEFAULTS, new Recorder(), HINT);
+        assertEquals(1, prepared.pages());
+    }
+
+    @Test
+    @DisplayName("every fact any tier can disclose, to any role, in any legal shape, has an English string")
+    void everyFactHasAString() {
+        Set<String> missing = new TreeSet<>();
+        for (ScanTier tier : ScanTier.values()) {
+            Set<KnowledgeField> disclosed =
+                    DisclosureMatrix.INSTANCE.disclosedAt(tier, EnumSet.allOf(CommandDomain.class));
+            for (KnowledgeField field : disclosed) {
+                if (DRAWN.contains(field)) {
+                    continue;
+                }
+                FieldDisclosure row = DisclosureMatrix.INSTANCE.row(field);
+                DisclosedValue value = switch (row.precisionAt(tier)) {
+                    case EXISTENCE -> DisclosedValue.Existence.PRESENT;
+                    case COARSE -> new DisclosedValue.Bucket(0, row.coarseScale());
+                    case BANDED -> row.bandedScale() >= 2
+                            ? new DisclosedValue.Bucket(0, row.bandedScale())
+                            : new DisclosedValue.Vector(0L, 0L, 0L, row.vectorQuantum());
+                    case EXACT -> row.vectorQuantum() >= 1
+                            ? new DisclosedValue.Vector(0L, 0L, 0L, 1)
+                            : new DisclosedValue.Exact(3L);
+                    case ABSENT -> throw new IllegalStateException("never disclosed");
+                };
+                for (String key : keysOf(ContactPlotPanel.factOf(new DisclosedField(field, value)))) {
+                    if (!LANG.has(key)) {
+                        missing.add(tier + " " + field + ": " + key);
+                    }
+                }
+            }
+        }
+        assertTrue(missing.isEmpty(), "facts with no string: " + missing);
     }
 
     @Test
@@ -331,14 +479,14 @@ class ContactPlotPanelTest {
     void preparedTextIsReused() {
         ContactPlot plot = ScienceHudPresentation.plotOf(PlotFixtures.report(PlotFixtures.basic(1L, 0, 0)));
         LockTracker locks = lockOn(1L, LockState.LOCKED);
-        ContactPlotPanel.Prepared first = ContactPlotPanel.prepare(null, plot, locks, DEFAULTS, new Counter());
+        ContactPlotPanel.Prepared first = ContactPlotPanel.prepare(null, plot, locks, DEFAULTS, new Counter(), HINT);
 
-        assertSame(first, ContactPlotPanel.prepare(first, plot, locks, DEFAULTS, new Counter()));
-        assertTrue(first != ContactPlotPanel.prepare(first, plot, locks, NO_TEXT, new Counter()),
+        assertSame(first, ContactPlotPanel.prepare(first, plot, locks, DEFAULTS, new Counter(), HINT));
+        assertTrue(first != ContactPlotPanel.prepare(first, plot, locks, NO_TEXT, new Counter(), HINT),
                 "a changed setting rewords");
         locks.accept(List.of(new LockRow(new ContactToken(1L), LockState.DEGRADED, LockCause.INTERFERENCE, 300, 1000,
                 InterferenceBand.MODERATE)), 1L);
-        assertTrue(first != ContactPlotPanel.prepare(first, plot, locks, DEFAULTS, new Counter()),
+        assertTrue(first != ContactPlotPanel.prepare(first, plot, locks, DEFAULTS, new Counter(), HINT),
                 "a changed lock rewords");
     }
 
@@ -357,9 +505,9 @@ class ContactPlotPanelTest {
                     InterferenceBand.SEVERE));
         }
         locks.accept(rows, 0L);
-        ContactPlotPanel.Prepared prepared = ContactPlotPanel.prepare(null, plot, locks, DEFAULTS, new Counter());
+        ContactPlotPanel.Prepared prepared = ContactPlotPanel.prepare(null, plot, locks, DEFAULTS, new Counter(), HINT);
         Counter counter = new Counter();
-        ContactPlotPanel.render(counter, 0, 0, prepared, locks, 0L, DEFAULTS);
+        ContactPlotPanel.render(counter, 0, 0, prepared, locks, 0L, DEFAULTS, 0);
 
         long grid = ContactPlotLayout.RANGE_RINGS * (long) ContactPlotLayout.RING_DOTS + 2L * (2 * 44 / 4 + 1) + 2;
         long arc = ContactPlotLayout.MAX_ANGULAR_SAMPLES + 1L;
@@ -368,7 +516,10 @@ class ContactPlotPanelTest {
                 + 2 * arc + 2 * edge + 4L * ContactPlotLayout.OPEN_TICK_PIXELS;
         long ceiling = grid + ContactPlot.Jamming.maximumSpeckles() + contacts * perContact;
         assertTrue(counter.fills <= ceiling, counter.fills + " fills against a ceiling of " + ceiling);
-        assertTrue(counter.texts <= 6 + contacts + ContactPlotPanel.MAX_LEGEND_LINES, counter.texts + " texts");
+        // Text is what costs the engine allocation per call, so its count must not grow with the sky: the
+        // compass and caption, one legend page, and a label only for each contact on that page.
+        assertTrue(counter.texts <= 5 + 2 * ContactPlotPanel.MAX_LEGEND_LINES,
+                counter.texts + " texts for " + contacts + " contacts");
         assertEquals(16, counter.rings, "one ring per lock, never more");
 
         Assumptions.assumeTrue(ManagementFactory.getThreadMXBean() instanceof com.sun.management.ThreadMXBean,
@@ -376,12 +527,12 @@ class ContactPlotPanelTest {
         com.sun.management.ThreadMXBean threads = (com.sun.management.ThreadMXBean) ManagementFactory.getThreadMXBean();
         Assumptions.assumeTrue(threads.isThreadAllocatedMemorySupported() && threads.isThreadAllocatedMemoryEnabled());
         for (int frame = 0; frame < 2_000; frame++) {
-            ContactPlotPanel.render(counter, 0, 0, prepared, locks, frame, DEFAULTS);
+            ContactPlotPanel.render(counter, 0, 0, prepared, locks, frame, DEFAULTS, frame);
         }
         long before = threads.getCurrentThreadAllocatedBytes();
         for (int frame = 0; frame < 2_000; frame++) {
-            ContactPlotPanel.render(counter, 0, 0, prepared, locks, frame, DEFAULTS);
-            ContactPlotPanel.prepare(prepared, plot, locks, DEFAULTS, counter);
+            ContactPlotPanel.render(counter, 0, 0, prepared, locks, frame, DEFAULTS, frame);
+            ContactPlotPanel.prepare(prepared, plot, locks, DEFAULTS, counter, HINT);
         }
         long allocated = threads.getCurrentThreadAllocatedBytes() - before;
         assertTrue(allocated < 64 * 1024, "2,000 frames at the ceiling allocated " + allocated + " bytes");
@@ -523,8 +674,11 @@ class ContactPlotPanelTest {
                 }
                 out.append(c);
             }
-        } else {
-            out.append(component.getString());
+        } else if (component.getContents() instanceof LiteralContents literal) {
+            out.append(literal.text());
+        }
+        for (Component sibling : component.getSiblings()) {
+            out.append(resolve(sibling));
         }
         return out.toString();
     }
@@ -538,6 +692,9 @@ class ContactPlotPanelTest {
                     keys.addAll(keysOf(nested));
                 }
             }
+        }
+        for (Component sibling : component.getSiblings()) {
+            keys.addAll(keysOf(sibling));
         }
         return keys;
     }

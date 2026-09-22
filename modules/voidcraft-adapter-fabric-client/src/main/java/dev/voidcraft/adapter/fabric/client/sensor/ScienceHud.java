@@ -62,6 +62,26 @@ public final class ScienceHud {
     /** The height the plot used on the frame just drawn, read back out of the managed draw. */
     private static int plotHeight;
 
+    /** Where this frame's plot goes, and under which settings: what {@link #DRAW_PLOT} reads. */
+    private static int plotX;
+    private static int plotY;
+    private static AccessibilityConfig plotAccessibility;
+
+    /**
+     * The one surface the plot is drawn through, rebound to each frame's graphics: the game makes a
+     * new {@link GuiGraphics} every frame, and a new surface with it would be an allocation per frame
+     * for nothing.
+     */
+    private static ContactPlotSurface surface;
+
+    /**
+     * The plot's managed draw, built once. A lambda capturing this frame's locals would be a new
+     * object every frame; this one reads the statics above, which the frame sets just before it runs.
+     */
+    private static final Runnable DRAW_PLOT = () -> plotHeight = ContactPlotPanel.render(surface, plotX, plotY,
+            prepared, ScienceClientState.locks(), ScienceClientState.tick(), plotAccessibility,
+            ContactPlotPaging.page());
+
     private ScienceHud() {
     }
 
@@ -92,20 +112,24 @@ public final class ScienceHud {
         int x = 6;
         int y = 6;
         AccessibilityConfig accessibility = AccessibilityHolder.get();
-        if (report.isPresent()) {
-            // The plot is drawn whenever the seat has a picture at all, even an empty one: an empty
-            // sky is itself the answer a crew is asking for.
+        if (report.isPresent() && !ScienceHudPresentation.vacant(report.get())) {
+            // A vacant report is what a seat that stood up is sent last, so it draws nothing here; the
+            // Tactical console's plot view is where a seated crew member sees an empty sky.
             if (report.get() != plottedReport) {
                 plottedReport = report.get();
                 plot = ScienceHudPresentation.plotOf(plottedReport);
             }
-            ContactPlotSurface surface = new ContactPlotSurface(graphics, client.font);
-            prepared = ContactPlotPanel.prepare(prepared, plot, locks, accessibility, surface);
-            int top = y;
+            surface = surface == null
+                    ? new ContactPlotSurface(graphics, client.font)
+                    : surface.bind(graphics, client.font);
+            prepared = ContactPlotPanel.prepare(
+                    prepared, plot, locks, accessibility, surface, ContactPlotPaging.HINT);
+            plotX = x;
+            plotY = y;
+            plotAccessibility = accessibility;
             // One managed batch: the plot is hundreds of one-pixel fills, and outside a managed draw
             // every fill and every string flushes the GUI buffer on its own.
-            graphics.drawManaged(() -> plotHeight = ContactPlotPanel.render(
-                    surface, x, top, prepared, locks, ScienceClientState.tick(), accessibility));
+            graphics.drawManaged(DRAW_PLOT);
             y += plotHeight + PLOT_GAP;
         }
         if (solution.isPresent()) {

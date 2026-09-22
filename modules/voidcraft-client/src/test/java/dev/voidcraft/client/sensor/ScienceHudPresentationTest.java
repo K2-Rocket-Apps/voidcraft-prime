@@ -393,4 +393,15 @@ class ScienceHudPresentationTest {
         assertTrue(plot.jamming().active());
         assertFalse(ScienceHudPresentation.plotOf(PlotFixtures.report()).jamming().active());
     }
+
+    @Test
+    @DisplayName("a report with nothing in it is vacant; anything at all in it is not")
+    void vacantMeansNothingAtAll() {
+        assertTrue(ScienceHudPresentation.vacant(PlotFixtures.report()));
+        assertFalse(ScienceHudPresentation.vacant(PlotFixtures.report(PlotFixtures.basic(1L, 0, 0))));
+        assertFalse(ScienceHudPresentation.vacant(PlotFixtures.report(InterferenceBand.LIGHT)),
+                "a seat being jammed with an empty sky still has something to be told");
+        assertFalse(ScienceHudPresentation.vacant(lockReport(List.of(new LockProjection(new ContactToken(2L),
+                LockState.ACQUIRING, LockCause.PROGRESS, 0, 100, InterferenceBand.NONE)), InterferenceBand.NONE)));
+    }
 }

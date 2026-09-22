@@ -56,14 +56,73 @@ The plot is a disc with the seat's own ship at the centre, and a legend to its r
 - **Jamming.** When the suite reports an `InterferenceBand` above `NONE`, noise speckles are scattered
   over the whole disc: 24, 64 or 128 of them for light, moderate or severe. The legend adds
   `Jamming severe — whole picture degraded, source unknown`. See [Jamming](#jamming).
-- **Zero contacts.** The plot is still drawn, and the legend says `No contacts held`. An empty sky is an
-  answer too.
+- **Zero contacts.** In the Tactical console's plot view, an empty report is drawn as an empty sky whose
+  legend says `No contacts held`. The corner HUD draws nothing for one (see "When the HUD shows nothing"
+  below).
 
-The legend lists at most sixteen lines, heading included. Locked contacts come first, then live,
-fading, stale and lost contacts, each group in the report's order. With text alternatives on, each
-contact takes two lines. Contacts that do not fit are counted on one `+N more` line; the Science console
-lists every contact in full. Each line is cut to 300 scaled pixels with an ellipsis. Beside the plot,
-that makes the panel 418 pixels wide, which fits a 1280×720 window at GUI scale 3.
+**The legend.** Each contact gets up to three lines:
+
+1. **The row:** label, identity, scan depth and progress, freshness, and confidence.
+2. **The facts lines:** every other field the report disclosed about it, each worded and shown at the
+   resolution disclosed, wrapping across lines at the legend's width.
+   - Examples are `size 2/4 · moving · shields · hull 12/16`, a banded position as `pos (…) cm` and
+     velocity as `vel (…) cm/s` (the units the wire carries), and deeper scans' `freq`, `subsystem`,
+     `crew` and so on.
+   - The fields the plot already draws (presence, bearing, range and relation) are not repeated.
+   - Nothing is converted or interpreted.
+   - A contact's facts wrap to at most four lines; past that the last line ends in `…`. A deep analysis
+     can disclose dozens of entries, and the Science console lists every one.
+3. **The text-alternative line**, when that setting is on (see [Accessibility](#accessibility)).
+
+Order: locked contacts come first, then live, fading, stale and lost contacts, each group in the
+report's order.
+
+**Pages.** One page is at most sixteen lines, heading included.
+
+- **Splitting:** when the contacts do not fit, the legend splits into pages and a page line reads
+  `Page 2/5 — ] for next`.
+- **The key:** `]` is the *Next tactical plot page* key, which rebinds in Controls, and the line always
+  shows the current binding. It works in the Tactical console too: the game does not fire key mappings
+  while a screen is open, so the console answers the key itself.
+- **Reset:** the page returns to the first on disconnect.
+- **Coverage:** every contact is on a page, so its row and its words are always reachable.
+
+**Labels.** Only the contacts on the page being read carry their label on the plot itself. A label
+always matches a line beside it, and a crowded sky is not buried in names.
+
+**Width.** Each line is cut to 300 scaled pixels with an ellipsis. Beside the plot, that makes the panel
+418 pixels wide, which fits a 1280×720 window at GUI scale 3.
+
+**When the HUD shows nothing.** The corner HUD draws no plot for a *vacant* report: no contact, no
+scan, no solution, no lock, no interference and no point-defense readout
+(`ScienceHudPresentation.vacant`).
+
+- **Standing up:** that is what the server sends a seat when it stands up. `ScienceReplicationHook.VACANT`
+  goes once to each observer that `ScienceReportCadence.retain` reports as retired; the seam is
+  `ScienceReplicationHook.notifyRetired`, and `ScienceReplicationHookTest` covers it. So a crew member who
+  leaves the station stops seeing the picture they had when they stood.
+- **No new field:** it is one empty report on the existing channel.
+- **The trade-off:** a seated observer holding nothing gets exactly the same report, and the client
+  cannot tell the two apart without a new field. The HUD therefore shows nothing for both. The Tactical
+  console's plot view shows the empty sky instead, because a player looking at it is seated.
+
+## The Tactical console's plot view
+
+The Tactical console has a **Plot** button on its designation row. It swaps the section boxes for the
+same plot (`TacticalPlotView`, drawing the same `ContactPlotPanel` from the same report and lock
+tracker), over `TacticalConsolePanel.plotRegion()`.
+
+- **Covers every section.** The view is opaque, so no section shows through.
+- **Keeps the controls.** The title, the alert band, the designation buttons and the command bar stay
+  where they are and keep working. The plot's content ends above every one of them.
+- **Buttons.** The shield overcharge buttons sit in a section the view covers, so they are hidden while
+  it is open. **Sections** closes the view. **Page** turns the legend like the key does, and appears
+  only when the legend has more than one page.
+- **Nothing sent.** Opening the view or paging it sends nothing to the server.
+- **Empty report.** Unlike the HUD, the view draws a vacant report as an empty sky reading
+  `No contacts held`, because whoever is looking at it is seated at the console.
+
+![The Tactical console with its plot view open](../verification/issue-164-tactical-plot/console-plot.png)
 
 ## Where every value comes from
 
@@ -113,13 +172,53 @@ ADR-0003 is unchanged: the delta is zero bytes.
 - `ContactPlotPanelTest.aDecoyIsDrawnExactlyAsAShip` compares every fill, every word and every lock ring
   the panel draws for a ship and for its decoy, and they are identical.
 
+### Through the real server pipeline
+
+`ContactPlotPipelineTest` (in `voidcraft-bootstrap`) starts from installed hardware, not from a
+hand-written report:
+
+- **Hardware:** a survey array on the observer's hull, with a decoy launcher or a jammer array on the
+  other ship.
+- **Production order:** each tick runs the production systems in `VoidcraftBootstrap.endTick`'s order.
+- **Reports:** each report goes through `ScienceReplicationHook.reportOf` and the real codec before it
+  reaches `plotOf`.
+- **Scripted part:** only the Valkyrien Skies ship directory, behind the production `SensorWorldView`
+  interface.
+
+The test launches a decoy and puts a real hull exactly where the decoy appears. The client can't tell
+them apart, but the server-side decoy code gives it slightly different data:
+
+- **Before classification:** the two plot entries are identical in every field but the token.
+- **Position:** once both are classified, the disclosed position can differ by up to half the sweep's
+  uncertainty plus one grid step, which is often several steps. The sweep snaps a real hull's estimate to
+  a range- and confidence-dependent grid, and a decoy's estimate is not snapped.
+- **Early classification:** a decoy can classify one sweep earlier than a hull.
+- **Motion (from code review, not this stationary scene):** a decoy keeps the launcher's believed
+  velocity and motion state while its position never moves. With `pos` and `vel` side by side on the
+  facts line, that can be seen by eye.
+
+The test pins both as bounds. They are server-side behaviour, outside this issue's scope ("no change to
+… decoys, or EWAR"), and are filed as **#220**, whose fix tightens those bounds to full equality. The
+client has no code path that reads them as a decoy. But a client that recorded positions over time
+could, and that is exactly what #220 exists to remove.
+
 ## Jamming
 
 `InterferenceBand` is the seat's own suite's self-observation. It names no emitter, no bearing, no
 range and no count of sources. So the plot **cannot** draw a jammed sector. It degrades the whole
 picture evenly instead, which is honest. The overlay is a function of the band alone:
-`ContactPlot.Jamming.of(band)`. Any contact the jamming suppressed is simply missing from the report,
-and the overlay cannot hint at it.
+`ContactPlot.Jamming.of(band)`. If the server ever drops a contact from the report, the overlay
+cannot hint at it.
+
+In the real system, jamming never removes a contact. `ContactPlotPipelineTest` proves this through the
+production pipeline:
+
+- **How jamming acts:** barrage jamming caps depth and confidence and suppresses no field, and
+  `SpoofEffect` refuses a tier cap of `NONE`.
+- **Jammed versus not jammed:** in the jammed run, the jammed contact is held shallower, less
+  confidently and with a wider uncertainty band than in the unjammed run. Its plot overlay is exactly
+  `Jamming.of(band)`, with the band the published interference field measured.
+- **Never removed:** the contact stays on the plot on every tick of both runs.
 
 `ContactPlotJammingTest` proves the following:
 
@@ -146,8 +245,9 @@ shows the field as unknown.
 
 ## Accessibility
 
-- **`textAlternatives`** (on by default) is the text-alternative path. Each contact gets a second legend
-  line that puts everything the picture shows into words:
+- **`textAlternatives`** (on by default) is the text-alternative path. Each contact gets one more legend
+  line that puts everything the picture shows into words. The legend pages, so this holds for every
+  contact, not just the first few:
   `brg 90°–113°  rng 10/16  fix close  lock locked`, or `no position  fix vague  no lock`. Sector edges are
   rounded outward, so the words never state a narrower sector than the one disclosed.
   Every non-normal row and the jamming line carry their state's cue (`~` stale, `?` unidentified, `!`/`!!`
@@ -168,9 +268,31 @@ shows the field as unknown.
 - `ScienceHud` draws the plot inside `GuiGraphics.drawManaged`. Outside a managed draw, every fill and
   every string flushes the GUI buffer on its own, and at the contact ceiling that would be thousands of
   draw calls per frame.
-- `ContactPlotPanelTest.aFrameIsBoundedAndAllocationFree` renders 256 contacts, 16 locks and severe
-  jamming. It asserts the draw-call ceiling, and that 2,000 frames allocate under 64 KiB in total
+- **The HUD's plot path allocates nothing per frame.** `ScienceHud` keeps one `ContactPlotSurface` and
+  rebinds it to each frame's `GuiGraphics`, and its managed draw is one pre-built `Runnable`.
+- **Draw-call ceiling:** `ContactPlotPanelTest.aFrameIsBoundedAndAllocationFree` renders 256 contacts, 16
+  locks and severe jamming. It asserts the ceiling, and that the text calls stay under two legend pages'
+  worth.
+- **Allocation:** in the same test, 2,000 frames of the panel's own code allocate under 64 KiB in total
   (`ThreadMXBean`).
+
+### Measured in a real client
+
+The harness in `verification/issue-164-tactical-plot/` (state `benchmark`) times the same ceiling frame in
+a real development client. Setup: 256 contacts, 16 locks, severe jamming, and 200 frames each way. Host:
+a 4-core Intel Xeon at 2.80 GHz with software OpenGL (llvmpipe) under Xvfb, 1280×720 at GUI scale 2.
+
+| | p50 | p95 |
+|---|---|---|
+| Not managed: one flush per fill and string | 52.6 ms | 71.3 ms |
+| Managed, as `ScienceHud` draws it | **6.6 ms** | **11.0 ms** |
+
+- **Allocation:** a managed frame allocates 97.8 KB on the render thread. That is Minecraft's own text
+  and buffer path; the plot's own code allocates nothing (the unit test above).
+- **Before labels were limited:** labelling every contact instead of only the current page's cost
+  14.1 ms p50 and 649 KB a frame.
+- **These are software-renderer numbers.** They compare the two ways of drawing the frame on the same
+  host. They are not a claim about frame time on a real GPU.
 
 ## Not done here
 
@@ -180,5 +302,5 @@ shows the field as unknown.
 | Metre labels on the range rings | The range scale is server tuning the client is never sent |
 | Colouring a disclosed relation as friend or foe | Nothing the client holds maps an IFF bucket to a side |
 | A jammed *sector* | `InterferenceBand` carries no direction, by design |
-| Every disclosed fact (size, motion, shields…) on the HUD | The old corner line printed them all. The plot shows position, identification, depth, freshness and confidence; the Science console (`ScienceConsoleScreen`) still lists every fact, and the Tactical console lists the designated target's |
-| Embedding the plot in the Tactical or Science console | Their layouts belong to #162 and #135. The plot is a self-contained panel (`ContactPlotPanel.render` on any `Surface`) that either can place |
+| Screenshots of live contacts from a running server | No ship can sense anything yet. The fixture rig installs no sensor array, and the array blocks are #133 (open), so a live world produces no contacts. The server path is proved by `ContactPlotPipelineTest` instead, and the captures use synthetic reports |
+| Removing the decoy tells in the server's decoy code | #220. Out of this issue's scope: "no change to … decoys, or EWAR" |

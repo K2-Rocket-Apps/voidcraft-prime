@@ -7,12 +7,18 @@ import dev.voidcraft.client.lock.LockTracker;
 import dev.voidcraft.client.sensor.ContactPlot;
 import dev.voidcraft.client.sensor.ContactPlotLayout;
 import dev.voidcraft.contract.sensor.ScanProgressProjection;
+import dev.voidcraft.model.sensor.DisclosedField;
+import dev.voidcraft.model.sensor.DisclosedValue;
+import dev.voidcraft.model.sensor.KnowledgeField;
 import dev.voidcraft.model.sensor.ScanTier;
+import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.List;
 import java.util.Locale;
 import java.util.Objects;
 import java.util.Optional;
 import net.minecraft.network.chat.Component;
+import net.minecraft.network.chat.MutableComponent;
 
 /**
  * Issue #164's tactical plot: a ship-centred, north-up picture of every contact this seat holds,
@@ -63,7 +69,11 @@ public final class ContactPlotPanel {
     /** The panel's height when the legend is no taller than the plot and its caption. */
     public static final int PLOT_HEIGHT = PLOT_SIZE + LINE;
 
-    /** The most legend lines the panel draws, heading included; further contacts are counted on one overflow line. */
+    /**
+     * The most legend lines one page of the panel draws, heading and page line included. A picture
+     * with more contacts than fit is split into pages, and every contact is on one of them: nothing a
+     * contact discloses is left to the picture alone because the list ran out of room.
+     */
     public static final int MAX_LEGEND_LINES = 16;
 
     /**
@@ -90,7 +100,10 @@ public final class ContactPlotPanel {
     static final String NO_CONTACTS_KEY = "voidcraft.plot.no_contacts";
     static final String JAMMED_KEY = "voidcraft.plot.jammed";
     static final String UNKNOWN_KEY = "voidcraft.plot.unknown";
-    static final String MORE_KEY = "voidcraft.console.more_rows";
+    static final String PAGE_KEY = "voidcraft.plot.page";
+    static final String FACTS_KEY = "voidcraft.plot.facts";
+    static final String FACT_SEPARATOR_KEY = "voidcraft.plot.fact_separator";
+    static final String FACTS_MORE_KEY = "voidcraft.plot.facts_more";
 
     private ContactPlotPanel() {
     }
@@ -173,8 +186,10 @@ public final class ContactPlotPanel {
         private final Component empty;
         private final Component jam;
         private final Component[] compass;
-        private final int shown;
-        private final Component more;
+        private final Component[][] facts;
+        private final int[] pageStarts;
+        private final int[] pageOf;
+        private final Component[] pageLines;
 
         private Prepared(
                 ContactPlot plot,
@@ -190,8 +205,10 @@ public final class ContactPlotPanel {
                 Component empty,
                 Component jam,
                 Component[] compass,
-                int shown,
-                Component more) {
+                Component[][] facts,
+                int[] pageStarts,
+                int[] pageOf,
+                Component[] pageLines) {
             this.plot = plot;
             this.textAlternatives = textAlternatives;
             this.readouts = readouts;
@@ -205,17 +222,29 @@ public final class ContactPlotPanel {
             this.empty = empty;
             this.jam = jam;
             this.compass = compass;
-            this.shown = shown;
-            this.more = more;
+            this.facts = facts;
+            this.pageStarts = pageStarts;
+            this.pageOf = pageOf;
+            this.pageLines = pageLines;
         }
 
         /**
-         * How many contacts the legend lists; the rest are counted on one overflow line.
+         * How many pages the legend takes.
          *
-         * @return the listed count
+         * @return at least one
          */
-        public int shown() {
-            return shown;
+        public int pages() {
+            return pageStarts.length;
+        }
+
+        /**
+         * The lines of every other disclosed fact for one contact, wrapped to the legend's width.
+         *
+         * @param index the contact, in plot order
+         * @return the lines, none when the contact discloses nothing beyond what the plot draws
+         */
+        public List<Component> facts(int index) {
+            return List.of(facts[index]);
         }
 
         /**
@@ -299,10 +328,17 @@ public final class ContactPlotPanel {
      * @param locks the seat's own locks
      * @param config the viewer's accessibility settings
      * @param fit how the viewer's font measures and cuts text
+     * @param pageHint what the page line tells the viewer to press for the next page
      * @return the prepared text
      */
     public static Prepared prepare(
-            Prepared previous, ContactPlot plot, LockTracker locks, AccessibilityConfig config, TextFit fit) {
+            Prepared previous,
+            ContactPlot plot,
+            LockTracker locks,
+            AccessibilityConfig config,
+            TextFit fit,
+            Component pageHint) {
+        Objects.requireNonNull(pageHint, "pageHint");
         Objects.requireNonNull(fit, "fit");
         Objects.requireNonNull(plot, "plot");
         Objects.requireNonNull(locks, "locks");
@@ -319,6 +355,7 @@ public final class ContactPlotPanel {
         int[] labelWidths = new int[contacts.size()];
         Component[] rows = new Component[contacts.size()];
         Component[] details = new Component[contacts.size()];
+        Component[][] facts = new Component[contacts.size()][];
         for (int index = 0; index < contacts.size(); index++) {
             ContactPlot.Contact contact = contacts.get(index);
             labels[index] = labelOf(contact);
@@ -326,6 +363,7 @@ public final class ContactPlotPanel {
             rows[index] = fit.clip(cued(rowOf(contact, labels[index]), ContactPlotLayout.stateOf(contact), config),
                     LEGEND_WIDTH);
             details[index] = fit.clip(detailOf(contact, trackFor(locks, contact)), LEGEND_WIDTH - DETAIL_INDENT);
+            facts[index] = factLinesOf(contact, fit);
         }
         int[] order = legendOrder(contacts, locks);
         Component jam = null;
@@ -340,8 +378,19 @@ public final class ContactPlotPanel {
             Component.translatable("voidcraft.plot.south"),
             Component.translatable("voidcraft.plot.west")
         };
-        int shown = legendShown(contacts.size(), jam != null, config.textAlternatives());
-        Component more = shown < contacts.size() ? Component.translatable(MORE_KEY, contacts.size() - shown) : null;
+        int[] pageStarts = pagesOf(order, facts, jam != null, config.textAlternatives());
+        int[] pageOf = new int[contacts.size()];
+        for (int page = 0; page < pageStarts.length; page++) {
+            int end = page + 1 < pageStarts.length ? pageStarts[page + 1] : order.length;
+            for (int position = pageStarts[page]; position < end; position++) {
+                pageOf[order[position]] = page;
+            }
+        }
+        Component[] pageLines = new Component[pageStarts.length];
+        for (int page = 0; page < pageStarts.length; page++) {
+            pageLines[page] = fit.clip(Component.translatable(PAGE_KEY, page + 1, pageStarts.length, pageHint),
+                    LEGEND_WIDTH);
+        }
         if (jam != null) {
             jam = fit.clip(jam, LEGEND_WIDTH);
         }
@@ -351,8 +400,10 @@ public final class ContactPlotPanel {
                 Component.translatable(NO_CONTACTS_KEY),
                 jam,
                 compass,
-                shown,
-                more);
+                facts,
+                pageStarts,
+                pageOf,
+                pageLines);
     }
 
     /**
@@ -376,16 +427,33 @@ public final class ContactPlotPanel {
     }
 
     /**
-     * How many contacts fit the legend under its heading and any interference line, leaving one
-     * line for the count of the rest when not all of them fit.
+     * Where each legend page starts, as a position in legend order. A contact takes its row, its fact
+     * line when it has one, and its text-alternative line when the viewer asked for them, and a page
+     * holds as many whole contacts as fit under the heading, any interference line and the page line.
      */
-    static int legendShown(int contacts, boolean jammed, boolean textAlternatives) {
-        int perContact = textAlternatives ? 2 : 1;
-        int room = MAX_LEGEND_LINES - 1 - (jammed ? 1 : 0);
-        if (contacts * perContact <= room) {
-            return contacts;
+    static int[] pagesOf(int[] order, Component[][] facts, boolean jammed, boolean textAlternatives) {
+        int whole = MAX_LEGEND_LINES - 1 - (jammed ? 1 : 0);
+        int total = 0;
+        for (int index : order) {
+            total += 1 + facts[index].length + (textAlternatives ? 1 : 0);
         }
-        return Math.max(0, (room - 1) / perContact);
+        if (total <= whole) {
+            // Everything fits on one page, which draws no page line, so that line's room is not held back.
+            return new int[] {0};
+        }
+        int room = whole - 1;
+        int[] starts = new int[Math.max(1, order.length)];
+        int pages = 1;
+        int used = 0;
+        for (int position = 0; position < order.length; position++) {
+            int cost = 1 + facts[order[position]].length + (textAlternatives ? 1 : 0);
+            if (used + cost > room && used > 0) {
+                starts[pages++] = position;
+                used = 0;
+            }
+            used += cost;
+        }
+        return Arrays.copyOf(starts, pages);
     }
 
     /**
@@ -398,6 +466,7 @@ public final class ContactPlotPanel {
      * @param locks the seat's own locks, the same tracker {@code prepared} was worded from
      * @param tick the client tick
      * @param config the viewer's accessibility settings
+     * @param page which legend page to show, taken modulo the page count so any count cycles
      * @return the height the panel used
      */
     public static int render(
@@ -407,7 +476,8 @@ public final class ContactPlotPanel {
             Prepared prepared,
             LockTracker locks,
             long tick,
-            AccessibilityConfig config) {
+            AccessibilityConfig config,
+            int page) {
         ContactPlot plot = prepared.plot;
         int centreX = x + MARGIN + RADIUS;
         int centreY = y + MARGIN + RADIUS;
@@ -415,15 +485,19 @@ public final class ContactPlotPanel {
         drawGrid(surface, x, y, centreX, centreY, prepared, config);
         drawJamming(surface, centreX, centreY, plot.jamming(), tick, config);
         List<ContactPlot.Contact> contacts = plot.contacts();
+        int shownPage = Math.floorMod(page, prepared.pages());
         for (int index = 0; index < contacts.size(); index++) {
             ContactPlot.Contact contact = contacts.get(index);
             if (contact.drawn()) {
-                drawContact(surface, x, centreX, centreY, contact, prepared.labels[index],
-                        prepared.labelWidths[index], locks, tick, config);
+                // Only the contacts on the legend page being read carry their label on the plot: a label
+                // then always matches a line beside it, and a crowded sky is not buried in names.
+                Component label = prepared.pageOf[index] == shownPage ? prepared.labels[index] : null;
+                drawContact(surface, x, centreX, centreY, contact, label, prepared.labelWidths[index], locks, tick,
+                        config);
             }
         }
         surface.text(prepared.caption, x + 2, y + PLOT_SIZE + 1, ConsolePalette.TEXT_UNIT);
-        int legendHeight = drawLegend(surface, x + LEGEND_X, y, prepared, config);
+        int legendHeight = drawLegend(surface, x + LEGEND_X, y, prepared, config, shownPage);
         return Math.max(PLOT_HEIGHT, legendHeight);
     }
 
@@ -539,6 +613,9 @@ public final class ContactPlotPanel {
                 break;
             }
         }
+        if (label == null) {
+            return;
+        }
         // The label sits beside the anchor, on whichever side keeps it inside the plot's own square.
         int labelX = ax + 3;
         if (labelX + labelWidth > left + PLOT_SIZE) {
@@ -553,7 +630,8 @@ public final class ContactPlotPanel {
         surface.fill(px, py, px + 1, py + 1, argb);
     }
 
-    private static int drawLegend(Surface surface, int x, int y, Prepared prepared, AccessibilityConfig config) {
+    private static int drawLegend(
+            Surface surface, int x, int y, Prepared prepared, AccessibilityConfig config, int page) {
         int line = 0;
         surface.text(prepared.heading, x, y, ConsolePalette.TEXT_INFO);
         line++;
@@ -568,21 +646,103 @@ public final class ContactPlotPanel {
             surface.text(prepared.empty, x, y + line * LINE, ConsolePalette.TEXT_UNIT);
             return (line + 1) * LINE;
         }
-        for (int position = 0; position < prepared.shown; position++) {
+        int end = page + 1 < prepared.pageStarts.length ? prepared.pageStarts[page + 1] : prepared.order.length;
+        for (int position = prepared.pageStarts[page]; position < end; position++) {
             int index = prepared.order[position];
             int colour = ContactPlotLayout.colourOf(contacts.get(index), config);
             surface.text(prepared.rows[index], x, y + line * LINE, colour);
             line++;
+            Component[] factLines = prepared.facts[index];
+            for (int fact = 0; fact < factLines.length; fact++) {
+                surface.text(factLines[fact], x + DETAIL_INDENT, y + line * LINE, ConsolePalette.TEXT_UNIT);
+                line++;
+            }
             if (prepared.textAlternatives) {
                 surface.text(prepared.details[index], x + DETAIL_INDENT, y + line * LINE, ConsolePalette.TEXT_INFO);
                 line++;
             }
         }
-        if (prepared.more != null) {
-            surface.text(prepared.more, x, y + line * LINE, ConsolePalette.TEXT_UNIT);
+        if (prepared.pageStarts.length > 1) {
+            surface.text(prepared.pageLines[page], x, y + line * LINE, ConsolePalette.TEXT_UNIT);
             line++;
         }
         return line * LINE;
+    }
+
+    /**
+     * The most lines one contact's facts wrap to. A deep analysis can disclose dozens of entries
+     * (sixteen subsystems, their health and their cells); past this many lines the last one ends in an
+     * ellipsis and the Science console, which lists every fact, is where the rest are read.
+     */
+    public static final int MAX_FACT_LINES = 4;
+
+    /**
+     * Every other disclosed fact, one translated word per field and the value exactly as it was
+     * disclosed: a bucket as its index out of its count, an exact value as the number, a vector as its
+     * three components. Nothing is converted into a unit or a guess. The facts wrap across lines at the
+     * legend's width, in the report's order, up to {@link #MAX_FACT_LINES}.
+     */
+    private static Component[] factLinesOf(ContactPlot.Contact contact, TextFit fit) {
+        List<DisclosedField> facts = contact.facts();
+        if (facts.isEmpty()) {
+            return new Component[0];
+        }
+        int width = LEGEND_WIDTH - DETAIL_INDENT;
+        List<Component> lines = new ArrayList<>();
+        MutableComponent line = Component.empty();
+        boolean lineEmpty = true;
+        for (DisclosedField entry : facts) {
+            Component fact = factOf(entry);
+            MutableComponent candidate = line.copy();
+            if (!lineEmpty) {
+                candidate.append(Component.translatable(FACT_SEPARATOR_KEY));
+            }
+            candidate.append(fact);
+            if (lineEmpty || fit.width(candidate) <= width) {
+                line = candidate;
+                lineEmpty = false;
+                continue;
+            }
+            lines.add(line);
+            line = Component.empty().append(fact);
+        }
+        lines.add(line);
+        int kept = Math.min(lines.size(), MAX_FACT_LINES);
+        Component[] out = new Component[kept];
+        for (int index = 0; index < kept; index++) {
+            Component text = Component.translatable(FACTS_KEY, lines.get(index));
+            if (index == kept - 1 && lines.size() > kept) {
+                // Some facts did not fit: an ellipsis says so rather than the line ending as if complete.
+                text = Component.translatable(FACTS_MORE_KEY, lines.get(index));
+            }
+            out[index] = fit.clip(text, width);
+        }
+        return out;
+    }
+
+    static Component factOf(DisclosedField fact) {
+        String key = keyOf("voidcraft.plot.fact", fact.field().name());
+        DisclosedValue value = fact.value();
+        if (value instanceof DisclosedValue.Existence) {
+            return Component.translatable(keyOf("voidcraft.plot.fact_present", fact.field().name()));
+        }
+        if (fact.field() == KnowledgeField.MOTION_STATE && value instanceof DisclosedValue.Bucket bucket) {
+            return Component.translatable(bucket.index() == 0
+                    ? "voidcraft.tactical.target.motion.holding"
+                    : "voidcraft.tactical.target.motion.under_way");
+        }
+        Object shown;
+        if (value instanceof DisclosedValue.Bucket bucket) {
+            shown = Component.translatable("voidcraft.tactical.band", bucket.index() + 1, bucket.bucketCount());
+        } else if (value instanceof DisclosedValue.Exact exact) {
+            shown = exact.value();
+        } else if (value instanceof DisclosedValue.Vector vector) {
+            shown = Component.translatable("voidcraft.plot.vector", vector.x(), vector.y(), vector.z());
+        } else {
+            // DisclosedValue is sealed to the four shapes above; a fifth must be worded deliberately.
+            throw new IllegalArgumentException(String.valueOf(value));
+        }
+        return Component.translatable(key, shown);
     }
 
     private static Component labelOf(ContactPlot.Contact contact) {

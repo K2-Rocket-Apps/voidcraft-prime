@@ -40,7 +40,7 @@ class ContactPlotLayoutTest {
         ContactPlot.Contact contact = new ContactPlot.Contact(entry(1L, 1, 2).token(), ContactPlot.Placement.PLOTTED,
                 90.0, 180.0, 0.5, 0.75, 0, 5, 1000, 0, ContactPlot.Freshness.LIVE, 1.0,
                 entry(1L, 1, 2).tier(), entry(1L, 1, 2).deepestReachable(), 0, true,
-                ContactPlot.Identification.UNIDENTIFIED);
+                ContactPlot.Identification.UNIDENTIFIED, List.of());
         int angular = ContactPlotLayout.angularSamples(contact, RADIUS);
         int radial = ContactPlotLayout.radialSamples(contact, RADIUS);
         for (int a = 0; a < angular; a++) {
@@ -67,7 +67,7 @@ class ContactPlotLayoutTest {
         ContactPlot.Contact whole = new ContactPlot.Contact(entry(1L, 0, 0).token(), ContactPlot.Placement.RANGE_ONLY,
                 0.0, 360.0, 0.0, 1.0, 4, 5, 0, 0, ContactPlot.Freshness.LIVE, 1.0,
                 entry(1L, 0, 0).tier(), entry(1L, 0, 0).deepestReachable(), 0, true,
-                ContactPlot.Identification.UNIDENTIFIED);
+                ContactPlot.Identification.UNIDENTIFIED, List.of());
         assertEquals(ContactPlotLayout.MAX_ANGULAR_SAMPLES, ContactPlotLayout.angularSamples(whole, 10_000));
         assertEquals(ContactPlotLayout.MAX_RADIAL_SAMPLES, ContactPlotLayout.radialSamples(whole, 10_000));
         assertTrue(ContactPlotLayout.angularSamples(entry(2L, 3, 3), RADIUS) >= 2);
