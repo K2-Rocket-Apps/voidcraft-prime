@@ -356,9 +356,16 @@ public final class AirlockSystem implements ShipLifecycleListener, AirlockComman
             ships.remove(ship);
             return;
         }
+        // A ship this process has never seen is a ship whose components have just come off disk,
+        // which is the restart case exactly: whatever phase the extensions carry has to be
+        // re-derived rather than resumed as if the process had been running all along.
+        boolean firstSighting = !ships.containsKey(ship);
         ShipWork work = ships.computeIfAbsent(ship, ignored -> new ShipWork());
         work.handle = transition.after();
         work.lifecycle = transition.to();
+        if (firstSighting) {
+            work.recovering = true;
+        }
         if (transition.runsLifecycleFence()) {
             work.requests.clear();
             work.staged.clear();
@@ -547,10 +554,27 @@ public final class AirlockSystem implements ShipLifecycleListener, AirlockComman
                     : new Pumped(
                             atmosphere.transfer(ship, lock, interior, move), AirlockStall.NONE);
         }
-        double targetPressure = Math.max(
-                0.0, interiorPressure - doorPolicy.pressureInterlockThresholdPascals());
-        double want = moles(targetPressure - lockPressure, lockVolume, molarPressure);
+        // Both sides move, so the amount that closes the gap is not "fill the lock to the
+        // neighbour's current pressure". Filling to a moving target overshoots: the lock comes up
+        // while the compartment it is drawing from goes down, they cross, and a cycle that aimed at
+        // the old number stalls one pascal past its own goal with nothing left to pump. Solving for
+        // the amount at which the two sides are exactly the threshold apart is what makes the
+        // equalisation converge in one step and stop there.
+        double gap = Math.abs(interiorPressure - lockPressure)
+                - doorPolicy.pressureInterlockThresholdPascals();
+        if (gap <= 0.0) {
+            return new Pumped(0.0, AirlockStall.NONE);
+        }
+        double want = gap / (molarPressure * (1.0 / interiorVolume + 1.0 / lockVolume));
         double move = Math.min(tuning.pumpMolesPerTick(), want);
+        if (lockPressure > interiorPressure) {
+            // An over-pressurised lock is pushed back into the ship rather than left to stall:
+            // the pump runs both ways, and the gas is the ship's either way.
+            return move <= 0.0
+                    ? new Pumped(0.0, AirlockStall.NONE)
+                    : new Pumped(
+                            atmosphere.transfer(ship, lock, interior, move), AirlockStall.NONE);
+        }
         double spare = moles(
                 interiorPressure - tuning.minimumInteriorPressurePascals(),
                 interiorVolume,

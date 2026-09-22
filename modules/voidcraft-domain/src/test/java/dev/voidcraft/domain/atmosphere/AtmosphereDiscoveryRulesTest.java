@@ -73,6 +73,22 @@ class AtmosphereDiscoveryRulesTest {
                 .topics().contains(InvalidationTopic.ATMOSPHERE_TOPOLOGY));
     }
 
+    @Test
+    @DisplayName("an airlock controller is discovered parked, not cycling")
+    void airlockControllerDefaultsParked() {
+        DiscoveredComponent authored =
+                discover(catalog(), AtmosphereTypes.AIRLOCK_CONTROLLER_BLOCK);
+
+        assertEquals(AtmosphereTypes.AIRLOCK_CONTROLLER, authored.typeId());
+        assertEquals(AirlockExtension.PARKED, authored.extension().orElseThrow());
+        assertEquals(ComponentOperatingState.OPERATIONAL, authored.operatingState());
+        assertFalse(AtmosphereTypes.isAtmosphereType(authored.typeId()),
+                "a cycle's phase is not door-shaped work for the topology listener");
+        assertTrue(entry(catalog(), AtmosphereTypes.AIRLOCK_CONTROLLER_BLOCK)
+                        .topics().contains(InvalidationTopic.ATMOSPHERE_TOPOLOGY),
+                "the block is solid, so placing one changes the lock's own volume");
+    }
+
     private static ComponentDiscoveryCatalog catalog() {
         ComponentDiscoveryCatalog catalog = new ComponentDiscoveryCatalog();
         AtmosphereDiscoveryRules.registerInto(catalog);

@@ -11,7 +11,7 @@ import java.nio.file.Path;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
-/** Regression tests for Issue #128's missing atmosphere block registration seam. */
+/** Regression tests for the atmosphere block registration seam and Issue #129's airlock. */
 class AtmosphereBlockRegistrationTest {
 
     @Test
@@ -22,7 +22,28 @@ class AtmosphereBlockRegistrationTest {
                 "dev", "voidcraft", "bootstrap", "VoidcraftBootstrap.java");
 
         assertTrue(source.contains("AtmosphereRegistrations.registerAll()"),
-                "the six atmosphere blocks cannot be placed unless common initialization registers them");
+                "the atmosphere blocks cannot be placed unless common initialization registers them");
+    }
+
+    @Test
+    @DisplayName("the composition root wires the airlock cycle into the tick and the station bus")
+    void compositionRootWiresTheAirlockCycle() {
+        String source = sourceOf(
+                "modules", "voidcraft-bootstrap", "src", "main", "java",
+                "dev", "voidcraft", "bootstrap", "VoidcraftBootstrap.java");
+
+        assertTrue(source.contains("new AirlockSystem("),
+                "an airlock_controller block authors a component nothing would advance");
+        assertTrue(source.contains("airlocks().declareDemand("),
+                "the pump must reserve its watts in P3, before the allocation solve");
+        assertTrue(source.contains("airlocks().solve("),
+                "the cycle must advance in P6");
+        assertTrue(source.contains("airlocks().commit("),
+                "the cycle's phase must reach the registry through the P8 commit");
+        assertTrue(source.contains("new AirlockCycleHandler("),
+                "cycling must be reachable through the one station command surface");
+        assertTrue(source.contains("new AirlockOverrideHandler("),
+                "so must the manual override, with its own audited kind");
     }
 
     @Test
@@ -51,8 +72,8 @@ class AtmosphereBlockRegistrationTest {
     }
 
     @Test
-    @DisplayName("the atmosphere registration class owns all six ids")
-    void registrationOwnsAllSixIds() {
+    @DisplayName("the atmosphere registration class owns all seven ids")
+    void registrationOwnsEveryId() {
         String source = sourceOf(
                 "modules", "voidcraft-adapter-fabric", "src", "main", "java",
                 "dev", "voidcraft", "adapter", "fabric", "atmosphere",
@@ -60,7 +81,8 @@ class AtmosphereBlockRegistrationTest {
 
         for (String id : new String[] {
             "PRESSURE_DOOR", "BLAST_DOOR", "LIFE_SUPPORT_UNIT",
-            "BULKHEAD_PLATING", "VIEWPORT_PANEL", "ATMOSPHERE_VENT"
+            "BULKHEAD_PLATING", "VIEWPORT_PANEL", "ATMOSPHERE_VENT",
+            "AIRLOCK_CONTROLLER"
         }) {
             assertTrue(source.contains("AtmosphereIds." + id),
                     "registration is missing the " + id + " id");
@@ -72,11 +94,12 @@ class AtmosphereBlockRegistrationTest {
     }
 
     @Test
-    @DisplayName("the six ids have complete blockstate/model/item assets")
-    void sixIdsHaveClientAssets() {
+    @DisplayName("every id has complete blockstate/model/item assets")
+    void everyIdHasClientAssets() {
         for (String id : new String[] {
             "pressure_door", "blast_door", "life_support_unit",
-            "bulkhead_plating", "viewport_panel", "atmosphere_vent"
+            "bulkhead_plating", "viewport_panel", "atmosphere_vent",
+            "airlock_controller"
         }) {
             assertRegularFile("modules", "voidcraft-client", "src", "main", "resources",
                     "assets", "voidcraft", "blockstates", id + ".json");
@@ -89,7 +112,7 @@ class AtmosphereBlockRegistrationTest {
 
     private static void assertRegularFile(String... parts) {
         Path source = sourcePath(parts);
-        assertTrue(Files.isRegularFile(source), "missing Issue #128 asset " + source);
+        assertTrue(Files.isRegularFile(source), "missing atmosphere asset " + source);
     }
 
     private static String sourceOf(String... parts) {
