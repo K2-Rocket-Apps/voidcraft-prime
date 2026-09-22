@@ -336,7 +336,7 @@ class ScienceHudPresentationTest {
     }
 
     @Test
-    @DisplayName("a contact with no progress entry is still plotted, promising no tier it was not told about")
+    @DisplayName("a contact with no progress entry is still plotted, with its scan outlook unknown")
     void aContactWithoutProgressIsStillPlotted() {
         ContactProjection contact = PlotFixtures.basic(4L, 3, 1);
         ScienceProjection report = new ScienceProjection(new KnowledgeProjection(1L, List.of(contact)), List.of(),
@@ -344,8 +344,8 @@ class ScienceHudPresentationTest {
 
         ContactPlot.Contact entry = ScienceHudPresentation.plotOf(report).contacts().get(0);
         assertEquals(ContactPlot.Placement.PLOTTED, entry.placement());
-        assertEquals(ScanTier.BASIC, entry.deepestReachable());
-        assertEquals(0, entry.progressPermille());
+        assertFalse(entry.scanKnown(), "the report did not say how deep this suite can go");
+        assertEquals(Optional.empty(), entry.nextTier(), "so nothing is promised, and nothing is ruled out");
         assertEquals(ScanProgressProjection.uncertaintyBandOf(ScanTier.BASIC, contact.confidence(), 5),
                 entry.uncertaintyBand(), "derived from the same two disclosed values the server uses");
     }

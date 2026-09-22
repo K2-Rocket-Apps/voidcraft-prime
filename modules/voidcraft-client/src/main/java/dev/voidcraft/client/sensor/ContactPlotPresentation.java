@@ -48,10 +48,10 @@ public final class ContactPlotPresentation {
     /**
      * The plot for one report.
      *
-     * <p>A contact whose progress entry is missing is still plotted, with the scan columns read
-     * from its own disclosed tier and nothing promised beyond it: unlike the corner readout's
-     * scan line, the plot's job is to show every contact the observer holds, and a missing progress
-     * row does not make a held contact disappear from the sky.
+     * <p>A contact whose progress entry is missing is still plotted, with what another scan would buy
+     * marked unknown ({@link ContactPlot.Contact#scanKnown}) rather than guessed: unlike the corner
+     * readout's scan line, the plot's job is to show every contact the observer holds, and a missing
+     * progress row does not make a held contact disappear from the sky.
      *
      * @param report the observer's whole Science picture
      * @return the plot
@@ -104,6 +104,7 @@ public final class ContactPlotPresentation {
                 contact.tier(),
                 progress.map(ScanProgressProjection::deepestReachable).orElse(contact.tier()),
                 progress.map(ScanProgressProjection::progressPermille).orElse(0),
+                progress.isPresent(),
                 identificationOf(contact));
     }
 

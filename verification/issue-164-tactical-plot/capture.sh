@@ -5,7 +5,8 @@
 # This is evidence tooling, not a gate, and README.md says what it does not prove. The temporary
 # ContactPlotPreview harness draws the real ContactPlotPanel and LockIndicator rows, composed as
 # ScienceHud composes them, on the TITLE SCREEN from SYNTHETIC per-observer Science reports, pushed
-# through the real ScienceHudPresentation.plotOf and the real client LockTracker. It needs the temporary source changes README.md describes, plus
+# through the real ScienceHudPresentation.plotOf and the real client LockTracker. It needs the
+# temporary source changes README.md describes, plus
 # Xvfb and ffmpeg on the host (ImageMagick's `import` is used for a still when it is installed, and
 # ffmpeg's single-frame x11grab when it is not). Run it under the Java 17 toolchain CI uses.
 #

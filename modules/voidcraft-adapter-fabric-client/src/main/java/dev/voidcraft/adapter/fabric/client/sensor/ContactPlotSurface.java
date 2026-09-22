@@ -33,6 +33,21 @@ public record ContactPlotSurface(GuiGraphics graphics, Font font) implements Con
     }
 
     @Override
+    public int width(Component text) {
+        return font.width(text);
+    }
+
+    @Override
+    public Component clip(Component text, int maxWidth) {
+        if (font.width(text) <= maxWidth) {
+            return text;
+        }
+        String ellipsis = String.valueOf('\u2026');
+        String cut = font.plainSubstrByWidth(text.getString(), Math.max(0, maxWidth - font.width(ellipsis)));
+        return Component.literal(cut + ellipsis);
+    }
+
+    @Override
     public void lockRing(int centreX, int centreY, LockTracker.Track track, long tick, AccessibilityConfig config) {
         LockIndicator.renderRing(graphics, centreX, centreY, track, tick, config);
     }

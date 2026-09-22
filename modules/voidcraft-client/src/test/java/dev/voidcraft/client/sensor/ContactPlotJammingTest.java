@@ -6,7 +6,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import dev.voidcraft.client.bridge.AccessibilityConfig;
 import dev.voidcraft.contract.sensor.ContactProjection;
 import dev.voidcraft.model.ewar.InterferenceBand;
-import dev.voidcraft.model.sensor.ContactToken;
+import java.util.List;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
@@ -48,26 +48,21 @@ class ContactPlotJammingTest {
     }
 
     @Test
-    @DisplayName("the contact the jamming suppressed is nowhere in the jammed plot")
-    void theSuppressedContactIsNotDisclosed() {
+    @DisplayName("jamming changes nothing the plot says about a contact the report still carries")
+    void jammingAddsNothingAboutSurvivors() {
         ContactProjection survivor = PlotFixtures.basic(1L, 2, 1);
         ContactProjection suppressed = PlotFixtures.classified(7L, 4, 6, 3);
 
+        // The same sky, clear and then jammed hard enough that the server dropped one contact from the
+        // report. What reaches the plot about the survivor is identical, and the only new thing is the
+        // band-only overlay: the dropped contact leaves no trace the plot could draw.
         ContactPlot clear =
                 ContactPlotPresentation.plotOf(PlotFixtures.report(InterferenceBand.NONE, survivor, suppressed));
         ContactPlot jammed = ContactPlotPresentation.plotOf(PlotFixtures.report(InterferenceBand.SEVERE, survivor));
-        ContactPlot jammedEmptySky =
-                ContactPlotPresentation.plotOf(PlotFixtures.report(InterferenceBand.SEVERE, survivor));
 
-        assertEquals(2, clear.contacts().size());
-        assertEquals(1, jammed.contacts().size());
-        for (ContactPlot.Contact entry : jammed.contacts()) {
-            assertTrue(!entry.token().equals(new ContactToken(7L)), "the suppressed contact must not be plotted");
-        }
-        assertEquals(clear.contacts().get(0), jammed.contacts().get(0),
-                "jamming changes nothing about a contact the report still carries; the server already did");
-        assertEquals(jammedEmptySky, jammed,
-                "a jammed sky that hides a ship and one that hides nothing are the same picture");
+        assertEquals(clear.contacts().get(0), jammed.contacts().get(0));
+        assertEquals(List.of(clear.contacts().get(0)), jammed.contacts());
+        assertEquals(ContactPlot.Jamming.of(InterferenceBand.SEVERE), jammed.jamming());
     }
 
     @Test

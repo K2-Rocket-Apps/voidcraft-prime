@@ -1,6 +1,5 @@
 package dev.voidcraft.client.sensor;
 
-import static org.junit.jupiter.api.Assertions.assertArrayEquals;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -40,7 +39,8 @@ class ContactPlotDecoyTest {
 
     private static final List<String> CLIENT_SOURCES = List.of(
             "modules/voidcraft-client/src/main/java",
-            "modules/voidcraft-adapter-fabric-client/src/main/java");
+            "modules/voidcraft-adapter-fabric-client/src/main/java",
+            "modules/voidcraft-adapter-vs-client/src/main/java");
 
     @Test
     @DisplayName("a decoy and a ship with the same disclosed values decide the same plot entry")
@@ -77,18 +77,19 @@ class ContactPlotDecoyTest {
     }
 
     @Test
-    @DisplayName("on the wire, a decoy's report is byte-for-byte the report of a ship with its values")
+    @DisplayName("through the wire, two contacts with equal disclosed values still differ only by token")
     void theWireCarriesNothingThatSaysDecoy() {
         ContactProjection ship = PlotFixtures.classified(5L, 3, 4, 1);
+        ContactProjection decoy = PlotFixtures.retokened(ship, 6L);
         ScienceProjectionCodec codec = new ScienceProjectionCodec();
 
-        byte[] asShip = codec.encode(PlotFixtures.report(ship));
-        byte[] asDecoy = codec.encode(PlotFixtures.report(PlotFixtures.retokened(ship, 5L)));
-        ScienceProjection decoded = codec.decode(asDecoy);
+        ScienceProjection decoded = codec.decode(codec.encode(PlotFixtures.report(ship, decoy)));
+        List<ContactPlot.Contact> entries = ContactPlotPresentation.plotOf(decoded).contacts();
 
-        assertArrayEquals(asShip, asDecoy, "a decoy that differed on the wire would be a decoy the client can see");
-        assertEquals(ContactPlotPresentation.plotOf(PlotFixtures.report(ship)),
-                ContactPlotPresentation.plotOf(decoded));
+        assertEquals(entries.get(0), PlotFixtures.withToken(entries.get(1), 5L),
+                "a decoy that differed after decoding would be a decoy the client can see");
+        assertEquals(decoded.knowledge().contacts().get(0), PlotFixtures.retokened(
+                decoded.knowledge().contacts().get(1), 5L), "the decoded contacts differ only in their handle");
     }
 
     @Test

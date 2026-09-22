@@ -1,6 +1,7 @@
 package dev.voidcraft.client.sensor;
 
 import dev.voidcraft.client.bridge.AccessibilityConfig;
+import dev.voidcraft.client.bridge.ConsolePalette;
 import dev.voidcraft.client.bridge.ConsoleState;
 import dev.voidcraft.model.ewar.InterferenceBand;
 
@@ -41,11 +42,8 @@ public final class ContactPlotLayout {
      */
     public static final double LOOSEST_SPREAD = 0.5;
 
-    /** The smallest marker's half-size in pixels, for the tightest fix. */
-    public static final int MARKER_MIN_HALF = 2;
-
-    /** How many pixels each looser uncertainty band adds to the marker's half-size. */
-    public static final int MARKER_STEP = 1;
+    /** How far past the rim an open outer band's ticks reach, in pixels. */
+    public static final int OPEN_TICK_PIXELS = 3;
 
     private ContactPlotLayout() {
     }
@@ -88,17 +86,6 @@ public final class ContactPlotLayout {
         }
         int clamped = Math.max(0, Math.min(band, bandCount - 1));
         return LOOSEST_SPREAD * clamped / (bandCount - 1);
-    }
-
-    /**
-     * The half-size of a contact's marker: larger the looser the observer's fix, so a vague contact
-     * never reads as a crisp point.
-     *
-     * @param band the uncertainty band, 0 the tightest
-     * @return the half-size in pixels
-     */
-    public static int markerHalf(int band) {
-        return MARKER_MIN_HALF + MARKER_STEP * Math.max(0, band);
     }
 
     /**
@@ -156,44 +143,132 @@ public final class ContactPlotLayout {
     }
 
     /**
-     * The bearing a contact's marker sits at: the middle of its disclosed sector.
+     * The bearing a contact's label and lock ring are anchored at: the middle of its disclosed
+     * sector.
+     *
+     * <p>The anchor is where the plot hangs a contact's name, not where it claims the contact is. It
+     * sits on the region's outer edge, so nothing marks the inside of the region as the position:
+     * the region itself, stippled and outlined, is the mark.
      *
      * @param contact the contact
      * @return degrees clockwise from north
      */
-    public static double markerBearing(ContactPlot.Contact contact) {
+    public static double anchorBearing(ContactPlot.Contact contact) {
         return (contact.bearingFromDegrees() + contact.bearingToDegrees()) / 2.0;
     }
 
     /**
-     * The range fraction a contact's marker sits at: the middle of its disclosed band, or the rim
-     * for a contact whose range was never disclosed — a bearing tick at the edge claims no range.
+     * The range fraction a contact's label and lock ring are anchored at: the outer edge of its
+     * widened region, which is the rim for an open outer band.
      *
      * @param contact the contact
      * @return the fraction of the radius
      */
-    public static double markerRange(ContactPlot.Contact contact) {
-        if (contact.placement() == ContactPlot.Placement.BEARING_ONLY) {
-            return 1.0;
-        }
-        return (contact.rangeFrom() + contact.rangeTo()) / 2.0;
+    public static double anchorRange(ContactPlot.Contact contact) {
+        return widenedRangeTo(contact);
     }
 
     /**
-     * The state a contact is drawn in: stale memory first, then whether it is identified at all.
+     * Whether a contact's region runs past the plot's rim.
      *
-     * <p>An identified contact reads as {@link ConsoleState#NORMAL} rather than friendly or hostile:
-     * the disclosed relation is a bucket, and nothing the client holds says which bucket means
-     * which side, so colouring one would be a guess the plot is not allowed to make.
+     * <p>The server clamps range to its scale before bucketing it, so the outermost range band means
+     * "at least this far", not "between here and the rim". A region in it is drawn open: no outer
+     * edge, and ticks pointing outward past the rim.
      *
      * @param contact the contact
-     * @return the state whose colour it takes
+     * @return true when the range was disclosed and is the outermost band
+     */
+    public static boolean openBeyondRim(ContactPlot.Contact contact) {
+        boolean ranged = contact.placement() == ContactPlot.Placement.PLOTTED
+                || contact.placement() == ContactPlot.Placement.RANGE_ONLY;
+        return ranged && contact.rangeTo() >= 1.0;
+    }
+
+    /**
+     * The inner edge of a contact's widened region, as a fraction of the radius.
+     *
+     * @param contact the contact
+     * @return the fraction
+     */
+    public static double outlineInner(ContactPlot.Contact contact) {
+        return widenedRangeFrom(contact);
+    }
+
+    /**
+     * The bearing of one point on the widened region's arc edges, from its first edge to its last
+     * inclusive.
+     *
+     * @param contact the contact
+     * @param index the point, 0 to {@code count - 1}
+     * @param count how many points each arc has, at least two
+     * @return degrees clockwise from north
+     */
+    public static double outlineBearing(ContactPlot.Contact contact, int index, int count) {
+        double from = widenedBearingFrom(contact);
+        double to = widenedBearingTo(contact);
+        return from + (to - from) * index / (count - 1);
+    }
+
+    /**
+     * The bearing of the widened region's first radial edge.
+     *
+     * @param contact the contact
+     * @return degrees clockwise from north
+     */
+    public static double outlineBearingFrom(ContactPlot.Contact contact) {
+        return widenedBearingFrom(contact);
+    }
+
+    /**
+     * The bearing of the widened region's last radial edge.
+     *
+     * @param contact the contact
+     * @return degrees clockwise from north
+     */
+    public static double outlineBearingTo(ContactPlot.Contact contact) {
+        return widenedBearingTo(contact);
+    }
+
+    /**
+     * Whether the region has radial edges at all: a region spanning the whole circle does not.
+     *
+     * @param contact the contact
+     * @return false for a region with no disclosed bearing
+     */
+    public static boolean hasRadialEdges(ContactPlot.Contact contact) {
+        return !fullCircle(contact);
+    }
+
+    /**
+     * The state a contact's cue is read from: stale memory first, then whether it is identified at
+     * all. An identified, live contact is {@link ConsoleState#NORMAL}, which carries no cue.
+     *
+     * @param contact the contact
+     * @return the state whose cue it takes
      */
     public static ConsoleState stateOf(ContactPlot.Contact contact) {
         if (contact.freshness() == ContactPlot.Freshness.STALE || contact.freshness() == ContactPlot.Freshness.LOST) {
             return ConsoleState.STALE;
         }
         return contact.identification().identified() ? ConsoleState.NORMAL : ConsoleState.UNKNOWN_AFFILIATION;
+    }
+
+    /**
+     * The colour a contact is drawn in.
+     *
+     * <p>Stale and unidentified contacts take their states' colours. An identified contact takes
+     * {@link ConsolePalette#TEXT_INFO}, the palette's information colour, and deliberately not
+     * {@link ConsoleState#NORMAL}'s: that is the severity ramp's first step, which is also
+     * {@link ConsoleState#FRIENDLY}'s colour, and a disclosed relation is a bucket that nothing on
+     * the client maps to a side. Painting it green would be the guess the plot is not allowed to make.
+     *
+     * @param contact the contact
+     * @param config the viewer's accessibility settings
+     * @return a packed {@code 0xAARRGGBB} colour
+     */
+    public static int colourOf(ContactPlot.Contact contact, AccessibilityConfig config) {
+        ConsoleState state = stateOf(contact);
+        return state == ConsoleState.NORMAL ? ConsolePalette.TEXT_INFO : ConsolePalette.stateArgb(state, config);
     }
 
     /**
@@ -213,7 +288,8 @@ public final class ContactPlotLayout {
 
     /**
      * The seed the interference speckles are scattered with this frame. They shimmer, re-scattering
-     * a few times a second, unless the viewer reduced motion or flashing, in which case they hold
+     * two and a half times a second, under the usual three-per-second flash guidance, unless
+     * the viewer reduced motion or flashing, in which case they hold
      * still.
      *
      * @param tick the client tick
@@ -224,7 +300,7 @@ public final class ContactPlotLayout {
         if (config.motionReduced() || config.flashReduced()) {
             return 0L;
         }
-        return tick / 4L;
+        return tick / 8L;
     }
 
     /**

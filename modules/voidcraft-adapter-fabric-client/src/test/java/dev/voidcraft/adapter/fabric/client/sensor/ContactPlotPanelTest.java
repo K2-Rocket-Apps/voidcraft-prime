@@ -21,12 +21,14 @@ import dev.voidcraft.client.sensor.ScienceHudPresentation;
 import dev.voidcraft.client.sensor.ScienceHudPresentation.LockRow;
 import dev.voidcraft.contract.sensor.ContactPayloadCodec;
 import dev.voidcraft.contract.sensor.ContactProjection;
+import dev.voidcraft.contract.sensor.KnowledgeProjection;
 import dev.voidcraft.contract.sensor.ScienceProjection;
 import dev.voidcraft.model.ewar.InterferenceBand;
 import dev.voidcraft.model.lock.LockCause;
 import dev.voidcraft.model.lock.LockState;
 import dev.voidcraft.model.sensor.ContactState;
 import dev.voidcraft.model.sensor.ContactToken;
+import dev.voidcraft.model.sensor.ScanTier;
 import java.io.IOException;
 import java.io.InputStream;
 import java.io.InputStreamReader;
@@ -35,15 +37,17 @@ import java.lang.management.ManagementFactory;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Optional;
 import java.util.Set;
 import java.util.TreeSet;
 import net.minecraft.network.chat.Component;
 import net.minecraft.network.chat.contents.TranslatableContents;
+import org.junit.jupiter.api.Assumptions;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
 /**
- * Issue #164: what the tactical plot actually draws, through a recording surface — the decoy and
+ * Issue #164: what the tactical plot actually draws, through a recording surface \u2014 the decoy and
  * jamming rules as rendered output rather than as decisions, the text-alternative path, the shared
  * lock ring, and the per-frame cost.
  */
@@ -54,6 +58,7 @@ class ContactPlotPanelTest {
     private static final AccessibilityConfig COLOUR_SAFE =
             new AccessibilityConfig(false, false, false, 1.0, true, true);
     private static final JsonObject LANG = lang();
+    private static final int GLYPH = 6;
 
     /** Everything the panel drew, in order. */
     private static final class Recorder implements ContactPlotPanel.Surface {
@@ -75,6 +80,16 @@ class ContactPlotPanelTest {
         @Override
         public void lockRing(int centreX, int centreY, LockTracker.Track track, long tick, AccessibilityConfig config) {
             rings.add(centreX + "," + centreY + " " + track.readout().contact().value());
+        }
+
+        @Override
+        public int width(Component text) {
+            return resolve(text).length() * GLYPH;
+        }
+
+        @Override
+        public Component clip(Component text, int maxWidth) {
+            return text;
         }
 
         List<String> resolved() {
@@ -107,6 +122,16 @@ class ContactPlotPanelTest {
         public void lockRing(int centreX, int centreY, LockTracker.Track track, long tick, AccessibilityConfig config) {
             rings++;
         }
+
+        @Override
+        public int width(Component text) {
+            return 0;
+        }
+
+        @Override
+        public Component clip(Component text, int maxWidth) {
+            return text;
+        }
     }
 
     private record Drawn(String text, List<String> keys, int x, int y, int argb) {
@@ -114,8 +139,8 @@ class ContactPlotPanelTest {
 
     private static Recorder draw(ScienceProjection report, LockTracker locks, AccessibilityConfig config, long tick) {
         ContactPlot plot = ScienceHudPresentation.plotOf(report);
-        ContactPlotPanel.Prepared prepared = ContactPlotPanel.prepare(null, plot, locks, config);
         Recorder recorder = new Recorder();
+        ContactPlotPanel.Prepared prepared = ContactPlotPanel.prepare(null, plot, locks, config, recorder);
         ContactPlotPanel.render(recorder, 0, 0, prepared, locks, tick, config);
         return recorder;
     }
@@ -157,7 +182,7 @@ class ContactPlotPanelTest {
         int unknown = ConsolePalette.stateArgb(ConsoleState.UNKNOWN_AFFILIATION, NO_TEXT);
         Drawn row = recorder.texts.stream().filter(text -> text.keys().contains("voidcraft.plot.row")).findFirst()
                 .orElseThrow();
-        assertEquals("4?  unidentified  basic → classified 45%  live 1s", row.text());
+        assertEquals("4?  unidentified  basic \u2192 classified 45%  live 1s  90%", row.text());
         assertEquals(unknown, row.argb());
         assertTrue(recorder.resolved().contains("4?"), "the marker's own label carries the question mark");
     }
@@ -167,7 +192,7 @@ class ContactPlotPanelTest {
     void anIdentifiedContactShowsItsBucket() {
         Recorder recorder = draw(PlotFixtures.report(PlotFixtures.classified(6L, 4, 4, 2)), NO_TEXT);
 
-        assertTrue(recorder.resolved().contains("6  IFF 3/4  classified → analysed 45%  live 1s"),
+        assertTrue(recorder.resolved().contains("6  IFF 3/4  classified \u2192 analysed 45%  live 1s  80%"),
                 recorder.resolved().toString());
         assertFalse(recorder.drewKey("voidcraft.plot.identity.unidentified"));
     }
@@ -180,7 +205,7 @@ class ContactPlotPanelTest {
 
         Drawn row = recorder.texts.stream().filter(text -> text.keys().contains("voidcraft.plot.row")).findFirst()
                 .orElseThrow();
-        assertEquals("~ 2?  unidentified  basic → classified 45%  STALE 8s", row.text());
+        assertEquals("~ 2?  unidentified  basic \u2192 classified 45%  STALE 8s  90%", row.text());
         assertEquals(ConsolePalette.stateArgb(ConsoleState.STALE, DEFAULTS), row.argb());
         String marker = "#" + Integer.toHexString(ContactPlotLayout.withAlpha(
                 ConsolePalette.stateArgb(ConsoleState.STALE, DEFAULTS), ContactPlotPresentation.fadeOf(160)));
@@ -195,11 +220,11 @@ class ContactPlotPanelTest {
                 PlotFixtures.unscanned(8L)), lockOn(6L, LockState.LOCKED), DEFAULTS, 0L);
 
         List<String> lines = recorder.resolved();
-        assertTrue(lines.contains("brg 90°–113°  rng 10/16  fix close  conf 80%  lock locked"),
+        assertTrue(lines.contains("brg 90\u00b0\u2013113\u00b0  rng 10/16  fix close  lock locked"),
                 lines.toString());
-        assertTrue(lines.contains("no position  fix vague  conf 20%  no lock"), lines.toString());
-        assertTrue(lines.contains("!! Jamming severe — whole picture degraded, source unknown"), lines.toString());
-        assertTrue(lines.contains("? 8?  unidentified  unscanned → basic 45%  fading 3s"), lines.toString());
+        assertTrue(lines.contains("no position  fix vague  no lock"), lines.toString());
+        assertTrue(lines.contains("!! Jamming severe \u2014 whole picture degraded, source unknown"), lines.toString());
+        assertTrue(lines.contains("? 8?  unidentified  unscanned \u2192 basic 45%  fading 3s  20%"), lines.toString());
     }
 
     @Test
@@ -220,10 +245,10 @@ class ContactPlotPanelTest {
 
         ContactPlot.Contact contact = ScienceHudPresentation.plotOf(report).contacts().get(0);
         int centre = ContactPlotPanel.MARGIN + ContactPlotPanel.RADIUS;
-        int x = centre + ContactPlotLayout.offsetX(ContactPlotLayout.markerBearing(contact),
-                ContactPlotLayout.markerRange(contact), ContactPlotPanel.RADIUS);
-        int y = centre + ContactPlotLayout.offsetY(ContactPlotLayout.markerBearing(contact),
-                ContactPlotLayout.markerRange(contact), ContactPlotPanel.RADIUS);
+        int x = centre + ContactPlotLayout.offsetX(ContactPlotLayout.anchorBearing(contact),
+                ContactPlotLayout.anchorRange(contact), ContactPlotPanel.RADIUS);
+        int y = centre + ContactPlotLayout.offsetY(ContactPlotLayout.anchorBearing(contact),
+                ContactPlotLayout.anchorRange(contact), ContactPlotPanel.RADIUS);
         assertEquals(List.of(x + "," + y + " 4"), recorder.rings);
     }
 
@@ -231,18 +256,6 @@ class ContactPlotPanelTest {
     @DisplayName("a decoy is drawn exactly as a ship with the same disclosed values: every fill, every word")
     void aDecoyIsDrawnExactlyAsAShip() {
         ContactProjection ship = PlotFixtures.classified(3L, 6, 11, 2);
-        ContactProjection decoy = PlotFixtures.retokened(ship, 3L);
-        // Two sessions, one looking at a ship and one at the decoy imitating it, under the same
-        // observer-local token: the client cannot draw them differently.
-        Recorder asShip = draw(PlotFixtures.report(InterferenceBand.LIGHT, ship), lockOn(3L, LockState.ACQUIRING),
-                DEFAULTS, 40L);
-        Recorder asDecoy = draw(PlotFixtures.report(InterferenceBand.LIGHT, decoy), lockOn(3L, LockState.ACQUIRING),
-                DEFAULTS, 40L);
-        assertEquals(asShip.fills, asDecoy.fills);
-        assertEquals(asShip.texts, asDecoy.texts);
-        assertEquals(asShip.rings, asDecoy.rings);
-
-        // And side by side under two tokens, the two contacts' own drawing is the same shape and colour.
         // The handles are chosen so no other number on the plot could contain them.
         Recorder alone = draw(PlotFixtures.report(PlotFixtures.retokened(ship, 7_771L)), DEFAULTS);
         Recorder twinAlone = draw(PlotFixtures.report(PlotFixtures.retokened(ship, 5_553L)), DEFAULTS);
@@ -318,13 +331,15 @@ class ContactPlotPanelTest {
     void preparedTextIsReused() {
         ContactPlot plot = ScienceHudPresentation.plotOf(PlotFixtures.report(PlotFixtures.basic(1L, 0, 0)));
         LockTracker locks = lockOn(1L, LockState.LOCKED);
-        ContactPlotPanel.Prepared first = ContactPlotPanel.prepare(null, plot, locks, DEFAULTS);
+        ContactPlotPanel.Prepared first = ContactPlotPanel.prepare(null, plot, locks, DEFAULTS, new Counter());
 
-        assertSame(first, ContactPlotPanel.prepare(first, plot, locks, DEFAULTS));
-        assertTrue(first != ContactPlotPanel.prepare(first, plot, locks, NO_TEXT), "a changed setting rewords");
+        assertSame(first, ContactPlotPanel.prepare(first, plot, locks, DEFAULTS, new Counter()));
+        assertTrue(first != ContactPlotPanel.prepare(first, plot, locks, NO_TEXT, new Counter()),
+                "a changed setting rewords");
         locks.accept(List.of(new LockRow(new ContactToken(1L), LockState.DEGRADED, LockCause.INTERFERENCE, 300, 1000,
                 InterferenceBand.MODERATE)), 1L);
-        assertTrue(first != ContactPlotPanel.prepare(first, plot, locks, DEFAULTS), "a changed lock rewords");
+        assertTrue(first != ContactPlotPanel.prepare(first, plot, locks, DEFAULTS, new Counter()),
+                "a changed lock rewords");
     }
 
     @Test
@@ -342,28 +357,122 @@ class ContactPlotPanelTest {
                     InterferenceBand.SEVERE));
         }
         locks.accept(rows, 0L);
-        ContactPlotPanel.Prepared prepared = ContactPlotPanel.prepare(null, plot, locks, DEFAULTS);
+        ContactPlotPanel.Prepared prepared = ContactPlotPanel.prepare(null, plot, locks, DEFAULTS, new Counter());
         Counter counter = new Counter();
         ContactPlotPanel.render(counter, 0, 0, prepared, locks, 0L, DEFAULTS);
 
-        long grid = ContactPlotLayout.RANGE_RINGS * (long) ContactPlotLayout.RING_DOTS + 2L * (2 * 44 / 3 + 1) + 2;
-        long perContact = (long) ContactPlotLayout.MAX_ANGULAR_SAMPLES * ContactPlotLayout.MAX_RADIAL_SAMPLES + 4;
+        long grid = ContactPlotLayout.RANGE_RINGS * (long) ContactPlotLayout.RING_DOTS + 2L * (2 * 44 / 4 + 1) + 2;
+        long arc = ContactPlotLayout.MAX_ANGULAR_SAMPLES + 1L;
+        long edge = ContactPlotLayout.MAX_RADIAL_SAMPLES + 2L;
+        long perContact = (long) ContactPlotLayout.MAX_ANGULAR_SAMPLES * ContactPlotLayout.MAX_RADIAL_SAMPLES
+                + 2 * arc + 2 * edge + 4L * ContactPlotLayout.OPEN_TICK_PIXELS;
         long ceiling = grid + ContactPlot.Jamming.maximumSpeckles() + contacts * perContact;
         assertTrue(counter.fills <= ceiling, counter.fills + " fills against a ceiling of " + ceiling);
         assertTrue(counter.texts <= 6 + contacts + ContactPlotPanel.MAX_LEGEND_LINES, counter.texts + " texts");
         assertEquals(16, counter.rings, "one ring per lock, never more");
 
+        Assumptions.assumeTrue(ManagementFactory.getThreadMXBean() instanceof com.sun.management.ThreadMXBean,
+                "per-thread allocation needs HotSpot's ThreadMXBean");
         com.sun.management.ThreadMXBean threads = (com.sun.management.ThreadMXBean) ManagementFactory.getThreadMXBean();
+        Assumptions.assumeTrue(threads.isThreadAllocatedMemorySupported() && threads.isThreadAllocatedMemoryEnabled());
         for (int frame = 0; frame < 2_000; frame++) {
             ContactPlotPanel.render(counter, 0, 0, prepared, locks, frame, DEFAULTS);
         }
         long before = threads.getCurrentThreadAllocatedBytes();
         for (int frame = 0; frame < 2_000; frame++) {
             ContactPlotPanel.render(counter, 0, 0, prepared, locks, frame, DEFAULTS);
-            ContactPlotPanel.prepare(prepared, plot, locks, DEFAULTS);
+            ContactPlotPanel.prepare(prepared, plot, locks, DEFAULTS, counter);
         }
         long allocated = threads.getCurrentThreadAllocatedBytes() - before;
         assertTrue(allocated < 64 * 1024, "2,000 frames at the ceiling allocated " + allocated + " bytes");
+    }
+
+    @Test
+    @DisplayName("an identified contact is drawn in the information colour, never the friendly one")
+    void identifiedIsNotFriendly() {
+        for (AccessibilityConfig config : List.of(DEFAULTS, COLOUR_SAFE)) {
+            Recorder recorder = draw(PlotFixtures.report(PlotFixtures.classified(6L, 4, 4, 2)), noLocks(), config, 0L);
+            Drawn row = recorder.texts.stream().filter(text -> text.keys().contains("voidcraft.plot.row")).findFirst()
+                    .orElseThrow();
+            assertEquals(ConsolePalette.TEXT_INFO, row.argb());
+            String friendly = "#" + Integer.toHexString(ConsolePalette.stateArgb(ConsoleState.FRIENDLY, config));
+            assertTrue(recorder.fills.stream().noneMatch(fill -> fill.endsWith(friendly)),
+                    "nothing on the plot is painted the friendly colour");
+        }
+    }
+
+    @Test
+    @DisplayName("a contact whose progress the report did not carry says its scan outlook is unknown, not max")
+    void missingProgressIsUnknown() {
+        ContactProjection contact = PlotFixtures.basic(4L, 1, 1);
+        ScienceProjection report = new ScienceProjection(new KnowledgeProjection(1L, List.of(contact)), List.of(),
+                Optional.empty(), List.of(), InterferenceBand.NONE, Optional.empty());
+        Recorder recorder = draw(report, NO_TEXT);
+
+        assertTrue(recorder.resolved().contains("4?  unidentified  basic, next UNKNOWN  live 1s  90%"),
+                recorder.resolved().toString());
+        assertFalse(recorder.drewKey("voidcraft.tactical.target.scan_max"));
+    }
+
+    @Test
+    @DisplayName("the outermost range band reads as open-ended and is drawn with ticks past the rim")
+    void theOuterBandIsOpen() {
+        Recorder recorder = draw(PlotFixtures.report(PlotFixtures.classified(6L, 4, 15, 2)), DEFAULTS);
+
+        assertTrue(recorder.resolved().contains("brg 90°–113°  rng 16/16+  fix close  no lock"),
+                recorder.resolved().toString());
+        int centre = ContactPlotPanel.MARGIN + ContactPlotPanel.RADIUS;
+        int beyond = (ContactPlotPanel.RADIUS + 1) * (ContactPlotPanel.RADIUS + 1);
+        int within = (ContactPlotPanel.RADIUS + 5) * (ContactPlotPanel.RADIUS + 5);
+        assertTrue(recorder.fills.stream().anyMatch(fill -> {
+            String[] edges = fill.substring(0, fill.indexOf('#')).split(",");
+            int dx = Integer.parseInt(edges[0]) - centre;
+            int dy = Integer.parseInt(edges[1]) - centre;
+            return dx * dx + dy * dy > beyond && dx * dx + dy * dy < within;
+        }), "an open band reaches past the rim");
+    }
+
+    @Test
+    @DisplayName("the legend lists locked contacts first, then the freshest, whatever order the report used")
+    void theLegendListsWhatMattersFirst() {
+        ScienceProjection report = PlotFixtures.report(
+                PlotFixtures.aged(PlotFixtures.basic(1L, 0, 0), ContactState.STALE, 150),
+                PlotFixtures.basic(2L, 1, 1),
+                PlotFixtures.aged(PlotFixtures.basic(3L, 2, 2), ContactState.DEGRADED, 50),
+                PlotFixtures.basic(4L, 3, 3));
+        Recorder recorder = draw(report, lockOn(4L, LockState.LOCKED), NO_TEXT, 0L);
+
+        List<String> rows = recorder.texts.stream().filter(text -> text.keys().contains("voidcraft.plot.row"))
+                .map(text -> text.text().substring(0, 2)).toList();
+        assertEquals(List.of("4?", "2?", "3?", "1?"), rows);
+    }
+
+    @Test
+    @DisplayName("a label near the east rim turns inward instead of running into the legend")
+    void labelsStayInsideThePlot() {
+        Recorder recorder = draw(PlotFixtures.report(PlotFixtures.classified(1234L, 4, 15, 2)), DEFAULTS);
+
+        Drawn label = recorder.texts.stream().filter(text -> text.keys().equals(List.of("voidcraft.plot.label")))
+                .findFirst().orElseThrow();
+        assertTrue(label.x() + label.text().length() * GLYPH <= ContactPlotPanel.PLOT_SIZE,
+                "label ends at " + (label.x() + label.text().length() * GLYPH));
+    }
+
+    @Test
+    @DisplayName("a vague fix in a sector touching north is stippled on both sides of it")
+    void aSectorAcrossNorthWraps() {
+        ContactProjection vague = PlotFixtures.contact(5L, ContactState.DEGRADED, ScanTier.BASIC, 0, 100,
+                PlotFixtures.basic(5L, 0, 1).fields());
+        ContactPlot.Contact entry = ScienceHudPresentation.plotOf(PlotFixtures.report(vague)).contacts().get(0);
+        int angular = ContactPlotLayout.angularSamples(entry, ContactPlotPanel.RADIUS);
+        boolean west = false;
+        boolean east = false;
+        for (int index = 0; index < angular; index++) {
+            double bearing = ContactPlotLayout.sampleBearing(entry, index, angular);
+            west |= ContactPlotLayout.offsetX(bearing, 0.4, ContactPlotPanel.RADIUS) < 0;
+            east |= ContactPlotLayout.offsetX(bearing, 0.4, ContactPlotPanel.RADIUS) > 0;
+        }
+        assertTrue(west && east, "a vague fix in the north-east quadrant spills west of north");
     }
 
     private static ScienceProjection manyContacts(int count) {

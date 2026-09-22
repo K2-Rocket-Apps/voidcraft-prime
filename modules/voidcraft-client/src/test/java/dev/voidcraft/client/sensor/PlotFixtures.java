@@ -88,7 +88,7 @@ public final class PlotFixtures {
         return new ContactPlot.Contact(new ContactToken(token), entry.placement(), entry.bearingFromDegrees(),
                 entry.bearingToDegrees(), entry.rangeFrom(), entry.rangeTo(), entry.uncertaintyBand(),
                 entry.uncertaintyBandCount(), entry.confidencePermille(), entry.ageTicks(), entry.freshness(),
-                entry.fade(), entry.tier(), entry.deepestReachable(), entry.progressPermille(),
+                entry.fade(), entry.tier(), entry.deepestReachable(), entry.progressPermille(), entry.scanKnown(),
                 entry.identification());
     }
 }

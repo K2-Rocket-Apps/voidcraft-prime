@@ -64,7 +64,10 @@ public final class ContactPlotPanel {
     public static final int PLOT_HEIGHT = PLOT_SIZE + LINE;
 
     /** The most legend lines the panel draws, heading included; further contacts are counted on one overflow line. */
-    public static final int MAX_LEGEND_LINES = 12;
+    public static final int MAX_LEGEND_LINES = 16;
+
+    /** The widest a legend line may be; a longer one is cut short with an ellipsis rather than overrun. */
+    public static final int LEGEND_WIDTH = 240;
 
     /** Opacity of a region's stipple at full fade. */
     static final double STIPPLE_ALPHA = 0.6;
@@ -74,6 +77,9 @@ public final class ContactPlotPanel {
 
     /** Opacity of an interference speckle. */
     static final double SPECKLE_ALPHA = 0.8;
+
+    /** How far a text-alternative line is indented under its contact's row. */
+    static final int DETAIL_INDENT = 6;
 
     static final String HEADING_KEY = "voidcraft.plot.heading";
     static final String CAPTION_KEY = "voidcraft.plot.caption";
@@ -85,8 +91,29 @@ public final class ContactPlotPanel {
     private ContactPlotPanel() {
     }
 
+    /** How wide text is, and how to cut it to a width: what {@link #prepare} needs to fit the legend. */
+    public interface TextFit {
+
+        /**
+         * The width a line of text would take.
+         *
+         * @param text the line
+         * @return its width in scaled pixels
+         */
+        int width(Component text);
+
+        /**
+         * The line cut short with an ellipsis so it fits, or the line itself when it already does.
+         *
+         * @param text the line
+         * @param maxWidth the room
+         * @return a line no wider than {@code maxWidth}
+         */
+        Component clip(Component text, int maxWidth);
+    }
+
     /** What the panel draws onto: a filled rectangle, a line of text, and the shared lock ring. */
-    public interface Surface {
+    public interface Surface extends TextFit {
 
         /**
          * Fills a rectangle.
@@ -133,6 +160,8 @@ public final class ContactPlotPanel {
         private final boolean textAlternatives;
         private final Object[] readouts;
         private final Component[] labels;
+        private final int[] labelWidths;
+        private final int[] order;
         private final Component[] rows;
         private final Component[] details;
         private final Component heading;
@@ -148,6 +177,8 @@ public final class ContactPlotPanel {
                 boolean textAlternatives,
                 Object[] readouts,
                 Component[] labels,
+                int[] labelWidths,
+                int[] order,
                 Component[] rows,
                 Component[] details,
                 Component heading,
@@ -161,6 +192,8 @@ public final class ContactPlotPanel {
             this.textAlternatives = textAlternatives;
             this.readouts = readouts;
             this.labels = labels;
+            this.labelWidths = labelWidths;
+            this.order = order;
             this.rows = rows;
             this.details = details;
             this.heading = heading;
@@ -191,9 +224,9 @@ public final class ContactPlotPanel {
         }
 
         /**
-         * The legend's main line for one contact, in plot order.
+         * The legend's main line for one contact.
          *
-         * @param index the contact
+         * @param index the contact, in plot order
          * @return its line
          */
         public Component row(int index) {
@@ -201,14 +234,25 @@ public final class ContactPlotPanel {
         }
 
         /**
-         * The text-alternative line for one contact: its position, fix, confidence and lock in
-         * words, so nothing on the plot is carried by the picture alone.
+         * The text-alternative line for one contact: its position, fix and lock in words, so nothing
+         * on the plot is carried by the picture alone.
          *
-         * @param index the contact
+         * @param index the contact, in plot order
          * @return the line, empty when the viewer has text alternatives off
          */
         public Optional<Component> detail(int index) {
             return textAlternatives ? Optional.of(details[index]) : Optional.empty();
+        }
+
+        /**
+         * Which contact the legend lists at a position: locked contacts first, then the freshest,
+         * each group in the report's own order.
+         *
+         * @param position the legend position, 0-based
+         * @return the contact's index in plot order
+         */
+        public int listed(int position) {
+            return order[position];
         }
 
         /**
@@ -250,10 +294,12 @@ public final class ContactPlotPanel {
      * @param plot the plot to draw
      * @param locks the seat's own locks
      * @param config the viewer's accessibility settings
+     * @param fit how the viewer's font measures and cuts text
      * @return the prepared text
      */
     public static Prepared prepare(
-            Prepared previous, ContactPlot plot, LockTracker locks, AccessibilityConfig config) {
+            Prepared previous, ContactPlot plot, LockTracker locks, AccessibilityConfig config, TextFit fit) {
+        Objects.requireNonNull(fit, "fit");
         Objects.requireNonNull(plot, "plot");
         Objects.requireNonNull(locks, "locks");
         Objects.requireNonNull(config, "config");
@@ -266,14 +312,18 @@ public final class ContactPlotPanel {
         }
         List<ContactPlot.Contact> contacts = plot.contacts();
         Component[] labels = new Component[contacts.size()];
+        int[] labelWidths = new int[contacts.size()];
         Component[] rows = new Component[contacts.size()];
         Component[] details = new Component[contacts.size()];
         for (int index = 0; index < contacts.size(); index++) {
             ContactPlot.Contact contact = contacts.get(index);
             labels[index] = labelOf(contact);
-            rows[index] = cued(rowOf(contact, labels[index]), ContactPlotLayout.stateOf(contact), config);
-            details[index] = detailOf(contact, trackFor(locks, contact));
+            labelWidths[index] = fit.width(labels[index]);
+            rows[index] = fit.clip(cued(rowOf(contact, labels[index]), ContactPlotLayout.stateOf(contact), config),
+                    LEGEND_WIDTH);
+            details[index] = fit.clip(detailOf(contact, trackFor(locks, contact)), LEGEND_WIDTH - DETAIL_INDENT);
         }
+        int[] order = legendOrder(contacts, locks);
         Component jam = null;
         if (plot.jamming().active()) {
             jam = cued(Component.translatable(JAMMED_KEY,
@@ -288,7 +338,10 @@ public final class ContactPlotPanel {
         };
         int shown = legendShown(contacts.size(), jam != null, config.textAlternatives());
         Component more = shown < contacts.size() ? Component.translatable(MORE_KEY, contacts.size() - shown) : null;
-        return new Prepared(plot, config.textAlternatives(), readouts, labels, rows, details,
+        if (jam != null) {
+            jam = fit.clip(jam, LEGEND_WIDTH);
+        }
+        return new Prepared(plot, config.textAlternatives(), readouts, labels, labelWidths, order, rows, details,
                 Component.translatable(HEADING_KEY, contacts.size()),
                 Component.translatable(CAPTION_KEY),
                 Component.translatable(NO_CONTACTS_KEY),
@@ -296,6 +349,26 @@ public final class ContactPlotPanel {
                 compass,
                 shown,
                 more);
+    }
+
+    /**
+     * The order the legend lists contacts in: locked first, because a lock is what the crew is
+     * acting on, then live, fading, stale and lost, each group keeping the report's own order. The
+     * key is the seat's own lock and the contact's own lifecycle state, both of which it was told.
+     */
+    static int[] legendOrder(List<ContactPlot.Contact> contacts, LockTracker locks) {
+        int[] order = new int[contacts.size()];
+        int next = 0;
+        for (int pass = -1; pass < ContactPlot.Freshness.values().length; pass++) {
+            for (int index = 0; index < contacts.size(); index++) {
+                ContactPlot.Contact contact = contacts.get(index);
+                boolean locked = trackFor(locks, contact) != null;
+                if (pass == -1 ? locked : !locked && contact.freshness().ordinal() == pass) {
+                    order[next++] = index;
+                }
+            }
+        }
+        return order;
     }
 
     /**
@@ -341,7 +414,8 @@ public final class ContactPlotPanel {
         for (int index = 0; index < contacts.size(); index++) {
             ContactPlot.Contact contact = contacts.get(index);
             if (contact.drawn()) {
-                drawContact(surface, centreX, centreY, contact, prepared.labels[index], locks, tick, config);
+                drawContact(surface, x, centreX, centreY, contact, prepared.labels[index],
+                        prepared.labelWidths[index], locks, tick, config);
             }
         }
         surface.text(prepared.caption, x + 2, y + PLOT_SIZE + 1, ConsolePalette.TEXT_UNIT);
@@ -362,7 +436,7 @@ public final class ContactPlotPanel {
             }
         }
         // The two axes, dotted, so north-south and east-west are never confused with a ring.
-        for (int step = -RADIUS; step <= RADIUS; step += 3) {
+        for (int step = -RADIUS; step <= RADIUS; step += 4) {
             surface.fill(centreX + step, centreY, centreX + step + 1, centreY + 1, ring);
             surface.fill(centreX, centreY + step, centreX + 1, centreY + step + 1, ring);
         }
@@ -395,49 +469,84 @@ public final class ContactPlotPanel {
 
     private static void drawContact(
             Surface surface,
+            int left,
             int centreX,
             int centreY,
             ContactPlot.Contact contact,
             Component label,
+            int labelWidth,
             LockTracker locks,
             long tick,
             AccessibilityConfig config) {
-        int base = ConsolePalette.stateArgb(ContactPlotLayout.stateOf(contact), config);
+        int base = ContactPlotLayout.colourOf(contact, config);
         int stipple = ContactPlotLayout.withAlpha(base, STIPPLE_ALPHA * contact.fade());
+        int edge = ContactPlotLayout.withAlpha(base, contact.fade());
         int angular = ContactPlotLayout.angularSamples(contact, RADIUS);
         int radial = ContactPlotLayout.radialSamples(contact, RADIUS);
         for (int a = 0; a < angular; a++) {
             double bearing = ContactPlotLayout.sampleBearing(contact, a, angular);
             for (int r = 0; r < radial; r++) {
-                double range = ContactPlotLayout.sampleRange(contact, r, radial);
-                int px = centreX + ContactPlotLayout.offsetX(bearing, range, RADIUS);
-                int py = centreY + ContactPlotLayout.offsetY(bearing, range, RADIUS);
-                surface.fill(px, py, px + 1, py + 1, stipple);
+                dot(surface, centreX, centreY, bearing, ContactPlotLayout.sampleRange(contact, r, radial), stipple);
+            }
+        }
+        // The region's own edges are the contact's mark: there is no box or dot inside it, because
+        // anything drawn at one point of the region would claim a position finer than was disclosed.
+        double inner = ContactPlotLayout.outlineInner(contact);
+        double outer = ContactPlotLayout.anchorRange(contact);
+        boolean open = ContactPlotLayout.openBeyondRim(contact);
+        int arcPoints = angular + 1;
+        for (int index = 0; index < arcPoints; index++) {
+            double bearing = ContactPlotLayout.outlineBearing(contact, index, arcPoints);
+            if (!open) {
+                dot(surface, centreX, centreY, bearing, outer, edge);
+            }
+            if (inner > 0.0) {
+                dot(surface, centreX, centreY, bearing, inner, edge);
+            }
+        }
+        if (ContactPlotLayout.hasRadialEdges(contact)) {
+            int edgePoints = radial + 1;
+            for (int index = 0; index <= edgePoints; index++) {
+                double range = inner + (outer - inner) * index / edgePoints;
+                dot(surface, centreX, centreY, ContactPlotLayout.outlineBearingFrom(contact), range, edge);
+                dot(surface, centreX, centreY, ContactPlotLayout.outlineBearingTo(contact), range, edge);
+            }
+        }
+        if (open) {
+            // The outermost band means at least this far, not up to the rim: ticks point outward past it.
+            for (int index = 0; index < arcPoints; index += Math.max(1, arcPoints / 3)) {
+                double bearing = ContactPlotLayout.outlineBearing(contact, index, arcPoints);
+                for (int step = 1; step <= ContactPlotLayout.OPEN_TICK_PIXELS; step++) {
+                    dot(surface, centreX, centreY, bearing, 1.0 + step / (double) RADIUS, edge);
+                }
             }
         }
         if (contact.placement() == ContactPlot.Placement.RANGE_ONLY) {
-            // A ring of range with no bearing has no one place to put a marker, so it gets none.
+            // A ring of range with no bearing has no one place to hang a label, so it is only listed.
             return;
         }
-        double bearing = ContactPlotLayout.markerBearing(contact);
-        double range = ContactPlotLayout.markerRange(contact);
-        int mx = centreX + ContactPlotLayout.offsetX(bearing, range, RADIUS);
-        int my = centreY + ContactPlotLayout.offsetY(bearing, range, RADIUS);
-        int half = ContactPlotLayout.markerHalf(contact.uncertaintyBand());
-        int marker = ContactPlotLayout.withAlpha(base, contact.fade());
-        // A hollow box whose size is the fix's looseness: a vague contact is a large box, never a dot.
-        surface.fill(mx - half, my - half, mx + half + 1, my - half + 1, marker);
-        surface.fill(mx - half, my + half, mx + half + 1, my + half + 1, marker);
-        surface.fill(mx - half, my - half, mx - half + 1, my + half + 1, marker);
-        surface.fill(mx + half, my - half, mx + half + 1, my + half + 1, marker);
+        double bearing = ContactPlotLayout.anchorBearing(contact);
+        int ax = centreX + ContactPlotLayout.offsetX(bearing, outer, RADIUS);
+        int ay = centreY + ContactPlotLayout.offsetY(bearing, outer, RADIUS);
         for (int index = 0; index < locks.size(); index++) {
             LockTracker.Track track = locks.track(index);
             if (track.readout().contact().equals(contact.token())) {
-                surface.lockRing(mx, my, track, tick, config);
+                surface.lockRing(ax, ay, track, tick, config);
                 break;
             }
         }
-        surface.text(label, mx + half + 2, my - 4, marker);
+        // The label sits beside the anchor, on whichever side keeps it inside the plot's own square.
+        int labelX = ax + 3;
+        if (labelX + labelWidth > left + PLOT_SIZE) {
+            labelX = ax - 3 - labelWidth;
+        }
+        surface.text(label, Math.max(left, labelX), ay - 4, edge);
+    }
+
+    private static void dot(Surface surface, int centreX, int centreY, double bearing, double range, int argb) {
+        int px = centreX + ContactPlotLayout.offsetX(bearing, range, RADIUS);
+        int py = centreY + ContactPlotLayout.offsetY(bearing, range, RADIUS);
+        surface.fill(px, py, px + 1, py + 1, argb);
     }
 
     private static int drawLegend(Surface surface, int x, int y, Prepared prepared, AccessibilityConfig config) {
@@ -455,12 +564,13 @@ public final class ContactPlotPanel {
             surface.text(prepared.empty, x, y + line * LINE, ConsolePalette.TEXT_UNIT);
             return (line + 1) * LINE;
         }
-        for (int index = 0; index < prepared.shown; index++) {
-            int colour = ConsolePalette.stateArgb(ContactPlotLayout.stateOf(contacts.get(index)), config);
+        for (int position = 0; position < prepared.shown; position++) {
+            int index = prepared.order[position];
+            int colour = ContactPlotLayout.colourOf(contacts.get(index), config);
             surface.text(prepared.rows[index], x, y + line * LINE, colour);
             line++;
             if (prepared.textAlternatives) {
-                surface.text(prepared.details[index], x + 6, y + line * LINE, ConsolePalette.TEXT_INFO);
+                surface.text(prepared.details[index], x + DETAIL_INDENT, y + line * LINE, ConsolePalette.TEXT_INFO);
                 line++;
             }
         }
@@ -484,13 +594,20 @@ public final class ContactPlotPanel {
                         identification.relationBucket().get() + 1, identification.relationBucketCount())
                 : Component.translatable("voidcraft.plot.identity.unidentified");
         Optional<ScanTier> next = contact.nextTier();
-        Component scan = next.isPresent()
-                ? Component.translatable("voidcraft.plot.scan.next", tierWord(contact.tier()),
-                        tierWord(next.get()), contact.progressPermille() / 10)
-                : Component.translatable("voidcraft.tactical.target.scan_max", tierWord(contact.tier()));
+        Component scan;
+        if (!contact.scanKnown()) {
+            // The report carried no progress for this contact: what another scan would buy is unknown.
+            scan = Component.translatable("voidcraft.plot.scan.unknown", tierWord(contact.tier()));
+        } else if (next.isPresent()) {
+            scan = Component.translatable("voidcraft.plot.scan.next", tierWord(contact.tier()),
+                    tierWord(next.get()), contact.progressPermille() / 10);
+        } else {
+            scan = Component.translatable("voidcraft.tactical.target.scan_max", tierWord(contact.tier()));
+        }
         Component freshness = Component.translatable(
                 keyOf("voidcraft.plot.fresh", contact.freshness().name()), seconds(contact.ageTicks()));
-        return Component.translatable("voidcraft.plot.row", label, identity, scan, freshness);
+        return Component.translatable("voidcraft.plot.row", label, identity, scan, freshness,
+                contact.confidencePermille() / 10);
     }
 
     private static Component detailOf(ContactPlot.Contact contact, LockTracker.Track track) {
@@ -502,20 +619,19 @@ public final class ContactPlotPanel {
         Component lock = track == null
                 ? Component.translatable("voidcraft.plot.lock.none")
                 : Component.translatable("voidcraft.plot.lock", Component.translatable(track.readout().stateKey()));
-        int confidence = contact.confidencePermille() / 10;
         if (!contact.drawn()) {
-            return Component.translatable("voidcraft.plot.detail.unplotted", fix, confidence, lock);
+            return Component.translatable("voidcraft.plot.detail.unplotted", fix, lock);
         }
-        return Component.translatable("voidcraft.plot.detail", bearingOf(contact), rangeOf(contact), fix,
-                confidence, lock);
+        return Component.translatable("voidcraft.plot.detail", bearingOf(contact), rangeOf(contact), fix, lock);
     }
 
     private static Component bearingOf(ContactPlot.Contact contact) {
         if (contact.placement() == ContactPlot.Placement.RANGE_ONLY) {
             return Component.translatable(UNKNOWN_KEY);
         }
+        // Rounded outward, so the words never state a sector narrower than the one disclosed.
         return Component.translatable("voidcraft.tactical.target.bearing_sector",
-                Math.round(contact.bearingFromDegrees()), Math.round(contact.bearingToDegrees()));
+                (long) Math.floor(contact.bearingFromDegrees()), (long) Math.ceil(contact.bearingToDegrees()));
     }
 
     /**
@@ -529,7 +645,10 @@ public final class ContactPlotPanel {
         }
         long count = Math.round(1.0 / (contact.rangeTo() - contact.rangeFrom()));
         long index = Math.round(contact.rangeFrom() * count);
-        return Component.translatable("voidcraft.tactical.band", index + 1, count);
+        // The outermost band is open-ended: the server clamps range to its scale before bucketing.
+        return Component.translatable(ContactPlotLayout.openBeyondRim(contact)
+                ? "voidcraft.plot.range_open"
+                : "voidcraft.tactical.band", index + 1, count);
     }
 
     private static Component cued(Component text, ConsoleState state, AccessibilityConfig config) {

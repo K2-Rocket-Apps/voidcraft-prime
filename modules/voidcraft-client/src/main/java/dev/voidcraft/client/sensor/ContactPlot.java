@@ -136,8 +136,12 @@ public record ContactPlot(List<Contact> contacts, Jamming jamming) {
      * @param fade how strongly to draw it, 1 for a fresh return down to {@link
      *     ContactPlotPresentation#FADE_FLOOR} for an old one
      * @param tier the depth currently held
-     * @param deepestReachable the deepest tier this observer's own arrays can earn
-     * @param progressPermille how far towards the next tier, 0 to 1000
+     * @param deepestReachable the deepest tier this observer's own arrays can earn; the contact's own
+     *     tier when {@code scanKnown} is false, and then not to be shown
+     * @param progressPermille how far towards the next tier, 0 to 1000; zero and not to be shown when
+     *     {@code scanKnown} is false
+     * @param scanKnown whether the report carried this contact's scan progress at all; without it,
+     *     what another scan would buy is unknown, and is shown as unknown rather than as "max"
      * @param identification what the observer believes it is aligned with
      */
     public record Contact(
@@ -156,6 +160,7 @@ public record ContactPlot(List<Contact> contacts, Jamming jamming) {
             ScanTier tier,
             ScanTier deepestReachable,
             int progressPermille,
+            boolean scanKnown,
             Identification identification) {
 
         public Contact {
@@ -179,10 +184,11 @@ public record ContactPlot(List<Contact> contacts, Jamming jamming) {
         /**
          * The tier another scan would reach, when there is one this observer's arrays can earn.
          *
-         * @return the next tier, empty when the contact is already as deep as this suite reaches
+         * @return the next tier, empty when the contact is already as deep as this suite reaches or
+         *     when the report did not say
          */
         public Optional<ScanTier> nextTier() {
-            if (tier.atLeast(deepestReachable)) {
+            if (!scanKnown || tier.atLeast(deepestReachable)) {
                 return Optional.empty();
             }
             return Optional.of(ScanTier.values()[tier.ordinal() + 1]);

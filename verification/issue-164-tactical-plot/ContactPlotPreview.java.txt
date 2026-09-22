@@ -101,11 +101,14 @@ public final class ContactPlotPreview {
                 false);
         // The same composition ScienceHud.render makes: the plot, then one lock row per lock.
         ContactPlot plot = ScienceHudPresentation.plotOf(scene.report());
-        prepared = ContactPlotPanel.prepare(prepared, plot, scene.tracker(), scene.config());
+        ContactPlotSurface surface = new ContactPlotSurface(graphics, client.font);
+        prepared = ContactPlotPanel.prepare(prepared, plot, scene.tracker(), scene.config(), surface);
         int x = 6;
         int y = 18;
-        y += ContactPlotPanel.render(new ContactPlotSurface(graphics, client.font), x, y, prepared, scene.tracker(),
-                SETTLE_TICKS, scene.config()) + 4;
+        int[] height = new int[1];
+        graphics.drawManaged(() -> height[0] = ContactPlotPanel.render(surface, x, 18, prepared, scene.tracker(),
+                SETTLE_TICKS, scene.config()));
+        y += height[0] + 4;
         for (int index = 0; index < scene.tracker().size(); index++) {
             y += LockIndicator.render(graphics, client.font, x, y, scene.tracker().track(index), SETTLE_TICKS,
                     scene.config());
@@ -143,7 +146,8 @@ public final class ContactPlotPreview {
         return switch (name) {
             case "mixed-confidence" -> scene(name,
                     "C3 BETTER conf 95% brg 5/16 rng 6/16 IFF 2/4 LOCKED; C4 BASIC conf 70% brg 3/4 rng 1/4;"
-                            + " C6 BASIC DEGRADED conf 30% age 3s brg 2/4 rng 3/4; C8 DEEP conf 100% brg 12/16 rng 2/16",
+                            + " C6 BASIC DEGRADED conf 30% age 3s brg 2/4 rng 3/4;"
+                            + " C8 DEEP conf 100% brg 12/16 rng 2/16",
                     InterferenceBand.NONE, DEFAULTS,
                     List.of(lock(3L, LockState.LOCKED, LockCause.SUSTAINED, 800)),
                     classified(3L, ContactState.TRACKED, ScanTier.BETTER, 950, 4, 5, 6, 1),

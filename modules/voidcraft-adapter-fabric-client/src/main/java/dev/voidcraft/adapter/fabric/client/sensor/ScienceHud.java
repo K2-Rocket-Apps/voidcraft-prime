@@ -59,6 +59,9 @@ public final class ScienceHud {
 
     private static ContactPlotPanel.Prepared prepared;
 
+    /** The height the plot used on the frame just drawn, read back out of the managed draw. */
+    private static int plotHeight;
+
     private ScienceHud() {
     }
 
@@ -96,9 +99,14 @@ public final class ScienceHud {
                 plottedReport = report.get();
                 plot = ScienceHudPresentation.plotOf(plottedReport);
             }
-            prepared = ContactPlotPanel.prepare(prepared, plot, locks, accessibility);
-            y += ContactPlotPanel.render(new ContactPlotSurface(graphics, client.font), x, y, prepared, locks,
-                    ScienceClientState.tick(), accessibility) + PLOT_GAP;
+            ContactPlotSurface surface = new ContactPlotSurface(graphics, client.font);
+            prepared = ContactPlotPanel.prepare(prepared, plot, locks, accessibility, surface);
+            int top = y;
+            // One managed batch: the plot is hundreds of one-pixel fills, and outside a managed draw
+            // every fill and every string flushes the GUI buffer on its own.
+            graphics.drawManaged(() -> plotHeight = ContactPlotPanel.render(
+                    surface, x, top, prepared, locks, ScienceClientState.tick(), accessibility));
+            y += plotHeight + PLOT_GAP;
         }
         if (solution.isPresent()) {
             graphics.drawString(client.font, solutionLine(solution.get()), x, y, LINE_COLOR, true);

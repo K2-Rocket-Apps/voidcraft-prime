@@ -1,8 +1,11 @@
 package dev.voidcraft.client.sensor;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNotEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import dev.voidcraft.client.bridge.AccessibilityConfig;
+import dev.voidcraft.client.bridge.ConsolePalette;
 import dev.voidcraft.client.bridge.ConsoleState;
 import dev.voidcraft.model.ewar.InterferenceBand;
 import dev.voidcraft.model.sensor.ContactState;
@@ -36,7 +39,8 @@ class ContactPlotLayoutTest {
     void aTightFixIsStippledInsideItsRegion() {
         ContactPlot.Contact contact = new ContactPlot.Contact(entry(1L, 1, 2).token(), ContactPlot.Placement.PLOTTED,
                 90.0, 180.0, 0.5, 0.75, 0, 5, 1000, 0, ContactPlot.Freshness.LIVE, 1.0,
-                entry(1L, 1, 2).tier(), entry(1L, 1, 2).deepestReachable(), 0, ContactPlot.Identification.UNIDENTIFIED);
+                entry(1L, 1, 2).tier(), entry(1L, 1, 2).deepestReachable(), 0, true,
+                ContactPlot.Identification.UNIDENTIFIED);
         int angular = ContactPlotLayout.angularSamples(contact, RADIUS);
         int radial = ContactPlotLayout.radialSamples(contact, RADIUS);
         for (int a = 0; a < angular; a++) {
@@ -50,15 +54,11 @@ class ContactPlotLayoutTest {
     }
 
     @Test
-    @DisplayName("a looser fix is stippled wider and marked larger: never a crisp dot")
+    @DisplayName("a looser fix is stippled wider, never tighter than its buckets")
     void aLooserFixIsDrawnWider() {
         assertEquals(0.0, ContactPlotLayout.spread(0, 5), 0.0);
         assertEquals(ContactPlotLayout.LOOSEST_SPREAD, ContactPlotLayout.spread(4, 5), 1e-9);
         assertTrue(ContactPlotLayout.spread(2, 5) > ContactPlotLayout.spread(1, 5));
-        for (int band = 1; band < 5; band++) {
-            assertTrue(ContactPlotLayout.markerHalf(band) > ContactPlotLayout.markerHalf(band - 1));
-        }
-        assertTrue(ContactPlotLayout.markerHalf(0) >= 2, "even the tightest fix is a box, not a pixel");
     }
 
     @Test
@@ -66,7 +66,8 @@ class ContactPlotLayoutTest {
     void stippleIsBounded() {
         ContactPlot.Contact whole = new ContactPlot.Contact(entry(1L, 0, 0).token(), ContactPlot.Placement.RANGE_ONLY,
                 0.0, 360.0, 0.0, 1.0, 4, 5, 0, 0, ContactPlot.Freshness.LIVE, 1.0,
-                entry(1L, 0, 0).tier(), entry(1L, 0, 0).deepestReachable(), 0, ContactPlot.Identification.UNIDENTIFIED);
+                entry(1L, 0, 0).tier(), entry(1L, 0, 0).deepestReachable(), 0, true,
+                ContactPlot.Identification.UNIDENTIFIED);
         assertEquals(ContactPlotLayout.MAX_ANGULAR_SAMPLES, ContactPlotLayout.angularSamples(whole, 10_000));
         assertEquals(ContactPlotLayout.MAX_RADIAL_SAMPLES, ContactPlotLayout.radialSamples(whole, 10_000));
         assertTrue(ContactPlotLayout.angularSamples(entry(2L, 3, 3), RADIUS) >= 2);
@@ -74,11 +75,22 @@ class ContactPlotLayoutTest {
     }
 
     @Test
-    @DisplayName("the marker sits in the middle of its sector and band")
-    void theMarkerSitsInTheMiddle() {
+    @DisplayName("a label hangs on the region's outer edge, so nothing marks a point inside it")
+    void theAnchorIsOnTheOuterEdge() {
         ContactPlot.Contact contact = entry(1L, 1, 2);
-        assertEquals(135.0, ContactPlotLayout.markerBearing(contact), 1e-9);
-        assertEquals(0.625, ContactPlotLayout.markerRange(contact), 1e-9);
+        assertEquals(135.0, ContactPlotLayout.anchorBearing(contact), 1e-9);
+        assertTrue(ContactPlotLayout.anchorRange(contact) >= contact.rangeTo(),
+                "the anchor is at or beyond the disclosed band's outer edge, never inside the region");
+    }
+
+    @Test
+    @DisplayName("the outermost range band is open: the server clamps range before bucketing it")
+    void theOutermostBandIsOpen() {
+        assertTrue(ContactPlotLayout.openBeyondRim(entry(1L, 0, 3)));
+        assertTrue(!ContactPlotLayout.openBeyondRim(entry(1L, 0, 2)));
+        ContactPlot.Contact unscanned = ContactPlotPresentation.plotOf(
+                PlotFixtures.report(PlotFixtures.unscanned(4L))).contacts().get(0);
+        assertTrue(!ContactPlotLayout.openBeyondRim(unscanned), "an unplotted contact claims no range at all");
     }
 
     @Test
@@ -94,9 +106,15 @@ class ContactPlotLayoutTest {
         assertEquals(ConsoleState.STALE, ContactPlotLayout.stateOf(entries.get(1)));
         assertEquals(ConsoleState.NORMAL, ContactPlotLayout.stateOf(entries.get(2)),
                 "a disclosed relation bucket does not say which side it is, so it is not coloured as one");
-        for (ContactPlot.Contact contact : entries) {
-            ConsoleState state = ContactPlotLayout.stateOf(contact);
-            assertTrue(state != ConsoleState.HOSTILE && state != ConsoleState.FRIENDLY);
+        for (AccessibilityConfig config : List.of(AccessibilityConfig.defaults(),
+                new AccessibilityConfig(false, false, false, 1.0, true, true))) {
+            for (ContactPlot.Contact contact : entries) {
+                int colour = ContactPlotLayout.colourOf(contact, config);
+                assertNotEquals(ConsolePalette.stateArgb(ConsoleState.FRIENDLY, config), colour,
+                        contact.token() + " must not be painted the friendly colour");
+                assertNotEquals(ConsolePalette.stateArgb(ConsoleState.HOSTILE, config), colour,
+                        contact.token() + " must not be painted the hostile colour");
+            }
         }
     }
 
