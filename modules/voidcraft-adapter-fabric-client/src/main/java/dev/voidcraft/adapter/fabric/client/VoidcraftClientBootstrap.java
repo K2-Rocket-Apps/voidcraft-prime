@@ -1,6 +1,9 @@
 package dev.voidcraft.adapter.fabric.client;
 
+import dev.voidcraft.adapter.fabric.client.atmosphere.DecompressionAtmosphereClientState;
 import dev.voidcraft.adapter.fabric.client.atmosphere.DecompressionClientNetworking;
+import dev.voidcraft.adapter.fabric.client.atmosphere.DecompressionHud;
+import dev.voidcraft.adapter.fabric.client.atmosphere.DecompressionVentingRenderer;
 import dev.voidcraft.adapter.fabric.client.bridge.BridgeReadoutClientNetworking;
 import dev.voidcraft.adapter.fabric.client.audio.CombatAudioClient;
 import dev.voidcraft.adapter.fabric.client.audio.ThrusterLoopClient;
@@ -54,6 +57,11 @@ public final class VoidcraftClientBootstrap implements ClientModInitializer {
     @Override
     public void onInitializeClient() {
         DecompressionClientNetworking.registerAll();
+        // Issue #160's decompression presentation: the venting particle renderer and the
+        // survival-cue HUD, both reading only what DecompressionClientNetworking above already
+        // stored in DecompressionClientState — this is that store's first production reader.
+        DecompressionVentingRenderer.registerAll();
+        DecompressionHud.registerAll();
         AccessibilityHolder.load();
         BridgeClientRegistrations.registerAll();
         // Issue #110's bridge readout channel. The alert list and the station detail a seat is
@@ -135,6 +143,12 @@ public final class VoidcraftClientBootstrap implements ClientModInitializer {
             ScienceClientState.advanceTick();
             CombatAudioClient.advanceTick();
             ThrusterLoopClient.tick(client);
+            // Issue #160's venting presentation: advances the particle budget's own tick clock and
+            // spawns this tick's directional venting particles for every ship with known
+            // decompression state, reading DecompressionClientState fresh each tick so a sealed or
+            // finished breach simply stops producing particles.
+            DecompressionAtmosphereClientState.advanceTick();
+            DecompressionVentingRenderer.tick(client);
         });
         LOGGER.info("Voidcraft Prime baseline initialised on the client entry point. "
                 + "Bridge console screens, the shield impact renderer, the weapon beam renderer, "

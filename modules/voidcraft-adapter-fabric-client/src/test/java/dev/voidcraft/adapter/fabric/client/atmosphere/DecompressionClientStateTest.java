@@ -6,6 +6,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import dev.voidcraft.contract.atmosphere.DecompressionShipProjection;
 import java.util.List;
+import java.util.Set;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
 
@@ -33,6 +34,21 @@ class DecompressionClientStateTest {
         DecompressionClientState.accept(30L, projection(4L));
         DecompressionClientState.reset();
         assertTrue(DecompressionClientState.state(30L).isEmpty());
+    }
+
+    @Test
+    void knownShipIdsReflectsAcceptedAndClearedShips() {
+        assertTrue(DecompressionClientState.knownShipIds().isEmpty());
+
+        DecompressionClientState.accept(30L, projection(4L));
+        DecompressionClientState.accept(31L, projection(1L));
+        assertEquals(Set.of(30L, 31L), DecompressionClientState.knownShipIds());
+
+        DecompressionClientState.clear(30L);
+        assertEquals(Set.of(31L), DecompressionClientState.knownShipIds());
+
+        DecompressionClientState.reset();
+        assertTrue(DecompressionClientState.knownShipIds().isEmpty());
     }
 
     private static DecompressionShipProjection projection(long version) {
