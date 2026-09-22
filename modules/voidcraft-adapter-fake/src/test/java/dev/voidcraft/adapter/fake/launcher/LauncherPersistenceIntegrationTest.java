@@ -85,7 +85,7 @@ class LauncherPersistenceIntegrationTest {
                 world.tick()).orElseThrow();
 
         MagazineExtension magazineExtension = new MagazineExtension(
-                LauncherTypes.MAGAZINE, launcher.key(), MunitionKind.MISSILE,
+                LauncherTypes.MAGAZINE, Optional.of(launcher.key()), MunitionKind.MISSILE,
                 new MagazineState(6, 3, MunitionKind.MISSILE));
         ComponentRecord magazine = registry.register(
                 ship,

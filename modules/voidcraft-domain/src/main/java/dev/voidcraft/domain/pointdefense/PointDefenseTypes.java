@@ -2,6 +2,7 @@ package dev.voidcraft.domain.pointdefense;
 
 import dev.voidcraft.domain.component.ComponentTypeCatalog;
 import dev.voidcraft.domain.component.ComponentTypeDescriptor;
+import dev.voidcraft.model.block.BlockTypeId;
 import dev.voidcraft.model.component.CapabilityId;
 import dev.voidcraft.model.component.ComponentTypeId;
 import java.util.Set;
@@ -14,6 +15,9 @@ public final class PointDefenseTypes {
 
     /** Declared by the mount type; the power allocator's and station handler's capability query. */
     public static final CapabilityId CAPABILITY = new CapabilityId("voidcraft", "pointdefense/mount");
+
+    /** The block a placed point-defense mount is. New id; see {@code WeaponTypes.BEAM_MOUNT_BLOCK}. */
+    public static final BlockTypeId MOUNT_BLOCK = new BlockTypeId("voidcraft", "pointdefense_mount");
 
     private PointDefenseTypes() {
     }

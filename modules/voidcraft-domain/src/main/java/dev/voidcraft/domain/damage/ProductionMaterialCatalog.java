@@ -59,7 +59,20 @@ public final class ProductionMaterialCatalog {
                 "bridge_station",
                 "helm_console",
                 "engineering_console",
-                "tactical_console")) {
+                "tactical_console",
+                // Issue #132: weapon/launcher/point-defense mounts and the magazine. Same
+                // ship_system profile as every other component block above rather than a more
+                // volatile ordnance-specific one: the only existing "ordnance" material
+                // (voidcraft:volatile_ordnance) is hand-registered for minecraft:tnt with its own
+                // real SecondaryBlast payload, and nothing in the merged weapon/launcher domain
+                // code models a magazine cooking off when hit, so pricing one as more fragile than
+                // its neighbours would assert damage behaviour this issue's non-goals (no changes
+                // to fire resolution or damage admission) explicitly put out of scope.
+                "beam_mount",
+                "spinal_mount",
+                "launcher_mount",
+                "launcher_magazine",
+                "pointdefense_mount")) {
             catalog.register(new BlockTypeId("voidcraft", path), system);
         }
     }

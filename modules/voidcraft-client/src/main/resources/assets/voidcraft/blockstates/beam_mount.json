@@ -1,0 +1,10 @@
+{
+  "variants": {
+    "facing=north": { "model": "voidcraft:block/beam_mount" },
+    "facing=east": { "model": "voidcraft:block/beam_mount", "y": 90 },
+    "facing=south": { "model": "voidcraft:block/beam_mount", "y": 180 },
+    "facing=west": { "model": "voidcraft:block/beam_mount", "y": 270 },
+    "facing=up": { "model": "voidcraft:block/beam_mount", "x": 270 },
+    "facing=down": { "model": "voidcraft:block/beam_mount", "x": 90 }
+  }
+}
