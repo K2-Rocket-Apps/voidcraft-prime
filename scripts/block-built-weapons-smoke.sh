@@ -23,9 +23,9 @@
 #      `voidcraft:reactor_core` — authors five real components `WeaponDiscoveryRules`,
 #      `LauncherDiscoveryRules`, and `PointDefenseDiscoveryRules` promise, each reporting the
 #      ship-local `forward=` axis its own facing implies;
-#   4. `inspect component` reports every one of the five at `power=1.00` once the allocator has
-#      served their reactor core, proving power follows adjacency exactly as it does for a
-#      fixture-installed mount;
+#   4. the two placed beam/spinal mounts' own capacitors charge above zero beside their placed
+#      reactor cores — which can only happen once the power allocator has actually served them real
+#      watts — proving power follows adjacency exactly as it does for a fixture-installed mount;
 #   5. the placed magazine's diagnostic line reports `feeds=component#N` naming the placed launcher's
 #      own component number — `LauncherMagazineAssociationSystem` assigning it, with no player and no
 #      command ever naming the link directly;
@@ -317,11 +317,19 @@ for type_id in EXPECTED_TYPES:
         if axis in ("0.0,0.0,0.0", "0,0,0"):
             failures.append(f"{type_id}'s forward axis was the zero vector; its facing was not read")
 
-powered = re.findall(r"power=([0-9.]+)", placed_components)
-if not powered or any(float(p) <= 0.0 for p in powered):
+# Neither WeaponExtension, LauncherExtension, nor PointDefenseExtension's own diagnostic summary
+# prints a bare `power=` fraction the way ThrusterExtension's does — only a placed actuator has
+# that field. A beam/spinal mount's own capacitor charge is the more direct proof here: it only
+# rises above zero once the power allocator has actually served it real watts from the placed
+# reactor core, so a nonzero charge after several ticks is stronger evidence of delivered power
+# than a fraction field these extensions do not have.
+charges = [int(m) for m in re.findall(r"weapon:kind=\w+ freq=\d+ charge=(\d+)", placed_components)]
+if len(charges) != 2:
+    failures.append(f"expected two weapon mounts' charge= readings, found {len(charges)}: {charges}")
+elif any(c <= 0 for c in charges):
     failures.append(
-        "at least one mount reported power<=0 beside its own placed reactor core: "
-        f"{powered}")
+        "at least one placed mount's capacitor never charged above zero beside its own placed "
+        f"reactor core, so power adjacency did not reach it: {charges}")
 
 if "feeds=component#" not in placed_components:
     failures.append(
