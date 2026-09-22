@@ -23,9 +23,12 @@ import java.util.Optional;
  * Applies {@code voidcraft:atmosphere.request_door} through Issue #30's P3/P6/P8 path.
  *
  * <p>Issue #100 owns this handler's contract: the Damage Control station command path that makes
- * Issue #28's "command paths for doors/bulkheads remain validated through stations" true on a
- * running server. It validates and delegates; it never writes a cell, and the registry update
- * inside {@code CompartmentTopologySystem} stays the only mutation path.
+ * Issue #28's "command paths for doors/bulkheads remain validated through stations" true in the
+ * domain, proved end to end against a fake ship. It is not yet reachable in a running game: no
+ * Minecraft block is registered for {@code voidcraft:pressure_door} or {@code voidcraft:blast_door},
+ * so the only doors that exist are the ones a test or a fixture authors. It validates and
+ * delegates; it never writes a cell, and the revision-fenced {@code setDoorControl} inside
+ * {@code CompartmentTopologySystem} stays the only mutation path.
  *
  * <p>The kind's disposition is {@code ACTION}, so two door throws in one tick are two intentions
  * and neither supersedes the other. That property lives on the kind, so nothing here enforces it.
@@ -96,9 +99,11 @@ public final class AtmosphereDoorHandler implements StationCommandHandler {
      * The P3 intake's named refusal as the protocol's own taxonomy.
      *
      * <p>{@code COMPONENT_UNKNOWN} and {@code NOT_A_DOOR} are the same pair stage 9 already
-     * merges; they survive here because damage or another mutation can remove or replace the
-     * component between the two stages, and the answer must not become an oracle just because it
-     * arrived one stage later.
+     * merges, and through this handler they are unreachable: {@code StationCommandBus.dispatch}
+     * calls {@link #resolveTarget} and {@link #apply} as adjacent statements on the game thread
+     * inside one P3 drain, so nothing mutates the registry between them. They are mapped anyway
+     * because {@link DoorCommandPort} is a module boundary that must refuse any caller safely, and
+     * a refusal that arrives through it must not become an oracle either.
      *
      * @param fault the intake's refusal
      * @return the station fault code to report

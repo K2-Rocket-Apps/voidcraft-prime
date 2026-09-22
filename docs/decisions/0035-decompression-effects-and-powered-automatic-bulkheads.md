@@ -89,8 +89,11 @@ door*: a component that does not exist and a component that is not a door both a
 `TARGET_UNAVAILABLE`, because telling them apart would let anyone holding a Damage Control lease
 enumerate component keys and read back each one's type, and because a type mismatch is permanent
 rather than the transient `COMPONENT_UNAVAILABLE` a client is entitled to retry. The same merge
-applies to the intake's own `COMPONENT_UNKNOWN` and `NOT_A_DOOR`, which survive one stage later
-only because damage can remove or replace a component between the two stages.
+applies to the intake's own `COMPONENT_UNKNOWN` and `NOT_A_DOOR`. Those two are unreachable through
+the station path once stage 9 filters them — `StationCommandBus.dispatch` calls `resolveTarget` and
+`apply` as adjacent statements on the game thread inside one P3 drain, so no mutation can land
+between them. They stay because `DoorCommandPort` is a module boundary whose implementation must
+refuse any caller safely, not because a race exists between the two stages.
 
 The command surface carries a component key and one of three enum requests, and nothing else. No
 cell, no aperture, and no outcome is client-nominated: an admitted request is a request, and an

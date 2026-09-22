@@ -166,12 +166,16 @@ class AtmosphereDoorStationPathTest {
                 .map(acknowledgement -> acknowledgement.status())
                 .toList();
 
+        // This is the load-bearing assertion, and it is the one that moves: flipping the kind to
+        // DESIRED_STATE turns it into [SUPERSEDED, APPLIED]. The supersession counter below does
+        // not move, because StationPolicy.standard() retains 16 supersession records and a single
+        // one is recorded rather than collapsed — so it is a secondary check that nothing was
+        // silently dropped under the cap, not proof of the disposition.
         assertEquals(List.of(CommandStatus.APPLIED, CommandStatus.APPLIED), statuses);
         assertEquals(
                 0L,
                 bus.collapsedSupersessions(CHIEF_SESSION),
-                "the kind's ACTION disposition is what stops a throw collapsing; a DESIRED_STATE"
-                        + " kind on the same (kind, target) key would have collapsed one of these");
+                "and nothing was collapsed out of the retained supersession records either");
         assertEquals(
                 List.of(DoorControlCommand.OPEN, DoorControlCommand.CLOSE),
                 doors.received.stream().map(request -> request.command()).toList(),
