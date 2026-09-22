@@ -5,6 +5,7 @@ import java.util.LinkedHashMap;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.Set;
 
 /** Client-thread store that rejects duplicate or stale authoritative decompression versions. */
 public final class DecompressionClientState {
@@ -31,6 +32,21 @@ public final class DecompressionClientState {
 
     public static Optional<DecompressionShipProjection> state(long shipId) {
         return Optional.ofNullable(SHIPS.get(shipId));
+    }
+
+    /**
+     * Every ship id this client currently retains decompression state for.
+     *
+     * <p>A production reader needing to draw venting, HUD warnings, or console readouts has no
+     * other way to enumerate "which ships have something to show" — {@link #state(long)} needs a
+     * ship id in hand already. A defensive copy, so a caller iterating it is never affected by a
+     * concurrent {@link #accept} or {@link #clear} even though this store is client-thread
+     * confined in practice.
+     *
+     * @return an immutable snapshot of the known ship ids, in no particular order
+     */
+    public static Set<Long> knownShipIds() {
+        return Set.copyOf(SHIPS.keySet());
     }
 
     public static void reset() {
