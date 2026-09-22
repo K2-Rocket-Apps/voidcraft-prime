@@ -57,10 +57,12 @@ measured motion had clients attached. This run therefore asserts the chain up to
 engine takes the wrench, and stops there.
 
 **No screenshots of the directional models were taken.** Issue #130 asks for them and this change
-does not supply them. `ClientAssetCompletenessTest` proves every facing has a resolvable
-blockstate variant, a model and its textures, `ThrusterBlockRegistrationTest` proves all six
-variants are declared, and `scripts/client-smoke.sh` starts a real client with no missing-asset
-warning — but none of that is a human looking at a nozzle. The
+does not supply them. `ClientAssetCompletenessTest` proves each block's blockstate,
+model and every texture the model names resolve — it does not parse the blockstate, so the
+per-facing half is `ThrusterBlockRegistrationTest`, which asserts all six variants are declared
+*and* that each carries the rotation that puts the nozzle on the face it names. And
+`scripts/client-smoke.sh` starts a real client with no missing-asset warning. But none of that is
+a human looking at a nozzle. The
 `verification/issue-149-beam-vfx/` harness is the tool for it.
 
 **A fully hand-built hull has no watts, and that is a missing prerequisite rather than a defect

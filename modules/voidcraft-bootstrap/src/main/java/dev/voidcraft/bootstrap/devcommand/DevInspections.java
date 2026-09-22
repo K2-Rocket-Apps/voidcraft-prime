@@ -168,7 +168,10 @@ final class DevInspections {
         ComponentInspector.ShipInspection inspection = ctx.componentInspector().inspectShip(ship);
         List<String> lines = new ArrayList<>();
         lines.add("components: live=" + inspection.liveCount() + " shown=" + inspection.inspections().size()
-                + " truncated=" + inspection.truncated());
+                + " truncated=" + inspection.truncated()
+                // A refused sample authors no component, so it is on no line below. Without this
+                // a bank of blocks a rule would not author looks exactly like no blocks at all.
+                + " refusedSamples=" + inspection.refusedSamples());
         for (ComponentInspector.ComponentInspection component : inspection.inspections()) {
             // Placement is on this line because of Issue #130. Until a thruster's ship-local
             // thrust axis came from the way its block was placed, every discovery rule authored
@@ -185,6 +188,11 @@ final class DevInspections {
                     + component.provenance()
                             .map(from -> " from=" + from.upstreamBlock() + "@" + cell(from.upstreamCell()))
                             .orElse("")
+                    // Both were already computed for every line and both were thrown away. The
+                    // topics are what a placed block promised to tell downstream, and the queued
+                    // count is whether anything downstream has been told yet.
+                    + " topics=" + component.dependencies()
+                    + " queued=" + component.queuedInvalidations().size()
                     + " " + component.extensionSummary());
         }
         return lines;

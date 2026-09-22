@@ -177,7 +177,14 @@ public final class FakeShipWorld {
         return addShip(frame, new MassProperties(122_500.0, new ModelPoint(8, 6.5, 8)), plate);
     }
 
-    /** Adds a ship with the given placement, mass, and blocks; the chunk claim is derived. */
+    /**
+     * Adds a ship with the given placement, mass, and blocks; the chunk claim is derived.
+     *
+     * <p>The block map names types and cannot express a facing, so a ship seeded with a
+     * directional block gets one with no facing at all — which a discovery rule that needs the
+     * facing will refuse, authoring nothing. Seed the hull here and put directional blocks down
+     * with {@link #placeOriented} afterwards, the way a player would.
+     */
     public ShipKey addShip(ShipFrame frame, MassProperties mass, Map<BlockCell, BlockTypeId> blocks) {
         Objects.requireNonNull(frame, "frame");
         Objects.requireNonNull(mass, "mass");
@@ -981,15 +988,17 @@ public final class FakeShipWorld {
             try {
                 for (BlockMutation mutation : plan.mutations()) {
                     boolean occupied = ship.blocks().containsKey(mutation.cell());
-                    // A plan names a type, never a facing, so any facing the cell held described
-                    // a block that is no longer there. Leaving it would let a removed thruster's
-                    // axis be inherited by whatever a later plan puts in the same hole.
+                    // Whatever facing the cell held described a block that is about to stop
+                    // being there, so it goes; the mutation's own facing, if it carries one,
+                    // replaces it. A plan that drops the facing places a default-oriented block,
+                    // which is what the live adapter does too — see BlockMutation.SetBlock.
                     ship.facings().remove(mutation.cell());
                     if (mutation instanceof BlockMutation.RemoveBlock) {
                         ship.blocks().remove(mutation.cell());
                         removed |= occupied;
                     } else if (mutation instanceof BlockMutation.SetBlock set) {
                         ship.blocks().put(set.cell(), set.type());
+                        set.facing().ifPresent(facing -> ship.facings().put(set.cell(), facing));
                         added |= !occupied;
                         replaced |= occupied;
                     }

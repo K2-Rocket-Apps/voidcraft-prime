@@ -32,8 +32,16 @@ public final class BlockFacingAxes {
     /**
      * The ship-local unit axis a block facing points along.
      *
+     * <p><b>Never returns a negative zero</b>, and callers depend on it. The components are built
+     * from {@code int} steps, so a zero component is {@code +0.0}; the obvious future
+     * simplification of {@link #opposedShipLocalAxis} to {@code shipLocalAxis(facing).scaled(-1.0)}
+     * would turn every zero component into {@code -0.0}, and {@code ModelVector} is a record of
+     * doubles whose {@code equals} uses {@link Double#compare}, so {@code -0.0 != 0.0}. The
+     * placement comparison in {@code IncrementalComponentDiscovery} and the exact assertions in
+     * {@code VsBlockFacingParityTest} both rest on this.
+     *
      * @param facing the block's facing, in block space
-     * @return the same direction on ship axes, unit length
+     * @return the same direction on ship axes, unit length, with no negative zero component
      */
     public static ModelVector shipLocalAxis(BlockFacing facing) {
         Objects.requireNonNull(facing, "facing");
@@ -64,14 +72,25 @@ public final class BlockFacingAxes {
      * anything that is not exactly an axis: this is a boundary check, not a snap, and rounding an
      * off-axis vector here would hide the caller's real defect.
      *
-     * @param axis a ship-local direction that lies exactly along one axis
+     * <p><b>Compared numerically rather than by {@code ModelVector.equals}, and that is not a
+     * style choice.</b> A record's {@code equals} compares doubles with {@link Double#compare},
+     * so {@code -0.0 != 0.0} — and the single most obvious argument to this method,
+     * {@code ActuatorPlumeSample.exhaustDirection()}, is {@code thrustDirection.scaled(-1.0)},
+     * which turns both zero components of any axis into {@code -0.0}. With record equality
+     * "which block face is this plume coming out of?" threw for all six facings, with a message
+     * that read as though the caller had passed an off-axis vector. {@code ==} on doubles treats
+     * {@code -0.0 == 0.0}, which is the comparison this boundary actually means.
+     *
+     * @param axis a ship-local direction that lies exactly along one axis; a signed zero
+     *     component is accepted as zero
      * @return the facing it names
      * @throws IllegalArgumentException when the vector is not exactly one axis
      */
     public static BlockFacing facingOf(ModelVector axis) {
         Objects.requireNonNull(axis, "axis");
         for (BlockFacing facing : BlockFacing.values()) {
-            if (shipLocalAxis(facing).equals(axis)) {
+            if (axis.x() == facing.stepX() && axis.y() == facing.stepY()
+                    && axis.z() == facing.stepZ()) {
                 return facing;
             }
         }

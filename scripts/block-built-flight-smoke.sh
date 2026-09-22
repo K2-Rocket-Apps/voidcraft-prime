@@ -161,7 +161,10 @@ drive_console() {
     printf 'SHIP %s\n' "${ship_id}" >> "${summary_file}"
 
     echo "voidcraftdev inspect ship ${ship_id}"
-    sleep 3
+    wait_for_line 'frame: ShipFrame\[' 60 || {
+        echo "stop"
+        return 0
+    }
 
     # The negative control, before a single block is placed: this hull has no
     # actuators at all. Every assertion after this one is about blocks.
@@ -179,8 +182,13 @@ import re
 import sys
 
 log = open(sys.argv[1], encoding="utf-8", errors="replace").read()
+# Scoped to the inspector's own line and tolerant of every float spelling Java can print,
+# copied verbatim from scripts/station-binding-smoke.sh rather than narrowed: a shipyard
+# coordinate that printed a lowercase exponent or a sign would otherwise fail the run.
 matches = re.findall(
-    r"modelAnchor=ModelPoint\[x=(-?[0-9.E]+), y=(-?[0-9.E]+), z=(-?[0-9.E]+)\]", log)
+    r"frame: ShipFrame\[.*?modelAnchor=ModelPoint\[x=(-?[0-9.eE+]+), "
+    r"y=(-?[0-9.eE+]+), z=(-?[0-9.eE+]+)\]",
+    log)
 if not matches:
     print("NONE")
     raise SystemExit(0)
@@ -208,17 +216,28 @@ PY
     sleep 2
 
     # Bolt on a mirrored pair pushing the hull toward +Z. A nozzle facing north
-    # is -Z, so the force is +Z: that is the convention under test, and the
-    # pair straddles the hull so their yaw torques cancel.
-    echo "setblock ${ax} ${ay} ${az} voidcraft:thruster[facing=north]"
+    # is -Z, so the force is +Z: that is the convention under test.
+    #
+    # The pair is at ax-1 and ax+1, which genuinely straddle the hull's centre
+    # of mass. `ax` is floor(anchor.x) and the anchor IS the centre of mass, so
+    # the plate's centre of mass sits at ax+0.5 — meaning cells ax-1 and ax+1
+    # have cell centres at ax-0.5 and ax+1.5, equal and opposite arms about it,
+    # and their yaw torques cancel. An earlier revision of this script used ax
+    # and ax+1 and claimed the same thing: those arms are 0 and +1, both on the
+    # same side, so nothing cancelled. Nothing here asserts zero torque, so the
+    # claim mattered only as documentation — which is exactly why it was wrong
+    # for a while without anything noticing.
+    echo "setblock $((ax - 1)) ${ay} ${az} voidcraft:thruster[facing=north]"
     echo "setblock $((ax + 1)) ${ay} ${az} voidcraft:thruster[facing=north]"
     # One facing the other way, so the run covers a second axis end.
-    echo "setblock ${ax} ${ay} $((az + 2)) voidcraft:thruster[facing=south]"
+    echo "setblock $((ax - 1)) ${ay} $((az + 2)) voidcraft:thruster[facing=south]"
     # One pointing down, which pushes the hull up: the axis the fixture rig
     # could not answer for its first four revisions.
     echo "setblock $((ax + 1)) ${ay} $((az + 2)) voidcraft:thruster[facing=down]"
     # And a main engine, which carries an alignment cone the thrusters do not.
-    echo "setblock ${ax} ${ay} $((az + 4)) voidcraft:main_engine[facing=north]"
+    # At az+3, the last row of the 7x7 plate (VsTestShipPlan.PLATE_RADIUS = 3),
+    # so it is bolted to hull rather than hanging off the end of it.
+    echo "setblock ${ax} ${ay} $((az + 3)) voidcraft:main_engine[facing=north]"
     sleep 6
 
     echo "voidcraftdev inspect component ${ship_id}"
@@ -243,7 +262,7 @@ PY
     # `say` rather than a bare word: a bare word is an unknown command and logs a parse
     # error, and a run whose evidence contains errors it caused on purpose is harder to read.
     echo "say ROTATE-MARKER"
-    echo "setblock ${ax} ${ay} ${az} voidcraft:thruster[facing=up]"
+    echo "setblock $((ax - 1)) ${ay} ${az} voidcraft:thruster[facing=up]"
     sleep 6
     echo "voidcraftdev inspect component ${ship_id}"
     sleep 4
@@ -331,20 +350,31 @@ require_line "the propulsion solve had no actuator to reduce before a block was 
 
 # (4) The placement path itself, read off the server's own inspector. A nozzle
 # facing north points at -Z, so the force on the hull is +Z.
+#
+# Every axis assertion is anchored to the cell whose block it is about. An
+# earlier revision was anchored only to the component type, and because the run
+# places both a north- and a south-facing thruster, a global sign inversion of
+# the conversion would have left both z assertions satisfied — on each other's
+# blocks. The cells come out of the same shipyard layer the driver placed into,
+# recorded in the summary above.
+shipyard_layer="$(grep -E '^SHIPYARD_LAYER ' "${summary_file}" | tail -1)"
+read -r _ ax ay az <<< "${shipyard_layer}"
+test -n "${az:-}" || fail "the run never resolved the shipyard layer it placed into"
+
 require_line "a placed thruster block authored a maneuvering actuator" \
     "voidcraft:thruster/maneuvering .*from=voidcraft:thruster@"
-require_line "a nozzle facing north authored thrust toward +Z" \
-    "voidcraft:thruster/maneuvering .*forward=\(0\.0,0\.0,1\.0\).*from=voidcraft:thruster@"
-require_line "a nozzle facing south authored thrust toward -Z" \
-    "voidcraft:thruster/maneuvering .*forward=\(0\.0,0\.0,-1\.0\).*from=voidcraft:thruster@"
-require_line "a nozzle facing down authored thrust toward +Y" \
-    "voidcraft:thruster/maneuvering .*forward=\(0\.0,1\.0,0\.0\).*from=voidcraft:thruster@"
-require_line "every placed thruster carries the rated thrust the rule authors" \
-    "thruster:max=250000N state=ENABLED"
+require_line "the nozzle facing north at the port column authored thrust toward +Z" \
+    "voidcraft:thruster/maneuvering .*forward=\(0\.0,0\.0,1\.0\).*from=voidcraft:thruster@\($((ax - 1)),${ay},${az}\)"
+require_line "the nozzle facing north at the starboard column authored thrust toward +Z" \
+    "voidcraft:thruster/maneuvering .*forward=\(0\.0,0\.0,1\.0\).*from=voidcraft:thruster@\($((ax + 1)),${ay},${az}\)"
+require_line "the nozzle facing south authored thrust toward -Z" \
+    "voidcraft:thruster/maneuvering .*forward=\(0\.0,0\.0,-1\.0\).*from=voidcraft:thruster@\($((ax - 1)),${ay},$((az + 2))\)"
+require_line "the nozzle facing down authored thrust toward +Y" \
+    "voidcraft:thruster/maneuvering .*forward=\(0\.0,1\.0,0\.0\).*from=voidcraft:thruster@\($((ax + 1)),${ay},$((az + 2))\)"
 
 # (5) The main engine, which is the same capability with a different payload.
 require_line "a placed main engine authored a main-engine actuator" \
-    "voidcraft:thruster/main_engine .*from=voidcraft:main_engine@"
+    "voidcraft:thruster/main_engine .*forward=\(0\.0,0\.0,1\.0\).*from=voidcraft:main_engine@\(${ax},${ay},$((az + 3))\)"
 require_line "the main engine carries its rating and its alignment cone" \
     "thruster:max=2500000N state=ENABLED power=0\.00 demand=0\.000 aligned=true"
 
@@ -410,6 +440,12 @@ broken = last_inspection(broken_section)
 placed_count = len(re.findall(MANEUVERING, placed))
 if placed_count != 4:
     failures.append(f"{placed_count} maneuvering actuators after placing four blocks")
+# A count, not a grep. `require_line` is satisfied by one matching line out of four, so three
+# mis-rated thrusters would have passed the rating check it used to do.
+rated = len(re.findall(r"thruster:max=250000N state=ENABLED", placed))
+if rated != 4:
+    failures.append(
+        f"{rated} of {placed_count} placed thrusters carry the 250 kN the rule authors")
 if len(cells(placed, "thruster")) != 4:
     failures.append("the four placed thrusters did not each report the block they came from")
 if len(cells(placed, "main_engine")) != 1:
@@ -451,7 +487,28 @@ summary.write("ok   rotating a placed thruster re-authored its axis and left not
 summary.write("ok   breaking a placed thruster removed exactly its own actuator\n")
 PYEOF
 
-reject_line "no crash report" "Crash report saved|Preparing crash report"
+# (9) The guards scripts/helm-flight-smoke.sh carries and an earlier revision of
+# this script dropped. The first matters most here: this change added new field
+# dereferences to `inspect component` and a brand-new call path from a dev
+# command into the discovery view, and a devcommand executor that threw
+# part-way would swallow it into one log line while several of the existence
+# assertions above stayed satisfied from an earlier inspection.
+reject_line "no devcommand executor failed" \
+    "(unexpected error:|unexpected failure in a devcommand executor)"
+reject_line "no Voidcraft class failed to resolve" \
+    "dev[./]voidcraft.*(NoClassDefFoundError|ClassNotFoundException|NoSuchMethodError)"
+reject_line "no server initialisation or tick-loop failure" \
+    "(Failed to initialize server|Exception in server tick loop)"
+require_line "the server stopped on the console command" "Stopping server"
+require_line "the world saved during shutdown" "Saving worlds"
+reject_line "no crash report in the log" "Crash report saved|Preparing crash report"
+if [ -d "${run_dir}/crash-reports" ] \
+        && [ -n "$(ls -A "${run_dir}/crash-reports" 2>/dev/null)" ]; then
+    cp -r "${run_dir}/crash-reports" "${report_dir}/block-built-crash-reports" || true
+    fail "the run produced crash reports; copied to ${report_dir}/block-built-crash-reports"
+fi
+echo "ok   no crash report file was written"
+echo "ok   no crash report file was written" >> "${summary_file}"
 
 echo
 echo "PASS: a hand-placed thruster becomes a commandable actuator on the axis its block faces"

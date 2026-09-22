@@ -1914,7 +1914,11 @@ public final class VsShipAdapter {
                     } else if (mutation instanceof BlockMutation.SetBlock set) {
                         Block block = BuiltInRegistries.BLOCK.get(
                                 new ResourceLocation(set.type().namespace(), set.type().path()));
-                        desired = block.defaultBlockState();
+                        // The default state, unless the plan said which way the block points. A
+                        // restoration that dropped the facing put a thruster back aimed north
+                        // whatever the player had bolted on; see BlockMutation.SetBlock.
+                        desired = VsBlockFacings.applyFacing(
+                                block.defaultBlockState(), set.facing());
                         added |= previous.isAir();
                         replaced |= !previous.isAir();
                     } else {

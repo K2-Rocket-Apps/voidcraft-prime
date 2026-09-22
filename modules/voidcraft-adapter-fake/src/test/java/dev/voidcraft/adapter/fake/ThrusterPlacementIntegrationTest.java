@@ -224,7 +224,7 @@ class ThrusterPlacementIntegrationTest {
 
         assertTrue(registry.byCapability(key, ThrusterTypes.PROPULSION_ACTUATOR).isEmpty(),
                 "a rule that cannot know the thrust axis must not author an actuator anyway");
-        assertTrue(discovery.refusedSamples() > 0,
+        assertTrue(discovery.refusedSamples(key) > 0,
                 "a refusal has to be countable, or a bank that authored nothing looks like a "
                         + "bank nobody placed");
     }
@@ -385,11 +385,96 @@ class ThrusterPlacementIntegrationTest {
         drainDiscovery();
 
         ComponentRecord after = onlyActuator();
+        assertEquals(before.key(), after.key(),
+                "revalidation matches on placement now, so a facing that read back differently "
+                        + "would silently mint a new component and reset its condition on every "
+                        + "reload");
         assertEquals(before.placement(), after.placement(),
                 "revalidation must read the same facing off the same block");
         assertEquals(new ModelVector(1, 0, 0), after.placement().forward());
         assertEquals(ThrusterDiscoveryRules.MANEUVERING_MAX_THRUST_NEWTONS,
                 extensionOf(after.key()).maxThrustNewtons());
+    }
+
+    @Test
+    @DisplayName("rotating a thruster re-authors it without repairing or re-enabling it")
+    void rotationDoesNotRepairOrReEnable() {
+        place(fore(PORT_COLUMN), ThrusterTypes.MANEUVERING_THRUSTER_BLOCK, BlockFacing.NORTH);
+        drainDiscovery();
+        ComponentRecord damaged = damage(onlyActuator(), new ComponentHealth(10, 100),
+                ComponentOperatingState.INOPERATIVE);
+
+        place(fore(PORT_COLUMN), ThrusterTypes.MANEUVERING_THRUSTER_BLOCK, BlockFacing.DOWN);
+        drainDiscovery();
+        ComponentRecord rotated = onlyActuator();
+
+        assertEquals(new ModelVector(0, 1, 0), rotated.placement().forward());
+        assertEquals(damaged.health(), rotated.health(),
+                "turning a shot-up thruster must not repair it");
+        assertEquals(ComponentOperatingState.INOPERATIVE, rotated.operatingState(),
+                "turning a knocked-out thruster must not bring it back");
+        // The extension is re-derived on purpose: a main engine's alignment cone has to follow
+        // the new axis, which is the same reason a deliberately disabled actuator comes back
+        // enabled. See ADR-0046 D4.
+        assertEquals(ThrusterDiscoveryRules.MANEUVERING_MAX_THRUST_NEWTONS,
+                extensionOf(rotated.key()).maxThrustNewtons());
+    }
+
+    @Test
+    @DisplayName("a rotated main engine's alignment cone follows its new axis")
+    void aRotatedMainEngineConeFollowsTheAxis() {
+        place(fore(PORT_COLUMN), ThrusterTypes.MAIN_ENGINE_BLOCK, BlockFacing.NORTH);
+        drainDiscovery();
+        assertEquals(new ModelVector(0, 0, 1),
+                extensionOf(onlyActuator().key()).alignment().orElseThrow().axis());
+
+        place(fore(PORT_COLUMN), ThrusterTypes.MAIN_ENGINE_BLOCK, BlockFacing.WEST);
+        drainDiscovery();
+
+        ComponentRecord rotated = onlyActuator();
+        assertEquals(new ModelVector(1, 0, 0), rotated.placement().forward());
+        assertEquals(new ModelVector(1, 0, 0),
+                extensionOf(rotated.key()).alignment().orElseThrow().axis(),
+                "a cone left on the old axis would admit demands the engine cannot serve and "
+                        + "refuse the ones it can");
+    }
+
+    @Test
+    @DisplayName("a plan that carries the facing restores the axis it was placed with")
+    void anOrientedPlanRestoresTheAxis() {
+        // The damage-rollback shape. LiveDamageHull captures the whole BlockSample before it
+        // mutates and rebuilds the inverse plan from it, so the facing survives. Before the
+        // mutation carried one, a rollback put the thruster back pointing north whatever the
+        // player had bolted on, and the allocator then pushed the hull that way.
+        place(fore(PORT_COLUMN), ThrusterTypes.MANEUVERING_THRUSTER_BLOCK, BlockFacing.WEST);
+        drainDiscovery();
+        ComponentPlacement before = onlyActuator().placement();
+        assertEquals(new ModelVector(1, 0, 0), before.forward());
+
+        commit(new BlockMutation.RemoveBlock(fore(PORT_COLUMN)));
+        drainDiscovery();
+        assertTrue(registry.byCapability(key, ThrusterTypes.PROPULSION_ACTUATOR).isEmpty());
+
+        commit(BlockMutation.SetBlock.oriented(
+                fore(PORT_COLUMN), ThrusterTypes.MANEUVERING_THRUSTER_BLOCK, BlockFacing.WEST));
+        drainDiscovery();
+
+        assertEquals(before.forward(), onlyActuator().placement().forward(),
+                "a restoration that dropped the facing would put the thruster back pointing "
+                        + "north and the hull would accelerate toward a heading nobody chose");
+    }
+
+    @Test
+    @DisplayName("a plan that carries no facing places a default-oriented block, and is refused")
+    void anUnorientedPlanIsStillRefused() {
+        commit(new BlockMutation.SetBlock(
+                fore(PORT_COLUMN), ThrusterTypes.MANEUVERING_THRUSTER_BLOCK));
+        drainDiscovery();
+
+        assertTrue(registry.byCapability(key, ThrusterTypes.PROPULSION_ACTUATOR).isEmpty(),
+                "a plan that names only a type says nothing about the axis, and the rule must "
+                        + "not invent one");
+        assertTrue(discovery.refusedSamples(key) > 0);
     }
 
     @Test
@@ -485,6 +570,19 @@ class ThrusterPlacementIntegrationTest {
                 .map(record -> record.placement().cell() + " -> " + record.placement().forward())
                 .sorted()
                 .toList();
+    }
+
+    private ComponentRecord damage(
+            ComponentRecord record, ComponentHealth health, ComponentOperatingState state) {
+        return registry.update(
+                record.key(),
+                key,
+                record.revision(),
+                health,
+                state,
+                record.extension(),
+                ComponentCause.DAMAGE,
+                world.tick()).orElseThrow();
     }
 
     private void powerEverything() {

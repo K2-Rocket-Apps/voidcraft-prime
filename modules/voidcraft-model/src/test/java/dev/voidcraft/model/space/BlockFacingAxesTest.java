@@ -1,6 +1,7 @@
 package dev.voidcraft.model.space;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
@@ -56,6 +57,45 @@ class BlockFacingAxesTest {
         for (BlockFacing facing : BlockFacing.values()) {
             assertEquals(facing, BlockFacingAxes.facingOf(BlockFacingAxes.shipLocalAxis(facing)));
         }
+    }
+
+    @Test
+    @DisplayName("a negated axis resolves, because a negative zero is still a zero")
+    void negatedAxesResolveDespiteSignedZeros() {
+        // The single most obvious argument to facingOf is an exhaust direction, and
+        // ActuatorPlumeSample builds one as thrustDirection.scaled(-1.0) — which turns both zero
+        // components into -0.0. ModelVector is a record of doubles, so its own equals uses
+        // Double.compare and -0.0 != 0.0: with record equality this threw for all six facings,
+        // with a message that read as though the caller had passed an off-axis vector.
+        for (BlockFacing facing : BlockFacing.values()) {
+            ModelVector negated = BlockFacingAxes.shipLocalAxis(facing).scaled(-1.0);
+            assertEquals(facing.opposite(), BlockFacingAxes.facingOf(negated),
+                    "the negation of " + facing + " (" + negated + ") did not resolve");
+        }
+        assertEquals(BlockFacing.UP, BlockFacingAxes.facingOf(new ModelVector(-0.0, 1.0, -0.0)));
+        assertEquals(BlockFacing.EAST, BlockFacingAxes.facingOf(new ModelVector(1.0, -0.0, -0.0)));
+    }
+
+    @Test
+    @DisplayName("no facing's axis carries a negative zero, which callers depend on")
+    void noAxisCarriesANegativeZero() {
+        // ComponentPlacement equality and the exact assertions in VsBlockFacingParityTest both
+        // rest on this. Building the vector from int steps is what guarantees it; the obvious
+        // simplification of opposedShipLocalAxis to shipLocalAxis(f).scaled(-1.0) would not.
+        for (BlockFacing facing : BlockFacing.values()) {
+            for (ModelVector axis : new ModelVector[] {
+                    BlockFacingAxes.shipLocalAxis(facing),
+                    BlockFacingAxes.opposedShipLocalAxis(facing)}) {
+                assertEquals(0, Double.compare(Math.abs(axis.x()), Math.abs(axis.x())));
+                assertFalse(isNegativeZero(axis.x()), facing + " x is a negative zero");
+                assertFalse(isNegativeZero(axis.y()), facing + " y is a negative zero");
+                assertFalse(isNegativeZero(axis.z()), facing + " z is a negative zero");
+            }
+        }
+    }
+
+    private static boolean isNegativeZero(double value) {
+        return Double.doubleToRawLongBits(value) == Double.doubleToRawLongBits(-0.0);
     }
 
     @Test

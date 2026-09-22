@@ -1,6 +1,7 @@
 package dev.voidcraft.adapter.vs;
 
 import dev.voidcraft.model.space.BlockFacing;
+import java.util.Objects;
 import java.util.Optional;
 import net.minecraft.core.Direction;
 import net.minecraft.world.level.block.state.BlockState;
@@ -56,26 +57,86 @@ public final class VsBlockFacings {
     /**
      * The facing a block state carries, if it carries one.
      *
-     * <p>Deliberately generic: it asks for the two vanilla facing properties in order and names no
-     * Voidcraft block. A sampler that special-cased the thruster would have to be edited again for
-     * the next directional block, and the one after that would be the one somebody forgot.
+     * <p>Deliberately generic: it names no Voidcraft block. A sampler that special-cased the
+     * thruster would have to be edited again for the next directional block, and the one after
+     * that would be the one somebody forgot.
      *
-     * <p>The six-way {@code FACING} is preferred over {@code HORIZONTAL_FACING} because a state
-     * that declares both — nothing vanilla does, but nothing forbids it — means the six-way one.
+     * <p><b>One lookup covers every vanilla facing property, and it is worth saying why.</b> An
+     * earlier revision asked for {@code FACING} and then fell back to {@code HORIZONTAL_FACING},
+     * on the theory that a state might declare both. Minecraft cannot express that distinction:
+     * {@code Property.equals} compares only the property's value class and its name, and in 1.20.1
+     * {@code BlockStateProperties.FACING}, {@code HORIZONTAL_FACING} and {@code FACING_HOPPER} are
+     * all {@code DirectionProperty} instances created with the name {@code "facing"} — verified
+     * from the shipped bytecode, where {@code HORIZONTAL_FACING} is built from the same
+     * {@code "facing"} constant. So the three are equal with equal hash codes, a
+     * {@code StateHolder} lookup is a map lookup by {@code equals}, and the fallback branch was
+     * unreachable. One lookup answers for all of them and returns the {@code Direction} the state
+     * actually stores.
+     *
+     * <p>The consequence is deliberate rather than tolerated: this method answers for <i>any</i>
+     * block whose state carries a {@code Direction} property named {@code facing} — a stair, a
+     * hopper, a console — and that is the right behaviour for a boundary whose job is to report
+     * placement geometry without knowing what was placed.
      *
      * @param state the sampled block state
      * @return its facing, or empty when the block has none
      */
     public static Optional<BlockFacing> facingOf(BlockState state) {
-        Optional<BlockFacing> sixWay = valueOf(state, BlockStateProperties.FACING);
-        return sixWay.isPresent()
-                ? sixWay
-                : valueOf(state, BlockStateProperties.HORIZONTAL_FACING);
+        DirectionProperty facing = BlockStateProperties.FACING;
+        return state.hasProperty(facing)
+                ? Optional.of(of(state.getValue(facing)))
+                : Optional.empty();
     }
 
-    private static Optional<BlockFacing> valueOf(BlockState state, DirectionProperty property) {
-        return state.hasProperty(property)
-                ? Optional.of(of(state.getValue(property)))
-                : Optional.empty();
+    /**
+     * The same state pointing the given way, or unchanged when there is nothing to point.
+     *
+     * <p>The write half of this boundary, and the inverse of {@link #facingOf}. A
+     * {@code BlockMutation.SetBlock} that carries a facing is a restoration rather than a fresh
+     * placement, and an adapter that dropped the facing on the way in would undo exactly what
+     * {@code facingOf} read on the way out.
+     *
+     * <p>A facing for a block type that has no facing property is <b>ignored</b>, not refused. A
+     * plan is authored against a block type in a module that names no Minecraft type and cannot
+     * know which state properties that type declares; refusing here would turn a platform detail
+     * into a domain fault. A facing outside the property's own allowed set — a vertical one on a
+     * horizontal-only block — is ignored for the same reason, by
+     * {@code Property#getPossibleValues} rather than by a cast that would throw.
+     *
+     * @param state the state to orient, normally a default state
+     * @param facing the facing to apply, or empty to leave the state alone
+     * @return the oriented state, or {@code state} when it carries no applicable facing
+     */
+    public static BlockState applyFacing(BlockState state, Optional<BlockFacing> facing) {
+        Objects.requireNonNull(state, "state");
+        Objects.requireNonNull(facing, "facing");
+        if (facing.isEmpty()) {
+            return state;
+        }
+        DirectionProperty property = BlockStateProperties.FACING;
+        if (!state.hasProperty(property)) {
+            return state;
+        }
+        Direction direction = toDirection(facing.orElseThrow());
+        return property.getPossibleValues().contains(direction)
+                ? state.setValue(property, direction)
+                : state;
+    }
+
+    /**
+     * The Minecraft direction for a Voidcraft facing.
+     *
+     * @param facing the facing
+     * @return the matching direction
+     */
+    public static Direction toDirection(BlockFacing facing) {
+        return switch (facing) {
+            case DOWN -> Direction.DOWN;
+            case UP -> Direction.UP;
+            case NORTH -> Direction.NORTH;
+            case SOUTH -> Direction.SOUTH;
+            case WEST -> Direction.WEST;
+            case EAST -> Direction.EAST;
+        };
     }
 }

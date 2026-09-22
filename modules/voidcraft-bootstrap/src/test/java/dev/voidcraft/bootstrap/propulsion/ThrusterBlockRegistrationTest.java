@@ -6,9 +6,12 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import dev.voidcraft.adapter.fabric.propulsion.PropulsionIds;
 import dev.voidcraft.domain.component.ComponentDiscoveryCatalog;
 import dev.voidcraft.domain.propulsion.ThrusterDiscoveryRules;
+import dev.voidcraft.domain.damage.ProductionMaterialCatalog;
 import dev.voidcraft.domain.propulsion.ThrusterTypes;
 import dev.voidcraft.model.block.BlockTypeId;
 import dev.voidcraft.model.component.ComponentTypeId;
+import dev.voidcraft.model.damage.MaterialCatalog;
+import dev.voidcraft.model.damage.MaterialId;
 import dev.voidcraft.model.topology.InvalidationTopic;
 import java.io.IOException;
 import java.io.UncheckedIOException;
@@ -48,9 +51,18 @@ class ThrusterBlockRegistrationTest {
         // Issue #24. Minting a parallel id would have left that entry pointing at nothing and
         // given the real block the unknown-material fallback instead.
         assertEquals("thruster", ThrusterTypes.MANEUVERING_THRUSTER_BLOCK.path());
-        assertTrue(materialCatalogSource().contains("\"thruster\""),
-                "the damage material table no longer names the thruster block this registers");
-        assertTrue(materialCatalogSource().contains("\"main_engine\""),
+        // The catalog itself, not its source text. Everything else in this class greps source
+        // because a real Block cannot be constructed outside Fabric Loader's launch; this has no
+        // such excuse — ProductionMaterialCatalog is pure domain — and a grep would pass on a
+        // comment and would not notice the id being moved into a different material's list,
+        // which is the exact failure the messages below name.
+        MaterialCatalog catalog = ProductionMaterialCatalog.create();
+        MaterialId shipSystem = new MaterialId("voidcraft", "ship_system");
+        assertEquals(shipSystem,
+                catalog.profileOf(ThrusterTypes.MANEUVERING_THRUSTER_BLOCK).id(),
+                "a placed thruster would not take ship-system damage");
+        assertEquals(shipSystem,
+                catalog.profileOf(ThrusterTypes.MAIN_ENGINE_BLOCK).id(),
                 "a main engine would take structural-steel damage rather than ship-system damage");
     }
 
@@ -100,8 +112,12 @@ class ThrusterBlockRegistrationTest {
         assertTrue(source.contains("getNearestLookingDirection().getOpposite()"),
                 "the nozzle must point back at the player who placed it, so the hull is shoved "
                         + "away from them");
-        assertTrue(source.contains("rotate(state.getValue(FACING))"),
+        // Two distinct substrings. "rotate(state.getValue(FACING))" also occurs inside the
+        // mirror body, so asserting it alone passed with the rotate override deleted entirely.
+        assertTrue(source.contains("state.setValue(FACING, rotation.rotate(state.getValue(FACING)))"),
                 "a rotated structure would leave its nozzles pointing at the old heading");
+        assertTrue(source.contains("state.rotate(mirror.getRotation(state.getValue(FACING)))"),
+                "a mirrored structure would leave its nozzles pointing at the old heading");
     }
 
     @Test
@@ -109,8 +125,7 @@ class ThrusterBlockRegistrationTest {
     void everyFacingHasABlockstateVariant() {
         for (ResourceLocation id : new ResourceLocation[] {
                 PropulsionIds.THRUSTER, PropulsionIds.MAIN_ENGINE}) {
-            String blockstate = sourceOf("modules", "voidcraft-client", "src", "main", "resources",
-                    "assets", "voidcraft", "blockstates", id.getPath() + ".json");
+            String blockstate = blockstateSource(id);
             for (String facing
                     : new String[] {"north", "south", "east", "west", "up", "down"}) {
                 assertTrue(blockstate.contains("\"facing=" + facing + "\""),
@@ -118,6 +133,47 @@ class ThrusterBlockRegistrationTest {
                                 + ", so a player who points it that way sees the missing-model cube");
             }
         }
+    }
+
+    @Test
+    @DisplayName("each variant carries the rotation that puts the nozzle on the face it names")
+    void everyFacingCarriesTheRightRotation() {
+        // The rotations derived from vanilla, not from belief. `block/orientable` puts the
+        // `#front` texture on the model's NORTH face, and Minecraft's `x` rotation maps
+        // UP -> NORTH -> DOWN -> SOUTH -> UP (readable off vanilla `barrel`, whose model's front
+        // is its top: `facing=up` is identity and `facing=north` is `x:90`). So a north-front
+        // model needs `x:90` to point down and `x:270` to point up, which is exactly the table
+        // vanilla `observer` — itself a six-way FACING block with `#front` on north — uses.
+        // Swapping the two would put the nozzle texture, and the plume, on the opposite face for
+        // every vertical thruster, and nothing else in the build would notice.
+        for (ResourceLocation id : new ResourceLocation[] {
+                PropulsionIds.THRUSTER, PropulsionIds.MAIN_ENGINE}) {
+            String blockstate = collapse(blockstateSource(id));
+            String model = "voidcraft:block/" + id.getPath();
+            assertVariant(blockstate, id, "north", "{\"model\":\"" + model + "\"}");
+            assertVariant(blockstate, id, "east", "{\"model\":\"" + model + "\",\"y\":90}");
+            assertVariant(blockstate, id, "south", "{\"model\":\"" + model + "\",\"y\":180}");
+            assertVariant(blockstate, id, "west", "{\"model\":\"" + model + "\",\"y\":270}");
+            assertVariant(blockstate, id, "up", "{\"model\":\"" + model + "\",\"x\":270}");
+            assertVariant(blockstate, id, "down", "{\"model\":\"" + model + "\",\"x\":90}");
+        }
+    }
+
+    private static void assertVariant(
+            String collapsed, ResourceLocation id, String facing, String expected) {
+        assertTrue(collapsed.contains("\"facing=" + facing + "\":" + expected),
+                id + " variant facing=" + facing + " must be " + expected
+                        + "; the collapsed blockstate is " + collapsed);
+    }
+
+    /** The blockstate with every run of whitespace removed, so the assertion is about content. */
+    private static String collapse(String json) {
+        return json.replaceAll("\\s+", "");
+    }
+
+    private static String blockstateSource(ResourceLocation id) {
+        return sourceOf("modules", "voidcraft-client", "src", "main", "resources",
+                "assets", "voidcraft", "blockstates", id.getPath() + ".json");
     }
 
     private static void assertSamePath(ResourceLocation registered, BlockTypeId discovered) {
@@ -137,12 +193,6 @@ class ThrusterBlockRegistrationTest {
                 block + " must tell the propulsion system its actuator set changed");
         assertTrue(entry.topics().contains(InvalidationTopic.POWER_TOPOLOGY),
                 block + " must tell the power graph a load appeared");
-    }
-
-    private static String materialCatalogSource() {
-        return sourceOf(
-                "modules", "voidcraft-domain", "src", "main", "java",
-                "dev", "voidcraft", "domain", "damage", "ProductionMaterialCatalog.java");
     }
 
     private static String compositionRootSource() {
