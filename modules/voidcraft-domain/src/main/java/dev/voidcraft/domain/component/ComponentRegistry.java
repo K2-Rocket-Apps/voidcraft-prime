@@ -151,8 +151,15 @@ public final class ComponentRegistry {
         listeners.add(Objects.requireNonNull(listener, "listener"));
     }
 
-    /** Adds an observer that runs only after veto-capable listeners and the live commit succeed. */
-    void addCommitListener(ComponentListener listener) {
+    /**
+     * Adds an observer that runs only after veto-capable listeners and the live commit succeed.
+     *
+     * <p>Use this for projections that must never observe a mutation that a later veto-capable
+     * listener can roll back. The observer itself must remain non-vetoing.
+     *
+     * @param listener the post-commit observer
+     */
+    public void addCommitListener(ComponentListener listener) {
         commitListeners.add(Objects.requireNonNull(listener, "listener"));
     }
 
