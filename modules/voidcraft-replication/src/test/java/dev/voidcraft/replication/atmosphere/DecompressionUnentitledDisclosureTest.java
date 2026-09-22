@@ -121,8 +121,8 @@ class DecompressionUnentitledDisclosureTest {
     @DisplayName("a Damage Control seat that later loses its session stops receiving the breach")
     void entitlementRevokedOnSessionClose() {
         ActorKey chief = new ActorKey(52L);
-        StationDescriptor station =
-                stations.bind(SHIP, StationRoles.DAMAGE_CONTROL, new BlockCell(0, 0, 4), ControlSharing.EXCLUSIVE, TICK);
+        StationDescriptor station = stations.bind(
+                SHIP, StationRoles.DAMAGE_CONTROL, new BlockCell(0, 0, 4), ControlSharing.EXCLUSIVE, TICK);
         SessionKey session = new SessionKey(800L, 1);
         protocol.openSession(session, chief, HANDLE, station.id(), StationAccessMode.PHYSICAL, TICK)
                 .orElseThrow();
