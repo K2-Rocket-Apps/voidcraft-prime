@@ -52,6 +52,7 @@ import dev.voidcraft.model.space.Rotation;
 import dev.voidcraft.model.space.ShipFrame;
 import dev.voidcraft.model.space.WorldPoint;
 import dev.voidcraft.model.time.TickStamp;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
 import org.junit.jupiter.api.BeforeEach;
@@ -207,6 +208,33 @@ class AirlockSystemTest {
                 "the pump runs both ways, so the cycle still converges");
         assertTrue(pressureOf(LOCK) < pressureOf(INTERIOR) * 1.2);
         assertEquals(before, totalMoles(), 1.0e-6, "and the gas went into the ship, not out of it");
+    }
+
+    @Test
+    @DisplayName("a cycle that spends a tick closing the far door is still powered on the next one")
+    void everyEqualisingTickReservesItsWatts() {
+        // The inner door is open when the cycle starts, so the first equalising tick closes it and
+        // pumps nothing. The tick after that must already have watts: a reservation is made in P3
+        // from what the last solve asked for, and a gap there reads as a brown-out that never was.
+        assertTrue(decompression.requestDoor(
+                handle, innerDoor, dev.voidcraft.model.atmosphere.DoorControlCommand.OPEN, stamp())
+                .isAccepted());
+        for (int index = 0; index < 4; index++) {
+            step();
+        }
+        assertTrue(innerOpen(), "the far door starts open, so the cycle has to shut it first");
+
+        cycle(AirlockSide.EXTERIOR);
+        List<AirlockStall> seen = new ArrayList<>();
+        for (int index = 0; index < 16 && status().phase() != AirlockPhase.UNLOCKED; index++) {
+            step();
+            seen.add(status().stall());
+        }
+
+        assertEquals(AirlockPhase.UNLOCKED, status().phase(), "the cycle finished: " + seen);
+        assertFalse(seen.contains(AirlockStall.UNPOWERED),
+                "the pump was never unpowered; only the reservation would have been missing: "
+                        + seen);
     }
 
     // ---------------------------------------------------------------- refusals

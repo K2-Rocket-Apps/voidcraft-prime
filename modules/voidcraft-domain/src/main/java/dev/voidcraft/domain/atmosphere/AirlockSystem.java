@@ -448,6 +448,12 @@ public final class AirlockSystem implements ShipLifecycleListener, AirlockComman
         int served = 0;
         switch (next.phase()) {
             case EQUALISING -> {
+                // Every equalising tick is a load, not only the ones that reach the pump. The
+                // reservation is made in P3 from what the last solve asked for, so a tick that
+                // closes the far door or waits for a motor without asking would leave the next
+                // one unreserved — and the cycle would report UNPOWERED for a tick on a ship whose
+                // reactor is fine.
+                nextDemand.add(controller.key());
                 if (otherDoor.open()) {
                     // A lock with both doors open is not a lock. The far one closes first, and
                     // nothing is pumped into a room that is currently joined to the other side.
@@ -466,7 +472,6 @@ public final class AirlockSystem implements ShipLifecycleListener, AirlockComman
                 } else {
                     demand = tuning.pumpWatts();
                     served = servedWatts(ship.ship(), controller.key(), demand);
-                    nextDemand.add(controller.key());
                     if (served < demand) {
                         stall = AirlockStall.UNPOWERED;
                     } else {
