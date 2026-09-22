@@ -69,7 +69,17 @@ Tactical** — see ADR-0047 D3. `shield.set_allocation` is POWER-domain (Enginee
 never grants Tactical POWER; wiring it to Tactical would either always be refused or require
 reclassifying an Issue #21 command's domain, neither of which this issue does unilaterally. It is
 wired instead to the existing Engineering console, which already holds POWER — giving the command a
-physical home without violating the domain table the pipeline enforces.
+physical home without violating the domain table the pipeline enforces. This is a real, built
+console surface, not just a documented plan: `EngineeringConsoleScreen` gained a "Shield Allocation"
+section with a LOW/HIGH button pair per `ShieldRegion` (12 buttons total,
+`BUTTON_ENGINEERING_SHIELD_ALLOCATION_BASE`-relative), and
+`StationIntegrationTest.engineeringShieldAllocationApplies` proves an Engineering-seated actor's
+`SHIELD_SET_ALLOCATION` command reaches the real `ShieldPowerSystem` handler and returns
+`CommandStatus.APPLIED` (the deeper priority-contention effect this command produces already has its
+own domain-level coverage in `ShieldStationHandlersTest`, which this suite does not duplicate);
+`StationIntegrationTest.tacticalCannotInvokeEngineeringShieldAllocation` proves Tactical is refused
+`NO_PERMISSION` for the same command, mirroring the cross-role refusal pattern used everywhere else
+in this suite.
 
 **Science can drive the merged scan and subsystem-discovery surface, with per-observer disclosure
 intact.** Sensor mode: `StationIntegrationTest.scienceSensorModeApplies` proves a Science-seated
@@ -165,9 +175,10 @@ errors — includes every suite in the table above plus every pre-existing test 
 
 ## Performance and networking evidence
 
-See [`evidence/network-measurements.txt`](evidence/network-measurements.txt) and the companion
-bandwidth note in this directory for the full-crew per-observer measurement against ADR-0003's
-budgets (24 KiB/s mean, 64 KiB/s p95, 16 KiB tick ceiling, 1,024 interest-set maximum).
+See [`evidence/network-measurements.txt`](evidence/network-measurements.txt) and
+[`network-bandwidth.md`](network-bandwidth.md), the companion bandwidth note in this directory, for
+the full-crew per-observer measurement against ADR-0003's budgets (24 KiB/s mean, 64 KiB/s p95,
+16 KiB tick ceiling, 1,024 interest-set maximum).
 
 The wire-budget ceiling itself is proved by `BridgeReadoutPacketTest`'s widest-legal-readout test,
 which now also maximises the three new sections (all six shield regions at their own field maximums,

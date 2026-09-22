@@ -8,6 +8,8 @@ import dev.voidcraft.client.bridge.ConsolePalette;
 import dev.voidcraft.client.bridge.ConsoleSpacing;
 import dev.voidcraft.client.bridge.ConsoleState;
 import dev.voidcraft.client.bridge.ConsoleTypography;
+import dev.voidcraft.model.shield.ShieldRegion;
+import java.util.Locale;
 import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.client.gui.components.Button;
 import net.minecraft.client.gui.screens.inventory.AbstractContainerScreen;
@@ -16,7 +18,8 @@ import net.minecraft.world.entity.player.Inventory;
 
 /**
  * A dark, glowing-amber sci-fi console screen for Engineering: reactor mode, ramped/target output,
- * heat and coolant gauges, alarm cause, network overload, and the reactor command surface.
+ * heat and coolant gauges, alarm cause, network overload, the reactor command surface, and — Issue
+ * #135 — the shield allocation command surface.
  *
  * <p>Everything drawn here reads {@link EngineeringConsoleMenu#status}, which is vanilla
  * {@link net.minecraft.world.inventory.ContainerData} the server refreshes every tick — no bespoke
@@ -25,6 +28,13 @@ import net.minecraft.world.entity.player.Inventory;
  * come from Issue #148's one console visual language ({@link ConsoleChrome},
  * {@link ConsolePalette}) rather than screen-private constants, and every string is a translation
  * key alongside {@link HelmConsoleScreen}'s own.
+ *
+ * <p><b>Shield allocation is write-only here.</b> Engineering's own station detail
+ * ({@code EngineeringStationProjection}) carries no shield state — that is Tactical's
+ * {@code TacticalStationProjection}, gated on {@code SHIELDS}, which Engineering's seat does not
+ * hold — so these buttons submit {@code voidcraft:shield.set_allocation} presets exactly as the
+ * reactor buttons above submit reactor commands, with no live per-region readout to draw beside
+ * them. See ADR-0047 Decision D3 for why this command lives on this console rather than Tactical's.
  */
 public final class EngineeringConsoleScreen extends AbstractContainerScreen<EngineeringConsoleMenu> {
 
@@ -32,6 +42,12 @@ public final class EngineeringConsoleScreen extends AbstractContainerScreen<Engi
     private static final int HEADING_COLOR = 0xFFFFD080;
     private static final int HEAT_WARNING_PERMILLE = 700;
     private static final int HEAT_CRITICAL_PERMILLE = 1000;
+
+    private static final int ALLOCATION_LABEL_Y = 196;
+    private static final int ALLOCATION_ROWS_Y = ALLOCATION_LABEL_Y + ConsoleSpacing.ROW_HEIGHT;
+    private static final int ALLOCATION_ROW_HEIGHT = 22;
+    private static final int ALLOCATION_BUTTON_HEIGHT = 18;
+    private static final int ALLOCATION_BUTTON_WIDTH = 44;
 
     private static final String[] MODE_KEYS = {
         "voidcraft.engineering.mode.running",
@@ -58,7 +74,8 @@ public final class EngineeringConsoleScreen extends AbstractContainerScreen<Engi
     public EngineeringConsoleScreen(EngineeringConsoleMenu menu, Inventory inventory, Component title) {
         super(menu, inventory, Component.translatable("screen.voidcraft.engineering_console.title"));
         this.imageWidth = 216;
-        this.imageHeight = 196;
+        this.imageHeight = ALLOCATION_ROWS_Y + ShieldRegion.values().length * ALLOCATION_ROW_HEIGHT
+                + ConsoleSpacing.PANEL_PADDING;
         this.inventoryLabelY = Integer.MIN_VALUE;
         this.titleLabelY = Integer.MIN_VALUE;
     }
@@ -82,6 +99,19 @@ public final class EngineeringConsoleScreen extends AbstractContainerScreen<Engi
                 BridgeStationBlockEntity.BUTTON_REACTOR_TARGET_UP, 0xFF505860));
         addRenderableWidget(button(left + 138, top + 164, 60, "voidcraft.engineering.target_auto",
                 BridgeStationBlockEntity.BUTTON_REACTOR_TARGET_AUTO, 0xFF505860));
+
+        int allocationButtonX = left + imageWidth - ConsoleSpacing.PANEL_PADDING
+                - (2 * ALLOCATION_BUTTON_WIDTH + 2);
+        for (ShieldRegion region : ShieldRegion.values()) {
+            int rowTop = top + ALLOCATION_ROWS_Y + region.ordinal() * ALLOCATION_ROW_HEIGHT;
+            int buttonY = rowTop + (ALLOCATION_ROW_HEIGHT - ALLOCATION_BUTTON_HEIGHT) / 2;
+            int lowId = BridgeStationBlockEntity.BUTTON_ENGINEERING_SHIELD_ALLOCATION_BASE + region.ordinal() * 2;
+            int highId = lowId + 1;
+            addRenderableWidget(allocationButton(
+                    allocationButtonX, buttonY, "voidcraft.engineering.shield_allocation.low", lowId));
+            addRenderableWidget(allocationButton(allocationButtonX + ALLOCATION_BUTTON_WIDTH + 2, buttonY,
+                    "voidcraft.engineering.shield_allocation.high", highId));
+        }
     }
 
     private Button button(int x, int y, int width, String translationKey, int buttonId, int accent) {
@@ -90,6 +120,14 @@ public final class EngineeringConsoleScreen extends AbstractContainerScreen<Engi
                 minecraft.gameMode.handleInventoryButtonClick(menu.containerId, buttonId);
             }
         }).bounds(x, y, width, 20).build();
+    }
+
+    private Button allocationButton(int x, int y, String translationKey, int buttonId) {
+        return Button.builder(Component.translatable(translationKey), b -> {
+            if (minecraft != null && minecraft.gameMode != null) {
+                minecraft.gameMode.handleInventoryButtonClick(menu.containerId, buttonId);
+            }
+        }).bounds(x, y, ALLOCATION_BUTTON_WIDTH, ALLOCATION_BUTTON_HEIGHT).build();
     }
 
     @Override
@@ -149,6 +187,19 @@ public final class EngineeringConsoleScreen extends AbstractContainerScreen<Engi
 
         ConsoleChrome.text(graphics, font, ConsoleTypography.LABEL, shipConditionLine(shipAlert), left, y,
                 AlertPalette.levelArgb(shipAlert, accessibility));
+
+        ConsoleChrome.text(graphics, font, ConsoleTypography.LABEL,
+                Component.translatable("voidcraft.engineering.shield_allocation"), left, topPos + ALLOCATION_LABEL_Y);
+        for (ShieldRegion region : ShieldRegion.values()) {
+            int rowTop = topPos + ALLOCATION_ROWS_Y + region.ordinal() * ALLOCATION_ROW_HEIGHT;
+            int textY = rowTop + (ALLOCATION_ROW_HEIGHT - font.lineHeight) / 2;
+            ConsoleChrome.text(graphics, font, ConsoleTypography.LABEL,
+                    Component.translatable(keyOf("voidcraft.shields.region", region.name())), left, textY);
+        }
+    }
+
+    private static String keyOf(String prefix, String constant) {
+        return prefix + "." + constant.toLowerCase(Locale.ROOT);
     }
 
     private static Component modeLine(int mode) {

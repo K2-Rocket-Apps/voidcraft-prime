@@ -108,6 +108,17 @@ public final class BridgeStationBlockEntity extends BlockEntity implements MenuP
     public static final int BUTTON_REACTOR_TARGET_DOWN = 6;
     /** {@code voidcraft:reactor.set_target} auto preset through button id 7. */
     public static final int BUTTON_REACTOR_TARGET_AUTO = 7;
+    /**
+     * One region's shield allocation presets start here: {@code BASE + region.ordinal() * 2} is
+     * the LOW-priority preset and {@code + 1} is the HIGH-priority preset, for all six {@link
+     * dev.voidcraft.model.shield.ShieldRegion} values, button ids 50..61. Engineering's half of
+     * Issue #21 ({@code voidcraft:shield.set_allocation}, POWER domain), given a physical home on
+     * the console that already holds POWER — see ADR-0047 Decision D3, not Tactical's overcharge
+     * console. Two fixed presets rather than the full five {@link
+     * dev.voidcraft.model.power.PowerPriority} bands, the same discrete-lever simplicity {@link
+     * #BUTTON_TACTICAL_OVERCHARGE_BASE} already chose.
+     */
+    public static final int BUTTON_ENGINEERING_SHIELD_ALLOCATION_BASE = 50;
     /** Discrete Helm maneuver presets, button ids 10..18 (see {@link #handleButton}). */
     public static final int BUTTON_HELM_MANEUVER_BASE = 10;
     /** Helm emergency stop, button id 19. */
@@ -429,6 +440,11 @@ public final class BridgeStationBlockEntity extends BlockEntity implements MenuP
 
     private Optional<CommandAcknowledgement> handleReactorButton(
             StationGateway gateway, SessionKey session, ShipHandle handle, int buttonId, TickStamp now) {
+        Optional<CommandAcknowledgement> allocation =
+                handleShieldAllocationButton(gateway, session, handle, buttonId, now);
+        if (allocation.isPresent()) {
+            return allocation;
+        }
         Optional<Long> reactor = BridgeStationBridge.statusSource()
                 .flatMap(source -> host.ship().flatMap(source::primaryReactorComponentKey));
         if (reactor.isEmpty()) {
@@ -478,6 +494,32 @@ public final class BridgeStationBlockEntity extends BlockEntity implements MenuP
                 new CommandEnvelope(
                         session, NEXT_SEQUENCE.incrementAndGet(), kind, handle,
                         host.station().orElseThrow(), target, payload),
+                now));
+    }
+
+    /**
+     * Engineering's shield allocation presets: {@code voidcraft:shield.set_allocation}, the
+     * POWER-domain half of Issue #21's shield commands, given a physical home on the console that
+     * already holds POWER rather than on Tactical's — see ADR-0047 Decision D3.
+     *
+     * @return empty when {@code buttonId} does not name an allocation preset at all
+     */
+    private Optional<CommandAcknowledgement> handleShieldAllocationButton(
+            StationGateway gateway, SessionKey session, ShipHandle handle, int buttonId, TickStamp now) {
+        int offset = buttonId - BUTTON_ENGINEERING_SHIELD_ALLOCATION_BASE;
+        dev.voidcraft.model.shield.ShieldRegion[] regions = dev.voidcraft.model.shield.ShieldRegion.values();
+        if (offset < 0 || offset >= regions.length * 2) {
+            return Optional.empty();
+        }
+        dev.voidcraft.model.shield.ShieldRegion region = regions[offset / 2];
+        dev.voidcraft.model.power.PowerPriority priority = offset % 2 == 0
+                ? dev.voidcraft.model.power.PowerPriority.LOW
+                : dev.voidcraft.model.power.PowerPriority.HIGH;
+        return Optional.of(gateway.submit(
+                new CommandEnvelope(
+                        session, NEXT_SEQUENCE.incrementAndGet(), StationCommandKinds.SHIELD_SET_ALLOCATION,
+                        handle, host.station().orElseThrow(), new CommandTarget.OnRegion(region),
+                        new CommandPayload.ShieldAllocationPayload(priority)),
                 now));
     }
 

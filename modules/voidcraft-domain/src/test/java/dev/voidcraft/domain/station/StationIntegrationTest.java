@@ -514,6 +514,52 @@ class StationIntegrationTest {
     }
 
     @Test
+    @DisplayName(
+            "an Engineering-seated actor really commands a shield region's allocation priority "
+                    + "(shield.set_allocation is POWER-domain, ADR-0047 D3, not Tactical's)")
+    void engineeringShieldAllocationApplies() {
+        ComponentRecord emitter = registerShieldEmitter(cell(9));
+        long revision = shieldBanks.snapshot(ship).orElseThrow().revision();
+        shieldBanks.setEmitters(ship, revision, ShieldRegion.AFT, List.of(emitter.key()))
+                .orElseThrow();
+        seat(CHIEF_SESSION, CHIEF, engineering, StationAccessMode.PHYSICAL);
+        protocol.acquire(CHIEF_SESSION, stamp());
+
+        TickStamp now = stamp();
+        bus.submit(
+                shieldAllocationEnvelope(CHIEF_SESSION, 1L, engineering, ShieldRegion.AFT, PowerPriority.HIGH),
+                now);
+        // ShieldAllocationHandler ranks every emitter of the region in the general power
+        // allocator (PowerAllocationSystem.setPriority), which exposes no direct per-consumer
+        // read — only the effect of a later solve() under real contention does, and that
+        // contention-resolution behaviour already has its own domain-level coverage
+        // (ShieldAllocationHandler/ShieldStationHandlersTest). What this test proves is that the
+        // command reaches that handler through the real pipeline from an Engineering seat at all,
+        // which an emitterless region would refuse as QUADRANT_UNAVAILABLE rather than APPLIED —
+        // so APPLIED here already means the handler ran the whole way through.
+        assertEquals(CommandStatus.APPLIED, bus.drain(now).get(0).status());
+    }
+
+    @Test
+    @DisplayName("a Tactical-seated actor is refused an Engineering shield allocation command by domain")
+    void tacticalCannotInvokeEngineeringShieldAllocation() {
+        ComponentRecord emitter = registerShieldEmitter(cell(10));
+        long revision = shieldBanks.snapshot(ship).orElseThrow().revision();
+        shieldBanks.setEmitters(ship, revision, ShieldRegion.PORT, List.of(emitter.key()))
+                .orElseThrow();
+        seat(TACTICAL_SESSION, TACTICAL_OFFICER, tacticalStation, StationAccessMode.PHYSICAL);
+        protocol.acquire(TACTICAL_SESSION, stamp());
+
+        TickStamp now = stamp();
+        bus.submit(
+                shieldAllocationEnvelope(
+                        TACTICAL_SESSION, 1L, tacticalStation, ShieldRegion.PORT, PowerPriority.HIGH),
+                now);
+        assertEquals(
+                StationFaultCode.NO_PERMISSION, bus.drain(now).get(0).reason().orElseThrow());
+    }
+
+    @Test
     @DisplayName("a Science-seated actor really commands a registered sensor array's mode")
     void scienceSensorModeApplies() {
         ComponentRecord array = registerSensorArray(cell(7), SensorMode.PASSIVE);
@@ -629,6 +675,15 @@ class StationIntegrationTest {
                 session, sequence, StationCommandKinds.SHIELD_SET_OVERCHARGE, handle(),
                 submittingStation.id(), new CommandTarget.OnRegion(region),
                 new CommandPayload.ShieldOverchargePayload(targetPermille));
+    }
+
+    private CommandEnvelope shieldAllocationEnvelope(
+            SessionKey session, long sequence, StationDescriptor submittingStation,
+            ShieldRegion region, PowerPriority priority) {
+        return new CommandEnvelope(
+                session, sequence, StationCommandKinds.SHIELD_SET_ALLOCATION, handle(),
+                submittingStation.id(), new CommandTarget.OnRegion(region),
+                new CommandPayload.ShieldAllocationPayload(priority));
     }
 
     private CommandEnvelope sensorModeEnvelope(
