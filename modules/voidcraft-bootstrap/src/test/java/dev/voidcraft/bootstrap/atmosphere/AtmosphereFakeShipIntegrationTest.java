@@ -95,7 +95,6 @@ class AtmosphereFakeShipIntegrationTest {
 
     private static final BlockCell DOOR_CELL = new BlockCell(4, 2, 2);
     private static final BlockCell GENERATOR_CELL = new BlockCell(4, 2, 1);
-    private static final BlockCell CONSOLE_CELL = new BlockCell(2, 2, 2);
 
     private static final class Harness {
         private final FakeShipWorld world = new FakeShipWorld();
@@ -109,6 +108,13 @@ class AtmosphereFakeShipIntegrationTest {
         private final ComponentTickDriver components;
         private final AtmosphereTickDriver driver;
         private final ShipKey ship;
+        // One registry, one protocol, one bus per ship, exactly as VoidcraftBootstrap wires them.
+        // A registry per seat would let two consoles bind the same cell, which the real
+        // StationRegistry refuses outright, so each Bridge takes its own cell from this counter.
+        private final StationRegistry stations = new StationRegistry();
+        private StationProtocol protocol;
+        private StationCommandBus bus;
+        private int seats;
 
         private Harness() {
             ship = world.addShip(
@@ -166,6 +172,16 @@ class AtmosphereFakeShipIntegrationTest {
             // a test reaching past it.
             world.suspend(ship);
             world.reload(ship);
+            protocol = new StationProtocol(
+                    stations,
+                    StationPolicy.standard(),
+                    StationPermissions.standard(),
+                    world.proximity());
+            protocol.observe(handle());
+            bus = new StationCommandBus(
+                    protocol, List.of(StationCommandKinds.ATMOSPHERE_REQUEST_DOOR));
+            bus.register(new AtmosphereDoorHandler(registry, decompression));
+            bus.start();
         }
 
         private ShipHandle handle() {
@@ -292,32 +308,23 @@ class AtmosphereFakeShipIntegrationTest {
      */
     private static final class Bridge {
 
-        /** Actors only need to be distinct; where they stand is fixed. */
-        private static long nextActor = 30L;
-
         private final Harness harness;
         private final SessionKey session;
         private final StationDescriptor station;
-        private final StationCommandBus bus;
         private long sequence;
 
         private Bridge(Harness harness, StationRole role, boolean withLease) {
             this.harness = harness;
-            long id = nextActor++;
+            int seat = harness.seats++;
+            long id = 30L + seat;
             ActorKey operator = new ActorKey(id);
             this.session = new SessionKey(id, 1L);
-            harness.world.placeActor(harness.ship, operator, CONSOLE_CELL);
-            StationRegistry stations = new StationRegistry();
-            StationProtocol protocol = new StationProtocol(
-                    stations,
-                    StationPolicy.standard(),
-                    StationPermissions.standard(),
-                    harness.world.proximity());
-            protocol.observe(harness.handle());
-            this.station = stations.bind(
-                    harness.ship, role, CONSOLE_CELL, ControlSharing.EXCLUSIVE,
+            BlockCell console = new BlockCell(2, 2, 1 + seat);
+            harness.world.placeActor(harness.ship, operator, console);
+            this.station = harness.stations.bind(
+                    harness.ship, role, console, ControlSharing.EXCLUSIVE,
                     harness.world.tick());
-            protocol.openSession(
+            harness.protocol.openSession(
                     session,
                     operator,
                     harness.handle(),
@@ -325,12 +332,8 @@ class AtmosphereFakeShipIntegrationTest {
                     StationAccessMode.PHYSICAL,
                     harness.world.tick()).orElseThrow();
             if (withLease) {
-                protocol.acquire(session, harness.world.tick()).orElseThrow();
+                harness.protocol.acquire(session, harness.world.tick()).orElseThrow();
             }
-            this.bus = new StationCommandBus(
-                    protocol, List.of(StationCommandKinds.ATMOSPHERE_REQUEST_DOOR));
-            bus.register(new AtmosphereDoorHandler(harness.registry, harness.decompression));
-            bus.start();
         }
 
         /**
@@ -350,9 +353,9 @@ class AtmosphereFakeShipIntegrationTest {
                     station.id(),
                     new CommandTarget.OnComponent(door),
                     new CommandPayload.DoorControlPayload(request));
-            CommandAcknowledgement submitted = bus.submit(envelope, now);
+            CommandAcknowledgement submitted = harness.bus.submit(envelope, now);
             return submitted.status() == CommandStatus.ACCEPTED
-                    ? bus.drain(now).get(0)
+                    ? harness.bus.drain(now).get(0)
                     : submitted;
         }
     }
@@ -445,6 +448,9 @@ class AtmosphereFakeShipIntegrationTest {
                 bridge.command(harness.doorKey(), DoorControlCommand.OPEN).status());
         CompartmentPublishedView opened = harness.settle();
 
+        assertEquals(1, opened.connections().size(),
+                "the fixture has exactly one aperture, so iterator().next() below is the door"
+                        + " and not whichever aperture a changed seal table happened to add");
         assertTrue(opened.connections().values().iterator().next().open(),
                 "the published aperture flips open");
         assertTrue(harness.doorRecord().open());
@@ -490,6 +496,7 @@ class AtmosphereFakeShipIntegrationTest {
 
         CompartmentPublishedView after = harness.settle();
 
+        assertEquals(1, after.connections().size());
         assertFalse(after.connections().values().iterator().next().open(),
                 "three named refusals, and the aperture is exactly where it was");
         assertFalse(harness.doorRecord().open());
@@ -511,6 +518,7 @@ class AtmosphereFakeShipIntegrationTest {
                 "the protocol admits the request, because admission is about the operator");
         CompartmentPublishedView after = harness.settle();
 
+        assertEquals(1, after.connections().size());
         assertFalse(after.connections().values().iterator().next().open(),
                 "but the client asked for an outcome it does not get to decide");
         assertFalse(harness.doorRecord().open());
@@ -521,8 +529,9 @@ class AtmosphereFakeShipIntegrationTest {
                 .orElseThrow();
         assertEquals(BulkheadOutcome.UNPOWERED, status.outcome());
         assertEquals(DOOR_CELL, status.cell(),
-                "and the only cell in play is the one discovery authored from the placed block,"
-                        + " which no part of the command names");
+                "and the cell the outcome names is the one discovery authored from the placed"
+                        + " block; the command could not have nominated one, because"
+                        + " CommandTarget.OnComponent and DoorControlPayload carry no cell at all");
     }
 
     @Test

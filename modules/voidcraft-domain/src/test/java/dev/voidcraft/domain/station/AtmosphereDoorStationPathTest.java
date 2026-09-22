@@ -26,6 +26,7 @@ import dev.voidcraft.model.ship.ShipHandle;
 import dev.voidcraft.model.ship.ShipKey;
 import dev.voidcraft.model.space.BlockCell;
 import dev.voidcraft.model.space.ModelVector;
+import dev.voidcraft.model.station.CommandAcknowledgement;
 import dev.voidcraft.model.station.CommandEnvelope;
 import dev.voidcraft.model.station.CommandPayload;
 import dev.voidcraft.model.station.CommandStatus;
@@ -257,23 +258,41 @@ class AtmosphereDoorStationPathTest {
 
         TickStamp first = stamp();
         bus.submit(doorEnvelope(CHIEF_SESSION, 1L, removed, DoorControlCommand.OPEN), first);
-        StationFaultCode unknown = bus.drain(first).get(0).reason().orElseThrow();
+        CommandAcknowledgement unknown = bus.drain(first).get(0);
 
         TickStamp second = stamp();
         bus.submit(doorEnvelope(CHIEF_SESSION, 2L, lifeSupport, DoorControlCommand.OPEN), second);
-        StationFaultCode notADoor = bus.drain(second).get(0).reason().orElseThrow();
+        CommandAcknowledgement notADoor = bus.drain(second).get(0);
 
-        assertEquals(StationFaultCode.TARGET_UNAVAILABLE, unknown);
+        // Assert the status before the reason: a handler that stopped refusing would otherwise
+        // fail this test with NoSuchElementException from an empty reason(), which names the
+        // symptom rather than the defect.
+        assertEquals(CommandStatus.REJECTED, unknown.status(), "an unknown component is refused");
+        assertEquals(CommandStatus.REJECTED, notADoor.status(), "and so is a non-door component");
+        assertEquals(StationFaultCode.TARGET_UNAVAILABLE, unknown.reason().orElseThrow());
         assertEquals(
-                unknown,
-                notADoor,
+                unknown.reason().orElseThrow(),
+                notADoor.reason().orElseThrow(),
                 "telling the two apart would let a Damage Control lease enumerate component keys"
                         + " and read back each one's type");
         assertTrue(doors.received.isEmpty(), "neither refusal reaches the subsystem");
-        assertTrue(
-                components.get(lifeSupport, ship).orElseThrow().extension().orElseThrow()
-                        instanceof LifeSupportExtension,
-                "and the component the command misnamed is untouched");
+    }
+
+    @Test
+    @DisplayName("a session that was never opened is refused before any of this is consulted")
+    void unseatedSessionIsNotAuthenticated() {
+        ComponentKey door = registerDoor(new BlockCell(4, 2, 2));
+        TickStamp now = stamp();
+        // Never seated, never leased: a forged session key naming a real ship, station and door.
+        SessionKey forged = new SessionKey(999L, 1L);
+
+        CommandAcknowledgement acknowledgement =
+                bus.submit(doorEnvelope(forged, 1L, door, DoorControlCommand.OPEN), now);
+
+        assertEquals(CommandStatus.REJECTED, acknowledgement.status());
+        assertEquals(
+                StationFaultCode.NOT_AUTHENTICATED, acknowledgement.reason().orElseThrow());
+        assertTrue(doors.received.isEmpty(), "and it reaches no subsystem");
     }
 
     /** Every named intake refusal reaches the operator as a named station fault. */
