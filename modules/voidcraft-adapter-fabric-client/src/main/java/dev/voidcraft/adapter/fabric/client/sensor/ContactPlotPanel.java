@@ -66,8 +66,12 @@ public final class ContactPlotPanel {
     /** The most legend lines the panel draws, heading included; further contacts are counted on one overflow line. */
     public static final int MAX_LEGEND_LINES = 16;
 
-    /** The widest a legend line may be; a longer one is cut short with an ellipsis rather than overrun. */
-    public static final int LEGEND_WIDTH = 240;
+    /**
+     * The widest a legend line may be; a longer one is cut short with an ellipsis rather than overrun.
+     * With the plot beside it the panel is 418 scaled pixels, inside the 426 a 1280x720 window has
+     * at GUI scale 3.
+     */
+    public static final int LEGEND_WIDTH = 300;
 
     /** Opacity of a region's stipple at full fade. */
     static final double STIPPLE_ALPHA = 0.6;

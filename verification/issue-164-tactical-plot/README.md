@@ -13,7 +13,7 @@ is.
 | [`mixed-confidence.png`](mixed-confidence.png) | four contacts: a tight classified one (locked), a basic one, a degraded one at 30 %, and an analysed one |
 | [`stale.png`](stale.png) | a live contact, a stale one eight seconds old, and a lost one that is listed but not plotted |
 | [`jammed.png`](jammed.png) | severe interference: noise over the whole disc, the jamming line, and a lock degraded by interference |
-| [`decoy.png`](decoy.png) | C7 and C11 carry identical disclosed values. On the server C11 is a decoy, and the plot draws them alike |
+| [`decoy.png`](decoy.png) | C7 and C11 carry identical disclosed values at different bearings. On the server C11 is a decoy, and the plot draws them alike; C11 is listed first only because the seat is acquiring a lock on it |
 | [`colour-safe.png`](colour-safe.png) | the `jammed` inputs with the colour-safe palette |
 | [`no-text-alternatives.png`](no-text-alternatives.png) | the `mixed-confidence` inputs with text alternatives off |
 | [`states.txt`](states.txt) | machine-written: each state's inputs and every plot entry it decided |
