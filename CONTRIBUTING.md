@@ -87,6 +87,8 @@ scripts/helm-flight-smoke.sh            # the rig is rated to fly the hull it is
                                         # maneuver reaches the engine intact on an unpinned body
 scripts/block-built-flight-smoke.sh     # a thruster a player placed becomes a commandable actuator
                                         # on the axis its block faces, with no fixture in the path
+scripts/block-built-shield-smoke.sh     # a shield emitter a player placed associates with the
+                                        # region its position implies, with no fixture in the path
 scripts/power-block-flight-smoke.sh     # a power trunk a player placed feeds a placed thruster, and
                                         # a placed breaker opens to isolate the network, closes to re-merge it
 ```
@@ -96,6 +98,9 @@ scripts/power-block-flight-smoke.sh     # a power trunk a player placed feeds a 
 deliberately the one runtime smoke that never installs a fixture — it asserts that it did not,
 because a run that quietly installed one would be measuring the fixture rig instead of the
 placement path, which is exactly how the placement path stayed absent while every gate was green.
+`block-built-shield-smoke.sh` is the same shape for
+[ADR-0048](docs/decisions/0048-shield-emitter-block-placement-and-region-association.md)'s shield
+emitter block.
 
 `power-block-flight-smoke.sh` is the runtime half of
 [ADR-0047](docs/decisions/0047-placed-power-blocks-and-the-reactor-core.md): it builds the power

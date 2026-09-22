@@ -13,6 +13,7 @@ import dev.voidcraft.adapter.fabric.power.PowerRegistrations;
 import dev.voidcraft.adapter.fabric.propulsion.PropulsionRegistrations;
 import dev.voidcraft.adapter.fabric.repair.RepairRegistrations;
 import dev.voidcraft.adapter.fabric.protection.ProtectionCommands;
+import dev.voidcraft.adapter.fabric.shield.ShieldRegistrations;
 import dev.voidcraft.adapter.vs.VsShipAdapter;
 import dev.voidcraft.adapter.vs.VsTestShipFixture;
 import dev.voidcraft.application.atmosphere.AtmosphereTickDriver;
@@ -115,6 +116,7 @@ import dev.voidcraft.domain.propulsion.ThrusterDiscoveryRules;
 import dev.voidcraft.domain.propulsion.ThrusterTypes;
 import dev.voidcraft.application.shield.ShieldTickDriver;
 import dev.voidcraft.domain.shield.ShieldCommands;
+import dev.voidcraft.domain.shield.ShieldDiscoveryRules;
 import dev.voidcraft.domain.shield.ShieldEmitterTypes;
 import dev.voidcraft.domain.shield.ShieldPowerSystem;
 import dev.voidcraft.domain.shield.ShieldSystem;
@@ -359,6 +361,7 @@ public final class VoidcraftBootstrap implements ModInitializer {
         RepairRegistrations.registerAll();
         EwarRegistrations.registerAll();
         PropulsionRegistrations.registerAll();
+        ShieldRegistrations.registerAll();
         PowerRegistrations.registerAll();
         // Issue #168's sound events. Registered on the server too so both sides hold the same
         // sound-event registry; only a client ever plays one.
@@ -446,6 +449,7 @@ public final class VoidcraftBootstrap implements ModInitializer {
         AtmosphereDiscoveryRules.registerInto(discoveryCatalog);
         EwarDiscoveryRules.registerInto(discoveryCatalog);
         ThrusterDiscoveryRules.registerInto(discoveryCatalog);
+        ShieldDiscoveryRules.registerInto(discoveryCatalog);
         IncrementalComponentDiscovery discovery = new IncrementalComponentDiscovery(
                 registry,
                 discoveryCatalog,
@@ -453,6 +457,11 @@ public final class VoidcraftBootstrap implements ModInitializer {
                 ships.lifecycle());
         ShieldSystem shields = new ShieldSystem(
                 registry, Optional.of(discovery.journal()), Optional.of(ships.blocks()));
+        // Issue #131: a placed emitter block authors a bare component through discovery; this is
+        // how ShieldSystem itself learns one appeared or vanished, so it can derive the region
+        // that ship-local position implies rather than leaving placement unreachable, exactly as
+        // PropulsionSystem already listens for placed actuators.
+        registry.addListener(shields);
         ships.lifecycle().addLifecycleListener(shields);
         // Issue #109: a bank fits its field box to the hull it is created for, and a later
         // structural change (a deck added or blown off) queues a refit for the next tick rather

@@ -17,6 +17,8 @@ import dev.voidcraft.adapter.fabric.propulsion.PropulsionIds;
 import dev.voidcraft.adapter.fabric.propulsion.PropulsionRegistrations;
 import dev.voidcraft.adapter.fabric.repair.RepairIds;
 import dev.voidcraft.adapter.fabric.repair.RepairRegistrations;
+import dev.voidcraft.adapter.fabric.shield.ShieldIds;
+import dev.voidcraft.adapter.fabric.shield.ShieldRegistrations;
 import dev.voidcraft.client.audio.CombatCueProfile;
 import dev.voidcraft.model.audio.CombatCue;
 import java.io.IOException;
@@ -94,13 +96,15 @@ final class ClientAssetCompletenessTest {
 
     private static final int TICKS_PER_SECOND = 20;
 
-    private static final Class<?>[] ID_CLASSES =
-            {RepairIds.class, BridgeIds.class, EwarIds.class, PropulsionIds.class, PowerIds.class};
+    private static final Class<?>[] ID_CLASSES = {
+        RepairIds.class, BridgeIds.class, EwarIds.class, PropulsionIds.class, ShieldIds.class, PowerIds.class,
+    };
     private static final Class<?>[] REGISTRATION_CLASSES = {
         RepairRegistrations.class,
         BridgeRegistrations.class,
         EwarRegistrations.class,
         PropulsionRegistrations.class,
+        ShieldRegistrations.class,
         PowerRegistrations.class,
     };
 

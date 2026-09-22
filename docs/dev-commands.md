@@ -550,6 +550,47 @@ Breaking a thruster off removes its component and re-solves the feasible set, wh
 Issue #12's asymmetric-thrust behaviour something an attacker can cause: shoot one side's
 thrusters off and the surviving side torques the hull.
 
+## Building a shield array by hand
+
+**A shield array no longer has to come from `fixture install` either.** Issue #131 registered a
+placeable `voidcraft:shield_emitter` block and `ShieldDiscoveryRules`, the discovery rule that
+turns a placed one into a `voidcraft:shield/emitter` component. Unlike a thruster, the block has no
+facing — `inspect component` prints one blockstate variant, not six — because which of the six
+regions an emitter serves is derived from *where* it sits on the hull, not which way it is turned:
+`ShieldSystem` classifies a placed emitter's ship-local cell against the ship's own fitted field
+box the same way a hit is classified, and re-derives that association whenever the box itself
+moves (a hull extension) as well as whenever an emitter appears or disappears. Placing one on the
+ship's forward face makes it serve the FORWARD region; on the aft face, AFT; and so on for PORT,
+STARBOARD, DORSAL, and VENTRAL. See
+[ADR-0048](decisions/0048-shield-emitter-block-placement-and-region-association.md) for exactly how
+and why, including the interaction with a hull extension moving the fitted box.
+
+`/voidcraftdev inspect shield <ship>` reports each region's live emitter count, so placing several
+emitters on one face and none on another shows up directly as that region gaining emitter-backed
+recharge while the bare one has none. `/voidcraftdev shield hit <ship> <x> <y> <z>` against a
+block-built array resolves the same way it does against a fixture-installed one, because both are
+the same component type read through the same region state — nothing about hit resolution knows or
+cares how an emitter was registered.
+
+A freshly placed emitter is unpowered until the allocator serves it, for the identical
+adjacency reason a freshly placed thruster is: `PowerAllocationSystem` has attached shield
+emitters to a network by adjacency since Issue #21, with no origin filter, so a block-placed
+emitter bolted to bare hull is `ISOLATED` exactly as a block-placed thruster is
+`POWER_STARVED` — and exactly as with thrusters, the only power blocks registered today are
+`voidcraft:power_conduit` and `voidcraft:emergency_cable`, so a fully hand-built hull cannot yet
+demonstrate real recharge until [Issue #127](https://github.com/CrazyMan28/voidcraft-prime/issues/127)
+registers a placeable generator.
+
+`ShieldEmitterTypes.EMITTER_BLOCK` reuses `voidcraft:shield_emitter`, the id
+`ProductionMaterialCatalog` has priced as a `ship_system` since Issue #24, exactly as the thruster
+blocks reused ids `ProductionMaterialCatalog` already named.
+
+`scripts/block-built-shield-smoke.sh` drives the placement path against a real dedicated server,
+the same negative-control shape `scripts/block-built-flight-smoke.sh` uses: it asserts the hull has
+no emitters, places `voidcraft:shield_emitter` blocks with `/setblock`, and asserts from
+`inspect shield` and `shield hit` that a block-built array behaves the way a fixture-installed one
+does — and that no run ever called `fixture install`.
+
 ## Manual test walkthrough
 
 1. Start (or restart) a dedicated or integrated server with `-Dvoidcraft.devCommands=true`, as an

@@ -2,6 +2,7 @@ package dev.voidcraft.domain.shield;
 
 import dev.voidcraft.domain.component.ComponentTypeCatalog;
 import dev.voidcraft.domain.component.ComponentTypeDescriptor;
+import dev.voidcraft.model.block.BlockTypeId;
 import dev.voidcraft.model.component.CapabilityId;
 import dev.voidcraft.model.component.ComponentTypeId;
 import java.util.Set;
@@ -20,6 +21,15 @@ public final class ShieldEmitterTypes {
 
     /** Declared by shield emitters. */
     public static final CapabilityId SHIELD_EMITTER = new CapabilityId("voidcraft", "shield/emitter");
+
+    /**
+     * The block a placed shield emitter is.
+     *
+     * <p>{@code voidcraft:shield_emitter} rather than a new id: {@code ProductionMaterialCatalog}
+     * has priced a {@code voidcraft:shield_emitter} as a ship system since Issue #24, and Issue
+     * #131 reuses that id rather than minting a parallel one beside it.
+     */
+    public static final BlockTypeId EMITTER_BLOCK = new BlockTypeId("voidcraft", "shield_emitter");
 
     private ShieldEmitterTypes() {
     }

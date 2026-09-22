@@ -1,0 +1,207 @@
+# ADR-0048: Shield emitter block placement — position-derived region association, not orientation
+
+- **Status:** **Proposed** — the placement path Issue #131 specifies: `ShieldDiscoveryRules`
+  authors a bare `voidcraft:shield/emitter` component from a placed `voidcraft:shield_emitter`
+  block, and `ShieldSystem` itself — not the discovery rule — derives which of the six
+  `ShieldRegion`s that component serves from its ship-local position against the ship's own field
+  geometry, incrementally and only for physically-discovered emitters. Proved by classifier,
+  discovery-rule, block-registration, asset and fake-adapter integration tests on every
+  `./gradlew build`.
+- **Decision date:** 2026-09-22
+- **Owner:** [Issue #131](https://github.com/CrazyMan28/voidcraft-prime/issues/131)
+- **Prerequisites:** [ADR-0002](0002-boundaries-authority-tick-thread-model.md),
+  [ADR-0009](0009-component-registry.md),
+  [ADR-0010](0010-incremental-component-discovery-causal-topology.md),
+  [ADR-0013](0013-six-region-shield-classification.md),
+  [ADR-0016](0016-power-generation-storage-allocation.md),
+  [ADR-0021](0021-shield-power-overcharge-collapse.md),
+  [ADR-0022](0022-shield-frequency-warfare-and-impact-feedback.md),
+  [ADR-0046](0046-placed-thruster-orientation-and-discovery-refusal.md)
+- **Verification harness:** `ShieldClassifierPlacementTest`, `ShieldDiscoveryRulesTest`,
+  `ShieldBlockRegistrationTest`, `ClientAssetCompletenessTest` and
+  `ShieldEmitterPlacementIntegrationTest`, on every `./gradlew build`
+
+## Context
+
+Issues #20, #21 and #22 built the six-region shield system end to end against fixture-installed
+emitters: `ShieldClassifier` classifies a world-space *impact* against a versioned `ShipFrame` and
+a configurable field box, `ShieldPowerSystem` recharges each region from its operational emitters
+by adjacency, and `ShieldCommands.setEmitters` lets an authoritative caller name which emitters
+serve which region. `ShieldEmitterTypes` registered the component type itself but, as its own
+javadoc said from the start, "association lives on the shield bank, not on the component" — nobody
+had yet had to answer *how* an emitter gets there in the first place other than a caller choosing.
+`DevFixtureRig` is that caller: it registers one emitter per region and assigns it by looping over
+`ShieldRegion.values()` in order, which works precisely because the rig author picks the region by
+construction.
+
+A player cannot pick a region that way. What they can do is place a block somewhere on their hull,
+and ADR-0021 already made where matter: recharge is reserved through the ADR-0016 allocator's own
+adjacency rule per region, and bounded emitter damage degrades only the region an emitter serves.
+None of that was reachable, because `voidcraft:shield_emitter` was not a registered block and
+nothing classified a *placement* into a region at all — only a *hit*.
+
+**This issue's placement problem is the opposite shape of ADR-0046's.** A thruster's whole
+substance was orientation: the block's facing *is* the ship-local axis, read once, by a pure
+function, at discovery time. An emitter has no orientation to read — `ShieldEmitterTypes`'
+descriptor carries no extension, and a `BlockSample`'s facing is irrelevant to it — and the fact
+that decides its region, ship-local *position*, is not something a `ComponentDiscoveryRule` can
+even see: `ComponentDiscoveryRule.discover` is a pure, side-effect-free function of one
+`BlockSample`, with no access to a ship's field geometry, by design (ADR-0010: cheap, deterministic,
+re-evaluated on every revalidation). So unlike a thruster's axis, an emitter's region cannot be
+decided at the point of discovery at all. It has to be decided somewhere else, against live bank
+state, and this ADR is about where that "somewhere else" is and what it must not disturb.
+
+## Decision D1 — The discovery rule authors a bare component and never refuses
+
+`ShieldDiscoveryRules.registerInto` registers `ShieldEmitterTypes.EMITTER_BLOCK` (reusing
+`voidcraft:shield_emitter`, the id `ProductionMaterialCatalog` has priced as a `ship_system` since
+Issue #24, exactly as ADR-0046 D5 reused `voidcraft:thruster`) against
+`ShieldEmitterTypes.EMITTER`, naming `{SHIELD_STATE, POWER_TOPOLOGY}` — `SHIELD_STATE` because a
+region's emitter-derived bookkeeping is exactly what a new or destroyed emitter falsifies,
+`POWER_TOPOLOGY` for the same adjacency reason ADR-0046 D6 named for a thruster, and because
+`PowerAllocationSystem` has queried `ShieldEmitterTypes.SHIELD_EMITTER` by capability since Issue
+#21 regardless of a component's origin — a block-placed emitter is attached to a power network by
+the same adjacency rule a fixture-installed one already uses, with no change to
+`PowerAllocationSystem` at all.
+
+**Unlike `ThrusterDiscoveryRules`, this rule never refuses a sample.** ADR-0046 D3's refusal exists
+because a thruster without a chosen axis would push a hull on a guess. An emitter has no axis to be
+missing: every sample, faced or not, authors the same operational component with no extension. The
+alternative to "no refusal" would be inventing a fact to refuse on that the type does not depend on,
+which is worse than an unconditional author.
+
+## Decision D2 — Region association is `ShieldSystem`'s own act, not the discovery rule's
+
+A `ComponentDiscoveryRule` cannot compute a region: it has no bank, no geometry, and ADR-0010
+requires it stay that way. So association happens inside `ShieldSystem` itself, using a new pure
+classification primitive rather than reusing `ShieldClassifier.classify` unchanged:
+
+`ShieldClassifier.classifyLocalPoint(ShieldFieldGeometry, ModelPoint)` shares `classify`'s exact
+offset/normalise/tie-order arithmetic but skips the world-to-model step entirely — a placed block's
+cell is already ship-local (`BlockCell.centreInModel()`), so there is no `ShipFrame` to convert
+through and no incoming or normal vector to consider, only a static position. With neither vector
+present, `classify`'s own `classificationVector` already falls back to the normalised offset
+regardless of occupancy, so `classifyLocalPoint` is that one behaviour, factored out rather than
+re-derived, and it shares the same `ShieldRegion.DEFAULT_TIE_ORDER` an impact already resolves an
+edge or corner by — `ShieldEmitterPlacementIntegrationTest#boundaryEmitterFollowsTheDocumentedTieOrder`
+pins the same forward-starboard corner `ShieldClassificationGoldenTest#positiveCorner` already
+does, for a placement rather than a hit, on purpose.
+
+`ShieldSystem` learns a physical emitter appeared, moved (ownership transfer), or vanished by
+implementing `ComponentListener` and reacting to `ComponentEvent`s the registry already raises —
+the same mechanism `PropulsionSystem` has used since Issue #12 to keep its own actuator cache
+current, not a new one invented for this issue. It never mutates a bank from inside
+`onComponentEvent` itself: that callback runs synchronously during `IncrementalComponentDiscovery`'s
+P2 reconciliation, before `bindActiveFrames`' own P2/P6 geometry-refit pass for the same tick, so an
+event handler that wrote the bank immediately could read a field box one refit behind. Instead it
+only records "this ship's emitter set may have changed" (`emittersDirty`, mirroring the existing
+`needsGeometryRefit` pattern beside it), and the actual read-modify-write happens from
+`ensureBank`, in the same call that already refits geometry — so association and the geometry it is
+computed against are always read together, on the same pass, never one tick apart.
+
+## Decision D3 — Only physically-discovered emitters are ever auto-associated
+
+`ShieldSystem` only acts on a `ComponentRecord` whose `origin()` is `ComponentOrigin.PHYSICAL` —
+the origin `ComponentRegistry.registerPhysical` stamps, and `registerPhysical` is called from
+nowhere but `IncrementalComponentDiscovery`. An emitter registered any other way — every
+`DevFixtureRig`-installed emitter, which uses `ComponentRegistry.register`'s `EXPLICIT` origin and
+is assigned its region by `ShieldCommands.setEmitters` explicitly — is never touched.
+
+This is not a simplification; it is load-bearing. `ShieldSystem.setEmitters` already refuses to
+associate a key with one region when that key is found in a *different* region's list — the
+exact guard that stops one delivered watt charging two regions. If auto-association reassociated a
+fixture emitter by position the instant `ComponentCommands.register` committed it, `DevFixtureRig`'s
+very next call — `ShieldCommands.setEmitters(SERVER, ship, revision, region, List.of(emitter))`,
+assigning the *loop-index* region rather than the position-derived one — would find that key
+already claimed by a different region and refuse outright, breaking `fixture install` for every
+ship whose emitter does not happen to sit where its position would auto-classify it. Gating on
+origin is what lets both paths coexist: a caller who explicitly names a region is trusted to mean
+it, exactly as ADR-0046 D5 trusted a rule's own author for a thruster's rating, and a caller who
+only placed a block gets position-derived placement instead.
+
+## Decision D4 — Reassociation is bounded to the ship an emitter event or a geometry refit actually named
+
+Two triggers, one shared reconciliation pass, both gated the same way `needsGeometryRefit` already
+gates a geometry refit — bounded to ships something actually happened to, never a per-tick scan of
+every ship or every component:
+
+- **An emitter is registered, removed, or changes owning ship.** `onComponentEvent` marks the
+  *ship* dirty; `ensureBank` then re-derives every one of that ship's live physical emitters'
+  regions from `emitters.byCapability(ship, SHIELD_EMITTER)` — the same capability index
+  `PowerAllocationSystem` already queries — against the bank's current geometry, and rewrites only
+  the regions whose list actually changed. Bounded to how many emitters *this* ship carries, never
+  to its block count.
+- **The bank's fitted field geometry itself changes.** This is the `ShipFrame`/hull-extent
+  interaction the issue asks to be confirmed and made correct rather than incidental. `ShipFrame`
+  itself carries no version — the frame *bind* version `bindActiveFrames` advances every tick is a
+  same-tick consistency check for hit resolution (ADR-0013 D4), unrelated to hull geometry. What
+  actually moves is the *bank's* field box: `ShieldFieldGeometry.fittedTo` recentres and resizes it
+  to the ship's block extent whenever `onStructureChanged` flags a refit, exactly as it already did
+  before this issue for impact classification (Issue #109). An emitter's ship-local cell never
+  moves when the hull is extended elsewhere — but which region that cell classifies into is a
+  function of the box, and the box moved. So the same reconciliation pass above runs whenever a
+  refit actually changes the geometry, recomputing *every* live physical emitter's region against
+  the new box, not only a newly placed one's.
+  `ShieldEmitterPlacementIntegrationTest#hullExtensionReassociatesToTheGeometryThatMoved` proves
+  this concretely: an emitter placed on the STARBOARD face is left completely alone, and a distant
+  hull extension that recentres the fitted box past it flips its association to PORT on the very
+  next reconciliation — the block never moved, but what region it serves is derived, not stored, so
+  it must not be allowed to go stale.
+
+Both paths funnel through one full-but-bounded recompute per triggered ship rather than an
+incremental diff of the previous and current associations, which is deliberately the simpler of the
+two available designs: the alternative — reconciling only what a specific event implies changed —
+would have to special-case the geometry-refit trigger anyway, since a refit can move *every*
+emitter's classification at once with no per-emitter event to hang the recompute off. A
+per-ship, all-of-this-ship's-emitters recompute handles both triggers with one code path, and stays
+inside the ADR-0003 tier budgets because it is bounded by a ship's own emitter count, which is far
+smaller than its block count and already the same bound `PowerAllocationSystem`'s own adjacency
+pass accepts.
+
+## Decision D5 — A dead emitter key is pruned from its region immediately, not on the next reload
+
+`ShieldSystem.sanitizeEmitters` — called from `install()`, i.e. on load — already dropped a
+region's stale `ComponentKey`s: one that no longer exists, or no longer declares
+`SHIELD_EMITTER`. Before this issue nothing did the equivalent incrementally, because nothing
+needed to: a fixture emitter is removed only by `fixture remove`, a rare, whole-rig operation, and
+the region's derived power/damage behaviour already reads *through* a dead key safely
+(`ShieldPowerSystem.operationalEmitters` filters by `components.get(key, ship).isAvailable()`
+per tick regardless of what the region's own list says), so a stale key was harmless until the next
+reload.
+
+Breaking a placed emitter block is not rare, and this issue's own acceptance criteria ask for
+`inspect shield`'s reported counts to reflect the block a player just broke, not the ship's next
+reload. So `reconcileEmitterAssociations` prunes any key in a region's list that is no longer live
+in the registry at all — regardless of the origin it once had, symmetrical with keeping a live
+non-physical key exactly where it is — the same correctness `sanitizeEmitters` already gives a
+reload, given incrementally instead of on the next one. A review of this issue's first draft caught
+the gap by execution: the removal case only handled a live emitter reclassified to a *different*
+region, not one that no longer existed at all, so a broken block's key silently lingered in its old
+region's list until the ship reloaded — invisible to a hit or a recharge tick, since both already
+read through dead keys, but wrong on `inspect shield`'s own count and on the operational-emitter
+list, and fixed with the fake-adapter test that first exposed it kept as regression coverage.
+
+## What this does not decide
+
+- **No change to region classification, recharge, overcharge, collapse, heat, or frequency
+  semantics.** ADR-0013, ADR-0021 and ADR-0022 stay as accepted; nothing here changes
+  `ShieldClassifier.classify`'s own behaviour for a hit, `ShieldPowerMath`, or
+  `ShieldFrequencyMath`.
+- **No change to `PowerAllocationSystem`.** It has queried `SHIELD_EMITTER` by capability, with no
+  origin filter, since Issue #21; a block-placed emitter is attached to a network by exactly the
+  same adjacency rule a fixture-installed one already was, with no code change required.
+- **No shield relay, projector, or secondary shield component type**, matching the issue's explicit
+  non-goal; if a later design needs one, it is a separate issue.
+- **No emissive or state-driven block appearance.** The issue is explicit that this is conditional
+  — *if* the block carries one, it must derive from committed region state — and the non-goals rule
+  out shield visual-effect work beyond rendering the block at all (ADR-0023 already owns impact
+  presentation). `ShieldRegistrations`' block is a plain `Block`, matching `ThrusterBlock`'s own
+  precedent of carrying no block-level visual state and leaving dynamic presentation, should a
+  later issue want one, to a server-authoritative broadcast pipeline exactly like
+  `ThrusterPlumeBroadcastHook`'s.
+- **No per-emitter rating variation and no orientation**, matching the issue's explicit non-goal and
+  D1 above.
+- **No placeable power source.** Issue #127 remains the prerequisite ADR-0046 already named for a
+  hand-built hull's watts; a block-built shield array's emitters are attached to a network by
+  adjacency exactly as a fixture-installed array's are, and until #127 lands a fully hand-built hull
+  has neither thrust nor shield recharge to demonstrate, for the identical reason.

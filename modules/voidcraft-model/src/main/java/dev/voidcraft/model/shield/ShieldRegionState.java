@@ -207,6 +207,19 @@ public record ShieldRegionState(
     }
 
     /**
+     * This state with a different associated emitter list.
+     *
+     * @param newEmitters the replacement list, unique, ship-owned at association time
+     * @return the updated state
+     */
+    public ShieldRegionState withEmitters(List<ComponentKey> newEmitters) {
+        return new ShieldRegionState(region, capacity, charge, enabled, collapsed, frequency,
+                newEmitters, heat, overcharge, overchargeStress, tripTicksRemaining,
+                recoveryTicksRemaining, overchargeTargetPermille, targetFrequencyDeciGhz,
+                modulationPhaseTicks, reinforcementPermille);
+    }
+
+    /**
      * This state with a different commanded overcharge ceiling.
      *
      * @param permille the commanded ceiling, at least 1000
