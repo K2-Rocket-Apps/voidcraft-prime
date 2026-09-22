@@ -89,6 +89,6 @@ public final class PlotFixtures {
                 entry.bearingToDegrees(), entry.rangeFrom(), entry.rangeTo(), entry.uncertaintyBand(),
                 entry.uncertaintyBandCount(), entry.confidencePermille(), entry.ageTicks(), entry.freshness(),
                 entry.fade(), entry.tier(), entry.deepestReachable(), entry.progressPermille(), entry.scanKnown(),
-                entry.identification());
+                entry.identification(), entry.facts());
     }
 }

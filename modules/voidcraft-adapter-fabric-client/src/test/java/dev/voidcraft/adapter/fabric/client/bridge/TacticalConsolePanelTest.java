@@ -7,6 +7,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
+import dev.voidcraft.adapter.fabric.client.sensor.ContactPlotPanel;
 import dev.voidcraft.client.bridge.AccessibilityConfig;
 import dev.voidcraft.client.bridge.ConsolePalette;
 import dev.voidcraft.client.bridge.ConsoleState;
@@ -439,7 +440,8 @@ class TacticalConsolePanelTest {
                 TacticalConsolePanel.fireSlot(), TacticalConsolePanel.launchSlot(),
                 TacticalConsolePanel.pointDefenseSlot(0), TacticalConsolePanel.pointDefenseSlot(1),
                 TacticalConsolePanel.pointDefenseSlot(2), TacticalConsolePanel.designateSlot(),
-                TacticalConsolePanel.releaseSlot()));
+                TacticalConsolePanel.releaseSlot(), TacticalConsolePanel.plotSlot(),
+                TacticalConsolePanel.plotPageSlot()));
         for (ShieldRegion region : ShieldRegion.values()) {
             slots.add(TacticalConsolePanel.overchargeSlot(region, false));
             slots.add(TacticalConsolePanel.overchargeSlot(region, true));
@@ -455,6 +457,34 @@ class TacticalConsolePanelTest {
                         && slot.y() < other.y() + height && other.y() < slot.y() + height;
                 assertFalse(overlap, slot + " overlaps " + other);
             }
+        }
+    }
+
+    @Test
+    @DisplayName("Issue #164's plot view covers every section, and its content ends above every command button")
+    void thePlotViewFits() {
+        TacticalConsolePanel.PlotRegion region = TacticalConsolePanel.plotRegion();
+        int legendRight = ContactPlotPanel.LEGEND_X + ContactPlotPanel.LEGEND_WIDTH;
+        assertTrue(region.x() >= 0 && region.x() + region.width() <= TacticalConsolePanel.WIDTH, region.toString());
+        assertTrue(legendRight <= region.width(), "the legend ends at " + legendRight + " in " + region);
+        assertTrue(ContactPlotPanel.PLOT_HEIGHT <= region.height(), region.toString());
+        assertTrue(ContactPlotPanel.MAX_LEGEND_LINES * ContactPlotPanel.LINE <= region.height(),
+                "a full legend page fits: " + region);
+        List<TacticalConsolePanel.Slot> live = List.of(
+                TacticalConsolePanel.fireSlot(), TacticalConsolePanel.launchSlot(),
+                TacticalConsolePanel.pointDefenseSlot(0), TacticalConsolePanel.pointDefenseSlot(1),
+                TacticalConsolePanel.pointDefenseSlot(2), TacticalConsolePanel.designateSlot(),
+                TacticalConsolePanel.releaseSlot(), TacticalConsolePanel.plotSlot(),
+                TacticalConsolePanel.plotPageSlot());
+        int contentBottom = region.y() + Math.max(ContactPlotPanel.PLOT_HEIGHT,
+                ContactPlotPanel.MAX_LEGEND_LINES * ContactPlotPanel.LINE);
+        for (TacticalConsolePanel.Slot slot : live) {
+            assertTrue(slot.y() >= contentBottom,
+                    slot + " stays clear of the plot's content, which ends at " + contentBottom);
+        }
+        for (TacticalConsolePanel.Box box : TacticalConsolePanel.BOXES) {
+            assertTrue(box.y() >= region.y() && box.bottom() <= region.y() + region.height(),
+                    box.id() + " is covered by the plot view, so none of it shows through");
         }
     }
 
@@ -592,7 +622,8 @@ class TacticalConsolePanelTest {
                 TacticalConsolePanel.fireSlot(), TacticalConsolePanel.launchSlot(),
                 TacticalConsolePanel.pointDefenseSlot(0), TacticalConsolePanel.pointDefenseSlot(1),
                 TacticalConsolePanel.pointDefenseSlot(2), TacticalConsolePanel.designateSlot(),
-                TacticalConsolePanel.releaseSlot()));
+                TacticalConsolePanel.releaseSlot(), TacticalConsolePanel.plotSlot(),
+                TacticalConsolePanel.plotPageSlot()));
         for (ShieldRegion region : ShieldRegion.values()) {
             slots.add(TacticalConsolePanel.overchargeSlot(region, false));
             slots.add(TacticalConsolePanel.overchargeSlot(region, true));

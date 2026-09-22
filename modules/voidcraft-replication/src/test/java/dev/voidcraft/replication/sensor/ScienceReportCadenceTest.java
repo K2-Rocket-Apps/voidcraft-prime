@@ -120,4 +120,16 @@ class ScienceReportCadenceTest {
         cadence.retain(Set.of());
         assertTrue(cadence.due(OBSERVER, report(1, 900, 1, LockState.ACQUIRING), 101L));
     }
+
+    @Test
+    @DisplayName("retaining reports exactly the observers that had been sent a report and stood up")
+    void retainReportsWhoStoodUp() {
+        ScienceReportCadence cadence = new ScienceReportCadence();
+        cadence.sent(OBSERVER, report(0, 900, 1, LockState.ACQUIRING), 100L);
+        cadence.sent(OBSERVER + 1, report(0, 900, 1, LockState.ACQUIRING), 100L);
+
+        assertEquals(Set.of(OBSERVER + 1), cadence.retain(Set.of(OBSERVER, OBSERVER + 7)),
+                "an observer never sent anything is not told it left");
+        assertEquals(Set.of(), cadence.retain(Set.of(OBSERVER)), "a retired observer is reported once");
+    }
 }

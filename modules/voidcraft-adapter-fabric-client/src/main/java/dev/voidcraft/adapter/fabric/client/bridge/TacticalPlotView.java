@@ -1,0 +1,74 @@
+package dev.voidcraft.adapter.fabric.client.bridge;
+
+import dev.voidcraft.adapter.fabric.client.sensor.ContactPlotPaging;
+import dev.voidcraft.adapter.fabric.client.sensor.ContactPlotPanel;
+import dev.voidcraft.adapter.fabric.client.sensor.ContactPlotSurface;
+import dev.voidcraft.client.bridge.AccessibilityConfig;
+import dev.voidcraft.client.bridge.ConsolePalette;
+import dev.voidcraft.client.lock.LockTracker;
+import dev.voidcraft.client.sensor.ContactPlot;
+import dev.voidcraft.client.sensor.ScienceHudPresentation;
+import dev.voidcraft.contract.sensor.ScienceProjection;
+import java.util.Optional;
+import net.minecraft.client.gui.Font;
+import net.minecraft.client.gui.GuiGraphics;
+
+/**
+ * Issue #164: the Tactical console's plot view — the tactical contact plot, drawn over the console's
+ * section boxes at {@link TacticalConsolePanel#plotRegion}.
+ *
+ * <p>It is the same {@link ContactPlotPanel} the corner HUD draws, from the same Science report and
+ * the same lock tracker; this class only holds what one console keeps between frames (the plot of
+ * the last report, its prepared text, the surface it draws through) and places it. The plot is
+ * re-derived only when a new report arrives, its text only when the plot, the locks or the settings
+ * change, and the whole view is one managed batch. A vacant report, or none, is drawn as an empty
+ * sky: whoever is looking at this is seated at the console.
+ */
+public final class TacticalPlotView {
+
+    private ScienceProjection plottedReport;
+    private ContactPlot plot = ContactPlot.EMPTY;
+    private ContactPlotPanel.Prepared prepared;
+    private ContactPlotSurface surface;
+
+    /**
+     * Draws the view.
+     *
+     * @param graphics this frame's graphics
+     * @param font the console's font
+     * @param left the console panel's left edge
+     * @param top the console panel's top edge
+     * @param report this seat's Science report, if one has arrived
+     * @param locks this seat's own locks
+     * @param tick the client tick
+     * @param accessibility the viewer's accessibility settings
+     * @param page the legend page to show
+     */
+    public void render(
+            GuiGraphics graphics,
+            Font font,
+            int left,
+            int top,
+            Optional<ScienceProjection> report,
+            LockTracker locks,
+            long tick,
+            AccessibilityConfig accessibility,
+            int page) {
+        ScienceProjection current = report.orElse(null);
+        if (current != plottedReport) {
+            plottedReport = current;
+            plot = current == null ? ContactPlot.EMPTY : ScienceHudPresentation.plotOf(current);
+        }
+        surface = surface == null ? new ContactPlotSurface(graphics, font) : surface.bind(graphics, font);
+        prepared = ContactPlotPanel.prepare(prepared, plot, locks, accessibility, surface, ContactPlotPaging.HINT);
+        TacticalConsolePanel.PlotRegion region = TacticalConsolePanel.plotRegion();
+        int x = left + region.x();
+        int y = top + region.y();
+        graphics.drawManaged(() -> {
+            // Opaque, where the panel's own background is slightly translucent: nothing of the sections
+            // under the view may show through it.
+            graphics.fill(x, y, x + region.width(), y + region.height(), ConsolePalette.BACKGROUND | 0xFF000000);
+            ContactPlotPanel.render(surface, x, y, prepared, locks, tick, accessibility, page);
+        });
+    }
+}

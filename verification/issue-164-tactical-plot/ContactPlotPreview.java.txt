@@ -1,10 +1,15 @@
 package dev.voidcraft.adapter.fabric.client.sensor;
 
+import dev.voidcraft.adapter.fabric.client.bridge.TacticalConsolePanel;
+import dev.voidcraft.adapter.fabric.client.bridge.TacticalConsoleSurface;
+import dev.voidcraft.adapter.fabric.client.bridge.TacticalPlotView;
 import dev.voidcraft.client.bridge.AccessibilityConfig;
 import dev.voidcraft.client.lock.LockCueSink;
+import dev.voidcraft.client.lock.LockIndicatorPresentation.Readout;
 import dev.voidcraft.client.lock.LockTracker;
 import dev.voidcraft.client.sensor.ContactPlot;
 import dev.voidcraft.client.sensor.ScienceHudPresentation;
+import dev.voidcraft.client.tactical.TacticalConsolePresentation;
 import dev.voidcraft.contract.lock.LockProjection;
 import dev.voidcraft.contract.sensor.ContactProjection;
 import dev.voidcraft.contract.sensor.KnowledgeProjection;
@@ -32,6 +37,7 @@ import java.util.Set;
 import net.fabricmc.fabric.api.client.screen.v1.ScreenEvents;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiGraphics;
+import net.minecraft.client.gui.components.Button;
 import net.minecraft.client.gui.screens.TitleScreen;
 import net.minecraft.network.chat.Component;
 import org.slf4j.Logger;
@@ -52,7 +58,8 @@ public final class ContactPlotPreview {
     private static final Logger LOGGER = LoggerFactory.getLogger("voidcraft/contactplotpreview");
     private static final Path STATE_FILE = Path.of("/tmp/contactplotpreview.state");
     static final List<String> STATES = List.of(
-            "zero-contacts", "mixed-confidence", "stale", "jammed", "decoy", "colour-safe", "no-text-alternatives");
+            "zero-contacts", "mixed-confidence", "stale", "jammed", "decoy", "colour-safe", "no-text-alternatives",
+            "console-plot", "many-page-1", "many-page-2", "benchmark");
 
     private static final int SETTLE_TICKS = 200;
     private static final AccessibilityConfig DEFAULTS = AccessibilityConfig.defaults();
@@ -80,9 +87,19 @@ public final class ContactPlotPreview {
         });
     }
 
+    /**
+     * @param console draw the whole Tactical console panel with its plot view open, rather than the HUD
+     * @param page the legend page to show
+     */
     private record Scene(String name, String inputs, ScienceProjection report, LockTracker tracker,
-            AccessibilityConfig config) {
+            AccessibilityConfig config, boolean console, int page) {
+
+        Scene(String name, String inputs, ScienceProjection report, LockTracker tracker, AccessibilityConfig config) {
+            this(name, inputs, report, tracker, config, false, 0);
+        }
     }
+
+    private static final TacticalPlotView CONSOLE_PLOT = new TacticalPlotView();
 
     private static void draw(Minecraft client, GuiGraphics graphics, int screenWidth, int screenHeight) {
         String wanted = wantedState();
@@ -97,32 +114,142 @@ public final class ContactPlotPreview {
         graphics.pose().translate(0f, 0f, 500f);
         graphics.fill(0, 0, screenWidth, screenHeight, 0xFF06080B);
         graphics.drawString(client.font, Component.literal("Issue #164 preview: " + scene.name()
-                + " (synthetic Science report, title screen, drawn as ScienceHud draws it)"), 6, 4, 0xFF8A94A0,
-                false);
-        // The same composition ScienceHud.render makes: the plot, then one lock row per lock.
+                + (scene.console()
+                        ? " (synthetic Science report, title screen, drawn as TacticalConsoleScreen draws it)"
+                        : " (synthetic Science report, title screen, drawn as ScienceHud draws it)")), 6, 4,
+                0xFF8A94A0, false);
         ContactPlot plot = ScienceHudPresentation.plotOf(scene.report());
-        ContactPlotSurface surface = new ContactPlotSurface(graphics, client.font);
-        prepared = ContactPlotPanel.prepare(prepared, plot, scene.tracker(), scene.config(), surface);
-        int x = 6;
-        int y = 18;
-        int[] height = new int[1];
-        graphics.drawManaged(() -> height[0] = ContactPlotPanel.render(surface, x, 18, prepared, scene.tracker(),
-                SETTLE_TICKS, scene.config()));
-        y += height[0] + 4;
-        for (int index = 0; index < scene.tracker().size(); index++) {
-            y += LockIndicator.render(graphics, client.font, x, y, scene.tracker().track(index), SETTLE_TICKS,
-                    scene.config());
+        if (scene.name().equals("benchmark")) {
+            benchmark(client, graphics, plot, scene);
+        } else if (scene.console()) {
+            drawConsole(client, graphics, screenWidth, screenHeight, plot);
+        } else {
+            drawHud(client, graphics, plot);
         }
         graphics.flush();
         graphics.pose().popPose();
         framesInState++;
-        if (framesInState == 5 && LOGGED.add(scene.name())) {
+        // The benchmark reports itself drawn only once it has timed, so capture.sh waits for the numbers.
+        boolean ready = scene.name().equals("benchmark") ? BENCHED.contains(scene.name()) : framesInState >= 5;
+        if (ready && LOGGED.add(scene.name())) {
             LOGGER.info("CONTACTPLOTPREVIEW inputs {}: {}", scene.name(), scene.inputs());
             for (ContactPlot.Contact contact : plot.contacts()) {
                 LOGGER.info("CONTACTPLOTPREVIEW plot {}: {}", scene.name(), contact);
             }
             LOGGER.info("CONTACTPLOTPREVIEW plot {}: {}", scene.name(), plot.jamming());
             LOGGER.info("CONTACTPLOTPREVIEW drew {}", scene.name());
+        }
+    }
+
+    /** The whole Tactical console as TacticalConsoleScreen.renderBg draws it, with its plot view open. */
+    private static void drawConsole(Minecraft client, GuiGraphics graphics, int screenWidth, int screenHeight,
+            ContactPlot plot) {
+        int left = (screenWidth - TacticalConsolePanel.WIDTH) / 2;
+        int top = (screenHeight - TacticalConsolePanel.HEIGHT) / 2 + 6;
+        List<Readout> readouts = new ArrayList<>();
+        for (int index = 0; index < scene.tracker().size(); index++) {
+            readouts.add(scene.tracker().track(index).readout());
+        }
+        TacticalConsolePanel.render(new TacticalConsoleSurface(graphics, client.font), left, top,
+                Component.translatable("screen.voidcraft.tactical_console.title"), true, 0,
+                TacticalConsolePresentation.viewOf(Optional.of(scene.report()), readouts, Optional.empty(),
+                        Optional.empty()),
+                scene.tracker(), SETTLE_TICKS, scene.config());
+        CONSOLE_PLOT.render(graphics, client.font, left, top, Optional.of(scene.report()), scene.tracker(),
+                SETTLE_TICKS, scene.config(), scene.page());
+        // The buttons TacticalConsoleScreen.init adds that stay live in plot view, at their own slots.
+        button(graphics, left, top, TacticalConsolePanel.designateSlot(), "voidcraft.tactical.designate_next");
+        button(graphics, left, top, TacticalConsolePanel.releaseSlot(), "voidcraft.tactical.release_target");
+        button(graphics, left, top, TacticalConsolePanel.plotSlot(), "voidcraft.tactical.plot.hide");
+        button(graphics, left, top, TacticalConsolePanel.plotPageSlot(), "voidcraft.tactical.plot.page");
+        button(graphics, left, top, TacticalConsolePanel.fireSlot(), "voidcraft.tactical.fire_primary");
+        button(graphics, left, top, TacticalConsolePanel.launchSlot(), "voidcraft.tactical.launch_primary");
+        button(graphics, left, top, TacticalConsolePanel.pointDefenseSlot(0),
+                "voidcraft.tactical.point_defense.button.off");
+        button(graphics, left, top, TacticalConsolePanel.pointDefenseSlot(1),
+                "voidcraft.tactical.point_defense.button.auto");
+        button(graphics, left, top, TacticalConsolePanel.pointDefenseSlot(2),
+                "voidcraft.tactical.point_defense.button.manual");
+    }
+
+    private static void button(GuiGraphics graphics, int left, int top, TacticalConsolePanel.Slot slot, String key) {
+        Button.builder(Component.translatable(key), b -> { })
+                .bounds(left + slot.x(), top + slot.y(), slot.width(), TacticalConsolePanel.BUTTON_HEIGHT).build()
+                .render(graphics, -1, -1, 0f);
+    }
+
+    /**
+     * Times the plot at the contact ceiling in this real client: the same frame drawn with and without
+     * the managed batch ScienceHud wraps it in, and what one managed frame allocates on this thread,
+     * Minecraft's own text path included.
+     */
+    private static void benchmark(Minecraft client, GuiGraphics graphics, ContactPlot plot, Scene scene) {
+        ContactPlotSurface surface = new ContactPlotSurface(graphics, client.font);
+        ContactPlotPanel.Prepared ready = ContactPlotPanel.prepare(null, plot, scene.tracker(), scene.config(),
+                surface, ContactPlotPaging.HINT);
+        if (framesInState < 20) {
+            graphics.drawManaged(() -> ContactPlotPanel.render(surface, 6, 18, ready, scene.tracker(),
+                    framesInState, scene.config(), 0));
+            return;
+        }
+        if (BENCHED.contains(scene.name())) {
+            graphics.drawManaged(() -> ContactPlotPanel.render(surface, 6, 18, ready, scene.tracker(),
+                    framesInState, scene.config(), 0));
+            return;
+        }
+        com.sun.management.ThreadMXBean threads =
+                (com.sun.management.ThreadMXBean) java.lang.management.ManagementFactory.getThreadMXBean();
+        int frames = 200;
+        long[] unmanaged = new long[frames];
+        long[] managed = new long[frames];
+        long allocated = 0L;
+        for (int frame = 0; frame < frames; frame++) {
+            final int tick = frame;
+            long start = System.nanoTime();
+            ContactPlotPanel.render(surface, 6, 18, ready, scene.tracker(), tick, scene.config(), 0);
+            graphics.flush();
+            unmanaged[frame] = System.nanoTime() - start;
+            long bytes = threads.getCurrentThreadAllocatedBytes();
+            start = System.nanoTime();
+            graphics.drawManaged(() -> ContactPlotPanel.render(surface, 6, 18, ready, scene.tracker(), tick,
+                    scene.config(), 0));
+            managed[frame] = System.nanoTime() - start;
+            allocated += threads.getCurrentThreadAllocatedBytes() - bytes;
+        }
+        java.util.Arrays.sort(unmanaged);
+        java.util.Arrays.sort(managed);
+        LOGGER.info("CONTACTPLOTPREVIEW bench {} contacts, {} locks, band {}, {} frames each, {}x{} GUI",
+                plot.contacts().size(), scene.tracker().size(), plot.jamming().band(), frames,
+                client.getWindow().getGuiScaledWidth(), client.getWindow().getGuiScaledHeight());
+        LOGGER.info("CONTACTPLOTPREVIEW bench unmanaged (one flush per fill and string): p50 {} ms, p95 {} ms",
+                ms(unmanaged[frames / 2]), ms(unmanaged[frames * 95 / 100]));
+        LOGGER.info("CONTACTPLOTPREVIEW bench managed (one batch, as ScienceHud draws it): p50 {} ms, p95 {} ms",
+                ms(managed[frames / 2]), ms(managed[frames * 95 / 100]));
+        LOGGER.info("CONTACTPLOTPREVIEW bench managed frame allocation on the render thread: {} bytes per frame"
+                + " (Minecraft's own text and buffer path included)", allocated / frames);
+        BENCHED.add(scene.name());
+    }
+
+    private static final Set<String> BENCHED = new HashSet<>();
+
+    private static String ms(long nanos) {
+        return String.format(java.util.Locale.ROOT, "%.3f", nanos / 1_000_000.0);
+    }
+
+    /** The same composition ScienceHud.render makes: the plot, then one lock row per lock. */
+    private static void drawHud(Minecraft client, GuiGraphics graphics, ContactPlot plot) {
+        ContactPlotSurface surface = new ContactPlotSurface(graphics, client.font);
+        prepared = ContactPlotPanel.prepare(prepared, plot, scene.tracker(), scene.config(), surface,
+                ContactPlotPaging.HINT);
+        int x = 6;
+        int y = 18;
+        int[] height = new int[1];
+        graphics.drawManaged(() -> height[0] = ContactPlotPanel.render(surface, x, 18, prepared, scene.tracker(),
+                SETTLE_TICKS, scene.config(), scene.page()));
+        y += height[0] + 4;
+        for (int index = 0; index < scene.tracker().size(); index++) {
+            y += LockIndicator.render(graphics, client.font, x, y, scene.tracker().track(index), SETTLE_TICKS,
+                    scene.config());
         }
     }
 
@@ -186,8 +313,51 @@ public final class ContactPlotPreview {
                 yield new Scene(name, "the mixed-confidence inputs, text alternatives off", mixed.report(),
                         mixed.tracker(), NO_TEXT);
             }
-            default -> scene("zero-contacts", "an empty Science report", InterferenceBand.NONE, DEFAULTS, List.of());
+            case "console-plot" -> {
+                Scene mixed = sceneOf("jammed");
+                yield new Scene(name, "the jammed inputs, in the Tactical console with its plot view open",
+                        mixed.report(), mixed.tracker(), DEFAULTS, true, 0);
+            }
+            case "many-page-1", "many-page-2" -> {
+                Scene many = many(24);
+                yield new Scene(name, "24 contacts, locked C1 first; legend page " + name.charAt(name.length() - 1),
+                        many.report(), many.tracker(), DEFAULTS, false, name.endsWith("1") ? 0 : 1);
+            }
+            case "benchmark" -> {
+                Scene many = many(256);
+                yield new Scene(name, "256 contacts, 16 locks, severe jamming: timed, not drawn for the shot",
+                        withBand(many.report(), InterferenceBand.SEVERE), many.tracker(), DEFAULTS, false, 0);
+            }
+            default -> {
+                Scene empty = scene("zero-contacts", "an empty Science report", InterferenceBand.NONE, DEFAULTS,
+                        List.of());
+                // The HUD draws nothing for a vacant report; the console's plot view is where a seated crew
+                // member sees an empty sky, so that is where this state is drawn.
+                yield new Scene(empty.name(), empty.inputs() + ", in the Tactical console's plot view",
+                        empty.report(), empty.tracker(), DEFAULTS, true, 0);
+            }
         };
+    }
+
+    private static Scene many(int count) {
+        List<LockProjection> locks = new ArrayList<>();
+        for (int index = 0; index < Math.min(16, count); index++) {
+            locks.add(lock(index + 1L, LockState.LOCKED, LockCause.SUSTAINED, 700));
+        }
+        ContactProjection[] contacts = new ContactProjection[count];
+        for (int index = 0; index < count; index++) {
+            contacts[index] = index % 2 == 0
+                    ? basic(index + 1L, ContactState.TRACKED, 800, 10, index % 4, (index / 4) % 4)
+                    : classified(index + 1L, ContactState.TRACKED, ScanTier.BETTER, 850, 10, index % 16,
+                            (index / 16) % 16, index % 4);
+        }
+        return scene("many", count + " contacts", InterferenceBand.NONE, DEFAULTS,
+                count > 30 ? locks : locks.subList(0, 1), contacts);
+    }
+
+    private static ScienceProjection withBand(ScienceProjection report, InterferenceBand band) {
+        return new ScienceProjection(report.knowledge(), report.progress(), report.solution(), report.locks(), band,
+                report.pointDefense());
     }
 
     private static Scene scene(String name, String inputs, InterferenceBand band, AccessibilityConfig config,

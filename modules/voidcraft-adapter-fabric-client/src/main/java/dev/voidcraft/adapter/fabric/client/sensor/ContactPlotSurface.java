@@ -11,15 +11,36 @@ import net.minecraft.network.chat.Component;
  * The real screen behind {@link ContactPlotPanel.Surface}: the engine's rectangles and text, and the
  * one lock component's own ring.
  *
- * @param graphics the surface to draw on
- * @param font the font for text
+ * <p>It is rebound rather than rebuilt: the game hands every frame a new {@link GuiGraphics}, and a
+ * caller that draws the plot every frame keeps one surface and {@link #bind}s it, so drawing the
+ * plot allocates nothing of its own.
  */
-public record ContactPlotSurface(GuiGraphics graphics, Font font) implements ContactPlotPanel.Surface {
+public final class ContactPlotSurface implements ContactPlotPanel.Surface {
 
-    /** @throws NullPointerException if either argument is null */
-    public ContactPlotSurface {
-        Objects.requireNonNull(graphics, "graphics");
-        Objects.requireNonNull(font, "font");
+    private GuiGraphics graphics;
+    private Font font;
+
+    /**
+     * A surface bound to one frame's graphics.
+     *
+     * @param graphics the surface to draw on
+     * @param font the font for text
+     */
+    public ContactPlotSurface(GuiGraphics graphics, Font font) {
+        bind(graphics, font);
+    }
+
+    /**
+     * Points this surface at another frame's graphics.
+     *
+     * @param graphics the surface to draw on
+     * @param font the font for text
+     * @return this surface
+     */
+    public ContactPlotSurface bind(GuiGraphics graphics, Font font) {
+        this.graphics = Objects.requireNonNull(graphics, "graphics");
+        this.font = Objects.requireNonNull(font, "font");
+        return this;
     }
 
     @Override
@@ -42,7 +63,7 @@ public record ContactPlotSurface(GuiGraphics graphics, Font font) implements Con
         if (font.width(text) <= maxWidth) {
             return text;
         }
-        String ellipsis = String.valueOf('\u2026');
+        String ellipsis = String.valueOf('…');
         String cut = font.plainSubstrByWidth(text.getString(), Math.max(0, maxWidth - font.width(ellipsis)));
         return Component.literal(cut + ellipsis);
     }

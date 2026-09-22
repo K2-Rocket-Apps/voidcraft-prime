@@ -2,6 +2,7 @@ package dev.voidcraft.client.sensor;
 
 import dev.voidcraft.model.ewar.InterferenceBand;
 import dev.voidcraft.model.sensor.ContactToken;
+import dev.voidcraft.model.sensor.DisclosedField;
 import dev.voidcraft.model.sensor.ScanTier;
 import java.util.List;
 import java.util.Objects;
@@ -143,6 +144,10 @@ public record ContactPlot(List<Contact> contacts, Jamming jamming) {
      * @param scanKnown whether the report carried this contact's scan progress at all; without it,
      *     what another scan would buy is unknown, and is shown as unknown rather than as "max"
      * @param identification what the observer believes it is aligned with
+     * @param facts every other disclosed field, exactly as the report carried it, in the report's
+     *     order — size, motion, shields, weapons and whatever deeper scans earned; the fields the plot
+     *     draws as geometry or identity ({@code PRESENCE}, {@code BEARING}, {@code RANGE_BAND},
+     *     {@code IFF_RELATION}) are not repeated here
      */
     public record Contact(
             ContactToken token,
@@ -161,7 +166,8 @@ public record ContactPlot(List<Contact> contacts, Jamming jamming) {
             ScanTier deepestReachable,
             int progressPermille,
             boolean scanKnown,
-            Identification identification) {
+            Identification identification,
+            List<DisclosedField> facts) {
 
         public Contact {
             Objects.requireNonNull(token, "token");
@@ -170,6 +176,8 @@ public record ContactPlot(List<Contact> contacts, Jamming jamming) {
             Objects.requireNonNull(tier, "tier");
             Objects.requireNonNull(deepestReachable, "deepestReachable");
             Objects.requireNonNull(identification, "identification");
+            Objects.requireNonNull(facts, "facts");
+            facts = List.copyOf(facts);
             if (!(bearingFromDegrees >= 0.0 && bearingFromDegrees < bearingToDegrees && bearingToDegrees <= 360.0)) {
                 throw new IllegalArgumentException(
                         "bearing sector must be ordered inside 0..360, got "

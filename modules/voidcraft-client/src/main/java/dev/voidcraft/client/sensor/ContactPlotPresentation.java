@@ -8,9 +8,11 @@ import dev.voidcraft.model.sensor.DisclosedField;
 import dev.voidcraft.model.sensor.DisclosedValue;
 import dev.voidcraft.model.sensor.KnowledgeField;
 import java.util.ArrayList;
+import java.util.EnumSet;
 import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.Set;
 
 /**
  * Issue #164: the pure derivation behind the tactical plot — one {@link ScienceProjection} in, one
@@ -105,7 +107,8 @@ public final class ContactPlotPresentation {
                 progress.map(ScanProgressProjection::deepestReachable).orElse(contact.tier()),
                 progress.map(ScanProgressProjection::progressPermille).orElse(0),
                 progress.isPresent(),
-                identificationOf(contact));
+                identificationOf(contact),
+                factsOf(contact));
     }
 
     /**
@@ -156,6 +159,25 @@ public final class ContactPlotPresentation {
         return bucketOf(contact, KnowledgeField.IFF_RELATION)
                 .map(bucket -> new ContactPlot.Identification(Optional.of(bucket.index()), bucket.bucketCount()))
                 .orElse(ContactPlot.Identification.UNIDENTIFIED);
+    }
+
+    /** The fields the plot already draws as a region or an identity, which the fact line does not repeat. */
+    private static final Set<KnowledgeField> DRAWN =
+            EnumSet.of(KnowledgeField.PRESENCE, KnowledgeField.BEARING, KnowledgeField.RANGE_BAND,
+                    KnowledgeField.IFF_RELATION);
+
+    /**
+     * Every other disclosed field, unchanged. Nothing is summarised or reinterpreted here: each entry
+     * is the value the report carried, at the resolution it carried it.
+     */
+    private static List<DisclosedField> factsOf(ContactProjection contact) {
+        List<DisclosedField> facts = new ArrayList<>(contact.fields().size());
+        for (DisclosedField entry : contact.fields()) {
+            if (!DRAWN.contains(entry.field())) {
+                facts.add(entry);
+            }
+        }
+        return facts;
     }
 
     private static Optional<DisclosedValue.Bucket> bucketOf(ContactProjection contact, KnowledgeField field) {

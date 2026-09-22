@@ -4,6 +4,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import dev.voidcraft.client.sensor.ScienceHudPresentation;
 import dev.voidcraft.contract.lock.LockProjection;
 import dev.voidcraft.contract.pointdefense.PointDefenseProjection;
 import dev.voidcraft.contract.sensor.ScienceProjection;
@@ -118,6 +119,16 @@ class ScienceReplicationHookTest {
         assertTrue(report.solution().isEmpty());
         assertTrue(report.locks().isEmpty());
         assertEquals(InterferenceBand.NONE, report.interference());
+    }
+
+    @Test
+    @DisplayName("the report a seat that stood up is sent last is vacant, so its HUD stops drawing a picture")
+    void theRetirementReportIsVacant() {
+        assertTrue(ScienceHudPresentation.vacant(ScienceReplicationHook.VACANT),
+                "the client must read the last report as holding nothing");
+        assertTrue(ScienceReplicationHook.VACANT.knowledge().contacts().isEmpty());
+        assertTrue(ScienceReplicationHook.VACANT.locks().isEmpty(),
+                "every lock the seat held is released on the client too");
     }
 
     @Test

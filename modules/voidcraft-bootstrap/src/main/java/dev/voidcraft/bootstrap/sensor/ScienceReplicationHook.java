@@ -89,6 +89,15 @@ public final class ScienceReplicationHook {
     private final ScienceReportCadence cadence = new ScienceReportCadence();
 
     /**
+     * What a seat that stood up is sent last: no contacts, no progress, no solution, no locks, no
+     * interference and no point-defense readout — the report of a seat that holds no picture, on the
+     * same channel, in the same format, so no new field crosses the wire.
+     */
+    static final ScienceProjection VACANT = new ScienceProjection(
+            KnowledgeProjection.empty(), List.of(), Optional.empty(), List.of(), InterferenceBand.NONE,
+            Optional.empty());
+
+    /**
      * The Issue #35 shape, for a composition root that has no lock registry to hand yet. It
      * publishes no locks and no interference rather than guessing at either, and exists so the
      * wiring Issue #36's composition-root task replaces still compiles until it does.
@@ -228,7 +237,14 @@ public final class ScienceReplicationHook {
                 sentTo.add(actorId);
             }
         }
-        cadence.retain(active);
+        // A seat that stood up is no longer an observer, so nothing above reaches it; without one last
+        // empty report its client keeps drawing the picture it had when it stood (Issue #164).
+        for (long retired : cadence.retain(active)) {
+            ServerPlayer player = online.get(retired);
+            if (player != null) {
+                ScienceReportSend.report(player, VACANT);
+            }
+        }
         return Set.copyOf(sentTo);
     }
 

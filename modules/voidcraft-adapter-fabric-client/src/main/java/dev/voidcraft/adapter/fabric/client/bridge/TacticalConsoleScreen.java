@@ -2,6 +2,7 @@ package dev.voidcraft.adapter.fabric.client.bridge;
 
 import dev.voidcraft.adapter.fabric.bridge.BridgeStationBlockEntity;
 import dev.voidcraft.adapter.fabric.bridge.TacticalConsoleMenu;
+import dev.voidcraft.adapter.fabric.client.sensor.ContactPlotPaging;
 import dev.voidcraft.adapter.fabric.client.sensor.ScienceClientState;
 import dev.voidcraft.adapter.fabric.client.tactical.TacticalReadinessClientState;
 import dev.voidcraft.adapter.vs.client.shield.VsClientShipTransforms;
@@ -44,11 +45,27 @@ import net.minecraft.world.entity.player.Inventory;
  * {@code targeting.select_target} and {@code targeting.release_target} kinds — stepping the seat's
  * designation through its own contacts and releasing it. No new command kind is added. Each button
  * sits beside the section it acts on, at a place {@link TacticalConsolePanel} names.
+ *
+ * <p>Issue #164 adds a <b>plot view</b>: the Plot button swaps the section boxes for the tactical
+ * contact plot, drawn by {@link TacticalPlotView} with the same panel the corner HUD uses, from the same Science
+ * report and the same lock tracker, over {@link TacticalConsolePanel#plotRegion}. It is a view, not a
+ * command: nothing is sent to the server when it is opened or when its legend is paged, and the
+ * alert band, the designation buttons and the command bar stay in place and keep working beside it.
+ * The shield overcharge buttons belong to a section the plot covers, so they are hidden while it is
+ * open. Unlike the HUD, the plot view draws a vacant report as an empty sky: whoever is looking at it
+ * is seated here, and an empty sky is their answer.
  */
 public final class TacticalConsoleScreen extends AbstractContainerScreen<TacticalConsoleMenu> {
 
     private Inputs lastInputs;
     private TacticalConsoleView lastView;
+
+    /** Whether the plot view is showing in place of the section boxes. Local to this screen. */
+    private boolean plotView;
+    private Button plotButton;
+    private Button pageButton;
+    private final List<Button> coveredByPlot = new ArrayList<>();
+    private final TacticalPlotView plotDrawer = new TacticalPlotView();
 
     /**
      * @param menu the synced menu
@@ -82,17 +99,47 @@ public final class TacticalConsoleScreen extends AbstractContainerScreen<Tactica
         for (ShieldRegion region : ShieldRegion.values()) {
             int nominalId = BridgeStationBlockEntity.BUTTON_TACTICAL_OVERCHARGE_BASE + region.ordinal() * 2;
             Component regionName = Component.translatable(keyOf("voidcraft.shields.region", region.name()));
-            addButton(TacticalConsolePanel.overchargeSlot(region, false),
+            coveredByPlot.add(addButton(TacticalConsolePanel.overchargeSlot(region, false),
                     Component.translatable("voidcraft.tactical.overcharge.nominal_short"),
-                    Component.translatable("voidcraft.tactical.overcharge.nominal.tooltip", regionName), nominalId);
-            addButton(TacticalConsolePanel.overchargeSlot(region, true),
+                    Component.translatable("voidcraft.tactical.overcharge.nominal.tooltip", regionName), nominalId));
+            coveredByPlot.add(addButton(TacticalConsolePanel.overchargeSlot(region, true),
                     Component.translatable("voidcraft.tactical.overcharge.boost_short"),
-                    Component.translatable("voidcraft.tactical.overcharge.boost.tooltip", regionName), nominalId + 1);
+                    Component.translatable("voidcraft.tactical.overcharge.boost.tooltip", regionName), nominalId + 1));
         }
         add(TacticalConsolePanel.designateSlot(), "voidcraft.tactical.designate_next",
                 "voidcraft.tactical.designate_next.tooltip", BridgeStationBlockEntity.BUTTON_TACTICAL_DESIGNATE_NEXT);
         add(TacticalConsolePanel.releaseSlot(), "voidcraft.tactical.release_target",
                 "voidcraft.tactical.release_target.tooltip", BridgeStationBlockEntity.BUTTON_TACTICAL_RELEASE_TARGET);
+        plotButton = addRenderableWidget(localButton(TacticalConsolePanel.plotSlot(),
+                Component.translatable(PLOT_SHOW_KEY), Component.translatable("voidcraft.tactical.plot.tooltip"),
+                button -> showPlot(!plotView)));
+        pageButton = addRenderableWidget(localButton(TacticalConsolePanel.plotPageSlot(),
+                Component.translatable("voidcraft.tactical.plot.page"),
+                Component.translatable("voidcraft.tactical.plot.page.tooltip", ContactPlotPaging.HINT),
+                button -> ContactPlotPaging.next()));
+        showPlot(plotView);
+    }
+
+    private static final String PLOT_SHOW_KEY = "voidcraft.tactical.plot.show";
+    private static final String PLOT_HIDE_KEY = "voidcraft.tactical.plot.hide";
+
+    /** Opens or closes the plot view: which buttons are live follows what is drawn under them. */
+    private void showPlot(boolean show) {
+        plotView = show;
+        plotButton.setMessage(Component.translatable(show ? PLOT_HIDE_KEY : PLOT_SHOW_KEY));
+        pageButton.visible = show;
+        for (Button covered : coveredByPlot) {
+            covered.visible = !show;
+        }
+    }
+
+    /** A button that changes only what this screen shows; it sends nothing to the server. */
+    private Button localButton(TacticalConsolePanel.Slot slot, Component label, Component tooltip,
+            Button.OnPress action) {
+        return Button.builder(label, action)
+                .bounds(leftPos + slot.x(), topPos + slot.y(), slot.width(), TacticalConsolePanel.BUTTON_HEIGHT)
+                .tooltip(Tooltip.create(tooltip))
+                .build();
     }
 
     private static String keyOf(String prefix, String constant) {
@@ -103,8 +150,8 @@ public final class TacticalConsoleScreen extends AbstractContainerScreen<Tactica
         addButton(slot, Component.translatable(labelKey), Component.translatable(tooltipKey), buttonId);
     }
 
-    private void addButton(TacticalConsolePanel.Slot slot, Component label, Component tooltip, int buttonId) {
-        addRenderableWidget(Button.builder(label, b -> {
+    private Button addButton(TacticalConsolePanel.Slot slot, Component label, Component tooltip, int buttonId) {
+        return addRenderableWidget(Button.builder(label, b -> {
             if (minecraft != null && minecraft.gameMode != null) {
                 minecraft.gameMode.handleInventoryButtonClick(menu.containerId, buttonId);
             }
@@ -145,6 +192,14 @@ public final class TacticalConsoleScreen extends AbstractContainerScreen<Tactica
                 locks,
                 ScienceClientState.tick(),
                 accessibility);
+        if (plotView && menu.status(BridgeStationBlockEntity.IDX_PRESENT) != 0) {
+            drawPlot(graphics, locks, accessibility);
+        }
+    }
+
+    private void drawPlot(GuiGraphics graphics, LockTracker locks, AccessibilityConfig accessibility) {
+        plotDrawer.render(graphics, font, leftPos, topPos, ScienceClientState.current(), locks,
+                ScienceClientState.tick(), accessibility, ContactPlotPaging.page());
     }
 
     /** What the view was last derived from, compared by value to skip re-deriving an unchanged view. */
