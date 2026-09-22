@@ -70,7 +70,7 @@ public final class BridgeStationBlockEntity extends BlockEntity implements MenuP
     /** Engineering's status array size. */
     public static final int ENGINEERING_STATUS_SIZE = 10;
     /** Helm's status array size. */
-    public static final int HELM_STATUS_SIZE = 11;
+    public static final int HELM_STATUS_SIZE = 22;
     /** Tactical's status array size: this console's readout is per observer, not per hull. */
     public static final int TACTICAL_STATUS_SIZE = 2;
     /**
@@ -103,6 +103,31 @@ public final class BridgeStationBlockEntity extends BlockEntity implements MenuP
     public static final int HELM_IDX_VEL_Z = 8;
     public static final int HELM_IDX_DEGRADED_COUNT = 9;
     public static final int HELM_IDX_SHIP_ALERT = 10;
+    /** The last commanded wrench's force on ship axes, in newtons (Issue #166). */
+    public static final int HELM_IDX_THRUST_REQUESTED_X = 11;
+    public static final int HELM_IDX_THRUST_REQUESTED_Y = 12;
+    public static final int HELM_IDX_THRUST_REQUESTED_Z = 13;
+    /**
+     * How much of the requested force's magnitude the allocator delivered, in thousandths;
+     * {@code 1000} when nothing was requested. The gap {@code 1000 - this} is what a saturated or
+     * starved maneuver costs, read as a bar rather than the {@link #HELM_IDX_SATURATED} boolean
+     * alone.
+     */
+    public static final int HELM_IDX_THRUST_ACHIEVED_PERMILLE = 14;
+    /** Bitmask: bit 0 damping, bit 1 heading hold, bit 2 velocity match ({@code AssistFlags}). */
+    public static final int HELM_IDX_ASSISTS = 15;
+    /** Actuators excluded for {@code ActuatorExclusionReason.DESTROYED}. */
+    public static final int HELM_IDX_EXCL_DESTROYED = 16;
+    /** Actuators excluded for {@code ActuatorExclusionReason.INOPERATIVE}. */
+    public static final int HELM_IDX_EXCL_INOPERATIVE = 17;
+    /** Actuators excluded for {@code ActuatorExclusionReason.DISABLED}. */
+    public static final int HELM_IDX_EXCL_DISABLED = 18;
+    /** Actuators excluded for {@code ActuatorExclusionReason.HEAT_LOCKED}. */
+    public static final int HELM_IDX_EXCL_HEAT_LOCKED = 19;
+    /** Actuators excluded for {@code ActuatorExclusionReason.POWER_STARVED}. */
+    public static final int HELM_IDX_EXCL_POWER_STARVED = 20;
+    /** Actuators excluded for {@code ActuatorExclusionReason.ALIGNMENT_EXCLUDED}. */
+    public static final int HELM_IDX_EXCL_ALIGNMENT_EXCLUDED = 21;
 
     /**
      * The ship's own alert level, for the Tactical console's border and its block light.

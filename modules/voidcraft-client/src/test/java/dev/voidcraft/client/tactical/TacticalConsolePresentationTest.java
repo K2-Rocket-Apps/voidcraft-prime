@@ -8,6 +8,7 @@ import static org.junit.jupiter.api.Assertions.assertInstanceOf;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import dev.voidcraft.client.bridge.ConsoleState;
+import dev.voidcraft.client.bridge.ConsoleText;
 import dev.voidcraft.client.lock.LockIndicatorPresentation.Readout;
 import dev.voidcraft.client.tactical.TacticalSection.Cell;
 import dev.voidcraft.contract.bridge.TacticalStationProjection;

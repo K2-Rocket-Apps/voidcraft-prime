@@ -22,6 +22,7 @@ import dev.voidcraft.model.helm.KinematicsSample;
 import dev.voidcraft.model.physics.Wrench;
 import dev.voidcraft.model.propulsion.AccelerationRequest;
 import dev.voidcraft.model.propulsion.ActuatorExclusionReason;
+import dev.voidcraft.model.propulsion.ActuatorExclusionSummary;
 import dev.voidcraft.model.propulsion.AllocationOutcome;
 import dev.voidcraft.model.propulsion.PropulsionSolution;
 import dev.voidcraft.model.ship.ShipHandle;
@@ -374,10 +375,13 @@ public final class HelmSystem implements ShipLifecycleListener {
                         session.authoritySequence,
                         next.status(),
                         next.outcome(),
+                        next.requested(),
+                        next.achieved(),
                         next.residual(),
                         next.saturated(),
                         next.feasibleCount(),
                         next.excludedCount(),
+                        next.exclusions(),
                         next.assists(),
                         next.tokenId()));
                 session.authorityDirty = true;
@@ -527,9 +531,12 @@ public final class HelmSystem implements ShipLifecycleListener {
                     HelmStatus.UNLOADED,
                     Optional.empty(),
                     Wrench.ZERO,
+                    Wrench.ZERO,
+                    Wrench.ZERO,
                     false,
                     0,
                     0,
+                    ActuatorExclusionSummary.EMPTY,
                     AssistFlags.NONE,
                     Optional.empty()));
             session.authorityDirty = true;
@@ -610,19 +617,27 @@ public final class HelmSystem implements ShipLifecycleListener {
                     HelmStatus.ALLOCATOR_FAILED,
                     Optional.empty(),
                     Wrench.ZERO,
+                    Wrench.ZERO,
+                    Wrench.ZERO,
                     false,
                     0,
                     0,
+                    ActuatorExclusionSummary.EMPTY,
                     session.intent.assists(),
                     session.token.map(ControlToken::id));
         }
         Optional<PropulsionSolution> solution = propulsion.solutionOf(ship.ship())
                 .filter(item -> item.tick().equals(tick) && item.ship().equals(ship));
         Optional<AllocationOutcome> outcome = solution.map(item -> item.allocation().outcome());
+        Wrench requested = solution.map(item -> item.allocation().requested()).orElse(Wrench.ZERO);
+        Wrench achieved = solution.map(item -> item.allocation().achieved()).orElse(Wrench.ZERO);
         Wrench residual = solution.map(item -> item.allocation().residual()).orElse(Wrench.ZERO);
         boolean saturated = solution.map(item -> !item.allocation().saturatedKeys().isEmpty()).orElse(false);
         int feasible = solution.map(item -> item.feasibility().feasible().size()).orElse(0);
         int excluded = solution.map(item -> item.feasibility().exclusions().size()).orElse(0);
+        ActuatorExclusionSummary exclusions = solution
+                .map(item -> ActuatorExclusionSummary.tally(item.feasibility().exclusions()))
+                .orElse(ActuatorExclusionSummary.EMPTY);
         HelmStatus status = session.status;
         if (session.token.isPresent() && solution.isPresent()) {
             status = statusFrom(solution.get(), session);
@@ -634,10 +649,13 @@ public final class HelmSystem implements ShipLifecycleListener {
                 Math.max(1L, session.authoritySequence),
                 status,
                 outcome,
+                requested,
+                achieved,
                 residual,
                 saturated,
                 feasible,
                 excluded,
+                exclusions,
                 session.intent.assists(),
                 session.token.map(ControlToken::id));
     }
@@ -662,9 +680,12 @@ public final class HelmSystem implements ShipLifecycleListener {
         return before.status() != after.status()
                 || !before.outcome().equals(after.outcome())
                 || before.saturated() != after.saturated()
+                || residualClassChanged(before.requested(), after.requested())
+                || residualClassChanged(before.achieved(), after.achieved())
                 || residualClassChanged(before.residual(), after.residual())
                 || before.feasibleCount() != after.feasibleCount()
                 || before.excludedCount() != after.excludedCount()
+                || !before.exclusions().equals(after.exclusions())
                 || !before.assists().equals(after.assists())
                 || !before.tokenId().equals(after.tokenId());
     }

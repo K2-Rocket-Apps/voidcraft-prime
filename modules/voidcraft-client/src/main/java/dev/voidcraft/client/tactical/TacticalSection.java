@@ -1,5 +1,6 @@
 package dev.voidcraft.client.tactical;
 
+import dev.voidcraft.client.bridge.ConsoleText;
 import java.util.ArrayList;
 import java.util.LinkedHashSet;
 import java.util.List;

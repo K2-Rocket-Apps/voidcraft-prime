@@ -56,7 +56,15 @@ class ConsoleScreenLiteralsTest {
             "modules/voidcraft-adapter-fabric-client/src/main/java/dev/voidcraft/adapter/fabric/client"
                     + "/bridge/CaptainConsoleScreen.java",
             "modules/voidcraft-adapter-fabric-client/src/main/java/dev/voidcraft/adapter/fabric/client"
-                    + "/bridge/DamageControlConsoleScreen.java");
+                    + "/bridge/DamageControlConsoleScreen.java",
+            // Issue #166's Helm console redesign, on the same terms: the screen, the panel that
+            // decides what it draws, the surface that draws it, and the pure presentation it draws
+            // from.
+            "modules/voidcraft-adapter-fabric-client/src/main/java/dev/voidcraft/adapter/fabric/client"
+                    + "/bridge/HelmConsolePanel.java",
+            "modules/voidcraft-adapter-fabric-client/src/main/java/dev/voidcraft/adapter/fabric/client"
+                    + "/bridge/HelmConsoleSurface.java",
+            "modules/voidcraft-client/src/main/java/dev/voidcraft/client/helm/HelmConsolePresentation.java");
 
     private static final Pattern STRING_LITERAL = Pattern.compile("\"((?:[^\"\\\\]|\\\\.)*)\"");
     private static final Pattern TRANSLATION_KEY = Pattern.compile("^[a-z][a-z0-9_]*(\\.[a-z0-9_]+)+$");

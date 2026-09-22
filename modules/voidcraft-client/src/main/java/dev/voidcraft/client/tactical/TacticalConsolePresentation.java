@@ -1,6 +1,7 @@
 package dev.voidcraft.client.tactical;
 
 import dev.voidcraft.client.bridge.ConsoleState;
+import dev.voidcraft.client.bridge.ConsoleText;
 import dev.voidcraft.client.lock.LockIndicatorPresentation;
 import dev.voidcraft.client.lock.LockIndicatorPresentation.Readout;
 import dev.voidcraft.client.sensor.ScienceHudPresentation;

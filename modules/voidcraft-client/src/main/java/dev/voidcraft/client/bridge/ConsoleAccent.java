@@ -15,7 +15,14 @@ public enum ConsoleAccent {
      * {@code ConsoleState.LOCKED} reads as — a lock drawn on this console must not blend into its
      * own border.
      */
-    TACTICAL(0xFFE85FC8, 0xFFF5B8E6);
+    TACTICAL(0xFFE85FC8, 0xFFF5B8E6),
+
+    /**
+     * Helm: the same cyan {@code HelmConsoleScreen} declared locally before Issue #166's redesign
+     * moved it here, unchanged so the console's colour identity does not shift underneath a player
+     * who already knows it.
+     */
+    HELM(0xFF40C8FF, 0xFF90E0FF);
 
     private final int borderArgb;
     private final int headingArgb;

@@ -1,4 +1,4 @@
-package dev.voidcraft.client.tactical;
+package dev.voidcraft.client.bridge;
 
 import java.util.List;
 import java.util.Objects;
@@ -10,6 +10,11 @@ import java.util.Objects;
  * surface turns that into a {@code Component}. An argument is either another {@code ConsoleText}
  * (translated in turn), or a number the key's own {@code %s} formats. Nothing else is allowed,
  * which is what keeps a raw English word from ever reaching a console through an argument.
+ *
+ * <p>Lives beside {@link ConsolePalette} and {@link ConsoleState} rather than under one console's
+ * own package: Issue #162 introduced it for Tactical, and Issue #166 is the second console to need
+ * the identical explicit-text mechanism, which is what makes it shared visual-language machinery
+ * rather than a Tactical-specific concept.
  *
  * @param key the translation key
  * @param args the arguments, each a {@link ConsoleText} or a {@link Number}

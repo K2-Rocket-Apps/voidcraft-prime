@@ -3,60 +3,53 @@ package dev.voidcraft.adapter.fabric.client.bridge;
 import dev.voidcraft.adapter.fabric.bridge.BridgeStationBlockEntity;
 import dev.voidcraft.adapter.fabric.bridge.HelmConsoleMenu;
 import dev.voidcraft.adapter.fabric.bridge.HelmManeuvers;
+import dev.voidcraft.adapter.vs.client.shield.VsClientShipTransforms;
 import dev.voidcraft.client.bridge.AccessibilityConfig;
-import dev.voidcraft.client.bridge.AlertPalette;
-import dev.voidcraft.client.bridge.ConsolePalette;
-import dev.voidcraft.client.bridge.ConsoleSpacing;
-import dev.voidcraft.client.bridge.ConsoleState;
-import dev.voidcraft.client.bridge.ConsoleTypography;
-import java.util.Locale;
+import dev.voidcraft.client.helm.HelmConsolePresentation;
+import dev.voidcraft.client.helm.HelmConsoleView;
+import dev.voidcraft.client.helm.ShipAttitude;
+import dev.voidcraft.contract.bridge.BridgeReadoutProjection;
+import dev.voidcraft.contract.station.ControlLeaseProjection;
+import dev.voidcraft.model.helm.HelmStatus;
+import dev.voidcraft.model.propulsion.ActuatorExclusionSummary;
+import java.util.Optional;
 import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.client.gui.components.Button;
 import net.minecraft.client.gui.screens.inventory.AbstractContainerScreen;
 import net.minecraft.network.chat.Component;
 import net.minecraft.world.entity.player.Inventory;
+import org.joml.Matrix4dc;
 
 /**
- * A dark, glowing-cyan sci-fi console screen for Helm: motion, control authority, saturation,
- * degraded actuators, and the discrete maneuver command surface. See
- * {@link EngineeringConsoleScreen} for the shared vanilla sync/command mechanism this mirrors, and
- * for Issue #148's one console visual language ({@link ConsoleChrome}, {@link ConsolePalette})
- * both screens now draw through instead of screen-private constants.
+ * The Helm console: Issue #166's redesign so a pilot can fly the ship by the instruments — speed
+ * and heading, attitude, commanded-versus-achieved thrust, named propulsion problems, and who
+ * holds the stick — rather than a velocity triple and two actuator counts.
+ *
+ * <p>This class gathers and wires; it decides nothing. What the console says is
+ * {@link HelmConsolePresentation}'s, built from the physical console's own vanilla
+ * {@code ContainerData} (status, velocity, commanded/achieved thrust, named exclusion counts,
+ * assists — everything {@code HelmSystem} already commits every tick), plus two inputs no
+ * {@code ContainerData} slot can carry: this seat's own render transform for the ship it is
+ * aboard ({@link #attitudeOf}, never a new per-tick server cost — see {@code ShipAttitude}), and
+ * this seat's own station-lease state off {@code voidcraft:bridge_readout}
+ * ({@link BridgeReadoutClientState}), already the per-observer channel Tactical and Captain read.
+ * Where it is drawn is {@link HelmConsolePanel}'s.
+ *
+ * <p>Every maneuver and the emergency stop still submit through the unchanged ten-stage station
+ * pipeline by button id, exactly as before this issue — see {@link HelmManeuvers}. No new command
+ * kind is added; nothing here reads a station permission Helm does not hold, and nothing reaches
+ * into Tactical's or Science's own projections for a target or navigation indicator this station
+ * has no entitled path to.
  */
 public final class HelmConsoleScreen extends AbstractContainerScreen<HelmConsoleMenu> {
 
-    private static final int PANEL_BORDER = 0xFF40C8FF;
-    private static final int HEADING_COLOR = 0xFF90E0FF;
+    private Inputs lastInputs;
+    private HelmConsoleView lastView;
 
-    // Order matches dev.voidcraft.model.helm.HelmStatus exactly; HELM_IDX_STATUS is that enum's
-    // raw ordinal (see BridgeStatusSourceImpl), so this array must track it value-for-value.
-    // Index 4 (SATURATED) reuses voidcraft.helm.saturated rather than a duplicate key with the
-    // same English text.
-    private static final String[] HELM_STATUS_KEYS = {
-        "voidcraft.helm.status.idle",
-        "voidcraft.helm.status.under_control",
-        "voidcraft.helm.status.e_stop",
-        "voidcraft.helm.status.achieved",
-        "voidcraft.helm.saturated",
-        "voidcraft.helm.status.infeasible",
-        "voidcraft.helm.status.power_starved",
-        "voidcraft.helm.status.allocator_failed",
-        "voidcraft.helm.status.disconnected",
-        "voidcraft.helm.status.unloaded",
-    };
-    private static final String[] ALERT_KEYS = {
-        "voidcraft.alert.nominal", "voidcraft.alert.caution", "voidcraft.alert.warning", "voidcraft.alert.critical",
-    };
-
-    /**
-     * @param menu the synced menu
-     * @param inventory the viewing player's inventory
-     * @param title the screen title
-     */
     public HelmConsoleScreen(HelmConsoleMenu menu, Inventory inventory, Component title) {
         super(menu, inventory, Component.translatable("screen.voidcraft.helm_console.title"));
-        this.imageWidth = 216;
-        this.imageHeight = 196;
+        this.imageWidth = HelmConsolePanel.PANEL_WIDTH;
+        this.imageHeight = HelmConsolePanel.PANEL_HEIGHT;
         this.inventoryLabelY = Integer.MIN_VALUE;
         this.titleLabelY = Integer.MIN_VALUE;
     }
@@ -65,10 +58,7 @@ public final class HelmConsoleScreen extends AbstractContainerScreen<HelmConsole
     protected void init() {
         super.init();
         int left = leftPos;
-        int top = topPos + 118;
-        // The label and the button id come from HelmManeuvers, so a key cannot say one
-        // thing and send another: the same constants are what forButton reads, and
-        // HelmManeuversTest pins each to the intent it promises. Only the layout is here.
+        int top = topPos + HelmConsolePanel.BUTTONS_TOP_OFFSET;
         maneuver(left + 78, top, HelmManeuvers.FORWARD);
         maneuver(left + 78, top + 22, HelmManeuvers.BACK);
         maneuver(left + 10, top, HelmManeuvers.PORT);
@@ -99,93 +89,112 @@ public final class HelmConsoleScreen extends AbstractContainerScreen<HelmConsole
     protected void renderBg(GuiGraphics graphics, float partialTick, int mouseX, int mouseY) {
         AccessibilityConfig accessibility = AccessibilityHolder.get();
         boolean present = menu.status(BridgeStationBlockEntity.IDX_PRESENT) != 0;
-        int shipAlertForBorder = present ? menu.status(BridgeStationBlockEntity.HELM_IDX_SHIP_ALERT) : 0;
-
-        ConsoleChrome.panel(graphics, leftPos, topPos, imageWidth, imageHeight, PANEL_BORDER, shipAlertForBorder);
-
-        int left = leftPos + ConsoleSpacing.PANEL_PADDING;
-        int top = topPos + 8;
-        ConsoleChrome.text(graphics, font, ConsoleTypography.HEADING, title, left, top, HEADING_COLOR);
-
-        if (!present) {
-            ConsoleChrome.text(graphics, font, ConsoleTypography.VALUE,
-                    Component.translatable("voidcraft.viewport.no_signal"), left, top + 20,
-                    ConsolePalette.stateArgb(ConsoleState.DISABLED, accessibility));
-            return;
+        Optional<Long> ship = currentShip();
+        Inputs inputs = new Inputs(
+                present,
+                present ? statusOf(menu.status(BridgeStationBlockEntity.HELM_IDX_STATUS)) : HelmStatus.IDLE,
+                present && menu.status(BridgeStationBlockEntity.HELM_IDX_TOKEN_HELD) != 0,
+                menu.status(BridgeStationBlockEntity.HELM_IDX_VEL_X) / 100.0,
+                menu.status(BridgeStationBlockEntity.HELM_IDX_VEL_Y) / 100.0,
+                menu.status(BridgeStationBlockEntity.HELM_IDX_VEL_Z) / 100.0,
+                ship.flatMap(this::attitudeOf),
+                menu.status(BridgeStationBlockEntity.HELM_IDX_THRUST_REQUESTED_X),
+                menu.status(BridgeStationBlockEntity.HELM_IDX_THRUST_REQUESTED_Y),
+                menu.status(BridgeStationBlockEntity.HELM_IDX_THRUST_REQUESTED_Z),
+                menu.status(BridgeStationBlockEntity.HELM_IDX_THRUST_ACHIEVED_PERMILLE),
+                menu.status(BridgeStationBlockEntity.HELM_IDX_EXCL_DESTROYED),
+                menu.status(BridgeStationBlockEntity.HELM_IDX_EXCL_INOPERATIVE),
+                menu.status(BridgeStationBlockEntity.HELM_IDX_EXCL_DISABLED),
+                menu.status(BridgeStationBlockEntity.HELM_IDX_EXCL_HEAT_LOCKED),
+                menu.status(BridgeStationBlockEntity.HELM_IDX_EXCL_POWER_STARVED),
+                menu.status(BridgeStationBlockEntity.HELM_IDX_EXCL_ALIGNMENT_EXCLUDED),
+                menu.status(BridgeStationBlockEntity.HELM_IDX_FEASIBLE),
+                menu.status(BridgeStationBlockEntity.HELM_IDX_EXCLUDED),
+                menu.status(BridgeStationBlockEntity.HELM_IDX_DEGRADED_COUNT),
+                menu.status(BridgeStationBlockEntity.HELM_IDX_ASSISTS),
+                ship.flatMap(BridgeReadoutClientState::readout)
+                        .filter(BridgeReadoutProjection::available)
+                        .map(BridgeReadoutProjection::control),
+                menu.status(BridgeStationBlockEntity.HELM_IDX_SHIP_ALERT));
+        if (!inputs.equals(lastInputs)) {
+            lastInputs = inputs;
+            lastView = viewOf(inputs);
         }
-
-        boolean tokenHeld = menu.status(BridgeStationBlockEntity.HELM_IDX_TOKEN_HELD) != 0;
-        int status = menu.status(BridgeStationBlockEntity.HELM_IDX_STATUS);
-        boolean saturated = menu.status(BridgeStationBlockEntity.HELM_IDX_SATURATED) != 0;
-        int feasible = menu.status(BridgeStationBlockEntity.HELM_IDX_FEASIBLE);
-        int excluded = menu.status(BridgeStationBlockEntity.HELM_IDX_EXCLUDED);
-        double velX = menu.status(BridgeStationBlockEntity.HELM_IDX_VEL_X) / 100.0;
-        double velY = menu.status(BridgeStationBlockEntity.HELM_IDX_VEL_Y) / 100.0;
-        double velZ = menu.status(BridgeStationBlockEntity.HELM_IDX_VEL_Z) / 100.0;
-        double speed = Math.sqrt(velX * velX + velY * velY + velZ * velZ);
-        int degraded = menu.status(BridgeStationBlockEntity.HELM_IDX_DEGRADED_COUNT);
-        int shipAlert = menu.status(BridgeStationBlockEntity.HELM_IDX_SHIP_ALERT);
-
-        int y = top + 22;
-        ConsoleChrome.text(graphics, font, ConsoleTypography.VALUE, controlLine(tokenHeld, status), left, y);
-        y += ConsoleSpacing.ROW_HEIGHT;
-        ConsoleChrome.text(graphics, font, ConsoleTypography.LABEL, velocityLine(speed, velX, velY, velZ), left, y);
-        y += ConsoleSpacing.ROW_HEIGHT;
-
-        int actuatorsColor = saturated
-                ? ConsolePalette.stateArgb(ConsoleState.WARNING, accessibility)
-                : ConsolePalette.textArgb(ConsoleTypography.LABEL);
-        ConsoleChrome.text(graphics, font, ConsoleTypography.LABEL,
-                actuatorsLine(feasible, excluded, saturated), left, y, actuatorsColor);
-        y += ConsoleSpacing.ROW_HEIGHT;
-
-        int degradedColor = degraded > 0
-                ? ConsolePalette.stateArgb(ConsoleState.WARNING, accessibility)
-                : ConsolePalette.textArgb(ConsoleTypography.LABEL);
-        ConsoleChrome.text(graphics, font, ConsoleTypography.LABEL, degradedLine(degraded), left, y, degradedColor);
-        y += ConsoleSpacing.ROW_HEIGHT;
-
-        ConsoleChrome.text(graphics, font, ConsoleTypography.LABEL, shipConditionLine(shipAlert), left, y,
-                AlertPalette.levelArgb(shipAlert, accessibility));
+        HelmConsolePanel.render(
+                new HelmConsoleSurface(graphics, font), leftPos, topPos, title, lastView, accessibility);
     }
 
-    private static Component controlLine(boolean tokenHeld, int status) {
-        Component control = Component.translatable("voidcraft.console.label_value",
-                Component.translatable("voidcraft.helm.token"),
-                Component.translatable(tokenHeld ? "voidcraft.helm.token.held" : "voidcraft.helm.token.free"));
-        Component statusValue = Component.translatable(HELM_STATUS_KEYS[Math.min(status, HELM_STATUS_KEYS.length - 1)]);
-        Component statusLine = Component.translatable("voidcraft.console.label_value",
-                Component.translatable("voidcraft.helm.status"), statusValue);
-        return control.copy().append("  ").append(statusLine);
+    private static HelmConsoleView viewOf(Inputs in) {
+        ActuatorExclusionSummary exclusions = new ActuatorExclusionSummary(
+                in.exclDestroyed(), in.exclInoperative(), in.exclDisabled(), in.exclHeatLocked(),
+                in.exclPowerStarved(), in.exclAlignmentExcluded());
+        int assists = in.assistsBitmask();
+        return HelmConsolePresentation.viewOf(
+                in.present(), in.status(), in.tokenHeld(),
+                in.velX(), in.velY(), in.velZ(),
+                in.attitude(),
+                in.requestedX(), in.requestedY(), in.requestedZ(),
+                in.achievedPermille(),
+                exclusions,
+                in.feasibleCount(), in.excludedCount(), in.degradedCount(),
+                (assists & 0x1) != 0, (assists & 0x2) != 0, (assists & 0x4) != 0,
+                in.control(),
+                in.shipAlertOrdinal());
     }
 
-    private static Component velocityLine(double speed, double velX, double velY, double velZ) {
-        Component value = Component.translatable("voidcraft.helm.velocity_line",
-                format(speed), format(velX), format(velY), format(velZ));
-        return Component.translatable("voidcraft.console.label_value_plain",
-                Component.translatable("voidcraft.helm.velocity"), value);
+    private static HelmStatus statusOf(int ordinal) {
+        HelmStatus[] values = HelmStatus.values();
+        return values[Math.max(0, Math.min(ordinal, values.length - 1))];
     }
 
-    private static Component actuatorsLine(int feasible, int excluded, boolean saturated) {
-        Component value = Component.translatable("voidcraft.helm.actuators_line", feasible, excluded);
-        Component line = Component.translatable("voidcraft.console.label_value",
-                Component.translatable("voidcraft.helm.actuators"), value);
-        return saturated ? line.copy().append("  ").append(Component.translatable("voidcraft.helm.saturated")) : line;
+    private Optional<Long> currentShip() {
+        if (minecraft == null || minecraft.player == null) {
+            return Optional.empty();
+        }
+        return VsClientShipTransforms.shipCarrying(minecraft.player);
     }
 
-    private static Component degradedLine(int degraded) {
-        return Component.translatable("voidcraft.console.label_value",
-                Component.translatable("voidcraft.helm.degraded"), degraded);
+    /**
+     * This client's own reading of the ship's attitude, off the same render transform Valkyrien
+     * Skies already draws the hull with — no new per-tick server work, per Issue #166's
+     * performance constraint.
+     *
+     * @param shipId the ship
+     * @return the attitude, empty when this client has no loaded transform for it yet
+     */
+    private Optional<ShipAttitude> attitudeOf(long shipId) {
+        if (minecraft == null || minecraft.level == null) {
+            return Optional.empty();
+        }
+        Optional<Matrix4dc> transform = VsClientShipTransforms.renderShipToWorld(minecraft.level, shipId);
+        return transform.map(ShipAttitude::fromShipToWorld);
     }
 
-    private static Component shipConditionLine(int shipAlert) {
-        Component value = Component.translatable(ALERT_KEYS[Math.min(shipAlert, ALERT_KEYS.length - 1)]);
-        return Component.translatable("voidcraft.console.label_value",
-                Component.translatable("voidcraft.bridge.ship_condition"), value);
-    }
-
-    private static String format(double value) {
-        return String.format(Locale.ROOT, "%.1f", value);
+    /** What the view was last derived from, compared by value to skip re-deriving an unchanged view. */
+    private record Inputs(
+            boolean present,
+            HelmStatus status,
+            boolean tokenHeld,
+            double velX,
+            double velY,
+            double velZ,
+            Optional<ShipAttitude> attitude,
+            int requestedX,
+            int requestedY,
+            int requestedZ,
+            int achievedPermille,
+            int exclDestroyed,
+            int exclInoperative,
+            int exclDisabled,
+            int exclHeatLocked,
+            int exclPowerStarved,
+            int exclAlignmentExcluded,
+            int feasibleCount,
+            int excludedCount,
+            int degradedCount,
+            int assistsBitmask,
+            Optional<ControlLeaseProjection> control,
+            int shipAlertOrdinal) {
     }
 
     @Override
