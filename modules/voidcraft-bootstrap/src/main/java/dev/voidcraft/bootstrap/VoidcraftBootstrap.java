@@ -825,7 +825,10 @@ public final class VoidcraftBootstrap implements ModInitializer {
         // Issue #127: the breaker is the one placed power block whose presentation is not fixed
         // at placement, so its block entity needs the same kind of bootstrap-supplied read
         // callback a physical console does (ADR-0002 D1) — this is that seam for the registry.
-        PowerBlockBridge.install(new PowerBlockStatusSourceImpl(registry));
+        // Carries its own StationGateway reference (the same instance BridgeStationBridge holds)
+        // rather than making a power block reach into the station package for a capability that
+        // has nothing to do with bridge consoles.
+        PowerBlockBridge.install(stationGateway, new PowerBlockStatusSourceImpl(registry));
         DecompressionReplicationHook decompressionReplication =
                 new DecompressionReplicationHook(
                         server, ships, stationProtocol, decompression, hazards, Optional.of(repairs));

@@ -1,6 +1,5 @@
 package dev.voidcraft.adapter.fabric.power;
 
-import dev.voidcraft.adapter.fabric.bridge.BridgeStationBridge;
 import dev.voidcraft.model.space.BlockCell;
 import dev.voidcraft.model.space.DimensionKey;
 import java.util.Optional;
@@ -15,9 +14,10 @@ import net.minecraft.world.level.block.state.BlockState;
  * The server-side presentation of one placed breaker.
  *
  * <p>Carries no authority of its own. Every tick it resolves which ship and ship-local cell it
- * sits at through the same {@code StationGateway.siteOfPlacedBlock} lookup a physical console
- * uses (ADR-0026) — a general "which ship am I on" question, not a station-specific one — and
- * then asks {@link PowerBlockStatusSource#breakerClosed} what the breaker component there is
+ * sits at through {@link PowerBlockBridge#gateway()}, the same {@code
+ * StationGateway.siteOfPlacedBlock} lookup a physical console uses (ADR-0026) — a general "which
+ * ship am I on" question, not a station-specific one — and then asks {@link
+ * PowerBlockStatusSource#breakerClosed} what the breaker component there is
  * currently committed to. When that disagrees with the block's own {@link PowerBreakerBlock#OPEN}
  * property, it writes the block state and nothing else: no component is touched, and no command
  * is submitted. Opening or closing the network only ever happens through
@@ -46,7 +46,7 @@ public final class PowerBreakerBlockEntity extends BlockEntity {
         if (!(level instanceof ServerLevel serverLevel)) {
             return;
         }
-        Optional<Boolean> closed = BridgeStationBridge.gateway()
+        Optional<Boolean> closed = PowerBlockBridge.gateway()
                 .flatMap(gateway -> gateway.siteOfPlacedBlock(dimensionOf(serverLevel), cellOf(pos)))
                 .flatMap(site -> PowerBlockBridge.statusSource()
                         .flatMap(source -> source.breakerClosed(site.ship().ship(), site.cell())));

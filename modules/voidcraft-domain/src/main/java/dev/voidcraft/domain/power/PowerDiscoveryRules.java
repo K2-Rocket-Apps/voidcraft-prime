@@ -17,9 +17,10 @@ import java.util.Set;
  * The physical discovery rules that author power components from placed blocks.
  *
  * <p>ADR-0010 keeps the production discovery catalog empty until the gameplay issue that owns a
- * block registers its rule; Issue #15 is that issue for the five power node types, and Issue #127
- * adds the sixth block — {@code reactor_core}, a second block for the existing generator type at
- * a higher default capacity, exactly as {@code emergency_cable} already is for conduit. Each rule
+ * block registers its rule; Issue #15 is that issue for the five power node types (six blocks,
+ * counting {@code emergency_cable} beside {@code power_conduit}), and Issue #127 adds the seventh
+ * block — {@code reactor_core}, a second block for the existing generator type at a higher default
+ * capacity, exactly as {@code emergency_cable} already is for conduit. Each rule
  * names {@code POWER_TOPOLOGY} so a committed block edit reaches the power system as a typed
  * invalidation rather than a rescan.
  *
@@ -72,7 +73,7 @@ public final class PowerDiscoveryRules {
     }
 
     /**
-     * Registers the six power block rules into a discovery catalog.
+     * Registers the seven power block rules into a discovery catalog.
      *
      * @param catalog the catalog to extend
      */

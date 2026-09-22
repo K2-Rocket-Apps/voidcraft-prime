@@ -525,7 +525,7 @@ second way to flip the switch. `inspect power` and `inspect component` remain th
 readers; the block's own appearance is presentation only.
 
 `scripts/power-block-flight-smoke.sh` drives the whole trunk against a real dedicated server: it
-builds the table above into one connected network beside a placed thruster bank, and asserts from
+builds the table above into one connected network beside a placed thruster, and asserts from
 `inspect power` and `inspect propulsion` that the network forms, the thruster stops reporting
 `POWER_STARVED`, and opening the placed breaker through `/voidcraftdev power breaker` isolates the
 network exactly as a fixture-installed breaker does.

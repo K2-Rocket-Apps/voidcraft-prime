@@ -18,14 +18,17 @@ import net.minecraft.world.level.material.MapColor;
  * Registers Issue #127's five placeable power blocks.
  *
  * <p>{@code power_conduit} predates this class (Issue #33's {@code RepairRegistrations}) and is
- * not re-registered here. The other five power node types had a {@code BlockTypeId}, a discovery
- * rule (already wired into {@code PowerDiscoveryRules}), a component type, an extension codec, and
- * a place in the allocator — and no way for a player to place one. This is that registration,
+ * not re-registered here. {@code power_breaker}, {@code power_generator}, {@code power_storage},
+ * and {@code power_consumer} already had a {@code BlockTypeId}, a discovery rule (already wired
+ * into {@code PowerDiscoveryRules}), a component type, an extension codec, and a place in the
+ * allocator since Issue #15 — and no way for a player to place one. This is that registration,
  * following the same pattern {@code RepairRegistrations} and {@code PropulsionRegistrations} use.
  *
- * <p>{@code reactor_core} is not a sixth power node role: it authors the same {@code
- * PowerTypes.GENERATOR} component {@code power_generator} does, at a higher default capacity. See
- * {@code PowerDiscoveryRules.DEFAULT_REACTOR_CAPACITY}.
+ * <p>{@code reactor_core} is new on every side of that list: this same change adds its {@code
+ * BlockTypeId} ({@code PowerTypes.REACTOR_CORE_BLOCK}) and its discovery-rule registration. It is
+ * not a sixth power node role, though — it authors the same {@code PowerTypes.GENERATOR} component
+ * {@code power_generator} does, reusing that type's existing codec and allocator wiring, at a
+ * higher default capacity. See {@code PowerDiscoveryRules.DEFAULT_REACTOR_CAPACITY}.
  */
 public final class PowerRegistrations {
 

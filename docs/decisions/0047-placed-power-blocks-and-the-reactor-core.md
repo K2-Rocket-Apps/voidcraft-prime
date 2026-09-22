@@ -52,7 +52,8 @@ The issue's own scope and acceptance criteria are explicit and were checked agai
 code before writing a line of this: "Register a `voidcraft:reactor_core` block and its discovery
 rule" is a bullet distinct from the one registering the other four, and "All four remaining power
 blocks and `reactor_core` are registered as blocks and items" counts five. So `PowerTypes` gains a
-sixth `BlockTypeId`:
+seventh `BlockTypeId` (`CONDUIT_BLOCK`, `EMERGENCY_CABLE_BLOCK`, `BREAKER_BLOCK`, `GENERATOR_BLOCK`,
+`STORAGE_BLOCK`, and `CONSUMER_BLOCK` already existed):
 
 ```java
 public static final BlockTypeId REACTOR_CORE_BLOCK = new BlockTypeId("voidcraft", "reactor_core");
@@ -110,7 +111,11 @@ guarded so an unchanged tick writes nothing. `PowerBlockBridge` is the same stat
 `BridgeStationBridge` and `RepairInteractionBridge` already use: `voidcraft-adapter-fabric` may
 depend only on `voidcraft-model`, `voidcraft-contract`, and `voidcraft-application` (ADR-0002 D1),
 so a block entity that needs to read live `voidcraft-domain` state needs a callback the composition
-root installs, not a direct import.
+root installs, not a direct import. `PowerBlockBridge` carries its own `StationGateway` reference
+(the same instance `BridgeStationBridge` holds, installed alongside it) for exactly this reason:
+`PowerBreakerBlockEntity` reaches `siteOfPlacedBlock` through the power package's own seam rather
+than importing the station-named `BridgeStationBridge` for a capability that has nothing to do
+with bridge consoles.
 
 `PowerBlockStatusSourceImpl` (`voidcraft-bootstrap`) implements the callback with the same bounded
 single-cell `ComponentRegistry.inRegion` query `IncrementalComponentDiscovery.reconcile` and

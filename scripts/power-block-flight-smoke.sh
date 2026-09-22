@@ -1,9 +1,9 @@
 #!/usr/bin/env bash
 #
 # Proves, against a real dedicated server and a real Valkyrien Skies ship, that
-# a power trunk a *player placed* feeds a placed thruster bank, and that a
-# placed breaker isolates the network exactly as a fixture-installed one does
-# — with no `fixture install` anywhere in the run.
+# a power trunk a *player placed* feeds a placed thruster, and that a placed
+# breaker isolates the network exactly as a fixture-installed one does — with
+# no `fixture install` anywhere in the run.
 #
 # WHY THIS SCRIPT EXISTS
 #

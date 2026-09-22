@@ -120,14 +120,14 @@ The GitHub issue is the unit of ownership. A valid implementation issue contains
   Issue #157 with every gate green. It never places a power block either, so its own thrusters are
   correctly `POWER_STARVED` — that is this script's own scope, not a remaining gap:
   `scripts/power-block-flight-smoke.sh` (Issue #127) is the run that builds a power trunk beside a
-  thruster bank and asserts the same actuators become fed. See
+  placed thruster and asserts the same actuator becomes fed. See
   [`docs/dev-commands.md`](docs/dev-commands.md) and
   [ADR-0046](docs/decisions/0046-placed-thruster-orientation-and-discovery-refusal.md).
 - `scripts/power-block-flight-smoke.sh` places `voidcraft:power_generator` (or `reactor_core`),
   conduit, `voidcraft:power_breaker`, `voidcraft:power_storage`, and `voidcraft:power_consumer`
-  blocks into one connected trunk beside a placed thruster bank on a real dedicated server, and
+  blocks into one connected trunk beside a placed thruster on a real dedicated server, and
   asserts from `inspect power` and `inspect propulsion` that the network forms with the declared
-  generation/storage/demand the placed blocks name, that the thruster bank stops reporting
+  generation/storage/demand the placed blocks name, that the thruster stops reporting
   `POWER_STARVED`, and that opening the placed breaker through `/voidcraftdev power breaker`
   isolates the network exactly as a fixture-installed breaker does — closing the gap
   `block-built-flight-smoke.sh` named. See [`docs/dev-commands.md`](docs/dev-commands.md) and

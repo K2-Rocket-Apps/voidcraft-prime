@@ -16,7 +16,7 @@ which includes, for this issue specifically:
 
 | Suite | Proves |
 |---|---|
-| `:voidcraft-domain:test --tests "*PowerDiscoveryRulesTest"` | all six power block rules (conduit, emergency cable, breaker, generator, storage, consumer, and the new `reactor_core`) register on `POWER_TOPOLOGY`; a freshly placed breaker is closed; each block's declared capacity is the one a player actually gets; `reactor_core` authors the same `power/generator` type `power_generator` does, at `DEFAULT_REACTOR_CAPACITY` (1024 W) — pinned against `ReactorTuning.defaults().warpCoreThresholdWatts()` rather than a copied literal, so a future tuning change that raises the threshold fails loudly; no power rule refuses an unoriented sample, because none of the six reads facing |
+| `:voidcraft-domain:test --tests "*PowerDiscoveryRulesTest"` | all seven power block rules (conduit, emergency cable, breaker, generator, storage, consumer, and the new `reactor_core`) register on `POWER_TOPOLOGY`; a freshly placed breaker is closed; each block's declared capacity is the one a player actually gets; `reactor_core` authors the same `power/generator` type `power_generator` does, at `DEFAULT_REACTOR_CAPACITY` (1024 W) — pinned against `ReactorTuning.defaults().warpCoreThresholdWatts()` rather than a copied literal, so a future tuning change that raises the threshold fails loudly; no power rule refuses an unoriented sample, because none of the seven reads facing |
 | `test --tests "*PowerBlockRegistrationTest"` (`voidcraft-bootstrap`) | the registered Minecraft id and the `BlockTypeId` the discovery pass looks for agree, for all five newly registered blocks; every one is priced through `ProductionMaterialCatalog` as `ship_system`; placing each authors the expected component; the composition root wires `PowerRegistrations.registerAll()` alongside the already-wired `PowerTypes`/`PowerDiscoveryRules` registration; `registerAll` actually registers all five blocks and the breaker's block entity type; the breaker's blockstate carries both an `open=true` and an `open=false` variant |
 | `test --tests "*ClientAssetCompletenessTest"` | all five new ids have a resolvable blockstate, block model, item model, every texture the model names, and a lang key |
 | `test --tests "*DevFixtureRigTest"` | `fixture install` now also refuses on a hull that already has a placed power component (mirroring the existing placed-actuator guard), so it cannot double-count generation, storage, and demand beside a hand-built trunk |
@@ -54,8 +54,12 @@ component#9 voidcraft:thruster/maneuvering ... thruster:max=250000N state=ENABLE
 power: networks=1 isolated=0 topologyVersion=16 ownershipValid=true dirty=false
 power-net#1:nodes=8:conduits=4:breakers=1:gen=1024:store=32:demand=8:bottleneck=16:alloc=g80/c16/ch0/dch0/u64
 
-power-node#1 mode=RUNNING ceiling=80W requested=80W utilized=16W heat=0(+16/-16/-0) coolant=8000 coolingDamage=0‰ alarm=NOMINAL cause=NONE
+power-node#1 mode=RUNNING ceiling=80W requested=80W utilized=16W heat=0(+16/-16/-0) coolant=8000 coolingDamage=0? alarm=NOMINAL cause=NONE
 ```
+
+(`coolingDamage=0?`: `ReactorInspector`'s own format string prints a per-mille sign there, but the
+captured log's own encoding wrote a literal `?` in its place — quoted here exactly as the run's log
+file recorded it rather than corrected, since this README's evidence is the log, not the source.)
 
 A trunk of `reactor_core`, four conduits, a breaker, storage, and a consumer, built entirely from
 `/setblock`, formed exactly one eight-node network whose declared generation (1024 W), storage
