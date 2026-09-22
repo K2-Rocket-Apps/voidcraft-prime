@@ -306,8 +306,8 @@ class LauncherFireHandlerTest {
     }
 
     private ComponentRecord registerMagazine(ComponentKey feedsLauncher, MagazineState state) {
-        MagazineExtension extension =
-                new MagazineExtension(LauncherTypes.MAGAZINE, feedsLauncher, MunitionKind.MISSILE, state);
+        MagazineExtension extension = new MagazineExtension(
+                LauncherTypes.MAGAZINE, Optional.of(feedsLauncher), MunitionKind.MISSILE, state);
         return components.register(
                 ship,
                 LauncherTypes.MAGAZINE,

@@ -9,12 +9,15 @@ import dev.voidcraft.adapter.fabric.repair.FabricRepairGateway;
 import dev.voidcraft.adapter.fabric.repair.FabricRepairInventory;
 import dev.voidcraft.adapter.fabric.repair.RepairInteractionBridge;
 import dev.voidcraft.adapter.fabric.ewar.EwarRegistrations;
+import dev.voidcraft.adapter.fabric.launcher.LauncherRegistrations;
+import dev.voidcraft.adapter.fabric.pointdefense.PointDefenseRegistrations;
 import dev.voidcraft.adapter.fabric.power.PowerBlockBridge;
 import dev.voidcraft.adapter.fabric.power.PowerRegistrations;
 import dev.voidcraft.adapter.fabric.propulsion.PropulsionRegistrations;
 import dev.voidcraft.adapter.fabric.repair.RepairRegistrations;
 import dev.voidcraft.adapter.fabric.protection.ProtectionCommands;
 import dev.voidcraft.adapter.fabric.shield.ShieldRegistrations;
+import dev.voidcraft.adapter.fabric.weapon.WeaponRegistrations;
 import dev.voidcraft.adapter.vs.VsShipAdapter;
 import dev.voidcraft.adapter.vs.VsTestShipFixture;
 import dev.voidcraft.application.atmosphere.AtmosphereTickDriver;
@@ -89,8 +92,11 @@ import dev.voidcraft.domain.damage.ProductionMaterialCatalog;
 import dev.voidcraft.domain.helm.HelmCommands;
 import dev.voidcraft.domain.helm.HelmSystem;
 import dev.voidcraft.domain.helm.PhysicsResultIngestor;
+import dev.voidcraft.domain.launcher.LauncherDiscoveryRules;
+import dev.voidcraft.domain.launcher.LauncherMagazineAssociationSystem;
 import dev.voidcraft.domain.launcher.LauncherSystem;
 import dev.voidcraft.domain.launcher.LauncherTypes;
+import dev.voidcraft.domain.pointdefense.PointDefenseDiscoveryRules;
 import dev.voidcraft.domain.pointdefense.PointDefenseSystem;
 import dev.voidcraft.domain.pointdefense.PointDefenseTypes;
 import dev.voidcraft.domain.power.PowerAllocationCommands;
@@ -210,6 +216,7 @@ import dev.voidcraft.domain.station.StationProtocol;
 import dev.voidcraft.domain.station.StationRegistry;
 import dev.voidcraft.domain.station.StationSwitchAuthority;
 import dev.voidcraft.domain.station.WeaponFireHandler;
+import dev.voidcraft.domain.weapon.WeaponDiscoveryRules;
 import dev.voidcraft.domain.weapon.WeaponSystem;
 import dev.voidcraft.domain.weapon.WeaponTypes;
 import dev.voidcraft.model.actor.ActorKeys;
@@ -371,6 +378,9 @@ public final class VoidcraftBootstrap implements ModInitializer {
         ShieldRegistrations.registerAll();
         PowerRegistrations.registerAll();
         AtmosphereRegistrations.registerAll();
+        WeaponRegistrations.registerAll();
+        LauncherRegistrations.registerAll();
+        PointDefenseRegistrations.registerAll();
         // Issue #168's sound events. Registered on the server too so both sides hold the same
         // sound-event registry; only a client ever plays one.
         CombatSounds.registerAll();
@@ -458,6 +468,9 @@ public final class VoidcraftBootstrap implements ModInitializer {
         EwarDiscoveryRules.registerInto(discoveryCatalog);
         ThrusterDiscoveryRules.registerInto(discoveryCatalog);
         ShieldDiscoveryRules.registerInto(discoveryCatalog);
+        WeaponDiscoveryRules.registerInto(discoveryCatalog);
+        LauncherDiscoveryRules.registerInto(discoveryCatalog);
+        PointDefenseDiscoveryRules.registerInto(discoveryCatalog);
         IncrementalComponentDiscovery discovery = new IncrementalComponentDiscovery(
                 registry,
                 discoveryCatalog,
@@ -739,6 +752,11 @@ public final class VoidcraftBootstrap implements ModInitializer {
         lockQuality.useInterference(interference);
         LauncherSystem launchers = new LauncherSystem(
                 registry, allocation, projectileRegistry, ships.state(), automationActors);
+        // Issue #132: a placed magazine block authors an unassociated component through discovery
+        // (no BlockSample-scoped rule can name a real launcher's ComponentKey); this is how a
+        // magazine's launcher gets assigned, exactly as ShieldSystem listens for placed emitters.
+        LauncherMagazineAssociationSystem magazineAssociation = new LauncherMagazineAssociationSystem(registry);
+        registry.addListener(magazineAssociation);
         ProjectileSystem projectiles = new ProjectileSystem(
                 projectileRegistry, lockQuality, ships.state(), ships.locator(), ships.blocks(), damage,
                 ships.directory());
@@ -1062,7 +1080,8 @@ public final class VoidcraftBootstrap implements ModInitializer {
                 decompressionReplication,
                 bridgeReadouts, thrusterPlumes, hullImpactReplication,
                 atmospherePersister, hazardPersister, compartmentExecutor,
-                launchers, projectiles, pointDefense, repairs, repairDriver, repairGateway, repairInventory,
+                launchers, magazineAssociation, projectiles, pointDefense, repairs, repairDriver, repairGateway,
+                repairInventory,
                 emergencyCables, emergencyCablePersister, repairTaskPersister,
                 sensorDriver, knowledge, scienceReplication, protection,
                 ewar, decoyLaunchers, decoyContacts, interference, spoofOverlay, spoofProjections,
@@ -1217,6 +1236,7 @@ public final class VoidcraftBootstrap implements ModInitializer {
             // the next tick's decision.
             active.airlocks().solve(ship, active.ships().tick());
             active.hazards().solve(ship.ship(), active.ships().tick());
+            active.magazineAssociation().reconcile(ship, active.ships().tick());
             active.launchers().solve(ship, active.ships().tick());
             active.pointDefense().solve(ship, active.ships().tick());
             // P6, after P5: an emitter's heat and its thermal trip are advanced against the watts
@@ -1464,6 +1484,7 @@ public final class VoidcraftBootstrap implements ModInitializer {
             HazardPersister hazardPersister,
             ThreadPoolCompartmentJobExecutor compartmentExecutor,
             LauncherSystem launchers,
+            LauncherMagazineAssociationSystem magazineAssociation,
             ProjectileSystem projectiles,
             PointDefenseSystem pointDefense,
             RepairSystem repairs,

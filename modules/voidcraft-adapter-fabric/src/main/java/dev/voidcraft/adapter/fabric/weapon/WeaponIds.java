@@ -1,0 +1,28 @@
+package dev.voidcraft.adapter.fabric.weapon;
+
+import net.minecraft.resources.ResourceLocation;
+
+/**
+ * Registered ids for Issue #132's two placeable weapon mount blocks.
+ *
+ * <p>These strings are load-bearing twice over: once here, where they name a Minecraft block, and
+ * once in {@code WeaponTypes}' {@code BlockTypeId} constants, where they name the thing the
+ * discovery pass looks for. {@code WeaponBlockRegistrationTest} asserts the two agree, exactly as
+ * {@code ThrusterBlockRegistrationTest} does for Issue #130's propulsion blocks.
+ *
+ * <p>New ids, unlike {@code thruster}/{@code shield_emitter}: no prior issue priced a weapon mount
+ * block in {@code ProductionMaterialCatalog}, so {@code beam_mount}/{@code spinal_mount} are minted
+ * fresh here and priced alongside the other ship-system blocks by this same issue.
+ */
+public final class WeaponIds {
+
+    public static final ResourceLocation BEAM_MOUNT = id("beam_mount");
+    public static final ResourceLocation SPINAL_MOUNT = id("spinal_mount");
+
+    private WeaponIds() {
+    }
+
+    private static ResourceLocation id(String path) {
+        return new ResourceLocation("voidcraft", path);
+    }
+}

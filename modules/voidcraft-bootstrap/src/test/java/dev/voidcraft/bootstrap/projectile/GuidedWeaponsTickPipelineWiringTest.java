@@ -223,7 +223,7 @@ class GuidedWeaponsTickPipelineWiringTest {
                 new ComponentHealth(10, 10),
                 ComponentOperatingState.OPERATIONAL,
                 Optional.of(new MagazineExtension(
-                        LauncherTypes.MAGAZINE, launcher, MunitionKind.MISSILE,
+                        LauncherTypes.MAGAZINE, Optional.of(launcher), MunitionKind.MISSILE,
                         new MagazineState(5, 0, MunitionKind.MISSILE))),
                 ComponentCause.FIXTURE,
                 tick);

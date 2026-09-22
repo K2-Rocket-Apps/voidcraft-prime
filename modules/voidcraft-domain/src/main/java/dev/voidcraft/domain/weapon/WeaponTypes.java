@@ -2,6 +2,7 @@ package dev.voidcraft.domain.weapon;
 
 import dev.voidcraft.domain.component.ComponentTypeCatalog;
 import dev.voidcraft.domain.component.ComponentTypeDescriptor;
+import dev.voidcraft.model.block.BlockTypeId;
 import dev.voidcraft.model.component.CapabilityId;
 import dev.voidcraft.model.component.ComponentTypeId;
 import java.util.Set;
@@ -17,6 +18,15 @@ public final class WeaponTypes {
 
     /** Declared by both mount types; the power allocator's and station handler's capability query. */
     public static final CapabilityId WEAPON_MOUNT = new CapabilityId("voidcraft", "weapon/mount");
+
+    /**
+     * The block a placed beam mount is. New id: no prior issue priced a weapon mount block in
+     * {@code ProductionMaterialCatalog}, unlike {@code voidcraft:thruster}/{@code shield_emitter}.
+     */
+    public static final BlockTypeId BEAM_MOUNT_BLOCK = new BlockTypeId("voidcraft", "beam_mount");
+
+    /** The block a placed spinal mount is. */
+    public static final BlockTypeId SPINAL_MOUNT_BLOCK = new BlockTypeId("voidcraft", "spinal_mount");
 
     private WeaponTypes() {
     }
