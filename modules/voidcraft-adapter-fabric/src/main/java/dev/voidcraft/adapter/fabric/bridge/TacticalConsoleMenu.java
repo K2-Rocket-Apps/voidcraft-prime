@@ -10,21 +10,16 @@ import org.jetbrains.annotations.Nullable;
 /**
  * The synced menu behind the Tactical console screen.
  *
- * <p>It carries almost nothing, and that is the design rather than an unfinished state: what
- * Tactical reads is <b>per observer</b>, not per hull. This seat's own locks — with their state,
- * quality, acquisition progress, committed cause, and the interference against its own suite —
- * already reach this player on {@code voidcraft:science_report}, filtered by the server to what
- * this observer is entitled to know (Issue #36). A {@link ContainerData} is a per-hull channel
- * open to whoever has the block in front of them, so republishing any of that here would be a
- * second, wider path to facts the narrow one already delivers correctly.
- *
- * <p>What does belong here is the one fact that is the hull's rather than the observer's: the
- * ship's alert level, which draws this console's border the same way it draws Helm's and
- * Engineering's.
- *
- * <p>There is no command surface yet. Designating a target is {@code TARGETING_SELECT}, which
- * needs a target to name — the contact list this console does not yet draw (Issue #162). Adding a
- * button with nothing to point it at would be inventing a command path rather than building one.
+ * <p>Two things travel through this menu, and only two: the ship's alert level ({@code
+ * TAC_IDX_SHIP_ALERT}), which draws this console's border the same way it draws Helm's and
+ * Engineering's, and the button-click command surface for the shield overcharge, weapon/launcher
+ * fire, and point-defense-mode presets {@link BridgeStationBlockEntity#handleTacticalButton}
+ * applies. Everything else Tactical shows — shield region detail, and this seat's own locks —
+ * travels a narrower channel than this per-hull {@link ContainerData}: shield/weapon detail rides
+ * the role-gated {@code voidcraft:bridge_readout} channel (Issue #135), and this seat's locks
+ * arrive on {@code voidcraft:science_report}, filtered by the server to what this observer is
+ * entitled to know (Issue #36). Republishing either through this wider, per-hull channel would be
+ * a second, duplicate path to facts the narrow ones already deliver correctly.
  */
 public final class TacticalConsoleMenu extends AbstractContainerMenu {
 
@@ -51,6 +46,14 @@ public final class TacticalConsoleMenu extends AbstractContainerMenu {
         this.data = data;
         this.blockEntity = blockEntity;
         addDataSlots(data);
+    }
+
+    @Override
+    public boolean clickMenuButton(Player player, int id) {
+        if (blockEntity != null) {
+            blockEntity.handleButton(player, id);
+        }
+        return true;
     }
 
     /**

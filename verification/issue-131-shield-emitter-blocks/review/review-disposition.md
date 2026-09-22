@@ -10,7 +10,7 @@ briefs (research-and-implement vs. adversarial-verify-by-execution).
    invisible to a recharge tick or a hit, since both already read through a dead key, but wrong on
    `/voidcraftdev inspect shield`'s own count. `ShieldSystem#reconcileEmitterAssociations`'s
    removal scan now also drops any key that no longer exists in the registry at all, regardless of
-   the origin it once had. See ADR-0047 D5. Closed and re-verified by execution
+   the origin it once had. See ADR-0048 D5. Closed and re-verified by execution
    (`ShieldEmitterPlacementIntegrationTest#destroyingAnEmitterDegradesOnlyItsOwnRegion` and
    `#placeBreakAndReplace`, both green).
 

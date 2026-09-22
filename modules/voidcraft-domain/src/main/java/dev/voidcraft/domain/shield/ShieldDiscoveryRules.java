@@ -35,7 +35,7 @@ import java.util.Set;
  * access to a ship's field geometry, so it cannot classify a position into a region. {@code
  * ShieldSystem} does that itself, reacting to the {@link
  * dev.voidcraft.domain.component.ComponentListener} events this rule's authored components raise
- * — see ADR-0047.
+ * — see ADR-0048.
  */
 public final class ShieldDiscoveryRules {
 

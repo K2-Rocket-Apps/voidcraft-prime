@@ -5,8 +5,11 @@ import dev.voidcraft.adapter.vs.VsShipAdapter;
 import dev.voidcraft.contract.bridge.BridgeReadoutProjection;
 import dev.voidcraft.domain.bridge.BridgeAlertSystem;
 import dev.voidcraft.domain.component.ComponentRegistry;
+import dev.voidcraft.domain.hazard.HazardSystem;
 import dev.voidcraft.domain.helm.HelmSystem;
 import dev.voidcraft.domain.power.ReactorThermalSystem;
+import dev.voidcraft.domain.repair.RepairSystem;
+import dev.voidcraft.domain.shield.ShieldSystem;
 import dev.voidcraft.domain.station.StationProtocol;
 import dev.voidcraft.domain.station.StationRegistry;
 import dev.voidcraft.model.actor.ActorKey;
@@ -65,6 +68,9 @@ public final class BridgeReadoutReplicationHook {
      * @param components the component registry
      * @param reactors the authoritative reactor/thermal system
      * @param registry the physical station index
+     * @param shields the authoritative shield system, Tactical's own detail
+     * @param hazards the authoritative hazard system, half of Damage Control's own detail
+     * @param repairs the authoritative repair system, the other half of Damage Control's own detail
      */
     public BridgeReadoutReplicationHook(
             MinecraftServer server,
@@ -74,12 +80,16 @@ public final class BridgeReadoutReplicationHook {
             HelmSystem helm,
             ComponentRegistry components,
             ReactorThermalSystem reactors,
-            StationRegistry registry) {
+            StationRegistry registry,
+            ShieldSystem shields,
+            HazardSystem hazards,
+            RepairSystem repairs) {
         this.server = Objects.requireNonNull(server, "server");
         this.ships = Objects.requireNonNull(ships, "ships");
         this.stations = Objects.requireNonNull(stations, "stations");
         this.sources = new BridgeReadoutSources(
-                alerts, helm, components, reactors, stations, registry, this::nameOf);
+                alerts, helm, components, reactors, stations, registry, this::nameOf,
+                shields, hazards, repairs);
     }
 
     /**

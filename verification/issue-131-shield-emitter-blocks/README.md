@@ -1,7 +1,7 @@
 # Issue #131 — a hand-placed shield emitter becomes a region's own coverage
 
 The decision record is
-[ADR-0047](../../docs/decisions/0047-shield-emitter-block-placement-and-region-association.md).
+[ADR-0048](../../docs/decisions/0048-shield-emitter-block-placement-and-region-association.md).
 
 ## What runs on every build
 
@@ -18,14 +18,14 @@ which includes, for this issue specifically:
 | `:voidcraft-domain:test --tests "*ShieldDiscoveryRulesTest"` | the block registers on `SHIELD_STATE` and `POWER_TOPOLOGY`; a placed emitter is authored operational, healthy, with no extension; an unfaced sample still authors one, because the type has no orientation to miss; and the registered block id is the one `ProductionMaterialCatalog` already prices |
 | `:test --tests "*ShieldBlockRegistrationTest"` | the registered Minecraft id is the id the discovery catalog looks for; the emitter id is the one `ProductionMaterialCatalog` already names; the composition root wires the block, the discovery rule, the component type, *and* the new `registry.addListener(shields)` line region association depends on; `ShieldRegistrations.registerAll` actually registers the block and its item; and the block carries exactly one blockstate variant — no facing, unlike a thruster |
 | `:test --tests "*ClientAssetCompletenessTest"` | `voidcraft:shield_emitter` has a resolvable blockstate, block model, item model, every texture the model names, and a lang key |
-| `:voidcraft-adapter-fake:test --tests "*ShieldEmitterPlacementIntegrationTest"` | 9 cases: a placed emitter associates to the region its position implies, proved on all six faces; a forward-starboard boundary cell resolves by the documented tie order; placement raises `SHIELD_STATE` and `POWER_TOPOLOGY` on the cell, never a whole-ship invalidation; place, break, and place elsewhere carries authorship, association, and removal correctly, with nothing left behind; power follows adjacency for a placed emitter exactly as it already does for a fixture-installed one, and an isolated placement is unpowered; a hull extension that recentres the fitted field box reassociates an *unmoved* emitter to the region the new box implies — the `ShipFrame`/geometry version-bump interaction ADR-0047 D4 documents; destroying one of two emitters on a region drops its emitter-derived nominal capacity and demand; a block-built emitter and a fixture-installed one on matching trunks are served the same watts and absorb the same energy from the same stimulus; and an unload/reload keeps the same component identity and the same region association |
+| `:voidcraft-adapter-fake:test --tests "*ShieldEmitterPlacementIntegrationTest"` | 9 cases: a placed emitter associates to the region its position implies, proved on all six faces; a forward-starboard boundary cell resolves by the documented tie order; placement raises `SHIELD_STATE` and `POWER_TOPOLOGY` on the cell, never a whole-ship invalidation; place, break, and place elsewhere carries authorship, association, and removal correctly, with nothing left behind; power follows adjacency for a placed emitter exactly as it already does for a fixture-installed one, and an isolated placement is unpowered; a hull extension that recentres the fitted field box reassociates an *unmoved* emitter to the region the new box implies — the `ShipFrame`/geometry version-bump interaction ADR-0048 D4 documents; destroying one of two emitters on a region drops its emitter-derived nominal capacity and demand; a block-built emitter and a fixture-installed one on matching trunks are served the same watts and absorb the same energy from the same stimulus; and an unload/reload keeps the same component identity and the same region association |
 
 ## Independent review
 
 Two independent review passes, both separate agent contexts with deliberately different briefs.
 Both found real issues, both closed and re-verified by execution — see
 [`review/review-disposition.md`](review/review-disposition.md) for the full account: a dead
-emitter key not being pruned from its region until reload (ADR-0047 D5), and the smoke script
+emitter key not being pruned from its region until reload (ADR-0048 D5), and the smoke script
 missing its executable bit. The fixture-rig non-regression, tick-ordering, classifier-math, and
 bounded-performance risk areas were all independently traced and confirmed sound, by code and by
 forced (non-cached) test re-runs.

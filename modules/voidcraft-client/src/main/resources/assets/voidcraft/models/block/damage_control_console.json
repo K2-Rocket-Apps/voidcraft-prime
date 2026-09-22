@@ -1,0 +1,8 @@
+{
+  "parent": "block/orientable",
+  "textures": {
+    "top": "voidcraft:block/damage_control_console_top",
+    "front": "voidcraft:block/damage_control_console_front",
+    "side": "voidcraft:block/damage_control_console_side"
+  }
+}

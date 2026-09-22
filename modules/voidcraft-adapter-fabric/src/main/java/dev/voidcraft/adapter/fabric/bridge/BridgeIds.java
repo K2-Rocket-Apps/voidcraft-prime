@@ -20,6 +20,15 @@ public final class BridgeIds {
     /** Physical Tactical console block, block entity, and menu. */
     public static final ResourceLocation TACTICAL_CONSOLE = id("tactical_console");
 
+    /** Physical Science console block, block entity, and menu. */
+    public static final ResourceLocation SCIENCE_CONSOLE = id("science_console");
+
+    /** Physical Captain console block, block entity, and menu. */
+    public static final ResourceLocation CAPTAIN_CONSOLE = id("captain_console");
+
+    /** Physical Damage Control console block, block entity, and menu. */
+    public static final ResourceLocation DAMAGE_CONTROL_CONSOLE = id("damage_control_console");
+
     /** Physical external-view instrument block, block entity, and menu. */
     public static final ResourceLocation VIEWPORT = id("viewport");
 

@@ -8,6 +8,8 @@ import dev.voidcraft.adapter.fabric.repair.FabricRepairGateway;
 import dev.voidcraft.adapter.fabric.repair.FabricRepairInventory;
 import dev.voidcraft.adapter.fabric.repair.RepairInteractionBridge;
 import dev.voidcraft.adapter.fabric.ewar.EwarRegistrations;
+import dev.voidcraft.adapter.fabric.power.PowerBlockBridge;
+import dev.voidcraft.adapter.fabric.power.PowerRegistrations;
 import dev.voidcraft.adapter.fabric.propulsion.PropulsionRegistrations;
 import dev.voidcraft.adapter.fabric.repair.RepairRegistrations;
 import dev.voidcraft.adapter.fabric.protection.ProtectionCommands;
@@ -34,6 +36,7 @@ import dev.voidcraft.bootstrap.ewar.LiveInterferenceIndex;
 import dev.voidcraft.bootstrap.ewar.LockChangeDiagnostics;
 import dev.voidcraft.bootstrap.atmosphere.DecompressionReplicationHook;
 import dev.voidcraft.bootstrap.pointdefense.PointDefenseFireBroadcastHook;
+import dev.voidcraft.bootstrap.power.PowerBlockStatusSourceImpl;
 import dev.voidcraft.bootstrap.projectile.ProjectileBroadcastHook;
 import dev.voidcraft.bootstrap.propulsion.ThrusterPlumeBroadcastHook;
 import dev.voidcraft.bootstrap.sensor.ScienceReplicationHook;
@@ -359,6 +362,7 @@ public final class VoidcraftBootstrap implements ModInitializer {
         EwarRegistrations.registerAll();
         PropulsionRegistrations.registerAll();
         ShieldRegistrations.registerAll();
+        PowerRegistrations.registerAll();
         // Issue #168's sound events. Registered on the server too so both sides hold the same
         // sound-event registry; only a client ever plays one.
         CombatSounds.registerAll();
@@ -827,6 +831,13 @@ public final class VoidcraftBootstrap implements ModInitializer {
                 reactors, Optional.of(shieldPower), Optional.of(decompression), Optional.of(hazards));
         BridgeStationBridge.install(
                 stationGateway, new BridgeStatusSourceImpl(reactors, helm, registry, bridgeAlerts));
+        // Issue #127: the breaker is the one placed power block whose presentation is not fixed
+        // at placement, so its block entity needs the same kind of bootstrap-supplied read
+        // callback a physical console does (ADR-0002 D1) — this is that seam for the registry.
+        // Carries its own StationGateway reference (the same instance BridgeStationBridge holds)
+        // rather than making a power block reach into the station package for a capability that
+        // has nothing to do with bridge consoles.
+        PowerBlockBridge.install(stationGateway, new PowerBlockStatusSourceImpl(registry));
         DecompressionReplicationHook decompressionReplication =
                 new DecompressionReplicationHook(
                         server, ships, stationProtocol, decompression, hazards, Optional.of(repairs));
@@ -835,7 +846,8 @@ public final class VoidcraftBootstrap implements ModInitializer {
         // also travels as a role-scoped Voidcraft packet, so what a seat may see is decided by the
         // server's permission table rather than by which block a player is standing at.
         BridgeReadoutReplicationHook bridgeReadouts = new BridgeReadoutReplicationHook(
-                server, ships, stationProtocol, bridgeAlerts, helm, registry, reactors, stations);
+                server, ships, stationProtocol, bridgeAlerts, helm, registry, reactors, stations,
+                shields, hazards, repairs);
 
         // Issue #157: the committed propulsion solution reaches a client as exhaust, and as
         // nothing else. The hook supplies the frame and the addresses; what may be published is
@@ -1267,6 +1279,7 @@ public final class VoidcraftBootstrap implements ModInitializer {
             // well as below is what stops world two's consoles binding into world one's registry.
             DevCommandBridge.uninstall();
             BridgeStationBridge.uninstall();
+            PowerBlockBridge.uninstall();
             RepairInteractionBridge.uninstall();
             return;
         }
@@ -1328,6 +1341,7 @@ public final class VoidcraftBootstrap implements ModInitializer {
             // read-only would otherwise throw past this line and leave a dead StationGateway
             // installed as a static for the rest of the JVM's life.
             BridgeStationBridge.uninstall();
+            PowerBlockBridge.uninstall();
             RepairInteractionBridge.uninstall();
             runtime = null;
         }

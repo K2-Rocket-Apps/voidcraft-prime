@@ -1,4 +1,4 @@
-# ADR-0047: Shield emitter block placement — position-derived region association, not orientation
+# ADR-0048: Shield emitter block placement — position-derived region association, not orientation
 
 - **Status:** **Proposed** — the placement path Issue #131 specifies: `ShieldDiscoveryRules`
   authors a bare `voidcraft:shield/emitter` component from a placed `voidcraft:shield_emitter`

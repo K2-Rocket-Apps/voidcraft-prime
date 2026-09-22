@@ -730,7 +730,7 @@ public final class ShieldSystem
      * ComponentOrigin#EXPLICIT} origin — is deliberately ignored: {@link ShieldCommands#setEmitters}
      * already put it wherever the caller chose, and reassociating it by position would silently
      * override that choice, and would refuse the fixture rig's own subsequent {@code setEmitters}
-     * call outright once the emitter already sat in a different region (see ADR-0047 D3).
+     * call outright once the emitter already sat in a different region (see ADR-0048 D3).
      *
      * @param event the committed component event
      */
@@ -868,7 +868,7 @@ public final class ShieldSystem
         // Either trigger reconciles every physically-placed emitter's region from its cell
         // against the bank's current geometry: a hull extension that just moved the field box
         // (geometryChanged) can move every emitter's classification, not only a freshly placed
-        // one's, and that is exactly the ShipFrame-version-bump interaction ADR-0047 documents.
+        // one's, and that is exactly the ShipFrame-version-bump interaction ADR-0048 documents.
         if (geometryChanged || emittersDirty.remove(key)) {
             reconcileEmitterAssociations(ship);
         }
@@ -887,7 +887,7 @@ public final class ShieldSystem
      * <p>An emitter registered by any origin other than {@link ComponentOrigin#PHYSICAL} — the
      * dev fixture rig's {@link ComponentOrigin#EXPLICIT} emitters, which {@link
      * ShieldCommands#setEmitters} already placed by an explicit region argument — is left exactly
-     * where it was put. See ADR-0047 D3 for why: this method reassociating a fixture emitter by
+     * where it was put. See ADR-0048 D3 for why: this method reassociating a fixture emitter by
      * position would silently override the region a caller chose, and {@link #setEmitters} refuses
      * outright when a key it is about to associate is already claimed by a <em>different</em>
      * region, so a stray reassociation here would break the very next {@code fixture install}.

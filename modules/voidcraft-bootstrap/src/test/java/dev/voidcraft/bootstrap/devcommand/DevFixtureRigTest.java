@@ -5,7 +5,16 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import dev.voidcraft.diagnostics.component.ComponentInspector;
+import dev.voidcraft.domain.power.PowerLinkExtension;
+import dev.voidcraft.domain.power.PowerTypes;
+import dev.voidcraft.model.component.ComponentCause;
+import dev.voidcraft.model.component.ComponentHealth;
+import dev.voidcraft.model.component.ComponentOperatingState;
+import dev.voidcraft.model.component.ComponentPlacement;
 import dev.voidcraft.model.shield.ShieldRegion;
+import dev.voidcraft.model.space.BlockCell;
+import dev.voidcraft.model.space.ModelVector;
+import java.util.Optional;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
@@ -56,6 +65,29 @@ class DevFixtureRigTest {
     void doubleInstallRefused() {
         DevFixtureRig.install(harness.context(), harness.ship());
         assertThrows(DevCommandException.class, () -> DevFixtureRig.install(harness.context(), harness.ship()));
+    }
+
+    @Test
+    @DisplayName("installing on a hull with a placed power component is refused")
+    void installOnAHullWithPlacedPowerIsRefused() {
+        // Issue #127: a placed power_generator (or any of the five power blocks) is exactly what
+        // this refusal exists for — installing the rig's own trunk beside it would double-count
+        // generation. Authored directly, the way a discovery rule would author it from a placed
+        // block, so this does not depend on the Fabric registration this module cannot construct.
+        harness.context().registry().register(
+                harness.ship(),
+                PowerTypes.GENERATOR,
+                new ComponentPlacement(new BlockCell(50, 50, 50), new ModelVector(0, 1, 0)),
+                new ComponentHealth(100, 100),
+                ComponentOperatingState.OPERATIONAL,
+                Optional.of(new PowerLinkExtension(PowerTypes.GENERATOR, 64, 32, true)),
+                ComponentCause.DISCOVERY,
+                harness.context().tick());
+
+        DevCommandException refusal = assertThrows(
+                DevCommandException.class, () -> DevFixtureRig.install(harness.context(), harness.ship()));
+        assertTrue(refusal.getMessage().contains("power component"),
+                "the refusal must name what blocked the install: " + refusal.getMessage());
     }
 
     @Test

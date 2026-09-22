@@ -286,6 +286,20 @@ final class DevFixtureRig {
                             + " them would double-count thrust and undersize the reactor. Break"
                             + " the blocks, or fly the hull you built with 'voidcraftdev helm'.");
         }
+        // Issue #127 made the rest of the power trunk placeable too, and this rig's own ledger
+        // cannot see a power block somebody bolted on any more than it could see a placed
+        // thruster: the allocator finds power nodes by capability query with no origin filter, so
+        // installing this trunk beside a hand-built one would give the network roughly double the
+        // declared generation, storage, and demand the rig sized for. Refuse out loud rather than
+        // quietly building a second trunk beside the first.
+        int placedPower = ctx.registry().byCapability(ship, PowerTypes.POWER_CONNECTABLE).size();
+        if (placedPower > 0) {
+            throw new DevCommandException(
+                    "ship " + ship + " already has " + placedPower + " power component(s) — most"
+                            + " likely from placed power blocks. Installing the rig's own trunk"
+                            + " beside them would double-count generation, storage, and demand."
+                            + " Break the blocks, or power the hull you built.");
+        }
         TickStamp tick = ctx.tick();
         HullFit fit = fitTo(ctx, ship);
         Anchor anchor = fit.anchor();

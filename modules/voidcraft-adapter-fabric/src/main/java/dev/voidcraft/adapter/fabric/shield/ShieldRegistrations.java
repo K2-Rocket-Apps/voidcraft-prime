@@ -24,7 +24,7 @@ import net.minecraft.world.level.material.MapColor;
  * <p>The emitter has no facing: {@code ShieldEmitterTypes}' descriptor carries no extension and no
  * orientation, because which region a placed emitter serves is derived from its ship-local
  * position against the ship's own field geometry, not from which way the block points (see
- * ADR-0047). Ratings match {@code ProductionMaterialCatalog}'s existing {@code ship_system}
+ * ADR-0048). Ratings match {@code ProductionMaterialCatalog}'s existing {@code ship_system}
  * profile, the same one Issue #130's thruster and main-engine blocks use.
  */
 public final class ShieldRegistrations {

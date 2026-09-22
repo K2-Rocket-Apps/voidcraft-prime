@@ -95,7 +95,7 @@ Commands are validated, systems simulate in a documented order, authoritative ch
 - [x] Main engines, maneuvering thrusters, spinal/forward alignment constraints, and component damage share one model.
 - [x] Control allocation distributes desired linear/angular acceleration across currently available actuators.
 - [ ] Configurable damping and flight assists improve playability without hiding physical actuator loss.
-- [x] Destroying one side's thrusters changes the real force/torque envelope and requires compensation, for thrusters a player placed as well as for fixture-installed ones — at the domain level today, since a hull built entirely from placed blocks is still blocked on Issue #127 for a placeable power source (ADR-0046).
+- [x] Destroying one side's thrusters changes the real force/torque envelope and requires compensation, for thrusters a player placed as well as for fixture-installed ones. A hull built entirely from placed blocks can now feed those thrusters too: Issue #127 (ADR-0047) registered the remaining power blocks and a placeable reactor core.
 
 ### Components, topology, and failure provenance
 
@@ -115,20 +115,21 @@ Commands are validated, systems simulate in a documented order, authoritative ch
 
 ### Bridge and crew stations
 
-- [x] Physical bridge supports Helm and Engineering; Tactical, Science/Sensors, Captain, and Communications remain later issues.
+- [x] Physical bridge supports Helm, Engineering, Tactical, Science, Captain, and Damage Control (Issue #135); Communications remains a later issue.
 - [x] Station sessions, permissions, control leases, disconnect recovery, and validated commands support multiplayer crews.
 - [x] Helm controls thrust and heading through nine discrete maneuver presets; velocity matching, orbit, navigation, and warp engagement remain later issues.
-- [ ] Tactical controls weapons, locks, subsystem targeting, shield reinforcement, frequencies, guided weapons, and defenses.
-- [x] Engineering controls one reactor's mode/target and coolant flush; multi-reactor selection, conduit isolation UI, and repair reports remain later issues.
-- [ ] Science controls scans, knowledge, subsystem/frequency discovery, planetary/anomaly analysis, and EWAR.
-- [ ] Captain receives operational overview, alerts, orders, and tactical context without bypassing station authority.
+- [ ] Tactical has a physical console — Issue #163 gave it this seat's target locks, drawn by the same shared lock indicator the corner HUD uses; Issue #135 adds one fixed preset each of shield overcharge (per region, Issue #21's `shield.set_overcharge`), primary-mount weapon fire, primary-mount launcher fire, and primary-mount point-defense mode, and moves the console from `SHARED` to `EXCLUSIVE` control now that it carries hull-wide commands (ADR-0047 D1). Shield frequency/reinforcement adjustment, subsystem targeting, guided-weapon target designation, and multi-mount selection remain later console work (the station commands for targeting already exist per Issue #35/#36 — only a console button for them does not).
+- [x] Engineering controls one reactor's mode/target and coolant flush; multi-reactor selection, conduit isolation UI, and repair reports remain later issues; Issue #135 also gives Engineering's console `shield.set_allocation` (Issue #21's power-allocation half of shields — POWER domain, so Engineering's rather than Tactical's, per ADR-0021).
+- [ ] Science has a physical console (Issue #135) commanding the primary sensor array's mode and displaying the existing per-observer scan/knowledge/lock picture; multiple-array selection, subsystem/frequency discovery presentation on this console specifically, planetary/anomaly analysis, and EWAR remain later console work.
+- [ ] Captain has a physical console (Issue #135) showing a live ship-wide alert severity overview derived from `BridgeAlertProjector` through the Issue #110 `voidcraft:bridge_readout` channel's real production call path; per-domain tactical/engineering context and any order/command surface remain out of scope by design (`CommandDomain.COMMAND` has no registered command kind) — Captain oversight is presence and severity, not detail or authority, per ADR-0019 Decision D3.
+- [x] Damage Control has a physical console (Issue #135) showing every open hazard-suppression (Issue #32) and repair (Issue #33) task live; repair and hazard suppression remain physical tool interactions rather than console commands, which is a deliberate boundary, not a gap — see the new ADR this issue records.
 - [x] Bridge viewport shows an instrument-only external velocity/attitude display; a rendered exterior camera and target/planet/ship overlays remain a later issue.
 - [x] Alert lighting (console light emission and border pulse) and text-alternative status derive from actual thermal/power/network state, with a colour-blind-safe alert ramp; bounded HUD/viewscreen shake and impact audio arrive with Issue #22's shield feedback, while world-camera shake, flicker, sparks, and console degradation presentation remain later issues.
 
 ### Six-quadrant shields and frequency warfare
 
 - [x] Forward, Aft, Port, Starboard, Dorsal, and Ventral regions are selected from hit direction in ship-local space.
-- [x] Each quadrant independently tracks capacity, recharge, power, emitter health, heat, overload, collapse, and frequency (a real, deterministically oscillating value as of Issue #22, commanded through Tactical's `shield.set_frequency`), with emitters authored from a placed `voidcraft:shield_emitter` block whose ship-local position determines the region it serves (Issue #131, ADR-0047) as well as from the developer fixture rig.
+- [x] Each quadrant independently tracks capacity, recharge, power, emitter health, heat, overload, collapse, and frequency (a real, deterministically oscillating value as of Issue #22, commanded through Tactical's `shield.set_frequency`), with emitters authored from a placed `voidcraft:shield_emitter` block whose ship-local position determines the region it serves (Issue #131, ADR-0048) as well as from the developer fixture rig.
 - [x] Crew can reroute power and temporarily overcharge a region beyond nominal capacity at physical risk.
 - [ ] Overcharge can overheat relays, damage emitters/consoles, cause sparks/fires/explosions, and fail locally.
 - [ ] Sensors estimate an opponent's changing frequency; Tactical modulates weapon frequency (Tactical modulates defensive shield frequency and reinforcement as of Issue #22; a fired weapon's own frequency is real and resolved through the shield curve as of Issue #25; sensor-discovered attacker frequency remains Issue #35).

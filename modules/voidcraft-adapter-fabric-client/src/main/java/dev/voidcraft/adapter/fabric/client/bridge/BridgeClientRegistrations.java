@@ -20,6 +20,9 @@ public final class BridgeClientRegistrations {
         MenuScreens.register(BridgeRegistrations.helmMenuType(), HelmConsoleScreen::new);
         MenuScreens.register(BridgeRegistrations.engineeringMenuType(), EngineeringConsoleScreen::new);
         MenuScreens.register(BridgeRegistrations.tacticalMenuType(), TacticalConsoleScreen::new);
+        MenuScreens.register(BridgeRegistrations.scienceMenuType(), ScienceConsoleScreen::new);
+        MenuScreens.register(BridgeRegistrations.captainMenuType(), CaptainConsoleScreen::new);
+        MenuScreens.register(BridgeRegistrations.damageControlMenuType(), DamageControlConsoleScreen::new);
         MenuScreens.register(BridgeRegistrations.viewportMenuType(), BridgeViewportScreen::new);
     }
 }
