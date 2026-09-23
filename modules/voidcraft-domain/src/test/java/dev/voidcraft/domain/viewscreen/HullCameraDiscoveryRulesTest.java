@@ -24,7 +24,7 @@ class HullCameraDiscoveryRulesTest {
         ComponentDiscoveryCatalog.Entry entry = catalog.find(HullCameraTypes.HULL_CAMERA_BLOCK)
                 .orElseThrow();
         var camera = entry.rule().discover(new BlockSample(
-                new BlockCell(4, 5, 6), HullCameraTypes.HULL_CAMERA_BLOCK, true));
+                new BlockCell(4, 5, 6), HullCameraTypes.HULL_CAMERA_BLOCK, true)).orElseThrow();
 
         assertEquals(HullCameraTypes.HULL_CAMERA, entry.componentType());
         assertEquals(HullCameraTypes.HULL_CAMERA, camera.typeId());
