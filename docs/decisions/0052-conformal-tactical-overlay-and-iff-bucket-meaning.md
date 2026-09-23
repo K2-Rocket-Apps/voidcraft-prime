@@ -24,7 +24,8 @@ bucket is which side. The tactical plot (#164) therefore drew a disclosed relati
 `IFF 3/4`, and the issue asks for colours.
 
 No server path produces the field today: `TruthReduction` reduces it from a ship's declared scalars,
-and no truth contributor declares one.
+and no truth contributor declares one. (Issue #224 later added the producer, following this ADR's bucket
+order: [ADR-0053](0053-iff-relation-from-observed-conduct-and-fire-control-lead.md).)
 
 ## Decision D1: name the four buckets in `voidcraft-model`
 

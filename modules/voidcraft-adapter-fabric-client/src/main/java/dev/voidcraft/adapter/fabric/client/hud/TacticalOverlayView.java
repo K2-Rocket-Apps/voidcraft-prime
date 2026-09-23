@@ -25,13 +25,6 @@ import net.minecraft.client.gui.GuiGraphics;
  */
 public final class TacticalOverlayView {
 
-    /**
-     * The round speed the lead pip is solved for. None today: the seat's selected mount, and with it the
-     * round it fires, is #211's, which is still open. Until it lands the pip is hidden rather than
-     * solved for a guessed speed.
-     */
-    public static final double NO_SELECTED_MOUNT = Double.NaN;
-
     private ScienceProjection decodedReport;
     private OverlayContacts contacts = OverlayContacts.EMPTY;
     private final OverlayFrame frame = new OverlayFrame();
@@ -61,17 +54,19 @@ public final class TacticalOverlayView {
      * @param locks this seat's own lock tracker
      * @param tick the client tick
      * @param accessibility the viewer's accessibility settings
-     * @param roundSpeed the selected mount's round speed, or {@link #NO_SELECTED_MOUNT}
+     * @param roundSpeed the fire-control mount's round speed ({@code FireControlMount.roundSpeed}), NaN
+     *     when there is none — in which case no pip is drawn
+     * @param reportHeldTicks client ticks since the report arrived, which the pip is carried forward over
      */
     public void render(GuiGraphics graphics, Font font, int left, int top, ViewPose pose,
             Optional<ScienceProjection> report, LockTracker locks, long tick, AccessibilityConfig accessibility,
-            double roundSpeed) {
+            double roundSpeed, int reportHeldTicks) {
         ScienceProjection current = report.orElse(null);
         if (current != decodedReport) {
             decodedReport = current;
             contacts = current == null ? OverlayContacts.EMPTY : OverlayContacts.of(current);
         }
-        TacticalOverlay.compute(pose, contacts, accessibility, roundSpeed, tick, frame);
+        TacticalOverlay.compute(pose, contacts, accessibility, roundSpeed, tick, reportHeldTicks, frame);
         surface = surface == null ? new GuiOverlaySurface(graphics, font) : surface.bind(graphics, font);
         prepared = TacticalOverlayPanel.prepare(prepared, contacts, accessibility, surface);
         drawLeft = left;

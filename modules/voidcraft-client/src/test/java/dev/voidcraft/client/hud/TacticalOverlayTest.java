@@ -253,6 +253,81 @@ class TacticalOverlayTest {
     }
 
     @Test
+    @DisplayName("for an energy weapon the pip is the believed position carried forward over its age (Issue #224)")
+    void aHitscanPipIsTheExtrapolatedPosition() {
+        OptionalDouble beam = OptionalDouble.of(LeadSolution.HITSCAN);
+        ContactProjection fresh = contact(1).bearing(0, 16).position(0, 0, -1000).velocity(100, 0, 0).build();
+        OverlayMark now = TacticalOverlay.marksOf(north(), report().with(fresh).build(), DEFAULTS, beam).get(0);
+        assertTrue(now.pip());
+        assertEquals(now.x(), now.pipX(), 1e-6, "a fresh contact under a hitscan weapon is aimed at where it is");
+        assertEquals(now.y(), now.pipY(), 1e-6);
+
+        ContactProjection aged = contact(1).bearing(0, 16).position(0, 0, -1000).velocity(100, 0, 0).age(40).build();
+        OverlayMark later = TacticalOverlay.marksOf(north(), report().with(aged).build(), DEFAULTS, beam).get(0);
+        ViewProjection.ViewPoint aim = new ViewProjection.ViewPoint();
+        assertTrue(ViewProjection.toView(north(), 200, 0, -1000, aim), "two seconds at 100 m/s east");
+        assertTrue(later.pip());
+        assertEquals(aim.screenX(), later.pipX(), 1e-6);
+        assertEquals(aim.screenY(), later.pipY(), 1e-6);
+        assertEquals(now.x(), later.x(), 1e-6, "the bracket stays on what was disclosed; only the pip moves on");
+
+        ViewPose unknownOwnMotion = ViewPose.looking(0, 0, 0, 0, 0, -1, 0, 1, 0, OverlayFixtures.FOV,
+                OverlayFixtures.WIDTH, OverlayFixtures.HEIGHT);
+        assertTrue(TacticalOverlay.marksOf(unknownOwnMotion, report().with(aged).build(), DEFAULTS, beam).get(0).pip(),
+                "an immediate intercept does not depend on the shooter's own motion");
+        ContactProjection still = contact(2).bearing(0, 16).position(0, 0, -1000).age(40).build();
+        assertFalse(TacticalOverlay.marksOf(north(), report().with(still).build(), DEFAULTS, beam).get(0).pip(),
+                "no disclosed velocity is still no pip, even for a hitscan weapon");
+    }
+
+    @Test
+    @DisplayName("the time the client has held the report is carried forward too, up to a cap")
+    void theHeldReportIsCarriedForward() {
+        ContactProjection crossing =
+                contact(1).bearing(0, 16).position(0, 0, -1000).velocity(100, 0, 0).age(20).build();
+        OverlayContacts contacts = OverlayContacts.of(report().with(crossing).build());
+        OverlayFrame frame = new OverlayFrame();
+        ViewProjection.ViewPoint aim = new ViewProjection.ViewPoint();
+
+        TacticalOverlay.compute(north(), contacts, DEFAULTS, LeadSolution.HITSCAN, 0L, 20, frame);
+        assertTrue(ViewProjection.toView(north(), 200, 0, -1000, aim), "one second on the server, one on the client");
+        assertEquals(aim.screenX(), frame.mark(0).pipX(), 1e-6);
+
+        TacticalOverlay.compute(north(), contacts, DEFAULTS, LeadSolution.HITSCAN, 0L, 10_000, frame);
+        double capped = 100 * (20 + TacticalOverlay.MAXIMUM_REPORT_HOLD_TICKS) / LeadSolution.TICKS_PER_SECOND;
+        assertTrue(ViewProjection.toView(north(), capped, 0, -1000, aim));
+        assertEquals(aim.screenX(), frame.mark(0).pipX(), 1e-6, "a stalled stream is not led into the dark");
+    }
+
+    @Test
+    @DisplayName("a degraded or stale track is not led: the server has said its estimate is going bad")
+    void aDashedTrackHasNoPip() {
+        OptionalDouble beam = OptionalDouble.of(LeadSolution.HITSCAN);
+        for (ContactState state : new ContactState[] {ContactState.DEGRADED, ContactState.STALE}) {
+            ContactProjection fading = contact(1).state(state).bearing(0, 16).position(0, 0, -1000)
+                    .velocity(100, 0, 0).age(60).build();
+            OverlayMark mark = TacticalOverlay.marksOf(north(), report().with(fading).build(), DEFAULTS, beam).get(0);
+            assertEquals(OverlayMark.Kind.BRACKET, mark.kind(), state + " is still bracketed");
+            assertFalse(mark.pip(), state + " is not led");
+        }
+    }
+
+    @Test
+    @DisplayName("a finite round is solved from the carried-forward position, not the stale one")
+    void aFiniteRoundLeadsFromWhereTheTargetIsNow() {
+        // One second old, crossing east at 100 m/s: now at (100, 0, -1000). A 200 m/s round meets it at
+        // |(100 + 100 t, 0, -1000)| = 200 t, that is 3e4 t^2 - 2e4 t - 1.01e6 = 0.
+        ContactProjection aged = contact(1).bearing(0, 16).position(0, 0, -1000).velocity(100, 0, 0).age(20).build();
+        OverlayMark mark = TacticalOverlay.marksOf(north(), report().with(aged).build(), DEFAULTS, RAILGUN).get(0);
+        double seconds = (2e4 + Math.sqrt(4e8 + 4 * 3e4 * 1.01e6)) / 6e4;
+        ViewProjection.ViewPoint aim = new ViewProjection.ViewPoint();
+        assertTrue(ViewProjection.toView(north(), 100 + 100 * seconds, 0, -1000, aim));
+        assertTrue(mark.pip());
+        assertEquals(aim.screenX(), mark.pipX(), 1e-6);
+        assertEquals(aim.screenY(), mark.pipY(), 1e-6);
+    }
+
+    @Test
     @DisplayName("the closing rate is relative: a still target closes at the observer's own speed towards it")
     void closingIsRelativeToTheObserver() {
         ViewPose advancing = north().withObserverVelocity(0, 0, -50);

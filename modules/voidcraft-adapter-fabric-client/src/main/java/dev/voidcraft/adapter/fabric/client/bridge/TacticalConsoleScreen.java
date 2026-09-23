@@ -9,6 +9,7 @@ import dev.voidcraft.adapter.fabric.client.sensor.ScienceClientState;
 import dev.voidcraft.adapter.fabric.client.tactical.TacticalReadinessClientState;
 import dev.voidcraft.adapter.vs.client.shield.VsClientShipTransforms;
 import dev.voidcraft.client.bridge.AccessibilityConfig;
+import dev.voidcraft.client.hud.FireControlMount;
 import dev.voidcraft.client.hud.ViewPose;
 import dev.voidcraft.client.lock.LockIndicatorPresentation.Readout;
 import dev.voidcraft.client.lock.LockTracker;
@@ -279,8 +280,11 @@ public final class TacticalConsoleScreen extends AbstractContainerScreen<Tactica
         if (pose.isEmpty()) {
             return;
         }
+        // The pip leads for the mount this console's fire control commands (Issue #224), read from the
+        // seat's own readiness report, until #211 lets the crew select another.
+        double roundSpeed = FireControlMount.roundSpeed(currentShip().flatMap(TacticalReadinessClientState::report));
         overlayDrawer.render(graphics, font, 0, 0, pose.get(), ScienceClientState.current(), locks,
-                ScienceClientState.tick(), accessibility, TacticalOverlayView.NO_SELECTED_MOUNT);
+                ScienceClientState.tick(), accessibility, roundSpeed, ScienceClientState.ticksSinceReport());
     }
 
     /**
