@@ -27,6 +27,7 @@ import dev.voidcraft.adapter.fabric.client.shield.ShieldImpactHud;
 import dev.voidcraft.adapter.fabric.client.weapon.WeaponBeamRenderer;
 import dev.voidcraft.adapter.fabric.client.weapon.WeaponFireClientNetworking;
 import dev.voidcraft.adapter.fabric.client.weapon.WeaponFireClientState;
+import dev.voidcraft.adapter.fabric.client.viewscreen.ViewscreenRenderer;
 import net.fabricmc.api.ClientModInitializer;
 import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents;
 import org.slf4j.Logger;
@@ -54,6 +55,7 @@ public final class VoidcraftClientBootstrap implements ClientModInitializer {
         DecompressionClientNetworking.registerAll();
         AccessibilityHolder.load();
         BridgeClientRegistrations.registerAll();
+        ViewscreenRenderer.registerAll();
         // Issue #110's bridge readout channel. The alert list and the station detail a seat is
         // entitled to now arrive as server-scoped bytes rather than being derived here; the
         // receiver stores them and decides nothing.
@@ -96,6 +98,9 @@ public final class VoidcraftClientBootstrap implements ClientModInitializer {
         CombatAudioClient.registerAll();
         ThrusterLoopClient.registerAll();
         ClientTickEvents.END_CLIENT_TICK.register(client -> {
+            if (client.level == null) {
+                ViewscreenRenderer.close();
+            }
             // Issue #149's dimension-change leg. Fabric publishes no client dimension-change event,
             // and neither ClientPlayConnectionEvents callback fires when a portal or an /execute in
             // swaps Minecraft.level for a new instance — so the change is detected here, by

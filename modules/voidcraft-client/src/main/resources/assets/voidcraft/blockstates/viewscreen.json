@@ -1,0 +1,8 @@
+{
+  "multipart": [
+    { "when": { "facing": "north" }, "apply": { "model": "voidcraft:block/viewscreen" } },
+    { "when": { "facing": "east" }, "apply": { "model": "voidcraft:block/viewscreen", "y": 90 } },
+    { "when": { "facing": "south" }, "apply": { "model": "voidcraft:block/viewscreen", "y": 180 } },
+    { "when": { "facing": "west" }, "apply": { "model": "voidcraft:block/viewscreen", "y": 270 } }
+  ]
+}

@@ -20,6 +20,12 @@ public final class BridgeIds {
     /** Physical external-view instrument block, block entity, and menu. */
     public static final ResourceLocation VIEWPORT = id("viewport");
 
+    /** Physical hull-mounted exterior camera block. */
+    public static final ResourceLocation HULL_CAMERA = id("hull_camera");
+
+    /** Physical multi-block exterior viewscreen block, block entity, and menu. */
+    public static final ResourceLocation VIEWSCREEN = id("viewscreen");
+
     private BridgeIds() {
     }
 

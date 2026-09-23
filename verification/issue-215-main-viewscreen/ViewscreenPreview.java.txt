@@ -1,0 +1,283 @@
+package dev.voidcraft.adapter.fabric.client.viewscreen;
+
+import dev.voidcraft.adapter.vs.client.shield.VsClientShipTransforms;
+import dev.voidcraft.adapter.fabric.bridge.ViewscreenBlockEntity;
+import dev.voidcraft.model.viewscreen.ViewscreenSignalState;
+import java.util.List;
+import java.util.Locale;
+import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents;
+import net.minecraft.client.Minecraft;
+import net.minecraft.client.Screenshot;
+import net.minecraft.client.gui.screens.TitleScreen;
+import net.minecraft.core.BlockPos;
+import net.minecraft.core.registries.Registries;
+import net.minecraft.world.InteractionHand;
+import net.minecraft.world.Difficulty;
+import net.minecraft.world.level.GameRules;
+import net.minecraft.world.level.GameType;
+import net.minecraft.world.level.LevelSettings;
+import net.minecraft.world.level.WorldDataConfiguration;
+import net.minecraft.world.level.levelgen.WorldOptions;
+import net.minecraft.world.level.levelgen.presets.WorldPresets;
+import net.minecraft.world.phys.BlockHitResult;
+import net.minecraft.world.phys.Vec3;
+import org.joml.Vector3d;
+import org.joml.primitives.AABBic;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+import org.valkyrienskies.core.api.ships.Ship;
+import org.valkyrienskies.mod.api.ValkyrienSkies;
+
+/**
+ * Temporary, client-only evidence harness for Issue #215.
+ *
+ * <p>Copy this file into the client source tree, register {@link #register()}, capture the required
+ * images, then delete the copied source. It is deliberately stored as {@code .java.txt} so it is not
+ * part of the mod or its production command surface.</p>
+ */
+public final class ViewscreenPreview {
+    private static final Logger LOGGER = LoggerFactory.getLogger(ViewscreenPreview.class);
+    private static Phase phase = Phase.TITLE;
+    private static int waitTicks;
+    private static int stateAttempts;
+    private static long engineShipId;
+    private static BlockPos fixtureAnchor;
+    private static BlockPos cameraCell;
+    private static BlockPos firstScreen;
+    private static List<BlockPos> panelOne = List.of();
+    private static List<BlockPos> panelTwo = List.of();
+
+    private ViewscreenPreview() {
+    }
+
+    public static void register() {
+        ClientTickEvents.END_CLIENT_TICK.register(client -> {
+            if (phase == Phase.TITLE) {
+                advance(client);
+                return;
+            }
+            if (client.player == null || client.level == null) {
+                return;
+            }
+            if (waitTicks-- > 0) {
+                return;
+            }
+            try {
+                advance(client);
+            } catch (Exception exception) {
+                LOGGER.error("Issue #215 viewscreen preview failed during {}", phase, exception);
+                phase = Phase.DONE;
+            }
+        });
+    }
+
+    private static void advance(Minecraft client) {
+        switch (phase) {
+            case TITLE -> createPreviewWorld(client);
+            case CREATE_HULL -> createHull(client);
+            case FIND_SHIP -> findFixtureShip(client);
+            case INSTALL_HARDWARE -> installHardware(client);
+            case AWAIT_LIVE -> awaitSignal(client, ViewscreenSignalState.LIVE, Phase.LIVE_ONE);
+            case LIVE_ONE -> capture(client, "01-live-1-target.png", Phase.LIVE_TWO, 80);
+            case LIVE_TWO -> installSecondPanel(client);
+            case TWO_PANELS -> capture(client, "02-live-2-targets.png", Phase.FULLSCREEN, 20);
+            case FULLSCREEN -> openFullscreen(client);
+            case FULLSCREEN_INTERACTION -> interactFullscreen(client);
+            case FULLSCREEN_CAPTURE -> capture(client, "03-fullscreen-live.png", Phase.UNPOWERED, 20);
+            case UNPOWERED -> removeFixturePower(client);
+            case AWAIT_UNPOWERED -> awaitSignal(client, ViewscreenSignalState.UNPOWERED, Phase.UNPOWERED_CAPTURE);
+            case UNPOWERED_CAPTURE -> capture(client, "04-unpowered.png", Phase.NO_SIGNAL, 20);
+            case NO_SIGNAL -> removeCamera(client);
+            case AWAIT_NO_SIGNAL -> awaitSignal(client, ViewscreenSignalState.NO_SIGNAL, Phase.NO_SIGNAL_CAPTURE);
+            case NO_SIGNAL_CAPTURE -> capture(client, "05-no-signal.png", Phase.DONE, 20);
+            case DONE -> {
+                LOGGER.info("Issue #215 viewscreen preview captures complete.");
+                client.stop();
+            }
+        }
+    }
+
+    private static void createPreviewWorld(Minecraft client) {
+        if (!(client.screen instanceof TitleScreen)) {
+            return;
+        }
+        LevelSettings settings = new LevelSettings(
+            "issue-215-viewscreen-preview", GameType.CREATIVE, false, Difficulty.PEACEFUL, true,
+            new GameRules(), WorldDataConfiguration.DEFAULT);
+        client.createWorldOpenFlows().createFreshLevel(
+            "issue-215-viewscreen-preview",
+            settings,
+            new WorldOptions(215L, false, false),
+            registries -> registries.registryOrThrow(Registries.WORLD_PRESET)
+                .getOrThrow(WorldPresets.FLAT)
+                .createWorldDimensions());
+        phase = Phase.CREATE_HULL;
+        waitTicks = 100;
+    }
+
+    private static void createHull(Minecraft client) {
+        command(client, "gamerule doDaylightCycle false");
+        command(client, "gamerule doWeatherCycle false");
+        command(client, "weather clear");
+        command(client, "gamemode spectator");
+        command(client, "tp @s 8 -55 8 180 15");
+        command(client, "voidcraftdev ship spawnfixture 8 -60 8");
+        phase = Phase.FIND_SHIP;
+        waitTicks = 160;
+    }
+
+    private static void findFixtureShip(Minecraft client) {
+        Ship ship = null;
+        for (int y = 8; y >= -8 && ship == null; y--) {
+            for (Ship candidate : ValkyrienSkies.getShipsIntersecting(client.level, 8.5d, -59.5d + y, 8.5d)) {
+                ship = candidate;
+                break;
+            }
+        }
+        if (ship == null) {
+            waitTicks = 40;
+            return;
+        }
+
+        engineShipId = ship.getId();
+        configureCells(ship.getShipAABB());
+        movePlayerToShipCell(client, fixtureAnchor.above());
+        command(client, "gamemode creative");
+        command(client, "voidcraftdev fixture install here");
+        phase = Phase.INSTALL_HARDWARE;
+        waitTicks = 120;
+    }
+
+    private static void configureCells(AABBic shipBounds) {
+        fixtureAnchor = new BlockPos(
+            (int) Math.floor((shipBounds.minX() + shipBounds.maxX() + 1) / 2.0d),
+            Math.round((shipBounds.minY() + shipBounds.maxY() + 1) / 2.0f - 0.5f),
+            Math.round((shipBounds.minZ() + shipBounds.maxZ() + 1) / 2.0f - 0.5f));
+        // The fixture's authoritative virtual power topology has its conduit trunk at this anchor.
+        cameraCell = fixtureAnchor.above();
+        firstScreen = fixtureAnchor.offset(0, 1, 3);
+        panelOne = List.of(firstScreen, firstScreen.east(), firstScreen.above(), firstScreen.above().east());
+        BlockPos secondOrigin = firstScreen.west(5);
+        panelTwo = List.of(secondOrigin, secondOrigin.east(), secondOrigin.above(), secondOrigin.above().east());
+    }
+
+    private static void installHardware(Minecraft client) {
+        lookAtShipCell(client, firstScreen, 10.0d);
+        setBlock(client, cameraCell, "voidcraft:hull_camera[facing=north]");
+        panelOne.forEach(cell -> setBlock(client, cell, "voidcraft:viewscreen[facing=north]"));
+        phase = Phase.AWAIT_LIVE;
+        waitTicks = 180;
+    }
+
+    private static void installSecondPanel(Minecraft client) {
+        panelTwo.forEach(cell -> setBlock(client, cell, "voidcraft:viewscreen[facing=north]"));
+        lookAtShipCell(client, panelTwo.get(0), 10.0d);
+        phase = Phase.TWO_PANELS;
+        waitTicks = 120;
+    }
+
+    private static void openFullscreen(Minecraft client) {
+        lookAtShipCell(client, firstScreen, 7.0d);
+        command(client, "gamemode creative");
+        phase = Phase.FULLSCREEN_INTERACTION;
+        waitTicks = 20;
+    }
+
+    private static void interactFullscreen(Minecraft client) {
+        if (client.gameMode == null) {
+            waitTicks = 10;
+            return;
+        }
+        client.gameMode.useItemOn(
+            client.player,
+            InteractionHand.MAIN_HAND,
+            new BlockHitResult(Vec3.atCenterOf(firstScreen), net.minecraft.core.Direction.NORTH, firstScreen, false));
+        phase = Phase.FULLSCREEN_CAPTURE;
+        waitTicks = 80;
+    }
+
+    private static void removeFixturePower(Minecraft client) {
+        movePlayerToShipCell(client, fixtureAnchor.above());
+        command(client, "voidcraftdev fixture remove here");
+        phase = Phase.AWAIT_UNPOWERED;
+        waitTicks = 100;
+    }
+
+    private static void removeCamera(Minecraft client) {
+        setBlock(client, cameraCell, "air destroy");
+        phase = Phase.AWAIT_NO_SIGNAL;
+        waitTicks = 100;
+    }
+
+    private static void awaitSignal(Minecraft client, ViewscreenSignalState expected, Phase next) {
+        if (client.level.getBlockEntity(firstScreen) instanceof ViewscreenBlockEntity screen
+                && screen.signal() == expected) {
+            stateAttempts = 0;
+            phase = next;
+            waitTicks = 20;
+            return;
+        }
+        if (++stateAttempts > 15) {
+            throw new IllegalStateException("viewscreen did not reach " + expected);
+        }
+        waitTicks = 20;
+    }
+
+    private static void capture(Minecraft client, String name, Phase next, int nextWaitTicks) {
+        Screenshot.grab(client.gameDirectory, name, client.getMainRenderTarget(), message ->
+            LOGGER.info("Saved Issue #215 preview capture {}", message.getString()));
+        phase = next;
+        waitTicks = nextWaitTicks;
+    }
+
+    private static void lookAtShipCell(Minecraft client, BlockPos localCell, double distance) {
+        var shipToWorld = VsClientShipTransforms.renderShipToWorld(client.level, engineShipId).orElseThrow();
+        Vector3d target = shipToWorld.transformPosition(new Vector3d(
+            localCell.getX() + 0.5d, localCell.getY() + 0.5d, localCell.getZ() + 0.5d));
+        Vector3d observer = shipToWorld.transformPosition(new Vector3d(
+            localCell.getX() + 0.5d, localCell.getY() + 0.5d, localCell.getZ() - distance));
+        double horizontal = Math.hypot(target.x - observer.x, target.z - observer.z);
+        float yaw = (float) (Math.toDegrees(Math.atan2(target.z - observer.z, target.x - observer.x)) - 90.0d);
+        float pitch = (float) -Math.toDegrees(Math.atan2(target.y - observer.y, horizontal));
+        command(client, String.format(Locale.ROOT, "tp @s %.3f %.3f %.3f %.2f %.2f",
+            observer.x, observer.y, observer.z, yaw, pitch));
+    }
+
+    private static void movePlayerToShipCell(Minecraft client, BlockPos localCell) {
+        var shipToWorld = VsClientShipTransforms.renderShipToWorld(client.level, engineShipId).orElseThrow();
+        Vector3d world = shipToWorld.transformPosition(new Vector3d(
+            localCell.getX() + 0.5d, localCell.getY() + 0.6d, localCell.getZ() + 0.5d));
+        command(client, String.format(Locale.ROOT, "tp @s %.3f %.3f %.3f", world.x, world.y, world.z));
+    }
+
+    private static void setBlock(Minecraft client, BlockPos cell, String block) {
+        // A ship block's command address stays in Valkyrien Skies shipyard coordinates; only the
+        // spectator pose crosses the explicit ship-to-world boundary.
+        command(client, "setblock " + cell.getX() + " " + cell.getY() + " " + cell.getZ() + " " + block);
+    }
+
+    private static void command(Minecraft client, String command) {
+        client.player.connection.sendCommand(command);
+    }
+
+    private enum Phase {
+        TITLE,
+        CREATE_HULL,
+        FIND_SHIP,
+        INSTALL_HARDWARE,
+        AWAIT_LIVE,
+        LIVE_ONE,
+        LIVE_TWO,
+        TWO_PANELS,
+        FULLSCREEN,
+        FULLSCREEN_INTERACTION,
+        FULLSCREEN_CAPTURE,
+        UNPOWERED,
+        AWAIT_UNPOWERED,
+        UNPOWERED_CAPTURE,
+        NO_SIGNAL,
+        AWAIT_NO_SIGNAL,
+        NO_SIGNAL_CAPTURE,
+        DONE
+    }
+}

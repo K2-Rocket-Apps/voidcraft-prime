@@ -1,0 +1,252 @@
+package dev.voidcraft.adapter.fabric.client.viewscreen;
+
+import com.mojang.blaze3d.pipeline.TextureTarget;
+import dev.voidcraft.client.viewscreen.ViewscreenPose;
+import dev.voidcraft.client.viewscreen.ViewscreenRenderPlan;
+import java.util.OptionalInt;
+import dev.voidcraft.model.viewscreen.ViewscreenSignalState;
+import net.minecraft.client.Minecraft;
+
+/** Owns the two pooled exterior render targets and releases their leases deterministically. */
+public final class ViewscreenRenderTargets {
+
+    /** Fixed target size from Issue #215's frame-budget contract. */
+    public static final int TARGET_WIDTH = 512;
+
+    /** Fixed target size from Issue #215's frame-budget contract. */
+    public static final int TARGET_HEIGHT = 288;
+
+    private static final int MAX_CANDIDATES = 256;
+    private final Slot[] slots = {new Slot(), new Slot()};
+    private final Candidate[] candidates = new Candidate[MAX_CANDIDATES];
+    // First visible distant panel renders on frame zero rather than waiting two frames for an
+    // arbitrary cadence boundary.
+    private long frame = -1L;
+
+    public ViewscreenRenderTargets() {
+        for (int index = 0; index < candidates.length; index++) {
+            candidates[index] = new Candidate();
+        }
+    }
+
+    /** Starts a new collection window for block-entity render submissions. */
+    public void beginFrame() {
+        frame++;
+    }
+
+    /** Retains the nearest tile observation for one validated panel identity in this frame. */
+    public void submit(
+            long panelId,
+            long cameraKey,
+            double distanceMetres,
+            ViewscreenSignalState signal,
+            ViewscreenPose pose) {
+        Candidate candidate = findCandidate(panelId);
+        if (candidate.frame != frame || distanceMetres < candidate.distanceMetres) {
+            candidate.set(frame, panelId, cameraKey, distanceMetres, signal, pose);
+        }
+    }
+
+    /** Renders the bounded plan after visible block entities have submitted their requests. */
+    public void finishFrame(float partialTick) {
+        Candidate first = null;
+        Candidate second = null;
+        for (Candidate candidate : candidates) {
+            if (!candidate.eligible(frame)) {
+                continue;
+            }
+            if (precedes(candidate, first)) {
+                second = first;
+                first = candidate;
+            } else if (precedes(candidate, second)) {
+                second = candidate;
+            }
+        }
+        for (Slot slot : slots) {
+            boolean retained = slot.panelId == panelIdOf(first) || slot.panelId == panelIdOf(second);
+            if (!retained) {
+                slot.panelId = 0L;
+                slot.cameraKey = 0L;
+                slot.ready = false;
+            }
+        }
+        renderCandidate(first, partialTick);
+        renderCandidate(second, partialTick);
+    }
+
+    private void renderCandidate(Candidate candidate, float partialTick) {
+        if (candidate == null) {
+            return;
+        }
+        Slot slot = slotFor(candidate.panelId);
+        boolean freshLease = slot.assign(candidate.panelId, candidate.cameraKey);
+        boolean scheduled = candidate.distanceMetres <= ViewscreenRenderPlan.FULL_RATE_DISTANCE_METRES
+                || Math.floorMod(frame, ViewscreenRenderPlan.DISTANT_FRAME_INTERVAL) == 0L;
+        // A distant panel may normally wait for the cadence boundary, but it must never draw
+        // bytes left by a previous lease. Its first lease therefore renders immediately.
+        if (freshLease || scheduled) {
+            slot.ensureTarget();
+            ViewscreenWorldRenderer.render(slot.target, candidate.pose, partialTick);
+            slot.ready = true;
+        }
+    }
+
+    /**
+     * @param panelId selected camera/panel key
+     * @return current pooled color texture, or empty before its first completed render
+     */
+    public OptionalInt textureFor(long panelId) {
+        for (Slot slot : slots) {
+            if (slot.panelId == panelId && slot.ready && slot.target != null) {
+                return OptionalInt.of(slot.target.getColorTextureId());
+            }
+        }
+        return OptionalInt.empty();
+    }
+
+    /**
+     * Finds a completed image for the full-screen interaction view.
+     *
+     * <p>The physical tile uses {@link #textureFor(long)} and therefore can show only its own
+     * eligible panel lease. A full-screen menu holds the server-selected camera key rather than a
+     * client-only rectangle identity, so it may consume any currently active local panel for that
+     * same camera without gaining world data or scheduling an additional pass.
+     */
+    public OptionalInt textureForCamera(long cameraKey) {
+        for (Slot slot : slots) {
+            if (slot.cameraKey == cameraKey && slot.ready && slot.target != null) {
+                return OptionalInt.of(slot.target.getColorTextureId());
+            }
+        }
+        return OptionalInt.empty();
+    }
+
+    /** Destroys GPU buffers at client shutdown or world reset. */
+    public void close() {
+        for (Candidate candidate : candidates) {
+            candidate.clear();
+        }
+        for (Slot slot : slots) {
+            if (slot.target != null) {
+                slot.target.destroyBuffers();
+                slot.target = null;
+            }
+            slot.panelId = 0L;
+            slot.cameraKey = 0L;
+            slot.ready = false;
+        }
+        frame = -1L;
+    }
+
+    private Candidate findCandidate(long panelId) {
+        Candidate stale = null;
+        Candidate furthest = null;
+        for (Candidate candidate : candidates) {
+            if (candidate.panelId == panelId) {
+                return candidate;
+            }
+            if (candidate.frame != frame && stale == null) {
+                stale = candidate;
+            }
+            if (candidate.frame == frame && (furthest == null || precedes(furthest, candidate))) {
+                furthest = candidate;
+            }
+        }
+        if (stale != null) {
+            return stale;
+        }
+        // A pathological number of visible panels cannot grow client memory or work. Replacing
+        // only the current farthest candidate preserves the two nearest panels we can render.
+        return furthest;
+    }
+
+    private static boolean precedes(Candidate left, Candidate right) {
+        return left != null && (right == null
+                || left.distanceMetres < right.distanceMetres
+                || (left.distanceMetres == right.distanceMetres && left.panelId < right.panelId));
+    }
+
+    private static long panelIdOf(Candidate candidate) {
+        return candidate == null ? 0L : candidate.panelId;
+    }
+
+    private Slot slotFor(long panelId) {
+        for (Slot slot : slots) {
+            if (slot.panelId == panelId) {
+                return slot;
+            }
+        }
+        for (Slot slot : slots) {
+            if (slot.panelId == 0L) {
+                return slot;
+            }
+        }
+        throw new IllegalStateException("render plan exceeded its target pool");
+    }
+
+    /** Mutable render-thread scratch retained in a fixed pool across frames. */
+    private static final class Candidate {
+        private long frame = Long.MIN_VALUE;
+        private long panelId;
+        private long cameraKey;
+        private double distanceMetres;
+        private ViewscreenSignalState signal = ViewscreenSignalState.NO_SIGNAL;
+        private ViewscreenPose pose;
+
+        private void set(
+                long nextFrame,
+                long nextPanelId,
+                long nextCameraKey,
+                double nextDistanceMetres,
+                ViewscreenSignalState nextSignal,
+                ViewscreenPose nextPose) {
+            frame = nextFrame;
+            panelId = nextPanelId;
+            cameraKey = nextCameraKey;
+            distanceMetres = nextDistanceMetres;
+            signal = nextSignal;
+            pose = nextPose;
+        }
+
+        private boolean eligible(long currentFrame) {
+            return frame == currentFrame
+                    && panelId > 0L
+                    && distanceMetres <= ViewscreenRenderPlan.MAX_DISTANCE_METRES
+                    && (signal == ViewscreenSignalState.LIVE || signal == ViewscreenSignalState.DEGRADED);
+        }
+
+        private void clear() {
+            frame = Long.MIN_VALUE;
+            panelId = 0L;
+            cameraKey = 0L;
+            distanceMetres = 0.0;
+            signal = ViewscreenSignalState.NO_SIGNAL;
+            pose = null;
+        }
+    }
+
+    private static final class Slot {
+        private long panelId;
+        private long cameraKey;
+        private TextureTarget target;
+        private boolean ready;
+
+        /** @return true if this assignment displaced a prior panel image */
+        private boolean assign(long nextPanelId, long nextCameraKey) {
+            boolean changed = panelId != nextPanelId;
+            if (changed) {
+                ready = false;
+            }
+            panelId = nextPanelId;
+            cameraKey = nextCameraKey;
+            return changed;
+        }
+
+        private void ensureTarget() {
+            if (target == null) {
+                target = new TextureTarget(TARGET_WIDTH, TARGET_HEIGHT, true, Minecraft.ON_OSX);
+                target.setClearColor(0.01f, 0.02f, 0.03f, 1.0f);
+            }
+        }
+    }
+}

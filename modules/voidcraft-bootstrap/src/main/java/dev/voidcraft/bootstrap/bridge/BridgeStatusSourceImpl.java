@@ -8,6 +8,8 @@ import dev.voidcraft.domain.component.ComponentRegistry;
 import dev.voidcraft.domain.helm.HelmSystem;
 import dev.voidcraft.domain.power.ReactorThermalSystem;
 import dev.voidcraft.domain.propulsion.ThrusterTypes;
+import dev.voidcraft.domain.viewscreen.HullCameraPowerPort;
+import dev.voidcraft.domain.viewscreen.ViewscreenCameraResolver;
 import dev.voidcraft.model.component.ComponentOperatingState;
 import dev.voidcraft.model.helm.ControlAuthoritySnapshot;
 import dev.voidcraft.model.helm.KinematicsSample;
@@ -16,6 +18,8 @@ import dev.voidcraft.model.power.ReactorProfile;
 import dev.voidcraft.model.power.ReactorStatus;
 import dev.voidcraft.model.power.ReactorThermalView;
 import dev.voidcraft.model.ship.ShipKey;
+import dev.voidcraft.model.space.BlockCell;
+import dev.voidcraft.model.viewscreen.ViewscreenCameraStatus;
 import java.util.Objects;
 import java.util.Optional;
 
@@ -39,6 +43,7 @@ public final class BridgeStatusSourceImpl implements BridgeStatusSource {
     private final HelmSystem helm;
     private final ComponentRegistry components;
     private final BridgeAlertSystem alerts;
+    private final ViewscreenCameraResolver viewscreens;
 
     /**
      * @param reactors the authoritative reactor/thermal system
@@ -48,10 +53,28 @@ public final class BridgeStatusSourceImpl implements BridgeStatusSource {
      */
     public BridgeStatusSourceImpl(
             ReactorThermalSystem reactors, HelmSystem helm, ComponentRegistry components, BridgeAlertSystem alerts) {
+        this(reactors, helm, components, alerts, HullCameraPowerPort.ALWAYS_POWERED);
+    }
+
+    /**
+     * @param reactors the authoritative reactor/thermal system
+     * @param helm the authoritative Helm session
+     * @param components the component registry
+     * @param alerts the alert derivation system
+     * @param cameraPower authoritative camera allocation reader
+     */
+    public BridgeStatusSourceImpl(
+            ReactorThermalSystem reactors,
+            HelmSystem helm,
+            ComponentRegistry components,
+            BridgeAlertSystem alerts,
+            HullCameraPowerPort cameraPower) {
         this.reactors = Objects.requireNonNull(reactors, "reactors");
         this.helm = Objects.requireNonNull(helm, "helm");
         this.components = Objects.requireNonNull(components, "components");
         this.alerts = Objects.requireNonNull(alerts, "alerts");
+        this.viewscreens = new ViewscreenCameraResolver(
+                components, Objects.requireNonNull(cameraPower, "cameraPower"));
     }
 
     @Override
@@ -139,6 +162,12 @@ public final class BridgeStatusSourceImpl implements BridgeStatusSource {
                 (int) Math.round(sample.angularVelocityRadiansPerSecond().length() * 100.0);
         out[BridgeViewportBlockEntity.IDX_SHIP_ALERT] = alerts.view(ship).shipLevel().ordinal();
         return Optional.of(out);
+    }
+
+    @Override
+    public ViewscreenCameraStatus viewscreenStatus(
+            ShipKey ship, BlockCell viewscreenCell, long linkedCamera) {
+        return viewscreens.status(ship, viewscreenCell, linkedCamera);
     }
 
     private int degradedActuatorCount(ShipKey ship) {

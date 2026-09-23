@@ -92,6 +92,9 @@ import dev.voidcraft.domain.power.PowerTopologyBudgets;
 import dev.voidcraft.domain.power.PowerTopologyScheduler;
 import dev.voidcraft.domain.power.PowerTypes;
 import dev.voidcraft.domain.power.ReactorCommands;
+import dev.voidcraft.domain.viewscreen.HullCameraDiscoveryRules;
+import dev.voidcraft.domain.viewscreen.HullCameraPowerPort;
+import dev.voidcraft.domain.viewscreen.HullCameraTypes;
 import dev.voidcraft.domain.power.ReactorCoolingDamageObserver;
 import dev.voidcraft.domain.power.ReactorThermalSystem;
 import dev.voidcraft.domain.power.SpanningForestEngine;
@@ -418,6 +421,7 @@ public final class VoidcraftBootstrap implements ModInitializer {
         PointDefenseTypes.registerInto(componentTypes);
         SensorTypes.registerInto(componentTypes);
         EwarTypes.registerInto(componentTypes);
+        HullCameraTypes.registerInto(componentTypes);
         ComponentRegistry registry = new ComponentRegistry(componentTypes);
         PropulsionSystem propulsion = new PropulsionSystem(registry);
         PropulsionCommands propulsionCommands = new PropulsionCommands(propulsion, registry);
@@ -438,6 +442,7 @@ public final class VoidcraftBootstrap implements ModInitializer {
         PowerDiscoveryRules.registerInto(discoveryCatalog);
         AtmosphereDiscoveryRules.registerInto(discoveryCatalog);
         EwarDiscoveryRules.registerInto(discoveryCatalog);
+        HullCameraDiscoveryRules.registerInto(discoveryCatalog);
         IncrementalComponentDiscovery discovery = new IncrementalComponentDiscovery(
                 registry,
                 discoveryCatalog,
@@ -813,7 +818,12 @@ public final class VoidcraftBootstrap implements ModInitializer {
         BridgeAlertSystem bridgeAlerts = new BridgeAlertSystem(
                 reactors, Optional.of(shieldPower), Optional.of(decompression), Optional.of(hazards));
         BridgeStationBridge.install(
-                stationGateway, new BridgeStatusSourceImpl(reactors, helm, registry, bridgeAlerts));
+                stationGateway, new BridgeStatusSourceImpl(
+                        reactors,
+                        helm,
+                        registry,
+                        bridgeAlerts,
+                        HullCameraPowerPort.ofAllocation(allocation)));
         DecompressionReplicationHook decompressionReplication =
                 new DecompressionReplicationHook(
                         server, ships, stationProtocol, decompression, hazards, Optional.of(repairs));
