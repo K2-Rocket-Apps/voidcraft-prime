@@ -35,11 +35,11 @@ public final class HullCameraDiscoveryRules {
      */
     public static void registerInto(ComponentDiscoveryCatalog catalog) {
         catalog.register(HullCameraTypes.HULL_CAMERA_BLOCK, HullCameraTypes.HULL_CAMERA, TOPICS,
-                sample -> new DiscoveredComponent(
+                sample -> Optional.of(new DiscoveredComponent(
                         HullCameraTypes.HULL_CAMERA,
                         new ComponentPlacement(sample.cell(), DEFAULT_FORWARD),
                         DEFAULT_HEALTH,
                         ComponentOperatingState.OPERATIONAL,
-                        Optional.empty()));
+                        Optional.empty())));
     }
 }
