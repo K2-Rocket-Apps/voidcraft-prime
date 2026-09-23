@@ -1,6 +1,7 @@
 package dev.voidcraft.adapter.fabric.client.sensor;
 
 import dev.voidcraft.adapter.fabric.client.bridge.AccessibilityHolder;
+import dev.voidcraft.adapter.fabric.client.bridge.TacticalConsoleScreen;
 import dev.voidcraft.adapter.fabric.client.damage.HullImpactClientState;
 import dev.voidcraft.client.bridge.AccessibilityConfig;
 import dev.voidcraft.client.bridge.ConsolePalette;
@@ -93,6 +94,11 @@ public final class ScienceHud {
     private static void render(GuiGraphics graphics, float tickDelta) {
         Minecraft client = Minecraft.getInstance();
         if (client.player == null || client.options.hideGui) {
+            return;
+        }
+        if (TacticalConsoleScreen.showsOverlay(client.screen)) {
+            // The Tactical console's overlay view draws this seat's picture over the whole window, with
+            // its own listing; this corner readout would sit under it, undimmed, and collide with it.
             return;
         }
         Optional<ScienceProjection> report = ScienceClientState.current();

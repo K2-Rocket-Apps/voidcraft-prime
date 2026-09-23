@@ -89,7 +89,7 @@ public final class LockIndicator {
 
         int textX = x + LockIndicatorLayout.TEXT_X;
         drawRing(graphics, x + LockIndicatorLayout.RING_CENTRE, y + LockIndicatorLayout.RING_CENTRE,
-                track, tone, pulse, config);
+                track, tone, pulse, config, LockIndicatorLayout.ringRadius(track.settle()));
         graphics.drawString(font, lines.head(), textX, y + HEAD_Y, drawn, true);
         drawMeter(graphics, textX, y + METER_Y, track, config);
         // The quality readout takes its meter's colour, so the number never contradicts the bar beside it.
@@ -135,7 +135,37 @@ public final class LockIndicator {
         Readout readout = track.readout();
         int tone = LockPalette.toneArgb(readout.tone(), config);
         double pulse = LockIndicatorLayout.pulses(readout.tone()) ? LockMotion.pulse(tick, config) : 1.0;
-        drawRing(graphics, centreX, centreY, track, tone, pulse, config);
+        drawRing(graphics, centreX, centreY, track, tone, pulse, config,
+                LockIndicatorLayout.ringRadius(track.settle()));
+    }
+
+    /**
+     * Issue #216: the same ring, drawn around a contact's bracket on the conformal overlay rather than
+     * at a lock row's own size. Everything but the radius is the row's: the fill, the colours, the
+     * pulse, the settle and the loss decay, from the same tracker, so the overlay's ring and the lock
+     * row can never disagree and no ring animation exists twice.
+     *
+     * @param graphics the surface to draw on
+     * @param centreX the ring's centre
+     * @param centreY the ring's centre
+     * @param baseRadius the settled radius in pixels, positive
+     * @param track the lock to draw
+     * @param tick the client tick, for the pulse
+     * @param config the viewer's accessibility settings
+     */
+    public static void renderRing(
+            GuiGraphics graphics,
+            int centreX,
+            int centreY,
+            int baseRadius,
+            LockTracker.Track track,
+            long tick,
+            AccessibilityConfig config) {
+        Readout readout = track.readout();
+        int tone = LockPalette.toneArgb(readout.tone(), config);
+        double pulse = LockIndicatorLayout.pulses(readout.tone()) ? LockMotion.pulse(tick, config) : 1.0;
+        drawRing(graphics, centreX, centreY, track, tone, pulse, config,
+                LockIndicatorLayout.ringRadiusAround(baseRadius, track.settle()));
     }
 
     private static void drawRing(
@@ -145,7 +175,8 @@ public final class LockIndicator {
             LockTracker.Track track,
             int tone,
             double pulse,
-            AccessibilityConfig config) {
+            AccessibilityConfig config,
+            int radius) {
         Readout readout = track.readout();
         RingMode mode = LockIndicatorLayout.ringModeOf(readout.state());
         int dim = LockPalette.mix(0xFF000000, LockPalette.toneArgb(Tone.IDLE, config), DIM_RING_BLEND);
@@ -160,13 +191,17 @@ public final class LockIndicator {
                 litSegments = LockArc.litSegments(track.shownProgress());
                 partial = LockArc.partialSegment(track.shownProgress());
             }
-            case CLOSED -> litSegments = LockArc.SEGMENTS;
+            case CLOSED, BROKEN -> litSegments = LockArc.SEGMENTS;
             default -> throw new IllegalStateException("unhandled ring mode " + mode);
         }
         int partialColour = LockPalette.mix(dim, tone, partial);
-        int radius = LockIndicatorLayout.ringRadius(track.settle());
+        boolean broken = mode == RingMode.BROKEN;
         int reach = LockIndicatorLayout.SEGMENT_REACH;
         for (int segment = 0; segment < LockArc.SEGMENTS; segment++) {
+            if (broken && LockIndicatorLayout.brokenGap(segment)) {
+                // A lost lock's ring is broken: its gaps are not drawn at all, not even dim.
+                continue;
+            }
             int colour = segment < litSegments ? lit : (segment == litSegments && partial > 0.0 ? partialColour : dim);
             int sx = centreX + LockArc.offsetX(segment, radius);
             int sy = centreY + LockArc.offsetY(segment, radius);

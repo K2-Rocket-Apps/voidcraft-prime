@@ -41,9 +41,12 @@ The plot is a disc with the seat's own ship at the centre, and a legend to its r
 - **Identification.** A contact whose `IFF_RELATION` was not disclosed is labelled `7?`, listed as
   `unidentified`, and drawn in the unknown-affiliation colour. A disclosed relation is shown as the bucket
   it is (`IFF 3/4`) and drawn in `ConsolePalette.TEXT_INFO`. It is deliberately not drawn in
-  `ConsoleState.NORMAL`, whose colour is the same as `FRIENDLY`'s. Nothing the client holds says which
-  bucket means which side, so no contact is ever drawn in the friendly or hostile colour, in either
-  palette.
+  `ConsoleState.NORMAL`, whose colour is the same as `FRIENDLY`'s. When this plot was built nothing
+  the client held said which bucket meant which side, so no contact is drawn in the friendly or hostile
+  colour here, in either palette. Issue #216 has since named the buckets (`IffRelation`: hostile,
+  suspect, neutral, friendly, in bucket order) for the [conformal overlay](tactical-overlay.md), which
+  does colour by side; the plot still shows the bucket number, and no server path discloses the field
+  yet, so today both surfaces show every contact as unidentified.
 - **Confidence** is the last number on every legend row (`85%`), as well as being what widens the wedge.
 - **Classification and scan progress.** Each legend row reads `basic → classified 45%`: the tier held,
   the next tier this seat's own arrays can reach, and how far the scan has got. At the suite's deepest
@@ -300,7 +303,7 @@ a 4-core Intel Xeon at 2.80 GHz with software OpenGL (llvmpipe) under Xvfb, 1280
 |---|---|
 | Rotating the plot to the ship's heading | The Science report carries no heading, and the issue forbids other sources |
 | Metre labels on the range rings | The range scale is server tuning the client is never sent |
-| Colouring a disclosed relation as friend or foe | Nothing the client holds maps an IFF bucket to a side |
+| Colouring a disclosed relation as friend or foe | Nothing the client held mapped an IFF bucket to a side when the plot was built. Issue #216's `IffRelation` now does ([ADR-0052](decisions/0052-conformal-tactical-overlay-and-iff-bucket-meaning.md)), and the conformal overlay colours by it; bringing the plot in line is a follow-up, and no server path discloses the field yet |
 | A jammed *sector* | `InterferenceBand` carries no direction, by design |
 | Screenshots of live contacts from a running server | No ship can sense anything yet. The fixture rig installs no sensor array, and the array blocks are #133 (open), so a live world produces no contacts. The server path is proved by `ContactPlotPipelineTest` instead, and the captures use synthetic reports |
 | Removing the decoy tells in the server's decoy code | #220. Out of this issue's scope: "no change to … decoys, or EWAR" |

@@ -150,6 +150,10 @@ def scannedPaths = [
     "verification/issue-164-tactical-plot/README.md",
     "verification/issue-164-tactical-plot/capture.sh",
     "verification/issue-164-tactical-plot/ContactPlotPreview.java.txt",
+    // Issue #216's conformal overlay captures, on the same footing.
+    "verification/issue-216-tactical-overlay/README.md",
+    "verification/issue-216-tactical-overlay/capture.sh",
+    "verification/issue-216-tactical-overlay/OverlayPreview.java.txt",
     "verification/issue-156-point-defense-presentation/README.md",
     "verification/issue-156-point-defense-presentation/capture.sh",
     "verification/issue-156-point-defense-presentation/PointDefensePreview.java.txt",

@@ -9,7 +9,7 @@ package dev.voidcraft.client.bridge;
  * #WARNING}, {@link #CRITICAL}, {@link #FRIENDLY}, {@link #HOSTILE}, and {@link
  * #UNKNOWN_AFFILIATION} from {@link AlertPalette}'s own ramp rather than a second one, so a
  * colour-safe viewer sees one consistent severity ramp everywhere on the bridge; the remaining
- * four states have no severity equivalent and get their own colours.
+ * five states have no severity equivalent and get their own colours.
  */
 public enum ConsoleState {
     /** Steady, in-range, nothing to report. */
@@ -30,6 +30,11 @@ public enum ConsoleState {
     FRIENDLY,
     /** Known and hostile. */
     HOSTILE,
+    /**
+     * Known to be neither side (Issue #216's conformal overlay). Not a severity, so it has its own
+     * colour rather than borrowing {@link #NORMAL}'s, which is {@link #FRIENDLY}'s.
+     */
+    NEUTRAL,
     /** Not yet classified either way. */
     UNKNOWN_AFFILIATION
 }
