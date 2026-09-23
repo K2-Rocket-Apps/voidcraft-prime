@@ -1,6 +1,7 @@
 package dev.voidcraft.bootstrap.devcommand;
 
 import dev.voidcraft.adapter.fake.FakeShipWorld;
+import dev.voidcraft.application.damage.DamageTickDriver;
 import dev.voidcraft.diagnostics.atmosphere.AirlockInspector;
 import dev.voidcraft.diagnostics.atmosphere.CompartmentInspector;
 import dev.voidcraft.diagnostics.component.ComponentInspector;
@@ -26,8 +27,12 @@ import dev.voidcraft.domain.atmosphere.DecompressionTuning;
 import dev.voidcraft.domain.atmosphere.ProductionSealCatalog;
 import dev.voidcraft.domain.atmosphere.RegionGraphEngine;
 import dev.voidcraft.domain.component.ComponentCommands;
+import dev.voidcraft.domain.component.BoundedInvalidationQueue;
 import dev.voidcraft.domain.component.ComponentRegistry;
 import dev.voidcraft.domain.component.ComponentTypeCatalog;
+import dev.voidcraft.domain.damage.DamageEngine;
+import dev.voidcraft.domain.damage.DamageState;
+import dev.voidcraft.domain.damage.ProductionMaterialCatalog;
 import dev.voidcraft.domain.ewar.EwarTypes;
 import dev.voidcraft.domain.lock.LockRegistry;
 import dev.voidcraft.domain.sensor.SensorTypes;
@@ -57,6 +62,10 @@ import dev.voidcraft.domain.shield.ShieldSystem;
 import dev.voidcraft.domain.station.StationProtocol;
 import dev.voidcraft.domain.station.StationRegistry;
 import dev.voidcraft.model.actor.ActorKey;
+import dev.voidcraft.model.damage.DamageConfig;
+import dev.voidcraft.model.damage.DamageRuntimeConfig;
+import dev.voidcraft.model.damage.DamageTier;
+import dev.voidcraft.model.damage.ProtectionPolicy;
 import dev.voidcraft.model.helm.ControlToken;
 import dev.voidcraft.model.helm.HelmIntent;
 import dev.voidcraft.model.lock.LockTuning;
@@ -95,6 +104,8 @@ final class DevCommandFixtureHarness {
     private final ReactorThermalSystem reactors;
     private final ShieldSystem shields;
     private final ShieldPowerSystem shieldPower;
+    private final DamageEngine damageEngine;
+    private final DamageTickDriver damageDriver;
     private final PropulsionSystem propulsion;
     private final HelmSystem helm;
     private final HelmCommands helmCommands;
@@ -162,6 +173,20 @@ final class DevCommandFixtureHarness {
         shieldPower = new ShieldPowerSystem(
                 registry, shields, allocation, power, ShieldTuning.defaults(),
                 ShieldFrequencyTuning.defaults(), Optional.empty(), Optional.empty());
+        damageEngine = new DamageEngine(
+                ships.directory(),
+                ships.state(),
+                ships.blocks(),
+                registry,
+                shields,
+                shieldPower,
+                ProductionMaterialCatalog.create(),
+                DamageConfig.defaults(DamageTier.S),
+                ProtectionPolicy.ALLOW_ALL,
+                new DamageState(DamageRuntimeConfig.defaults()),
+                new BoundedInvalidationQueue(32),
+                Optional.empty());
+        damageDriver = new DamageTickDriver(damageEngine);
 
         // Every listener must observe the exact same epoch sequence `ships.directory()` will
         // later report for this ship, or every subsequent command is refused EPOCH_SUPERSEDED.
@@ -173,6 +198,7 @@ final class DevCommandFixtureHarness {
         ships.lifecycle().addLifecycleListener(reactors);
         ships.lifecycle().addLifecycleListener(shields);
         ships.lifecycle().addLifecycleListener(shieldPower);
+        ships.lifecycle().addLifecycleListener(damageEngine);
         ships.lifecycle().addLifecycleListener(propulsion);
         ships.lifecycle().addLifecycleListener(helm);
         ships.integratePublishedWrenches(true);
@@ -233,6 +259,7 @@ final class DevCommandFixtureHarness {
                 airlocks,
                 decompression,
                 new HazardInspector(ignored -> Optional.empty()),
+                damageDriver,
                 ships.directory(),
                 ships.locator(),
                 ships.state(),
@@ -311,6 +338,12 @@ final class DevCommandFixtureHarness {
      */
     void bindShieldFrame() {
         shields.bindActiveFrames(context.shipDirectory(), context.shipState(), currentTick());
+    }
+
+    /** Binds the P3 shield frame, then the matching P3 damage frame the request must name. */
+    void bindDamageFrame() {
+        bindShieldFrame();
+        damageDriver.begin(currentTick());
     }
 
     /**
