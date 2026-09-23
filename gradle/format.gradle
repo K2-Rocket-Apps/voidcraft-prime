@@ -154,6 +154,11 @@ def scannedPaths = [
     "verification/issue-216-tactical-overlay/README.md",
     "verification/issue-216-tactical-overlay/capture.sh",
     "verification/issue-216-tactical-overlay/OverlayPreview.java.txt",
+    // Issue #126's placed-block captures, on the same footing: prose, a capture script, and a
+    // harness this repository authors. The shot log beside the screenshots is machine-written.
+    "verification/issue-126-repair-assets/README.md",
+    "verification/issue-126-repair-assets/capture.sh",
+    "verification/issue-126-repair-assets/RepairAssetPreview.java.txt",
     "verification/issue-156-point-defense-presentation/README.md",
     "verification/issue-156-point-defense-presentation/capture.sh",
     "verification/issue-156-point-defense-presentation/PointDefensePreview.java.txt",

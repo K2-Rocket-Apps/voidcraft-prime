@@ -580,6 +580,20 @@ rm -f "${asset}"
 run_gate "asset-completeness" fail "${copy}" "Missing blockstate for voidcraft:hull_plating" \
     test --tests "dev.voidcraft.bootstrap.assets.ClientAssetCompletenessTest"
 
+# The same gate now also reads textures named by item models. A deleted blockstate
+# does not exercise that path: a standalone repair item has no blockstate, and
+# deleting its PNG used to leave the gate green.
+copy="${workspace}/item-texture-completeness"; fresh_copy "${copy}"
+texture="${copy}/modules/voidcraft-client/src/main/resources/assets/voidcraft/textures/item/component_parts.png"
+test -f "${texture}" || {
+    echo "the committed component_parts texture is missing; nothing to seed" >&2
+    exit 1
+}
+rm -f "${texture}"
+run_gate "item-texture-completeness" fail "${copy}" \
+    "texture voidcraft:item/component_parts named by models/item/component_parts.json" \
+    test --tests "dev.voidcraft.bootstrap.assets.ClientAssetCompletenessTest"
+
 # ---------------------------------------------------------------------------
 # Issue #168 extends the same gate to sounds: ClientAssetCompletenessTest walks
 # CombatCue, the one enum the SoundEvent registration, sounds.json, and the
