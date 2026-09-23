@@ -75,6 +75,14 @@ public final class ProductionMaterialCatalog {
                 "pointdefense_mount")) {
             catalog.register(new BlockTypeId("voidcraft", path), system);
         }
+        // A hull camera carries a 100-point component health record and remains physically
+        // present while a real damage plan lowers that record through the viewscreen's 50% signal
+        // threshold. Giving it the generic eight-point system row would destroy the block before
+        // component damage could reach DEGRADED, turning every authentic partial hit into
+        // NO_SIGNAL on the next discovery pass.
+        catalog.register(
+                new BlockTypeId("voidcraft", "hull_camera"),
+                inert("viewscreen_camera", 100, 1, 0));
     }
 
     private static void register(
