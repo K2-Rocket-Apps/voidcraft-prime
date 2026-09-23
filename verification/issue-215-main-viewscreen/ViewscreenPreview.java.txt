@@ -3,9 +3,13 @@ package dev.voidcraft.adapter.fabric.client.viewscreen;
 import dev.voidcraft.adapter.vs.client.shield.VsClientShipTransforms;
 import dev.voidcraft.adapter.fabric.bridge.ViewscreenBlockEntity;
 import dev.voidcraft.model.viewscreen.ViewscreenSignalState;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
 import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents;
+import net.fabricmc.fabric.api.client.message.v1.ClientReceiveMessageEvents;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.Screenshot;
 import net.minecraft.client.gui.screens.TitleScreen;
@@ -37,10 +41,12 @@ import org.valkyrienskies.mod.api.ValkyrienSkies;
  */
 public final class ViewscreenPreview {
     private static final Logger LOGGER = LoggerFactory.getLogger(ViewscreenPreview.class);
+    private static final Pattern SHIP_HANDLE = Pattern.compile("ship#(\\d+)@\\d+");
     private static Phase phase = Phase.TITLE;
     private static int waitTicks;
     private static int stateAttempts;
     private static long engineShipId;
+    private static long voidcraftShipId;
     private static BlockPos fixtureAnchor;
     private static BlockPos cameraCell;
     private static BlockPos firstScreen;
@@ -51,6 +57,22 @@ public final class ViewscreenPreview {
     }
 
     public static void register() {
+        ClientReceiveMessageEvents.GAME.register((message, overlay) -> {
+            if (overlay || !message.getString().startsWith("active ships:")) {
+                return;
+            }
+            List<Long> handles = new ArrayList<>();
+            Matcher matcher = SHIP_HANDLE.matcher(message.getString());
+            while (matcher.find()) {
+                handles.add(Long.parseLong(matcher.group(1)));
+            }
+            if (handles.size() == 1) {
+                voidcraftShipId = handles.get(0);
+            } else {
+                LOGGER.warn("Issue #215 preview expected one active fixture hull but ship list was: {}",
+                    message.getString());
+            }
+        });
         ClientTickEvents.END_CLIENT_TICK.register(client -> {
             if (phase == Phase.TITLE) {
                 advance(client);
@@ -76,6 +98,7 @@ public final class ViewscreenPreview {
             case TITLE -> createPreviewWorld(client);
             case CREATE_HULL -> createHull(client);
             case FIND_SHIP -> findFixtureShip(client);
+            case AWAIT_VOIDCRAFT_SHIP -> awaitVoidcraftShip(client);
             case INSTALL_HARDWARE -> installHardware(client);
             case AWAIT_LIVE -> awaitSignal(client, ViewscreenSignalState.LIVE, Phase.LIVE_ONE);
             case LIVE_ONE -> capture(client, "01-live-1-target.png", Phase.LIVE_TWO, 80);
@@ -141,23 +164,43 @@ public final class ViewscreenPreview {
 
         engineShipId = ship.getId();
         configureCells(ship.getShipAABB());
-        movePlayerToShipCell(client, fixtureAnchor.above());
         command(client, "gamemode creative");
-        command(client, "voidcraftdev fixture install here");
-        phase = Phase.INSTALL_HARDWARE;
-        waitTicks = 120;
+        // The engine id identifies the render copy only. Ask the server for its one freshly minted
+        // Voidcraft handle before installing the fixture; passing the engine id to /voidcraftdev
+        // would skip the authoritative Ship API identity mapping.
+        voidcraftShipId = 0L;
+        command(client, "voidcraftdev ship list");
+        phase = Phase.AWAIT_VOIDCRAFT_SHIP;
+        waitTicks = 20;
+    }
+
+    private static void awaitVoidcraftShip(Minecraft client) {
+        if (voidcraftShipId != 0L) {
+            command(client, "voidcraftdev fixture install " + voidcraftShipId);
+            phase = Phase.INSTALL_HARDWARE;
+            waitTicks = 120;
+            return;
+        }
+        if (++stateAttempts > 15) {
+            throw new IllegalStateException("fixture hull did not acquire a Voidcraft id");
+        }
+        command(client, "voidcraftdev ship list");
+        waitTicks = 20;
     }
 
     private static void configureCells(AABBic shipBounds) {
+        // AABBic maxima are exclusive. Pick a real plate cell rather than its one-past-the-edge
+        // bound: the bottom row of each panel must be bolted to the assembled hull for the placed
+        // block ownership lookup that a real viewscreen uses.
         fixtureAnchor = new BlockPos(
-            (int) Math.floor((shipBounds.minX() + shipBounds.maxX() + 1) / 2.0d),
-            Math.round((shipBounds.minY() + shipBounds.maxY() + 1) / 2.0f - 0.5f),
-            Math.round((shipBounds.minZ() + shipBounds.maxZ() + 1) / 2.0f - 0.5f));
+            (int) Math.floor((shipBounds.minX() + shipBounds.maxX() - 1) / 2.0d),
+            (int) Math.floor((shipBounds.minY() + shipBounds.maxY() - 1) / 2.0d),
+            (int) Math.floor((shipBounds.minZ() + shipBounds.maxZ() - 1) / 2.0d));
         // The fixture's authoritative virtual power topology has its conduit trunk at this anchor.
         cameraCell = fixtureAnchor.above();
         firstScreen = fixtureAnchor.offset(0, 1, 3);
         panelOne = List.of(firstScreen, firstScreen.east(), firstScreen.above(), firstScreen.above().east());
-        BlockPos secondOrigin = firstScreen.west(5);
+        BlockPos secondOrigin = firstScreen.west(3);
         panelTwo = List.of(secondOrigin, secondOrigin.east(), secondOrigin.above(), secondOrigin.above().east());
     }
 
@@ -197,8 +240,7 @@ public final class ViewscreenPreview {
     }
 
     private static void removeFixturePower(Minecraft client) {
-        movePlayerToShipCell(client, fixtureAnchor.above());
-        command(client, "voidcraftdev fixture remove here");
+        command(client, "voidcraftdev fixture remove " + voidcraftShipId);
         phase = Phase.AWAIT_UNPOWERED;
         waitTicks = 100;
     }
@@ -264,6 +306,7 @@ public final class ViewscreenPreview {
         TITLE,
         CREATE_HULL,
         FIND_SHIP,
+        AWAIT_VOIDCRAFT_SHIP,
         INSTALL_HARDWARE,
         AWAIT_LIVE,
         LIVE_ONE,
