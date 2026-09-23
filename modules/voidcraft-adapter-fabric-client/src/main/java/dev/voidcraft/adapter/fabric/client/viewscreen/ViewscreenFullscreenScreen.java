@@ -98,10 +98,13 @@ public final class ViewscreenFullscreenScreen extends AbstractContainerScreen<Vi
             BufferBuilder buffer = tesselator.getBuilder();
             buffer.begin(VertexFormat.Mode.QUADS, DefaultVertexFormat.POSITION_TEX);
             try {
-                buffer.vertex(matrix, x, y + height, 0).uv(0, 1).endVertex();
-                buffer.vertex(matrix, x + width, y + height, 0).uv(1, 1).endVertex();
-                buffer.vertex(matrix, x + width, y, 0).uv(1, 0).endVertex();
-                buffer.vertex(matrix, x, y, 0).uv(0, 0).endVertex();
+                // The render target's origin is OpenGL's bottom-left. The physical panel emits
+                // its top face at V=1, so full-screen must use the same orientation rather than
+                // turning an exterior horizon upside down.
+                buffer.vertex(matrix, x, y + height, 0).uv(0, 0).endVertex();
+                buffer.vertex(matrix, x + width, y + height, 0).uv(1, 0).endVertex();
+                buffer.vertex(matrix, x + width, y, 0).uv(1, 1).endVertex();
+                buffer.vertex(matrix, x, y, 0).uv(0, 1).endVertex();
             } finally {
                 tesselator.end();
             }
