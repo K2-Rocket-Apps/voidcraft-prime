@@ -7,6 +7,7 @@ import dev.voidcraft.domain.power.PowerLinkExtension;
 import dev.voidcraft.domain.power.PowerTypes;
 import dev.voidcraft.domain.propulsion.ThrusterTypes;
 import dev.voidcraft.model.component.ComponentKey;
+import dev.voidcraft.model.component.ComponentRecord;
 import dev.voidcraft.model.component.ComponentTypeId;
 import dev.voidcraft.model.power.PowerPriority;
 import dev.voidcraft.model.power.ReactorMode;
@@ -78,6 +79,22 @@ class DevMutationsTest {
 
         String result = DevMutations.injectCoolingDamage(harness.context(), handle, reactor, 500);
         assertTrue(result.contains("ok"), result);
+    }
+
+    @Test
+    @DisplayName("damageHit queues a real server-origin damage request at the named world point")
+    void damageHitQueuesARealDamageRequest() {
+        DevFixtureRig.install(harness.context(), harness.ship());
+        harness.bindDamageFrame();
+        ComponentKey reactor = fixtureComponent(PowerTypes.GENERATOR);
+        ShipHandle handle = harness.handle();
+        ComponentRecord record = harness.context().registry().get(reactor, harness.ship()).orElseThrow();
+        WorldPoint impact = harness.context().shipState().frameOf(handle).orElseThrow()
+                .toWorld(record.placement().cell().centreInModel());
+
+        String result = DevMutations.damageHit(harness.context(), handle, impact, 1);
+
+        assertTrue(result.contains("queued"), result);
     }
 
     @Test
