@@ -4,6 +4,7 @@ import dev.voidcraft.model.block.BlockTypeId;
 import dev.voidcraft.model.damage.BlockIntegrityChange;
 import dev.voidcraft.model.damage.DamageFault;
 import dev.voidcraft.model.damage.DamageFaultCode;
+import dev.voidcraft.model.damage.DamageIngress;
 import dev.voidcraft.model.damage.DamageIntegrityEntry;
 import dev.voidcraft.model.damage.DamageRequest;
 import dev.voidcraft.model.damage.DamageResult;
@@ -78,12 +79,15 @@ public final class DamageState {
                     DamageFault.of(DamageFaultCode.RATE_LIMITED, request.ship()));
         }
         requireQueueIdentity(state);
+        Optional<BlockCell> internalCell = request.ingress() == DamageIngress.INTERNAL_SECONDARY
+                ? Optional.of(localImpact.containingCell())
+                : Optional.empty();
         QueuedDamage queued = new QueuedDamage(
                 state.nextQueueId++,
                 request,
                 localImpact,
                 localIncoming,
-                Optional.empty(),
+                internalCell,
                 now.tick(),
                 0);
         state.lastAcceptedSequence = request.sequence();
