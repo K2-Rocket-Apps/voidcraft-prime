@@ -87,6 +87,8 @@ public interface BridgeStatusSource {
      * @return current camera link and signal state
      */
     ViewscreenCameraStatus viewscreenStatus(ShipKey ship, BlockCell viewscreenCell, long linkedCamera);
+
+    /**
      * The weapon mount Tactical's console fires, for a ship with more than one.
      *
      * <p>A first vertical slice fires one mount per ship rather than offering a mount-selection
