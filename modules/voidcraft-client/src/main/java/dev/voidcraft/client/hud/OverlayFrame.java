@@ -33,6 +33,15 @@ public final class OverlayFrame {
     /** Scratch a clipped strobe edge is written into: x1, y1, x2, y2. */
     final double[] clipped = new double[4];
 
+    /** What {@link OverlayTagStacker} is laying out, held here so stacking allocates nothing. */
+    int[] stackWidths = new int[0];
+    int stackLineHeight;
+    int stackHeight;
+    int reservedLeft;
+    int reservedTop;
+    int reservedRight;
+    int reservedBottom;
+
     /** A frame with nothing in it. */
     public OverlayFrame() {
         for (int index = 0; index < DRAW_CAP; index++) {

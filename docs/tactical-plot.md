@@ -303,7 +303,7 @@ a 4-core Intel Xeon at 2.80 GHz with software OpenGL (llvmpipe) under Xvfb, 1280
 |---|---|
 | Rotating the plot to the ship's heading | The Science report carries no heading, and the issue forbids other sources |
 | Metre labels on the range rings | The range scale is server tuning the client is never sent |
-| Colouring a disclosed relation as friend or foe | Nothing the client holds maps an IFF bucket to a side |
+| Colouring a disclosed relation as friend or foe | Nothing the client held mapped an IFF bucket to a side when the plot was built. Issue #216's `IffRelation` now does ([ADR-0052](decisions/0052-conformal-tactical-overlay-and-iff-bucket-meaning.md)), and the conformal overlay colours by it; bringing the plot in line is a follow-up, and no server path discloses the field yet |
 | A jammed *sector* | `InterferenceBand` carries no direction, by design |
 | Screenshots of live contacts from a running server | No ship can sense anything yet. The fixture rig installs no sensor array, and the array blocks are #133 (open), so a live world produces no contacts. The server path is proved by `ContactPlotPipelineTest` instead, and the captures use synthetic reports |
 | Removing the decoy tells in the server's decoy code | #220. Out of this issue's scope: "no change to … decoys, or EWAR" |

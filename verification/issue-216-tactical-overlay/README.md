@@ -20,11 +20,11 @@ its draw cap. Read the limits before treating any of this as more than it is.
 | File | What it is |
 |---|---|
 | [`none.png`](none.png) | an empty Science report: the caption and "No contacts held", and nothing else |
-| [`locked-hostile-pip.png`](locked-hostile-pip.png) | C7, a DEEP hostile 900 m out crossing east at 6 m/s: designated, locked (the closed ring), a tight crisp bracket, and a lead pip. C12 (neutral) and C15 (friendly) are classified at the 16 m grid, so their boxes are looser; C21 is degraded and unknown, so it is faded, dashed and in the unknown colour. Every contact but C7 steps back because C7 is designated |
+| [`locked-hostile-pip.png`](locked-hostile-pip.png) | C7 is a DEEP hostile 900 m out, crossing east at 6 m/s: designated, locked (the closed ring), a tight crisp bracket, and a lead pip. C12 (neutral) and C15 (friendly) are classified on the 16 m grid, so their boxes are looser. C21 is degraded and unknown, so it is faded, dashed and in the unknown colour. Every contact but C7 steps back, because C7 is designated |
 | [`bearing-only.png`](bearing-only.png) | two BASIC contacts with a bearing sector and no position: strobes along the sectors' edges, no box. C4's lock is acquiring; its ring is part-filled at the label |
 | [`jammed.png`](jammed.png) | severe interference: noise over the whole view, the jamming line, a degraded lock, and a strobe |
-| [`saturated.png`](saturated.png) | 256 contacts, 16 locks, moderate jamming: 24 marks, tags stacked so none collide, and "+232 more contacts not marked" |
-| [`off-screen.png`](off-screen.png) | a contact dead astern (a doubled chevron pointing down), above, left, right and behind-right, all positioned (solid), and a bearing-only contact behind (hollow) |
+| [`saturated.png`](saturated.png) | 256 contacts, 16 locks, moderate jamming: 24 marks, tags stacked clear of each other, of the marks and of the text column, "+232 more not marked", and a listing of twelve that says how many more there are |
+| [`off-screen.png`](off-screen.png) | a contact dead astern (a doubled chevron pointing down), above (locked), left, right and behind-right, all positioned (solid), and a bearing-only contact behind (hollow). The right-edge chevrons' tags sit to their left |
 | [`colour-safe.png`](colour-safe.png) | the `locked-hostile-pip` inputs with the colour-safe palette |
 | [`no-text-alternatives.png`](no-text-alternatives.png) | the `locked-hostile-pip` inputs with text alternatives off: the listing is gone, the tags stay |
 | (state `benchmark`) | no picture: it times the ceiling frame and logs the result to `states.txt` |
@@ -55,7 +55,28 @@ The window is 1280×720 at GUI scale 2, and every PNG is the whole window.
 
 ## The text audit
 
-RESULTS_AUDIT
+Every state's text was audited in the real client with the client's own font. Each piece of text drawn
+was checked for overlapping other text, leaving the view, or being cut short. Every audit line is in
+[`states.txt`](states.txt).
+
+**Final run: 0 defects in every state.**
+
+**The first run found real defects.** The unit tests had missed them:
+
+- **Tags on the text column.** Tags lay across the text column. In the saturated state, 271 findings were
+  tags on the listing and lines cut short.
+- **Tags on the chevrons.** Tags lay across the chevrons they labelled, most visibly on the right edge.
+- **Cut short.** The caption and most listing lines were cut short.
+
+**The fixes:**
+
+- **The stacker.** `OverlayTagStacker` now keeps every tag off the text column and off every mark's
+  footprint. A tag goes to its mark's other side when that is nearer.
+- **Right-edge chevrons** put their tag to their left.
+- **The listing** is worded more compactly and caps at twelve contacts with a "+N more" line.
+- **The column** is 270 pixels wide.
+- **Tests.** `OverlayTagStackerTest` and `TacticalOverlayPanelTest` now check tags against marks and
+  against the column too.
 
 ## What the captures do not prove
 
@@ -85,5 +106,5 @@ The harness is not part of the mod.
    - **Offline.** It runs Gradle `--offline`. On a machine whose Gradle cache has never run the client,
      set `CAPTURE_ONLINE=1` once, so Loom can download Minecraft's assets.
 4. **Revert steps 1 and 2.** They must never be committed. The harness also fails
-   `TacticalOverlayDecoyTest`'s source scan and `OverlayLangKeysTest`'s literal-text check while it is in
-   the source tree, because it draws its own caption.
+   `OverlayLangKeysTest`'s literal-text check while it is in the source tree, because it draws its own
+   caption.

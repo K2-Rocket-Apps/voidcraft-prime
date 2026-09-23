@@ -61,6 +61,9 @@ public final class OverlayKeys {
     /** No range band disclosed. */
     public static final String LISTING_NO_RANGE = "voidcraft.overlay.listing.range.none";
 
+    /** How many contacts the listing had no room for. */
+    public static final String LISTING_MORE = "voidcraft.overlay.listing.more";
+
     /** The designated target's marker in the listing. */
     public static final String LISTING_SELECTED = "voidcraft.overlay.listing.selected";
 
@@ -119,22 +122,41 @@ public final class OverlayKeys {
      * @return {@link #RANGE_KILOMETRES} from a kilometre out, else {@link #RANGE_METRES}
      */
     public static String rangeKey(double metres) {
-        return metres >= METRES_PER_KILOMETRE ? RANGE_KILOMETRES : RANGE_METRES;
+        return shownMetres(metres) >= METRES_PER_KILOMETRE ? RANGE_KILOMETRES : RANGE_METRES;
     }
 
     /**
-     * A believed distance as its key's argument: whole metres under a kilometre, kilometres to one
-     * decimal beyond it.
+     * A believed distance as its key's argument: tens of metres under a kilometre, kilometres to one
+     * decimal beyond it. Never finer than ten metres, because the position behind it is a fix with an
+     * error of eight metres at the very best, and a tag that counted single metres would claim a
+     * precision nobody earned (and would be re-worded every frame as the eye drifts).
      *
      * @param metres the distance
      * @return the number, formatted
      */
     public static String rangeValue(double metres) {
-        if (metres >= METRES_PER_KILOMETRE) {
-            return String.format(Locale.ROOT, "%.1f", metres / METRES_PER_KILOMETRE);
+        long shown = shownMetres(metres);
+        if (shown >= METRES_PER_KILOMETRE) {
+            return String.format(Locale.ROOT, "%.1f", shown / METRES_PER_KILOMETRE);
         }
-        return String.valueOf(Math.round(metres));
+        return String.valueOf(shown);
     }
+
+    /**
+     * The distance a tag states: tens of metres under a kilometre, hundreds beyond it.
+     *
+     * @param metres the believed distance
+     * @return the rounded distance the tag words
+     */
+    public static long shownMetres(double metres) {
+        long tens = Math.round(metres / RANGE_STEP_METRES) * RANGE_STEP_METRES;
+        return tens >= METRES_PER_KILOMETRE
+                ? Math.round(metres / KILOMETRE_STEP_METRES) * KILOMETRE_STEP_METRES
+                : tens;
+    }
+
+    private static final long RANGE_STEP_METRES = 10L;
+    private static final long KILOMETRE_STEP_METRES = 100L;
 
     /**
      * A closing rate as its key's argument: whole metres per second, signed, positive when closing.

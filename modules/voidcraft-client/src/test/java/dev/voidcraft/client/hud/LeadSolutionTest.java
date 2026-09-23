@@ -39,6 +39,22 @@ class LeadSolutionTest {
     }
 
     @Test
+    @DisplayName("a target closing faster than the round is met at the earlier of the two roots")
+    void aFastClosingTargetIsMetAtTheEarlierRoot() {
+        // (9e4 - 4e4) t^2 - 6e5 t + 1e6 = 0: t = 2 or t = 10. At t = 10 the target has flown past.
+        assertEquals(2.0, LeadSolution.interceptSeconds(0, 0, -1000, 0, 0, 300, 200), EPSILON);
+    }
+
+    @Test
+    @DisplayName("a grazing intercept, where the two roots meet, is met at that one instant")
+    void aGrazingIntercept() {
+        // |v| > s, and the discriminant is exactly zero: the round just reaches the target at t = 5.
+        double seconds = LeadSolution.interceptSeconds(0, 0, -1000, 100, 0, 200, 100);
+        assertEquals(5.0, seconds, 1e-9);
+        assertEquals(100 * seconds, Math.hypot(100 * seconds, -1000 + 200 * seconds), 1e-6);
+    }
+
+    @Test
     @DisplayName("a target running away faster than the round is never met: no solution, not a guess")
     void anUncatchableTargetHasNoSolution() {
         assertTrue(Double.isNaN(LeadSolution.interceptSeconds(0, 0, -1000, 0, 0, -300, 200)));

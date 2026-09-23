@@ -193,7 +193,7 @@ class TacticalOverlayPanelTest {
         List<Drawn> tags = draw(report, DEFAULTS).tags();
         assertEquals(3, tags.size());
         assertTrue(tags.get(0).text().startsWith("> 1 HOS"), tags.get(0).text());
-        assertTrue(tags.get(0).text().contains("RNG 601"), tags.get(0).text());
+        assertTrue(tags.get(0).text().contains("RNG 600"), tags.get(0).text());
         assertTrue(tags.stream().anyMatch(tag -> tag.text().startsWith("2 UNK")), tags.toString());
         assertTrue(tags.stream().anyMatch(tag -> tag.text().startsWith("3 UNK") && tag.text().contains("RNG 2/4")),
                 "a bearing-only contact's tag gives the band, never a number inside it: " + tags);
@@ -206,9 +206,23 @@ class TacticalOverlayPanelTest {
         for (int index = 0; index < OverlayFrame.DRAW_CAP; index++) {
             crowd.add(OverlayFixtures.hostileAt(index + 1, index * 0.5, 0, -1500));
         }
-        List<Drawn> tags = draw(OverlayFixtures.report().with(crowd.toArray(ContactProjection[]::new)).build(),
-                DEFAULTS).tags();
+        Recorder recorder = draw(OverlayFixtures.report().with(crowd.toArray(ContactProjection[]::new)).build(),
+                DEFAULTS);
+        List<Drawn> tags = recorder.tags();
         assertEquals(OverlayFrame.DRAW_CAP, tags.size());
+        for (Drawn tag : tags) {
+            int tagWidth = tag.text().length() * GLYPH;
+            for (Drawn other : recorder.texts) {
+                if (other == tag || other.keys().contains(OverlayKeys.TAG)) {
+                    continue;
+                }
+                int otherWidth = other.text().length() * GLYPH;
+                boolean overlap = tag.x() < other.x() + otherWidth && other.x() < tag.x() + tagWidth
+                        && tag.y() < other.y() + TacticalOverlayPanel.LINE
+                        && other.y() < tag.y() + TacticalOverlayPanel.LINE;
+                assertFalse(overlap, tag + " lies on the text column's " + other);
+            }
+        }
         for (int a = 0; a < tags.size(); a++) {
             Drawn first = tags.get(a);
             int firstWidth = first.text().length() * GLYPH;
@@ -236,13 +250,28 @@ class TacticalOverlayPanelTest {
         assertTrue(on.drewKey(OverlayKeys.LISTING_HEADING));
         List<Drawn> lines = on.texts.stream().filter(text -> text.keys().contains(OverlayKeys.LISTING_LINE)).toList();
         assertEquals(2, lines.size());
-        assertTrue(lines.get(0).text().contains("HOSTILE") && lines.get(0).text().contains("lock acquiring"),
+        assertTrue(lines.get(0).text().contains("HOSTILE box") && lines.get(0).text().contains("acquiring"),
                 lines.get(0).text());
-        assertTrue(lines.get(1).text().contains("brg 180°–270°") && lines.get(1).text().contains("bearing only"),
+        assertTrue(lines.get(1).text().contains("strobe 180–270°") && lines.get(1).text().contains("rng 2/4"),
                 lines.get(1).text());
         Recorder off = draw(report, NO_TEXT);
         assertFalse(off.drewKey(OverlayKeys.LISTING_HEADING));
         assertFalse(off.drewKey(OverlayKeys.LISTING_LINE));
+    }
+
+    @Test
+    @DisplayName("a designated contact off the edge of the view is framed in the selection colour")
+    void aSelectedChevronIsFramed() {
+        String selection = "#" + Integer.toHexString(dev.voidcraft.client.bridge.ConsolePalette.stateArgb(
+                dev.voidcraft.client.bridge.ConsoleState.SELECTED, DEFAULTS));
+        ScienceProjection behind = OverlayFixtures.report().with(OverlayFixtures.hostileAt(1, 0, 0, 900)).select(1)
+                .build();
+        assertTrue(draw(behind, DEFAULTS).fills.stream().anyMatch(fill -> fill.endsWith(selection)),
+                "the selected chevron is framed");
+        ScienceProjection undesignated = OverlayFixtures.report().with(OverlayFixtures.hostileAt(1, 0, 0, 900))
+                .build();
+        assertTrue(draw(undesignated, DEFAULTS).fills.stream().noneMatch(fill -> fill.endsWith(selection)),
+                "an undesignated chevron is not");
     }
 
     @Test
@@ -265,7 +294,9 @@ class TacticalOverlayPanelTest {
         }
         Recorder recorder = draw(OverlayFixtures.report().with(crowd.toArray(ContactProjection[]::new)).build(),
                 DEFAULTS);
-        assertTrue(recorder.texts.stream().anyMatch(text -> text.text().equals("+6 more contacts not marked")));
+        assertTrue(recorder.texts.stream().anyMatch(text -> text.text().equals("+6 more not marked")));
+        assertTrue(recorder.texts.stream().anyMatch(text -> text.text().equals("+18 more: the Plot lists all")),
+                "the listing names twelve contacts and says how many more there are");
     }
 
     @Test

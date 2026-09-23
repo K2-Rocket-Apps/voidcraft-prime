@@ -14,7 +14,7 @@ import java.util.Objects;
  *
  * <p>A point behind the eye, or level with it, has no position on the glass: {@link ViewPoint#inFront}
  * is false and its pixel coordinates are not meaningful. The overlay then points at it from the edge
- * of the view instead ({@link OffscreenChevron}), using the view-space offsets, which remain valid
+ * of the view instead ({@code TacticalOverlay.placeChevron}), using the view-space offsets, which remain valid
  * behind the eye.
  *
  * <p>Nothing here allocates: the result is written into a caller-owned {@link ViewPoint}.
@@ -22,9 +22,10 @@ import java.util.Objects;
 public final class ViewProjection {
 
     /**
-     * The nearest depth, in metres, that still projects. Anything closer is treated as level with the
-     * eye: a contact inside a metre of the camera cannot be bracketed meaningfully, and dividing by a
-     * vanishing depth would throw it to infinity.
+     * The nearest depth that still projects, in the offset's own units. Anything closer is treated as
+     * level with the eye: dividing by a vanishing depth would throw it to infinity. For a position that
+     * is five centimetres; for a unit direction (a bearing) it means more than about 87° off the look
+     * axis, where a direction's projection is already far outside any field of view the game allows.
      */
     public static final double NEAR_METRES = 0.05;
 

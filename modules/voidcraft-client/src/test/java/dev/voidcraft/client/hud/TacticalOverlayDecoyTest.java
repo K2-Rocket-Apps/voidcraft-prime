@@ -46,10 +46,15 @@ class TacticalOverlayDecoyTest {
 
     private static final AccessibilityConfig DEFAULTS = AccessibilityConfig.defaults();
 
-    /** A ship and "its decoy": every disclosed value equal, only the per-observer token differs. */
+    /**
+     * A ship and "its decoy": every disclosed value equal, a different per-observer token, and the
+     * decoy's own provenance. A decoy is only ever the seat's own sensors' return, where a real ship can
+     * also arrive crew-shared or ally-shared (ADR-0041 D1), so the twin reports {@code OWN_SENSORS}
+     * whatever the ship's provenance was: the overlay must not be able to tell them apart by it.
+     */
     private static ContactProjection twin(ContactProjection contact, long token) {
         return new ContactProjection(new ContactToken(token), contact.state(), contact.tier(), contact.confidence(),
-                contact.ageTicks(), contact.provenance(), contact.grants(), contact.fields());
+                contact.ageTicks(), Provenance.OWN_SENSORS, contact.grants(), contact.fields());
     }
 
     private static OverlayMark alone(ContactProjection contact, boolean locked, boolean selected) {
@@ -154,7 +159,7 @@ class TacticalOverlayDecoyTest {
                     files++;
                     String text = Files.readString(source);
                     for (String forbidden : List.of("DecoyIdentity", "DecoyContactMerge", "DecoyLauncher",
-                            "SpoofProjectionStore", "isDecoy", "ShipKey", "dev.voidcraft.domain")) {
+                            "SpoofProjectionStore", "isDecoy", "ShipKey", "dev.voidcraft.domain.")) {
                         assertFalse(text.contains(forbidden), source.getFileName() + " names " + forbidden);
                     }
                 }

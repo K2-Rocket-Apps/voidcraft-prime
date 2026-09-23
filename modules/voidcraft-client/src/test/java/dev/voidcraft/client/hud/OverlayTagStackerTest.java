@@ -43,17 +43,21 @@ class OverlayTagStackerTest {
     }
 
     @Test
-    @DisplayName("a tight cluster's tags stack below one another, and the designated target's tag never moves")
+    @DisplayName("a cluster's tags stack clear of one another, and only the marks move the designated one")
     void aClusterStacks() {
         OverlayFrame frame = crowd(12, 1.0);
-        double selectedX = frame.mark(0).tagX();
-        double selectedY = frame.mark(0).tagY();
         int[] widths = new int[frame.size()];
         Arrays.fill(widths, 90);
         OverlayTagStacker.stack(frame, widths, LINE, OverlayFixtures.WIDTH, OverlayFixtures.HEIGHT);
         assertNoOverlap(frame, widths);
-        assertEquals(selectedX, frame.mark(0).tagX(), 1e-9);
-        assertEquals(selectedY, frame.mark(0).tagY(), 1e-9);
+
+        // Placed first, the designated target's tag lands exactly where it would with no other tag at all.
+        OverlayFrame alone = crowd(12, 1.0);
+        int[] onlyFirst = new int[alone.size()];
+        onlyFirst[0] = 90;
+        OverlayTagStacker.stack(alone, onlyFirst, LINE, OverlayFixtures.WIDTH, OverlayFixtures.HEIGHT);
+        assertEquals(alone.mark(0).tagX(), frame.mark(0).tagX(), 1e-9);
+        assertEquals(alone.mark(0).tagY(), frame.mark(0).tagY(), 1e-9);
     }
 
     @Test
@@ -73,6 +77,46 @@ class OverlayTagStackerTest {
         int[] widths = {200, 200, 200};
         OverlayTagStacker.stack(frame, widths, LINE, OverlayFixtures.WIDTH, OverlayFixtures.HEIGHT);
         assertNoOverlap(frame, widths);
+    }
+
+    @Test
+    @DisplayName("tags keep off the reserved text column and off every mark, their own included")
+    void tagsKeepOffTheColumnAndTheMarks() {
+        OverlayFrame frame = crowd(OverlayFrame.DRAW_CAP, 12.0);
+        int[] widths = new int[frame.size()];
+        Arrays.fill(widths, 90);
+        int columnLeft = 380;
+        int columnBottom = 140;
+        OverlayTagStacker.stack(frame, widths, LINE, OverlayFixtures.WIDTH, OverlayFixtures.HEIGHT,
+                columnLeft, 0, OverlayFixtures.WIDTH, columnBottom);
+        assertNoOverlap(frame, widths);
+        for (int index = 0; index < frame.size(); index++) {
+            OverlayMark tag = frame.mark(index);
+            assertFalse(OverlayTagStacker.overlaps(tag.tagX(), tag.tagY(), widths[index], LINE,
+                    columnLeft, 0, OverlayFixtures.WIDTH - columnLeft, columnBottom),
+                    "tag " + index + " on the column");
+            for (int other = 0; other < frame.size(); other++) {
+                OverlayMark mark = frame.mark(other);
+                assertFalse(OverlayTagStacker.overlaps(tag.tagX(), tag.tagY(), widths[index], LINE,
+                        mark.x() - mark.footprint(), mark.y() - mark.footprint(), 2 * mark.footprint(),
+                        2 * mark.footprint()), "tag " + index + " covers mark " + other);
+            }
+        }
+    }
+
+    @Test
+    @DisplayName("a chevron on the right edge puts its tag to its left, inside the view and off the chevron")
+    void rightEdgeChevronTagsEndBeforeTheChevron() {
+        OverlayFrame frame = new OverlayFrame();
+        TacticalOverlay.compute(north(), OverlayContacts.of(report().with(
+                contact(1).bearing(0, 16).position(2000, 0, -100).build()).build()),
+                AccessibilityConfig.defaults(), Double.NaN, 0L, frame);
+        OverlayMark chevron = frame.mark(0);
+        assertEquals(OverlayMark.Kind.CHEVRON, chevron.kind());
+        assertTrue(chevron.tagRightAligned());
+        OverlayTagStacker.stack(frame, new int[] {100}, LINE, OverlayFixtures.WIDTH, OverlayFixtures.HEIGHT);
+        assertTrue(chevron.tagX() + 100 <= chevron.x() - chevron.footprint() + 1e-9,
+                "the tag ends before the chevron: " + chevron);
     }
 
     @Test

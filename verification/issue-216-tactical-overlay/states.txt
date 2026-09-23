@@ -1,0 +1,110 @@
+OVERLAYPREVIEW inputs none: an empty Science report
+OVERLAYPREVIEW frame none: 0 marks, 0 hidden, band NONE, 0 speckles
+OVERLAYPREVIEW audit none: 0 defect(s) in 3 text draws on a 640x360 GUI
+OVERLAYPREVIEW drew none
+OVERLAYPREVIEW inputs locked-hostile-pip: C7 DEEP hostile at 900 m, 6 m/s crossing east, locked and designated, tight fix, round speed 400.0 m/s (harness only: #211 is open); C12 BETTER neutral, C15 BETTER friendly, C21 degraded unknown
+OVERLAYPREVIEW frame locked-hostile-pip: 4 marks, 0 hidden, band NONE, 0 speckles
+OVERLAYPREVIEW mark locked-hostile-pip: OverlayMark[BRACKET contact#7 relation=HOSTILE colour=HOSTILE emphasis=SELECTED opacity=1.0 at=(337.1,176.6) half=6.0 pip=(341.0,176.6) lock=LOCKED@1000 range=METRES 902.1m closing=-0.4]
+OVERLAYPREVIEW mark locked-hostile-pip: OverlayMark[BRACKET contact#21 relation=null colour=UNKNOWN_AFFILIATION emphasis=MUTED opacity=0.4 dashed at=(290.6,191.0) half=6.0 pip=(290.6,191.0) range=METRES 705.2m closing=0.0]
+OVERLAYPREVIEW mark locked-hostile-pip: OverlayMark[BRACKET contact#12 relation=NEUTRAL colour=NEUTRAL emphasis=MUTED opacity=0.5 at=(294.3,174.9) half=6.0 pip=(294.3,174.9) range=METRES 1608.3m closing=0.0]
+OVERLAYPREVIEW mark locked-hostile-pip: OverlayMark[BRACKET contact#15 relation=FRIENDLY colour=FRIENDLY emphasis=MUTED opacity=0.5 at=(368.2,189.6) half=6.0 pip=(368.2,189.6) range=METRES 1303.2m closing=0.0]
+OVERLAYPREVIEW audit locked-hostile-pip: 0 defect(s) in 10 text draws on a 640x360 GUI
+OVERLAYPREVIEW drew locked-hostile-pip
+OVERLAYPREVIEW inputs bearing-only: C3 BASIC unknown bearing 0-90 deg, rng 2/4; C4 BASIC unknown bearing 270-360 deg, rng 1/4, acquiring a lock
+OVERLAYPREVIEW frame bearing-only: 2 marks, 0 hidden, band NONE, 0 speckles
+OVERLAYPREVIEW mark bearing-only: OverlayMark[STROBE contact#4 relation=null colour=UNKNOWN_AFFILIATION emphasis=NORMAL opacity=1.0 at=(62.9,180.0) half=0.0 edges=false/true lock=ACQUIRING@450 range=BAND 1/4]
+OVERLAYPREVIEW mark bearing-only: OverlayMark[STROBE contact#3 relation=null colour=UNKNOWN_AFFILIATION emphasis=NORMAL opacity=1.0 at=(577.1,180.0) half=0.0 edges=true/false range=BAND 2/4]
+OVERLAYPREVIEW audit bearing-only: 0 defect(s) in 6 text draws on a 640x360 GUI
+OVERLAYPREVIEW drew bearing-only
+OVERLAYPREVIEW inputs jammed: severe jamming; C7 DEEP hostile degraded lock, C9 BASIC strobe
+OVERLAYPREVIEW frame jammed: 2 marks, 0 hidden, band SEVERE, 128 speckles
+OVERLAYPREVIEW mark jammed: OverlayMark[BRACKET contact#7 relation=HOSTILE colour=HOSTILE emphasis=NORMAL opacity=1.0 at=(332.9,180.0) half=6.0 pip=(332.9,180.0) lock=DEGRADED@1000 range=METRES 801.0m closing=0.0]
+OVERLAYPREVIEW mark jammed: OverlayMark[STROBE contact#9 relation=null colour=UNKNOWN_AFFILIATION emphasis=NORMAL opacity=1.0 at=(62.9,180.0) half=0.0 edges=false/true range=BAND 3/4]
+OVERLAYPREVIEW audit jammed: 0 defect(s) in 7 text draws on a 640x360 GUI
+OVERLAYPREVIEW drew jammed
+OVERLAYPREVIEW inputs saturated: 256 contacts ahead, 16 locks, C2 designated, moderate jamming
+OVERLAYPREVIEW frame saturated: 24 marks, 232 hidden, band MODERATE, 64 speckles
+OVERLAYPREVIEW mark saturated: OverlayMark[BRACKET contact#2 relation=SUSPECT colour=WARNING emphasis=SELECTED opacity=1.0 at=(182.4,209.4) half=6.0 pip=(186.0,209.4) lock=LOCKED@1000 range=METRES 1597.2m closing=2.3]
+OVERLAYPREVIEW mark saturated: OverlayMark[BRACKET contact#18 relation=SUSPECT colour=WARNING emphasis=MUTED opacity=0.5 at=(329.1,209.0) half=6.0 pip=(332.3,209.0) lock=LOCKED@1000 range=METRES 1426.9m closing=-0.2]
+OVERLAYPREVIEW mark saturated: OverlayMark[BRACKET contact#34 relation=SUSPECT colour=WARNING emphasis=MUTED opacity=0.5 at=(185.5,201.5) half=6.0 pip=(189.1,201.5) lock=LOCKED@1000 range=METRES 1621.8m closing=2.3]
+OVERLAYPREVIEW mark saturated: OverlayMark[BRACKET contact#50 relation=SUSPECT colour=WARNING emphasis=MUTED opacity=0.5 at=(328.9,201.3) half=6.0 pip=(332.1,201.3) lock=LOCKED@1000 range=METRES 1454.8m closing=-0.2]
+OVERLAYPREVIEW mark saturated: OverlayMark[BRACKET contact#66 relation=SUSPECT colour=WARNING emphasis=MUTED opacity=0.5 at=(188.4,194.0) half=6.0 pip=(192.0,194.0) lock=LOCKED@1000 range=METRES 1647.8m closing=2.3]
+OVERLAYPREVIEW mark saturated: OverlayMark[BRACKET contact#82 relation=SUSPECT colour=WARNING emphasis=MUTED opacity=0.5 at=(328.7,193.9) half=6.0 pip=(331.9,193.9) lock=LOCKED@1000 range=METRES 1484.0m closing=-0.2]
+OVERLAYPREVIEW mark saturated: OverlayMark[BRACKET contact#98 relation=SUSPECT colour=WARNING emphasis=MUTED opacity=0.5 at=(191.2,186.9) half=6.0 pip=(194.8,186.9) lock=LOCKED@1000 range=METRES 1674.8m closing=2.2]
+OVERLAYPREVIEW mark saturated: OverlayMark[BRACKET contact#114 relation=SUSPECT colour=WARNING emphasis=MUTED opacity=0.5 at=(328.5,186.8) half=6.0 pip=(331.7,186.8) lock=LOCKED@1000 range=METRES 1514.4m closing=-0.2]
+OVERLAYPREVIEW mark saturated: OverlayMark[BRACKET contact#130 relation=SUSPECT colour=WARNING emphasis=MUTED opacity=0.5 at=(193.9,180.0) half=6.0 pip=(197.5,180.0) lock=LOCKED@1000 range=METRES 1703.0m closing=2.2]
+OVERLAYPREVIEW mark saturated: OverlayMark[BRACKET contact#146 relation=SUSPECT colour=WARNING emphasis=MUTED opacity=0.5 at=(328.3,180.0) half=6.0 pip=(331.5,180.0) lock=LOCKED@1000 range=METRES 1545.8m closing=-0.2]
+OVERLAYPREVIEW mark saturated: OverlayMark[BRACKET contact#162 relation=SUSPECT colour=WARNING emphasis=MUTED opacity=0.5 at=(196.5,173.4) half=6.0 pip=(200.0,173.4) lock=LOCKED@1000 range=METRES 1732.3m closing=2.2]
+OVERLAYPREVIEW mark saturated: OverlayMark[BRACKET contact#178 relation=SUSPECT colour=WARNING emphasis=MUTED opacity=0.5 at=(328.2,173.5) half=6.0 pip=(331.4,173.5) lock=LOCKED@1000 range=METRES 1578.3m closing=-0.2]
+OVERLAYPREVIEW mark saturated: OverlayMark[BRACKET contact#194 relation=SUSPECT colour=WARNING emphasis=MUTED opacity=0.5 at=(199.0,167.1) half=6.0 pip=(202.5,167.1) lock=LOCKED@1000 range=METRES 1762.5m closing=2.1]
+OVERLAYPREVIEW mark saturated: OverlayMark[BRACKET contact#210 relation=SUSPECT colour=WARNING emphasis=MUTED opacity=0.5 at=(328.0,167.2) half=6.0 pip=(331.2,167.2) lock=LOCKED@1000 range=METRES 1611.8m closing=-0.2]
+OVERLAYPREVIEW mark saturated: OverlayMark[BRACKET contact#226 relation=SUSPECT colour=WARNING emphasis=MUTED opacity=0.5 at=(201.4,161.0) half=6.0 pip=(204.9,161.0) lock=LOCKED@1000 range=METRES 1793.7m closing=2.1]
+OVERLAYPREVIEW mark saturated: OverlayMark[BRACKET contact#242 relation=SUSPECT colour=WARNING emphasis=MUTED opacity=0.5 at=(327.8,161.2) half=6.0 pip=(331.1,161.2) lock=LOCKED@1000 range=METRES 1646.1m closing=-0.2]
+OVERLAYPREVIEW mark saturated: OverlayMark[BRACKET contact#1 relation=HOSTILE colour=HOSTILE emphasis=MUTED opacity=0.5 at=(173.1,209.4) half=6.0 pip=(176.8,209.4) range=METRES 1620.4m closing=2.5]
+OVERLAYPREVIEW mark saturated: OverlayMark[BRACKET contact#5 relation=HOSTILE colour=HOSTILE emphasis=MUTED opacity=0.5 at=(210.1,209.3) half=6.0 pip=(213.6,209.3) range=METRES 1535.2m closing=2.0]
+OVERLAYPREVIEW mark saturated: OverlayMark[BRACKET contact#6 relation=SUSPECT colour=WARNING emphasis=MUTED opacity=0.5 at=(219.4,209.3) half=6.0 pip=(222.8,209.3) range=METRES 1517.3m closing=1.8]
+OVERLAYPREVIEW mark saturated: OverlayMark[BRACKET contact#9 relation=HOSTILE colour=HOSTILE emphasis=MUTED opacity=0.5 at=(247.0,209.2) half=6.0 pip=(250.3,209.2) range=METRES 1472.4m closing=1.4]
+OVERLAYPREVIEW mark saturated: OverlayMark[BRACKET contact#10 relation=SUSPECT colour=WARNING emphasis=MUTED opacity=0.5 at=(256.1,209.2) half=6.0 pip=(259.5,209.2) range=METRES 1460.6m closing=1.2]
+OVERLAYPREVIEW mark saturated: OverlayMark[BRACKET contact#13 relation=HOSTILE colour=HOSTILE emphasis=MUTED opacity=0.5 at=(283.6,209.1) half=6.0 pip=(286.8,209.1) range=METRES 1435.0m closing=0.7]
+OVERLAYPREVIEW mark saturated: OverlayMark[BRACKET contact#14 relation=SUSPECT colour=WARNING emphasis=MUTED opacity=0.5 at=(292.7,209.1) half=6.0 pip=(296.0,209.1) range=METRES 1429.9m closing=0.5]
+OVERLAYPREVIEW mark saturated: OverlayMark[BRACKET contact#17 relation=HOSTILE colour=HOSTILE emphasis=MUTED opacity=0.5 at=(320.0,209.0) half=6.0 pip=(323.2,209.0) range=METRES 1425.0m closing=0.0]
+OVERLAYPREVIEW audit saturated: 0 defect(s) in 41 text draws on a 640x360 GUI
+OVERLAYPREVIEW drew saturated
+OVERLAYPREVIEW inputs off-screen: C1 dead astern, C2 above, C3 left, C4 right, C5 behind-right (all positioned, hostile); C6 BASIC bearing 180-270 (hollow)
+OVERLAYPREVIEW frame off-screen: 6 marks, 0 hidden, band NONE, 0 speckles
+OVERLAYPREVIEW mark off-screen: OverlayMark[CHEVRON contact#2 relation=HOSTILE colour=HOSTILE emphasis=NORMAL opacity=1.0 at=(320.0,14.0) half=0.0 angle=-90.0 positional lock=LOCKED@1000 range=METRES 2061.6m closing=0.0]
+OVERLAYPREVIEW mark off-screen: OverlayMark[CHEVRON contact#1 relation=HOSTILE colour=HOSTILE emphasis=NORMAL opacity=1.0 at=(320.0,346.0) half=0.0 angle=90.0 positional behind range=METRES 900.0m closing=0.0]
+OVERLAYPREVIEW mark off-screen: OverlayMark[CHEVRON contact#3 relation=HOSTILE colour=HOSTILE emphasis=NORMAL opacity=1.0 at=(14.0,180.0) half=0.0 angle=-180.0 positional range=METRES 2002.5m closing=0.0]
+OVERLAYPREVIEW mark off-screen: OverlayMark[CHEVRON contact#4 relation=HOSTILE colour=HOSTILE emphasis=NORMAL opacity=1.0 at=(626.0,180.0) half=0.0 angle=0.0 positional range=METRES 2002.5m closing=0.0]
+OVERLAYPREVIEW mark off-screen: OverlayMark[CHEVRON contact#5 relation=HOSTILE colour=HOSTILE emphasis=NORMAL opacity=1.0 at=(626.0,180.0) half=0.0 angle=0.0 positional behind range=METRES 948.7m closing=0.0]
+OVERLAYPREVIEW mark off-screen: OverlayMark[CHEVRON contact#6 relation=null colour=UNKNOWN_AFFILIATION emphasis=NORMAL opacity=1.0 at=(14.0,180.0) half=0.0 angle=-180.0 bearing behind range=BAND 1/4]
+OVERLAYPREVIEW audit off-screen: 0 defect(s) in 14 text draws on a 640x360 GUI
+OVERLAYPREVIEW drew off-screen
+OVERLAYPREVIEW inputs colour-safe: the locked-hostile-pip inputs, colour-safe palette
+OVERLAYPREVIEW frame colour-safe: 4 marks, 0 hidden, band NONE, 0 speckles
+OVERLAYPREVIEW mark colour-safe: OverlayMark[BRACKET contact#7 relation=HOSTILE colour=HOSTILE emphasis=SELECTED opacity=1.0 at=(337.1,176.6) half=6.0 pip=(341.0,176.6) lock=LOCKED@1000 range=METRES 902.1m closing=-0.4]
+OVERLAYPREVIEW mark colour-safe: OverlayMark[BRACKET contact#21 relation=null colour=UNKNOWN_AFFILIATION emphasis=MUTED opacity=0.4 dashed at=(290.6,191.0) half=6.0 pip=(290.6,191.0) range=METRES 705.2m closing=0.0]
+OVERLAYPREVIEW mark colour-safe: OverlayMark[BRACKET contact#12 relation=NEUTRAL colour=NEUTRAL emphasis=MUTED opacity=0.5 at=(294.3,174.9) half=6.0 pip=(294.3,174.9) range=METRES 1608.3m closing=0.0]
+OVERLAYPREVIEW mark colour-safe: OverlayMark[BRACKET contact#15 relation=FRIENDLY colour=FRIENDLY emphasis=MUTED opacity=0.5 at=(368.2,189.6) half=6.0 pip=(368.2,189.6) range=METRES 1303.2m closing=0.0]
+OVERLAYPREVIEW audit colour-safe: 0 defect(s) in 10 text draws on a 640x360 GUI
+OVERLAYPREVIEW drew colour-safe
+OVERLAYPREVIEW inputs no-text-alternatives: the locked-hostile-pip inputs, text alternatives off
+OVERLAYPREVIEW frame no-text-alternatives: 4 marks, 0 hidden, band NONE, 0 speckles
+OVERLAYPREVIEW mark no-text-alternatives: OverlayMark[BRACKET contact#7 relation=HOSTILE colour=HOSTILE emphasis=SELECTED opacity=1.0 at=(337.1,176.6) half=6.0 pip=(341.0,176.6) lock=LOCKED@1000 range=METRES 902.1m closing=-0.4]
+OVERLAYPREVIEW mark no-text-alternatives: OverlayMark[BRACKET contact#21 relation=null colour=UNKNOWN_AFFILIATION emphasis=MUTED opacity=0.4 dashed at=(290.6,191.0) half=6.0 pip=(290.6,191.0) range=METRES 705.2m closing=0.0]
+OVERLAYPREVIEW mark no-text-alternatives: OverlayMark[BRACKET contact#12 relation=NEUTRAL colour=NEUTRAL emphasis=MUTED opacity=0.5 at=(294.3,174.9) half=6.0 pip=(294.3,174.9) range=METRES 1608.3m closing=0.0]
+OVERLAYPREVIEW mark no-text-alternatives: OverlayMark[BRACKET contact#15 relation=FRIENDLY colour=FRIENDLY emphasis=MUTED opacity=0.5 at=(368.2,189.6) half=6.0 pip=(368.2,189.6) range=METRES 1303.2m closing=0.0]
+OVERLAYPREVIEW audit no-text-alternatives: 0 defect(s) in 5 text draws on a 640x360 GUI
+OVERLAYPREVIEW drew no-text-alternatives
+OVERLAYPREVIEW bench 256 contacts, 24 marks drawn, 232 hidden, 16 locks, band SEVERE, 200 frames, 640x360 GUI
+OVERLAYPREVIEW bench decision alone (TacticalOverlay.compute): p50 0.021 ms, p95 0.037 ms
+OVERLAYPREVIEW bench draw unmanaged (one flush per fill and string): p50 15.277 ms, p95 30.523 ms
+OVERLAYPREVIEW bench decision + managed draw (as TacticalOverlayView): p50 3.738 ms, p95 16.351 ms
+OVERLAYPREVIEW bench decision + managed draw allocation on the render thread: 168148 bytes per frame (Minecraft's own text and buffer path included)
+OVERLAYPREVIEW inputs benchmark: the saturated inputs with severe jamming, timed
+OVERLAYPREVIEW frame benchmark: 24 marks, 232 hidden, band SEVERE, 128 speckles
+OVERLAYPREVIEW mark benchmark: OverlayMark[BRACKET contact#2 relation=SUSPECT colour=WARNING emphasis=SELECTED opacity=1.0 at=(182.4,209.4) half=6.0 pip=(186.0,209.4) lock=LOCKED@1000 range=METRES 1597.2m closing=2.3]
+OVERLAYPREVIEW mark benchmark: OverlayMark[BRACKET contact#18 relation=SUSPECT colour=WARNING emphasis=MUTED opacity=0.5 at=(329.1,209.0) half=6.0 pip=(332.3,209.0) lock=LOCKED@1000 range=METRES 1426.9m closing=-0.2]
+OVERLAYPREVIEW mark benchmark: OverlayMark[BRACKET contact#34 relation=SUSPECT colour=WARNING emphasis=MUTED opacity=0.5 at=(185.5,201.5) half=6.0 pip=(189.1,201.5) lock=LOCKED@1000 range=METRES 1621.8m closing=2.3]
+OVERLAYPREVIEW mark benchmark: OverlayMark[BRACKET contact#50 relation=SUSPECT colour=WARNING emphasis=MUTED opacity=0.5 at=(328.9,201.3) half=6.0 pip=(332.1,201.3) lock=LOCKED@1000 range=METRES 1454.8m closing=-0.2]
+OVERLAYPREVIEW mark benchmark: OverlayMark[BRACKET contact#66 relation=SUSPECT colour=WARNING emphasis=MUTED opacity=0.5 at=(188.4,194.0) half=6.0 pip=(192.0,194.0) lock=LOCKED@1000 range=METRES 1647.8m closing=2.3]
+OVERLAYPREVIEW mark benchmark: OverlayMark[BRACKET contact#82 relation=SUSPECT colour=WARNING emphasis=MUTED opacity=0.5 at=(328.7,193.9) half=6.0 pip=(331.9,193.9) lock=LOCKED@1000 range=METRES 1484.0m closing=-0.2]
+OVERLAYPREVIEW mark benchmark: OverlayMark[BRACKET contact#98 relation=SUSPECT colour=WARNING emphasis=MUTED opacity=0.5 at=(191.2,186.9) half=6.0 pip=(194.8,186.9) lock=LOCKED@1000 range=METRES 1674.8m closing=2.2]
+OVERLAYPREVIEW mark benchmark: OverlayMark[BRACKET contact#114 relation=SUSPECT colour=WARNING emphasis=MUTED opacity=0.5 at=(328.5,186.8) half=6.0 pip=(331.7,186.8) lock=LOCKED@1000 range=METRES 1514.4m closing=-0.2]
+OVERLAYPREVIEW mark benchmark: OverlayMark[BRACKET contact#130 relation=SUSPECT colour=WARNING emphasis=MUTED opacity=0.5 at=(193.9,180.0) half=6.0 pip=(197.5,180.0) lock=LOCKED@1000 range=METRES 1703.0m closing=2.2]
+OVERLAYPREVIEW mark benchmark: OverlayMark[BRACKET contact#146 relation=SUSPECT colour=WARNING emphasis=MUTED opacity=0.5 at=(328.3,180.0) half=6.0 pip=(331.5,180.0) lock=LOCKED@1000 range=METRES 1545.8m closing=-0.2]
+OVERLAYPREVIEW mark benchmark: OverlayMark[BRACKET contact#162 relation=SUSPECT colour=WARNING emphasis=MUTED opacity=0.5 at=(196.5,173.4) half=6.0 pip=(200.0,173.4) lock=LOCKED@1000 range=METRES 1732.3m closing=2.2]
+OVERLAYPREVIEW mark benchmark: OverlayMark[BRACKET contact#178 relation=SUSPECT colour=WARNING emphasis=MUTED opacity=0.5 at=(328.2,173.5) half=6.0 pip=(331.4,173.5) lock=LOCKED@1000 range=METRES 1578.3m closing=-0.2]
+OVERLAYPREVIEW mark benchmark: OverlayMark[BRACKET contact#194 relation=SUSPECT colour=WARNING emphasis=MUTED opacity=0.5 at=(199.0,167.1) half=6.0 pip=(202.5,167.1) lock=LOCKED@1000 range=METRES 1762.5m closing=2.1]
+OVERLAYPREVIEW mark benchmark: OverlayMark[BRACKET contact#210 relation=SUSPECT colour=WARNING emphasis=MUTED opacity=0.5 at=(328.0,167.2) half=6.0 pip=(331.2,167.2) lock=LOCKED@1000 range=METRES 1611.8m closing=-0.2]
+OVERLAYPREVIEW mark benchmark: OverlayMark[BRACKET contact#226 relation=SUSPECT colour=WARNING emphasis=MUTED opacity=0.5 at=(201.4,161.0) half=6.0 pip=(204.9,161.0) lock=LOCKED@1000 range=METRES 1793.7m closing=2.1]
+OVERLAYPREVIEW mark benchmark: OverlayMark[BRACKET contact#242 relation=SUSPECT colour=WARNING emphasis=MUTED opacity=0.5 at=(327.8,161.2) half=6.0 pip=(331.1,161.2) lock=LOCKED@1000 range=METRES 1646.1m closing=-0.2]
+OVERLAYPREVIEW mark benchmark: OverlayMark[BRACKET contact#1 relation=HOSTILE colour=HOSTILE emphasis=MUTED opacity=0.5 at=(173.1,209.4) half=6.0 pip=(176.8,209.4) range=METRES 1620.4m closing=2.5]
+OVERLAYPREVIEW mark benchmark: OverlayMark[BRACKET contact#5 relation=HOSTILE colour=HOSTILE emphasis=MUTED opacity=0.5 at=(210.1,209.3) half=6.0 pip=(213.6,209.3) range=METRES 1535.2m closing=2.0]
+OVERLAYPREVIEW mark benchmark: OverlayMark[BRACKET contact#6 relation=SUSPECT colour=WARNING emphasis=MUTED opacity=0.5 at=(219.4,209.3) half=6.0 pip=(222.8,209.3) range=METRES 1517.3m closing=1.8]
+OVERLAYPREVIEW mark benchmark: OverlayMark[BRACKET contact#9 relation=HOSTILE colour=HOSTILE emphasis=MUTED opacity=0.5 at=(247.0,209.2) half=6.0 pip=(250.3,209.2) range=METRES 1472.4m closing=1.4]
+OVERLAYPREVIEW mark benchmark: OverlayMark[BRACKET contact#10 relation=SUSPECT colour=WARNING emphasis=MUTED opacity=0.5 at=(256.1,209.2) half=6.0 pip=(259.5,209.2) range=METRES 1460.6m closing=1.2]
+OVERLAYPREVIEW mark benchmark: OverlayMark[BRACKET contact#13 relation=HOSTILE colour=HOSTILE emphasis=MUTED opacity=0.5 at=(283.6,209.1) half=6.0 pip=(286.8,209.1) range=METRES 1435.0m closing=0.7]
+OVERLAYPREVIEW mark benchmark: OverlayMark[BRACKET contact#14 relation=SUSPECT colour=WARNING emphasis=MUTED opacity=0.5 at=(292.7,209.1) half=6.0 pip=(296.0,209.1) range=METRES 1429.9m closing=0.5]
+OVERLAYPREVIEW mark benchmark: OverlayMark[BRACKET contact#17 relation=HOSTILE colour=HOSTILE emphasis=MUTED opacity=0.5 at=(320.0,209.0) half=6.0 pip=(323.2,209.0) range=METRES 1425.0m closing=0.0]
+OVERLAYPREVIEW drew benchmark

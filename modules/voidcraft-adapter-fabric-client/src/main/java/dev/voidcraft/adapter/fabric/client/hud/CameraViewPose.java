@@ -5,6 +5,9 @@ import dev.voidcraft.client.hud.ViewPose;
 import java.util.Optional;
 import net.minecraft.client.Camera;
 import net.minecraft.client.Minecraft;
+import net.minecraft.client.player.AbstractClientPlayer;
+import net.minecraft.util.Mth;
+import net.minecraft.world.level.material.FogType;
 import net.minecraft.world.phys.Vec3;
 import org.joml.Vector3d;
 import org.joml.Vector3f;
@@ -20,9 +23,11 @@ import org.joml.Vector3f;
  * through {@link VsClientShipTransforms}, the only place a Valkyrien Skies type is named. Off a ship,
  * the eye moves as the player does.
  *
- * <p>The field of view is the player's own setting. The game narrows or widens it slightly for
- * sprinting and some effects; a seated player at a console is doing neither, so the overlay's marks
- * sit where the world renders them.
+ * <p>The field of view is the one the world was rendered with, rebuilt from public state the way
+ * {@code GameRenderer.getFov} builds it: the player's own setting, times the player's field-of-view
+ * modifier (flying, speed, and the like), times the underwater and in-lava narrowing. The game eases
+ * the modifier over a couple of ticks when it changes, so for those ticks the marks can lead the world
+ * slightly; a seated player whose modifier is steady sees them exactly where the world is drawn.
  */
 public final class CameraViewPose {
 
@@ -53,7 +58,7 @@ public final class CameraViewPose {
         ViewPose pose;
         try {
             pose = ViewPose.looking(eye.x, eye.y, eye.z, look.x(), look.y(), look.z(), up.x(), up.y(), up.z(),
-                    minecraft.options.fov().get(), width, height);
+                    renderedFovDegrees(minecraft, camera), width, height);
         } catch (IllegalArgumentException degenerateCamera) {
             return Optional.empty();
         }
@@ -63,8 +68,37 @@ public final class CameraViewPose {
             Vector3d velocity = carried.get();
             return Optional.of(pose.withObserverVelocity(velocity.x, velocity.y, velocity.z));
         }
-        Vec3 own = minecraft.player.getDeltaMovement();
-        return Optional.of(pose.withObserverVelocity(
-                own.x * TICKS_PER_SECOND, own.y * TICKS_PER_SECOND, own.z * TICKS_PER_SECOND));
+        // Off a ship, the eye moves as the player did over the last tick. Position, not the stored motion:
+        // a player standing still carries a small downward motion from gravity that never moves them.
+        var player = minecraft.player;
+        return Optional.of(pose.withObserverVelocity((player.getX() - player.xo) * TICKS_PER_SECOND,
+                (player.getY() - player.yo) * TICKS_PER_SECOND, (player.getZ() - player.zo) * TICKS_PER_SECOND));
     }
+
+    /**
+     * The vertical field of view the world was just rendered with, as {@code GameRenderer.getFov} decides
+     * it (the panorama and death-spin cases aside, which never happen at a console).
+     *
+     * @param minecraft the client
+     * @param camera the main camera
+     * @return degrees
+     */
+    static double renderedFovDegrees(Minecraft minecraft, Camera camera) {
+        double fov = minecraft.options.fov().get();
+        if (minecraft.getCameraEntity() instanceof AbstractClientPlayer player) {
+            fov *= Mth.clamp(player.getFieldOfViewModifier(), MINIMUM_MODIFIER, MAXIMUM_MODIFIER);
+        }
+        FogType fluid = camera.getFluidInCamera();
+        if (fluid == FogType.WATER || fluid == FogType.LAVA) {
+            fov *= Mth.lerp(minecraft.options.fovEffectScale().get(), 1.0, IMMERSED_NARROWING);
+        }
+        return Mth.clamp(fov, 1.0, 179.0);
+    }
+
+    /** The game's own clamp on the eased modifier ({@code GameRenderer.tickFov}). */
+    private static final float MINIMUM_MODIFIER = 0.1F;
+    private static final float MAXIMUM_MODIFIER = 1.5F;
+
+    /** How much the view narrows under water or in lava at full field-of-view effects. */
+    private static final double IMMERSED_NARROWING = 6.0 / 7.0;
 }

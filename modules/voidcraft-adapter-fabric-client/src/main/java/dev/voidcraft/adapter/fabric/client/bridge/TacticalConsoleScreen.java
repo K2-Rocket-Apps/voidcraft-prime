@@ -25,6 +25,8 @@ import java.util.Optional;
 import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.client.gui.components.Button;
 import net.minecraft.client.gui.components.Tooltip;
+import net.minecraft.client.gui.components.events.GuiEventListener;
+import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.client.gui.screens.inventory.AbstractContainerScreen;
 import net.minecraft.network.chat.Component;
 import net.minecraft.world.entity.player.Inventory;
@@ -64,8 +66,11 @@ import net.minecraft.world.entity.player.Inventory;
  * every contact this seat believes it can see, a strobe along every bearing it cannot place, and a
  * chevron at the edge for everything outside the view. Dragging with the left button turns the
  * player's head, so the operator can look around without standing up (closing this screen leaves the
- * seat). The designation, release, fire and launch buttons stay live over the view; nothing is sent
- * when it is opened, closed or looked around in.
+ * seat), with the player's own sensitivity and inverted-look settings. The designation, release, fire
+ * and launch buttons stay live over the view. Opening, closing and looking around send no packet of
+ * their own: the head turn travels as ordinary player movement, and a click on the view is consumed
+ * rather than read as a container click. The corner HUD makes way while the view is showing
+ * ({@link #showsOverlay}), and the view draws only while the console is bound, as the plot view does.
  */
 public final class TacticalConsoleScreen extends AbstractContainerScreen<TacticalConsoleMenu> {
 
@@ -85,8 +90,8 @@ public final class TacticalConsoleScreen extends AbstractContainerScreen<Tactica
     private final List<Button> coveredByOverlay = new ArrayList<>();
     private final TacticalOverlayView overlayDrawer = new TacticalOverlayView();
 
-    /** Degrees of head turn per scaled pixel dragged, before {@code Entity.turn}'s own 0.15 scale. */
-    private static final double LOOK_PER_PIXEL = 4.0;
+    /** Whether the left button went down on the view itself, not on a button: a drag then looks around. */
+    private boolean lookingAround;
 
     /**
      * @param menu the synced menu
@@ -222,7 +227,9 @@ public final class TacticalConsoleScreen extends AbstractContainerScreen<Tactica
         AccessibilityConfig accessibility = AccessibilityHolder.get();
         LockTracker locks = ScienceClientState.locks();
         if (overlayView) {
-            drawOverlay(graphics, locks, accessibility);
+            if (menu.status(BridgeStationBlockEntity.IDX_PRESENT) != 0) {
+                drawOverlay(graphics, locks, accessibility);
+            }
             return;
         }
         List<Readout> readouts = new ArrayList<>(locks.size());
@@ -276,15 +283,68 @@ public final class TacticalConsoleScreen extends AbstractContainerScreen<Tactica
                 ScienceClientState.tick(), accessibility, TacticalOverlayView.NO_SELECTED_MOUNT);
     }
 
+    /**
+     * In the overlay view a click that lands on no button belongs to the view: it starts looking around.
+     * It is consumed here, so the container screen underneath never reads it as a click outside its
+     * panel, which would send the server a container click for nothing, and focus is cleared, so a
+     * button clicked earlier does not keep swallowing the drags that follow.
+     */
+    @Override
+    public boolean mouseClicked(double mouseX, double mouseY, int button) {
+        if (!overlayView) {
+            return super.mouseClicked(mouseX, mouseY, button);
+        }
+        for (GuiEventListener child : children()) {
+            if (child.mouseClicked(mouseX, mouseY, button)) {
+                setFocused(child);
+                if (button == 0) {
+                    setDragging(true);
+                }
+                return true;
+            }
+        }
+        setFocused(null);
+        lookingAround = button == 0;
+        return true;
+    }
+
+    @Override
+    public boolean mouseReleased(double mouseX, double mouseY, int button) {
+        if (overlayView && lookingAround && button == 0) {
+            lookingAround = false;
+            return true;
+        }
+        return super.mouseReleased(mouseX, mouseY, button);
+    }
+
+    /**
+     * Looking around by dragging, with the player's own mouse settings: the same sensitivity curve and
+     * the same inverted-look choice the game applies to a captured mouse, over the real pixels dragged.
+     * Turning the head is the player's own input and travels as ordinary player movement; the overlay
+     * view sends nothing of its own.
+     */
     @Override
     public boolean mouseDragged(double mouseX, double mouseY, int button, double dragX, double dragY) {
-        // In the overlay view the operator looks around by dragging, since the cursor is free while a
-        // screen is open. Turning the head is the player's own client-side input; nothing else is sent.
-        if (overlayView && button == 0 && getFocused() == null && minecraft != null && minecraft.player != null) {
-            minecraft.player.turn(dragX * LOOK_PER_PIXEL, dragY * LOOK_PER_PIXEL);
+        if (overlayView && lookingAround && button == 0 && minecraft != null && minecraft.player != null) {
+            double scale = minecraft.getWindow().getGuiScale();
+            double sensitivity = minecraft.options.sensitivity().get() * 0.6 + 0.2;
+            double perPixel = sensitivity * sensitivity * sensitivity * 8.0;
+            double invert = minecraft.options.invertYMouse().get() ? -1.0 : 1.0;
+            minecraft.player.turn(dragX * scale * perPixel, dragY * scale * perPixel * invert);
             return true;
         }
         return super.mouseDragged(mouseX, mouseY, button, dragX, dragY);
+    }
+
+    /**
+     * Whether a screen is the Tactical console showing its overlay view, which the corner HUD makes way
+     * for: its plot would otherwise sit, undimmed, under the overlay's own marks and listing.
+     *
+     * @param screen the open screen, or null
+     * @return true while the overlay view is showing
+     */
+    public static boolean showsOverlay(Screen screen) {
+        return screen instanceof TacticalConsoleScreen tactical && tactical.overlayView;
     }
 
     private void drawPlot(GuiGraphics graphics, LockTracker locks, AccessibilityConfig accessibility) {

@@ -20,12 +20,20 @@ for every state, the text audit, the timings, and what the captures do and do no
 The Tactical console has a **View** button on its designation row. It hides the whole panel, stops dimming
 the world behind the screen, and draws the overlay over the full window from the game's own camera.
 
-- **Look around by dragging** with the left button. A screen frees the cursor, and closing the console
-  would leave the seat, so dragging turns the player's head instead.
+- **Look around by dragging** with the left button on the view. A screen frees the cursor, and closing
+  the console would leave the seat, so dragging turns the player's head instead. It uses the player's own
+  mouse sensitivity and inverted-look settings, on the same curve the game applies to a captured mouse.
+  A click on a button is still a click on that button.
 - **Buttons that stay live:** Next target, Release, Fire and Launch stay where the panel had them. The
   plot and point-defense buttons, and the shield presets, belong to parts of the panel the view hides.
   **Panel** goes back.
-- **Nothing is sent** when the view is opened, closed or looked around in. It is a view, not a command.
+- **No packet of its own.** Opening, closing and looking around send nothing new: the head turn travels as
+  ordinary player movement, and a click on the view is consumed rather than read as a container click. It
+  is a view, not a command.
+- **The corner HUD makes way.** The Science corner readout would otherwise sit, undimmed, under the
+  overlay's own marks and listing, so it is not drawn while the view is showing.
+- **Bound consoles only.** Like the plot view, the overlay draws only while the console is bound to a
+  ship.
 - **Shared slot.** The View button shares its place with the plot view's Page button. Page appears only
   while the plot view is open, and View only while it is closed, so they are never shown together.
 
@@ -45,10 +53,10 @@ draw the same marks.
 | Chevron, **doubled** | the contact is behind the eye | *It is behind you.* Dead astern points down |
 | **Colour** | `IFF_RELATION` disclosed | hostile, suspect, neutral or friendly |
 | **UNKNOWN** colour | `IFF_RELATION` not disclosed | *Not known.* Never neutral, which would be a claim nobody sent |
-| **Lock ring** | the seat holds a lock | the lock component's own ring: it fills as the acquisition closes, is solid when locked, and is **broken** when lost |
+| **Lock ring** | the seat holds a lock | the lock component's own ring, just outside the bracket (at most 28 pixels, where 32 segments still read as a ring): it fills as the acquisition closes, is solid when locked, and is **broken** when lost |
 | **Lead pip**: a diamond joined to the bracket | `ESTIMATED_VELOCITY` disclosed, a known round speed, and a known own velocity | *Aim here to hit it.* Missing any one of the three, there is no pip, never a guess |
 | **Tag**: `7 HOS  RNG 4.2k  CLS +120` | always | the contact's number, its relation in words, the distance to the believed position (or the range band alone, `RNG 2/4`, when there is no position), and the closing rate when it is known |
-| **Doubled corners and selection ticks**, others faded | the seat's designated target | *This is the target.* Every other mark steps back |
+| **Doubled corners and selection ticks** (a **framed** chevron off-screen), others faded | the seat's designated target, when the view can draw it | *This is the target.* Every other mark steps back. A designated contact the view cannot draw (one the server lost) mutes nothing |
 | **Faded**, **dashed** | an old or stale track | *This is a memory.* |
 | **Noise** over the whole view | the seat's suite reports jamming | *The whole picture is degraded; the source is unknown.* |
 
@@ -89,8 +97,9 @@ A tag is `<number> <relation>  <range>  <closing>`:
   A designated contact's number reads `> 7`.
 - **Relation.** A three-letter cue: `HOS`, `SUS`, `NEU`, `FRD` or `UNK`. This is so that a relation is
   never told by colour alone.
-- **Range.** `RNG 850` in metres or `RNG 4.2k` in kilometres, to the believed position. When only a
-  range band was disclosed, it reads `RNG 2/4`: the band, never a number inside it.
+- **Range.** `RNG 850` in tens of metres or `RNG 4.2k` in kilometres, to the believed position. It is
+  never finer than ten metres, because the fix behind it is good to eight metres at the very best. When
+  only a range band was disclosed, it reads `RNG 2/4`: the band, never a number inside it.
 - **Closing rate.** `CLS +120` in metres per second, positive when closing. It needs a believed
   position, a disclosed velocity and the view's own velocity.
 
@@ -102,10 +111,15 @@ A tag is `<number> <relation>  <range>  <closing>`:
   or suspect ones, then unknown ones, then everyone else. Within a rank, the report's own order holds.
 - **Contacts that cannot be drawn.** A contact with nothing the view can place (a bare presence, or one
   the server no longer plots) does not use up a place. It is still listed in the text alternative.
-- **Tag stacking.** Tags never collide (`OverlayTagStacker`). Tags are placed in priority order, so the
-  designated target's tag never moves. A tag that would overlap an earlier one moves below it, or above
-  it when that would leave the view. Only the tag moves; the mark stays where the contact is believed
-  to be.
+- **Tag stacking.** Tags never collide (`OverlayTagStacker`).
+  - **What a tag avoids.** Every earlier tag, every mark's footprint (its own included), and the text
+    column.
+  - **Order.** Tags are placed in priority order, so the designated target's tag is moved by nothing but
+    the marks.
+  - **Where it moves.** A tag that would overlap something moves below it, or above it when that would
+    leave the view. If that whole side of its mark is taken, it goes to the mark's other side.
+  - **Chevrons on the right edge** put their tag to their left, inside the view.
+  - **Only the tag moves.** The mark stays where the contact is believed to be.
 
 ## Where every value comes from
 
@@ -129,7 +143,8 @@ is zero bytes. What this issue does add is the meaning of the existing field's f
 `IFF_RELATION` has been a four-bucket coarse field since #34, and until now nothing said which bucket was
 which side. `dev.voidcraft.model.sensor.IffRelation` names them in bucket order, from most to least
 threatening, in the one module the server and every client share: hostile, suspect, neutral, friendly.
-It adds no field and no precision. `ConsoleState` gains `NEUTRAL` so a neutral contact never reads as
+It adds no field and no precision. [ADR-0052](decisions/0052-conformal-tactical-overlay-and-iff-bucket-meaning.md)
+records the order as the contract a future producer must follow. `ConsoleState` gains `NEUTRAL` so a neutral contact never reads as
 friendly, which `NORMAL`'s colour would.
 
 **No server path discloses `IFF_RELATION` yet.** `TruthReduction` reduces it from a ship's declared
@@ -156,9 +171,11 @@ believed allegiance is, and disclosing it, is sensor work this issue excludes.
   of the frustum (top and side), a rotating ship sweeping a world-fixed contact across the view, a
   quarter-turned ship, and a uniformly scaled ship frame.
 
-**Field of view.** The seated view takes its field of view from the player's own setting. The game
-narrows or widens it slightly while sprinting or under a speed effect. A seated player is doing neither,
-so the marks sit where the world is rendered.
+**Field of view.** The seated view rebuilds the field of view the world was rendered with, the way
+`GameRenderer.getFov` does, from public state: the player's own setting, times the player's
+field-of-view modifier (flying, speed and the like), times the narrowing under water or in lava. The
+game eases the modifier over a couple of ticks when it changes, so for those ticks the marks can lead
+the world slightly. With a steady modifier they sit exactly where the world is drawn.
 
 ## Decoys
 
@@ -171,8 +188,9 @@ never leaves the server.
 - **Provenance is dropped**, for the reason [the plot's documentation](tactical-plot.md#decoys) gives: a
   shared contact is never a decoy, so drawing provenance would let the crew rule decoys out.
 - **`TacticalOverlayDecoyTest`** proves this five ways:
-  - A decoy and a ship with the same disclosed values get the same mark, token aside, at every tier,
-    state and provenance, locked or not, designated or not.
+  - A decoy and a ship with the same disclosed values get the same mark, token aside, at every tier and
+    state, locked or not, designated or not. The ship arrives under every provenance, the decoy only as
+    the seat's own sensors' return, as a real decoy does.
   - Side by side in one report, they differ only by token.
   - The same holds through the real `ScienceProjectionCodec`.
   - No `OverlayContact` component names a source.
@@ -207,8 +225,8 @@ view evenly instead, exactly as the tactical plot does: `ContactPlot.Jamming.of(
 `TacticalOverlayJammingTest` proves the following:
 
 - **The wash is the band's alone.** Reports with the same band and different contacts get the same wash.
-- **A withheld contact leaves no trace.** A jammed report that withheld a contact draws exactly what a
-  report that never held it draws.
+- **A withheld contact leaves no trace.** With a contact withheld, every other mark is drawn exactly as
+  it was with the contact there, and the wash neither thickens nor moves.
 - **Jamming changes no remaining mark.** It changes nothing about a contact the report still carries.
 - **The wash is even.** Over 64 seeds, each of eight sectors of the view gets between 10 % and 15 % of
   the speckles.
@@ -246,12 +264,12 @@ richest projection that tier may carry is marked as unknown for it.
     keeps dimming while the operator watches.
 - **`flashReduced`** also holds the noise still and steadies the ring's pulse.
 - **`textAlternatives`** (on by default) adds a listing in the top-right column. It has one line per
-  contact the seat holds, drawn or not:
-  `> 7  HOSTILE  boxed  brg 0°–23°  rng 5/16  lock locked  live`.
-  - Bearing sectors are rounded outward, so the words never claim a narrower sector than the one
+  contact the seat holds, drawn or not: `> 7 HOSTILE box 0–23° rng 5/16 locked live`.
+  - **Bearing sectors are rounded outward**, so the words never claim a narrower sector than the one
     disclosed.
-  - A listing longer than the view has room for is cut at the bottom. The Tactical plot's legend pages
-    every contact.
+  - **At most twelve contacts are listed.** Past that, or past the room the view has, the last line
+    says how many more there are. The Tactical plot's legend pages every contact.
+  - **Marks draw over the column**, never under its backing, and no tag covers it.
 
 **Every string is a translation key** (`OverlayKeys`). `OverlayLangKeysTest` proves each key has an
 English string, and that the renderer draws no literal text.
@@ -264,9 +282,12 @@ English string, and that the renderer draws no literal text.
   - `TacticalOverlayTest.aFrameAllocatesNothing` runs 2,000 frames at the 256-contact ceiling and asserts
     under 16 KiB in total (`ThreadMXBean`).
 - **The report** is decoded once per report (`OverlayContacts.of`), not per frame.
+- **Outside the loop.** The seated view builds its `ViewPose` from the camera each frame, a handful of
+  small objects. That is the only per-frame allocation outside Minecraft's own text path.
 - **The draw** (`TacticalOverlayPanel.render`) is O(marks) plus the fixed wash.
   - Every piece of text is rebuilt only when what it says changes: the listing once per report, and a
-    tag when its own values change.
+    tag when its own values change. The range is worded in tens of metres, so a tag is not re-worded
+    every frame as the eye drifts.
   - The whole view is one managed batch.
   - `TacticalOverlayPanelTest.aFrameIsBoundedAndAllocationFree` draws the ceiling frame 2,000 times under
     64 KiB of allocation in total, with one ring per lock.
@@ -274,7 +295,21 @@ English string, and that the renderer draws no literal text.
 
 ### Measured in a real client
 
-MEASURED_TABLE
+The harness in `verification/issue-216-tactical-overlay/` (state `benchmark`) times the overlay at its
+draw cap in a real development client. Setup: 256 contacts, 24 marks drawn and 232 counted as hidden, 16
+locks, severe jamming, and 200 frames. Host: a 4-core Intel Xeon at 2.80 GHz with software OpenGL
+(llvmpipe) under Xvfb, 1280×720 at GUI scale 2.
+
+| | p50 | p95 |
+|---|---|---|
+| The decision alone (`TacticalOverlay.compute`) | 0.021 ms | 0.037 ms |
+| Draw not managed: one flush per fill and string | 15.3 ms | 30.5 ms |
+| Decision and managed draw, as `TacticalOverlayView` does it | **3.7 ms** | **16.4 ms** |
+
+- **Allocation.** A managed frame allocates 168 KB on the render thread. That is Minecraft's own text and
+  buffer path; the overlay's own code allocates nothing (the unit tests above).
+- **These are software-renderer numbers.** They compare the ways of drawing the frame on the same host.
+  They are not a claim about frame time on a real GPU. The decision itself is a few microseconds.
 
 ## Not done here
 

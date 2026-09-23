@@ -57,8 +57,10 @@ public final class TacticalOverlay {
     public static final double MAXIMUM_HALF_SIZE_FRACTION = 0.3;
 
     /**
-     * The believed error radius at the tightest uncertainty band, in metres: half a banded position
-     * quantum. Each band beyond it doubles, so the loosest of the five default bands is 128 m.
+     * The believed error radius at the tightest uncertainty band, in metres: half the 16 m banded grid.
+     * Each band beyond it doubles, so the loosest of the five default bands is 128 m. A banded position's
+     * own grid (13.9 m, half its diagonal) is the floor under it, so band 0 reaches 8 m only for an exact
+     * (analysed) position.
      */
     public static final double TIGHTEST_ERROR_METRES = 8.0;
 
@@ -80,9 +82,13 @@ public final class TacticalOverlay {
     /** Ticks per re-scatter of the jamming noise: two and a half times a second at 20 ticks per second. */
     public static final int NOISE_PERIOD_TICKS = 8;
 
-    /** Elevations sampled along a bearing's vertical half-plane when drawing its strobe edge, degrees. */
-    private static final double STROBE_ELEVATION_LIMIT = 88.0;
-    private static final int STROBE_SAMPLES = 23;
+    /**
+     * Elevations sampled along a bearing's vertical half-plane when drawing its strobe edge: every 7.5°
+     * from the nadir to the zenith, both included, so a steeply pitched view sees the edges meet at the
+     * pole rather than stop short of it.
+     */
+    private static final double STROBE_ELEVATION_LIMIT = 90.0;
+    private static final int STROBE_SAMPLES = 25;
 
     /**
      * The opacity each lifecycle state draws at for a viewer who reduced motion: a fixed step per state
@@ -136,8 +142,9 @@ public final class TacticalOverlay {
         out.speckles = contacts.jamming().speckles();
         out.noiseSeed = config.motionReduced() || config.flashReduced() ? 0L : tick / NOISE_PERIOD_TICKS;
         List<OverlayContact> all = contacts.contacts();
-        // Sorted by priority, so a designation, if there is one, is first.
-        boolean anySelected = !all.isEmpty() && all.get(0).selected();
+        // Sorted by priority, so a designation, if there is one, is first. Only a designation the view
+        // can draw steps the others back: a designated contact that went LOST has no mark to emphasise.
+        boolean anySelected = !all.isEmpty() && all.get(0).selected() && all.get(0).drawable();
         for (int index = 0; index < all.size(); index++) {
             OverlayContact contact = all.get(index);
             if (!contact.drawable()) {
@@ -234,10 +241,12 @@ public final class TacticalOverlay {
     }
 
     /**
-     * Whether a fix is loose enough to be drawn broken: the looser half of the band scale.
+     * Whether a fix is loose enough to be drawn broken: the looser half of the band scale, the middle band
+     * excluded when there is one.
      *
      * @param contact the contact
-     * @return true from the middle band outwards
+     * @return true for bands {@code b} with {@code 2b >= n}: of the five default bands, loose, wide and
+     *     vague
      */
     public static boolean fuzzy(OverlayContact contact) {
         return contact.uncertaintyBand() * 2 >= contact.uncertaintyBandCount();
@@ -370,8 +379,11 @@ public final class TacticalOverlay {
         mark.y = centreY + dy * reach;
         mark.chevronAngle = Math.atan2(dy, dx);
         mark.chevronBehind = depth <= ViewProjection.NEAR_METRES;
-        mark.tagX = mark.x - dx * CHEVRON_TAG_OFFSET;
-        mark.tagY = mark.y - dy * CHEVRON_TAG_OFFSET;
+        // The tag sits inwards of the chevron; on the right-hand side it ends there rather than starting
+        // there, so it lies inside the view instead of across the chevron.
+        mark.tagRightAligned = dx > 0.0;
+        mark.tagX = mark.x - dx * CHEVRON_TAG_OFFSET - (mark.tagRightAligned ? CHEVRON_TAG_OFFSET : 0.0);
+        mark.tagY = mark.y - dy * CHEVRON_TAG_OFFSET - OverlayMark.CHEVRON_FOOTPRINT / 2.0;
     }
 
     /**

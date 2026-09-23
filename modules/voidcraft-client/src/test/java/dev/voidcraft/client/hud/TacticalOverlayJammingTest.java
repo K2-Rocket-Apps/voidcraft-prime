@@ -50,31 +50,30 @@ class TacticalOverlayJammingTest {
     }
 
     @Test
-    @DisplayName("a jammed report that withheld a contact draws exactly what a report that never held it draws")
+    @DisplayName("a withheld contact leaves no trace: every other mark and the wash are exactly as they were")
     void aSuppressedContactLeavesNoTrace() {
         ContactProjection seen = OverlayFixtures.hostileAt(1, -60, 0, -500);
         ContactProjection alsoSeen = contact(2).bearing(0, 16).position(40, 0, -700).relation(IffRelation.NEUTRAL)
                 .build();
         ContactProjection hidden = OverlayFixtures.hostileAt(3, 0, 0, -450);
         // Nothing in the real system withholds a contact for jamming (ContactPlotPipelineTest); if the
-        // server ever did, the client's picture must not change around the gap it left.
-        ScienceProjection jammedAndSuppressed = report().jammed(InterferenceBand.SEVERE).with(seen, alsoSeen).build();
-        ScienceProjection neverThere = report().jammed(InterferenceBand.SEVERE).with(seen, alsoSeen).build();
-        ScienceProjection unjammedWithIt = report().with(seen, hidden, alsoSeen).build();
+        // server ever did, nothing the client draws may shift, dim, gain a gap or a hint around it.
+        OverlayFrame withIt =
+                frameOf(report().jammed(InterferenceBand.SEVERE).with(seen, hidden, alsoSeen).build(), 77);
+        OverlayFrame withheld = frameOf(report().jammed(InterferenceBand.SEVERE).with(seen, alsoSeen).build(), 77);
 
-        OverlayFrame suppressed = frameOf(jammedAndSuppressed, 77);
-        OverlayFrame absent = frameOf(neverThere, 77);
-        assertEquals(absent.size(), suppressed.size());
-        assertEquals(absent.hidden(), suppressed.hidden());
-        assertEquals(absent.speckles(), suppressed.speckles());
-        for (int index = 0; index < absent.size(); index++) {
-            assertEquals(absent.mark(index), suppressed.mark(index));
+        assertEquals(3, withIt.size());
+        assertEquals(2, withheld.size(), "withheld, nothing at all stands in for it");
+        assertEquals(withIt.speckles(), withheld.speckles(), "the wash does not thicken where a contact went");
+        assertEquals(withIt.noiseSeed(), withheld.noiseSeed(), "nor move");
+        for (long token : new long[] {1, 2}) {
+            assertEquals(OverlayFixtures.markOf(withIt.snapshot(), token),
+                    OverlayFixtures.markOf(withheld.snapshot(), token),
+                    "contact " + token + " is drawn exactly alike with or without the withheld one");
         }
-        OverlayFrame clear = frameOf(unjammedWithIt, 77);
-        assertEquals(3, clear.size(), "unjammed, the third contact is marked");
-        assertEquals(2, suppressed.size(), "withheld, nothing at all stands in for it");
-        OverlayMark seenJammed = OverlayFixtures.markOf(suppressed.snapshot(), 1);
-        OverlayMark seenClear = OverlayFixtures.markOf(clear.snapshot(), 1);
+        OverlayMark seenJammed = OverlayFixtures.markOf(withheld.snapshot(), 1);
+        OverlayMark seenClear =
+                OverlayFixtures.markOf(frameOf(report().with(seen, alsoSeen).build(), 77).snapshot(), 1);
         assertTrue(seenJammed.sameAppearance(seenClear),
                 "jamming changes nothing about a contact the report still carries");
     }

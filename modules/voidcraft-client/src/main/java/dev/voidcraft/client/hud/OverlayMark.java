@@ -113,6 +113,13 @@ public final class OverlayMark {
     double closingMetresPerSecond;
     double tagX;
     double tagY;
+    boolean tagRightAligned;
+
+    /** Half the side of the square a chevron occupies, which a tag must not cover. */
+    public static final double CHEVRON_FOOTPRINT = 10.0;
+
+    /** Half the side of the square a strobe's label point occupies. */
+    public static final double STROBE_FOOTPRINT = 3.0;
 
     OverlayMark() {
     }
@@ -157,6 +164,7 @@ public final class OverlayMark {
         closingMetresPerSecond = 0.0;
         tagX = 0.0;
         tagY = 0.0;
+        tagRightAligned = false;
     }
 
     /** @return the mark's shape */
@@ -354,9 +362,35 @@ public final class OverlayMark {
         return closingMetresPerSecond;
     }
 
-    /** @return the tag's top-left corner, pixels from the left, after stacking */
+    /**
+     * @return where the tag goes, pixels from the left. Before {@link OverlayTagStacker#stack} it is the
+     *     anchor, which is the tag's right edge when {@link #tagRightAligned}; after stacking it is always
+     *     the tag's left edge
+     */
     public double tagX() {
         return tagX;
+    }
+
+    /**
+     * @return whether the tag's anchor is its right edge: a chevron on the right of the view puts its tag
+     *     to the chevron's left, inside the view, rather than over the chevron
+     */
+    public boolean tagRightAligned() {
+        return tagRightAligned;
+    }
+
+    /**
+     * Half the side of the square this mark occupies on the view, centred on {@link #x}, {@link #y}: what
+     * no tag may cover.
+     *
+     * @return the half-side in pixels
+     */
+    public double footprint() {
+        return switch (kind) {
+            case BRACKET -> halfSize;
+            case CHEVRON -> CHEVRON_FOOTPRINT;
+            case STROBE -> STROBE_FOOTPRINT;
+        };
     }
 
     /** @return the tag's top-left corner, pixels from the top, after stacking */
@@ -409,7 +443,8 @@ public final class OverlayMark {
                 && closing == other.closing
                 && same(closingMetresPerSecond, other.closingMetresPerSecond)
                 && same(tagX, other.tagX)
-                && same(tagY, other.tagY);
+                && same(tagY, other.tagY)
+                && tagRightAligned == other.tagRightAligned;
     }
 
     /**
@@ -462,6 +497,7 @@ public final class OverlayMark {
         closingMetresPerSecond = other.closingMetresPerSecond;
         tagX = other.tagX;
         tagY = other.tagY;
+        tagRightAligned = other.tagRightAligned;
     }
 
     @Override

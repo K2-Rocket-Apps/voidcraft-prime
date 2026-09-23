@@ -80,7 +80,7 @@ class TacticalOverlayTest {
     }
 
     @Test
-    @DisplayName("a bracket never shrinks below visible nor grows past a third of the view")
+    @DisplayName("a bracket never shrinks below visible nor grows past 30 % of the view's height")
     void bracketSizeIsClamped() {
         List<OverlayMark> marks = marks(report()
                 .with(contact(1).bearing(0, 16).position(0, 0, -30000).build(),
@@ -119,6 +119,49 @@ class TacticalOverlayTest {
                 report().with(contact(1).tier(ScanTier.BASIC).bearing(0, 4).build()).build(), DEFAULTS, NO_MOUNT)
                 .get(0);
         assertEquals(OverlayMark.Kind.STROBE, mark.kind());
+    }
+
+    @Test
+    @DisplayName("a sector wider than the view with no edge and no middle in it is a strobe labelled mid-view")
+    void aSectorAroundTheWholeViewIsStillAStrobe() {
+        // Heading 20°, a narrow 20° view: the sector 0°–90° contains the heading, yet both its edges and its
+        // middle bearing (45°) fall outside the view. The contact could be anywhere in front.
+        double heading = Math.toRadians(20.0);
+        ViewPose narrow = ViewPose.looking(0, 0, 0, Math.sin(heading), 0, -Math.cos(heading), 0, 1, 0, 20.0,
+                OverlayFixtures.WIDTH, OverlayFixtures.HEIGHT);
+        OverlayMark mark = TacticalOverlay.marksOf(narrow,
+                report().with(contact(1).tier(ScanTier.BASIC).bearing(0, 4).build()).build(), DEFAULTS, NO_MOUNT)
+                .get(0);
+        assertEquals(OverlayMark.Kind.STROBE, mark.kind());
+        assertFalse(mark.fromEdgeVisible());
+        assertFalse(mark.toEdgeVisible());
+        assertEquals(OverlayFixtures.WIDTH / 2.0, mark.x(), 1e-9, "labelled at the middle, not at a guessed point");
+        assertEquals(OverlayFixtures.HEIGHT / 2.0, mark.y(), 1e-9);
+        // Turned away from the sector, the same contact is a hollow chevron.
+        ViewPose south = ViewPose.looking(0, 0, 0, 0, 0, 1, 0, 1, 0, 20.0, OverlayFixtures.WIDTH,
+                OverlayFixtures.HEIGHT);
+        OverlayMark behind = TacticalOverlay.marksOf(south,
+                report().with(contact(1).tier(ScanTier.BASIC).bearing(0, 4).build()).build(), DEFAULTS, NO_MOUNT)
+                .get(0);
+        assertEquals(OverlayMark.Kind.CHEVRON, behind.kind());
+    }
+
+    @Test
+    @DisplayName("clipping keeps exactly the part of a segment inside the view")
+    void clippingIsExact() {
+        double[] out = new double[4];
+        assertTrue(TacticalOverlay.clip(-100, -50, 740, 410, 640, 360, out), "a diagonal across the whole view");
+        assertEquals(0.0, Math.min(out[0], out[2]), 1e-9);
+        assertEquals(640.0, Math.max(out[0], out[2]), 1e-9);
+        assertEquals((410.0 + 50.0) / 840.0, (out[3] - out[1]) / (out[2] - out[0]), 1e-9, "the slope is kept");
+        assertFalse(TacticalOverlay.clip(-100, -10, 700, -1, 640, 360, out), "entirely above the view");
+        assertFalse(TacticalOverlay.clip(700, 0, 700, 360, 640, 360, out), "entirely right of the view");
+        assertTrue(TacticalOverlay.clip(640, -20, 640, 400, 640, 360, out), "along the right edge itself");
+        assertEquals(0.0, out[1], 1e-9);
+        assertEquals(360.0, out[3], 1e-9);
+        assertTrue(TacticalOverlay.clip(10, 10, 20, 20, 640, 360, out), "entirely inside is untouched");
+        assertEquals(10.0, out[0], 1e-9);
+        assertEquals(20.0, out[3], 1e-9);
     }
 
     @Test
@@ -207,6 +250,17 @@ class TacticalOverlayTest {
                 .get(0);
         assertFalse(blind.pip(), "own velocity unknown");
         assertFalse(blind.closing(), "no closing rate without own velocity either");
+    }
+
+    @Test
+    @DisplayName("the closing rate is relative: a still target closes at the observer's own speed towards it")
+    void closingIsRelativeToTheObserver() {
+        ViewPose advancing = north().withObserverVelocity(0, 0, -50);
+        OverlayMark mark = TacticalOverlay.marksOf(advancing,
+                report().with(contact(1).bearing(0, 16).position(0, 0, -1000).velocity(0, 0, 0).build()).build(),
+                DEFAULTS, NO_MOUNT).get(0);
+        assertTrue(mark.closing());
+        assertEquals(50.0, mark.closingMetresPerSecond(), 1e-9);
     }
 
     @Test
@@ -349,6 +403,17 @@ class TacticalOverlayTest {
     }
 
     @Test
+    @DisplayName("a designation the view cannot draw mutes nothing: a LOST target leaves the others as they were")
+    void anUndrawableDesignationMutesNothing() {
+        ContactProjection lost = contact(1).state(ContactState.LOST).bearing(0, 16).position(0, 0, -600).build();
+        List<OverlayMark> marks = marks(report().with(lost, OverlayFixtures.hostileAt(2, 0, 0, -500)).select(1)
+                .build());
+        assertEquals(1, marks.size());
+        assertEquals(OverlayMark.Emphasis.NORMAL, marks.get(0).emphasis());
+        assertEquals(1.0, marks.get(0).opacity(), 1e-9);
+    }
+
+    @Test
     @DisplayName("with nothing designated, nothing is muted")
     void nothingDesignatedNothingMuted() {
         for (OverlayMark mark : marks(report().with(OverlayFixtures.hostileAt(1, 0, 0, -500)).build())) {
@@ -462,15 +527,19 @@ class TacticalOverlayTest {
     // ------------------------------------------------------------------------------------------ cost
 
     @Test
-    @DisplayName("a frame at the contact ceiling allocates nothing")
+    @DisplayName("a frame at the contact ceiling allocates nothing, whatever kinds of mark it draws")
     void aFrameAllocatesNothing() {
         com.sun.management.ThreadMXBean threads = threadBean();
         ContactProjection[] contacts = new ContactProjection[ContactPayloadCodec.MAXIMUM_CONTACTS];
         for (int index = 0; index < contacts.length; index++) {
-            contacts[index] = index % 2 == 0
-                    ? contact(index + 1).bearing(0, 16).position(index * 3.0 - 300, index % 7, -800 + index)
-                            .velocity(10, 0, 0).relation(IffRelation.HOSTILE).build()
-                    : OverlayFixtures.bearingOnly(index + 1, index % 4);
+            // All unknown, so priority leaves the report's order: brackets, chevrons and strobes interleave.
+            contacts[index] = switch (index % 3) {
+                case 0 -> contact(index + 1).bearing(0, 16).position(index * 3.0 - 300, index % 7, -800 + index)
+                        .velocity(10, 0, 0).build();
+                case 1 -> contact(index + 1).bearing(0, 16).position(index - 100.0, 40, 900).velocity(0, 0, 5)
+                        .build();
+                default -> OverlayFixtures.bearingOnly(index + 1, index % 4);
+            };
         }
         OverlayContacts decoded = OverlayContacts.of(report().jammed(InterferenceBand.SEVERE).with(contacts).build());
         OverlayFrame frame = new OverlayFrame();
@@ -485,6 +554,13 @@ class TacticalOverlayTest {
         }
         long allocated = threads.getThreadAllocatedBytes(thread) - before;
         assertEquals(OverlayFrame.DRAW_CAP, frame.size());
+        boolean[] kinds = new boolean[OverlayMark.Kind.values().length];
+        for (int index = 0; index < frame.size(); index++) {
+            kinds[frame.mark(index).kind().ordinal()] = true;
+        }
+        for (OverlayMark.Kind kind : OverlayMark.Kind.values()) {
+            assertTrue(kinds[kind.ordinal()], "the measured frame draws a " + kind);
+        }
         assertTrue(allocated < 16 * 1024, "2,000 frames at the ceiling allocated " + allocated + " bytes");
     }
 

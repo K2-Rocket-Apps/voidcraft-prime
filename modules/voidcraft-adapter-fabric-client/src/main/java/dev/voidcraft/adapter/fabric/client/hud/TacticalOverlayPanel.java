@@ -54,7 +54,7 @@ public final class TacticalOverlayPanel {
     public static final int LINE = 10;
 
     /** The text column's width, at the top right of the view. */
-    public static final int TEXT_WIDTH = 260;
+    public static final int TEXT_WIDTH = 270;
 
     /** Padding around the text column's backing. */
     private static final int PAD = 3;
@@ -64,6 +64,15 @@ public final class TacticalOverlayPanel {
     private static final int CHEVRON_ARM = 7;
     private static final int PIP_REACH = 3;
     private static final int SELECTION_TICK = 4;
+
+    /** The largest lock ring drawn around a bracket: 32 segments still read as a ring at this size. */
+    static final int MAX_RING_RADIUS = 28;
+
+    /** The lock ring around a chevron. */
+    private static final int CHEVRON_RING_RADIUS = 11;
+
+    /** The most contacts the text alternative lists before it says how many more there are. */
+    static final int MAX_LISTED = 12;
 
     private TacticalOverlayPanel() {
     }
@@ -117,12 +126,16 @@ public final class TacticalOverlayPanel {
         private final Component none;
         private final Component jammed;
         private final List<Component> listing;
+        /** The heading and one line per contact held: what the listing would be with room for all. */
+        private final int listingTotal;
         private final Component[] tags = new Component[OverlayFrame.DRAW_CAP];
         private final long[] tagKeys = new long[OverlayFrame.DRAW_CAP];
         private final ContactToken[] tagTokens = new ContactToken[OverlayFrame.DRAW_CAP];
         private final int[] tagWidths = new int[OverlayFrame.DRAW_CAP];
         private Component hidden;
         private int hiddenCount = -1;
+        private Component more;
+        private int moreCount = -1;
 
         private Prepared(OverlayContacts contacts, boolean textAlternatives, Surface surface) {
             this.contacts = contacts;
@@ -130,9 +143,12 @@ public final class TacticalOverlayPanel {
             this.caption = surface.clip(Component.translatable(OverlayKeys.CAPTION), TEXT_WIDTH);
             this.none = Component.translatable(OverlayKeys.NONE);
             InterferenceBand band = contacts.jamming().band();
-            this.jammed = surface.clip(Component.translatable(OverlayKeys.JAMMED,
-                    Component.translatable("voidcraft.ewar.band." + band.name().toLowerCase(Locale.ROOT))), TEXT_WIDTH);
+            this.jammed = band == InterferenceBand.NONE ? Component.empty() : surface.clip(
+                    Component.translatable(OverlayKeys.JAMMED,
+                            Component.translatable("voidcraft.ewar.band." + band.name().toLowerCase(Locale.ROOT))),
+                    TEXT_WIDTH);
             this.listing = textAlternatives ? listingOf(contacts, surface) : List.of();
+            this.listingTotal = textAlternatives ? contacts.contacts().size() + 1 : 0;
         }
 
         /** @return how many lines the text alternative has, heading included; zero when it is off */
@@ -179,13 +195,16 @@ public final class TacticalOverlayPanel {
     public static void render(Surface surface, int left, int top, int width, int height, OverlayFrame frame,
             Prepared prepared, LockTracker locks, long tick, AccessibilityConfig config) {
         drawNoise(surface, left, top, width, height, frame);
+        // The text column goes down first, so every mark is drawn over it rather than under its backing,
+        // and its rectangle is kept free of tags.
+        int columnBottom = drawText(surface, left, top, width, height, frame, prepared, config);
         for (int index = 0; index < frame.size(); index++) {
             OverlayMark mark = frame.mark(index);
             int colour = LockPalette.scaleAlpha(mark.argb(), mark.opacity());
             switch (mark.kind()) {
                 case BRACKET -> drawBracket(surface, left, top, mark, colour, config);
                 case STROBE -> drawStrobe(surface, left, top, mark, colour);
-                case CHEVRON -> drawChevron(surface, left, top, mark, colour);
+                case CHEVRON -> drawChevron(surface, left, top, mark, colour, config);
                 default -> throw new IllegalStateException("unhandled mark kind " + mark.kind());
             }
             if (mark.pip()) {
@@ -194,14 +213,21 @@ public final class TacticalOverlayPanel {
             if (mark.lockOrNull() != null && mark.lockOrNull() != LockState.UNLOCKED) {
                 LockTracker.Track track = trackOf(locks, mark.token());
                 if (track != null) {
-                    int radius = mark.kind() == OverlayMark.Kind.BRACKET ? (int) Math.round(mark.halfSize()) + 5 : 11;
+                    // Around a bracket, just outside it; never so large that 32 segments stop reading as a ring.
+                    int radius = mark.kind() == OverlayMark.Kind.BRACKET
+                            ? Math.min(MAX_RING_RADIUS, (int) Math.round(mark.halfSize()) + 5)
+                            : CHEVRON_RING_RADIUS;
                     surface.lockRing(left + (int) Math.round(mark.x()), top + (int) Math.round(mark.y()), radius,
                             track, tick, config);
                 }
             }
         }
-        drawTags(surface, left, top, width, height, frame, prepared);
-        drawText(surface, left, top, width, height, frame, prepared, config);
+        drawTags(surface, left, top, width, height, frame, prepared, columnLeft(width) - PAD, columnBottom);
+    }
+
+    /** Where the text column starts, relative to the viewport. */
+    private static int columnLeft(int width) {
+        return Math.max(0, width - TEXT_WIDTH - PAD);
     }
 
     // ------------------------------------------------------------------------------------------ marks
@@ -278,11 +304,24 @@ public final class TacticalOverlayPanel {
         }
     }
 
-    private static void drawChevron(Surface surface, int left, int top, OverlayMark mark, int colour) {
+    private static void drawChevron(Surface surface, int left, int top, OverlayMark mark, int colour,
+            AccessibilityConfig config) {
         double tipX = left + mark.x();
         double tipY = top + mark.y();
         double angle = mark.chevronAngle();
         drawArrowhead(surface, tipX, tipY, angle, mark.chevronPositional(), colour);
+        if (mark.emphasis() == OverlayMark.Emphasis.SELECTED) {
+            // The designated target off the edge of the view: framed in the selection colour, as its
+            // bracket's ticks would be, so it is found at a glance among the other chevrons.
+            int frame = LockPalette.scaleAlpha(ConsolePalette.stateArgb(ConsoleState.SELECTED, config), mark.opacity());
+            int cx = (int) Math.round(tipX - Math.cos(angle) * CHEVRON_ARM / 2.0);
+            int cy = (int) Math.round(tipY - Math.sin(angle) * CHEVRON_ARM / 2.0);
+            int reach = (int) OverlayMark.CHEVRON_FOOTPRINT;
+            surface.fill(cx - reach, cy - reach, cx + reach, cy - reach + 1, frame);
+            surface.fill(cx - reach, cy + reach - 1, cx + reach, cy + reach, frame);
+            surface.fill(cx - reach, cy - reach, cx - reach + 1, cy + reach, frame);
+            surface.fill(cx + reach - 1, cy - reach, cx + reach, cy + reach, frame);
+        }
         if (mark.chevronBehind()) {
             // Doubled: the contact is behind the eye, not merely beside the view.
             drawArrowhead(surface, tipX - Math.cos(angle) * 5.0, tipY - Math.sin(angle) * 5.0, angle,
@@ -361,7 +400,7 @@ public final class TacticalOverlayPanel {
     // ------------------------------------------------------------------------------------------- text
 
     private static void drawTags(Surface surface, int left, int top, int width, int height, OverlayFrame frame,
-            Prepared prepared) {
+            Prepared prepared, int columnLeft, int columnBottom) {
         for (int index = 0; index < frame.size(); index++) {
             OverlayMark mark = frame.mark(index);
             long key = tagKey(mark);
@@ -373,7 +412,7 @@ public final class TacticalOverlayPanel {
                 prepared.tagWidths[index] = surface.width(prepared.tags[index]);
             }
         }
-        OverlayTagStacker.stack(frame, prepared.tagWidths, LINE, width, height);
+        OverlayTagStacker.stack(frame, prepared.tagWidths, LINE, width, height, columnLeft, 0, width, columnBottom);
         for (int index = 0; index < frame.size(); index++) {
             OverlayMark mark = frame.mark(index);
             int colour = LockPalette.scaleAlpha(mark.argb(), Math.max(0.5, mark.opacity()));
@@ -392,9 +431,7 @@ public final class TacticalOverlayPanel {
         key = key * 2 + (mark.emphasis() == OverlayMark.Emphasis.SELECTED ? 1 : 0);
         key = key * 3 + mark.range().ordinal();
         long range = switch (mark.range()) {
-            case METRES -> mark.rangeMetres() >= 1000.0
-                    ? 1_000_000L + Math.round(mark.rangeMetres() / 100.0)
-                    : Math.round(mark.rangeMetres());
+            case METRES -> OverlayKeys.shownMetres(mark.rangeMetres());
             case BAND -> mark.rangeBucket() * 64L + mark.rangeBucketCount();
             case NONE -> 0L;
         };
@@ -421,15 +458,27 @@ public final class TacticalOverlayPanel {
         return Component.translatable(OverlayKeys.TAG, label, relation, range, closing);
     }
 
-    private static void drawText(Surface surface, int left, int top, int width, int height, OverlayFrame frame,
+    /**
+     * The text column at the top right: the caption, the jamming line, the hidden count, and the text
+     * alternative, over a translucent backing.
+     *
+     * @return the column's bottom edge, relative to the viewport, which no tag may cross into
+     */
+    private static int drawText(Surface surface, int left, int top, int width, int height, OverlayFrame frame,
             Prepared prepared, AccessibilityConfig config) {
-        int columnLeft = left + Math.max(0, width - TEXT_WIDTH - PAD);
+        int columnLeft = left + columnLeft(width);
         int y = top + PAD;
         int lines = 1 + (frame.interference() != InterferenceBand.NONE ? 1 : 0) + (frame.hidden() > 0 ? 1 : 0)
                 + (prepared.contacts.contacts().isEmpty() ? 1 : 0);
         int room = Math.max(0, (height - 2 * PAD) / LINE - lines);
         int listed = Math.min(prepared.listing.size(), room);
-        surface.fill(columnLeft - PAD, y - PAD, columnLeft + TEXT_WIDTH + PAD, y + (lines + listed) * LINE + PAD,
+        boolean more = listed < prepared.listingTotal;
+        if (more && listed == room) {
+            // The last line that fits says how many more there are instead of listing one of them.
+            listed = Math.max(0, listed - 1);
+        }
+        int drawnLines = lines + listed + (more ? 1 : 0);
+        surface.fill(columnLeft - PAD, y - PAD, columnLeft + TEXT_WIDTH + PAD, y + drawnLines * LINE + PAD,
                 TEXT_BACKING);
         surface.text(prepared.caption, columnLeft, y, ConsolePalette.TEXT_INFO);
         y += LINE;
@@ -454,18 +503,30 @@ public final class TacticalOverlayPanel {
                     : ConsolePalette.TEXT_PRIMARY);
             y += LINE;
         }
+        if (more) {
+            if (prepared.moreCount != prepared.listingTotal - listed) {
+                prepared.moreCount = prepared.listingTotal - listed;
+                prepared.more = Component.translatable(OverlayKeys.LISTING_MORE, prepared.moreCount);
+            }
+            surface.text(prepared.more, columnLeft, y, ConsolePalette.TEXT_INFO);
+            y += LINE;
+        }
+        return y - top + PAD;
     }
 
     /**
-     * The text alternative: a heading and one line per contact, every one a translation key, each cut to
-     * the column. A listing longer than the view has room for is cut at the bottom; the Tactical plot's
-     * legend pages every contact.
+     * The text alternative: a heading and one line per contact, up to {@link #MAX_LISTED} contacts, every
+     * one a translation key, each cut to the column. Past that, or past the room the view has, the last
+     * line says how many more there are; the Tactical plot's legend pages every contact.
      */
     private static List<Component> listingOf(OverlayContacts contacts, Surface surface) {
         List<OverlayListing.Line> lines = OverlayListing.linesOf(contacts);
         List<Component> listing = new ArrayList<>(lines.size() + 1);
         listing.add(surface.clip(Component.translatable(OverlayKeys.LISTING_HEADING, lines.size()), TEXT_WIDTH));
         for (OverlayListing.Line line : lines) {
+            if (listing.size() > MAX_LISTED) {
+                break;
+            }
             Component bearing = line.bearing()
                     ? Component.translatable(OverlayKeys.LISTING_BEARING, line.bearingFromDegrees(),
                             line.bearingToDegrees())
@@ -474,8 +535,8 @@ public final class TacticalOverlayPanel {
                     ? Component.translatable(OverlayKeys.LISTING_RANGE, line.rangeBucket() + 1, line.rangeBucketCount())
                     : Component.translatable(OverlayKeys.LISTING_NO_RANGE);
             Component lock = line.lock()
-                    .map(state -> (Component) Component.translatable("voidcraft.plot.lock",
-                            Component.translatable("voidcraft.lock.state." + state.name().toLowerCase(Locale.ROOT))))
+                    .map(state -> (Component) Component.translatable(
+                            "voidcraft.lock.state." + state.name().toLowerCase(Locale.ROOT)))
                     .orElse(Component.translatable("voidcraft.plot.lock.none"));
             Component entry = Component.translatable(OverlayKeys.LISTING_LINE,
                     line.selected() ? Component.translatable(OverlayKeys.LISTING_SELECTED) : Component.empty(),
