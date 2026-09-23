@@ -45,6 +45,7 @@ import dev.voidcraft.bootstrap.power.PowerBlockStatusSourceImpl;
 import dev.voidcraft.bootstrap.projectile.ProjectileBroadcastHook;
 import dev.voidcraft.bootstrap.propulsion.ThrusterPlumeBroadcastHook;
 import dev.voidcraft.bootstrap.sensor.ScienceReplicationHook;
+import dev.voidcraft.bootstrap.sensor.ScoreboardActorTeams;
 import dev.voidcraft.bootstrap.shield.ShieldImpactBroadcastHook;
 import dev.voidcraft.bootstrap.weapon.WeaponFireBroadcastHook;
 import dev.voidcraft.adapter.fabric.devcommand.DevCommandBridge;
@@ -182,6 +183,8 @@ import dev.voidcraft.domain.ewar.EwarPowerPort;
 import dev.voidcraft.domain.ewar.EwarSystem;
 import dev.voidcraft.domain.ewar.EwarTypes;
 import dev.voidcraft.domain.ewar.SpoofProjectionStore;
+import dev.voidcraft.domain.iff.IffAssessor;
+import dev.voidcraft.domain.iff.IffTuning;
 import dev.voidcraft.domain.lock.LockRegistry;
 import dev.voidcraft.domain.lock.LockSystem;
 import dev.voidcraft.domain.sensor.SensorTypes;
@@ -686,6 +689,15 @@ public final class VoidcraftBootstrap implements ModInitializer {
                         ships.state(),
                         new ShipEmissionSource(registry, shieldSnapshots),
                         HullExtentSource.ofShields(shieldSnapshots, NOMINAL_HULL_SIZE_METRES));
+        TargetDesignationRegistry targetDesignations = new TargetDesignationRegistry();
+        LockRegistry lockRegistry = new LockRegistry(LockTuning.DEFAULT);
+        // Issue #224: what each ship believes each contact to be, from how that contact has behaved
+        // toward it — fired on it, painted it, designated it — and whether their crews share a
+        // scoreboard team. The sweep and the decoy merge ask it per observation; the reduction
+        // decides whether the observer's tier may hold the answer.
+        IffAssessor iff = new IffAssessor(knowledge, lockRegistry, targetDesignations,
+                new ScoreboardActorTeams(server), IffTuning.DEFAULTS);
+        damage.addSubmitObserver(iff);
         SensorSweep sensorSweep = new SensorSweep(
                 knowledge,
                 sensorSuites,
@@ -698,11 +710,11 @@ public final class VoidcraftBootstrap implements ModInitializer {
                 SensorEnvironment.CLEAR,
                 SensorSweepBudget.DEFAULT,
                 ScanThresholds.DEFAULT,
-                EmissionTuning.DEFAULT);
+                EmissionTuning.DEFAULT,
+                iff);
         Function<ShipKey, Optional<SensorCapability>> sensorEnvelopeOf = ship -> SensorSuiteMath
                 .assess(sensorSuites.contributionsOf(ship, sensorSweep.runtime()))
                 .map(SuiteAssessment::capability);
-        TargetDesignationRegistry targetDesignations = new TargetDesignationRegistry();
         TargetSolutionService targetSolutions = new TargetSolutionService(
                 knowledge, discoveredSubsystems, TargetSolutionTuning.DEFAULT);
         // Issue #26's DefaultLockQualityProvider said in its own javadoc that it was "deliberately
@@ -732,8 +744,7 @@ public final class VoidcraftBootstrap implements ModInitializer {
         // The read half of the decoy. Without it a launcher spends power, heat and a cooldown to
         // put projections into a store nothing reads, which is what Issue #36 shipped and said so.
         DecoyContactMerge decoyContacts = new DecoyContactMerge(
-                spoofProjections, knowledge, sensorWorld, sensorEnvelopeOf, ScanThresholds.DEFAULT);
-        LockRegistry lockRegistry = new LockRegistry(LockTuning.DEFAULT);
+                spoofProjections, knowledge, sensorWorld, sensorEnvelopeOf, ScanThresholds.DEFAULT, iff);
         LockSystem locks = new LockSystem(
                 knowledge, targetDesignations, targetSolutions, lockRegistry, LockTuning.DEFAULT);
         // One field per tick, read by four consumers. See LiveInterferenceIndex for why they share
@@ -1087,7 +1098,7 @@ public final class VoidcraftBootstrap implements ModInitializer {
                 emergencyCables, emergencyCablePersister, repairTaskPersister,
                 sensorDriver, knowledge, scienceReplication, protection,
                 ewar, decoyLaunchers, decoyContacts, interference, spoofOverlay, spoofProjections,
-                locks);
+                locks, iff);
 
         if (Boolean.getBoolean(DEV_COMMANDS_PROPERTY)) {
             devContext = new DevCommandContext(
@@ -1258,6 +1269,9 @@ public final class VoidcraftBootstrap implements ModInitializer {
         // decays in seconds is the difference between jamming and nearly jamming.
         active.interference().publish(active.ewar().buildField(active.ships().tick()));
         active.ewar().installSpoofEffects(active.spoofOverlay(), active.ships().tick());
+        // P7, before the sweep: the relation every observation this tick is assessed against is
+        // rebuilt from the live locks, designations and crews, and stale attacks are forgotten.
+        active.iff().refresh(active.ships().tick());
         active.sensorDriver().tick(active.ships().tick());
         // P7, after the sweep and after the share pass inside it: every live decoy is merged into
         // the belief of the seat that holds it, through the same ledger ingress a real return uses.
@@ -1510,6 +1524,7 @@ public final class VoidcraftBootstrap implements ModInitializer {
             LiveInterferenceIndex interference,
             SpoofOverlay spoofOverlay,
             SpoofProjectionStore spoofProjections,
-            LockSystem locks) {
+            LockSystem locks,
+            IffAssessor iff) {
     }
 }

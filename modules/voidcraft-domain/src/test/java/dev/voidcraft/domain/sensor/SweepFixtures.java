@@ -321,6 +321,11 @@ public final class SweepFixtures {
          * the shipped catalog does not contain sets this before installing its arrays.
          */
         public SensorArrayTuning surveyTuning = SensorTypes.SURVEY_TUNING;
+        /**
+         * What the sweep asks for each observation's relation (Issue #224). Read through a lambda so
+         * a test can swap in an assessor after the world is built.
+         */
+        public RelationSource relations = RelationSource.NONE;
 
         public final SensorSuiteIndex suites = new SensorSuiteIndex(registry, power,
                 typeId -> typeId.equals(SensorTypes.SURVEY_ARRAY)
@@ -344,7 +349,8 @@ public final class SweepFixtures {
                     SensorEnvironment.CLEAR,
                     SensorSweepBudget.DEFAULT,
                     ScanThresholds.DEFAULT,
-                    dev.voidcraft.model.sensor.EmissionTuning.DEFAULT);
+                    dev.voidcraft.model.sensor.EmissionTuning.DEFAULT,
+                    (target, observerShip) -> relations.relationOf(target, observerShip));
         }
 
         /**

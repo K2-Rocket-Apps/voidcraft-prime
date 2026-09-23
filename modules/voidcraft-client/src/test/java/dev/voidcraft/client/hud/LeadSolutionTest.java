@@ -75,4 +75,24 @@ class LeadSolutionTest {
         assertTrue(Double.isNaN(LeadSolution.interceptSeconds(0, 0, 0, 0, 0, 0, 200)));
         assertTrue(Double.isNaN(LeadSolution.interceptSeconds(Double.NaN, 0, -1000, 0, 0, 0, 200)));
     }
+
+    @Test
+    @DisplayName("a hitscan weapon meets the target now, whatever either ship is doing (Issue #224)")
+    void hitscanIsImmediate() {
+        assertEquals(0.0, LeadSolution.interceptSeconds(0, 0, -1000, 0, 0, 0, LeadSolution.HITSCAN), EPSILON);
+        assertEquals(0.0, LeadSolution.interceptSeconds(1000, 0, 0, 0, 0, 5000, LeadSolution.HITSCAN), EPSILON,
+                "even a target outrunning any finite round");
+        assertTrue(Double.isNaN(LeadSolution.interceptSeconds(0, 0, 0, 0, 0, 10, LeadSolution.HITSCAN)),
+                "a target at the muzzle has no direction to aim in");
+        assertTrue(Double.isNaN(LeadSolution.interceptSeconds(Double.NaN, 0, -1000, 0, 0, 0, LeadSolution.HITSCAN)));
+        assertTrue(Double.isNaN(LeadSolution.interceptSeconds(0, 0, -1000, 0, 0, 0, Double.NEGATIVE_INFINITY)));
+    }
+
+    @Test
+    @DisplayName("a believed position is carried forward by its velocity over the contact's age, in server ticks")
+    void extrapolationIsVelocityTimesAge() {
+        assertEquals(-1000.0, LeadSolution.extrapolated(-1000, 50, 0), EPSILON, "a fresh contact is where it was seen");
+        assertEquals(-950.0, LeadSolution.extrapolated(-1000, 50, 20), EPSILON, "twenty ticks is one second");
+        assertEquals(-1005.0, LeadSolution.extrapolated(-1000, -100, 1), EPSILON);
+    }
 }

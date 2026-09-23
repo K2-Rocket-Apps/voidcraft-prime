@@ -25,13 +25,6 @@ import net.minecraft.client.gui.GuiGraphics;
  */
 public final class TacticalOverlayView {
 
-    /**
-     * The round speed the lead pip is solved for. None today: the seat's selected mount, and with it the
-     * round it fires, is #211's, which is still open. Until it lands the pip is hidden rather than
-     * solved for a guessed speed.
-     */
-    public static final double NO_SELECTED_MOUNT = Double.NaN;
-
     private ScienceProjection decodedReport;
     private OverlayContacts contacts = OverlayContacts.EMPTY;
     private final OverlayFrame frame = new OverlayFrame();
@@ -61,7 +54,8 @@ public final class TacticalOverlayView {
      * @param locks this seat's own lock tracker
      * @param tick the client tick
      * @param accessibility the viewer's accessibility settings
-     * @param roundSpeed the selected mount's round speed, or {@link #NO_SELECTED_MOUNT}
+     * @param roundSpeed the fire-control mount's round speed ({@code FireControlMount.roundSpeed}), NaN
+     *     when there is none — in which case no pip is drawn
      */
     public void render(GuiGraphics graphics, Font font, int left, int top, ViewPose pose,
             Optional<ScienceProjection> report, LockTracker locks, long tick, AccessibilityConfig accessibility,

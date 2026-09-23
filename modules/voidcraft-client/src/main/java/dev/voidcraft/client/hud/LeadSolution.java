@@ -12,10 +12,38 @@ package dev.voidcraft.client.hud;
  * <p>Relative velocity is the target's minus the shooter's, because a round leaves the muzzle carrying
  * the ship's own motion. A shooter whose own velocity is unknown therefore has no solution at all —
  * the overlay hides the pip then, rather than solving as if the ship were standing still.
+ *
+ * <p>An energy weapon is the limit {@code s → ∞}: ADR-0028 resolves a beam or spinal shot as a raycast
+ * in the tick it fires, so the round meets the target now, at {@code t = 0}, whatever either ship is
+ * doing (Issue #224). {@link #HITSCAN} names that speed, and the one piece of lead left is carrying a
+ * believed position forward to the present, which {@link #extrapolated} does.
  */
 public final class LeadSolution {
 
+    /** The round speed of a weapon that resolves in the tick it fires: an energy weapon's. */
+    public static final double HITSCAN = Double.POSITIVE_INFINITY;
+
+    /** Server ticks per second, the rate a contact's age is counted in. */
+    public static final double TICKS_PER_SECOND = 20.0;
+
     private LeadSolution() {
+    }
+
+    /**
+     * One component of a believed position carried forward to now.
+     *
+     * <p>A disclosed position is where the target was when it was last observed, {@code ageTicks}
+     * ago. With its disclosed velocity it has moved on by {@code velocity × age} since, and that is
+     * where a round fired now has to go — which is exactly the whole of the lead for a
+     * {@link #HITSCAN} weapon.
+     *
+     * @param believed the believed component, metres
+     * @param velocity the disclosed velocity component, metres per second over the ground
+     * @param ageTicks ticks since the observation, not negative
+     * @return the component now
+     */
+    public static double extrapolated(double believed, double velocity, int ageTicks) {
+        return believed + velocity * (ageTicks / TICKS_PER_SECOND);
     }
 
     /**
@@ -27,15 +55,18 @@ public final class LeadSolution {
      * @param vx the target's velocity relative to the shooter, metres per second east
      * @param vy metres per second up
      * @param vz metres per second south
-     * @param roundSpeed the round's muzzle speed, metres per second
-     * @return the earliest positive time in seconds, or NaN when the round can never catch the target,
-     *     or when any input is not finite or the speed is not positive
+     * @param roundSpeed the round's muzzle speed, metres per second, or {@link #HITSCAN}
+     * @return the earliest positive time in seconds; zero for a {@link #HITSCAN} weapon; NaN when the
+     *     round can never catch the target, the target is at the muzzle, any offset or velocity is not
+     *     finite, or the speed is not positive
      */
     public static double interceptSeconds(
             double px, double py, double pz, double vx, double vy, double vz, double roundSpeed) {
-        if (!(roundSpeed > 0.0) || !Double.isFinite(roundSpeed)
-                || !Double.isFinite(px + py + pz + vx + vy + vz)) {
+        if (!(roundSpeed > 0.0) || !Double.isFinite(px + py + pz + vx + vy + vz)) {
             return Double.NaN;
+        }
+        if (roundSpeed == HITSCAN) {
+            return px == 0.0 && py == 0.0 && pz == 0.0 ? Double.NaN : 0.0;
         }
         double a = vx * vx + vy * vy + vz * vz - roundSpeed * roundSpeed;
         double b = 2.0 * (px * vx + py * vy + pz * vz);

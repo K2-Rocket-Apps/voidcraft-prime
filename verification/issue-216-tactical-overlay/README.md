@@ -47,9 +47,11 @@ in the same order:
 2. `TacticalOverlayPanel.prepare`
 3. `TacticalOverlayPanel.render`, in one managed batch
 
-**The lead pip.** It is solved for a harness-supplied round speed of 400 m/s. The real Tactical view
-passes no round speed and draws no pip until #211 gives the seat a selected mount. The captures show
-what the pip will look like, not what the game shows today.
+**The lead pip.** It is solved for a harness-supplied round speed of 400 m/s. When these captures were
+taken the real Tactical view passed no round speed and drew no pip. Since Issue #224 it leads for slot 1 of
+the seat's readiness report, an energy weapon whose intercept is immediate, so in game the pip sits on the
+contact's carried-forward position rather than 400 m/s ahead of it
+([ADR-0053](../../docs/decisions/0053-iff-relation-from-observed-conduct-and-fire-control-lead.md)).
 
 The window is 1280×720 at GUI scale 2, and every PNG is the whole window.
 

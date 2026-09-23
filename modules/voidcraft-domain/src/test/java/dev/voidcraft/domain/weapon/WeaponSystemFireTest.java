@@ -25,6 +25,8 @@ import dev.voidcraft.model.component.ComponentPlacement;
 import dev.voidcraft.model.component.ComponentRecord;
 import dev.voidcraft.model.component.ComponentTypeId;
 import dev.voidcraft.model.damage.DamageConfig;
+import dev.voidcraft.model.damage.DamageOrigin;
+import dev.voidcraft.model.damage.DamageRequest;
 import dev.voidcraft.model.damage.DamageResult;
 import dev.voidcraft.model.damage.DamageRuntimeConfig;
 import dev.voidcraft.model.damage.DamageTier;
@@ -209,6 +211,30 @@ class WeaponSystemFireTest {
 
         assertEquals(1, submitted.size());
         assertTrue(submitted.get(0).isAvailable(), "a well-formed request against a bound frame must queue");
+    }
+
+    @Test
+    @DisplayName("an accepted request is reported to submit observers, and a refused one is not (Issue #224)")
+    void submitObserversHearOnlyAcceptedRequests() {
+        List<DamageRequest> heard = new ArrayList<>();
+        List<TickStamp> when = new ArrayList<>();
+        damage.addSubmitObserver((request, tick) -> {
+            heard.add(request);
+            when.add(tick);
+        });
+        blocks.placeSolid(new BlockCell(5, 0, 0));
+        ComponentRecord weapon = registerBeam(FORWARD, readyBeamState());
+        weapons.requestFire(WeaponCommandOrigin.SERVER, handle, weapon.key(), FORWARD, 1L, stamp()).orElseThrow();
+        shields.bindActiveFrames(ports, ports, stamp());
+        damage.beginTick(stamp());
+
+        List<DamageResult<QueuedDamage>> submitted = weapons.resolveFire(handle, stamp());
+
+        assertTrue(submitted.get(0).isAvailable());
+        assertEquals(1, heard.size(), "the queued hit is the attack IFF remembers, whatever a shield later does");
+        assertEquals(stamp(), when.get(0));
+        assertFalse(damage.submit(DamageOrigin.CLIENT, heard.get(0)).isAvailable());
+        assertEquals(1, heard.size(), "a refused request attacked nobody and must not be reported");
     }
 
     @Test

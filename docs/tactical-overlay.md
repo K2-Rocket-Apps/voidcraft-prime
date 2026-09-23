@@ -54,7 +54,7 @@ draw the same marks.
 | **Colour** | `IFF_RELATION` disclosed | hostile, suspect, neutral or friendly |
 | **UNKNOWN** colour | `IFF_RELATION` not disclosed | *Not known.* Never neutral, which would be a claim nobody sent |
 | **Lock ring** | the seat holds a lock | the lock component's own ring, just outside the bracket (at most 28 pixels, where 32 segments still read as a ring): it fills as the acquisition closes, is solid when locked, and is **broken** when lost |
-| **Lead pip**: a diamond joined to the bracket | `ESTIMATED_VELOCITY` disclosed, a known round speed, and a known own velocity | *Aim here to hit it.* Missing any one of the three, there is no pip, never a guess |
+| **Lead pip**: a diamond joined to the bracket | `ESTIMATED_VELOCITY` disclosed, a known round speed, and a known own velocity (not needed for a hitscan weapon) | *Aim here to hit it.* Missing any one, there is no pip, never a guess |
 | **Tag**: `7 HOS  RNG 4.2k  CLS +120` | always | the contact's number, its relation in words, the distance to the believed position (or the range band alone, `RNG 2/4`, when there is no position), and the closing rate when it is known |
 | **Doubled corners and selection ticks** (a **framed** chevron off-screen), others faded | the seat's designated target, when the view can draw it | *This is the target.* Every other mark steps back. A designated contact the view cannot draw (one the server lost) mutes nothing |
 | **Faded**, **dashed** | an old or stale track | *This is a memory.* |
@@ -85,9 +85,16 @@ to the eye, and a round leaving at speed *s*, the round meets the target at the 
   `VsClientShipTransforms.worldVelocityAt` when the player is aboard a ship (so a turning hull's rotation
   is included), and the player's own motion otherwise. It is the crew's own motion, which the Helm already
   shows; it says nothing about any other ship.
-- **Round speed.** The round speed is the selected mount's. Selecting a mount is #211, which is still
-  open, so **the Tactical view passes no round speed and draws no pip today**. The pip is hidden, not
-  faked. The model, its tests and the harness captures solve it for a supplied speed.
+- **Round speed.** The round speed is the fire-control mount's: slot 1 of the seat's own
+  `voidcraft:tactical_readiness` report, the mount the console's fire control commands
+  (`FireControlMount.roundSpeed`, Issue #224). Both energy-weapon kinds resolve as a raycast in the tick
+  they fire (ADR-0028), so that speed is `LeadSolution.HITSCAN` and the intercept is immediate. No report,
+  or nothing in slot 1, means no pip — a muzzle speed is never guessed. Selecting another mount is #211.
+- **Age.** The disclosed position is where the target was when it was last observed. The pip is solved
+  from that position carried forward by the disclosed velocity over the contact's own age
+  (`LeadSolution.extrapolated`, twenty ticks to the second). For a hitscan weapon that carried-forward
+  position *is* the pip, and because an immediate intercept needs no relative velocity, a view whose own
+  velocity is unknown still gets it. The bracket stays on the disclosed position; only the pip moves on.
 
 ### The tag
 
@@ -129,7 +136,7 @@ A tag is `<number> <relation>  <range>  <closing>`:
 | Bracket size | `progress[token].uncertaintyBand` / `uncertaintyBandCount`, or `ScanProgressProjection.uncertaintyBandOf(tier, confidence)` without a progress entry; the position's own quantum |
 | Strobe | contact field `BEARING` (bucket) |
 | Colour, relation word | contact field `IFF_RELATION` (bucket), read through `IffRelation`; else UNKNOWN |
-| Lead pip | `ESTIMATED_POSITION`, `ESTIMATED_VELOCITY`, the view's own velocity, the selected mount's round speed |
+| Lead pip | `ESTIMATED_POSITION`, `ESTIMATED_VELOCITY` and the contact's `ageTicks`, the view's own velocity, and slot 1 of `voidcraft:tactical_readiness` for the round speed |
 | Range tag | the distance from the eye to `ESTIMATED_POSITION`; else `RANGE_BAND` (bucket) |
 | Closing rate | `ESTIMATED_POSITION`, `ESTIMATED_VELOCITY` and the view's own velocity |
 | Lock ring | `locks[contact == token]`, through the shared `LockTracker` |
@@ -147,10 +154,20 @@ It adds no field and no precision. [ADR-0052](decisions/0052-conformal-tactical-
 records the order as the contract a future producer must follow. `ConsoleState` gains `NEUTRAL` so a neutral contact never reads as
 friendly, which `NORMAL`'s colour would.
 
-**No server path discloses `IFF_RELATION` yet.** `TruthReduction` reduces it from a ship's declared
-scalars, and nothing declares one, so today every contact on the overlay (and on the plot) is UNKNOWN.
-That is the honest reading of what the seat is told, not a gap in the overlay. Deciding what a ship's
-believed allegiance is, and disclosing it, is sensor work this issue excludes.
+**Where the relation comes from.** Issue #224 gave `IFF_RELATION` its first server producer
+([ADR-0053](decisions/0053-iff-relation-from-observed-conduct-and-fire-control-lead.md)).
+`IffAssessor` decides it per observer ship from what that ship could actually know:
+
+- **Friendly:** the crews share a scoreboard team. This outranks conduct.
+- **Hostile:** the contact's crew fired on us within the last minute, or holds a lock on us that is
+  acquiring, held or degraded.
+- **Suspect:** it has us designated.
+- **Neutral:** none of those.
+
+The relation rides the per-pair `ObservationGeometry`, and `TruthReduction` withholds it below `BETTER` as
+the matrix says. So a detected but unclassified contact is still UNKNOWN, however hostile it has been. A
+decoy reads as its launcher does. `IffOverlayPipelineTest` carries it from the assessor through the real
+sweep, report and codec to the bracket's colour.
 
 ## Coordinates
 
@@ -315,8 +332,8 @@ locks, severe jamming, and 200 frames. Host: a 4-core Intel Xeon at 2.80 GHz wit
 
 | What | Why |
 |---|---|
-| A lead pip in the real Tactical view | The selected mount, and so the round speed, is #211 (open). The pip is hidden until it lands, not faked |
-| Hostile/friendly colours on a live server | No server path discloses `IFF_RELATION` yet. What a ship's believed allegiance is, and disclosing it, is sensor work this issue excludes |
+| Choosing which mount the pip leads for | Mount selection is #211. Until it lands the pip leads for slot 1, the mount fire control commands (Issue #224) |
+| Factions, shared IFF between allied crews, IFF spoofing | Issue #224 uses scoreboard teams and observed conduct only ([ADR-0053](decisions/0053-iff-relation-from-observed-conduct-and-fire-control-lead.md)) |
 | The viewscreen render pass, the glass block and the gunner sight | #214's sibling sub-issues. Each hands the same model its own `ViewPose` (`ViewPose.onShip` for a ship-mounted view) |
 | A jammed *sector* | `InterferenceBand` carries no direction, by design |
 | Firing or designating from the overlay | Out of scope. The designation comes from the Tactical console's own buttons, which stay live over the view |

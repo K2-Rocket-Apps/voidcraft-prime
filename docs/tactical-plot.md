@@ -45,8 +45,9 @@ The plot is a disc with the seat's own ship at the centre, and a legend to its r
   the client held said which bucket meant which side, so no contact is drawn in the friendly or hostile
   colour here, in either palette. Issue #216 has since named the buckets (`IffRelation`: hostile,
   suspect, neutral, friendly, in bucket order) for the [conformal overlay](tactical-overlay.md), which
-  does colour by side; the plot still shows the bucket number, and no server path discloses the field
-  yet, so today both surfaces show every contact as unidentified.
+  does colour by side; the plot still shows the bucket number. Issue #224 gave the field its first
+  server producer ([ADR-0053](decisions/0053-iff-relation-from-observed-conduct-and-fire-control-lead.md)),
+  so a classified contact now carries a real bucket on both surfaces.
 - **Confidence** is the last number on every legend row (`85%`), as well as being what widens the wedge.
 - **Classification and scan progress.** Each legend row reads `basic → classified 45%`: the tier held,
   the next tier this seat's own arrays can reach, and how far the scan has got. At the suite's deepest

@@ -78,6 +78,7 @@ public final class SensorSweep {
     private final SensorSweepBudget budget;
     private final ScanThresholds thresholds;
     private final EmissionTuning emissionTuning;
+    private final RelationSource relations;
     private final SensorArrayRuntime runtime = new SensorArrayRuntime();
 
     private int shipCursor;
@@ -107,6 +108,37 @@ public final class SensorSweep {
             SensorSweepBudget budget,
             ScanThresholds thresholds,
             EmissionTuning emissionTuning) {
+        this(ledger, suites, world, truth, components, discovered, spoof, environment, budget,
+                thresholds, emissionTuning, RelationSource.NONE);
+    }
+
+    /**
+     * @param ledger the authoritative knowledge ledger this sweep feeds
+     * @param suites how a ship's installed arrays are resolved
+     * @param world where the observer is pointing and what is around it
+     * @param truth how a candidate's physical state is assembled
+     * @param components the component contributor, also asked for the subsystem mapping
+     * @param discovered where deep scans record what they resolved
+     * @param spoof the electronic-warfare overlay every return passes through
+     * @param environment how the space between two hulls weakens a return
+     * @param budget how much work one tick may do
+     * @param thresholds the configured detection and depth floors
+     * @param emissionTuning how loudly each activity makes a ship
+     * @param relations what each observing ship believes each target to be (Issue #224)
+     */
+    public SensorSweep(
+            KnowledgeLedger ledger,
+            SensorSuiteIndex suites,
+            SensorWorldView world,
+            PhysicalTruthAssembler truth,
+            ComponentTruthContributor components,
+            DiscoveredSubsystems discovered,
+            SpoofOverlay spoof,
+            SensorEnvironment environment,
+            SensorSweepBudget budget,
+            ScanThresholds thresholds,
+            EmissionTuning emissionTuning,
+            RelationSource relations) {
         this.ledger = Objects.requireNonNull(ledger, "ledger");
         this.suites = Objects.requireNonNull(suites, "suites");
         this.world = Objects.requireNonNull(world, "world");
@@ -118,6 +150,7 @@ public final class SensorSweep {
         this.budget = Objects.requireNonNull(budget, "budget");
         this.thresholds = Objects.requireNonNull(thresholds, "thresholds");
         this.emissionTuning = Objects.requireNonNull(emissionTuning, "emissionTuning");
+        this.relations = Objects.requireNonNull(relations, "relations");
     }
 
     /** @return the live thermal and cadence state of the arrays this sweep drives */
@@ -299,7 +332,8 @@ public final class SensorSweep {
         ContactEstimate estimate =
                 estimateOf(candidate, best.array().rangeMetres(), returned.confidence());
         ObservationGeometry geometry = new ObservationGeometry(
-                best.array().rangeMetres(), best.array().bearingDegrees(), underWay(candidate));
+                best.array().rangeMetres(), best.array().bearingDegrees(), underWay(candidate),
+                relations.relationOf(candidate.ship(), knowledge.context().ship()));
         List<BelievedField> believed = TruthReduction.reduce(
                 assembled, estimate, geometry, returned.tier(), knowledge.context().grants());
         Observation observation = spoof.distort(knowledge.context().ship(), Observation.genuine(
