@@ -11,6 +11,8 @@ import dev.voidcraft.model.damage.DamageOrigin;
 import dev.voidcraft.model.damage.DamageRequest;
 import dev.voidcraft.model.damage.DamageResult;
 import dev.voidcraft.model.damage.QueuedDamage;
+import dev.voidcraft.model.ship.ShipHandle;
+import java.util.Optional;
 import java.util.Objects;
 
 /** Places production damage resolution and mutation on the authoritative tick phases. */
@@ -25,6 +27,20 @@ public final class DamageTickDriver {
 
     public DamageState state() {
         return engine.state();
+    }
+
+    /**
+     * The P3 frame version this driver's damage engine bound for a live ship.
+     *
+     * <p>A caller must use this value rather than parallel shield state when constructing an
+     * authoritative request, so a request cannot accidentally name a frame that an intervening
+     * lifecycle change already retired.
+     *
+     * @param ship the live ship incarnation
+     * @return the exact bound version, empty until the driver's current tick has started
+     */
+    public Optional<Long> boundFrameVersion(ShipHandle ship) {
+        return engine.boundFrameVersion(Objects.requireNonNull(ship, "ship"));
     }
 
     /** Authoritative ingress for the weapon interaction phase without exposing the engine. */
