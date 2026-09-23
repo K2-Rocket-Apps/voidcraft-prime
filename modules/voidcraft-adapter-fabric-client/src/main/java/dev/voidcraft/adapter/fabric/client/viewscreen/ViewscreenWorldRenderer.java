@@ -56,8 +56,11 @@ final class ViewscreenWorldRenderer {
         RenderSystem.backupProjectionMatrix();
         secondaryPass = true;
         try {
-            target.bindWrite(true);
             target.clear(Minecraft.ON_OSX);
+            // RenderTarget.clear deliberately unbinds its framebuffer. Bind again before the
+            // nested LevelRenderer pass or that pass paints Minecraft's main target and leaves
+            // this retained viewscreen image at its clear colour.
+            target.bindWrite(true);
             RenderSystem.setProjectionMatrix(SECONDARY_PROJECTION, VertexSorting.DISTANCE_TO_ORIGIN);
             SECONDARY_POSES.clear();
             SECONDARY_POSES.setIdentity();
