@@ -97,6 +97,22 @@ public record WeaponTracerStyle(
     /** The most sparks any one impact may ask for, whatever a style says. */
     public static final int MAX_SPARKS_PER_IMPACT = 12;
 
+    /**
+     * The far-field ribbon's minimum apparent half width, in screen pixels, whatever kind or range
+     * it is drawn at (Issue #187).
+     *
+     * <p>{@link #distantHalfWidthMetres()} alone is the pre-layering width, which is what fixed the
+     * fallback's colour but not its size: at 120m a turret's 12cm fallback subtends about one
+     * pixel, which is honestly coloured and not legible. A renderer with a camera in hand widens the
+     * ribbon in metres as range grows, so its on-screen width never falls below this floor; see
+     * {@code WeaponTracerGeometry.ScreenSpaceFloor} for the mechanism and why the floor costs no
+     * more fill than the near-field discharge already does. One value for every kind, because the
+     * floor is a screen-space property, not a per-kind one — the mount's identity still reads from
+     * its colour at the range this floor governs, exactly as {@link #distantColorArgb()} already
+     * provides for.
+     */
+    public static final double MIN_DISTANT_RIBBON_HALF_WIDTH_PIXELS = 1.0;
+
     public WeaponTracerStyle {
         Objects.requireNonNull(kind, "kind");
         requirePositive(coreHalfWidthMetres, "coreHalfWidthMetres");
@@ -218,6 +234,26 @@ public record WeaponTracerStyle(
 
     /**
      * A turreted beam: a thin near-white core inside a narrow cyan glow, gone in six ticks.
+     *
+     * <p><b>Issue #187's width decision: confirmed, not changed.</b> {@code
+     * verification/issue-149-beam-vfx}'s {@code 07-both-lit-hull.png} showed a turret's 0.03m core
+     * and 0.09m glow crossing sunlit stone as one bright line rather than a core visibly sitting
+     * inside a glow, and asked whether that near-field width was correct or wanted raising. It is
+     * confirmed at these values, for three reasons. First, the class doc above states the design
+     * intent this pair already serves: {@link #spinalDefaults()} is <i>deliberately</i> three times
+     * every one of a turret's dimensions, "so the two are unmistakable side by side" — a turret
+     * reading as a thin filament next to a spinal's heavier bloom is the point, not a defect, and
+     * widening it narrows that gap. Second, the complaint the evidence actually raised is a range
+     * problem, not a near-field one: {@code 09-both-at-120m.png} is what showed a turret becoming
+     * illegible, and that is what {@link #MIN_DISTANT_RIBBON_HALF_WIDTH_PIXELS} now fixes directly,
+     * at the range it happens, without touching what a turret looks like at 9m. Third, changing
+     * {@link #coreHalfWidthMetres()} or {@link #glowHalfWidthMetres()} here is not free: {@code
+     * WeaponTracerStyleTest.layeredWidthIsTheFillMultiplierOfThePreLayeringWidth} and {@code
+     * theCapIsDerivedFromThePreLayeringCap} pin {@link #MAX_ACTIVE_TRACERS} to these exact widths,
+     * so raising them would have to lower the live-tracer cap in the same change to hold the fill
+     * budget — a real cost for a look this issue's own evidence says <i>may</i> be correct rather
+     * than definitely is not. If a future screenshot shows the near-field separation is still wrong
+     * once range is no longer confounding the judgement, that is the one to act on.
      *
      * @return the turret style
      */

@@ -1,0 +1,10 @@
+{
+  "variants": {
+    "facing=north": { "model": "voidcraft:block/thruster" },
+    "facing=east": { "model": "voidcraft:block/thruster", "y": 90 },
+    "facing=south": { "model": "voidcraft:block/thruster", "y": 180 },
+    "facing=west": { "model": "voidcraft:block/thruster", "y": 270 },
+    "facing=up": { "model": "voidcraft:block/thruster", "x": 270 },
+    "facing=down": { "model": "voidcraft:block/thruster", "x": 90 }
+  }
+}

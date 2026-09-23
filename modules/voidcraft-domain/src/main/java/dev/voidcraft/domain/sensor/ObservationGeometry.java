@@ -1,5 +1,9 @@
 package dev.voidcraft.domain.sensor;
 
+import dev.voidcraft.model.sensor.IffRelation;
+import java.util.Objects;
+import java.util.Optional;
+
 /**
  * The observer-relative facts a reduction needs that a target's own truth cannot supply.
  *
@@ -8,11 +12,19 @@ package dev.voidcraft.domain.sensor;
  * the shape that historically ends with a server accidentally shipping one observer's view to
  * another.
  *
+ * <p>The believed relation is the same kind of fact, and Issue #224 put it here for the same
+ * reason: whether a contact is hostile is a question about <em>this</em> observer's ship and that
+ * contact — two observers looking at one hull can rightly disagree — so it cannot be a scalar on
+ * the target's truth. It is supplied by a {@link RelationSource} and disclosed by
+ * {@link TruthReduction} at exactly the tiers the matrix already grants {@code IFF_RELATION}.
+ *
  * @param rangeMetres distance from the observer, non-negative
  * @param bearingDegrees direction from the observer, 0 to 360 exclusive
  * @param underWay whether the target is moving appreciably
+ * @param relation what the observer's ship believes the target to be, empty when nothing assessed it
  */
-public record ObservationGeometry(double rangeMetres, double bearingDegrees, boolean underWay) {
+public record ObservationGeometry(
+        double rangeMetres, double bearingDegrees, boolean underWay, Optional<IffRelation> relation) {
 
     public ObservationGeometry {
         if (!Double.isFinite(rangeMetres) || rangeMetres < 0.0) {
@@ -22,5 +34,17 @@ public record ObservationGeometry(double rangeMetres, double bearingDegrees, boo
             throw new IllegalArgumentException(
                     "bearing must be 0..360 exclusive, got " + bearingDegrees);
         }
+        Objects.requireNonNull(relation, "relation");
+    }
+
+    /**
+     * Geometry with no assessed relation.
+     *
+     * @param rangeMetres distance from the observer, non-negative
+     * @param bearingDegrees direction from the observer, 0 to 360 exclusive
+     * @param underWay whether the target is moving appreciably
+     */
+    public ObservationGeometry(double rangeMetres, double bearingDegrees, boolean underWay) {
+        this(rangeMetres, bearingDegrees, underWay, Optional.empty());
     }
 }

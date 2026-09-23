@@ -266,7 +266,7 @@ class LauncherFireIntegrationTest {
 
         ComponentRecord registerMagazine(ComponentKey feedsLauncher, int rounds) {
             MagazineExtension extension = new MagazineExtension(
-                    LauncherTypes.MAGAZINE, feedsLauncher, MunitionKind.MISSILE,
+                    LauncherTypes.MAGAZINE, Optional.of(feedsLauncher), MunitionKind.MISSILE,
                     new MagazineState(rounds, 0, MunitionKind.MISSILE));
             return registry.register(
                     ship,

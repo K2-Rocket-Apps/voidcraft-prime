@@ -15,6 +15,11 @@ import java.util.Set;
  * stick takes the helm station. Takeover is therefore a separate entitlement from domain
  * permission, and holding it grants no domain at all.
  *
+ * <p>Exterior access is a third set, added by Issue #129 and deliberately not folded into either
+ * of the other two. It is the project's first answer to VISION's open design question 6 — who
+ * governs a ship's exterior — and it is expressed here, in the table a server already configures,
+ * rather than as a parallel check beside the protocol.
+ *
  * <p>Takeover is checked against the roles the requesting <i>actor</i> currently holds open
  * sessions for on that same ship — not against the role of the station being taken. That is what
  * lets a captain seated in the captain's chair preempt a rogue pilot at the helm, while a second
@@ -26,11 +31,14 @@ import java.util.Set;
  * rather than one that can request everything.
  */
 public record StationPermissions(
-        Map<StationRole, Set<CommandDomain>> commandRoles, Set<StationRole> takeoverRoles) {
+        Map<StationRole, Set<CommandDomain>> commandRoles,
+        Set<StationRole> takeoverRoles,
+        Set<StationRole> exteriorAccessRoles) {
 
     public StationPermissions {
         Objects.requireNonNull(commandRoles, "commandRoles");
         Objects.requireNonNull(takeoverRoles, "takeoverRoles");
+        Objects.requireNonNull(exteriorAccessRoles, "exteriorAccessRoles");
         Map<StationRole, Set<CommandDomain>> copy = new LinkedHashMap<>();
         commandRoles.forEach((role, domains) -> {
             Objects.requireNonNull(role, "role");
@@ -38,6 +46,7 @@ public record StationPermissions(
         });
         commandRoles = Map.copyOf(copy);
         takeoverRoles = Set.copyOf(takeoverRoles);
+        exteriorAccessRoles = Set.copyOf(exteriorAccessRoles);
     }
 
     /**
@@ -57,7 +66,8 @@ public record StationPermissions(
         table.put(StationRoles.ENGINEERING, Set.of(CommandDomain.POWER));
         table.put(StationRoles.SCIENCE, Set.of(CommandDomain.SENSORS));
         table.put(StationRoles.DAMAGE_CONTROL, Set.of(CommandDomain.DAMAGE_CONTROL));
-        return new StationPermissions(table, Set.of(StationRoles.CAPTAIN));
+        return new StationPermissions(
+                table, Set.of(StationRoles.CAPTAIN), Set.of(StationRoles.DAMAGE_CONTROL));
     }
 
     /**
@@ -72,7 +82,7 @@ public record StationPermissions(
         Objects.requireNonNull(domains, "domains");
         Map<StationRole, Set<CommandDomain>> table = new LinkedHashMap<>(commandRoles);
         table.put(role, Set.copyOf(domains));
-        return new StationPermissions(table, takeoverRoles);
+        return new StationPermissions(table, takeoverRoles, exteriorAccessRoles);
     }
 
     /**
@@ -85,7 +95,67 @@ public record StationPermissions(
         Objects.requireNonNull(role, "role");
         Set<StationRole> roles = new LinkedHashSet<>(takeoverRoles);
         roles.add(role);
-        return new StationPermissions(commandRoles, roles);
+        return new StationPermissions(commandRoles, roles, exteriorAccessRoles);
+    }
+
+    /**
+     * This table with one more role entitled to open the hull to space.
+     *
+     * @param role the role
+     * @return the extended table
+     */
+    public StationPermissions withExteriorAccess(StationRole role) {
+        Objects.requireNonNull(role, "role");
+        Set<StationRole> roles = new LinkedHashSet<>(exteriorAccessRoles);
+        roles.add(role);
+        return new StationPermissions(commandRoles, takeoverRoles, roles);
+    }
+
+    /**
+     * This table with the exterior-access entitlement replaced outright.
+     *
+     * @param roles the roles entitled to open the hull to space; may be empty, which entitles
+     *     nobody and is a legitimate server policy rather than a misconfiguration
+     * @return the amended table
+     */
+    public StationPermissions withExteriorAccessRoles(Set<StationRole> roles) {
+        Objects.requireNonNull(roles, "roles");
+        return new StationPermissions(commandRoles, takeoverRoles, Set.copyOf(roles));
+    }
+
+    /**
+     * Whether a role may cycle a lock toward vacuum, or hand-crank a door past its interlock.
+     *
+     * <p>A third entitlement rather than a third domain, and a narrower one than the domain it sits
+     * inside. What it gates is the <em>airlock</em> — cycling one either way, and hand-cranking any
+     * door past its interlock — not doors in general: a role with the Damage Control domain and no
+     * entitlement still opens, closes and automates every ordinary door and bulkhead on the ship.
+     * A server that wants a second role able to work bulkheads during an emergency grants it
+     * {@link CommandDomain#DAMAGE_CONTROL} and leaves this set alone; that role then works
+     * bulkheads and is refused at the lock, which is the separation this exists for.
+     *
+     * <p>Both directions of a cycle need it, not only the outward one. An earlier draft entitled
+     * the outward half alone, on the reasoning that moving between a lock and the ship is ordinary
+     * door work; independent review showed that walks around itself, because an actor who may run
+     * either half unentitled can run both — out through an evacuated lock's outer door, which the
+     * interlock permits precisely because the lock is empty, and then inward.
+     *
+     * <p><b>The shipped default is deliberately permissive.</b> {@link #standard()} entitles
+     * {@code voidcraft:damage_control}, which is also the only role holding the
+     * {@code DAMAGE_CONTROL} domain, so out of the box "whoever may work doors may work the lock".
+     * Narrowing it is an operator action — {@link #withExteriorAccessRoles} takes any set,
+     * including the empty one — and the separation only bites once a server has granted a second
+     * role the domain. That is a starting position, not the whole answer to who may open a hull.
+     *
+     * <p>Holding it grants no domain: a role that is entitled here and has no
+     * {@code DAMAGE_CONTROL} domain is refused one stage earlier, for the ordinary reason.
+     *
+     * @param role the seated role
+     * @return true when the request is entitled to reach the lease check
+     */
+    public boolean mayAccessExterior(StationRole role) {
+        Objects.requireNonNull(role, "role");
+        return exteriorAccessRoles.contains(role);
     }
 
     /**

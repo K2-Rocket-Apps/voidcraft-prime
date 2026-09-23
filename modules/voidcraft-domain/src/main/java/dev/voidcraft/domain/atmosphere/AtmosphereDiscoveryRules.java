@@ -37,7 +37,8 @@ public final class AtmosphereDiscoveryRules {
     }
 
     /**
-     * Registers both door block rules and the life-support unit rule into a discovery catalog.
+     * Registers both door block rules, the life-support unit rule, and the airlock controller rule
+     * into a discovery catalog.
      *
      * @param catalog the catalog to extend
      */
@@ -45,15 +46,17 @@ public final class AtmosphereDiscoveryRules {
         registerDoor(catalog, AtmosphereTypes.PRESSURE_DOOR);
         registerDoor(catalog, AtmosphereTypes.BLAST_DOOR);
         registerLifeSupport(catalog);
+        registerAirlockController(catalog);
     }
 
     private static void registerDoor(ComponentDiscoveryCatalog catalog, BlockTypeId block) {
-        catalog.register(block, AtmosphereTypes.DOOR, TOPICS, sample -> new DiscoveredComponent(
-                AtmosphereTypes.DOOR,
-                new ComponentPlacement(sample.cell(), DEFAULT_FORWARD),
-                DEFAULT_HEALTH,
-                ComponentOperatingState.OPERATIONAL,
-                Optional.of(DoorExtension.CLOSED)));
+        catalog.register(block, AtmosphereTypes.DOOR, TOPICS, sample -> Optional.of(
+                new DiscoveredComponent(
+                        AtmosphereTypes.DOOR,
+                        new ComponentPlacement(sample.cell(), DEFAULT_FORWARD),
+                        DEFAULT_HEALTH,
+                        ComponentOperatingState.OPERATIONAL,
+                        Optional.of(DoorExtension.CLOSED))));
     }
 
     /**
@@ -73,11 +76,36 @@ public final class AtmosphereDiscoveryRules {
                 AtmosphereTypes.LIFE_SUPPORT_UNIT_BLOCK,
                 AtmosphereTypes.LIFE_SUPPORT,
                 TOPICS,
-                sample -> new DiscoveredComponent(
+                sample -> Optional.of(new DiscoveredComponent(
                         AtmosphereTypes.LIFE_SUPPORT,
                         new ComponentPlacement(sample.cell(), DEFAULT_FORWARD),
                         DEFAULT_HEALTH,
                         ComponentOperatingState.OPERATIONAL,
-                        Optional.of(LifeSupportExtension.ENABLED)));
+                        Optional.of(LifeSupportExtension.ENABLED))));
+    }
+
+    /**
+     * A freshly placed airlock controller is <b>parked</b>, which follows the door rule rather than
+     * the life-support one and deliberately so. The failure mode of a controller that starts parked
+     * is a lock that does nothing until someone asks it to, which is visible the moment anyone
+     * tries; the failure mode of one that starts cycling is a hull that opens itself to space while
+     * the builder is still placing blocks.
+     *
+     * <p>It names {@code ATMOSPHERE_TOPOLOGY} for the dull reason the life-support unit does: the
+     * block is solid, so bolting one into a lock takes a cell of air out of it, and a compartment
+     * whose volume is stale prices its own pressure wrongly — which for a lock is the number the
+     * interlock is about to be decided on.
+     */
+    private static void registerAirlockController(ComponentDiscoveryCatalog catalog) {
+        catalog.register(
+                AtmosphereTypes.AIRLOCK_CONTROLLER_BLOCK,
+                AtmosphereTypes.AIRLOCK_CONTROLLER,
+                TOPICS,
+                sample -> Optional.of(new DiscoveredComponent(
+                        AtmosphereTypes.AIRLOCK_CONTROLLER,
+                        new ComponentPlacement(sample.cell(), DEFAULT_FORWARD),
+                        DEFAULT_HEALTH,
+                        ComponentOperatingState.OPERATIONAL,
+                        Optional.of(AirlockExtension.PARKED))));
     }
 }

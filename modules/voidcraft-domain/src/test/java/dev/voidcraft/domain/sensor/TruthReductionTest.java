@@ -7,10 +7,12 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import dev.voidcraft.model.sensor.DisclosedValue;
 import dev.voidcraft.model.sensor.DisclosureMatrix;
 import dev.voidcraft.model.sensor.DisclosurePrecision;
+import dev.voidcraft.model.sensor.IffRelation;
 import dev.voidcraft.model.sensor.KnowledgeField;
 import dev.voidcraft.model.sensor.ScanTier;
 import dev.voidcraft.model.station.CommandDomain;
 import java.util.List;
+import java.util.Optional;
 import java.util.Set;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -306,5 +308,34 @@ class TruthReductionTest {
         long cells = believed.stream()
                 .filter(field -> field.field() == KnowledgeField.SUBSYSTEM_CELLS).count();
         assertEquals(16L, cells);
+    }
+
+    /**
+     * Issue #224. The relation is a fact about the pair, so the geometry carries it. It must still
+     * be withheld where the matrix withholds {@code IFF_RELATION}, and win over anything a truth
+     * declares, because a relation on a ship's own truth would be one answer for every observer.
+     */
+    @Test
+    @DisplayName("an assessed relation is disclosed as its bucket from BETTER, and withheld below it")
+    void anAssessedRelationFollowsTheMatrix() {
+        ObservationGeometry plain = SensorFixtures.geometry();
+        for (IffRelation relation : IffRelation.values()) {
+            ObservationGeometry assessed = new ObservationGeometry(
+                    plain.rangeMetres(), plain.bearingDegrees(), plain.underWay(), Optional.of(relation));
+            for (ScanTier tier : ScanTier.values()) {
+                List<BelievedField> believed = TruthReduction.reduce(SensorFixtures.truth(),
+                        SensorFixtures.estimate(), assessed, tier, NONE);
+                List<BelievedField> iff = believed.stream()
+                        .filter(field -> field.field() == KnowledgeField.IFF_RELATION).toList();
+                if (tier.atLeast(ScanTier.BETTER)) {
+                    assertEquals(1, iff.size(), "one relation at " + tier);
+                    assertEquals(relation.bucket(), iff.get(0).value(),
+                            "the assessed relation, not the fixture truth's declared bucket, at " + tier);
+                    assertEquals(DisclosurePrecision.COARSE, iff.get(0).precision());
+                } else {
+                    assertTrue(iff.isEmpty(), "no relation at " + tier);
+                }
+            }
+        }
     }
 }

@@ -39,6 +39,7 @@ import dev.voidcraft.model.ship.ShipKinematics;
 import dev.voidcraft.model.ship.ShipLifecycleState;
 import dev.voidcraft.model.ship.ShipLifecycleTransition;
 import dev.voidcraft.model.space.BlockCell;
+import dev.voidcraft.model.space.BlockFacing;
 import dev.voidcraft.model.space.BlockRegion;
 import dev.voidcraft.model.space.DimensionKey;
 import dev.voidcraft.model.space.ModelPoint;
@@ -176,7 +177,14 @@ public final class FakeShipWorld {
         return addShip(frame, new MassProperties(122_500.0, new ModelPoint(8, 6.5, 8)), plate);
     }
 
-    /** Adds a ship with the given placement, mass, and blocks; the chunk claim is derived. */
+    /**
+     * Adds a ship with the given placement, mass, and blocks; the chunk claim is derived.
+     *
+     * <p>The block map names types and cannot express a facing, so a ship seeded with a
+     * directional block gets one with no facing at all — which a discovery rule that needs the
+     * facing will refuse, authoring nothing. Seed the hull here and put directional blocks down
+     * with {@link #placeOriented} afterwards, the way a player would.
+     */
     public ShipKey addShip(ShipFrame frame, MassProperties mass, Map<BlockCell, BlockTypeId> blocks) {
         Objects.requireNonNull(frame, "frame");
         Objects.requireNonNull(mass, "mass");
@@ -380,9 +388,11 @@ public final class FakeShipWorld {
                 return;
             }
             ship.blocks().remove(mutation.cell());
+            ship.facings().remove(mutation.cell());
             kind = StructureChangeKind.BLOCKS_REMOVED;
         } else if (mutation instanceof BlockMutation.SetBlock set) {
             ship.blocks().put(set.cell(), set.type());
+            ship.facings().remove(set.cell());
             kind = occupied
                     ? StructureChangeKind.BLOCKS_REPLACED
                     : StructureChangeKind.BLOCKS_ADDED;
@@ -391,6 +401,44 @@ public final class FakeShipWorld {
         }
         ShipStructureChange change = new ShipStructureChange(
                 ship.handle(), BlockRegion.of(mutation.cell()), kind, tick, Optional.empty());
+        for (ShipStructureListener listener : List.copyOf(structureListeners)) {
+            listener.onStructureChanged(change);
+        }
+    }
+
+    /**
+     * Puts a directional block down, facing and all, the way a player would.
+     *
+     * <p>{@link #authorBlockChange} exists already, but a {@link BlockMutation} names a type and
+     * nothing else, so it cannot express the one fact Issue #130 turns into a thrust axis. This is
+     * the fake's equivalent of Minecraft handing {@code getStateForPlacement} a look direction:
+     * the cell gets a type and a facing in one authored edit, and the same bounded structure
+     * notification follows.
+     *
+     * <p>Calling it on a cell that already holds this block type is a <b>rotation</b>, which is a
+     * real thing a player can do and a real thing discovery has to notice — in Minecraft it
+     * arrives as an ordinary {@code setBlock} of a new block state, which is exactly the hook
+     * {@code LevelBlockChangeMixin} observes.
+     *
+     * @param key the ship
+     * @param cell the ship-local cell
+     * @param type the block type placed
+     * @param facing the way it points
+     */
+    public void placeOriented(ShipKey key, BlockCell cell, BlockTypeId type, BlockFacing facing) {
+        Objects.requireNonNull(cell, "cell");
+        Objects.requireNonNull(type, "type");
+        Objects.requireNonNull(facing, "facing");
+        FakeShip ship = require(key);
+        boolean occupied = ship.blocks().containsKey(cell);
+        ship.blocks().put(cell, type);
+        ship.facings().put(cell, facing);
+        ShipStructureChange change = new ShipStructureChange(
+                ship.handle(),
+                BlockRegion.of(cell),
+                occupied ? StructureChangeKind.BLOCKS_REPLACED : StructureChangeKind.BLOCKS_ADDED,
+                tick,
+                Optional.empty());
         for (ShipStructureListener listener : List.copyOf(structureListeners)) {
             listener.onStructureChanged(change);
         }
@@ -930,18 +978,27 @@ public final class FakeShipWorld {
             boolean removed = false;
             boolean replaced = false;
             Map<BlockCell, Optional<BlockTypeId>> before = new LinkedHashMap<>();
+            Map<BlockCell, Optional<BlockFacing>> facingsBefore = new LinkedHashMap<>();
             for (BlockMutation mutation : plan.mutations()) {
                 before.putIfAbsent(mutation.cell(),
                         Optional.ofNullable(ship.blocks().get(mutation.cell())));
+                facingsBefore.putIfAbsent(mutation.cell(),
+                        Optional.ofNullable(ship.facings().get(mutation.cell())));
             }
             try {
                 for (BlockMutation mutation : plan.mutations()) {
                     boolean occupied = ship.blocks().containsKey(mutation.cell());
+                    // Whatever facing the cell held described a block that is about to stop
+                    // being there, so it goes; the mutation's own facing, if it carries one,
+                    // replaces it. A plan that drops the facing places a default-oriented block,
+                    // which is what the live adapter does too — see BlockMutation.SetBlock.
+                    ship.facings().remove(mutation.cell());
                     if (mutation instanceof BlockMutation.RemoveBlock) {
                         ship.blocks().remove(mutation.cell());
                         removed |= occupied;
                     } else if (mutation instanceof BlockMutation.SetBlock set) {
                         ship.blocks().put(set.cell(), set.type());
+                        set.facing().ifPresent(facing -> ship.facings().put(set.cell(), facing));
                         added |= !occupied;
                         replaced |= occupied;
                     }
@@ -964,6 +1021,13 @@ public final class FakeShipWorld {
                         ship.blocks().remove(cell);
                     }
                 });
+                facingsBefore.forEach((cell, facing) -> {
+                    if (facing.isPresent()) {
+                        ship.facings().put(cell, facing.orElseThrow());
+                    } else {
+                        ship.facings().remove(cell);
+                    }
+                });
                 throw failed;
             }
         }
@@ -975,7 +1039,7 @@ public final class FakeShipWorld {
 
         private BlockSample sampleOf(FakeShip ship, BlockCell cell) {
             return ship.blockAt(cell)
-                    .map(type -> new BlockSample(cell, type, true))
+                    .map(type -> new BlockSample(cell, type, true, ship.facingAt(cell)))
                     .orElseGet(() -> BlockSample.empty(cell));
         }
 

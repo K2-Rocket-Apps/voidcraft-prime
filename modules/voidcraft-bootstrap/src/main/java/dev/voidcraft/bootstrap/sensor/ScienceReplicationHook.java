@@ -25,6 +25,7 @@ import dev.voidcraft.model.time.TickStamp;
 import dev.voidcraft.replication.lock.LockProjector;
 import dev.voidcraft.replication.sensor.ContactProjector;
 import dev.voidcraft.replication.sensor.ScienceProjector;
+import dev.voidcraft.replication.sensor.ScienceReportCadence;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
@@ -32,6 +33,7 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
+import java.util.function.BiPredicate;
 import java.util.function.Function;
 import java.util.function.ToIntFunction;
 import net.minecraft.server.MinecraftServer;
@@ -45,8 +47,9 @@ import net.minecraft.server.level.ServerPlayer;
  * production. This is that caller. It mirrors {@code DecompressionReplicationHook}'s composition-root
  * shape but needs none of that hook's per-ship fan-out coordinator: a knowledge holder is already
  * resolved one-to-one with an observer by {@link KnowledgeLedger#all()}, so the only bandwidth
- * discipline this needs is "do not resend a report that has not changed," which {@link #shouldSend}
- * does with a plain equality check against the last one queued for that actor.
+ * discipline this needs is "do not resend a report that has not changed" — which, since Issue #162
+ * measured the report going out whole on every tick because contact ages change every tick, is
+ * {@link ScienceReportCadence}: an equality check behind an interval gate and a drift gate.
  *
  * <p>Every field in the report is something the receiving observer already holds: the base contact
  * set comes from {@code ContactProjector}, which enforces {@code DisclosureMatrix} the same way the
@@ -84,7 +87,16 @@ public final class ScienceReplicationHook {
     private final ToIntFunction<ShipKey> interference;
     private final Function<ShipKey, PointDefenseModeCounts> pointDefense;
     private final int analysisFreshTicks;
-    private final Map<Long, ScienceProjection> lastSent = new LinkedHashMap<>();
+    private final ScienceReportCadence cadence = new ScienceReportCadence();
+
+    /**
+     * What a seat that stood up is sent last: no contacts, no progress, no solution, no locks, no
+     * interference and no point-defense readout — the report of a seat that holds no picture, on the
+     * same channel, in the same format, so no new field crosses the wire.
+     */
+    static final ScienceProjection VACANT = new ScienceProjection(
+            KnowledgeProjection.empty(), List.of(), Optional.empty(), List.of(), InterferenceBand.NONE,
+            Optional.empty());
 
     /**
      * The Issue #35 shape, for a composition root that has no lock registry to hand yet. It
@@ -196,14 +208,20 @@ public final class ScienceReplicationHook {
         this.analysisFreshTicks = analysisFreshTicks;
     }
 
-    /** Build every observer's current report and deliver only the ones that changed. */
-    public void publish(TickStamp now) {
+    /**
+     * Build every observer's current report and deliver only the ones that are due.
+     *
+     * @param now the publishing tick
+     * @return the actor ids a report was queued for this tick
+     */
+    public Set<Long> publish(TickStamp now) {
         Objects.requireNonNull(now, "now");
         Map<Long, ServerPlayer> online = new LinkedHashMap<>();
         for (ServerPlayer player : server.getPlayerList().getPlayers()) {
             online.put(ActorKeys.fromUuid(player.getUUID()).value(), player);
         }
         Set<Long> active = new LinkedHashSet<>();
+        Set<Long> sentTo = new LinkedHashSet<>();
         for (ObserverKnowledge observerKnowledge : knowledge.all()) {
             long actorId = observerKnowledge.context().actor().value();
             active.add(actorId);
@@ -211,15 +229,49 @@ public final class ScienceReplicationHook {
                     contactProjector, scienceProjector, lockProjector, solutions, designations,
                     locks, suites, interference, pointDefense, observerKnowledge, now,
                     analysisFreshTicks);
-            if (!shouldSend(lastSent, actorId, report)) {
+            if (!cadence.due(actorId, report, now.tick())) {
                 continue;
             }
             ServerPlayer player = online.get(actorId);
             if (player != null && ScienceReportSend.report(player, report)) {
-                lastSent.put(actorId, report);
+                cadence.sent(actorId, report, now.tick());
+                sentTo.add(actorId);
             }
         }
-        lastSent.keySet().retainAll(active);
+        notifyRetired(cadence, active, online::get, ScienceReportSend::report);
+        return Set.copyOf(sentTo);
+    }
+
+    /**
+     * Tells every seat that stood up since the last publish that it holds no picture any more.
+     *
+     * <p>A seat that stood up is no longer an observer, so the loop above never reaches it; without one
+     * last {@link #VACANT} report its client keeps drawing the picture it had when it stood (Issue
+     * #164). The cadence names exactly the actors it had sent a report to and that are no longer
+     * active, and forgets them, so each is told once. An actor who stood up and sat down again in the
+     * same tick is still active and is not told. A player who is not online is skipped; a report is
+     * only ever sent to the actor it describes.
+     *
+     * @param cadence the publish cadence, which remembers who was sent what
+     * @param active the actors holding knowledge this tick
+     * @param online the online player for an actor id, or null
+     * @param send how a report reaches a player
+     * @param <P> the player type
+     * @return the actors that were sent the vacant report
+     */
+    static <P> Set<Long> notifyRetired(
+            ScienceReportCadence cadence,
+            Set<Long> active,
+            Function<Long, P> online,
+            BiPredicate<P, ScienceProjection> send) {
+        Set<Long> told = new LinkedHashSet<>();
+        for (long retired : cadence.retain(active)) {
+            P player = online.apply(retired);
+            if (player != null && send.test(player, VACANT)) {
+                told.add(retired);
+            }
+        }
+        return Set.copyOf(told);
     }
 
     /**
@@ -289,9 +341,5 @@ public final class ScienceReplicationHook {
         }
         return Optional.of(
                 scienceProjector.solution(selection.solution().orElseThrow(), analysisFreshTicks));
-    }
-
-    static boolean shouldSend(Map<Long, ScienceProjection> lastSent, long actorId, ScienceProjection report) {
-        return !report.equals(lastSent.get(actorId));
     }
 }

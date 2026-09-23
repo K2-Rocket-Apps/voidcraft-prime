@@ -169,6 +169,13 @@ class WeaponFireHandlerTest {
         bus.register(new WeaponFireHandler(components, weapons));
         bus.register(StationTestSupport.unexercised(
                 StationCommandKinds.ATMOSPHERE_REQUEST_DOOR));
+        // Issue #129 declares the airlock cycle and the manual override; this suite submits
+        // neither, so these stand in only to satisfy start()'s "every declared kind has a
+        // handler" invariant, exactly as the door kind above does.
+        bus.register(StationTestSupport.unexercised(
+                StationCommandKinds.ATMOSPHERE_REQUEST_AIRLOCK));
+        bus.register(StationTestSupport.unexercised(
+                StationCommandKinds.ATMOSPHERE_REQUEST_OVERRIDE));
         // Nor a sensor or targeting command. Issue #35 registers both kinds with real handlers of
         // their own; these stand in only to satisfy start()'s "every declared kind has a handler"
         // invariant, exactly as the door handler above does.

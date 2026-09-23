@@ -100,6 +100,12 @@ public final class TruthReduction {
                     estimate.position().y(), estimate.position().z(), precision));
             case ESTIMATED_VELOCITY -> List.of(quantised(estimate.velocity().x(),
                     estimate.velocity().y(), estimate.velocity().z(), precision));
+            // Issue #224: the relation is a fact about the pair, so the geometry carries it. A
+            // pair nothing assessed falls back to whatever the truth declares, which in production
+            // is nothing: an unassessed relation stays unknown rather than defaulting to a side.
+            case IFF_RELATION -> geometry.relation().isPresent()
+                    ? List.of(geometry.relation().orElseThrow().bucket())
+                    : declaredValues(field, precision, truth);
             default -> declaredValues(field, precision, truth);
         };
     }

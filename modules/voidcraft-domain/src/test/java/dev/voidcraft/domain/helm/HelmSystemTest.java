@@ -278,6 +278,57 @@ class HelmSystemTest {
         }
 
         @Test
+        @DisplayName("an achieved solve reports requested and achieved thrust, and no exclusions")
+        void requestedAndAchievedThrustPopulate() {
+            ControlToken token = grant();
+            commands.submitIntent(
+                    HelmCommandOrigin.CLIENT, ship, PILOT, token.id(), 1L, forwardStick(), tick)
+                    .orElseThrow();
+            helm.bindActiveShips(directory, state);
+            propulsion.bindActiveShips(directory, state);
+            helm.solveOne(ship, tick).orElseThrow();
+            propulsion.solveOne(ship, tick).orElseThrow();
+            helm.commitAuthority(directory, tick);
+            var authority = helm.authorityOf(key).orElseThrow();
+            assertEquals(HelmStatus.ACHIEVED, authority.status());
+            assertTrue(authority.requested().forceNewtons().z() > 0.0,
+                    "the commanded forward force must be reported");
+            assertTrue(authority.achieved().forceNewtons().z() > 0.0,
+                    "the delivered forward force must be reported");
+            assertEquals(0, authority.exclusions().total());
+            assertEquals(0, authority.excludedCount());
+        }
+
+        @Test
+        @DisplayName("a destroyed actuator is named DESTROYED in the exclusion tally, not only counted")
+        void exclusionsNameDestroyedActuator() {
+            registry.register(
+                    key,
+                    ThrusterTypes.MANEUVERING_THRUSTER,
+                    new ComponentPlacement(new BlockCell(14, 8, 8), new ModelVector(0, 0, 1)),
+                    new ComponentHealth(0, 100),
+                    ComponentOperatingState.DESTROYED,
+                    Optional.of(new ThrusterExtension(
+                            ThrusterTypes.MANEUVERING_THRUSTER, 10_000.0,
+                            ActuatorControlState.ENABLED, 1.0, 0.0, Optional.empty())),
+                    ComponentCause.EXPLICIT_MUTATION,
+                    tick);
+            ControlToken token = grant();
+            commands.submitIntent(
+                    HelmCommandOrigin.CLIENT, ship, PILOT, token.id(), 1L, forwardStick(), tick)
+                    .orElseThrow();
+            helm.bindActiveShips(directory, state);
+            propulsion.bindActiveShips(directory, state);
+            helm.solveOne(ship, tick).orElseThrow();
+            propulsion.solveOne(ship, tick).orElseThrow();
+            helm.commitAuthority(directory, tick);
+            var authority = helm.authorityOf(key).orElseThrow();
+            assertEquals(1, authority.exclusions().destroyed());
+            assertEquals(0, authority.exclusions().inoperative());
+            assertEquals(authority.excludedCount(), authority.exclusions().total());
+        }
+
+        @Test
         @DisplayName("a client cannot demand acceleration around Helm")
         void clientCannotBypassAllocator() {
             assertEquals(dev.voidcraft.model.propulsion.PropulsionFaultCode.UNAUTHORIZED_ORIGIN,
@@ -355,6 +406,9 @@ class HelmSystemTest {
             helm.commitAuthority(directory, failed);
             assertEquals(HelmStatus.ALLOCATOR_FAILED, helm.authorityOf(key).orElseThrow().status());
             assertTrue(helm.authorityOf(key).orElseThrow().outcome().isEmpty());
+            assertEquals(dev.voidcraft.model.propulsion.PropulsionFaultCode.PHYSICS_VIEW_UNAVAILABLE,
+                    helm.authorityOf(key).orElseThrow().allocatorFault().orElseThrow(),
+                    "the committed cause must be the propulsion system's own fault code, not just the fact of failure");
         }
 
         @Test

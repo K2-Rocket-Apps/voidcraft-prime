@@ -1,0 +1,448 @@
+package dev.voidcraft.adapter.fabric.client.bridge;
+
+import dev.voidcraft.client.bridge.AccessibilityConfig;
+import dev.voidcraft.client.bridge.ConsoleTypography;
+import dev.voidcraft.client.helm.HelmConsolePresentation;
+import dev.voidcraft.client.helm.HelmConsoleView;
+import dev.voidcraft.client.helm.ShipAttitude;
+import dev.voidcraft.contract.station.ControlLeaseProjection;
+import dev.voidcraft.model.helm.HelmStatus;
+import dev.voidcraft.model.propulsion.ActuatorExclusionSummary;
+import dev.voidcraft.model.propulsion.PropulsionFaultCode;
+import dev.voidcraft.model.station.ControlSharing;
+import dev.voidcraft.model.station.StationRoles;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.util.ArrayList;
+import java.util.HashSet;
+import java.util.List;
+import java.util.Optional;
+import java.util.Set;
+import net.fabricmc.fabric.api.client.screen.v1.ScreenEvents;
+import net.minecraft.client.Minecraft;
+import net.minecraft.client.gui.Font;
+import net.minecraft.client.gui.GuiGraphics;
+import net.minecraft.client.gui.components.Button;
+import net.minecraft.client.gui.screens.TitleScreen;
+import net.minecraft.network.chat.Component;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+
+/**
+ * TEMPORARY, NEVER COMMITTED. Issue #166: draws the redesigned Helm console panel on the title
+ * screen, one state at a time, from synthetic per-tick readings pushed through the real
+ * {@link HelmConsolePresentation#viewOf} and the real {@link HelmConsolePanel} onto the real
+ * {@link HelmConsoleSurface}. The maneuver buttons {@code HelmConsoleScreen.init} would add are
+ * drawn as vanilla {@link Button}s at the panel's own offsets, so the layout reads as the whole
+ * console, exactly the move Issue #162's {@code TacticalConsolePreview} made for Tactical.
+ *
+ * <p>The state is read from {@code /tmp/helmconsolepreview.state} (one of {@link #STATES});
+ * {@code capture.sh} writes it, waits for the {@code drew} log line, and grabs the screen. Every
+ * state logs what went into it, and a layout audit measured with the client's own font.
+ */
+public final class HelmConsolePreview {
+
+    private static final Logger LOGGER = LoggerFactory.getLogger("voidcraft/helmconsolepreview");
+    private static final Path STATE_FILE = Path.of("/tmp/helmconsolepreview.state");
+    static final List<String> STATES = List.of(
+            "at-rest", "at-speed", "saturated", "power-starved", "degraded-actuators",
+            "allocator-failed", "no-signal");
+
+    private static final AccessibilityConfig DEFAULTS = AccessibilityConfig.defaults();
+    private static final ActuatorExclusionSummary NO_EXCLUSIONS = ActuatorExclusionSummary.EMPTY;
+
+    private static String current = "";
+    private static long lastRead;
+    private static int framesInState;
+    private static Scene scene;
+    private static final Set<String> LOGGED = new HashSet<>();
+
+    private HelmConsolePreview() {
+    }
+
+    public static void register() {
+        ScreenEvents.AFTER_INIT.register((client, screen, width, height) -> {
+            if (screen instanceof TitleScreen) {
+                ScreenEvents.afterRender(screen).register((s, graphics, mx, my, delta) ->
+                        draw(client, graphics, s.width, s.height));
+            }
+        });
+    }
+
+    /** One state: the exact arguments {@link HelmConsolePresentation#viewOf} takes. */
+    private record Scene(
+            String name,
+            String inputs,
+            boolean present,
+            HelmStatus status,
+            boolean tokenHeld,
+            double velX,
+            double velY,
+            double velZ,
+            Optional<ShipAttitude> attitude,
+            Optional<PropulsionFaultCode> allocatorFault,
+            double reqX,
+            double reqY,
+            double reqZ,
+            int achievedPermille,
+            ActuatorExclusionSummary exclusions,
+            int feasibleCount,
+            int excludedCount,
+            int degradedCount,
+            boolean dampingArmed,
+            boolean headingHoldArmed,
+            boolean velocityMatchArmed,
+            Optional<ControlLeaseProjection> control,
+            int shipAlertOrdinal) {
+
+        HelmConsoleView view() {
+            return HelmConsolePresentation.viewOf(
+                    present, status, tokenHeld, velX, velY, velZ, attitude, allocatorFault, reqX, reqY, reqZ,
+                    achievedPermille, exclusions, feasibleCount, excludedCount, degradedCount,
+                    dampingArmed, headingHoldArmed, velocityMatchArmed, control, shipAlertOrdinal);
+        }
+    }
+
+    // ---------------------------------------------------------------------------------- draw
+
+    private static void draw(Minecraft client, GuiGraphics graphics, int screenWidth, int screenHeight) {
+        String wanted = wantedState();
+        if (!wanted.equals(current)) {
+            current = wanted;
+            scene = sceneOf(wanted);
+            framesInState = 0;
+        }
+        // The title screen's own text is flushed after this callback; lifting everything drawn here
+        // above it in depth keeps the title screen's buttons and splash from showing through, exactly
+        // as Issue #162's TacticalConsolePreview does.
+        graphics.flush();
+        graphics.pose().pushPose();
+        graphics.pose().translate(0f, 0f, 500f);
+        graphics.fill(0, 0, screenWidth, screenHeight, 0xFF06080B);
+        int left = (screenWidth - HelmConsolePanel.PANEL_WIDTH) / 2;
+        int top = (screenHeight - HelmConsolePanel.PANEL_HEIGHT) / 2;
+        graphics.drawString(client.font, Component.literal("Issue #166 preview: " + scene.name()
+                + " (synthetic inputs, title screen)"), left, top - 12, 0xFF8A94A0, false);
+        Audit audit = new Audit(new HelmConsoleSurface(graphics, client.font), client.font, left, top);
+        HelmConsolePanel.render(audit, left, top,
+                Component.translatable("screen.voidcraft.helm_console.title"), scene.view(), DEFAULTS);
+        for (Button button : maneuverButtons(left, top)) {
+            button.render(graphics, -1, -1, 0f);
+        }
+        graphics.flush();
+        graphics.pose().popPose();
+        framesInState++;
+        if (framesInState == 5 && LOGGED.add(scene.name())) {
+            LOGGER.info("HELMCONSOLEPREVIEW inputs {}: {}", scene.name(), ascii(scene.inputs()));
+            HelmConsoleView view = scene.view();
+            List<String> labels = view.present()
+                    ? List.of("HEADING", "CONTROL", "STATUS", "SPEED", "ATTITUDE", "THRUST_COMMANDED",
+                            "THRUST_ACHIEVED", "ASSISTS", "EXCLUDED", "DEGRADED", "SHIP_CONDITION")
+                    : List.of("HEADING", "NO_SIGNAL");
+            for (int i = 0; i < audit.textLabels.size(); i++) {
+                String label = i < labels.size() ? labels.get(i) : "EXTRA_" + i;
+                LOGGER.info("HELMCONSOLEPREVIEW view {} {}: {}", scene.name(), label,
+                        ascii(audit.textLabels.get(i)));
+            }
+            for (String finding : audit.findings()) {
+                LOGGER.info("HELMCONSOLEPREVIEW audit {}: {}", scene.name(), ascii(finding));
+            }
+            long defects = audit.findings().stream().filter(finding -> !finding.startsWith("info:")).count();
+            LOGGER.info("HELMCONSOLEPREVIEW audit {}: {} defect(s), panel {}x{} at {},{} on a {}x{} GUI",
+                    scene.name(), defects, HelmConsolePanel.PANEL_WIDTH, HelmConsolePanel.PANEL_HEIGHT,
+                    left, top, screenWidth, screenHeight);
+            LOGGER.info("HELMCONSOLEPREVIEW drew {}", scene.name());
+        }
+    }
+
+    /** The client log is not UTF-8 here, so the few non-ASCII glyphs the console uses are spelled out. */
+    private static String ascii(String text) {
+        return text.replace("°", "deg").replace("–", "-").replace("—", "--")
+                .replace("…", "...");
+    }
+
+    private static String wantedState() {
+        long now = System.nanoTime();
+        if (now - lastRead < 250_000_000L && !current.isEmpty()) {
+            return current;
+        }
+        lastRead = now;
+        try {
+            String name = Files.readString(STATE_FILE, StandardCharsets.UTF_8).trim();
+            return STATES.contains(name) ? name : STATES.get(0);
+        } catch (Exception absent) {
+            return STATES.get(0);
+        }
+    }
+
+    /**
+     * The maneuver buttons {@code HelmConsoleScreen.init} adds, at its own offsets, so the captured
+     * frame reads as the whole console rather than only the nine content rows. Not audited: Helm's
+     * {@code Surface} carries no per-slot layout data the way Tactical's boxes did, and these buttons
+     * are drawn by the screen, never by {@link HelmConsolePanel#render}.
+     */
+    private static List<Button> maneuverButtons(int left, int top) {
+        List<Button> buttons = new ArrayList<>();
+        int y = top + HelmConsolePanel.BUTTONS_TOP_OFFSET;
+        buttons.add(maneuver(left + 78, y, "voidcraft.helm.forward"));
+        buttons.add(maneuver(left + 78, y + 22, "voidcraft.helm.back"));
+        buttons.add(maneuver(left + 10, y, "voidcraft.helm.port"));
+        buttons.add(maneuver(left + 146, y, "voidcraft.helm.starboard"));
+        buttons.add(maneuver(left + 10, y + 22, "voidcraft.helm.yaw_left"));
+        buttons.add(maneuver(left + 146, y + 22, "voidcraft.helm.yaw_right"));
+        buttons.add(maneuver(left + 10, y + 44, "voidcraft.helm.up"));
+        buttons.add(maneuver(left + 78, y + 44, "voidcraft.helm.all_stop"));
+        buttons.add(maneuver(left + 146, y + 44, "voidcraft.helm.down"));
+        buttons.add(Button.builder(Component.translatable("voidcraft.helm.emergency_stop"), b -> { })
+                .bounds(left + 10, y + 66, 196, 20).build());
+        return buttons;
+    }
+
+    private static Button maneuver(int x, int y, String key) {
+        return Button.builder(Component.translatable(key), b -> { }).bounds(x, y, 60, 20).build();
+    }
+
+    // --------------------------------------------------------------------------------- audit
+
+    /**
+     * Passes every call to the real surface and records where each text and rect call landed,
+     * measured with the client's own font (Helm's {@code Surface} has no {@code width} method of
+     * its own, unlike Tactical's, so the audit measures independently), so each state can report
+     * anything that left the panel's own {@code [left, left+PANEL_WIDTH) x [top, top+PANEL_HEIGHT)}
+     * box or overlapped another line.
+     */
+    private static final class Audit implements HelmConsolePanel.Surface {
+
+        private static final int FONT_HEIGHT = 9;
+
+        private final HelmConsoleSurface real;
+        private final Font font;
+        private final int left;
+        private final int top;
+        private final List<int[]> textRects = new ArrayList<>();
+        private final List<String> textLabels = new ArrayList<>();
+        private final List<int[]> fillRects = new ArrayList<>();
+        private int panels;
+
+        Audit(HelmConsoleSurface real, Font font, int left, int top) {
+            this.real = real;
+            this.font = font;
+            this.left = left;
+            this.top = top;
+        }
+
+        @Override
+        public void panel(int l, int t, int width, int height, int accentArgb, int shipAlertOrdinal) {
+            real.panel(l, t, width, height, accentArgb, shipAlertOrdinal);
+            panels++;
+        }
+
+        @Override
+        public void text(ConsoleTypography role, Component text, int x, int y, int colorArgb) {
+            real.text(role, text, x, y, colorArgb);
+            textRects.add(new int[] {x - left, y - top, font.width(text), FONT_HEIGHT});
+            textLabels.add("'" + text.getString() + "'");
+        }
+
+        @Override
+        public void rect(int x, int y, int width, int height, int colorArgb) {
+            real.rect(x, y, width, height, colorArgb);
+            fillRects.add(new int[] {x - left, y - top, width, height});
+        }
+
+        List<String> findings() {
+            List<String> out = new ArrayList<>();
+            if (panels != 1) {
+                out.add("PANEL DRAWN " + panels + " TIMES, EXPECTED 1");
+            }
+            for (int i = 0; i < textRects.size(); i++) {
+                int[] r = textRects.get(i);
+                String at = textLabels.get(i) + " at " + r[0] + "," + r[1] + " w=" + r[2];
+                if (r[0] < 0 || r[0] + r[2] > HelmConsolePanel.PANEL_WIDTH
+                        || r[1] < 0 || r[1] + r[3] > HelmConsolePanel.PANEL_HEIGHT) {
+                    out.add("TEXT OUTSIDE PANEL " + at);
+                }
+                for (int j = i + 1; j < textRects.size(); j++) {
+                    int[] o = textRects.get(j);
+                    if (intersects(r, o)) {
+                        out.add("TEXT OVERLAP " + at + " with " + textLabels.get(j) + " at " + o[0] + "," + o[1]);
+                    }
+                }
+                out.add("info: " + at);
+            }
+            for (int[] r : fillRects) {
+                if (r[0] < 0 || r[0] + r[2] > HelmConsolePanel.PANEL_WIDTH
+                        || r[1] < 0 || r[1] + r[3] > HelmConsolePanel.PANEL_HEIGHT) {
+                    out.add("RECT OUTSIDE PANEL at " + r[0] + "," + r[1] + " w=" + r[2] + " h=" + r[3]);
+                }
+                out.add("info: rect at " + r[0] + "," + r[1] + " w=" + r[2] + " h=" + r[3]);
+            }
+            if (fillRects.size() == 2) {
+                int[] track = fillRects.get(0);
+                int[] fill = fillRects.get(1);
+                if (fill[2] > track[2]) {
+                    out.add("BAR FILL " + fill[2] + "px EXCEEDS TRACK " + track[2] + "px");
+                }
+            }
+            return out;
+        }
+
+        private static boolean intersects(int[] a, int[] b) {
+            return a[0] < b[0] + b[2] && b[0] < a[0] + a[2] && a[1] < b[1] + b[3] && b[1] < a[1] + a[3];
+        }
+    }
+
+    // -------------------------------------------------------------------------------- scenes
+
+    private static Scene sceneOf(String name) {
+        return switch (name) {
+            case "at-speed" -> atSpeed();
+            case "saturated" -> saturated();
+            case "power-starved" -> powerStarved();
+            case "degraded-actuators" -> degradedActuators();
+            case "allocator-failed" -> allocatorFailed();
+            case "no-signal" -> noSignal();
+            default -> atRest();
+        };
+    }
+
+    private static Scene atRest() {
+        Optional<ControlLeaseProjection> control = Optional.of(new ControlLeaseProjection(
+                true, Optional.of(StationRoles.HELM), Optional.of(ControlSharing.EXCLUSIVE),
+                false, Optional.empty(), Optional.empty()));
+        return new Scene("at-rest",
+                "present=true; status=IDLE; tokenHeld=false; velocity=(0,0,0) m/s; attitude=(214deg,-0deg,1deg);"
+                        + " requested=(0,0,0) N; achievedPermille=1000; exclusions=none; feasible=6 excluded=0"
+                        + " degraded=0; assists=none; control=present, free (role voidcraft:helm, EXCLUSIVE);"
+                        + " shipAlert=0 (NOMINAL)",
+                true, HelmStatus.IDLE, false,
+                0.0, 0.0, 0.0,
+                Optional.of(new ShipAttitude(214.0, -0.4, 1.1)),
+                Optional.empty(),
+                0.0, 0.0, 0.0,
+                1000, NO_EXCLUSIONS, 6, 0, 0,
+                false, false, false,
+                control, 0);
+    }
+
+    private static Scene atSpeed() {
+        Optional<ControlLeaseProjection> control = Optional.of(new ControlLeaseProjection(
+                true, Optional.of(StationRoles.HELM), Optional.of(ControlSharing.EXCLUSIVE),
+                true, Optional.of("Kestrel"), Optional.of(9000L)));
+        return new Scene("at-speed",
+                "present=true; status=UNDER_CONTROL; tokenHeld=true; velocity=(1.2,0.3,46.5) m/s speed~46.5"
+                        + " (forward); attitude=(87deg,11deg,-6deg); requested=(0,300,9200) N (forward);"
+                        + " achievedPermille=1000 (fully achieved); exclusions=none; feasible=6 excluded=0"
+                        + " degraded=0; assists=damping+heading_hold; control=held by Kestrel, EXCLUSIVE, 9000t"
+                        + " left; shipAlert=0 (NOMINAL)",
+                true, HelmStatus.UNDER_CONTROL, true,
+                1.2, 0.3, 46.5,
+                Optional.of(new ShipAttitude(87.0, 11.0, -6.0)),
+                Optional.empty(),
+                0.0, 300.0, 9200.0,
+                1000, NO_EXCLUSIONS, 6, 0, 0,
+                true, true, false,
+                control, 0);
+    }
+
+    private static Scene saturated() {
+        Optional<ControlLeaseProjection> control = Optional.of(new ControlLeaseProjection(
+                true, Optional.of(StationRoles.HELM), Optional.of(ControlSharing.EXCLUSIVE),
+                true, Optional.of("Kestrel"), Optional.of(8600L)));
+        return new Scene("saturated",
+                "present=true; status=SATURATED; tokenHeld=true; velocity=(0.5,-0.2,22.0) m/s speed~22.0"
+                        + " (forward); attitude=(94deg,3deg,14deg); requested=(0,0,12000) N (forward);"
+                        + " achievedPermille=560 (gap=440, well under 1000, visible bar shortfall); exclusions=none"
+                        + " (saturation is actuators pinned at their own ceiling, not a named exclusion);"
+                        + " feasible=6 excluded=0 degraded=0; assists=damping; control=held by Kestrel,"
+                        + " EXCLUSIVE, 8600t left; shipAlert=1 (CAUTION)",
+                true, HelmStatus.SATURATED, true,
+                0.5, -0.2, 22.0,
+                Optional.of(new ShipAttitude(94.0, 3.0, 14.0)),
+                Optional.empty(),
+                0.0, 0.0, 12000.0,
+                560, NO_EXCLUSIONS, 6, 0, 0,
+                true, false, false,
+                control, 1);
+    }
+
+    private static Scene powerStarved() {
+        Optional<ControlLeaseProjection> control = Optional.of(new ControlLeaseProjection(
+                true, Optional.of(StationRoles.HELM), Optional.of(ControlSharing.EXCLUSIVE),
+                true, Optional.of("Kestrel"), Optional.of(7200L)));
+        ActuatorExclusionSummary exclusions = new ActuatorExclusionSummary(0, 0, 0, 0, 2, 0);
+        return new Scene("power-starved",
+                "present=true; status=POWER_STARVED; tokenHeld=true; velocity=(0.1,0.0,8.0) m/s speed~8.0"
+                        + " (forward); attitude=UNAVAILABLE (no render transform yet); requested=(0,0,6000) N"
+                        + " (forward); achievedPermille=430; exclusions=powerStarved=2 (the only named reason"
+                        + " here, so it reads as its own status distinct from allocator-failed); feasible=4"
+                        + " excluded=2 degraded=0; assists=damping; control=held by Kestrel, EXCLUSIVE, 7200t"
+                        + " left; shipAlert=2 (WARNING)",
+                true, HelmStatus.POWER_STARVED, true,
+                0.1, 0.0, 8.0,
+                Optional.empty(),
+                Optional.empty(),
+                0.0, 0.0, 6000.0,
+                430, exclusions, 4, 2, 0,
+                true, false, false,
+                control, 2);
+    }
+
+    private static Scene degradedActuators() {
+        Optional<ControlLeaseProjection> control = Optional.of(new ControlLeaseProjection(
+                true, Optional.of(StationRoles.HELM), Optional.of(ControlSharing.EXCLUSIVE),
+                true, Optional.of("Kestrel"), Optional.of(6100L)));
+        ActuatorExclusionSummary exclusions = new ActuatorExclusionSummary(1, 0, 0, 2, 0, 0);
+        return new Scene("degraded-actuators",
+                "present=true; status=SATURATED; tokenHeld=true; velocity=(0.0,0.0,15.0) m/s speed=15.0"
+                        + " (forward); attitude=(310deg,-4deg,22deg); requested=(0,0,9500) N (forward);"
+                        + " achievedPermille=740; exclusions=destroyed=1,heatLocked=2 (two reasons, for"
+                        + " variety); feasible=3 excluded=3 degraded=3 (component registry: three actuators"
+                        + " not fully healthy); assists=damping+heading_hold+velocity_match; control=held by"
+                        + " Kestrel, EXCLUSIVE, 6100t left; shipAlert=2 (WARNING)",
+                true, HelmStatus.SATURATED, true,
+                0.0, 0.0, 15.0,
+                Optional.of(new ShipAttitude(310.0, -4.0, 22.0)),
+                Optional.empty(),
+                0.0, 0.0, 9500.0,
+                740, exclusions, 3, 3, 3,
+                true, true, true,
+                control, 2);
+    }
+
+    private static Scene allocatorFailed() {
+        Optional<ControlLeaseProjection> control = Optional.of(new ControlLeaseProjection(
+                true, Optional.of(StationRoles.HELM), Optional.of(ControlSharing.EXCLUSIVE),
+                true, Optional.of("Kestrel"), Optional.of(5400L)));
+        return new Scene("allocator-failed",
+                "present=true; status=ALLOCATOR_FAILED; tokenHeld=true; velocity=(0.0,0.0,5.0) m/s speed=5.0"
+                        + " (forward, coasting); attitude=(150deg,0deg,0deg); requested=(0,0,4000) N (forward,"
+                        + " still asked); achievedPermille=0 (the last solve could not run at all); exclusions="
+                        + "none (this is a solver failure, not a named per-actuator reason -- the visual"
+                        + " contrast with power-starved is the point); feasible=6 excluded=0 degraded=0;"
+                        + " assists=none; control=held by Kestrel, EXCLUSIVE, 5400t left; shipAlert=3 (CRITICAL)",
+                true, HelmStatus.ALLOCATOR_FAILED, true,
+                0.0, 0.0, 5.0,
+                Optional.of(new ShipAttitude(150.0, 0.0, 0.0)),
+                Optional.empty(),
+                0.0, 0.0, 4000.0,
+                0, NO_EXCLUSIONS, 6, 0, 0,
+                false, false, false,
+                control, 3);
+    }
+
+    private static Scene noSignal() {
+        return new Scene("no-signal",
+                "present=false (console not bound to a ship); every other argument is unused once viewOf"
+                        + " returns HelmConsoleView.absent()",
+                false, HelmStatus.IDLE, false,
+                0.0, 0.0, 0.0,
+                Optional.empty(),
+                Optional.empty(),
+                0.0, 0.0, 0.0,
+                1000, NO_EXCLUSIONS, 0, 0, 0,
+                false, false, false,
+                Optional.empty(), 0);
+    }
+}

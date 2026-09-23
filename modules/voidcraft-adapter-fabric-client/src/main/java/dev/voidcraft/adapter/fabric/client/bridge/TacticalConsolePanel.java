@@ -1,0 +1,617 @@
+package dev.voidcraft.adapter.fabric.client.bridge;
+
+import dev.voidcraft.adapter.fabric.client.sensor.LockIndicator;
+import dev.voidcraft.client.bridge.AccessibilityConfig;
+import dev.voidcraft.client.bridge.ConsoleAccent;
+import dev.voidcraft.client.bridge.ConsolePalette;
+import dev.voidcraft.client.bridge.ConsoleSpacing;
+import dev.voidcraft.client.bridge.ConsoleState;
+import dev.voidcraft.client.bridge.ConsoleText;
+import dev.voidcraft.client.bridge.ConsoleTypography;
+import dev.voidcraft.client.lock.LockIndicatorLayout;
+import dev.voidcraft.client.lock.LockTracker;
+import dev.voidcraft.client.tactical.TacticalConsoleView;
+import dev.voidcraft.client.tactical.TacticalReading;
+import dev.voidcraft.client.tactical.TacticalSection;
+import dev.voidcraft.model.sensor.ContactToken;
+import dev.voidcraft.model.shield.ShieldRegion;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Objects;
+import java.util.Optional;
+import net.minecraft.network.chat.Component;
+
+/**
+ * Everything the Tactical console draws, as one call that needs no menu, no player, and no
+ * {@code GuiGraphics}.
+ *
+ * <p><b>Issue #162's layout.</b> The console answers an operator's questions in the order they ask
+ * them. The ship's condition and the Tactical slice of its alerts run across the top, because what
+ * is going wrong must never be below the fold. The left column is the target — what am I shooting
+ * at, how well do I know it, do I hold a lock, what are its shields, and what is jamming me — with
+ * the designation controls under it. The right column is the ship — what can I shoot with, what
+ * ordnance is left, what is my point defense doing, and what is protecting me. Every section has a
+ * fixed box, so nothing moves when a value changes and nothing ever needs scrolling: a list with
+ * more rows than its box draws what fits and says how many it could not show.
+ *
+ * <p>The whole panel fits {@link #WIDTH} by {@link #HEIGHT} scaled pixels, which is inside the
+ * 480 by 270 GUI a 1080p display auto-selects. No line ever wraps: each is one row, and text that
+ * does not fit its place is cut short with an ellipsis, so a row never moves another and a button
+ * beside a row always commands that row. Weapons, ordnance and own shields are tables whose column
+ * headings share the section's heading row; the commands for them sit on one bar under the right
+ * column.
+ *
+ * <p>What is drawn is decided entirely by {@code TacticalConsolePresentation}; this class only
+ * places it. Colour comes from {@link ConsolePalette} and the shared {@link ConsoleAccent}, and no
+ * colour is declared here. When the viewer asks for text alternatives, every value whose state is
+ * not {@link ConsoleState#NORMAL} carries its state's cue in front of it, so a state is never
+ * conveyed by hue alone.
+ *
+ * <p>The designated contact's lock is drawn by the one shared {@link LockIndicator}, through
+ * {@link Surface#lockRow}, from the same {@link LockTracker} the corner HUD reads — Issue #163's
+ * rule that the two surfaces cannot disagree about a lock.
+ */
+public final class TacticalConsolePanel {
+
+    /** The panel's width in scaled pixels. */
+    public static final int WIDTH = 476;
+
+    /** The panel's height in scaled pixels. */
+    public static final int HEIGHT = 266;
+
+    /** The key for the line a console with no ship shows. */
+    public static final String NO_SIGNAL_KEY = "voidcraft.viewport.no_signal";
+
+    /** The key for a section's overflow count. */
+    public static final String MORE_ROWS_KEY = "voidcraft.console.more_rows";
+
+    /** The key for the count of other locks, drawn on the lock section's heading row. */
+    public static final String OTHER_LOCKS_KEY = "voidcraft.tactical.lock.others_heading";
+
+    /** The presentation's label for that count, which the panel moves to the heading row. */
+    static final String OTHER_LOCKS_LABEL = "voidcraft.tactical.lock.others";
+
+    static final int PAD = ConsoleSpacing.COMPACT_PADDING;
+    static final int ROW = ConsoleSpacing.COMPACT_ROW_HEIGHT;
+    static final int HEAD = ConsoleSpacing.HEADING_ROW_HEIGHT;
+    static final int SECTION_GAP = 3;
+    static final int COLUMN_GUTTER = 8;
+    static final int COLUMN_WIDTH = (WIDTH - 2 * PAD - COLUMN_GUTTER) / 2;
+    static final int LEFT_X = PAD;
+    static final int RIGHT_X = PAD + COLUMN_WIDTH + COLUMN_GUTTER;
+    static final int TITLE_Y = PAD;
+    static final int ALERT_LINE_Y = TITLE_Y + HEAD;
+    static final int COLUMNS_TOP = ALERT_LINE_Y + ROW + SECTION_GAP;
+    static final int CELL_GAP = 8;
+
+    /** The height a small inline command button takes: one heading row. */
+    public static final int BUTTON_HEIGHT = HEAD;
+
+    /** One own-shield region's row, tall enough for its two overcharge buttons. */
+    static final int REGION_ROW = 12;
+
+    /** Width of one overcharge preset button. */
+    public static final int REGION_BUTTON_WIDTH = 16;
+
+    /** Room the lock indicator needs: its ring row and two detail lines. */
+    static final int LOCK_CONTENT = LockIndicatorLayout.ROW_HEIGHT + 2 * LockIndicatorLayout.DETAIL_HEIGHT;
+
+    /** Mount tables: the row's name, its status, then one column per further reading. */
+    static final int[] MOUNT_COLUMNS = {0, 44, 112, 176};
+
+    /** Own-shield table: region, charge, feed, overcharge target; the preset buttons follow. */
+    static final int[] REGION_COLUMNS = {0, 44, 90, 146};
+
+    /** Every section's fixed box, in the order it is drawn. */
+    static final List<Box> BOXES = boxes();
+
+    private TacticalConsolePanel() {
+    }
+
+    /**
+     * What the panel draws onto.
+     *
+     * <p>Five calls: its own chrome, a line of text, the width a line of text would take, the same
+     * text cut to a width, and a lock row — which it does not draw itself, because
+     * {@link LockIndicator} does.
+     */
+    public interface Surface {
+
+        /**
+         * Draws the panel's background and its accent border.
+         *
+         * @param left the panel's left edge
+         * @param top the panel's top edge
+         * @param width the panel's width
+         * @param height the panel's height
+         * @param accentArgb the console's steady accent colour
+         * @param shipAlertOrdinal the ship's alert level, which the border follows
+         */
+        void panel(int left, int top, int width, int height, int accentArgb, int shipAlertOrdinal);
+
+        /**
+         * Draws one line of text.
+         *
+         * @param role what the line is for, which decides its shadow
+         * @param text the line
+         * @param x the left edge
+         * @param y the top edge
+         * @param colorArgb the colour
+         */
+        void text(ConsoleTypography role, Component text, int x, int y, int colorArgb);
+
+        /**
+         * How wide a line of text would be drawn.
+         *
+         * @param text the line
+         * @return its width in scaled pixels
+         */
+        int width(Component text);
+
+        /**
+         * The text cut to fit a width, ending in an ellipsis when anything was cut.
+         *
+         * @param text the line
+         * @param maxWidth the width it must fit
+         * @return the text unchanged when it fits, otherwise a shortened copy no wider than
+         *     {@code maxWidth}
+         */
+        Component clip(Component text, int maxWidth);
+
+        /**
+         * Draws one lock row with the shared lock indicator.
+         *
+         * @param x the row's left edge
+         * @param y the row's top edge
+         * @param track the lock to draw
+         * @param clientTick the client tick, for the pulse
+         * @param config the viewer's accessibility settings
+         * @return the height the row used
+         */
+        int lockRow(int x, int y, LockTracker.Track track, long clientTick, AccessibilityConfig config);
+    }
+
+    /**
+     * One section's fixed place on the panel.
+     *
+     * <p>A box with {@code columns} is a table: each line is one row, its first cell's label names
+     * the row, its first cell's value is the row's status, and every further cell's value sits under
+     * a column headed, on the heading row, by that cell's label. A box without columns is a list of
+     * lines, each one row, its cells side by side. Either way a line is one row and never wraps —
+     * text that does not fit its space is cut short — so a row is always where its box says it is,
+     * and a button beside a row always commands that row.
+     *
+     * @param id the section
+     * @param x the left edge, relative to the panel
+     * @param y the heading's top edge, relative to the panel
+     * @param width the content width
+     * @param rows how many rows the content holds
+     * @param rowHeight the pitch of its rows
+     * @param columns table column offsets, empty for a list
+     */
+    record Box(TacticalSection.Id id, int x, int y, int width, int rows, int rowHeight, int[] columns) {
+
+        int contentTop() {
+            return y + HEAD;
+        }
+
+        int bottom() {
+            return contentTop() + rows * rowHeight;
+        }
+
+        boolean table() {
+            return columns.length > 0;
+        }
+    }
+
+    /**
+     * A command button's place, relative to the panel's top-left corner.
+     *
+     * @param x the left edge
+     * @param y the top edge
+     * @param width the width
+     */
+    public record Slot(int x, int y, int width) {
+    }
+
+    private static List<Box> boxes() {
+        int[] list = {};
+        Box target = new Box(TacticalSection.Id.TARGET, LEFT_X, COLUMNS_TOP, COLUMN_WIDTH, 6, ROW, list);
+        Box lock = new Box(TacticalSection.Id.LOCK, LEFT_X, target.bottom() + SECTION_GAP, COLUMN_WIDTH,
+                LOCK_CONTENT / ROW + 1, ROW, list);
+        Box targetShields = new Box(TacticalSection.Id.TARGET_SHIELDS, LEFT_X, lock.bottom() + SECTION_GAP,
+                COLUMN_WIDTH, 4, ROW, list);
+        Box ewar = new Box(TacticalSection.Id.EWAR, LEFT_X, targetShields.bottom() + SECTION_GAP,
+                COLUMN_WIDTH, 1, ROW, list);
+        Box weapons = new Box(TacticalSection.Id.WEAPONS, RIGHT_X, COLUMNS_TOP, COLUMN_WIDTH, 4, ROW,
+                MOUNT_COLUMNS);
+        Box ordnance = new Box(TacticalSection.Id.ORDNANCE, RIGHT_X, weapons.bottom() + SECTION_GAP,
+                COLUMN_WIDTH, 2, ROW, MOUNT_COLUMNS);
+        Box pointDefense = new Box(TacticalSection.Id.POINT_DEFENSE, RIGHT_X, ordnance.bottom() + SECTION_GAP,
+                COLUMN_WIDTH, 2, ROW, list);
+        Box ownShields = new Box(TacticalSection.Id.OWN_SHIELDS, RIGHT_X, pointDefense.bottom() + SECTION_GAP,
+                COLUMN_WIDTH - regionButtonsWidth() - 2, ShieldRegion.values().length, REGION_ROW, REGION_COLUMNS);
+        return List.of(target, lock, targetShields, ewar, weapons, ordnance, pointDefense, ownShields);
+    }
+
+    static Box box(TacticalSection.Id id) {
+        return BOXES.stream().filter(box -> box.id() == id).findFirst()
+                .orElseThrow(() -> new IllegalArgumentException(id.name()));
+    }
+
+    private static int regionButtonsWidth() {
+        return 2 * REGION_BUTTON_WIDTH + 2;
+    }
+
+    // --------------------------------------------------------------------------- command slots
+
+    /** @return the primary weapon's fire button, first on the right column's command bar */
+    public static Slot fireSlot() {
+        return new Slot(RIGHT_X, commandBarY(), 48);
+    }
+
+    /** @return the primary launcher's launch button, beside it */
+    public static Slot launchSlot() {
+        return new Slot(RIGHT_X + 50, commandBarY(), 60);
+    }
+
+    /**
+     * @param index 0 for off, 1 for auto, 2 for manual
+     * @return one point-defense mode button, after the launch button
+     */
+    public static Slot pointDefenseSlot(int index) {
+        int[] offsets = {114, 146, 180};
+        int[] widths = {30, 32, 30};
+        return new Slot(RIGHT_X + offsets[index], commandBarY(), widths[index]);
+    }
+
+    /**
+     * @param region the shield region
+     * @param boost false for the nominal preset, true for the boost preset
+     * @return that region's overcharge preset button, at the end of its row
+     */
+    public static Slot overchargeSlot(ShieldRegion region, boolean boost) {
+        Box box = box(TacticalSection.Id.OWN_SHIELDS);
+        int x = RIGHT_X + COLUMN_WIDTH - regionButtonsWidth() + (boost ? REGION_BUTTON_WIDTH + 2 : 0);
+        return new Slot(x, box.contentTop() + region.ordinal() * REGION_ROW, REGION_BUTTON_WIDTH);
+    }
+
+    /** @return the next-target designation button, under the left column */
+    public static Slot designateSlot() {
+        return new Slot(LEFT_X, designationRowY(), 76);
+    }
+
+    /** @return the release-target button, beside it */
+    public static Slot releaseSlot() {
+        return new Slot(LEFT_X + 80, designationRowY(), 56);
+    }
+
+    /** @return the button that swaps the section boxes for Issue #164's tactical plot, and back */
+    public static Slot plotSlot() {
+        return new Slot(LEFT_X + 140, designationRowY(), 50);
+    }
+
+    /** @return the button that turns the plot's legend to its next page, shown only in plot view */
+    public static Slot plotPageSlot() {
+        return new Slot(LEFT_X + 194, designationRowY(), COLUMN_WIDTH - 194);
+    }
+
+    /**
+     * The button that swaps the whole panel for Issue #216's conformal overlay over the world, and back.
+     *
+     * <p>It shares {@link #plotPageSlot}'s place on purpose: the page button exists only while the plot
+     * view is open, and the view button only while it is closed, so the two are never shown together
+     * and the designation row needs no fifth place.
+     *
+     * @return the view button's slot
+     */
+    public static Slot viewSlot() {
+        return plotPageSlot();
+    }
+
+    /**
+     * Where the plot view draws: over every section box, from the top of the columns to the bottom of
+     * the lowest one, so no section shows through it. The title, the alert band, the designation
+     * buttons and the command bar stay where they are and keep working while the crew reads the plot:
+     * the buttons are drawn over the view, and the plot's own content ends above every one of them.
+     *
+     * @return the region, relative to the panel's top-left corner
+     */
+    public static PlotRegion plotRegion() {
+        int bottom = BOXES.stream().mapToInt(Box::bottom).max().orElse(COLUMNS_TOP);
+        return new PlotRegion(LEFT_X, COLUMNS_TOP, WIDTH - 2 * PAD, bottom - COLUMNS_TOP);
+    }
+
+    /**
+     * The plot view's region.
+     *
+     * @param x the left edge, relative to the panel
+     * @param y the top edge, relative to the panel
+     * @param width the width
+     * @param height the height
+     */
+    public record PlotRegion(int x, int y, int width, int height) {
+    }
+
+    private static int designationRowY() {
+        return box(TacticalSection.Id.EWAR).bottom() + SECTION_GAP;
+    }
+
+    private static int commandBarY() {
+        return box(TacticalSection.Id.OWN_SHIELDS).bottom() + SECTION_GAP;
+    }
+
+    // ---------------------------------------------------------------------------------- render
+
+    /**
+     * Draws the whole panel.
+     *
+     * @param surface what to draw onto
+     * @param left the panel's left edge
+     * @param top the panel's top edge
+     * @param title the panel's heading
+     * @param present whether this console is bound to a ship at all
+     * @param shipAlertOrdinal the ship's alert level, for the border
+     * @param view everything the console shows, already decided
+     * @param locks this seat's lock tracker, which the designated lock is drawn from
+     * @param clientTick the client tick the animation runs on
+     * @param config the viewer's accessibility settings
+     */
+    public static void render(
+            Surface surface,
+            int left,
+            int top,
+            Component title,
+            boolean present,
+            int shipAlertOrdinal,
+            TacticalConsoleView view,
+            LockTracker locks,
+            long clientTick,
+            AccessibilityConfig config) {
+        Objects.requireNonNull(surface, "surface");
+        Objects.requireNonNull(view, "view");
+        Objects.requireNonNull(locks, "locks");
+        Objects.requireNonNull(config, "config");
+        surface.panel(left, top, WIDTH, HEIGHT, ConsoleAccent.TACTICAL.borderArgb(), present ? shipAlertOrdinal : 0);
+        surface.text(ConsoleTypography.HEADING, title, left + LEFT_X, top + TITLE_Y,
+                ConsoleAccent.TACTICAL.headingArgb());
+        if (!present) {
+            surface.text(ConsoleTypography.VALUE, Component.translatable(NO_SIGNAL_KEY),
+                    left + LEFT_X, top + COLUMNS_TOP, ConsolePalette.stateArgb(ConsoleState.DISABLED, config));
+            return;
+        }
+        drawAlerts(surface, left, top, surface.width(title), view.section(TacticalSection.Id.ALERTS), config);
+        for (Box box : BOXES) {
+            TacticalSection section = view.section(box.id());
+            Component heading = Component.translatable(section.id().titleKey());
+            surface.text(ConsoleTypography.LABEL, heading, left + box.x(), top + box.y() + 2,
+                    ConsoleAccent.TACTICAL.headingArgb());
+            if (box.id() == TacticalSection.Id.LOCK) {
+                drawLock(surface, left, top, box, section, view, locks, clientTick, config);
+            } else if (box.table() && tableShaped(section)) {
+                drawTable(surface, left, top, box, surface.width(heading), section, config);
+            } else {
+                drawList(surface, left + box.x(), top + box.contentTop(), box, section.lines(), section.hidden(),
+                        config);
+            }
+        }
+    }
+
+    /** A section reads as a table when its rows carry more than a single reading. */
+    private static boolean tableShaped(TacticalSection section) {
+        return section.lines().stream().allMatch(line -> line.cells().size() > 1);
+    }
+
+    /**
+     * The alert band: the ship's condition on the title row, and the Tactical alerts under it,
+     * across the full width.
+     */
+    private static void drawAlerts(
+            Surface surface, int left, int top, int titleWidth, TacticalSection alerts, AccessibilityConfig config) {
+        List<TacticalSection.Line> lines = alerts.lines();
+        int conditionX = left + LEFT_X + titleWidth + 2 * CELL_GAP;
+        drawCell(surface, conditionX, top + TITLE_Y, left + WIDTH - PAD - conditionX,
+                lines.get(0).cells().get(0), config);
+        int x = left + LEFT_X;
+        int limit = left + WIDTH - PAD;
+        int y = top + ALERT_LINE_Y;
+        int shown = 0;
+        for (int index = 1; index < lines.size(); index++) {
+            TacticalSection.Cell cell = lines.get(index).cells().get(0);
+            int width = cellWidth(surface, cell, config);
+            int remaining = lines.size() - 1 - index;
+            int reserve = remaining > 0 ? moreWidth(surface, remaining) + CELL_GAP : 0;
+            if (x + width + reserve > limit) {
+                break;
+            }
+            drawCell(surface, x, y, width, cell, config);
+            x += width + CELL_GAP;
+            shown++;
+        }
+        int hidden = lines.size() - 1 - shown;
+        if (hidden > 0) {
+            surface.text(ConsoleTypography.UNIT, Component.translatable(MORE_ROWS_KEY, hidden), x, y,
+                    ConsolePalette.textArgb(ConsoleTypography.UNIT));
+        }
+    }
+
+    /**
+     * The lock section: the designated lock drawn by the shared indicator when the seat holds one,
+     * and the section's own lines otherwise. Other locks are counted on the heading row, so the
+     * count can never land on the indicator's own detail lines.
+     */
+    private static void drawLock(
+            Surface surface,
+            int left,
+            int top,
+            Box box,
+            TacticalSection section,
+            TacticalConsoleView view,
+            LockTracker locks,
+            long clientTick,
+            AccessibilityConfig config) {
+        List<TacticalSection.Line> lines = new ArrayList<>();
+        for (TacticalSection.Line line : section.lines()) {
+            TacticalSection.Cell first = line.cells().get(0);
+            if (first.label().key().equals(OTHER_LOCKS_LABEL)) {
+                Component count = componentOf(ConsoleText.of(OTHER_LOCKS_KEY, first.value().text().args().get(0)));
+                surface.text(ConsoleTypography.UNIT, count, left + box.x() + box.width() - surface.width(count),
+                        top + box.y() + 2, ConsolePalette.textArgb(ConsoleTypography.UNIT));
+            } else {
+                lines.add(line);
+            }
+        }
+        Optional<LockTracker.Track> track = view.targetLock().flatMap(lock -> trackOf(locks, lock.contact()));
+        if (track.isPresent()) {
+            surface.lockRow(left + box.x(), top + box.contentTop(), track.get(), clientTick, config);
+        } else {
+            drawList(surface, left + box.x(), top + box.contentTop(), box, lines, 0, config);
+        }
+    }
+
+    private static Optional<LockTracker.Track> trackOf(LockTracker locks, ContactToken contact) {
+        for (int index = 0; index < locks.size(); index++) {
+            if (locks.track(index).readout().contact().equals(contact)) {
+                return Optional.of(locks.track(index));
+            }
+        }
+        return Optional.empty();
+    }
+
+    /**
+     * Draws a list: one line per row, cells side by side, cut short where the box ends. When there
+     * are more lines than rows, the last row reports how many were not shown.
+     */
+    private static void drawList(
+            Surface surface,
+            int x,
+            int y,
+            Box box,
+            List<TacticalSection.Line> lines,
+            int alreadyHidden,
+            AccessibilityConfig config) {
+        int shown = rowsShown(box, lines.size(), alreadyHidden);
+        for (int row = 0; row < shown; row++) {
+            int cellX = x;
+            int limit = x + box.width();
+            for (TacticalSection.Cell cell : lines.get(row).cells()) {
+                if (cellX >= limit) {
+                    break;
+                }
+                cellX += drawCell(surface, cellX, y + row * box.rowHeight(), limit - cellX, cell, config) + CELL_GAP;
+            }
+        }
+        drawOverflow(surface, x, y, box, lines.size() - shown + alreadyHidden, shown);
+    }
+
+    /**
+     * Draws a table: each line one row, the first cell's label and value in the first two columns,
+     * each further cell's value in its own column, and each further cell's label as the column's
+     * heading, right of the section title.
+     */
+    private static void drawTable(
+            Surface surface,
+            int left,
+            int top,
+            Box box,
+            int titleWidth,
+            TacticalSection section,
+            AccessibilityConfig config) {
+        List<TacticalSection.Line> lines = section.lines();
+        int x = left + box.x();
+        int y = top + box.contentTop();
+        List<TacticalSection.Cell> header = lines.get(0).cells();
+        for (int cell = 1; cell < header.size() && cell + 1 < box.columns().length; cell++) {
+            int columnX = x + box.columns()[cell + 1];
+            if (columnX < x + titleWidth + CELL_GAP) {
+                continue;
+            }
+            Component label = componentOf(header.get(cell).label());
+            surface.text(ConsoleTypography.UNIT, surface.clip(label, columnWidth(box, cell + 1)), columnX,
+                    top + box.y() + 2, ConsolePalette.textArgb(ConsoleTypography.UNIT));
+        }
+        int shown = rowsShown(box, lines.size(), section.hidden());
+        for (int row = 0; row < shown; row++) {
+            List<TacticalSection.Cell> cells = lines.get(row).cells();
+            int rowY = y + row * box.rowHeight();
+            Component name = componentOf(cells.get(0).label());
+            surface.text(ConsoleTypography.LABEL, surface.clip(name, columnWidth(box, 0)), x, rowY,
+                    ConsolePalette.textArgb(ConsoleTypography.LABEL));
+            for (int index = 0; index < cells.size() && index + 1 < box.columns().length; index++) {
+                TacticalReading value = cells.get(index).value();
+                surface.text(ConsoleTypography.VALUE, surface.clip(valueOf(value, config), columnWidth(box, index + 1)),
+                        x + box.columns()[index + 1], rowY, ConsolePalette.stateArgb(value.state(), config));
+            }
+        }
+        drawOverflow(surface, x, y, box, lines.size() - shown + section.hidden(), shown);
+    }
+
+    private static int columnWidth(Box box, int column) {
+        int end = column + 1 < box.columns().length ? box.columns()[column + 1] : box.width();
+        return end - box.columns()[column] - 2;
+    }
+
+    /** How many lines fit, keeping the last row for the overflow count when not everything does. */
+    private static int rowsShown(Box box, int lines, int alreadyHidden) {
+        if (lines <= box.rows() && alreadyHidden == 0) {
+            return lines;
+        }
+        return Math.min(lines, box.rows() - 1);
+    }
+
+    private static void drawOverflow(Surface surface, int x, int y, Box box, int hidden, int shown) {
+        if (hidden > 0) {
+            surface.text(ConsoleTypography.UNIT, Component.translatable(MORE_ROWS_KEY, hidden),
+                    x, y + shown * box.rowHeight(), ConsolePalette.textArgb(ConsoleTypography.UNIT));
+        }
+    }
+
+    /** Draws one label and its value within {@code maxWidth}; returns the width used. */
+    static int drawCell(
+            Surface surface, int x, int y, int maxWidth, TacticalSection.Cell cell, AccessibilityConfig config) {
+        Component label = surface.clip(componentOf(cell.label()), maxWidth);
+        surface.text(ConsoleTypography.LABEL, label, x, y, ConsolePalette.textArgb(ConsoleTypography.LABEL));
+        int valueX = x + surface.width(label) + ConsoleSpacing.GUTTER;
+        int room = x + maxWidth - valueX;
+        if (room <= 0) {
+            return surface.width(label);
+        }
+        Component value = surface.clip(valueOf(cell.value(), config), room);
+        surface.text(ConsoleTypography.VALUE, value, valueX, y, ConsolePalette.stateArgb(cell.value().state(), config));
+        return valueX + surface.width(value) - x;
+    }
+
+    static int cellWidth(Surface surface, TacticalSection.Cell cell, AccessibilityConfig config) {
+        return surface.width(componentOf(cell.label())) + ConsoleSpacing.GUTTER
+                + surface.width(valueOf(cell.value(), config));
+    }
+
+    private static int moreWidth(Surface surface, int hidden) {
+        return surface.width(Component.translatable(MORE_ROWS_KEY, hidden));
+    }
+
+    /**
+     * A value as drawn: with its state's cue in front when the viewer asked for text alternatives and
+     * the state is anything but normal, so no state is carried by colour alone.
+     */
+    static Component valueOf(TacticalReading reading, AccessibilityConfig config) {
+        Component value = componentOf(reading.text());
+        if (config.textAlternatives() && reading.state() != ConsoleState.NORMAL) {
+            return Component.translatable(ConsolePalette.cueKey(reading.state())).copy().append(" ").append(value);
+        }
+        return value;
+    }
+
+    /**
+     * The one conversion from a decided {@link ConsoleText} to something a surface draws: a
+     * translatable component whose nested texts are translated in turn.
+     */
+    static Component componentOf(ConsoleText text) {
+        Object[] args = new Object[text.args().size()];
+        for (int index = 0; index < args.length; index++) {
+            Object arg = text.args().get(index);
+            args[index] = arg instanceof ConsoleText nested ? componentOf(nested) : arg;
+        }
+        return Component.translatable(text.key(), args);
+    }
+}

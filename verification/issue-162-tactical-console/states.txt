@@ -1,0 +1,182 @@
+TACTICALCONSOLEPREVIEW inputs no-target: science: 3 contacts (C-3 BASIC, C-5 BASIC, C-7 BETTER), no solution, no locks, band NONE, PD 0 off/2 auto/0 manual; readout: NOMINAL, no alerts, 6 regions 100% IDLE OC 100%; readiness: nominal (W1,W2 beam READY, W3 spinal CHARGING; L1 torpedo 4/4, L2 missile 12/12; PD 2 mounts AUTO idle); config defaults (text alternatives on)
+TACTICALCONSOLEPREVIEW view no-target TARGET: Tgt - none
+TACTICALCONSOLEPREVIEW view no-target TARGET: Held 3
+TACTICALCONSOLEPREVIEW view no-target LOCK: Lock - no target
+TACTICALCONSOLEPREVIEW view no-target TARGET_SHIELDS: Shields - none
+TACTICALCONSOLEPREVIEW view no-target WEAPONS: W1 beam READY | Cap 100% fed | Heat 10%
+TACTICALCONSOLEPREVIEW view no-target WEAPONS: W2 beam READY | Cap 100% fed | Heat 15%
+TACTICALCONSOLEPREVIEW view no-target WEAPONS: W3 spin ~ CHARGE | Cap 60% fed | Heat 5%
+TACTICALCONSOLEPREVIEW view no-target ORDNANCE: L1 torp ARMED | Mag 4/4 | Heat 5%
+TACTICALCONSOLEPREVIEW view no-target ORDNANCE: L2 msl ARMED | Mag 12/12 | Heat 5%
+TACTICALCONSOLEPREVIEW view no-target POINT_DEFENSE: Array auto 2/0/0
+TACTICALCONSOLEPREVIEW view no-target POINT_DEFENSE: Engaging 0 of 2 | State nominal
+TACTICALCONSOLEPREVIEW view no-target OWN_SHIELDS: Fore 100% | Pwr idle | OC 100%
+TACTICALCONSOLEPREVIEW view no-target OWN_SHIELDS: Aft 100% | Pwr idle | OC 100%
+TACTICALCONSOLEPREVIEW view no-target OWN_SHIELDS: Port 100% | Pwr idle | OC 100%
+TACTICALCONSOLEPREVIEW view no-target OWN_SHIELDS: Stbd 100% | Pwr idle | OC 100%
+TACTICALCONSOLEPREVIEW view no-target OWN_SHIELDS: Dorsal 100% | Pwr idle | OC 100%
+TACTICALCONSOLEPREVIEW view no-target OWN_SHIELDS: Ventral 100% | Pwr idle | OC 100%
+TACTICALCONSOLEPREVIEW view no-target EWAR: Intf none | Jammed 0 of 0
+TACTICALCONSOLEPREVIEW view no-target ALERTS: Condition NOMINAL
+TACTICALCONSOLEPREVIEW audit no-target: 0 defect(s), panel 476x266 at 82,47 on a 640x360 GUI
+TACTICALCONSOLEPREVIEW drew no-target
+TACTICALCONSOLEPREVIEW inputs partial-scan: science: C-7 BETTER conf 90% age 20t, grants SHIELDS+WEAPONS, fields presence/bearing 4of16/range 5of16/size 6of16/motion 0of2/IFF 3of4/SHIELD_PRESENCE/SHIELD_STRENGTH 9of16, scan progress 45% to DEEP; C-3 BASIC; solution C-7 whole hull 62%; lock C-7 LOCKED/SUSTAINED q70%; band NONE; PD 0/2/0; readout and readiness nominal
+TACTICALCONSOLEPREVIEW view partial-scan TARGET: Tgt > 7 | Scan classified 45%
+TACTICALCONSOLEPREVIEW view partial-scan TARGET: Sol 62% hull
+TACTICALCONSOLEPREVIEW view partial-scan TARGET: Rng 6/16 | Brg 90deg-113deg
+TACTICALCONSOLEPREVIEW view partial-scan TARGET: Size 7/16 | IFF 4/4
+TACTICALCONSOLEPREVIEW view partial-scan TARGET: Mot holding | Conf 90% 1s
+TACTICALCONSOLEPREVIEW view partial-scan TARGET: Plot close
+TACTICALCONSOLEPREVIEW view partial-scan LOCK: Lock # locked | Quality # 70% strong
+TACTICALCONSOLEPREVIEW view partial-scan TARGET_SHIELDS: Shields ! raised
+TACTICALCONSOLEPREVIEW view partial-scan TARGET_SHIELDS: Str 10/16
+TACTICALCONSOLEPREVIEW view partial-scan TARGET_SHIELDS: Faces ~ UNKNOWN (role)
+TACTICALCONSOLEPREVIEW view partial-scan TARGET_SHIELDS: Freq ~ UNKNOWN (role)
+TACTICALCONSOLEPREVIEW view partial-scan WEAPONS: W1 beam READY | Cap 100% fed | Heat 10%
+TACTICALCONSOLEPREVIEW view partial-scan WEAPONS: W2 beam READY | Cap 100% fed | Heat 15%
+TACTICALCONSOLEPREVIEW view partial-scan WEAPONS: W3 spin ~ CHARGE | Cap 60% fed | Heat 5%
+TACTICALCONSOLEPREVIEW view partial-scan ORDNANCE: L1 torp ARMED | Mag 4/4 | Heat 5%
+TACTICALCONSOLEPREVIEW view partial-scan ORDNANCE: L2 msl ARMED | Mag 12/12 | Heat 5%
+TACTICALCONSOLEPREVIEW view partial-scan POINT_DEFENSE: Array auto 2/0/0
+TACTICALCONSOLEPREVIEW view partial-scan POINT_DEFENSE: Engaging 0 of 2 | State nominal
+TACTICALCONSOLEPREVIEW view partial-scan OWN_SHIELDS: Fore 100% | Pwr idle | OC 100%
+TACTICALCONSOLEPREVIEW view partial-scan OWN_SHIELDS: Aft 100% | Pwr idle | OC 100%
+TACTICALCONSOLEPREVIEW view partial-scan OWN_SHIELDS: Port 100% | Pwr idle | OC 100%
+TACTICALCONSOLEPREVIEW view partial-scan OWN_SHIELDS: Stbd 100% | Pwr idle | OC 100%
+TACTICALCONSOLEPREVIEW view partial-scan OWN_SHIELDS: Dorsal 100% | Pwr idle | OC 100%
+TACTICALCONSOLEPREVIEW view partial-scan OWN_SHIELDS: Ventral 100% | Pwr idle | OC 100%
+TACTICALCONSOLEPREVIEW view partial-scan EWAR: Intf none | Jammed 0 of 1
+TACTICALCONSOLEPREVIEW view partial-scan ALERTS: Condition NOMINAL
+TACTICALCONSOLEPREVIEW audit partial-scan: info: lock row at 6,118 used h=26 of the LOCK box's 50px
+TACTICALCONSOLEPREVIEW audit partial-scan: 0 defect(s), panel 476x266 at 82,47 on a 640x360 GUI
+TACTICALCONSOLEPREVIEW drew partial-scan
+TACTICALCONSOLEPREVIEW inputs full-scan: science: C-7 DEEP conf 95% age 10t, grants SHIELDS+WEAPONS (no SENSORS, so no SHIELD_REGION_CHARGE / SHIELD_FREQUENCY_EXACT carried), same fields as partial-scan, scan 100%; solution C-7 81% on subsystem #2 SHIELD_EMITTER (fresh); lock C-7 LOCKED/SUSTAINED q90%; band NONE; PD 0/2/0; readout and readiness nominal
+TACTICALCONSOLEPREVIEW view full-scan TARGET: Tgt > 7 | Scan analysed max
+TACTICALCONSOLEPREVIEW view full-scan TARGET: Sol 81% shield emitter
+TACTICALCONSOLEPREVIEW view full-scan TARGET: Rng 6/16 | Brg 90deg-113deg
+TACTICALCONSOLEPREVIEW view full-scan TARGET: Size 7/16 | IFF 4/4
+TACTICALCONSOLEPREVIEW view full-scan TARGET: Mot holding | Conf 95% 1s
+TACTICALCONSOLEPREVIEW view full-scan TARGET: Plot tight
+TACTICALCONSOLEPREVIEW view full-scan LOCK: Lock # locked | Quality # 90% strong
+TACTICALCONSOLEPREVIEW view full-scan TARGET_SHIELDS: Shields ! raised
+TACTICALCONSOLEPREVIEW view full-scan TARGET_SHIELDS: Str 10/16
+TACTICALCONSOLEPREVIEW view full-scan TARGET_SHIELDS: Faces ~ UNKNOWN (role)
+TACTICALCONSOLEPREVIEW view full-scan TARGET_SHIELDS: Freq ~ UNKNOWN (role)
+TACTICALCONSOLEPREVIEW view full-scan WEAPONS: W1 beam READY | Cap 100% fed | Heat 10%
+TACTICALCONSOLEPREVIEW view full-scan WEAPONS: W2 beam READY | Cap 100% fed | Heat 15%
+TACTICALCONSOLEPREVIEW view full-scan WEAPONS: W3 spin ~ CHARGE | Cap 60% fed | Heat 5%
+TACTICALCONSOLEPREVIEW view full-scan ORDNANCE: L1 torp ARMED | Mag 4/4 | Heat 5%
+TACTICALCONSOLEPREVIEW view full-scan ORDNANCE: L2 msl ARMED | Mag 12/12 | Heat 5%
+TACTICALCONSOLEPREVIEW view full-scan POINT_DEFENSE: Array auto 2/0/0
+TACTICALCONSOLEPREVIEW view full-scan POINT_DEFENSE: Engaging 0 of 2 | State nominal
+TACTICALCONSOLEPREVIEW view full-scan OWN_SHIELDS: Fore 100% | Pwr idle | OC 100%
+TACTICALCONSOLEPREVIEW view full-scan OWN_SHIELDS: Aft 100% | Pwr idle | OC 100%
+TACTICALCONSOLEPREVIEW view full-scan OWN_SHIELDS: Port 100% | Pwr idle | OC 100%
+TACTICALCONSOLEPREVIEW view full-scan OWN_SHIELDS: Stbd 100% | Pwr idle | OC 100%
+TACTICALCONSOLEPREVIEW view full-scan OWN_SHIELDS: Dorsal 100% | Pwr idle | OC 100%
+TACTICALCONSOLEPREVIEW view full-scan OWN_SHIELDS: Ventral 100% | Pwr idle | OC 100%
+TACTICALCONSOLEPREVIEW view full-scan EWAR: Intf none | Jammed 0 of 1
+TACTICALCONSOLEPREVIEW view full-scan ALERTS: Condition NOMINAL
+TACTICALCONSOLEPREVIEW audit full-scan: info: lock row at 6,118 used h=26 of the LOCK box's 50px
+TACTICALCONSOLEPREVIEW audit full-scan: 0 defect(s), panel 476x266 at 82,47 on a 640x360 GUI
+TACTICALCONSOLEPREVIEW drew full-scan
+TACTICALCONSOLEPREVIEW inputs jammed: science: C-7 DEEP (as full-scan) + C-9 BETTER unshielded; solution C-7 38% on SHIELD_EMITTER; locks first published LOCKED/SUSTAINED (C-7 q90%, C-9 q80%) then, 60 ticks later, DEGRADED/INTERFERENCE (C-7 q30%, C-9 q25%) band SEVERE; suite band SEVERE; PD 0/2/0; readout and readiness nominal
+TACTICALCONSOLEPREVIEW view jammed TARGET: Tgt > 7 | Scan analysed max
+TACTICALCONSOLEPREVIEW view jammed TARGET: Sol 38% shield emitter
+TACTICALCONSOLEPREVIEW view jammed TARGET: Rng 6/16 | Brg 90deg-113deg
+TACTICALCONSOLEPREVIEW view jammed TARGET: Size 7/16 | IFF 4/4
+TACTICALCONSOLEPREVIEW view jammed TARGET: Mot holding | Conf 95% 1s
+TACTICALCONSOLEPREVIEW view jammed TARGET: Plot tight
+TACTICALCONSOLEPREVIEW view jammed LOCK: Lock ! degraded | Quality ! 30% weak
+TACTICALCONSOLEPREVIEW view jammed LOCK: Why ! being jammed
+TACTICALCONSOLEPREVIEW view jammed LOCK: Others 1
+TACTICALCONSOLEPREVIEW view jammed TARGET_SHIELDS: Shields ! raised
+TACTICALCONSOLEPREVIEW view jammed TARGET_SHIELDS: Str 10/16
+TACTICALCONSOLEPREVIEW view jammed TARGET_SHIELDS: Faces ~ UNKNOWN (role)
+TACTICALCONSOLEPREVIEW view jammed TARGET_SHIELDS: Freq ~ UNKNOWN (role)
+TACTICALCONSOLEPREVIEW view jammed WEAPONS: W1 beam READY | Cap 100% fed | Heat 10%
+TACTICALCONSOLEPREVIEW view jammed WEAPONS: W2 beam READY | Cap 100% fed | Heat 15%
+TACTICALCONSOLEPREVIEW view jammed WEAPONS: W3 spin ~ CHARGE | Cap 60% fed | Heat 5%
+TACTICALCONSOLEPREVIEW view jammed ORDNANCE: L1 torp ARMED | Mag 4/4 | Heat 5%
+TACTICALCONSOLEPREVIEW view jammed ORDNANCE: L2 msl ARMED | Mag 12/12 | Heat 5%
+TACTICALCONSOLEPREVIEW view jammed POINT_DEFENSE: Array auto 2/0/0
+TACTICALCONSOLEPREVIEW view jammed POINT_DEFENSE: Engaging 0 of 2 | State nominal
+TACTICALCONSOLEPREVIEW view jammed OWN_SHIELDS: Fore 100% | Pwr idle | OC 100%
+TACTICALCONSOLEPREVIEW view jammed OWN_SHIELDS: Aft 100% | Pwr idle | OC 100%
+TACTICALCONSOLEPREVIEW view jammed OWN_SHIELDS: Port 100% | Pwr idle | OC 100%
+TACTICALCONSOLEPREVIEW view jammed OWN_SHIELDS: Stbd 100% | Pwr idle | OC 100%
+TACTICALCONSOLEPREVIEW view jammed OWN_SHIELDS: Dorsal 100% | Pwr idle | OC 100%
+TACTICALCONSOLEPREVIEW view jammed OWN_SHIELDS: Ventral 100% | Pwr idle | OC 100%
+TACTICALCONSOLEPREVIEW view jammed EWAR: Intf !! severe | Jammed ! 2 of 2
+TACTICALCONSOLEPREVIEW view jammed ALERTS: Condition NOMINAL
+TACTICALCONSOLEPREVIEW audit jammed: info: lock row at 6,118 used h=46 of the LOCK box's 50px
+TACTICALCONSOLEPREVIEW audit jammed: 0 defect(s), panel 476x266 at 82,47 on a 640x360 GUI
+TACTICALCONSOLEPREVIEW drew jammed
+TACTICALCONSOLEPREVIEW inputs under-fire: science: C-7 DEEP (as full-scan), solution 76% on SHIELD_EMITTER, lock C-7 LOCKED/SUSTAINED q85% band LIGHT; suite band LIGHT; PD 0 off/3 auto/1 manual; readout: ship CRITICAL, alerts FORWARD collapse CRITICAL, PORT heat CRITICAL, STARBOARD overcharge_stress WARNING, VENTRAL trip WARNING; regions FORWARD collapsed UNFED, AFT 100% FED, PORT 18% SHORT 45%, STARBOARD 42% SHORT 70% OC 130%, DORSAL 90% FED, VENTRAL disabled; readiness: W1 beam ON_COOLDOWN 4s cap 35% heat 75% WARNING, W2 beam OVERHEATED heat 135% DAMAGING SHORT, W3 spinal INSUFFICIENT_CHARGE UNFED; L1 torpedo MAGAZINE_EMPTY 0/4, L2 missile ON_COOLDOWN 3s mag 5/12 next 6s; PD 4 mounts, 3 engaging (AUTO), #3 SHORT, #4 MANUAL idle; config defaults (default palette, text alternatives on)
+TACTICALCONSOLEPREVIEW view under-fire TARGET: Tgt > 7 | Scan analysed max
+TACTICALCONSOLEPREVIEW view under-fire TARGET: Sol 76% shield emitter
+TACTICALCONSOLEPREVIEW view under-fire TARGET: Rng 6/16 | Brg 90deg-113deg
+TACTICALCONSOLEPREVIEW view under-fire TARGET: Size 7/16 | IFF 4/4
+TACTICALCONSOLEPREVIEW view under-fire TARGET: Mot holding | Conf 95% 1s
+TACTICALCONSOLEPREVIEW view under-fire TARGET: Plot tight
+TACTICALCONSOLEPREVIEW view under-fire LOCK: Lock # locked | Quality # 85% strong
+TACTICALCONSOLEPREVIEW view under-fire TARGET_SHIELDS: Shields ! raised
+TACTICALCONSOLEPREVIEW view under-fire TARGET_SHIELDS: Str 10/16
+TACTICALCONSOLEPREVIEW view under-fire TARGET_SHIELDS: Faces ~ UNKNOWN (role)
+TACTICALCONSOLEPREVIEW view under-fire TARGET_SHIELDS: Freq ~ UNKNOWN (role)
+TACTICALCONSOLEPREVIEW view under-fire WEAPONS: W1 beam ~ CYCLE 4s | Cap 35% fed | Heat ! 75%
+TACTICALCONSOLEPREVIEW view under-fire WEAPONS: W2 beam !! OVERHEAT | Cap ! 100% low | Heat !! 135%
+TACTICALCONSOLEPREVIEW view under-fire WEAPONS: W3 spin !! NO PWR | Cap !! 15% cut | Heat 10%
+TACTICALCONSOLEPREVIEW view under-fire ORDNANCE: L1 torp ! MAG EMPTY | Mag ! 0/4 | Heat 20%
+TACTICALCONSOLEPREVIEW view under-fire ORDNANCE: L2 msl ~ CYCLE 3s | Mag 5/12 +6s | Heat ! 65%
+TACTICALCONSOLEPREVIEW view under-fire POINT_DEFENSE: Array ! mixed 3/1/0
+TACTICALCONSOLEPREVIEW view under-fire POINT_DEFENSE: Engaging ! 3 of 4 | State ! 1 short of power
+TACTICALCONSOLEPREVIEW view under-fire OWN_SHIELDS: Fore !! DOWN | Pwr !! cut | OC 100%
+TACTICALCONSOLEPREVIEW view under-fire OWN_SHIELDS: Aft 100% | Pwr fed | OC 100%
+TACTICALCONSOLEPREVIEW view under-fire OWN_SHIELDS: Port !! 18% | Pwr ! low 45% | OC 100%
+TACTICALCONSOLEPREVIEW view under-fire OWN_SHIELDS: Stbd ! 42% | Pwr ! low 70% | OC > 130%
+TACTICALCONSOLEPREVIEW view under-fire OWN_SHIELDS: Dorsal 90% | Pwr fed | OC 100%
+TACTICALCONSOLEPREVIEW view under-fire OWN_SHIELDS: Ventral - OFF | Pwr idle | OC 100%
+TACTICALCONSOLEPREVIEW view under-fire EWAR: Intf ! light | Jammed 0 of 1
+TACTICALCONSOLEPREVIEW view under-fire ALERTS: Condition !! CRITICAL
+TACTICALCONSOLEPREVIEW view under-fire ALERTS: Forward !! collapsed
+TACTICALCONSOLEPREVIEW view under-fire ALERTS: Port !! overheating
+TACTICALCONSOLEPREVIEW view under-fire ALERTS: Starboard ! overcharge stress
+TACTICALCONSOLEPREVIEW view under-fire ALERTS: Ventral ! tripped
+TACTICALCONSOLEPREVIEW audit under-fire: info: lock row at 6,118 used h=36 of the LOCK box's 50px
+TACTICALCONSOLEPREVIEW audit under-fire: 0 defect(s), panel 476x266 at 82,47 on a 640x360 GUI
+TACTICALCONSOLEPREVIEW drew under-fire
+TACTICALCONSOLEPREVIEW inputs colour-safe: science: C-7 DEEP (as full-scan), solution 76% on SHIELD_EMITTER, lock C-7 LOCKED/SUSTAINED q85% band LIGHT; suite band LIGHT; PD 0 off/3 auto/1 manual; readout: ship CRITICAL, alerts FORWARD collapse CRITICAL, PORT heat CRITICAL, STARBOARD overcharge_stress WARNING, VENTRAL trip WARNING; regions FORWARD collapsed UNFED, AFT 100% FED, PORT 18% SHORT 45%, STARBOARD 42% SHORT 70% OC 130%, DORSAL 90% FED, VENTRAL disabled; readiness: W1 beam ON_COOLDOWN 4s cap 35% heat 75% WARNING, W2 beam OVERHEATED heat 135% DAMAGING SHORT, W3 spinal INSUFFICIENT_CHARGE UNFED; L1 torpedo MAGAZINE_EMPTY 0/4, L2 missile ON_COOLDOWN 3s mag 5/12 next 6s; PD 4 mounts, 3 engaging (AUTO), #3 SHORT, #4 MANUAL idle; config colour-safe palette ON + text alternatives ON
+TACTICALCONSOLEPREVIEW view colour-safe TARGET: Tgt > 7 | Scan analysed max
+TACTICALCONSOLEPREVIEW view colour-safe TARGET: Sol 76% shield emitter
+TACTICALCONSOLEPREVIEW view colour-safe TARGET: Rng 6/16 | Brg 90deg-113deg
+TACTICALCONSOLEPREVIEW view colour-safe TARGET: Size 7/16 | IFF 4/4
+TACTICALCONSOLEPREVIEW view colour-safe TARGET: Mot holding | Conf 95% 1s
+TACTICALCONSOLEPREVIEW view colour-safe TARGET: Plot tight
+TACTICALCONSOLEPREVIEW view colour-safe LOCK: Lock # locked | Quality # 85% strong
+TACTICALCONSOLEPREVIEW view colour-safe TARGET_SHIELDS: Shields ! raised
+TACTICALCONSOLEPREVIEW view colour-safe TARGET_SHIELDS: Str 10/16
+TACTICALCONSOLEPREVIEW view colour-safe TARGET_SHIELDS: Faces ~ UNKNOWN (role)
+TACTICALCONSOLEPREVIEW view colour-safe TARGET_SHIELDS: Freq ~ UNKNOWN (role)
+TACTICALCONSOLEPREVIEW view colour-safe WEAPONS: W1 beam ~ CYCLE 4s | Cap 35% fed | Heat ! 75%
+TACTICALCONSOLEPREVIEW view colour-safe WEAPONS: W2 beam !! OVERHEAT | Cap ! 100% low | Heat !! 135%
+TACTICALCONSOLEPREVIEW view colour-safe WEAPONS: W3 spin !! NO PWR | Cap !! 15% cut | Heat 10%
+TACTICALCONSOLEPREVIEW view colour-safe ORDNANCE: L1 torp ! MAG EMPTY | Mag ! 0/4 | Heat 20%
+TACTICALCONSOLEPREVIEW view colour-safe ORDNANCE: L2 msl ~ CYCLE 3s | Mag 5/12 +6s | Heat ! 65%
+TACTICALCONSOLEPREVIEW view colour-safe POINT_DEFENSE: Array ! mixed 3/1/0
+TACTICALCONSOLEPREVIEW view colour-safe POINT_DEFENSE: Engaging ! 3 of 4 | State ! 1 short of power
+TACTICALCONSOLEPREVIEW view colour-safe OWN_SHIELDS: Fore !! DOWN | Pwr !! cut | OC 100%
+TACTICALCONSOLEPREVIEW view colour-safe OWN_SHIELDS: Aft 100% | Pwr fed | OC 100%
+TACTICALCONSOLEPREVIEW view colour-safe OWN_SHIELDS: Port !! 18% | Pwr ! low 45% | OC 100%
+TACTICALCONSOLEPREVIEW view colour-safe OWN_SHIELDS: Stbd ! 42% | Pwr ! low 70% | OC > 130%
+TACTICALCONSOLEPREVIEW view colour-safe OWN_SHIELDS: Dorsal 90% | Pwr fed | OC 100%
+TACTICALCONSOLEPREVIEW view colour-safe OWN_SHIELDS: Ventral - OFF | Pwr idle | OC 100%
+TACTICALCONSOLEPREVIEW view colour-safe EWAR: Intf ! light | Jammed 0 of 1
+TACTICALCONSOLEPREVIEW view colour-safe ALERTS: Condition !! CRITICAL
+TACTICALCONSOLEPREVIEW view colour-safe ALERTS: Forward !! collapsed
+TACTICALCONSOLEPREVIEW view colour-safe ALERTS: Port !! overheating
+TACTICALCONSOLEPREVIEW view colour-safe ALERTS: Starboard ! overcharge stress
+TACTICALCONSOLEPREVIEW view colour-safe ALERTS: Ventral ! tripped
+TACTICALCONSOLEPREVIEW audit colour-safe: info: lock row at 6,118 used h=36 of the LOCK box's 50px
+TACTICALCONSOLEPREVIEW audit colour-safe: 0 defect(s), panel 476x266 at 82,47 on a 640x360 GUI
+TACTICALCONSOLEPREVIEW drew colour-safe

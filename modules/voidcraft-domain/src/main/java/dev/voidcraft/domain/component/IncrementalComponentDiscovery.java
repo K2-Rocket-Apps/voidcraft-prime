@@ -9,7 +9,10 @@ import dev.voidcraft.model.block.ShipStructureChange;
 import dev.voidcraft.model.block.StructureChangeKind;
 import dev.voidcraft.model.component.ComponentCause;
 import dev.voidcraft.model.component.ComponentEvent;
+import dev.voidcraft.model.component.ComponentHealth;
 import dev.voidcraft.model.component.ComponentKey;
+import dev.voidcraft.model.component.ComponentOperatingState;
+import dev.voidcraft.model.component.ComponentPlacement;
 import dev.voidcraft.model.component.ComponentRecord;
 import dev.voidcraft.model.component.ComponentResult;
 import dev.voidcraft.model.fault.ShipResult;
@@ -70,6 +73,7 @@ public final class IncrementalComponentDiscovery
     private final Map<ComponentKey, ComponentProvenance> provenance = new LinkedHashMap<>();
     private final Set<ShipKey> ownershipInvalidated = new LinkedHashSet<>();
     private final Set<ShipKey> discoveryDegraded = new LinkedHashSet<>();
+    private final Map<ShipKey, Long> refusals = new LinkedHashMap<>();
     private int maximumQueuedJobs;
 
     /** Composes the S/Fleet-sized default queue and S-tier causal retention. */
@@ -227,6 +231,7 @@ public final class IncrementalComponentDiscovery
             provenance.entrySet().removeIf(entry -> entry.getValue().ship().equals(ship));
             ownershipInvalidated.remove(ship);
             discoveryDegraded.remove(ship);
+            refusals.remove(ship);
             invalidations.releaseShip(ship);
             journal.releaseShip(ship);
             componentPipeline.releaseShip(ship);
@@ -500,6 +505,31 @@ public final class IncrementalComponentDiscovery
         return invalidations;
     }
 
+    /**
+     * How many sampled cells a registered rule has refused to author for one ship.
+     *
+     * <p>A refusal is routine rather than a fault — see
+     * {@link ComponentDiscoveryRule#discover(dev.voidcraft.model.block.BlockSample)} — but it is
+     * still the difference between a block somebody placed and a component the ship has, and a
+     * refused cell is otherwise invisible on every surface: it authors no component, so there is
+     * nothing for {@code inspect component} to list and no {@code ComponentProvenance} to name
+     * the block. {@code DevInspections} prints this on the component header so a bank that
+     * authored nothing does not look like a bank nobody placed.
+     *
+     * <p><b>This is a rate, not a population.</b> Discovery re-evaluates every cell on every
+     * revalidation and on every coalesced whole-ship pass, so a twelve-block bank reads twelve
+     * after one pass and more after a reload. A rising count means samples are still being
+     * refused; it does not count distinct blocks. It is dropped with the rest of a ship's state
+     * when the ship retires.
+     *
+     * @param ship the ship
+     * @return the refusal count for that ship
+     */
+    @Override
+    public long refusedSamples(ShipKey ship) {
+        return refusals.getOrDefault(Objects.requireNonNull(ship, "ship"), 0L);
+    }
+
     public BoundedCausalJournal journal() {
         return journal;
     }
@@ -706,7 +736,16 @@ public final class IncrementalComponentDiscovery
             return removeManaged(job, managed, tick);
         }
         ComponentDiscoveryCatalog.Entry entry = rule.orElseThrow();
-        DiscoveredComponent discovered = entry.rule().discover(sample);
+        Optional<DiscoveredComponent> authored = entry.rule().discover(sample);
+        if (authored.isEmpty()) {
+            // The rule refused this sample — see ComponentDiscoveryRule#discover. A refused cell
+            // is indistinguishable from an unregistered one from here on: whatever discovery
+            // managed there stops being managed, so a thruster that loses the facing it was
+            // authored from stops contributing thrust rather than contributing it on a guess.
+            refusals.merge(job.ship(), 1L, Long::sum);
+            return removeManaged(job, managed, tick);
+        }
+        DiscoveredComponent discovered = authored.orElseThrow();
         if (!discovered.typeId().equals(entry.componentType())) {
             throw new IllegalStateException("discovery rule returned undeclared type " + discovered.typeId());
         }
@@ -718,21 +757,43 @@ public final class IncrementalComponentDiscovery
             throw new IllegalStateException("discovery rule names unregistered component type "
                     + discovered.typeId());
         }
-        ComponentRecord matching = managed.stream()
+        // The same-type record discovery already manages here, whatever way it points.
+        ComponentRecord displaced = managed.stream()
                 .filter(record -> record.typeId().equals(discovered.typeId()))
                 .findFirst()
                 .orElse(null);
+        // Type *and* placement. A component whose authored placement no longer matches what the
+        // block says is not the same component: Issue #130 made placement depend on the block's
+        // facing, so rotating a thruster in place changes its ship-local thrust axis while its
+        // type and cell stay put. Matching on type alone revalidated the old axis and the ship
+        // went on being pushed toward the heading the nozzle used to have. Placement is immutable
+        // after registration (ComponentRegistry#update takes health, state, and extension and
+        // nothing else), so the honest reconciliation is a new component, exactly as it already
+        // is for a physically replaced block.
+        //
+        // Compared with samePlacement rather than with equals: see that method.
+        ComponentRecord matching =
+                displaced != null && samePlacement(displaced, discovered) ? displaced : null;
         boolean revalidatedExisting = matching != null;
         int mutations = 0;
-        for (ComponentRecord record : managed) {
-            if (matching == null || !record.key().equals(matching.key())) {
-                mutations += remove(job, record, tick);
-            }
-        }
         if (matching == null) {
             ComponentCause cause = job.source() == InvalidationSource.RELOAD_REVALIDATION
                     ? ComponentCause.REVALIDATION
                     : ComponentCause.DISCOVERY;
+            // Condition survives a re-orientation. A rotation is the only thing that reaches
+            // here with a same-type predecessor, and re-authorship is not meant to be a repair:
+            // a thruster at 10/100 that someone turns must not come back at 100/100, and one
+            // that was knocked INOPERATIVE must not come back OPERATIONAL. What the rule
+            // authors still wins for the extension, because that is where a main engine's
+            // alignment cone lives and the cone has to follow the new axis — which is also why
+            // a deliberately DISABLED actuator comes back ENABLED. See ADR-0046 D4.
+            ComponentHealth health =
+                    displaced == null ? discovered.health() : displaced.health();
+            ComponentOperatingState operatingState =
+                    displaced == null ? discovered.operatingState() : displaced.operatingState();
+            // Registered before the predecessor is removed, deliberately. A refused
+            // registration throws below, and under the other order the cell would already be
+            // empty when it did — losing the component to a failure that changed nothing.
             ComponentResult<ComponentRecord> registered = journal.withParent(
                     job.ship(),
                     job.parentSequence(),
@@ -740,8 +801,8 @@ public final class IncrementalComponentDiscovery
                             job.ship(),
                             discovered.typeId(),
                             discovered.placement(),
-                            discovered.health(),
-                            discovered.operatingState(),
+                            health,
+                            operatingState,
                             discovered.extension(),
                             cause,
                             tick));
@@ -751,6 +812,11 @@ public final class IncrementalComponentDiscovery
             }
             matching = registered.orElseThrow();
             mutations++;
+        }
+        for (ComponentRecord record : managed) {
+            if (!record.key().equals(matching.key())) {
+                mutations += remove(job, record, tick);
+            }
         }
         long causalSequence = componentPipeline.lastMutationSequence(matching.key());
         if (revalidatedExisting) {
@@ -822,6 +888,35 @@ public final class IncrementalComponentDiscovery
         }
         provenance.remove(record.key());
         return 1;
+    }
+
+    /**
+     * Whether a managed record's placement is the one the rule just authored.
+     *
+     * <p>Not {@code ComponentPlacement.equals}. That record holds a {@code ModelVector} of
+     * doubles, and a record's generated equality compares doubles with {@link Double#compare},
+     * so {@code -0.0 != 0.0}. Every rule in the repository today authors its forward axis from
+     * integer steps or a literal, so no signed zero can reach here — but the comparison is on
+     * the path that decides whether a component is removed and re-registered, and an invariant
+     * that load-bearing should not be an accident of how the current rules happen to build a
+     * vector. Comparing with {@code ==} treats {@code -0.0 == 0.0}, which is what "the same
+     * direction" means.
+     *
+     * <p>The cell is compared too, though it is redundant twice over: every managed record came
+     * from a single-cell query and the rule is already required to name the sampled cell. It
+     * costs nothing and it means this method answers the question its name asks.
+     *
+     * @param record a discovery-managed record at the sampled cell
+     * @param discovered what the rule authored for that sample
+     * @return true when they occupy the same cell and point the same way
+     */
+    private static boolean samePlacement(ComponentRecord record, DiscoveredComponent discovered) {
+        ComponentPlacement was = record.placement();
+        ComponentPlacement now = discovered.placement();
+        return was.cell().equals(now.cell())
+                && was.forward().x() == now.forward().x()
+                && was.forward().y() == now.forward().y()
+                && was.forward().z() == now.forward().z();
     }
 
     private boolean discoveryManaged(ComponentRecord record) {

@@ -83,13 +83,13 @@ public final class EwarDiscoveryRules {
 
     private static void register(
             ComponentDiscoveryCatalog catalog, BlockTypeId block, ComponentTypeId type) {
-        catalog.register(block, type, TOPICS, sample -> new DiscoveredComponent(
+        catalog.register(block, type, TOPICS, sample -> Optional.of(new DiscoveredComponent(
                 type,
                 new ComponentPlacement(sample.cell(), DEFAULT_FORWARD),
                 DEFAULT_HEALTH,
                 ComponentOperatingState.OPERATIONAL,
                 // Both descriptors are withRequiredExtension, so the registry refuses a
                 // registration that does not carry one. This is not optional decoration.
-                Optional.of(new EwarExtension(type, EwarMode.STANDBY))));
+                Optional.of(new EwarExtension(type, EwarMode.STANDBY)))));
     }
 }

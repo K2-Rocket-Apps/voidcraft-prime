@@ -602,12 +602,12 @@ class IncrementalComponentDiscoveryTest {
                         InvalidationTopic.ATMOSPHERE_TOPOLOGY,
                         InvalidationTopic.DAMAGE_TOPOLOGY,
                         InvalidationTopic.SENSOR_TOPOLOGY),
-                sample -> new DiscoveredComponent(
+                sample -> Optional.of(new DiscoveredComponent(
                         ProbeTypes.MARKER,
                         new ComponentPlacement(sample.cell(), new ModelVector(0, 1, 0)),
                         FULL,
                         ComponentOperatingState.OPERATIONAL,
-                        Optional.empty()));
+                        Optional.empty())));
         return catalog;
     }
 

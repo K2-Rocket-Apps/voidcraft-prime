@@ -1,5 +1,6 @@
 package dev.voidcraft.model.station;
 
+import dev.voidcraft.model.atmosphere.AirlockSide;
 import dev.voidcraft.model.atmosphere.DoorControlCommand;
 import dev.voidcraft.model.helm.HelmIntent;
 import dev.voidcraft.model.lock.TargetRef;
@@ -60,6 +61,35 @@ public sealed interface CommandPayload {
         public DoorControlPayload {
             Objects.requireNonNull(command, "command");
         }
+    }
+
+    /**
+     * A request to cycle one airlock toward one of its two sides. The controller is named by the
+     * envelope target.
+     *
+     * <p>The side is in the payload rather than in two kinds, because it is an argument and not a
+     * different authority: the same crew member, at the same station, holding the same lease, is
+     * deciding which way the lock runs. What <em>is</em> a different authority — opening the hull
+     * to space at all — is answered from this field at stage 6, which is why the field is here and
+     * not behind a target resolution.
+     *
+     * @param side which door the cycle should work toward
+     */
+    record AirlockCyclePayload(AirlockSide side) implements CommandPayload {
+        public AirlockCyclePayload {
+            Objects.requireNonNull(side, "side");
+        }
+    }
+
+    /**
+     * A request to hand-crank one door past the pressure interlock. The door is named by the
+     * envelope target.
+     *
+     * <p>No arguments, deliberately. An override has exactly one meaning — open this door across
+     * whatever differential it has — and a parameter on it would be a second way to say the same
+     * thing at a surface whose whole risk is that it is easy to reach.
+     */
+    record AirlockOverridePayload() implements CommandPayload {
     }
 
     /**

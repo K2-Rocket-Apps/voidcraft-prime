@@ -52,8 +52,27 @@ public final class LockIndicatorLayout {
         EMPTY,
         /** Filled clockwise as far as progress has got. */
         PROGRESS,
-        /** Every segment lit: a lock, held or lost. */
-        CLOSED
+        /** Every segment lit: a lock that is held. */
+        CLOSED,
+        /**
+         * Every segment but the gaps lit ({@link #brokenGap}): a lock that was held and is lost. The
+         * ring is visibly broken, so a lost lock is told from a degraded one by shape as well as by its
+         * word, never by colour or brightness alone (Issue #216).
+         */
+        BROKEN
+    }
+
+    /** How many consecutive ring segments form one lit run of a broken ring, and then one gap. */
+    public static final int BROKEN_RUN = 2;
+
+    /**
+     * Whether one segment of a {@link RingMode#BROKEN} ring is a gap.
+     *
+     * @param segment the segment, 0 at twelve o'clock, increasing clockwise
+     * @return true for every other run of {@link #BROKEN_RUN} segments
+     */
+    public static boolean brokenGap(int segment) {
+        return Math.floorMod(segment, 2 * BROKEN_RUN) >= BROKEN_RUN;
     }
 
     /** What the text beside the quality meter says. */
@@ -76,7 +95,8 @@ public final class LockIndicatorLayout {
         return switch (state) {
             case UNLOCKED, RELEASED -> RingMode.EMPTY;
             case ACQUIRING -> RingMode.PROGRESS;
-            case LOCKED, DEGRADED, BROKEN -> RingMode.CLOSED;
+            case LOCKED, DEGRADED -> RingMode.CLOSED;
+            case BROKEN -> RingMode.BROKEN;
         };
     }
 
@@ -102,6 +122,21 @@ public final class LockIndicatorLayout {
     public static int ringRadius(double settle) {
         double clamped = Double.isNaN(settle) ? 0.0 : Math.max(0.0, Math.min(1.0, settle));
         return RING_RADIUS + (int) Math.round(SETTLE_GROWTH_PIXELS * clamped);
+    }
+
+    /**
+     * A ring drawn around something larger than a lock row's own ring — a contact's bracket on the
+     * conformal overlay — settling out from its own base radius exactly as the row's ring does.
+     *
+     * @param baseRadius the settled radius in pixels, positive
+     * @param settle {@code 1} at the moment of acquisition, falling to {@code 0}; clamped
+     * @return the radius in pixels
+     */
+    public static int ringRadiusAround(int baseRadius, double settle) {
+        if (baseRadius < 1) {
+            throw new IllegalArgumentException("radius must be positive, got " + baseRadius);
+        }
+        return baseRadius + ringRadius(settle) - RING_RADIUS;
     }
 
     /**

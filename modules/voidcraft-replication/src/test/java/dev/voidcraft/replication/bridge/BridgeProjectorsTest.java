@@ -21,6 +21,8 @@ import dev.voidcraft.domain.power.SpanningForestEngine;
 import dev.voidcraft.domain.propulsion.PropulsionCommands;
 import dev.voidcraft.domain.propulsion.PropulsionSystem;
 import dev.voidcraft.domain.propulsion.ThrusterTypes;
+import dev.voidcraft.domain.shield.ShieldPowerSystem;
+import dev.voidcraft.domain.shield.ShieldSystem;
 import dev.voidcraft.model.bridge.AlertLevel;
 import dev.voidcraft.model.bridge.AlertSource;
 import dev.voidcraft.model.atmosphere.CompartmentId;
@@ -33,7 +35,13 @@ import dev.voidcraft.model.component.ComponentCause;
 import dev.voidcraft.model.component.ComponentHealth;
 import dev.voidcraft.model.component.ComponentOperatingState;
 import dev.voidcraft.model.component.ComponentPlacement;
+import dev.voidcraft.model.hazard.HazardKind;
+import dev.voidcraft.model.hazard.HazardShipView;
+import dev.voidcraft.model.hazard.HazardState;
 import dev.voidcraft.model.power.ReactorTuning;
+import dev.voidcraft.model.shield.ShieldFrequencyTuning;
+import dev.voidcraft.model.shield.ShieldRegion;
+import dev.voidcraft.model.shield.ShieldTuning;
 import dev.voidcraft.model.ship.LifecycleReason;
 import dev.voidcraft.model.ship.ShipEpoch;
 import dev.voidcraft.model.ship.ShipHandle;
@@ -64,6 +72,8 @@ class BridgeProjectorsTest {
     private HelmSystem helm;
     private BridgeAlertSystem alertSystem;
     private ShipKey ship;
+    private ShipLifecycleTransition appear;
+    private ShipLifecycleTransition activate;
 
     @BeforeEach
     void setUp() {
@@ -89,10 +99,10 @@ class BridgeProjectorsTest {
         ShipHandle untracked = new ShipHandle(ship, ShipEpoch.INITIAL);
         ShipHandle discovered = new ShipHandle(ship, untracked.epoch().next());
         ShipHandle active = new ShipHandle(ship, discovered.epoch().next());
-        ShipLifecycleTransition appear = new ShipLifecycleTransition(
+        appear = new ShipLifecycleTransition(
                 untracked, discovered, ShipLifecycleState.UNTRACKED, ShipLifecycleState.DISCOVERED,
                 LifecycleReason.APPEARED_IN_LOADED_SET, tick());
-        ShipLifecycleTransition activate = new ShipLifecycleTransition(
+        activate = new ShipLifecycleTransition(
                 discovered, active, ShipLifecycleState.DISCOVERED, ShipLifecycleState.ACTIVE,
                 LifecycleReason.INDEX_BUILD_PUBLISHED, tick());
         topology.onLifecycleTransition(appear);
@@ -188,6 +198,100 @@ class BridgeProjectorsTest {
                 alertSystem, ship, ObserverRelation.OWNER, false, true);
         assertEquals(1, damageControl.entries().size());
         assertEquals(AlertSource.ATMOSPHERE, damageControl.entries().get(0).source());
+    }
+
+    @Test
+    @DisplayName("a SHIELDS-only seat receives shield alerts and no power, thermal, hazard or atmosphere entry")
+    void shieldsSeatReceivesOnlyShieldAlerts() {
+        BridgeAlertSystem everySource = alertSystemRaisingEverySource();
+        var projector = new BridgeAlertProjector();
+
+        var tactical = projector.project(everySource, ship, ObserverRelation.OWNER, false, false, true);
+
+        assertTrue(tactical.available());
+        assertFalse(tactical.entries().isEmpty(), "the shield alarm must reach the seat commanding the shields");
+        assertTrue(tactical.entries().stream().allMatch(alert -> alert.source() == AlertSource.SHIELDS),
+                "a SHIELDS grant widens nothing but shield alerts: " + tactical.entries());
+        assertEquals(everySource.view(ship).shipLevel(), tactical.shipLevel(),
+                "ship-wide severity is still crew-wide");
+        var unrelated = projector.project(everySource, ship, ObserverRelation.UNAUTHORIZED, true, true, true);
+        assertEquals(dev.voidcraft.contract.bridge.BridgeAlertProjection.omitted(), unrelated,
+                "every grant together still discloses nothing to a non-crew observer");
+    }
+
+    @Test
+    @DisplayName("the overloads without a SHIELDS grant still withhold shield alerts from a seat without POWER")
+    void overloadsWithoutShieldsGrantWithholdShieldAlerts() {
+        BridgeAlertSystem everySource = alertSystemRaisingEverySource();
+        var projector = new BridgeAlertProjector();
+
+        var damageControl = projector.project(everySource, ship, ObserverRelation.OWNER, false, true);
+        assertFalse(damageControl.entries().isEmpty());
+        assertTrue(damageControl.entries().stream().allMatch(alert -> alert.source() == AlertSource.ATMOSPHERE),
+                "Damage Control without POWER sees atmosphere only: " + damageControl.entries());
+        assertTrue(projector.project(everySource, ship, ObserverRelation.OWNER, false).entries().isEmpty());
+        assertTrue(projector.project(everySource, ship, ObserverRelation.OWNER, false, false, false)
+                .entries().isEmpty());
+
+        var engineering = projector.project(everySource, ship, ObserverRelation.OWNER, true, false);
+        assertTrue(engineering.entries().stream().anyMatch(alert -> alert.source() == AlertSource.SHIELDS),
+                "POWER still receives shield alerts as it did before Issue #162");
+        assertTrue(engineering.entries().stream().noneMatch(alert -> alert.source() == AlertSource.ATMOSPHERE));
+    }
+
+    /**
+     * A ship with a real scrammed reactor, a real shield region past its trip heat, a breach and a
+     * fire, so every role filter has something of each kind to withhold.
+     */
+    private BridgeAlertSystem alertSystemRaisingEverySource() {
+        ShieldSystem shields = new ShieldSystem(components);
+        ShieldPowerSystem shieldPower = new ShieldPowerSystem(
+                components, shields, allocation, topology,
+                new ShieldTuning(32, 8, 1500, 25, 100, 2, 1, 20, 40, 60, true,
+                        100, 5, 10, 60, 120, 5, 8, 4, 2, 10, 6, 8),
+                ShieldFrequencyTuning.defaults(), Optional.empty(), Optional.empty());
+        shields.onLifecycleTransition(appear);
+        shields.onLifecycleTransition(activate);
+        shieldPower.onLifecycleTransition(appear);
+        shieldPower.onLifecycleTransition(activate);
+        var reactor = components.register(
+                ship, PowerTypes.GENERATOR, new ComponentPlacement(cell(1), UP),
+                new ComponentHealth(100, 100), ComponentOperatingState.OPERATIONAL,
+                Optional.of(new dev.voidcraft.domain.power.PowerLinkExtension(
+                        PowerTypes.GENERATOR, 64, 16, true)),
+                ComponentCause.FIXTURE, tick()).orElseThrow();
+        drainTopology();
+        stepPowerAndShields(shieldPower);
+        reactors.scram(handle(), reactor.key()).orElseThrow();
+        shieldPower.injectHeat(handle(), ShieldRegion.FORWARD, 45).orElseThrow();
+        stepPowerAndShields(shieldPower);
+
+        DecompressionShipView decompression = decompressionView();
+        HazardShipView hazards = new HazardShipView(ship, new TickStamp(10L), 1L,
+                List.of(new HazardState(HazardKind.FIRE, cell(3), 0.5, "fixture:fire", new TickStamp(10L))),
+                List.of(), false);
+        BridgeAlertSystem everySource = new BridgeAlertSystem(
+                reactors,
+                Optional.of(shieldPower),
+                Optional.of(requested -> requested.equals(ship) ? Optional.of(decompression) : Optional.empty()),
+                Optional.of(requested -> requested.equals(ship) ? Optional.of(hazards) : Optional.empty()));
+        var raised = everySource.view(ship).alerts().stream().map(alert -> alert.source()).toList();
+        for (AlertSource source : List.of(
+                AlertSource.POWER, AlertSource.SHIELDS, AlertSource.ATMOSPHERE, AlertSource.HAZARD)) {
+            assertTrue(raised.contains(source), "fixture must raise a " + source + " alert, got " + raised);
+        }
+        return everySource;
+    }
+
+    private void stepPowerAndShields(ShieldPowerSystem shieldPower) {
+        var stamp = tick();
+        shieldPower.declareDemand(handle(), stamp);
+        topology.pumpTopology();
+        allocation.solve(handle(), stamp);
+        reactors.step(handle(), stamp);
+        reactors.commitQueued(handle(), stamp);
+        shieldPower.step(handle(), stamp);
+        shieldPower.commitQueued(handle(), stamp);
     }
 
     private DecompressionShipView decompressionView() {

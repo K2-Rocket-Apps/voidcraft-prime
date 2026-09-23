@@ -7,6 +7,8 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import dev.voidcraft.model.actor.ActorKey;
 import dev.voidcraft.model.physics.PhysicsResultRejection;
+import dev.voidcraft.model.physics.Wrench;
+import dev.voidcraft.model.propulsion.ActuatorExclusionSummary;
 import dev.voidcraft.model.ship.ShipKey;
 import dev.voidcraft.model.space.ModelVector;
 import dev.voidcraft.model.space.WorldVector;
@@ -84,5 +86,22 @@ class HelmValueTest {
                 Double.NaN, 0.4, 0.8, 1.2, 1.5, 0.6, 0.5));
         assertFalse(AssistFlags.NONE.any());
         assertTrue(AssistFlags.DAMPING.any());
+    }
+
+    @Test
+    @DisplayName("a control authority snapshot's exclusion tally must total its excludedCount exactly")
+    void snapshotExclusionTallyMustMatchExcludedCount() {
+        assertThrows(IllegalArgumentException.class, () -> snapshot(2, ActuatorExclusionSummary.EMPTY));
+        assertThrows(IllegalArgumentException.class,
+                () -> snapshot(1, new ActuatorExclusionSummary(0, 0, 0, 0, 0, 2)));
+        // exact match is accepted
+        snapshot(2, new ActuatorExclusionSummary(1, 0, 0, 0, 0, 1));
+    }
+
+    private static ControlAuthoritySnapshot snapshot(int excludedCount, ActuatorExclusionSummary exclusions) {
+        return new ControlAuthoritySnapshot(
+                new ShipKey(1), new TickStamp(1), 1, HelmStatus.IDLE, Optional.empty(), Optional.empty(),
+                Wrench.ZERO, Wrench.ZERO, Wrench.ZERO, false, 0, excludedCount, exclusions,
+                AssistFlags.NONE, Optional.empty());
     }
 }

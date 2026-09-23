@@ -113,7 +113,7 @@ public interface DevCommandGateway {
      * One subsystem's bounded diagnostic view of a ship, as chat-sized lines.
      *
      * @param kind one of {@code ship}, {@code component}, {@code power}, {@code reactor},
-     *     {@code shield}, {@code propulsion}, {@code helm}, {@code station}
+     *     {@code shield}, {@code propulsion}, {@code helm}, {@code station}, {@code airlock}
      * @param ship the ship to inspect
      * @return the formatted lines, never empty
      * @throws DevCommandGatewayException when {@code kind} is not recognised
@@ -203,6 +203,34 @@ public interface DevCommandGateway {
      * @return what happened
      */
     String helmManeuver(ShipHandle ship, ActorKey actor, String maneuver);
+
+    /**
+     * Cycles one airlock toward a side, with a server-origin grant.
+     *
+     * <p>It does <b>not</b> go through the station
+     * pipeline at all: it skips authentication, the submission budget, the replay watermark,
+     * payload shape, the lifecycle fence, the Damage Control domain, the control lease, the station
+     * context, the exterior-access entitlement <em>and the ADR-0018 audit</em>. Everything below it
+     * is the production path — the interlock, the pump's watts, the conserved transfer, the
+     * revision-fenced commit — but nothing above it is. That is what a permission-level-4 command
+     * behind {@code -Dvoidcraft.devCommands=true} is for, and it is why the entitlement's own
+     * evidence is the station-path tests rather than this.
+     *
+     * @param ship the ship
+     * @param controller the airlock controller component
+     * @param side {@code interior} or {@code exterior}
+     * @return the outcome, including the fault code on refusal
+     */
+    String airlockCycle(ShipHandle ship, ComponentKey controller, String side);
+
+    /**
+     * Hand-cranks one door past its pressure interlock, with a server-origin grant.
+     *
+     * @param ship the ship
+     * @param door the door component
+     * @return the outcome, including the fault code on refusal
+     */
+    String airlockOverride(ShipHandle ship, ComponentKey door);
 
     /**
      * Resolves and commits a synthetic shield impact at a world point, {@code SERVER}-origin:

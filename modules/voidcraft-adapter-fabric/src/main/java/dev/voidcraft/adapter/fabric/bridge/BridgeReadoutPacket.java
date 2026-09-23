@@ -1,16 +1,22 @@
 package dev.voidcraft.adapter.fabric.bridge;
 
+import dev.voidcraft.contract.atmosphere.DamageControlTaskProjection;
 import dev.voidcraft.contract.bridge.BridgeAlertProjection;
 import dev.voidcraft.contract.bridge.BridgeReadoutProjection;
+import dev.voidcraft.contract.bridge.DamageControlStationProjection;
 import dev.voidcraft.contract.bridge.EngineeringStationProjection;
 import dev.voidcraft.contract.bridge.HelmStationProjection;
 import dev.voidcraft.contract.bridge.PowerNetworkDetailProjection;
 import dev.voidcraft.contract.bridge.ReactorNodeProjection;
+import dev.voidcraft.contract.bridge.ScienceStationProjection;
+import dev.voidcraft.contract.bridge.TacticalStationProjection;
 import dev.voidcraft.contract.helm.ControlAuthorityProjection;
 import dev.voidcraft.contract.helm.KinematicsProjection;
 import dev.voidcraft.contract.station.ControlLeaseProjection;
 import dev.voidcraft.contract.station.StationSessionProjection;
+import dev.voidcraft.contract.tactical.PowerFeed;
 import dev.voidcraft.model.atmosphere.ConnectionId;
+import dev.voidcraft.model.atmosphere.DamageControlTaskKind;
 import dev.voidcraft.model.bridge.AlertLevel;
 import dev.voidcraft.model.bridge.AlertSource;
 import dev.voidcraft.model.bridge.BridgeAlert;
@@ -24,6 +30,7 @@ import dev.voidcraft.model.power.ReactorAlarmCause;
 import dev.voidcraft.model.power.ReactorMode;
 import dev.voidcraft.model.power.ThermalAlarmLevel;
 import dev.voidcraft.model.propulsion.AllocationOutcome;
+import dev.voidcraft.model.sensor.SensorMode;
 import dev.voidcraft.model.shield.ShieldRegion;
 import dev.voidcraft.model.space.BlockCell;
 import dev.voidcraft.model.space.ModelVector;
@@ -117,6 +124,9 @@ public final class BridgeReadoutPacket {
         writeCrew(buf, readout.crew());
         buf.writeInt(readout.omittedCrewCount());
         writeControl(buf, readout.control());
+        writeTactical(buf, readout.tactical());
+        writeScience(buf, readout.science());
+        writeDamageControl(buf, readout.damageControl());
         if (buf.writerIndex() - start > MAX_ENCODED_BYTES) {
             throw new IllegalArgumentException("bridge readout packet exceeds byte budget");
         }
@@ -144,10 +154,14 @@ public final class BridgeReadoutPacket {
         List<StationSessionProjection> crew = readCrew(buf);
         int omittedCrew = buf.readInt();
         ControlLeaseProjection control = readControl(buf);
+        TacticalStationProjection tactical = readTactical(buf);
+        ScienceStationProjection science = readScience(buf);
+        DamageControlStationProjection damageControl = readDamageControl(buf);
         return Payload.readout(
                 shipId,
                 new BridgeReadoutProjection(
-                        true, stateVersion, alerts, helm, engineering, crew, omittedCrew, control));
+                        true, stateVersion, alerts, helm, engineering, crew, omittedCrew, control,
+                        tactical, science, damageControl));
     }
 
     // ------------------------------------------------------------------ alerts
@@ -421,6 +435,138 @@ public final class BridgeReadoutPacket {
             remaining = Optional.of(buf.readLong());
         }
         return new ControlLeaseProjection(true, role, sharing, held, holder, remaining);
+    }
+
+    // ---------------------------------------------------------------- tactical
+
+    private static void writeTactical(FriendlyByteBuf buf, TacticalStationProjection tactical) {
+        buf.writeBoolean(tactical.present());
+        if (!tactical.present()) {
+            return;
+        }
+        for (TacticalStationProjection.ShieldRegionRow region : tactical.regions()) {
+            buf.writeByte(region.region().ordinal());
+            buf.writeInt(region.chargePermille());
+            buf.writeBoolean(region.enabled());
+            buf.writeBoolean(region.collapsed());
+            buf.writeInt(region.overchargeTargetPermille());
+            buf.writeInt(region.targetFrequencyDeciGhz());
+            buf.writeInt(region.reinforcementPermille());
+            buf.writeByte(region.feed().ordinal());
+            buf.writeShort(region.feedPermille());
+        }
+    }
+
+    private static TacticalStationProjection readTactical(FriendlyByteBuf buf) {
+        if (!buf.readBoolean()) {
+            return TacticalStationProjection.omitted();
+        }
+        List<TacticalStationProjection.ShieldRegionRow> regions =
+                new ArrayList<>(TacticalStationProjection.REGION_COUNT);
+        for (int index = 0; index < TacticalStationProjection.REGION_COUNT; index++) {
+            ShieldRegion region = value(ShieldRegion.values(), buf.readUnsignedByte());
+            regions.add(new TacticalStationProjection.ShieldRegionRow(
+                    region, buf.readInt(), buf.readBoolean(), buf.readBoolean(),
+                    buf.readInt(), buf.readInt(), buf.readInt(),
+                    value(PowerFeed.values(), buf.readUnsignedByte()), buf.readUnsignedShort()));
+        }
+        return new TacticalStationProjection(true, regions);
+    }
+
+    // ----------------------------------------------------------------- science
+
+    private static void writeScience(FriendlyByteBuf buf, ScienceStationProjection science) {
+        buf.writeBoolean(science.present());
+        if (!science.present()) {
+            return;
+        }
+        buf.writeByte(science.arrays().size());
+        for (ScienceStationProjection.SensorArrayRow array : science.arrays()) {
+            buf.writeLong(array.array().value());
+            buf.writeByte(array.mode().ordinal());
+        }
+    }
+
+    private static ScienceStationProjection readScience(FriendlyByteBuf buf) {
+        if (!buf.readBoolean()) {
+            return ScienceStationProjection.omitted();
+        }
+        int count = boundedCount(buf, ScienceStationProjection.MAX_ROWS);
+        List<ScienceStationProjection.SensorArrayRow> arrays = new ArrayList<>(count);
+        for (int index = 0; index < count; index++) {
+            arrays.add(new ScienceStationProjection.SensorArrayRow(
+                    new ComponentKey(buf.readLong()), value(SensorMode.values(), buf.readUnsignedByte())));
+        }
+        return new ScienceStationProjection(true, arrays);
+    }
+
+    // ---------------------------------------------------------- damage control
+
+    private static void writeDamageControl(FriendlyByteBuf buf, DamageControlStationProjection damageControl) {
+        buf.writeBoolean(damageControl.present());
+        if (!damageControl.present()) {
+            return;
+        }
+        buf.writeByte(damageControl.tasks().size());
+        for (DamageControlTaskProjection task : damageControl.tasks()) {
+            buf.writeByte(ordinal(DamageControlTaskKind.class, task.kind()));
+            writeCell(buf, new BlockCell(task.cellX(), task.cellY(), task.cellZ()));
+            buf.writeFloat((float) task.severity());
+            buf.writeUtf(task.causeRef(), MAX_CAUSE_KEY_CHARS);
+            writeTaskStrings(buf, task.affectedSystems());
+            writeTaskStrings(buf, task.prerequisites());
+            writeTaskStrings(buf, task.equipment());
+            buf.writeUtf(task.accessibility(), MAX_CAUSE_KEY_CHARS);
+            buf.writeUtf(task.recommendedAction(), MAX_CAUSE_KEY_CHARS);
+        }
+    }
+
+    private static DamageControlStationProjection readDamageControl(FriendlyByteBuf buf) {
+        if (!buf.readBoolean()) {
+            return DamageControlStationProjection.omitted();
+        }
+        int count = boundedCount(buf, DamageControlStationProjection.MAX_TASKS);
+        List<DamageControlTaskProjection> tasks = new ArrayList<>(count);
+        for (int index = 0; index < count; index++) {
+            String kind = value(DamageControlTaskKind.values(), buf.readUnsignedByte()).name();
+            BlockCell cell = readCell(buf);
+            tasks.add(new DamageControlTaskProjection(
+                    kind,
+                    cell.x(),
+                    cell.y(),
+                    cell.z(),
+                    buf.readFloat(),
+                    buf.readUtf(MAX_CAUSE_KEY_CHARS),
+                    readTaskStrings(buf),
+                    readTaskStrings(buf),
+                    readTaskStrings(buf),
+                    buf.readUtf(MAX_CAUSE_KEY_CHARS),
+                    buf.readUtf(MAX_CAUSE_KEY_CHARS)));
+        }
+        return new DamageControlStationProjection(true, tasks);
+    }
+
+    private static void writeTaskStrings(FriendlyByteBuf buf, List<String> values) {
+        if (values.size() > 1) {
+            throw new IllegalArgumentException("task context list exceeds its wire bound");
+        }
+        buf.writeByte(values.size());
+        for (String value : values) {
+            buf.writeUtf(value, MAX_CAUSE_KEY_CHARS);
+        }
+    }
+
+    private static List<String> readTaskStrings(FriendlyByteBuf buf) {
+        int count = boundedCount(buf, 1);
+        List<String> values = new ArrayList<>(count);
+        for (int index = 0; index < count; index++) {
+            values.add(buf.readUtf(MAX_CAUSE_KEY_CHARS));
+        }
+        return List.copyOf(values);
+    }
+
+    private static <E extends Enum<E>> int ordinal(Class<E> type, String name) {
+        return Enum.valueOf(type, name).ordinal();
     }
 
     // ------------------------------------------------------------------ shared

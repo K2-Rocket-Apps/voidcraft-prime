@@ -6,20 +6,36 @@ import dev.voidcraft.adapter.fabric.bridge.BridgeViewportBlockEntity;
 import dev.voidcraft.domain.bridge.BridgeAlertSystem;
 import dev.voidcraft.domain.component.ComponentRegistry;
 import dev.voidcraft.domain.helm.HelmSystem;
+import dev.voidcraft.domain.launcher.LauncherTypes;
+import dev.voidcraft.domain.pointdefense.PointDefenseTypes;
 import dev.voidcraft.domain.power.ReactorThermalSystem;
 import dev.voidcraft.domain.propulsion.ThrusterTypes;
 import dev.voidcraft.domain.viewscreen.HullCameraPowerPort;
 import dev.voidcraft.domain.viewscreen.ViewscreenCameraResolver;
+import dev.voidcraft.domain.sensor.ContactRecord;
+import dev.voidcraft.domain.sensor.KnowledgeLedger;
+import dev.voidcraft.domain.sensor.ObserverKnowledge;
+import dev.voidcraft.domain.sensor.SensorTypes;
+import dev.voidcraft.domain.targeting.TargetDesignationRegistry;
+import dev.voidcraft.domain.weapon.WeaponTypes;
 import dev.voidcraft.model.component.ComponentOperatingState;
+import dev.voidcraft.model.helm.AssistFlags;
 import dev.voidcraft.model.helm.ControlAuthoritySnapshot;
 import dev.voidcraft.model.helm.KinematicsSample;
 import dev.voidcraft.model.power.NetworkLoadStatus;
 import dev.voidcraft.model.power.ReactorProfile;
 import dev.voidcraft.model.power.ReactorStatus;
 import dev.voidcraft.model.power.ReactorThermalView;
+import dev.voidcraft.model.sensor.ObserverId;
+import dev.voidcraft.model.sensor.ScanTier;
 import dev.voidcraft.model.ship.ShipKey;
 import dev.voidcraft.model.space.BlockCell;
 import dev.voidcraft.model.viewscreen.ViewscreenCameraStatus;
+import dev.voidcraft.model.station.SessionKey;
+import dev.voidcraft.model.station.StationRole;
+import java.util.ArrayList;
+import java.util.Collections;
+import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
 
@@ -40,6 +56,8 @@ import java.util.Optional;
 public final class BridgeStatusSourceImpl implements BridgeStatusSource {
 
     private final ReactorThermalSystem reactors;
+    private final KnowledgeLedger knowledge;
+    private final TargetDesignationRegistry designations;
     private final HelmSystem helm;
     private final ComponentRegistry components;
     private final BridgeAlertSystem alerts;
@@ -51,9 +69,33 @@ public final class BridgeStatusSourceImpl implements BridgeStatusSource {
      * @param components the component registry
      * @param alerts the alert derivation system
      */
+    /**
+     * Creates a status source that treats exterior cameras as powered when no live allocator is
+     * supplied. This keeps non-runtime callers deterministic while the server composition root
+     * uses the overload with an authoritative allocation reader.
+     *
+     * @param reactors the authoritative reactor/thermal system
+     * @param helm the authoritative Helm session
+     * @param components the component registry
+     * @param alerts the alert derivation system
+     * @param knowledge per-observer sensor knowledge
+     * @param designations per-observer target designations
+     */
     public BridgeStatusSourceImpl(
-            ReactorThermalSystem reactors, HelmSystem helm, ComponentRegistry components, BridgeAlertSystem alerts) {
-        this(reactors, helm, components, alerts, HullCameraPowerPort.ALWAYS_POWERED);
+            ReactorThermalSystem reactors,
+            HelmSystem helm,
+            ComponentRegistry components,
+            BridgeAlertSystem alerts,
+            KnowledgeLedger knowledge,
+            TargetDesignationRegistry designations) {
+        this(
+                reactors,
+                helm,
+                components,
+                alerts,
+                HullCameraPowerPort.ALWAYS_POWERED,
+                knowledge,
+                designations);
     }
 
     /**
@@ -62,13 +104,19 @@ public final class BridgeStatusSourceImpl implements BridgeStatusSource {
      * @param components the component registry
      * @param alerts the alert derivation system
      * @param cameraPower authoritative camera allocation reader
+     * @param knowledge per-observer sensor knowledge
+     * @param designations per-observer target designations
      */
     public BridgeStatusSourceImpl(
             ReactorThermalSystem reactors,
             HelmSystem helm,
             ComponentRegistry components,
             BridgeAlertSystem alerts,
-            HullCameraPowerPort cameraPower) {
+            HullCameraPowerPort cameraPower,
+            KnowledgeLedger knowledge,
+            TargetDesignationRegistry designations) {
+        this.knowledge = Objects.requireNonNull(knowledge, "knowledge");
+        this.designations = Objects.requireNonNull(designations, "designations");
         this.reactors = Objects.requireNonNull(reactors, "reactors");
         this.helm = Objects.requireNonNull(helm, "helm");
         this.components = Objects.requireNonNull(components, "components");
@@ -114,6 +162,27 @@ public final class BridgeStatusSourceImpl implements BridgeStatusSource {
                 .map(node -> node.value());
     }
 
+    /**
+     * Tactical's status: that there is a ship to read, and how bad its condition is.
+     *
+     * <p>Unlike Helm and Engineering this is never empty for a bound console. Those two report
+     * the state of a system that may genuinely not exist yet on a given hull — a ship with no
+     * reactor has no Engineering reading to show — while a ship's alert level is derived for
+     * every hull, and a Tactical console's own content (this seat's locks) does not travel this
+     * way at all. A console with no ship still reads "no signal": that comes from the block
+     * entity clearing the array when it is bound to nothing, not from here.
+     *
+     * @param ship the ship
+     * @return the encoded status
+     */
+    @Override
+    public Optional<int[]> tacticalStatus(ShipKey ship) {
+        int[] out = new int[BridgeStationBlockEntity.TACTICAL_STATUS_SIZE];
+        out[BridgeStationBlockEntity.IDX_PRESENT] = 1;
+        out[BridgeStationBlockEntity.TAC_IDX_SHIP_ALERT] = alerts.view(ship).shipLevel().ordinal();
+        return Optional.of(out);
+    }
+
     @Override
     public Optional<int[]> helmStatus(ShipKey ship) {
         Optional<KinematicsSample> kinematics = helm.lastSample(ship);
@@ -123,12 +192,33 @@ public final class BridgeStatusSourceImpl implements BridgeStatusSource {
         }
         int[] out = new int[BridgeStationBlockEntity.HELM_STATUS_SIZE];
         out[BridgeStationBlockEntity.IDX_PRESENT] = 1;
+        // Matches achievedPermille()'s own "nothing requested" default: with no authority snapshot
+        // yet (kinematics arrived before this ship's first commitAuthority), a bare `0` here would
+        // misread as a fully starved allocator rather than as nothing having been asked yet.
+        out[BridgeStationBlockEntity.HELM_IDX_THRUST_ACHIEVED_PERMILLE] = 1000;
         authority.ifPresent(snapshot -> {
             out[BridgeStationBlockEntity.HELM_IDX_TOKEN_HELD] = snapshot.tokenId().isPresent() ? 1 : 0;
             out[BridgeStationBlockEntity.HELM_IDX_STATUS] = snapshot.status().ordinal();
             out[BridgeStationBlockEntity.HELM_IDX_SATURATED] = snapshot.saturated() ? 1 : 0;
             out[BridgeStationBlockEntity.HELM_IDX_FEASIBLE] = snapshot.feasibleCount();
             out[BridgeStationBlockEntity.HELM_IDX_EXCLUDED] = snapshot.excludedCount();
+            out[BridgeStationBlockEntity.HELM_IDX_THRUST_REQUESTED_X] =
+                    (int) Math.round(snapshot.requested().forceNewtons().x());
+            out[BridgeStationBlockEntity.HELM_IDX_THRUST_REQUESTED_Y] =
+                    (int) Math.round(snapshot.requested().forceNewtons().y());
+            out[BridgeStationBlockEntity.HELM_IDX_THRUST_REQUESTED_Z] =
+                    (int) Math.round(snapshot.requested().forceNewtons().z());
+            out[BridgeStationBlockEntity.HELM_IDX_THRUST_ACHIEVED_PERMILLE] = achievedPermille(snapshot);
+            out[BridgeStationBlockEntity.HELM_IDX_ASSISTS] = assistsBitmask(snapshot.assists());
+            var exclusions = snapshot.exclusions();
+            out[BridgeStationBlockEntity.HELM_IDX_EXCL_DESTROYED] = exclusions.destroyed();
+            out[BridgeStationBlockEntity.HELM_IDX_EXCL_INOPERATIVE] = exclusions.inoperative();
+            out[BridgeStationBlockEntity.HELM_IDX_EXCL_DISABLED] = exclusions.disabled();
+            out[BridgeStationBlockEntity.HELM_IDX_EXCL_HEAT_LOCKED] = exclusions.heatLocked();
+            out[BridgeStationBlockEntity.HELM_IDX_EXCL_POWER_STARVED] = exclusions.powerStarved();
+            out[BridgeStationBlockEntity.HELM_IDX_EXCL_ALIGNMENT_EXCLUDED] = exclusions.alignmentExcluded();
+            out[BridgeStationBlockEntity.HELM_IDX_ALLOCATOR_FAULT] =
+                    snapshot.allocatorFault().map(fault -> fault.ordinal() + 1).orElse(0);
         });
         kinematics.ifPresent(sample -> {
             out[BridgeStationBlockEntity.HELM_IDX_VEL_X] =
@@ -141,6 +231,36 @@ public final class BridgeStatusSourceImpl implements BridgeStatusSource {
         out[BridgeStationBlockEntity.HELM_IDX_DEGRADED_COUNT] = degradedActuatorCount(ship);
         out[BridgeStationBlockEntity.HELM_IDX_SHIP_ALERT] = alerts.view(ship).shipLevel().ordinal();
         return Optional.of(out);
+    }
+
+    /**
+     * How much of the requested force's magnitude the allocator delivered, in thousandths.
+     *
+     * <p>{@code 1000} (fully achieved) when nothing meaningful was requested, so a console never
+     * reads an idle stick as a starved one.
+     */
+    private static int achievedPermille(ControlAuthoritySnapshot snapshot) {
+        double requested = snapshot.requested().forceNewtons().length();
+        if (requested < 1e-6) {
+            return 1000;
+        }
+        double achieved = snapshot.achieved().forceNewtons().length();
+        long permille = Math.round(achieved / requested * 1000.0);
+        return (int) Math.max(0L, Math.min(1000L, permille));
+    }
+
+    private static int assistsBitmask(AssistFlags assists) {
+        int mask = 0;
+        if (assists.damping()) {
+            mask |= 0x1;
+        }
+        if (assists.headingHold()) {
+            mask |= 0x2;
+        }
+        if (assists.velocityMatch()) {
+            mask |= 0x4;
+        }
+        return mask;
     }
 
     @Override
@@ -170,10 +290,87 @@ public final class BridgeStatusSourceImpl implements BridgeStatusSource {
         return viewscreens.status(ship, viewscreenCell, linkedCamera);
     }
 
+    @Override
+    public int shipAlertLevel(ShipKey ship) {
+        return alerts.view(ship).shipLevel().ordinal();
+    }
+
+    @Override
+    public Optional<Long> primaryWeaponMountComponentKey(ShipKey ship) {
+        return firstComponentKey(ship, WeaponTypes.WEAPON_MOUNT);
+    }
+
+    @Override
+    public Optional<Long> primaryLauncherMountComponentKey(ShipKey ship) {
+        return firstComponentKey(ship, LauncherTypes.LAUNCHER_CAPABILITY);
+    }
+
+    @Override
+    public Optional<Long> primaryPointDefenseMountComponentKey(ShipKey ship) {
+        return firstComponentKey(ship, PointDefenseTypes.CAPABILITY);
+    }
+
+    @Override
+    public Optional<Long> primarySensorArrayComponentKey(ShipKey ship) {
+        return firstComponentKey(ship, SensorTypes.SENSOR_ARRAY);
+    }
+
+    private Optional<Long> firstComponentKey(
+            ShipKey ship, dev.voidcraft.model.component.CapabilityId capability) {
+        return components.byCapability(ship, capability).stream()
+                .findFirst()
+                .map(record -> record.key().value());
+    }
+    }
+
     private int degradedActuatorCount(ShipKey ship) {
         return (int) components.byCapability(ship, ThrusterTypes.PROPULSION_ACTUATOR).stream()
                 .filter(record -> record.operatingState() != ComponentOperatingState.OPERATIONAL
                         || !record.health().isIntact())
                 .count();
+    }
+
+    @Override
+    public Optional<Long> nextDesignationToken(SessionKey session, ShipKey ship, StationRole role) {
+        return nextDesignation(knowledge, designations, Objects.requireNonNull(session, "session"),
+                Objects.requireNonNull(ship, "ship"), Objects.requireNonNull(role, "role"));
+    }
+
+    /**
+     * The seat's next designatable contact after its current designation, wrapping, by token value.
+     *
+     * <p>Keyed by the session exactly as {@code ObserverDirectory.ofLedger} keys an observer, so a
+     * player holding two seats steps through the contacts of the seat they pressed the key at.
+     * Package-visible so the ordering rule is tested without a server.
+     */
+    static Optional<Long> nextDesignation(
+            KnowledgeLedger knowledge,
+            TargetDesignationRegistry designations,
+            SessionKey session,
+            ShipKey ship,
+            StationRole role) {
+        ObserverId observer = new ObserverId(session.session());
+        Optional<ObserverKnowledge> held = knowledge.knowledgeOf(observer)
+                .filter(seat -> seat.context().ship().equals(ship) && seat.context().role().equals(role));
+        if (held.isEmpty()) {
+            return Optional.empty();
+        }
+        List<Long> tokens = new ArrayList<>();
+        for (ContactRecord contact : held.get().contacts()) {
+            if (contact.state().plotted() && contact.tier() != ScanTier.NONE) {
+                tokens.add(contact.token().value());
+            }
+        }
+        if (tokens.isEmpty()) {
+            return Optional.empty();
+        }
+        Collections.sort(tokens);
+        long current = designations.of(observer).map(designation -> designation.contact().value()).orElse(0L);
+        for (long token : tokens) {
+            if (token > current) {
+                return Optional.of(token);
+            }
+        }
+        return Optional.of(tokens.get(0));
     }
 }

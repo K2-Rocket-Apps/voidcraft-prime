@@ -2,8 +2,11 @@ package dev.voidcraft.replication.bridge;
 
 import dev.voidcraft.contract.bridge.BridgeAlertProjection;
 import dev.voidcraft.contract.bridge.BridgeReadoutProjection;
+import dev.voidcraft.contract.bridge.DamageControlStationProjection;
 import dev.voidcraft.contract.bridge.EngineeringStationProjection;
 import dev.voidcraft.contract.bridge.HelmStationProjection;
+import dev.voidcraft.contract.bridge.ScienceStationProjection;
+import dev.voidcraft.contract.bridge.TacticalStationProjection;
 import dev.voidcraft.contract.component.ObserverRelation;
 import dev.voidcraft.contract.station.ControlLeaseProjection;
 import dev.voidcraft.contract.station.StationSessionProjection;
@@ -35,6 +38,9 @@ public final class BridgeReadoutProjector {
     private final HelmStationProjector helm = new HelmStationProjector();
     private final EngineeringStationProjector engineering = new EngineeringStationProjector();
     private final StationProjector stations = new StationProjector();
+    private final TacticalStationProjector tactical = new TacticalStationProjector();
+    private final ScienceStationProjector science = new ScienceStationProjector();
+    private final DamageControlStationProjector damageControl = new DamageControlStationProjector();
 
     /**
      * Projects one ship's bridge readout for one seated observer.
@@ -60,7 +66,8 @@ public final class BridgeReadoutProjector {
                 ship,
                 relation,
                 observer.powerPermitted(),
-                observer.damageControlPermitted());
+                observer.damageControlPermitted(),
+                observer.shieldsPermitted());
         if (!alertProjection.available()) {
             // The alert projector's own crew gate is the readout's crew gate. A non-crew observer
             // is refused here rather than receiving a readout with every member blanked, on the
@@ -72,6 +79,13 @@ public final class BridgeReadoutProjector {
                 sources.helm(), sources.components(), ship, relation, observer.flightPermitted());
         EngineeringStationProjection engineeringProjection =
                 engineering.project(sources.reactors(), ship, observer.powerPermitted());
+        TacticalStationProjection tacticalProjection =
+                tactical.project(
+                        sources.shields(), sources.shieldPower().apply(ship), ship, observer.shieldsPermitted());
+        ScienceStationProjection scienceProjection =
+                science.project(sources.components(), ship, observer.sensorsPermitted());
+        DamageControlStationProjection damageControlProjection = damageControl.project(
+                sources.hazards(), sources.repairs(), ship, observer.damageControlPermitted());
         List<StationSessionProjection> roster =
                 stations.projectCrew(sources.stations(), ship, relation, sources.names());
         List<StationSessionProjection> crew = new ArrayList<>();
@@ -97,6 +111,7 @@ public final class BridgeReadoutProjector {
                 tick);
         return new BridgeReadoutProjection(
                 true, 0L, alertProjection, helmProjection, engineeringProjection,
-                List.copyOf(crew), omitted, control);
+                List.copyOf(crew), omitted, control,
+                tacticalProjection, scienceProjection, damageControlProjection);
     }
 }

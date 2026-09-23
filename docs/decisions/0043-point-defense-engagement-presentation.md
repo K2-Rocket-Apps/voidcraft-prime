@@ -1,12 +1,13 @@
 # ADR-0043: Point-defense engagement presentation — what a firing mount announces, what it costs, and what it may not evict
 
-- **Status:** **Proposed** — the presentation Issue #156 specified: a committed point-defense
+- **Status:** **Accepted** — the presentation Issue #156 specified: a committed point-defense
   engagement reaches clients as one aggregated volley per ship per tick, on a channel of its own, to
   the clients inside the same 192 m interest radius every other combat effect uses; the client draws
   it as fast thin tracer streaks in a store separate from the beams', marks a committed interception
-  with a compact kill flash, and a Tactical seat is shown how its array is set. Proved by domain,
-  model, packet, interest, client-store, geometry, renderer, wiring and bandwidth tests on every
-  `./gradlew build`. **Not yet proved:** anything on a live client — see *What was not verified*.
+  with a compact kill flash, and a Tactical seat is shown how its array is set. Domain, model,
+  packet, interest, client-store, geometry, renderer, wiring and bandwidth tests run on every
+  build; [`verification/issue-156-point-defense-presentation/`](../../verification/issue-156-point-defense-presentation/README.md)
+  adds the real-client capture that was previously missing.
 - **Decision date:** 2026-09-19
 - **Owner:** [Issue #156](https://github.com/CrazyMan28/voidcraft-prime/issues/156)
 - **Prerequisites:** [ADR-0002](0002-boundaries-authority-tick-thread-model.md),

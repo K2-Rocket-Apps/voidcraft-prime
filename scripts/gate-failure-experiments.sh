@@ -338,11 +338,52 @@ run_gate "adapter-vs-internal-package" fail "${copy}" "VS_IMPLEMENTATION_PACKAGE
 # client source set's classes in the jar manifest. Removing the client source
 # would leave the check with nothing to assert, so the gate treats an empty
 # expectation as the failure — which is what this experiment seeds.
+#
+# Issue #142: seeding that by deleting every .java file under the client
+# modules used to break this experiment for the wrong reason. `verifyClientOnlyPackaging`
+# depends on the root project's `remapJar`, and Fabric Loom's `remapJar` always
+# recompiles the whole project's `test` source set (it remaps mixin refmaps
+# project-wide, not just for the sourceSets registered with the mod) even
+# though `verifyClientOnlyPackaging` itself never reads test output.
+# `voidcraft-bootstrap`'s tests (added by Issue #31, e.g. CascadeClients.java)
+# legitimately import client-only types, so deleting the client sources made
+# `voidcraft-bootstrap`'s test compilation fail before `verifyClientOnlyPackaging`
+# ever ran — a real compile error, but not the seeded one.
+#
+# Rather than delete real sources voidcraft-bootstrap's tests legitimately
+# compile against, this seeds the defect at the exact point the gate reads it:
+# it overrides `clientClassDirs`/`clientResourcesDir` in the disposable copy's
+# runtime-checks.gradle to an empty file collection, the same effective input
+# the gate would see if the client source set truly produced nothing. Every
+# other module (including voidcraft-bootstrap's tests) still compiles for
+# real, so this exercises the gate's actual "empty expectation" branch instead
+# of an unrelated compile failure.
 # ---------------------------------------------------------------------------
 echo "==> 11/19 client-only packaging gate"
 copy="${workspace}/packaging"; fresh_copy "${copy}"
-find "${copy}/modules/voidcraft-adapter-fabric-client" "${copy}/modules/voidcraft-client" \
-    -name '*.java' -delete 2>/dev/null || true
+python3 - "${copy}/gradle/runtime-checks.gradle" <<'PY'
+import sys
+
+path = sys.argv[1]
+with open(path, encoding="utf-8") as handle:
+    text = handle.read()
+
+original = (
+    "    def clientClassDirs = sourceSets.client.output.classesDirs\n"
+    "    def clientResourcesDir = sourceSets.client.output.resourcesDir\n"
+)
+if original not in text:
+    raise SystemExit("expected clientClassDirs/clientResourcesDir declaration not found")
+
+seeded = (
+    "    def clientClassDirs = project.files()\n"
+    "    def clientResourcesDir = null\n"
+)
+text = text.replace(original, seeded)
+
+with open(path, "w", encoding="utf-8") as handle:
+    handle.write(text)
+PY
 run_gate "client-only-packaging" fail "${copy}" \
     "the client source set produced no classes" verifyClientOnlyPackaging
 
@@ -537,6 +578,20 @@ test -f "${asset}" || {
 }
 rm -f "${asset}"
 run_gate "asset-completeness" fail "${copy}" "Missing blockstate for voidcraft:hull_plating" \
+    test --tests "dev.voidcraft.bootstrap.assets.ClientAssetCompletenessTest"
+
+# The same gate now also reads textures named by item models. A deleted blockstate
+# does not exercise that path: a standalone repair item has no blockstate, and
+# deleting its PNG used to leave the gate green.
+copy="${workspace}/item-texture-completeness"; fresh_copy "${copy}"
+texture="${copy}/modules/voidcraft-client/src/main/resources/assets/voidcraft/textures/item/component_parts.png"
+test -f "${texture}" || {
+    echo "the committed component_parts texture is missing; nothing to seed" >&2
+    exit 1
+}
+rm -f "${texture}"
+run_gate "item-texture-completeness" fail "${copy}" \
+    "texture voidcraft:item/component_parts named by models/item/component_parts.json" \
     test --tests "dev.voidcraft.bootstrap.assets.ClientAssetCompletenessTest"
 
 # ---------------------------------------------------------------------------

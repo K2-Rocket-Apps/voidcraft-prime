@@ -5,8 +5,10 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import dev.voidcraft.domain.sensor.BelievedField;
 import dev.voidcraft.domain.sensor.ContactRecord;
 import dev.voidcraft.domain.sensor.ObserverContext;
+import dev.voidcraft.domain.sensor.RelationSource;
 import dev.voidcraft.domain.sensor.SweepFixtures;
 import dev.voidcraft.domain.targeting.TargetDesignation;
 import dev.voidcraft.domain.targeting.TargetSolution;
@@ -19,7 +21,10 @@ import dev.voidcraft.model.ewar.DecoyIdentity;
 import dev.voidcraft.model.ewar.EwarMode;
 import dev.voidcraft.model.ewar.SpoofTuning;
 import dev.voidcraft.model.sensor.ContactState;
+import dev.voidcraft.model.sensor.DisclosedValue;
 import dev.voidcraft.model.sensor.EmissionProfile;
+import dev.voidcraft.model.sensor.IffRelation;
+import dev.voidcraft.model.sensor.KnowledgeField;
 import dev.voidcraft.model.sensor.Provenance;
 import dev.voidcraft.model.sensor.ScanProgression;
 import dev.voidcraft.model.sensor.ScanThresholds;
@@ -68,6 +73,11 @@ class DecoyContactMergeTest {
         final DecoyContactMerge merge;
 
         Scene() {
+            this(RelationSource.NONE);
+        }
+
+        Scene(RelationSource relations) {
+            fixture.relations = relations;
             SweepFixtures.surveyArray(
                     fixture.registry, SweepFixtures.OBSERVER_SHIP, SensorMode.ACTIVE);
             SweepFixtures.equipTarget(fixture.registry, SweepFixtures.TARGET_SHIP);
@@ -90,7 +100,7 @@ class DecoyContactMergeTest {
                     EwarPowerPort.UNMETERED,
                     SpoofTuning.DEFAULT);
             merge = new DecoyContactMerge(store, fixture.ledger, fixture.world,
-                    fixture::capabilityOf, ScanThresholds.DEFAULT);
+                    fixture::capabilityOf, ScanThresholds.DEFAULT, relations);
         }
 
         int launch(long tick) {
@@ -279,6 +289,45 @@ class DecoyContactMergeTest {
             long decoy = scene.decoyContact().orElseThrow().token().value();
             assertNotEquals(real, decoy);
             assertTrue(decoy > 0L, "a token is positive whatever it names");
+        }
+    }
+
+    @Nested
+    @DisplayName("a decoy reads as its launcher does (Issue #224)")
+    class Relation {
+
+        @Test
+        @DisplayName("a classified decoy carries its launcher's relation, not one of its own")
+        void aDecoyWearsItsLaunchersRelation() {
+            // Hostile for the launcher's real hull and neutral for anything else, so a merge that
+            // asked about the phantom key rather than the emitting ship would be caught.
+            Scene scene = new Scene((target, observerShip) -> Optional.of(
+                    target.equals(SweepFixtures.TARGET_SHIP) ? IffRelation.HOSTILE : IffRelation.NEUTRAL));
+            assertEquals(1, scene.launch(LAUNCH_TICK));
+            ContactRecord decoy = null;
+            for (long tick = LAUNCH_TICK; tick < LAUNCH_TICK + 120L; tick++) {
+                scene.merge(tick);
+                Optional<ContactRecord> held = scene.decoyContact();
+                if (held.isPresent() && held.get().tier() == ScanTier.BETTER) {
+                    decoy = held.get();
+                    break;
+                }
+                held.ifPresent(shallow -> assertTrue(relationOf(shallow).isEmpty(),
+                        "a decoy held at " + shallow.tier() + " must withhold the relation as a real contact does"));
+            }
+            assertTrue(decoy != null, "the decoy never classified");
+            assertEquals(Optional.of(IffRelation.HOSTILE), relationOf(decoy));
+            assertEquals(relationOf(scene.realContact()), relationOf(decoy),
+                    "the decoy and the hull it imitates must not differ on the one field a crew reads first");
+        }
+
+        private Optional<IffRelation> relationOf(ContactRecord record) {
+            for (BelievedField field : record.believed()) {
+                if (field.field() == KnowledgeField.IFF_RELATION) {
+                    return IffRelation.of((DisclosedValue.Bucket) field.value());
+                }
+            }
+            return Optional.empty();
         }
     }
 

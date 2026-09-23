@@ -1,0 +1,8 @@
+{
+  "parent": "block/orientable",
+  "textures": {
+    "top": "voidcraft:block/beam_mount_side",
+    "front": "voidcraft:block/beam_mount_front",
+    "side": "voidcraft:block/beam_mount_side"
+  }
+}

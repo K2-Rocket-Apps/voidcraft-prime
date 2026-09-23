@@ -73,6 +73,7 @@ class DecompressionEffectMathTest {
                 TUNING.effectStepSeconds(),
                 TUNING.maximumAreaScale(),
                 TUNING.bulkheadTriggerGradientPascals(),
+                TUNING.pressureInterlockThresholdPascals(),
                 TUNING.bulkheadMotorWatts(),
                 TUNING.maximumSourcesPerShip(),
                 TUNING.maximumCandidatesPerSource(),

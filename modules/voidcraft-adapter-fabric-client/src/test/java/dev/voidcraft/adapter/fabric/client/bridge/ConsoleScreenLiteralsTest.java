@@ -40,7 +40,38 @@ class ConsoleScreenLiteralsTest {
             "modules/voidcraft-adapter-fabric-client/src/main/java/dev/voidcraft/adapter/fabric/client"
                     + "/bridge/HelmConsoleScreen.java",
             "modules/voidcraft-adapter-fabric-client/src/main/java/dev/voidcraft/adapter/fabric/client"
-                    + "/sensor/ScienceHud.java");
+                    + "/sensor/ScienceHud.java",
+            // Issue #163's Tactical console, on the same terms: the screen, the panel that decides
+            // what it draws, and the surface that draws it.
+            "modules/voidcraft-adapter-fabric-client/src/main/java/dev/voidcraft/adapter/fabric/client"
+                    + "/bridge/TacticalConsoleScreen.java",
+            "modules/voidcraft-adapter-fabric-client/src/main/java/dev/voidcraft/adapter/fabric/client"
+                    + "/bridge/TacticalConsolePanel.java",
+            "modules/voidcraft-adapter-fabric-client/src/main/java/dev/voidcraft/adapter/fabric/client"
+                    + "/bridge/TacticalConsoleSurface.java",
+            // Issue #162's redesign adds the pure presentation the panel draws from.
+            "modules/voidcraft-client/src/main/java/dev/voidcraft/client/tactical/TacticalConsolePresentation.java",
+            "modules/voidcraft-adapter-fabric-client/src/main/java/dev/voidcraft/adapter/fabric/client"
+                    + "/bridge/ScienceConsoleScreen.java",
+            "modules/voidcraft-adapter-fabric-client/src/main/java/dev/voidcraft/adapter/fabric/client"
+                    + "/bridge/CaptainConsoleScreen.java",
+            "modules/voidcraft-adapter-fabric-client/src/main/java/dev/voidcraft/adapter/fabric/client"
+                    + "/bridge/DamageControlConsoleScreen.java",
+            // Issue #166's Helm console redesign, on the same terms: the screen, the panel that
+            // decides what it draws, the surface that draws it, and the pure presentation it draws
+            // from.
+            "modules/voidcraft-adapter-fabric-client/src/main/java/dev/voidcraft/adapter/fabric/client"
+                    + "/bridge/HelmConsolePanel.java",
+            "modules/voidcraft-adapter-fabric-client/src/main/java/dev/voidcraft/adapter/fabric/client"
+                    + "/bridge/HelmConsoleSurface.java",
+            "modules/voidcraft-client/src/main/java/dev/voidcraft/client/helm/HelmConsolePresentation.java",
+            // Issue #164's tactical plot: the panel that decides what it draws and the surface that draws it.
+            "modules/voidcraft-adapter-fabric-client/src/main/java/dev/voidcraft/adapter/fabric/client"
+                    + "/sensor/ContactPlotPanel.java",
+            "modules/voidcraft-adapter-fabric-client/src/main/java/dev/voidcraft/adapter/fabric/client"
+                    + "/sensor/ContactPlotSurface.java",
+            "modules/voidcraft-adapter-fabric-client/src/main/java/dev/voidcraft/adapter/fabric/client"
+                    + "/sensor/ContactPlotPaging.java");
 
     private static final Pattern STRING_LITERAL = Pattern.compile("\"((?:[^\"\\\\]|\\\\.)*)\"");
     private static final Pattern TRANSLATION_KEY = Pattern.compile("^[a-z][a-z0-9_]*(\\.[a-z0-9_]+)+$");
@@ -52,11 +83,18 @@ class ConsoleScreenLiteralsTest {
     // checked against the lang file as a namespace instead of an exact key.
     private static final Pattern KEY_PREFIX_ARGUMENT = Pattern.compile("keyOf\\(\\s*\"([a-z][a-z0-9_.]*)\"");
 
+    // A null-check message names a parameter to whoever broke the call; no player ever sees one,
+    // and demanding a translation key for it would be asking for a lang entry that means nothing
+    // in any language. The message argument is removed before the scan rather than exempted after
+    // it, so a literal that also appears somewhere player-visible is still caught there.
+    private static final Pattern NULL_CHECK_MESSAGE =
+            Pattern.compile("(requireNonNull\\([^\"\\n]*,\\s*)\"(?:[^\"\\\\]|\\\\.)*\"");
+
     @Test
     @DisplayName("no migrated screen carries a raw player-visible string literal")
     void noHardcodedLiteralRemains() throws IOException {
         for (String relative : MIGRATED_SCREENS) {
-            String source = Files.readString(repoRoot().resolve(relative));
+            String source = withoutNullCheckMessages(Files.readString(repoRoot().resolve(relative)));
             List<String> violations = new ArrayList<>();
             Matcher matcher = STRING_LITERAL.matcher(source);
             while (matcher.find()) {
@@ -98,6 +136,37 @@ class ConsoleScreenLiteralsTest {
             }
             assertTrue(missing.isEmpty(), relative + " uses key(s) with no string in en_us.json: " + missing);
         }
+    }
+
+    /** The Tactical console's own files, which Issue #162 requires to carry no palette constant. */
+    private static final List<String> TACTICAL_CONSOLE = List.of(
+            "modules/voidcraft-adapter-fabric-client/src/main/java/dev/voidcraft/adapter/fabric/client"
+                    + "/bridge/TacticalConsoleScreen.java",
+            "modules/voidcraft-adapter-fabric-client/src/main/java/dev/voidcraft/adapter/fabric/client"
+                    + "/bridge/TacticalConsolePanel.java",
+            "modules/voidcraft-adapter-fabric-client/src/main/java/dev/voidcraft/adapter/fabric/client"
+                    + "/bridge/TacticalConsoleSurface.java",
+            "modules/voidcraft-client/src/main/java/dev/voidcraft/client/tactical/TacticalConsolePresentation.java");
+
+    private static final Pattern ARGB_LITERAL = Pattern.compile("0x[0-9A-Fa-f]{6,8}");
+
+    @Test
+    @DisplayName("the Tactical console declares no colour of its own: every hue comes from the shared module")
+    void tacticalConsoleHasNoLocalPalette() throws IOException {
+        for (String relative : TACTICAL_CONSOLE) {
+            String source = Files.readString(repoRoot().resolve(relative));
+            Matcher matcher = ARGB_LITERAL.matcher(source);
+            List<String> colours = new ArrayList<>();
+            while (matcher.find()) {
+                colours.add(matcher.group());
+            }
+            assertTrue(colours.isEmpty(), relative + " declares its own colour(s): " + colours);
+        }
+    }
+
+    /** Strips {@code requireNonNull(x, "x")} messages, which are for a programmer, not a player. */
+    private static String withoutNullCheckMessages(String source) {
+        return NULL_CHECK_MESSAGE.matcher(source).replaceAll("$1\"\"");
     }
 
     private static boolean hasAnyKeyUnder(JsonObject lang, String prefix) {

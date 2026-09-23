@@ -3,6 +3,9 @@ package dev.voidcraft.adapter.fabric.bridge;
 import dev.voidcraft.model.ship.ShipKey;
 import dev.voidcraft.model.space.BlockCell;
 import dev.voidcraft.model.viewscreen.ViewscreenCameraStatus;
+import dev.voidcraft.model.station.SessionKey;
+import dev.voidcraft.model.station.StationRole;
+
 import java.util.Optional;
 
 /**
@@ -51,6 +54,19 @@ public interface BridgeStatusSource {
     Optional<int[]> helmStatus(ShipKey ship);
 
     /**
+     * Tactical's station status for one ship, encoded per
+     * {@code BridgeStationBlockEntity.TACTICAL_STATUS_SIZE}.
+     *
+     * <p>Two fields: that the console has a ship to read at all, and that ship's alert level.
+     * Everything else a Tactical seat sees is published to the seat rather than to the hull —
+     * see {@code TacticalConsoleMenu}.
+     *
+     * @param ship the ship
+     * @return the encoded status, empty when the ship's condition cannot be read
+     */
+    Optional<int[]> tacticalStatus(ShipKey ship);
+
+    /**
      * The bounded external-view instrument status for one ship.
      *
      * @param ship the ship
@@ -71,4 +87,70 @@ public interface BridgeStatusSource {
      * @return current camera link and signal state
      */
     ViewscreenCameraStatus viewscreenStatus(ShipKey ship, BlockCell viewscreenCell, long linkedCamera);
+     * The weapon mount Tactical's console fires, for a ship with more than one.
+     *
+     * <p>A first vertical slice fires one mount per ship rather than offering a mount-selection
+     * UI, exactly as Engineering controls one reactor; see {@link #primaryReactorComponentKey}.
+     *
+     * @param ship the ship
+     * @return the component key value, empty when the ship has no weapon mount
+     */
+    Optional<Long> primaryWeaponMountComponentKey(ShipKey ship);
+
+    /**
+     * The launcher mount Tactical's console fires, for a ship with more than one.
+     *
+     * @param ship the ship
+     * @return the component key value, empty when the ship has no launcher mount
+     */
+    Optional<Long> primaryLauncherMountComponentKey(ShipKey ship);
+
+    /**
+     * The point-defense mount Tactical's console sets the mode of, for a ship with more than one.
+     *
+     * @param ship the ship
+     * @return the component key value, empty when the ship has no point-defense mount
+     */
+    Optional<Long> primaryPointDefenseMountComponentKey(ShipKey ship);
+
+    /**
+     * The sensor array Science's console commands the mode of, for a ship with more than one.
+     *
+     * @param ship the ship
+     * @return the component key value, empty when the ship has no sensor array
+     */
+    Optional<Long> primarySensorArrayComponentKey(ShipKey ship);
+
+    /**
+     * The ship-wide alert severity ordinal a console's light should show, for a console whose
+     * role has no per-role status array of its own (Tactical, Science, Captain, Damage Control):
+     * their live detail travels the {@code voidcraft:bridge_readout} channel instead, but the
+     * physical light is ordinary block-state replication to every nearby player, crew or not, so
+     * it is read here exactly like {@code ENG_IDX_SHIP_ALERT}/{@code HELM_IDX_SHIP_ALERT} are.
+     *
+     * @param ship the ship
+     * @return the {@code AlertLevel} ordinal; nominal (0) for a ship never stepped, never absent
+     */
+    int shipAlertLevel(ShipKey ship);
+
+    /**
+     * The contact a Tactical seat's "next target" control designates: the seat's own next contact
+     * after the one it currently has designated, in its own token order, wrapping round.
+     *
+     * <p>Issue #162's designation surface. Nothing here designates anything: the answer is only the
+     * raw value of a token this seat already holds, which the console then submits as an ordinary
+     * {@code targeting.select_target} command through the station pipeline, where stage 9 decides
+     * whether the seat has actually earned it. Only contacts the seat could designate at all — still
+     * plotted, and scanned past {@code NONE}, the two things {@code TargetSolutionService} requires —
+     * are offered, and only from the knowledge of the seat at this console's ship and role, the check
+     * {@code ObserverDirectory.ofLedger} makes, so the control never steps onto a contact the
+     * pipeline would refuse on sight.
+     *
+     * @param session the seat's station session
+     * @param ship the ship the pressed console belongs to
+     * @param role the pressed console's role
+     * @return the next contact token value, empty when the seat holds no designatable contact
+     */
+    Optional<Long> nextDesignationToken(SessionKey session, ShipKey ship, StationRole role);
+
 }

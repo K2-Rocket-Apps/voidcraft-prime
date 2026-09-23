@@ -467,6 +467,26 @@ public final class PowerAllocationSystem implements ComponentListener, ShipLifec
                     demand,
                     ranks.getOrDefault(node, PowerPriority.CRITICAL)));
         }
+        // Airlock pumps, same idiom, also CRITICAL. A parked lock draws nothing; Issue #129
+        // reserves watts only while a cycle is actually moving gas, and a pump that is served less
+        // than it asked for stalls its cycle in a reported state rather than finishing anyway.
+        for (ComponentRecord record
+                : components.byCapability(ship, AtmosphereTypes.AIRLOCK_CONTROL)) {
+            if (record.operatingState() == ComponentOperatingState.INOPERATIVE
+                    || record.operatingState() == ComponentOperatingState.DESTROYED) {
+                continue;
+            }
+            PowerNodeId node = PowerNodeId.ofComponent(record.key());
+            int demand = extra.getOrDefault(node, 0);
+            if (demand == 0) {
+                continue;
+            }
+            loads.add(new PowerAttachedLoad(
+                    record.key(),
+                    record.placement().cell(),
+                    demand,
+                    ranks.getOrDefault(node, PowerPriority.CRITICAL)));
+        }
         // Door motors are transient CRITICAL loads. An idle door draws nothing; Issue #30 reserves
         // watts only while a manual movement or automatic bulkhead retry is pending.
         for (ComponentRecord record
@@ -795,6 +815,7 @@ public final class PowerAllocationSystem implements ComponentListener, ShipLifec
                 || record.typeId().equals(WeaponTypes.SPINAL_MOUNT)
                 || record.typeId().equals(AtmosphereTypes.LIFE_SUPPORT)
                 || record.typeId().equals(AtmosphereTypes.DOOR)
+                || record.typeId().equals(AtmosphereTypes.AIRLOCK_CONTROLLER)
                 || record.typeId().equals(PointDefenseTypes.MOUNT)
                 || record.typeId().equals(LauncherTypes.LAUNCHER_MOUNT)
                 || SensorTypes.tuningOf(record.typeId()).isPresent()
@@ -829,7 +850,8 @@ public final class PowerAllocationSystem implements ComponentListener, ShipLifec
             return PowerPriority.NORMAL;
         }
         if (record.typeId().equals(AtmosphereTypes.LIFE_SUPPORT)
-                || record.typeId().equals(AtmosphereTypes.DOOR)) {
+                || record.typeId().equals(AtmosphereTypes.DOOR)
+                || record.typeId().equals(AtmosphereTypes.AIRLOCK_CONTROLLER)) {
             // PowerPriority.CRITICAL's own definition is "life-support and other loads that shed
             // only after every other band is gone". Anything else here would mean a ship browns out
             // its own air before its weapons.

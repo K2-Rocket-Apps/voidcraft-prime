@@ -76,6 +76,44 @@ public final class ShieldClassifier {
     }
 
     /**
+     * Classify a ship-local model-space point against a field box, with no frame transform and
+     * no incoming/normal vector.
+     *
+     * <p>Issue #131: a placed emitter's cell is already ship-local, so associating it with a
+     * region needs none of {@link #classify}'s world-to-model step — {@link
+     * dev.voidcraft.model.space.BlockCell#centreInModel()} already is the point to classify. With
+     * no incoming or normal vector, {@link
+     * #classificationVector} always falls back to the normalised offset itself regardless of
+     * occupancy, which is exactly {@link #classify}'s own behaviour for a placement (a static
+     * position, not an impact with a direction), so this shares that method's core arithmetic
+     * rather than re-deriving it.
+     *
+     * <p>Unlike {@link #classify}, this never refuses on occupancy: {@link
+     * ShieldOutsidePolicy#REFUSE}/{@link ShieldInteriorPolicy#REFUSE} exist for an impact outside
+     * the field an attacker chose to aim at, not for a block a player placed on their own hull.
+     * The one refusal that survives is the far-field bound, which exists to catch a field box that
+     * has not yet been fitted to a hull far from the model origin — the caller's cue to retry once
+     * the box is fitted, exactly as an unfitted bank already defers to a later tick.
+     *
+     * @param geometry the field box
+     * @param local the ship-local model-space point to classify
+     * @return the region, or empty when the point is outside {@link
+     *     ShieldFieldGeometry#maxNormalizedDistance()}
+     */
+    public static Optional<ShieldRegion> classifyLocalPoint(ShieldFieldGeometry geometry, ModelPoint local) {
+        Objects.requireNonNull(geometry, "geometry");
+        Objects.requireNonNull(local, "local");
+        ModelVector offset = local.minus(geometry.origin());
+        double nx = offset.x() / geometry.halfExtents().x();
+        double ny = offset.y() / geometry.halfExtents().y();
+        double nz = offset.z() / geometry.halfExtents().z();
+        if (maxAbs(nx, ny, nz) > geometry.maxNormalizedDistance()) {
+            return Optional.empty();
+        }
+        return Optional.of(pickRegion(new ModelVector(nx, ny, nz), geometry.tieOrder()));
+    }
+
+    /**
      * Derive the six face centres and outward axes in world space from the same geometry and
      * frame classification uses. The view is not stored and is not a source of region assignment.
      *

@@ -4,6 +4,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import dev.voidcraft.client.sensor.ScienceHudPresentation;
 import dev.voidcraft.contract.lock.LockProjection;
 import dev.voidcraft.contract.pointdefense.PointDefenseProjection;
 import dev.voidcraft.contract.sensor.ScienceProjection;
@@ -47,7 +48,8 @@ import dev.voidcraft.model.time.TickStamp;
 import dev.voidcraft.replication.lock.LockProjector;
 import dev.voidcraft.replication.sensor.ContactProjector;
 import dev.voidcraft.replication.sensor.ScienceProjector;
-import java.util.HashMap;
+import dev.voidcraft.replication.sensor.ScienceReportCadence;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -122,6 +124,45 @@ class ScienceReplicationHookTest {
     }
 
     @Test
+    @DisplayName("the report a seat that stood up is sent last is vacant, so its HUD stops drawing a picture")
+    void theRetirementReportIsVacant() {
+        assertTrue(ScienceHudPresentation.vacant(ScienceReplicationHook.VACANT),
+                "the client must read the last report as holding nothing");
+        assertTrue(ScienceReplicationHook.VACANT.knowledge().contacts().isEmpty());
+        assertTrue(ScienceReplicationHook.VACANT.locks().isEmpty(),
+                "every lock the seat held is released on the client too");
+    }
+
+    @Test
+    @DisplayName("a seat that stood up is sent the vacant report once; an active or offline one is not")
+    void onlyRetiredOnlineSeatsAreToldOnce() {
+        ScienceReportCadence cadence = new ScienceReportCadence();
+        cadence.sent(1L, ScienceReplicationHook.VACANT, 10L);
+        cadence.sent(2L, ScienceReplicationHook.VACANT, 10L);
+        cadence.sent(3L, ScienceReplicationHook.VACANT, 10L);
+        Map<Long, String> online = Map.of(1L, "stood-up", 2L, "still-seated");
+        List<String> delivered = new ArrayList<>();
+
+        Set<Long> told = ScienceReplicationHook.notifyRetired(cadence, Set.of(2L), online::get,
+                (player, report) -> delivered.add(player + (ScienceHudPresentation.vacant(report) ? ":vacant" : "")));
+
+        assertEquals(Set.of(1L), told, "the seated actor is not told, and the offline one cannot be");
+        assertEquals(List.of("stood-up:vacant"), delivered);
+        assertEquals(Set.of(), ScienceReplicationHook.notifyRetired(cadence, Set.of(2L), online::get,
+                (player, report) -> delivered.add(player)), "a seat is told it stood up once, not every tick");
+    }
+
+    @Test
+    @DisplayName("a vacant report the client could not take is not counted as told")
+    void anUndeliveredVacantReportIsNotCounted() {
+        ScienceReportCadence cadence = new ScienceReportCadence();
+        cadence.sent(1L, ScienceReplicationHook.VACANT, 10L);
+
+        assertEquals(Set.of(), ScienceReplicationHook.notifyRetired(cadence, Set.of(), actor -> "player",
+                (player, report) -> false));
+    }
+
+    @Test
     @DisplayName("a held contact is projected into both the base picture and scan progress")
     void aHeldContactAppearsInProgressToo() {
         ObserverContext science = observer(1L, 100L);
@@ -168,8 +209,8 @@ class ScienceReplicationHookTest {
 
     @Test
     @DisplayName("an unchanged report is not sent again, but a changed one is")
-    void shouldSendDedupesByEquality() {
-        Map<Long, ScienceProjection> lastSent = new HashMap<>();
+    void theHooksCadenceDedupesByEquality() {
+        ScienceReportCadence cadence = new ScienceReportCadence();
         ScienceProjection first = new ScienceProjection(
                 dev.voidcraft.contract.sensor.KnowledgeProjection.empty(), List.of(), Optional.empty(),
                 List.of(), InterferenceBand.NONE,
@@ -179,13 +220,10 @@ class ScienceReplicationHookTest {
                 Optional.empty(), List.of(), InterferenceBand.NONE,
                 Optional.empty());
 
-        assertTrue(ScienceReplicationHook.shouldSend(lastSent, 5L, first),
-                "nothing has been sent to this actor yet");
-        lastSent.put(5L, first);
-        assertFalse(ScienceReplicationHook.shouldSend(lastSent, 5L, first),
-                "an identical report must not be resent");
-        assertTrue(ScienceReplicationHook.shouldSend(lastSent, 5L, changed),
-                "a changed report must be sent");
+        assertTrue(cadence.due(5L, first, 100L), "nothing has been sent to this actor yet");
+        cadence.sent(5L, first, 100L);
+        assertFalse(cadence.due(5L, first, 200L), "an identical report must not be resent");
+        assertTrue(cadence.due(5L, changed, 200L), "a changed report must be sent");
     }
 
     @Test
@@ -297,17 +335,16 @@ class ScienceReplicationHookTest {
     @DisplayName("a mount changing mode changes the report and so re-sends it; an unchanged array does not")
     void aModeChangeResendsTheReport() {
         ObserverContext tactical = seatedAs(StationRoles.TACTICAL, 1L, 100L);
-        Map<Long, ScienceProjection> lastSent = new HashMap<>();
+        ScienceReportCadence cadence = new ScienceReportCadence();
         ScienceProjection before = reportFor(tactical, ship -> new PointDefenseModeCounts(0, 4, 0));
         ScienceProjection unchanged = reportFor(tactical, ship -> new PointDefenseModeCounts(0, 4, 0));
         ScienceProjection after = reportFor(tactical, ship -> new PointDefenseModeCounts(1, 3, 0));
 
-        assertTrue(ScienceReplicationHook.shouldSend(lastSent, 5L, before));
-        lastSent.put(5L, before);
-        assertFalse(ScienceReplicationHook.shouldSend(lastSent, 5L, unchanged),
-                "an array nobody touched must not be resent");
-        assertTrue(ScienceReplicationHook.shouldSend(lastSent, 5L, after),
-                "one mount switched off must reach the console");
+        assertTrue(cadence.due(5L, before, 100L));
+        cadence.sent(5L, before, 100L);
+        assertFalse(cadence.due(5L, unchanged, 104L), "an array nobody touched must not be resent");
+        assertTrue(cadence.due(5L, after, 104L),
+                "one mount switched off is structural and reaches the console at the first interval");
     }
 
     private static ObserverContext seatedAs(StationRole role, long id, long actor) {

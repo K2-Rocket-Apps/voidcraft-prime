@@ -82,11 +82,13 @@ public final class DamageEngine implements ShipLifecycleListener {
     private final Map<ShipKey, Deque<DamageTrace>> traces = new LinkedHashMap<>();
     private final List<Resolved> resolved = new ArrayList<>();
     private final List<DamageCommitObserver> commitObservers = new ArrayList<>();
+    private final List<DamageSubmitObserver> submitObservers = new ArrayList<>();
     private final Map<ShipKey, dev.voidcraft.model.space.BlockRegion> invalidationReservations =
             new LinkedHashMap<>();
     private TickStamp tick = new TickStamp(0L);
     private long nextBlockPlanId = 1L;
     private long damagePublicationFailures;
+    private long submitObserverFailures;
     private int roundRobinOffset;
 
     public DamageEngine(
@@ -133,6 +135,23 @@ public final class DamageEngine implements ShipLifecycleListener {
         commitObservers.add(Objects.requireNonNull(observer, "observer"));
     }
 
+    /**
+     * Subscribe to accepted damage requests.
+     *
+     * <p>Registration is a composition-root activity and belongs before the first tick. See
+     * {@link DamageSubmitObserver} for why a commit is not the same fact as an attack.
+     *
+     * @param observer the subscriber
+     */
+    public void addSubmitObserver(DamageSubmitObserver observer) {
+        submitObservers.add(Objects.requireNonNull(observer, "observer"));
+    }
+
+    /** @return how many times a submit observer threw, saturating; each failure left the request queued */
+    public long submitObserverFailures() {
+        return submitObserverFailures;
+    }
+
     public Optional<Long> boundFrameVersion(ShipHandle ship) {
         BoundFrame bound = frames.get(Objects.requireNonNull(ship, "ship").ship());
         return bound != null && bound.ship().equals(ship)
@@ -159,15 +178,32 @@ public final class DamageEngine implements ShipLifecycleListener {
             return DamageResult.unavailable(
                     DamageFault.of(DamageFaultCode.INVALID_HIT, request.ship()));
         }
+        DamageResult<QueuedDamage> queued;
         try {
             ModelPoint localImpact = bound.frame().toModel(request.impact());
             localImpact.containingCell();
             Optional<ModelVector> localIncoming = request.incoming().map(bound.frame()::toModel);
-            return state.enqueue(request, localImpact, localIncoming, tick);
+            queued = state.enqueue(request, localImpact, localIncoming, tick);
         } catch (IllegalArgumentException invalidGeometry) {
             return DamageResult.unavailable(
                     DamageFault.of(DamageFaultCode.INVALID_HIT, request.ship()));
         }
+        // Outside the geometry guard, so an observer's own failure is never misreported as an
+        // invalid hit on a request that was in fact queued.
+        if (queued.isAvailable()) {
+            for (DamageSubmitObserver observer : submitObservers) {
+                try {
+                    observer.onDamageSubmitted(request, tick);
+                } catch (RuntimeException failed) {
+                    // The request is already queued; a listener's failure must not undo that or
+                    // abandon the caller's remaining shots, which were paid for.
+                    if (submitObserverFailures < Long.MAX_VALUE) {
+                        submitObserverFailures++;
+                    }
+                }
+            }
+        }
+        return queued;
     }
 
     /** Binds the P1-fixed frames and opens every active ship's tick-local resolution view. */

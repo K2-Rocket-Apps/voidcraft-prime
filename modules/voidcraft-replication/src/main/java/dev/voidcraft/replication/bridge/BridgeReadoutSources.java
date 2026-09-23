@@ -2,12 +2,19 @@ package dev.voidcraft.replication.bridge;
 
 import dev.voidcraft.domain.bridge.BridgeAlertSystem;
 import dev.voidcraft.domain.component.ComponentRegistry;
+import dev.voidcraft.domain.hazard.HazardSystem;
 import dev.voidcraft.domain.helm.HelmSystem;
 import dev.voidcraft.domain.power.ReactorThermalSystem;
+import dev.voidcraft.domain.repair.RepairSystem;
+import dev.voidcraft.domain.shield.ShieldSystem;
 import dev.voidcraft.domain.station.StationProtocol;
 import dev.voidcraft.domain.station.StationRegistry;
+import dev.voidcraft.model.shield.ShieldPowerView;
+import dev.voidcraft.model.ship.ShipKey;
 import dev.voidcraft.replication.station.CrewNames;
 import java.util.Objects;
+import java.util.Optional;
+import java.util.function.Function;
 
 /**
  * The committed authoritative state one bridge readout is derived from, bundled once.
@@ -25,6 +32,11 @@ import java.util.Objects;
  * @param stations the authoritative station session and lease state
  * @param registry the physical station index a lease's descriptor is resolved through
  * @param names how a resolved actor becomes something a console may display
+ * @param shields the authoritative shield system, Tactical's own detail
+ * @param hazards the authoritative hazard system, half of Damage Control's own detail
+ * @param repairs the authoritative repair system, the other half of Damage Control's own detail
+ * @param shieldPower each hull's committed shield power picture, which tells Tactical whether each
+ *     region's emitters were fed this tick (Issue #162)
  */
 public record BridgeReadoutSources(
         BridgeAlertSystem alerts,
@@ -33,7 +45,11 @@ public record BridgeReadoutSources(
         ReactorThermalSystem reactors,
         StationProtocol stations,
         StationRegistry registry,
-        CrewNames names) {
+        CrewNames names,
+        ShieldSystem shields,
+        HazardSystem hazards,
+        RepairSystem repairs,
+        Function<ShipKey, Optional<ShieldPowerView>> shieldPower) {
 
     public BridgeReadoutSources {
         Objects.requireNonNull(alerts, "alerts");
@@ -43,5 +59,9 @@ public record BridgeReadoutSources(
         Objects.requireNonNull(stations, "stations");
         Objects.requireNonNull(registry, "registry");
         Objects.requireNonNull(names, "names");
+        Objects.requireNonNull(shields, "shields");
+        Objects.requireNonNull(hazards, "hazards");
+        Objects.requireNonNull(repairs, "repairs");
+        Objects.requireNonNull(shieldPower, "shieldPower");
     }
 }

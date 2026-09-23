@@ -107,9 +107,11 @@ Nothing here logs at `WARN` or above, on purpose: a console block placed in the 
 legitimately owns no ship, and a decorative console is not a fault.
 
 [`scripts/station-binding-smoke.sh`](../scripts/station-binding-smoke.sh) drives the whole flow
-against a real dedicated server — spawn a fixture ship, place a `voidcraft:helm_console` and a
-`voidcraft:engineering_console` at shipyard coordinates, and assert that
-`/voidcraftdev inspect station` reports both bound at their own ship-local cells.
+against a real dedicated server — spawn a fixture ship, place all six console blocks
+(`voidcraft:helm_console`, `voidcraft:engineering_console`, `voidcraft:tactical_console`,
+`voidcraft:science_console`, `voidcraft:captain_console`, and `voidcraft:damage_control_console`,
+Issue #135) at shipyard coordinates, and assert that `/voidcraftdev inspect station` reports all
+six bound at their own ship-local cells — a full bridge built from blocks alone.
 
 [`scripts/helm-flight-smoke.sh`](../scripts/helm-flight-smoke.sh) is its flight counterpart. It
 spawns a real ship, installs the rig on it, and asserts what a headless server can honestly
@@ -140,8 +142,9 @@ each `component#N`.
 | `/voidcraftdev fixture remove <ship>` | Removes exactly the components and stations `fixture install` created. Refuses if none is installed. |
 | `/voidcraftdev fixture reset <ship>` | `remove` then `install`, minting fresh identities. |
 | `/voidcraftdev inspect ship <ship>` | Lifecycle state, transform, and kinematics. |
-| `/voidcraftdev inspect component <ship>` | Every live component: type, health, operating state, revision. |
-| `/voidcraftdev inspect atmosphere <ship>` | Compartment topology **and gas**: rooms with volume, boundary faces, pressure in pascals, oxygen percentage, and any life-support units serving them (marked `STARVED` when they are drawing less than they asked for); apertures with kind, state, area, endpoints, and vacuum flag; the published version against the mirror version, the dirty and ownership flags, the queued-cell backlog, the durable breach count, and what last marked the mirror dirty. One ship-level line reports whether the last atmosphere solve ran or degraded and by what reason, the active compartment and connection counts, and the tick's ledger ΓÇö moles vented to space and moles added and scrubbed by life support. Reach for this when a room reports the wrong volume, a breach will not clear, or a room is not being kept breathable: the ledger line says whether gas is leaving faster than life support can replace it, and the `DEGRADED` reason says when the solve declined to run at all. |
+| `/voidcraftdev inspect component <ship>` | Every live component: type, health, operating state, revision, the ship-local cell it occupies, the ship-local `forward=` axis it faces, and — when it was authored from a placed block rather than from the fixture rig — `from=<block>@<cell>`, the block it came from; then `topics=` (what this component's rule promised to tell downstream) and `queued=` (how many of those consequences are still queued). The header line adds `refusedSamples=`: how many sampled cells a discovery rule declined to author for this ship. A refused cell authors no component, so it appears on no line below — without that number a bank of blocks a rule would not author looks exactly like no blocks at all. It is a rate rather than a population; discovery re-evaluates every cell on every revalidation. The axis is on this line because of Issue #130: until a thruster's thrust axis came from the way its block was placed, every discovery rule authored the same `(0,1,0)` and there was nothing to look at. It is now the first thing to check when a hand-built ship accelerates toward the wrong heading. |
+| `/voidcraftdev inspect atmosphere <ship>` | Compartment topology **and gas**: rooms with volume, boundary faces, pressure in pascals, oxygen percentage, and any life-support units serving them (marked `STARVED` when they are drawing less than they asked for); apertures with kind, state, area, endpoints, and vacuum flag; the published version against the mirror version, the dirty and ownership flags, the queued-cell backlog, the durable breach count, and what last marked the mirror dirty. One ship-level line reports whether the last atmosphere solve ran or degraded and by what reason, the active compartment and connection counts, and the tick's ledger ΓÇö moles vented to space and moles added and scrubbed by life support. Reach for this when a room reports the wrong volume, a breach will not clear, or a room is not being kept breathable: the ledger line says whether gas is leaving faster than life support can replace it, and the `DEGRADED` reason says when the solve declined to run at all. Issue #128 makes the sealing palette and both one-cell door blocks placeable; see [`docs/atmosphere-blocks.md`](atmosphere-blocks.md) for the hand-built compartment walkthrough. |
+| `/voidcraftdev inspect airlock <ship>` | Every airlock controller on one hull: the cycle's phase (`IDLE`, `EQUALISING`, `UNLOCKED`, `RESEALING`), which side it is working toward, why it is not advancing (`AirlockStall`), how long it has been in this phase, the pump's demanded and served watts, the lock and the compartment beside it with their pressures, the two apertures the layout resolved, the moles the pump moved this tick, and **the last interlock decision with the numbers that reached it** — verdict, differential, both sides, and the rating. A parked lock reports no rooms, because a cycle that is not running resolves no topology; the command resolves the layout on demand for that row instead, so an idle line still says whether the block is standing in a lock at all. Reach for this when a lock will not let anyone through: a pump with no watts, a room with no air to spare, and a door that is not allowed to open yet all look identical from inside the lock. See [ADR-0049](decisions/0049-pressure-interlock-airlock-cycle-and-exterior-access.md). |
 | `/voidcraftdev inspect hazard <ship>` | Retained authoritative fires and their causal damage source, changed tick, severity, cell, derived `SUPPRESS_HAZARD` work, and whether the active-fire budget was exhausted. This reads the bounded server view; it never samples a hull or asks a client to explain a fire. |
 | `/voidcraftdev inspect power <ship>` | Power network topology, isolation, and backlog. |
 | `/voidcraftdev inspect reactor <ship>` | Reactor mode, heat, coolant, and network load. |
@@ -152,6 +155,8 @@ each `component#N`.
 | `/voidcraftdev inspect station <ship>` | Bound stations, seats, sessions, and leases. |
 | `/voidcraftdev inspect lock <ship>` | Every target lock the crew of that hull hold: state, cause, delivered quality, acquisition progress, the grace and retention clocks, the interference against it, and the ship each one is on. |
 | `/voidcraftdev helm <ship> <maneuver>` | Takes the Helm stick with a server-origin grant and holds one full-deflection maneuver: `forward`, `back`, `up`, `down`, `port`, `starboard`, `yawleft`, `yawright`, `stop`, `estop`. The stick is held until another maneuver replaces it, exactly as a console key's is. **This bypasses the station lease a console would hold, and nothing else** — the token, sequence, and rate checks, `FlightController`, `ControlAllocator`, and P10 are all the production ones, and nothing here writes a velocity, a throttle, or a wrench. It exists because a dedicated server driven from its own terminal has no player to stand at a console, so without it there is no way to fly a ship headlessly; `scripts/helm-flight-smoke.sh` is its consumer. A grant takes the stick from whoever held it, which the reply says out loud. |
+| `/voidcraftdev airlock cycle <ship> <controller> <interior\|exterior>` | Asks one airlock controller to cycle toward one of its two sides. Unlike `helm`, which bypasses only the lease, this **calls the subsystem directly and so skips the whole station pipeline** — authentication, the submission budget, the replay watermark, payload shape, the lifecycle fence, the Damage Control domain, the control lease, the station context, the exterior-access entitlement, and the ADR-0018 audit. Everything below that boundary is the production path: the interlock, the pump's watts, the conserved gas transfer, and the revision-fenced commit. It exists because a headless server has no player to stand at a console block, and it is why the suite needs `-Dvoidcraft.devCommands=true` plus permission level 4. |
+| `/voidcraftdev airlock override <ship> <door>` | Hand-cranks one door past its pressure interlock, with the same direct call and the same list of things it skips. It needs no watts, which is the whole point of it — the ship it exists for is the one whose reactor is out. On a pressurised hull this really does vent the compartment behind the door; that is what an override is. |
 | `/voidcraftdev power breaker <ship> <component> <true\|false>` | Opens/closes a breaker (`PowerCommands#setBreaker`, `SERVER` origin). |
 | `/voidcraftdev power priority <ship> <component> <CRITICAL\|HIGH\|NORMAL\|LOW\|SHED>` | Changes a consumer's load-shedding priority. |
 | `/voidcraftdev reactor scram <ship> <reactor>` | Emergency shutdown. |
@@ -461,6 +466,194 @@ An emitter is silent for four independent reasons, and all four are states the r
 simulation can already put it in: standby, unpowered, damaged past its tuned floor, or saturated
 with heat. If a jammer appears to be doing nothing, `inspect component` and `inspect power` answer
 which of the four it is.
+
+## Building a flyable rig by hand
+
+**A rig no longer has to come from `fixture install`.** Issue #130 registered two placeable
+propulsion blocks and the discovery rule that turns them into actuators, so a hull built out of
+placed blocks now has real, commandable thrust:
+
+| Block | Component it authors | Rated thrust | Alignment |
+|---|---|---|---|
+| `voidcraft:thruster` | `voidcraft:thruster/maneuvering` | 250 kN | none — it exists to answer demands off its own axis |
+| `voidcraft:main_engine` | `voidcraft:thruster/main_engine` | 2.5 MN | a 15° spinal cone about its own thrust axis |
+
+Both are six-way directional blocks. **The block's facing is where the exhaust goes, and the force
+on the hull is the opposite** — a nozzle facing north (`-Z`) pushes the hull toward `+Z`, which is
+`HelmIntent`'s "forward". Placing one points the nozzle back at you — the same
+front-faces-the-player rule vanilla's directional blocks use — so the thruster shoves the hull
+away from you: bolt one to a hull's aft face and the ship accelerates forward. `inspect component` prints the authored axis as `forward=`, and
+[ADR-0046](decisions/0046-placed-thruster-orientation-and-discovery-refusal.md) is where the
+convention and the facing-to-ship-axis boundary are recorded.
+
+Ratings are uniform and sized against the one hull mass this repository has measured: a real 7×7
+plate is 122 500 kg, or 2 500 kg per block, so 250 kN holds about ten blocks of structure against
+one gravity. The build rule that follows is discoverable by building — roughly one maneuvering
+thruster per ten blocks to hover, and more to manoeuvre.
+
+A freshly placed actuator reports `power=0.00` until the power allocator serves it, and ADR-0016
+attaches an actuator to a network by adjacency, so **a thruster bolted to bare hull is unpowered
+and `inspect propulsion` says `excluded=POWER_STARVED`.** That is the correct reading and not a
+defect — feed it from a hand-built power trunk (below) and `inspect propulsion` reports it fed on
+the next P5. `/voidcraftdev propulsion setpowerfraction` is not a way around a starved trunk:
+`PowerAllocationSystem` owns that field and rewrites it at the next P5, one tick later.
+
+### Building a powered trunk by hand
+
+Issue #127 registered the four remaining power blocks and a placeable reactor core, so a hand-built
+hull's actuators, consoles, and shields can now draw from watts a player generated rather than only
+from `fixture install`'s rig:
+
+| Block | Component it authors | Default declared capacity | Notes |
+|---|---|---|---|
+| `voidcraft:power_conduit` | `voidcraft:power/conduit` | — | Issue #33; a conducting path segment, standard link rating |
+| `voidcraft:emergency_cable` | `voidcraft:power/conduit` | — | Issue #33; a metered, temporary conduit at a lower link rating |
+| `voidcraft:power_breaker` | `voidcraft:power/breaker` | — | starts **closed**; opening it never happens by placing or breaking the block, only through the Engineering console or `/voidcraftdev power breaker` |
+| `voidcraft:power_generator` | `voidcraft:power/generator` | 64 W | the auxiliary reactor profile |
+| `voidcraft:power_storage` | `voidcraft:power/storage` | 32 watt-ticks | charges on surplus, discharges on deficit |
+| `voidcraft:power_consumer` | `voidcraft:power/consumer` | 8 W | sheds by priority under `PowerPriority` |
+| `voidcraft:reactor_core` | `voidcraft:power/generator` | 1024 W | the **warp-core** reactor profile — the same component type `power_generator` authors, at a declared capacity above `ReactorTuning`'s warp-core threshold |
+
+Every one of these rules has been wired into the composition root since Issue #15
+(`PowerDiscoveryRules.registerInto`); what Issue #127 added was the Minecraft blocks themselves and
+`reactor_core`'s own rule. `reactor_core` is deliberately not a sixth power-node type — ADR-0017 D1
+gives every `power/generator` node a ramped ceiling and a tuning profile chosen by declared
+capacity, so placing a `reactor_core` is how a player builds the *warp-core* reactor a
+`power_generator` never is, through the exact same `ReactorThermalSystem` and the exact same
+Engineering console reactor controls. See
+[ADR-0047](decisions/0047-placed-power-blocks-and-the-reactor-core.md).
+
+The breaker is the one block whose blockstate is not fixed at placement: right-click nothing on it
+and its visible open/closed state stays whatever the network last committed, re-derived every
+server tick from `PowerLinkExtension.closed()` through a bootstrap-supplied read callback — never a
+second way to flip the switch. `inspect power` and `inspect component` remain the authoritative
+readers; the block's own appearance is presentation only.
+
+`scripts/power-block-flight-smoke.sh` drives the whole trunk against a real dedicated server: it
+builds the table above into one connected network beside a placed thruster, and asserts from
+`inspect power` and `inspect propulsion` that the network forms, the thruster stops reporting
+`POWER_STARVED`, and opening the placed breaker through `/voidcraftdev power breaker` isolates the
+network exactly as a fixture-installed breaker does.
+
+`/voidcraftdev fixture install` **refuses on a hull that already has placed actuators.** The
+allocator finds actuators by capability query with no origin filter, so installing the rig on top
+of thrusters somebody bolted on would give roughly double the thrust the rig sized for and a
+reactor undersized for the combined load. Break the blocks, or fly the hull you built — with power
+you built too, per the table above.
+
+`scripts/block-built-flight-smoke.sh` drives the whole placement path against a real dedicated
+server: it assembles a real Valkyrien Skies ship, asserts the hull has no actuators at all, places
+thruster blocks in the ship's own shipyard region with `/setblock`, and then asserts from the
+server's own `inspect component` output that each nozzle authored thrust on the opposite axis, that
+a rotation re-authors the axis, and that breaking a block removes exactly its own actuator. It
+never runs `fixture install` — and it asserts that it never did, because a run that quietly
+installed one would be measuring the fixture instead of the placement path.
+
+Breaking a thruster off removes its component and re-solves the feasible set, which is what makes
+Issue #12's asymmetric-thrust behaviour something an attacker can cause: shoot one side's
+thrusters off and the surviving side torques the hull.
+
+## Building a shield array by hand
+
+**A shield array no longer has to come from `fixture install` either.** Issue #131 registered a
+placeable `voidcraft:shield_emitter` block and `ShieldDiscoveryRules`, the discovery rule that
+turns a placed one into a `voidcraft:shield/emitter` component. Unlike a thruster, the block has no
+facing — `inspect component` prints one blockstate variant, not six — because which of the six
+regions an emitter serves is derived from *where* it sits on the hull, not which way it is turned:
+`ShieldSystem` classifies a placed emitter's ship-local cell against the ship's own fitted field
+box the same way a hit is classified, and re-derives that association whenever the box itself
+moves (a hull extension) as well as whenever an emitter appears or disappears. Placing one on the
+ship's forward face makes it serve the FORWARD region; on the aft face, AFT; and so on for PORT,
+STARBOARD, DORSAL, and VENTRAL. See
+[ADR-0048](decisions/0048-shield-emitter-block-placement-and-region-association.md) for exactly how
+and why, including the interaction with a hull extension moving the fitted box.
+
+`/voidcraftdev inspect shield <ship>` reports each region's live emitter count, so placing several
+emitters on one face and none on another shows up directly as that region gaining emitter-backed
+recharge while the bare one has none. `/voidcraftdev shield hit <ship> <x> <y> <z>` against a
+block-built array resolves the same way it does against a fixture-installed one, because both are
+the same component type read through the same region state — nothing about hit resolution knows or
+cares how an emitter was registered.
+
+A freshly placed emitter is unpowered until the allocator serves it, for the identical
+adjacency reason a freshly placed thruster is: `PowerAllocationSystem` has attached shield
+emitters to a network by adjacency since Issue #21, with no origin filter, so a block-placed
+emitter bolted to bare hull is `ISOLATED` exactly as a block-placed thruster is
+`POWER_STARVED` — and exactly as with thrusters, the only power blocks registered today are
+`voidcraft:power_conduit` and `voidcraft:emergency_cable`, so a fully hand-built hull cannot yet
+demonstrate real recharge until [Issue #127](https://github.com/CrazyMan28/voidcraft-prime/issues/127)
+registers a placeable generator.
+
+`ShieldEmitterTypes.EMITTER_BLOCK` reuses `voidcraft:shield_emitter`, the id
+`ProductionMaterialCatalog` has priced as a `ship_system` since Issue #24, exactly as the thruster
+blocks reused ids `ProductionMaterialCatalog` already named.
+
+`scripts/block-built-shield-smoke.sh` drives the placement path against a real dedicated server,
+the same negative-control shape `scripts/block-built-flight-smoke.sh` uses: it asserts the hull has
+no emitters, places `voidcraft:shield_emitter` blocks with `/setblock`, and asserts from
+`inspect shield` and `shield hit` that a block-built array behaves the way a fixture-installed one
+does — and that no run ever called `fixture install`.
+
+## Boarding a pressurised ship from vacuum
+
+**This is the walkthrough Issue #129 exists for**: getting a player inside a pressurised hull, in
+space, without killing the crew. It needs `-Dvoidcraft.devCommands=true` and permission level 4, and
+a hull you have already sealed by hand — [`docs/atmosphere-blocks.md`](atmosphere-blocks.md) has that
+part.
+
+Build the lock. It is three blocks and a power run:
+
+| Block | Where | Why |
+|---|---|---|
+| `voidcraft:pressure_door` | in the wall between the lock and the cabin | the inward door |
+| `voidcraft:pressure_door` | in the outer hull of the lock | the door to space |
+| `voidcraft:airlock_controller` | anywhere touching the lock's air | the cycle's own state |
+| `voidcraft:power_conduit` | reaching both doors and the controller | the pump and the door motors |
+| `voidcraft:power_generator` (or `reactor_core`) | on that trunk | watts for all three |
+
+A lock is any compartment with **one** door to vacuum and **one** door to somewhere else. Nothing is
+paired by hand; the controller serves the room it is bolted to. Two doors to space, two doors inward,
+or one door that touches three rooms is reported as `AMBIGUOUS_LAYOUT` rather than guessed at; a door
+wider than the cycle drives is `APERTURE_TOO_WIDE`, because that is a hangar and a different mistake.
+
+Then:
+
+1. `/voidcraftdev inspect component <ship>` — confirm the controller was discovered from the block:
+   the line reads `voidcraft:atmosphere/airlock_controller ... from=voidcraft:airlock_controller@<cell>`.
+   Note its `component#N` id, and the two doors' ids.
+2. `/voidcraftdev inspect airlock <ship>` — the row should read `phase=IDLE stall=NONE`, with the
+   parked line naming the lock and both apertures. If it says `NOT_AN_AIRLOCK`, the room does not
+   have both doors; if `NO_COMPARTMENT`, the block is not touching the lock's air.
+3. `/voidcraftdev inspect atmosphere <ship>` — the lock and the cabin should both be near 101325 Pa,
+   and the `ledger` line should be quiet. Write the cabin's pressure down; step 8 checks it.
+4. Try to open the outer door directly: it must be **refused**. Through a Damage Control console the
+   refusal is `COMPONENT_UNAVAILABLE`; `inspect airlock` then names the interlock verdict
+   `REFUSED_DIFFERENTIAL` with the differential that decided it. This is the acceptance criterion
+   "opening a door across a documented pressure differential is refused with a typed fault".
+5. `/voidcraftdev airlock cycle <ship> <controller> exterior`. Watch `inspect airlock`: the phase
+   moves `EQUALISING → UNLOCKED → RESEALING → IDLE`, and `inspect atmosphere` shows the lock's
+   pressure falling while the **cabin's barely moves** — the pump sends the lock's air into the ship
+   rather than venting it.
+6. Walk out through the open outer door while the phase is `UNLOCKED`. It holds for
+   `AirlockTuning.defaults().unlockedHoldTicks()` — five seconds — and then reseals on its own,
+   whether or not you are still standing in it. If you are, the reseal reports `DOOR_REFUSED` and
+   retries rather than closing on you.
+7. From outside, `/voidcraftdev airlock cycle <ship> <controller> interior`. The lock repressurises
+   from the cabin and the inward door opens. Walk in.
+8. `/voidcraftdev inspect atmosphere <ship>` again. The cabin's pressure should be within a percent
+   or two of what you wrote down in step 3, and the `ledger` line should account the difference as
+   vacuum loss — the few hundred pascals left in the lock each time the outer door opened. **No moles
+   are created or destroyed outside that term.**
+
+To see the cycle stall rather than complete, open the breaker feeding the trunk
+(`/voidcraftdev power breaker <ship> <breaker> false`) and cycle again: `inspect airlock` reports
+`stall=UNPOWERED` with `power=0/48W`, the phase stays `EQUALISING`, and the door does not move.
+Closing the breaker resumes the same cycle.
+
+To see the manual override, run `/voidcraftdev airlock override <ship> <outer-door>` on a pressurised
+lock. The door opens across the differential the interlock refused in step 4, and the lock vents. That
+is the documented cost; what it cannot bypass is in
+[ADR-0049](decisions/0049-pressure-interlock-airlock-cycle-and-exterior-access.md) D7.
 
 ## Manual test walkthrough
 

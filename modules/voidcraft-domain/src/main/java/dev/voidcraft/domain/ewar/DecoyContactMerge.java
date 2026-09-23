@@ -6,6 +6,7 @@ import dev.voidcraft.domain.sensor.KnowledgeLedger;
 import dev.voidcraft.domain.sensor.Observation;
 import dev.voidcraft.domain.sensor.ObservationGeometry;
 import dev.voidcraft.domain.sensor.ObserverKnowledge;
+import dev.voidcraft.domain.sensor.RelationSource;
 import dev.voidcraft.domain.sensor.SensorWorldView;
 import dev.voidcraft.domain.sensor.ShipTruth;
 import dev.voidcraft.domain.sensor.TruthReduction;
@@ -78,6 +79,7 @@ public final class DecoyContactMerge {
     private final SensorWorldView world;
     private final Function<ShipKey, Optional<SensorCapability>> suites;
     private final ScanThresholds thresholds;
+    private final RelationSource relations;
 
     /**
      * @param store the bounded projections a decoy launcher has placed
@@ -92,11 +94,31 @@ public final class DecoyContactMerge {
             SensorWorldView world,
             Function<ShipKey, Optional<SensorCapability>> suites,
             ScanThresholds thresholds) {
+        this(store, ledger, world, suites, thresholds, RelationSource.NONE);
+    }
+
+    /**
+     * @param store the bounded projections a decoy launcher has placed
+     * @param ledger the per-observer knowledge a decoy is merged into
+     * @param world how an observer's hull is located, for the range and bearing a decoy reports
+     * @param suites the observer's own sensor envelope, which decides how deep a decoy can be read
+     * @param thresholds the configured scan floors, shared with the real sweep
+     * @param relations the same relation source the sweep asks, which a decoy is read through as
+     *     its launcher (Issue #224)
+     */
+    public DecoyContactMerge(
+            SpoofProjectionStore store,
+            KnowledgeLedger ledger,
+            SensorWorldView world,
+            Function<ShipKey, Optional<SensorCapability>> suites,
+            ScanThresholds thresholds,
+            RelationSource relations) {
         this.store = Objects.requireNonNull(store, "store");
         this.ledger = Objects.requireNonNull(ledger, "ledger");
         this.world = Objects.requireNonNull(world, "world");
         this.suites = Objects.requireNonNull(suites, "suites");
         this.thresholds = Objects.requireNonNull(thresholds, "thresholds");
+        this.relations = Objects.requireNonNull(relations, "relations");
     }
 
     /**
@@ -198,7 +220,11 @@ public final class DecoyContactMerge {
         ObservationGeometry geometry = new ObservationGeometry(
                 anchor.distanceTo(estimate.position()),
                 SensorGeometry.bearingDegrees(anchor, estimate.position()),
-                estimate.velocity().length() > UNDER_WAY_METRES_PER_SECOND);
+                estimate.velocity().length() > UNDER_WAY_METRES_PER_SECOND,
+                // A decoy imitates its launcher's return, so it is read as the launcher is. Any
+                // other answer — no relation, or a fixed one — would be a field a real contact at
+                // the same tier never carries, and a tell (Issue #224).
+                relations.relationOf(projection.emittingShip(), knowledge.context().ship()));
         ShipTruth truth = ShipTruth.of(
                         projection.phantom(),
                         estimate.position(),

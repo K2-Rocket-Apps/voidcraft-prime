@@ -58,6 +58,12 @@ public final class WeaponTracerGeometry {
      * not built three times — so the core cannot drift out of the glow it is meant to sit inside at
      * any transform.
      *
+     * <p>Equivalent to {@link #buildLayered(Matrix4dc, ModelPoint, ModelPoint, WeaponTracerStyle,
+     * Vector3dc, ScreenSpaceFloor)} with a {@code null} floor: the far-field ribbon is exactly
+     * {@link WeaponTracerStyle#distantHalfWidthMetres()}, unwidened. Kept as its own overload so
+     * every caller with no camera in hand — every test in this class among them — is not made to
+     * invent one.
+     *
      * @param shipToWorld the ship's model-to-world transform for this frame
      * @param originModel the mount's ship-local firing point
      * @param endpointModel the shot's ship-local terminus, hit or max-range miss
@@ -69,6 +75,34 @@ public final class WeaponTracerGeometry {
     public static Layered buildLayered(
             Matrix4dc shipToWorld, ModelPoint originModel, ModelPoint endpointModel,
             WeaponTracerStyle style, Vector3dc viewpoint) {
+        return buildLayered(shipToWorld, originModel, endpointModel, style, viewpoint, null);
+    }
+
+    /**
+     * Builds the whole layered discharge for one tracer, holding the far-field ribbon to a minimum
+     * apparent width on screen when {@code screenSpaceFloor} is given.
+     *
+     * <p>Issue #149's far-field fallback conserved the pre-layering colour and width, and Issue
+     * #187's evidence showed why width alone does not stay legible: at 120m a turret's 12cm
+     * fallback subtends about one pixel ({@code verification/issue-149-beam-vfx/09-both-at-120m.png}),
+     * which keeps the colour honest but not visible. {@code screenSpaceFloor}, when not {@code
+     * null}, widens the far-field ribbon with range so it never thins below a floor measured in
+     * pixels rather than metres — see {@link ScreenSpaceFloor} for why that conserves fill rather
+     * than spending more of it.
+     *
+     * @param shipToWorld the ship's model-to-world transform for this frame
+     * @param originModel the mount's ship-local firing point
+     * @param endpointModel the shot's ship-local terminus, hit or max-range miss
+     * @param style the firing kind's presentation constants
+     * @param viewpoint the world point every returned coordinate is measured from; for a renderer
+     *     this is the camera, and the flashes face it
+     * @param screenSpaceFloor the camera parameters to widen the far-field ribbon by, or {@code
+     *     null} to draw it at exactly {@link WeaponTracerStyle#distantHalfWidthMetres()}
+     * @return the layered discharge, relative to {@code viewpoint}
+     */
+    public static Layered buildLayered(
+            Matrix4dc shipToWorld, ModelPoint originModel, ModelPoint endpointModel,
+            WeaponTracerStyle style, Vector3dc viewpoint, ScreenSpaceFloor screenSpaceFloor) {
         Objects.requireNonNull(shipToWorld, "shipToWorld");
         Objects.requireNonNull(originModel, "originModel");
         Objects.requireNonNull(endpointModel, "endpointModel");
@@ -79,10 +113,31 @@ public final class WeaponTracerGeometry {
         Vector3d unitRight = unitPerpendicular(origin, endpoint);
         Tracer core = ribbonAt(origin, endpoint, unitRight, style.coreHalfWidthMetres());
         Tracer glow = ribbonAt(origin, endpoint, unitRight, style.glowHalfWidthMetres());
-        Tracer distant = ribbonAt(origin, endpoint, unitRight, style.distantHalfWidthMetres());
+        Tracer distant = ribbonAt(
+                origin, endpoint, unitRight,
+                distantHalfWidthMetres(style, origin, endpoint, screenSpaceFloor));
         Billboard muzzle = billboard(origin, style.muzzleFlashHalfSizeMetres());
         Billboard impact = billboard(endpoint, style.impactFlashHalfSizeMetres());
         return new Layered(core, glow, distant, muzzle, impact);
+    }
+
+    /**
+     * The far-field ribbon's half width for one discharge: the style's own pre-layering width,
+     * widened to a screen-space floor when one is given.
+     *
+     * <p>Widened by whichever end is <i>farther</i> from the viewpoint, not the nearer end the
+     * level-of-detail decision uses: a ribbon has one width along its whole length, so the floor
+     * has to hold at the end hardest to see, or the far tip would still thin out below it.
+     */
+    private static double distantHalfWidthMetres(
+            WeaponTracerStyle style, Vector3dc origin, Vector3dc endpoint,
+            ScreenSpaceFloor screenSpaceFloor) {
+        double natural = style.distantHalfWidthMetres();
+        if (screenSpaceFloor == null) {
+            return natural;
+        }
+        double distance = Math.max(origin.length(), endpoint.length());
+        return Math.max(natural, screenSpaceFloor.minHalfWidthMetres(distance));
     }
 
     private static Tracer ribbonAt(
@@ -239,6 +294,75 @@ public final class WeaponTracerGeometry {
          */
         public boolean fadesOnTheFlashClock() {
             return this == MUZZLE_FLASH || this == IMPACT_FLASH;
+        }
+    }
+
+    /**
+     * The camera parameters needed to hold the far-field ribbon to a minimum apparent width, in
+     * pixels, however far away a discharge is.
+     *
+     * <p>{@code verticalProjectionScale} is a perspective projection matrix's own {@code m11}: the
+     * cotangent of half the vertical field of view. Reading it from the frame's own projection
+     * matrix, rather than from a settings FOV, is what keeps this correct under a zoom effect or
+     * any other FOV change without this class needing to know one exists. {@code
+     * viewportHeightPixels} is the real framebuffer height the same matrix projects into, not a
+     * GUI-scaled one.
+     *
+     * <p><b>Why a pixel floor conserves fill rather than spending more of it.</b> A discharge's
+     * on-screen <i>length</i> shrinks with range regardless of any width floor, so the ribbon's
+     * screen area — width in pixels times length in pixels — falls with range in both regimes: as
+     * the inverse square of distance while the natural width still exceeds the floor, and as the
+     * plain inverse of distance once the floor takes over, because the pixel width the floor holds
+     * is by definition constant while the length still shrinks. Area is therefore greatest at the
+     * <i>nearest</i> range a floored ribbon is ever drawn — the level-of-detail threshold where the
+     * near-field core and glow stop being drawn and this ribbon takes over — which is exactly the
+     * point a continuous transition compares it against what full detail already costs at that same
+     * range. {@code WeaponTracerGeometryTest}'s Issue #187 section measures that comparison for both
+     * kinds at the resolution and field of view {@code verification/issue-149-beam-vfx} was captured
+     * at.
+     *
+     * @param verticalProjectionScale the projection matrix's {@code m11}; finite and positive
+     * @param viewportHeightPixels the real framebuffer height, in pixels; positive
+     * @param minHalfWidthPixels the ribbon's half-width floor, in screen pixels; finite and
+     *     positive
+     */
+    public record ScreenSpaceFloor(
+            double verticalProjectionScale, int viewportHeightPixels, double minHalfWidthPixels) {
+
+        public ScreenSpaceFloor {
+            if (!Double.isFinite(verticalProjectionScale) || verticalProjectionScale <= 0.0) {
+                throw new IllegalArgumentException(
+                        "verticalProjectionScale must be finite and positive, got "
+                                + verticalProjectionScale);
+            }
+            if (viewportHeightPixels <= 0) {
+                throw new IllegalArgumentException(
+                        "viewportHeightPixels must be positive, got " + viewportHeightPixels);
+            }
+            if (!Double.isFinite(minHalfWidthPixels) || minHalfWidthPixels <= 0.0) {
+                throw new IllegalArgumentException(
+                        "minHalfWidthPixels must be finite and positive, got " + minHalfWidthPixels);
+            }
+        }
+
+        /**
+         * The world half-width, in metres, that projects to exactly {@link #minHalfWidthPixels} at
+         * {@code distanceMetres}.
+         *
+         * <p>Inverts the small-angle projection a perspective camera applies to an object square to
+         * the view direction: {@code pixels = metres * verticalProjectionScale *
+         * viewportHeightPixels / (2 * distanceMetres)}.
+         *
+         * @param distanceMetres how far the ribbon is from the camera; a non-positive or
+         *     non-finite value is treated as the smallest positive distance representable, so a
+         *     degenerate range never divides by zero or propagates a NaN
+         * @return the metre half-width that holds the floor at that range
+         */
+        public double minHalfWidthMetres(double distanceMetres) {
+            double distance = Double.isFinite(distanceMetres) && distanceMetres > 0.0
+                    ? distanceMetres : Double.MIN_NORMAL;
+            return minHalfWidthPixels * 2.0 * distance
+                    / (verticalProjectionScale * viewportHeightPixels);
         }
     }
 

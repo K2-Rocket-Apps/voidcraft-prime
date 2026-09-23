@@ -1,6 +1,7 @@
 package dev.voidcraft.bootstrap;
 
 import dev.voidcraft.adapter.fabric.audio.CombatSounds;
+import dev.voidcraft.adapter.fabric.atmosphere.AtmosphereRegistrations;
 import dev.voidcraft.adapter.fabric.bridge.BridgeRegistrations;
 import dev.voidcraft.adapter.fabric.bridge.BridgeStationBridge;
 import dev.voidcraft.adapter.fabric.repair.FabricRepairAccess;
@@ -8,8 +9,15 @@ import dev.voidcraft.adapter.fabric.repair.FabricRepairGateway;
 import dev.voidcraft.adapter.fabric.repair.FabricRepairInventory;
 import dev.voidcraft.adapter.fabric.repair.RepairInteractionBridge;
 import dev.voidcraft.adapter.fabric.ewar.EwarRegistrations;
+import dev.voidcraft.adapter.fabric.launcher.LauncherRegistrations;
+import dev.voidcraft.adapter.fabric.pointdefense.PointDefenseRegistrations;
+import dev.voidcraft.adapter.fabric.power.PowerBlockBridge;
+import dev.voidcraft.adapter.fabric.power.PowerRegistrations;
+import dev.voidcraft.adapter.fabric.propulsion.PropulsionRegistrations;
 import dev.voidcraft.adapter.fabric.repair.RepairRegistrations;
 import dev.voidcraft.adapter.fabric.protection.ProtectionCommands;
+import dev.voidcraft.adapter.fabric.shield.ShieldRegistrations;
+import dev.voidcraft.adapter.fabric.weapon.WeaponRegistrations;
 import dev.voidcraft.adapter.vs.VsShipAdapter;
 import dev.voidcraft.adapter.vs.VsTestShipFixture;
 import dev.voidcraft.application.atmosphere.AtmosphereTickDriver;
@@ -30,17 +38,21 @@ import dev.voidcraft.bootstrap.bridge.StationCommandDiagnostics;
 import dev.voidcraft.bootstrap.damage.HullImpactBroadcastHook;
 import dev.voidcraft.bootstrap.ewar.LiveInterferenceIndex;
 import dev.voidcraft.bootstrap.ewar.LockChangeDiagnostics;
+import dev.voidcraft.bootstrap.atmosphere.AtmosphereDoorStateProjection;
 import dev.voidcraft.bootstrap.atmosphere.DecompressionReplicationHook;
 import dev.voidcraft.bootstrap.pointdefense.PointDefenseFireBroadcastHook;
+import dev.voidcraft.bootstrap.power.PowerBlockStatusSourceImpl;
 import dev.voidcraft.bootstrap.projectile.ProjectileBroadcastHook;
 import dev.voidcraft.bootstrap.propulsion.ThrusterPlumeBroadcastHook;
 import dev.voidcraft.bootstrap.sensor.ScienceReplicationHook;
+import dev.voidcraft.bootstrap.sensor.ScoreboardActorTeams;
 import dev.voidcraft.bootstrap.shield.ShieldImpactBroadcastHook;
 import dev.voidcraft.bootstrap.weapon.WeaponFireBroadcastHook;
 import dev.voidcraft.adapter.fabric.devcommand.DevCommandBridge;
 import dev.voidcraft.adapter.fabric.devcommand.DevCommands;
 import dev.voidcraft.bootstrap.devcommand.DevCommandContext;
 import dev.voidcraft.bootstrap.devcommand.DevCommandGatewayImpl;
+import dev.voidcraft.diagnostics.atmosphere.AirlockInspector;
 import dev.voidcraft.diagnostics.atmosphere.CompartmentInspector;
 import dev.voidcraft.diagnostics.component.ComponentInspector;
 import dev.voidcraft.diagnostics.helm.HelmInspector;
@@ -53,6 +65,8 @@ import dev.voidcraft.diagnostics.shield.ShieldInspector;
 import dev.voidcraft.diagnostics.station.StationInspector;
 import dev.voidcraft.domain.atmosphere.AtmosphereDiscoveryRules;
 import dev.voidcraft.domain.atmosphere.AtmosphereTypes;
+import dev.voidcraft.domain.atmosphere.AirlockSystem;
+import dev.voidcraft.domain.atmosphere.AirlockTuning;
 import dev.voidcraft.domain.atmosphere.CompartmentAtmosphereSystem;
 import dev.voidcraft.domain.atmosphere.CompartmentTopologyBudgets;
 import dev.voidcraft.domain.atmosphere.CompartmentTopologyScheduler;
@@ -79,8 +93,11 @@ import dev.voidcraft.domain.damage.ProductionMaterialCatalog;
 import dev.voidcraft.domain.helm.HelmCommands;
 import dev.voidcraft.domain.helm.HelmSystem;
 import dev.voidcraft.domain.helm.PhysicsResultIngestor;
+import dev.voidcraft.domain.launcher.LauncherDiscoveryRules;
+import dev.voidcraft.domain.launcher.LauncherMagazineAssociationSystem;
 import dev.voidcraft.domain.launcher.LauncherSystem;
 import dev.voidcraft.domain.launcher.LauncherTypes;
+import dev.voidcraft.domain.pointdefense.PointDefenseDiscoveryRules;
 import dev.voidcraft.domain.pointdefense.PointDefenseSystem;
 import dev.voidcraft.domain.pointdefense.PointDefenseTypes;
 import dev.voidcraft.domain.power.PowerAllocationCommands;
@@ -110,9 +127,11 @@ import dev.voidcraft.domain.repair.RepairSystem;
 import dev.voidcraft.domain.repair.RepairTuning;
 import dev.voidcraft.domain.propulsion.PropulsionCommands;
 import dev.voidcraft.domain.propulsion.PropulsionSystem;
+import dev.voidcraft.domain.propulsion.ThrusterDiscoveryRules;
 import dev.voidcraft.domain.propulsion.ThrusterTypes;
 import dev.voidcraft.application.shield.ShieldTickDriver;
 import dev.voidcraft.domain.shield.ShieldCommands;
+import dev.voidcraft.domain.shield.ShieldDiscoveryRules;
 import dev.voidcraft.domain.shield.ShieldEmitterTypes;
 import dev.voidcraft.domain.shield.ShieldPowerSystem;
 import dev.voidcraft.domain.shield.ShieldSystem;
@@ -134,6 +153,8 @@ import dev.voidcraft.model.repair.RepairToolId;
 import dev.voidcraft.domain.station.EwarModeHandler;
 import dev.voidcraft.domain.station.HelmIntentHandler;
 import dev.voidcraft.domain.station.TargetReleaseHandler;
+import dev.voidcraft.domain.station.AirlockCycleHandler;
+import dev.voidcraft.domain.station.AirlockOverrideHandler;
 import dev.voidcraft.domain.station.AtmosphereDoorHandler;
 import dev.voidcraft.domain.station.HelmLeaseBridge;
 import dev.voidcraft.domain.station.LauncherFireHandler;
@@ -165,6 +186,8 @@ import dev.voidcraft.domain.ewar.EwarPowerPort;
 import dev.voidcraft.domain.ewar.EwarSystem;
 import dev.voidcraft.domain.ewar.EwarTypes;
 import dev.voidcraft.domain.ewar.SpoofProjectionStore;
+import dev.voidcraft.domain.iff.IffAssessor;
+import dev.voidcraft.domain.iff.IffTuning;
 import dev.voidcraft.domain.lock.LockRegistry;
 import dev.voidcraft.domain.lock.LockSystem;
 import dev.voidcraft.domain.sensor.SensorTypes;
@@ -199,6 +222,7 @@ import dev.voidcraft.domain.station.StationProtocol;
 import dev.voidcraft.domain.station.StationRegistry;
 import dev.voidcraft.domain.station.StationSwitchAuthority;
 import dev.voidcraft.domain.station.WeaponFireHandler;
+import dev.voidcraft.domain.weapon.WeaponDiscoveryRules;
 import dev.voidcraft.domain.weapon.WeaponSystem;
 import dev.voidcraft.domain.weapon.WeaponTypes;
 import dev.voidcraft.model.actor.ActorKeys;
@@ -246,6 +270,7 @@ import dev.voidcraft.persistence.shield.ShieldCodec;
 import dev.voidcraft.persistence.shield.ShieldPersister;
 import java.nio.file.Path;
 import java.util.Optional;
+import java.util.Set;
 import java.util.function.Function;
 import java.util.Objects;
 import net.fabricmc.api.ModInitializer;
@@ -356,6 +381,13 @@ public final class VoidcraftBootstrap implements ModInitializer {
         BridgeRegistrations.registerAll();
         RepairRegistrations.registerAll();
         EwarRegistrations.registerAll();
+        PropulsionRegistrations.registerAll();
+        ShieldRegistrations.registerAll();
+        PowerRegistrations.registerAll();
+        AtmosphereRegistrations.registerAll();
+        WeaponRegistrations.registerAll();
+        LauncherRegistrations.registerAll();
+        PointDefenseRegistrations.registerAll();
         // Issue #168's sound events. Registered on the server too so both sides hold the same
         // sound-event registry; only a client ever plays one.
         CombatSounds.registerAll();
@@ -443,6 +475,12 @@ public final class VoidcraftBootstrap implements ModInitializer {
         AtmosphereDiscoveryRules.registerInto(discoveryCatalog);
         EwarDiscoveryRules.registerInto(discoveryCatalog);
         HullCameraDiscoveryRules.registerInto(discoveryCatalog);
+        ThrusterDiscoveryRules.registerInto(discoveryCatalog);
+        ShieldDiscoveryRules.registerInto(discoveryCatalog);
+        WeaponDiscoveryRules.registerInto(discoveryCatalog);
+        LauncherDiscoveryRules.registerInto(discoveryCatalog);
+        PointDefenseDiscoveryRules.registerInto(discoveryCatalog);
+
         IncrementalComponentDiscovery discovery = new IncrementalComponentDiscovery(
                 registry,
                 discoveryCatalog,
@@ -450,6 +488,11 @@ public final class VoidcraftBootstrap implements ModInitializer {
                 ships.lifecycle());
         ShieldSystem shields = new ShieldSystem(
                 registry, Optional.of(discovery.journal()), Optional.of(ships.blocks()));
+        // Issue #131: a placed emitter block authors a bare component through discovery; this is
+        // how ShieldSystem itself learns one appeared or vanished, so it can derive the region
+        // that ship-local position implies rather than leaving placement unreachable, exactly as
+        // PropulsionSystem already listens for placed actuators.
+        registry.addListener(shields);
         ships.lifecycle().addLifecycleListener(shields);
         // Issue #109: a bank fits its field box to the hull it is created for, and a later
         // structural change (a deck added or blown off) queues a refit for the next tick rather
@@ -519,6 +562,10 @@ public final class VoidcraftBootstrap implements ModInitializer {
         ships.blocks().addStructureListener(atmosphere);
         ships.lifecycle().addLifecycleListener(atmosphere);
         registry.addListener(atmosphere);
+        AtmosphereDoorStateProjection atmosphereDoorProjection =
+                new AtmosphereDoorStateProjection(server, ships, registry);
+        ships.lifecycle().addLifecycleListener(atmosphereDoorProjection::onLifecycleTransition);
+        registry.addCommitListener(atmosphereDoorProjection);
         damage.addCommitObserver(atmosphere);
         // Issue #29: gas rides on top of that published topology and never touches the mirror. It
         // is a lifecycle listener only — it learns about rooms from the published view and about
@@ -542,6 +589,20 @@ public final class VoidcraftBootstrap implements ModInitializer {
                 ships.entityEffects(),
                 DecompressionTuning.defaults());
         ships.lifecycle().addLifecycleListener(decompression);
+        // Issue #129: the airlock cycle rides on the same published topology and the same gas
+        // system, and drives doors through the door intake the station path already owns rather
+        // than through a second one. It is handed the door policy as well as its own, because the
+        // rating it equalises to and the rating the door refuses on have to be the same number.
+        AirlockSystem airlocks = new AirlockSystem(
+                registry,
+                atmosphere,
+                atmosphereGas,
+                allocation,
+                decompression,
+                decompression,
+                AirlockTuning.defaults(),
+                DecompressionTuning.defaults().pressureInterlockThresholdPascals());
+        ships.lifecycle().addLifecycleListener(airlocks);
         HazardSystem hazards = new HazardSystem(
                 HazardTuning.defaults(),
                 new CompartmentHazardEnvironment(atmosphere, atmosphereGas),
@@ -634,6 +695,15 @@ public final class VoidcraftBootstrap implements ModInitializer {
                         ships.state(),
                         new ShipEmissionSource(registry, shieldSnapshots),
                         HullExtentSource.ofShields(shieldSnapshots, NOMINAL_HULL_SIZE_METRES));
+        TargetDesignationRegistry targetDesignations = new TargetDesignationRegistry();
+        LockRegistry lockRegistry = new LockRegistry(LockTuning.DEFAULT);
+        // Issue #224: what each ship believes each contact to be, from how that contact has behaved
+        // toward it — fired on it, painted it, designated it — and whether their crews share a
+        // scoreboard team. The sweep and the decoy merge ask it per observation; the reduction
+        // decides whether the observer's tier may hold the answer.
+        IffAssessor iff = new IffAssessor(knowledge, lockRegistry, targetDesignations,
+                new ScoreboardActorTeams(server), IffTuning.DEFAULTS);
+        damage.addSubmitObserver(iff);
         SensorSweep sensorSweep = new SensorSweep(
                 knowledge,
                 sensorSuites,
@@ -646,11 +716,11 @@ public final class VoidcraftBootstrap implements ModInitializer {
                 SensorEnvironment.CLEAR,
                 SensorSweepBudget.DEFAULT,
                 ScanThresholds.DEFAULT,
-                EmissionTuning.DEFAULT);
+                EmissionTuning.DEFAULT,
+                iff);
         Function<ShipKey, Optional<SensorCapability>> sensorEnvelopeOf = ship -> SensorSuiteMath
                 .assess(sensorSuites.contributionsOf(ship, sensorSweep.runtime()))
                 .map(SuiteAssessment::capability);
-        TargetDesignationRegistry targetDesignations = new TargetDesignationRegistry();
         TargetSolutionService targetSolutions = new TargetSolutionService(
                 knowledge, discoveredSubsystems, TargetSolutionTuning.DEFAULT);
         // Issue #26's DefaultLockQualityProvider said in its own javadoc that it was "deliberately
@@ -680,8 +750,7 @@ public final class VoidcraftBootstrap implements ModInitializer {
         // The read half of the decoy. Without it a launcher spends power, heat and a cooldown to
         // put projections into a store nothing reads, which is what Issue #36 shipped and said so.
         DecoyContactMerge decoyContacts = new DecoyContactMerge(
-                spoofProjections, knowledge, sensorWorld, sensorEnvelopeOf, ScanThresholds.DEFAULT);
-        LockRegistry lockRegistry = new LockRegistry(LockTuning.DEFAULT);
+                spoofProjections, knowledge, sensorWorld, sensorEnvelopeOf, ScanThresholds.DEFAULT, iff);
         LockSystem locks = new LockSystem(
                 knowledge, targetDesignations, targetSolutions, lockRegistry, LockTuning.DEFAULT);
         // One field per tick, read by four consumers. See LiveInterferenceIndex for why they share
@@ -701,6 +770,11 @@ public final class VoidcraftBootstrap implements ModInitializer {
         lockQuality.useInterference(interference);
         LauncherSystem launchers = new LauncherSystem(
                 registry, allocation, projectileRegistry, ships.state(), automationActors);
+        // Issue #132: a placed magazine block authors an unassociated component through discovery
+        // (no BlockSample-scoped rule can name a real launcher's ComponentKey); this is how a
+        // magazine's launcher gets assigned, exactly as ShieldSystem listens for placed emitters.
+        LauncherMagazineAssociationSystem magazineAssociation = new LauncherMagazineAssociationSystem(registry);
+        registry.addListener(magazineAssociation);
         ProjectileSystem projectiles = new ProjectileSystem(
                 projectileRegistry, lockQuality, ships.state(), ships.locator(), ships.blocks(), damage,
                 ships.directory());
@@ -781,6 +855,8 @@ public final class VoidcraftBootstrap implements ModInitializer {
         stationBus.register(new PowerPriorityHandler(registry, allocationCommands));
         stationBus.register(new PowerBreakerHandler(registry, powerCommands));
         stationBus.register(new AtmosphereDoorHandler(registry, decompression));
+        stationBus.register(new AirlockCycleHandler(registry, airlocks));
+        stationBus.register(new AirlockOverrideHandler(registry, decompression));
         stationBus.register(new ReactorScramHandler(registry, reactorCommands));
         stationBus.register(new ReactorShutdownHandler(registry, reactorCommands));
         stationBus.register(new ReactorRestartHandler(registry, reactorCommands));
@@ -823,7 +899,16 @@ public final class VoidcraftBootstrap implements ModInitializer {
                         helm,
                         registry,
                         bridgeAlerts,
-                        HullCameraPowerPort.ofAllocation(allocation)));
+                        HullCameraPowerPort.ofAllocation(allocation),
+                        knowledge,
+                        targetDesignations));
+        // Issue #127: the breaker is the one placed power block whose presentation is not fixed
+        // at placement, so its block entity needs the same kind of bootstrap-supplied read
+        // callback a physical console does (ADR-0002 D1) — this is that seam for the registry.
+        // Carries its own StationGateway reference (the same instance BridgeStationBridge holds)
+        // rather than making a power block reach into the station package for a capability that
+        // has nothing to do with bridge consoles.
+        PowerBlockBridge.install(stationGateway, new PowerBlockStatusSourceImpl(registry));
         DecompressionReplicationHook decompressionReplication =
                 new DecompressionReplicationHook(
                         server, ships, stationProtocol, decompression, hazards, Optional.of(repairs));
@@ -832,7 +917,8 @@ public final class VoidcraftBootstrap implements ModInitializer {
         // also travels as a role-scoped Voidcraft packet, so what a seat may see is decided by the
         // server's permission table rather than by which block a player is standing at.
         BridgeReadoutReplicationHook bridgeReadouts = new BridgeReadoutReplicationHook(
-                server, ships, stationProtocol, bridgeAlerts, helm, registry, reactors, stations);
+                server, ships, stationProtocol, bridgeAlerts, helm, registry, reactors, stations,
+                shields, hazards, repairs, shieldPower, allocation);
 
         // Issue #157: the committed propulsion solution reaches a client as exhaust, and as
         // nothing else. The hook supplies the frame and the addresses; what may be published is
@@ -1015,21 +1101,35 @@ public final class VoidcraftBootstrap implements ModInitializer {
                 allocation, allocationPersister, reactors, reactorPersister, powerExecutor,
                 damageDriver, damagePersistence, stationDriver, stationGateway,
                 new StationCommandDiagnostics(), weapons, atmosphere, atmosphereGas,
-                atmosphereDriver, decompression, hazards, decompressionReplication,
+                atmosphereDriver, atmosphereDoorProjection, decompression, airlocks, hazards,
+                decompressionReplication,
                 bridgeReadouts, thrusterPlumes, hullImpactReplication,
                 atmospherePersister, hazardPersister, compartmentExecutor,
-                launchers, projectiles, pointDefense, repairs, repairDriver, repairGateway, repairInventory,
+                launchers, magazineAssociation, projectiles, pointDefense, repairs, repairDriver, repairGateway,
+                repairInventory,
                 emergencyCables, emergencyCablePersister, repairTaskPersister,
                 sensorDriver, knowledge, scienceReplication, protection,
                 ewar, decoyLaunchers, decoyContacts, interference, spoofOverlay, spoofProjections,
-                locks);
+                locks, iff);
 
         if (Boolean.getBoolean(DEV_COMMANDS_PROPERTY)) {
             devContext = new DevCommandContext(
                     registry,
                     new ComponentCommands(registry),
-                    new ComponentInspector(registry),
+                    // The topology view, not the EMPTY one. `ComponentInspector` has always been
+                    // able to report provenance, declared dependencies, queued consequences, and
+                    // the retained causal chain; the composition root handed it
+                    // ComponentTopologyView.EMPTY, so in-game `inspect component` could report
+                    // none of them. Issue #130 made that gap load-bearing: a placed thruster's
+                    // whole claim is that a block authored it, and `from=<block>@<cell>` is how a
+                    // developer sees which one. IncrementalComponentDiscovery is that view and
+                    // was already in scope here.
+                    new ComponentInspector(
+                            registry, discovery, ComponentInspector.DEFAULT_SHIP_LIMIT, 16, 16),
                     new CompartmentInspector(atmosphere, atmosphereGas),
+                    new AirlockInspector(airlocks),
+                    airlocks,
+                    decompression,
                     new HazardInspector(hazards),
                     ships.directory(),
                     ships.locator(),
@@ -1101,12 +1201,14 @@ public final class VoidcraftBootstrap implements ModInitializer {
                 active.emergencyCables(), active.ships().directory().activeShips(), active.ships().tick());
         active.repairTaskPersister().installPending(active.repairs(), active.ships().directory().activeShips());
         active.atmosphereDriver().applyStructureEvents(active.ships().tick());
+        active.atmosphereDoorProjection().sync(active.ships().directory().activeShips());
         active.stationDriver().bind(active.ships().directory());
         // The drain stage's own answers. Stages 5 to 10 — identity, lease, context, and the
         // subsystem's own refusal — decide here, a tick after a console reported its submit
         // acknowledgement, so this list is the only place those refusals exist at all.
         active.stationCommandDiagnostics().report(
                 active.stationDriver().ingest(active.ships().tick()));
+        active.atmosphereDoorProjection().sync(active.ships().directory().activeShips());
         active.repairGateway().drain(active.ships().tick());
         active.repairDriver().advance(active.ships().tick());
         active.shields().bindActiveFrames(
@@ -1119,6 +1221,9 @@ public final class VoidcraftBootstrap implements ModInitializer {
             // whether they arrive. Declaring after the solve would read last tick's answer.
             active.atmosphereDriver().declareLifeSupportDemand(ship, active.ships().tick());
             active.decompression().declareBulkheadDemand(ship, active.ships().tick());
+            // P3, alongside the door motors it will later ask to move: a cycling lock reserves its
+            // pump watts so the same allocation solve decides whether the cycle advances or stalls.
+            active.airlocks().declareDemand(ship, active.ships().tick());
             active.launchers().declareDemand(ship, active.ships().tick());
             active.pointDefense().declareDemand(ship, active.ships().tick());
             // P3, and deliberately not the same thing the weapons above are doing. An emitter
@@ -1151,7 +1256,12 @@ public final class VoidcraftBootstrap implements ModInitializer {
             // of the ship against the watts life support actually received.
             active.atmosphereDriver().solveAtmosphere(ship, active.ships().tick());
             active.decompression().solve(ship, active.ships().tick());
+            // P6, after the door decisions it reads: the cycle advances against this tick's
+            // committed apertures and this tick's gas, and stages any door movement it wants for
+            // the next tick's decision.
+            active.airlocks().solve(ship, active.ships().tick());
             active.hazards().solve(ship.ship(), active.ships().tick());
+            active.magazineAssociation().reconcile(ship, active.ships().tick());
             active.launchers().solve(ship, active.ships().tick());
             active.pointDefense().solve(ship, active.ships().tick());
             // P6, after P5: an emitter's heat and its thermal trip are advanced against the watts
@@ -1171,6 +1281,9 @@ public final class VoidcraftBootstrap implements ModInitializer {
         // decays in seconds is the difference between jamming and nearly jamming.
         active.interference().publish(active.ewar().buildField(active.ships().tick()));
         active.ewar().installSpoofEffects(active.spoofOverlay(), active.ships().tick());
+        // P7, before the sweep: the relation every observation this tick is assessed against is
+        // rebuilt from the live locks, designations and crews, and stale attacks are forgotten.
+        active.iff().refresh(active.ships().tick());
         active.sensorDriver().tick(active.ships().tick());
         // P7, after the sweep and after the share pass inside it: every live decoy is merged into
         // the belief of the seat that holds it, through the same ledger ingress a real return uses.
@@ -1204,6 +1317,7 @@ public final class VoidcraftBootstrap implements ModInitializer {
         active.damageDriver().commit();
         for (var ship : active.ships().directory().activeShips()) {
             active.decompression().commit(ship, active.ships().tick());
+            active.airlocks().commit(ship, active.ships().tick());
             active.hazards().commitComponentDamage(ship.ship(), active.ships().tick());
             active.hazards().commitBlockDamage(ship.ship());
         }
@@ -1232,9 +1346,13 @@ public final class VoidcraftBootstrap implements ModInitializer {
         // Issue #110's bridge readouts, published in the same phase and on the same terms: the
         // frame is every seated, online crew member, and the coordinator decides which of them
         // are actually owed bytes this tick.
+        // Science goes first so the bridge readout and the Tactical armament report can hold back
+        // for one tick any seat it just sent a report to: each channel fits ADR-0003's per-tick
+        // ceiling on its own, and Issue #162 measured that all three at their widest together do
+        // not.
+        Set<Long> sentScience = active.scienceReplication().publish(active.ships().tick());
         active.bridgeReadouts().publish(
-                active.ships().directory().activeShips(), active.ships().tick());
-        active.scienceReplication().publish(active.ships().tick());
+                active.ships().directory().activeShips(), active.ships().tick(), sentScience);
         active.flight().publish(
                 active.ships().physics(), active.ships().directory(), active.ships().tick());
         // P10, after the actuator frame: a client is told what the tick's committed solution is
@@ -1255,6 +1373,7 @@ public final class VoidcraftBootstrap implements ModInitializer {
             // well as below is what stops world two's consoles binding into world one's registry.
             DevCommandBridge.uninstall();
             BridgeStationBridge.uninstall();
+            PowerBlockBridge.uninstall();
             RepairInteractionBridge.uninstall();
             return;
         }
@@ -1316,6 +1435,7 @@ public final class VoidcraftBootstrap implements ModInitializer {
             // read-only would otherwise throw past this line and leave a dead StationGateway
             // installed as a static for the rest of the JVM's life.
             BridgeStationBridge.uninstall();
+            PowerBlockBridge.uninstall();
             RepairInteractionBridge.uninstall();
             runtime = null;
         }
@@ -1384,7 +1504,9 @@ public final class VoidcraftBootstrap implements ModInitializer {
             CompartmentTopologySystem atmosphere,
             CompartmentAtmosphereSystem atmosphereGas,
             AtmosphereTickDriver atmosphereDriver,
+            AtmosphereDoorStateProjection atmosphereDoorProjection,
             DecompressionSystem decompression,
+            AirlockSystem airlocks,
             HazardSystem hazards,
             DecompressionReplicationHook decompressionReplication,
             BridgeReadoutReplicationHook bridgeReadouts,
@@ -1394,6 +1516,7 @@ public final class VoidcraftBootstrap implements ModInitializer {
             HazardPersister hazardPersister,
             ThreadPoolCompartmentJobExecutor compartmentExecutor,
             LauncherSystem launchers,
+            LauncherMagazineAssociationSystem magazineAssociation,
             ProjectileSystem projectiles,
             PointDefenseSystem pointDefense,
             RepairSystem repairs,
@@ -1413,6 +1536,7 @@ public final class VoidcraftBootstrap implements ModInitializer {
             LiveInterferenceIndex interference,
             SpoofOverlay spoofOverlay,
             SpoofProjectionStore spoofProjections,
-            LockSystem locks) {
+            LockSystem locks,
+            IffAssessor iff) {
     }
 }

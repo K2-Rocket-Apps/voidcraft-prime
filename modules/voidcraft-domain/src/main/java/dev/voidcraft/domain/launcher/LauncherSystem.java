@@ -447,7 +447,7 @@ public final class LauncherSystem {
 
     private Optional<ComponentRecord> magazineFeeding(ShipKey ship, ComponentKey launcher) {
         for (ComponentRecord record : components.byCapability(ship, LauncherTypes.MAGAZINE_CAPABILITY)) {
-            if (magazineExtensionOf(record).feedsLauncher().equals(launcher)) {
+            if (magazineExtensionOf(record).feedsLauncher().filter(launcher::equals).isPresent()) {
                 return Optional.of(record);
             }
         }
@@ -497,17 +497,11 @@ public final class LauncherSystem {
     }
 
     private static LauncherTuning tuningFor(LauncherExtension extension) {
-        return switch (extension.chamberedKind()) {
-            case TORPEDO -> LauncherTuning.torpedoTubeDefaults();
-            case MISSILE -> LauncherTuning.missileRackDefaults();
-        };
+        return LauncherTuning.forKind(extension.chamberedKind());
     }
 
     private static MagazineTuning magazineTuningFor(MunitionKind kind) {
-        return switch (kind) {
-            case TORPEDO -> MagazineTuning.torpedoMagazineDefaults();
-            case MISSILE -> MagazineTuning.missileMagazineDefaults();
-        };
+        return MagazineTuning.forKind(kind);
     }
 
     private static ProjectileTuning projectileTuningFor(MunitionKind kind) {

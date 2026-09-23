@@ -5,6 +5,7 @@ import net.minecraft.core.BlockPos;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.level.Level;
 import org.joml.Matrix4dc;
+import org.joml.Vector3d;
 import org.valkyrienskies.core.api.ships.ClientShip;
 import org.valkyrienskies.core.api.ships.Ship;
 import org.valkyrienskies.mod.api.ValkyrienSkies;
@@ -49,6 +50,40 @@ public final class VsClientShipTransforms {
         }
         return Optional.of(clientShip.getRenderTransform().getShipToWorld());
     }
+
+    /**
+     * How fast one point carried by a client ship is moving through the world: the velocity an eye on
+     * that ship moves with, which Issue #216's overlay needs for a closing rate and a lead pip.
+     *
+     * <p>It is the point's own displacement across the last tick, so a turning hull's rotation is
+     * included — an eye far from the centre of mass of a spinning ship moves faster than the hull's
+     * centre does. The point is carried into the ship's frame by this tick's transform and back out by
+     * the previous tick's, and the difference is scaled to a second at the game's 20 ticks per second.
+     * This is the observer's own motion, which the crew already knows from the Helm; it says nothing
+     * about any other ship.
+     *
+     * @param level the client level
+     * @param shipId the Valkyrien Skies ship id
+     * @param worldX the point, metres east
+     * @param worldY the point, metres up
+     * @param worldZ the point, metres south
+     * @return the point's world velocity in metres per second, empty when the id names no loaded ship
+     */
+    public static Optional<Vector3d> worldVelocityAt(
+            Level level, long shipId, double worldX, double worldY, double worldZ) {
+        if (level == null) {
+            return Optional.empty();
+        }
+        Ship ship = ValkyrienSkies.getShipById(level, shipId);
+        if (ship == null) {
+            return Optional.empty();
+        }
+        Vector3d inShip = ship.getTransform().getWorldToShip().transformPosition(new Vector3d(worldX, worldY, worldZ));
+        Vector3d before = ship.getPrevTickTransform().getShipToWorld().transformPosition(inShip);
+        return Optional.of(new Vector3d(worldX, worldY, worldZ).sub(before).mul(TICKS_PER_SECOND));
+    }
+
+    private static final double TICKS_PER_SECOND = 20.0;
 
     /**
      * Whether a ship with this id is currently loaded on the client.

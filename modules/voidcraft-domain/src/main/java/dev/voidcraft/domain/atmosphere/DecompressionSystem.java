@@ -22,6 +22,7 @@ import dev.voidcraft.model.atmosphere.DecompressionShipView;
 import dev.voidcraft.model.atmosphere.DecompressionSource;
 import dev.voidcraft.model.atmosphere.DoorControlCommand;
 import dev.voidcraft.model.atmosphere.DoorControlMode;
+import dev.voidcraft.model.atmosphere.PressureInterlock;
 import dev.voidcraft.model.component.ComponentKey;
 import dev.voidcraft.model.component.ComponentOperatingState;
 import dev.voidcraft.model.component.ComponentRecord;
@@ -63,7 +64,8 @@ import java.util.Set;
  */
 @CalledOn(ThreadRole.GAME)
 public final class DecompressionSystem
-        implements ShipLifecycleListener, DecompressionViewSource, DoorCommandPort {
+        implements ShipLifecycleListener, DecompressionViewSource, DoorCommandPort,
+                DoorOverridePort, DoorOutcomePort {
 
     private final ComponentRegistry components;
     private final CompartmentTopologySource topology;
@@ -98,8 +100,18 @@ public final class DecompressionSystem
         return tuning;
     }
 
-    /** Stage a non-coalescing Damage Control station request. */
-    @CalledIn(TickPhase.P3_INGEST_COMMANDS)
+    /**
+     * Stage a non-coalescing Damage Control station request.
+     *
+     * <p>Two phases are declared, and the second one is the airlock's. A crew request arrives in
+     * P3 and is decided by the same tick's P6; a cycle's request is <em>produced</em> by P6, because
+     * "the lock has finished pumping down" is a fact only that tick's gas solve knows, and it is
+     * decided by the next tick's P6. Both are the same staging call into the same queue — what
+     * differs is only which tick's decision picks it up, which is exactly the one-tick latency a
+     * console already has between pressing a key and the door moving. Giving the cycle its own
+     * parallel intake would have been a second door path, which ADR-0035 exists to prevent.
+     */
+    @CalledIn({TickPhase.P3_INGEST_COMMANDS, TickPhase.P6_SOLVE_SYSTEMS})
     @Override
     public DoorRequestResult requestDoor(
             ShipHandle ship, ComponentKey door, DoorControlCommand command, TickStamp tick) {
@@ -138,7 +150,61 @@ public final class DecompressionSystem
         if (work.requests.size() >= tuning.maximumBulkheadActionsPerShip()) {
             return DoorRequestResult.refused(DoorRequestFault.QUEUE_FULL);
         }
-        work.requests.add(new DoorRequest(door, command, tick));
+        if (command == DoorControlCommand.OPEN) {
+            PressureInterlock interlock = interlockAt(ship.ship(), record, false);
+            if (interlock.refused()) {
+                return DoorRequestResult.refused(DoorRequestFault.PRESSURE_INTERLOCK);
+            }
+        }
+        work.requests.add(new DoorRequest(door, command, tick, false));
+        return DoorRequestResult.accepted();
+    }
+
+    /**
+     * Stage a manual override: open one door across whatever differential it has.
+     *
+     * <p>The override is a hand crank, so it reserves no watts and is not refused for want of
+     * them. That is the whole point of it: the ship it exists for is the one whose reactor is out,
+     * and a "manual" override that needed the power bus would be a door that works exactly when
+     * nobody needs it to.
+     *
+     * <p>It bypasses the pressure interlock and nothing else. Every other stage of the ADR-0018
+     * pipeline still runs in front of it, the P8 commit is still revision-fenced, and the gas that
+     * then moves is the ordinary ADR-0034 flow through an open aperture — the override creates no
+     * gas, destroys none, and is audited by actor like any other command.
+     *
+     * @param ship the incarnation
+     * @param door the door component
+     * @param tick the ingesting tick
+     * @return acceptance, or the named refusal
+     */
+    @CalledIn(TickPhase.P3_INGEST_COMMANDS)
+    @Override
+    public DoorRequestResult overrideDoor(ShipHandle ship, ComponentKey door, TickStamp tick) {
+        Objects.requireNonNull(ship, "ship");
+        Objects.requireNonNull(door, "door");
+        Objects.requireNonNull(tick, "tick");
+        ShipWork work = ships.get(ship.ship());
+        if (work == null || work.handle == null) {
+            return DoorRequestResult.refused(DoorRequestFault.SHIP_UNKNOWN);
+        }
+        if (!work.handle.epoch().equals(ship.epoch())) {
+            return DoorRequestResult.refused(DoorRequestFault.EPOCH_SUPERSEDED);
+        }
+        if (work.lifecycle != ShipLifecycleState.ACTIVE) {
+            return DoorRequestResult.refused(DoorRequestFault.SHIP_NOT_ACTIVE);
+        }
+        ComponentResult<ComponentRecord> found = components.get(door, ship.ship());
+        if (!found.isAvailable()) {
+            return DoorRequestResult.refused(DoorRequestFault.COMPONENT_UNKNOWN);
+        }
+        if (!AtmosphereTypes.DOOR.equals(found.orElseThrow().typeId())) {
+            return DoorRequestResult.refused(DoorRequestFault.NOT_A_DOOR);
+        }
+        if (work.requests.size() >= tuning.maximumBulkheadActionsPerShip()) {
+            return DoorRequestResult.refused(DoorRequestFault.QUEUE_FULL);
+        }
+        work.requests.add(new DoorRequest(door, DoorControlCommand.OPEN, tick, true));
         return DoorRequestResult.accepted();
     }
 
@@ -154,7 +220,9 @@ public final class DecompressionSystem
         work.lastDeclared = tick;
         LinkedHashSet<ComponentKey> demand = new LinkedHashSet<>(work.motorDemand);
         for (DoorRequest request : work.requests) {
-            if (request.command() != DoorControlCommand.AUTOMATIC) {
+            // An override is a hand crank and declares nothing; an automatic policy change moves no
+            // motor by itself. Everything else is a commanded movement, so it reserves.
+            if (request.command() != DoorControlCommand.AUTOMATIC && !request.override()) {
                 demand.add(request.door());
             }
         }
@@ -283,6 +351,32 @@ public final class DecompressionSystem
             reconcileCommitFailures(work, failed, tick);
         }
         return committed;
+    }
+
+    /**
+     * What this system last decided about one door cell.
+     *
+     * <p>Read from the published view rather than from staged state, so a caller learns what the
+     * crew and the diagnostics were told rather than what was about to be tried.
+     *
+     * @param ship the ship
+     * @param cell the door cell
+     * @return the outcome, or empty when nothing has decided this door yet
+     */
+    @Override
+    public Optional<BulkheadOutcome> lastDoorOutcome(ShipKey ship, BlockCell cell) {
+        Objects.requireNonNull(ship, "ship");
+        Objects.requireNonNull(cell, "cell");
+        ShipWork work = ships.get(ship);
+        if (work == null || work.last == null) {
+            return Optional.empty();
+        }
+        for (BulkheadStatus status : work.last.bulkheads()) {
+            if (status.cell().equals(cell)) {
+                return Optional.of(status.outcome());
+            }
+        }
+        return Optional.empty();
     }
 
     @Override
@@ -446,7 +540,7 @@ public final class DecompressionSystem
                 case AUTOMATIC -> BulkheadOutcome.AUTOMATIC_ARMED;
             };
             applyDoorDecision(
-                    ship, frame, view, record, before, desired, success,
+                    ship, frame, view, record, before, desired, success, request.override(),
                     statuses, nextDemand, working, work);
         }
         work.requests.clear();
@@ -482,6 +576,7 @@ public final class DecompressionSystem
                         before,
                         before.withOpen(false),
                         BulkheadOutcome.AUTOMATIC_CLOSED,
+                        false,
                         statuses,
                         nextDemand,
                         working,
@@ -501,22 +596,46 @@ public final class DecompressionSystem
             DoorExtension before,
             DoorExtension desired,
             BulkheadOutcome success,
+            boolean override,
             List<BulkheadStatus> statuses,
             Set<ComponentKey> nextDemand,
             Map<ComponentKey, DoorExtension> working,
             ShipWork work) {
         CompartmentConnection connection = connectionAt(view, record.placement().cell());
-        int demand = before.open() == desired.open() ? 0 : tuning.bulkheadMotorWatts();
+        boolean movement = before.open() != desired.open();
+        boolean opening = movement && desired.open();
+        // An override is a hand crank: it moves the door without the motor, so it declares no
+        // demand and cannot be refused for want of watts. It is still refused by a destroyed door,
+        // because a crank turns a mechanism that is no longer there.
+        int demand = movement && !override ? tuning.bulkheadMotorWatts() : 0;
         int served = servedWatts(ship.ship(), record.key(), demand);
+        // A door whose cluster the topology did not publish opens with no decision, and that is
+        // deliberate rather than a gap. A published cluster needs at least two sides; one that has
+        // fewer is a door with air on one side and structure on the other, so opening it moves no
+        // gas between anything and there is nothing for an interlock to refuse. Failing closed here
+        // would instead make such a door permanently unopenable for a safety it cannot buy.
+        PressureInterlock interlock = opening && connection != null
+                ? DoorInterlock.evaluate(
+                        connection,
+                        endpoint -> pressureOf(ship.ship(), endpoint),
+                        tuning.pressureInterlockThresholdPascals(),
+                        override)
+                : PressureInterlock.notEvaluated();
         BulkheadOutcome outcome = success;
         DoorExtension accepted = desired;
         if (desired.controlMode() == DoorControlMode.AUTOMATIC
                 && (connection == null || !connection.bulkheadCapable())) {
             accepted = before;
             outcome = BulkheadOutcome.NOT_BULKHEAD;
-        } else if (demand > 0 && unavailable(record.operatingState())) {
+        } else if (movement && unavailable(record.operatingState())) {
             accepted = before;
             outcome = BulkheadOutcome.DAMAGED;
+        } else if (interlock.refused()) {
+            // The authoritative decision, retaken against this tick's clean topology and the gas
+            // solve that matches it. The P3 intake answered from the last published solve so a
+            // console heard at once; this is the one that decides whether the aperture moves.
+            accepted = before;
+            outcome = BulkheadOutcome.PRESSURE_INTERLOCK;
         } else if (demand > 0 && served < demand) {
             accepted = before;
             outcome = BulkheadOutcome.UNPOWERED;
@@ -544,6 +663,44 @@ public final class DecompressionSystem
                 Optional.ofNullable(connection).map(CompartmentConnection::id),
                 demand,
                 served));
+    }
+
+    /**
+     * The interlock's answer for one door, read from whatever the last solve published.
+     *
+     * <p>Used by the P3 intake alone, so a console is told at once rather than a tick later. It is
+     * deliberately permissive when it cannot price the room: a topology that is dirty this instant
+     * is the ordinary consequence of someone breaking a block, and refusing every door on the ship
+     * until it settles would make hull repair a lockout. The authoritative decision is retaken in
+     * {@code applyDoorDecision} against a clean view, which is the one that decides.
+     *
+     * @param ship the ship
+     * @param record the door component
+     * @param override whether a manual override is forcing this door
+     * @return the decision, or {@code notEvaluated} when nothing could be priced
+     */
+    private PressureInterlock interlockAt(
+            ShipKey ship, ComponentRecord record, boolean override) {
+        CompartmentPublishedView view = topology.published(ship).orElse(null);
+        if (!usable(view)) {
+            return PressureInterlock.notEvaluated();
+        }
+        CompartmentConnection connection = connectionAt(view, record.placement().cell());
+        if (connection == null) {
+            return PressureInterlock.notEvaluated();
+        }
+        return DoorInterlock.evaluate(
+                connection,
+                endpoint -> pressureOf(ship, endpoint),
+                tuning.pressureInterlockThresholdPascals(),
+                override);
+    }
+
+    /** One compartment's published pressure; a room nothing has priced reads as vacuum. */
+    private double pressureOf(ShipKey ship, CompartmentId compartment) {
+        return atmosphere.status(ship, compartment)
+                .map(CompartmentAtmosphereStatus::pressurePascals)
+                .orElse(0.0);
     }
 
     private int servedWatts(ShipKey ship, ComponentKey door, int demand) {
@@ -822,7 +979,15 @@ public final class DecompressionSystem
                 bulkheadBudgetExhausted);
     }
 
-    private record DoorRequest(ComponentKey door, DoorControlCommand command, TickStamp received) {
+    /**
+     * One staged crew request.
+     *
+     * @param override whether this request is a manual override of the pressure interlock; only
+     *     ever true for an {@link DoorControlCommand#OPEN}, because the interlock has nothing to
+     *     say about closing a door
+     */
+    private record DoorRequest(
+            ComponentKey door, DoorControlCommand command, TickStamp received, boolean override) {
     }
 
     private record PressureSides(

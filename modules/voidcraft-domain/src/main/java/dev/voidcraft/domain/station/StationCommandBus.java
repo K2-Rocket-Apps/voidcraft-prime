@@ -321,12 +321,22 @@ public final class StationCommandBus {
         if (lease.isEmpty()) {
             return reject(envelope, tick, StationFaultCode.NO_CONTROL_LEASE, 0L);
         }
+        AdmittedCommand admitted = new AdmittedCommand(envelope, session, lease.get(), tick);
+        StationCommandHandler handler = handlers.get(envelope.kind());
+        // Stage 6's second half. It is here rather than after stage 7 so the stage order the audit
+        // reports stays the order ADR-0002 D5 names: a permission answer must not arrive after a
+        // context answer. It reads the envelope only; see StationCommandHandler.authorize.
+        Optional<StationFault> entitled = handler.authorize(admitted, protocol.permissions());
+        if (entitled.isPresent()) {
+            // The lease is already resolved, so the audit row carries it. A refusal that dropped it
+            // would be the one refusal in the pipeline that could not be traced back to a crew
+            // member, which is the opposite of what an entitlement is for.
+            return reject(envelope, tick, entitled.get().code(), lease.get().id());
+        }
         var context = protocol.requireContext(envelope.session());
         if (!context.isAvailable()) {
             return reject(envelope, tick, context.fault().orElseThrow().code(), 0L);
         }
-        AdmittedCommand admitted = new AdmittedCommand(envelope, session, lease.get(), tick);
-        StationCommandHandler handler = handlers.get(envelope.kind());
         Optional<StationFault> target = handler.resolveTarget(admitted);
         if (target.isPresent()) {
             return reject(envelope, tick, target.get().code(), lease.get().id());

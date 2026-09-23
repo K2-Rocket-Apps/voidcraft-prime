@@ -8,7 +8,7 @@ import dev.voidcraft.model.component.ComponentTypeId;
 import java.util.Set;
 
 /**
- * The blocks Issue #28 gives atmosphere meaning to, and the one component type among them.
+ * The blocks Issue #28 gives atmosphere meaning to, and the component types among them.
  *
  * <p>Most of this list is pure classification: hull plating, bulkhead plating, viewports, and
  * vents are decided entirely by {@link ProductionSealCatalog}, carry no mutable state, and need
@@ -43,6 +43,22 @@ public final class AtmosphereTypes {
     public static final CapabilityId LIFE_SUPPORT_UNIT =
             new CapabilityId("voidcraft", "atmosphere/life_support_unit");
 
+    /**
+     * Issue #129's airlock type: the cycle's own state machine, on the block that runs it.
+     *
+     * <p>The third type in this class, and the third time the same test decided it: a cycle's
+     * phase is not a property of any block the Ship API publishes, it has to survive a reload, and
+     * it has to be the one authoritative answer to "is this lock sealed". A door's position is not
+     * enough on its own — two closed doors are the same world state whether a cycle is parked
+     * between them or halfway through pumping down.
+     */
+    public static final ComponentTypeId AIRLOCK_CONTROLLER =
+            new ComponentTypeId("voidcraft", "atmosphere/airlock_controller");
+
+    /** Declared by the airlock type; the airlock and power systems' capability query. */
+    public static final CapabilityId AIRLOCK_CONTROL =
+            new CapabilityId("voidcraft", "atmosphere/airlock_control");
+
     /** Ordinary sealed hull. */
     public static final BlockTypeId HULL_PLATING = new BlockTypeId("voidcraft", "hull_plating");
 
@@ -73,6 +89,17 @@ public final class AtmosphereTypes {
     public static final BlockTypeId LIFE_SUPPORT_UNIT_BLOCK =
             new BlockTypeId("voidcraft", "life_support_unit");
 
+    /**
+     * An airlock controller. Authors an {@link #AIRLOCK_CONTROLLER} component; seals like a machine.
+     *
+     * <p>Unregistered in {@link ProductionSealCatalog} for the same reason the life-support unit is:
+     * an unregistered solid block already seals, which is the right answer for a cabinet bolted to
+     * a bulkhead. It does take a cell of air out of the lock it stands in, which is why its
+     * discovery rule names {@code ATMOSPHERE_TOPOLOGY} like the others.
+     */
+    public static final BlockTypeId AIRLOCK_CONTROLLER_BLOCK =
+            new BlockTypeId("voidcraft", "airlock_controller");
+
     private AtmosphereTypes() {
     }
 
@@ -84,6 +111,11 @@ public final class AtmosphereTypes {
      * {@code ATMOSPHERE_TOPOLOGY} — but its <em>component state</em> does not. Nothing the topology
      * system reads changes when a unit is switched on or off, so it must not be in the set of
      * component types that reach {@code CompartmentTopologySystem}'s listener as door-shaped work.
+     *
+     * <p>The airlock controller is absent for the same reason. Its <em>block</em> is solid and
+     * therefore topological, which its discovery rule names; its <em>cycle phase</em> changes
+     * nothing the topology system reads, and a controller ticking through a cycle must not reach
+     * that listener as door-shaped work.
      *
      * @param typeId the component type
      * @return true for the door type
@@ -104,6 +136,12 @@ public final class AtmosphereTypes {
                 LIFE_SUPPORT, Set.of(LIFE_SUPPORT_UNIT), new LifeSupportExtensionCodec());
     }
 
+    /** The descriptor for the airlock type: required extension, locatable by capability query. */
+    public static ComponentTypeDescriptor airlockDescriptor() {
+        return ComponentTypeDescriptor.withRequiredExtension(
+                AIRLOCK_CONTROLLER, Set.of(AIRLOCK_CONTROL), new AirlockExtensionCodec());
+    }
+
     /**
      * Registers both atmosphere types into an existing catalog.
      *
@@ -112,6 +150,7 @@ public final class AtmosphereTypes {
     public static void registerInto(ComponentTypeCatalog catalog) {
         catalog.register(doorDescriptor());
         catalog.register(lifeSupportDescriptor());
+        catalog.register(airlockDescriptor());
     }
 
     /**

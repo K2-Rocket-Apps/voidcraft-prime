@@ -142,6 +142,11 @@ class ComponentInspectionBenchmarkTest {
             public boolean ownershipInvalidated(ShipKey ignored) {
                 return false;
             }
+
+            @Override
+            public long refusedSamples(ShipKey ignored) {
+                return 7L;
+            }
         };
     }
 }

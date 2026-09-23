@@ -3,8 +3,11 @@ package dev.voidcraft.domain.sensor;
 import dev.voidcraft.model.component.ComponentKey;
 import dev.voidcraft.model.sensor.Confidence;
 import dev.voidcraft.model.sensor.ContactEstimate;
+import dev.voidcraft.model.sensor.DisclosedValue;
 import dev.voidcraft.model.sensor.EmissionMath;
 import dev.voidcraft.model.sensor.EmissionTuning;
+import dev.voidcraft.model.sensor.IffRelation;
+import dev.voidcraft.model.sensor.KnowledgeField;
 import dev.voidcraft.model.sensor.ObservationInput;
 import dev.voidcraft.model.sensor.Provenance;
 import dev.voidcraft.model.sensor.ScanProgression;
@@ -78,6 +81,7 @@ public final class SensorSweep {
     private final SensorSweepBudget budget;
     private final ScanThresholds thresholds;
     private final EmissionTuning emissionTuning;
+    private final RelationSource relations;
     private final SensorArrayRuntime runtime = new SensorArrayRuntime();
 
     private int shipCursor;
@@ -107,6 +111,37 @@ public final class SensorSweep {
             SensorSweepBudget budget,
             ScanThresholds thresholds,
             EmissionTuning emissionTuning) {
+        this(ledger, suites, world, truth, components, discovered, spoof, environment, budget,
+                thresholds, emissionTuning, RelationSource.NONE);
+    }
+
+    /**
+     * @param ledger the authoritative knowledge ledger this sweep feeds
+     * @param suites how a ship's installed arrays are resolved
+     * @param world where the observer is pointing and what is around it
+     * @param truth how a candidate's physical state is assembled
+     * @param components the component contributor, also asked for the subsystem mapping
+     * @param discovered where deep scans record what they resolved
+     * @param spoof the electronic-warfare overlay every return passes through
+     * @param environment how the space between two hulls weakens a return
+     * @param budget how much work one tick may do
+     * @param thresholds the configured detection and depth floors
+     * @param emissionTuning how loudly each activity makes a ship
+     * @param relations what each observing ship believes each target to be (Issue #224)
+     */
+    public SensorSweep(
+            KnowledgeLedger ledger,
+            SensorSuiteIndex suites,
+            SensorWorldView world,
+            PhysicalTruthAssembler truth,
+            ComponentTruthContributor components,
+            DiscoveredSubsystems discovered,
+            SpoofOverlay spoof,
+            SensorEnvironment environment,
+            SensorSweepBudget budget,
+            ScanThresholds thresholds,
+            EmissionTuning emissionTuning,
+            RelationSource relations) {
         this.ledger = Objects.requireNonNull(ledger, "ledger");
         this.suites = Objects.requireNonNull(suites, "suites");
         this.world = Objects.requireNonNull(world, "world");
@@ -118,6 +153,7 @@ public final class SensorSweep {
         this.budget = Objects.requireNonNull(budget, "budget");
         this.thresholds = Objects.requireNonNull(thresholds, "thresholds");
         this.emissionTuning = Objects.requireNonNull(emissionTuning, "emissionTuning");
+        this.relations = Objects.requireNonNull(relations, "relations");
     }
 
     /** @return the live thermal and cadence state of the arrays this sweep drives */
@@ -293,13 +329,15 @@ public final class SensorSweep {
             // is ready roughly three times in every survey interval, so without this the survey
             // array's analysis survived exactly one tick in thirty. Depth is shed by decay, on its
             // own schedule, which is the mechanism ADR-0031 gave it.
+            refreshRelation(knowledge, held.get(), candidate.ship(), now);
             tally.observationsSkipped++;
             return;
         }
         ContactEstimate estimate =
                 estimateOf(candidate, best.array().rangeMetres(), returned.confidence());
         ObservationGeometry geometry = new ObservationGeometry(
-                best.array().rangeMetres(), best.array().bearingDegrees(), underWay(candidate));
+                best.array().rangeMetres(), best.array().bearingDegrees(), underWay(candidate),
+                relations.relationOf(candidate.ship(), knowledge.context().ship()));
         List<BelievedField> believed = TruthReduction.reduce(
                 assembled, estimate, geometry, returned.tier(), knowledge.context().grants());
         Observation observation = spoof.distort(knowledge.context().ship(), Observation.genuine(
@@ -319,6 +357,40 @@ public final class SensorSweep {
         if (!subsystems.isEmpty() && returned.tier().atLeast(ScanTier.DEEP)) {
             discovered.record(knowledge.context().id(), candidate.ship(), subsystems, now);
             tally.analysesRecorded++;
+        }
+    }
+
+    /**
+     * Keeps a deeply held contact's relation current when a shallower look is skipped (Issue #224).
+     *
+     * <p>The skip above keeps the deeper reading, and with it the relation that reading carried. A
+     * contact held at {@code DEEP} and seen only by a shallower array until its tier decays would
+     * otherwise keep reading neutral for seconds after its crew locked on — while a decoy beside it,
+     * re-observed every tick, turned hostile at once. So the one field this look can still vouch for
+     * is refreshed in place. It is replaced only where the held record already carries it, so a tier
+     * that withholds the relation still withholds it.
+     */
+    private void refreshRelation(
+            ObserverKnowledge knowledge, ContactRecord held, ShipKey target, TickStamp now) {
+        Optional<IffRelation> relation = relations.relationOf(target, knowledge.context().ship());
+        if (relation.isEmpty()) {
+            return;
+        }
+        DisclosedValue.Bucket assessed = relation.orElseThrow().bucket();
+        List<BelievedField> refreshed = new ArrayList<>(held.believed().size());
+        boolean changed = false;
+        for (BelievedField field : held.believed()) {
+            if (field.field() == KnowledgeField.IFF_RELATION && !field.value().equals(assessed)) {
+                refreshed.add(new BelievedField(field.field(), assessed, field.precision()));
+                changed = true;
+            } else {
+                refreshed.add(field);
+            }
+        }
+        if (changed) {
+            knowledge.put(new ContactRecord(held.token(), held.target(), held.state(), held.tier(),
+                    held.observedTier(), held.confidence(), held.lastObserved(), held.provenance(), held.share(),
+                    held.estimate(), refreshed, held.heldTicks(), held.spoofed()), now);
         }
     }
 

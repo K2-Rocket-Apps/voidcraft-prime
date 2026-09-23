@@ -1,0 +1,6 @@
+{
+  "variants": {
+    "open=false": { "model": "voidcraft:block/blast_door" },
+    "open=true": { "model": "voidcraft:block/blast_door_open" }
+  }
+}

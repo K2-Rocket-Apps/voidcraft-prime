@@ -1,5 +1,8 @@
 package dev.voidcraft.model.launcher;
 
+import dev.voidcraft.model.projectile.MunitionKind;
+import java.util.Objects;
+
 /**
  * Fixed per-launcher-family balance constants. Not persisted — every mount of a family shares one
  * tuning, looked up by family at the call site, exactly like {@link
@@ -76,6 +79,23 @@ public record LauncherTuning(
      */
     public static LauncherTuning missileRackDefaults() {
         return new LauncherTuning(20, 20, 40, 1, 50, 80, 110, 5000, 200);
+    }
+
+    /**
+     * The one tuning every launcher chambering a munition kind shares.
+     *
+     * <p>The single place a chambered kind becomes its tuning, so {@code LauncherSystem} and
+     * anything that reports a launcher's readiness read the same numbers.
+     *
+     * @param kind the chambered munition
+     * @return that family's tuning
+     */
+    public static LauncherTuning forKind(MunitionKind kind) {
+        Objects.requireNonNull(kind, "kind");
+        return switch (kind) {
+            case TORPEDO -> torpedoTubeDefaults();
+            case MISSILE -> missileRackDefaults();
+        };
     }
 
     private static void requirePositive(int value, String name) {

@@ -445,10 +445,19 @@ class ConsumerScenarioTest {
             ScenarioShipApi api = ScenarioShipApi.withOneQuarterTurnedShip();
             BlockSample sample = api.blocks().sample(api.ship(), new BlockCell(5, 8, 8)).orElseThrow();
             assertEquals(new BlockCell(5, 8, 8), sample.cell());
-            assertEquals(List.of("cell", "type", "solid"),
+            // Issue #130 added the fourth, and it is the only one that has ever been added. A
+            // thruster's ship-local thrust axis comes from the way its block was placed, and the
+            // discovery rule that authors the component is handed nothing but a sample — so
+            // facing is raw placement geometry the platform already stores on the block, in the
+            // same class as `solid`. Hardness, component identity, capability, health, and seal
+            // behaviour are still not here and still belong to Issues #23, #9, and #28. This
+            // list is the guard: adding to it must be a deliberate edit with a reason, not a
+            // convenience somebody slipped past review.
+            assertEquals(List.of("cell", "type", "solid", "facing"),
                     List.of(BlockSample.class.getRecordComponents()).stream()
                             .map(java.lang.reflect.RecordComponent::getName).toList(),
-                    "a sample is a cell, a type, and whether it is solid — nothing about components");
+                    "a sample is a cell, a type, whether it is solid, and which way it was placed "
+                            + "— nothing about components");
         }
     }
 

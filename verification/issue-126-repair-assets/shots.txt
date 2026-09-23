@@ -1,0 +1,98 @@
+REPAIRASSET harness installed
+REPAIRASSET creating a superflat creative world
+REPAIRASSET in world; placing the four repair blocks
+REPAIRASSET step verify-placed
+REPAIRASSET placed-check BlockPos{x=8, y=-60, z=8} state=Block{minecraft:air} id=minecraft:air
+REPAIRASSET placement not visible yet, retry 1
+REPAIRASSET step verify-placed
+REPAIRASSET placed-check BlockPos{x=8, y=-60, z=8} state=Block{voidcraft:hull_plating} id=voidcraft:hull_plating
+REPAIRASSET placed-check BlockPos{x=14, y=-60, z=8} state=Block{voidcraft:power_conduit} id=voidcraft:power_conduit
+REPAIRASSET placed-check BlockPos{x=20, y=-60, z=8} state=Block{voidcraft:coolant_conduit} id=voidcraft:coolant_conduit
+REPAIRASSET placed-check BlockPos{x=26, y=-60, z=8} state=Block{voidcraft:emergency_cable} id=voidcraft:emergency_cable
+REPAIRASSET step pose-hull_plating
+REPAIRASSET step world-hull_plating
+REPAIRASSET resolved hull_plating label='Hull Plating' key=block.voidcraft.hull_plating missingModel=false sprite=voidcraft:block/hull_plating rawKey=false
+REPAIRASSET shot world-hull_plating - placed hull_plating at BlockPos{x=8, y=-60, z=8} (Saved screenshot as world-hull_plating.png)
+REPAIRASSET step pose-power_conduit
+REPAIRASSET step world-power_conduit
+REPAIRASSET resolved power_conduit label='Power Conduit' key=block.voidcraft.power_conduit missingModel=false sprite=voidcraft:block/power_conduit rawKey=false
+REPAIRASSET shot world-power_conduit - placed power_conduit at BlockPos{x=14, y=-60, z=8} (Saved screenshot as world-power_conduit.png)
+REPAIRASSET step pose-coolant_conduit
+REPAIRASSET step world-coolant_conduit
+REPAIRASSET resolved coolant_conduit label='Coolant Conduit' key=block.voidcraft.coolant_conduit missingModel=false sprite=voidcraft:block/coolant_conduit rawKey=false
+REPAIRASSET shot world-coolant_conduit - placed coolant_conduit at BlockPos{x=20, y=-60, z=8} (Saved screenshot as world-coolant_conduit.png)
+REPAIRASSET step pose-emergency_cable
+REPAIRASSET step world-emergency_cable
+REPAIRASSET resolved emergency_cable label='Emergency Cable' key=block.voidcraft.emergency_cable missingModel=false sprite=voidcraft:block/emergency_cable rawKey=false
+REPAIRASSET shot world-emergency_cable - placed emergency_cable at BlockPos{x=26, y=-60, z=8} (Saved screenshot as world-emergency_cable.png)
+REPAIRASSET step pose-row
+REPAIRASSET step world-all-four
+REPAIRASSET shot world-all-four - the four repair blocks in one frame (Saved screenshot as world-all-four.png)
+REPAIRASSET step hold-hull_plating
+REPAIRASSET step name-hull_plating
+REPAIRASSET resolved hull_plating label='Hull Plating' key=block.voidcraft.hull_plating missingModel=false sprite=voidcraft:block/hull_plating rawKey=false
+REPAIRASSET shot name-hull_plating - selected-slot name for hull_plating (Saved screenshot as name-hull_plating.png)
+REPAIRASSET step hold-power_conduit
+REPAIRASSET step name-power_conduit
+REPAIRASSET resolved power_conduit label='Power Conduit' key=block.voidcraft.power_conduit missingModel=false sprite=voidcraft:block/power_conduit rawKey=false
+REPAIRASSET shot name-power_conduit - selected-slot name for power_conduit (Saved screenshot as name-power_conduit.png)
+REPAIRASSET step hold-coolant_conduit
+REPAIRASSET step name-coolant_conduit
+REPAIRASSET resolved coolant_conduit label='Coolant Conduit' key=block.voidcraft.coolant_conduit missingModel=false sprite=voidcraft:block/coolant_conduit rawKey=false
+REPAIRASSET shot name-coolant_conduit - selected-slot name for coolant_conduit (Saved screenshot as name-coolant_conduit.png)
+REPAIRASSET step hold-emergency_cable
+REPAIRASSET step name-emergency_cable
+REPAIRASSET resolved emergency_cable label='Emergency Cable' key=block.voidcraft.emergency_cable missingModel=false sprite=voidcraft:block/emergency_cable rawKey=false
+REPAIRASSET shot name-emergency_cable - selected-slot name for emergency_cable (Saved screenshot as name-emergency_cable.png)
+REPAIRASSET step hold-component_parts
+REPAIRASSET step name-component_parts
+REPAIRASSET resolved component_parts label='Component Parts' key=item.voidcraft.component_parts missingModel=false sprite=voidcraft:item/component_parts rawKey=false
+REPAIRASSET shot name-component_parts - selected-slot name for component_parts (Saved screenshot as name-component_parts.png)
+REPAIRASSET step hold-console_parts
+REPAIRASSET step name-console_parts
+REPAIRASSET resolved console_parts label='Console Parts' key=item.voidcraft.console_parts missingModel=false sprite=voidcraft:item/console_parts rawKey=false
+REPAIRASSET shot name-console_parts - selected-slot name for console_parts (Saved screenshot as name-console_parts.png)
+REPAIRASSET step hold-fire_suppressant
+REPAIRASSET step name-fire_suppressant
+REPAIRASSET resolved fire_suppressant label='Fire Suppressant' key=item.voidcraft.fire_suppressant missingModel=false sprite=voidcraft:item/fire_suppressant rawKey=false
+REPAIRASSET shot name-fire_suppressant - selected-slot name for fire_suppressant (Saved screenshot as name-fire_suppressant.png)
+REPAIRASSET step hold-hull_sealer
+REPAIRASSET step name-hull_sealer
+REPAIRASSET resolved hull_sealer label='Hull Sealer' key=item.voidcraft.hull_sealer missingModel=false sprite=voidcraft:item/hull_sealer rawKey=false
+REPAIRASSET shot name-hull_sealer - selected-slot name for hull_sealer (Saved screenshot as name-hull_sealer.png)
+REPAIRASSET step hold-conduit_splicer
+REPAIRASSET step name-conduit_splicer
+REPAIRASSET resolved conduit_splicer label='Conduit Splicer' key=item.voidcraft.conduit_splicer missingModel=false sprite=voidcraft:item/conduit_splicer rawKey=false
+REPAIRASSET shot name-conduit_splicer - selected-slot name for conduit_splicer (Saved screenshot as name-conduit_splicer.png)
+REPAIRASSET step hold-component_kit
+REPAIRASSET step name-component_kit
+REPAIRASSET resolved component_kit label='Component Kit' key=item.voidcraft.component_kit missingModel=false sprite=voidcraft:item/component_kit rawKey=false
+REPAIRASSET shot name-component_kit - selected-slot name for component_kit (Saved screenshot as name-component_kit.png)
+REPAIRASSET step hold-console_kit
+REPAIRASSET step name-console_kit
+REPAIRASSET resolved console_kit label='Console Kit' key=item.voidcraft.console_kit missingModel=false sprite=voidcraft:item/console_kit rawKey=false
+REPAIRASSET shot name-console_kit - selected-slot name for console_kit (Saved screenshot as name-console_kit.png)
+REPAIRASSET step hold-coolant_patch
+REPAIRASSET step name-coolant_patch
+REPAIRASSET resolved coolant_patch label='Coolant Patch' key=item.voidcraft.coolant_patch missingModel=false sprite=voidcraft:item/coolant_patch rawKey=false
+REPAIRASSET shot name-coolant_patch - selected-slot name for coolant_patch (Saved screenshot as name-coolant_patch.png)
+REPAIRASSET step hold-fire_suppression
+REPAIRASSET step name-fire_suppression
+REPAIRASSET resolved fire_suppression label='Fire Suppression' key=item.voidcraft.fire_suppression missingModel=false sprite=voidcraft:item/fire_suppression rawKey=false
+REPAIRASSET shot name-fire_suppression - selected-slot name for fire_suppression (Saved screenshot as name-fire_suppression.png)
+REPAIRASSET step hold-cable_spool
+REPAIRASSET step name-cable_spool
+REPAIRASSET resolved cable_spool label='Cable Spool' key=item.voidcraft.cable_spool missingModel=false sprite=voidcraft:item/cable_spool rawKey=false
+REPAIRASSET shot name-cable_spool - selected-slot name for cable_spool (Saved screenshot as name-cable_spool.png)
+REPAIRASSET step open-creative-redstone
+REPAIRASSET opened creative tab minecraft:redstone_blocks grid=hull_plating,power_conduit,coolant_conduit,emergency_cable,component_parts,console_parts,fire_suppressant,jammer_array,decoy_launcher,thruster,main_engine,shield_emitter,power_breaker,power_generator,power_storage,power_consumer,reactor_core,pressure_door,blast_door,life_support_unit,bulkhead_plating,viewport_panel,atmosphere_vent,airlock_controller,beam_mount,spinal_mount,launcher_mount,launcher_magazine,pointdefense_mount
+REPAIRASSET step creative-redstone
+REPAIRASSET creative window minecraft:redstone_blocks hull_plating,power_conduit,coolant_conduit,emergency_cable,component_parts,console_parts,fire_suppressant,jammer_array,decoy_launcher,thruster,main_engine,shield_emitter,power_breaker,power_generator,power_storage,power_consumer,reactor_core,pressure_door,blast_door,life_support_unit,bulkhead_plating,viewport_panel,atmosphere_vent,airlock_controller,beam_mount,spinal_mount,launcher_mount,launcher_magazine,pointdefense_mount
+REPAIRASSET shot creative-redstone - creative tab minecraft:redstone_blocks window starts at hull_plating (Saved screenshot as creative-redstone.png)
+REPAIRASSET step open-creative-tools
+REPAIRASSET opened creative tab minecraft:tools_and_utilities grid=hull_sealer,conduit_splicer,component_kit,console_kit,coolant_patch,fire_suppression,cable_spool
+REPAIRASSET step creative-tools
+REPAIRASSET creative window minecraft:tools_and_utilities hull_sealer,conduit_splicer,component_kit,console_kit,coolant_patch,fire_suppression,cable_spool
+REPAIRASSET shot creative-tools - creative tab minecraft:tools_and_utilities window starts at hull_sealer (Saved screenshot as creative-tools.png)
+REPAIRASSET step flush
+REPAIRASSET DONE

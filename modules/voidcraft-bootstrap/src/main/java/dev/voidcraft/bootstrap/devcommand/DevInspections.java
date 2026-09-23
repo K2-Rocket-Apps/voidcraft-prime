@@ -16,6 +16,7 @@ import dev.voidcraft.model.ship.ShipHandle;
 import dev.voidcraft.model.ship.ShipKey;
 import dev.voidcraft.model.ship.ShipKinematics;
 import dev.voidcraft.model.ship.ShipLifecycleState;
+import dev.voidcraft.model.space.BlockCell;
 import dev.voidcraft.model.space.ShipFrame;
 import java.util.ArrayList;
 import java.util.List;
@@ -56,6 +57,22 @@ final class DevInspections {
      */
     static List<String> atmosphere(DevCommandContext ctx, ShipKey ship) {
         return ctx.compartmentInspector().describe(ship);
+    }
+
+    /**
+     * One ship's airlocks: phase, stall, rooms, doors, pressures, pump, and the last interlock.
+     *
+     * <p>A focused subcommand rather than more lines on {@code inspect atmosphere}, because the
+     * question it answers is a different one: the atmosphere inspector says what the gas is doing,
+     * and this says why a lock is not letting anyone through. Both read the same retained
+     * authoritative state and neither computes anything of its own.
+     *
+     * @param ctx the dev context
+     * @param ship the ship
+     * @return the lines
+     */
+    static List<String> airlock(DevCommandContext ctx, ShipKey ship) {
+        return ctx.airlockInspector().describe(ship);
     }
 
     /** Retained authoritative fires, their causal source, and the derived control tasks. */
@@ -155,6 +172,10 @@ final class DevInspections {
         return lines;
     }
 
+    private static String cell(BlockCell at) {
+        return "(" + at.x() + "," + at.y() + "," + at.z() + ")";
+    }
+
     private static String vector(double x, double y, double z) {
         return String.format(Locale.ROOT, "(%.1f,%.1f,%.1f)", x, y, z);
     }
@@ -163,10 +184,31 @@ final class DevInspections {
         ComponentInspector.ShipInspection inspection = ctx.componentInspector().inspectShip(ship);
         List<String> lines = new ArrayList<>();
         lines.add("components: live=" + inspection.liveCount() + " shown=" + inspection.inspections().size()
-                + " truncated=" + inspection.truncated());
+                + " truncated=" + inspection.truncated()
+                // A refused sample authors no component, so it is on no line below. Without this
+                // a bank of blocks a rule would not author looks exactly like no blocks at all.
+                + " refusedSamples=" + inspection.refusedSamples());
         for (ComponentInspector.ComponentInspection component : inspection.inspections()) {
+            // Placement is on this line because of Issue #130. Until a thruster's ship-local
+            // thrust axis came from the way its block was placed, every discovery rule authored
+            // the same (0, 1, 0) and there was nothing to look at; now the axis is the first
+            // thing to check when a hand-built ship accelerates toward the wrong heading, and
+            // `from=` says which cell's block it was read off.
             lines.add(component.key() + " " + component.typeId() + " health=" + component.health()
                     + " state=" + component.operatingState() + " rev=" + component.revision()
+                    + " at=" + cell(component.placement().cell())
+                    + " forward=" + vector(
+                            component.placement().forward().x(),
+                            component.placement().forward().y(),
+                            component.placement().forward().z())
+                    + component.provenance()
+                            .map(from -> " from=" + from.upstreamBlock() + "@" + cell(from.upstreamCell()))
+                            .orElse("")
+                    // Both were already computed for every line and both were thrown away. The
+                    // topics are what a placed block promised to tell downstream, and the queued
+                    // count is whether anything downstream has been told yet.
+                    + " topics=" + component.dependencies()
+                    + " queued=" + component.queuedInvalidations().size()
                     + " " + component.extensionSummary());
         }
         return lines;

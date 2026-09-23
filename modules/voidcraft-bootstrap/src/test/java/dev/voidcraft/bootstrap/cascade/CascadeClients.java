@@ -19,21 +19,43 @@ import dev.voidcraft.contract.bridge.BridgeReadoutProjection;
 import dev.voidcraft.contract.bridge.EngineeringStationProjection;
 import dev.voidcraft.contract.bridge.HelmStationProjection;
 import dev.voidcraft.contract.component.ObserverRelation;
+import dev.voidcraft.domain.hazard.HazardSystem;
+import dev.voidcraft.domain.repair.RepairInventoryPort;
+import dev.voidcraft.domain.repair.RepairSystem;
+import dev.voidcraft.domain.repair.RepairTuning;
+import dev.voidcraft.domain.sensor.SensorTypes;
 import dev.voidcraft.domain.ship.ProximityVerdict;
+import dev.voidcraft.domain.ship.ShipBlockPort;
 import dev.voidcraft.domain.ship.ShipProximityPort;
+import dev.voidcraft.domain.ship.ShipStructureListener;
 import dev.voidcraft.domain.shield.ShieldFailureEffectHook;
 import dev.voidcraft.domain.shield.ShieldFailureEvent;
 import dev.voidcraft.domain.shield.ShieldImpactEvent;
 import dev.voidcraft.domain.station.StationProtocol;
 import dev.voidcraft.domain.station.StationRegistry;
 import dev.voidcraft.model.actor.ActorKey;
+import dev.voidcraft.model.block.BlockMutationPlan;
+import dev.voidcraft.model.block.BlockSample;
+import dev.voidcraft.model.block.CommittedPlan;
 import dev.voidcraft.model.bridge.AlertSource;
 import dev.voidcraft.model.fault.ShipResult;
+import dev.voidcraft.model.hazard.HazardTuning;
+import dev.voidcraft.model.repair.RepairActionKey;
+import dev.voidcraft.model.repair.RepairKind;
+import dev.voidcraft.model.repair.RepairMaterial;
+import dev.voidcraft.model.repair.RepairReservation;
+import dev.voidcraft.model.repair.RepairTarget;
+import dev.voidcraft.model.repair.RepairToolId;
+import dev.voidcraft.model.sensor.SensorExtension;
+import dev.voidcraft.model.sensor.SensorMode;
 import dev.voidcraft.model.shield.ShieldImpactSeverity;
 import dev.voidcraft.model.shield.ShieldSurfaceAnchor;
+import dev.voidcraft.model.ship.ShipHandle;
 import dev.voidcraft.model.ship.ShipKey;
 import dev.voidcraft.model.space.BlockCell;
+import dev.voidcraft.model.space.BlockRegion;
 import dev.voidcraft.model.space.DimensionKey;
+import dev.voidcraft.model.space.ModelVector;
 import dev.voidcraft.model.space.ShipFrame;
 import dev.voidcraft.model.space.WorldPoint;
 import dev.voidcraft.model.station.CommandDomain;
@@ -143,6 +165,28 @@ final class CascadeClients implements Consumer<CascadeHarness> {
     /** A damage-control seat whose player is not online until partway through the run. */
     static final long LATE_ACTOR = 106L;
 
+    /**
+     * The seated tactical officer. Role {@code TACTICAL}: granted SHIELDS and WEAPONS, so this is
+     * the seat Issue #135's {@code TacticalStationProjection} travels to.
+     */
+    static final long TACTICAL_ACTOR = 107L;
+
+    /**
+     * The seated science officer. Role {@code SCIENCE}: granted SENSORS, so this is the seat
+     * Issue #135's {@code ScienceStationProjection} travels to.
+     */
+    static final long SCIENCE_ACTOR = 108L;
+
+    /**
+     * The seated captain. Role {@code CAPTAIN}: granted only COMMAND, none of FLIGHT, POWER,
+     * SHIELDS, SENSORS, or DAMAGE_CONTROL — so this seat's readout carries the ambient alert level,
+     * the crew roster, and its own control lease, with every subsystem member omitted. That is a
+     * legitimate readout in its own right, not a fixture gap: it is what a role with no permitted
+     * subsystem surface receives, exactly as {@link dev.voidcraft.contract.bridge.BridgeReadoutProjection}
+     * documents.
+     */
+    static final long CAPTAIN_ACTOR = 109L;
+
     /** Deck 1 is the deck the breach never reaches, so a seat there survives the whole run. */
     private static final BlockCell HELM_SEAT = new BlockCell(4, 1, 5);
 
@@ -153,6 +197,25 @@ final class CascadeClients implements Consumer<CascadeHarness> {
     private static final BlockCell RELIEF_SEAT = new BlockCell(7, 1, 5);
 
     private static final BlockCell LATE_SEAT = new BlockCell(8, 1, 5);
+
+    private static final BlockCell TACTICAL_SEAT = new BlockCell(9, 1, 5);
+
+    private static final BlockCell SCIENCE_SEAT = new BlockCell(10, 1, 5);
+
+    private static final BlockCell CAPTAIN_SEAT = new BlockCell(11, 1, 5);
+
+    /**
+     * Where this rig mounts the one sensor array that gives Science's console a real row to show,
+     * rather than the empty (but still present) list a seat with nothing installed would carry.
+     */
+    private static final BlockCell SCIENCE_ARRAY_CELL = new BlockCell(9, 1, 7);
+
+    /**
+     * A standing repair work order this rig reports so Damage Control's console shows a real row
+     * too. Reported once, directly, the same way {@code RepairSystem.report} is meant to be called
+     * by server-side damage code rather than by a player request.
+     */
+    private static final BlockCell DAMAGE_CONTROL_TASK_CELL = new BlockCell(9, 1, 6);
 
     private final StationRegistry registry = new StationRegistry();
     private final DecompressionReplicationCoordinator coordinator =
@@ -165,6 +228,9 @@ final class CascadeClients implements Consumer<CascadeHarness> {
 
     private CascadeHarness harness;
     private BridgeStatusSourceImpl consoles;
+    private final Set<Integer> tacticalConsoleAlertSeen = new LinkedHashSet<>();
+    private final Set<Integer> tacticalConsolePresentSeen = new LinkedHashSet<>();
+    private boolean tacticalConsoleDisagreedWithHelm;
     private StationProtocol protocol;
     private BridgeReadoutSources bridgeSources;
     private long renderId;
@@ -192,7 +258,8 @@ final class CascadeClients implements Consumer<CascadeHarness> {
         this.harness = attachTo;
         this.renderId = attachTo.ship.value();
         this.consoles = new BridgeStatusSourceImpl(
-                attachTo.reactors, attachTo.helm, attachTo.registry, attachTo.alerts);
+                attachTo.reactors, attachTo.helm, attachTo.registry, attachTo.alerts,
+                attachTo.knowledge, attachTo.targetDesignations);
         this.protocol = new StationProtocol(
                 registry,
                 StationPolicy.standard(),
@@ -202,9 +269,50 @@ final class CascadeClients implements Consumer<CascadeHarness> {
         // Issue #110's production readout path, composed from exactly the systems the composition
         // root hands its own hook. Crew labels come from this rig's own client names, which is
         // what a dedicated server's player list supplies.
+        //
+        // Issue #135's three new sources. The harness already wires a real ShieldSystem
+        // (attachTo.shields) for its own shield scenarios, so that one is reused as-is, and it
+        // already carries a real bank for this rig's ship: installMounts() mounts the port shield
+        // emitter before this method ever runs, so ShieldSystem.snapshot(ship) is never empty and
+        // TacticalStationProjector needs nothing further to answer a seated tactical officer with
+        // every region's real state. Hazard and repair work are not reported anywhere else in this
+        // rig's scenarios, so a HazardSystem and RepairSystem are otherwise minimal — but each is
+        // given exactly one piece of real state below, so Science's and Damage Control's own
+        // sections show a real row rather than an empty (if still present) list.
+        HazardSystem hazards = new HazardSystem(HazardTuning.defaults());
+        RepairSystem repairs = new RepairSystem(
+                RepairTuning.defaults(),
+                new NoOpRepairBlocks(),
+                attachTo.registry,
+                (action, task) -> Optional.empty(),
+                new NoOpRepairInventory(),
+                Optional.empty(),
+                Optional.empty(),
+                Optional.empty(),
+                () -> 1L);
         this.bridgeSources = new BridgeReadoutSources(
                 attachTo.alerts, attachTo.helm, attachTo.registry, attachTo.reactors,
-                protocol, registry, this::nameOf);
+                protocol, registry, this::nameOf,
+                attachTo.shields, hazards, repairs, attachTo.shieldPower::last);
+        // One real sensor array, registered directly the same way installMounts() seeds the port
+        // shield emitter no discovery rule authors: this hull carries no sensor block yet, so the
+        // component is placed straight into the registry ScienceStationProjector already reads.
+        // It draws SensorTypes.SEARCH_TUNING's power continuously once installed, which this
+        // hull's plant — sized to run four maneuvering thrusters — carries without contention.
+        attachTo.register(
+                SensorTypes.SEARCH_ARRAY,
+                SCIENCE_ARRAY_CELL,
+                new ModelVector(0, 1, 0),
+                Optional.of(new SensorExtension(SensorTypes.SEARCH_ARRAY, SensorMode.FOCUSED)));
+        // One real repair work order, reported the same way server-side damage code would report
+        // one — RepairSystem.report is bounded, in-memory bookkeeping and touches neither the
+        // block port nor the inventory port this rig's repair ports refuse everything else on.
+        repairs.report(
+                attachTo.handle(),
+                RepairKind.HULL_SEAL,
+                new RepairTarget.Block(DAMAGE_CONTROL_TASK_CELL),
+                "cascade-fixture:issue-135",
+                attachTo.tick());
 
         seat(HELM_ACTOR, "helm", StationRoles.HELM, HELM_SEAT, AccessibilityConfig.defaults(), true);
         seat(ENGINEERING_ACTOR, "engineering", StationRoles.ENGINEERING, ENGINEERING_SEAT,
@@ -217,13 +325,23 @@ final class CascadeClients implements Consumer<CascadeHarness> {
                 AccessibilityConfig.defaults(), true);
         seat(LATE_ACTOR, "late-joiner", StationRoles.DAMAGE_CONTROL, LATE_SEAT,
                 AccessibilityConfig.defaults(), false);
+        // Issue #135's three new seats: Tactical (SHIELDS, WEAPONS), Science (SENSORS), and
+        // Captain (COMMAND only). Together with the five seats above and the unseated observer,
+        // this rig now crews all six bridge roles at once, which is Issue #135's own performance
+        // note's premise for a bandwidth measurement.
+        seat(TACTICAL_ACTOR, "tactical", StationRoles.TACTICAL, TACTICAL_SEAT,
+                AccessibilityConfig.defaults(), true);
+        seat(SCIENCE_ACTOR, "science", StationRoles.SCIENCE, SCIENCE_SEAT,
+                AccessibilityConfig.defaults(), true);
+        seat(CAPTAIN_ACTOR, "captain", StationRoles.CAPTAIN, CAPTAIN_SEAT,
+                AccessibilityConfig.defaults(), true);
         connectUnseated(OBSERVER_ACTOR, "observer");
 
         attachTo.addShieldEffectHook(new ImpactBroadcast());
         attachTo.addReplicationHook(this::publish);
     }
 
-    /** The six clients, in connection order. */
+    /** Every connected client, in connection order: eight seats plus the unseated observer. */
     List<Client> all() {
         return List.copyOf(clients.values());
     }
@@ -238,6 +356,18 @@ final class CascadeClients implements Consumer<CascadeHarness> {
 
     Client damageControl() {
         return client(DAMAGE_CONTROL_ACTOR);
+    }
+
+    Client tactical() {
+        return client(TACTICAL_ACTOR);
+    }
+
+    Client science() {
+        return client(SCIENCE_ACTOR);
+    }
+
+    Client captain() {
+        return client(CAPTAIN_ACTOR);
     }
 
     Client observer() {
@@ -436,9 +566,48 @@ final class CascadeClients implements Consumer<CascadeHarness> {
      * {@code voidcraft:bridge_readout} and is decoded in {@link Client#receiveBridgeReadout}, which
      * is what {@link StationPermissions#standard()}'s answer now has to survive to be believed.
      */
+    /** Distinct ship alert levels the hull's Tactical console showed across the cascade. */
+    Set<Integer> tacticalConsoleAlertSeen() {
+        return Set.copyOf(tacticalConsoleAlertSeen);
+    }
+
+    /** Distinct values of the Tactical console's own "has a ship to read" flag. */
+    Set<Integer> tacticalConsolePresentSeen() {
+        return Set.copyOf(tacticalConsolePresentSeen);
+    }
+
+    /** Whether the Tactical and Helm consoles ever reported different ship alert levels. */
+    boolean tacticalConsoleDisagreedWithHelm() {
+        return tacticalConsoleDisagreedWithHelm;
+    }
+
+    /**
+     * The Issue #163 Tactical console's own status array, read from the same shipped encoder the
+     * other two consoles are read from.
+     *
+     * <p>It is captured per hull rather than per client because that is what it is: the array
+     * carries whether the console has a ship and that ship's alert level, and nothing per seat —
+     * a Tactical seat's real content (its locks) travels per observer on another channel
+     * entirely. The one invariant worth holding it to is that two consoles on one hull cannot
+     * disagree about the ship's condition, which is asserted rather than assumed.
+     */
+    private void captureTacticalConsole(int[] helmConsole) {
+        int[] tacticalConsole = consoles.tacticalStatus(harness.ship).orElse(null);
+        if (tacticalConsole == null) {
+            return;
+        }
+        tacticalConsolePresentSeen.add(tacticalConsole[BridgeStationBlockEntity.IDX_PRESENT]);
+        int tacticalAlert = tacticalConsole[BridgeStationBlockEntity.TAC_IDX_SHIP_ALERT];
+        tacticalConsoleAlertSeen.add(tacticalAlert);
+        if (helmConsole != null && helmConsole[BridgeStationBlockEntity.HELM_IDX_SHIP_ALERT] != tacticalAlert) {
+            tacticalConsoleDisagreedWithHelm = true;
+        }
+    }
+
     private void captureStationReadouts() {
         int[] helmConsole = consoles.helmStatus(harness.ship).orElse(null);
         int[] engineeringConsole = consoles.engineeringStatus(harness.ship).orElse(null);
+        captureTacticalConsole(helmConsole);
         for (Client client : clients.values()) {
             if (!client.online) {
                 continue;
@@ -1169,5 +1338,66 @@ final class CascadeClients implements Consumer<CascadeHarness> {
      */
     record Replay(
             Optional<DecompressionShipProjection> state, int accepted, int rejected, int cleared) {
+    }
+
+    /**
+     * A block port {@link RepairSystem} is constructed with but that no scenario in this rig ever
+     * reports repair work through, so no method beyond the constructor call is ever reached.
+     */
+    private static final class NoOpRepairBlocks implements ShipBlockPort {
+
+        @Override
+        public ShipResult<BlockRegion> extentOf(ShipHandle ship) {
+            throw new UnsupportedOperationException("not exercised by this rig");
+        }
+
+        @Override
+        public long maxSampleRegionCells() {
+            return 32L;
+        }
+
+        @Override
+        public ShipResult<BlockSample> sample(ShipHandle ship, BlockCell cell) {
+            throw new UnsupportedOperationException("not exercised by this rig");
+        }
+
+        @Override
+        public ShipResult<List<BlockSample>> sampleRegion(ShipHandle ship, BlockRegion region) {
+            throw new UnsupportedOperationException("not exercised by this rig");
+        }
+
+        @Override
+        public ShipResult<CommittedPlan> commit(BlockMutationPlan plan) {
+            throw new UnsupportedOperationException("not exercised by this rig");
+        }
+
+        @Override
+        public ShipResult<CommittedPlan> commitWithoutStructureNotification(BlockMutationPlan plan) {
+            throw new UnsupportedOperationException("not exercised by this rig");
+        }
+
+        @Override
+        public void addStructureListener(ShipStructureListener listener) {
+        }
+    }
+
+    /** An inventory port the minimal {@link RepairSystem} built here never actually reserves from. */
+    private static final class NoOpRepairInventory implements RepairInventoryPort {
+
+        @Override
+        public Optional<RepairReservation> reserve(
+                RepairActionKey action, RepairToolId tool, RepairMaterial material) {
+            throw new UnsupportedOperationException("not exercised by this rig");
+        }
+
+        @Override
+        public void consume(RepairReservation reservation) {
+            throw new UnsupportedOperationException("not exercised by this rig");
+        }
+
+        @Override
+        public void refund(RepairReservation reservation) {
+            throw new UnsupportedOperationException("not exercised by this rig");
+        }
     }
 }

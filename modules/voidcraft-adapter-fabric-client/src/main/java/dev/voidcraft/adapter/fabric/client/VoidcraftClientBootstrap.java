@@ -1,6 +1,9 @@
 package dev.voidcraft.adapter.fabric.client;
 
+import dev.voidcraft.adapter.fabric.client.atmosphere.DecompressionAtmosphereClientState;
 import dev.voidcraft.adapter.fabric.client.atmosphere.DecompressionClientNetworking;
+import dev.voidcraft.adapter.fabric.client.atmosphere.DecompressionHud;
+import dev.voidcraft.adapter.fabric.client.atmosphere.DecompressionVentingRenderer;
 import dev.voidcraft.adapter.fabric.client.bridge.BridgeReadoutClientNetworking;
 import dev.voidcraft.adapter.fabric.client.audio.CombatAudioClient;
 import dev.voidcraft.adapter.fabric.client.audio.ThrusterLoopClient;
@@ -11,12 +14,15 @@ import dev.voidcraft.adapter.fabric.client.damage.HullImpactClientState;
 import dev.voidcraft.adapter.fabric.client.pointdefense.PointDefenseClientNetworking;
 import dev.voidcraft.adapter.fabric.client.pointdefense.PointDefenseClientState;
 import dev.voidcraft.adapter.fabric.client.pointdefense.PointDefenseRenderer;
+import dev.voidcraft.adapter.fabric.client.projectile.ImpactRenderer;
 import dev.voidcraft.adapter.fabric.client.projectile.ProjectileClientNetworking;
 import dev.voidcraft.adapter.fabric.client.projectile.ProjectileClientState;
 import dev.voidcraft.adapter.fabric.client.projectile.ProjectileRenderer;
+import dev.voidcraft.adapter.fabric.client.projectile.TorpedoTrailRenderer;
 import dev.voidcraft.adapter.fabric.client.propulsion.ThrusterPlumeClientNetworking;
 import dev.voidcraft.adapter.fabric.client.propulsion.ThrusterPlumeClientState;
 import dev.voidcraft.adapter.fabric.client.propulsion.ThrusterPlumeRenderer;
+import dev.voidcraft.adapter.fabric.client.sensor.ContactPlotPaging;
 import dev.voidcraft.adapter.fabric.client.sensor.ScienceClientNetworking;
 import dev.voidcraft.adapter.fabric.client.sensor.ScienceClientState;
 import dev.voidcraft.adapter.fabric.client.sensor.ScienceHud;
@@ -24,6 +30,7 @@ import dev.voidcraft.adapter.fabric.client.shield.ShieldFieldRenderer;
 import dev.voidcraft.adapter.fabric.client.shield.ShieldImpactClientNetworking;
 import dev.voidcraft.adapter.fabric.client.shield.ShieldImpactClientState;
 import dev.voidcraft.adapter.fabric.client.shield.ShieldImpactHud;
+import dev.voidcraft.adapter.fabric.client.tactical.TacticalReadinessClientNetworking;
 import dev.voidcraft.adapter.fabric.client.weapon.WeaponBeamRenderer;
 import dev.voidcraft.adapter.fabric.client.weapon.WeaponFireClientNetworking;
 import dev.voidcraft.adapter.fabric.client.weapon.WeaponFireClientState;
@@ -53,6 +60,11 @@ public final class VoidcraftClientBootstrap implements ClientModInitializer {
     @Override
     public void onInitializeClient() {
         DecompressionClientNetworking.registerAll();
+        // Issue #160's decompression presentation: the venting particle renderer and the
+        // survival-cue HUD, both reading only what DecompressionClientNetworking above already
+        // stored in DecompressionClientState — this is that store's first production reader.
+        DecompressionVentingRenderer.registerAll();
+        DecompressionHud.registerAll();
         AccessibilityHolder.load();
         BridgeClientRegistrations.registerAll();
         ViewscreenRenderer.registerAll();
@@ -60,6 +72,9 @@ public final class VoidcraftClientBootstrap implements ClientModInitializer {
         // entitled to now arrive as server-scoped bytes rather than being derived here; the
         // receiver stores them and decides nothing.
         BridgeReadoutClientNetworking.registerAll();
+        // Issue #162's tactical readiness channel: a Tactical seat's own armament report, stored
+        // here and drawn by the Tactical console; the receiver decides nothing.
+        TacticalReadinessClientNetworking.registerAll();
         ShieldImpactClientNetworking.registerAll();
         ShieldFieldRenderer.registerAll();
         ShieldImpactHud.registerAll();
@@ -82,6 +97,14 @@ public final class VoidcraftClientBootstrap implements ClientModInitializer {
         // deferred follow-up. Registered after the receivers for the same reason the beam renderer
         // is — a renderer with no store behind it draws nothing.
         ProjectileRenderer.registerAll();
+        // Issue #154's exhaust trail and launch flash: the receivers above already feed
+        // ProjectileClientState's trail and launch-flash stores, so this is only the draw side.
+        TorpedoTrailRenderer.registerAll();
+        // Issue #155's layered impact presentation: flash, spark/debris, explosion, and residue for
+        // a hull hit or a fizzled miss. ProjectileClientNetworking above already feeds
+        // ProjectileClientState's impact-effect store on every IMPACT/MISS causal event, so this is
+        // only the draw side, exactly like the trail renderer above it.
+        ImpactRenderer.registerAll();
         // Issue #156's point-defense fire channel and the renderer that draws its tracers and the
         // kill flash a committed interception leaves. Same rule as the channels above: the server
         // sends only to a client that has declared a receiver, so this is what makes a mount's fire
@@ -93,6 +116,8 @@ public final class VoidcraftClientBootstrap implements ClientModInitializer {
         // own split between decoding and presentation.
         ScienceClientNetworking.registerAll();
         ScienceHud.registerAll();
+        // Issue #164: the key that turns the tactical plot's legend to its next page.
+        ContactPlotPaging.registerAll();
         // Issue #168's audio: the one-shot playback helper (rate limit and reset) and the engine
         // loop, which reads the same plume store the exhaust renderer draws from.
         CombatAudioClient.registerAll();
@@ -116,6 +141,13 @@ public final class VoidcraftClientBootstrap implements ClientModInitializer {
             HullImpactClientState.advanceTick();
             WeaponFireClientState.advanceTick();
             ProjectileClientState.advanceTick();
+            if (client.player != null) {
+                // Issue #154's trail emission: per tick, not per frame, and needing the viewer's
+                // position to resolve each round's distance-based level of detail, which is why it
+                // is not folded into ProjectileClientState.advanceTick() above.
+                ProjectileClientState.emitTrailPoints(
+                        client.player.getX(), client.player.getY(), client.player.getZ());
+            }
             PointDefenseClientState.advanceTick();
             ThrusterPlumeClientState.advanceTick();
             // Issue #163's lock animation: eases displayed values towards published ones and
@@ -123,11 +155,17 @@ public final class VoidcraftClientBootstrap implements ClientModInitializer {
             ScienceClientState.advanceTick();
             CombatAudioClient.advanceTick();
             ThrusterLoopClient.tick(client);
+            // Issue #160's venting presentation: advances the particle budget's own tick clock and
+            // spawns this tick's directional venting particles for every ship with known
+            // decompression state, reading DecompressionClientState fresh each tick so a sealed or
+            // finished breach simply stops producing particles.
+            DecompressionAtmosphereClientState.advanceTick();
+            DecompressionVentingRenderer.tick(client);
         });
         LOGGER.info("Voidcraft Prime baseline initialised on the client entry point. "
                 + "Bridge console screens, the shield impact renderer, the weapon beam renderer, "
                 + "the thruster exhaust renderer, the Science console readout, and the "
-                + "guided-weapon presentation receivers, projectile renderer, and the point-defense "
-                + "tracer receiver and renderer are registered.");
+                + "guided-weapon presentation receivers, projectile renderer, layered impact "
+                + "renderer, and the point-defense tracer receiver and renderer are registered.");
     }
 }

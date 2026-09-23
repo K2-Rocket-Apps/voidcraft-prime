@@ -133,6 +133,39 @@ def scannedPaths = [
     // directory is prose and a script this repository authors and is scanned.
     "verification/issue-26-guided-weapons-point-defense/README.md",
     "verification/issue-26-guided-weapons-point-defense/scripts",
+    // Issue #163, on the same footing as #156 below it: prose, a capture script, and two harnesses
+    // this repository authors. The state log beside the screenshots is machine-written and is not
+    // scanned, for the reason the evidence/ note above gives.
+    "verification/issue-163-lock-ui/README.md",
+    "verification/issue-163-lock-ui/capture.sh",
+    "verification/issue-163-lock-ui/LockPreview.java.txt",
+    "verification/issue-163-lock-ui/TacticalPreview.java.txt",
+    // Issue #162's Tactical console captures, on the same footing as #163 above: prose, a capture
+    // script, and a harness this repository authors. The state log beside the screenshots is
+    // machine-written and is not scanned.
+    "verification/issue-162-tactical-console/README.md",
+    "verification/issue-162-tactical-console/capture.sh",
+    "verification/issue-162-tactical-console/TacticalConsolePreview.java.txt",
+    // Issue #164's tactical plot captures, on the same footing.
+    "verification/issue-164-tactical-plot/README.md",
+    "verification/issue-164-tactical-plot/capture.sh",
+    "verification/issue-164-tactical-plot/ContactPlotPreview.java.txt",
+    // Issue #216's conformal overlay captures, on the same footing.
+    "verification/issue-216-tactical-overlay/README.md",
+    "verification/issue-216-tactical-overlay/capture.sh",
+    "verification/issue-216-tactical-overlay/OverlayPreview.java.txt",
+    // Issue #126's placed-block captures, on the same footing: prose, a capture script, and a
+    // harness this repository authors. The shot log beside the screenshots is machine-written.
+    "verification/issue-126-repair-assets/README.md",
+    "verification/issue-126-repair-assets/capture.sh",
+    "verification/issue-126-repair-assets/RepairAssetPreview.java.txt",
+    "verification/issue-156-point-defense-presentation/README.md",
+    "verification/issue-156-point-defense-presentation/capture.sh",
+    "verification/issue-156-point-defense-presentation/PointDefensePreview.java.txt",
+    // Issue #187, on the Issue #31 principle: no machine-written evidence/ corpus, because every
+    // figure in this README is printed by a test that runs on every build rather than pasted from
+    // a run someone has to be trusted about. Just the README, this repository's own prose.
+    "verification/issue-187-beam-vfx-followups/README.md",
     "verification/issue-5-vs-lifecycle/build.gradle",
     "verification/issue-5-vs-lifecycle/settings.gradle",
     "verification/issue-5-vs-lifecycle/gradle.properties",

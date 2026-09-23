@@ -238,6 +238,15 @@ class CascadeClientPresentationTest {
         assertTrue(helm.helmConsoleAlertSeen().size() > 1,
                 "and its ship-alert lamp must have moved");
 
+        // Issue #163's Tactical console reads the same hull through the same shipped encoder, so
+        // the one thing it shares with Helm — the ship's condition — has to agree tick for tick.
+        assertEquals(Set.of(1), clients.tacticalConsolePresentSeen(),
+                "a Tactical console on a live hull always has a ship to read");
+        assertTrue(clients.tacticalConsoleAlertSeen().size() > 1,
+                "its ship-alert lamp must have moved with the cascade, like Helm's");
+        assertFalse(clients.tacticalConsoleDisagreedWithHelm(),
+                "two consoles on one hull cannot report different ship conditions");
+
         assertTrue(clients.engineering().helmConsole().isEmpty(),
                 "an Engineering seat has no Helm console: a console is a block you stand at");
         assertTrue(clients.engineering().engineeringConsole().isPresent(),

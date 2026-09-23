@@ -109,6 +109,29 @@ The GitHub issue is the unit of ownership. A valid implementation issue contains
   is what that smoke flies with: it takes the stick with a server-origin grant, bypassing
   the station lease a console would hold and nothing else, because a headless server has no
   player to stand at a console block.
+- `scripts/block-built-flight-smoke.sh` is the same chain for a hull nobody installed a fixture on.
+  It assembles a real Valkyrien Skies ship, asserts the hull has **no** actuators, places
+  `voidcraft:thruster` and `voidcraft:main_engine` blocks in the ship's own shipyard region with
+  `/setblock`, and then asserts from the server's own `inspect component` output that each nozzle
+  authored thrust on the *opposite* axis, that rotating a block re-authors that axis, and that
+  breaking one removes exactly its own actuator. It asserts that `fixture install` never ran,
+  because a run that quietly installed one would be measuring the fixture instead of the
+  placement path — which is precisely how the placement path stayed absent from Issue #12 to
+  Issue #157 with every gate green. It never places a power block either, so its own thrusters are
+  correctly `POWER_STARVED` — that is this script's own scope, not a remaining gap:
+  `scripts/power-block-flight-smoke.sh` (Issue #127) is the run that builds a power trunk beside a
+  placed thruster and asserts the same actuator becomes fed. See
+  [`docs/dev-commands.md`](docs/dev-commands.md) and
+  [ADR-0046](docs/decisions/0046-placed-thruster-orientation-and-discovery-refusal.md).
+- `scripts/power-block-flight-smoke.sh` places `voidcraft:power_generator` (or `reactor_core`),
+  conduit, `voidcraft:power_breaker`, `voidcraft:power_storage`, and `voidcraft:power_consumer`
+  blocks into one connected trunk beside a placed thruster on a real dedicated server, and
+  asserts from `inspect power` and `inspect propulsion` that the network forms with the declared
+  generation/storage/demand the placed blocks name, that the thruster stops reporting
+  `POWER_STARVED`, and that opening the placed breaker through `/voidcraftdev power breaker`
+  isolates the network exactly as a fixture-installed breaker does — closing the gap
+  `block-built-flight-smoke.sh` named. See [`docs/dev-commands.md`](docs/dev-commands.md) and
+  [ADR-0047](docs/decisions/0047-placed-power-blocks-and-the-reactor-core.md).
 - `/voidcraftdev inspect atmosphere <ship>` prints one ship's compartment topology and its gas from
   retained authoritative state: every room's volume, boundary faces, pressure, and oxygen
   percentage, the life-support units serving it and whether they are starved, every aperture's kind,
@@ -130,6 +153,21 @@ The GitHub issue is the unit of ownership. A valid implementation issue contains
   [`docs/dev-commands.md`](docs/dev-commands.md),
   [ADR-0033](docs/decisions/0033-production-compartment-topology-wiring.md), and
   [ADR-0034](docs/decisions/0034-compartment-atmosphere-pressure-oxygen-and-life-support.md).
+- `/voidcraftdev inspect airlock <ship>` reports every airlock controller on one hull: the cycle's
+  phase, which side it is working toward, why it is not advancing, the pump's demanded and served
+  watts, the lock and the room beside it with their pressures, both apertures, the moles the pump
+  moved, and the last pressure-interlock decision with the differential and the rating that decided
+  it. It is the command to reach for when a lock will not let anyone through, because the three
+  failures that actually happen — a pump with no watts, a room with no air to spare, and a door that
+  is not allowed to open yet — are indistinguishable from inside the lock. `/voidcraftdev airlock
+  cycle <ship> <controller> <interior|exterior>` and `/voidcraftdev airlock override <ship> <door>`
+  drive it with a server-origin grant that replaces the station lease and the exterior-access
+  entitlement a seated console would be checked for, and nothing else, exactly as `helm` replaces
+  only the lease. `docs/dev-commands.md`'s "Boarding a pressurised ship from vacuum" is the
+  hand-built walkthrough, and
+  [ADR-0049](docs/decisions/0049-pressure-interlock-airlock-cycle-and-exterior-access.md) records the
+  interlock's rating, the cycle, the exterior-access policy, and what the manual override cannot
+  bypass.
 - `/voidcraftdev inspect lock <ship>` reports every target lock the crew of one hull are holding:
   the lock's state and the cause that last moved it, what it delivers to guidance, how far an
   acquisition has got, its grace and retention clocks, the interference against it, and the ship
@@ -140,7 +178,7 @@ The GitHub issue is the unit of ownership. A valid implementation issue contains
   (`PermissionedLockInspector`); the suite supplies a fixed `server-console` principal. See
   [`docs/dev-commands.md`](docs/dev-commands.md) and
   [ADR-0040](docs/decisions/0040-target-locks-guidance-quality-ewar-and-bounded-spoofing.md).
-- Two **client-side evidence harnesses** exist for judging things a test cannot: how something
+- **Client-side evidence harnesses** exist for judging things a test cannot: how something
   looks. Each lives beside its captures as a `.java.txt` with a capture script, is copied into the
   source tree to run and reverted afterwards, and is deliberately not part of the mod and not a
   `/voidcraftdev` command. `verification/issue-163-lock-ui/` feeds the real `LockIndicator`
@@ -155,6 +193,24 @@ The GitHub issue is the unit of ownership. A valid implementation issue contains
   [`verification/issue-215-main-viewscreen/`](verification/issue-215-main-viewscreen/README.md).
   It records the real hull-camera/panel states and exactly what a capture can and cannot establish;
   see [`docs/viewscreen.md`](docs/viewscreen.md) for operating limits.
+  ([`docs/beam-presentation.md`](docs/beam-presentation.md)).
+  `verification/issue-126-repair-assets/` places the four Issue #33 repair blocks in a superflat
+  world and screenshots each one, the creative-inventory tabs that hold them, and every selected-item
+  name, from a real development client.
+  `verification/issue-162-tactical-console/` draws the whole redesigned Tactical console panel from
+  synthetic per-observer projections in six states, and audits every frame for clipped, hidden,
+  overlapping or misaligned text with the client's own font
+  ([`docs/tactical-console.md`](docs/tactical-console.md)).
+  `verification/issue-164-tactical-plot/` draws the HUD's tactical contact plot and the lock rows
+  under it from synthetic Science reports: an empty sky, mixed confidence, stale and lost contacts,
+  jamming, a decoy mixed in, colour-safe, and text alternatives off
+  ([`docs/tactical-plot.md`](docs/tactical-plot.md)).
+  `verification/issue-216-tactical-overlay/` draws the conformal tactical overlay (brackets, strobes,
+  edge chevrons, lock rings, lead pips and stacked tags) from synthetic reports and a synthetic view in
+  eight states, audits every frame's text for overlap, clipping and leaving the view with the client's
+  own font, and times the overlay at its draw cap ([`docs/tactical-overlay.md`](docs/tactical-overlay.md)).
+  Reach for one when an issue says its acceptance is judged from screenshots — and read what each one
+  says it does *not* prove.
 - When you add developer-only tooling like this (diagnostic commands, fixture harnesses, debug
   flags), document it in `docs/` and add a short pointer here so the next contributor sees it
   exists without having to rediscover it from source.

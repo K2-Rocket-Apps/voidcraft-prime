@@ -1,0 +1,8 @@
+{
+  "parent": "block/orientable",
+  "textures": {
+    "top": "voidcraft:block/science_console_top",
+    "front": "voidcraft:block/science_console_front",
+    "side": "voidcraft:block/science_console_side"
+  }
+}

@@ -7,12 +7,26 @@ import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
 import dev.voidcraft.adapter.fabric.audio.CombatSounds;
+import dev.voidcraft.adapter.fabric.atmosphere.AtmosphereIds;
+import dev.voidcraft.adapter.fabric.atmosphere.AtmosphereRegistrations;
 import dev.voidcraft.adapter.fabric.bridge.BridgeIds;
 import dev.voidcraft.adapter.fabric.bridge.BridgeRegistrations;
 import dev.voidcraft.adapter.fabric.ewar.EwarIds;
 import dev.voidcraft.adapter.fabric.ewar.EwarRegistrations;
+import dev.voidcraft.adapter.fabric.launcher.LauncherIds;
+import dev.voidcraft.adapter.fabric.launcher.LauncherRegistrations;
+import dev.voidcraft.adapter.fabric.pointdefense.PointDefenseIds;
+import dev.voidcraft.adapter.fabric.pointdefense.PointDefenseRegistrations;
+import dev.voidcraft.adapter.fabric.power.PowerIds;
+import dev.voidcraft.adapter.fabric.power.PowerRegistrations;
+import dev.voidcraft.adapter.fabric.propulsion.PropulsionIds;
+import dev.voidcraft.adapter.fabric.propulsion.PropulsionRegistrations;
 import dev.voidcraft.adapter.fabric.repair.RepairIds;
 import dev.voidcraft.adapter.fabric.repair.RepairRegistrations;
+import dev.voidcraft.adapter.fabric.shield.ShieldIds;
+import dev.voidcraft.adapter.fabric.shield.ShieldRegistrations;
+import dev.voidcraft.adapter.fabric.weapon.WeaponIds;
+import dev.voidcraft.adapter.fabric.weapon.WeaponRegistrations;
 import dev.voidcraft.client.audio.CombatCueProfile;
 import dev.voidcraft.model.audio.CombatCue;
 import java.io.IOException;
@@ -28,8 +42,6 @@ import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.net.URL;
-import java.util.regex.Matcher;
-import java.util.regex.Pattern;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -90,10 +102,30 @@ final class ClientAssetCompletenessTest {
 
     private static final int TICKS_PER_SECOND = 20;
 
-    private static final Class<?>[] ID_CLASSES =
-            {RepairIds.class, BridgeIds.class, EwarIds.class};
-    private static final Class<?>[] REGISTRATION_CLASSES =
-            {RepairRegistrations.class, BridgeRegistrations.class, EwarRegistrations.class};
+    private static final Class<?>[] ID_CLASSES = {
+        RepairIds.class,
+        BridgeIds.class,
+        EwarIds.class,
+        PropulsionIds.class,
+        ShieldIds.class,
+        PowerIds.class,
+        AtmosphereIds.class,
+        WeaponIds.class,
+        LauncherIds.class,
+        PointDefenseIds.class,
+    };
+    private static final Class<?>[] REGISTRATION_CLASSES = {
+        RepairRegistrations.class,
+        BridgeRegistrations.class,
+        EwarRegistrations.class,
+        PropulsionRegistrations.class,
+        ShieldRegistrations.class,
+        PowerRegistrations.class,
+        AtmosphereRegistrations.class,
+        WeaponRegistrations.class,
+        LauncherRegistrations.class,
+        PointDefenseRegistrations.class,
+    };
 
     @Test
     void everyVoidcraftBlockAndItemHasCompleteClientAssets() {
@@ -107,6 +139,7 @@ final class ClientAssetCompletenessTest {
             boolean isBlock = blockFieldNames.contains(entry.getKey());
 
             requireResource(failures, "models/item/" + path + ".json", "item model for voidcraft:" + path);
+            int itemTextures = requireModelTextures(failures, "models/item/" + path + ".json");
 
             if (isBlock) {
                 requireResource(failures, "blockstates/" + path + ".json", "blockstate for voidcraft:" + path);
@@ -115,10 +148,18 @@ final class ClientAssetCompletenessTest {
                 if (lang != null) {
                     requireLangKey(failures, lang, "block.voidcraft." + path, "lang key for voidcraft:" + path);
                 }
-            } else if (lang != null) {
-                // A BlockItem's description id delegates to its block (net.minecraft.world.item.
-                // BlockItem#getDescriptionId), so only a standalone item needs its own key here.
-                requireLangKey(failures, lang, "item.voidcraft." + path, "lang key for voidcraft:" + path);
+            } else {
+                // A generated item has no block model behind it. A parent-only item model (the
+                // BlockItem case, handled above) borrows its block's textures; a standalone item
+                // that names none renders as the missing-texture icon and this used to pass.
+                if (itemTextures == 0) {
+                    failures.add("Item model for voidcraft:" + path + " names no voidcraft texture");
+                }
+                if (lang != null) {
+                    // A BlockItem's description id delegates to its block (net.minecraft.world.item.
+                    // BlockItem#getDescriptionId), so only a standalone item needs its own key here.
+                    requireLangKey(failures, lang, "item.voidcraft." + path, "lang key for voidcraft:" + path);
+                }
             }
         }
 
@@ -418,35 +459,67 @@ final class ClientAssetCompletenessTest {
      * <p>Without this the gate passed on a block whose texture had been deleted, and the block
      * shipped as the purple-and-black missing-texture checkerboard. {@code scripts/client-smoke.sh}
      * does catch it, and that script is in no CI workflow, so the only thing standing between a
-     * missing PNG and a release was somebody running it by hand.
+     * missing PNG and a release was somebody running it by hand. The same hole was open for
+     * standalone items: their texture lives on the item model, which this check used to skip.
      *
-     * <p>Parsed by hand rather than with a JSON library: this module has none on its test
-     * classpath, the file shape is two or three fixed lines, and the assertion only needs the
-     * {@code voidcraft:}-namespaced values. A texture in another namespace belongs to Minecraft or
-     * to Valkyrien Skies and is not this repository's to guarantee.
+     * <p>Only the {@code textures} object counts. A {@code parent} of {@code voidcraft:block/foo}
+     * is a model reference, not a texture, and treating it as one false-fails every BlockItem
+     * whose parent model uses {@code foo_side} rather than {@code foo}. A texture in another
+     * namespace belongs to Minecraft or to Valkyrien Skies and is not this repository's to
+     * guarantee. A {@code #variable} reference is resolved by the parent model.
+     *
+     * @return how many {@code voidcraft:} textures this model itself names
      */
-    private static void requireModelTextures(List<String> failures, String modelPath) {
+    private static int requireModelTextures(List<String> failures, String modelPath) {
         URL model = ClientAssetCompletenessTest.class.getClassLoader()
                 .getResource("assets/" + NAMESPACE + "/" + modelPath);
         if (model == null) {
             // The missing model itself is already a failure; nothing further to say.
-            return;
+            return 0;
         }
         String json;
         try (InputStream in = model.openStream()) {
             json = new String(in.readAllBytes(), StandardCharsets.UTF_8);
         } catch (IOException e) {
             failures.add("Unreadable model " + modelPath + ": " + e);
-            return;
+            return 0;
         }
-        Matcher textures = Pattern.compile("\"" + NAMESPACE + ":([A-Za-z0-9_/]+)\"").matcher(json);
-        while (textures.find()) {
-            String texture = textures.group(1);
-            if (texture.startsWith("block/") || texture.startsWith("item/")) {
-                requireResource(failures, "textures/" + texture + ".png",
-                        "texture " + NAMESPACE + ":" + texture + " named by " + modelPath);
+        JsonElement root;
+        try {
+            root = JsonParser.parseString(json);
+        } catch (RuntimeException e) {
+            failures.add("Unreadable model " + modelPath + ": " + e.getMessage());
+            return 0;
+        }
+        if (!root.isJsonObject()) {
+            failures.add("Model " + modelPath + " is not a JSON object");
+            return 0;
+        }
+        JsonElement textures = root.getAsJsonObject().get("textures");
+        if (textures == null) {
+            return 0;
+        }
+        if (!textures.isJsonObject()) {
+            failures.add("Model " + modelPath + " has a textures entry that is not an object");
+            return 0;
+        }
+        int named = 0;
+        for (Map.Entry<String, JsonElement> texture : textures.getAsJsonObject().entrySet()) {
+            if (!texture.getValue().isJsonPrimitive()) {
+                continue;
+            }
+            String value = texture.getValue().getAsString();
+            if (value.startsWith("#") || !value.startsWith(NAMESPACE + ":")) {
+                continue;
+            }
+            String texturePath = value.substring(NAMESPACE.length() + 1);
+            if (texturePath.startsWith("block/") || texturePath.startsWith("item/")) {
+                named++;
+                requireResource(failures, "textures/" + texturePath + ".png",
+                        "texture " + NAMESPACE + ":" + texturePath + " named by " + modelPath);
             }
         }
+        return named;
     }
 
     private static void requireResource(List<String> failures, String resourcePath, String description) {

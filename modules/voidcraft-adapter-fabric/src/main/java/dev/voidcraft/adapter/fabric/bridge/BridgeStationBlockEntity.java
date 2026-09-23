@@ -70,7 +70,17 @@ public final class BridgeStationBlockEntity extends BlockEntity implements MenuP
     /** Engineering's status array size. */
     public static final int ENGINEERING_STATUS_SIZE = 10;
     /** Helm's status array size. */
-    public static final int HELM_STATUS_SIZE = 11;
+    public static final int HELM_STATUS_SIZE = 23;
+    /** Tactical's status array size: this console's readout is per observer, not per hull. */
+    public static final int TACTICAL_STATUS_SIZE = 2;
+    /**
+     * The width of the one status array every console's menu syncs, sized to the widest role.
+     *
+     * <p>One array serves all three roles because one block entity class does, and a menu must add
+     * as many data slots as the array it is handed really has: a client menu with fewer would be
+     * asked to set a slot it does not own the first time a trailing field changed.
+     */
+    public static final int STATUS_SIZE = HELM_STATUS_SIZE;
 
     public static final int IDX_PRESENT = 0;
     public static final int ENG_IDX_MODE = 1;
@@ -93,6 +103,48 @@ public final class BridgeStationBlockEntity extends BlockEntity implements MenuP
     public static final int HELM_IDX_VEL_Z = 8;
     public static final int HELM_IDX_DEGRADED_COUNT = 9;
     public static final int HELM_IDX_SHIP_ALERT = 10;
+    /** The last commanded wrench's force on ship axes, in newtons (Issue #166). */
+    public static final int HELM_IDX_THRUST_REQUESTED_X = 11;
+    public static final int HELM_IDX_THRUST_REQUESTED_Y = 12;
+    public static final int HELM_IDX_THRUST_REQUESTED_Z = 13;
+    /**
+     * How much of the requested force's magnitude the allocator delivered, in thousandths;
+     * {@code 1000} when nothing was requested. The gap {@code 1000 - this} is what a saturated or
+     * starved maneuver costs, read as a bar rather than the {@link #HELM_IDX_SATURATED} boolean
+     * alone.
+     */
+    public static final int HELM_IDX_THRUST_ACHIEVED_PERMILLE = 14;
+    /** Bitmask: bit 0 damping, bit 1 heading hold, bit 2 velocity match ({@code AssistFlags}). */
+    public static final int HELM_IDX_ASSISTS = 15;
+    /** Actuators excluded for {@code ActuatorExclusionReason.DESTROYED}. */
+    public static final int HELM_IDX_EXCL_DESTROYED = 16;
+    /** Actuators excluded for {@code ActuatorExclusionReason.INOPERATIVE}. */
+    public static final int HELM_IDX_EXCL_INOPERATIVE = 17;
+    /** Actuators excluded for {@code ActuatorExclusionReason.DISABLED}. */
+    public static final int HELM_IDX_EXCL_DISABLED = 18;
+    /** Actuators excluded for {@code ActuatorExclusionReason.HEAT_LOCKED}. */
+    public static final int HELM_IDX_EXCL_HEAT_LOCKED = 19;
+    /** Actuators excluded for {@code ActuatorExclusionReason.POWER_STARVED}. */
+    public static final int HELM_IDX_EXCL_POWER_STARVED = 20;
+    /** Actuators excluded for {@code ActuatorExclusionReason.ALIGNMENT_EXCLUDED}. */
+    public static final int HELM_IDX_EXCL_ALIGNMENT_EXCLUDED = 21;
+    /**
+     * Why the last solve could not run at all, when {@code HELM_IDX_STATUS} reads
+     * {@code HelmStatus.ALLOCATOR_FAILED}: {@code PropulsionFaultCode.ordinal() + 1}, or {@code 0}
+     * when there is no fault to report (any other status, or a status carried over from a tick this
+     * session could not re-derive one for).
+     */
+    public static final int HELM_IDX_ALLOCATOR_FAULT = 22;
+
+    /**
+     * The ship's own alert level, for the Tactical console's border and its block light.
+     *
+     * <p>Tactical syncs nothing else through the menu on purpose. Its locks are per observer and
+     * arrive on {@code voidcraft:science_report} — a channel the server already filters to what
+     * the receiving seat knows — and copying them through a per-hull {@code ContainerData} would
+     * be a second, wider path to the same facts.
+     */
+    public static final int TAC_IDX_SHIP_ALERT = 1;
 
     /** {@code voidcraft:reactor.scram} through button id 1. */
     public static final int BUTTON_REACTOR_SCRAM = 1;
@@ -108,10 +160,63 @@ public final class BridgeStationBlockEntity extends BlockEntity implements MenuP
     public static final int BUTTON_REACTOR_TARGET_DOWN = 6;
     /** {@code voidcraft:reactor.set_target} auto preset through button id 7. */
     public static final int BUTTON_REACTOR_TARGET_AUTO = 7;
+    /**
+     * One region's shield allocation presets start here: {@code BASE + region.ordinal() * 2} is
+     * the LOW-priority preset and {@code + 1} is the HIGH-priority preset, for all six {@link
+     * dev.voidcraft.model.shield.ShieldRegion} values, button ids 50..61. Engineering's half of
+     * Issue #21 ({@code voidcraft:shield.set_allocation}, POWER domain), given a physical home on
+     * the console that already holds POWER — see ADR-0047 Decision D3, not Tactical's overcharge
+     * console. Two fixed presets rather than the full five {@link
+     * dev.voidcraft.model.power.PowerPriority} bands, the same discrete-lever simplicity {@link
+     * #BUTTON_TACTICAL_OVERCHARGE_BASE} already chose.
+     */
+    public static final int BUTTON_ENGINEERING_SHIELD_ALLOCATION_BASE = 50;
     /** Discrete Helm maneuver presets, button ids 10..18 (see {@link #handleButton}). */
     public static final int BUTTON_HELM_MANEUVER_BASE = 10;
     /** Helm emergency stop, button id 19. */
     public static final int BUTTON_HELM_EMERGENCY_STOP = 19;
+
+    /**
+     * One region's overcharge presets start here: {@code BASE + region.ordinal() * 2} is nominal
+     * (1000 permille, no overcharge) and {@code + 1} is boost, for all six {@link
+     * dev.voidcraft.model.shield.ShieldRegion} values, button ids 20..31. A first vertical slice
+     * offers two fixed presets per region rather than continuous adjustment, the same discrete-lever
+     * simplicity {@link HelmManeuvers} already chose over an analog stick.
+     */
+    public static final int BUTTON_TACTICAL_OVERCHARGE_BASE = 20;
+    /** {@code voidcraft:weapon.request_fire} on the ship's primary mount, forward, button id 32. */
+    public static final int BUTTON_TACTICAL_WEAPON_FIRE = 32;
+    /** {@code voidcraft:launcher.request_launch} on the ship's primary mount, forward, undesignated. */
+    public static final int BUTTON_TACTICAL_LAUNCHER_FIRE = 33;
+    /** {@code voidcraft:pointdefense.set_mode} OFF on the ship's primary mount. */
+    public static final int BUTTON_TACTICAL_POINT_DEFENSE_OFF = 34;
+    /** {@code voidcraft:pointdefense.set_mode} AUTO on the ship's primary mount. */
+    public static final int BUTTON_TACTICAL_POINT_DEFENSE_AUTO = 35;
+    /** {@code voidcraft:pointdefense.set_mode} MANUAL on the ship's primary mount. */
+    public static final int BUTTON_TACTICAL_POINT_DEFENSE_MANUAL = 36;
+    /**
+     * {@code voidcraft:targeting.select_target} on this seat's next designatable contact, whole hull,
+     * button id 37 (Issue #162). The server picks the contact from the seat's own knowledge — see
+     * {@link BridgeStatusSource#nextDesignationToken} — so a button id never has to carry a token.
+     */
+    public static final int BUTTON_TACTICAL_DESIGNATE_NEXT = 37;
+    /** {@code voidcraft:targeting.release_target}: let go of this seat's designation, button id 38. */
+    public static final int BUTTON_TACTICAL_RELEASE_TARGET = 38;
+
+    /** One preset overcharge target, no overcharge: {@link CommandPayload.ShieldOverchargePayload}. */
+    private static final int OVERCHARGE_NOMINAL_PERMILLE = 1000;
+    /** The other preset: a fixed, moderate boost above nominal. */
+    private static final int OVERCHARGE_BOOST_PERMILLE = 1300;
+    /** The ship-local direction every Tactical fire preset aims: straight ahead. */
+    private static final dev.voidcraft.model.space.ModelVector FIRE_FORWARD =
+            new dev.voidcraft.model.space.ModelVector(0, 0, 1);
+
+    /** {@code voidcraft:sensor.set_mode} PASSIVE on the ship's primary array, button id 40. */
+    public static final int BUTTON_SCIENCE_SENSOR_MODE_PASSIVE = 40;
+    /** {@code voidcraft:sensor.set_mode} ACTIVE on the ship's primary array. */
+    public static final int BUTTON_SCIENCE_SENSOR_MODE_ACTIVE = 41;
+    /** {@code voidcraft:sensor.set_mode} FOCUSED on the ship's primary array. */
+    public static final int BUTTON_SCIENCE_SENSOR_MODE_FOCUSED = 42;
 
     private static final int TARGET_STEP_WATTS = 8;
 
@@ -136,7 +241,7 @@ public final class BridgeStationBlockEntity extends BlockEntity implements MenuP
 
     private final StationRole role;
     private final PhysicalStationHost host;
-    private final SimpleContainerData data = new SimpleContainerData(HELM_STATUS_SIZE);
+    private final SimpleContainerData data = statusData();
 
     private Optional<Long> reactorTargetWatts = Optional.empty();
     private long lastAlertLevel = -1L;
@@ -155,6 +260,22 @@ public final class BridgeStationBlockEntity extends BlockEntity implements MenuP
         super(type, pos, state);
         this.role = Objects.requireNonNull(role, "role");
         this.host = new PhysicalStationHost(role, Objects.requireNonNull(sharing, "sharing"));
+    }
+
+    /**
+     * A console's synced status array, at the one width every console menu uses.
+     *
+     * <p>This exists because getting it wrong is silent and expensive. A menu adds one vanilla
+     * data slot per element of the array it is handed, and {@code ServerPlayer} broadcasts
+     * <em>every</em> slot when the menu opens, not only the changed ones — so a client-side menu
+     * built one element short is asked to set a slot it does not own the first time the screen is
+     * opened, and the exception is swallowed by the client's task loop into a log line. One
+     * factory rather than three literals is what makes the two sides agree by construction.
+     *
+     * @return a zeroed array of {@link #STATUS_SIZE} elements
+     */
+    public static SimpleContainerData statusData() {
+        return new SimpleContainerData(STATUS_SIZE);
     }
 
     /**
@@ -191,6 +312,14 @@ public final class BridgeStationBlockEntity extends BlockEntity implements MenuP
                         writeEngineering(source, shipKey);
                     } else if (role.equals(StationRoles.HELM)) {
                         writeHelm(source, shipKey);
+                    } else if (role.equals(StationRoles.TACTICAL)) {
+                        writeTactical(source, shipKey);
+                    } else {
+                        // Science, Captain, and Damage Control carry their live detail on the
+                        // voidcraft:bridge_readout channel (BridgeReadoutProjector), not a
+                        // per-role ContainerData array; this console's own light is still ordinary
+                        // block-state replication to every nearby player, crew or not.
+                        updateAlertLight(source.shipAlertLevel(shipKey));
                     }
                 }),
                 this::clearData);
@@ -225,8 +354,24 @@ public final class BridgeStationBlockEntity extends BlockEntity implements MenuP
         updateAlertLight(values.length > HELM_IDX_SHIP_ALERT ? values[HELM_IDX_SHIP_ALERT] : 0);
     }
 
+    private void writeTactical(BridgeStatusSource source, ShipKey shipKey) {
+        Optional<int[]> status = source.tacticalStatus(shipKey);
+        if (status.isEmpty()) {
+            clearData();
+            return;
+        }
+        int[] values = status.get();
+        for (int index = 0; index < TACTICAL_STATUS_SIZE && index < values.length; index++) {
+            data.set(index, values[index]);
+        }
+        for (int index = TACTICAL_STATUS_SIZE; index < STATUS_SIZE; index++) {
+            data.set(index, 0);
+        }
+        updateAlertLight(values.length > TAC_IDX_SHIP_ALERT ? values[TAC_IDX_SHIP_ALERT] : 0);
+    }
+
     private void clearData() {
-        for (int index = 0; index < HELM_STATUS_SIZE; index++) {
+        for (int index = 0; index < STATUS_SIZE; index++) {
             data.set(index, 0);
         }
         updateAlertLight(0);
@@ -356,11 +501,23 @@ public final class BridgeStationBlockEntity extends BlockEntity implements MenuP
             return;
         }
         TickStamp now = tick(serverLevel);
-        Optional<CommandAcknowledgement> acknowledgement = role.equals(StationRoles.ENGINEERING)
-                ? handleReactorButton(gateway, session.get(), handle.get(), buttonId, now)
-                : role.equals(StationRoles.HELM)
-                        ? handleHelmButton(gateway, session.get(), handle.get(), buttonId, now)
-                        : Optional.empty();
+        Optional<CommandAcknowledgement> acknowledgement;
+        if (role.equals(StationRoles.ENGINEERING)) {
+            acknowledgement = handleReactorButton(gateway, session.get(), handle.get(), buttonId, now);
+        } else if (role.equals(StationRoles.HELM)) {
+            acknowledgement = handleHelmButton(gateway, session.get(), handle.get(), buttonId, now);
+        } else if (role.equals(StationRoles.TACTICAL)) {
+            acknowledgement = handleTacticalButton(gateway, session.get(), handle.get(), buttonId, now);
+        } else if (role.equals(StationRoles.SCIENCE)) {
+            acknowledgement = handleScienceButton(gateway, session.get(), handle.get(), buttonId, now);
+        } else {
+            // Captain and Damage Control are read-only consoles: their whole detail travels the
+            // voidcraft:bridge_readout channel, and neither has a registered StationCommandKind
+            // of its own (CommandDomain.COMMAND has none; Damage Control's repair/hazard surface
+            // is a physical tool interaction, not a station command — see RepairInteractionBridge
+            // and DamageControlStationProjector's own javadoc). No new command is invented here.
+            acknowledgement = Optional.empty();
+        }
         // The pipeline's own answer, said out loud. Discarding it is what made a Forward press
         // that the pipeline refused indistinguishable from one it applied to no effect.
         acknowledgement.ifPresent(ack -> {
@@ -377,6 +534,11 @@ public final class BridgeStationBlockEntity extends BlockEntity implements MenuP
 
     private Optional<CommandAcknowledgement> handleReactorButton(
             StationGateway gateway, SessionKey session, ShipHandle handle, int buttonId, TickStamp now) {
+        Optional<CommandAcknowledgement> allocation =
+                handleShieldAllocationButton(gateway, session, handle, buttonId, now);
+        if (allocation.isPresent()) {
+            return allocation;
+        }
         Optional<Long> reactor = BridgeStationBridge.statusSource()
                 .flatMap(source -> host.ship().flatMap(source::primaryReactorComponentKey));
         if (reactor.isEmpty()) {
@@ -429,6 +591,32 @@ public final class BridgeStationBlockEntity extends BlockEntity implements MenuP
                 now));
     }
 
+    /**
+     * Engineering's shield allocation presets: {@code voidcraft:shield.set_allocation}, the
+     * POWER-domain half of Issue #21's shield commands, given a physical home on the console that
+     * already holds POWER rather than on Tactical's — see ADR-0047 Decision D3.
+     *
+     * @return empty when {@code buttonId} does not name an allocation preset at all
+     */
+    private Optional<CommandAcknowledgement> handleShieldAllocationButton(
+            StationGateway gateway, SessionKey session, ShipHandle handle, int buttonId, TickStamp now) {
+        int offset = buttonId - BUTTON_ENGINEERING_SHIELD_ALLOCATION_BASE;
+        dev.voidcraft.model.shield.ShieldRegion[] regions = dev.voidcraft.model.shield.ShieldRegion.values();
+        if (offset < 0 || offset >= regions.length * 2) {
+            return Optional.empty();
+        }
+        dev.voidcraft.model.shield.ShieldRegion region = regions[offset / 2];
+        dev.voidcraft.model.power.PowerPriority priority = offset % 2 == 0
+                ? dev.voidcraft.model.power.PowerPriority.LOW
+                : dev.voidcraft.model.power.PowerPriority.HIGH;
+        return Optional.of(gateway.submit(
+                new CommandEnvelope(
+                        session, NEXT_SEQUENCE.incrementAndGet(), StationCommandKinds.SHIELD_SET_ALLOCATION,
+                        handle, host.station().orElseThrow(), new CommandTarget.OnRegion(region),
+                        new CommandPayload.ShieldAllocationPayload(priority)),
+                now));
+    }
+
     private Optional<CommandAcknowledgement> handleHelmButton(
             StationGateway gateway, SessionKey session, ShipHandle handle, int buttonId, TickStamp now) {
         Optional<dev.voidcraft.model.helm.HelmIntent> intent = HelmManeuvers.forButton(buttonId);
@@ -443,17 +631,159 @@ public final class BridgeStationBlockEntity extends BlockEntity implements MenuP
                 now));
     }
 
+    /**
+     * Tactical's shield overcharge presets (one region's fixed nominal/boost target), plus fixed
+     * fire and point-defense-mode presets on the ship's primary weapon/launcher/point-defense
+     * mount — the "already-merged commands get a physical home" scope this issue draws: no new
+     * {@code StationCommandKind}, no analog input, one mount per kind exactly as Engineering
+     * controls one reactor.
+     */
+    private Optional<CommandAcknowledgement> handleTacticalButton(
+            StationGateway gateway, SessionKey session, ShipHandle handle, int buttonId, TickStamp now) {
+        int overchargeOffset = buttonId - BUTTON_TACTICAL_OVERCHARGE_BASE;
+        dev.voidcraft.model.shield.ShieldRegion[] regions =
+                dev.voidcraft.model.shield.ShieldRegion.values();
+        if (overchargeOffset >= 0 && overchargeOffset < regions.length * 2) {
+            dev.voidcraft.model.shield.ShieldRegion region = regions[overchargeOffset / 2];
+            int target = overchargeOffset % 2 == 0 ? OVERCHARGE_NOMINAL_PERMILLE : OVERCHARGE_BOOST_PERMILLE;
+            return Optional.of(gateway.submit(
+                    new CommandEnvelope(
+                            session, NEXT_SEQUENCE.incrementAndGet(), StationCommandKinds.SHIELD_SET_OVERCHARGE,
+                            handle, host.station().orElseThrow(), new CommandTarget.OnRegion(region),
+                            new CommandPayload.ShieldOverchargePayload(target)),
+                    now));
+        }
+        BridgeStatusSource source = BridgeStationBridge.statusSource().orElse(null);
+        ShipKey ship = host.ship().orElse(null);
+        if (source == null || ship == null) {
+            return Optional.empty();
+        }
+        StationCommandKind kind;
+        CommandTarget target;
+        CommandPayload payload;
+        switch (buttonId) {
+            case BUTTON_TACTICAL_WEAPON_FIRE -> {
+                Optional<Long> mount = source.primaryWeaponMountComponentKey(ship);
+                if (mount.isEmpty()) {
+                    return Optional.empty();
+                }
+                kind = StationCommandKinds.WEAPON_REQUEST_FIRE;
+                target = new CommandTarget.OnComponent(new ComponentKey(mount.get()));
+                payload = new CommandPayload.WeaponFireRequestPayload(FIRE_FORWARD);
+            }
+            case BUTTON_TACTICAL_LAUNCHER_FIRE -> {
+                Optional<Long> mount = source.primaryLauncherMountComponentKey(ship);
+                if (mount.isEmpty()) {
+                    return Optional.empty();
+                }
+                kind = StationCommandKinds.LAUNCHER_REQUEST_LAUNCH;
+                target = new CommandTarget.OnComponent(new ComponentKey(mount.get()));
+                payload = new CommandPayload.LauncherFireRequestPayload(Optional.empty(), FIRE_FORWARD);
+            }
+            case BUTTON_TACTICAL_DESIGNATE_NEXT -> {
+                Optional<Long> token = source.nextDesignationToken(session, ship, role);
+                if (token.isEmpty()) {
+                    return Optional.empty();
+                }
+                kind = StationCommandKinds.TARGETING_SELECT;
+                target = CommandTarget.NONE;
+                payload = new CommandPayload.TargetSelectionPayload(token.get(), java.util.OptionalInt.empty());
+            }
+            case BUTTON_TACTICAL_RELEASE_TARGET -> {
+                kind = StationCommandKinds.TARGETING_RELEASE;
+                target = CommandTarget.NONE;
+                payload = new CommandPayload.TargetReleasePayload();
+            }
+            case BUTTON_TACTICAL_POINT_DEFENSE_OFF, BUTTON_TACTICAL_POINT_DEFENSE_AUTO,
+                    BUTTON_TACTICAL_POINT_DEFENSE_MANUAL -> {
+                Optional<Long> mount = source.primaryPointDefenseMountComponentKey(ship);
+                if (mount.isEmpty()) {
+                    return Optional.empty();
+                }
+                kind = StationCommandKinds.POINT_DEFENSE_SET_MODE;
+                target = new CommandTarget.OnComponent(new ComponentKey(mount.get()));
+                payload = new CommandPayload.PointDefenseModeRequestPayload(pointDefenseModeOf(buttonId));
+            }
+            default -> {
+                return Optional.empty();
+            }
+        }
+        return Optional.of(gateway.submit(
+                new CommandEnvelope(
+                        session, NEXT_SEQUENCE.incrementAndGet(), kind, handle,
+                        host.station().orElseThrow(), target, payload),
+                now));
+    }
+
+    private static dev.voidcraft.model.pointdefense.PointDefenseMode pointDefenseModeOf(int buttonId) {
+        return switch (buttonId) {
+            case BUTTON_TACTICAL_POINT_DEFENSE_AUTO -> dev.voidcraft.model.pointdefense.PointDefenseMode.AUTO;
+            case BUTTON_TACTICAL_POINT_DEFENSE_MANUAL -> dev.voidcraft.model.pointdefense.PointDefenseMode.MANUAL;
+            default -> dev.voidcraft.model.pointdefense.PointDefenseMode.OFF;
+        };
+    }
+
+    /**
+     * Science's sensor-mode presets on the ship's primary array — the same one-mount
+     * simplification {@link #handleTacticalButton} applies to weapons.
+     */
+    private Optional<CommandAcknowledgement> handleScienceButton(
+            StationGateway gateway, SessionKey session, ShipHandle handle, int buttonId, TickStamp now) {
+        dev.voidcraft.model.sensor.SensorMode mode = switch (buttonId) {
+            case BUTTON_SCIENCE_SENSOR_MODE_PASSIVE -> dev.voidcraft.model.sensor.SensorMode.PASSIVE;
+            case BUTTON_SCIENCE_SENSOR_MODE_ACTIVE -> dev.voidcraft.model.sensor.SensorMode.ACTIVE;
+            case BUTTON_SCIENCE_SENSOR_MODE_FOCUSED -> dev.voidcraft.model.sensor.SensorMode.FOCUSED;
+            default -> null;
+        };
+        if (mode == null) {
+            return Optional.empty();
+        }
+        Optional<Long> array = BridgeStationBridge.statusSource()
+                .flatMap(source -> host.ship().flatMap(source::primarySensorArrayComponentKey));
+        if (array.isEmpty()) {
+            return Optional.empty();
+        }
+        return Optional.of(gateway.submit(
+                new CommandEnvelope(
+                        session, NEXT_SEQUENCE.incrementAndGet(), StationCommandKinds.SENSOR_SET_MODE,
+                        handle, host.station().orElseThrow(),
+                        new CommandTarget.OnComponent(new ComponentKey(array.get())),
+                        new CommandPayload.SensorModePayload(mode)),
+                now));
+    }
+
     @Override
     public Component getDisplayName() {
-        return Component.translatable(role.equals(StationRoles.ENGINEERING)
-                ? "block.voidcraft.engineering_console"
-                : "block.voidcraft.helm_console");
+        return Component.translatable(displayNameKey());
+    }
+
+    private String displayNameKey() {
+        if (role.equals(StationRoles.ENGINEERING)) {
+            return "block.voidcraft.engineering_console";
+        } else if (role.equals(StationRoles.TACTICAL)) {
+            return "block.voidcraft.tactical_console";
+        } else if (role.equals(StationRoles.SCIENCE)) {
+            return "block.voidcraft.science_console";
+        } else if (role.equals(StationRoles.CAPTAIN)) {
+            return "block.voidcraft.captain_console";
+        } else if (role.equals(StationRoles.DAMAGE_CONTROL)) {
+            return "block.voidcraft.damage_control_console";
+        }
+        return "block.voidcraft.helm_console";
     }
 
     @Override
     public AbstractContainerMenu createMenu(int syncId, Inventory inventory, Player player) {
         if (role.equals(StationRoles.ENGINEERING)) {
             return new EngineeringConsoleMenu(syncId, inventory, data, this);
+        } else if (role.equals(StationRoles.TACTICAL)) {
+            return new TacticalConsoleMenu(syncId, inventory, data, this);
+        } else if (role.equals(StationRoles.SCIENCE)) {
+            return new ScienceConsoleMenu(syncId, inventory, data, this);
+        } else if (role.equals(StationRoles.CAPTAIN)) {
+            return new CaptainConsoleMenu(syncId, inventory, data, this);
+        } else if (role.equals(StationRoles.DAMAGE_CONTROL)) {
+            return new DamageControlConsoleMenu(syncId, inventory, data, this);
         }
         return new HelmConsoleMenu(syncId, inventory, data, this);
     }

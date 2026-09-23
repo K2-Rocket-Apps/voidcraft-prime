@@ -6,14 +6,18 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import dev.voidcraft.contract.bridge.BridgeAlertProjection;
 import dev.voidcraft.contract.bridge.BridgeReadoutProjection;
+import dev.voidcraft.contract.bridge.DamageControlStationProjection;
 import dev.voidcraft.contract.bridge.EngineeringStationProjection;
 import dev.voidcraft.contract.bridge.HelmStationProjection;
+import dev.voidcraft.contract.bridge.ScienceStationProjection;
+import dev.voidcraft.contract.bridge.TacticalStationProjection;
 import dev.voidcraft.contract.helm.ControlAuthorityProjection;
 import dev.voidcraft.contract.helm.KinematicsProjection;
 import dev.voidcraft.contract.station.ControlLeaseProjection;
 import dev.voidcraft.domain.bridge.BridgeAlertSystem;
 import dev.voidcraft.domain.component.ComponentRegistry;
 import dev.voidcraft.domain.component.ComponentTypeCatalog;
+import dev.voidcraft.domain.hazard.HazardSystem;
 import dev.voidcraft.domain.helm.HelmSystem;
 import dev.voidcraft.domain.power.PowerAllocationSystem;
 import dev.voidcraft.domain.power.PowerNetworkSystem;
@@ -25,8 +29,16 @@ import dev.voidcraft.domain.power.SpanningForestEngine;
 import dev.voidcraft.domain.propulsion.PropulsionCommands;
 import dev.voidcraft.domain.propulsion.PropulsionSystem;
 import dev.voidcraft.domain.propulsion.ThrusterTypes;
+import dev.voidcraft.domain.repair.RepairInventoryPort;
+import dev.voidcraft.domain.repair.RepairSystem;
+import dev.voidcraft.domain.repair.RepairTuning;
+import dev.voidcraft.domain.sensor.SensorTypes;
+import dev.voidcraft.domain.shield.ShieldEmitterTypes;
+import dev.voidcraft.domain.shield.ShieldSystem;
 import dev.voidcraft.domain.ship.ProximityVerdict;
+import dev.voidcraft.domain.ship.ShipBlockPort;
 import dev.voidcraft.domain.ship.ShipProximityPort;
+import dev.voidcraft.domain.ship.ShipStructureListener;
 import dev.voidcraft.domain.station.StationProtocol;
 import dev.voidcraft.domain.station.StationRegistry;
 import dev.voidcraft.model.actor.ActorKey;
@@ -36,6 +48,9 @@ import dev.voidcraft.model.atmosphere.ConnectionKind;
 import dev.voidcraft.model.atmosphere.DecompressionDegradeReason;
 import dev.voidcraft.model.atmosphere.DecompressionShipView;
 import dev.voidcraft.model.atmosphere.DecompressionSource;
+import dev.voidcraft.model.block.BlockMutationPlan;
+import dev.voidcraft.model.block.BlockSample;
+import dev.voidcraft.model.block.CommittedPlan;
 import dev.voidcraft.model.bridge.AlertLevel;
 import dev.voidcraft.model.bridge.AlertSource;
 import dev.voidcraft.model.bridge.BridgeAlert;
@@ -46,7 +61,18 @@ import dev.voidcraft.model.component.ComponentOperatingState;
 import dev.voidcraft.model.component.ComponentPlacement;
 import dev.voidcraft.model.component.ComponentRecord;
 import dev.voidcraft.model.fault.ShipResult;
+import dev.voidcraft.model.hazard.HazardKind;
+import dev.voidcraft.model.hazard.HazardShipSnapshot;
+import dev.voidcraft.model.hazard.HazardState;
+import dev.voidcraft.model.hazard.HazardTuning;
 import dev.voidcraft.model.power.ReactorTuning;
+import dev.voidcraft.model.repair.RepairActionKey;
+import dev.voidcraft.model.repair.RepairMaterial;
+import dev.voidcraft.model.repair.RepairReservation;
+import dev.voidcraft.model.repair.RepairToolId;
+import dev.voidcraft.model.sensor.SensorExtension;
+import dev.voidcraft.model.sensor.SensorMode;
+import dev.voidcraft.model.shield.ShieldRegion;
 import dev.voidcraft.model.ship.LifecycleReason;
 import dev.voidcraft.model.ship.ShipEpoch;
 import dev.voidcraft.model.ship.ShipHandle;
@@ -54,6 +80,7 @@ import dev.voidcraft.model.ship.ShipKey;
 import dev.voidcraft.model.ship.ShipLifecycleState;
 import dev.voidcraft.model.ship.ShipLifecycleTransition;
 import dev.voidcraft.model.space.BlockCell;
+import dev.voidcraft.model.space.BlockRegion;
 import dev.voidcraft.model.space.ModelPoint;
 import dev.voidcraft.model.space.ModelVector;
 import dev.voidcraft.model.space.Rotation;
@@ -92,6 +119,8 @@ class BridgeReadoutCoordinatorTest {
     private static final long HELM_ACTOR = 101L;
     private static final long ENGINEERING_ACTOR = 102L;
     private static final long DAMAGE_CONTROL_ACTOR = 103L;
+    private static final long TACTICAL_ACTOR = 104L;
+    private static final long SCIENCE_ACTOR = 105L;
 
     private ComponentRegistry components;
     private PowerNetworkSystem topology;
@@ -99,6 +128,9 @@ class BridgeReadoutCoordinatorTest {
     private ReactorThermalSystem reactors;
     private HelmSystem helm;
     private BridgeAlertSystem alerts;
+    private ShieldSystem shields;
+    private HazardSystem hazards;
+    private RepairSystem repairs;
     private StationRegistry registry;
     private StationProtocol protocol;
     private BridgeReadoutSources sources;
@@ -115,6 +147,8 @@ class BridgeReadoutCoordinatorTest {
         ComponentTypeCatalog catalog = new ComponentTypeCatalog();
         PowerTypes.registerInto(catalog);
         ThrusterTypes.registerInto(catalog);
+        catalog.register(ShieldEmitterTypes.emitterDescriptor());
+        SensorTypes.registerInto(catalog);
         components = new ComponentRegistry(catalog);
         topology = new PowerNetworkSystem(
                 components,
@@ -174,8 +208,30 @@ class BridgeReadoutCoordinatorTest {
         protocol = new StationProtocol(
                 registry, StationPolicy.standard(), StationPermissions.standard(), withinReach());
         protocol.observe(active);
+        // Issue #135's three new sources. shieldsSeesShieldDetailOnly, scienceSeesSensorDetailOnly,
+        // and damageControlSeesTaskDetailOnly below feed shields and hazards real data through
+        // their own real domain systems; repairs stays untouched by every test in this file, so a
+        // minimal, real (never-reported) instance is enough — repairs.damageControlTasks answers
+        // gracefully empty for a ship it was never told about, rather than throwing.
+        shields = new ShieldSystem(components);
+        hazards = new HazardSystem(HazardTuning.defaults());
+        shields.onLifecycleTransition(appear);
+        shields.onLifecycleTransition(activate);
+        hazards.onLifecycleTransition(appear);
+        hazards.onLifecycleTransition(activate);
+        repairs = new RepairSystem(
+                RepairTuning.defaults(),
+                new NoOpRepairBlocks(),
+                components,
+                (action, task) -> Optional.empty(),
+                new NoOpRepairInventory(),
+                Optional.empty(),
+                Optional.empty(),
+                Optional.empty(),
+                () -> 1L);
         sources = new BridgeReadoutSources(
-                alerts, helm, components, reactors, protocol, registry, actor -> Optional.empty());
+                alerts, helm, components, reactors, protocol, registry, actor -> Optional.empty(),
+                shields, hazards, repairs, ship -> Optional.empty());
         coordinator = new BridgeReadoutCoordinator();
     }
 
@@ -205,6 +261,69 @@ class BridgeReadoutCoordinatorTest {
         assertFalse(sourcesOf(readout).contains(AlertSource.POWER));
         assertFalse(readout.engineering().present());
         assertFalse(readout.helm().present());
+    }
+
+    @Test
+    @DisplayName("a Tactical seat is delivered its own shield detail and no other role's is")
+    void tacticalSeesShieldDetailOnly() {
+        ComponentRecord emitter = registerShieldEmitter(new BlockCell(7, 1, 5));
+        long revision = shields.snapshot(ship).orElseThrow().revision();
+        shields.setEmitters(ship, revision, ShieldRegion.FORWARD, List.of(emitter.key()))
+                .orElseThrow();
+
+        seat(TACTICAL_ACTOR, StationRoles.TACTICAL, new BlockCell(7, 1, 5));
+        seat(ENGINEERING_ACTOR, StationRoles.ENGINEERING, new BlockCell(5, 1, 5));
+        RecordingSink sink = publish();
+
+        BridgeReadoutProjection tactical = sink.sent(TACTICAL_ACTOR).orElseThrow();
+        assertTrue(tactical.tactical().present(), "Tactical holds SHIELDS, so its own detail arrives");
+        assertEquals(ShieldRegion.values().length, tactical.tactical().regions().size());
+
+        BridgeReadoutProjection engineering = sink.sent(ENGINEERING_ACTOR).orElseThrow();
+        assertFalse(engineering.tactical().present(),
+                "the standard table grants Engineering nothing about shields");
+    }
+
+    @Test
+    @DisplayName("a Science seat is delivered its own sensor detail and no other role's is")
+    void scienceSeesSensorDetailOnly() {
+        ComponentRecord array = registerSensorArray(new BlockCell(8, 1, 5), SensorMode.PASSIVE);
+
+        seat(SCIENCE_ACTOR, StationRoles.SCIENCE, new BlockCell(8, 1, 5));
+        seat(HELM_ACTOR, StationRoles.HELM, new BlockCell(4, 1, 5));
+        RecordingSink sink = publish();
+
+        BridgeReadoutProjection science = sink.sent(SCIENCE_ACTOR).orElseThrow();
+        assertTrue(science.science().present(), "Science holds SENSORS, so its own detail arrives");
+        assertEquals(1, science.science().arrays().size());
+        assertEquals(array.key(), science.science().arrays().get(0).array());
+        assertEquals(SensorMode.PASSIVE, science.science().arrays().get(0).mode());
+
+        BridgeReadoutProjection helm = sink.sent(HELM_ACTOR).orElseThrow();
+        assertFalse(helm.science().present(), "the standard table grants Helm nothing about sensors");
+    }
+
+    @Test
+    @DisplayName("a Damage Control seat is delivered its own task detail and no other role's is")
+    void damageControlSeesTaskDetailOnly() {
+        hazards.install(new HazardShipSnapshot(
+                ship,
+                List.of(new HazardState(
+                        HazardKind.FIRE, new BlockCell(9, 1, 5), 0.5, "fixture:fire", tick()))));
+        hazards.solve(ship, tick());
+
+        seat(DAMAGE_CONTROL_ACTOR, StationRoles.DAMAGE_CONTROL, new BlockCell(6, 1, 5));
+        seat(HELM_ACTOR, StationRoles.HELM, new BlockCell(4, 1, 5));
+        RecordingSink sink = publish();
+
+        BridgeReadoutProjection damageControl = sink.sent(DAMAGE_CONTROL_ACTOR).orElseThrow();
+        assertTrue(damageControl.damageControl().present(),
+                "Damage Control holds DAMAGE_CONTROL, so its own detail arrives");
+        assertEquals(1, damageControl.damageControl().tasks().size());
+
+        BridgeReadoutProjection helm = sink.sent(HELM_ACTOR).orElseThrow();
+        assertFalse(helm.damageControl().present(),
+                "the standard table grants Helm nothing about damage control");
     }
 
     @Test
@@ -457,7 +576,10 @@ class BridgeReadoutCoordinatorTest {
                         Optional.of(ControlSharing.EXCLUSIVE),
                         true,
                         Optional.of("pilot"),
-                        Optional.of(leaseTicks)));
+                        Optional.of(leaseTicks)),
+                TacticalStationProjection.omitted(),
+                ScienceStationProjection.omitted(),
+                DamageControlStationProjection.omitted());
     }
 
     // ------------------------------------------------------------------ wiring
@@ -502,6 +624,30 @@ class BridgeReadoutCoordinatorTest {
                 active,
                 descriptor.id(),
                 StationAccessMode.PHYSICAL,
+                tick()).orElseThrow();
+    }
+
+    private ComponentRecord registerShieldEmitter(BlockCell cell) {
+        return components.register(
+                ship,
+                ShieldEmitterTypes.EMITTER,
+                new ComponentPlacement(cell, UP),
+                new ComponentHealth(100, 100),
+                ComponentOperatingState.OPERATIONAL,
+                Optional.empty(),
+                ComponentCause.FIXTURE,
+                tick()).orElseThrow();
+    }
+
+    private ComponentRecord registerSensorArray(BlockCell cell, SensorMode mode) {
+        return components.register(
+                ship,
+                SensorTypes.SEARCH_ARRAY,
+                new ComponentPlacement(cell, UP),
+                new ComponentHealth(100, 100),
+                ComponentOperatingState.OPERATIONAL,
+                Optional.of(new SensorExtension(SensorTypes.SEARCH_ARRAY, mode)),
+                ComponentCause.FIXTURE,
                 tick()).orElseThrow();
     }
 
@@ -601,6 +747,67 @@ class BridgeReadoutCoordinatorTest {
 
         int attempts() {
             return attempts;
+        }
+    }
+
+    /**
+     * A block port {@link RepairSystem} is constructed with but that nothing in this file ever
+     * reports repair work through, so no method beyond the constructor call is ever reached.
+     */
+    private static final class NoOpRepairBlocks implements ShipBlockPort {
+
+        @Override
+        public ShipResult<BlockRegion> extentOf(ShipHandle ship) {
+            throw new UnsupportedOperationException("not exercised by this test");
+        }
+
+        @Override
+        public long maxSampleRegionCells() {
+            return 32L;
+        }
+
+        @Override
+        public ShipResult<BlockSample> sample(ShipHandle ship, BlockCell cell) {
+            throw new UnsupportedOperationException("not exercised by this test");
+        }
+
+        @Override
+        public ShipResult<List<BlockSample>> sampleRegion(ShipHandle ship, BlockRegion region) {
+            throw new UnsupportedOperationException("not exercised by this test");
+        }
+
+        @Override
+        public ShipResult<CommittedPlan> commit(BlockMutationPlan plan) {
+            throw new UnsupportedOperationException("not exercised by this test");
+        }
+
+        @Override
+        public ShipResult<CommittedPlan> commitWithoutStructureNotification(BlockMutationPlan plan) {
+            throw new UnsupportedOperationException("not exercised by this test");
+        }
+
+        @Override
+        public void addStructureListener(ShipStructureListener listener) {
+        }
+    }
+
+    /** An inventory port the minimal {@link RepairSystem} built here never actually reserves from. */
+    private static final class NoOpRepairInventory implements RepairInventoryPort {
+
+        @Override
+        public Optional<RepairReservation> reserve(
+                RepairActionKey action, RepairToolId tool, RepairMaterial material) {
+            throw new UnsupportedOperationException("not exercised by this test");
+        }
+
+        @Override
+        public void consume(RepairReservation reservation) {
+            throw new UnsupportedOperationException("not exercised by this test");
+        }
+
+        @Override
+        public void refund(RepairReservation reservation) {
+            throw new UnsupportedOperationException("not exercised by this test");
         }
     }
 }

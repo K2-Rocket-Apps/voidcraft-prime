@@ -1,0 +1,10 @@
+{
+  "variants": {
+    "open=false": {
+      "model": "voidcraft:block/power_breaker"
+    },
+    "open=true": {
+      "model": "voidcraft:block/power_breaker_open"
+    }
+  }
+}

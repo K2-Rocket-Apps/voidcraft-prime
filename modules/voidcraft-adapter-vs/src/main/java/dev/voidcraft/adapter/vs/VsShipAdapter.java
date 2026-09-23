@@ -162,6 +162,8 @@ public final class VsShipAdapter {
 
     private static final Logger LOGGER = LoggerFactory.getLogger(VsShipAdapter.class);
     private static final Map<MinecraftServer, VsShipAdapter> ACTIVE_BY_SERVER = new WeakHashMap<>();
+    private static final ThreadLocal<Integer> PROJECTED_STATE_MUTATION_DEPTH =
+            ThreadLocal.withInitial(() -> 0);
 
     /** ADR-0003 owns these numbers; this adapter owns declaring the ones it enforces. */
     private static final long MAX_SAMPLE_REGION_CELLS = 32_768L;
@@ -459,9 +461,38 @@ public final class VsShipAdapter {
         if (!level.getServer().isSameThread()) {
             return;
         }
+        if (PROJECTED_STATE_MUTATION_DEPTH.get() > 0) {
+            return;
+        }
         VsShipAdapter adapter = ACTIVE_BY_SERVER.get(level.getServer());
         if (adapter != null) {
             adapter.queueAuthoredCell(level, position);
+        }
+    }
+
+    /**
+     * Runs a server block-state projection without treating the projection as an authored
+     * structural edit.
+     *
+     * <p>Door openness is component truth projected to a client-visible block property. It must
+     * not feed the authored-block observer back into discovery and atmosphere topology; the
+     * component event already is the authoritative invalidation. The guard is thread-local and
+     * depth-counted so nested projections restore the caller's state even when Minecraft throws.
+     *
+     * @param mutation the game-thread block-state mutation
+     */
+    public static void runProjectedStateMutation(Runnable mutation) {
+        Objects.requireNonNull(mutation, "mutation");
+        int depth = PROJECTED_STATE_MUTATION_DEPTH.get();
+        PROJECTED_STATE_MUTATION_DEPTH.set(depth + 1);
+        try {
+            mutation.run();
+        } finally {
+            if (depth == 0) {
+                PROJECTED_STATE_MUTATION_DEPTH.remove();
+            } else {
+                PROJECTED_STATE_MUTATION_DEPTH.set(depth);
+            }
         }
     }
 
@@ -1914,7 +1945,11 @@ public final class VsShipAdapter {
                     } else if (mutation instanceof BlockMutation.SetBlock set) {
                         Block block = BuiltInRegistries.BLOCK.get(
                                 new ResourceLocation(set.type().namespace(), set.type().path()));
-                        desired = block.defaultBlockState();
+                        // The default state, unless the plan said which way the block points. A
+                        // restoration that dropped the facing put a thruster back aimed north
+                        // whatever the player had bolted on; see BlockMutation.SetBlock.
+                        desired = VsBlockFacings.applyFacing(
+                                block.defaultBlockState(), set.facing());
                         added |= previous.isAir();
                         replaced |= !previous.isAir();
                     } else {
@@ -1978,10 +2013,18 @@ public final class VsShipAdapter {
                 return BlockSample.empty(cell);
             }
             ResourceLocation id = BuiltInRegistries.BLOCK.getKey(state.getBlock());
-            // ADR-0006 D5 keeps BlockSample to cell, type, and solid "and nothing more". Hardness,
-            // component identity, health, and seal behaviour belong to Issues #23, #9, and #28; an
-            // adapter that answered them here would be deciding them.
-            return new BlockSample(cell, new BlockTypeId(id.getNamespace(), id.getPath()), true);
+            // ADR-0006 D5 keeps BlockSample to cell, type, solid, and — since Issue #130 — the
+            // facing the block was placed with, "and nothing more". Hardness, component identity,
+            // health, and seal behaviour belong to Issues #23, #9, and #28; an adapter that
+            // answered them here would be deciding them. Facing is not one of those: it is raw
+            // placement geometry the block state already carries, and a thruster's ship-local
+            // thrust axis cannot be known without it. VsBlockFacings is the named boundary, and
+            // it reads a shipyard block, whose grid is the ship's own model grid.
+            return new BlockSample(
+                    cell,
+                    new BlockTypeId(id.getNamespace(), id.getPath()),
+                    true,
+                    VsBlockFacings.facingOf(state));
         }
 
         private StructureChangeKind kindOf(boolean added, boolean removed, boolean replaced) {
