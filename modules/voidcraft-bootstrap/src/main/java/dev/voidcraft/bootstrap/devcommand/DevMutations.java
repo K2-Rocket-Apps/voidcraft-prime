@@ -12,6 +12,10 @@ import dev.voidcraft.model.atmosphere.AirlockSide;
 import dev.voidcraft.model.component.ComponentKey;
 import dev.voidcraft.model.component.ComponentRecord;
 import dev.voidcraft.model.component.ComponentResult;
+import dev.voidcraft.model.damage.DamageIngress;
+import dev.voidcraft.model.damage.DamageKind;
+import dev.voidcraft.model.damage.DamageOrigin;
+import dev.voidcraft.model.damage.DamageRequest;
 import dev.voidcraft.model.helm.AssistFlags;
 import dev.voidcraft.model.helm.ControlToken;
 import dev.voidcraft.model.helm.HelmIntent;
@@ -174,6 +178,44 @@ final class DevMutations {
      * producing a hit a reviewer has to squint at an inspector to find.
      */
     static final int DEFAULT_IMPACT_ENERGY = 120;
+
+    /** A valid frequency is still required for an internal secondary, though shields do not read it. */
+    private static final int DEV_DAMAGE_FREQUENCY_DECI_GHZ = 500;
+
+    /**
+     * Queues one server-authored internal blast through the live P7/P8 damage pipeline.
+     *
+     * <p>This is deliberately neither a component-registry write nor an external weapon hit. It
+     * exercises the production damage resolver and commit path while representing a local
+     * secondary failure, so the fixture can test a damaged device without first having to collapse
+     * the real shield enclosing it. The block and component are both mutated by the committed
+     * plan; a caller cannot choose a component key or health value.
+     */
+    static String damageHit(DevCommandContext ctx, ShipHandle ship, WorldPoint impact, int energy) {
+        Optional<Long> frameVersion = ctx.damageDriver().boundFrameVersion(ship);
+        if (frameVersion.isEmpty()) {
+            throw new DevCommandException("no damage frame is bound yet for " + ship + "; wait a tick and retry");
+        }
+        DamageRequest request = new DamageRequest(
+                ship,
+                frameVersion.orElseThrow(),
+                impact,
+                Optional.empty(),
+                energy,
+                DEV_DAMAGE_FREQUENCY_DECI_GHZ,
+                DamageKind.SECONDARY_BLAST,
+                DamageIngress.INTERNAL_SECONDARY,
+                1,
+                0,
+                "devcommand:damage-hit",
+                ctx.damageDriver().state().nextAttemptSequence(ship.ship()));
+        var result = ctx.damageDriver().submit(DamageOrigin.SERVER, request);
+        if (!result.isAvailable()) {
+            return "damage hit at " + impact + ": refused, " + result.fault().orElseThrow().code();
+        }
+        return "damage hit at " + impact + ": queued " + result.orElseThrow().id()
+                + " for the next P7/P8 damage resolve";
+    }
 
     static String shieldHit(
             DevCommandContext ctx,
