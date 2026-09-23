@@ -1,7 +1,6 @@
 package dev.voidcraft.adapter.fabric.client.repair;
 
 import java.lang.reflect.Field;
-import java.lang.reflect.Method;
 import java.lang.reflect.Modifier;
 import java.util.ArrayList;
 import java.util.List;
@@ -147,6 +146,9 @@ public final class RepairAssetPreview {
         if (phase == Phase.DONE) {
             return;
         }
+        if (client.screen instanceof CreativeModeInventoryScreen) {
+            parkCursor(client);
+        }
         if (waitTicks > 0) {
             waitTicks--;
             return;
@@ -258,14 +260,16 @@ public final class RepairAssetPreview {
 
     private static void addCreativeShot(
             Minecraft client, String shot, ResourceKey<CreativeModeTab> tab, String[] ids) {
-        STEPS.add(new Step("open-" + shot, 25, () -> {
+        STEPS.add(new Step("open-" + shot, 10, () -> {
             client.options.hideGui = false;
-            for (int slot = 0; slot < ids.length; slot++) {
-                command(client, "item replace entity @s hotbar." + slot + " with voidcraft:" + ids[slot]);
-            }
             openCreativeTab(client, tab, ids);
+            parkCursor(client);
         }));
-        STEPS.add(new Step(shot, 20, () -> grab(client, shot, "creative tab " + tab.location())));
+        STEPS.add(new Step(shot, 15, () -> {
+            parkCursor(client);
+            assertRepairWindow(client, tab, ids);
+            grab(client, shot, "creative tab " + tab.location() + " window starts at " + ids[0]);
+        }));
     }
 
     private static void runNextStep(Minecraft client) {
@@ -376,64 +380,121 @@ public final class RepairAssetPreview {
         }
         Registry<CreativeModeTab> tabs = client.level.registryAccess()
                 .registryOrThrow(Registries.CREATIVE_MODE_TAB);
-        CreativeModeTab tab = tabs.getOrThrow(tabKey);
         try {
             Field selected = selectedTabField();
-            selected.set(null, tab);
+            selected.set(null, tabs.getOrThrow(tabKey));
             CreativeModeInventoryScreen screen = new CreativeModeInventoryScreen(
                     client.player, client.level.enabledFeatures(), true);
             client.setScreen(screen);
-            String anchorId = anchorId(tabKey);
-            float position = scrollPosition(tab, anchorId);
-            Method scroll = screen.getMenu().getClass().getDeclaredMethod("scrollTo", float.class);
-            scroll.setAccessible(true);
-            scroll.invoke(screen.getMenu(), position);
-            String grid = visibleGrid(screen);
-            LOGGER.info("{} opened creative tab {} scroll={} grid={}",
-                    TAG, tabKey.location(), position, grid);
-            for (String id : required) {
-                if (!gridContains(grid, id)) {
-                    fail("creative tab " + tabKey.location() + " is not showing voidcraft:" + id
-                            + " (visible voidcraft ids: " + grid + ")");
-                    return;
-                }
-            }
+            showRepairWindow(client, required);
+            LOGGER.info("{} opened creative tab {} grid={}",
+                    TAG, tabKey.location(), visibleGrid(screen));
         } catch (ReflectiveOperationException e) {
             fail("could not open creative tab " + tabKey.location() + ": " + e);
         }
     }
 
-    /** The id the creative grid should be scrolled so that it is on the first row. */
-    private static String anchorId(ResourceKey<CreativeModeTab> tabKey) {
-        if (tabKey.equals(CreativeModeTabs.TOOLS_AND_UTILITIES)) {
-            return TOOLS_TAB[0];
+    /**
+     * Drops every display stack before {@code required[0]} and scrolls to the top.
+     *
+     * <p>{@code scrollTo(1)} cannot show that row at the top. It aligns the bottom of the tab with
+     * the bottom of the grid, so a shared tab's last page opens on vanilla rows and the cursor
+     * rests on a later block. The stacks themselves are the tab's own display items, in order,
+     * starting at the repair row. {@code scrollOffs} stays 0 so a later scroll reapplies this view
+     * instead of jumping back to the vanilla rows.
+     */
+    private static void showRepairWindow(Minecraft client, String[] required) {
+        if (!(client.screen instanceof CreativeModeInventoryScreen screen)) {
+            fail("creative inventory is not open");
+            return;
         }
-        return REDSTONE_TAB[0];
+        List<ItemStack> items = screen.getMenu().items;
+        int index = indexOf(items, required[0]);
+        if (index < 0) {
+            fail("creative menu does not list voidcraft:" + required[0]);
+            return;
+        }
+        int start = index;
+        if (start > 0) {
+            List<ItemStack> kept = new ArrayList<>(items.subList(start, items.size()));
+            items.clear();
+            items.addAll(kept);
+        }
+        try {
+            Field scrollOffs = CreativeModeInventoryScreen.class.getDeclaredField("scrollOffs");
+            scrollOffs.setAccessible(true);
+            scrollOffs.setFloat(screen, 0.0F);
+            screen.getMenu().scrollTo(0.0F);
+        } catch (ReflectiveOperationException e) {
+            fail("could not move the creative grid window: " + e);
+        }
+    }
+
+    private static void assertRepairWindow(
+            Minecraft client, ResourceKey<CreativeModeTab> tabKey, String[] required) {
+        if (!(client.screen instanceof CreativeModeInventoryScreen screen)) {
+            fail("creative inventory is not open");
+            return;
+        }
+        int anchorSlot = slotOf(screen, required[0]);
+        if (anchorSlot != 0) {
+            fail("creative tab " + tabKey.location() + " does not start its grid on voidcraft:"
+                    + required[0] + " (slot " + anchorSlot + ", visible " + visibleGrid(screen) + ")");
+            return;
+        }
+        for (String id : required) {
+            int slot = slotOf(screen, id);
+            if (slot < 0 || slot >= 18) {
+                fail("creative tab " + tabKey.location() + " is not showing voidcraft:" + id
+                        + " in the top two rows (slot " + slot + ")");
+                return;
+            }
+        }
+        LOGGER.info("{} creative window {} {}", TAG, tabKey.location(), visibleGrid(screen));
+    }
+
+    private static int indexOf(List<ItemStack> items, String id) {
+        for (int i = 0; i < items.size(); i++) {
+            ResourceLocation key = BuiltInRegistries.ITEM.getKey(items.get(i).getItem());
+            if (key != null && "voidcraft".equals(key.getNamespace()) && id.equals(key.getPath())) {
+                return i;
+            }
+        }
+        return -1;
+    }
+
+    private static int slotOf(CreativeModeInventoryScreen screen, String id) {
+        int limit = Math.min(45, screen.getMenu().slots.size());
+        for (int slot = 0; slot < limit; slot++) {
+            ItemStack stack = screen.getMenu().getSlot(slot).getItem();
+            if (stack.isEmpty()) {
+                continue;
+            }
+            ResourceLocation key = BuiltInRegistries.ITEM.getKey(stack.getItem());
+            if (key != null && "voidcraft".equals(key.getNamespace()) && id.equals(key.getPath())) {
+                return slot;
+            }
+        }
+        return -1;
     }
 
     /**
-     * Scroll so {@code firstId} is on the top row. Scrolling to 1.0 shows the end of the tab,
-     * which later registrations also append to, and hides the repair entries this issue is about.
+     * The cursor otherwise rests on a later block and the tooltip names that block.
+     * The screen reads {@code MouseHandler}'s position, not only the GLFW cursor, so both move.
      */
-    private static float scrollPosition(CreativeModeTab tab, String firstId) {
-        List<ItemStack> items = new ArrayList<>(tab.getDisplayItems());
-        int index = -1;
-        for (int i = 0; i < items.size(); i++) {
-            ResourceLocation id = BuiltInRegistries.ITEM.getKey(items.get(i).getItem());
-            if (id != null && "voidcraft".equals(id.getNamespace()) && firstId.equals(id.getPath())) {
-                index = i;
-                break;
-            }
+    private static void parkCursor(Minecraft client) {
+        long window = client.getWindow().getWindow();
+        GLFW.glfwSetCursorPos(window, 0, 0);
+        try {
+            Field x = client.mouseHandler.getClass().getDeclaredField("xpos");
+            Field y = client.mouseHandler.getClass().getDeclaredField("ypos");
+            x.setAccessible(true);
+            y.setAccessible(true);
+            x.setDouble(client.mouseHandler, 0.0);
+            y.setDouble(client.mouseHandler, 0.0);
+        } catch (ReflectiveOperationException e) {
+            fail("could not park the cursor: " + e);
         }
-        if (index < 0) {
-            fail("creative tab does not list voidcraft:" + firstId);
-            return 0.0F;
-        }
-        int scrollRows = Math.max(0, (items.size() + 9 - 1) / 9 - 5);
-        if (scrollRows == 0) {
-            return 0.0F;
-        }
-        return Math.min(1.0F, (index / 9) / (float) scrollRows);
     }
 
     /** The nine-by-five creative grid, so the shot log names what the screenshot is showing. */

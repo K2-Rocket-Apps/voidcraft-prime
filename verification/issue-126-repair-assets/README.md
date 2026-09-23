@@ -13,8 +13,8 @@ item in the issue: place each block and confirm the rendered result. The models,
 | [`world-emergency_cable.png`](world-emergency_cable.png) | emergency cable placed, GUI hidden |
 | [`world-all-four.png`](world-all-four.png) | the same four blocks in one frame |
 | `name-<id>.png` | that id in the selected hotbar slot, translated name above the bar |
-| [`creative-redstone.png`](creative-redstone.png) | the redstone creative tab, scrolled so the repair entries are in the grid |
-| [`creative-tools.png`](creative-tools.png) | the tools creative tab, scrolled the same way |
+| [`creative-redstone.png`](creative-redstone.png) | the redstone creative tab, window starting on hull plating |
+| [`creative-tools.png`](creative-tools.png) | the tools creative tab, window starting on the hull sealer |
 | [`shots.txt`](shots.txt) | the harness log: placement, resolved label, missing-model flag, sprite name |
 | [`capture.sh`](capture.sh) | takes all of the above |
 | [`RepairAssetPreview.java.txt`](RepairAssetPreview.java.txt) | the temporary harness `capture.sh` installs and removes |
@@ -28,8 +28,9 @@ screenshot with `Screenshot.grab`. A shot is logged only from that write's callb
 
 Before each world shot and each name shot the harness reads the baked model. `DONE` is not logged
 if the model is the missing model, if its particle sprite is `missingno`, if the hover name is
-still the raw translation key, or if a creative-tab grid is missing one of the repair ids that
-tab is supposed to show. `capture.sh` also fails if the client logged
+still the raw translation key, or if a creative-tab window does not start on its repair row.
+`scrollTo(1)` is not used: that aligns the bottom of a shared tab and leaves the cursor on a
+later block. `capture.sh` also fails if the client logged
 `Missing textures in model voidcraft:`.
 
 Host: the development client under Xvfb when `DISPLAY` is unset, software rendering, Minecraft

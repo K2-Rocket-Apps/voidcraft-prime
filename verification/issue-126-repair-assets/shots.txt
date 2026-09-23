@@ -85,12 +85,14 @@ REPAIRASSET step name-cable_spool
 REPAIRASSET resolved cable_spool label='Cable Spool' key=item.voidcraft.cable_spool missingModel=false sprite=voidcraft:item/cable_spool rawKey=false
 REPAIRASSET shot name-cable_spool - selected-slot name for cable_spool (Saved screenshot as name-cable_spool.png)
 REPAIRASSET step open-creative-redstone
-REPAIRASSET opened creative tab minecraft:redstone_blocks scroll=1.0 grid=helm_console,engineering_console,tactical_console,science_console,captain_console,damage_control_console,viewport,hull_plating,power_conduit,coolant_conduit,emergency_cable,component_parts,console_parts,fire_suppressant,jammer_array,decoy_launcher,thruster,main_engine,shield_emitter,power_breaker,power_generator,power_storage,power_consumer,reactor_core,pressure_door,blast_door,life_support_unit,bulkhead_plating,viewport_panel,atmosphere_vent,airlock_controller,beam_mount,spinal_mount,launcher_mount,launcher_magazine,pointdefense_mount
+REPAIRASSET opened creative tab minecraft:redstone_blocks grid=hull_plating,power_conduit,coolant_conduit,emergency_cable,component_parts,console_parts,fire_suppressant,jammer_array,decoy_launcher,thruster,main_engine,shield_emitter,power_breaker,power_generator,power_storage,power_consumer,reactor_core,pressure_door,blast_door,life_support_unit,bulkhead_plating,viewport_panel,atmosphere_vent,airlock_controller,beam_mount,spinal_mount,launcher_mount,launcher_magazine,pointdefense_mount
 REPAIRASSET step creative-redstone
-REPAIRASSET shot creative-redstone - creative tab minecraft:redstone_blocks (Saved screenshot as creative-redstone.png)
+REPAIRASSET creative window minecraft:redstone_blocks hull_plating,power_conduit,coolant_conduit,emergency_cable,component_parts,console_parts,fire_suppressant,jammer_array,decoy_launcher,thruster,main_engine,shield_emitter,power_breaker,power_generator,power_storage,power_consumer,reactor_core,pressure_door,blast_door,life_support_unit,bulkhead_plating,viewport_panel,atmosphere_vent,airlock_controller,beam_mount,spinal_mount,launcher_mount,launcher_magazine,pointdefense_mount
+REPAIRASSET shot creative-redstone - creative tab minecraft:redstone_blocks window starts at hull_plating (Saved screenshot as creative-redstone.png)
 REPAIRASSET step open-creative-tools
-REPAIRASSET opened creative tab minecraft:tools_and_utilities scroll=1.0 grid=hull_sealer,conduit_splicer,component_kit,console_kit,coolant_patch,fire_suppression,cable_spool
+REPAIRASSET opened creative tab minecraft:tools_and_utilities grid=hull_sealer,conduit_splicer,component_kit,console_kit,coolant_patch,fire_suppression,cable_spool
 REPAIRASSET step creative-tools
-REPAIRASSET shot creative-tools - creative tab minecraft:tools_and_utilities (Saved screenshot as creative-tools.png)
+REPAIRASSET creative window minecraft:tools_and_utilities hull_sealer,conduit_splicer,component_kit,console_kit,coolant_patch,fire_suppression,cable_spool
+REPAIRASSET shot creative-tools - creative tab minecraft:tools_and_utilities window starts at hull_sealer (Saved screenshot as creative-tools.png)
 REPAIRASSET step flush
 REPAIRASSET DONE
