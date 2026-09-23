@@ -1131,6 +1131,7 @@ public final class VoidcraftBootstrap implements ModInitializer {
                     airlocks,
                     decompression,
                     new HazardInspector(hazards),
+                    damageDriver,
                     ships.directory(),
                     ships.locator(),
                     ships.state(),
