@@ -43,6 +43,13 @@ class FireControlMountTest {
     }
 
     @Test
+    @DisplayName("an inoperative mount fires nothing, so there is nothing to lead for")
+    void anInoperativeMountHasNoSpeed() {
+        assertTrue(Double.isNaN(FireControlMount.roundSpeed(
+                armed(mount(1, WeaponKind.BEAM, Optional.of(WeaponFaultCode.INOPERATIVE))))));
+    }
+
+    @Test
     @DisplayName("no report, an unarmed hull, or nothing in slot one is no round speed, never a guessed one")
     void noMountIsNoSpeed() {
         assertTrue(Double.isNaN(FireControlMount.roundSpeed(Optional.empty())));

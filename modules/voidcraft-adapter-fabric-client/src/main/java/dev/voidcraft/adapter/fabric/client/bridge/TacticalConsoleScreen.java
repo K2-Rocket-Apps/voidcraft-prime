@@ -284,7 +284,7 @@ public final class TacticalConsoleScreen extends AbstractContainerScreen<Tactica
         // seat's own readiness report, until #211 lets the crew select another.
         double roundSpeed = FireControlMount.roundSpeed(currentShip().flatMap(TacticalReadinessClientState::report));
         overlayDrawer.render(graphics, font, 0, 0, pose.get(), ScienceClientState.current(), locks,
-                ScienceClientState.tick(), accessibility, roundSpeed);
+                ScienceClientState.tick(), accessibility, roundSpeed, ScienceClientState.ticksSinceReport());
     }
 
     /**

@@ -228,10 +228,13 @@ class IffOverlayPipelineTest {
             return CODEC.decode(CODEC.encode(report));
         }
 
-        /** The overlay's one mark, from our bridge looking straight at the other hull. */
+        /**
+         * The overlay's one mark, from our bridge looking straight at the other hull. Our own velocity is
+         * known, so a missing pip can only mean a missing round speed.
+         */
         OverlayMark mark(double roundSpeed) {
             ViewPose pose = ViewPose.looking(OUR_POSITION.x(), OUR_POSITION.y(), OUR_POSITION.z(), 0, 0, -1, 0, 1, 0,
-                    70.0, 640, 360);
+                    70.0, 640, 360).withObserverVelocity(0, 0, 0);
             List<OverlayMark> marks = TacticalOverlay.marksOf(pose, report(), AccessibilityConfig.defaults(),
                     Double.isNaN(roundSpeed) ? OptionalDouble.empty() : OptionalDouble.of(roundSpeed));
             assertEquals(1, marks.size(), "one contact, one mark");

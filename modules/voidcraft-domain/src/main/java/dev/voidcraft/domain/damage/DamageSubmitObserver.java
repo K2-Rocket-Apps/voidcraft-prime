@@ -17,7 +17,12 @@ import dev.voidcraft.model.time.TickStamp;
  * <p>Observers run on the game thread, synchronously, in registration order, and only for requests
  * the engine accepted: a client-originated request, one against a superseded frame, and one with
  * invalid geometry are refused before anyone is told. They must not mutate authoritative damage
- * state here.
+ * state here. One that throws is counted ({@link DamageEngine#submitObserverFailures}) and the
+ * request stays queued.
+ *
+ * <p>An accepted request is not every shot. A beam or spinal raycast walks only the firing ship's
+ * own blocks today (ADR-0028 D3), so it never produces a request against another hull, and a
+ * request refused as a stale sequence or over the victim's queue limit is not reported either.
  */
 @FunctionalInterface
 @CalledOn(ThreadRole.GAME)

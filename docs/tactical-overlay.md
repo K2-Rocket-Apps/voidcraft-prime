@@ -80,7 +80,8 @@ to the eye, and a round leaving at speed *s*, the round meets the target at the 
 |**p** + **v**·*t*| = *s*·*t* (`LeadSolution.interceptSeconds`), and the pip is drawn at **p** + **v**·*t*.
 
 - **Relative velocity.** The velocity is the target's minus the observer's own, because a round leaves the
-  muzzle carrying the ship's motion. A view whose own velocity is unknown gets no pip and no closing rate.
+  muzzle carrying the ship's motion. A view whose own velocity is unknown gets no closing rate, and no pip
+  for a finite round. A hitscan intercept is immediate and needs none (below).
 - **Own velocity.** The seated view's own velocity is the eye's displacement over the last tick, through
   `VsClientShipTransforms.worldVelocityAt` when the player is aboard a ship (so a turning hull's rotation
   is included), and the player's own motion otherwise. It is the crew's own motion, which the Helm already
@@ -91,10 +92,19 @@ to the eye, and a round leaving at speed *s*, the round meets the target at the 
   they fire (ADR-0028), so that speed is `LeadSolution.HITSCAN` and the intercept is immediate. No report,
   or nothing in slot 1, means no pip — a muzzle speed is never guessed. Selecting another mount is #211.
 - **Age.** The disclosed position is where the target was when it was last observed. The pip is solved
-  from that position carried forward by the disclosed velocity over the contact's own age
-  (`LeadSolution.extrapolated`, twenty ticks to the second). For a hitscan weapon that carried-forward
-  position *is* the pip, and because an immediate intercept needs no relative velocity, a view whose own
-  velocity is unknown still gets it. The bracket stays on the disclosed position; only the pip moves on.
+  from that position carried forward by the disclosed velocity (`LeadSolution.extrapolated`, twenty ticks
+  to the second).
+  - **Over what time.** The contact's age when the server built the report, plus the client ticks the report
+    has since been held (`ScienceClientState.ticksSinceReport`). The held part is capped at
+    `TacticalOverlay.MAXIMUM_REPORT_HOLD_TICKS`, 40 ticks.
+  - **Hitscan.** For a hitscan weapon that carried-forward position *is* the pip. An immediate intercept
+    needs no relative velocity, so a view whose own velocity is unknown still gets it.
+  - **What stays put.** The bracket and the range and closing tag stay on the disclosed position. Only the
+    pip moves on.
+- **Failing tracks.** A degraded or stale track gets no pip. The server has marked its estimate as going
+  bad, and leading it for seconds at its last velocity would be a guess.
+- **Inoperative mounts.** An inoperative slot-1 mount fires nothing, so it gets no pip. A charging or
+  cooling one does.
 
 ### The tag
 
@@ -299,8 +309,11 @@ English string, and that the renderer draws no literal text.
   - `TacticalOverlayTest.aFrameAllocatesNothing` runs 2,000 frames at the 256-contact ceiling and asserts
     under 16 KiB in total (`ThreadMXBean`).
 - **The report** is decoded once per report (`OverlayContacts.of`), not per frame.
-- **Outside the loop.** The seated view builds its `ViewPose` from the camera each frame, a handful of
-  small objects. That is the only per-frame allocation outside Minecraft's own text path.
+- **Outside the loop.** Each frame, the seated view builds its `ViewPose` from the camera and looks up its
+  own ship's readiness report for the fire-control round speed (`FireControlMount.roundSpeed`). That
+  lookup is the same one the console's panel makes, and it allocates a few `Optional`s and an iterator.
+  These are the only per-frame allocations outside Minecraft's own text path. The decision itself still
+  allocates nothing.
 - **The draw** (`TacticalOverlayPanel.render`) is O(marks) plus the fixed wash.
   - Every piece of text is rebuilt only when what it says changes: the listing once per report, and a
     tag when its own values change. The range is worded in tens of metres, so a tag is not re-worded

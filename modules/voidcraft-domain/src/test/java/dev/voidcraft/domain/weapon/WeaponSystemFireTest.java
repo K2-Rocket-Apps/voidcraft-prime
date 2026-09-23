@@ -231,7 +231,9 @@ class WeaponSystemFireTest {
         List<DamageResult<QueuedDamage>> submitted = weapons.resolveFire(handle, stamp());
 
         assertTrue(submitted.get(0).isAvailable());
-        assertEquals(1, heard.size(), "the queued hit is the attack IFF remembers, whatever a shield later does");
+        // This fixture's beam strikes its own hull with no provenance, which IffAssessor ignores; the
+        // cross-hull case is ProjectileSystemTest's. What is proved here is the hook's contract.
+        assertEquals(1, heard.size(), "an accepted request is reported, whatever a shield later does to it");
         assertEquals(stamp(), when.get(0));
         assertFalse(damage.submit(DamageOrigin.CLIENT, heard.get(0)).isAvailable());
         assertEquals(1, heard.size(), "a refused request attacked nobody and must not be reported");

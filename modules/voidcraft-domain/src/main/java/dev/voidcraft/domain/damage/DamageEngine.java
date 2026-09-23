@@ -88,6 +88,7 @@ public final class DamageEngine implements ShipLifecycleListener {
     private TickStamp tick = new TickStamp(0L);
     private long nextBlockPlanId = 1L;
     private long damagePublicationFailures;
+    private long submitObserverFailures;
     private int roundRobinOffset;
 
     public DamageEngine(
@@ -146,6 +147,11 @@ public final class DamageEngine implements ShipLifecycleListener {
         submitObservers.add(Objects.requireNonNull(observer, "observer"));
     }
 
+    /** @return how many times a submit observer threw, saturating; each failure left the request queued */
+    public long submitObserverFailures() {
+        return submitObserverFailures;
+    }
+
     public Optional<Long> boundFrameVersion(ShipHandle ship) {
         BoundFrame bound = frames.get(Objects.requireNonNull(ship, "ship").ship());
         return bound != null && bound.ship().equals(ship)
@@ -186,7 +192,15 @@ public final class DamageEngine implements ShipLifecycleListener {
         // invalid hit on a request that was in fact queued.
         if (queued.isAvailable()) {
             for (DamageSubmitObserver observer : submitObservers) {
-                observer.onDamageSubmitted(request, tick);
+                try {
+                    observer.onDamageSubmitted(request, tick);
+                } catch (RuntimeException failed) {
+                    // The request is already queued; a listener's failure must not undo that or
+                    // abandon the caller's remaining shots, which were paid for.
+                    if (submitObserverFailures < Long.MAX_VALUE) {
+                        submitObserverFailures++;
+                    }
+                }
             }
         }
         return queued;

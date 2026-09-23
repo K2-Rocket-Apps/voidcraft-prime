@@ -10,13 +10,13 @@ package dev.voidcraft.client.hud;
  * {@code (v·v − s²) t² + 2 (p·v) t + p·p = 0}. The pip is drawn at {@code p + v t}.
  *
  * <p>Relative velocity is the target's minus the shooter's, because a round leaves the muzzle carrying
- * the ship's own motion. A shooter whose own velocity is unknown therefore has no solution at all —
- * the overlay hides the pip then, rather than solving as if the ship were standing still.
+ * the ship's own motion. A shooter whose own velocity is unknown therefore has no solution for a finite
+ * round — the overlay hides the pip then, rather than solving as if the ship were standing still.
  *
  * <p>An energy weapon is the limit {@code s → ∞}: ADR-0028 resolves a beam or spinal shot as a raycast
  * in the tick it fires, so the round meets the target now, at {@code t = 0}, whatever either ship is
  * doing (Issue #224). {@link #HITSCAN} names that speed, and the one piece of lead left is carrying a
- * believed position forward to the present, which {@link #extrapolated} does.
+ * believed position forward over its age, which {@link #extrapolated} does.
  */
 public final class LeadSolution {
 
@@ -35,7 +35,8 @@ public final class LeadSolution {
      * <p>A disclosed position is where the target was when it was last observed, {@code ageTicks}
      * ago. With its disclosed velocity it has moved on by {@code velocity × age} since, and that is
      * where a round fired now has to go — which is exactly the whole of the lead for a
-     * {@link #HITSCAN} weapon.
+     * {@link #HITSCAN} weapon. It assumes the target held its velocity, which is why the overlay does
+     * not lead a track the server has marked degraded or stale.
      *
      * @param believed the believed component, metres
      * @param velocity the disclosed velocity component, metres per second over the ground

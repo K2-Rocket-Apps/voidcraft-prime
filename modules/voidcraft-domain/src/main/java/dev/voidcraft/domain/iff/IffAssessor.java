@@ -12,7 +12,6 @@ import dev.voidcraft.domain.targeting.TargetDesignationRegistry;
 import dev.voidcraft.model.actor.ActorKey;
 import dev.voidcraft.model.damage.DamageProvenance;
 import dev.voidcraft.model.damage.DamageRequest;
-import dev.voidcraft.model.lock.LockState;
 import dev.voidcraft.model.sensor.IffRelation;
 import dev.voidcraft.model.ship.ShipKey;
 import dev.voidcraft.model.thread.CalledIn;
@@ -42,13 +41,12 @@ import java.util.Set;
  *   <li><b>Friendly</b> — a player crewing the target is on the same scoreboard team as a player
  *       crewing the observer's ship. It outranks everything below, as a transponder code does: a
  *       stray friendly round does not turn a wingman into a hostile on every console.
- *   <li><b>Hostile</b> — the target's crew fired on the observer's ship within the attack memory
- *       (a damage request the engine accepted, whose provenance names the target as its source), or
- *       holds a fire-control lock on it that is acquiring, held or degraded. A lock is what a
- *       radar-warning receiver hears, so it is a fact the observer's own ship is entitled to.
- *   <li><b>Suspect</b> — the target's crew has the observer's ship designated. A designation aims
- *       the target's sensors and weapons at the observer's hull without yet painting it, which is
- *       behaving like a threat without being one.
+ *   <li><b>Hostile</b> — the target's crew hit the observer's ship within the attack memory (a
+ *       damage request the engine accepted, whose provenance names the target as its source), or
+ *       holds a fire-control lock on it that is held or degraded: a lock that can guide a weapon.
+ *   <li><b>Suspect</b> — the target's crew has the observer's ship designated, or is acquiring a
+ *       lock on it. Aiming at a hull without yet being able to guide anything onto it is behaving
+ *       like a threat without being one.
  *   <li><b>Neutral</b> — none of the above.
  * </ul>
  *
@@ -58,10 +56,16 @@ import java.util.Set;
  * the observer has merely detected reads as unknown however hostile it has been.
  *
  * <p><b>Bounded.</b> The lock, designation and allegiance views are rebuilt from the live
- * registries on every {@link #refresh}, which is O(observers + locks); nothing accumulates in them.
- * Attack memory is the one thing that persists between ticks, and it is capped by
- * {@link IffTuning#maxRememberedAttacks} and expired by {@link IffTuning#attackMemoryTicks}. A pair
- * assessment is a handful of hash lookups.
+ * registries on every {@link #refresh}, which is O(online players + observers + locks + expired
+ * attacks); nothing accumulates in them. Attack memory is the one thing that persists between
+ * ticks, and it is capped by {@link IffTuning#maxRememberedAttacks} and expired by
+ * {@link IffTuning#attackMemoryTicks}. A pair assessment is a handful of hash lookups.
+ *
+ * <p><b>What the observer's ship is told.</b> A lock and a designation are another crew's fire-control
+ * state, and nothing in the sensor model emits them. Disclosing them as a relation is a deliberate
+ * game rule — a fire-control warning receiver, ADR-0053 D2 — and the one this class adds. It is
+ * disclosed only as one of four coarse buckets, only to the targeted ship, and only once that ship has
+ * classified the contact.
  */
 @CalledOn(ThreadRole.GAME)
 public final class IffAssessor implements RelationSource, DamageSubmitObserver {
@@ -75,10 +79,10 @@ public final class IffAssessor implements RelationSource, DamageSubmitObserver {
     /** Last tick each attacker hit each victim, oldest first so the cap forgets the stalest. */
     private final LinkedHashMap<ShipPair, Long> attacks = new LinkedHashMap<>();
 
-    /** Holder ship to every ship it is painting with a live lock. Rebuilt each refresh. */
+    /** Holder ship to every ship it holds a guiding lock on. Rebuilt each refresh. */
     private final Map<ShipKey, Set<ShipKey>> painting = new HashMap<>();
 
-    /** Holder ship to every ship its crew has designated. Rebuilt each refresh. */
+    /** Holder ship to every ship its crew has designated or is acquiring. Rebuilt each refresh. */
     private final Map<ShipKey, Set<ShipKey>> designating = new HashMap<>();
 
     /** Ship to every team its crew are on. Rebuilt each refresh. */
@@ -149,7 +153,12 @@ public final class IffAssessor implements RelationSource, DamageSubmitObserver {
     public void refresh(TickStamp tick) {
         now = Objects.requireNonNull(tick, "tick").tick();
         long horizon = now - tuning.attackMemoryTicks();
-        attacks.values().removeIf(last -> last < horizon);
+        // Insertion order is attack order (a renewed attack is re-put at the young end), so the
+        // expired ones are a prefix and the walk stops at the first attack still remembered.
+        Iterator<Long> oldest = attacks.values().iterator();
+        while (oldest.hasNext() && oldest.next() < horizon) {
+            oldest.remove();
+        }
 
         Map<ActorKey, String> teamOf = teams.teams();
         painting.clear();
@@ -163,17 +172,27 @@ public final class IffAssessor implements RelationSource, DamageSubmitObserver {
             }
             Optional<TargetDesignation> designation = designations.of(knowledge.context().id());
             if (designation.isPresent()) {
-                Optional<ContactRecord> designated = knowledge.byToken(designation.orElseThrow().contact());
+                // Only a designation the designating crew can still see: one resolved against a
+                // track they have lost aims at nothing, and would tell the target it was being
+                // aimed at by someone who cannot currently see it.
+                Optional<ContactRecord> designated = knowledge.byToken(designation.orElseThrow().contact())
+                        .filter(record -> record.state().plotted());
                 designated.ifPresent(record ->
                         designating.computeIfAbsent(ship, key -> new HashSet<>()).add(record.target()));
             }
         }
         for (LockRecord lock : locks.all()) {
-            if (!painting(lock.cycle().state())) {
+            Map<ShipKey, Set<ShipKey>> view = switch (lock.cycle().state()) {
+                case LOCKED, DEGRADED -> painting;
+                case ACQUIRING -> designating;
+                // A broken lock is retained only so a reacquisition is cheaper; it emits nothing.
+                case BROKEN, UNLOCKED, RELEASED -> null;
+            };
+            if (view == null) {
                 continue;
             }
             Optional<ObserverKnowledge> holder = ledger.knowledgeOf(lock.observer());
-            holder.ifPresent(knowledge -> painting
+            holder.ifPresent(knowledge -> view
                     .computeIfAbsent(knowledge.context().ship(), key -> new HashSet<>())
                     .add(lock.target()));
         }
@@ -233,14 +252,6 @@ public final class IffAssessor implements RelationSource, DamageSubmitObserver {
             }
         }
         return false;
-    }
-
-    /**
-     * Whether a lock in this state is painting its target: acquiring, held or degraded. A broken
-     * lock is retained only for a cheaper reacquisition and is emitting nothing.
-     */
-    private static boolean painting(LockState state) {
-        return state == LockState.ACQUIRING || state == LockState.LOCKED || state == LockState.DEGRADED;
     }
 
     private record ShipPair(ShipKey from, ShipKey to) {

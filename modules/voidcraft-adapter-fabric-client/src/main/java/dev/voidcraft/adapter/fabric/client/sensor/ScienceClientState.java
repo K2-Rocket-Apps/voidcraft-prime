@@ -27,12 +27,14 @@ public final class ScienceClientState {
     private static volatile LockCueSink cueSink = LockCueSink.NONE;
     private static final LockTracker LOCKS = new LockTracker((cue, contact) -> cueSink.raise(cue, contact));
     private static long tick;
+    private static long receivedAt;
 
     private ScienceClientState() {
     }
 
     public static void accept(ScienceProjection report) {
         current = Optional.of(Objects.requireNonNull(report, "report"));
+        receivedAt = tick;
         LOCKS.accept(ScienceHudPresentation.lockRowsOf(report), tick, token -> tierOf(report, token));
     }
 
@@ -51,6 +53,16 @@ public final class ScienceClientState {
 
     public static Optional<ScienceProjection> current() {
         return current;
+    }
+
+    /**
+     * How long the current report has been held: the part of a contact's age the report itself cannot
+     * say, because its {@code ageTicks} were counted when the server built it (Issue #224).
+     *
+     * @return client ticks since the current report arrived, saturating
+     */
+    public static int ticksSinceReport() {
+        return (int) Math.min(Integer.MAX_VALUE, Math.max(0L, tick - receivedAt));
     }
 
     /**

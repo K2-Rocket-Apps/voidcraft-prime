@@ -2,6 +2,7 @@ package dev.voidcraft.client.hud;
 
 import dev.voidcraft.contract.tactical.TacticalReadinessProjection;
 import dev.voidcraft.contract.tactical.WeaponMountReadiness;
+import dev.voidcraft.model.weapon.WeaponFaultCode;
 import java.util.Objects;
 import java.util.Optional;
 
@@ -31,7 +32,7 @@ public final class FireControlMount {
      *
      * @param report this seat's own readiness report, empty before one has arrived
      * @return {@link LeadSolution#HITSCAN} for a beam or spinal mount in slot one; NaN when there is no
-     *     report or no mount in that slot
+     *     report, no mount in that slot, or that mount is inoperative
      */
     public static double roundSpeed(Optional<TacticalReadinessProjection> report) {
         Objects.requireNonNull(report, "report");
@@ -40,6 +41,11 @@ public final class FireControlMount {
         }
         for (WeaponMountReadiness mount : report.orElseThrow().weapons()) {
             if (mount.slot() == FIRE_CONTROL_SLOT) {
+                if (mount.blocking().filter(WeaponFaultCode.INOPERATIVE::equals).isPresent()) {
+                    // A destroyed or disabled mount fires nothing. A charging or cooling one is still
+                    // the mount being aimed, and keeps its pip.
+                    return Double.NaN;
+                }
                 return switch (mount.kind()) {
                     case BEAM, SPINAL -> LeadSolution.HITSCAN;
                 };

@@ -31,7 +31,8 @@ import java.util.OptionalDouble;
  *       neutral.</li>
  *   <li>{@code ESTIMATED_VELOCITY}, a known round speed and a known observer velocity — a lead pip at
  *       the intercept point ({@link LeadSolution}), solved from the believed position carried forward
- *       by the velocity over the contact's age. Missing any one, there is no pip. An energy weapon's
+ *       by the velocity over the contact's age. Missing any one, or on a degraded or stale track, there is
+ *       no pip. An energy weapon's
  *       round speed is {@link LeadSolution#HITSCAN}, whose intercept is immediate, so for it the pip is
  *       the carried-forward position and the observer's own velocity is not needed.</li>
  *   <li>A lock in the report — a lock ring, drawn by the one lock component.</li>
@@ -100,6 +101,12 @@ public final class TacticalOverlay {
     private static final double DEGRADED_STEP = 0.7;
     private static final double STALE_STEP = 0.45;
 
+    /**
+     * The most client ticks a held report's age is carried forward by: twice the server's 20-tick refresh of
+     * a report that changed only by age, so an ordinary wait is covered and a stalled stream is not.
+     */
+    public static final int MAXIMUM_REPORT_HOLD_TICKS = 40;
+
     private TacticalOverlay() {
     }
 
@@ -136,6 +143,35 @@ public final class TacticalOverlay {
     public static void compute(
             ViewPose pose, OverlayContacts contacts, AccessibilityConfig config, double roundSpeed, long tick,
             OverlayFrame out) {
+        compute(pose, contacts, config, roundSpeed, tick, 0, out);
+    }
+
+    /**
+     * Decides one frame into a pooled {@link OverlayFrame}, allocating nothing, for a report the client
+     * has already held for a while.
+     *
+     * <p>A contact's {@code ageTicks} is its age when the server built the report. The server holds back
+     * a report that would differ only by age, and the report then waits on the client until the next
+     * one, so by the time a frame is drawn the believed position is older than the report says. The pip
+     * is carried forward over both, the client's share capped at {@link #MAXIMUM_REPORT_HOLD_TICKS}: a
+     * seat whose reports have stopped arriving is not led further and further into the dark.
+     *
+     * @param pose the view
+     * @param contacts the report, decoded once by {@link OverlayContacts#of}
+     * @param config the viewer's accessibility settings
+     * @param roundSpeed the fire-control mount's round speed in metres per second,
+     *     {@link LeadSolution#HITSCAN} for an energy weapon, or NaN when there is no mount
+     * @param tick the client tick, which moves the jamming noise
+     * @param reportHeldTicks client ticks since the report arrived, not negative
+     * @param out receives the frame
+     */
+    public static void compute(
+            ViewPose pose, OverlayContacts contacts, AccessibilityConfig config, double roundSpeed, long tick,
+            int reportHeldTicks, OverlayFrame out) {
+        if (reportHeldTicks < 0) {
+            throw new IllegalArgumentException("a report cannot be held for negative time, got " + reportHeldTicks);
+        }
+        int heldTicks = Math.min(reportHeldTicks, MAXIMUM_REPORT_HOLD_TICKS);
         Objects.requireNonNull(pose, "pose");
         Objects.requireNonNull(contacts, "contacts");
         Objects.requireNonNull(config, "config");
@@ -160,7 +196,7 @@ public final class TacticalOverlay {
             OverlayMark mark = out.next();
             decideCommon(mark, contact, config, anySelected);
             if (contact.positioned()) {
-                placePositioned(mark, contact, pose, roundSpeed, out);
+                placePositioned(mark, contact, pose, roundSpeed, heldTicks, out);
             } else {
                 placeBearingOnly(mark, contact, pose, out);
             }
@@ -256,7 +292,8 @@ public final class TacticalOverlay {
     }
 
     private static void placePositioned(
-            OverlayMark mark, OverlayContact contact, ViewPose pose, double roundSpeed, OverlayFrame out) {
+            OverlayMark mark, OverlayContact contact, ViewPose pose, double roundSpeed, int heldTicks,
+            OverlayFrame out) {
         ViewProjection.ViewPoint point = out.scratchA;
         double offsetX = contact.positionX() - pose.eyeX();
         double offsetY = contact.positionY() - pose.eyeY();
@@ -280,14 +317,15 @@ public final class TacticalOverlay {
         // that plus its own velocity over the contact's age, and a round fired now is aimed from there:
         // for an energy weapon that is the whole lead (Issue #224). A hitscan intercept is immediate,
         // so it needs no relative velocity and therefore not the shooter's own either.
+        // A degraded or stale track is not led at all: the server has said the estimate is going bad, and
+        // carrying it forward seconds at its last velocity would put a confident diamond far from a
+        // dashed bracket.
         boolean hitscan = roundSpeed == LeadSolution.HITSCAN;
-        if (contact.velocityKnown() && (relativeKnown || hitscan)) {
-            double nowX = LeadSolution.extrapolated(contact.positionX(), contact.velocityX(), contact.ageTicks())
-                    - pose.eyeX();
-            double nowY = LeadSolution.extrapolated(contact.positionY(), contact.velocityY(), contact.ageTicks())
-                    - pose.eyeY();
-            double nowZ = LeadSolution.extrapolated(contact.positionZ(), contact.velocityZ(), contact.ageTicks())
-                    - pose.eyeZ();
+        if (contact.velocityKnown() && !contact.dashed() && (relativeKnown || hitscan)) {
+            int age = contact.ageTicks() + heldTicks;
+            double nowX = LeadSolution.extrapolated(contact.positionX(), contact.velocityX(), age) - pose.eyeX();
+            double nowY = LeadSolution.extrapolated(contact.positionY(), contact.velocityY(), age) - pose.eyeY();
+            double nowZ = LeadSolution.extrapolated(contact.positionZ(), contact.velocityZ(), age) - pose.eyeZ();
             double seconds = LeadSolution.interceptSeconds(nowX, nowY, nowZ, relativeX, relativeY, relativeZ,
                     roundSpeed);
             if (!Double.isNaN(seconds)

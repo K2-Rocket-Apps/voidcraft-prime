@@ -3,8 +3,11 @@ package dev.voidcraft.domain.sensor;
 import dev.voidcraft.model.component.ComponentKey;
 import dev.voidcraft.model.sensor.Confidence;
 import dev.voidcraft.model.sensor.ContactEstimate;
+import dev.voidcraft.model.sensor.DisclosedValue;
 import dev.voidcraft.model.sensor.EmissionMath;
 import dev.voidcraft.model.sensor.EmissionTuning;
+import dev.voidcraft.model.sensor.IffRelation;
+import dev.voidcraft.model.sensor.KnowledgeField;
 import dev.voidcraft.model.sensor.ObservationInput;
 import dev.voidcraft.model.sensor.Provenance;
 import dev.voidcraft.model.sensor.ScanProgression;
@@ -326,6 +329,7 @@ public final class SensorSweep {
             // is ready roughly three times in every survey interval, so without this the survey
             // array's analysis survived exactly one tick in thirty. Depth is shed by decay, on its
             // own schedule, which is the mechanism ADR-0031 gave it.
+            refreshRelation(knowledge, held.get(), candidate.ship(), now);
             tally.observationsSkipped++;
             return;
         }
@@ -353,6 +357,40 @@ public final class SensorSweep {
         if (!subsystems.isEmpty() && returned.tier().atLeast(ScanTier.DEEP)) {
             discovered.record(knowledge.context().id(), candidate.ship(), subsystems, now);
             tally.analysesRecorded++;
+        }
+    }
+
+    /**
+     * Keeps a deeply held contact's relation current when a shallower look is skipped (Issue #224).
+     *
+     * <p>The skip above keeps the deeper reading, and with it the relation that reading carried. A
+     * contact held at {@code DEEP} and seen only by a shallower array until its tier decays would
+     * otherwise keep reading neutral for seconds after its crew locked on — while a decoy beside it,
+     * re-observed every tick, turned hostile at once. So the one field this look can still vouch for
+     * is refreshed in place. It is replaced only where the held record already carries it, so a tier
+     * that withholds the relation still withholds it.
+     */
+    private void refreshRelation(
+            ObserverKnowledge knowledge, ContactRecord held, ShipKey target, TickStamp now) {
+        Optional<IffRelation> relation = relations.relationOf(target, knowledge.context().ship());
+        if (relation.isEmpty()) {
+            return;
+        }
+        DisclosedValue.Bucket assessed = relation.orElseThrow().bucket();
+        List<BelievedField> refreshed = new ArrayList<>(held.believed().size());
+        boolean changed = false;
+        for (BelievedField field : held.believed()) {
+            if (field.field() == KnowledgeField.IFF_RELATION && !field.value().equals(assessed)) {
+                refreshed.add(new BelievedField(field.field(), assessed, field.precision()));
+                changed = true;
+            } else {
+                refreshed.add(field);
+            }
+        }
+        if (changed) {
+            knowledge.put(new ContactRecord(held.token(), held.target(), held.state(), held.tier(),
+                    held.observedTier(), held.confidence(), held.lastObserved(), held.provenance(), held.share(),
+                    held.estimate(), refreshed, held.heldTicks(), held.spoofed()), now);
         }
     }
 

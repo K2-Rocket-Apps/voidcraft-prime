@@ -281,6 +281,38 @@ class TacticalOverlayTest {
     }
 
     @Test
+    @DisplayName("the time the client has held the report is carried forward too, up to a cap")
+    void theHeldReportIsCarriedForward() {
+        ContactProjection crossing =
+                contact(1).bearing(0, 16).position(0, 0, -1000).velocity(100, 0, 0).age(20).build();
+        OverlayContacts contacts = OverlayContacts.of(report().with(crossing).build());
+        OverlayFrame frame = new OverlayFrame();
+        ViewProjection.ViewPoint aim = new ViewProjection.ViewPoint();
+
+        TacticalOverlay.compute(north(), contacts, DEFAULTS, LeadSolution.HITSCAN, 0L, 20, frame);
+        assertTrue(ViewProjection.toView(north(), 200, 0, -1000, aim), "one second on the server, one on the client");
+        assertEquals(aim.screenX(), frame.mark(0).pipX(), 1e-6);
+
+        TacticalOverlay.compute(north(), contacts, DEFAULTS, LeadSolution.HITSCAN, 0L, 10_000, frame);
+        double capped = 100 * (20 + TacticalOverlay.MAXIMUM_REPORT_HOLD_TICKS) / LeadSolution.TICKS_PER_SECOND;
+        assertTrue(ViewProjection.toView(north(), capped, 0, -1000, aim));
+        assertEquals(aim.screenX(), frame.mark(0).pipX(), 1e-6, "a stalled stream is not led into the dark");
+    }
+
+    @Test
+    @DisplayName("a degraded or stale track is not led: the server has said its estimate is going bad")
+    void aDashedTrackHasNoPip() {
+        OptionalDouble beam = OptionalDouble.of(LeadSolution.HITSCAN);
+        for (ContactState state : new ContactState[] {ContactState.DEGRADED, ContactState.STALE}) {
+            ContactProjection fading = contact(1).state(state).bearing(0, 16).position(0, 0, -1000)
+                    .velocity(100, 0, 0).age(60).build();
+            OverlayMark mark = TacticalOverlay.marksOf(north(), report().with(fading).build(), DEFAULTS, beam).get(0);
+            assertEquals(OverlayMark.Kind.BRACKET, mark.kind(), state + " is still bracketed");
+            assertFalse(mark.pip(), state + " is not led");
+        }
+    }
+
+    @Test
     @DisplayName("a finite round is solved from the carried-forward position, not the stale one")
     void aFiniteRoundLeadsFromWhereTheTargetIsNow() {
         // One second old, crossing east at 100 m/s: now at (100, 0, -1000). A 200 m/s round meets it at

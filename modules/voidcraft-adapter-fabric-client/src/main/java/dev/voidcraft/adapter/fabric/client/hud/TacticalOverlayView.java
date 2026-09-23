@@ -56,16 +56,17 @@ public final class TacticalOverlayView {
      * @param accessibility the viewer's accessibility settings
      * @param roundSpeed the fire-control mount's round speed ({@code FireControlMount.roundSpeed}), NaN
      *     when there is none — in which case no pip is drawn
+     * @param reportHeldTicks client ticks since the report arrived, which the pip is carried forward over
      */
     public void render(GuiGraphics graphics, Font font, int left, int top, ViewPose pose,
             Optional<ScienceProjection> report, LockTracker locks, long tick, AccessibilityConfig accessibility,
-            double roundSpeed) {
+            double roundSpeed, int reportHeldTicks) {
         ScienceProjection current = report.orElse(null);
         if (current != decodedReport) {
             decodedReport = current;
             contacts = current == null ? OverlayContacts.EMPTY : OverlayContacts.of(current);
         }
-        TacticalOverlay.compute(pose, contacts, accessibility, roundSpeed, tick, frame);
+        TacticalOverlay.compute(pose, contacts, accessibility, roundSpeed, tick, reportHeldTicks, frame);
         surface = surface == null ? new GuiOverlaySurface(graphics, font) : surface.bind(graphics, font);
         prepared = TacticalOverlayPanel.prepare(prepared, contacts, accessibility, surface);
         drawLeft = left;

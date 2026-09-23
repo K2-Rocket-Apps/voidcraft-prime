@@ -4,6 +4,18 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import dev.voidcraft.domain.iff.ActorTeams;
+import dev.voidcraft.domain.iff.IffAssessor;
+import dev.voidcraft.domain.iff.IffTuning;
+import dev.voidcraft.domain.lock.LockRegistry;
+import dev.voidcraft.domain.sensor.KnowledgeLedger;
+import dev.voidcraft.domain.targeting.TargetDesignationRegistry;
+import dev.voidcraft.model.actor.ActorKey;
+import dev.voidcraft.model.damage.DamageProvenance;
+import dev.voidcraft.model.lock.LockTuning;
+import dev.voidcraft.model.sensor.DecayPolicy;
+import dev.voidcraft.model.sensor.IffRelation;
+import dev.voidcraft.model.sensor.KnowledgeBudget;
 import dev.voidcraft.domain.component.BoundedInvalidationQueue;
 import dev.voidcraft.domain.component.ComponentRegistry;
 import dev.voidcraft.domain.component.ComponentTypeCatalog;
@@ -124,6 +136,37 @@ class ProjectileSystemTest {
         assertEquals(1, submitted.size(), "exactly one detonation should have occurred");
         assertTrue(submitted.get(0).isAvailable(), "a well-formed request against a bound frame must queue");
         assertFalse(projectiles.get(new ProjectileKey(1L)).isAvailable(), "a detonated round is removed");
+    }
+
+    @Test
+    @DisplayName("a round that strikes another hull marks its launcher hostile to that hull's crew (Issue #224)")
+    void aDetonationOnAnotherHullIsAnAttackIffRemembers() {
+        IffAssessor iff = new IffAssessor(new KnowledgeLedger(KnowledgeBudget.PATROL, DecayPolicy.DEFAULT),
+                new LockRegistry(LockTuning.DEFAULT), new TargetDesignationRegistry(), ActorTeams.NONE,
+                IffTuning.DEFAULTS);
+        damage.addSubmitObserver(iff);
+        world.registerShip(TARGET_SHIP, new WorldPoint(300, 0, 0), WorldVector.ZERO);
+        world.makeSolid(TARGET_SHIP);
+        newSystem(ALWAYS_FULL_QUALITY);
+        ProjectileState round =
+                torpedo(1L, Optional.of(new TargetRef(TARGET_SHIP)), WorldPoint.ORIGIN, WorldVector.ZERO);
+        spawn(new ProjectileState(round.key(), round.ownerShip(), round.sourceLauncher(), round.tuning(),
+                round.target(), round.position(), round.velocity(), round.travelledMetres(), round.lastQuality(),
+                round.phase(), round.spawnedAt(), round.sequence(),
+                Optional.of(DamageProvenance.automation(new ActorKey(7L), OWNER_SHIP))));
+
+        List<DamageResult<QueuedDamage>> submitted = new ArrayList<>();
+        long tick = 1;
+        for (; tick <= 70 && submitted.isEmpty(); tick++) {
+            submitted.addAll(tickAll(new TickStamp(tick)));
+        }
+
+        assertEquals(1, submitted.size());
+        assertTrue(submitted.get(0).isAvailable());
+        iff.refresh(new TickStamp(tick));
+        assertEquals(IffRelation.HOSTILE, iff.assess(OWNER_SHIP, TARGET_SHIP), "the struck crew knows who fired");
+        assertEquals(IffRelation.NEUTRAL, iff.assess(TARGET_SHIP, OWNER_SHIP), "the target did not fire back");
+        assertEquals(1, iff.rememberedAttacks());
     }
 
     @Test

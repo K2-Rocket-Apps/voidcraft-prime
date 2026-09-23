@@ -14,6 +14,7 @@ import dev.voidcraft.domain.targeting.TargetDesignation;
 import dev.voidcraft.domain.targeting.TargetDesignationRegistry;
 import dev.voidcraft.model.actor.ActorKey;
 import dev.voidcraft.model.component.ComponentHealth;
+import dev.voidcraft.model.component.ComponentRecord;
 import dev.voidcraft.model.damage.DamageIngress;
 import dev.voidcraft.model.damage.DamageKind;
 import dev.voidcraft.model.damage.DamageProvenance;
@@ -22,6 +23,7 @@ import dev.voidcraft.model.lock.LockCause;
 import dev.voidcraft.model.lock.LockCycle;
 import dev.voidcraft.model.lock.LockState;
 import dev.voidcraft.model.lock.LockTuning;
+import dev.voidcraft.model.sensor.ContactCause;
 import dev.voidcraft.model.sensor.ContactToken;
 import dev.voidcraft.model.sensor.DisclosedValue;
 import dev.voidcraft.model.sensor.EmissionProfile;
@@ -149,13 +151,25 @@ class IffAssessorTest {
         }
 
         @Test
-        @DisplayName("a lock that is acquiring, held or degraded makes its holder's ship hostile")
-        void aPaintingLockIsHostile() {
-            for (LockState state : new LockState[] {LockState.ACQUIRING, LockState.LOCKED, LockState.DEGRADED}) {
+        @DisplayName("a lock that can guide makes its holder's ship hostile; one still acquiring, suspect")
+        void aGuidingLockIsHostile() {
+            for (LockState state : new LockState[] {LockState.LOCKED, LockState.DEGRADED}) {
                 Board board = new Board();
                 board.lock(state, 1L);
-                assertEquals(IffRelation.HOSTILE, board.assessed(1L), state + " paints the observer's hull");
+                assertEquals(IffRelation.HOSTILE, board.assessed(1L), state + " can guide a weapon onto us");
             }
+            Board acquiring = new Board();
+            acquiring.lock(LockState.ACQUIRING, 1L);
+            assertEquals(IffRelation.SUSPECT, acquiring.assessed(1L), "aimed at us, not yet able to guide anything");
+        }
+
+        @Test
+        @DisplayName("crews on different teams that have done nothing are neutral, not hostile")
+        void differentTeamsAreNeutral() {
+            Board board = new Board();
+            board.teams.put(board.ours.actor(), "blue");
+            board.teams.put(board.theirs.actor(), "red");
+            assertEquals(IffRelation.NEUTRAL, board.assessed(1L));
         }
 
         @Test
@@ -304,6 +318,13 @@ class IffAssessorTest {
             board.run(tick, 60);
             assertEquals(Optional.of(IffRelation.SUSPECT), board.disclosed());
 
+            // A designation resolved against a track its crew has lost aims at nothing.
+            TickStamp lostAt = new TickStamp(tick + 60);
+            board.fixture.ledger.knowledgeOf(board.theirs.id()).orElseThrow()
+                    .apply(US, ContactCause.TARGET_UNLOADED, lostAt);
+            board.iff.refresh(lostAt);
+            assertEquals(IffRelation.NEUTRAL, board.iff.assess(THEM, US));
+
             board.lock(LockState.LOCKED, tick + 60);
             board.run(tick + 60, 60);
             assertEquals(Optional.of(IffRelation.HOSTILE), board.disclosed());
@@ -328,6 +349,38 @@ class IffAssessorTest {
             board.teams.put(board.theirs.actor(), "blue");
             board.run(tick + 60, 60);
             assertEquals(Optional.of(IffRelation.FRIENDLY), board.disclosed());
+        }
+
+        @Test
+        @DisplayName("a contact held deep keeps a current relation while only a shallower array can see it")
+        void aDeepHeldContactIsRefreshedOnTheSkipPath() {
+            Board board = new Board();
+            board.inSight();
+            SweepFixtures.searchArray(board.fixture.registry, US, SensorMode.ACTIVE);
+            ComponentRecord survey = board.fixture.registry.recordsOf(US).stream()
+                    .filter(record -> record.typeId().equals(SensorTypes.SURVEY_ARRAY)).findFirst().orElseThrow();
+            long tick = 1L;
+            for (; tick < 600L; tick++) {
+                board.run(tick, 1);
+                if (board.ourContact().map(record -> record.tier() == ScanTier.DEEP).orElse(false)) {
+                    break;
+                }
+            }
+            assertEquals(ScanTier.DEEP, board.ourContact().orElseThrow().tier(), "the survey array analyses it");
+            assertEquals(Optional.of(IffRelation.NEUTRAL), board.disclosed());
+            // Only the search array can look now, and it cannot analyse: every return it earns is
+            // shallower than the deep reading held, and is skipped.
+            board.fixture.power.shed(survey.key());
+            board.lock(LockState.LOCKED, tick);
+            int skipped = 0;
+            for (long step = tick + 1; step < tick + 60L; step++) {
+                board.iff.refresh(new TickStamp(step));
+                skipped += board.fixture.sweep.tick(new TickStamp(step)).observationsSkipped();
+            }
+            assertTrue(skipped > 0, "the search array's returns should have been skipped against the deep reading");
+            assertEquals(ScanTier.DEEP, board.ourContact().orElseThrow().tier(), "the deep reading is kept");
+            assertEquals(Optional.of(IffRelation.HOSTILE), board.disclosed(),
+                    "and its relation is current, not the one it carried when the survey array last looked");
         }
 
         @Test
