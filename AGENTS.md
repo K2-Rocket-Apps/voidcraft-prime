@@ -188,6 +188,9 @@ The GitHub issue is the unit of ownership. A valid implementation issue contains
   poses the camera and asks Minecraft for its own screenshots, so what it photographs is the real
   renderer against a real Valkyrien Skies hull
   ([`docs/beam-presentation.md`](docs/beam-presentation.md)).
+  `verification/issue-126-repair-assets/` places the four Issue #33 repair blocks in a superflat
+  world and screenshots each one, the creative-inventory tabs that hold them, and every selected-item
+  name, from a real development client.
   `verification/issue-162-tactical-console/` draws the whole redesigned Tactical console panel from
   synthetic per-observer projections in six states, and audits every frame for clipped, hidden,
   overlapping or misaligned text with the client's own font
