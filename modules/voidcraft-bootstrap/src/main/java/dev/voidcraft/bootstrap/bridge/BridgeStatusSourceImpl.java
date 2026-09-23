@@ -321,7 +321,6 @@ public final class BridgeStatusSourceImpl implements BridgeStatusSource {
                 .findFirst()
                 .map(record -> record.key().value());
     }
-    }
 
     private int degradedActuatorCount(ShipKey ship) {
         return (int) components.byCapability(ship, ThrusterTypes.PROPULSION_ACTUATOR).stream()
