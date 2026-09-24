@@ -21,17 +21,31 @@ mods, and whether software rendering was used beside the output. Capture these f
 | `03-fullscreen-live.png` | automated: real interaction opens the live full-screen view |
 | `04-unpowered.png` | automated: the harness removes the fixture's authoritative power topology; `UNPOWERED` text is visible |
 | `05-no-signal.png` | automated: the harness breaks the selected physical camera; `NO SIGNAL` text is visible |
-| `06-live-translation.png` | manual: a fixed external observer watches a real hull translate; the image remains welded to the camera face |
-| `07-live-rotation.png` | manual: the hull rotates; the exterior view's forward axis rotates without inheriting ship translation |
-| `08-degraded.png` | manual: damage the component below 50% while powered; the amber degraded treatment is visible |
-| `09-reduced-motion.png` | manual: set `motionReduced:true`; degraded display is steady static/noise plus text, not an animated stale image |
-| `10-two-target-limit.png` | manual: add a third eligible panel and confirm it cannot allocate a third target |
+| `06-live-translation.png` | automated: the real full-screen panel remains open while a real held Helm command translates the hull; after a normal player teleport lets ordinary client streaming catch up, the rendered camera remains welded to its camera face and static-world landmarks shift |
+| `07-live-rotation.png` | automated: from the same real full-screen panel, the hull rotates; after ordinary client streaming catches up, the exterior view's forward axis rotates across the static-world landmarks without inheriting ship translation |
+| `08-degraded.png` | automated: the real damage pipeline reduces the camera below 50% while powered; the amber degraded treatment is visible |
+| `09-reduced-motion.png` | automated: set `motionReduced:true`; degraded display is steady static/noise plus text, not an animated stale image |
+| `10-two-target-limit.png` | automated: add a third eligible panel and confirm it cannot allocate a third target; the temporary capture-only card reads the actual completed renderer frame and records `3 eligible physical panels` with `2 / 2 render targets leased` |
 
 For each of 0, 1, and 2 visible eligible panels, after a 120-frame warm-up collect at least 300
 render-frame samples with the game profiler. Record mean, p95, p99, renderer, resolution, and
 target count in `timings.csv`; do not characterize a performance improvement without those fields.
 The expected fixed target memory is about 0, 1.125, and 2.25 MiB for color plus 32-bit depth before
 driver overhead.
+
+## Captured environment and frame times
+
+The committed files were captured on 2026-09-24 in the Fabric development client on Windows with
+an NVIDIA GeForce RTX 4070 Laptop GPU (driver 617.14), Java 17.0.20.1, an 854×480 client window,
+and render distance 16. The harness writes its own minimal `options.txt`; no resource pack, shader
+mod, or software renderer was enabled. The rendering backend reported
+`NVIDIA GeForce RTX 4070 Laptop GPU/PCIe/SSE2`.
+
+| visible targets | samples after warm-up | mean ms | p95 ms | p99 ms |
+|---:|---:|---:|---:|---:|
+| 0 | 300 after 120 | 2.629 | 3.625 | 4.664 |
+| 1 | 300 after 120 | 3.587 | 4.748 | 5.100 |
+| 2 | 300 after 120 | 5.768 | 7.713 | 9.021 |
 
 ## Reproduction setup
 
@@ -40,16 +54,29 @@ driver overhead.
 2. In `VoidcraftClientBootstrap.onInitializeClient`, immediately after
    `ViewscreenRenderer.registerAll();`, add
    `dev.voidcraft.adapter.fabric.client.viewscreen.ViewscreenPreview.register();`.
-3. Run `verification/issue-215-main-viewscreen/capture.sh`. It takes the first five frames with
-   Minecraft's own screenshot path. It needs no package installation.
-4. Use `/voidcraftdev helm <ship> forward` and `yawleft` for the translation/rotation frames. Keep
-   the outside camera fixed for those frames: moving it with the hull would not demonstrate the
-   transform boundary.
-5. Exercise the degraded state through the real component/damage path. Do not fake a
+3. Run `verification/issue-215-main-viewscreen/capture.sh`. It starts a clean preview world, writes
+   only that world's server-owned `voidcraft/damage-claims.txt` with `ship.1=actor:1` before
+   startup, and takes every frame with Minecraft's own screenshot path. The temporary claim is
+   necessary because `damage inject` carries the stable developer automation principal; the real
+   policy still evaluates it at P7 and P8. The harness fails if its fresh fixture is not ShipKey 1.
+   It needs no package installation.
+4. The harness uses `/voidcraftdev helm <ship> forward` and `yawleft` for the translation/rotation
+   frames and builds colored landmark towers in the disposable flat world. Before the real yaw
+   hold, it adds red, white, and blue static-world markers at the camera's post-translation pose;
+   the harness fails unless the live render transform changed by at least the configured threshold
+   (the committed capture logged 2.668 degrees). After each real maneuver it teleports the player
+   to the moved camera's real-world pose; that is ordinary player loading, not a viewscreen request
+   or forced chunk load. The landmarks are ordinary loaded world blocks, not screen data, so their
+   motion in the camera proves the ship-local camera pose crossed the transform boundary.
+5. The third-panel image is also a strict gate, not a painted claim: the temporary capture-only HUD
+   reads `ViewscreenRenderer`'s post-frame scheduler observation only after all visible block
+   entities submitted. It is then immediately removed, so it cannot affect production UI or later
+   capture frames.
+6. The harness exercises degraded state through the real component/damage path. It does not fake a
    client packet: the purpose of this evidence is the server-owned block/entity status path.
-6. Copy captures and the profiler export into this directory only after documenting the exact host
+7. Copy captures and the profiler export into this directory only after documenting the exact host
    and results. Never commit a capture from a different code revision under these names.
-7. Revert the copied preview source and the one temporary bootstrap registration. Neither is
+8. Revert the copied preview source and the one temporary bootstrap registration. Neither is
    production code.
 
 ## What the harness proves — and does not

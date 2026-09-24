@@ -102,6 +102,16 @@ public final class ViewscreenRenderer {
         return TARGETS.textureForCamera(cameraKey);
     }
 
+    /** Package-local scheduler evidence for the capture harness and renderer tests. */
+    static int eligiblePanelCount() {
+        return TARGETS.eligiblePanelCount();
+    }
+
+    /** Package-local scheduler evidence for the capture harness and renderer tests. */
+    static int activeTargetCount() {
+        return TARGETS.activeTargetCount();
+    }
+
     /** Releases GPU buffers when the current world is unloaded or the client exits. */
     public static void close() {
         TARGETS.close();

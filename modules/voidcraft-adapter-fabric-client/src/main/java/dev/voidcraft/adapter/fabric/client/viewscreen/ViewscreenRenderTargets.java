@@ -19,6 +19,9 @@ public final class ViewscreenRenderTargets {
     private static final int MAX_CANDIDATES = 256;
     private final Slot[] slots = {new Slot(), new Slot()};
     private final Candidate[] candidates = new Candidate[MAX_CANDIDATES];
+    // Retained after a frame strictly for the package-local evidence/test seam. This reports
+    // scheduler facts, not a new rendering capability or an externally observable game state.
+    private int lastEligibleCandidateCount;
     // First visible distant panel renders on frame zero rather than waiting two frames for an
     // arbitrary cadence boundary.
     private long frame = -1L;
@@ -51,10 +54,12 @@ public final class ViewscreenRenderTargets {
     public void finishFrame(float partialTick) {
         Candidate first = null;
         Candidate second = null;
+        lastEligibleCandidateCount = 0;
         for (Candidate candidate : candidates) {
             if (!candidate.eligible(frame)) {
                 continue;
             }
+            lastEligibleCandidateCount++;
             if (precedes(candidate, first)) {
                 second = first;
                 first = candidate;
@@ -121,6 +126,22 @@ public final class ViewscreenRenderTargets {
         return OptionalInt.empty();
     }
 
+    /** @return eligible physical panels observed in the just-finished frame */
+    int eligiblePanelCount() {
+        return lastEligibleCandidateCount;
+    }
+
+    /** @return the number of physical panels currently holding the fixed render-target leases */
+    int activeTargetCount() {
+        int active = 0;
+        for (Slot slot : slots) {
+            if (slot.panelId != 0L) {
+                active++;
+            }
+        }
+        return active;
+    }
+
     /** Destroys GPU buffers at client shutdown or world reset. */
     public void close() {
         for (Candidate candidate : candidates) {
@@ -135,6 +156,7 @@ public final class ViewscreenRenderTargets {
             slot.cameraKey = 0L;
             slot.ready = false;
         }
+        lastEligibleCandidateCount = 0;
         frame = -1L;
     }
 

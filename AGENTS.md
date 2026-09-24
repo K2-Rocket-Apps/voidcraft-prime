@@ -187,12 +187,6 @@ The GitHub issue is the unit of ownership. A valid implementation issue contains
   `verification/issue-149-beam-vfx/` goes further: it creates a world, assembles the fixture ship,
   poses the camera and asks Minecraft for its own screenshots, so what it photographs is the real
   renderer against a real Valkyrien Skies hull
-  ([`docs/beam-presentation.md`](docs/beam-presentation.md)). Reach for one when an issue says its
-  acceptance is judged from screenshots — and read what each one says it does *not* prove.
-- The main viewscreen capture matrix and 0/1/2-target timing record live in
-  [`verification/issue-215-main-viewscreen/`](verification/issue-215-main-viewscreen/README.md).
-  It records the real hull-camera/panel states and exactly what a capture can and cannot establish;
-  see [`docs/viewscreen.md`](docs/viewscreen.md) for operating limits.
   ([`docs/beam-presentation.md`](docs/beam-presentation.md)).
   `verification/issue-126-repair-assets/` places the four Issue #33 repair blocks in a superflat
   world and screenshots each one, the creative-inventory tabs that hold them, and every selected-item
@@ -211,6 +205,10 @@ The GitHub issue is the unit of ownership. A valid implementation issue contains
   own font, and times the overlay at its draw cap ([`docs/tactical-overlay.md`](docs/tactical-overlay.md)).
   Reach for one when an issue says its acceptance is judged from screenshots — and read what each one
   says it does *not* prove.
+- The main viewscreen capture matrix and 0/1/2-target timing record live in
+  [`verification/issue-215-main-viewscreen/`](verification/issue-215-main-viewscreen/README.md).
+  It records the real hull-camera/panel states and exactly what a capture can and cannot establish;
+  see [`docs/viewscreen.md`](docs/viewscreen.md) for operating limits.
 - When you add developer-only tooling like this (diagnostic commands, fixture harnesses, debug
   flags), document it in `docs/` and add a short pointer here so the next contributor sees it
   exists without having to rediscover it from source.

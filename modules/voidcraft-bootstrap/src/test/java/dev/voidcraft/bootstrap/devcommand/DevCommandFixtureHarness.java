@@ -63,6 +63,7 @@ import dev.voidcraft.domain.station.StationProtocol;
 import dev.voidcraft.domain.station.StationRegistry;
 import dev.voidcraft.model.actor.ActorKey;
 import dev.voidcraft.model.damage.DamageConfig;
+import dev.voidcraft.model.damage.DamageRequest;
 import dev.voidcraft.model.damage.DamageRuntimeConfig;
 import dev.voidcraft.model.damage.DamageTier;
 import dev.voidcraft.model.damage.ProtectionPolicy;
@@ -84,6 +85,7 @@ import dev.voidcraft.model.station.StationPermissions;
 import dev.voidcraft.model.station.StationPolicy;
 import dev.voidcraft.model.time.TickStamp;
 import java.util.List;
+import java.util.ArrayList;
 import java.util.Optional;
 
 /**
@@ -106,6 +108,7 @@ final class DevCommandFixtureHarness {
     private final ShieldPowerSystem shieldPower;
     private final DamageEngine damageEngine;
     private final DamageTickDriver damageDriver;
+    private final List<DamageRequest> damageSubmissions = new ArrayList<>();
     private final PropulsionSystem propulsion;
     private final HelmSystem helm;
     private final HelmCommands helmCommands;
@@ -187,6 +190,7 @@ final class DevCommandFixtureHarness {
                 new BoundedInvalidationQueue(32),
                 Optional.empty());
         damageDriver = new DamageTickDriver(damageEngine);
+        damageEngine.addSubmitObserver((request, ignoredTick) -> damageSubmissions.add(request));
 
         // Every listener must observe the exact same epoch sequence `ships.directory()` will
         // later report for this ship, or every subsequent command is refused EPOCH_SUPERSEDED.
@@ -312,6 +316,10 @@ final class DevCommandFixtureHarness {
 
     ActorKey actor() {
         return new ActorKey(42L);
+    }
+
+    List<DamageRequest> damageSubmissions() {
+        return List.copyOf(damageSubmissions);
     }
 
     TickStamp currentTick() {
