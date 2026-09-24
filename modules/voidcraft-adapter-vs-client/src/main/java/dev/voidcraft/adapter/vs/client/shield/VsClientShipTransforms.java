@@ -1,6 +1,7 @@
 package dev.voidcraft.adapter.vs.client.shield;
 
 import java.util.Optional;
+import net.minecraft.core.BlockPos;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.level.Level;
 import org.joml.Matrix4dc;
@@ -93,6 +94,25 @@ public final class VsClientShipTransforms {
      */
     public static boolean isLoaded(Level level, long shipId) {
         return level != null && ValkyrienSkies.getShipById(level, shipId) != null;
+    }
+
+    /**
+     * Resolves the loaded client ship that owns one level-stored block position.
+     *
+     * <p>A viewscreen block entity starts with a shipyard/placed-block position, not the rendered
+     * world position. This intentionally mirrors the server's placed-block ownership lookup and
+     * returns only an engine id, keeping Valkyrien Skies types inside this adapter boundary.
+     *
+     * @param level client level containing the placed block
+     * @param placement level-stored block position
+     * @return owning client ship id, or empty for ordinary world and unloaded ships
+     */
+    public static Optional<Long> shipOwningPlacedBlock(Level level, BlockPos placement) {
+        if (level == null || placement == null) {
+            return Optional.empty();
+        }
+        Ship ship = ValkyrienSkies.api().getShipManagingBlock(level, placement);
+        return ship instanceof ClientShip ? Optional.of(ship.getId()) : Optional.empty();
     }
 
     /**

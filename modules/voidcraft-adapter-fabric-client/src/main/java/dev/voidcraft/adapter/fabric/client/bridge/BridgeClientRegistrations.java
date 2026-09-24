@@ -1,7 +1,10 @@
 package dev.voidcraft.adapter.fabric.client.bridge;
 
 import dev.voidcraft.adapter.fabric.bridge.BridgeRegistrations;
+import dev.voidcraft.adapter.fabric.client.viewscreen.ViewscreenBlockEntityRenderer;
+import dev.voidcraft.adapter.fabric.client.viewscreen.ViewscreenFullscreenScreen;
 import net.minecraft.client.gui.screens.MenuScreens;
+import net.fabricmc.fabric.api.client.rendering.v1.BlockEntityRendererRegistry;
 
 /**
  * Registers the client-side screen factory for each bridge console menu.
@@ -24,5 +27,8 @@ public final class BridgeClientRegistrations {
         MenuScreens.register(BridgeRegistrations.captainMenuType(), CaptainConsoleScreen::new);
         MenuScreens.register(BridgeRegistrations.damageControlMenuType(), DamageControlConsoleScreen::new);
         MenuScreens.register(BridgeRegistrations.viewportMenuType(), BridgeViewportScreen::new);
+        MenuScreens.register(BridgeRegistrations.viewscreenMenuType(), ViewscreenFullscreenScreen::new);
+        BlockEntityRendererRegistry.register(
+                BridgeRegistrations.viewscreenBlockEntityType(), context -> new ViewscreenBlockEntityRenderer());
     }
 }

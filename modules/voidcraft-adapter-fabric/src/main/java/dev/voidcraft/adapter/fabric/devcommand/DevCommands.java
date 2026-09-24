@@ -17,6 +17,7 @@ import dev.voidcraft.application.devcommand.SmokeReport;
 import dev.voidcraft.model.actor.ActorKey;
 import dev.voidcraft.model.actor.ActorKeys;
 import dev.voidcraft.model.component.ComponentKey;
+import dev.voidcraft.model.damage.MaterialProfile;
 import dev.voidcraft.model.power.PowerPriority;
 import dev.voidcraft.model.shield.ShieldFrequencyTuning;
 import dev.voidcraft.model.ship.ShipHandle;
@@ -87,6 +88,7 @@ public final class DevCommands {
                 .then(inspectCommands())
                 .then(powerCommands())
                 .then(reactorCommands())
+                .then(damageCommands())
                 .then(shieldCommands())
                 .then(propulsionCommands())
                 .then(helmCommands())
@@ -378,6 +380,42 @@ public final class DevCommands {
                                     action, handle, actorFor(ctx), componentArg(ctx, "reactor"));
                         }));
         return Commands.literal(action).then(shipArgument("ship", reactorArg));
+    }
+
+    // -----------------------------------------------------------------
+    // damage
+    // -----------------------------------------------------------------
+
+    /**
+     * {@code damage inject <ship> <x> <y> <z> <energy>} queues one server-only secondary blast.
+     *
+     * <p>The primary public gameplay path is still weapons and hazards. This developer stimulus
+     * is useful when exercising a component's damaged-but-not-destroyed presentation behind its
+     * real shield field; the application gateway submits a normal P7/P8 damage request and does
+     * not accept a component identity or a health value.
+     */
+    private static LiteralArgumentBuilder<CommandSourceStack> damageCommands() {
+        RequiredArgumentBuilder<CommandSourceStack, Integer> energyArg =
+                Commands.argument("energy", IntegerArgumentType.integer(1, MaterialProfile.MAX_ENERGY))
+                        .executes(ctx -> runReporting(ctx, () -> damageInject(ctx)));
+        RequiredArgumentBuilder<CommandSourceStack, Double> zArg =
+                Commands.argument("z", DoubleArgumentType.doubleArg()).then(energyArg);
+        RequiredArgumentBuilder<CommandSourceStack, Double> yArg =
+                Commands.argument("y", DoubleArgumentType.doubleArg()).then(zArg);
+        RequiredArgumentBuilder<CommandSourceStack, Double> xArg =
+                Commands.argument("x", DoubleArgumentType.doubleArg()).then(yArg);
+        return Commands.literal("damage")
+                .then(Commands.literal("inject").then(shipArgument("ship", xArg)));
+    }
+
+    private static String damageInject(CommandContext<CommandSourceStack> ctx) {
+        DevCommandGateway gateway = requireGateway();
+        ShipHandle handle = resolveShipArgument(ctx, gateway, "ship");
+        WorldPoint impact = new WorldPoint(
+                DoubleArgumentType.getDouble(ctx, "x"),
+                DoubleArgumentType.getDouble(ctx, "y"),
+                DoubleArgumentType.getDouble(ctx, "z"));
+        return gateway.damageHit(handle, impact, IntegerArgumentType.getInteger(ctx, "energy"));
     }
 
     // -----------------------------------------------------------------

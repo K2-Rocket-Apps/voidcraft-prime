@@ -11,6 +11,7 @@ import dev.voidcraft.domain.component.ComponentTypeCatalog;
 import dev.voidcraft.domain.launcher.LauncherTypes;
 import dev.voidcraft.domain.propulsion.ThrusterExtension;
 import dev.voidcraft.domain.propulsion.ThrusterTypes;
+import dev.voidcraft.domain.viewscreen.HullCameraTypes;
 import dev.voidcraft.model.actor.ActorKey;
 import dev.voidcraft.model.component.ComponentCause;
 import dev.voidcraft.model.component.ComponentHealth;
@@ -67,6 +68,7 @@ class PowerAllocationSystemTest {
         PowerTypes.registerInto(catalog);
         ThrusterTypes.registerInto(catalog);
         LauncherTypes.registerInto(catalog);
+        HullCameraTypes.registerInto(catalog);
         registry = new ComponentRegistry(catalog);
         topology = new PowerNetworkSystem(
                 registry, new PowerTopologyScheduler(
@@ -378,6 +380,33 @@ class PowerAllocationSystemTest {
         assertTrue(view.attached().containsKey(launcher.key()),
                 "a launcher mount with non-zero transient demand this tick must appear as an "
                         + "attached load");
+    }
+
+    @Test
+    @DisplayName("a powered hull camera is a continuous attached view load")
+    void hullCameraDrawsContinuousAttachedPower() {
+        ShipKey ship = admit(17);
+        register(ship, PowerTypes.GENERATOR, cell(0), 64, 16);
+        ComponentRecord camera = registry.register(
+                ship,
+                HullCameraTypes.HULL_CAMERA,
+                new ComponentPlacement(cell(1), UP),
+                new ComponentHealth(100, 100),
+                ComponentOperatingState.OPERATIONAL,
+                Optional.empty(),
+                ComponentCause.FIXTURE,
+                stamp()).orElseThrow();
+        assertEquals(java.util.List.of(camera),
+                registry.byCapability(ship, HullCameraTypes.HULL_CAMERA_CAPABILITY));
+        assertEquals(HullCameraTypes.TUNING, HullCameraTypes.tuningOf(camera.typeId()).orElseThrow());
+        drain(ship);
+
+        PowerAllocationView view = allocation.solve(handle(ship), stamp()).orElseThrow();
+
+        assertEquals(HullCameraTypes.TUNING.powerDrawWatts(),
+                view.attached().get(camera.key()).demand());
+        assertEquals(HullCameraTypes.TUNING.powerDrawWatts(),
+                view.attached().get(camera.key()).served());
     }
 
     private ComponentRecord registerLauncher(ShipKey ship, BlockCell cell) {

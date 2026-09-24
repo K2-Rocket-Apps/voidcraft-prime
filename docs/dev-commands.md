@@ -23,12 +23,16 @@ It does **not** add gameplay. One command, `ship spawnfixture`, reaches Valkyrie
 Voidcraft system, so that a brand-new world has a hull for everything else to operate on; it does so
 through the only workflow this Valkyrien Skies release supports, and
 ["How the test ship is actually created"](#how-the-test-ship-is-actually-created) below records
-exactly what that means and what was checked. It does not wire the Issue #23 damage pipeline into the
-live server either: `DamagePipeline`/`DamageCommands` are not composed in
-`VoidcraftBootstrap.startRuntime` today (production weapons are Issue #24's job), and adding that
-wiring here would be inventing part of a future issue rather than exposing an already-implemented
-system. Fault injection here is scoped to what is already live: reactor cooling damage, breaker and
-priority changes, actuator power-fraction overrides, and synthetic shield impacts.
+exactly what that means and what was checked. It does not add a second damage path: `damage inject`
+queues one server-origin internal-secondary `DamageRequest` through the already-composed P7/P8 damage
+driver. It is an explicit local-failure stimulus for exercising a powered component's
+damaged-but-not-destroyed state behind a live shield field; the real material profile,
+component-strike rule, resolver, and commit still determine the outcome. The command carries the
+fixed server-automation principal `actor:1`, so a server owner must explicitly grant that actor
+against the target in `voidcraft/damage-claims.txt`; it cannot name a component key, health value,
+or final state. Fault injection here is scoped to existing systems:
+reactor cooling damage, bounded pipeline damage, breaker and priority changes, actuator
+power-fraction overrides, and synthetic shield impacts.
 
 ## Enabling it
 
@@ -165,6 +169,7 @@ each `component#N`.
 | `/voidcraftdev reactor flushcoolant <ship> <reactor>` | Coolant flush. |
 | `/voidcraftdev reactor settarget <ship> <reactor> <watts>` | Commands an output target. |
 | `/voidcraftdev reactor injectcoolingdamage <ship> <reactor> <permille 0-1000>` | The documented SERVER-only cooling-damage fault-injection surface. |
+| `/voidcraftdev damage inject <ship> <x> <y> <z> <energy>` | Queues one server-origin internal-secondary impact at a named **world-space** point for the next P7/P8 resolve and commit. It is for reproducing a local component fault behind a live shield field — e.g. a powered viewscreen camera's real `DEGRADED` state — and intentionally accepts neither component identity nor health. It carries the fixed `actor:1` developer-automation provenance, so a server owner must explicitly authorize `actor:1` for the target ship in `voidcraft/damage-claims.txt`; a missing or denied claim still refuses the hit. A current P3 damage frame must be bound, so wait one tick after spawning or structural edits if it says none is available. |
 | `/voidcraftdev shield hit <ship> <x> <y> <z> [energy] [frequency]` | Classifies a synthetic world-space impact (`ShieldHitCause.FIXTURE`), then resolves the Issue #22 energy outcome against that region's real charge — draining it, possibly collapsing it, and emitting the committed impact the client renderer draws. |
 | `/voidcraftdev propulsion setpowerfraction <ship> <actuator> <fraction 0-1>` | Overrides committed actuator power availability — "the server-side override a test or admin uses to starve or restore an actuator". **The override lasts until the next P5 solve**, which is one tick: `PowerAllocationSystem` owns this field and rewrites it from the watts the actuator's network served. To starve a thruster for longer than a tick, cut its supply — `power breaker ... false` — rather than writing the field. |
 | `/voidcraftdev smoke run <ship>` | Installs a fixture if one is not already present, then runs ~13 checks across every subsystem and reports `[PASS]`/`[FAIL]` per check plus a summary. Three of them read state the live tick loop produces — the served power fraction, the intact trunk, and the feasible actuator set — so run it a tick or two after the fixture exists, exactly as the `networks=1` check has always needed. The run scrams the reactor and then restarts it, so it leaves the rig recovering rather than dead; the restart countdown means the ship is unpowered for a couple of seconds afterwards. |

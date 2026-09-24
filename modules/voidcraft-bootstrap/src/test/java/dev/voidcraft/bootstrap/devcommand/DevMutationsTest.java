@@ -1,5 +1,6 @@
 package dev.voidcraft.bootstrap.devcommand;
 
+import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -7,7 +8,10 @@ import dev.voidcraft.domain.power.PowerLinkExtension;
 import dev.voidcraft.domain.power.PowerTypes;
 import dev.voidcraft.domain.propulsion.ThrusterTypes;
 import dev.voidcraft.model.component.ComponentKey;
+import dev.voidcraft.model.component.ComponentRecord;
 import dev.voidcraft.model.component.ComponentTypeId;
+import dev.voidcraft.model.actor.ActorKey;
+import dev.voidcraft.model.damage.DamageProvenance;
 import dev.voidcraft.model.power.PowerPriority;
 import dev.voidcraft.model.power.ReactorMode;
 import dev.voidcraft.model.ship.ShipHandle;
@@ -78,6 +82,42 @@ class DevMutationsTest {
 
         String result = DevMutations.injectCoolingDamage(harness.context(), handle, reactor, 500);
         assertTrue(result.contains("ok"), result);
+    }
+
+    @Test
+    @DisplayName("damageHit queues a real server-origin damage request at the named world point")
+    void damageHitQueuesARealDamageRequest() {
+        DevFixtureRig.install(harness.context(), harness.ship());
+        harness.bindDamageFrame();
+        ComponentKey reactor = fixtureComponent(PowerTypes.GENERATOR);
+        ShipHandle handle = harness.handle();
+        ComponentRecord record = harness.context().registry().get(reactor, harness.ship()).orElseThrow();
+        WorldPoint impact = harness.context().shipState().frameOf(handle).orElseThrow()
+                .toWorld(record.placement().cell().centreInModel());
+
+        String result = DevMutations.damageHit(harness.context(), handle, impact, 1);
+
+        assertTrue(result.contains("queued"), result);
+        var queued = harness.damageSubmissions();
+        assertEquals(1, queued.size());
+        assertEquals(
+                DamageProvenance.automation(new ActorKey(1L), harness.ship()),
+                queued.get(0).provenance().orElseThrow());
+    }
+
+    @Test
+    @DisplayName("same-tick Helm developer maneuvers use distinct accepted sequences")
+    void helmManeuversDoNotReuseTheTickAsASequence() {
+        DevFixtureRig.install(harness.context(), harness.ship());
+        ShipHandle handle = harness.handle();
+
+        String forward = DevMutations.helmManeuver(harness.context(), handle, harness.actor(), "forward");
+        String stop = DevMutations.helmManeuver(harness.context(), handle, harness.actor(), "stop");
+        String yawLeft = DevMutations.helmManeuver(harness.context(), handle, harness.actor(), "yawleft");
+
+        assertTrue(!forward.contains("refused"), forward);
+        assertTrue(!stop.contains("refused"), stop);
+        assertTrue(!yawLeft.contains("refused"), yawLeft);
     }
 
     @Test

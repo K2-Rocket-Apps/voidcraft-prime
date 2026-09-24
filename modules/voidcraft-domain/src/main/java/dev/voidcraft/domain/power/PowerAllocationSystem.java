@@ -12,6 +12,7 @@ import dev.voidcraft.domain.propulsion.ThrusterExtension;
 import dev.voidcraft.domain.propulsion.ThrusterTypes;
 import dev.voidcraft.domain.shield.ShieldEmitterTypes;
 import dev.voidcraft.domain.ship.ShipLifecycleListener;
+import dev.voidcraft.domain.viewscreen.HullCameraTypes;
 import dev.voidcraft.domain.weapon.WeaponTypes;
 import dev.voidcraft.model.component.ComponentCause;
 import dev.voidcraft.model.component.ComponentEvent;
@@ -407,11 +408,9 @@ public final class PowerAllocationSystem implements ComponentListener, ShipLifec
                     ranks.getOrDefault(node, PowerPriority.HIGH)));
         }
         // Shield emitters draw only what Issue #21 reserved this tick (ADR-0016 D7); an idle
-        // emitter is not a load and does not churn generation. With no transients at all this
-        // tick, no emitter can carry demand, so the index is not even copied.
-        if (extra.isEmpty()) {
-            return loads;
-        }
+        // emitter is not a load and does not churn generation. The per-record zero-demand checks
+        // below preserve that rule while allowing continuous attached loads such as sensors and
+        // hull cameras to run on ticks with no transient command demand.
         for (ComponentRecord record : components.byCapability(ship, ShieldEmitterTypes.SHIELD_EMITTER)) {
             if (record.operatingState() == ComponentOperatingState.INOPERATIVE
                     || record.operatingState() == ComponentOperatingState.DESTROYED) {
@@ -570,6 +569,29 @@ public final class PowerAllocationSystem implements ComponentListener, ShipLifec
                     record.placement().cell(),
                     tuning.get().powerDrawWatts() + extra.getOrDefault(node, 0),
                     ranks.getOrDefault(node, PowerPriority.NORMAL)));
+        }
+        // A hull camera is a continuous presentation instrument like a sensor array: it must be
+        // served on the authority that selected it, not inferred from what this client can see.
+        // Keeping it an attached load means the camera shares topology with the installed power
+        // components without pretending that it is an extra power block at the same cell.
+        for (ComponentRecord record
+                : components.byCapability(ship, HullCameraTypes.HULL_CAMERA_CAPABILITY)) {
+            if (record.operatingState() == ComponentOperatingState.INOPERATIVE
+                    || record.operatingState() == ComponentOperatingState.DESTROYED) {
+                continue;
+            }
+            int demand = HullCameraTypes.tuningOf(record.typeId())
+                    .map(tuning -> tuning.powerDrawWatts() + extra.getOrDefault(
+                            PowerNodeId.ofComponent(record.key()), 0))
+                    .orElse(0);
+            if (demand == 0) {
+                continue;
+            }
+            loads.add(new PowerAttachedLoad(
+                    record.key(),
+                    record.placement().cell(),
+                    demand,
+                    ranks.getOrDefault(PowerNodeId.ofComponent(record.key()), PowerPriority.NORMAL)));
         }
         // Electronic-warfare emitters draw continuously for the same reason arrays do, and read
         // the same way: EwarMath treats an emitter served fewer watts than its tuning asks for as
@@ -797,6 +819,7 @@ public final class PowerAllocationSystem implements ComponentListener, ShipLifec
                 || record.typeId().equals(PointDefenseTypes.MOUNT)
                 || record.typeId().equals(LauncherTypes.LAUNCHER_MOUNT)
                 || SensorTypes.tuningOf(record.typeId()).isPresent()
+                || HullCameraTypes.tuningOf(record.typeId()).isPresent()
                 || EwarTypes.tuningOf(record.typeId()).isPresent();
     }
 
@@ -821,6 +844,9 @@ public final class PowerAllocationSystem implements ComponentListener, ShipLifec
             // gameplay claim is that a ship which cannot power its sensors cannot see, so putting
             // arrays in the same band as the guns would make a brown-out silently blind a crew at
             // exactly the moment they most need the picture.
+            return PowerPriority.NORMAL;
+        }
+        if (HullCameraTypes.tuningOf(record.typeId()).isPresent()) {
             return PowerPriority.NORMAL;
         }
         if (record.typeId().equals(AtmosphereTypes.LIFE_SUPPORT)

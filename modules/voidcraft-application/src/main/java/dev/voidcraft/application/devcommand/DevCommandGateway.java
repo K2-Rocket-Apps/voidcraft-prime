@@ -179,6 +179,21 @@ public interface DevCommandGateway {
     String reactorInjectCoolingDamage(ShipHandle ship, ComponentKey reactor, int permille);
 
     /**
+     * Queues a server-authored internal damage stimulus at one world-space point.
+     *
+     * <p>The request is a secondary blast so it bypasses the real shield field around the fixture,
+     * but it still enters the normal P7/P8 damage pipeline. It does not accept a component key or
+     * a health value: discovery and the committed damage plan remain the sole authorities for
+     * which physical components change.
+     *
+     * @param ship the ship
+     * @param impact the world-space centre of the damaged cell
+     * @param energy the bounded damage energy
+     * @return the queued-request outcome
+     */
+    String damageHit(ShipHandle ship, WorldPoint impact, int energy);
+
+    /**
      * Overrides an actuator's committed power availability, {@code SERVER}-origin — the surface
      * {@code PropulsionCommands#setPowerFraction} documents as "the server-side override a test or
      * admin uses to starve or restore an actuator".

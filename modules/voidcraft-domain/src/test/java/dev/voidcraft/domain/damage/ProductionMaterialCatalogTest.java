@@ -4,6 +4,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import dev.voidcraft.domain.viewscreen.HullCameraTypes;
 import dev.voidcraft.model.block.BlockTypeId;
 import org.junit.jupiter.api.Test;
 
@@ -29,6 +30,16 @@ class ProductionMaterialCatalogTest {
         // would make it eight times more fragile than the identical block beside it.
         assertEquals("voidcraft:ship_system", catalog.profileOf(
                 new BlockTypeId("voidcraft", "tactical_console")).id().toString());
+        // A camera's component health is 100 and the degraded boundary is 50%. Its material
+        // must therefore survive a 51-point component strike: otherwise every real hit that can
+        // produce DEGRADED destroys the physical block first and discovery changes the signal to
+        // NO_SIGNAL instead. This is intentionally a dedicated row rather than the eight-point
+        // generic system material.
+        var camera = catalog.profileOf(HullCameraTypes.HULL_CAMERA_BLOCK);
+        assertEquals("voidcraft:viewscreen_camera", camera.id().toString());
+        assertEquals(100, camera.integrity());
+        assertEquals(1, camera.toughness());
+        assertEquals(0, camera.armorClass());
         assertEquals("voidcraft:structural", catalog.profileOf(
                 new BlockTypeId("thirdparty", "unknown_hull")).id().toString());
     }

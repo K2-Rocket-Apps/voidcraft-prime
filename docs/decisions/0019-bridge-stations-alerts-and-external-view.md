@@ -151,6 +151,11 @@ real content proves it incomplete, not worked around silently.
 
 ## Decision D7 — The external view is a real instrument display, not a claimed exterior camera
 
+**Superseded in part by ADR-0046 (Issue #215).** The restriction against an exterior render pass
+below records the first bridge slice's scope and verification rationale. `BridgeViewportScreen`
+remains the original instrument display; ADR-0046 adds the separately named physical hull-camera
+and `viewscreen` path, with its own bounded target budget and visual evidence requirements.
+
 The issue explicitly forbids claiming "final viewscreen/window rendering
 compatibility" and asks for a "bounded" prototype with "documented
 rendering/conflict constraints." A true exterior camera pass (a second render

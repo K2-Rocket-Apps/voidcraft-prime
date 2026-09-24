@@ -12,6 +12,11 @@ import dev.voidcraft.model.atmosphere.AirlockSide;
 import dev.voidcraft.model.component.ComponentKey;
 import dev.voidcraft.model.component.ComponentRecord;
 import dev.voidcraft.model.component.ComponentResult;
+import dev.voidcraft.model.damage.DamageIngress;
+import dev.voidcraft.model.damage.DamageKind;
+import dev.voidcraft.model.damage.DamageOrigin;
+import dev.voidcraft.model.damage.DamageProvenance;
+import dev.voidcraft.model.damage.DamageRequest;
 import dev.voidcraft.model.helm.AssistFlags;
 import dev.voidcraft.model.helm.ControlToken;
 import dev.voidcraft.model.helm.HelmIntent;
@@ -35,6 +40,7 @@ import dev.voidcraft.model.space.WorldPoint;
 import dev.voidcraft.model.time.TickStamp;
 import java.util.Locale;
 import java.util.Optional;
+import java.util.concurrent.atomic.AtomicLong;
 
 /**
  * The "trigger a supported failure or test scenario" surface: every method calls a real {@code
@@ -50,6 +56,12 @@ final class DevMutations {
 
     /** SERVER-origin calls never need a real per-actor sequence; every call is independent. */
     private static final long SERVER_SEQUENCE = 1L;
+
+    /** Stable trusted principal for explicitly configured server-side developer scenarios. */
+    private static final ActorKey DEV_COMMAND_ACTOR = new ActorKey(1L);
+
+    /** Distinct per-process intent sequence; commands may arrive more than once in one game tick. */
+    private static final AtomicLong NEXT_HELM_SEQUENCE = new AtomicLong();
 
     /**
      * The lease id a developer grant binds control to.
@@ -175,6 +187,49 @@ final class DevMutations {
      */
     static final int DEFAULT_IMPACT_ENERGY = 120;
 
+    /** A valid frequency is still required for an internal secondary, though shields do not read it. */
+    private static final int DEV_DAMAGE_FREQUENCY_DECI_GHZ = 500;
+
+    /**
+     * Queues one server-authored internal blast through the live P7/P8 damage pipeline.
+     *
+     * <p>This is deliberately neither a component-registry write nor an external weapon hit. It
+     * exercises the production damage resolver and commit path while representing a local
+     * secondary failure, so the fixture can test a damaged device without first having to collapse
+     * the real shield enclosing it. The block and component are both mutated by the committed
+     * plan; a caller cannot choose a component key or health value. The request names the stable
+     * developer automation principal, so it remains subject to the real damage-claim policy: a
+     * server owner must explicitly authorize {@code actor:1} for the target ship.
+     */
+    static String damageHit(DevCommandContext ctx, ShipHandle ship, WorldPoint impact, int energy) {
+        Optional<Long> frameVersion = ctx.damageDriver().boundFrameVersion(ship);
+        if (frameVersion.isEmpty()) {
+            throw new DevCommandException("no damage frame is bound yet for " + ship + "; wait a tick and retry");
+        }
+        DamageRequest request = new DamageRequest(
+                ship,
+                frameVersion.orElseThrow(),
+                impact,
+                Optional.empty(),
+                energy,
+                DEV_DAMAGE_FREQUENCY_DECI_GHZ,
+                DamageKind.SECONDARY_BLAST,
+                DamageIngress.INTERNAL_SECONDARY,
+                1,
+                0,
+                "devcommand:damage-hit",
+                ctx.damageDriver().state().nextAttemptSequence(ship.ship()),
+                Optional.of(DamageProvenance.automation(DEV_COMMAND_ACTOR, ship.ship())));
+        var result = ctx.damageDriver().submit(DamageOrigin.SERVER, request);
+        if (!result.isAvailable()) {
+            return "damage hit at " + impact + ": refused, " + result.fault().orElseThrow().code();
+        }
+        var queued = result.orElseThrow();
+        return "damage hit at " + impact + ": queued " + queued.id()
+                + " at local " + queued.internalCell().orElseThrow()
+                + " for the next P7/P8 damage resolve";
+    }
+
     static String shieldHit(
             DevCommandContext ctx,
             ShipHandle ship,
@@ -298,11 +353,12 @@ final class DevMutations {
             granted = true;
             held = Optional.of(grant.orElseThrow());
         }
-        // The tick, for the same reason the console uses it: strictly increasing within a run, and
-        // a grant resets the session's watermark to zero.
+        // A tick is not an intent sequence: two command leaves can execute during one game tick.
+        // The bridge uses the same process-wide monotonic source; a new grant resets the session
+        // watermark to zero, so this remains valid across a developer takeover.
         HelmResult<HelmIntent> submitted = ctx.helmCommands().submitIntent(
                 HelmCommandOrigin.SERVER, ship, actor, held.orElseThrow().id(),
-                now.tick(), intent, now);
+                NEXT_HELM_SEQUENCE.incrementAndGet(), intent, now);
         if (!submitted.isAvailable()) {
             return "refused, " + submitted.fault().orElseThrow().code();
         }

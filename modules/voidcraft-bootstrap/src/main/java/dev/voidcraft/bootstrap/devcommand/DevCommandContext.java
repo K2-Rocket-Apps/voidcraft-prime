@@ -1,5 +1,6 @@
 package dev.voidcraft.bootstrap.devcommand;
 
+import dev.voidcraft.application.damage.DamageTickDriver;
 import dev.voidcraft.diagnostics.atmosphere.AirlockInspector;
 import dev.voidcraft.diagnostics.atmosphere.CompartmentInspector;
 import dev.voidcraft.diagnostics.component.ComponentInspector;
@@ -58,6 +59,7 @@ public final class DevCommandContext {
     private final AirlockSystem airlocks;
     private final DoorOverridePort doorOverride;
     private final HazardInspector hazardInspector;
+    private final DamageTickDriver damageDriver;
     private final ShipDirectory shipDirectory;
     private final ShipLocatorPort shipLocator;
     private final ShipStatePort shipState;
@@ -94,6 +96,7 @@ public final class DevCommandContext {
             AirlockSystem airlocks,
             DoorOverridePort doorOverride,
             HazardInspector hazardInspector,
+            DamageTickDriver damageDriver,
             ShipDirectory shipDirectory,
             ShipLocatorPort shipLocator,
             ShipStatePort shipState,
@@ -128,6 +131,7 @@ public final class DevCommandContext {
         this.airlocks = Objects.requireNonNull(airlocks, "airlocks");
         this.doorOverride = Objects.requireNonNull(doorOverride, "doorOverride");
         this.hazardInspector = Objects.requireNonNull(hazardInspector, "hazardInspector");
+        this.damageDriver = Objects.requireNonNull(damageDriver, "damageDriver");
         this.shipDirectory = Objects.requireNonNull(shipDirectory, "shipDirectory");
         this.shipLocator = Objects.requireNonNull(shipLocator, "shipLocator");
         this.shipState = Objects.requireNonNull(shipState, "shipState");
@@ -213,6 +217,18 @@ public final class DevCommandContext {
     /** The Issue #32 fire and damage-control inspector, for {@code inspect hazard}. */
     public HazardInspector hazardInspector() {
         return hazardInspector;
+    }
+
+    /**
+     * The production P7/P8 damage entry point, retained for server-only developer stimuli.
+     *
+     * <p>Callers can enqueue a request but cannot resolve or commit it out of phase, so a test
+     * command follows the same authoritative damage pipeline as a weapon or hazard.
+     *
+     * @return the live damage driver
+     */
+    public DamageTickDriver damageDriver() {
+        return damageDriver;
     }
 
     public ShipDirectory shipDirectory() {

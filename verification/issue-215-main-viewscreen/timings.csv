@@ -1,0 +1,4 @@
+target_count,samples,warmup_frames,mean_ms,p95_ms,p99_ms,renderer,resolution,java_version
+0,300,120,2.629,3.625,4.664,"NVIDIA GeForce RTX 4070 Laptop GPU/PCIe/SSE2",854x480,"17.0.20.1"
+1,300,120,3.587,4.748,5.100,"NVIDIA GeForce RTX 4070 Laptop GPU/PCIe/SSE2",854x480,"17.0.20.1"
+2,300,120,5.768,7.713,9.021,"NVIDIA GeForce RTX 4070 Laptop GPU/PCIe/SSE2",854x480,"17.0.20.1"

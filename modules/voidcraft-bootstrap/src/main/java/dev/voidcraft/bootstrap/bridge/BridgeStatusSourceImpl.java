@@ -10,6 +10,8 @@ import dev.voidcraft.domain.launcher.LauncherTypes;
 import dev.voidcraft.domain.pointdefense.PointDefenseTypes;
 import dev.voidcraft.domain.power.ReactorThermalSystem;
 import dev.voidcraft.domain.propulsion.ThrusterTypes;
+import dev.voidcraft.domain.viewscreen.HullCameraPowerPort;
+import dev.voidcraft.domain.viewscreen.ViewscreenCameraResolver;
 import dev.voidcraft.domain.sensor.ContactRecord;
 import dev.voidcraft.domain.sensor.KnowledgeLedger;
 import dev.voidcraft.domain.sensor.ObserverKnowledge;
@@ -27,6 +29,8 @@ import dev.voidcraft.model.power.ReactorThermalView;
 import dev.voidcraft.model.sensor.ObserverId;
 import dev.voidcraft.model.sensor.ScanTier;
 import dev.voidcraft.model.ship.ShipKey;
+import dev.voidcraft.model.space.BlockCell;
+import dev.voidcraft.model.viewscreen.ViewscreenCameraStatus;
 import dev.voidcraft.model.station.SessionKey;
 import dev.voidcraft.model.station.StationRole;
 import java.util.ArrayList;
@@ -57,12 +61,25 @@ public final class BridgeStatusSourceImpl implements BridgeStatusSource {
     private final HelmSystem helm;
     private final ComponentRegistry components;
     private final BridgeAlertSystem alerts;
+    private final ViewscreenCameraResolver viewscreens;
 
     /**
      * @param reactors the authoritative reactor/thermal system
      * @param helm the authoritative Helm session
      * @param components the component registry
      * @param alerts the alert derivation system
+     */
+    /**
+     * Creates a status source that treats exterior cameras as powered when no live allocator is
+     * supplied. This keeps non-runtime callers deterministic while the server composition root
+     * uses the overload with an authoritative allocation reader.
+     *
+     * @param reactors the authoritative reactor/thermal system
+     * @param helm the authoritative Helm session
+     * @param components the component registry
+     * @param alerts the alert derivation system
+     * @param knowledge per-observer sensor knowledge
+     * @param designations per-observer target designations
      */
     public BridgeStatusSourceImpl(
             ReactorThermalSystem reactors,
@@ -71,12 +88,41 @@ public final class BridgeStatusSourceImpl implements BridgeStatusSource {
             BridgeAlertSystem alerts,
             KnowledgeLedger knowledge,
             TargetDesignationRegistry designations) {
+        this(
+                reactors,
+                helm,
+                components,
+                alerts,
+                HullCameraPowerPort.ALWAYS_POWERED,
+                knowledge,
+                designations);
+    }
+
+    /**
+     * @param reactors the authoritative reactor/thermal system
+     * @param helm the authoritative Helm session
+     * @param components the component registry
+     * @param alerts the alert derivation system
+     * @param cameraPower authoritative camera allocation reader
+     * @param knowledge per-observer sensor knowledge
+     * @param designations per-observer target designations
+     */
+    public BridgeStatusSourceImpl(
+            ReactorThermalSystem reactors,
+            HelmSystem helm,
+            ComponentRegistry components,
+            BridgeAlertSystem alerts,
+            HullCameraPowerPort cameraPower,
+            KnowledgeLedger knowledge,
+            TargetDesignationRegistry designations) {
         this.knowledge = Objects.requireNonNull(knowledge, "knowledge");
         this.designations = Objects.requireNonNull(designations, "designations");
         this.reactors = Objects.requireNonNull(reactors, "reactors");
         this.helm = Objects.requireNonNull(helm, "helm");
         this.components = Objects.requireNonNull(components, "components");
         this.alerts = Objects.requireNonNull(alerts, "alerts");
+        this.viewscreens = new ViewscreenCameraResolver(
+                components, Objects.requireNonNull(cameraPower, "cameraPower"));
     }
 
     @Override
@@ -236,6 +282,12 @@ public final class BridgeStatusSourceImpl implements BridgeStatusSource {
                 (int) Math.round(sample.angularVelocityRadiansPerSecond().length() * 100.0);
         out[BridgeViewportBlockEntity.IDX_SHIP_ALERT] = alerts.view(ship).shipLevel().ordinal();
         return Optional.of(out);
+    }
+
+    @Override
+    public ViewscreenCameraStatus viewscreenStatus(
+            ShipKey ship, BlockCell viewscreenCell, long linkedCamera) {
+        return viewscreens.status(ship, viewscreenCell, linkedCamera);
     }
 
     @Override

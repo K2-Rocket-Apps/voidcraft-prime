@@ -159,6 +159,11 @@ public final class DevCommandGatewayImpl implements DevCommandGateway {
     }
 
     @Override
+    public String damageHit(ShipHandle ship, WorldPoint impact, int energy) {
+        return translating(() -> DevMutations.damageHit(ctx, ship, impact, energy));
+    }
+
+    @Override
     public String propulsionSetPowerFraction(ShipKey ship, ComponentKey actuator, double fraction) {
         return translating(() -> DevMutations.setActuatorPowerFraction(ctx, ship, actuator, fraction));
     }

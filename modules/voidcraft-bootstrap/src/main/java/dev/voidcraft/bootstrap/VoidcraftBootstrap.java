@@ -109,6 +109,9 @@ import dev.voidcraft.domain.power.PowerTopologyBudgets;
 import dev.voidcraft.domain.power.PowerTopologyScheduler;
 import dev.voidcraft.domain.power.PowerTypes;
 import dev.voidcraft.domain.power.ReactorCommands;
+import dev.voidcraft.domain.viewscreen.HullCameraDiscoveryRules;
+import dev.voidcraft.domain.viewscreen.HullCameraPowerPort;
+import dev.voidcraft.domain.viewscreen.HullCameraTypes;
 import dev.voidcraft.domain.power.ReactorCoolingDamageObserver;
 import dev.voidcraft.domain.power.ReactorThermalSystem;
 import dev.voidcraft.domain.power.SpanningForestEngine;
@@ -450,6 +453,7 @@ public final class VoidcraftBootstrap implements ModInitializer {
         PointDefenseTypes.registerInto(componentTypes);
         SensorTypes.registerInto(componentTypes);
         EwarTypes.registerInto(componentTypes);
+        HullCameraTypes.registerInto(componentTypes);
         ComponentRegistry registry = new ComponentRegistry(componentTypes);
         PropulsionSystem propulsion = new PropulsionSystem(registry);
         PropulsionCommands propulsionCommands = new PropulsionCommands(propulsion, registry);
@@ -470,11 +474,13 @@ public final class VoidcraftBootstrap implements ModInitializer {
         PowerDiscoveryRules.registerInto(discoveryCatalog);
         AtmosphereDiscoveryRules.registerInto(discoveryCatalog);
         EwarDiscoveryRules.registerInto(discoveryCatalog);
+        HullCameraDiscoveryRules.registerInto(discoveryCatalog);
         ThrusterDiscoveryRules.registerInto(discoveryCatalog);
         ShieldDiscoveryRules.registerInto(discoveryCatalog);
         WeaponDiscoveryRules.registerInto(discoveryCatalog);
         LauncherDiscoveryRules.registerInto(discoveryCatalog);
         PointDefenseDiscoveryRules.registerInto(discoveryCatalog);
+
         IncrementalComponentDiscovery discovery = new IncrementalComponentDiscovery(
                 registry,
                 discoveryCatalog,
@@ -889,7 +895,13 @@ public final class VoidcraftBootstrap implements ModInitializer {
                 reactors, Optional.of(shieldPower), Optional.of(decompression), Optional.of(hazards));
         BridgeStationBridge.install(
                 stationGateway, new BridgeStatusSourceImpl(
-                        reactors, helm, registry, bridgeAlerts, knowledge, targetDesignations));
+                        reactors,
+                        helm,
+                        registry,
+                        bridgeAlerts,
+                        HullCameraPowerPort.ofAllocation(allocation),
+                        knowledge,
+                        targetDesignations));
         // Issue #127: the breaker is the one placed power block whose presentation is not fixed
         // at placement, so its block entity needs the same kind of bootstrap-supplied read
         // callback a physical console does (ADR-0002 D1) — this is that seam for the registry.
@@ -1119,6 +1131,7 @@ public final class VoidcraftBootstrap implements ModInitializer {
                     airlocks,
                     decompression,
                     new HazardInspector(hazards),
+                    damageDriver,
                     ships.directory(),
                     ships.locator(),
                     ships.state(),
