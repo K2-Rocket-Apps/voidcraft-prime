@@ -354,6 +354,8 @@
   "block.voidcraft.thruster": "Maneuvering Thruster",
   "block.voidcraft.main_engine": "Main Engine",
   "block.voidcraft.shield_emitter": "Shield Emitter",
+  "block.voidcraft.search_array": "Search Array",
+  "block.voidcraft.survey_array": "Survey Array",
   "block.voidcraft.power_breaker": "Power Breaker",
   "block.voidcraft.power_generator": "Power Generator",
   "block.voidcraft.power_storage": "Power Storage",
