@@ -28,9 +28,10 @@ import java.util.Map;
  * <p>The flank is two physically distinct layers, not one wall with a bigger number:
  * {@code x = 0} is {@code minecraft:reinforced_deepslate}, which
  * {@code ProductionMaterialCatalog} grades {@code ceramic_armor} (integrity 16, armour class 16),
- * and {@code x = 1} is {@code voidcraft:hull_plating}, which falls through to the catalog's
- * {@code structural} default (integrity 6, armour class 3). A torpedo therefore spends real energy
- * on armour before it reaches plating, and the two layers fail at different thresholds.
+ * and {@code x = 1} is {@code voidcraft:hull_plating}, which Issue #134 now grades as
+ * {@code hull_plate} (integrity 12, toughness 5, armour class 12). A torpedo therefore spends
+ * real energy on armour before it reaches plating, and the two layers fail at different
+ * thresholds. The stronger plating confines the canonical breach to Deck 6; Deck 5 stays sealed.
  *
  * <h2>Six decks</h2>
  *
@@ -210,9 +211,8 @@ final class CascadeShip {
     /**
      * A sample cell on Deck 5, the deck below the breach.
      *
-     * <p>Deck 6's floor is one cell below its air, and a torpedo's blast radius reaches through it,
-     * so the same detonation opens Deck 5's flank too. That is a fact about the ship, not a flaw in
-     * the scenario, and the cascade asserts against it rather than around it.
+     * <p>The torpedo's blast reaches this deck, but the stronger Issue #134 plating keeps its flank
+     * sealed. The cascade asserts that this compartment retains pressure after the Deck 6 breach.
      */
     static final BlockCell DECK_5_SAMPLE = new BlockCell(5, 9, 6);
 

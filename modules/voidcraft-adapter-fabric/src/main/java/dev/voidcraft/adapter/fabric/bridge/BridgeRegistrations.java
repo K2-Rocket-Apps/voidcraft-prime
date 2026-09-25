@@ -4,14 +4,12 @@ import dev.voidcraft.model.station.ControlSharing;
 import dev.voidcraft.model.station.StationRole;
 import dev.voidcraft.model.station.StationRoles;
 import net.fabricmc.fabric.api.item.v1.FabricItemSettings;
-import net.fabricmc.fabric.api.itemgroup.v1.ItemGroupEvents;
 import net.fabricmc.fabric.api.object.builder.v1.block.entity.FabricBlockEntityTypeBuilder;
 import net.fabricmc.fabric.api.screenhandler.v1.ScreenHandlerRegistry;
 import net.minecraft.core.Registry;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.world.inventory.MenuType;
 import net.minecraft.world.item.BlockItem;
-import net.minecraft.world.item.CreativeModeTabs;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.SoundType;
 import net.minecraft.world.level.block.entity.BlockEntityType;
@@ -208,17 +206,6 @@ public final class BridgeRegistrations {
         viewportMenuType = ScreenHandlerRegistry.registerSimple(BridgeIds.VIEWPORT, BridgeViewportMenu::new);
         viewscreenMenuType = ScreenHandlerRegistry.registerSimple(BridgeIds.VIEWSCREEN, ViewscreenMenu::new);
 
-        ItemGroupEvents.modifyEntriesEvent(CreativeModeTabs.REDSTONE_BLOCKS).register(entries -> {
-            entries.accept(HELM_CONSOLE_BLOCK);
-            entries.accept(ENGINEERING_CONSOLE_BLOCK);
-            entries.accept(TACTICAL_CONSOLE_BLOCK);
-            entries.accept(SCIENCE_CONSOLE_BLOCK);
-            entries.accept(CAPTAIN_CONSOLE_BLOCK);
-            entries.accept(DAMAGE_CONTROL_CONSOLE_BLOCK);
-            entries.accept(VIEWPORT_BLOCK);
-            entries.accept(HULL_CAMERA_BLOCK);
-            entries.accept(VIEWSCREEN_BLOCK);
-        });
     }
 
     /**

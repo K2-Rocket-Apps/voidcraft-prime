@@ -65,6 +65,7 @@ final class CascadeRun {
     private final Optional<ControlAuthoritySnapshot> authorityBefore;
     private final DecompressionEntityKey highSideCrew;
     private final DecompressionEntityKey lowSideCrew;
+    private final DecompressionEntityKey sealedDeckCrew;
     private final double lowerThrottleSpreadBefore;
 
     private boolean launched;
@@ -86,10 +87,12 @@ final class CascadeRun {
             CascadeHarness harness,
             DecompressionEntityKey highSideCrew,
             DecompressionEntityKey lowSideCrew,
+            DecompressionEntityKey sealedDeckCrew,
             Consumer<CascadeTickProfile> tickProfileSink) {
         this.harness = harness;
         this.highSideCrew = highSideCrew;
         this.lowSideCrew = lowSideCrew;
+        this.sealedDeckCrew = sealedDeckCrew;
         this.tickProfileSink = tickProfileSink;
         harness.damage.addCommitObserver(new PlanRecorder());
 
@@ -251,12 +254,14 @@ final class CascadeRun {
         // a Damage Control station uses. Left closed it would isolate the halves for free and the
         // "the bulkhead reacted" criterion would be met by a door that never moved.
         harness.armBulkhead();
-        // Two crew, on opposite sides of the same aperture. The blast opens the Deck 5 flank as
-        // well as Deck 6's, so the breach is one connector cluster touching both rooms, and the
-        // larger, slower-venting Deck 5 is the high-pressure endpoint. Suction acts on the high
-        // side only, so staging both is what turns "an entity moved" into "the right entity moved".
-        DecompressionEntityKey highSide = harness.stageCrewman(CascadeShip.DECK_5_SAMPLE, 1L);
-        DecompressionEntityKey lowSide = harness.stageCrewman(CascadeShip.DECK_6_PORT_SAMPLE, 2L);
+        // Issue #134's stronger hull plating confines the breach to Deck 6. A crewman in that
+        // pressurised room stands on the gas side of the aperture; another stands just outside
+        // the port flank in vacuum. A third stands within the source radius on sealed Deck 5, to
+        // catch a solve that pulls every nearby in-ship compartment rather than just the source.
+        DecompressionEntityKey highSide = harness.stageCrewman(CascadeShip.DECK_6_PORT_SAMPLE, 1L);
+        DecompressionEntityKey lowSide = harness.stageCrewman(
+                CascadeShip.IMPACT_ARMOUR_CELL.offset(-2, 0, 0), 2L);
+        DecompressionEntityKey sealedDeck = harness.stageCrewman(CascadeShip.DECK_5_SAMPLE, 3L);
         harness.flyForward();
         harness.run(8);
         prepare.accept(harness);
@@ -276,7 +281,7 @@ final class CascadeRun {
         beforeLaunch.accept(harness);
         harness.settle();
 
-        CascadeRun run = new CascadeRun(harness, highSide, lowSide, tickProfileSink);
+        CascadeRun run = new CascadeRun(harness, highSide, lowSide, sealedDeck, tickProfileSink);
         run.launched = harness.fireTorpedo(1L).isAvailable();
         run.fly();
         return run;
@@ -462,6 +467,11 @@ final class CascadeRun {
     /** The crewman standing on its low-pressure side. */
     DecompressionEntityKey lowSideCrew() {
         return lowSideCrew;
+    }
+
+    /** The crewman on the nearby, sealed deck in a different compartment. */
+    DecompressionEntityKey sealedDeckCrew() {
+        return sealedDeckCrew;
     }
 
     /** The first published status of the blast door after it closed itself. */

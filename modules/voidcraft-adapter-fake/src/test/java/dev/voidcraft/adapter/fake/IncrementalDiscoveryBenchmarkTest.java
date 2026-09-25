@@ -11,6 +11,7 @@ import dev.voidcraft.domain.component.IncrementalComponentDiscovery;
 import dev.voidcraft.domain.component.fixture.ProbeTypes;
 import dev.voidcraft.model.block.BlockMutation;
 import dev.voidcraft.model.block.BlockMutationPlan;
+import dev.voidcraft.model.block.BlockTypeId;
 import dev.voidcraft.model.block.PlanId;
 import dev.voidcraft.model.component.ComponentHealth;
 import dev.voidcraft.model.component.ComponentOperatingState;
@@ -77,6 +78,52 @@ class IncrementalDiscoveryBenchmarkTest {
         System.out.println("issue-10 idleCalls=100000 idleNs=" + idleNs
                 + " editEvents=2000 burstNs=" + burstNs
                 + " queueMax=" + discovery.invalidations().maxObserved());
+    }
+
+    @Test
+    void twentyFiveThousandComponentFreeHullPlacementsKeepDiscoveryBounded() {
+        FakeShipWorld world = FakeShipWorld.withOnePlateShip();
+        ShipKey ship = new ShipKey(1L);
+        ComponentRegistry registry = new ComponentRegistry(ProbeTypes.catalog());
+        IncrementalComponentDiscovery discovery = discovery(world, registry);
+        discovery.scheduleAssembly(world.handleOf(ship), world.tick());
+        while (discovery.hasPendingDiscovery()) {
+            discovery.processDiscovery(world.tick(), 64);
+        }
+        int beforeComponents = registry.countOf(ship);
+        List<String> palette = List.of("ablative_plate", "slag", "hull_plate",
+                "belt_armor", "spall_liner", "structural_rib", "reactive_plate",
+                "grate", "catwalk", "wall_panel", "light_strip");
+        long start = System.nanoTime();
+        for (int index = 0; index < 25_000; index++) {
+            BlockCell cell = new BlockCell(index % 50, 10 + index / 2_500,
+                    index / 50 % 50);
+            world.authorBlockChange(ship, new BlockMutation.SetBlock(cell,
+                    new BlockTypeId("voidcraft", palette.get(index % palette.size()))));
+        }
+        long placementNs = System.nanoTime() - start;
+        assertTrue(discovery.invalidations().size() <= discovery.invalidations().capacity());
+        assertTrue(discovery.invalidations().maxObserved() <= discovery.invalidations().capacity());
+        int examined = 0;
+        int mutations = 0;
+        int ticks = 0;
+        while (discovery.hasPendingDiscovery()) {
+            DiscoveryTickResult result = discovery.processDiscovery(world.tick(), 64);
+            assertTrue(result.examinedCells() <= 64);
+            examined += result.examinedCells();
+            mutations += result.componentMutations();
+            assertTrue(++ticks <= 1_000, "25k placed cells failed to converge under bounded work");
+        }
+        assertEquals(0, mutations);
+        assertEquals(beforeComponents, registry.countOf(ship));
+        for (int i = 0; i < 100; i++) {
+            assertEquals(0, discovery.processDiscovery(world.tick(), 64).examinedCells());
+        }
+        System.out.println("issue-134-hull-placement host=" + System.getProperty("os.name")
+                + " cells=25000 placementMs=" + placementNs / 1_000_000
+                + " discoveryTicks=" + ticks + " examined=" + examined
+                + " queueMax=" + discovery.invalidations().maxObserved()
+                + " componentsAdded=" + mutations + " settledSamples=0");
     }
 
     private static IncrementalComponentDiscovery discovery(

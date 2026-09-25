@@ -197,6 +197,9 @@ class TorpedoCascadeIntegrationTest {
         assertTrue(run.harness.pressureAt(CascadeShip.DECK_6_STARBOARD_SAMPLE) > 90_000.0,
                 "the sealed half must hold, was "
                         + run.harness.pressureAt(CascadeShip.DECK_6_STARBOARD_SAMPLE));
+        assertTrue(run.harness.pressureAt(CascadeShip.DECK_5_SAMPLE) > 90_000.0,
+                "the stronger Deck 5 plating must keep the deck sealed, was "
+                        + run.harness.pressureAt(CascadeShip.DECK_5_SAMPLE));
         assertTrue(run.harness.pressureAt(CascadeShip.DECK_1_SAMPLE) > 90_000.0,
                 "and a breach on Deck 6 must never reach Deck 1");
     }
@@ -298,10 +301,16 @@ class TorpedoCascadeIntegrationTest {
 
         Map<DecompressionEntityKey, ModelVector> applied = run.harness.entities.applied();
         assertTrue(applied.containsKey(run.highSideCrew()),
-                "the crewman on the high-pressure side must be pulled toward the aperture");
+                "the crewman on the high-pressure side must be pulled toward the aperture; "
+                        + "applied=" + applied + " deck5Pressure="
+                        + run.harness.pressureAt(CascadeShip.DECK_5_SAMPLE)
+                        + " deck6Pressure="
+                        + run.harness.pressureAt(CascadeShip.DECK_6_PORT_SAMPLE));
         assertFalse(applied.containsKey(run.lowSideCrew()),
                 "and the one on the low-pressure side must not be: suction has a direction, and a "
                         + "test that only asked whether anything moved would not notice if it lost it");
+        assertFalse(applied.containsKey(run.sealedDeckCrew()),
+                "a nearby crewman in sealed Deck 5 must not be pulled across compartment walls");
         assertTrue(applied.get(run.highSideCrew()).length() > 0.0,
                 "the applied change must be a real velocity, not a zero vector");
     }

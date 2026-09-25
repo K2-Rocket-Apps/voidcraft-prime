@@ -15,6 +15,8 @@ import dev.voidcraft.adapter.fabric.power.PowerBlockBridge;
 import dev.voidcraft.adapter.fabric.power.PowerRegistrations;
 import dev.voidcraft.adapter.fabric.propulsion.PropulsionRegistrations;
 import dev.voidcraft.adapter.fabric.repair.RepairRegistrations;
+import dev.voidcraft.adapter.fabric.hull.HullRegistrations;
+import dev.voidcraft.adapter.fabric.content.VoidcraftCreativeTab;
 import dev.voidcraft.adapter.fabric.protection.ProtectionCommands;
 import dev.voidcraft.adapter.fabric.shield.ShieldRegistrations;
 import dev.voidcraft.adapter.fabric.sensor.SensorRegistrations;
@@ -382,6 +384,7 @@ public final class VoidcraftBootstrap implements ModInitializer {
     public void onInitialize() {
         BridgeRegistrations.registerAll();
         RepairRegistrations.registerAll();
+        HullRegistrations.registerAll();
         EwarRegistrations.registerAll();
         PropulsionRegistrations.registerAll();
         ShieldRegistrations.registerAll();
@@ -391,6 +394,7 @@ public final class VoidcraftBootstrap implements ModInitializer {
         WeaponRegistrations.registerAll();
         LauncherRegistrations.registerAll();
         PointDefenseRegistrations.registerAll();
+        VoidcraftCreativeTab.register();
         // Issue #168's sound events. Registered on the server too so both sides hold the same
         // sound-event registry; only a client ever plays one.
         CombatSounds.registerAll();

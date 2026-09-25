@@ -240,36 +240,29 @@ class CascadeProfileBenchmarkTest {
                 "an intact, settled ship must solve no connection at all; anything else is the "
                         + "solver running against a ship whose gas is not moving");
         assertEquals(0, idlePeakCompartments, "and must visit no compartment either");
+        assertEquals(0, trace.degradedSolves(),
+                "every cascade sample must be a successful solve before its active-set readings "
+                        + "can establish convergence");
         assertTrue(peakConnections > settledConnections,
                 "the breach must wake connections the settled ship was not solving: peak "
                         + peakConnections + " against a settled " + settledConnections);
         assertTrue(ticksAtPeak > 0, "and must reach that peak on at least one tick");
 
-        // The set does NOT return to the intact ship's zero, and asserting that it did would be
-        // asserting a bug. `CompartmentAtmosphereSystem.movedGas` keeps a vacuum connection awake
-        // for as long as its room still holds gas, and the breached room never empties: life
-        // support keeps pushing gas into a compartment that is open to space, so the connection is
-        // awake because it is genuinely still venting.
-        //
-        // What §9 wants to know is the shape of the floor, not its exact value. The value is 1 on
-        // this fixture, but 1 is not derived from anything the test knows -- a second aperture, a
-        // different aim cell, or a change to CascadeShip's geometry would move it, and pinning it
-        // would report a fixture change as a regression in the atmosphere solver. So: it must be a
-        // constant rather than a drift, it must be below the peak the breach woke, and it must be
-        // bounded by the ship's apertures rather than by the 45 cells the warhead removed. The
-        // exact value is printed instead.
-        assertEquals(floorLow, floorHigh,
-                "the active set must settle on a constant floor rather than drifting: it ranged "
-                        + floorLow + " to " + floorHigh + " over the last " + QUIET_TAIL + " ticks");
-        assertTrue(floorLow >= 1,
-                "a breached room open to space must keep venting, so the floor cannot be zero");
-        assertTrue(floorLow < peakConnections,
-                "and must be below the peak the breach woke: floor " + floorLow + " against peak "
+        // Issue #134 reprices hull_plating from the structural fallback to hull_plate. The
+        // canonical warhead now removes 25 cells instead of 45, opening Deck 6 alone. Its small
+        // remaining vacuum path pulses between zero and one active connection as life support
+        // supplies gas, while Deck 5 stays sealed. Pin this bounded pulse, rather than mistaking
+        // it for a growing active set or preserving the old constant-one floor by assertion.
+        assertEquals(0, floorLow, "the late vacuum connection must become idle between pulses");
+        assertEquals(1, floorHigh, "life support must still wake the connection to vent");
+        assertTrue(floorHigh < peakConnections,
+                "the late pulse must be below the peak the breach woke: floor " + floorHigh
+                        + " against peak "
                         + peakConnections);
-        assertTrue(floorLow * 10 < trace.breachCells,
+        assertTrue(floorHigh * 10 < trace.breachCells,
                 "and must be bounded by the ship's apertures rather than by the "
-                        + trace.breachCells + " cells the warhead removed; the floor was "
-                        + floorLow);
+                        + trace.breachCells + " cells the warhead removed; the pulse was "
+                        + floorHigh);
     }
 
     @Test
